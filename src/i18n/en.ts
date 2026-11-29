@@ -434,9 +434,10 @@ export const en = {
       locationDeniedNote:
         'Ponor may not use your location. iOS asks once and never again, so Settings is the only place this can change.',
       locationUndetermined: 'Not asked yet',
-      /** Three controls ask: the create page's *Use current position*, the picker's *Near me*,
-       * and its *Map* when there is nothing to frame (#30). The dive form's GPS row asked too from
-       * issue #19 until #39 took the position off the dive. */
+      /** Four controls ask: the create page's *Use current position*, the picker's *Near me*,
+       * and since #30 the picker's *Map* and the create page's *Choose on map* when there is
+       * nothing to frame. The dive form's GPS row asked too from issue #19 until #39 took the
+       * position off the dive. */
       locationUndeterminedNote:
         'Nobody has been asked yet — Ponor asks the first time you pin a new place, or tap Near me or Map.',
       locationServicesOff: 'Location Services off',
