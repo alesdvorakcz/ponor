@@ -1942,11 +1942,6 @@ describe('in Czech', () => {
 // ---------------------------------------------------------------------------------------
 
 /**
- * **Each mark is named by its place alone** — the site's or centre's own name, never the spoken
- * label, which also names the kind (*"Blue Hole, 2 dives"*, *"Vis, dive site"*): beside the mark
- * the shape already says the kind. Laid out first, because a map with no size names nothing.
- */
-/**
  * **The map is handed the same marks while nothing they are built from changes** (review of #85):
  * it places every name beside every mark again whenever its marks change, so a fresh set on every
  * render of this screen was every name re-placed on every render, across the whole community
@@ -1969,6 +1964,11 @@ it('hands the map the same marks when nothing they are built from has changed', 
   after.forEach((coordinate, i) => expect(coordinate).toBe(before[i]));
 });
 
+/**
+ * **Each mark is named by its place alone** — the site's or centre's own name, never the spoken
+ * label, which also names the kind (*"Blue Hole, 2 dives"*, *"Vis, dive site"*): beside the mark
+ * the shape already says the kind. Laid out first, because a map with no size names nothing.
+ */
 it('names each mark beside it by its place alone', async () => {
   mockUseDives.mockReturnValue(divesState([pinned(), pinned({ id: 'd2' })]));
   mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, site({ id: 'vis', name: 'Vis', latitude: 43.06, longitude: 16.18 })]));
