@@ -3,7 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import MapView, { Marker } from 'react-native-maps';
 import { Platform, Text, View } from 'react-native';
 
-import { estimateLabelWidth, placeLabels, type LabelSide, type MapSize } from '../domain/mapLabels';
+import { estimateLabelWidth, markAtPress, placeLabels, type LabelSide, type MapSize } from '../domain/mapLabels';
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
 import {
   makeStyles,
@@ -425,26 +425,28 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
    * what a mocked map (no layout at all) shows until a test lays it out.
    */
   const [size, setSize] = useState<MapSize>({ width: 0, height: 0 });
-  const sides = useMemo(() => {
-    const candidates = marks.map((mark) => {
-      const chosen = isChosen(mark, selected);
-      const half = markHalfWidth(mark, chosen);
-      return {
-        id: `${mark.kind}:${mark.key}`,
-        point: mark.point,
-        markRadius: half,
-        // A chosen mark's halo is wider than the grown mark, and no other name is laid across it.
-        clearRadius: chosen ? Math.max(half, MAP_HALO_SIZE / 2) : half,
-        labelWidth: estimateLabelWidth(mark.name, MAP_LABEL_METRICS),
-        priority: labelPriority(mark),
-        // A chosen name may cover only what is drawn beneath it, and MapKit keeps a chosen mark at
-        // its kind's level (`MARK_Z`'s note).
-        layer: MARK_Z[mark.kind],
-        chosen,
-      };
-    });
-    return placeLabels(candidates, camera, size, MAP_LABEL_METRICS);
-  }, [marks, selected, camera, size]);
+  const candidates = useMemo(
+    () =>
+      marks.map((mark) => {
+        const chosen = isChosen(mark, selected);
+        const half = markHalfWidth(mark, chosen);
+        return {
+          id: `${mark.kind}:${mark.key}`,
+          point: mark.point,
+          markRadius: half,
+          // A chosen mark's halo is wider than the grown mark, and no other name is laid across it.
+          clearRadius: chosen ? Math.max(half, MAP_HALO_SIZE / 2) : half,
+          labelWidth: estimateLabelWidth(mark.name, MAP_LABEL_METRICS),
+          priority: labelPriority(mark),
+          // A chosen name may cover only what is drawn beneath it, and MapKit keeps a chosen mark at
+          // its kind's level (`MARK_Z`'s note).
+          layer: MARK_Z[mark.kind],
+          chosen,
+        };
+      }),
+    [marks, selected],
+  );
+  const sides = useMemo(() => placeLabels(candidates, camera, size, MAP_LABEL_METRICS), [candidates, camera, size]);
   return (
     <MapView
       ref={map}
@@ -496,7 +498,16 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
           : (e) => {
               const { action, coordinate } = e.nativeEvent;
               if (action === 'marker-press') return;
-              onPressMap({ latitude: coordinate.latitude, longitude: coordinate.longitude });
+              const point = { latitude: coordinate.latitude, longitude: coordinate.longitude };
+              // A press on a mark's name, or on its ink beyond the 22 pt box iOS answers to (§0.5),
+              // meant the place, not the water beside it (#30, final review).
+              const hit = markAtPress(point, candidates, sides, camera, size, MAP_LABEL_METRICS);
+              const mark = hit === null ? undefined : marks.find((m) => `${m.kind}:${m.key}` === hit);
+              if (mark !== undefined) {
+                onSelect(mark);
+                return;
+              }
+              onPressMap(point);
             }
       }
     >

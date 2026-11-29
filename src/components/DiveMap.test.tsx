@@ -4,10 +4,10 @@ import { act, render, type RenderResult } from '@testing-library/react-native';
 
 import { type MapRegion } from '../domain/mapSites';
 import { type DiveMapHandle, type MapMark, type MapMarkRef } from './DiveMap';
-import { CENTERS_GLYPH, DiveMap, MAP_KIND_GLYPH, MAP_MARK_KINDS } from './DiveMap';
+import { CENTERS_GLYPH, DiveMap, MAP_KIND_GLYPH, MAP_MARK_KINDS, markHalfWidth } from './DiveMap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthScale } from '../theme/tokens';
-import { makeStyles } from '../theme/styles';
+import { MAP_LABEL_GAP, makeStyles } from '../theme/styles';
 import { themeFor } from '../theme/resolve';
 
 /**
@@ -654,6 +654,33 @@ it('hands a press on the water to onPressMap as a point', async () => {
     (mapView(t).props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: WATER } });
   });
   expect(onPressMap).toHaveBeenCalledWith(WATER);
+});
+
+/**
+ * **A press on a mark's name picks the mark** (#30, final review). On iOS only the mark's 22 pt box
+ * answers as a marker (§0.5), so a press on its name reaches the map — and in a picker a press on
+ * the map drops a pin for a new place, beside the place the diver meant.
+ */
+it('picks the mark, not the water, when a press lands on its name', async () => {
+  const onSelect = jest.fn();
+  const onPressMap = jest.fn();
+  // 400 pt across 0.04° of longitude: a point is 0.0001°, and the name is drawn to the right.
+  const at = { latitude: 43, longitude: 16, latitudeDelta: 0.04, longitudeDelta: 0.04 };
+  const t = await draw({ marks: [SITE], region: at, onSelect, onPressMap });
+  await layOut(t);
+  expect(namesIn(t, makeStyles('light'))).toEqual(['Vis']);
+  const onName = { latitude: 43, longitude: 16 + (markHalfWidth(SITE, false) + MAP_LABEL_GAP + 10) * 0.0001 };
+  await act(async () => {
+    (mapView(t).props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: onName } });
+  });
+  expect(onSelect).toHaveBeenCalledWith(SITE);
+  expect(onPressMap).not.toHaveBeenCalled();
+  // 150 pt away is the water again.
+  const water = { latitude: 43, longitude: 16.015 };
+  await act(async () => {
+    (mapView(t).props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: water } });
+  });
+  expect(onPressMap).toHaveBeenCalledWith(water);
 });
 
 /**

@@ -1,4 +1,4 @@
-import { estimateLabelWidth, placeLabels, projectPoint, type LabelCandidate, type LabelMetrics } from './mapLabels';
+import { estimateLabelWidth, markAtPress, placeLabels, projectPoint, type LabelCandidate, type LabelMetrics } from './mapLabels';
 
 // A camera over a small square of sea on a 400 pt map. At 43° a degree of latitude is drawn
 // taller than a degree of longitude is wide, so the latitude span decides the scale and a degree
@@ -177,5 +177,36 @@ describe('estimateLabelWidth', () => {
     const named = mark('long', 43, 16, { labelWidth: estimateLabelWidth(long, METRICS) });
     expect(place([named]).get('long')).toBe('right');
     expect(place([{ ...named, labelWidth: Math.ceil(long.length * 7.2) + 20 }]).size).toBe(0);
+  });
+});
+
+describe('markAtPress', () => {
+  const at = (x: number) => ({ latitude: 43, longitude: lonAt(x) });
+  const press = (x: number, candidates: LabelCandidate[]) =>
+    markAtPress(at(x), candidates, place(candidates), region, size, METRICS);
+
+  it('finds the mark whose drawn mark or placed name the press lands on', () => {
+    const vis = mark('vis', 43, 16);
+    // The mark is 8 either side of 200; its name runs from 214 (8 + the 6 gap) for 80.
+    expect(press(205, [vis])).toBe('vis');
+    expect(press(250, [vis])).toBe('vis');
+    expect(press(300, [vis])).toBeNull();
+    expect(press(150, [vis])).toBeNull();
+  });
+
+  it('finds no name a mark was not given', () => {
+    const vis = mark('vis', 43, 16);
+    expect(markAtPress(at(250), [vis], new Map(), region, size, METRICS)).toBeNull();
+  });
+
+  it('gives an overlap to the chosen mark, then to the one drawn on top', () => {
+    const low = mark('low', 43, 16, { layer: 1 });
+    const high = mark('high', 43, lonAt(204), { layer: 2 });
+    expect(press(202, [low, high])).toBe('high');
+    expect(press(202, [low, { ...high, chosen: false }, { ...low, id: 'chosen', chosen: true }])).toBe('chosen');
+  });
+
+  it('finds nothing on a map not laid out yet', () => {
+    expect(markAtPress(at(200), [mark('vis', 43, 16)], new Map(), region, { width: 0, height: 0 }, METRICS)).toBeNull();
   });
 });
