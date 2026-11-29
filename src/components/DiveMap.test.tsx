@@ -7,7 +7,7 @@ import { type DiveMapHandle, type MapMark, type MapMarkRef } from './DiveMap';
 import { CENTERS_GLYPH, DiveMap, MAP_KIND_GLYPH, MAP_MARK_KINDS, MapKindGlyph, markHalfWidth } from './DiveMap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthScale } from '../theme/tokens';
-import { MAP_LABEL_GAP, makeStyles } from '../theme/styles';
+import { MAP_LABEL_GAP, MAP_PIN_HEAD, MAP_PIN_HEIGHT, makeStyles } from '../theme/styles';
 import { themeFor } from '../theme/resolve';
 
 /**
@@ -773,6 +773,31 @@ it('keeps every mark’s 22 pt box a real view, chosen or not', async () => {
   expect(t.root?.queryAll((n) => stylesOf(n).includes(styles.mapMarkHalo))).not.toHaveLength(0);
   const boxes = t.root?.queryAll((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.mapPin)) ?? [];
   expect(boxes.map((box) => box.props.collapsable)).toEqual([false, false]);
+});
+
+/**
+ * **A press on the dropped pin is the pin, not the water** (review of PR #88): the pin is drawn
+ * above its point, outside the 22 pt box iOS answers to, so a press on its head reaches the map —
+ * and taken for the water, it moved the pin some 30 pt north of the spot the diver had chosen.
+ */
+it('leaves the pin where it is when its head is pressed', async () => {
+  const onPressMap = jest.fn();
+  // 400 pt across 0.04° of longitude; at 43° a point of latitude is cos(43°) as many degrees.
+  const at = { latitude: 43, longitude: 16, latitudeDelta: 0.04, longitudeDelta: 0.04 };
+  const t = await draw({ marks: [], region: at, pin: { latitude: 43, longitude: 16 }, onPressMap });
+  await layOut(t);
+  const perPoint = 0.0001 * Math.cos((43 * Math.PI) / 180);
+  const head = { latitude: 43 + (MAP_PIN_HEIGHT - MAP_PIN_HEAD / 2) * perPoint, longitude: 16 };
+  await act(async () => {
+    (mapView(t).props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: head } });
+  });
+  expect(onPressMap).not.toHaveBeenCalled();
+  // Beside it, the water is the water.
+  const water = { latitude: 43, longitude: 16.006 };
+  await act(async () => {
+    (mapView(t).props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: water } });
+  });
+  expect(onPressMap).toHaveBeenCalledWith(water);
 });
 
 it('draws no pin when there is none', async () => {

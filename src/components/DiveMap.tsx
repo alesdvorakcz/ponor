@@ -3,7 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import MapView, { Marker } from 'react-native-maps';
 import { Platform, Text, View } from 'react-native';
 
-import { estimateLabelWidth, markAtPress, placeLabels, type LabelSide, type MapSize } from '../domain/mapLabels';
+import { estimateLabelWidth, markAtPress, placeLabels, projectPoint, type LabelSide, type MapSize } from '../domain/mapLabels';
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
 import {
   makeStyles,
@@ -15,6 +15,8 @@ import {
   MAP_LABEL_METRICS,
   MAP_MARK_SLOT,
   MAP_PIN,
+  MAP_PIN_HEAD,
+  MAP_PIN_HEIGHT,
   MAP_SQUARE,
 } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -497,6 +499,9 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
         const { action, coordinate } = e.nativeEvent;
         if (action === 'marker-press') return;
         const point = { latitude: coordinate.latitude, longitude: coordinate.longitude };
+        // A press on the dropped pin is the pin (review of PR #88): drawn above its point, outside
+        // the box iOS answers to, it would otherwise be taken for the water and moved off the spot.
+        if (pin != null && pressOnPin(point, pin, camera, size)) return;
         // A press on a mark's name, or on its ink beyond the 22 pt box iOS answers to (§0.5), meant
         // the place, not the map beside it (#30) — on every map, the Map tab's included.
         const hit = markAtPress(point, candidates, sides, camera, size, MAP_LABEL_METRICS);
@@ -707,6 +712,18 @@ function MapMarkItem({
 
 /** The figure your sites' filter icon carries — the canvas's, a picture of a count rather than one. */
 const MAP_KIND_MINE_FIGURE = '3';
+
+/**
+ * **Whether a press lands on the dropped pin's drawing** — its head and point, `MAP_PIN_HEAD` wide
+ * and `MAP_PIN_HEIGHT` tall, standing on the pin's spot. Projected as the marks are
+ * (`markAtPress`), so the press and the pin share one frame.
+ */
+function pressOnPin(pressed: MapPoint, pin: MapPoint, region: MapRegion, size: MapSize): boolean {
+  if (size.width <= 0 || size.height <= 0) return false;
+  const p = projectPoint(pressed, region, size);
+  const tip = projectPoint(pin, region, size);
+  return Math.abs(p.x - tip.x) <= MAP_PIN_HEAD / 2 && p.y <= tip.y && p.y >= tip.y - MAP_PIN_HEIGHT;
+}
 
 /**
  * **Each kind's mark, small, for the filter capsule** (issue #84): the Map's three switches show
