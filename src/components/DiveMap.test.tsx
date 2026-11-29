@@ -693,13 +693,35 @@ it('draws the dropped pin with its tip on the point, above every mark', async ()
 it('hangs the pin from a real 22 pt box, in a square frame whose centre is the tip', async () => {
   const styles = makeStyles('light');
   const t = await draw({ pin: WATER });
-  const box = t.root?.queryAll((n) => stylesOf(n).includes(styles.mapPin) && n.props.collapsable === false);
-  expect(box).toHaveLength(1);
+  // The pin's own box: the one holding the pin's frame (every mark's box is a real view too).
+  const box = t.root?.queryAll(
+    (n) =>
+      typeof n.type === 'string' &&
+      stylesOf(n).includes(styles.mapPin) &&
+      n.queryAll((c) => stylesOf(c).includes(styles.mapDroppedPinFrame)).length > 0,
+  );
+  expect(box?.map((b) => b.props.collapsable)).toEqual([false]);
   const frame = t.root?.queryAll((n) => stylesOf(n).includes(styles.mapDroppedPinFrame))[0];
   expect(frame?.props.collapsable).toBe(false);
   const sheet = styles as unknown as Record<string, Record<string, number>>;
   expect(sheet.mapDroppedPinFrame?.width).toBe(sheet.mapDroppedPinFrame?.height);
   expect(sheet.mapDroppedPinFrame?.height).toBeCloseTo(2 * (sheet.mapDroppedPin?.height ?? 0), 5);
+});
+
+/**
+ * **Every mark hangs from a real 22 pt box as well, chosen or not** (#30, measured on the
+ * simulator): flattened, the box left the library measuring whichever view painted first, and
+ * once a mark had been chosen it drew 3 pt up and left of its point — then and after it was let
+ * go — while its first draw was on it. Kept as a real view, the box is what is measured in every
+ * state, as under the pin.
+ */
+it('keeps every mark’s 22 pt box a real view, chosen or not', async () => {
+  const styles = makeStyles('light');
+  // The centre chosen, the site not: one of each state.
+  const t = await draw({ marks: [CENTRE, SITE], selected: { kind: 'centers', key: CENTRE.key } });
+  expect(t.root?.queryAll((n) => stylesOf(n).includes(styles.mapMarkHalo))).not.toHaveLength(0);
+  const boxes = t.root?.queryAll((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.mapPin)) ?? [];
+  expect(boxes.map((box) => box.props.collapsable)).toEqual([false, false]);
 });
 
 it('draws no pin when there is none', async () => {

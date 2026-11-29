@@ -679,7 +679,10 @@ function MapMarkItem({
       accessibilityLabel={mark.label}
     >
       {ios ? (
-        <View style={styles.mapPin}>
+        // A real view, never flattened (#30), as under the pin: as a layout-only box React Native
+        // dropped it and the library measured whichever view painted first — once a mark had been
+        // chosen it drew 3 pt up and left of its point, then and after it was let go.
+        <View style={styles.mapPin} collapsable={false}>
           {slot}
           {side !== null && name(false)}
         </View>
