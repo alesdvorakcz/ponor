@@ -281,7 +281,8 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
       alive.current = false;
     };
   }, []);
-  // A match's page is the one way off that comes back: `‹ Back` there returns to this page as it was.
+  // A match's page and placing (*Choose on map*) are the ways off that come back: `‹ Back` or
+  // *Use this position* there returns to this page as it was.
   useFocusEffect(
     useCallback(() => {
       leaving.current = false;
@@ -430,6 +431,9 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
    */
   const chooseOnMap = () => {
     if (asking.current || inFlight.current || leaving.current) return;
+    // Claimed like any way off the page, so a double tap opens one placing screen, not two; the
+    // focus effect above releases it when placing hands back or is left.
+    leaving.current = true;
     openPositionPicker({
       kind,
       name: name.trim(),

@@ -1898,6 +1898,8 @@ describe('Choose on map (#30)', () => {
     await press(t, 'Choose on map');
     await act(async () => {
       placingRequest().onPlace(at);
+      // Placing goes back as it hands over, and this page is focused again.
+      mockFocusEffect.mock.calls[mockFocusEffect.mock.calls.length - 1]?.[0]?.();
     });
   }
 
@@ -1925,6 +1927,21 @@ describe('Choose on map (#30)', () => {
     expect(textIn(t)).toEqual(expect.arrayContaining(['Pinned on the map', '43.08416, 16.26286', 'asks the phone where you are']));
     expect(has(t, 'Use GPS altitude · 313 m')).toBe(false);
     expect(mockCountry).toHaveBeenLastCalledWith(placed.latitude, placed.longitude);
+  });
+
+  // A second tap before the placing screen is up would stack two of them (final review), as a
+  // second *Create* would stack two create pages; back on the page, it opens again.
+  it('opens placing once for a double tap, and again once the page is back', async () => {
+    const t = await showSite();
+    await press(t, 'Choose on map');
+    await press(t, 'Choose on map');
+    expect(mockOpenPlacing).toHaveBeenCalledTimes(1);
+    const focused = mockFocusEffect.mock.calls[mockFocusEffect.mock.calls.length - 1]?.[0];
+    await act(async () => {
+      focused?.();
+    });
+    await press(t, 'Choose on map');
+    expect(mockOpenPlacing).toHaveBeenCalledTimes(2);
   });
 
   it('goes back to Choose on map after Use current position', async () => {
