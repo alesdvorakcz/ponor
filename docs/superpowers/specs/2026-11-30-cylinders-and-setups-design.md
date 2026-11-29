@@ -74,6 +74,14 @@ an assumption stored and marked. The owner chose the stored, marked assumption (
 **Looks.** The size list could be word chips or drawn tiles; the owner chose chips. Several
 cylinders could be always-open cards or compact rows; the owner chose rows (2026-11-30).
 
+**The assumption's caption.** Three options were weighed:
+
+- **(A) The country on the form only, live, with *assumed* on the detail.** Chosen (2026-11-30).
+- **(B) No country anywhere.** It is never wrong, but it loses the reason the caption changes in
+  Egypt.
+- **(C) The country on both, with its code stored in the cylinder.** It adds a stored key, for a
+  caption the detail doesn't need.
+
 ## Data
 
 `Tank` (domain/types.ts) gains two optional keys, and one existing value changes meaning:
@@ -212,6 +220,14 @@ The board's frames are the spec. In summary:
   - Size chips for the back gas: *Not specified* · 10 l · 12 l · 15 l · AL80 · *Other*. With
     twinset or sidemount the labels read *2 × 12 l*. The assumed chip has the dashed outline, and a
     helper line follows while it is assumed.
+- **The caption names the country, live, on the form only** (the owner's pick, 2026-11-30).
+  - The country is the paired site's, named by `countryName(code, locale)`. It reads a generated
+    en + cs table, `src/i18n/countryNames.ts`, made once from CLDR by a kept script that uses
+    Node's `Intl.DisplayNames`. Hermes has no `Intl.DisplayNames`.
+  - With no site, or a site with no country, the caption reads *the usual size*.
+  - **The detail never names a country.** It says only *assumed*, so nothing about the
+    assumption's origin is stored, and a site's corrected country can never contradict a stored
+    cylinder.
 - **Pressure.** One row with two slots, start → end, labelled *Pressure*. With sidemount there are
   two rows, *Left* and *Right*. Each slot is its own input with its own accessibility label
   (*Start pressure*, *End pressure*, *Left start pressure* …).
@@ -255,7 +271,8 @@ The board's frames are the spec. In summary:
 
 - **One cylinder:**
   - *Gas used* and *RMV*, with `≈` or `=`;
-  - *Cylinder*: *≈ 12 l steel* with the caption, or *12 l steel*, or *Not specified* in muted ink;
+  - *Cylinder*: *≈ 12 l steel* captioned *assumed*, or *12 l steel*, or *Not specified* in muted
+    ink;
   - *Gas*;
   - *MOD* (`=`);
   - *Pressure* *210 → 60 bar*.
