@@ -9,11 +9,11 @@ import { regionFor, type MapPoint, type MapRegion } from './mapSites';
  */
 
 /**
- * **The widest view a point may be stored from** — a `longitudeDelta` of 0.05°, about 4 km across
- * a phone at 43° N, where a fingertip's few points are some 50 m on the ground. A stored pin claims
+ * **The widest view a point may be stored from** — a `longitudeDelta` of 0.05°, about 4 km across a
+ * phone at 43° N, where a fingertip's few points are some 50 m on the ground. A stored pin claims
  * precision (M2l's 100 m rule, `COARSEST_USABLE_FIX_M` in platform/location.ts): a pin dropped on a
- * map showing a whole country would be kilometres off and look exact. Zoomed out past this, a tap on
- * the water flies in instead of dropping a pin, and placing's *Use this position* waits.
+ * map showing a whole country would be kilometres off and look exact. Zoomed out past this, a tap
+ * on the water flies in instead of dropping a pin, and placing's *Use this position* waits.
  */
 export const PLACING_MAX_DELTA = 0.05;
 
@@ -54,7 +54,8 @@ export interface OpeningInput {
   fix: MapPoint | null;
   /** The place the field already holds, when it has a position. */
   selected: MapPoint | null;
-  /** The centre picker's dive site, when the dive is paired to one with a position; null for sites. */
+  /** The centre picker's dive site, when the dive is paired to one with a position; null for
+   * sites. */
   anchor: MapPoint | null;
   /** The places the diver has dived (of the picker's kind) that have a position. */
   dived: readonly MapPoint[];
@@ -62,10 +63,10 @@ export interface OpeningInput {
 
 /**
  * **Where the picker's map opens** (the owner's design, 2026-11-29): on the *Near me* fix when that
- * is on; else on the place the field holds; else, in the centre picker, on the dive's own site — the
- * centres near it are the likely ones; else on the places the diver has dived. **With none of those
- * it answers `'ask'`**: the screen asks for the rough location, as *Near me* would (the owner's call),
- * and opens on `refusedRegion` if that is refused.
+ * is on; else on the place the field holds; else, in the centre picker, on the dive's own site —
+ * the centres near it are the likely ones; else on the places the diver has dived. **With none of
+ * those it answers `'ask'`**: the screen asks for the rough location, as *Near me* would (the
+ * owner's call), and opens on `refusedRegion` if that is refused.
  */
 export function pickerMapOpening(input: OpeningInput): MapRegion | 'ask' {
   for (const point of [input.fix, input.selected, input.anchor]) {

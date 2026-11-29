@@ -15,13 +15,13 @@ import { type MapPoint, type MapRegion } from '../domain/mapSites';
 import { movedFrom, pickerMapOpening, preciseEnough, zoomTowards } from '../domain/pickerMap';
 import { pickerMapPlaces, type PickerPlace, type PlaceKind } from '../domain/placePicker';
 import { formatCoordinates, unnamedCenter, unnamedSite } from '../format/display';
+import { roughPositionRefusalSentence } from '../format/positionRefusal';
 import { useMapOpening } from '../hooks/useMapOpening';
 import { t, useT } from '../i18n';
 import { firstParam } from '../navigation/placePick';
 import { completePositionPick, forgetPositionPick, positionPickRequest, type PositionPickRequest } from '../navigation/positionPick';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
-import { refusalSentence } from './PlacePickerScreen';
 
 /**
  * **Where is the site? / Where is the centre?** (`/pick/position`, issue #30) — *Choose on map* on
@@ -168,8 +168,9 @@ function PlacingMap({
   const shown = camera ?? opened;
   const precise = shown !== null && preciseEnough(shown);
   // **A point nobody chose is never placed** (final review): opened anywhere but on the page's own
-  // pin — the places dived, or the rough location, which may be kilometres off — the camera's centre
-  // is not the diver's choice until they have moved the map. The hint already says to move it.
+  // pin — the places dived, or the rough location, which may be kilometres off — the camera's
+  // centre is not the diver's choice until they have moved the map. The hint already says to move
+  // it.
   const chosen = start !== null || (camera !== null && opened !== null && movedFrom(opened, camera));
   const ready = precise && chosen;
   const unnamed = kind === 'site' ? unnamedSite : unnamedCenter;
@@ -184,7 +185,7 @@ function PlacingMap({
     <View style={styles.placePositionMap}>
       {opening.refusal !== null && (
         <View style={styles.pickerNote}>
-          <Text style={styles.pickerNoteText}>{refusalSentence(opening.refusal)}</Text>
+          <Text style={styles.pickerNoteText}>{roughPositionRefusalSentence(opening.refusal)}</Text>
         </View>
       )}
       <View style={styles.pickerMap}>

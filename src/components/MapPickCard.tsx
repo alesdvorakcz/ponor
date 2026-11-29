@@ -6,9 +6,10 @@ import { type ColorScheme } from '../theme/tokens';
 
 /**
  * **The card a pick on a map stands on** (issue #30): the place's name, its line, and one action —
- * *Use this site* under a chosen mark, *Create a site here* under a dropped pin, *Use this position*
- * on the placing screen. The line is whatever the caller says the place is (a list row's own line
- * for a mark, the coordinates for a pin), so a mark's card and that place's list row read alike.
+ * *Use this site* under a chosen mark, *Create a site here* under a dropped pin, *Use this
+ * position* on the placing screen. The line is whatever the caller says the place is (a list row's
+ * own line for a mark, the coordinates for a pin), so a mark's card and that place's list row read
+ * alike.
  *
  * *Close* is offered only where the card can go away and leave the map usable — the picker's; on
  * the placing screen the card is the way off, and `‹ Cancel` is the other. `disabled` holds the

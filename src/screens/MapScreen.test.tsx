@@ -336,7 +336,8 @@ it('tells an empty logbook apart from a logbook at sites with no position', asyn
   expect(unplaced).not.toContain('No dives logged yet');
   expect(unplaced).toContain('None of your 3 logged dives is at a site with a position yet');
   expect(unplaced).toContain('Use current position');
-  // Since #30 the create page has a second way to give a site a position, and the sentence names it.
+  // Since #30 the create page has a second way to give a site a position, and the sentence names
+  // it.
   expect(unplaced).toContain('Choose on map');
 });
 

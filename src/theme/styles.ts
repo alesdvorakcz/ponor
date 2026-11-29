@@ -314,8 +314,9 @@ export const PROFILE_SPARK_HEIGHT = 16;
  * Apple Maps hit-tests (`MAP_PIN`) and overflows it, and what overflows that box is not hit-tested
  * by the marker — on the simulator, presses 12 pt and more off a mark's centre missed it (review of
  * PR #85). Since #30 the map hands a press on a mark's drawn ink or its name to the mark
- * (`markAtPress`, DiveMap). DESIGN.md §0.5 records the 22 pt target as an exception. On Android, which draws a marker from its own bounds, the slot
- * is the marker and so the target; that is not checked on a device.
+ * (`markAtPress`, DiveMap). DESIGN.md §0.5 records the 22 pt target as an exception. On Android,
+ * which draws a marker from its own bounds, the slot is the marker and so the target; that is not
+ * checked on a device.
  */
 export const MAP_MARK_SLOT = 44;
 /**
@@ -2066,11 +2067,11 @@ function build(scheme: ColorScheme) {
       alignItems: 'center',
     },
     // **The pin's frame as a marker**: a square twice the pin's height, the pin at its top, so the
-    // tip is the frame's centre. On iOS it is centred on the 22 pt box (`mapPin`), as every mark is,
-    // and both are kept real views (`collapsable={false}`): Apple Maps sizes a marker from its first
-    // subview, and React Native flattens a view that only lays out — on the simulator the box was
-    // flattened away, the pin itself was measured, and its point drew 6 pt up and left of the tapped
-    // spot. Kept, the point lands within half a point. Android draws the frame as it is.
+    // tip is the frame's centre. On iOS it is centred on the 22 pt box (`mapPin`), as every mark
+    // is, and both are kept real views (`collapsable={false}`): Apple Maps sizes a marker from its
+    // first subview, and React Native flattens a view that only lays out — on the simulator the box
+    // was flattened away, the pin itself was measured, and its point drew 6 pt up and left of the
+    // tapped spot. Kept, the point lands within half a point. Android draws the frame as it is.
     mapDroppedPinFrame: {
       position: 'absolute',
       left: MAP_PIN / 2 - MAP_PIN_HEIGHT,

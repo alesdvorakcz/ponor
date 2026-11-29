@@ -352,7 +352,6 @@ const MARK_Z: Record<MapMarkKind, number> = { community: 1, centers: 2, mine: 3 
 /** The dropped pin is above every mark (#30). */
 const PIN_Z = 4;
 
-
 /**
  * How long a refit takes, in milliseconds.
  *
@@ -440,8 +439,8 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
           clearRadius: chosen ? Math.max(half, MAP_HALO_SIZE / 2) : half,
           labelWidth: estimateLabelWidth(mark.name, MAP_LABEL_METRICS),
           priority: labelPriority(mark),
-          // A chosen name may cover only what is drawn beneath it, and MapKit keeps a chosen mark at
-          // its kind's level (`MARK_Z`'s note).
+          // A chosen name may cover only what is drawn beneath it, and MapKit keeps a chosen mark
+          // at its kind's level (`MARK_Z`'s note).
           layer: MARK_Z[mark.kind],
           chosen,
         };

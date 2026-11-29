@@ -4,7 +4,8 @@ import { type MapPoint, type MapRegion } from '../domain/mapSites';
 import { refusedRegion, zoomTowards } from '../domain/pickerMap';
 import { roughPosition, type PositionOutcome, type PositionRefusal } from '../platform/location';
 
-/** A map that is off, waiting on the phone's answer, or open — and, open, whether it was refused. */
+/** A map that is off, waiting on the phone's answer, or open — and, open, whether it was
+ * refused. */
 export type MapOpening =
   | { state: 'closed' }
   | { state: 'asking' }

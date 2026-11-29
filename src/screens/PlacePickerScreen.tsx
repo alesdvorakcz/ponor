@@ -55,6 +55,7 @@ import {
   unnamedSite,
   type PickerWording,
 } from '../format/display';
+import { roughPositionRefusalSentence } from '../format/positionRefusal';
 import { useCatalogueSupplement, useNearbySupplement } from '../hooks/useCatalogueSupplement';
 import { useMapOpening } from '../hooks/useMapOpening';
 import { t, useT } from '../i18n';
@@ -112,23 +113,6 @@ type PickerItem =
   | { type: 'place'; key: string; group: PickerGroupKey; row: PickerRow }
   | { type: 'noCenter'; key: string }
   | { type: 'create'; key: string; name: string };
-
-/** Why Near me came back empty, worded for a list rather than for a pin that is stored. A timeout
- * and a failure ask the same of the diver, so they share a sentence; `roughPosition` never answers
- * `imprecise`, and it would mean the same if it did. The maps that ask for the same fix say the
- * same (#30: the picker's map, and the placing screen's). */
-export function refusalSentence(reason: PositionRefusal): string {
-  switch (reason) {
-    case 'denied':
-      return t('picker.locationDenied');
-    case 'servicesOff':
-      return t('picker.locationServicesOff');
-    case 'timedOut':
-    case 'imprecise':
-    case 'failed':
-      return t('picker.locationFailed');
-  }
-}
 
 /**
  * **Choose a site / Choose a centre** (`/pick/site`, `/pick/center`; issue #19) — the page the dive
@@ -475,9 +459,9 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
   // Near me's refusal, or the map's when it asked for the same fix and was refused.
   const refusal =
     nearMe.state === 'off' && nearMe.refusal !== null
-      ? refusalSentence(nearMe.refusal)
+      ? roughPositionRefusalSentence(nearMe.refusal)
       : mapOpening.state === 'open' && mapOpening.refusal !== null
-        ? refusalSentence(mapOpening.refusal)
+        ? roughPositionRefusalSentence(mapOpening.refusal)
         : null;
 
   const renderItem = ({ item }: { item: PickerItem }) => {
