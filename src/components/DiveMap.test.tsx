@@ -683,6 +683,25 @@ it('draws the dropped pin with its tip on the point, above every mark', async ()
   expect(pins[0]?.props.accessibilityElementsHidden).toBe(true);
 });
 
+/**
+ * **The pin hangs from a real 22 pt box, in a square centred on its point** (#30, found on the
+ * simulator): the library sizes an Apple Maps marker from its first subview, and React Native
+ * flattens a view that only lays out — the pin's 22 pt box was flattened away, the library measured
+ * the pin itself, and its point drew 6 pt up and left of the tapped spot. Kept as a real view, the
+ * box is what is measured, as under every mark, and the point lands within half a point.
+ */
+it('hangs the pin from a real 22 pt box, in a square frame whose centre is the tip', async () => {
+  const styles = makeStyles('light');
+  const t = await draw({ pin: WATER });
+  const box = t.root?.queryAll((n) => stylesOf(n).includes(styles.mapPin) && n.props.collapsable === false);
+  expect(box).toHaveLength(1);
+  const frame = t.root?.queryAll((n) => stylesOf(n).includes(styles.mapDroppedPinFrame))[0];
+  expect(frame?.props.collapsable).toBe(false);
+  const sheet = styles as unknown as Record<string, Record<string, number>>;
+  expect(sheet.mapDroppedPinFrame?.width).toBe(sheet.mapDroppedPinFrame?.height);
+  expect(sheet.mapDroppedPinFrame?.height).toBeCloseTo(2 * (sheet.mapDroppedPin?.height ?? 0), 5);
+});
+
 it('draws no pin when there is none', async () => {
   const t = await draw({ pin: null });
   expect(markers(t)).toHaveLength(MARKS.length);

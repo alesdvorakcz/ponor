@@ -350,8 +350,6 @@ const MARK_Z: Record<MapMarkKind, number> = { community: 1, centers: 2, mine: 3 
 /** The dropped pin is above every mark (#30). */
 const PIN_Z = 4;
 
-/** The dropped pin's point is the bottom centre of its drawing — where Android anchors it. */
-const PIN_ANCHOR = { x: 0.5, y: 1 } as const;
 
 /**
  * How long a refit takes, in milliseconds.
@@ -518,21 +516,25 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
           coordinate={pin}
           // Above every mark (`MARK_Z`): the pin is what the card beneath is about.
           zIndex={PIN_Z}
-          // The point is the tip: on iOS the pin hangs from the 22 pt box with its tip on the box's
-          // centre (`mapDroppedPinSlot`); Android anchors the drawing's own bottom centre.
-          anchor={PIN_ANCHOR}
+          // The point is the tip, and the tip is the centre of the pin's square frame
+          // (`mapDroppedPinFrame`) — so the frame's middle is the coordinate, as a mark's is.
+          anchor={MARK_ANCHOR}
           // The card says what the pin is; the pin itself is neither pressed nor read out.
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
           {Platform.OS === 'ios' ? (
-            <View style={styles.mapPin}>
-              <View style={styles.mapDroppedPinSlot}>
+            // Both real views, never flattened: the 22 pt box is what the library must measure,
+            // as it does under every mark (`mapDroppedPinFrame`'s note).
+            <View style={styles.mapPin} collapsable={false}>
+              <View style={styles.mapDroppedPinFrame} collapsable={false}>
                 <DroppedPinDrawing scheme={scheme} />
               </View>
             </View>
           ) : (
-            <DroppedPinDrawing scheme={scheme} />
+            <View style={styles.mapDroppedPinFrameAndroid} collapsable={false}>
+              <DroppedPinDrawing scheme={scheme} />
+            </View>
           )}
         </Marker>
       )}

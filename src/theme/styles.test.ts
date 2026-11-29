@@ -395,6 +395,23 @@ describe('the dive detail’s rows', () => {
  */
 describe('the picker map (#30)', () => {
   /**
+   * **The pin is one teardrop, its point on the spot** — a square with three corners rounded to a
+   * circle and the fourth sharp, turned so the sharp corner points down. Drawn as a disc over a
+   * turned square it read as two marks on the simulator: a diamond is widest in its middle, so it
+   * hung under the disc rather than growing out of it.
+   */
+  it.each(['dark', 'light'] as const)('draws the pin as one teardrop pointing down (%s)', (scheme) => {
+    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
+    const head = sheet.mapDroppedPinHead ?? {};
+    const round = (head.width as number) / 2;
+    expect([head.borderTopLeftRadius, head.borderTopRightRadius, head.borderBottomRightRadius]).toEqual([round, round, round]);
+    expect(head.borderBottomLeftRadius).toBe(0);
+    expect(head.transform).toEqual([{ rotate: '-45deg' }]);
+    // The drawing ends at the point: half the head above its centre, half a diagonal below.
+    expect(sheet.mapDroppedPin?.height).toBeCloseTo(round + (head.width as number) * Math.SQRT1_2, 5);
+  });
+
+  /**
    * **The dropped pin and a centre you have dived with are ink too** (§0.1): the pin's head is `fg`
    * ringed in `surface` with a `surface` dot, its tip `fg`; the dived centre is the square filled —
    * `fg` inside a `surface` edge, as the count pill is.
@@ -404,7 +421,6 @@ describe('the picker map (#30)', () => {
     const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
     expect([sheet.mapDroppedPinHead?.backgroundColor, sheet.mapDroppedPinHead?.borderColor]).toEqual([theme.fg, theme.surface]);
     expect(sheet.mapDroppedPinDot?.backgroundColor).toBe(theme.surface);
-    expect(sheet.mapDroppedPinTip?.backgroundColor).toBe(theme.fg);
     expect([sheet.mapSquareDived?.backgroundColor, sheet.mapSquareDived?.borderColor]).toEqual([theme.fg, theme.surface]);
   });
 });
