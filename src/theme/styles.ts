@@ -5211,6 +5211,52 @@ function build(scheme: ColorScheme) {
     newPlaceSaveUnavailable: {
       opacity: 0.35,
     },
+    // **The card a map pick stands on** (issue #30): a chosen mark's, a dropped pin's, placing's
+    // own. The sheet's ground and top corners (§0.2 `sheet`, the Map tab's sheet), the place's name
+    // over its list row's line, *Close* in the one treatment for leaving, and the app's one
+    // primary button (`action`), dimmed like the create page's unavailable save while it waits.
+    mapPickCard: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      // 16 to the name, as the sheet's own: 3 here and the text column's 13 (below), so *Close*'s
+      // 48 dp box can start at the card's top with its label on the name's line.
+      paddingTop: 3,
+      paddingHorizontal: CONTENT_INSET,
+      gap: 14,
+      borderTopLeftRadius: 16,
+      borderTopRightRadius: 16,
+      backgroundColor: theme.sheet,
+    },
+    mapPickCardHead: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 12,
+    },
+    mapPickCardText: {
+      flex: 1,
+      gap: 4,
+      paddingTop: 13,
+    },
+    mapPickCardName: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 18,
+      lineHeight: 22,
+      color: theme.fg,
+    },
+    mapPickCardMeta: {
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: theme.fgMuted,
+    },
+    // *Close*: §0.5's 48 dp target, the back control's face.
+    mapPickCardClose: backControl,
+    mapPickCardCloseLabel: backControlLabel,
+    mapPickCardWaiting: {
+      opacity: 0.35,
+    },
     // *+ Add a name*, under a site's *Other names* rows (issue #31): the picker's *Near me* pill
     // (`outlinePill`), as the canvas draws it, on a row of its own on the column.
     newPlaceAddNames: {
