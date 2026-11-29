@@ -180,7 +180,19 @@ function PlacingMap({
     onPlace({ latitude: shown.latitude, longitude: shown.longitude });
   };
 
-  if (opening.state !== 'open') return <View style={styles.placePositionMap} />;
+  // While the phone answers, the ground and a word on it (review of PR #88), as the picker's pill
+  // says *Locating…* for the same wait: an empty map could otherwise stand for the whole timeout.
+  if (opening.state !== 'open') {
+    return (
+      <View style={styles.placePositionMap}>
+        <View style={styles.pickerMapHintRow} pointerEvents="none">
+          <View style={styles.pickerMapHint}>
+            <Text style={styles.pickerMapHintText}>{t('picker.locating')}</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={styles.placePositionMap}>
       {opening.refusal !== null && (
