@@ -25,21 +25,24 @@ import { themeFor } from '../theme/resolve';
  * library, which is code this repo owns and can get wrong:
  *
  *  · one mark per place, at the coordinate the domain computed;
- *  · that each of the three kinds draws its own **ink weight** — outlined, outlined, filled — and
- *    its own interior — a count, a `storefront` glyph, or nothing — and that the glyph is the
- *    filter's own symbol, through `symbolName`;
+ *  · that each of the three kinds draws its own **shape** (issue #84) — an ink pill with a count,
+ *    a hollow dot, a square with a `storefront` — and that the glyph is the filter's own symbol,
+ *    through `symbolName`;
+ *  · that a mark carries its name once the map is laid out, and that the name is neither pressed
+ *    nor read aloud;
  *  · that pressing a mark reports that mark, kind and all;
- *  · that the selected mark inverts and no other, **including a mark of another kind carrying
- *    the same key**, which is a collision the key space allowed the day the layers became a
- *    filter;
+ *  · that the selected mark grows and is haloed and no other, **including a mark of another kind
+ *    carrying the same key**, which is a collision the key space allowed the day the layers became
+ *    a filter;
  *  · that the diver's position is drawn only when the caller says the permission is granted;
  *  · that **no paint reaches a `View` from outside the stylesheet**, which is §0.1's guard for
  *    this screen and the reason `unexpectedGraphics` is swept here at all.
  *
  * **What only the simulator can settle**, and what the report for this task therefore had to
- * cover by looking: whether the three marks read as three kinds of thing at 26 pt over Apple's
+ * cover by looking: whether the three marks read as three kinds of thing over Apple's muted
  * cartography in both themes — which M3e claimed on exactly this evidence and the owner then
- * disproved by using the app — whether a `storefront` at 14 pt is a shop or a smudge, whether the
+ * disproved by using the app — whether a mark sits on its coordinate (issue #84 measured three
+ * layouts that did not), whether a name lands where `placeLabels` projected it, whether the
  * region actually frames the pins, whether a mark is pressable at all, and whether the map
  * renders.
  *
@@ -53,14 +56,15 @@ import { themeFor } from '../theme/resolve';
 const REGION = { latitude: 43.5, longitude: 16.4, latitudeDelta: 0.5, longitudeDelta: 0.5 };
 
 const MARKS: MapMark[] = [
-  { kind: 'mine', key: 'site:s1', label: 'Blue Hole, 4 dives', point: { latitude: 43.5, longitude: 16.4 }, badge: '4' },
-  { kind: 'mine', key: 'site:s2', label: 'Shark Point, 1 dive', point: { latitude: 43.6, longitude: 16.5 }, badge: '1' },
+  { kind: 'mine', key: 'site:s1', label: 'Blue Hole, 4 dives', name: 'Blue Hole', point: { latitude: 43.5, longitude: 16.4 }, badge: '4' },
+  { kind: 'mine', key: 'site:s2', label: 'Shark Point, 1 dive', name: 'Shark Point', point: { latitude: 43.6, longitude: 16.5 }, badge: '1' },
 ];
 
 const SITE: MapMark = {
   kind: 'community',
   key: 'c1',
   label: 'Vis, dive site',
+  name: 'Vis',
   point: { latitude: 43, longitude: 16 },
 };
 
@@ -68,6 +72,7 @@ const CENTRE: MapMark = {
   kind: 'centers',
   key: 'c1',
   label: 'Ponorka, dive centre',
+  name: 'Ponorka',
   point: { latitude: 43.2, longitude: 16.2 },
 };
 
@@ -117,6 +122,28 @@ function findSymbols(t: RenderResult) {
   return t.root ? t.root.queryAll((n) => typeof n.type === 'string' && n.type.includes('SymbolModule')) : [];
 }
 
+/**
+ * **Lay the map out**, which a mocked map never does on its own: the names beside the marks are
+ * placed against the map's size (`placeLabels`), and before a layout there is no size and so no
+ * name. 400 × 800 is a phone's map; `REGION` frames every fixture mark on it with room to spare.
+ */
+/** A region framing every fixture mark — `REGION` alone leaves `SITE` and `CENTRE` off the map. */
+const FRAMED = { latitude: 43.3, longitude: 16.25, latitudeDelta: 1, longitudeDelta: 1 };
+
+async function layOut(t: RenderResult, size = { width: 400, height: 800 }) {
+  await act(async () => {
+    (mapView(t).props.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { x: 0, y: 0, ...size } } });
+  });
+}
+
+/** The names drawn beside a mark — the text of its `mapLabel` pill, if it has one. */
+function namesIn(t: RenderResult, styles: ReturnType<typeof makeStyles>) {
+  return markers(t).map((m) => {
+    const pill = m.queryAll((n) => stylesOf(n).includes(styles.mapLabel))[0];
+    return pill === undefined ? null : textIn(pill).join('');
+  });
+}
+
 function stylesOf(node: { props?: { style?: unknown } }): unknown[] {
   return [node.props?.style].flat(5).filter(Boolean);
 }
@@ -158,59 +185,31 @@ it('badges every mark with its own count, one included', async () => {
 });
 
 /**
- * **The mark vocabulary, as a table over all three kinds at once** (M3k).
+ * **The mark vocabulary, as a table over all three kinds at once** (issue #84, the owner's pick D).
  *
- * §0.1 leaves no hue and M3c spent plain shape by building it and looking, so what is left is
- * **ink weight** and **an interior**, inside one identical 26 pt disc. M3e spent the interior
- * alone — a numeral, a `storefront`, or nothing — and the owner found by using the map that three
- * interiors are not three marks. So the table now has two columns:
+ * Three shapes, so the kinds read apart before anything inside them does: the diver's own place
+ * is an ink pill carrying its count (`mapCount`), a community site a small hollow dot with a pip
+ * (`mapDot`), a dive centre a small square with the shop (`mapSquare`). Each row asserts its own
+ * shape AND that the other two are absent, and what it carries inside — because "a site draws no
+ * glyph" is worth nothing beside "a centre does".
  *
- *  · a community site is the disc drawn **filled**, and carries nothing;
- *  · a place of the diver's own and a dive centre are **outlined**, and are told apart by their
- *    interiors — the pair the interior is left to separate, chosen because §3 says the confusion
- *    this map may not create is a centre reading as a site.
- *
- * Written as one table rather than one test per kind because every claim in it is really about
- * the OTHERS: "a site draws no glyph" is worth nothing beside "a centre does", and "a site is
- * filled" is worth nothing unless the other two are not.
+ * (Until #84 the three were one 26 pt disc told apart by fill and interior, M3k; the owner found
+ * the map hard to use and picked this on the design canvas.)
  */
 it.each([
-  ['a place of the diver’s own', MARKS[0]!, { text: ['4'], glyphs: 1, filled: false }],
-  ['a community site', SITE, { text: [], glyphs: 0, filled: true }],
-  ['a dive centre', CENTRE, { text: [], glyphs: 1, filled: false }],
-] as const)('draws %s in its own ink and no other kind’s interior', async (_label, mark, expected) => {
-  const styles = makeStyles('light');
+  ['a place of the diver’s own', MARKS[0]!, { shape: 'mapCount', text: ['4'], glyphs: 0 }],
+  ['a community site', SITE, { shape: 'mapDot', text: [], glyphs: 0 }],
+  ['a dive centre', CENTRE, { shape: 'mapSquare', text: [], glyphs: 1 }],
+] as const)('draws %s in its own shape and no other kind’s', async (_label, mark, expected) => {
+  const styles = makeStyles('light') as unknown as Record<string, unknown>;
   const t = await draw({ marks: [mark] });
   const node = markers(t)[0];
   expect(node).toBeDefined();
+  for (const shape of ['mapCount', 'mapDot', 'mapSquare']) {
+    expect(node!.queryAll((n) => stylesOf(n).includes(styles[shape]))).toHaveLength(shape === expected.shape ? 1 : 0);
+  }
   expect(textIn(node!)).toEqual([...expected.text]);
-  // The numeral and the glyph are counted together — one is a `Text`, one is a native symbol
-  // view — so "a badge carries no glyph", "a centre carries no numeral" and "a site carries
-  // neither" are one assertion over all three rather than three shapes of check that could each
-  // be wrong on its own.
-  const glyphs = node!.queryAll((n) => typeof n.type === 'string' && n.type.includes('SymbolModule'));
-  expect(textIn(node!).length + glyphs.length).toBe(expected.glyphs);
-  // ...and the weight, which is the distinction a diver sees first and the one M3e did not have.
-  expect(node!.queryAll((n) => stylesOf(n).includes(styles.mapMarkDotFilled))).toHaveLength(
-    expected.filled ? 1 : 0,
-  );
-});
-
-/**
- * **Both catalogue marks are the same disc, and only the ink differs.** They share `mapMarkDot`
- * — the disc M3c grew to 26 pt to make pressable at all — so an overlap between them reads as two
- * marks rather than as one stacked card (M3c's measurement of the shape alternative), and the
- * filled one cannot acquire a diameter of its own.
- *
- * The place's badge is deliberately not in this table: it is a pill that grows with a three-digit
- * count, so `styles.test.ts` ties its height and minimum width to this disc instead.
- */
-it.each([SITE, CENTRE] as const)('gives every catalogue mark the same disc', async (mark) => {
-  const styles = makeStyles('light');
-  const t = await draw({ marks: [mark] });
-  const node = markers(t)[0];
-  expect(node).toBeDefined();
-  expect(node!.queryAll((n) => stylesOf(n).includes(styles.mapMarkDot))).toHaveLength(1);
+  expect(findSymbols(t)).toHaveLength(expected.glyphs);
 });
 
 /**
@@ -241,123 +240,137 @@ it('reports the mark that was pressed, kind and all', async () => {
   expect(onSelect).toHaveBeenCalledWith(SITE);
 });
 
-// §0.6's option-chip rule read on a map: "`surface` behind an unselected chip, `action` ink
-// behind the selected one". Both halves asserted, because "the selected one is inverted" alone
-// would pass for a component that inverted every mark.
-it('inverts the selected mark and leaves every other mark alone', async () => {
-  const styles = makeStyles('dark');
-  const t = await draw({ scheme: 'dark', selected: { kind: 'mine', key: 'site:s2' } });
-  const inverted = markers(t).map((m) =>
-    m.queryAll((n) => stylesOf(n).includes(styles.mapMarkBadgeSelected)).length,
-  );
-  expect(inverted).toEqual([0, 1]);
-  const label = markers(t).map((m) =>
-    m.queryAll((n) => stylesOf(n).includes(styles.mapMarkBadgeLabelSelected)).length,
-  );
-  expect(label).toEqual([0, 1]);
+/**
+ * **A chosen mark grows and is haloed** (issue #84, the owner's pick D): the canvas's selected
+ * place is bigger, sits in a soft disc of ink, and — when it is named — has its name inverted.
+ * No hue and no inverted fill: `action` is `fg`, so the ink pill has nothing to invert into, and
+ * one treatment for every kind is what makes a focused site and a pressed place the same state.
+ *
+ * Asserted per mark, chosen and not, so a halo on every mark or on none fails alike.
+ */
+it('grows and haloes the chosen mark of every kind, and only the chosen one', async () => {
+  const styles = makeStyles('light');
+  const place = MARKS[0]!;
+  const all = [place, SITE, { ...CENTRE, key: 'c2' }];
+  const grown = [styles.mapCountChosen, styles.mapDotChosen, styles.mapSquareChosen];
+  for (const target of all) {
+    const t = await draw({ marks: all, selected: { kind: target.kind, key: target.key } });
+    const haloed = markers(t).map((m) => m.queryAll((n) => stylesOf(n).includes(styles.mapMarkHalo)).length);
+    expect(haloed).toEqual(all.map((mark) => (mark === target ? 1 : 0)));
+    const big = markers(t).map((m) => m.queryAll((n) => stylesOf(n).some((st) => grown.includes(st as never))).length);
+    expect(big).toEqual(all.map((mark) => (mark === target ? 1 : 0)));
+  }
 });
 
 /**
  * **A selection names a kind as well as a key, and that is not tidiness** (M3e).
  *
- * The three kinds draw together now, and their keys come from two different vocabularies: a
- * place key is `site:<id>` (`catalogueSiteIdentity`), a catalogue mark's key is the row's own
- * id, and `dive_sites` and `dive_centers` are two tables whose ids are drawn from one generator
- * but are not one namespace. Two marks of different kinds carrying one key is therefore reachable
- * — it is the fixture below — and a comparison on the key alone would invert the wrong one and
- * open the wrong sheet.
- *
- * **Anchored on the two kinds that CAN be chosen** (M3k). It used to pit a community site against
- * a centre; a community mark is drawn filled now and has no chosen form at all, so that pairing
- * would have gone on passing whether the kind were compared or not. A place and a centre are the
- * two marks with an inverted state, so this is the pairing where dropping `selected.kind ===
- * mark.kind` is red — measured, not assumed.
+ * The three kinds draw together, and their keys come from two different vocabularies: a place key
+ * is `site:<id>` (`catalogueSiteIdentity`), a catalogue mark's key is the row's own id, and
+ * `dive_sites` and `dive_centers` are two tables whose ids are drawn from one generator but are not
+ * one namespace. Two marks of different kinds carrying one key is therefore reachable — it is the
+ * fixture below — and a comparison on the key alone would choose the wrong one and open the wrong
+ * sheet.
  */
-it('inverts only the mark whose kind AND key were selected', async () => {
+it('chooses only the mark whose kind AND key were selected', async () => {
   const styles = makeStyles('light');
   const place = MARKS[0]!;
   const centre: MapMark = { ...CENTRE, key: place.key };
   const t = await draw({ marks: [place, centre], selected: { kind: 'centers', key: place.key } });
   expect(centre.key).toBe(place.key);
-  const inverted = markers(t).map(
-    (m) =>
-      m.queryAll((n) => stylesOf(n).includes(styles.mapMarkDotSelected)).length +
-      m.queryAll((n) => stylesOf(n).includes(styles.mapMarkBadgeSelected)).length,
-  );
+  const haloed = markers(t).map((m) => m.queryAll((n) => stylesOf(n).includes(styles.mapMarkHalo)).length);
+  expect(haloed).toEqual([0, 1]);
+});
+
+/**
+ * **Choosing a mark changes its size and nothing else about it** — its ink, and its shape, so a
+ * chosen site never reads as a centre (§3's one forbidden confusion). Measured by taking the grown
+ * style and the halo away: what is left is the unchosen mark exactly.
+ */
+it.each(['light', 'dark'] as const)('keeps a chosen mark’s ink and shape (%s)', async (scheme) => {
+  const styles = makeStyles(scheme);
+  for (const mark of [MARKS[0]!, SITE, CENTRE]) {
+    const paint = async (selected: MapMarkRef | null) => {
+      const node = markers(await draw({ scheme, marks: [mark], selected }))[0];
+      return node!.queryAll((n) => stylesOf(n).length > 0).flatMap((n) => stylesOf(n));
+    };
+    const extra = [styles.mapCountChosen, styles.mapCountLabelChosen, styles.mapDotChosen, styles.mapSquareChosen];
+    const plain = await paint(null);
+    const chosen = await paint({ kind: mark.kind, key: mark.key });
+    expect(plain.length).toBeGreaterThan(0);
+    expect(chosen.filter((st) => !extra.includes(st as never)).length).toBe(plain.length + 1);
+    expect(chosen).toContain(styles.mapMarkHalo);
+  }
+});
+
+/** A centre's shop is drawn in ink whether or not the centre is chosen — its square is never
+ * inverted — and grows with the square. */
+it.each([
+  [null, 12],
+  [{ kind: 'centers', key: 'c1' } as MapMarkRef, 16],
+] as const)('draws a centre’s glyph in ink, chosen or not', async (selected, size) => {
+  const theme = themeFor('dark');
+  const t = await draw({ scheme: 'dark', marks: [CENTRE], selected });
+  expect(findSymbols(t).map((s) => s.props.tintColor)).toEqual([theme.fg]);
+  expect(findSymbols(t).map((s) => s.props.size)).toEqual([size]);
+});
+
+// ---------------------------------------------------------------------------------------
+// Names beside the marks (issue #84)
+// ---------------------------------------------------------------------------------------
+
+/**
+ * **A mark carries its name once the map has a size to place it against** — and a mocked map has
+ * no size until it is laid out, which is also the first frame on a device. The names are placed
+ * by `placeLabels` (domain/mapLabels.ts, which owns the rules and their tests); what is pinned
+ * here is that the component asks it and draws what it answers.
+ */
+it('names each mark once the map is laid out, and none before', async () => {
+  const styles = makeStyles('light');
+  const t = await draw({ region: FRAMED, marks: [MARKS[0]!, SITE, CENTRE] });
+  expect(namesIn(t, styles)).toEqual([null, null, null]);
+  await layOut(t);
+  expect(namesIn(t, styles)).toEqual(['Blue Hole', 'Vis', 'Ponorka']);
+});
+
+/** The chosen mark's name is drawn in ink — the one inverted thing on the map. */
+it('inverts the chosen mark’s name and no other', async () => {
+  const styles = makeStyles('light');
+  const t = await draw({ region: FRAMED, marks: [MARKS[0]!, SITE], selected: { kind: 'community', key: SITE.key } });
+  await layOut(t);
+  const inverted = markers(t).map((m) => m.queryAll((n) => stylesOf(n).includes(styles.mapLabelChosen)).length);
   expect(inverted).toEqual([0, 1]);
 });
 
 /**
- * **A community site cannot be inverted, so chosen it is lifted and keeps its ink** (M3k, then
- * issue #21).
- *
- * `selectedFill`'s lever for "this one is chosen" is inverted ink — but `action` **is** `fg` in
- * both themes (§0.2), so a mark already drawn at full ink has nowhere to invert to. That is why the
- * kind that gets the fill is the kind a press never chooses (M3f). A map pointed at a site does
- * choose one, though, and a state nothing shows is one the diver cannot find in a bay of sites —
- * so the chosen form is the canvas's lift (`mapMarkLifted`: bigger, floating), which needs no ink.
- *
- * Three halves, because each alone would be satisfied by an accident: the premise (the mark IS
- * drawn in the ink inversion would move it to — if `action` and `fg` ever part company this wants
- * deciding again); the ink unchanged by a selection (a chosen site redrawn outlined would read as
- * a centre, the one confusion §3 forbids); and the lift present when chosen and only then.
- *
- * **And the comparison is made to be about something** (M3k mutation pass): two renders of a mark
- * that drew nothing styled are two empty lists, and equal — measured once by replacing the branch
- * with a bare `<View />`. The `toContain` lines are what make that a failure here.
+ * **A name is never what a press lands on, and never what a screen reader reads.** The mark
+ * carries its full spoken label (`label`, which names the kind too); the name beside it would be
+ * a second, shorter announcement of the same place.
  */
-it.each(['light', 'dark'] as const)('lifts a chosen community site and leaves its ink alone (%s)', async (scheme) => {
-  const theme = themeFor(scheme);
-  const styles = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
-  expect(theme.action).toBe(theme.fg);
-  expect(styles.mapMarkDotFilled?.backgroundColor).toBe(theme.action);
-
-  const discs = async (selected: MapMarkRef | null) => {
-    const mark = markers(await draw({ scheme, marks: [SITE], selected }))[0];
-    expect(mark).toBeDefined();
-    return mark!.queryAll((n) => stylesOf(n).length > 0).flatMap((n) => stylesOf(n));
-  };
-  const unselected = await discs(null);
-  const chosen = await discs({ kind: 'community', key: SITE.key });
-  expect(unselected).toContain(styles.mapMarkDotFilled);
-  expect(unselected).not.toContain(styles.mapMarkLifted);
-  expect(chosen).toContain(styles.mapMarkDotFilled);
-  expect(chosen).toContain(styles.mapMarkLifted);
-  expect(chosen).not.toContain(styles.mapMarkDotSelected);
-  // Nothing else moves: take the lift away and it is the unselected mark exactly.
-  expect(chosen.filter((s) => s !== styles.mapMarkLifted)).toEqual(unselected);
-});
-
-/**
- * **Every kind of mark says "chosen" the same way** (issue #21): the lift reaches the two
- * outlined marks too, on top of their inversion, so a focused community site and a pressed place
- * are visibly the same state. Asserted per mark, chosen and not, so a lift on every mark or on
- * none fails alike.
- */
-it('lifts the chosen mark of every kind, and only the chosen one', async () => {
+it('keeps the name out of presses and out of the accessibility tree', async () => {
   const styles = makeStyles('light');
-  const place = MARKS[0]!;
-  const all = [place, SITE, { ...CENTRE, key: 'c2' }];
-  for (const target of all) {
-    const t = await draw({ marks: all, selected: { kind: target.kind, key: target.key } });
-    const lifted = markers(t).map(
-      (m) => m.queryAll((n) => stylesOf(n).includes(styles.mapMarkLifted)).length,
-    );
-    expect(lifted).toEqual(all.map((mark) => (mark === target ? 1 : 0)));
-  }
+  const t = await draw({ region: FRAMED, marks: [SITE] });
+  await layOut(t);
+  const pill = markers(t)[0]!.queryAll((n) => stylesOf(n).includes(styles.mapLabel))[0];
+  expect(pill).toBeDefined();
+  expect(pill!.props.pointerEvents).toBe('none');
+  expect(pill!.props.accessibilityElementsHidden).toBe(true);
+  expect(markers(t)[0]!.props.accessibilityLabel).toBe(SITE.label);
 });
 
-/** And the glyph inside a selected centre inverts with its disc — a `storefront` left in `fg`
- * on an `action` ground is ink on its own colour, which is a mark that vanishes at the moment a
- * diver presses it. The badge's numeral has had this covered since M2n; the glyph is new. */
-it.each([
-  [null, 'fg'],
-  [{ kind: 'centers', key: 'c1' } as MapMarkRef, 'actionFg'],
-] as const)('inverts a centre’s glyph with its disc', async (selected, token) => {
-  const theme = themeFor('dark');
-  const t = await draw({ scheme: 'dark', marks: [CENTRE], selected });
-  expect(findSymbols(t).map((s) => s.props.tintColor)).toEqual([theme[token]]);
-  expect(theme.fg).not.toBe(theme.actionFg);
+/** Too little room — a map narrower than any name — and the mark is drawn bare. */
+it('draws a mark bare where its name has no room', async () => {
+  const styles = makeStyles('light');
+  const t = await draw({ marks: [SITE], region: { ...REGION, latitude: 43, longitude: 16 } });
+  await layOut(t, { width: 60, height: 800 });
+  expect(namesIn(t, styles)).toEqual([null]);
+  expect(markers(t)).toHaveLength(1);
+});
+
+// **Apple's muted map** (issue #84, the owner's pick D): the cartography steps back so the marks
+// and their names lead. iOS's type; Android keeps the standard map.
+it('asks for Apple’s muted map', async () => {
+  expect(mapView(await draw()).props.mapType).toBe('mutedStandard');
 });
 
 // **The permission rule, from the one side a test can see it.** §3 spends a whole Settings row
@@ -466,10 +479,14 @@ it('names its three kinds once', () => {
 it.each(['light', 'dark'] as const)('paints the marks from the sheet, and never from the depth scale (%s)', async (scheme) => {
   const t = await draw({
     scheme,
+    region: FRAMED,
     marks: [...MARKS, SITE, CENTRE],
     selected: { kind: 'mine', key: 'site:s1' },
     showsUserLocation: true,
   });
+  // Laid out, so the names are on the tree and swept too.
+  await layOut(t);
+  expect(namesIn(t, makeStyles(scheme)).filter((n) => n !== null).length).toBeGreaterThan(0);
   expect(unexpectedGraphics(t, scheme)).toEqual([]);
 
   const palette: readonly string[] = [...depthScale.light, ...depthScale.dark];
@@ -620,6 +637,6 @@ it('reports where the camera settled, once per gesture rather than once per fram
   await act(async () => {
     (mapView(t).props.onRegionChangeComplete as (region: MapRegion, details: unknown) => void)(ELSEWHERE, {});
   });
-  expect(settled).toHaveBeenLastCalledWith(ELSEWHERE, {});
+  expect(settled).toHaveBeenLastCalledWith(ELSEWHERE);
   expect(cameraOf(t)).toBe(ELSEWHERE);
 });

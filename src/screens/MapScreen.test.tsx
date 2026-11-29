@@ -1499,12 +1499,12 @@ describe('pointed at one place', () => {
     return t;
   }
 
-  /** The marks drawn chosen — lifted, the one chosen form every kind of mark shares (`DiveMap`;
-   * the outlined two also invert, which `DiveMap.test.tsx` owns). */
+  /** The marks drawn chosen — haloed, the one chosen form every kind of mark shares (issue #84,
+   * `DiveMap`; that each also grows is `DiveMap.test.tsx`'s). */
   function chosenMarks(t: RenderResult): string[] {
-    const lifted = makeStyles('light').mapMarkLifted;
+    const halo = makeStyles('light').mapMarkHalo;
     return markers(t)
-      .filter((m) => m.queryAll((n) => [n.props?.style].flat(5).includes(lifted)).length > 0)
+      .filter((m) => m.queryAll((n) => [n.props?.style].flat(5).includes(halo)).length > 0)
       .map((m) => String(m.props.accessibilityLabel));
   }
 
@@ -1917,4 +1917,88 @@ describe('in Czech', () => {
     expect(textIn(t)).toContain('Mapa');
     expect(textIn(t)).not.toContain('Map');
   });
+
+  /**
+   * **The marks are kept between renders, and a change of language is a change of them** (review
+   * of #85): their spoken labels are worded in the app's language, and nothing they are built
+   * from — the dives, the catalogue, the filter — changes when the language does.
+   */
+  it('re-words its marks when the language changes under it', async () => {
+    await cleanup();
+    setActiveLanguage('en');
+    mockUseDives.mockReturnValue(divesState([pinned(), pinned({ id: 'd2' })]));
+    const t = await show();
+    expect(markLabels(t)).toEqual(['Blue Hole, 2 dives']);
+
+    await act(() => {
+      setActiveLanguage('cs');
+    });
+    expect(markLabels(t)).toEqual(['Blue Hole, 2 ponory']);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// Issue #84 — names beside the marks, and the filter as the legend
+// ---------------------------------------------------------------------------------------
+
+/**
+ * **The map is handed the same marks while nothing they are built from changes** (review of #85):
+ * it places every name beside every mark again whenever its marks change, so a fresh set on every
+ * render of this screen was every name re-placed on every render, across the whole community
+ * catalogue. Choosing a mark re-renders the screen and changes none of what the marks are built
+ * from, so every mark keeps the very coordinate object it was drawn with.
+ */
+it('hands the map the same marks when nothing they are built from has changed', async () => {
+  mockUseDives.mockReturnValue(divesState([pinned()]));
+  const t = await show();
+  await press(t, 'Show community sites');
+  const before = markers(t).map((m) => m.props.coordinate as unknown);
+  expect(before).toHaveLength(2);
+
+  await tapMark(t, 'Blue Hole, 1 dive');
+  // The screen did re-render: the pressed mark is the chosen one now, its sheet open.
+  const halo = makeStyles('light').mapMarkHalo;
+  expect(markers(t).filter((m) => m.queryAll((n) => [n.props?.style].flat(5).includes(halo)).length > 0)).toHaveLength(1);
+  const after = markers(t).map((m) => m.props.coordinate as unknown);
+  expect(after).toHaveLength(2);
+  after.forEach((coordinate, i) => expect(coordinate).toBe(before[i]));
+});
+
+/**
+ * **Each mark is named by its place alone** — the site's or centre's own name, never the spoken
+ * label, which also names the kind (*"Blue Hole, 2 dives"*, *"Vis, dive site"*): beside the mark
+ * the shape already says the kind. Laid out first, because a map with no size names nothing.
+ */
+it('names each mark beside it by its place alone', async () => {
+  mockUseDives.mockReturnValue(divesState([pinned(), pinned({ id: 'd2' })]));
+  mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, site({ id: 'vis', name: 'Vis', latitude: 43.06, longitude: 16.18 })]));
+  mockUseDiveCenters.mockReturnValue(centresState([centre({ name: 'Ponorka', latitude: 43.3, longitude: 16.3 })]));
+  const t = await show();
+  await press(t, 'Show community sites');
+  await press(t, 'Show dive centres');
+  const map = allNodes(t).find((n) => n.props?.initialRegion !== undefined);
+  await act(async () => {
+    (map!.props.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 800 } } });
+  });
+  const pill = makeStyles('light').mapLabel;
+  const names = markers(t).map((m) =>
+    m
+      .queryAll((n) => [n.props?.style].flat(5).includes(pill))
+      .flatMap((p) => p.queryAll((n) => n.type === 'Text').flatMap((n) => n.children))
+      .join(''),
+  );
+  expect(names.sort()).toEqual(['Blue Hole', 'Ponorka', 'Vis']);
+  expect(markLabels(t).sort()).toEqual(['Blue Hole, 2 dives', 'Ponorka, dive centre', 'Vis, dive site']);
+});
+
+/** **The filter is the legend**: each switch draws the mark it puts on the map, not a symbol. */
+it('shows each kind’s own mark in the filter', async () => {
+  mockUseDives.mockReturnValue(divesState([pinned()]));
+  const t = await show();
+  const styles = makeStyles('light');
+  const kinds = [styles.mapKindMine, styles.mapKindDot, styles.mapKindSquare];
+  const drawn = capsuleButtons(t).map((b) =>
+    kinds.findIndex((k) => b.queryAll((n) => [n.props?.style].flat(5).includes(k)).length > 0),
+  );
+  expect(drawn).toEqual([0, 1, 2]);
 });

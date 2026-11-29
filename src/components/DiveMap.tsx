@@ -1,10 +1,22 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import MapView, { Marker } from 'react-native-maps';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 
+import { estimateLabelWidth, placeLabels, type LabelSide, type MapSize } from '../domain/mapLabels';
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
-import { makeStyles } from '../theme/styles';
+import {
+  makeStyles,
+  MAP_CHOSEN,
+  MAP_COUNT,
+  MAP_DOT,
+  MAP_HALO_SIZE,
+  MAP_LABEL_GAP,
+  MAP_LABEL_METRICS,
+  MAP_MARK_SLOT,
+  MAP_PIN,
+  MAP_SQUARE,
+} from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { themeFor } from '../theme/resolve';
 import { symbolName, type PlatformSymbol } from './symbolName';
@@ -60,13 +72,19 @@ export interface MapMarkRef {
  * nullable field every kind has to remember to leave null.
  */
 export type MapMark = MapMarkRef & {
-  /** What a screen reader announces, and what the sheet beneath is titled. A mark carries no
-   * visible name — a bay with nine sites in it would be nine overlapping labels — so this is
-   * the only thing that names it, exactly as `CapsuleAction.label` is for a bare glyph. Since
-   * M3e it also has to name the **kind**, because three kinds are on one map at once and the
-   * glyph that tells them apart by eye tells a screen reader nothing (`format/display.ts` owns
+  /** What a screen reader announces, and what the sheet beneath is titled. Since M3e it has to
+   * name the **kind** as well as the place, because three kinds are on one map at once and the
+   * shape that tells them apart by eye tells a screen reader nothing (`format/display.ts` owns
    * the words). */
   label: string;
+  /**
+   * **The place's name, drawn beside the mark** (issue #84, the owner's pick D): the site's or
+   * centre's own name, without the kind — the mark's shape says that. Until #84 a mark carried no
+   * visible name, because a bay with nine sites in it would be nine overlapping labels;
+   * `placeLabels` (domain/mapLabels.ts) is what makes them affordable now, by drawing a name only
+   * where it fits.
+   */
+  name: string;
   point: MapPoint;
 } & ({ kind: 'mine'; badge: string } | { kind: 'community' } | { kind: 'centers' });
 
@@ -205,73 +223,42 @@ export interface DiveMapHandle {
  * tap floor could be met without drawing a mark that size. **On a device that buys nothing**: an
  * `MKAnnotationView` is hit-tested over the mark it actually draws, so the 14 pt community dot
  * could not be pressed at all — found by being the first task with a catalogue row positioned to
- * tap, and confirmed by growing the dot until it answered. So the box is gone, both marks are
- * 26 pt (`mapMarkBadge`/`mapMarkDot`), and the size of the mark IS the target. A mocked map could
- * never have said so: it measures no view and produces no gesture.
+ * tap, and confirmed by growing the dot until it answered. So the box went, the marks became
+ * 26 pt discs, and the size of the mark was the target. A mocked map could never have said so: it
+ * measures no view and produces no gesture. **Since #84 the drawn marks are smaller again, and on
+ * iOS the target is the 22 pt box** Apple Maps centres on the coordinate (`mapPin`), not the drawing
+ * and not the 44 pt slot it sits in (`mapPinSlot`): on the simulator a press 10 pt off a 15 pt
+ * dot's centre reached it, and presses 12 to 26 pt off a pill's centre did not (review of PR #85).
+ * The slot overflows the native view, and what overflows it is drawn but not hit-tested — the
+ * name beside a mark is the same case (`MapMarkItem`). That leaves the target below M3c's 26 pt,
+ * recorded in DESIGN.md §0.5 as the price of the one layout that sits true.
  *
- * ── Three kinds on one map, and the one lever left to tell them apart ──────────────────────
+ * ── Three kinds on one map, told apart by shape and by name (issue #84) ───────────────────
  *
  * §3's layers became a filter, so a diver can have their dives, the community's sites and the
- * community's centres drawn at once. **§0.1 leaves no hue to separate them and M3c has already
- * spent plain shape**: it built a disc beside a square, looked at both themes, and found that at
- * map scale a square reads as the same mark drawn slightly wrong, and that two overlapping
- * squares read as one stacked card. What §3 leaves is *ink weight or an inner glyph*.
+ * community's centres drawn at once. **§0.1 leaves no hue to separate them.** Two vocabularies
+ * were tried and the owner found both hard to use: M3e's one disc with three interiors, and M3k's
+ * one disc in two ink weights (a community site solid, the other two outlined). The owner then
+ * sent another dive app's map as the look he wanted and picked option D on the design canvas:
  *
- * **M3e spent the inner glyph alone — one disc, one ink, three interiors — and the owner found
- * it did not work by using it** (M3k): *"map markers are all same/similar and user have no idea,
- * which one is dive log, site or center."* §3 now carries the diagnosis and it is worth keeping
- * here, because it is the reason this file's design is what it is:
+ *  · **three small shapes**, so the kinds read apart before anything inside them does — the
+ *    diver's own place an **ink pill carrying its count**, a community site a **hollow dot with an
+ *    ink pip**, a dive centre a **square with the shop** (the filter's own glyph,
+ *    `MAP_KIND_GLYPH`). The square is the one kind that is not round, because §3's one forbidden
+ *    confusion is a centre reading as a site;
+ *  · **a name beside every mark**, where it fits (`placeLabels`, domain/mapLabels.ts) — which is
+ *    what lets the map do without colour or a legend: the shape says the kind, the name says the
+ *    place. M3c's square-beside-a-circle "reads as the same mark drawn wrong" was measured at 26 pt
+ *    with no names; with a name beside each, nothing has to be read off the shape alone;
+ *  · **Apple's muted map** underneath, so the cartography steps back and the marks lead.
  *
- *  · **a community site was distinguished by having no interior at all**, and an absence is not
- *    a mark — the weakest signal available, on the most common row in the catalogue;
- *  · **§0.6's "a symbol that needs a legend has already failed" was answered by putting the
- *    legend one press away**, inside the filter control. That is a legend.
+ * **A chosen mark grows and is haloed, every kind the same way, and its name inverts** — the
+ * canvas's selected place. No inverted fill: `action` is `fg` (§0.2), so the ink pill would have
+ * nothing to invert into, and one treatment for all three is what makes a focused site and a
+ * pressed place the same state.
  *
- * **So: one disc, TWO ink weights, and the interior left carrying one distinction instead of
- * three.** The shape still never varies, which is the half of M3e that held — with a single
- * shape an overlap is self-evidently two marks (M3c's second finding turned into an asset):
- *
- *  · **a community site** is the disc drawn SOLID — `fg` behind a `surface` hairline, the
- *    outlined disc with its ink and its ground swapped (`mapMarkDotFilled`, theme/styles.ts).
- *    It carries nothing inside, and now it does not have to: **the fill is the mark**, not the
- *    absence. A filled disc against an outlined one is visible before anything inside either of
- *    them is, which is the property no interior can have at 26 pt over cartography;
- *  · **your dives** carry a NUMERAL in the outlined disc, which they already did (§3's "badge =
- *    count per site"), and a figure is not a symbol needing a legend: it is the count itself;
- *  · **a dive centre** carries the `storefront` glyph in the outlined disc.
- *
- * **Which pair the interior is left to separate was chosen, not left over.** §3 names one
- * confusion this map may not create — *a centre reading as a site*, because a shop is not a place
- * you get into the water — so that pair gets the strongest lever there is and is told apart
- * before either interior is read at all. What the interior separates is **your own dives from a
- * centre**, where the two marks are a digit and a shop, both of them drawn things, and where
- * being wrong costs a diver a page instead of a rock. The glyph is still the filter control's own
- * symbol (`MAP_KIND_GLYPH`), which is worth keeping for the reason M3e gave — turn centres off
- * and every mark carrying it disappears — but it is no longer being asked to be the legend, and
- * this vocabulary does not need one.
- *
- * **The filled mark has no inverted form, and that is why IT is the kind that is filled.** §0.1's
- * lever for "this one is chosen" was inverted ink, but `action` **is** `fg` in both themes (§0.2)
- * — so a mark already at full ink has nothing left to invert into. M2n measured the identical
- * thing one axis over ("a coloured fill has no ink left to say selected"). Since M3f a catalogue
- * row's mark **navigates to its page** and a press never selects it, so a community mark could
- * spend the fill without spending the state; the two marks a press can choose — a place of the
- * diver's own, and a centre, which keeps its outlined disc for exactly this reason — keep
- * `selectedFill`'s inversion intact.
- *
- * **A chosen mark is also LIFTED, every kind of it** (issue #21). A map pointed at a site starts
- * with that site's solid disc chosen, and a state nothing can show is a state the diver cannot
- * find in a bay of sites. The design canvas answers every mark with one rule — `pin.selected =
- * +4 px and a floating shadow` — and that rule spends no ink, so it reaches the filled disc
- * exactly as it reaches the other two (`mapMarkLifted`, theme/styles.ts; +8 at Ponor's 26 pt marks,
- * measured, for the canvas's proportion). The outlined marks invert as well; the solid one only
- * grows and floats.
- *
- * **A tap does not mean the same thing on all three**, and since M3e the MARK has to carry that
- * rather than the layer: a catalogue row goes to its page and the diver's own dives open a sheet.
- * M3c gave the asymmetry to the layer on the grounds that "a diver never has to work out which
- * kind of thing they are about to press"; the numeral is what pays for that now — the mark that
- * opens a sheet is the one wearing a count.
+ * **A tap does not mean the same thing on all three** (M3e, M3f): a catalogue row goes to its page
+ * and the diver's own dives open a sheet. The mark that opens a sheet is the one wearing a count.
  */
 
 /** A mark sits on its coordinate by its middle — see the `anchor` prop below. Hoisted out of
@@ -279,11 +266,38 @@ export interface DiveMapHandle {
 const MARK_ANCHOR = { x: 0.5, y: 0.5 } as const;
 
 /**
- * The centre glyph's drawn size inside its 26 pt disc. Smaller than the capsule's 19 pt for the
- * obvious reason — the disc is half the capsule's height — and settled by looking rather than by
- * arithmetic, since what matters is whether an awning reads over Apple's cartography at all.
+ * The centre glyph's drawn size inside its square (`mapSquare`, theme/styles.ts) — about three
+ * fifths of the square, as the old 14 was of the 26 pt disc, settled by looking at whether an
+ * awning still reads over Apple's muted cartography (issue #84).
  */
-const MARK_GLYPH_SIZE = 14;
+const MARK_GLYPH_SIZE = 12;
+
+/** The chosen centre's glyph, grown with its square. */
+const MARK_GLYPH_SIZE_CHOSEN = Math.round(MARK_GLYPH_SIZE * MAP_CHOSEN);
+
+/**
+ * **How wide a mark is drawn, halved** — so its label starts `MAP_LABEL_GAP` clear of the mark's
+ * own edge whatever its kind, and `placeLabels` knows what another label must not cover (for a
+ * chosen mark, its wider halo: `clearRadius` below). The diver's own
+ * pill grows with its count; its width here is an estimate from the digits (Plex Mono is fixed
+ * pitch, so the estimate is close), never a measurement.
+ */
+export function markHalfWidth(mark: MapMark, chosen: boolean): number {
+  const k = chosen ? MAP_CHOSEN : 1;
+  if (mark.kind === 'community') return (MAP_DOT * k) / 2;
+  if (mark.kind === 'centers') return (MAP_SQUARE * k) / 2;
+  return (Math.max(MAP_COUNT, 14 + 6.7 * mark.badge.length) * k) / 2;
+}
+
+/**
+ * **Which order the names are given room in**, the higher first — the same order `MARK_Z` gives
+ * an overlap, for the same reason: the mark that says the most is the one kept legible. Within
+ * the diver's own places, the one with more dives first.
+ */
+function labelPriority(mark: MapMark): number {
+  if (mark.kind === 'mine') return 3000 + Number(mark.badge);
+  return mark.kind === 'centers' ? 2000 : 1000;
+}
 
 /**
  * **Which mark wins when two land on one pixel** (M3e), and the rule is: **the one that says the
@@ -295,18 +309,11 @@ const MARK_GLYPH_SIZE = 14;
  * disappeared completely and the place read as somewhere the diver had never been. A mocked map
  * has no z-order and would never have said so.
  *
- * Ordered by how much each mark carries. A place's badge holds a figure that exists nowhere else
- * on the screen. A centre's glyph says which catalogue it is from. A community site says "a
- * catalogue row is here", which its own visible crescent still says under anything drawn over it,
- * so it is the one that can afford to be behind.
- *
- * **M3k moved one word of this and left the order alone.** The reason the centre was above the
- * site was that "a centre hidden under a plain dot reads as a *site*" — the one confusion §3 says
- * this map may not create. That failure is now impossible in that direction: a site is drawn
- * SOLID and a centre OUTLINED, so a partly covered centre shows a hollow crescent, which is not
- * what a site looks like. The order still holds on its own terms — the mark that says the most is
- * on top — and it now also fixes the case M3e recorded and could not fix, where three shops in one
- * bay drew as a stack and the two behind read as plain rings.
+ * Ordered by how much each mark carries. A place's pill holds a figure that exists nowhere else
+ * on the screen. A centre's square says which catalogue it is from. A community site says "a
+ * catalogue row is here", which any visible edge of its dot still says under anything drawn over
+ * it, so it is the one that can afford to be behind. (The names beside the marks are ordered the
+ * same way, by `labelPriority`.)
  *
  * **`zIndex` rather than the order of the children**, because `MKMapView` reorders annotations as
  * it pleases — the library maps this onto `zPriority` and `layer.zPosition` (AIRMapMarker.m), and
@@ -320,7 +327,7 @@ const MARK_GLYPH_SIZE = 14;
  * frame), so the re-render happens; what does not happen is `MKMapView` re-sorting an annotation
  * view it already holds. The line is gone rather than left in as a claim nothing could support —
  * and the cost is small, because a mark that is *fully* covered cannot be pressed in the first
- * place, so the case only ever arises for a mark whose visible crescent inverts anyway.
+ * place, so the case only ever arises for a mark whose visible edge shows its halo anyway.
  */
 const MARK_Z: Record<MapMarkKind, number> = { community: 1, centers: 2, mine: 3 };
 
@@ -340,7 +347,6 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
   handle,
 ) {
   const styles = makeStyles(scheme);
-  const theme = themeFor(scheme);
   /**
    * **The one ref on the map itself, and it is here rather than on the screen** (M3l).
    *
@@ -357,7 +363,20 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
    * component, by `refitRegion`.
    */
   const map = useRef<MapView | null>(null);
-  useImperativeHandle(handle, () => ({ moveTo: (to) => map.current?.animateToRegion(to, REFIT_MS) }), []);
+  // Where the camera is, for placing the names beside the marks (issue #84; see `sides` below).
+  const [camera, setCamera] = useState<MapRegion>(region);
+  useImperativeHandle(
+    handle,
+    () => ({
+      moveTo: (to) => {
+        // The names are placed against where the camera is going, at once — the map's own report
+        // arrives only when the flight ends (issue #84).
+        setCamera(to);
+        map.current?.animateToRegion(to, REFIT_MS);
+      },
+    }),
+    [],
+  );
   /**
    * **Where the map opened, handed to the caller once.**
    *
@@ -378,14 +397,52 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
     opened.current = null;
     onRegionSettled(at);
   }, [onRegionSettled]);
+  /**
+   * **Where the camera rests and how big the map is — what the names are placed against**
+   * (issue #84). `placeLabels` projects every mark onto the map from these two and gives each name
+   * the room that is left; they change when a gesture comes to rest and when the map is laid out,
+   * never per frame. Before the first layout the size is zero and no name is drawn, which is also
+   * what a mocked map (no layout at all) shows until a test lays it out.
+   */
+  const [size, setSize] = useState<MapSize>({ width: 0, height: 0 });
+  const sides = useMemo(() => {
+    const candidates = marks.map((mark) => {
+      const chosen = isChosen(mark, selected);
+      const half = markHalfWidth(mark, chosen);
+      return {
+        id: `${mark.kind}:${mark.key}`,
+        point: mark.point,
+        markRadius: half,
+        // A chosen mark's halo is wider than the grown mark, and no other name is laid across it.
+        clearRadius: chosen ? Math.max(half, MAP_HALO_SIZE / 2) : half,
+        labelWidth: estimateLabelWidth(mark.name, MAP_LABEL_METRICS),
+        priority: labelPriority(mark),
+        // A chosen name may cover only what is drawn beneath it, and MapKit keeps a chosen mark at
+        // its kind's level (`MARK_Z`'s note).
+        layer: MARK_Z[mark.kind],
+        chosen,
+      };
+    });
+    return placeLabels(candidates, camera, size, MAP_LABEL_METRICS);
+  }, [marks, selected, camera, size]);
   return (
     <MapView
       ref={map}
       style={styles.mapSurface}
       initialRegion={region}
+      onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
       // Where the camera came to rest, handed back to the screen — `…Complete`, so it is one
-      // update at the end of a gesture rather than one per frame of it (see the prop's docblock).
-      onRegionChangeComplete={onRegionSettled}
+      // update at the end of a gesture rather than one per frame of it (see the prop's docblock)
+      // — and kept here too, because the names beside the marks are placed against it.
+      onRegionChangeComplete={(settled) => {
+        setCamera(settled);
+        onRegionSettled(settled);
+      }}
+      // **Apple's muted map** (issue #84, the owner's pick D, after the dive app's map he sent):
+      // the same cartography with its colour taken down, so land and sea step back and the marks
+      // and their names lead. iOS only — `MKMapTypeMutedStandard` has no Google Maps twin, and an
+      // Android style that imitates it is its own job; Android keeps the standard map.
+      mapType={Platform.OS === 'ios' ? 'mutedStandard' : 'standard'}
       // **The map follows the theme the app resolved, not the one it would resolve itself.**
       // Left unset this defaults to `'system'`, which reads the OS directly — the same answer
       // today, and one that would drift the moment anything in Ponor lets a diver pick a scheme.
@@ -414,77 +471,192 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       // and the destructive dialog §10 keeps: chrome the app does not draw.
       showsCompass
     >
-      {marks.map((mark) => {
-        // **Both halves compared, because three kinds share one key space** (M3e): a place key
-        // and a catalogue row's id are different vocabularies and a bare string could name a
-        // mark of the wrong kind. `key` alone was enough while one layer drew at a time.
-        const chosen = selected !== null && selected.kind === mark.kind && selected.key === mark.key;
-        return (
-          <Marker
-            key={`${mark.kind}:${mark.key}`}
-            coordinate={mark.point}
-            onPress={() => onSelect(mark)}
-            // **The mark's CENTRE is the coordinate, said rather than assumed** (M3c). Without
-            // this, an annotation's position moves when the mark's size changes — measured:
-            // taking the transparent 48 dp wrapper off shifted every mark on screen by about
-            // half the difference, which means the marks were never sitting where the comment
-            // said they were. An explicit anchor makes a mark's place a fact about its
-            // coordinate rather than a consequence of its size.
-            anchor={MARK_ANCHOR}
-            // Which mark wins an overlap — see `MARK_Z` above for the defect this fixes and why
-            // it cannot be done with the order of the children.
-            zIndex={MARK_Z[mark.kind]}
-            // The mark is drawn by this app, so the platform's own red teardrop — a hue nobody
-            // here chose, sitting inside the depth scale's own range — is replaced rather than
-            // tinted. A `Marker` with children renders them instead of its default pin.
-            //
-            // **`tracksViewChanges` is left at its default `true` on purpose.** Setting it false
-            // is the standard cure for hundreds of custom markers, and it also freezes the
-            // snapshot: a mark would keep the ink it had when it was first drawn and would not
-            // invert when selected. A personal logbook is tens of sites (§4's own reason for
-            // computing the clustering rather than adding a library), so the cost is not one
-            // this screen pays and the correctness is.
-            accessibilityRole="button"
-            accessibilityLabel={mark.label}
-          >
-            {/* No wrapper: the mark is the annotation, and the annotation is the tap target —
-                see this file's own note above for the measurement that settled it.
-
-                One disc, two ink weights, and the switch is on the mark's own `kind` rather than
-                on whether some field happens to be null — which is what the union above buys:
-                a community site cannot acquire a badge and a place cannot lose one. */}
-            {mark.kind === 'mine' ? (
-              <View style={[styles.mapMarkBadge, chosen && styles.mapMarkBadgeSelected, chosen && styles.mapMarkLifted]}>
-                <Text style={[styles.mapMarkBadgeLabel, chosen && styles.mapMarkBadgeLabelSelected]}>
-                  {mark.badge}
-                </Text>
-              </View>
-            ) : mark.kind === 'centers' ? (
-              // **A catalogue row has no number to show, so it shows none.** §3 badges a count
-              // "per site" of *your* dives; a row the diver has never been to has no count, and
-              // a badge reading `0` — or worse, a mark carrying the row's name at map scale —
-              // would be saying something the catalogue does not know. A centre says which kind
-              // of row it is with the filter's own glyph instead, in the outlined disc it keeps
-              // so that `selectedFill` still has somewhere to invert into.
-              <View style={[styles.mapMarkDot, chosen && styles.mapMarkDotSelected, chosen && styles.mapMarkLifted]}>
-                <SymbolView
-                  name={symbolName(CENTERS_GLYPH)}
-                  size={MARK_GLYPH_SIZE}
-                  tintColor={chosen ? theme.actionFg : theme.fg}
-                />
-              </View>
-            ) : (
-              // **A community site: the same disc, drawn solid, and nothing inside it** (M3k).
-              // The fill is what says which kind this is — see this file's note above for why an
-              // empty interior could not, and why the kind that navigates is the kind that can
-              // afford to be drawn at full ink. Chosen, it keeps its ink (there is no darker one
-              // to move to) and is LIFTED instead — no press produces that, but a map pointed at
-              // a site does (issue #21).
-              <View style={[styles.mapMarkDot, styles.mapMarkDotFilled, chosen && styles.mapMarkLifted]} />
-            )}
-          </Marker>
-        );
-      })}
+      {marks.map((mark) => (
+        <MapMarkItem
+          key={`${mark.kind}:${mark.key}`}
+          mark={mark}
+          chosen={isChosen(mark, selected)}
+          side={sides.get(`${mark.kind}:${mark.key}`) ?? null}
+          onSelect={onSelect}
+          scheme={scheme}
+        />
+      ))}
     </MapView>
   );
 });
+
+/**
+ * **Both halves compared, because three kinds share one key space** (M3e): a place key and a
+ * catalogue row's id are different vocabularies and a bare string could name a mark of the wrong
+ * kind.
+ */
+function isChosen(mark: MapMark, selected: MapMarkRef | null): boolean {
+  return selected !== null && selected.kind === mark.kind && selected.key === mark.key;
+}
+
+/**
+ * **One mark, and its name when there is room for one** (issue #84).
+ *
+ * **On iOS the mark is drawn around a fixed 22 pt box** (`mapPin`), centred on it and overflowing
+ * it, and the name beside it, outside the box too. That is not a style choice; it is the one
+ * layout that was measured to sit true. react-native-maps hands Apple Maps a custom marker whose
+ * native view does not take the size of its content: a mark drawn in a 44 pt box sat 11 pt right
+ * of and below its coordinate, and a row holding a mark and its name drew tens of points off,
+ * by an amount that changed with the name. A fixed 22 pt box with everything centred on it drew
+ * every mark on its coordinate, within a pixel, and stays there as the camera moves — found on the
+ * simulator by comparing each layout against the old 26 pt discs at the same points. The cost is
+ * that only the box itself can be pressed: the name, being outside the native view's bounds, is
+ * drawn but cannot be pressed, and the mark only within the box's 22 pt (DESIGN.md §0.5).
+ *
+ * **On Android the row is made symmetric about the mark** by an invisible copy of the name on the
+ * far side, and centred by `anchor`: Android draws a custom marker from a bitmap of the view's own
+ * bounds, so anything overflowing them would be cut off. Not checked on a device yet.
+ */
+function MapMarkItem({
+  mark,
+  chosen,
+  side,
+  onSelect,
+  scheme,
+}: {
+  mark: MapMark;
+  chosen: boolean;
+  side: LabelSide | null;
+  onSelect: (mark: MapMark) => void;
+  scheme: ColorScheme;
+}) {
+  const styles = makeStyles(scheme);
+  const theme = themeFor(scheme);
+  const half = markHalfWidth(mark, chosen);
+  // How far the name's near edge is from the mark's centre.
+  const reach = half + MAP_LABEL_GAP;
+  const ios = Platform.OS === 'ios';
+
+  const slot = (
+    <View style={ios ? styles.mapPinSlot : styles.mapMarkSlot}>
+      {chosen && <View style={styles.mapMarkHalo} />}
+      {mark.kind === 'mine' ? (
+        <View style={[styles.mapCount, chosen && styles.mapCountChosen]}>
+          <Text style={[styles.mapCountLabel, chosen && styles.mapCountLabelChosen]}>{mark.badge}</Text>
+        </View>
+      ) : mark.kind === 'centers' ? (
+        <View style={[styles.mapSquare, chosen && styles.mapSquareChosen]}>
+          <SymbolView
+            name={symbolName(CENTERS_GLYPH)}
+            size={chosen ? MARK_GLYPH_SIZE_CHOSEN : MARK_GLYPH_SIZE}
+            tintColor={theme.fg}
+          />
+        </View>
+      ) : (
+        <View style={[styles.mapDot, chosen && styles.mapDotChosen]}>
+          <View style={styles.mapDotPip} />
+        </View>
+      )}
+    </View>
+  );
+
+  // The name: in a lane beside the box on iOS, in the row on Android; `ghost` is Android's
+  // invisible copy on the far side.
+  const name = (ghost: boolean) => {
+    const onLeft = side === 'left' !== ghost;
+    const pill = (
+      <View
+        style={[
+          styles.mapLabel,
+          chosen && styles.mapLabelChosen,
+          // Android: the pill is in the row, beside the 44 pt slot, and is drawn shifted toward
+          // the mark by a relative offset — layout-free, so the row stays symmetric.
+          !ios && !ghost && (onLeft ? { right: reach - MAP_MARK_SLOT / 2 } : { left: reach - MAP_MARK_SLOT / 2 }),
+          ghost && styles.mapLabelGhost,
+        ]}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {!ghost && (
+          <View
+            style={[
+              styles.mapLabelPointer,
+              onLeft ? styles.mapLabelPointerLeft : styles.mapLabelPointerRight,
+              chosen && styles.mapLabelPointerChosen,
+            ]}
+          />
+        )}
+        <Text style={[styles.mapLabelText, chosen && styles.mapLabelTextChosen]} numberOfLines={1}>
+          {mark.name}
+        </Text>
+      </View>
+    );
+    if (!ios) return pill;
+    // An absolutely placed view takes its width from the box it is placed in, which is 22 pt, so
+    // the pill gets a lane of its own to size itself in, its far end empty.
+    return (
+      <View
+        style={[
+          styles.mapLabelLane,
+          onLeft ? styles.mapLabelLaneLeft : null,
+          onLeft ? { right: MAP_PIN / 2 + reach } : { left: MAP_PIN / 2 + reach },
+        ]}
+        pointerEvents="none"
+      >
+        {pill}
+      </View>
+    );
+  };
+
+  return (
+    <Marker
+      coordinate={mark.point}
+      onPress={() => onSelect(mark)}
+      // **The mark's CENTRE is the coordinate** (M3c): on iOS the mark is centred on the 22 pt box
+      // Apple Maps centres on the coordinate, and on Android the row is symmetric about the mark,
+      // so this anchor at its middle is the mark's middle (this component's note).
+      anchor={MARK_ANCHOR}
+      // Which mark wins an overlap — see `MARK_Z` above.
+      zIndex={MARK_Z[mark.kind]}
+      // **`tracksViewChanges` is left at its default `true` on purpose.** Setting it false is the
+      // standard cure for hundreds of custom markers, and it also freezes the snapshot: a chosen
+      // mark could not grow, and a name could not come or go as the camera settles. A personal
+      // logbook is tens of sites, so the cost is not one this screen pays.
+      accessibilityRole="button"
+      accessibilityLabel={mark.label}
+    >
+      {ios ? (
+        <View style={styles.mapPin}>
+          {slot}
+          {side !== null && name(false)}
+        </View>
+      ) : (
+        <View style={[styles.mapMarkRow, side === 'left' && styles.mapMarkRowLeft]}>
+          {side !== null && name(true)}
+          {slot}
+          {side !== null && name(false)}
+        </View>
+      )}
+    </Marker>
+  );
+}
+
+/**
+ * **Each kind's mark, small, for the filter capsule** (issue #84): the Map's three switches show
+ * the mark each one puts on the map, so the control is the legend. A switch that is on draws it in
+ * inverted ink (`mapKind…On`), as the capsule draws any glyph that is on. The diver's own mark is
+ * the ink pill without a figure — a count in a control would be a number that counts nothing.
+ */
+export function MapKindGlyph({ kind, on, scheme }: { kind: MapMarkKind; on: boolean; scheme: ColorScheme }) {
+  const styles = makeStyles(scheme);
+  const theme = themeFor(scheme);
+  if (kind === 'mine') return <View style={[styles.mapKindMine, on && styles.mapKindMineOn]} />;
+  if (kind === 'centers') {
+    return (
+      <View style={[styles.mapKindSquare, on && styles.mapKindSquareOn]}>
+        <SymbolView name={symbolName(CENTERS_GLYPH)} size={11} tintColor={on ? theme.actionFg : theme.fg} />
+      </View>
+    );
+  }
+  return (
+    <View style={[styles.mapKindDot, on && styles.mapKindDotOn]}>
+      <View style={[styles.mapKindPip, on && styles.mapKindPipOn]} />
+    </View>
+  );
+}

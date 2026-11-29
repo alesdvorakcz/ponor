@@ -126,7 +126,7 @@ const RENDERED_GLYPHS: readonly (readonly [
   // centre's mark**, which is what lets the map do without a legend at all. The second drawing
   // is a separate `symbolName` call in `DiveMap`, so the capsule's row below says nothing about
   // it. A centre mark is the only kind that carries a symbol — a place carries a numeral and a
-  // community site carries nothing — so one mark is the whole render this needs
+  // community site a pip (issue #84) — so one mark is the whole render this needs
   // (`react-native-maps` resolves through `__mocks__/react-native-maps.js`).
   [
     'centre’s map mark',
@@ -137,7 +137,9 @@ const RENDERED_GLYPHS: readonly (readonly [
         scheme="dark"
         region={{ latitude: 43, longitude: 16, latitudeDelta: 0.1, longitudeDelta: 0.1 }}
         onRegionSettled={() => {}}
-        marks={[{ kind: 'centers', key: 'c1', label: 'Ponorka, dive centre', point: { latitude: 43, longitude: 16 } }]}
+        marks={[
+          { kind: 'centers', key: 'c1', label: 'Ponorka, dive centre', name: 'Ponorka', point: { latitude: 43, longitude: 16 } },
+        ]}
         selected={null}
         onSelect={() => {}}
         showsUserLocation={false}

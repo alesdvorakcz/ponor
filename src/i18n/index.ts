@@ -285,8 +285,9 @@ export function languageLabel(preference: LanguagePreference): string {
   return preference === 'system' ? t('settings.languageDevice') : LANGUAGE_NAMES[preference];
 }
 
-/** What language the app is in right now. Read by tests and by nothing in the app: a screen
- * that branched on this would be deciding something the resource files already decided. */
+/** What language the app is in right now. Read by tests, and by a screen that keeps text it
+ * worded between renders, as what throws that text away (MapScreen's marks) — never branched on:
+ * a screen that branched on this would be deciding something the resource files already decided. */
 export function activeLanguage(): string {
   return i18next.language;
 }

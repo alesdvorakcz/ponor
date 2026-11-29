@@ -304,24 +304,59 @@ const PROFILE_AXIS_LINE_HEIGHT = 13;
 export const PROFILE_SPARK_HEIGHT = 16;
 
 /**
- * **How big a map mark is** — the badge's height and minimum width, and the disc's diameter.
- * 26 is a tap target rather than a styling choice (M3c, `mapMarkDot` below): an annotation is
- * hit-tested over the mark it draws. One name, because three marks share it and a chosen one is
- * measured from it.
- */
-const MAP_MARK_SIZE = 26;
-
-/**
- * **How much a chosen mark grows** — the design canvas's `pin.selected = +4 px and a floating
- * shadow`, which answers every kind of mark at once (issue #21). See `mapMarkLifted`.
+ * **The map's marks, issue #84 — the owner's pick D** on the design canvas, after the map of
+ * another dive app he sent as the look he likes: small marks in ink, each with its name beside it
+ * (`mapLabel`), over Apple's muted map. Sizes in points.
  *
- * **8, not the canvas's literal 4, and that was measured.** The canvas draws its pins at 14 and a
- * chosen one at 18 — about 30% bigger. Ponor's marks are 26 because that is the tap target, and +4
- * on 26 is 15%: on the simulator a focused community site beside two unchosen ones read as the
- * same mark in light and barely different in dark, where the black floating shadow vanishes into a
- * night-mode sea and size is the only thing left saying "chosen". +8 is the canvas's proportion.
+ * `MAP_MARK_SLOT` is the square every mark is drawn in, whatever its kind: the mark sits in its
+ * middle, so the mark's centre is the coordinate for every kind and size, and a chosen mark grows
+ * inside it without moving. **On iOS it is not the tap target**: it is centred on the 22 pt box
+ * Apple Maps hit-tests (`MAP_PIN`) and overflows it, and what overflows that box is drawn but not
+ * pressed — on the simulator, presses 12 pt and more off a mark's centre missed it (review of PR
+ * #85), and the name beside a mark cannot be pressed for the same reason. DESIGN.md §0.5 records
+ * the 22 pt target as an exception. On Android, which draws a marker from its own bounds, the slot
+ * is the marker and so the target; that is not checked on a device.
  */
-const MAP_MARK_LIFT = 8;
+export const MAP_MARK_SLOT = 44;
+/**
+ * **The box Apple Maps centres on a mark's coordinate** (`mapPin`), which everything a mark draws
+ * is centred on and overflows. 22, because that is the size this library's Apple Maps marker
+ * keeps whatever its content: measured on the simulator, a mark drawn in a box of any other size
+ * sat off its coordinate (DiveMap.tsx, `MapMarkItem`).
+ */
+export const MAP_PIN = 22;
+/** The widest a name beside a mark may be before it is cut with an ellipsis. */
+export const MAP_LABEL_MAX = 150;
+/** A community site: a small hollow dot. */
+export const MAP_DOT = 15;
+/** The diver's own place: an ink pill carrying the count — its height, and its least width. */
+export const MAP_COUNT = 21;
+/** A dive centre: a small square carrying the shop glyph. */
+export const MAP_SQUARE = 20;
+/** How much a chosen mark grows — the canvas's selected place, haloed. */
+export const MAP_CHOSEN = 1.35;
+/** The soft halo around a chosen mark: one disc for every kind, the chosen count pill's height
+ * and this much more on every side. */
+export const MAP_HALO = 7;
+export const MAP_HALO_SIZE = MAP_COUNT * MAP_CHOSEN + 2 * MAP_HALO;
+/** The name beside a mark (`mapLabel`): its height, and its gap from the mark's edge. */
+export const MAP_LABEL_HEIGHT = 22;
+export const MAP_LABEL_GAP = 6;
+/** The name's pill: its padding either side of the text, and the widest it is drawn — 8 pt short
+ * of its lane (`MAP_LABEL_MAX`), so the pill never meets the lane's far end. */
+export const MAP_LABEL_PADDING = 8;
+export const MAP_LABEL_PILL_MAX = MAP_LABEL_MAX - 8;
+/**
+ * **The name's sizes, as the one place that decides where names go reads them**
+ * (`placeLabels` and `estimateLabelWidth`, domain/mapLabels.ts, by way of DiveMap). Placing a name
+ * and drawing it from two copies of these numbers would agree only until one of them changed.
+ */
+export const MAP_LABEL_METRICS = {
+  height: MAP_LABEL_HEIGHT,
+  gap: MAP_LABEL_GAP,
+  padding: MAP_LABEL_PADDING,
+  maxWidth: MAP_LABEL_PILL_MAX,
+} as const;
 
 function build(scheme: ColorScheme) {
   const theme = themeFor(scheme);
@@ -1878,123 +1913,224 @@ function build(scheme: ColorScheme) {
       paddingRight: MAP_HEADER_TRAILING_INSET,
       paddingBottom: 8,
     },
-    // **A place of the diver's own: a pill carrying its dive count** (§3: "badge = count per
-    // site"). Always the count, including `1` — a bare mark for a single dive would make the
-    // ABSENCE of a number mean "one", which is a legend, and §0.6/§10 have twice ruled that a
-    // symbol needing one has already failed.
+    // ── The map's marks (issue #84, the owner's pick D) ────────────────────────────────────
     //
-    // `surface` behind it with a full-ink hairline, which is §0.6's option-chip rule read on a
-    // map: "`surface` behind an unselected chip, `action` ink behind the selected one". The
-    // border is `fg` rather than the `border` token every seam inside the app uses, and that is
-    // the one place this screen departs from the sheet's habits on purpose: a hairline tuned to
-    // separate two surfaces of the app's own ground disappears over Apple's cartography, which
-    // is neither. Ink against the map, ink inside the app.
-    mapMarkBadge: {
-      minWidth: MAP_MARK_SIZE,
-      height: MAP_MARK_SIZE,
-      borderRadius: MAP_MARK_SIZE / 2,
-      paddingHorizontal: 7,
+    // **Ink only**, as everywhere else in Ponor (§0.1): `fg` and `surface`, one way round or the
+    // other, and the label's two grey steps. The marks are small so the map stays readable, and
+    // what tells the three kinds apart is shape first — a hollow dot, an ink pill with a figure, a
+    // square with a shop — and the name beside each one second.
+    //
+    // A mark's name goes to its right or its left — `placeLabels` (domain/mapLabels.ts) says which,
+    // or that there is no room for one at all.
+    // **On iOS: the 22 pt box Apple Maps centres on the coordinate** (`MAP_PIN`), with the mark's
+    // slot centred on it and the name beside it, both overflowing it (DiveMap.tsx, `MapMarkItem`).
+    mapPin: {
+      width: MAP_PIN,
+      height: MAP_PIN,
+    },
+    mapPinSlot: {
+      position: 'absolute',
+      left: (MAP_PIN - MAP_MARK_SLOT) / 2,
+      top: (MAP_PIN - MAP_MARK_SLOT) / 2,
+      width: MAP_MARK_SLOT,
+      height: MAP_MARK_SLOT,
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: 1,
+    },
+    // The name's lane on iOS: out of the flow, level with the box, `MAP_LABEL_MAX` wide so the
+    // pill inside can take its own width; `left` or `right` is set per mark. A name on the left
+    // sits at the lane's far end, against the mark.
+    mapLabelLane: {
+      position: 'absolute',
+      top: (MAP_PIN - MAP_LABEL_HEIGHT) / 2,
+      width: MAP_LABEL_MAX,
+      height: MAP_LABEL_HEIGHT,
+      flexDirection: 'row',
+    },
+    mapLabelLaneLeft: {
+      justifyContent: 'flex-end',
+    },
+    // **On Android: a row** — the mark's slot, its name, and an invisible copy of the name on the
+    // far side (`mapLabelGhost`) so the mark is the row's centre for `anchor`.
+    mapMarkRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    mapMarkRowLeft: {
+      flexDirection: 'row-reverse',
+    },
+    mapMarkSlot: {
+      width: MAP_MARK_SLOT,
+      height: MAP_MARK_SLOT,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    // The chosen mark's halo: `fg` at a sixth of its strength, a disc behind the grown mark. The
+    // canvas's "selected" is size, a halo and an ink label — no hue, and no inverted fill, which
+    // `action` (= `fg`) could not give the ink pill anyway.
+    mapMarkHalo: {
+      position: 'absolute',
+      width: MAP_HALO_SIZE,
+      height: MAP_HALO_SIZE,
+      borderRadius: MAP_HALO_SIZE / 2,
+      backgroundColor: theme.fg,
+      opacity: 0.16,
+    },
+    // A community site: a small hollow dot with an ink pip — "a dive site is here", nothing more.
+    mapDot: {
+      width: MAP_DOT,
+      height: MAP_DOT,
+      borderRadius: MAP_DOT / 2,
+      borderWidth: 2,
       borderColor: theme.fg,
       backgroundColor: theme.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
-    // The chosen mark is the inverted one — `selectedFill`'s own rule, spelled out here rather
-    // than composed from it because this also has to overwrite the border: an inverted pill
-    // with a `fg` hairline would draw a ring in its own fill colour.
-    mapMarkBadgeSelected: {
-      borderColor: theme.action,
+    mapDotChosen: {
+      width: MAP_DOT * MAP_CHOSEN,
+      height: MAP_DOT * MAP_CHOSEN,
+      borderRadius: (MAP_DOT * MAP_CHOSEN) / 2,
+    },
+    mapDotPip: {
+      width: 5,
+      height: 5,
+      borderRadius: 2.5,
+      backgroundColor: theme.fg,
+    },
+    // The diver's own place: an ink pill carrying its dive count (§3: "badge = count per site"),
+    // always the count, `1` included. The `surface` ring keeps it off the map's own ink.
+    mapCount: {
+      minWidth: MAP_COUNT,
+      height: MAP_COUNT,
+      borderRadius: MAP_COUNT / 2,
+      paddingHorizontal: 5,
+      borderWidth: 2,
+      borderColor: theme.surface,
+      backgroundColor: theme.fg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    mapCountChosen: {
+      minWidth: MAP_COUNT * MAP_CHOSEN,
+      height: MAP_COUNT * MAP_CHOSEN,
+      borderRadius: (MAP_COUNT * MAP_CHOSEN) / 2,
+    },
+    mapCountLabel: {
+      fontFamily: fonts['mono-medium'],
+      fontSize: 11,
+      color: theme.surface,
+    },
+    mapCountLabelChosen: {
+      fontSize: 13,
+    },
+    // A dive centre: a small square with the shop — a building, not a place in the water (§3: a
+    // centre must never read as a site).
+    mapSquare: {
+      width: MAP_SQUARE,
+      height: MAP_SQUARE,
+      borderRadius: 5.5,
+      borderWidth: 1.5,
+      borderColor: theme.fg,
+      backgroundColor: theme.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    mapSquareChosen: {
+      width: MAP_SQUARE * MAP_CHOSEN,
+      height: MAP_SQUARE * MAP_CHOSEN,
+      borderRadius: 7,
+    },
+    // The name beside a mark: a muted pill (`mapLabel`, tokens.js) with a pointer at the mark.
+    // Chosen, it turns to ink — the one inverted thing on the map, as a chosen chip is (§0.6).
+    mapLabel: {
+      maxWidth: MAP_LABEL_PILL_MAX,
+      height: MAP_LABEL_HEIGHT,
+      borderRadius: 6,
+      paddingHorizontal: MAP_LABEL_PADDING,
+      justifyContent: 'center',
+      backgroundColor: theme.mapLabel,
+    },
+    mapLabelChosen: {
       backgroundColor: theme.action,
     },
-    // The count. Mono because it is a figure (§0.2), medium so it holds against a busy map at
-    // 12 pt, and full ink — never a depth colour, for the reasons at the top of this block.
-    mapMarkBadgeLabel: {
-      fontFamily: fonts['mono-medium'],
-      fontSize: 12,
-      color: theme.fg,
+    // Android's invisible copy of a name on a mark's far side, which keeps the row symmetric about
+    // the mark so the mark is the row's centre (DiveMap.tsx, `MapMarkItem`). Never seen.
+    mapLabelGhost: {
+      opacity: 0,
     },
-    mapMarkBadgeLabelSelected: {
+    mapLabelText: {
+      fontFamily: fonts['sans-medium'],
+      fontSize: 12.5,
+      color: theme.mapLabelFg,
+    },
+    mapLabelTextChosen: {
       color: theme.actionFg,
     },
-    // **A catalogue row: a disc, because there is no count to show.** §3 badges "your dives" per
-    // site, and a row the diver has never dived has none — a badge reading `0` would be a number
-    // about the wrong thing. Same two-state ink as the badge above, so a filter changes what a
-    // mark IS without changing the vocabulary it is drawn in.
-    //
-    // **26 across, which is the badge's own diameter, and it is a tap target rather than a
-    // styling choice** (M3c): a map annotation is hit-tested over the mark it draws, so at 14 it
-    // was not pressable at all. All three marks share this size and this shape; what differs is
-    // the ink they are drawn in and what sits inside them (`components/DiveMap.tsx` carries the
-    // whole vocabulary and why it is the one §0.1 leaves).
-    //
-    // **It centres its children**, which is what makes it a container rather than a disc: the
-    // centre's glyph sits in the middle of it exactly as the badge's numeral sits in the middle
-    // of `mapMarkBadge`, so the two marks' interiors land on one optical centre.
-    mapMarkDot: {
-      width: MAP_MARK_SIZE,
-      height: MAP_MARK_SIZE,
-      borderRadius: MAP_MARK_SIZE / 2,
-      borderWidth: 1,
+    // The pointer: a small square turned 45°, half under the pill's edge nearest the mark.
+    mapLabelPointer: {
+      position: 'absolute',
+      top: MAP_LABEL_HEIGHT / 2 - 4,
+      width: 8,
+      height: 8,
+      transform: [{ rotate: '45deg' }],
+      backgroundColor: theme.mapLabel,
+    },
+    mapLabelPointerChosen: {
+      backgroundColor: theme.action,
+    },
+    mapLabelPointerRight: {
+      left: -3,
+    },
+    mapLabelPointerLeft: {
+      right: -3,
+    },
+    // ── The filter's glyphs: each kind's own mark, small (issue #84) ──
+    // Drawn in the capsule's ink, which inverts with the switch: the `On` styles are the same
+    // shapes in `actionFg` on `action`, for a switch that is on.
+    mapKindMine: {
+      width: 18,
+      height: 12,
+      borderRadius: 6,
+      backgroundColor: theme.fg,
+    },
+    mapKindMineOn: {
+      backgroundColor: theme.actionFg,
+    },
+    mapKindDot: {
+      width: 15,
+      height: 15,
+      borderRadius: 7.5,
+      borderWidth: 2,
       borderColor: theme.fg,
       backgroundColor: theme.surface,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    mapMarkDotSelected: {
-      borderColor: theme.action,
+    mapKindDotOn: {
+      borderColor: theme.actionFg,
       backgroundColor: theme.action,
     },
-    // **The same disc with its ink and its ground swapped — a community site, and the swap is
-    // the whole of what tells it apart** (M3k, the owner: *"map markers are all same/similar and
-    // user have no idea, which one is dive log, site or center"*).
-    //
-    // Composed ONTO `mapMarkDot` rather than written out, so a mark cannot acquire a second
-    // diameter, a second radius or a second centring rule: this may only ever swap the two
-    // colours, which is what makes "one disc, two ink weights" a fact about the sheet rather than
-    // a claim in a comment. It overrides exactly `backgroundColor` and `borderColor` and is
-    // asserted in `styles.test.ts` to override nothing else.
-    //
-    // **The hairline survives the swap, in `surface` instead of `fg`, and it is load-bearing
-    // twice over.** A ring is what keeps a mark off the cartography it sits on — the reason the
-    // outlined disc's border is full `fg` rather than the `border` token — and it is also what
-    // keeps two of these apart: solid discs with no ring merge into one blob where a catalogue
-    // has several rows in a bay, which is M3c's "two overlapping squares read as one stacked
-    // card" arriving on the other side of the ink.
-    //
-    // **It carries no INVERTED pair, and that is the reason it is the kind that gets the fill.**
-    // `selectedFill`'s inverted ink is one way to say "this one is chosen" — but `action` IS `fg`
-    // in both themes (§0.2), so a mark already drawn at full ink has no ink left to invert into.
-    // That is M2n's own finding about a coloured fill, one axis over. A PRESS never chooses a
-    // community mark (it goes to the site's page, M3f), so the fill cost nothing when M3k spent
-    // it; a map pointed at a site (issue #21) is what can choose one, and `mapMarkLifted` below
-    // is how it shows — by size and lift, which needs no ink at all.
-    mapMarkDotFilled: {
+    mapKindPip: {
+      width: 5,
+      height: 5,
+      borderRadius: 2.5,
       backgroundColor: theme.fg,
-      borderColor: theme.surface,
     },
-    // **A chosen mark, of any kind: bigger, floating** (issue #21) — the design canvas's
-    // `pin.selected = +4 px and a floating shadow` at Ponor's scale (`MAP_MARK_LIFT` says why it
-    // is +8 here), composed onto whichever mark it is.
-    //
-    // **It says "chosen" without spending ink, which is why it reaches the one mark inversion
-    // could not.** A focused community site is drawn at full ink and has nowhere to invert to;
-    // size and lift work on it exactly as they work on the outlined marks, so every kind of mark
-    // now says "chosen" the same way. The two outlined marks keep their inversion as well: it is
-    // the stronger signal on them, and a place's badge and a centre's disc were already read that
-    // way.
-    //
-    // **`minWidth`, not `width`**, so one style fits both shapes: the badge grows with a
-    // three-digit count and only has a minimum, and on the disc a `minWidth` above its own 26
-    // `width` wins (checked on the simulator: a chosen disc draws at 34) — layout clamps a size to its minimum. The radius follows the height, so it
-    // stays a disc and a fully rounded pill. The shadow is `floatingShadow` itself — the capsule's
-    // and the "+"'s — rather than a mark's own, so "this floats" stays one treatment across the
-    // app.
-    mapMarkLifted: {
-      minWidth: MAP_MARK_SIZE + MAP_MARK_LIFT,
-      height: MAP_MARK_SIZE + MAP_MARK_LIFT,
-      borderRadius: (MAP_MARK_SIZE + MAP_MARK_LIFT) / 2,
-      ...floatingShadow,
+    mapKindPipOn: {
+      backgroundColor: theme.actionFg,
+    },
+    mapKindSquare: {
+      width: 18,
+      height: 18,
+      borderRadius: 5,
+      borderWidth: 1.5,
+      borderColor: theme.fg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    mapKindSquareOn: {
+      borderColor: theme.actionFg,
     },
     // **The sheet a tapped mark opens** (§3: "tapping a site shows your dives there with a
     // depth/temp summary"), anchored over the bottom of the map.

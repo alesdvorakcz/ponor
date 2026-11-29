@@ -1,5 +1,6 @@
 import { fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { isLiquidGlassAvailable } from 'expo-glass-effect';
+import { Text } from 'react-native';
 
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
@@ -249,3 +250,32 @@ it('keeps a switch’s tap target the same size as a trigger’s', async () => {
   // ...and the pill is genuinely smaller than the box it sits in, or the inset is decorative.
   expect((styles.capsuleGlyphInk as Record<string, unknown>).width as number).toBeLessThan(48);
 });
+
+// **A drawn glyph replaces the symbol, and is told whether its switch is on** (issue #84): the
+// Map's filters show each kind's own map mark, so the control is the legend. The capsule hands
+// the glyph `on` so it can invert as a symbol does; the pill behind it inverts as before.
+it('draws a drawn glyph in place of the symbol, told whether its switch is on', async () => {
+  mockIsLiquidGlassAvailable.mockReturnValue(false);
+  const drawn = jest.fn((on: boolean) => <Text>{on ? 'on' : 'off'}</Text>);
+  const t = await render(
+    <ActionCapsule
+      scheme="dark"
+      actions={[
+        { ...shownDives, glyph: drawn },
+        { ...hiddenSites, glyph: drawn },
+      ]}
+    />,
+  );
+  expect(findSymbols(t)).toHaveLength(0);
+  expect(drawn.mock.calls.map(([on]) => on)).toEqual([true, false]);
+  expect(textOf(findButton(t, shownDives.label))).toBe('on');
+  expect(textOf(findButton(t, hiddenSites.label))).toBe('off');
+});
+
+function textOf(node: { queryAll: (p: (n: { type: unknown }) => boolean) => { children: unknown[] }[] }): string {
+  return node
+    .queryAll((n) => n.type === 'Text')
+    .flatMap((n) => n.children)
+    .filter((c): c is string => typeof c === 'string')
+    .join('');
+}

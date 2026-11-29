@@ -417,11 +417,12 @@ function normaliseLongitude(longitude: number): number {
  *  · **Stingy** — shrink it — moves a camera the diver placed by hand in order to show them
  *    something they can already see, which is the other half of §1 of the rule.
  *
- * The residue is half a mark's width and it falls the safe way. A mark is a 26 pt disc drawn
- * around its coordinate, so a coordinate a hair OUTSIDE the frame still shows a sliver; this
+ * The residue is half a mark's width and it falls the safe way. A mark is drawn around its
+ * coordinate (since #84 a dot, pill or square of 15–21 pt), so a coordinate a hair OUTSIDE the
+ * frame still shows a sliver; this
  * calls that invisible and refits, which costs a camera move that brings it fully into view. A
  * coordinate a hair INSIDE is a mark whose middle is on screen, which is a mark on screen.
- * Converting 13 pt into degrees would need the map's pixel size, which nothing here has — so the
+ * Converting half a mark into degrees would need the map's pixel size, which nothing here has — so the
  * exact rectangle is also the only version of this that can be computed from a `Region` alone.
  *
  * **Longitude wraps and latitude does not**, the same asymmetry `regionFor` is built on: a region

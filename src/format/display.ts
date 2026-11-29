@@ -1677,8 +1677,8 @@ export interface MapPopulation {
  * only one with a figure in it.
  *
  * **It names the KIND, and since M3e it has to** (`components/DiveMap.tsx`). Three kinds are on
- * one map at once and what tells them apart by eye is a numeral, a `storefront` glyph or an empty
- * disc — none of which a screen reader can see. Before the filter each layer drew one kind and
+ * one map at once and what tells them apart by eye is a shape — an ink pill with a numeral, a
+ * square with a `storefront`, a hollow dot (issue #84) — none of which a screen reader can see. Before the filter each layer drew one kind and
  * the summary line above said which, so a bare name was the whole truth; now a bare `Ponorka`
  * would be a mark whose kind is unknowable and whose press does something (`/center/…`) that the
  * two marks beside it do not.

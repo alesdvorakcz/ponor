@@ -11,6 +11,8 @@ export interface ThemeTokens {
   sheet: string;
   sheetItem: string;
   scrim: string;
+  mapLabel: string;
+  mapLabelFg: string;
 }
 
 /**
