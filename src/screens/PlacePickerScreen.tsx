@@ -599,6 +599,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
           places={mapPlaces}
           region={mapOpening.region}
           query={query}
+          near={fix}
           wording={wording}
           onUse={pick}
           onCreateAt={createAt}

@@ -29,20 +29,25 @@ const textIn = (t: RenderResult) =>
     .flatMap((n) => n.children)
     .filter((c): c is string => typeof c === 'string');
 
-function draw(region = CLOSE, onCreateAt = jest.fn()) {
-  return render(
+function picker(region = CLOSE, onCreateAt = jest.fn(), near: { latitude: number; longitude: number } | null = null) {
+  return (
     <PickerMap
       kind="site"
       scheme="light"
       places={[VIS]}
       region={region}
       query=""
+      near={near}
       wording={{ siteName: '', nearRadiusKm: 50, system: 'metric' }}
       onUse={() => {}}
       onCreateAt={onCreateAt}
       bottomInset={34}
-    />,
+    />
   );
+}
+
+function draw(region = CLOSE, onCreateAt = jest.fn()) {
+  return render(picker(region, onCreateAt));
 }
 
 async function tapWater(t: RenderResult, point: { latitude: number; longitude: number }) {
@@ -107,4 +112,21 @@ it('keeps the hint inside the screen’s column, however long its words', async 
   const rows = allNodes(t).filter((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.pickerMapHintRow));
   expect(rows).toHaveLength(1);
   expect(rows[0]?.queryAll((c) => typeof c.type === 'string' && stylesOf(c).includes(styles.pickerMapHint))).toHaveLength(1);
+});
+
+// ***Near me* moves the map** (#30, final review): the diver who presses it while the map is open
+// expects to see what is near them, not only a distance on a card. A fix the map opened on is
+// where it already is.
+it('moves to the diver when Near me finds them while the map is open', async () => {
+  const t = await draw();
+  const fix = { latitude: 43.2, longitude: 16.5 };
+  await t.rerender(picker(CLOSE, jest.fn(), fix));
+  expect(mapView(t).props.__camera).toEqual(zoomTowards(fix));
+});
+
+it('does not move for a fix it already had when it opened', async () => {
+  const fix = { latitude: 43.2, longitude: 16.5 };
+  const t = await render(picker(CLOSE, jest.fn(), fix));
+  await t.rerender(picker(CLOSE, jest.fn(), fix));
+  expect(mapView(t).props.__camera).toEqual(CLOSE);
 });

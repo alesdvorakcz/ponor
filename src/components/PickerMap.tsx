@@ -68,9 +68,10 @@ function markOf(kind: PlaceKind, place: PickerMapPlace, unnamed: () => string): 
  * would carry (`formatPickerMeta`, so a mark and a row can never describe a place two ways) and
  * *Use this site* / *Use this centre*, which the screen turns into the same pick a row makes.
  *
- * **The map follows the search**: a new query moves the camera to frame what it found, and a mark
- * the search has taken off the map takes its card with it — a card for a place the map no longer
- * shows would offer to pick something the diver cannot see.
+ * **The map follows the search**, and *Near me*: a new query moves the camera to frame what it
+ * found, a fix that lands while the map is open moves it to the diver, and a mark the search has
+ * taken off the map takes its card with it — a card for a place the map no longer shows would
+ * offer to pick something the diver cannot see.
  *
  * **A tap on the water drops a pin** (the owner's look A) and its card offers *Create a site here*,
  * which the screen turns into the create page opened on that point. A second tap moves the pin;
@@ -84,6 +85,7 @@ export function PickerMap({
   places,
   region,
   query,
+  near,
   wording,
   onUse,
   onCreateAt,
@@ -96,6 +98,8 @@ export function PickerMap({
   region: MapRegion;
   /** The search, so the camera can move when it changes. */
   query: string;
+  /** *Near me*'s fix, so the camera can go to the diver when one lands while the map is open. */
+  near: MapPoint | null;
   wording: PickerWording;
   onUse: (row: PickerRow) => void;
   /** *Create a site here* on a dropped pin. */
@@ -127,6 +131,15 @@ export function PickerMap({
     const found = regionFor(places.map((place) => place.point));
     if (found !== null) map.current?.moveTo(found);
   }, [query, places]);
+
+  // ***Near me* pressed while the map is open goes to the diver** (final review): what is near
+  // them is what they asked to see. A fix the map already had when it opened is where it opened.
+  const lastNear = useRef(near);
+  useEffect(() => {
+    if (lastNear.current === near) return;
+    lastNear.current = near;
+    if (near !== null) map.current?.moveTo(zoomTowards(near));
+  }, [near]);
 
   /** Brings `point` clear of the card when the card would stand over it. */
   const clearOfCard = (point: MapPoint) => {
