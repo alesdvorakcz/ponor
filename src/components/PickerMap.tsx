@@ -124,12 +124,15 @@ export function PickerMap({
 
   // A new search moves the camera to what it found. The camera state follows when the map reports
   // where it came to rest (`onRegionSettled`), as after any flight this component did not start.
-  const lastQuery = useRef(query);
+  // A query that has found nothing yet is still waiting: a signed-in diver's online rows land a
+  // moment after the letters do (final review), and those are what it found.
+  const framed = useRef(query);
   useEffect(() => {
-    if (lastQuery.current === query) return;
-    lastQuery.current = query;
+    if (framed.current === query) return;
     const found = regionFor(places.map((place) => place.point));
-    if (found !== null) map.current?.moveTo(found);
+    if (found === null) return;
+    framed.current = query;
+    map.current?.moveTo(found);
   }, [query, places]);
 
   // ***Near me* pressed while the map is open goes to the diver** (final review): what is near

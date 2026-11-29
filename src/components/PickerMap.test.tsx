@@ -1,5 +1,6 @@
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 
+import { regionFor } from '../domain/mapSites';
 import { zoomTowards } from '../domain/pickerMap';
 import { type PickerMapPlace } from '../domain/placePicker';
 import { formatCoordinates } from '../format/display';
@@ -129,4 +130,30 @@ it('does not move for a fix it already had when it opened', async () => {
   const t = await render(picker(CLOSE, jest.fn(), fix));
   await t.rerender(picker(CLOSE, jest.fn(), fix));
   expect(mapView(t).props.__camera).toEqual(CLOSE);
+});
+
+// **Rows that land after the letters are framed too** (#30, final review): a signed-in diver's
+// search also asks the online catalogue, whose rows reach the map a moment after the query does.
+// A query that has found nothing yet is still waiting for them.
+it('frames what a search found when its rows land after the query', async () => {
+  const kut: PickerMapPlace = { ...VIS, row: { ...VIS.row, id: 'kut', name: 'Kut' }, point: { latitude: 43.3, longitude: 16.6 } };
+  const searching = (query: string, places: PickerMapPlace[]) => (
+    <PickerMap
+      kind="site"
+      scheme="light"
+      places={places}
+      region={CLOSE}
+      query={query}
+      near={null}
+      wording={{ siteName: '', nearRadiusKm: 50, system: 'metric' }}
+      onUse={() => {}}
+      onCreateAt={() => {}}
+      bottomInset={34}
+    />
+  );
+  const t = await render(searching('', [VIS]));
+  await t.rerender(searching('kut', []));
+  expect(mapView(t).props.__camera).toEqual(CLOSE);
+  await t.rerender(searching('kut', [kut]));
+  expect(mapView(t).props.__camera).toEqual(regionFor([kut.point]));
 });
