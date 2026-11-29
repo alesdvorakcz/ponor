@@ -1,6 +1,6 @@
-import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { act, fireEvent, type RenderResult } from '@testing-library/react-native';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
-import type { PanGesture } from 'react-native-gesture-handler';
+import type { LegacyPanGesture } from 'react-native-gesture-handler';
 
 import type { DiveSample } from '../db/schema';
 import { dive } from '../domain/diveFixture';
@@ -9,6 +9,7 @@ import { formatDepth, formatRmv, NO_FIGURE } from '../format/display';
 import { depthColor } from '../theme/depth';
 import { themeFor } from '../theme/resolve';
 import { makeStyles, PROFILE_DEEPEST_MARK_RADIUS, PROFILE_PLOT_HEIGHT } from '../theme/styles';
+import { renderInGestureRoot as render, renderedRoot } from '../testing/gestureRoot';
 import { fixtureImportedDive } from '../testing/suuntoFixture';
 import { paint, paintOf } from '../testing/svgPaint';
 import { DepthProfile, PLOT_WIDTH, PROFILE_PLOT_TEST_ID } from './DepthProfile';
@@ -93,7 +94,7 @@ async function measure(t: RenderResult, width: number) {
  */
 async function scrubTo(x: number) {
   await act(async () => {
-    fireGestureHandler<PanGesture>(getByGestureTestId(PROFILE_PLOT_TEST_ID), [{ x }]);
+    fireGestureHandler<LegacyPanGesture>(getByGestureTestId(PROFILE_PLOT_TEST_ID), [{ x }]);
   });
 }
 
@@ -395,7 +396,7 @@ it('lets each readout figure give way rather than overflow or wrap the row', asy
 // rendered card in both schemes, because the fill is a token and a token has two values.
 it.each(['light', 'dark'] as const)('stands on a surface card, radius 12, padded 16 / 16 / 12 (%s)', async (scheme) => {
   const t = await render(<DepthProfile dive={dive({ maxDepthM: 24.33 })} samples={FIXTURE} scheme={scheme} units="metric" />);
-  const card = Object.assign({}, ...[t.root?.props.style].flat(5).filter(Boolean)) as Record<string, unknown>;
+  const card = Object.assign({}, ...[renderedRoot(t)?.props.style].flat(5).filter(Boolean)) as Record<string, unknown>;
   expect(card.backgroundColor).toBe(themeFor(scheme).surface);
   expect(card.borderRadius).toBe(12);
   expect([card.paddingTop, card.paddingHorizontal, card.paddingBottom]).toEqual([16, 16, 12]);

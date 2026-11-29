@@ -43,7 +43,7 @@ A free, offline-first dive log that *fills itself in*: after the first dive of a
 You need Node 22 (see `.nvmrc`) and, for iOS, Xcode with an iOS simulator runtime.
 
 ```bash
-npm ci          # also applies patches/ (see patches/README.md)
+npm ci
 npm run ios     # builds the development build, installs it on a simulator and starts Metro
 ```
 

@@ -474,9 +474,9 @@ describe('signed out', () => {
     const styles = makeStyles('light');
     const [text] = t.root ? t.root.queryAll((n) => n.type === 'Text' && n.children.includes(credentialsRejected())) : [];
     const note = StyleSheet.flatten(text?.parent?.props.style);
-    expect(note.paddingHorizontal).toBe(StyleSheet.flatten(styles.formFieldCardGrouped).paddingHorizontal);
-    expect(StyleSheet.flatten(styles.accountReadRow).paddingHorizontal).toBe(note.paddingHorizontal);
-    expect(StyleSheet.flatten(styles.accountFieldDivider).marginLeft).toBe(note.paddingHorizontal);
+    expect(note.paddingHorizontal).toBe(StyleSheet.flatten(styles.formFieldCardGrouped)!.paddingHorizontal);
+    expect(StyleSheet.flatten(styles.accountReadRow)!.paddingHorizontal).toBe(note.paddingHorizontal);
+    expect(StyleSheet.flatten(styles.accountFieldDivider)!.marginLeft).toBe(note.paddingHorizontal);
   });
 
   it('puts what the server said under the pair, not under one row of it', async () => {
@@ -956,7 +956,7 @@ describe('the mode toggle and the action it belongs to', () => {
     const t = await render(<AccountScreen />);
 
     expect(findControl(t, 'Create an account')?.props.hitSlop).toBeUndefined();
-    const toggle = StyleSheet.flatten(makeStyles('light').secondaryAction);
+    const toggle = StyleSheet.flatten(makeStyles('light').secondaryAction)!;
     expect(toggle.minHeight).toBe(48);
   });
 

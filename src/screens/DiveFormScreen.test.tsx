@@ -11,7 +11,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react-native';
 import { Alert, TextInput } from 'react-native';
-import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { router, useFocusEffect, useNavigation, usePreventRemove } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useAuthSession } from '../cloud/useAuthSession';
@@ -154,55 +154,59 @@ jest.mock('../db/useDiveCenter', () => ({ useDiveCenter: jest.fn() }));
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn(), push: jest.fn() },
   useLocalSearchParams: jest.fn(() => ({})),
-  // M3m's discard guard reads this. Left bare here and given its navigation object in
+  // M3m's discard guard reads these two. Left bare here and given their behaviour in
   // `beforeEach` below rather than in this factory, for the hoisting reason this file's own
   // preamble documents: a `jest.mock` factory runs when `expo-router` is first required, which
   // is before any `const` in this module has initialised, so an object built here and
   // referenced there would be read in its temporal dead zone.
   useNavigation: jest.fn(),
+  usePreventRemove: jest.fn(),
   // The place rows release their one-shot claim when the form is focused again (issue #19).
   // Recorded rather than run, so a test says when the form regains focus (`regainFocus`).
   useFocusEffect: jest.fn(),
 }));
 
 /**
- * **The navigation event every exit from this form goes through** (M3m).
+ * **The guard every exit from this form goes through** (M3m; `usePreventRemove` since #86).
  *
  * `‹ Cancel`, iOS' edge-swipe and Android's hardware back all dispatch an action that removes
- * this route, and React Navigation emits `beforeRemove` — cancellable — before any of them
- * take effect. That is why the discard guard is one listener rather than a handler bolted to
- * each control, and it is why this harness captures the listener the screen registers rather
- * than pressing anything: pressing Cancel would only ever exercise one of the three doors.
+ * this route, and expo-router holds back every one of them while the screen's latest
+ * `usePreventRemove(true, …)` stands, calling the hook's callback instead. That is why the
+ * discard guard is one hook rather than a handler bolted to each control, and it is why this
+ * harness captures what the screen hands the hook rather than pressing anything: pressing
+ * Cancel would only ever exercise one of the three doors.
+ *
+ * Modelled on expo-router's own implementation rather than stubbed: a removal is held back
+ * exactly when the latest render asked for it and nothing has lifted it since — the returned
+ * `disablePrevention`, or `repeat`, which lifts it and dispatches the stopped action. A change
+ * of the hook's first argument arms it afresh, as the real hook's layout effect does.
  */
-const registeredListeners: Record<string, ((event: LeaveEvent) => void) | undefined> = {};
+type PreventRemoveCallback = (options: { data: { action: { type: string } }; repeat: () => void }) => void;
+const guard: { prevent: boolean; lifted: boolean; callback?: PreventRemoveCallback } = { prevent: false, lifted: false };
 const mockDispatch = jest.fn();
 const mockSetOptions = jest.fn();
 
-/** The shape React Navigation hands a `beforeRemove` listener, modelled rather than stubbed:
- * `preventDefault()` really does set `defaultPrevented`, so a test can read back whether the
- * screen actually stopped the exit instead of merely whether it called a spy. */
+/** A diver's exit, and whether the screen held it back — read back from the guard itself, so a
+ * test learns whether the exit was actually stopped instead of merely whether a spy ran. */
 interface LeaveEvent {
   data: { action: { type: string } };
   defaultPrevented: boolean;
-  preventDefault: () => void;
 }
 
-function leaveEvent(): LeaveEvent {
-  return {
-    data: { action: { type: 'POP' } },
-    defaultPrevented: false,
-    preventDefault() {
-      this.defaultPrevented = true;
-    },
-  };
-}
-
-/** Fires the navigation event a diver's exit produces, and hands back the event so the test
- * can read whether the screen let it through. */
+/** Makes the exit a diver's gesture produces, and hands back the event so the test can read
+ * whether the screen let it through. */
 async function tryToLeave(): Promise<LeaveEvent> {
-  const event = leaveEvent();
+  const event: LeaveEvent = { data: { action: { type: 'POP' } }, defaultPrevented: false };
   await act(async () => {
-    registeredListeners.beforeRemove?.(event);
+    if (!guard.prevent || guard.lifted) return;
+    event.defaultPrevented = true;
+    guard.callback?.({
+      data: event.data,
+      repeat: () => {
+        guard.lifted = true;
+        mockDispatch(event.data.action);
+      },
+    });
   });
   return event;
 }
@@ -329,18 +333,21 @@ beforeEach(() => {
   // Explicit for the reason `canGoBack` below is: `clearAllMocks` clears calls but not return
   // values, so one test raising a keyboard would leak it into every test after it.
   mockKeyboardShown.mockReturnValue(false);
-  // A fresh listener table per test, and a navigation object that really registers into it:
-  // the screen's `addListener` call is the thing under test, so a stub that swallowed it would
-  // make every discard assertion below vacuously true.
-  for (const key of Object.keys(registeredListeners)) delete registeredListeners[key];
-  (useNavigation as jest.Mock).mockReturnValue({
-    addListener: (event: string, callback: (e: LeaveEvent) => void) => {
-      registeredListeners[event] = callback;
-      return () => delete registeredListeners[event];
-    },
-    dispatch: mockDispatch,
-    setOptions: mockSetOptions,
+  // A fresh guard per test, and a hook that really records into it: what the screen hands
+  // `usePreventRemove` is the thing under test, so a stub that swallowed it would make every
+  // discard assertion below vacuously true.
+  guard.prevent = false;
+  guard.lifted = false;
+  guard.callback = undefined;
+  (usePreventRemove as jest.Mock).mockImplementation((prevent: boolean, callback?: PreventRemoveCallback) => {
+    if (prevent !== guard.prevent) guard.lifted = false;
+    guard.prevent = prevent;
+    guard.callback = callback;
+    return () => {
+      guard.lifted = true;
+    };
   });
+  (useNavigation as jest.Mock).mockReturnValue({ dispatch: mockDispatch, setOptions: mockSetOptions });
   stubDives();
   stubPresets();
   stubOpenGroups();
@@ -7548,8 +7555,8 @@ describe('leaving a form with unsaved work', () => {
 
     const event = await tryToLeave();
 
-    // The exit is actually stopped, not merely reported: `preventDefault` is what keeps the
-    // dive on screen while the question is answered.
+    // The exit is actually stopped, not merely reported: the guard holding the removal back
+    // is what keeps the dive on screen while the question is answered.
     expect(event.defaultPrevented).toBe(true);
     expect(alertSpy).toHaveBeenCalledTimes(1);
   });
@@ -7599,9 +7606,9 @@ describe('leaving a form with unsaved work', () => {
       discardButton()?.onPress?.();
     });
 
-    // The SAME action that was blocked, re-dispatched — so confirming a swipe-back swipes
-    // back and confirming a Cancel cancels, rather than every exit collapsing into one
-    // hard-coded route.
+    // The SAME action that was blocked, repeated — so confirming a swipe-back swipes back
+    // and confirming a Cancel cancels, rather than every exit collapsing into one hard-coded
+    // route.
     expect(mockDispatch).toHaveBeenCalledWith(event.data.action);
   });
 
@@ -7623,8 +7630,8 @@ describe('leaving a form with unsaved work', () => {
 });
 
 /**
- * **The half of M3m's guard that `beforeRemove` cannot do**, found on the device rather than
- * here: swiping back from a dirty form showed the discard question *and left anyway*, with
+ * **The half of M3m's guard that its `beforeRemove` listener could not do**, found on the
+ * device rather than here: swiping back from a dirty form showed the discard question *and left anyway*, with
  * React Navigation's own error underneath it — *"the screen was removed natively but didn't
  * get removed from JS state… not fully supported in native-stack"*. The native stack pops on
  * the gesture before JS is asked, so `preventDefault` has nothing left to prevent.

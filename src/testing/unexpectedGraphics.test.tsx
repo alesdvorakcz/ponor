@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react-native';
+import { renderInGestureRoot as render } from './gestureRoot';
 import { Image, View } from 'react-native';
 import Svg, { Circle, G, Image as SvgImage, Path } from 'react-native-svg';
 

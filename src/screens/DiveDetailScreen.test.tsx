@@ -9,7 +9,7 @@
 // restate here.
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
-import { act, cleanup, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, waitFor, type RenderResult } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, Linking, StyleSheet } from 'react-native';
 
@@ -30,6 +30,7 @@ import { useDiveSamples } from '../db/useDiveSamples';
 import { useDiveSite } from '../db/useDiveSite';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { suuntoJsonImporter } from '../domain/import/suunto';
+import { renderInGestureRoot as render } from '../testing/gestureRoot';
 import { fixtureSeries } from '../testing/suuntoFixture';
 // Namespace import, not the usual named one: the completeness test below (`marks every
 // value this screen reads from derived.ts as computed`) needs the module's own export list
@@ -2325,7 +2326,7 @@ describe('brought to the design canvas', () => {
   });
 
   describe('the map card', () => {
-    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     afterEach(() => openURL.mockClear());
 
     // The dive's site row, as `useDiveSite` would hand it over — only the fields the map reads. A

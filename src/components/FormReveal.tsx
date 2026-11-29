@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
-import { ScrollView, type ScrollViewProps, type View } from 'react-native';
+import { ScrollView, type ScrollViewInstance, type ScrollViewProps, type ViewInstance } from 'react-native';
 
 /**
  * **What a focused field tells the form it sits in: "keep this node in view"** (2026-11-14,
@@ -19,7 +19,7 @@ import { ScrollView, type ScrollViewProps, type View } from 'react-native';
  * Without a provider the default does nothing, so a field outside a revealing scroll is exactly
  * what it was.
  */
-export type KeepInView = (node: View, holding: boolean) => void;
+export type KeepInView = (node: ViewInstance, holding: boolean) => void;
 
 export const FormRevealContext = createContext<KeepInView>(() => {});
 
@@ -76,19 +76,18 @@ export function revealOffset(
  * caller's own.
  */
 export function RevealingScrollView({ children, onScroll, onLayout, ...rest }: ScrollViewProps & { children?: ReactNode }) {
-  const scrollRef = useRef<ScrollView | null>(null);
-  const held = useRef<View | null>(null);
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
+  const held = useRef<ViewInstance | null>(null);
   const offset = useRef(0);
   const height = useRef(0);
 
   const reveal = useCallback(() => {
     const node = held.current;
     const scroll = scrollRef.current;
-    // `getInnerViewRef` is real and public on React Native 0.86's ScrollView (and in its
-    // generated types) but missing from the hand-written `ScrollView.d.ts` this project compiles
-    // against, hence the narrow cast. The content view, not the scroll itself, so a measured
-    // position is the same number whatever the scroll offset is.
-    const content = (scroll as unknown as { getInnerViewRef?: () => View | null } | null)?.getInnerViewRef?.();
+    // The content view, not the scroll itself, so a measured position is the same number
+    // whatever the scroll offset is. (`getInnerViewRef` needed a cast until React Native 0.88
+    // made its generated types the public ones.)
+    const content = scroll?.getInnerViewRef();
     if (node === null || scroll === null || content == null) return;
     node.measureLayout(
       content,
