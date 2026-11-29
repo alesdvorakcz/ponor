@@ -549,7 +549,7 @@ describe('toDivePatch', () => {
   });
 
   const tank = (over: Partial<Tank> = {}): Tank => ({
-    material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
+    role: null, sizeBasis: null, material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
     o2Pct: 21, hePct: null, startBar: 200, endBar: 50, ...over,
   });
 
@@ -591,7 +591,7 @@ describe('toDivePatch', () => {
 
   it('treats the form\'s always-present blank cylinder as no cylinder, in both directions', () => {
     const blank: Tank = {
-      material: null, configuration: null, sizeL: null, workingBar: null,
+      role: null, sizeBasis: null, material: null, configuration: null, sizeL: null, workingBar: null,
       o2Pct: null, hePct: null, startBar: null, endBar: null,
     };
     // The form shows one cylinder whether or not the dive has one, so an untouched cylinder
@@ -632,7 +632,7 @@ describe('working in the diver’s own units', () => {
           weightsKg: 6.5,
           durationMin: 47,
           rating: 4,
-          tanks: [{ sizeL: 12, configuration: 'single', workingBar: 232, startBar: 200, endBar: 50, o2Pct: 32, hePct: null, material: 'steel' }],
+          tanks: [{ sizeL: 12, configuration: 'single', workingBar: 232, startBar: 200, endBar: 50, o2Pct: 32, hePct: null, role: null, sizeBasis: null, material: 'steel' }],
         }),
         'imperial',
       );
@@ -687,7 +687,7 @@ describe('working in the diver’s own units', () => {
     it('writes nothing for a field the imperial diver never touched', () => {
       expect(
         patchAfterEditing(
-          { maxDepthM: 24.6, waterTempC: 25, weightsKg: 6.5, tanks: [{ startBar: 200, endBar: 50, sizeL: 12, configuration: 'single', workingBar: 232, o2Pct: 32, hePct: null, material: 'steel' }] },
+          { maxDepthM: 24.6, waterTempC: 25, weightsKg: 6.5, tanks: [{ startBar: 200, endBar: 50, sizeL: 12, configuration: 'single', workingBar: 232, o2Pct: 32, hePct: null, role: null, sizeBasis: null, material: 'steel' }] },
           {},
           'imperial',
         ),
@@ -706,7 +706,7 @@ describe('working in the diver’s own units', () => {
     });
 
     it('leaves a cylinder alone whose pressures the imperial diver only read', () => {
-      const stored = { tanks: [{ sizeL: 12, configuration: 'single' as const, workingBar: 232, o2Pct: 32, hePct: null, startBar: 200, endBar: 50, material: 'steel' as const }] };
+      const stored = { tanks: [{ role: null, sizeBasis: null, sizeL: 12, configuration: 'single' as const, workingBar: 232, o2Pct: 32, hePct: null, startBar: 200, endBar: 50, material: 'steel' as const }] };
       expect(patchAfterEditing(stored, {}, 'imperial')).toEqual({});
     });
   });
@@ -716,7 +716,7 @@ describe('working in the diver’s own units', () => {
   // preset editor (task 3).
   describe('toStoredTanks', () => {
     const stored: Tank = {
-      material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
+      role: null, sizeBasis: null, material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
       o2Pct: 32, hePct: null, startBar: null, endBar: null,
     };
 

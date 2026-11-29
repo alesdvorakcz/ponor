@@ -49,6 +49,10 @@ export const SALINITY_VALUES = ['salt', 'fresh'] as const;
 export const WATER_BODY_VALUES = ['ocean', 'lake', 'river', 'quarry', 'cave', 'pool'] as const;
 export const TANK_MATERIAL_VALUES = ['steel', 'alu'] as const;
 export const CONFIGURATION_VALUES = ['single', 'twinset', 'sidemount'] as const;
+/** What a cylinder is for on a dive. `left`/`right` are the two halves of a sidemount pair. */
+export const TANK_ROLE_VALUES = ['back', 'left', 'right', 'stage', 'deco', 'bailout'] as const;
+/** Where a cylinder's size came from, when it was not typed: a country's usual rental, or none given. */
+export const SIZE_BASIS_VALUES = ['assumed', 'not_specified'] as const;
 export const WEATHER_VALUES = ['sunny', 'cloudy', 'overcast', 'rainy', 'windy', 'foggy'] as const;
 export const VISIBILITY_VALUES = ['high', 'average', 'low'] as const;
 export const SUIT_VALUES = ['none', 'shorty', 'wet', 'semidry', 'dry'] as const;
@@ -146,6 +150,8 @@ export type Salinity = (typeof SALINITY_VALUES)[number];
 export type WaterBody = (typeof WATER_BODY_VALUES)[number];
 export type TankMaterial = (typeof TANK_MATERIAL_VALUES)[number];
 export type Configuration = (typeof CONFIGURATION_VALUES)[number];
+export type TankRole = (typeof TANK_ROLE_VALUES)[number];
+export type SizeBasis = (typeof SIZE_BASIS_VALUES)[number];
 export type Weather = (typeof WEATHER_VALUES)[number];
 export type Visibility = (typeof VISIBILITY_VALUES)[number];
 export type Suit = (typeof SUIT_VALUES)[number];
@@ -236,6 +242,8 @@ export function cylinderCount(configuration: Configuration | null): number | nul
  * and pressures but not the working pressure, or nothing but the gas mix.
  */
 export interface Tank {
+  /** What the cylinder is for; null when never said. A token this build does not know is kept. */
+  role: TankRole | null;
   material: TankMaterial | null;
   /**
    * The rig: one cylinder, a twinset, or sidemount. **This replaced `count`** (§10) — a
@@ -252,6 +260,8 @@ export interface Tank {
   hePct: number | null;
   startBar: number | null;
   endBar: number | null;
+  /** Set when `sizeL` was filled in by the app rather than typed (see `domain/cylinders.ts`). */
+  sizeBasis: SizeBasis | null;
 }
 
 /**

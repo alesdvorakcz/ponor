@@ -293,7 +293,7 @@ async function renderDetailTreeFor(id: string): Promise<RenderResult> {
 }
 
 const tank = (over: Partial<Tank> = {}): Tank => ({
-  material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
+  role: null, sizeBasis: null, material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
   o2Pct: 32, hePct: null, startBar: 200, endBar: 50, ...over,
 });
 
@@ -343,8 +343,8 @@ it('shows every cylinder its own MOD, because there is no single dive MOD', asyn
   const d = dive({
     date: '2026-06-04',
     tanks: [
-      { material: 'steel', configuration: 'twinset', sizeL: 12, workingBar: 232, o2Pct: 18, hePct: 45, startBar: 230, endBar: 90 },
-      { material: 'alu',   configuration: 'single', sizeL: 7,  workingBar: 200, o2Pct: 50, hePct: 0,  startBar: 200, endBar: 120 },
+      { role: null, sizeBasis: null, material: 'steel', configuration: 'twinset', sizeL: 12, workingBar: 232, o2Pct: 18, hePct: 45, startBar: 230, endBar: 90 },
+      { role: null, sizeBasis: null, material: 'alu',   configuration: 'single', sizeL: 7,  workingBar: 200, o2Pct: 50, hePct: 0,  startBar: 200, endBar: 120 },
     ],
   });
   stubDives({ dives: [d], numbers: new Map([[d.id, 212]]), error: undefined });
@@ -363,8 +363,8 @@ it('does not present one cylinder’s MOD as though it were the dive’s', async
   const d = dive({
     date: '2026-06-04',
     tanks: [
-      { material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232, o2Pct: 18, hePct: 45, startBar: 230, endBar: 90 },
-      { material: 'alu',   configuration: 'single', sizeL: 7,  workingBar: 200, o2Pct: 50, hePct: 0,  startBar: 200, endBar: 120 },
+      { role: null, sizeBasis: null, material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232, o2Pct: 18, hePct: 45, startBar: 230, endBar: 90 },
+      { role: null, sizeBasis: null, material: 'alu',   configuration: 'single', sizeL: 7,  workingBar: 200, o2Pct: 50, hePct: 0,  startBar: 200, endBar: 120 },
     ],
   });
   stubDives({ dives: [d], numbers: new Map(), error: undefined });
@@ -386,8 +386,8 @@ it('renders exactly one MOD row per cylinder, and no extra dive-level one', asyn
   const d = dive({
     date: '2026-06-04',
     tanks: [
-      { material: 'steel', configuration: 'twinset', sizeL: 12, workingBar: 232, o2Pct: 18, hePct: 45, startBar: 230, endBar: 90 },
-      { material: 'alu',   configuration: 'single', sizeL: 7,  workingBar: 200, o2Pct: 50, hePct: 0,  startBar: 200, endBar: 120 },
+      { role: null, sizeBasis: null, material: 'steel', configuration: 'twinset', sizeL: 12, workingBar: 232, o2Pct: 18, hePct: 45, startBar: 230, endBar: 90 },
+      { role: null, sizeBasis: null, material: 'alu',   configuration: 'single', sizeL: 7,  workingBar: 200, o2Pct: 50, hePct: 0,  startBar: 200, endBar: 120 },
     ],
   });
   stubDives({ dives: [d], numbers: new Map(), error: undefined });

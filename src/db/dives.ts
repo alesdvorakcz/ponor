@@ -1,4 +1,5 @@
 import { and, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
+import { normalizeTanks } from '../domain/cylinders';
 import { storedCalendarDate, storedTimeOfDay } from '../domain/datetime';
 import { compareDiveOrder } from '../domain/diveNumber';
 import { newId } from '../domain/ids';
@@ -114,7 +115,7 @@ function toDive(row: typeof dives.$inferSelect): Dive {
   // reader of a dive spreads or maps it without asking.
   return {
     ...row,
-    tanks: Array.isArray(row.tanks) ? row.tanks : [],
+    tanks: normalizeTanks(row.tanks),
     equipment: Array.isArray(row.equipment) ? row.equipment : [],
   } as Dive;
 }

@@ -779,7 +779,7 @@ describe('formatConfiguration', () => {
 /** One cylinder with only the fields a case cares about, the same per-file fixture shape
  * `derived.test.ts` and `diveFormSchema.test.ts` each keep for `Tank`. */
 const tank = (over: Partial<Tank> = {}): Tank => ({
-  material: null,
+  role: null, sizeBasis: null, material: null,
   configuration: null,
   sizeL: null,
   workingBar: null,

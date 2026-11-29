@@ -2234,7 +2234,7 @@ it('tells the diver when a save fails instead of pretending it worked', async ()
 // permanently collapsed group, an always-false flag) as readily as the right one.
 
 const tank = (over: Partial<Tank> = {}): Tank => ({
-  material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
+  role: null, sizeBasis: null, material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
   o2Pct: 32, hePct: null, startBar: 200, endBar: 50, ...over,
 });
 

@@ -173,7 +173,7 @@ describe('logbookStats', () => {
  */
 const gasDive = (litresPerMin: number, over: Partial<Dive> = {}): Dive => {
   const tank: Tank = {
-    material: null,
+    role: null, sizeBasis: null, material: null,
     configuration: 'single',
     sizeL: 10,
     workingBar: null,

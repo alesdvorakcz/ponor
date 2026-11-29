@@ -97,7 +97,7 @@ function daysAgo(n: number): string {
  * a used pressure of `10 × R` bar gives `R` l/min (`rmv`, domain/derived.ts). */
 const gasDive = (litresPerMin: number, over: Partial<Dive> = {}): Dive => {
   const tank: Tank = {
-    material: null,
+    role: null, sizeBasis: null, material: null,
     configuration: 'single',
     sizeL: 10,
     workingBar: null,

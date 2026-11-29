@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 const tank = (over: Partial<Tank> = {}): Tank => ({
-  material: null,
+  role: null, sizeBasis: null, material: null,
   configuration: null,
   sizeL: null,
   workingBar: null,

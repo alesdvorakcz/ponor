@@ -278,7 +278,7 @@ const certification = (over: Partial<Certification> = {}): Certification => ({
 });
 
 const tank = (over: Partial<Tank> = {}): Tank => ({
-  material: null, configuration: null, sizeL: null, workingBar: null,
+  role: null, sizeBasis: null, material: null, configuration: null, sizeL: null, workingBar: null,
   o2Pct: null, hePct: null, startBar: null, endBar: null, ...over,
 });
 

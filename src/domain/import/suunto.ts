@@ -125,6 +125,8 @@ export const suuntoJsonImporter: DiveImporter = {
 
     const gases: any[] = Array.isArray(header?.Diving?.Gases) ? header.Diving.Gases : [];
     const tanks = gases.map((g) => ({
+      role: null,
+      sizeBasis: null,
       material: null,
       configuration: null,
       sizeL: scaled(g?.TankSize, 1 / LITRES_PER_CUBIC_METRE, 1),

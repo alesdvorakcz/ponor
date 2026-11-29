@@ -62,7 +62,7 @@ it('emits only positive RMV values, on a real imported dive', () => {
 // Named distinctly from the `tank` destructured out of fixtureSeries() above (a real tank
 // read from a fixture) — this one builds a tank for the hand-computable series below.
 const syntheticTank = (over: Partial<Tank> = {}): Tank => ({
-  material: 'steel', configuration: 'single', sizeL: 10, workingBar: 232,
+  role: null, sizeBasis: null, material: 'steel', configuration: 'single', sizeL: 10, workingBar: 232,
   o2Pct: 21, hePct: null, startBar: null, endBar: null, ...over,
 });
 

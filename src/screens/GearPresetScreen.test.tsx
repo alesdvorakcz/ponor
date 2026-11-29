@@ -89,7 +89,7 @@ const preset = (over: Partial<GearPreset> = {}): GearPreset => ({
 });
 
 const tank = (over: Partial<Tank> = {}): Tank => ({
-  material: null,
+  role: null, sizeBasis: null, material: null,
   sizeL: null,
   configuration: null,
   workingBar: null,

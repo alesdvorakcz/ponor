@@ -20,7 +20,7 @@ const previous = dive({
   visibility: 'high', visibilityM: 25, waterTempC: 26, airTempC: 30, waves: 1, current: 2, surge: 0,
   weather: 'sunny', rating: 5, title: 'Arch dive', notes: 'Arch at 30 m',
   tanks: [
-    { material: 'steel', configuration: 'twinset', sizeL: 12, workingBar: 232, o2Pct: 21, hePct: 0, startBar: 200, endBar: 60 },
+    { role: null, sizeBasis: null, material: 'steel', configuration: 'twinset', sizeL: 12, workingBar: 232, o2Pct: 21, hePct: 0, startBar: 200, endBar: 60 },
   ],
 });
 

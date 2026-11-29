@@ -2,7 +2,7 @@ import type { Configuration, Tank } from './types';
 import { gasUsedLitres, mod, nitrogenPct, rmv, rmvFrom, surfaceIntervalMin, timeOut, usedBar } from './derived';
 
 const tank = (over: Partial<Tank> = {}): Tank => ({
-  material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
+  role: null, sizeBasis: null, material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
   o2Pct: 21, hePct: null, startBar: 200, endBar: 50, ...over,
 });
 

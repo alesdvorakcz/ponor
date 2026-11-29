@@ -13,8 +13,10 @@ import {
   CONFIGURATION_VALUES,
   ENTRY_VALUES,
   SALINITY_VALUES,
+  SIZE_BASIS_VALUES,
   SUIT_VALUES,
   TANK_MATERIAL_VALUES,
+  TANK_ROLE_VALUES,
   VISIBILITY_VALUES,
   WATER_BODY_VALUES,
   WEATHER_VALUES,
@@ -395,6 +397,7 @@ const optionalStatus = z
  * skipped) rather than 0 (the whole dive's gas figure would be voided).
  */
 const tankFormSchema = z.object({
+  role: optionalPicked(TANK_ROLE_VALUES),
   material: optionalPicked(TANK_MATERIAL_VALUES),
   // The rig, and the field the cylinder COUNT is derived from (`cylinderCount`,
   // domain/types.ts). It is `optionalPicked` and not a number for the reason §10 gives:
@@ -406,6 +409,7 @@ const tankFormSchema = z.object({
   hePct: optionalNumber,
   startBar: optionalNumber,
   endBar: optionalNumber,
+  sizeBasis: optionalPicked(SIZE_BASIS_VALUES),
 });
 
 /**
@@ -420,7 +424,16 @@ const tankFormSchema = z.object({
  * "no hand-maintained second list" rule, one call site over. Typed as `(keyof Tank)[]` and
  * not `string[]`, which is what makes those paths a `FieldPath` without a cast.
  */
-export const TANK_FIELDS = Object.keys(tankFormSchema.shape) as (keyof Tank)[];
+export const TANK_FIELDS = Object.keys(tankFormSchema.shape).filter(
+  (key) => key !== 'role' && key !== 'sizeBasis',
+) as Exclude<keyof Tank, 'role' | 'sizeBasis'>[];
+
+/**
+ * The two keys that describe a cylinder rather than measure it. Kept out of `TANK_FIELDS` so
+ * the unit conversion and "does this record anything" loops never see them, but `sameTanks`
+ * compares them: a changed role is a changed dive.
+ */
+export const TANK_META_FIELDS = ['role', 'sizeBasis'] as const;
 
 /**
  * Type-level proof that a parsed cylinder has exactly `Tank`'s shape — same
@@ -915,7 +928,11 @@ export function sameTanks(before: readonly Tank[], after: readonly Tank[]): bool
   if (before.length !== after.length) return false;
   return before.every((tank, index) => {
     const other = after[index];
-    return other !== undefined && TANK_FIELDS.every((field) => Object.is(tank[field], other[field]));
+    return (
+      other !== undefined &&
+      TANK_FIELDS.every((field) => Object.is(tank[field], other[field])) &&
+      TANK_META_FIELDS.every((field) => Object.is(tank[field], other[field]))
+    );
   });
 }
 

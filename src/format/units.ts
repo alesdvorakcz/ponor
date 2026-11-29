@@ -542,6 +542,8 @@ const DIVE_FIELD_QUANTITY: { readonly [K in keyof Dive]: Quantity | null } = {
  * `configuration` names a rig; none of the three is a measurement in any system.
  */
 const TANK_FIELD_QUANTITY: { readonly [K in keyof Tank]: Quantity | null } = {
+  role: null,
+  sizeBasis: null,
   material: null,
   configuration: null,
   sizeL: null,

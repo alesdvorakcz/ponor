@@ -28,7 +28,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 /** One fully-recorded cylinder, pressures included — the shape a diver's form holds. */
 const twelveSteel = (over: Partial<Tank> = {}): Tank => ({
-  material: 'steel',
+  role: null, sizeBasis: null, material: 'steel',
   configuration: 'single',
   sizeL: 12,
   workingBar: 232,
@@ -88,6 +88,8 @@ describe('createGearPreset', () => {
     const preset = await createGearPreset(db, { name: 'twin 12 steel', tanks: [twelveSteel()] });
     const read = await getGearPreset(db, preset.id);
     expect(read?.tanks[0]).toEqual({
+      role: null,
+      sizeBasis: null,
       material: 'steel',
       configuration: 'single',
       sizeL: 12,
