@@ -1137,6 +1137,23 @@ describe('a map with nothing to frame (#30)', () => {
     expect(t.getByRole('button', { name: 'Near me' }).props.accessibilityState).toMatchObject({ selected: false });
   });
 
+  // **The map's refusal goes once Near me has found the diver** (review of PR #88): the map is then
+  // on them, and "couldn't find where you are" above it would say the opposite of what it shows.
+  it('drops the map’s refusal once Near me finds the diver', async () => {
+    mockRough.mockResolvedValueOnce({ found: false, reason: 'timedOut' });
+    const t = await show();
+    await pressMap(t);
+    await act(async () => {});
+    expect(textIn(t)).toContain('Couldn’t find where you are. Try again.');
+    mockRough.mockResolvedValueOnce({ found: true, ...at(43.5, 16.4) });
+    await act(async () => {
+      fireEvent.press(t.getByRole('button', { name: 'Near me' }));
+    });
+    await act(async () => {});
+    expect(t.getByRole('button', { name: 'Near me' }).props.accessibilityState).toMatchObject({ selected: true });
+    expect(textIn(t)).not.toContain('Couldn’t find where you are. Try again.');
+  });
+
   it('opens zoomed out under the refusal sentence when refused', async () => {
     mockRough.mockResolvedValue({ found: false, reason: 'denied' });
     mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', ...at(43, 16) }), site({ name: 'Brač', ...at(44, 17) })]));

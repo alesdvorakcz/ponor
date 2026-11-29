@@ -463,11 +463,13 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
 
   const on = nearMe.state === 'on';
   const busy = nearMe.state === 'locating';
-  // Near me's refusal, or the map's when it asked for the same fix and was refused.
+  // Near me's refusal, or the map's when it asked for the same fix and was refused — until Near me
+  // has found the diver (review of PR #88): the map is on them then, and the sentence would say the
+  // opposite of what it shows.
   const refusal =
     nearMe.state === 'off' && nearMe.refusal !== null
       ? roughPositionRefusalSentence(nearMe.refusal)
-      : mapOpening.state === 'open' && mapOpening.refusal !== null
+      : mapOpening.state === 'open' && mapOpening.refusal !== null && fix === null
         ? roughPositionRefusalSentence(mapOpening.refusal)
         : null;
 
