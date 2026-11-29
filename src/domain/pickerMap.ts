@@ -22,6 +22,22 @@ export function preciseEnough(region: MapRegion): boolean {
   return region.longitudeDelta <= PLACING_MAX_DELTA;
 }
 
+/** Below a millionth of a degree (about 10 cm) a centre has not moved: a map reporting where it
+ * opened may round it. */
+const SAME_CENTRE = 1e-6;
+
+/**
+ * **Whether the map has been moved since it opened on `opened`** — its centre has gone somewhere
+ * else; a change of zoom alone is no move. Placing asks this when it opened on a point the diver
+ * did not choose (#30, final review).
+ */
+export function movedFrom(opened: MapRegion, settled: MapRegion): boolean {
+  return (
+    Math.abs(settled.latitude - opened.latitude) > SAME_CENTRE ||
+    Math.abs(settled.longitude - opened.longitude) > SAME_CENTRE
+  );
+}
+
 /**
  * **A single place's view of `point`** — `regionFor`'s own zoom for one point (`MIN_REGION_DELTA`,
  * "a dive site with its shoreline"), which is precise enough by construction. Where a tap on the

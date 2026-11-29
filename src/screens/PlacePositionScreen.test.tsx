@@ -225,3 +225,27 @@ it('stands the map and its pin in one frame that ends above the home indicator',
   expect(frame.queryAll((n) => n.children.includes('Use this position'))).toHaveLength(0);
   expect(textIn(t)).toContain('Use this position');
 });
+
+// **A point nobody chose is never placed** (#30, final review). Opened anywhere but on the page's
+// own pin — on the places dived, or on the rough location — the camera's centre is a point the
+// diver has not chosen: a dived site's own spot again, or a fix that may be kilometres off. So *Use
+// this position* waits until the map has been moved; opened on the page's own pin, it is ready.
+it('waits for the map to be moved when it did not open on the page’s pin', async () => {
+  mockRequest.mockReturnValue(request({ start: null }));
+  const dived = site({ name: 'Modrá stěna', latitude: 43.1, longitude: 16.3 });
+  mockSites.mockReturnValue(sitesState([dived]));
+  mockDives.mockReturnValue(divesState([dive({ siteId: dived.id })]));
+  const t = await show();
+  const use = () => t.getByRole('button', { name: 'Use this position' }).props.accessibilityState as object;
+  expect(use()).toMatchObject({ disabled: true });
+  // The map reporting where it opened is not a move.
+  await settle(t, mapView(t)?.props.initialRegion as typeof CLOSE);
+  expect(use()).toMatchObject({ disabled: true });
+  await settle(t, CLOSE);
+  expect(use()).toMatchObject({ disabled: false });
+});
+
+it('is ready at once when it opened on the page’s own pin', async () => {
+  const t = await show();
+  expect(t.getByRole('button', { name: 'Use this position' }).props.accessibilityState).toMatchObject({ disabled: false });
+});

@@ -12,7 +12,7 @@ import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
 import { useDiveSites } from '../db/useDiveSites';
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
-import { pickerMapOpening, preciseEnough, zoomTowards } from '../domain/pickerMap';
+import { movedFrom, pickerMapOpening, preciseEnough, zoomTowards } from '../domain/pickerMap';
 import { pickerMapPlaces, type PickerPlace, type PlaceKind } from '../domain/placePicker';
 import { formatCoordinates, unnamedCenter, unnamedSite } from '../format/display';
 import { useMapOpening } from '../hooks/useMapOpening';
@@ -35,7 +35,9 @@ import { refusalSentence } from './PlacePickerScreen';
  *
  * **It opens on the page's own pin** when the page holds one, at a single place's view; otherwise
  * on the places the diver has dived; otherwise it asks for the rough location, as the picker's map
- * does (`useMapOpening`). **Too far out to keep the point** (`preciseEnough`), *Use this position*
+ * does (`useMapOpening`). **Opened anywhere but on the page's pin, *Use this position* waits until
+ * the map has been moved** (`movedFrom`): until then the pin is on a point nobody chose. **Too far
+ * out to keep the point** (`preciseEnough`), *Use this position*
  * waits and the card says to zoom in: a pin placed on a map showing a country would be kilometres
  * off and look exact (M2l's 100 m rule).
  */
@@ -162,12 +164,18 @@ function PlacingMap({
   });
   // Where the map came to rest: the pin's point. Until it reports, where it opened.
   const [camera, setCamera] = useState<MapRegion | null>(null);
-  const shown = camera ?? (opening.state === 'open' ? opening.region : null);
+  const opened = opening.state === 'open' ? opening.region : null;
+  const shown = camera ?? opened;
   const precise = shown !== null && preciseEnough(shown);
+  // **A point nobody chose is never placed** (final review): opened anywhere but on the page's own
+  // pin — the places dived, or the rough location, which may be kilometres off — the camera's centre
+  // is not the diver's choice until they have moved the map. The hint already says to move it.
+  const chosen = start !== null || (camera !== null && opened !== null && movedFrom(opened, camera));
+  const ready = precise && chosen;
   const unnamed = kind === 'site' ? unnamedSite : unnamedCenter;
 
   const use = () => {
-    if (shown === null || !precise) return;
+    if (shown === null || !ready) return;
     onPlace({ latitude: shown.latitude, longitude: shown.longitude });
   };
 
@@ -209,7 +217,7 @@ function PlacingMap({
           meta={precise && shown !== null ? formatCoordinates(shown.latitude, shown.longitude) : t('placing.zoomIn')}
           action={t('placing.use')}
           onAction={use}
-          disabled={!precise}
+          disabled={!ready}
           bottomInset={screenBottomInset(insets.bottom)}
         />
       </View>

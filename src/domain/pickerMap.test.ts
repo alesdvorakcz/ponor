@@ -1,6 +1,7 @@
 import {
   PLACING_MAX_DELTA,
   WORLD_REGION,
+  movedFrom,
   pickerMapOpening,
   preciseEnough,
   refusedRegion,
@@ -43,6 +44,17 @@ describe('preciseEnough', () => {
     expect(preciseEnough(zoomTowards(at(43, 16)))).toBe(true);
     expect(preciseEnough({ latitude: 43, longitude: 16, latitudeDelta: 3, longitudeDelta: 3 })).toBe(false);
     expect(preciseEnough({ latitude: 43, longitude: 16, latitudeDelta: 1, longitudeDelta: PLACING_MAX_DELTA })).toBe(true);
+  });
+});
+
+describe('movedFrom', () => {
+  const OPENED = { latitude: 43.1, longitude: 16.3, latitudeDelta: 0.02, longitudeDelta: 0.02 };
+  it('is no move when the map reports where it opened, zoom aside', () => {
+    expect(movedFrom(OPENED, { ...OPENED, latitudeDelta: 0.031 })).toBe(false);
+  });
+  it('is a move once the centre has gone anywhere else', () => {
+    expect(movedFrom(OPENED, { ...OPENED, longitude: 16.3001 })).toBe(true);
+    expect(movedFrom(OPENED, { ...OPENED, latitude: 43.0999 })).toBe(true);
   });
 });
 
