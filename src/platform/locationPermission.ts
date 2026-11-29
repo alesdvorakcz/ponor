@@ -7,8 +7,9 @@ import * as Location from 'expo-location';
  * "derive, or tie at compile time", the same shape `domain/types.ts` uses for every list a
  * form offers). Five states rather than a boolean, because each one sends the diver somewhere
  * different — and the whole reason this module exists is that two screens are about to ask
- * this question: the dive form's *use my location* row, and §3's Settings screen, which shows
- * the standing answer and offers a way into the device's own Settings app to change it.
+ * this question: the dive form's *use my location* row (M2l; gone since #39, its place taken by
+ * the create page's *Use current position* and the picker's *Near me*), and §3's Settings screen,
+ * which shows the standing answer and offers a way into the device's own Settings app to change it.
  *
  * - `granted` — the app may ask for a fix.
  * - `denied` — the diver said no, or said no once before. **On iOS the sheet appears once

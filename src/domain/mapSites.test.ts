@@ -1,6 +1,5 @@
 import { dive } from './diveFixture';
 import {
-  drawsOnMap,
   groupDivesByPlace,
   pointOf,
   refitRegion,
@@ -13,7 +12,6 @@ import {
   type MapRegion,
 } from './mapSites';
 import { type DiveSite } from './types';
-import { unnamedSite } from '../format/display';
 
 /**
  * **The half of the Map tab a test can actually settle.**
@@ -21,7 +19,7 @@ import { unnamedSite } from '../format/display';
  * `react-native-maps` is mocked under Jest, so nothing about the drawn map is checkable here or
  * in `DiveMap.test.tsx` — see that file and `components/DiveMap.tsx` for the exact split. What
  * IS checkable is every rule the screen applies before the map is handed anything, and that is
- * all of it: which dives can be pinned, which of them share a mark, where that mark goes, what
+ * all of it: which dives are on the map, which of them share a mark, where that mark goes, what
  * the badge counts, and what rectangle frames the lot. Those are this module.
  */
 
@@ -95,159 +93,128 @@ describe('pointOf', () => {
   });
 });
 
-// Issue #21: the dive detail's *Show on map* opens Ponor's map only for a dive that map draws,
-// and the device's maps for one it does not. Each case is written out rather than derived from
-// `groupDivesByPlace`, which is what the function asks — so a change to either half of the rule
-// (§2.4's plans, `pointOf`'s globe) is red here instead of agreed with.
-describe('drawsOnMap', () => {
-  const at = { latitude: 43.0378, longitude: 16.1489 };
-
-  it('draws a logged dive with a position', () => {
-    expect(drawsOnMap(dive({ ...at }))).toBe(true);
-  });
-
-  it('does not draw a planned dive, even with a position (§2.4)', () => {
-    expect(drawsOnMap(dive({ status: 'planned', ...at }))).toBe(false);
-  });
-
-  it('does not draw a dive with no position, half a position, or one off the globe', () => {
-    expect(drawsOnMap(dive())).toBe(false);
-    expect(drawsOnMap(dive({ latitude: 43.0378 }))).toBe(false);
-    expect(drawsOnMap(dive({ latitude: 91, longitude: 16.1489 }))).toBe(false);
-  });
-});
-
 describe('groupDivesByPlace', () => {
-  // §3's clustering, in its ordinary case: four dives at one site are one mark badged 4.
+  // Since #39 a mark stands on its site's own position, so every place here is a catalogue row
+  // with one. `at` is where these sites are unless a test says otherwise.
+  const at = { latitude: 43.5, longitude: 16.4 };
+  const s1 = site({ id: 's1', name: 'Blue Hole', ...at });
+
+  // §3's clustering, in its ordinary case: three dives at one site are one mark badged 3.
   it('puts every dive sharing a site id under one mark', () => {
-    const places = groupDivesByPlace([
-      dive({ siteId: 's1', siteName: 'Blue Hole', latitude: 43.5, longitude: 16.4 }),
-      dive({ siteId: 's1', siteName: 'Blue Hole', latitude: 43.51, longitude: 16.41 }),
-      dive({ siteId: 's1', siteName: 'Blue Hole' }),
-    ]);
+    const places = groupDivesByPlace(
+      [
+        dive({ siteId: 's1', siteName: 'Blue Hole' }),
+        dive({ siteId: 's1', siteName: 'Blue Hole' }),
+        dive({ siteId: 's1', siteName: 'Blue Hole' }),
+      ],
+      [s1],
+    );
     expect(places).toHaveLength(1);
+    expect(places[0]?.key).toBe('site:s1');
     expect(places[0]?.dives).toHaveLength(3);
     expect(places[0]?.label).toBe('Blue Hole');
   });
 
-  // **The badge counts your dives there, not your fixes there** — the claim `formatMyDivesSummary`
-  // depends on when it says "on the map" rather than "pinned". A dive with no coordinates at a
-  // site another dive pinned is still one of your dives there (§3: "tapping a site shows your
-  // dives there"), and dropping it would badge 1 over a sheet listing 3.
-  it('counts the dives at a place, including the ones carrying no fix of their own', () => {
-    const places = groupDivesByPlace([
-      dive({ siteId: 's1', siteName: 'Blue Hole' }),
-      dive({ siteId: 's1', siteName: 'Blue Hole', latitude: 43.5, longitude: 16.4 }),
-      dive({ siteId: 's1', siteName: 'Blue Hole' }),
-    ]);
-    expect(places[0]?.dives).toHaveLength(3);
-    expect(places[0]?.point).toEqual({ latitude: 43.5, longitude: 16.4 });
+  // **#39's own case**: a site dived ten times with no phone fix had no mark of the diver's at
+  // all, because a mark stood on a dive's own pin. It stands on the site's position now, and no
+  // dive carries one.
+  it('draws a dived site at the site’s own position', () => {
+    const places = groupDivesByPlace([dive({ siteId: 's1', siteName: 'Blue Hole' })], [s1]);
+    expect(places).toHaveLength(1);
+    expect(places[0]?.point).toEqual(at);
+  });
+
+  // ...and a dive with no site at all is not on the map: a dive's place is its site (#39). Until
+  // then it stood alone as an *Unnamed site* mark at its own pin — the only mark with no name.
+  it('draws no mark for a dive with no site', () => {
+    expect(groupDivesByPlace([dive(), dive({ centerName: 'Dive Centre Split' })], [s1])).toEqual([]);
+  });
+
+  // A site this device holds no row for, or whose row has no position a map can draw, has
+  // nowhere to stand. Not an error: a new site needs nothing but a name (§5), and the screen
+  // counts the dives on the map against the logbook.
+  it.each([
+    ['a site this device holds no row for', [] as DiveSite[]],
+    ['a site with no position', [site({ id: 's1', name: 'Blue Hole' })]],
+    ['a site with half a position', [site({ id: 's1', name: 'Blue Hole', latitude: 43.5 })]],
+    ['a site off the globe', [site({ id: 's1', name: 'Blue Hole', latitude: 91, longitude: 16.4 })]],
+  ])('draws no mark for %s', (_case, sites) => {
+    expect(groupDivesByPlace([dive({ siteId: 's1', siteName: 'Blue Hole' })], sites)).toEqual([]);
   });
 
   // A site renamed by an admin (§5) leaves old dives holding the name they were logged with, so
-  // the snapshots disagree while the id does not. One rock, one mark.
+  // the snapshots disagree while the id does not. One rock, one mark — called by the first dive's
+  // own recorded spelling, the order the caller handed in (newest first on a real screen).
   it('keeps dives together under one site id even when their name snapshots differ', () => {
-    const places = groupDivesByPlace([
-      dive({ siteId: 's1', siteName: 'Blue Hole (north)', latitude: 43.5, longitude: 16.4 }),
-      dive({ siteId: 's1', siteName: 'Blue Hole' }),
-    ]);
+    const places = groupDivesByPlace(
+      [dive({ siteId: 's1', siteName: 'Blue Hole (north)' }), dive({ siteId: 's1', siteName: 'Blue Hole' })],
+      [s1],
+    );
     expect(places).toHaveLength(1);
     expect(places[0]?.dives).toHaveLength(2);
+    expect(places[0]?.label).toBe('Blue Hole (north)');
   });
 
-  // §2.3's fold, applied to grouping: a logbook that has never synced holds hand-typed names
-  // only, and `Blue hole` and `Blue Hole` are one rock rather than two marks on top of it.
-  // `foldForMatching` (domain/search.ts) is the owner; this pins that it is consulted at all.
-  it('folds a hand-typed site name, so one rock is one mark', () => {
-    const places = groupDivesByPlace([
-      dive({ siteName: 'Blue Hole', latitude: 43.5, longitude: 16.4 }),
-      dive({ siteName: 'blue hole' }),
-      dive({ siteName: 'Modrá díra', latitude: 43.6, longitude: 16.5 }),
-      dive({ siteName: 'modra dira' }),
-    ]);
-    expect(places).toHaveLength(2);
-    expect(places.map((place) => place.dives.length)).toEqual([2, 2]);
-    // The LABEL is the diver's own spelling, never the folded key — the fold decides what
-    // matches, not what is read.
-    expect(places.map((place) => place.label)).toEqual(['Blue Hole', 'Modrá díra']);
+  /**
+   * **A name is never matched against the catalogue** — a dive that names its site by hand and
+   * never published it has no row, so it is not on the map, even beside a row of the same name.
+   * Folding names here would put a Croatian `Blue Hole` dive on Egypt's rock (`catalogueSiteIdentity`,
+   * domain/siteIdentity.ts). Until #39 such dives grouped by their folded name at their own pin.
+   */
+  it('never puts a dive on a catalogue site by its name alone', () => {
+    expect(groupDivesByPlace([dive({ siteName: 'Blue Hole' }), dive({ siteName: 'blue hole' })], [s1])).toEqual([]);
   });
 
   // **A centre is a shop, not a place you dived** — the one axis on which this differs from
-  // `tripKeyOf` (domain/trips.ts), which groups a trip centre-first. Two dives at two unnamed
-  // sites through one shop are two marks, at their own coordinates; merged they would be one
-  // mark at whichever fix came first, claiming a place that does not exist.
+  // `tripKeyOf` (domain/trips.ts), which groups a trip centre-first. Two dives at two sites through
+  // one shop are two marks at their two sites.
   it('never groups by dive centre, however tempting the shared name looks', () => {
-    const places = groupDivesByPlace([
-      dive({ centerName: 'Dive Centre Split', latitude: 43.5, longitude: 16.4 }),
-      dive({ centerName: 'Dive Centre Split', latitude: 43.9, longitude: 15.2 }),
-    ]);
-    expect(places).toHaveLength(2);
-    // ...and each is still CALLED by the centre, because that is what `diveSiteLabel` answers
-    // for a dive with no site. Grouping and labelling are different questions (§4.1).
-    expect(places.map((place) => place.label)).toEqual(['Dive Centre Split', 'Dive Centre Split']);
-  });
-
-  // A pinned dive with nothing naming its place stands alone rather than being merged with
-  // every other unnamed dive — merging them would invent a place out of a shared absence.
-  it('leaves a pinned dive with no site standing on its own', () => {
-    const places = groupDivesByPlace([
-      dive({ latitude: 43.5, longitude: 16.4 }),
-      dive({ latitude: 20.1, longitude: -87.5 }),
-    ]);
-    expect(places).toHaveLength(2);
-    expect(places.map((place) => place.label)).toEqual([unnamedSite(), unnamedSite()]);
-    expect(places.map((place) => place.dives.length)).toEqual([1, 1]);
-  });
-
-  // The state of every logbook older than M2l (§10: no dive logged in M1 can carry a GPS point).
-  // It is an empty map rather than an error, and the screen's own branch says which of the two
-  // empty sentences to draw.
-  it('drops a place no dive of which carries a fix', () => {
-    expect(groupDivesByPlace([dive({ siteName: 'Blue Hole' }), dive({ siteName: 'Blue Hole' })])).toEqual([]);
+    const s2 = site({ id: 's2', name: 'Kamena vrata', latitude: 43.9, longitude: 15.2 });
+    const places = groupDivesByPlace(
+      [
+        dive({ siteId: 's1', siteName: 'Blue Hole', centerName: 'Dive Centre Split' }),
+        dive({ siteId: 's2', siteName: 'Kamena vrata', centerName: 'Dive Centre Split' }),
+      ],
+      [s1, s2],
+    );
+    expect(places.map((place) => place.key)).toEqual(['site:s1', 'site:s2']);
   });
 
   // §2.4: a plan is somewhere you intend to go. Keeping it would badge a mark 2 over a sheet
   // whose depth summary — `logbookStats`, which excludes plans — describes 1.
   it('leaves planned dives off the map entirely, badge and sheet alike', () => {
-    const places = groupDivesByPlace([
-      dive({ status: 'planned', siteId: 's1', siteName: 'Blue Hole', latitude: 43.5, longitude: 16.4 }),
-      dive({ status: 'logged', siteId: 's1', siteName: 'Blue Hole', latitude: 43.5, longitude: 16.4 }),
-    ]);
+    const places = groupDivesByPlace(
+      [
+        dive({ status: 'planned', siteId: 's1', siteName: 'Blue Hole' }),
+        dive({ status: 'logged', siteId: 's1', siteName: 'Blue Hole' }),
+      ],
+      [s1],
+    );
     expect(places[0]?.dives).toHaveLength(1);
     expect(places[0]?.dives[0]?.status).toBe('logged');
   });
 
-  // ...and a place whose ONLY dive is planned is not a place at all, which is the half a filter
-  // applied after grouping would get wrong.
-  it('draws no mark for a place holding nothing but a plan', () => {
-    expect(
-      groupDivesByPlace([dive({ status: 'planned', siteName: 'Blue Hole', latitude: 43.5, longitude: 16.4 })]),
-    ).toEqual([]);
+  // ...and a site whose ONLY dive is planned is not a place of the diver's at all, which is the
+  // half a filter applied after grouping would get wrong.
+  it('draws no mark for a site holding nothing but a plan', () => {
+    expect(groupDivesByPlace([dive({ status: 'planned', siteId: 's1', siteName: 'Blue Hole' })], [s1])).toEqual([]);
   });
 
-  // The order the caller hands in is the order back out, which is what makes `point` the most
-  // recent dive's fix on a screen fed by `useDives()` (newest first). Stated in the docblock as
-  // a property of the caller's order rather than of the data, and pinned here so a "tidy" sort
-  // inside the grouping shows up.
-  it('takes its position from the first pinned dive in the order it was handed', () => {
-    const newest = dive({ siteId: 's1', latitude: 43.5, longitude: 16.4 });
-    const older = dive({ siteId: 's1', latitude: 10, longitude: 10 });
-    expect(groupDivesByPlace([newest, older])[0]?.point).toEqual({ latitude: 43.5, longitude: 16.4 });
-    expect(groupDivesByPlace([older, newest])[0]?.point).toEqual({ latitude: 10, longitude: 10 });
+  // The order the caller hands in is the order back out — groups by their first dive, and each
+  // group's dives as handed. Pinned so a "tidy" sort inside the grouping shows up.
+  it('keeps the order it was handed, for the groups and for the dives in each', () => {
+    const s2 = site({ id: 's2', name: 'Kamena vrata', latitude: 43.9, longitude: 15.2 });
+    const a = dive({ siteId: 's2' });
+    const b = dive({ siteId: 's1' });
+    const c = dive({ siteId: 's2' });
+    const places = groupDivesByPlace([a, b, c], [s1, s2]);
+    expect(places.map((place) => place.key)).toEqual(['site:s2', 'site:s1']);
+    expect(places[0]?.dives).toEqual([a, c]);
   });
 
-  // A key that could collide would merge two unrelated places into one mark. The tiers are
-  // prefixed for exactly this: a site whose id is the folded form of another site's name.
-  it('keeps a site id apart from a site name that folds to the same string', () => {
-    const places = groupDivesByPlace([
-      dive({ siteId: 'blue hole', latitude: 43.5, longitude: 16.4 }),
-      dive({ siteName: 'Blue Hole', latitude: 43.6, longitude: 16.5 }),
-    ]);
-    expect(places).toHaveLength(2);
-  });
-
-  it('has nothing to say about an empty logbook', () => {
-    expect(groupDivesByPlace([])).toEqual([]);
+  it('has nothing to say about an empty logbook or an empty catalogue', () => {
+    expect(groupDivesByPlace([], [s1])).toEqual([]);
+    expect(groupDivesByPlace([dive({ siteId: 's1' })], [])).toEqual([]);
   });
 });
 
@@ -283,19 +250,22 @@ describe('withPoints', () => {
  * **The rule that stops one place being drawn twice** (M3e), now that §3's layers are a filter
  * and the diver's dives and the community catalogue are on the map together.
  *
- * The case it exists for is not "two marks near each other": §2.3's *Add "…" as a new site*
- * copies the dive's own pin into the new row and pairs the dive to it by id, so every site this
- * app has created sits on **exactly** the coordinate of the dive that created it, and one mark
- * simply covers the other.
+ * The case it exists for is not "two marks near each other": since #39 the diver's mark for a
+ * site stands on **exactly** the site's own position, so its community dot would sit under it and
+ * one mark would simply cover the other.
  */
 describe('sitesWithoutYourMark', () => {
   const placed = (row: DiveSite) => ({ row, point: { latitude: 43.5, longitude: 16.4 } });
   const at = (row: DiveSite, over: Parameters<typeof dive>[0] = {}) =>
-    dive({ siteId: row.id, siteName: row.name, latitude: 43.5, longitude: 16.4, ...over });
+    dive({ siteId: row.id, siteName: row.name, ...over });
 
+  // **#39's third case**: a dived site is not drawn twice with the community layer on — the dot
+  // goes, and the diver's own mark stands on the very same point.
   it('drops a catalogue site the diver has a mark on already', () => {
     const row = site({ id: 's1', name: 'Kotelna', latitude: 43.5, longitude: 16.4 });
-    expect(sitesWithoutYourMark([placed(row)], groupDivesByPlace([at(row)]))).toEqual([]);
+    const places = groupDivesByPlace([at(row)], [row]);
+    expect(sitesWithoutYourMark(withPoints([row]), places)).toEqual([]);
+    expect(places.map((place) => place.point)).toEqual([{ latitude: 43.5, longitude: 16.4 }]);
   });
 
   // The other half, and it is what makes the first one a rule rather than a filter that empties
@@ -303,11 +273,11 @@ describe('sitesWithoutYourMark', () => {
   it('keeps a catalogue site the diver has never dived', () => {
     const dived = site({ id: 's1', name: 'Kotelna', latitude: 43.5, longitude: 16.4 });
     const unknown = site({ id: 's2', name: 'Vis', latitude: 43.06, longitude: 16.18 });
-    const kept = sitesWithoutYourMark([placed(dived), placed(unknown)], groupDivesByPlace([at(dived)]));
+    const kept = sitesWithoutYourMark([placed(dived), placed(unknown)], groupDivesByPlace([at(dived)], [dived, unknown]));
     expect(kept.map(({ row }) => row.id)).toEqual(['s2']);
   });
 
-  // Nothing of the diver's own on the map — the filter is off, or the logbook has no pins —
+  // Nothing of the diver's own on the map — the filter is off, or no dived site has a position —
   // leaves the catalogue exactly as it arrived.
   it('drops nothing when there are no places to absorb into', () => {
     const rows = [placed(site({ id: 's1' })), placed(site({ id: 's2' }))];
@@ -326,16 +296,16 @@ describe('sitesWithoutYourMark', () => {
    */
   it('never absorbs a row on the strength of its name', () => {
     const row = site({ id: 's1', name: 'Kotelna', latitude: 43.5, longitude: 16.4 });
-    const typed = dive({ siteName: 'Kotelna', latitude: 43.5, longitude: 16.4 });
-    expect(sitesWithoutYourMark([placed(row)], groupDivesByPlace([typed]))).toEqual([placed(row)]);
+    const typed = dive({ siteName: 'Kotelna' });
+    expect(sitesWithoutYourMark([placed(row)], groupDivesByPlace([typed], [row]))).toEqual([placed(row)]);
   });
 
-  // A pinned dive that names no place at all keys by its own id (`placeKeyOf`'s third tier), and
-  // a catalogue row must not vanish because a dive id happened to collide with a site id.
+  // A dive that names no place has no mark at all, and a catalogue row must not vanish because a
+  // dive id happened to equal a site id.
   it('never absorbs a row into a dive that names no place', () => {
     const row = site({ id: 'd1', latitude: 43.5, longitude: 16.4 });
-    const nameless = dive({ id: 'd1', latitude: 43.5, longitude: 16.4 });
-    expect(sitesWithoutYourMark([placed(row)], groupDivesByPlace([nameless]))).toEqual([placed(row)]);
+    const nameless = dive({ id: 'd1' });
+    expect(sitesWithoutYourMark([placed(row)], groupDivesByPlace([nameless], [row]))).toEqual([placed(row)]);
   });
 
   /**
@@ -354,7 +324,7 @@ describe('sitesWithoutYourMark', () => {
     const dived = site({ id: 's1', name: 'Kotelna', latitude: 43.5, longitude: 16.4 });
     const kept = sitesWithoutYourMark(
       [placed(nameless), placed(dived)],
-      groupDivesByPlace([at(dived)]),
+      groupDivesByPlace([at(dived)], [dived]),
     );
     expect(kept.map(({ row }) => row.id)).toEqual(['']);
   });

@@ -23,14 +23,11 @@ import { wordsOf } from './words';
  * **The three columns a site speaks for.**
  *
  * They are §2.2's own list — *"Entry, salinity and water body… are properties of the place"* —
- * and they are exactly the facts a new site inherits from the dive that created it (§2.3),
- * **minus the pin**. That asymmetry is the decision rather than an oversight, and the tie
- * below is what keeps it one: a dive's pin goes UP to a site it creates, because a site with
- * no location is a site nobody can find, and a site's pin never comes DOWN to a dive, because
- * §2.1 puts the exact GPS point in the fresh half — *"the site carries, which is the right
- * granularity, but the exact entry position is a claim of precision that a stale value would
- * make falsely"*. Nor `max_depth_m`: §6 calls that the site's own depth, and a site is not
- * making a claim about how deep this dive went.
+ * and they are exactly the facts a new site inherits from the dive that created it (§2.3) — the
+ * tie below keeps the two lists one. Until #39 a dive's pin went UP to a site it created too,
+ * and never came back down; a dive has no position of its own since then, its place being its
+ * site. Not `max_depth_m`: §6 calls that the site's own depth, and a site is not making a claim
+ * about how deep this dive went.
  *
  * `as const`, so the members stay literals and `SiteDefaultField` below *is* this list rather
  * than a second copy of it — the pattern `SUGGESTED_FIELDS` (domain/suggest.ts) records.
@@ -48,7 +45,8 @@ export type SiteDefaults = Pick<DiveSite, SiteDefaultField>;
 
 /**
  * Type-level proof that the two directions name one list — what a dive tells a new site
- * (`NewSiteFacts`) minus its `name` and its pin **is** what a site tells a dive.
+ * (`NewSiteFacts`) minus its `name` **is** what a site tells a dive. (It was "minus its name and
+ * its pin" until #39 took the position off the dive.)
  *
  * §4.1's *"derive, or tie at compile time"*, and the tie rather than the derivation because a
  * fourth site fact is a decision in both directions and neither answer follows from the other:
@@ -56,9 +54,9 @@ export type SiteDefaults = Pick<DiveSite, SiteDefaultField>;
  * are asked. Without this the two lists agree today and drift the day either grows — which is
  * exactly how this half came to be unbuilt while §2.1 read as done.
  */
-type SpokenSiteFact = Exclude<keyof NewSiteFacts, 'name' | 'latitude' | 'longitude'>;
+type SpokenSiteFact = Exclude<keyof NewSiteFacts, 'name'>;
 type Assert<T extends true> = T;
-export type SiteDefaultsAreSiteFactsWithoutThePin = Assert<
+export type SiteDefaultsAreSiteFactsWithoutTheName = Assert<
   (SiteDefaultField extends SpokenSiteFact ? true : false) extends true
     ? (SpokenSiteFact extends SiteDefaultField ? true : false)
     : false

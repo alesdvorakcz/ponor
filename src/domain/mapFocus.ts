@@ -1,10 +1,4 @@
-import {
-  groupDivesByPlace,
-  pointOf,
-  regionFor,
-  type MapPoint,
-  type MapRegion,
-} from './mapSites';
+import { groupDivesByPlace, pointOf, regionFor, type MapPoint, type MapRegion } from './mapSites';
 import { catalogueSiteIdentity } from './siteIdentity';
 import { type Dive, type DiveCenter, type DiveSite } from './types';
 
@@ -19,9 +13,9 @@ import { type Dive, type DiveCenter, type DiveSite } from './types';
  * part of the feature that is a rule rather than a screen. `MapScreen` owns the filter and the
  * selection and asks this module once per render; `navigation/mapFocusLink.ts` owns the route.
  *
- * **The question has three spellings and one subtle case.** A dive is drawn as the place it
- * belongs to (§3 groups by site identity), so a dive's mark is its *place's* mark, shared with
- * every other dive there. A centre is its own mark. A **site is either of two marks**, and which
+ * **The question has three spellings and one subtle case.** A dive is drawn as the site it was at
+ * (§3 groups by site identity, and since #39 the site is a dive's place), so a dive's mark is its
+ * *site's* mark, shared with every other dive there. A centre is its own mark. A **site is either of two marks**, and which
  * one is not a choice made here: a site the diver has dived is drawn as *their* place and its
  * catalogue dot is taken off the map (`sitesWithoutYourMark`, M3e), so focusing on it must select
  * the diver's mark — the one actually standing there, whose sheet carries the site's facts and
@@ -56,22 +50,18 @@ export interface MapFocus {
 export type FocusMarkKind = 'mine' | 'community' | 'centers';
 
 /**
- * A focus that has been found on the map: the record, which drawn mark is that record, and two
- * points that need not be the same one (#27's two reviews).
+ * A focus that has been found on the map: the record, which drawn mark is that record, and where
+ * it stands.
  *
- * - `point` is the **record's own** position — what its page's card shows, and where *Directions*
- *   goes. A dive's own pin; a site's or a centre's catalogue position.
- * - `markAt` is **where its mark is drawn**, and the camera centres there. A place of the diver's
- *   own stands at one dive's pin for the whole group (`groupDivesByPlace`), so a dive that shares
- *   a site with an earlier one, or a site the diver has dived, has a mark that need not sit on its
- *   own position — later dives drift by the GPS's own error, and an admin can move a row. Centring
- *   on the record's own point could open with the selected mark at the edge or under its sheet;
- *   routing to the mark's point would send the diver to a different pin from the one their card
- *   shows. So each question gets its own answer.
+ * `point` is **the mark's position, and the record's own** — what its page's card shows, where the
+ * camera centres and where *Directions* goes: a site's or a centre's catalogue position, and for a
+ * dive its site's. **One point since #39.** #27's two reviews had split it in two (`markAt` beside
+ * `point`), because a place of the diver's own stood at one dive's pin for the whole group and a
+ * dive's own pin or a site's catalogue position could sit apart from it. A mark stands on its
+ * site's own position now, so the two are the same point by construction.
  */
 export type FocusTarget = {
   point: MapPoint;
-  markAt: MapPoint;
   mark: { kind: FocusMarkKind; key: string };
 } & ({ kind: 'dive'; dive: Dive } | { kind: 'site'; site: DiveSite } | { kind: 'center'; center: DiveCenter });
 
@@ -95,57 +85,48 @@ export interface FocusSources {
  *   because a `MapView` reads its region once (M3l) and a map opened on the wrong place could not
  *   be moved to the right one without a visible jump.
  * - `null` — the record is gone (deleted, or merged away by a pull), has no position a map can
- *   draw (`pointOf`), or is not drawn at all: **a planned dive is never on the map** (§2.4), and
- *   `groupDivesByPlace` is the owner of that rule, so it is asked rather than restated here. The
- *   screen then opens the way the Map tab does, framing everything.
+ *   draw (`pointOf`; for a dive, its site's), or is not drawn at all: **a planned dive is never on
+ *   the map** (§2.4), and `groupDivesByPlace` is the owner of that rule, so it is asked rather than
+ *   restated here. The screen then opens the way the Map tab does, framing everything.
  * - a `FocusTarget` — found.
  *
  * **A site waits for the logbook as well as for the catalogue**, because whether its mark is the
  * diver's place or the community's dot depends on both; answering from the catalogue alone would
- * select the dot for one frame and then a mark that replaced it.
+ * select the dot for one frame and then a mark that replaced it. **A dive waits for both too**
+ * (#39): its mark stands on its site's position, which only the catalogue holds.
  *
  * **Independent of the filter, on purpose.** It reads every logged dive rather than the places the
  * filter currently draws, so switching *your dives* off does not make a focus disappear — the
  * Directions pill is about the place, not about what is switched on.
- *
- * **The camera's point (`markAt`) is always the selected mark's own; `point` is the record's**
- * (see `FocusTarget`).
  */
 export function focusTarget(focus: MapFocus, sources: FocusSources): FocusTarget | 'pending' | null {
   switch (focus.kind) {
     case 'dive': {
-      if (sources.dives === null) return 'pending';
+      if (sources.dives === null || sources.sites === null) return 'pending';
       const dive = sources.dives.find((row) => row?.id === focus.id);
       if (dive === undefined) return null;
-      // **A dive with no pin of its own is not focusable**, even where others at its site have
-      // pins and its place is drawn: `drawsOnMap` says the map does not draw it, and the dive's
-      // page shows no card to open it from (#27's second review).
-      const point = pointOf(dive);
-      if (point === null) return null;
-      // A plan is in no place — `groupDivesByPlace` owns that rule.
-      const place = groupDivesByPlace(sources.dives).find((group) =>
+      // **A dive is focused as its site's mark** (#39): the place `groupDivesByPlace` puts it in,
+      // which a dive with no site, a site with no position and a plan are in none of — so each of
+      // those is not focusable, and the dive's page shows no card to open it from.
+      const place = groupDivesByPlace(sources.dives, sources.sites).find((group) =>
         group.dives.some((member) => member.id === dive.id),
       );
       if (place === undefined) return null;
-      return { kind: 'dive', dive, point, markAt: place.point, mark: { kind: 'mine', key: place.key } };
+      return { kind: 'dive', dive, point: place.point, mark: { kind: 'mine', key: place.key } };
     }
     case 'site': {
       if (sources.sites === null || sources.dives === null) return 'pending';
       const site = sources.sites.find((row) => row?.id === focus.id);
       if (site === undefined) return null;
+      // A site with no position is on no map, dived or not (#39).
+      const point = pointOf(site);
+      if (point === null) return null;
       // The same identity `sitesWithoutYourMark` drops the dot by (domain/mapSites.ts), asked of
-      // the same places — so this selects the diver's mark exactly when the dot is not drawn, and
-      // centres on that mark rather than on the catalogue's position for the row.
+      // the same places — so this selects the diver's mark exactly when the dot is not drawn.
       const identity = catalogueSiteIdentity(site.id);
-      const yours = groupDivesByPlace(sources.dives).find((group) => group.key === identity);
-      const own = pointOf(site);
-      if (yours !== undefined) {
-        // Directions goes to the row's own position where it has one, and to the diver's mark
-        // where it has none — a dived site is findable without a catalogue position.
-        return { kind: 'site', site, point: own ?? yours.point, markAt: yours.point, mark: { kind: 'mine', key: yours.key } };
-      }
-      if (own === null) return null;
-      return { kind: 'site', site, point: own, markAt: own, mark: { kind: 'community', key: site.id } };
+      const yours = groupDivesByPlace(sources.dives, [site]).find((group) => group.key === identity);
+      if (yours !== undefined) return { kind: 'site', site, point, mark: { kind: 'mine', key: yours.key } };
+      return { kind: 'site', site, point, mark: { kind: 'community', key: site.id } };
     }
     case 'center': {
       if (sources.centers === null) return 'pending';
@@ -153,7 +134,7 @@ export function focusTarget(focus: MapFocus, sources: FocusSources): FocusTarget
       if (center === undefined) return null;
       const point = pointOf(center);
       if (point === null) return null;
-      return { kind: 'center', center, point, markAt: point, mark: { kind: 'centers', key: center.id } };
+      return { kind: 'center', center, point, mark: { kind: 'centers', key: center.id } };
     }
   }
 }

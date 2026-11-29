@@ -707,14 +707,12 @@ describe('every INTEGER column is a real integer at rest', () => {
       waterTempC: 26.5,
       visibilityM: 12.5,
       weightsKg: 6.5,
-      latitude: 50.12345,
     });
     expect(created.maxDepthM).toBe(18.4);
     expect(created.avgDepthM).toBe(9.7);
     expect(created.waterTempC).toBe(26.5);
     expect(created.visibilityM).toBe(12.5);
     expect(created.weightsKg).toBe(6.5);
-    expect(created.latitude).toBe(50.12345);
   });
 
   it('leaves a REAL column alone, though a whole number is a legal value in one', async () => {

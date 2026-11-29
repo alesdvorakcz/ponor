@@ -153,3 +153,36 @@ describe('upgrading a device whose sites have no altitude yet (§6, #31)', () =>
     });
   });
 });
+
+describe('upgrading a device whose dives carry their own GPS point (§6, #39)', () => {
+  /**
+   * A dive's place is its site since #39, and the pair went from `dives` — on the device by
+   * `DROP COLUMN`, which SQLite refuses for a column that is indexed or part of a constraint and
+   * otherwise rewrites in place. Asked on a device that holds a pinned dive, because an empty
+   * table is the one case a migrator never gets wrong.
+   */
+  it('drops the pair and keeps every dive, its site and its other columns', () => {
+    const target = journal.entries.findIndex((entry) => sqlOf(entry).includes('DROP COLUMN `latitude`'));
+    expect(target).toBeGreaterThan(0);
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-11-27T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dives (id, status, date, site_id, site_name, latitude, longitude, max_depth_m, created_at, updated_at, dirty)
+         values ('d1', 'logged', '2026-11-20', 's1', 'Vrak Teti', 43.1, 16.3, 28, '${stamp}', '${stamp}', 1)`,
+    );
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(columnsOf(sqlite, 'dives')).not.toContain('latitude');
+    expect(columnsOf(sqlite, 'dives')).not.toContain('longitude');
+    expect(sqlite.prepare('select id, site_id, site_name, max_depth_m, dirty from dives').get()).toEqual({
+      id: 'd1',
+      site_id: 's1',
+      site_name: 'Vrak Teti',
+      max_depth_m: 28,
+      dirty: 1,
+    });
+  });
+});

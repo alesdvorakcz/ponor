@@ -136,7 +136,7 @@ export interface DiveMapHandle {
  * ── The one design question this screen had that no other screen has ──────────────────────
  *
  * §0.1 spends every hue in the app on depth. **A map is made of colour**, and the marks on it
- * are ours. So: does a dive's pin take its depth band's colour? It would be the one place where
+ * are ours. So: does a dive's mark take its depth band's colour? It would be the one place where
  * §0.1's rule and the map's own nature agree — a pin's hue would mean exactly what a depth
  * figure's hue means everywhere else.
  *

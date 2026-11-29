@@ -415,7 +415,7 @@ export function twinRelation(
  * ── The server's answer ───────────────────────────────────────────────────────────────────
  *
  * `fromServer` is whatever `similar_sites` returned (`cloud/similarSites.ts`), already fuzzy,
- * already folded on both sides, and already narrowed by the dive's pin where it has one. It is
+ * already folded on both sides, and already narrowed by the new site's position where it has one. It is
  * **empty whenever the check could not run**, which is a state this function neither knows nor
  * needs to: a diver out of signal gets the device's answer and nothing else.
  *

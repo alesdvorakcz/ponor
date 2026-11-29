@@ -385,14 +385,14 @@ export const cs = {
        * subject. And `Nastavení systému` rather than bare `Nastavení`, for the reason the
        * English twin records — this sentence sits on a screen called *Nastavení*. */
       locationGrantedNote:
-        'Aplikace může připnout ponor nebo nové místo tam, kde jste, a ukázat místa ve vašem okolí. Změníte to v Nastavení systému.',
+        'Aplikace může připnout nové místo tam, kde jste, a ukázat místa ve vašem okolí. Změníte to v Nastavení systému.',
       locationDenied: 'Nepovoleno',
       locationDeniedNote:
         'Ponor nesmí používat vaši polohu. iOS se zeptá jednou a nikdy víc, takže Nastavení je jediné místo, kde to jde změnit.',
       locationUndetermined: 'Zatím nedotázáno',
-      /** `aplikace`, for `locationGrantedNote`'s reason: the sentence now says *připnete ponor*. */
+      /** `aplikace`, for `locationGrantedNote`'s reason: the sentence said *připnete ponor* until #39. */
       locationUndeterminedNote:
-        'Nikdo se zatím neptal — aplikace se zeptá, až poprvé připnete ponor nebo nové místo, nebo klepnete na „V okolí“.',
+        'Nikdo se zatím neptal — aplikace se zeptá, až poprvé připnete nové místo nebo klepnete na „V okolí“.',
       locationServicesOff: 'Polohové služby vypnuté',
       locationServicesOffNote:
         'Polohové služby jsou vypnuté pro celé zařízení, takže na něm nelze nic lokalizovat. Ten přepínač patří zařízení, ne Ponoru.',
@@ -519,7 +519,6 @@ export const cs = {
       salinity: 'Slanost',
       waterBody: 'Vodní plocha',
       fromWaterBody: 'podle vodní plochy',
-      gps: 'GPS',
       country: 'Země',
       website: 'Web',
       description: 'Popis',
@@ -653,10 +652,9 @@ export const cs = {
       carriedFrom: 'Převzato z {{from}} — cokoli z toho můžete vymazat',
       lastDive: 'posledního ponoru',
       notSet: 'Nevyplněno',
-      useMyLocation: 'Použít moji polohu',
       locating: 'Zjišťuji polohu…',
       positionServicesOff:
-        'Polohové služby jsou pro toto zařízení vypnuté. Zapněte je, abyste mohli ponor připnout.',
+        'Polohové služby jsou pro toto zařízení vypnuté. Zapněte je, abyste mohli místo připnout.',
       positionDenied:
         'Ponor nesmí používat vaši polohu. Povolte ji v Nastavení zařízení a klepněte znovu.',
       positionTimedOut: 'Trvalo to příliš dlouho. Zkuste to znovu tam, kde je víc oblohy.',
@@ -666,7 +664,7 @@ export const cs = {
       ratingLevel: '{{label}}: {{level}} z {{max}}',
       saveFailed: 'Tento ponor se nepodařilo uložit. Zkuste to znovu.',
       missingDive: 'Ten ponor se nepodařilo najít — možná byl smazán.',
-      /** The infinitive, as *Použít moji polohu* on the GPS row: what pressing the row does. The
+      /** The infinitive, as *Použít aktuální polohu* on the create page: what pressing the row does. The
        * page it opens is titled in the imperative (`picker.titleSite`). */
       chooseSite: 'Vybrat lokalitu',
       chooseCentre: 'Vybrat centrum',
@@ -740,26 +738,26 @@ export const cs = {
       directions: 'Trasa',
       directionsTo: 'Trasa: {{name}}',
       closeSheet: 'Zavřít {{name}}',
-      noDives: 'Zatím žádný zaznamenaný ponor. Ponor se na mapě objeví, jakmile mu dáte bod.',
-      noDivePins_one:
-        'Váš jediný zaznamenaný ponor zatím nemá bod. Otevřete ponor, upravte ho a u lokality klepněte na „Použít moji polohu“.',
-      noDivePins_few:
-        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím nemá bod. Otevřete ponor, upravte ho a u lokality klepněte na „Použít moji polohu“.',
-      noDivePins_many:
-        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím nemá bod. Otevřete ponor, upravte ho a u lokality klepněte na „Použít moji polohu“.',
-      noDivePins_other:
-        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím nemá bod. Otevřete ponor, upravte ho a u lokality klepněte na „Použít moji polohu“.',
+      noDives: 'Zatím žádný zaznamenaný ponor. Ponor se na mapě objeví v místě své lokality.',
+      noDiveSitePositions_one:
+        'Váš jediný zaznamenaný ponor je na lokalitě, která zatím nemá polohu. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“.',
+      noDiveSitePositions_few:
+        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“.',
+      noDiveSitePositions_many:
+        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“.',
+      noDiveSitePositions_other:
+        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“.',
       noSitesGuest: 'Zatím tu nejsou žádné komunitní lokality. Přijdou s účtem, při první synchronizaci.',
       noSitesMember:
         'Zatím tu nejsou žádné komunitní lokality. Lokality přibývají, jak je potápěči přidávají, a další synchronizace je stáhne.',
       noSitePositions_one:
-        'Jediná potápěčská lokalita v tomto telefonu zatím nemá polohu. Nová přebírá bod ponoru („Použít moji polohu“), nebo při vytváření klepněte na „Použít aktuální polohu“.',
+        'Jediná potápěčská lokalita v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“.',
       noSitePositions_few:
-        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Nová přebírá bod ponoru („Použít moji polohu“), nebo při vytváření klepněte na „Použít aktuální polohu“.',
+        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“.',
       noSitePositions_many:
-        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Nová přebírá bod ponoru („Použít moji polohu“), nebo při vytváření klepněte na „Použít aktuální polohu“.',
+        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“.',
       noSitePositions_other:
-        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Nová přebírá bod ponoru („Použít moji polohu“), nebo při vytváření klepněte na „Použít aktuální polohu“.',
+        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“.',
       noCentresGuest: 'Zatím tu nejsou žádná potápěčská centra. Přijdou s účtem, při první synchronizaci.',
       noCentresMember:
         'Zatím tu nejsou žádná potápěčská centra. Centra přibývají, jak je potápěči přidávají, a další synchronizace je stáhne.',

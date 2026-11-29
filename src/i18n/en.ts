@@ -429,15 +429,15 @@ export const en = {
        * positionDenied` already said "the device's Settings" for the same act — one of the two
        * was wrong and it was this one. */
       locationGrantedNote:
-        'Ponor can pin a dive or a new place where you are, and list places near you. Open the device’s Settings to change that.',
+        'Ponor can pin a new place where you are, and list places near you. Open the device’s Settings to change that.',
       locationDenied: 'Not allowed',
       locationDeniedNote:
         'Ponor may not use your location. iOS asks once and never again, so Settings is the only place this can change.',
       locationUndetermined: 'Not asked yet',
-      /** Since issue #19 three controls ask, not one: the dive form's GPS row, the create page's
-       * *Use current position* and the picker's *Near me* — so "on a dive" was no longer the whole of it. */
+      /** Two controls ask: the create page's *Use current position* and the picker's *Near me*. The
+       * dive form's GPS row was a third from issue #19 until #39 took the position off the dive. */
       locationUndeterminedNote:
-        'Nobody has been asked yet — Ponor asks the first time you pin a dive or a new place, or tap Near me.',
+        'Nobody has been asked yet — Ponor asks the first time you pin a new place, or tap Near me.',
       locationServicesOff: 'Location Services off',
       locationServicesOffNote:
         'Location Services are off for the whole device, so nothing on it can be located. That switch is the device’s, not Ponor’s.',
@@ -638,7 +638,6 @@ export const en = {
       waterBody: 'Water body',
       /** At the Salinity row's end when the water body chose it (#53): fresh for any water but the ocean. */
       fromWaterBody: 'from the water body',
-      gps: 'GPS',
       country: 'Country',
       website: 'Website',
       /** Issue #31's facts about a place — the create page's rows, and the place pages'. A
@@ -808,9 +807,8 @@ export const en = {
       carriedFrom: 'Carried from {{from}} — clear any of them',
       lastDive: 'your last dive',
       notSet: 'Not set',
-      useMyLocation: 'Use my location',
       locating: 'Locating…',
-      positionServicesOff: 'Location Services are off for this device. Turn them on to pin a dive.',
+      positionServicesOff: 'Location Services are off for this device. Turn them on to pin a place.',
       positionDenied:
         'Ponor is not allowed to use your location. Allow it in the device’s Settings, then tap again.',
       positionTimedOut: 'That took too long. Try again where there is more sky.',
@@ -898,31 +896,31 @@ export const en = {
       directions: 'Directions',
       directionsTo: 'Directions to {{name}}',
       closeSheet: 'Close {{name}}',
-      noDives: 'No dives logged yet. A dive joins the map when you give it a pin.',
+      noDives: 'No dives logged yet. A dive joins the map at its site’s position.',
       /**
-       * **A diver with one dive was told "None of your 1 logged dives has a pin yet"** — a real
-       * wart on a screen every new diver reaches early, found while translating and left alone
-       * there because that pass could not change English (owner's call to fix it, M3i).
+       * **A dive is on the map at its site's position** (#39), so a logbook whose sites have none
+       * has nothing to draw — and the way to a position is the create page's own button. Until #39
+       * this was `noDivePins`, sending the diver to the dive form's GPS row.
        *
-       * The singular is not the plural with a number swapped: *your only logged dive* says the
-       * same thing without counting a set of one, and the instruction after it needs no count
-       * at all. Czech has carried all four forms since M3g and gains nothing here.
+       * The singular is not the plural with a number swapped (M3i, the owner's call): *your only
+       * logged dive* says the same thing without counting a set of one. Czech carries all four
+       * forms.
        */
-      noDivePins_one:
-        'Your only logged dive has no pin yet. Open it, edit it, and tap “Use my location” at the site.',
-      noDivePins_other:
-        'None of your {{count, figure}} logged dives has a pin yet. Open a dive, edit it, and tap “Use my location” at the site.',
+      noDiveSitePositions_one:
+        'Your only logged dive is at a site with no position yet. A new site gets one when you tap “Use current position” as you create it.',
+      noDiveSitePositions_other:
+        'None of your {{count, figure}} logged dives is at a site with a position yet. A new site gets one when you tap “Use current position” as you create it.',
       noSitesGuest: 'No community sites here yet. They arrive with an account, on your first sync.',
       noSitesMember:
         'No community sites here yet. Sites appear as divers add them and your next sync brings them down.',
-      /** The same shape as `noDivePins` above, and fixed with it (M3i). *On this phone* rather than
+      /** The same shape as `noDiveSitePositions` above (M3i). *On this phone* rather than
        * *community* since issue #19: a guest's own sites are in this layer too, and are not the
-       * community's until they sign in. Two ways to give a new site a position — the dive's pin, or
-       * the create page's own button — so the sentence names both. */
+       * community's until they sign in. One way to give a new site a position since #39 — the
+       * create page's own button; it took the dive's pin as well until then. */
       noSitePositions_one:
-        'The only dive site on this phone has no position yet. A new one takes the dive’s pin (“Use my location”), or tap “Use current position” as you create it.',
+        'The only dive site on this phone has no position yet. Tap “Use current position” as you create a new one.',
       noSitePositions_other:
-        'None of the {{count, figure}} dive sites on this phone has a position yet. A new one takes the dive’s pin (“Use my location”), or tap “Use current position” as you create it.',
+        'None of the {{count, figure}} dive sites on this phone has a position yet. Tap “Use current position” as you create a new one.',
       noCentresGuest: 'No dive centres here yet. They arrive with an account, on your first sync.',
       noCentresMember:
         'No dive centres here yet. Centres appear as divers add them and your next sync brings them down.',
@@ -1050,7 +1048,7 @@ export const en = {
        * typing is the way in. `search.prompt`'s job, on this page. */
       promptSite: 'Type a name to find a site or create one.',
       promptCenter: 'Type a name to find a centre or create one.',
-      /** Near me's refusals, worded for a list rather than for the form's GPS row — nothing here
+      /** Near me's refusals, worded for a list rather than for a pin that is stored — nothing here
        * is being pinned, so *"too rough to pin a dive site"* would be a reason that is not one.
        * `timedOut` and `failed` share a sentence: the diver's next move is the same. */
       locationDenied: 'Location is off for Ponor. Turn it on in the device’s Settings.',
@@ -1062,7 +1060,8 @@ export const en = {
      * The *New dive site / New dive centre* pages (issue #19), pushed from the picker's *Create
      * “…”* row. Only the page's own words: its rows that are fields elsewhere too — *Country*,
      * *Website*, the chips' *Salinity*, *Water body* and *Entry* — are `field.*`, the same words a
-     * site's and a centre's own pages read back; a refused fix says the GPS row's `form.position*`,
+     * site's and a centre's own pages read back; a refused fix says `form.position*` (the dive
+     * form's GPS row's words until #39 took it off),
      * and §2.3's question is `form.didYouMean`.
      */
     newPlace: {

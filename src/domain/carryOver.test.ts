@@ -14,7 +14,7 @@ const previous = dive({
   date: '2026-08-16',
   timeIn: '09:15', durationMin: 44, maxDepthM: 32.4, avgDepthM: 18.2,
   siteId: 'site-1', siteName: 'Blue Hole', centerId: 'center-1', centerName: 'Dahab Divers',
-  entry: 'shore', salinity: 'salt', waterBody: 'ocean', latitude: 28.5, longitude: 34.5,
+  entry: 'shore', salinity: 'salt', waterBody: 'ocean',
   suit: 'wet', suitThicknessMm: 5, equipment: ['hood', 'gloves'], weightsKg: 6, weightsFeel: 'over',
   buddy: 'Petra', guide: 'Mahmoud',
   visibility: 'high', visibilityM: 25, waterTempC: 26, airTempC: 30, waves: 1, current: 2, surge: 0,
@@ -88,27 +88,6 @@ describe('keeping what changes every dive fresh', () => {
     for (const field of ['airTempC', 'waves', 'current', 'surge'] as const) {
       expect(c[field] ?? null).toBeNull();
     }
-  });
-
-  it('does not carry the exact GPS point either', () => {
-    // §2.1 now names latitude/longitude in its FRESH half explicitly, and
-    // says why: an exact entry point can differ dive to dive even at the
-    // same site, and silently reusing a stale pin is the same class of
-    // mistake carry-over exists to avoid for pressure. This comment used to
-    // read "§2.1 names them in neither list", which was true of the older
-    // §2.1 and was the reason they were fresh by default; the rule is
-    // written down now rather than inferred.
-    //
-    // **It stopped being unexercised in M2l**, and the sentence here said it
-    // would be M2's map that ended that. It was the other half of §2.3 — the
-    // dive form's *use my location* row — which is worth correcting rather
-    // than quietly updating, because "the rule waits for the map" is exactly
-    // the kind of claim that survives the thing it was waiting for. The
-    // screen half now has its own witness (`DiveFormScreen.test.tsx`, "never
-    // carries a pin into the next dive").
-    const c = carryOverFrom(previous);
-    expect(c.latitude ?? null).toBeNull();
-    expect(c.longitude ?? null).toBeNull();
   });
 
   it('sets fresh fields to an explicit null rather than leaving the key unset', () => {

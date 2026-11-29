@@ -52,7 +52,7 @@ const source = (over: Partial<ExportSource> = {}): ExportSource => ({
 });
 
 /**
- * The header row a metric diver's file starts with, spelled out. Forty columns: §6's clusters
+ * The header row a metric diver's file starts with, spelled out. Thirty-eight columns: §6's clusters
  * in order, then one cylinder block.
  *
  * It is written here rather than derived from the module, which is the whole point — a header
@@ -61,17 +61,17 @@ const source = (over: Partial<ExportSource> = {}): ExportSource => ({
  */
 const METRIC_HEADER =
   'computed_dive_number,status,date,time_in,duration_min,site,center,entry,salinity,water_body,' +
-  'latitude,longitude,max_depth_m,avg_depth_m,water_temp_c,air_temp_c,visibility,visibility_m,' +
+  'max_depth_m,avg_depth_m,water_temp_c,air_temp_c,visibility,visibility_m,' +
   'waves,current,surge,weather,suit,suit_thickness_mm,equipment,weights_kg,weights_feel,buddy,' +
   'guide,title,notes,rating,cylinder_1_material,cylinder_1_configuration,cylinder_1_size_l,' +
   'cylinder_1_working_pressure_bar,cylinder_1_o2_pct,cylinder_1_he_pct,' +
   'cylinder_1_start_pressure_bar,cylinder_1_end_pressure_bar';
 
-/** The same forty columns for an imperial diver — four headers differ, and they are the four
+/** The same thirty-eight columns for an imperial diver — four headers differ, and they are the four
  * §3 gives a unit pair. */
 const IMPERIAL_HEADER =
   'computed_dive_number,status,date,time_in,duration_min,site,center,entry,salinity,water_body,' +
-  'latitude,longitude,max_depth_ft,avg_depth_ft,water_temp_f,air_temp_f,visibility,visibility_ft,' +
+  'max_depth_ft,avg_depth_ft,water_temp_f,air_temp_f,visibility,visibility_ft,' +
   'waves,current,surge,weather,suit,suit_thickness_mm,equipment,weights_lb,weights_feel,buddy,' +
   'guide,title,notes,rating,cylinder_1_material,cylinder_1_configuration,cylinder_1_size_l,' +
   'cylinder_1_working_pressure_psi,cylinder_1_o2_pct,cylinder_1_he_pct,' +
@@ -152,10 +152,10 @@ describe('csvExport — a whole file, written out', () => {
         // The dive with almost nothing on it: three values and thirty-seven empty positions,
         // still in their columns. §0.4 — a gap is not a zero and not an empty string that reads
         // as a value.
-        '101,logged,2026-08-16,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+        '101,logged,2026-08-16,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
         // The full one. The note is quoted and its quote doubled; the Czech site name is
         // untouched; the equipment set is one space-separated cell.
-        '102,logged,2026-08-17,09:15,47,Divoká Šárka,,,,,,,24.6,,12,,,,,,,,,,hood torch,6.5,,,,,' +
+        '102,logged,2026-08-17,09:15,47,Divoká Šárka,,,,,24.6,,12,,,,,,,,,,hood torch,6.5,,,,,' +
           '"said "",\nthen left",4,steel,single,12,232,32,,210,60',
         '',
       ].join('\r\n'),
@@ -168,7 +168,7 @@ describe('csvExport — a whole file, written out', () => {
       // 24.6 m is 81 ft, 12 °C is 54 °F, 6.5 kg is 14 lb, and 232/210/60 bar are
       // 3365/3046/870 psi. The cylinder's 12 L stays 12 L: a cubic foot measures free gas
       // rather than water capacity, so §3's four pairs do not include one (format/units.ts).
-      '1,logged,2026-08-17,09:15,47,Divoká Šárka,,,,,,,81,,54,,,,,,,,,,hood torch,14,,,,,' +
+      '1,logged,2026-08-17,09:15,47,Divoká Šárka,,,,,81,,54,,,,,,,,,,hood torch,14,,,,,' +
         '"said "",\nthen left",4,steel,single,12,3365,32,,3046,870',
     );
   });

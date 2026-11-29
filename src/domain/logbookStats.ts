@@ -180,7 +180,7 @@ export type SiteCountry = Pick<DiveSite, 'id' | 'country'>;
  * that the country *"is derived from the row's own pin and from nothing else, so a site created
  * out of signal has `null` and stays correct"* — so a site can be perfectly real and still know
  * no country, and this reports that as not knowing rather than as the diver having been
- * nowhere. Nothing here reads a dive's own pin, its site NAME, or its centre: a name is not a
+ * nowhere. Nothing here reads a position, the dive's site NAME, or its centre: a name is not a
  * place on the earth, `platform/geocode.ts` is §4.1's owner of turning a pin into a country,
  * and a guess dressed as a count is the one thing a figure may not be.
  *

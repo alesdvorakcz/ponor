@@ -157,7 +157,7 @@ function divesState(dives: Dive[]): DiveListState {
   return { dives, numbers: assignDiveNumbers(dives, 0), resolved: true, error: undefined, settingsError: undefined };
 }
 
-const noDive = { pin: null, entry: [], salinity: null, waterBody: null, siteId: null, diveId: null };
+const noDive = { entry: [], salinity: null, waterBody: null, siteId: null, diveId: null };
 
 const request = (over: Partial<PlacePickRequest> = {}): PlacePickRequest => ({
   kind: 'site',

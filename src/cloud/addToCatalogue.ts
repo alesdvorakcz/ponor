@@ -79,12 +79,20 @@ export interface NewCenterInput {
 }
 
 /**
+ * **Where a new site is** — the create page's *Position*, which only the page sets (*Use current
+ * position*; the map once #30 lands). A dive handed one over until #39 took the position off the
+ * dive, so it left `NewSiteFacts` then and stands on its own here. Both or neither: a pair is one
+ * point.
+ */
+export type NewSitePosition = Pick<DiveSite, 'latitude' | 'longitude'>;
+
+/**
  * **What a new site holds beyond the three a dive hands it** (issue #31) — the create page's
  * description, its *The site* group's type, level, depth and wreck, and its other names.
  *
  * Its own type rather than more keys on `NewSiteFacts`, which cannot grow: `domain/siteDefaults.ts`
- * ties that type's keys, less the name and the pin, to exactly the three site defaults a site hands
- * a dive (§2.1), and none of these is one. So `addSite` takes the two together.
+ * ties that type's keys, less the name, to exactly the three site defaults a site hands a dive
+ * (§2.1), and none of these is one. So `addSite` takes them together with the position.
  */
 export type NewSiteDetails = Partial<
   Pick<DiveSite, 'description' | 'siteTypes' | 'suitableFor' | 'maxDepthM' | 'altitudeM' | 'wreckName' | 'wreckSunkYear' | 'altNames'>
@@ -193,7 +201,10 @@ function countryAt(latitude: number | null, longitude: number | null, known: Kno
  * `NewSiteDetails` lands in the row as handed over; `createDiveSite` rounds the wreck's year, an
  * INTEGER column, as it rounds every one.
  */
-export async function addSite(facts: NewSiteFacts & NewSiteDetails, known?: KnownCountry): Promise<string> {
+export async function addSite(
+  facts: NewSiteFacts & NewSitePosition & NewSiteDetails,
+  known?: KnownCountry,
+): Promise<string> {
   // Country is inferred from the row's own pin (§2.3), so this is awaited before the insert
   // rather than patched in afterwards: a second write would restamp `updated_at` on a row the
   // first one just created, which §7's last-push-wins is keyed on. It is bounded and it answers
@@ -229,9 +240,8 @@ function hasPin(input: NewCenterInput): boolean {
  * Makes the centre and answers with its id; a write failure rejects, as `addSite`'s does.
  *
  * **The country comes from the centre's own pin and from nothing else** (§2.3), so a centre with
- * no pin has none — in particular it never borrows the dive's or the site's: the dive's pin is
- * where the diver entered the water, not the shop, so a centre's position starts empty
- * (`NewPlaceScreen`). A missing pin skips the geocoder altogether rather than asking it a
+ * no pin has none — in particular it never borrows the site's: the dive site is where the diver
+ * entered the water, not the shop, so a centre's position starts empty (`NewPlaceScreen`). A missing pin skips the geocoder altogether rather than asking it a
  * question with no point.
  *
  * **The one exception is the address** (issue #31, §10): a centre with an address and no pin takes

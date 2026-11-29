@@ -293,8 +293,7 @@ export interface Dive {
   entry: Entry | null;
   salinity: Salinity | null;
   waterBody: WaterBody | null;
-  latitude: number | null;
-  longitude: number | null;
+  // No position of its own since #39: a dive's place is its site, which carries the position.
 
   maxDepthM: number | null;
   avgDepthM: number | null;
@@ -446,8 +445,8 @@ export interface Certification {
  * autocomplete reads and §5 promises syncs to every device.
  *
  * Mirrors the `dive_sites` table, which mirrors the Postgres one with a single documented
- * difference: the server's PostGIS `location` is this pair of nullable coordinates, exactly
- * as a dive's own GPS point is (§6). Everything is nullable except the id, the status and
+ * difference: the server's PostGIS `location` is this pair of nullable coordinates (§6) — the
+ * shape a dive's own GPS point had until #39 took it off the dive. Everything is nullable except the id, the status and
  * the two stamps — **including `name`**, because the server's column is, and §1's "a save is
  * never blocked" reaches the catalogue through `push_changes` in one transaction.
  *

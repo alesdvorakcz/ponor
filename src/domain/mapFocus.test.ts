@@ -6,8 +6,8 @@ import { type DiveCenter, type DiveSite } from './types';
 /**
  * **Which mark a focused map selects, and where it opens** (issue #21).
  *
- * The keys, points and regions below are written out by hand — `site:<id>`, `dive:<id>`, the
- * coordinates and a quarter of 0.02° — rather than read back off `groupDivesByPlace` or
+ * The keys, points and regions below are written out by hand — `site:<id>`, the coordinates and
+ * a quarter of 0.02° — rather than read back off `groupDivesByPlace` or
  * `regionFor`, so a change to either of those that moved a focus is red here instead of carried
  * along. The one place another module is asked is the agreement with `sitesWithoutYourMark`,
  * which is a witness rather than the subject: the focus must select the diver's mark exactly when
@@ -78,72 +78,59 @@ const answered = (over: Partial<FocusSources> = {}): FocusSources => ({
 });
 
 describe('focusTarget — a dive', () => {
-  it('is its place’s mark, at the dive’s own position', () => {
-    const blue = dive({ id: 'd1', siteId: 'blue', siteName: 'Blue Hole', ...BLUE_HOLE });
-    const target = focusTarget({ kind: 'dive', id: 'd1' }, answered({ dives: [blue] }));
+  // A dive's place is its site (#39): its mark is the site's, standing on the site's own position.
+  const blueSite = site({ id: 'blue', name: 'Blue Hole', ...BLUE_HOLE });
+
+  it('is its site’s mark, at the site’s own position', () => {
+    const blue = dive({ id: 'd1', siteId: 'blue', siteName: 'Blue Hole' });
+    const target = focusTarget({ kind: 'dive', id: 'd1' }, answered({ dives: [blue], sites: [blueSite] }));
     expect(target).toMatchObject({ kind: 'dive', point: BLUE_HOLE, mark: { kind: 'mine', key: 'site:blue' } });
   });
 
   // §3 groups by site identity, so the mark a dive is drawn under is shared with every dive at
-  // that place and is positioned at the FIRST pinned one. The camera goes to THAT mark, not to this
-  // dive's own pin (#27's review): the mark is what is selected and what the sheet must clear, and
-  // a pin that drifted from it would open with the selected mark off-centre. Built by #21 the other
-  // way round, and this test said so; it is the test that changed.
-  it('selects the shared mark of a place, and centres on that mark rather than its own pin', () => {
-    const newer = dive({ id: 'newer', siteId: 'blue', siteName: 'Blue Hole', ...BLUE_HOLE });
-    const older = dive({ id: 'older', siteId: 'blue', siteName: 'Blue Hole', latitude: 43.0381, longitude: 16.1492 });
-    const target = focusTarget({ kind: 'dive', id: 'older' }, answered({ dives: [newer, older] }));
-    expect(target).toMatchObject({ markAt: BLUE_HOLE, mark: { kind: 'mine', key: 'site:blue' } });
+  // that site — and any of them focuses it, at the one position the site has.
+  it('selects the shared mark of a site, whichever of its dives is focused', () => {
+    const newer = dive({ id: 'newer', siteId: 'blue', siteName: 'Blue Hole' });
+    const older = dive({ id: 'older', siteId: 'blue', siteName: 'Blue Hole' });
+    const target = focusTarget({ kind: 'dive', id: 'older' }, answered({ dives: [newer, older], sites: [blueSite] }));
+    expect(target).toMatchObject({ point: BLUE_HOLE, mark: { kind: 'mine', key: 'site:blue' } });
   });
 
-  // …while Directions still goes to the dive's OWN pin — what its card shows (#27's second review).
-  it('keeps the dive’s own pin as its point, for Directions', () => {
-    const newer = dive({ id: 'newer', siteId: 'blue', siteName: 'Blue Hole', ...BLUE_HOLE });
-    const older = dive({ id: 'older', siteId: 'blue', siteName: 'Blue Hole', latitude: 43.0381, longitude: 16.1492 });
-    const target = focusTarget({ kind: 'dive', id: 'older' }, answered({ dives: [newer, older] }));
-    expect(target).toMatchObject({ point: { latitude: 43.0381, longitude: 16.1492 } });
-  });
-
-  // A dive with no pin at a site where others have pins: its place IS drawn, but the dive is not —
-  // `drawsOnMap` says so, and its page shows no card to open the map from (#27's second review).
-  it('finds nothing for a pinless dive, even where its place is drawn by others', () => {
-    const pinned = dive({ id: 'pinned', siteId: 'blue', siteName: 'Blue Hole', ...BLUE_HOLE });
-    const pinless = dive({ id: 'pinless', siteId: 'blue', siteName: 'Blue Hole' });
-    expect(focusTarget({ kind: 'dive', id: 'pinless' }, answered({ dives: [pinned, pinless] }))).toBeNull();
-  });
-
-  it('is a place of its own for a dive at no named site', () => {
-    const loose = dive({ id: 'loose', ...SPLIT });
-    expect(focusTarget({ kind: 'dive', id: 'loose' }, answered({ dives: [loose] }))).toMatchObject({
-      mark: { kind: 'mine', key: 'dive:loose' },
+  // #39: no site, a site this device holds no row for, a site with no position or one no map can
+  // draw — the dive is in no place the map draws, and its page shows no card to open it from.
+  it('finds nothing for a dive whose site the map cannot draw', () => {
+    const loose = dive({ id: 'loose', centerName: 'Ponorka' });
+    const unheld = dive({ id: 'unheld', siteId: 'elsewhere', siteName: 'Elsewhere' });
+    const pinless = dive({ id: 'pinless', siteId: 'lom', siteName: 'Lom' });
+    const off = dive({ id: 'off', siteId: 'off', siteName: 'Off' });
+    const sources = answered({
+      dives: [loose, unheld, pinless, off],
+      sites: [site({ id: 'lom', name: 'Lom' }), site({ id: 'off', latitude: 91, longitude: 16 })],
     });
+    for (const id of ['loose', 'unheld', 'pinless', 'off']) expect(focusTarget({ kind: 'dive', id }, sources)).toBeNull();
   });
 
-  it('waits for the logbook', () => {
+  // Its mark stands on its site's position, which only the catalogue holds — so a dive waits for
+  // the sites as well as for the logbook, and for nothing else.
+  it('waits for the logbook and for the sites', () => {
     expect(focusTarget({ kind: 'dive', id: 'd1' }, answered({ dives: null }))).toBe('pending');
+    expect(focusTarget({ kind: 'dive', id: 'd1' }, answered({ sites: null }))).toBe('pending');
   });
 
   it('waits for nothing else', () => {
-    const blue = dive({ id: 'd1', ...BLUE_HOLE });
-    expect(focusTarget({ kind: 'dive', id: 'd1' }, { dives: [blue], sites: null, centers: null })).not.toBe('pending');
+    const blue = dive({ id: 'd1', siteId: 'blue' });
+    expect(focusTarget({ kind: 'dive', id: 'd1' }, { dives: [blue], sites: [blueSite], centers: null })).not.toBe('pending');
   });
 
   it('finds nothing for a dive that is gone', () => {
-    expect(focusTarget({ kind: 'dive', id: 'gone' }, answered({ dives: [dive({ ...BLUE_HOLE })] }))).toBeNull();
+    expect(focusTarget({ kind: 'dive', id: 'gone' }, answered({ dives: [dive({ siteId: 'blue' })], sites: [blueSite] }))).toBeNull();
   });
 
-  it('finds nothing for a dive with no position, or one no map can draw', () => {
-    const none = dive({ id: 'none' });
-    const offGlobe = dive({ id: 'off', latitude: 91, longitude: 16 });
-    expect(focusTarget({ kind: 'dive', id: 'none' }, answered({ dives: [none] }))).toBeNull();
-    expect(focusTarget({ kind: 'dive', id: 'off' }, answered({ dives: [offGlobe] }))).toBeNull();
-  });
-
-  // §2.4: a plan is never on the map, so there is no mark to select and nothing to centre on that
-  // the diver could see. The dive detail sends a plan to the device's maps instead.
+  // §2.4: a plan is never on the map, so there is no mark to select. The dive detail points a
+  // plan's map at its SITE instead (a site focus).
   it('finds nothing for a planned dive, which the map does not draw', () => {
-    const plan = dive({ id: 'plan', status: 'planned', siteName: 'Blue Hole', ...BLUE_HOLE });
-    expect(focusTarget({ kind: 'dive', id: 'plan' }, answered({ dives: [plan] }))).toBeNull();
+    const plan = dive({ id: 'plan', status: 'planned', siteId: 'blue', siteName: 'Blue Hole' });
+    expect(focusTarget({ kind: 'dive', id: 'plan' }, answered({ dives: [plan], sites: [blueSite] }))).toBeNull();
   });
 });
 
@@ -158,54 +145,36 @@ describe('focusTarget — a site', () => {
   });
 
   // M3e takes the catalogue's dot off the map where the diver's own mark stands on that site, so
-  // the dot is not there to select — the mark standing there is the diver's.
+  // the dot is not there to select — the mark standing there is the diver's, on the same point.
   it('is the diver’s own mark for a site they have dived', () => {
     const row = site({ id: 'blue', name: 'Blue Hole', ...BLUE_HOLE });
-    const been = dive({ siteId: 'blue', siteName: 'Blue Hole', ...BLUE_HOLE });
+    const been = dive({ siteId: 'blue', siteName: 'Blue Hole' });
     expect(focusTarget({ kind: 'site', id: 'blue' }, answered({ dives: [been], sites: [row] }))).toMatchObject({
       point: BLUE_HOLE,
       mark: { kind: 'mine', key: 'site:blue' },
     });
   });
 
-  // The catalogue's position and the diver's mark need not agree — later dives drift by the GPS's
-  // own error, and an admin can move a row. The focus selects the diver's mark, so it centres on
-  // that mark: centring on the row's position could leave the selected mark at the screen's edge or
-  // under its own sheet (#27's review).
-  it('centres a dived site on the diver’s own mark, not on the catalogue’s position', () => {
-    const row = site({ id: 'blue', name: 'Blue Hole', latitude: 43.06, longitude: 16.2 });
-    const been = dive({ siteId: 'blue', siteName: 'Blue Hole', ...BLUE_HOLE });
-    expect(focusTarget({ kind: 'site', id: 'blue' }, answered({ dives: [been], sites: [row] }))).toMatchObject({
-      // Camera on the mark; Directions to the row's own position, what the site's card shows.
-      markAt: BLUE_HOLE,
-      point: { latitude: 43.06, longitude: 16.2 },
-      mark: { kind: 'mine', key: 'site:blue' },
-    });
-  });
-
-  // …and so a dived site needs no position of its own: the mark is the diver's, drawn at their pin,
-  // and Directions goes there too, having nowhere else.
-  it('finds a dived site that has no position of its own, at the diver’s mark', () => {
+  // Until #39 a dived site needed no position of its own: the diver's mark stood at their dives'
+  // pin. The mark stands on the site's position now, so a site with none is on no map, dived or not.
+  it('finds nothing for a dived site with no position', () => {
     const row = site({ id: 'blue', name: 'Blue Hole' });
-    const been = dive({ siteId: 'blue', siteName: 'Blue Hole', ...BLUE_HOLE });
-    expect(focusTarget({ kind: 'site', id: 'blue' }, answered({ dives: [been], sites: [row] }))).toMatchObject({
-      markAt: BLUE_HOLE,
-      point: BLUE_HOLE,
-    });
+    const been = dive({ siteId: 'blue', siteName: 'Blue Hole' });
+    expect(focusTarget({ kind: 'site', id: 'blue' }, answered({ dives: [been], sites: [row] }))).toBeNull();
   });
 
   // The witness: the dot is dropped by `sitesWithoutYourMark`, and the focus has to land on the
   // diver's mark in exactly the cases where it is. Three dives, three answers — paired by id
   // (absorbed), typed by the same name with no id (NOT absorbed: §3 never matches by folded name),
-  // and pinned but planned (not drawn, so not absorbed).
+  // and paired but planned (not drawn, so not absorbed).
   it('selects the diver’s mark exactly when the map has taken the dot away', () => {
     const row = site({ id: 'blue', name: 'Blue Hole', ...BLUE_HOLE });
     for (const been of [
-      dive({ siteId: 'blue', siteName: 'Blue Hole', ...BLUE_HOLE }),
-      dive({ siteId: null, siteName: 'Blue Hole', ...BLUE_HOLE }),
-      dive({ status: 'planned', siteId: 'blue', siteName: 'Blue Hole', ...BLUE_HOLE }),
+      dive({ siteId: 'blue', siteName: 'Blue Hole' }),
+      dive({ siteId: null, siteName: 'Blue Hole' }),
+      dive({ status: 'planned', siteId: 'blue', siteName: 'Blue Hole' }),
     ]) {
-      const dotDrawn = sitesWithoutYourMark([{ row, point: BLUE_HOLE }], groupDivesByPlace([been])).length === 1;
+      const dotDrawn = sitesWithoutYourMark([{ row, point: BLUE_HOLE }], groupDivesByPlace([been], [row])).length === 1;
       const target = focusTarget({ kind: 'site', id: 'blue' }, answered({ dives: [been], sites: [row] }));
       expect(target === null || target === 'pending' ? null : target.mark.kind).toBe(dotDrawn ? 'community' : 'mine');
     }

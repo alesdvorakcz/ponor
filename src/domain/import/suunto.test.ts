@@ -142,8 +142,8 @@ it('imports a dive logged without a transmitter, leaving the pressures blank', (
 it('invents nothing the file does not carry', () => {
   const { dive } = only('suunto-d5');
   for (const field of ['siteName', 'centerName', 'buddy', 'guide', 'notes', 'title', 'rating',
-                       'weightsKg', 'suit', 'entry', 'salinity', 'waterBody', 'latitude',
-                       'longitude', 'airTempC', 'visibility', 'weather'] as const) {
+                       'weightsKg', 'suit', 'entry', 'salinity', 'waterBody',
+                       'airTempC', 'visibility', 'weather'] as const) {
     expect(dive[field] ?? null).toBeNull();
   }
 });

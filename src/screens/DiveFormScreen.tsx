@@ -5,7 +5,6 @@ import {
   useWatch,
   type Control,
   type FieldPath,
-  type UseFormSetValue,
 } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -57,7 +56,6 @@ import {
   carryOverFrom,
 } from '../domain/carryOver';
 import { todayCalendarDate } from '../domain/datetime';
-import { pointOf } from '../domain/mapSites';
 import { type PlaceKind } from '../domain/placePicker';
 import {
   TANK_FIELDS,
@@ -106,7 +104,6 @@ import {
 import { wordsOf } from '../domain/words';
 import {
   formatConfiguration,
-  formatCoordinates,
   formatCurrent,
   formatCylinderSpec,
   formatDiveStatus,
@@ -128,13 +125,11 @@ import {
   unnamedCenter,
   unnamedSite,
 } from '../format/display';
-import { positionRefusalSentence } from '../format/positionRefusal';
 import { unitLabel, type UnitSystem } from '../format/units';
 import { t, useT, type TranslationKey } from '../i18n';
 import { backToDives } from '../navigation/leaveScreen';
 import { openPlacePicker, type DiveContext, type PlacePick } from '../navigation/placePick';
 import { confirmDestructive } from '../platform/confirmDestructive';
-import { currentPosition } from '../platform/location';
 import { resolveScheme } from '../theme/resolve';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -201,8 +196,6 @@ export function blankFormValues(): DiveFormInput {
     entry: null,
     salinity: null,
     waterBody: null,
-    latitude: null,
-    longitude: null,
     tanks: [EMPTY_TANK],
     suit: null,
     suitThicknessMm: null,
@@ -835,9 +828,9 @@ export const FORM_GROUPS: Record<FormGroupId, FormGroupSpec> = {
     titleKey: 'group.conditions',
     startsOpen: false,
     // **Weather leads** (M1i): it is the first thing anyone notices about a dive day. What is
-    // left here is what the day was like and nothing else — *entry*, *salinity*, *water body*
-    // and, since M2l, the GPS pin all sit in `water` below, because where you are is a
-    // different question from what the day was like.
+    // left here is what the day was like and nothing else — *entry*, *salinity* and *water body*
+    // sit in `water` below, because where you are is a different question from what the day was
+    // like.
     fields: ['weather', 'waterTempC', 'airTempC', 'visibility', 'visibilityM', 'waves', 'current', 'surge'],
   },
   // **Where you are, which *Conditions* was answering by accident** (M1i, the owner's call).
@@ -850,15 +843,12 @@ export const FORM_GROUPS: Record<FormGroupId, FormGroupSpec> = {
   // so an M1i-era row saying `{"times": false, "conditions": true}` leaves this group to
   // `startsOpen` below, which is what a new group should get.
   //
-  // **The GPS pin is here because a pin is a property of the place** (M2l, §2.2: this group
-  // holds "where you are", which is exactly what a coordinate says). It is two fields on one
-  // row — §6 stores the pair as two nullable columns because SQLite has no point type, and a
-  // half-recorded point is not a place a diver could read — so both are named here: §2.2's
-  // "a group opens when this dive already has a value in it" has to open *Water & entry* for a
-  // dive that has nothing in it but a pin.
+  // **No GPS row since #39** (the owner's call of 2026-11-16): a dive's place is its site, and the
+  // position is set on the site — *Use current position* on its create page, the map with #30.
+  // M2l had put a pin here as "a property of the place"; the site is that place.
   water: {
     titleKey: 'group.waterEntry',
-    fields: ['entry', 'waterBody', 'salinity', 'latitude', 'longitude'],
+    fields: ['entry', 'waterBody', 'salinity'],
     startsOpen: false,
   },
   equipment: {
@@ -905,15 +895,9 @@ export const FORM_FIELD_ORDER: readonly FieldPath<DiveFormInput>[] = [
  * snapshot, written by the pick the *Site* and *Centre* rows hand back (`setPairedId`) and
  * shown as the name on those rows, so there is nothing for a diver to open.
  *
- * **`latitude` and `longitude` were here for two milestones and are not any more** (M2l).
- * M1i took their two decimal keypads off this form because nobody has ever typed a coordinate
- * into a phone on a boat, and recorded the consequence rather than leaving it to be
- * discovered: no dive could carry a GPS point until something else wrote one. That something
- * is now the *GPS* row in *Water & entry* (`ControlledPositionField`) — §2.3's *"pressed right
- * on the boat"*, which is the affordance the plan had always named. **What M1i actually ruled
- * out was a keypad, not a row**, so the pair leaves this list by gaining a control that takes
- * the value rather than asking for it, and `DiveFormScreen.test.tsx` still holds that half:
- * there is no text input anywhere on this form that a coordinate can be typed into.
+ * **`latitude` and `longitude` were here for two milestones** (M1i–M2l), then on the *GPS* row
+ * until #39 took the pair off the dive altogether: a dive's place is its site, and the position is
+ * the site's.
  */
 export const OFF_FORM_FIELDS: readonly FieldPath<DiveFormInput>[] = ['status', 'siteId', 'centerId'];
 
@@ -1302,8 +1286,8 @@ interface ControlledPlaceFieldProps {
    * `SeedState.pairedNames` is what it feeds.
    */
   onPairedId: (field: SuggestedField, id: string | null, name: string) => void;
-  /** What the picker needs to know about this dive, read at the press — the pin, water and entry
-   * a new site inherits, and the paired site a centre is ranked near. */
+  /** What the picker needs to know about this dive, read at the press — the water and entry a new
+   * site inherits, and the paired site a centre is ranked near. */
   diveContext: () => DiveContext;
   /** Whether anyone is signed in, for the caption's *on this phone only*. */
   signedIn: boolean;
@@ -1318,7 +1302,7 @@ interface ControlledPlaceFieldProps {
  * there is no way to leave a typed name in the field — #19's fifth defect, closed by having no
  * keyboard here at all.
  *
- * `DateTimeField`'s and the GPS row's anatomy: the label leading, the value trailing in the name's
+ * `DateTimeField`'s anatomy: the label leading, the value trailing in the name's
  * own face (Archivo Medium 16, wrapping and never truncated), a hairline on the top edge, and the
  * `label: value` announcement every read-back row on this form makes. Empty, the value is the
  * call to action, muted. Paired, the caption sits under the name.
@@ -1671,191 +1655,6 @@ function ControlledOptionField<T extends string | number>({ control, name, label
         </>
       )}
     />
-  );
-}
-
-/**
- * The label on the GPS row, and the word this form calls a pin by.
- *
- * **`DiveDetailScreen`'s own word for the same pair**, deliberately — §4.1's "one deliberate
- * exception, until i18next" scopes duplicated *field labels* as the acceptable duplication,
- * and §0.6's whole account of this form is that it is "the dive detail you can type into". A
- * diver sets `GPS` here and reads `GPS` back there.
- */
-function positionLabel(): string {
-  return t('field.gps');
-}
-
-/** What the row reads while it holds no pin. **An invitation rather than a placeholder**, and
- * that is the one way this row departs from `DateTimeField`'s "Not set": a date field's
- * trailing slot can say what it holds and leave the gesture to be guessed, because everyone
- * has met a date picker. Nothing about an empty coordinate row says a tap would ask the
- * device where you are, so the row says it — in §2.3's own words, which have named this
- * affordance since before any of it was built. */
-function locationInvitation(): string {
-  return t('form.useMyLocation');
-}
-
-/** What the row reads while the device is being asked. Present tense and no punctuation
- * beyond the ellipsis: it is a state, not a sentence, and it stands in the same slot the pin
- * will occupy so nothing moves when the answer arrives. */
-function locatingLabel(): string {
-  return t('form.locating');
-}
-
-/*
- * What each way of failing to get a pin says is `positionRefusalSentence`'s
- * (format/positionRefusal.ts) — the one owner this row shares with the *New dive site* page's *Use
- * current position* (issue #19), which asks the device the same question for the same purpose.
- */
-
-/**
- * §2.3's *"a GPS pin can be set from the map or **use my location** — pressed right on the
- * boat"*, as the half that needs no map (M2l). **The only thing in the app that writes a
- * dive's `latitude`/`longitude`**, and therefore the reason the dive detail's GPS row and
- * `formatCoordinates` stop being unreachable.
- *
- * **A field row like any other** (§0.6): the label leading, the value trailing, a hairline on
- * the top edge, and the clear control in the trailing state slot every other row puts it in.
- * It is `DateTimeField`'s anatomy rather than a button bolted into the form — a value that is
- * *taken* rather than typed, with the gesture behind the value slot, and the same
- * `label: value` announcement every read-back field on this form makes. It carries **no
- * chevron**, which is §0.6's rule and not an omission: a chevron marks a control that
- * discloses further rows in place, and this one discloses nothing.
- *
- * **Two form fields, one row, and one `Controller` for neither.** §6 stores the point as two
- * nullable columns (SQLite has no point type) and a half-recorded point is not a place, so the
- * row reads both through `useWatch` and writes both through `setValue` in the same gesture —
- * the shape `ControlledCylinderSpec` above already uses for a row that reads several fields,
- * for the same reason it uses it: two `Controller`s over one row would be two subscriptions
- * that can disagree about what the row holds.
- *
- * **`shouldDirty` on every write, and it is load-bearing rather than tidy.** `useDives()` and
- * `useUnitSystem()` both resolve after this screen's first render, and a reseed re-syncs every
- * field react-hook-form does not know the diver moved (`resetOptions.keepDirtyValues`, the
- * render body). Without it a pin taken in the first moment of a new form — the exact moment a
- * diver on a boat taps it — would be silently wiped by carry-over landing a beat later. The
- * same flag is what makes a *cleared* pin survive that reseed in edit mode.
- *
- * **The pin is written whether or not a site is picked, always.** The obvious objection is
- * that the site already has one, and §6 answers it before it is raised: a dive keeps its own
- * optional point *because* a diver may disagree with the community site's pin, and §5 says the
- * personal map prefers the dive's own. So there is no rule here about `siteId`, and there
- * should not be one.
- *
- * **In flight, the control is shut, and — unlike the save control — that is the whole of the
- * guard.** §4.1 asks a deliberate near-duplicate to name its sibling, and this is the reverse:
- * a place that deliberately does *not* copy one. `onValid` below carries a `savingRef` because
- * `handleSubmit` runs an async resolver before it, so both taps of a double-tap reach it before
- * any state update renders and `disabled` could never have enforced anything. Nothing here is
- * async before the flag: `setLocating(true)` runs inside the press handler itself, React flushes
- * a discrete event's updates before the next event is delivered, and a second tap therefore
- * always meets a shut control. A ref latch here would be a guard nothing could ever catch
- * failing — §10 declines those rather than banking them, and it was written and removed on
- * exactly that ground.
- */
-function ControlledPositionField({
-  control,
-  setValue,
-  scheme,
-}: {
-  control: FormControl;
-  setValue: UseFormSetValue<DiveFormInput>;
-  scheme: ColorScheme;
-}) {
-  const styles = makeStyles(scheme);
-  const [locating, setLocating] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-
-  // `toFormNumber` (diveFormSchema.ts) rather than a cast, for `RatingField`'s reason one
-  // control over: this is the form's raw value, which is a number when this row wrote it and
-  // can be anything a seeded dive held, and there is one owner of reading it as a figure.
-  const latitude = toFormNumber(useWatch({ control, name: 'latitude' }));
-  const longitude = toFormNumber(useWatch({ control, name: 'longitude' }));
-  // §4.1's owner of how a pair reads, and the same call the dive detail's GPS row makes — so
-  // a pin set here and read back there cannot be two spellings of one point. `null` unless
-  // BOTH are real, which is also exactly the condition for showing the clear control.
-  const pin = formatCoordinates(latitude, longitude);
-  const shown = locating ? locatingLabel() : (pin ?? locationInvitation());
-
-  const locate = async () => {
-    setLocating(true);
-    // Cleared at the START of the attempt, never on a timer or a dismiss tap, so the sentence
-    // reads as "still true" for exactly as long as it still is — the same rule `saveError`
-    // follows in the render body below.
-    setNote(null);
-    try {
-      const outcome = await currentPosition();
-      if (outcome.found) {
-        setValue('latitude', outcome.latitude, { shouldDirty: true });
-        setValue('longitude', outcome.longitude, { shouldDirty: true });
-      } else {
-        setNote(positionRefusalSentence(outcome.reason));
-      }
-    } finally {
-      // Released on both paths, exactly as the save control's own flag is: a refusal that left
-      // this shut would strand the diver on a control they cannot press again, which is the
-      // dead control the sentences above exist to prevent, reached from the other side.
-      setLocating(false);
-    }
-  };
-
-  return (
-    <>
-      <View style={[styles.formField, locating && styles.formFieldFocused]}>
-        <View style={[styles.formFieldRow, styles.formFieldCard, locating && styles.formFieldCardFocused]}>
-          <Text style={styles.formFieldLabel}>{positionLabel()}</Text>
-          <Pressable
-            style={styles.formFieldPicker}
-            onPress={() => void locate()}
-            accessibilityRole="button"
-            // The `label: value` shape every read-back field on this form announces
-            // (`DateTimeField`, `ControlledCylinderSpec`), so a screen reader hears what the
-            // row holds — and, while it holds nothing, hears the invitation rather than an
-            // empty slot.
-            accessibilityLabel={t('field.labelValue', { label: positionLabel(), value: shown })}
-            // Both, never one: `disabled` is what stops the press, `accessibilityState` is
-            // what stops a screen reader announcing an available control that ignores taps —
-            // the save control's own rule, and `busy` is the word for a control that will
-            // come back.
-            disabled={locating}
-            accessibilityState={{ disabled: locating, busy: locating }}
-          >
-            <Text style={pin === null || locating ? styles.formFieldPickerTextUnset : styles.formFieldPickerText}>
-              {shown}
-            </Text>
-          </Pressable>
-          {pin !== null && !locating && (
-            <ClearFieldControl
-              // `null`, never `0` and never a value derived from what the row holds (§1, §10):
-              // a zero latitude is a real place in the Gulf of Guinea, and `optionalNumber`
-              // would keep it. This is the form's own blank — the value `blankFormValues`
-              // seeds both columns with — so a cleared pin and a pin never taken reach
-              // `toNewDiveInput`/`toDivePatch` as the same absence.
-              //
-              // **Both columns go together**, because half a point is not a place: §6 stores
-              // the pair, `formatCoordinates` refuses to draw one without the other, and a row
-              // that cleared the latitude alone would leave a longitude nothing on any screen
-              // would ever show.
-              onPress={() => {
-                setValue('latitude', null, { shouldDirty: true });
-                setValue('longitude', null, { shouldDirty: true });
-                setNote(null);
-              }}
-              // No "carried" here, for `DateTimeField`'s own stated reason: §2.1 puts the GPS
-              // point in the fresh half, so nothing on this row was ever inherited and there
-              // is no `— cleared` tag to leave behind. This control unsets an optional field.
-              accessibilityLabel={t('field.clear', { label: positionLabel() })}
-              scheme={scheme}
-            />
-          )}
-        </View>
-      </View>
-      {/* §0.6: "A field error is text, not a field. Muted, trailing, under the row it belongs
-          to." The same slot every other row's refusals and notes take, through the same
-          component, rather than a banner over a form the diver is still filling in. */}
-      <FieldNote message={note ?? undefined} scheme={scheme} />
-    </>
   );
 }
 
@@ -3282,14 +3081,13 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
 
   /**
    * **What the *Choose a site / Choose a centre* page is told about this dive**, read at the
-   * press so the chips and the pin the diver set a moment ago are in it.
+   * press so the chips the diver set a moment ago are in it.
    *
-   * The pin, water and entry are `siteFactsFrom`'s answer (domain/diveFormSchema.ts) — §2.3's
-   * one owner of what a dive may hand a new site, pin both-or-neither, values coerced the way the
-   * save path coerces them — so the *New dive site* page prefills from exactly what that rule
-   * allows and from nothing else. Its name half is not the picker's business (the page names the
-   * row from what the diver typed into its search) and is dropped here. `pointOf` then answers
-   * whether the pair is a place at all. `siteId` is the dive's paired site, which the centre
+   * The water and entry are `siteFactsFrom`'s answer (domain/diveFormSchema.ts) — §2.3's one
+   * owner of what a dive may hand a new site, values coerced the way the save path coerces them —
+   * so the *New dive site* page prefills from exactly what that rule allows and from nothing else.
+   * Its name half is not the picker's business (the page names the row from what the diver typed
+   * into its search) and is dropped here. `siteId` is the dive's paired site, which the centre
    * picker ranks centres near. `diveId` is this dive in edit mode, which the picker leaves out of
    * *Dived here* for the reason `history` below leaves it out of the form's own suggestions.
    *
@@ -3297,10 +3095,9 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
    */
   const diveContext = (): DiveContext => {
     const values = getValues();
-    const { latitude, longitude, entry, salinity, waterBody } = siteFactsFrom(toInputString(values.siteName), values);
+    const { entry, salinity, waterBody } = siteFactsFrom(toInputString(values.siteName), values);
     const siteId = toInputString(values.siteId).trim();
     return {
-      pin: pointOf({ latitude, longitude }),
       entry,
       // A salinity the water body chose is not a fact this dive recorded (#53): the New dive site
       // page re-derives it from the water body it is handed, and captions it as the rule's.
@@ -4198,12 +3995,9 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             they are touched about once a trip and sit below the group a diver actually fills
             on every dive.
 
-            **The GPS row is last, and it is the only one here that is not carried** (M2l).
-            The three above it come from the site and from the previous dive; a pin is fresh
-            every dive (§2.1) and taken on the spot, so it sits at the end of the group where
-            a diver reaches for it deliberately rather than passing it on the way down. It is
-            what M1i's two coordinate keypads were removed in favour of — §2.3 has named this
-            affordance since before any of this was built. */}
+            **No GPS row since #39**: the M2l row that took the dive's own pin is gone, because a
+            dive's place is its site and the site carries the position (the owner's call of
+            2026-11-16). */}
         <FormGroup {...groupProps('water')}>
           <ControlledOptionField
             control={control}
@@ -4250,11 +4044,6 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
               onPicked={pinSalinity}
             />
           )}
-          {/* No `carryOver` prop, and that is the one call site on this form where its absence
-              is the point rather than an oversight: §2.1 puts the exact GPS point in the fresh
-              half, so there is never a mark to show or a carried value to clear. The row has
-              its own clear control for the pin the diver just took. */}
-          <ControlledPositionField control={control} setValue={setValue} scheme={scheme} />
         </FormGroup>
 
         <FormGroup {...groupProps('equipment')}>

@@ -20,7 +20,7 @@ import { useUnitSystem } from '../db/useUnitSystem';
 import { gasUsedLitres, mod, nitrogenPct, rmv, surfaceIntervalMin, timeOut, usedBar } from '../domain/derived';
 import { importerLabelFor } from '../domain/import/registry';
 import { focusTarget, type MapFocus } from '../domain/mapFocus';
-import { drawsOnMap, pointOf, type MapPoint } from '../domain/mapSites';
+import { type MapPoint } from '../domain/mapSites';
 import { splitPlanned } from '../domain/trips';
 import { RATING_VALUES, type Dive, type DiveSite, type Tank } from '../domain/types';
 import { backToDives } from '../navigation/leaveScreen';
@@ -64,7 +64,6 @@ import {
 import { type UnitSystem } from '../format/units';
 import { t, useT } from '../i18n';
 import { confirmDestructive } from '../platform/confirmDestructive';
-import { openInMaps } from '../platform/mapsLink';
 import { showOnMap } from '../platform/showOnMap';
 import { resolveScheme, themeFor } from '../theme/resolve';
 import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
@@ -558,63 +557,49 @@ function RecordActionsSheet({
 }
 
 /**
- * **Where the dive's "Show on map" card goes** (issue #3 drew the card; issue #21 gave it Ponor's
- * own map). The card itself is `components/MapCard.tsx`, shared with a site's and a centre's page;
- * it sits in place of the GPS row that used to state the two numbers in Site & centre.
+ * **Where the dive's "Show on map" card goes, and whether it is drawn at all** (issue #3 drew the
+ * card; issue #21 gave it Ponor's own map; issue #39 pointed it at the dive's site). The card itself
+ * is `components/MapCard.tsx`, shared with a site's and a centre's page.
  *
- * **A dive the map draws opens Ponor's map, pointed at it** (`platform/showOnMap.ts`), with its
- * place selected and the place's sheet up.
+ * **A dive's place is its site** (#39, the owner's call of 2026-11-16) — a dive carries no position
+ * of its own — so the card shows the site's coordinates and opens Ponor's map on the site's mark,
+ * and **a dive whose site the map cannot draw gets no card**: no site id (a place typed by hand and
+ * never published has no mark anywhere), a row this device does not hold, or a row with no position.
  *
- * **A planned dive is not drawn** — §2.4 keeps a plan off the map — **so it points the map at its
- * SITE instead, when it has one** (the owner's call on #21's PR). A plan at a catalogue site opens
- * Ponor's map on that site's mark, exactly as the site's own page would: the community dot, or the
- * diver's own mark with its sheet if they have dived there before. *Show on map* then means the
- * same thing on every dive with a site, and Directions is still one tap away in the map's header.
- * The plan itself stays undrawn; the map points at a place that is already on it.
- *
- * **A plan whose site the map cannot show still opens the device's maps**, as every dive did
- * before #21: one with no site id (a place typed by hand and never published has no mark
- * anywhere), and one whose row this device does not hold — not yet pulled, hidden by an admin — or
- * that the map could not place. A map pointed at a site it cannot find opens on everything with
- * nothing selected and no Directions, which is worse than what the plan's own pin gets from the
- * device's maps (#27's review).
+ * - **A logged dive** opens the map focused on itself (`platform/showOnMap.ts`): its site's mark,
+ *   selected, with the place's sheet up. The map is pushed over this dive's own page, so a link back
+ *   to it from the map goes back.
+ * - **A planned dive is not drawn** — §2.4 keeps a plan off the map — **so it points the map at its
+ *   SITE** (the owner's call on #21's PR), exactly as the site's own page would: the community dot,
+ *   or the diver's own mark and sheet if they have dived there before. Pushed over the plan, not
+ *   over the site's page. Until #39 a plan whose site the map could not show opened the device's
+ *   maps at the plan's own pin; a plan has no pin now, so it has no card either.
  *
  * **"Can the map show it" is asked of the map's own rule** (`focusTarget`, domain/mapFocus.ts),
- * with the same logbook and the site's own row, so the card and the map cannot disagree — a site
- * the diver has dived is findable without a catalogue position, and a second rule here missed that
- * (#27's second review). The row is read live by the screen (`useDiveSite`, one row by id), so the
- * press decides with what it already holds: an awaited read at the press could open the map over a
- * page the diver had already gone back from. Unlike the Site row's link (`Field.opens` above), which
+ * with the same logbook and the site's own row, so the card and the map cannot disagree (#27's
+ * second review). The row is read live by the screen (`useDiveSite`, one row by id), so the press
+ * decides with what it already holds: an awaited read at the press could open the map over a page
+ * the diver had already gone back from. Unlike the Site row's link (`Field.opens` above), which
  * trusts the id because the page it opens can say "not found" and a map cannot. A read that has not
- * answered yet, or failed, or still holds the plan's previous site, counts as a row that is not
+ * answered yet, or failed, or still holds the dive's previous site, counts as a row that is not
  * there.
- *
- * Whether the map draws the dive is `drawsOnMap`'s answer (domain/mapSites.ts), asked of the
- * function that does the drawing rather than restated here as a status check.
  */
-function showDiveOnMap(dive: Dive, point: MapPoint, logbook: readonly Dive[], planSite: DiveSite | null): void {
-  const label = diveSiteLabel(dive);
-  // The map is pushed over this dive's own page, so a link back to it from the map goes back.
-  if (drawsOnMap(dive)) {
-    showOnMap({ kind: 'dive', id: dive.id, overItsPage: true }, point, label);
-    return;
-  }
-  // A plan's map is pointed at its SITE but pushed over the plan — not over the site's page.
-  if (planSite !== null) {
-    const focus: MapFocus = { kind: 'site', id: planSite.id };
-    const target = focusTarget(focus, { dives: logbook, sites: [planSite], centers: [] });
-    if (target !== null && target !== 'pending') {
-      showOnMap(focus, point, label);
-      return;
-    }
-  }
-  openInMaps(point, label);
+function mapCardTarget(
+  dive: Dive,
+  logbook: readonly Dive[],
+  site: DiveSite | null,
+): { focus: MapFocus; point: MapPoint } | null {
+  if (site === null) return null;
+  const focus: MapFocus =
+    dive.status === 'planned' ? { kind: 'site', id: site.id } : { kind: 'dive', id: dive.id, overItsPage: true };
+  const target = focusTarget(focus, { dives: logbook, sites: [site], centers: [] });
+  if (target === null || target === 'pending') return null;
+  return { focus, point: target.point };
 }
 
 /**
- * DESIGN.md §6's "Where" fields, under this screen's own cluster name "Site & centre". A
- * GPS row needs both coordinates together — a lone latitude or longitude isn't a point a
- * diver could read. `entry`/`salinity`/`waterBody` go through format/display.ts's
+ * DESIGN.md §6's "Where" fields, under this screen's own cluster name "Site & centre" — with no
+ * position since #39 (the site's is the map card's). `entry`/`salinity`/`waterBody` go through format/display.ts's
  * formatters rather than rendering the stored value directly — "shore"/"salt"/"quarry" are
  * the database's vocabulary, not the diver's.
  */
@@ -646,17 +631,10 @@ function whereFields(dive: Dive): Field[] {
     });
   }
   // Entry and water body are tiles since issue #6 (`conditionTiles` below); salinity has no shape
-  // to draw (§0.6) and stays a row.
+  // to draw (§0.6) and stays a row. No GPS row: a dive has no position of its own since #39, and its
+  // site's is the map card's.
   const salinity = formatSalinity(dive.salinity);
   if (salinity !== null) fields.push({ label: t('field.salinity'), value: salinity, mono: false });
-  // **The position is the map card's now** (issue #3), not a row: the card carries the same two
-  // numbers under "Show on map". A pair `pointOf` refuses — finite but off the globe, which only a
-  // future client or a hand-edited sync could write — is not a place a map can show, so the card
-  // is not drawn for it, and it stays the row it always was rather than vanishing from the dive.
-  const coordinates = formatCoordinates(dive.latitude, dive.longitude);
-  if (coordinates !== null && pointOf(dive) === null) {
-    fields.push({ label: t('field.gps'), value: coordinates, mono: true });
-  }
   return fields;
 }
 
@@ -963,9 +941,9 @@ export default function DiveDetailScreen({
   const [sheetOpen, setSheetOpen] = useState(false);
 
   const dive = dives.find((d) => d.id === id);
-  // A planned dive's site, read live for its *Show on map* (see `showDiveOnMap`). Only a plan asks;
-  // a logged dive reads nothing. Above the not-found return, as every hook here is.
-  const planSite = useDiveSite(dive?.status === 'planned' ? dive.siteId : null);
+  // The dive's site, read live for its *Show on map* card (see `mapCardTarget`): a dive's place is
+  // its site since #39. Above the not-found return, as every hook here is.
+  const site = useDiveSite(dive?.siteId ?? null);
 
   if (dive === undefined) {
     return (
@@ -1053,10 +1031,10 @@ export default function DiveDetailScreen({
   const recordTitle =
     number === undefined ? t('detail.plannedDiveTitle') : t('detail.recordTitle', { number });
   const recordMeta = [diveSiteLabel(dive), formatDiveDate(dive.date)].join(METADATA_SEPARATOR);
-  // The map card's point and its two numbers — see `MapCard` for why the card is drawn only for
-  // a point the Map itself would accept.
-  const point = pointOf(dive);
-  const coordinates = formatCoordinates(dive.latitude, dive.longitude);
+  // The map card's place and its two numbers — the site's (#39). See `mapCardTarget` for when the
+  // card is drawn at all.
+  const mapTarget = mapCardTarget(dive, dives, site);
+  const coordinates = mapTarget === null ? null : formatCoordinates(mapTarget.point.latitude, mapTarget.point.longitude);
 
   const maxDepth = formatDepth(dive.maxDepthM, units);
   const avgDepth = formatDepth(dive.avgDepthM, units);
@@ -1154,12 +1132,12 @@ export default function DiveDetailScreen({
           )}
 
           {/* "Show on map" (issue #3), directly under the hero where the canvas draws it. */}
-          {point !== null && coordinates !== null && (
+          {mapTarget !== null && coordinates !== null && (
             <MapCard
               styles={styles}
               scheme={scheme}
               coordinates={coordinates}
-              onPress={() => showDiveOnMap(dive, point, dives, planSite)}
+              onPress={() => showOnMap(mapTarget.focus, mapTarget.point, diveSiteLabel(dive))}
             />
           )}
 

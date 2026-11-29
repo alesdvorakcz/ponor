@@ -81,11 +81,11 @@ export function siteIdentityOf(dive: DiveSiteIdentity | null | undefined): strin
  * for an id that names nothing.
  *
  * It exists because M3e put the diver's own dives and the community catalogue on the map *at the
- * same time*, and a site a diver has dived is then drawn twice at one coordinate — exactly once
- * where the app created that site from that dive (`siteFactsFrom`, domain/diveFormSchema.ts,
- * copies the dive's own pin into the new row and the dive is paired to it by id, so the two marks
- * are not near each other, they are the same pixel). `sitesWithoutYourMark` (domain/mapSites.ts)
- * settles that by identity, and this is the half of the comparison the catalogue side needs.
+ * same time*, and a site a diver has dived is then drawn twice at one coordinate — since #39 by
+ * construction, because the diver's mark stands on the site's own position, so the two marks are
+ * not near each other, they are the same pixel. `sitesWithoutYourMark` (domain/mapSites.ts)
+ * settles that by identity, and this is the half of the comparison the catalogue side needs —
+ * which `groupDivesByPlace` also uses to find a dived site's position.
  *
  * **Tier 1 only, and that is the decision rather than an unfinished version of it.** A dive that
  * names its site by hand has a `name:<folded>` identity, and folding a catalogue row's name into
