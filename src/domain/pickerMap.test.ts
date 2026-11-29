@@ -58,6 +58,15 @@ describe('movedFrom', () => {
   });
 });
 
+describe('WORLD_REGION', () => {
+  // A region reaching a pole, or spanning the whole 360°, is on MapKit's limits: some versions
+  // refuse it with "Invalid Region". The whole-world view stays inside them (review of PR #88).
+  it('stays strictly inside what a map accepts', () => {
+    expect(Math.abs(WORLD_REGION.latitude) + WORLD_REGION.latitudeDelta / 2).toBeLessThan(90);
+    expect(WORLD_REGION.longitudeDelta).toBeLessThan(360);
+  });
+});
+
 describe('refusedRegion', () => {
   it('frames every place the phone holds', () => {
     expect(refusedRegion([at(43, 16), at(45, 18)])).toMatchObject({ latitude: 44, longitude: 17 });

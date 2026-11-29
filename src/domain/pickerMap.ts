@@ -75,8 +75,12 @@ export function pickerMapOpening(input: OpeningInput): MapRegion | 'ask' {
   return regionFor(input.dived) ?? 'ask';
 }
 
-/** Every place on the earth in one view — what a phone holding no place opens on when refused. */
-export const WORLD_REGION: MapRegion = { latitude: 20, longitude: 0, latitudeDelta: 140, longitudeDelta: 360 };
+/**
+ * **Most of the earth in one view** — what a phone holding no place opens on when refused. Inside
+ * MapKit's limits rather than on them: a region reaching a pole or spanning the whole 360° is one
+ * some versions refuse outright ("Invalid Region"), and a phone's map shows the same world either way.
+ */
+export const WORLD_REGION: MapRegion = { latitude: 20, longitude: 0, latitudeDelta: 120, longitudeDelta: 180 };
 
 /**
  * **Where the map opens when the location was refused**: zoomed out on every place the phone holds,
