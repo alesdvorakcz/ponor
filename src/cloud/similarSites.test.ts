@@ -65,7 +65,7 @@ function withServer(rpc: jest.Mock): Cloud {
 /** One answer in the shape supabase-js hands back. */
 const answered = (data: unknown) => jest.fn().mockResolvedValue({ data, error: null });
 
-it('asks the RPC §5 names, with the name raw and the dive’s own pin beside it', async () => {
+it('asks the RPC §5 names, with the name raw and the new place’s position beside it', async () => {
   const rpc = answered([SHARK_POINT]);
   await similarSites(withServer(rpc), '  Divoká Šárka  ', [], 27.85, 34.31);
 

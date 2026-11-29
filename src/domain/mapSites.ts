@@ -51,7 +51,8 @@ export interface MapPoint {
  * there"* — and the badge counts them.
  */
 export interface MapSite {
-  /** Stable across renders and unique within one grouping — see `placeKeyOf`. */
+  /** Stable across renders and unique within one grouping: the site's `catalogueSiteIdentity`
+   * (`site:<id>`, domain/siteIdentity.ts). */
   key: string;
   /** What the marker announces and the sheet is titled: `diveSiteLabel`'s answer for the
    * group's first dive, so a place is called on this screen exactly what it is called in a

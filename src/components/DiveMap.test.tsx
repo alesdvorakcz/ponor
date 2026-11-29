@@ -261,7 +261,7 @@ it('inverts the selected mark and leaves every other mark alone', async () => {
  * **A selection names a kind as well as a key, and that is not tidiness** (M3e).
  *
  * The three kinds draw together now, and their keys come from two different vocabularies: a
- * place key is `site:<id>` / `name:<fold>` / `dive:<id>`, a catalogue mark's key is the row's own
+ * place key is `site:<id>` (`catalogueSiteIdentity`), a catalogue mark's key is the row's own
  * id, and `dive_sites` and `dive_centers` are two tables whose ids are drawn from one generator
  * but are not one namespace. Two marks of different kinds carrying one key is therefore reachable
  * — it is the fixture below — and a comparison on the key alone would invert the wrong one and

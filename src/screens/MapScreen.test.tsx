@@ -1641,9 +1641,9 @@ describe('pointed at one place', () => {
     expect(openURL).toHaveBeenCalledWith('https://maps.apple.com/?ll=43.0378,16.1489&q=Blue%20Hole');
   });
 
-  // A dive's place is its site (#39): any dive there centres on the site's mark, and Directions goes
-  // to the site's own position — what the dive's card shows. (#27's second review had split the
-  // two, when a dive carried a pin of its own that could drift from its mark.)
+  // A dive's place is its site (#39): any dive there centres on the site's mark, and Directions
+  // goes to the site's own position — what the dive's card shows. (#27's second review had split
+  // the two, when a dive carried a pin of its own that could drift from its mark.)
   it('centres any dive at a site on the site’s mark, and gives directions to the site', async () => {
     mockUseDives.mockReturnValue(divesState([blueDeep, blueShallow]));
     const t = await showFocused({ kind: 'dive', id: 'blue-shallow' });

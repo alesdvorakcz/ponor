@@ -39,11 +39,11 @@ import { type Dive, type DiveCenter } from './types';
  *
  * `isDiveAtSite` (domain/siteDives.ts) is the same question about the other table and shares this
  * one's rule; `siteIdentityOf` (domain/siteIdentity.ts) asks the dive-to-dive question;
- * `placeKeyOf` (domain/mapSites.ts) adds the map's own third tier to it; `tripKeyOf`
- * (domain/trips.ts) groups a TRIP and is the near-miss worth stating — it reads this same column
- * for a different purpose and, unlike this, has no catalogue row to compare against, so it can
- * and must treat "no centre recorded" as a group of its own. `diveSiteLabel` (format/display.ts)
- * DISPLAYS. Do not unify any of them.
+ * `groupDivesByPlace` (domain/mapSites.ts) groups the map's marks by its first tier alone;
+ * `tripKeyOf` (domain/trips.ts) groups a TRIP and is the near-miss worth stating — it reads this
+ * same column for a different purpose and, unlike this, has no catalogue row to compare against, so
+ * it can and must treat "no centre recorded" as a group of its own. `diveSiteLabel`
+ * (format/display.ts) DISPLAYS. Do not unify any of them.
  */
 
 /** The catalogue row's half of the question — §6's `dive_centers` identity and its name. */

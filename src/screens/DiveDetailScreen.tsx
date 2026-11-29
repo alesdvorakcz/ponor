@@ -558,17 +558,18 @@ function RecordActionsSheet({
 
 /**
  * **Where the dive's "Show on map" card goes, and whether it is drawn at all** (issue #3 drew the
- * card; issue #21 gave it Ponor's own map; issue #39 pointed it at the dive's site). The card itself
- * is `components/MapCard.tsx`, shared with a site's and a centre's page.
+ * card; issue #21 gave it Ponor's own map; issue #39 pointed it at the dive's site). The card
+ * itself is `components/MapCard.tsx`, shared with a site's and a centre's page.
  *
  * **A dive's place is its site** (#39, the owner's call of 2026-11-16) — a dive carries no position
  * of its own — so the card shows the site's coordinates and opens Ponor's map on the site's mark,
  * and **a dive whose site the map cannot draw gets no card**: no site id (a place typed by hand and
- * never published has no mark anywhere), a row this device does not hold, or a row with no position.
+ * never published has no mark anywhere), a row this device does not hold, or a row with no
+ * position.
  *
  * - **A logged dive** opens the map focused on itself (`platform/showOnMap.ts`): its site's mark,
- *   selected, with the place's sheet up. The map is pushed over this dive's own page, so a link back
- *   to it from the map goes back.
+ *   selected, with the place's sheet up. The map is pushed over this dive's own page, so a link
+ *   back to it from the map goes back.
  * - **A planned dive is not drawn** — §2.4 keeps a plan off the map — **so it points the map at its
  *   SITE** (the owner's call on #21's PR), exactly as the site's own page would: the community dot,
  *   or the diver's own mark and sheet if they have dived there before. Pushed over the plan, not
@@ -599,9 +600,9 @@ function mapCardTarget(
 
 /**
  * DESIGN.md §6's "Where" fields, under this screen's own cluster name "Site & centre" — with no
- * position since #39 (the site's is the map card's). `entry`/`salinity`/`waterBody` go through format/display.ts's
- * formatters rather than rendering the stored value directly — "shore"/"salt"/"quarry" are
- * the database's vocabulary, not the diver's.
+ * position since #39 (the site's is the map card's). `entry`/`salinity`/`waterBody` go through
+ * format/display.ts's formatters rather than rendering the stored value directly —
+ * "shore"/"salt"/"quarry" are the database's vocabulary, not the diver's.
  */
 function whereFields(dive: Dive): Field[] {
   const fields: Field[] = [];
@@ -631,8 +632,8 @@ function whereFields(dive: Dive): Field[] {
     });
   }
   // Entry and water body are tiles since issue #6 (`conditionTiles` below); salinity has no shape
-  // to draw (§0.6) and stays a row. No GPS row: a dive has no position of its own since #39, and its
-  // site's is the map card's.
+  // to draw (§0.6) and stays a row. No GPS row: a dive has no position of its own since #39, and
+  // its site's is the map card's.
   const salinity = formatSalinity(dive.salinity);
   if (salinity !== null) fields.push({ label: t('field.salinity'), value: salinity, mono: false });
   return fields;

@@ -1422,9 +1422,9 @@ describe('formatMapSummary', () => {
     );
   });
 
-  // **"dives", not "pinned dives"**, and the words are not interchangeable: the figure counts
-  // every dive at a place the map could position, including dives there carrying no fix of their
-  // own — which is exactly what the badges add up to.
+  // **"dives", not "pinned dives"**: the figure counts every dive at a place the map could
+  // position, which is exactly what the badges add up to. Since #39 no dive carries a fix of its
+  // own, so "pinned" would name nothing.
   it('counts dives at a placed site, not fixes', () => {
     expect(words(formatMapSummary({ onMap: 4, known: 9 }, null, null))).toBe('4 of 9 dives');
     expect(ALL()).not.toContain('pinned');

@@ -158,8 +158,9 @@ describe('groupDivesByPlace', () => {
   /**
    * **A name is never matched against the catalogue** — a dive that names its site by hand and
    * never published it has no row, so it is not on the map, even beside a row of the same name.
-   * Folding names here would put a Croatian `Blue Hole` dive on Egypt's rock (`catalogueSiteIdentity`,
-   * domain/siteIdentity.ts). Until #39 such dives grouped by their folded name at their own pin.
+   * Folding names here would put a Croatian `Blue Hole` dive on Egypt's rock
+   * (`catalogueSiteIdentity`, domain/siteIdentity.ts). Until #39 such dives grouped by their folded
+   * name at their own pin.
    */
   it('never puts a dive on a catalogue site by its name alone', () => {
     expect(groupDivesByPlace([dive({ siteName: 'Blue Hole' }), dive({ siteName: 'blue hole' })], [s1])).toEqual([]);

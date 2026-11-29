@@ -132,17 +132,17 @@ function twinHref(id: string, token: string): Href {
  *
  * ── What a new row starts with ────────────────────────────────────────────────────────────
  *
- * The typed name; for a site, the dive's water body, salinity and entry, each marked *from
- * this dive* until the diver changes it — the salinity following its water body (#53): not drawn
- * for the ocean, and *from the water body* when the rule chose it (§2.3: a site inherits them, never `max_depth_m`) — the
- * entry as a set holding the dive's one way in, since a site's entry is every way it offers (#31),
- * so the diver adds the others rather than replacing it; for a
- * centre, the name alone. **The position always starts empty** — a dive has carried none of its
- * own since #39, its place being its site — and **never the phone's position unasked**: *Use current position* is the one
- * thing that asks, through `currentPosition`, the stored-pin request (100 m rule), because this one
- * is stored. *Country* is `countryFor`'s answer for the position on screen, for the diver to read
- * — and, once it has come back, the one stored: Save hands it to `addSite`/`addCenter` with the
- * point it is for, so the geocoder is asked once. Saved before it answers, the row's country is
+ * The typed name; for a site, the dive's water body, salinity and entry, each marked *from this
+ * dive* until the diver changes it — the salinity following its water body (#53): not drawn for the
+ * ocean, and *from the water body* when the rule chose it (§2.3: a site inherits them, never
+ * `max_depth_m`) — the entry as a set holding the dive's one way in, since a site's entry is every
+ * way it offers (#31), so the diver adds the others rather than replacing it; for a centre, the
+ * name alone. **The position always starts empty** — a dive has carried none of its own since #39,
+ * its place being its site — and **never the phone's position unasked**: *Use current position* is
+ * the one thing that asks, through `currentPosition`, the stored-pin request (100 m rule), because
+ * this one is stored. *Country* is `countryFor`'s answer for the position on screen, for the diver
+ * to read — and, once it has come back, the one stored: Save hands it to `addSite`/`addCenter` with
+ * the point it is for, so the geocoder is asked once. Saved before it answers, the row's country is
  * theirs to derive from the row's own pin, as it always was.
  *
  * ── What else a place says (issue #31, the canvas's round 3) ──────────────────────────────

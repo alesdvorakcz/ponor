@@ -239,10 +239,10 @@ function hasPin(input: NewCenterInput): boolean {
 /**
  * Makes the centre and answers with its id; a write failure rejects, as `addSite`'s does.
  *
- * **The country comes from the centre's own pin and from nothing else** (§2.3), so a centre with
- * no pin has none — in particular it never borrows the site's: the dive site is where the diver
- * entered the water, not the shop, so a centre's position starts empty (`NewPlaceScreen`). A missing pin skips the geocoder altogether rather than asking it a
- * question with no point.
+ * **The country comes from the centre's own pin and from nothing else** (§2.3), so a centre with no
+ * pin has none — in particular it never borrows the site's: the dive site is where the diver
+ * entered the water, not the shop, so a centre's position starts empty (`NewPlaceScreen`). A
+ * missing pin skips the geocoder altogether rather than asking it a question with no point.
  *
  * **The one exception is the address** (issue #31, §10): a centre with an address and no pin takes
  * the country of the address — `fromAddress`'s answer when it is about this very address, the

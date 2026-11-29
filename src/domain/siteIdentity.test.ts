@@ -55,8 +55,8 @@ describe('siteIdentityOf', () => {
   // **A dive that names no place at all is nowhere, not somewhere.** Counting it would invent a
   // site out of an absence — and counting two of them as ONE would invent a shared place out of
   // a shared absence, which is the mistake a sentinel string like `''` or `'unknown'` would
-  // make silently. `null` is what forces each caller to decide, and the map's own third tier
-  // (`placeKeyOf`) is what a caller deciding differently looks like.
+  // make silently. `null` is what forces each caller to decide; the map, for one, draws no mark
+  // for such a dive (#39).
   it('answers nothing for a dive that names no place', () => {
     expect(siteIdentityOf(dive())).toBeNull();
     expect(siteIdentityOf(dive({ siteName: '   ' }))).toBeNull();

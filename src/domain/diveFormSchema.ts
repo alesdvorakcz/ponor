@@ -566,8 +566,9 @@ export type TankFormInput = NonNullable<DiveFormInput['tanks']>[number];
 export type FormFieldsExistOnDive = Assert<keyof DiveFormValues extends keyof Dive ? true : false>;
 
 /**
- * One form figure back in the SI the database stores, or the value unchanged when the
- * field measures nothing §3 gives a pair for (`durationMin`, `rating`, a gas percentage...) or is not a number at all (a site name, a status, a boolean).
+ * One form figure back in the SI the database stores, or the value unchanged when the field
+ * measures nothing §3 gives a pair for (`durationMin`, `rating`, a gas percentage...) or is not a
+ * number at all (a site name, a status, a boolean).
  *
  * `stored` is the value the dive being edited already holds for this field, and it is what
  * lets an untouched field come back bit-for-bit — see `storedValueFor` (format/units.ts)

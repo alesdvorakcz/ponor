@@ -2191,11 +2191,11 @@ describe('in Czech', () => {
 // ------------------------------------------------------------------------------------------
 // Issue #3: the screen brought to the owner's design canvas (screens 03 and 14).
 //
-// What the canvas draws, and what each test below holds the screen to: a compact hero with the
-// dive number on its own line, a "Show on map" card carrying the site's position, rows of one height
+// What the canvas draws, and what each test below holds the screen to: a compact hero with the dive
+// number on its own line, a "Show on map" card carrying the site's position, rows of one height
 // with a hairline on each, a muted `=` in a fixed slot, and the record's own actions behind ⋯
-// rather than at the end of the content. DESIGN.md §0.6 and §10 record what changed and where
-// the screen deliberately does not follow the drawing.
+// rather than at the end of the content. DESIGN.md §0.6 and §10 record what changed and where the
+// screen deliberately does not follow the drawing.
 // ------------------------------------------------------------------------------------------
 
 describe('brought to the design canvas', () => {
@@ -2344,8 +2344,8 @@ describe('brought to the design canvas', () => {
       expect(lines).not.toContain('GPS');
     });
 
-    // #39: "A dive whose site cannot be drawn gets no card" — and nothing in its place, since a dive
-    // has no position of its own to fall back on.
+    // #39: "A dive whose site cannot be drawn gets no card" — and nothing in its place, since a
+    // dive has no position of its own to fall back on.
     it.each([
       ['has no site', { ...placed, siteId: null }, blueRow()],
       ['is at a site this device does not hold', placed, null],
@@ -2388,8 +2388,8 @@ describe('brought to the design canvas', () => {
     }
 
     // §2.4 keeps a plan off the map, so a plan points the map at its SITE (the owner's call on
-    // #21's PR) — the same map the site's own page opens. Pushed over the PLAN, so it does not claim
-    // to be over the site's page (#27's second review): no `over`.
+    // #21's PR) — the same map the site's own page opens. Pushed over the PLAN, so it does not
+    // claim to be over the site's page (#27's second review): no `over`.
     it('opens Ponor’s map on a planned dive’s site, since the plan itself is not drawn', async () => {
       const screen = await renderPlan(blueRow());
       expect(useDiveSite).toHaveBeenLastCalledWith('blue');
@@ -2399,8 +2399,8 @@ describe('brought to the design canvas', () => {
     });
 
     // Until #39 a plan the map could not point at opened the device's maps at the plan's own pin. A
-    // plan has no pin now, so one whose site the map cannot draw has no card at all — even where the
-    // diver has dived that site, since a dived site with no position is on no map either.
+    // plan has no pin now, so one whose site the map cannot draw has no card at all — even where
+    // the diver has dived that site, since a dived site with no position is on no map either.
     it.each([
       ['is not on this device', null, [plan]],
       ['has no position', blueRow({ latitude: null, longitude: null }), [plan]],

@@ -156,7 +156,8 @@ describe('focusTarget — a site', () => {
   });
 
   // Until #39 a dived site needed no position of its own: the diver's mark stood at their dives'
-  // pin. The mark stands on the site's position now, so a site with none is on no map, dived or not.
+  // pin. The mark stands on the site's position now, so a site with none is on no map, dived or
+  // not.
   it('finds nothing for a dived site with no position', () => {
     const row = site({ id: 'blue', name: 'Blue Hole' });
     const been = dive({ siteId: 'blue', siteName: 'Blue Hole' });

@@ -15,11 +15,12 @@ import { type Dive, type DiveCenter, type DiveSite } from './types';
  *
  * **The question has three spellings and one subtle case.** A dive is drawn as the site it was at
  * (§3 groups by site identity, and since #39 the site is a dive's place), so a dive's mark is its
- * *site's* mark, shared with every other dive there. A centre is its own mark. A **site is either of two marks**, and which
- * one is not a choice made here: a site the diver has dived is drawn as *their* place and its
- * catalogue dot is taken off the map (`sitesWithoutYourMark`, M3e), so focusing on it must select
- * the diver's mark — the one actually standing there, whose sheet carries the site's facts and
- * the way back to its page. Focusing on the dot instead would point at a mark that is not drawn.
+ * *site's* mark, shared with every other dive there. A centre is its own mark. A **site is either
+ * of two marks**, and which one is not a choice made here: a site the diver has dived is drawn as
+ * *their* place and its catalogue dot is taken off the map (`sitesWithoutYourMark`, M3e), so
+ * focusing on it must select the diver's mark — the one actually standing there, whose sheet
+ * carries the site's facts and the way back to its page. Focusing on the dot instead would point at
+ * a mark that is not drawn.
  */
 
 /** What a focused map can be pointed at, as a list with the type derived from it (§4.1). */

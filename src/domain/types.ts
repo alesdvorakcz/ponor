@@ -445,10 +445,10 @@ export interface Certification {
  * autocomplete reads and §5 promises syncs to every device.
  *
  * Mirrors the `dive_sites` table, which mirrors the Postgres one with a single documented
- * difference: the server's PostGIS `location` is this pair of nullable coordinates (§6) — the
- * shape a dive's own GPS point had until #39 took it off the dive. Everything is nullable except the id, the status and
- * the two stamps — **including `name`**, because the server's column is, and §1's "a save is
- * never blocked" reaches the catalogue through `push_changes` in one transaction.
+ * difference: the server's PostGIS `location` is this pair of nullable coordinates (§6) — the shape
+ * a dive's own GPS point had until #39 took it off the dive. Everything is nullable except the id,
+ * the status and the two stamps — **including `name`**, because the server's column is, and §1's "a
+ * save is never blocked" reaches the catalogue through `push_changes` in one transaction.
  *
  * `status` and `mergedInto` are the admin's (§5), never this device's: `push_changes`
  * refuses both from a client, so a locally created site is `active` and stays that way until

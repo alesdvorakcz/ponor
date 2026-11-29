@@ -52,8 +52,8 @@ const source = (over: Partial<ExportSource> = {}): ExportSource => ({
 });
 
 /**
- * The header row a metric diver's file starts with, spelled out. Thirty-eight columns: §6's clusters
- * in order, then one cylinder block.
+ * The header row a metric diver's file starts with, spelled out. Thirty-eight columns: §6's
+ * clusters in order, then one cylinder block.
  *
  * It is written here rather than derived from the module, which is the whole point — a header
  * built by asking the code what its headers are would agree with any renaming, any reordering
