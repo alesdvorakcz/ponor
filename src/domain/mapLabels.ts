@@ -140,6 +140,54 @@ export function estimateLabelWidth(name: string, metrics: Pick<LabelMetrics, 'pa
   return Math.min(Math.ceil(name.length * 7.2) + metrics.padding * 2, metrics.maxWidth) + ESTIMATE_SLACK;
 }
 
+/** **Where a label is drawn** beside its mark at `p`, on `side` — one rectangle for placing a
+ * label and for finding what a press landed on, so the two cannot disagree. */
+function labelRect(
+  p: { x: number; y: number },
+  side: LabelSide,
+  c: Pick<LabelCandidate, 'markRadius' | 'labelWidth'>,
+  metrics: Pick<LabelMetrics, 'height' | 'gap'>,
+): Rect {
+  const top = p.y - metrics.height / 2;
+  const bottom = top + metrics.height;
+  const near = c.markRadius + metrics.gap;
+  return side === 'right'
+    ? { left: p.x + near, top, right: p.x + near + c.labelWidth, bottom }
+    : { left: p.x - near - c.labelWidth, top, right: p.x - near, bottom };
+}
+
+/**
+ * **Which mark a press on the map landed on** — its drawn mark or the name `placed` gave it — or
+ * null for the open map (#30). On iOS only a mark's 22 pt box answers as a marker (§0.5), so a
+ * press on its name, or on a wide count pill's ends, reaches the map instead, and a picker would
+ * take it for the water beside the place the diver meant.
+ *
+ * The press is a coordinate, projected as the marks are, so it and they share one frame whatever
+ * the map does with its own insets. An overlap goes to the chosen mark, then to the one drawn on
+ * top (`layer`), as a finger would meet them.
+ */
+export function markAtPress(
+  pressed: MapPoint,
+  candidates: readonly LabelCandidate[],
+  placed: ReadonlyMap<string, LabelSide>,
+  region: MapRegion,
+  size: MapSize,
+  metrics: Pick<LabelMetrics, 'height' | 'gap'>,
+): string | null {
+  if (size.width <= 0 || size.height <= 0 || region.longitudeDelta <= 0 || region.latitudeDelta <= 0) return null;
+  const p = projectPoint(pressed, region, size);
+  const inside = (r: Rect) => p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
+  const order = [...candidates].sort((a, b) => Number(b.chosen) - Number(a.chosen) || b.layer - a.layer);
+  for (const c of order) {
+    const at = projectPoint(c.point, region, size);
+    const r = c.markRadius;
+    if (inside({ left: at.x - r, top: at.y - r, right: at.x + r, bottom: at.y + r })) return c.id;
+    const side = placed.get(c.id);
+    if (side !== undefined && inside(labelRect(at, side, c, metrics))) return c.id;
+  }
+  return null;
+}
+
 /**
  * **Which marks get a label, and on which side** — the rule in this module's note. Marks that get
  * none are absent from the answer. A region or size of zero places nothing.
@@ -169,14 +217,8 @@ export function placeLabels(
   for (const c of order) {
     const p = at.get(c.id) as { x: number; y: number };
     if (p.x < 0 || p.x > size.width || p.y < 0 || p.y > size.height) continue;
-    const top = p.y - metrics.height / 2;
-    const bottom = top + metrics.height;
-    const near = c.markRadius + metrics.gap;
-    const sides: [LabelSide, Rect][] = [
-      ['right', { left: p.x + near, top, right: p.x + near + c.labelWidth, bottom }],
-      ['left', { left: p.x - near - c.labelWidth, top, right: p.x - near, bottom }],
-    ];
-    for (const [side, rect] of sides) {
+    for (const side of ['right', 'left'] as const) {
+      const rect = labelRect(p, side, c, metrics);
       const onScreen = rect.left >= 0 && rect.right <= size.width && rect.top >= 0 && rect.bottom <= size.height;
       if (!onScreen) continue;
       if (labels.some((l) => overlaps(l, rect))) continue;

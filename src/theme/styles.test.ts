@@ -375,24 +375,13 @@ describe('the dive detail’s rows', () => {
   });
 });
 
-// Every field on the dive form (FormField.tsx, DateTimeField.tsx, OptionChips /
-// EquipmentTokenField in DiveFormScreen.tsx) is one CONTROL row: §0.6's clear control, a
-// picker field's `×`, one accessory's Yes/No chip and the field's own input all land in it. The
-// two `×` controls reached §0.5's floor through `hitSlop` when this was written and are one real
-// 48 dp box now (`ClearFieldControl`, whose callers' tests assert it carries no slop at all) —
-// either way the row has to be at least as tall as the tallest thing that sits in it, and it was
-// 24 dp while its contents claimed 48. Pinned here rather than left implicit: a row that is only
-// as tall as its label is what put those targets outside their own row in the first place.
-//
-// The floor moved from `formFieldHeader` (the label row above a bordered input) to
-// `formField` itself when §0.6's design pass collapsed the two into one row — same floor,
-// same reason, one row instead of two.
 /**
  * **The map's marks, issue #84 — the owner's pick D**: small marks in ink, each with its name
  * beside it. What the stylesheet can pin is the vocabulary's geometry and ink; whether the marks
  * sit on their coordinates and read apart over Apple's muted map is the simulator's (DiveMap.tsx,
  * `MapMarkItem`, records the three layouts it measured).
  */
+
 describe('a map mark', () => {
   /**
    * **Three shapes, so the kinds read apart before anything inside them does**: a hollow round dot,
@@ -485,6 +474,61 @@ describe('a map mark', () => {
   });
 });
 
+describe('the picker map (#30)', () => {
+  /**
+   * **The pin is one teardrop, its point on the spot** — a square with three corners rounded to a
+   * circle and the fourth sharp, turned so the sharp corner points down. Drawn as a disc over a
+   * turned square it read as two marks on the simulator: a diamond is widest in its middle, so it
+   * hung under the disc rather than growing out of it.
+   */
+  it.each(['dark', 'light'] as const)('draws the pin as one teardrop pointing down (%s)', (scheme) => {
+    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
+    const head = sheet.mapDroppedPinHead ?? {};
+    const round = (head.width as number) / 2;
+    expect([head.borderTopLeftRadius, head.borderTopRightRadius, head.borderBottomRightRadius]).toEqual([round, round, round]);
+    expect(head.borderBottomLeftRadius).toBe(0);
+    expect(head.transform).toEqual([{ rotate: '-45deg' }]);
+    // The drawing ends at the point: half the head above its centre, half a diagonal below.
+    expect(sheet.mapDroppedPin?.height).toBeCloseTo(round + (head.width as number) * Math.SQRT1_2, 5);
+  });
+
+  /**
+   * **The dropped pin and a centre you have dived with are ink too** (§0.1): the pin's head is `fg`
+   * ringed in `surface` with a `surface` dot; the dived centre is the square filled —
+   * `fg` inside a `surface` edge, as the count pill is.
+   */
+  /**
+   * **Your sites' filter icon, switched on, inverts as #84's pick D draws it**: the pill turns
+   * `actionFg` inside an `action` ring, its figure `action` — on the switch's `action` disc.
+   */
+  it.each(['dark', 'light'] as const)('inverts your sites’ filter pill when it is on (%s)', (scheme) => {
+    const theme = themeFor(scheme);
+    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
+    expect([sheet.mapKindMineOn?.backgroundColor, sheet.mapKindMineOn?.borderColor]).toEqual([theme.actionFg, theme.action]);
+    expect(sheet.mapKindMineFigureOn?.color).toBe(theme.action);
+  });
+
+  it.each(['dark', 'light'] as const)('paints the pin and the filled square in the two inks (%s)', (scheme) => {
+    const theme = themeFor(scheme);
+    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
+    expect([sheet.mapDroppedPinHead?.backgroundColor, sheet.mapDroppedPinHead?.borderColor]).toEqual([theme.fg, theme.surface]);
+    expect(sheet.mapDroppedPinDot?.backgroundColor).toBe(theme.surface);
+    expect([sheet.mapSquareDived?.backgroundColor, sheet.mapSquareDived?.borderColor]).toEqual([theme.fg, theme.surface]);
+  });
+});
+
+// Every field on the dive form (FormField.tsx, DateTimeField.tsx, OptionChips /
+// EquipmentTokenField in DiveFormScreen.tsx) is one CONTROL row: §0.6's clear control, a
+// picker field's `×`, one accessory's Yes/No chip and the field's own input all land in it. The
+// two `×` controls reached §0.5's floor through `hitSlop` when this was written and are one real
+// 48 dp box now (`ClearFieldControl`, whose callers' tests assert it carries no slop at all) —
+// either way the row has to be at least as tall as the tallest thing that sits in it, and it was
+// 24 dp while its contents claimed 48. Pinned here rather than left implicit: a row that is only
+// as tall as its label is what put those targets outside their own row in the first place.
+//
+// The floor moved from `formFieldHeader` (the label row above a bordered input) to
+// `formField` itself when §0.6's design pass collapsed the two into one row — same floor,
+// same reason, one row instead of two.
 describe('the form field row', () => {
   it('is tall enough for the controls that sit in it', () => {
     expect(makeStyles('dark').formField.minHeight).toBe(48);
@@ -1192,6 +1236,8 @@ describe('the app content column', () => {
     // not on a screen's column at all, they are on Apple's cartography.
     'mapCount',
     'mapLabel',
+    // The hint floating over a picker's map (issue #30): the padding inside its pill, on the map.
+    'pickerMapHint',
     // The Map's three pills that leave the screen — *All sites* and *All centres* under the
     // summary line (M3c, M3f) and *Site page* inside an open sheet: the 48 dp target around each
     // and the pill's own label padding. All of them are distances INSIDE a control —
@@ -1217,6 +1263,7 @@ describe('the app content column', () => {
     // The *New dive site* page's position card (issue #19): `detailMapCard`'s own frame, whose
     // padding is a distance inside the card and whose margin is the column.
     'newPlacePositionCard',
+    'newPlacePositionRow',
     // Issue #24. The outlined button — the label's air inside the box, exactly as `action`'s —
     // under its shared name, inside the offer card, and as *Sign out*.
     'secondaryAction',
@@ -1363,6 +1410,20 @@ describe('the app content column', () => {
       for (const name of ['reorderNotice', 'settingsNotice', 'syncNotice', 'formSaveError', 'presetNotice', 'detailDeleteError']) {
         expect([name, sheet[name]?.marginHorizontal]).toEqual([name, column]);
       }
+    }
+  });
+
+  // **The hint over a picker's map stops at the column** (#30). Its pill sizes to its words, and
+  // the Czech hint wraps on a phone: positioned on its own, the pill then grew to both screen
+  // edges. So a row standing on the column on both sides is what is positioned, it centres the
+  // pill, and a wrapped hint centres its lines inside it.
+  it('stands the picker map hint on the column and centres a wrapped hint', () => {
+    for (const scheme of ['dark', 'light'] as const) {
+      const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
+      const column = sheet.diveRow?.paddingHorizontal;
+      expect(sheet.pickerMapHintRow).toMatchObject({ position: 'absolute', left: column, right: column, alignItems: 'center' });
+      expect(sheet.pickerMapHint?.position).toBeUndefined();
+      expect(sheet.pickerMapHintText?.textAlign).toBe('center');
     }
   });
 

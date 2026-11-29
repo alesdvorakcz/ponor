@@ -1,0 +1,49 @@
+import { cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+
+import { unexpectedGraphics } from '../testing/unexpectedGraphics';
+import { MapPickCard } from './MapPickCard';
+
+function textIn(t: RenderResult): string[] {
+  return (t.root?.queryAll((n) => n.type === 'Text') ?? [])
+    .flatMap((n) => n.children)
+    .filter((c): c is string => typeof c === 'string');
+}
+
+const base = { scheme: 'light' as const, name: 'Modrá stěna', meta: '3 dives · last 22 Nov 2026', action: 'Use this site', bottomInset: 34 };
+
+it('names the place, its line and the action', async () => {
+  const onAction = jest.fn();
+  const t = await render(<MapPickCard {...base} onAction={onAction} onClose={() => {}} />);
+  expect(textIn(t)).toEqual(expect.arrayContaining(['Modrá stěna', '3 dives · last 22 Nov 2026', 'Use this site', 'Close']));
+  await fireEvent.press(t.getByRole('button', { name: 'Use this site' }));
+  expect(onAction).toHaveBeenCalledTimes(1);
+});
+
+it('closes only when it can be closed', async () => {
+  const onClose = jest.fn();
+  const closable = await render(<MapPickCard {...base} onAction={() => {}} onClose={onClose} />);
+  await fireEvent.press(closable.getByRole('button', { name: 'Close' }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  await cleanup();
+  const fixed = await render(<MapPickCard {...base} onAction={() => {}} />);
+  expect(textIn(fixed)).not.toContain('Close');
+});
+
+it('draws no line when there is none', async () => {
+  const t = await render(<MapPickCard {...base} meta={null} onAction={() => {}} />);
+  expect(textIn(t)).toEqual(['Modrá stěna', 'Use this site']);
+});
+
+it('ignores a press while disabled, and says it is disabled', async () => {
+  const onAction = jest.fn();
+  const t = await render(<MapPickCard {...base} disabled onAction={onAction} />);
+  const button = t.getByRole('button', { name: 'Use this site' });
+  expect(button.props.accessibilityState).toMatchObject({ disabled: true });
+  await fireEvent.press(button);
+  expect(onAction).not.toHaveBeenCalled();
+});
+
+it.each(['dark', 'light'] as const)('paints nothing the stylesheet does not own (%s)', async (scheme) => {
+  const t = await render(<MapPickCard {...base} scheme={scheme} onAction={() => {}} onClose={() => {}} />);
+  expect(unexpectedGraphics(t, scheme)).toEqual([]);
+});

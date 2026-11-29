@@ -191,6 +191,44 @@ function latestOf(paired: readonly Dive[]): Dive | null {
   return latest;
 }
 
+/** What every row of one answer shares: the field's value, the viewer, and the typed text. */
+interface RowContext {
+  selectedId: string | null;
+  viewer: PickerInput['viewer'];
+  text: string;
+}
+
+/**
+ * **One place as a row** — the one recipe behind a list row and a map mark's card (#30), so the
+ * two can never describe a place differently.
+ */
+function rowOf(place: PickerPlace, paired: readonly Dive[], distance: number | null, context: RowContext): PickerRow {
+  return {
+    id: place.id,
+    name: typeof place.name === 'string' ? place.name : null,
+    country: typeof place.country === 'string' ? place.country : null,
+    provenance: provenanceOf(place, context.viewer),
+    dived: divedOf(paired),
+    distanceKm: distance,
+    selected: context.selectedId !== null && place.id === context.selectedId,
+    alsoCalled: alsoCalled(place, context.text),
+  };
+}
+
+/**
+ * The part of an answer the list and the map share: the readable places the query matches, the
+ * logbook's pairing lookup, the Near me fix as a usable point, and the rows' context.
+ */
+function prepare(input: PickerInput) {
+  const places = Array.isArray(input.places) ? input.places.filter(isReadable) : [];
+  // The lookup files only logged dives, so plans need no filter of their own here.
+  const lookup = lookupFor(input.kind, Array.isArray(input.dives) ? input.dives : NO_DIVES);
+  const text = typeof input.query === 'string' ? input.query : '';
+  const near = input.near ? pointOf(input.near) : null;
+  const rowContext: RowContext = { selectedId: input.selectedId, viewer: input.viewer, text };
+  return { matching: browseCatalogue(places, text), lookup, text, near, rowContext };
+}
+
 /**
  * The picker's groups, empty ones omitted.
  *
@@ -215,34 +253,15 @@ function latestOf(paired: readonly Dive[]): Dive | null {
  * never a name-prefix match, since the row shows its own name, so it follows those under `'other'`.
  */
 export function pickerGroups(input: PickerInput): PickerGroup[] {
-  const { kind, query, selectedId, viewer } = input;
-  const places = Array.isArray(input.places)
-    ? input.places.filter(isReadable)
-    : [];
-  // The lookup files only logged dives, so plans need no filter of their own here.
-  const lookup = lookupFor(kind, Array.isArray(input.dives) ? input.dives : NO_DIVES);
-  const text = typeof query === 'string' ? query : '';
+  const { kind } = input;
+  const { matching, lookup, text, near, rowContext } = prepare(input);
   const needle = foldForMatching(text);
   const typed = needle !== '';
-  const near = input.near ? pointOf(input.near) : null;
   const nearSite = input.nearSite ? pointOf(input.nearSite) : null;
 
-  const row = (
-    place: PickerPlace,
-    paired: readonly Dive[],
-    distance: number | null,
-  ): PickerRow => ({
-    id: place.id,
-    name: typeof place.name === 'string' ? place.name : null,
-    country: typeof place.country === 'string' ? place.country : null,
-    provenance: provenanceOf(place, viewer),
-    dived: divedOf(paired),
-    distanceKm: distance,
-    selected: selectedId !== null && place.id === selectedId,
-    alsoCalled: alsoCalled(place, text),
-  });
+  const row = (place: PickerPlace, paired: readonly Dive[], distance: number | null): PickerRow =>
+    rowOf(place, paired, distance, rowContext);
 
-  const matching = browseCatalogue(places, text);
   const pairedOf = new Map<string, Dive[]>();
   for (const place of matching)
     pairedOf.set(place.id, divesOfRow(lookup, place));
@@ -317,4 +336,46 @@ export function pickerGroups(input: PickerInput): PickerGroup[] {
   }
 
   return groups;
+}
+
+/** Which part of the picker a mark's card speaks for — the list's own group keys (#30). */
+export type PickerMapGroup = 'dived' | 'other' | 'near';
+
+/** One mark on the picker's map: the row the list would give the place, and where it is. */
+export interface PickerMapPlace {
+  row: PickerRow;
+  group: PickerMapGroup;
+  point: MapPoint;
+}
+
+/**
+ * **What the picker's map draws** (issue #30): every readable place the query matches **that has
+ * a usable point**, as the row the list would give it.
+ *
+ * The list shows the diver's history until something is typed; the map shows every place it can
+ * draw, so a place can be found by where it is. `group` is the list's word for each one —
+ * `'near'` (with its distance) while *Near me* is on, at any distance, since the map frames what
+ * it shows; else `'dived'` for a place with a logged dive; else `'other'` — so its card reads
+ * exactly as that place's list row (`formatPickerMeta`). Dived places come first, in the list's
+ * own order, then the rest in the catalogue's.
+ */
+export function pickerMapPlaces(input: PickerInput): PickerMapPlace[] {
+  const { matching, lookup, near, rowContext } = prepare(input);
+  const dived: { place: PickerMapPlace; latest: Dive; index: number }[] = [];
+  const rest: PickerMapPlace[] = [];
+  matching.forEach((place, index) => {
+    const point = pointOf(place);
+    if (point === null) return;
+    const paired = divesOfRow(lookup, place);
+    const row = rowOf(place, paired, near === null ? null : distanceKm(near, point), rowContext);
+    const latest = latestOf(paired);
+    if (near !== null) rest.push({ row, group: 'near', point });
+    else if (row.dived !== null && latest !== null) dived.push({ place: { row, group: 'dived', point }, latest, index });
+    else rest.push({ row, group: 'other', point });
+  });
+  dived.sort((a, b) => {
+    const order = compareDiveOrder(b.latest, a.latest);
+    return order !== 0 ? order : a.index - b.index;
+  });
+  return [...dived.map((entry) => entry.place), ...rest];
 }

@@ -3,6 +3,7 @@ import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-ro
 import { SymbolView } from 'expo-symbols';
 import {
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -17,6 +18,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ClearFieldControl } from '../components/ClearFieldControl';
+import { PickerMap } from '../components/PickerMap';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
 import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
 import { searchSites, searchSitesNear } from '../cloud/searchSites';
@@ -29,10 +31,13 @@ import { useDiveSite } from '../db/useDiveSite';
 import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { catalogueUnreadable } from '../domain/logbook';
-import { pointOf, type MapPoint } from '../domain/mapSites';
+import { pointOf, regionFor, type MapPoint } from '../domain/mapSites';
+import { pickerMapOpening } from '../domain/pickerMap';
 import {
   NEAR_ME_RADIUS_KM,
   pickerGroups,
+  pickerMapPlaces,
+  type PickerMapPlace,
   type PickerGroupKey,
   type PickerPlace,
   type PickerRow,
@@ -50,7 +55,9 @@ import {
   unnamedSite,
   type PickerWording,
 } from '../format/display';
+import { roughPositionRefusalSentence } from '../format/positionRefusal';
 import { useCatalogueSupplement, useNearbySupplement } from '../hooks/useCatalogueSupplement';
+import { useMapOpening } from '../hooks/useMapOpening';
 import { t, useT } from '../i18n';
 import {
   completePlacePick,
@@ -81,10 +88,17 @@ const searchCentersNearMe = (cloud: Cloud, point: MapPoint) => searchCentersNear
 
 /**
  * The create page for `kind`, carrying the form's token and the typed name — `/site/new` or
- * `/center/new`, which complete the same request two screens up. Checked by typed routes.
+ * `/center/new`, which complete the same request two screens up. Checked by typed routes. From a
+ * pin on the map (#30) it carries the point too, to five decimals — the app's coordinates'
+ * precision (`formatCoordinates`), about a metre — and the page opens on it (`pointFromParams`).
  */
-function newPlaceHref(kind: PlaceKind, token: string, name: string): Href {
-  return { pathname: kind === 'site' ? '/site/new' : '/center/new', params: { token, name } };
+function newPlaceHref(kind: PlaceKind, token: string, name: string, at?: MapPoint): Href {
+  const pathname = kind === 'site' ? '/site/new' : '/center/new';
+  if (at === undefined) return { pathname, params: { token, name } };
+  return {
+    pathname,
+    params: { token, name, latitude: at.latitude.toFixed(5), longitude: at.longitude.toFixed(5) },
+  };
 }
 
 /** *Near me*: off (perhaps having just said why), asking the device, or on with a fix. */
@@ -99,22 +113,6 @@ type PickerItem =
   | { type: 'place'; key: string; group: PickerGroupKey; row: PickerRow }
   | { type: 'noCenter'; key: string }
   | { type: 'create'; key: string; name: string };
-
-/** Why Near me came back empty, worded for a list rather than for a pin that is stored. A timeout
- * and a failure ask the same of the diver, so they share a sentence; `roughPosition` never answers
- * `imprecise`, and it would mean the same if it did. */
-function refusalSentence(reason: PositionRefusal): string {
-  switch (reason) {
-    case 'denied':
-      return t('picker.locationDenied');
-    case 'servicesOff':
-      return t('picker.locationServicesOff');
-    case 'timedOut':
-    case 'imprecise':
-    case 'failed':
-      return t('picker.locationFailed');
-  }
-}
 
 /**
  * **Choose a site / Choose a centre** (`/pick/site`, `/pick/center`; issue #19) — the page the dive
@@ -228,6 +226,13 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
   const [query, setQuery] = useState('');
   const [nearMe, setNearMe] = useState<NearMe>({ state: 'off', refusal: null });
   const fix = nearMe.state === 'on' ? nearMe.fix : null;
+  // **The map (#30)**: off, asking the phone where the diver is, or open on a region — with the
+  // refusal, when the phone said no (`useMapOpening`). The web build's map is a stub, so it offers
+  // none.
+  const { opening: mapOpening, open: openMap, close: closeMap } = useMapOpening();
+  const mapOn = mapOpening.state !== 'closed';
+  const mapAsking = mapOpening.state === 'asking';
+  const mapOffered = Platform.OS !== 'web';
 
   // §2.3's online supplement, for the table this page is choosing from and never the other: each
   // pair is handed a blank query or no point when it is not this page's, which asks nothing.
@@ -271,6 +276,24 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
       }),
     [kind, places, history, query, selectedId, fix, nearSite, signedIn, userId],
   );
+
+  // What the map draws: every place the search finds that has a position, as the list's own rows
+  // (`pickerMapPlaces`). Asked only while the map is on.
+  const mapPlacesFor = useCallback(
+    (forQuery: string): PickerMapPlace[] =>
+      pickerMapPlaces({
+        kind,
+        places,
+        dives: history,
+        query: forQuery,
+        selectedId,
+        near: fix,
+        nearSite,
+        viewer: { signedIn, userId },
+      }),
+    [kind, places, history, selectedId, fix, nearSite, signedIn, userId],
+  );
+  const mapPlaces = useMemo(() => (mapOn ? mapPlacesFor(query) : []), [mapOn, mapPlacesFor, query]);
 
   // A fix that lands after the page has gone is dropped; leaving by swipe-back forgets the request
   // exactly as `‹ Cancel` does, so the registry does not keep a closed page's request.
@@ -331,6 +354,39 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
     })();
   };
 
+  /**
+   * **Map on or off.** On, the map opens where `pickerMapOpening` says (domain/pickerMap.ts): the
+   * *Near me* fix, else the place the field holds, else (for a centre) the dive's site, else the
+   * places the diver has dived — and with none of those it asks for the rough location
+   * (`useMapOpening`; the owner's call). The keyboard goes down: the map is what the diver looks
+   * at now. Off while asking drops the ask.
+   */
+  // **Not before the logbook has answered** (review of PR #88): until both reads have, the places
+  // and the dives are both `[]`, and the rule would take "nothing to frame" for the truth and ask for
+  // the location instead of opening on the places dived. Local reads answer within moments.
+  const readsAnswered = catalogue.resolved && divesResolved;
+  const toggleMap = () => {
+    if (mapOn) {
+      closeMap();
+      return;
+    }
+    if (!readsAnswered) return;
+    Keyboard.dismiss();
+    // A search already typed is what the diver is looking for: the map opens on what it found, as
+    // it moves to whenever the search changes. Otherwise the rule, over every place — not only
+    // those the search would keep.
+    const found = query.trim() === '' ? null : regionFor(mapPlacesFor(query).map((place) => place.point));
+    const all = mapPlacesFor('');
+    const held = places.find((place) => place.id === selectedId);
+    const opening = pickerMapOpening({
+      fix,
+      selected: held === undefined ? null : pointOf(held),
+      anchor: kind === 'center' ? nearSite : null,
+      dived: all.filter((place) => place.group === 'dived').map((place) => place.point),
+    });
+    openMap(found ?? opening, () => all.map((place) => place.point));
+  };
+
   const typed = query.trim();
   const unnamed = kind === 'site' ? unnamedSite : unnamedCenter;
   const wording: PickerWording = {
@@ -384,10 +440,12 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
   // that typing is the way in, as the Search screen's empty field does; it opened on a title, a
   // search and a pill otherwise. Not before both reads have answered, so it never stands for a
   // moment over the *Dived here* rows about to arrive. The centre picker's *Or · No centre* is not a
-  // place, so the line stands above it there.
-  if (typed === '' && nearMe.state === 'off' && groups.length === 0 && divesResolved && catalogue.resolved) {
-    notes.push(t(kind === 'site' ? 'picker.promptSite' : 'picker.promptCenter'));
-  }
+  // place, so the line stands above it there. The list's alone: the map has its own hint.
+  const prompt =
+    typed === '' && nearMe.state === 'off' && groups.length === 0 && divesResolved && catalogue.resolved
+      ? t(kind === 'site' ? 'picker.promptSite' : 'picker.promptCenter')
+      : null;
+  const listNotes = prompt === null ? notes : [...notes, prompt];
 
   const selected = request?.selected ?? null;
   const selectedName =
@@ -401,10 +459,19 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
       router.back();
     });
   const create = (name: string) => once(() => router.push(newPlaceHref(kind, token, name)));
+  const createAt = (point: MapPoint) => once(() => router.push(newPlaceHref(kind, token, typed, point)));
 
   const on = nearMe.state === 'on';
   const busy = nearMe.state === 'locating';
-  const refusal = nearMe.state === 'off' && nearMe.refusal !== null ? refusalSentence(nearMe.refusal) : null;
+  // Near me's refusal, or the map's when it asked for the same fix and was refused — until Near me
+  // has found the diver (review of PR #88): the map is on them then, and the sentence would say the
+  // opposite of what it shows.
+  const refusal =
+    nearMe.state === 'off' && nearMe.refusal !== null
+      ? roughPositionRefusalSentence(nearMe.refusal)
+      : mapOpening.state === 'open' && mapOpening.refusal !== null && fix === null
+        ? roughPositionRefusalSentence(mapOpening.refusal)
+        : null;
 
   const renderItem = ({ item }: { item: PickerItem }) => {
     switch (item.type) {
@@ -495,34 +562,74 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
             </Text>
           </View>
         </Pressable>
+        {mapOffered && (
+          <Pressable
+            style={styles.pickerNearMe}
+            onPress={toggleMap}
+            accessibilityRole="button"
+            accessibilityState={{ selected: mapOn, busy: mapAsking, disabled: !mapOn && !readsAnswered }}
+          >
+            <View style={[styles.pickerNearMePill, mapOn && styles.pickerNearMePillOn]}>
+              <Text style={[styles.pickerNearMeLabel, mapOn && styles.pickerNearMeLabelOn]}>
+                {mapAsking ? t('picker.locating') : t('picker.map')}
+              </Text>
+            </View>
+          </Pressable>
+        )}
       </View>
       {refusal !== null && (
         <View style={styles.pickerNote}>
           <Text style={styles.pickerNoteText}>{refusal}</Text>
         </View>
       )}
-      <FlatList
-        style={styles.pickerList}
-        data={items}
-        keyExtractor={(item) => item.key}
-        renderItem={renderItem}
-        ListHeaderComponent={
-          notes.length === 0 ? null : (
-            <View>
-              {notes.map((note) => (
-                <View key={note} style={styles.pickerNote}>
-                  <Text style={styles.pickerNoteText}>{note}</Text>
-                </View>
-              ))}
-            </View>
-          )
-        }
-        contentContainerStyle={[styles.pickerListContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
-        // `SearchScreen`'s pair: a drag reads, so the keyboard goes; a tap still picks the row
-        // rather than being spent putting the keyboard away.
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
-      />
+      {/* The list's notes stand over the map too (review of PR #88): an unread catalogue leaves
+          the map empty, and without the reason a pin would be dropped for a place that is there. */}
+      {mapOn &&
+        notes.map((note) => (
+          <View key={note} style={styles.pickerNote}>
+            <Text style={styles.pickerNoteText}>{note}</Text>
+          </View>
+        ))}
+      {mapAsking ? (
+        // The map's place while the phone answers: the ground, and nothing drawn on it yet.
+        <View style={styles.pickerMap} />
+      ) : mapOpening.state === 'open' ? (
+        <PickerMap
+          kind={kind}
+          scheme={scheme}
+          places={mapPlaces}
+          region={mapOpening.region}
+          query={query}
+          near={fix}
+          wording={wording}
+          onUse={pick}
+          onCreateAt={createAt}
+          bottomInset={screenBottomInset(insets.bottom)}
+        />
+      ) : (
+        <FlatList
+          style={styles.pickerList}
+          data={items}
+          keyExtractor={(item) => item.key}
+          renderItem={renderItem}
+          ListHeaderComponent={
+            listNotes.length === 0 ? null : (
+              <View>
+                {listNotes.map((note) => (
+                  <View key={note} style={styles.pickerNote}>
+                    <Text style={styles.pickerNoteText}>{note}</Text>
+                  </View>
+                ))}
+              </View>
+            )
+          }
+          contentContainerStyle={[styles.pickerListContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
+          // `SearchScreen`'s pair: a drag reads, so the keyboard goes; a tap still picks the row
+          // rather than being spent putting the keyboard away.
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+        />
+      )}
     </KeyboardAvoidingView>
   );
 }

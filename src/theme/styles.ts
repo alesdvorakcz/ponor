@@ -311,11 +311,12 @@ export const PROFILE_SPARK_HEIGHT = 16;
  * `MAP_MARK_SLOT` is the square every mark is drawn in, whatever its kind: the mark sits in its
  * middle, so the mark's centre is the coordinate for every kind and size, and a chosen mark grows
  * inside it without moving. **On iOS it is not the tap target**: it is centred on the 22 pt box
- * Apple Maps hit-tests (`MAP_PIN`) and overflows it, and what overflows that box is drawn but not
- * pressed — on the simulator, presses 12 pt and more off a mark's centre missed it (review of PR
- * #85), and the name beside a mark cannot be pressed for the same reason. DESIGN.md §0.5 records
- * the 22 pt target as an exception. On Android, which draws a marker from its own bounds, the slot
- * is the marker and so the target; that is not checked on a device.
+ * Apple Maps hit-tests (`MAP_PIN`) and overflows it, and what overflows that box is not hit-tested
+ * by the marker — on the simulator, presses 12 pt and more off a mark's centre missed it (review of
+ * PR #85). Since #30 the map hands a press on a mark's drawn ink or its name to the mark
+ * (`markAtPress`, DiveMap). DESIGN.md §0.5 records the 22 pt target as an exception. On Android,
+ * which draws a marker from its own bounds, the slot is the marker and so the target; that is not
+ * checked on a device.
  */
 export const MAP_MARK_SLOT = 44;
 /**
@@ -339,6 +340,15 @@ export const MAP_CHOSEN = 1.35;
  * and this much more on every side. */
 export const MAP_HALO = 7;
 export const MAP_HALO_SIZE = MAP_COUNT * MAP_CHOSEN + 2 * MAP_HALO;
+/**
+ * **The dropped pin** (issue #30, the owner's look A): one ink teardrop — a 24 pt square with three
+ * corners rounded to a circle and the fourth sharp, turned so the sharp corner points down — the
+ * one mark on the map that points, so it cannot be read as a place already there, and its point is
+ * exactly the point that will be stored. The drawing ends at the point: half the head above the
+ * square's centre and half its diagonal below, about 29 pt in all.
+ */
+export const MAP_PIN_HEAD = 24;
+export const MAP_PIN_HEIGHT = MAP_PIN_HEAD / 2 + MAP_PIN_HEAD * Math.SQRT1_2;
 /** The name beside a mark (`mapLabel`): its height, and its gap from the mark's edge. */
 export const MAP_LABEL_HEIGHT = 22;
 export const MAP_LABEL_GAP = 6;
@@ -2041,6 +2051,60 @@ function build(scheme: ColorScheme) {
       height: MAP_SQUARE * MAP_CHOSEN,
       borderRadius: 7,
     },
+    // A centre the diver has dived with, in the centre picker's map (#30): the square filled, as
+    // the diver's own sites are the only solid round marks — a place you have been out-ranks the
+    // rest in ink, never in colour (§0.1). `fg` inside a `surface` edge, the count pill's pairing.
+    mapSquareDived: {
+      backgroundColor: theme.fg,
+      borderColor: theme.surface,
+    },
+    // **The dropped pin** (#30): `MAP_PIN_HEAD` and `MAP_PIN_HEIGHT` above say what it is. The
+    // placing screen draws it over its map's centre; on the picker's map it hangs in
+    // `mapDroppedPinFrame`, below.
+    mapDroppedPin: {
+      width: MAP_PIN_HEAD,
+      height: MAP_PIN_HEIGHT,
+      alignItems: 'center',
+    },
+    // **The pin's frame as a marker**: a square twice the pin's height, the pin at its top, so the
+    // tip is the frame's centre. On iOS it is centred on the 22 pt box (`mapPin`), as every mark
+    // is, and both are kept real views (`collapsable={false}`): Apple Maps sizes a marker from its
+    // first subview, and React Native flattens a view that only lays out — on the simulator the box
+    // was flattened away, the pin itself was measured, and its point drew 6 pt up and left of the
+    // tapped spot. Kept, the point lands within half a point. Android draws the frame as it is.
+    mapDroppedPinFrame: {
+      position: 'absolute',
+      left: MAP_PIN / 2 - MAP_PIN_HEIGHT,
+      top: MAP_PIN / 2 - MAP_PIN_HEIGHT,
+      width: 2 * MAP_PIN_HEIGHT,
+      height: 2 * MAP_PIN_HEIGHT,
+      alignItems: 'center',
+    },
+    mapDroppedPinFrameAndroid: {
+      width: 2 * MAP_PIN_HEIGHT,
+      height: 2 * MAP_PIN_HEIGHT,
+      alignItems: 'center',
+    },
+    mapDroppedPinHead: {
+      width: MAP_PIN_HEAD,
+      height: MAP_PIN_HEAD,
+      borderTopLeftRadius: MAP_PIN_HEAD / 2,
+      borderTopRightRadius: MAP_PIN_HEAD / 2,
+      borderBottomRightRadius: MAP_PIN_HEAD / 2,
+      borderBottomLeftRadius: 0,
+      borderWidth: 2,
+      borderColor: theme.surface,
+      backgroundColor: theme.fg,
+      alignItems: 'center',
+      justifyContent: 'center',
+      transform: [{ rotate: '-45deg' }],
+    },
+    mapDroppedPinDot: {
+      width: 9,
+      height: 9,
+      borderRadius: 4.5,
+      backgroundColor: theme.surface,
+    },
     // The name beside a mark: a muted pill (`mapLabel`, tokens.js) with a pointer at the mark.
     // Chosen, it turns to ink — the one inverted thing on the map, as a chosen chip is (§0.6).
     mapLabel: {
@@ -2088,14 +2152,14 @@ function build(scheme: ColorScheme) {
     // ── The filter's glyphs: each kind's own mark, small (issue #84) ──
     // Drawn in the capsule's ink, which inverts with the switch: the `On` styles are the same
     // shapes in `actionFg` on `action`, for a switch that is on.
-    mapKindMine: {
-      width: 18,
-      height: 12,
-      borderRadius: 6,
-      backgroundColor: theme.fg,
-    },
+    // Your sites' is the map's own count pill (`mapCount`, `mapCountLabel`), figure and all, as
+    // #84's pick D draws it; on, the pill is `actionFg` in an `action` ring, its figure `action`.
     mapKindMineOn: {
       backgroundColor: theme.actionFg,
+      borderColor: theme.action,
+    },
+    mapKindMineFigureOn: {
+      color: theme.action,
     },
     mapKindDot: {
       width: 15,
@@ -5122,7 +5186,23 @@ function build(scheme: ColorScheme) {
     },
     newPlaceSectionTitle: clusterLabel,
     // *Use current position*: the *Show on map* card's look (`placeCard`), as the spec asks.
-    newPlacePositionCard: placeCard,
+    // The Position card (#30): one frame holding two ways to set the position — *Use current
+    // position* and *Choose on map* — each a `placeCard` row, a hairline between them indented to
+    // the words, as the canvas draws it.
+    newPlacePositionCard: detailCardFrame,
+    newPlacePositionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      minHeight: 56,
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+    },
+    newPlacePositionDivider: {
+      height: StyleSheet.hairlineWidth,
+      marginLeft: 16 + 20 + 12,
+      backgroundColor: theme.border,
+    },
     newPlacePositionText: placeCardText,
     newPlacePositionTitle: placeCardTitle,
     newPlacePositionMeta: placeCardMeta,
@@ -5151,6 +5231,97 @@ function build(scheme: ColorScheme) {
     // The save while there is no name to save: the same inverted button, dimmed — the opacity
     // `reorderButtonDisabled` uses, rather than a second colour for "not now" (§0.1).
     newPlaceSaveUnavailable: {
+      opacity: 0.35,
+    },
+    // **The picker's map** (issue #30): it takes the list's place under the pills and runs to the
+    // bottom of the display; the hint floats over its top until something is chosen on it.
+    pickerMap: {
+      flex: 1,
+      marginTop: 4,
+    },
+    // The row is what is positioned, standing on the column on both sides, so a hint that wraps
+    // (the Czech one does on a phone) grows to the column and no further; the pill sizes to its
+    // words inside it, centred.
+    pickerMapHintRow: {
+      position: 'absolute',
+      top: 12,
+      left: CONTENT_INSET,
+      right: CONTENT_INSET,
+      alignItems: 'center',
+    },
+    pickerMapHint: {
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 999,
+      backgroundColor: theme.surface,
+    },
+    pickerMapHintText: {
+      fontFamily: fonts.mono,
+      fontSize: 11,
+      color: theme.fgMuted,
+      textAlign: 'center',
+    },
+    // **The placing screen** (#30): the map under the header, and the pin held over its middle —
+    // the map moves under it, so the pin's tip is always the camera's centre.
+    placePositionMap: {
+      flex: 1,
+      marginTop: 8,
+    },
+    // The map's frame on the placing screen, holding the map and its pin; its bottom is the
+    // screen's own inset, given where it is drawn, so it ends above the home indicator. Apple Maps
+    // centres its camera on what the indicator leaves clear: under it, the camera's centre stood
+    // 17 pt above the frame's middle, where the pin is.
+    placePositionFrame: { position: 'absolute', top: 0, left: 0, right: 0 },
+    placePositionPin: {
+      position: 'absolute',
+      left: '50%',
+      top: '50%',
+      transform: [{ translateX: -MAP_PIN_HEAD / 2 }, { translateY: -MAP_PIN_HEIGHT }],
+    },
+    // **The card a map pick stands on** (issue #30): a chosen mark's, a dropped pin's, placing's
+    // own. The sheet's ground and top corners (§0.2 `sheet`, the Map tab's sheet), the place's name
+    // over its list row's line, *Close* in the one treatment for leaving, and the app's one
+    // primary button (`action`), dimmed like the create page's unavailable save while it waits.
+    mapPickCard: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      // 16 to the name, as the sheet's own: 3 here and the text column's 13 (below), so *Close*'s
+      // 48 dp box can start at the card's top with its label on the name's line.
+      paddingTop: 3,
+      paddingHorizontal: CONTENT_INSET,
+      gap: 14,
+      borderTopLeftRadius: 16,
+      borderTopRightRadius: 16,
+      backgroundColor: theme.sheet,
+    },
+    mapPickCardHead: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 12,
+    },
+    mapPickCardText: {
+      flex: 1,
+      gap: 4,
+      paddingTop: 13,
+    },
+    mapPickCardName: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 18,
+      lineHeight: 22,
+      color: theme.fg,
+    },
+    mapPickCardMeta: {
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: theme.fgMuted,
+    },
+    // *Close*: §0.5's 48 dp target, the back control's face.
+    mapPickCardClose: backControl,
+    mapPickCardCloseLabel: backControlLabel,
+    mapPickCardWaiting: {
       opacity: 0.35,
     },
     // *+ Add a name*, under a site's *Other names* rows (issue #31): the picker's *Near me* pill

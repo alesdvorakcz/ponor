@@ -4,10 +4,10 @@ import { act, render, type RenderResult } from '@testing-library/react-native';
 
 import { type MapRegion } from '../domain/mapSites';
 import { type DiveMapHandle, type MapMark, type MapMarkRef } from './DiveMap';
-import { CENTERS_GLYPH, DiveMap, MAP_KIND_GLYPH, MAP_MARK_KINDS } from './DiveMap';
+import { CENTERS_GLYPH, DiveMap, MAP_KIND_GLYPH, MAP_MARK_KINDS, MapKindGlyph, markHalfWidth } from './DiveMap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthScale } from '../theme/tokens';
-import { makeStyles } from '../theme/styles';
+import { MAP_LABEL_GAP, MAP_PIN_HEAD, MAP_PIN_HEIGHT, makeStyles } from '../theme/styles';
 import { themeFor } from '../theme/resolve';
 
 /**
@@ -639,4 +639,195 @@ it('reports where the camera settled, once per gesture rather than once per fram
   });
   expect(settled).toHaveBeenLastCalledWith(ELSEWHERE);
   expect(cameraOf(t)).toBe(ELSEWHERE);
+});
+
+// ---------------------------------------------------------------------------------------
+// Issue #30 — a press on the water, a dropped pin, a centre you have dived with
+// ---------------------------------------------------------------------------------------
+
+const WATER = { latitude: 43.1, longitude: 16.2 };
+
+it('hands a press on the water to onPressMap as a point', async () => {
+  const onPressMap = jest.fn();
+  const t = await draw({ onPressMap });
+  await act(async () => {
+    (mapView(t).props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: WATER } });
+  });
+  expect(onPressMap).toHaveBeenCalledWith(WATER);
+});
+
+/**
+ * **A press on a mark's name picks the mark** (#30, final review). On iOS only the mark's 22 pt box
+ * answers as a marker (§0.5), so a press on its name reaches the map — and in a picker a press on
+ * the map drops a pin for a new place, beside the place the diver meant.
+ */
+it('picks the mark, not the water, when a press lands on its name', async () => {
+  const onSelect = jest.fn();
+  const onPressMap = jest.fn();
+  // 400 pt across 0.04° of longitude: a point is 0.0001°, and the name is drawn to the right.
+  const at = { latitude: 43, longitude: 16, latitudeDelta: 0.04, longitudeDelta: 0.04 };
+  const t = await draw({ marks: [SITE], region: at, onSelect, onPressMap });
+  await layOut(t);
+  expect(namesIn(t, makeStyles('light'))).toEqual(['Vis']);
+  const onName = { latitude: 43, longitude: 16 + (markHalfWidth(SITE, false) + MAP_LABEL_GAP + 10) * 0.0001 };
+  await act(async () => {
+    (mapView(t).props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: onName } });
+  });
+  expect(onSelect).toHaveBeenCalledWith(SITE);
+  expect(onPressMap).not.toHaveBeenCalled();
+  // 150 pt away is the water again.
+  const water = { latitude: 43, longitude: 16.015 };
+  await act(async () => {
+    (mapView(t).props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: water } });
+  });
+  expect(onPressMap).toHaveBeenCalledWith(water);
+});
+
+/**
+ * **The Map tab's names are pressable too** (#30): it takes no presses on the water, but a press on
+ * a mark's name reaches the map all the same, and the diver meant the place.
+ */
+it('picks the mark for a press on its name where the map takes no other presses', async () => {
+  const onSelect = jest.fn();
+  const at = { latitude: 43, longitude: 16, latitudeDelta: 0.04, longitudeDelta: 0.04 };
+  const t = await draw({ marks: [SITE], region: at, onSelect });
+  await layOut(t);
+  const onName = { latitude: 43, longitude: 16 + (markHalfWidth(SITE, false) + MAP_LABEL_GAP + 10) * 0.0001 };
+  const press = mapView(t).props.onPress as ((e: unknown) => void) | undefined;
+  expect(press).toBeDefined();
+  await act(async () => {
+    press?.({ nativeEvent: { coordinate: onName } });
+  });
+  expect(onSelect).toHaveBeenCalledWith(SITE);
+  // The open water is still nothing here.
+  onSelect.mockClear();
+  await act(async () => {
+    press?.({ nativeEvent: { coordinate: { latitude: 43, longitude: 16.015 } } });
+  });
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+/**
+ * **A press on a mark is not a press on the water** (#30's review focus): on iOS the library hands
+ * a mark's press to the map's `onPress` as well, marked `action: 'marker-press'`, and a pin
+ * dropped under every chosen mark would offer to create a place on top of the one just chosen.
+ */
+it('does not hand a marker press to onPressMap', async () => {
+  const onPressMap = jest.fn();
+  const t = await draw({ onPressMap });
+  await act(async () => {
+    (mapView(t).props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: WATER, action: 'marker-press' } });
+  });
+  expect(onPressMap).not.toHaveBeenCalled();
+});
+
+it('draws the dropped pin with its tip on the point, above every mark', async () => {
+  const styles = makeStyles('light');
+  const t = await draw({ pin: WATER });
+  const pins = markers(t).filter((m) => m.queryAll((n) => stylesOf(n).includes(styles.mapDroppedPin)).length > 0);
+  expect(pins).toHaveLength(1);
+  expect(pins[0]?.props.coordinate).toEqual(WATER);
+  const marks = markers(t).filter((m) => m !== pins[0]);
+  for (const mark of marks) expect(pins[0]?.props.zIndex).toBeGreaterThan(mark.props.zIndex as number);
+  // The card says what the pin is; the pin itself is neither pressed nor read out.
+  expect(pins[0]?.props.onPress).toBeUndefined();
+  expect(pins[0]?.props.accessibilityElementsHidden).toBe(true);
+});
+
+/**
+ * **The pin hangs from a real 22 pt box, in a square centred on its point** (#30, found on the
+ * simulator): the library sizes an Apple Maps marker from its first subview, and React Native
+ * flattens a view that only lays out — the pin's 22 pt box was flattened away, the library measured
+ * the pin itself, and its point drew 6 pt up and left of the tapped spot. Kept as a real view, the
+ * box is what is measured, as under every mark, and the point lands within half a point.
+ */
+it('hangs the pin from a real 22 pt box, in a square frame whose centre is the tip', async () => {
+  const styles = makeStyles('light');
+  const t = await draw({ pin: WATER });
+  // The pin's own box: the one holding the pin's frame (every mark's box is a real view too).
+  const box = t.root?.queryAll(
+    (n) =>
+      typeof n.type === 'string' &&
+      stylesOf(n).includes(styles.mapPin) &&
+      n.queryAll((c) => stylesOf(c).includes(styles.mapDroppedPinFrame)).length > 0,
+  );
+  expect(box?.map((b) => b.props.collapsable)).toEqual([false]);
+  const frame = t.root?.queryAll((n) => stylesOf(n).includes(styles.mapDroppedPinFrame))[0];
+  expect(frame?.props.collapsable).toBe(false);
+  const sheet = styles as unknown as Record<string, Record<string, number>>;
+  expect(sheet.mapDroppedPinFrame?.width).toBe(sheet.mapDroppedPinFrame?.height);
+  expect(sheet.mapDroppedPinFrame?.height).toBeCloseTo(2 * (sheet.mapDroppedPin?.height ?? 0), 5);
+});
+
+/**
+ * **Every mark hangs from a real 22 pt box as well, chosen or not** (#30, measured on the
+ * simulator): flattened, the box left the library measuring whichever view painted first, and
+ * once a mark had been chosen it drew 3 pt up and left of its point — then and after it was let
+ * go — while its first draw was on it. Kept as a real view, the box is what is measured in every
+ * state, as under the pin.
+ */
+it('keeps every mark’s 22 pt box a real view, chosen or not', async () => {
+  const styles = makeStyles('light');
+  // The centre chosen, the site not: one of each state.
+  const t = await draw({ marks: [CENTRE, SITE], selected: { kind: 'centers', key: CENTRE.key } });
+  expect(t.root?.queryAll((n) => stylesOf(n).includes(styles.mapMarkHalo))).not.toHaveLength(0);
+  const boxes = t.root?.queryAll((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.mapPin)) ?? [];
+  expect(boxes.map((box) => box.props.collapsable)).toEqual([false, false]);
+});
+
+/**
+ * **A press on the dropped pin is the pin, not the water** (review of PR #88): the pin is drawn
+ * above its point, outside the 22 pt box iOS answers to, so a press on its head reaches the map —
+ * and taken for the water, it moved the pin some 30 pt north of the spot the diver had chosen.
+ */
+it('leaves the pin where it is when its head is pressed', async () => {
+  const onPressMap = jest.fn();
+  // 400 pt across 0.04° of longitude; at 43° a point of latitude is cos(43°) as many degrees.
+  const at = { latitude: 43, longitude: 16, latitudeDelta: 0.04, longitudeDelta: 0.04 };
+  const t = await draw({ marks: [], region: at, pin: { latitude: 43, longitude: 16 }, onPressMap });
+  await layOut(t);
+  const perPoint = 0.0001 * Math.cos((43 * Math.PI) / 180);
+  const head = { latitude: 43 + (MAP_PIN_HEIGHT - MAP_PIN_HEAD / 2) * perPoint, longitude: 16 };
+  await act(async () => {
+    (mapView(t).props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: head } });
+  });
+  expect(onPressMap).not.toHaveBeenCalled();
+  // Beside it, the water is the water.
+  const water = { latitude: 43, longitude: 16.006 };
+  await act(async () => {
+    (mapView(t).props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: water } });
+  });
+  expect(onPressMap).toHaveBeenCalledWith(water);
+});
+
+it('draws no pin when there is none', async () => {
+  const t = await draw({ pin: null });
+  expect(markers(t)).toHaveLength(MARKS.length);
+});
+
+it('fills the square of a centre you have dived with', async () => {
+  const styles = makeStyles('light');
+  const filled = await draw({ marks: [{ ...CENTRE, dived: true }], region: FRAMED });
+  expect(filled.root?.queryAll((n) => stylesOf(n).includes(styles.mapSquareDived)) ?? []).not.toHaveLength(0);
+  const plain = await draw({ marks: [CENTRE], region: FRAMED });
+  expect(plain.root?.queryAll((n) => stylesOf(n).includes(styles.mapSquareDived)) ?? []).toHaveLength(0);
+});
+
+/**
+ * **Your sites' filter icon is the map's own count pill, with a figure** — as #84's pick D draws
+ * it on the canvas. A blank lozenge was built instead and read as nothing in particular: the filter
+ * is the legend, so the icon is the mark. On, it inverts as the capsule's other icons do.
+ */
+it.each([false, true])('draws your sites’ filter icon as the count pill (on: %s)', async (on) => {
+  const styles = makeStyles('light');
+  const t = await render(<MapKindGlyph kind="mine" on={on} scheme="light" />);
+  // The pill is the icon's own root, and `queryAll` walks only what is under a node.
+  const all = t.root === null ? [] : [t.root, ...t.root.queryAll(() => true)];
+  const pill = all.filter((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.mapCount));
+  expect(pill).toHaveLength(1);
+  expect(textIn(pill[0] as NonNullable<typeof t.root>)).toEqual(['3']);
+  const figure = pill[0]?.queryAll((n) => n.type === 'Text')[0];
+  expect(stylesOf(figure as NonNullable<typeof t.root>)).toContain(styles.mapCountLabel);
+  expect(stylesOf(pill[0] as NonNullable<typeof t.root>).includes(styles.mapKindMineOn)).toBe(on);
+  expect(stylesOf(figure as NonNullable<typeof t.root>).includes(styles.mapKindMineFigureOn)).toBe(on);
 });

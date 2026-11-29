@@ -3,7 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import MapView, { Marker } from 'react-native-maps';
 import { Platform, Text, View } from 'react-native';
 
-import { estimateLabelWidth, placeLabels, type LabelSide, type MapSize } from '../domain/mapLabels';
+import { estimateLabelWidth, markAtPress, placeLabels, projectPoint, type LabelSide, type MapSize } from '../domain/mapLabels';
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
 import {
   makeStyles,
@@ -15,10 +15,13 @@ import {
   MAP_LABEL_METRICS,
   MAP_MARK_SLOT,
   MAP_PIN,
+  MAP_PIN_HEAD,
+  MAP_PIN_HEIGHT,
   MAP_SQUARE,
 } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { themeFor } from '../theme/resolve';
+import { DroppedPinDrawing } from './DroppedPin';
 import { symbolName, type PlatformSymbol } from './symbolName';
 
 /**
@@ -86,7 +89,13 @@ export type MapMark = MapMarkRef & {
    */
   name: string;
   point: MapPoint;
-} & ({ kind: 'mine'; badge: string } | { kind: 'community' } | { kind: 'centers' });
+} & (
+    | { kind: 'mine'; badge: string }
+    | { kind: 'community' }
+    // `dived`: a centre the diver has dived with, filled (`mapSquareDived`) — the centre picker's
+    // map draws it (#30); the Map tab never sets it.
+    | { kind: 'centers'; dived?: boolean }
+  );
 
 export interface DiveMapProps {
   scheme: ColorScheme;
@@ -123,6 +132,16 @@ export interface DiveMapProps {
    * Showing the blue dot is a nicety, and a nicety never gets to ask.
    */
   showsUserLocation: boolean;
+  /**
+   * **A press on the map itself, as the point pressed** (issue #30) — the picker drops a pin
+   * there. Not called for a press on a mark: on iOS the library hands a mark's press to the map's
+   * `onPress` too, marked `action: 'marker-press'`, and a pin under every chosen mark would offer
+   * to create a place on top of the one just chosen, nor for a press on a mark's name, which picks
+   * the mark (`onSelect`) on every map. Left out, a press on the open map does nothing.
+   */
+  onPressMap?: (point: MapPoint) => void;
+  /** **The dropped pin** (#30), its tip on this point; none when null or absent. */
+  pin?: MapPoint | null;
 }
 
 /**
@@ -229,9 +248,10 @@ export interface DiveMapHandle {
  * iOS the target is the 22 pt box** Apple Maps centres on the coordinate (`mapPin`), not the drawing
  * and not the 44 pt slot it sits in (`mapPinSlot`): on the simulator a press 10 pt off a 15 pt
  * dot's centre reached it, and presses 12 to 26 pt off a pill's centre did not (review of PR #85).
- * The slot overflows the native view, and what overflows it is drawn but not hit-tested — the
- * name beside a mark is the same case (`MapMarkItem`). That leaves the target below M3c's 26 pt,
- * recorded in DESIGN.md §0.5 as the price of the one layout that sits true.
+ * The slot overflows the native view, and what overflows it is not hit-tested by the marker — the
+ * name beside a mark is the same case (`MapMarkItem`). Since #30 a press there reaches the map,
+ * which hands one on a mark's ink or name to the mark (`markAtPress`); the target is otherwise
+ * below M3c's 26 pt, recorded in DESIGN.md §0.5 as the price of the one layout that sits true.
  *
  * ── Three kinds on one map, told apart by shape and by name (issue #84) ───────────────────
  *
@@ -331,6 +351,9 @@ function labelPriority(mark: MapMark): number {
  */
 const MARK_Z: Record<MapMarkKind, number> = { community: 1, centers: 2, mine: 3 };
 
+/** The dropped pin is above every mark (#30). */
+const PIN_Z = 4;
+
 /**
  * How long a refit takes, in milliseconds.
  *
@@ -343,7 +366,7 @@ const MARK_Z: Record<MapMarkKind, number> = { community: 1, centers: 2, mine: 3 
 const REFIT_MS = 400;
 
 export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
-  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation },
+  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation, onPressMap, pin },
   handle,
 ) {
   const styles = makeStyles(scheme);
@@ -405,26 +428,28 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
    * what a mocked map (no layout at all) shows until a test lays it out.
    */
   const [size, setSize] = useState<MapSize>({ width: 0, height: 0 });
-  const sides = useMemo(() => {
-    const candidates = marks.map((mark) => {
-      const chosen = isChosen(mark, selected);
-      const half = markHalfWidth(mark, chosen);
-      return {
-        id: `${mark.kind}:${mark.key}`,
-        point: mark.point,
-        markRadius: half,
-        // A chosen mark's halo is wider than the grown mark, and no other name is laid across it.
-        clearRadius: chosen ? Math.max(half, MAP_HALO_SIZE / 2) : half,
-        labelWidth: estimateLabelWidth(mark.name, MAP_LABEL_METRICS),
-        priority: labelPriority(mark),
-        // A chosen name may cover only what is drawn beneath it, and MapKit keeps a chosen mark at
-        // its kind's level (`MARK_Z`'s note).
-        layer: MARK_Z[mark.kind],
-        chosen,
-      };
-    });
-    return placeLabels(candidates, camera, size, MAP_LABEL_METRICS);
-  }, [marks, selected, camera, size]);
+  const candidates = useMemo(
+    () =>
+      marks.map((mark) => {
+        const chosen = isChosen(mark, selected);
+        const half = markHalfWidth(mark, chosen);
+        return {
+          id: `${mark.kind}:${mark.key}`,
+          point: mark.point,
+          markRadius: half,
+          // A chosen mark's halo is wider than the grown mark, and no other name is laid across it.
+          clearRadius: chosen ? Math.max(half, MAP_HALO_SIZE / 2) : half,
+          labelWidth: estimateLabelWidth(mark.name, MAP_LABEL_METRICS),
+          priority: labelPriority(mark),
+          // A chosen name may cover only what is drawn beneath it, and MapKit keeps a chosen mark
+          // at its kind's level (`MARK_Z`'s note).
+          layer: MARK_Z[mark.kind],
+          chosen,
+        };
+      }),
+    [marks, selected],
+  );
+  const sides = useMemo(() => placeLabels(candidates, camera, size, MAP_LABEL_METRICS), [candidates, camera, size]);
   return (
     <MapView
       ref={map}
@@ -470,6 +495,23 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       // platform's own material — the same category as the pull-to-refresh spinner §0.6 allows
       // and the destructive dialog §10 keeps: chrome the app does not draw.
       showsCompass
+      onPress={(e) => {
+        const { action, coordinate } = e.nativeEvent;
+        if (action === 'marker-press') return;
+        const point = { latitude: coordinate.latitude, longitude: coordinate.longitude };
+        // A press on the dropped pin is the pin (review of PR #88): drawn above its point, outside
+        // the box iOS answers to, it would otherwise be taken for the water and moved off the spot.
+        if (pin != null && pressOnPin(point, pin, camera, size)) return;
+        // A press on a mark's name, or on its ink beyond the 22 pt box iOS answers to (§0.5), meant
+        // the place, not the map beside it (#30) — on every map, the Map tab's included.
+        const hit = markAtPress(point, candidates, sides, camera, size, MAP_LABEL_METRICS);
+        const mark = hit === null ? undefined : marks.find((m) => `${m.kind}:${m.key}` === hit);
+        if (mark !== undefined) {
+          onSelect(mark);
+          return;
+        }
+        onPressMap?.(point);
+      }}
     >
       {marks.map((mark) => (
         <MapMarkItem
@@ -481,6 +523,34 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
           scheme={scheme}
         />
       ))}
+      {pin !== undefined && pin !== null && (
+        <Marker
+          key="dropped-pin"
+          coordinate={pin}
+          // Above every mark (`MARK_Z`): the pin is what the card beneath is about.
+          zIndex={PIN_Z}
+          // The point is the tip, and the tip is the centre of the pin's square frame
+          // (`mapDroppedPinFrame`) — so the frame's middle is the coordinate, as a mark's is.
+          anchor={MARK_ANCHOR}
+          // The card says what the pin is; the pin itself is neither pressed nor read out.
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {Platform.OS === 'ios' ? (
+            // Both real views, never flattened: the 22 pt box is what the library must measure,
+            // as it does under every mark (`mapDroppedPinFrame`'s note).
+            <View style={styles.mapPin} collapsable={false}>
+              <View style={styles.mapDroppedPinFrame} collapsable={false}>
+                <DroppedPinDrawing scheme={scheme} />
+              </View>
+            </View>
+          ) : (
+            <View style={styles.mapDroppedPinFrameAndroid} collapsable={false}>
+              <DroppedPinDrawing scheme={scheme} />
+            </View>
+          )}
+        </Marker>
+      )}
     </MapView>
   );
 });
@@ -505,8 +575,8 @@ function isChosen(mark: MapMark, selected: MapMarkRef | null): boolean {
  * by an amount that changed with the name. A fixed 22 pt box with everything centred on it drew
  * every mark on its coordinate, within a pixel, and stays there as the camera moves — found on the
  * simulator by comparing each layout against the old 26 pt discs at the same points. The cost is
- * that only the box itself can be pressed: the name, being outside the native view's bounds, is
- * drawn but cannot be pressed, and the mark only within the box's 22 pt (DESIGN.md §0.5).
+ * that only the box answers as the marker: a press on the name, outside the native view's bounds,
+ * reaches the map instead, which since #30 hands it to the mark (`markAtPress`, DESIGN.md §0.5).
  *
  * **On Android the row is made symmetric about the mark** by an invisible copy of the name on the
  * far side, and centred by `anchor`: Android draws a custom marker from a bitmap of the view's own
@@ -540,11 +610,11 @@ function MapMarkItem({
           <Text style={[styles.mapCountLabel, chosen && styles.mapCountLabelChosen]}>{mark.badge}</Text>
         </View>
       ) : mark.kind === 'centers' ? (
-        <View style={[styles.mapSquare, chosen && styles.mapSquareChosen]}>
+        <View style={[styles.mapSquare, mark.dived === true && styles.mapSquareDived, chosen && styles.mapSquareChosen]}>
           <SymbolView
             name={symbolName(CENTERS_GLYPH)}
             size={chosen ? MARK_GLYPH_SIZE_CHOSEN : MARK_GLYPH_SIZE}
-            tintColor={theme.fg}
+            tintColor={mark.dived === true ? theme.surface : theme.fg}
           />
         </View>
       ) : (
@@ -622,7 +692,10 @@ function MapMarkItem({
       accessibilityLabel={mark.label}
     >
       {ios ? (
-        <View style={styles.mapPin}>
+        // A real view, never flattened (#30), as under the pin: as a layout-only box React Native
+        // dropped it and the library measured whichever view painted first — once a mark had been
+        // chosen it drew 3 pt up and left of its point, then and after it was let go.
+        <View style={styles.mapPin} collapsable={false}>
           {slot}
           {side !== null && name(false)}
         </View>
@@ -637,16 +710,38 @@ function MapMarkItem({
   );
 }
 
+/** The figure your sites' filter icon carries — the canvas's, a picture of a count rather than one. */
+const MAP_KIND_MINE_FIGURE = '3';
+
+/**
+ * **Whether a press lands on the dropped pin's drawing** — its head and point, `MAP_PIN_HEAD` wide
+ * and `MAP_PIN_HEIGHT` tall, standing on the pin's spot. Projected as the marks are
+ * (`markAtPress`), so the press and the pin share one frame.
+ */
+function pressOnPin(pressed: MapPoint, pin: MapPoint, region: MapRegion, size: MapSize): boolean {
+  if (size.width <= 0 || size.height <= 0) return false;
+  const p = projectPoint(pressed, region, size);
+  const tip = projectPoint(pin, region, size);
+  return Math.abs(p.x - tip.x) <= MAP_PIN_HEAD / 2 && p.y <= tip.y && p.y >= tip.y - MAP_PIN_HEIGHT;
+}
+
 /**
  * **Each kind's mark, small, for the filter capsule** (issue #84): the Map's three switches show
  * the mark each one puts on the map, so the control is the legend. A switch that is on draws it in
  * inverted ink (`mapKind…On`), as the capsule draws any glyph that is on. The diver's own mark is
- * the ink pill without a figure — a count in a control would be a number that counts nothing.
+ * the map's count pill itself, with a figure (`MAP_KIND_MINE_FIGURE`), as #84's pick D draws it:
+ * a figureless lozenge was built at first, and it read as nothing in particular.
  */
 export function MapKindGlyph({ kind, on, scheme }: { kind: MapMarkKind; on: boolean; scheme: ColorScheme }) {
   const styles = makeStyles(scheme);
   const theme = themeFor(scheme);
-  if (kind === 'mine') return <View style={[styles.mapKindMine, on && styles.mapKindMineOn]} />;
+  if (kind === 'mine') {
+    return (
+      <View style={[styles.mapCount, on && styles.mapKindMineOn]}>
+        <Text style={[styles.mapCountLabel, on && styles.mapKindMineFigureOn]}>{MAP_KIND_MINE_FIGURE}</Text>
+      </View>
+    );
+  }
   if (kind === 'centers') {
     return (
       <View style={[styles.mapKindSquare, on && styles.mapKindSquareOn]}>

@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, Text, View, useColorScheme }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FieldNote } from '../components/FieldNote';
+import { SHOW_ON_MAP_GLYPH } from '../components/MapCard';
 import { FormField } from '../components/FormField';
 import { FormGroup } from '../components/FormGroup';
 import { RevealingScrollView } from '../components/FormReveal';
@@ -51,7 +52,8 @@ import { positionRefusalSentence } from '../format/positionRefusal';
 import { displayNumber, parseAltitudeMetres, storedValueFor, unitLabel } from '../format/units';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { t, useT } from '../i18n';
-import { completePlacePick, firstParam, placePickRequest, type PlacePick } from '../navigation/placePick';
+import { completePlacePick, firstParam, placePickRequest, pointFromParams, type PlacePick } from '../navigation/placePick';
+import { openPositionPicker } from '../navigation/positionPick';
 import { countryFor, countryForAddress } from '../platform/geocode';
 import { currentPosition } from '../platform/location';
 import { resolveScheme } from '../theme/resolve';
@@ -199,15 +201,25 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
   const keyboardShown = useKeyboardShown();
   const { session, resolved } = useAuthSession();
   const units = useUnitSystem();
-  const params = useLocalSearchParams<{ token?: string | string[]; name?: string | string[] }>();
+  const params = useLocalSearchParams<{
+    token?: string | string[];
+    name?: string | string[];
+    latitude?: string | string[];
+    longitude?: string | string[];
+  }>();
   const token = firstParam(params.token) ?? '';
   // Read once, as the picker reads it: completing forgets the token.
   const [request] = useState(() => placePickRequest(token));
   const dive = request?.dive ?? null;
 
   const [name, setName] = useState(() => firstParam(params.name) ?? '');
-  // Empty until the diver asks: a dive hands no position over since #39.
-  const [position, setPosition] = useState<MapPoint | null>(null);
+  // Empty until the diver asks: a dive hands no position over since #39. Opened from a pin on the
+  // picker's map (#30), it starts on that point — one the diver chose, never the phone's unasked.
+  const [openedAt] = useState(() => pointFromParams(firstParam(params.latitude), firstParam(params.longitude)));
+  const [position, setPosition] = useState<MapPoint | null>(openedAt);
+  // **Which way the position came** (#30): the phone's fix (*Use current position*) or a point on
+  // the map (*Choose on map*, or a pin on the picker's map) — the row that set it shows it.
+  const [positionSource, setPositionSource] = useState<'device' | 'map' | null>(openedAt === null ? null : 'map');
   // **The water body sets the salinity** (#53), here as on the dive form: the dive's own pair
   // when it handed one over, salt for the ocean, and otherwise fresh *from the water body*.
   const handed: InheritedValues = { waterBody: dive?.waterBody ?? null, salinity: dive?.salinity ?? null };
@@ -269,7 +281,8 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
       alive.current = false;
     };
   }, []);
-  // A match's page is the one way off that comes back: `‹ Back` there returns to this page as it was.
+  // A match's page and placing (*Choose on map*) are the ways off that come back: `‹ Back` or
+  // *Use this position* there returns to this page as it was.
   useFocusEffect(
     useCallback(() => {
       leaving.current = false;
@@ -395,6 +408,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
     setLocating(false);
     if (outcome.found) {
       setPosition({ latitude: outcome.latitude, longitude: outcome.longitude });
+      setPositionSource('device');
       // The fix's altitude is offered, never written: the field keeps whatever it held until the
       // offer is tapped. Each fix replaces the offer — one with no altitude takes it away, since the
       // old height was about the old position — and the group opens so an offer is never out of sight.
@@ -407,6 +421,32 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
     } else {
       setPositionNote(positionRefusalSentence(outcome.reason));
     }
+  };
+
+  /**
+   * **Choose on map** (#30): the placing screen, opened on the page's own pin when it holds one and
+   * named for the place. Its point replaces the position as a fix would, except that a point on a
+   * map has no altitude — so the offer, which was about the old position, goes — and a standing
+   * near-match question goes too (`similar_sites` was asked around the old point).
+   */
+  const chooseOnMap = () => {
+    if (asking.current || inFlight.current || leaving.current) return;
+    // Claimed like any way off the page, so a double tap opens one placing screen, not two; the
+    // focus effect above releases it when placing hands back or is left.
+    leaving.current = true;
+    openPositionPicker({
+      kind,
+      name: name.trim(),
+      start: position,
+      onPlace: (point) => {
+        if (!alive.current) return;
+        setPosition(point);
+        setPositionSource('map');
+        setAltitudeOffer(null);
+        setMatches([]);
+        setPositionNote(null);
+      },
+    });
   };
 
   const save = async () => {
@@ -576,15 +616,23 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
         </View>
         <PositionCard
           styles={styles}
-          meta={
+          deviceMeta={
             locating
               ? t('form.locating')
-              : position === null
+              : position === null || positionSource !== 'device'
                 ? t('newPlace.asksThePhone')
                 : (formatCoordinates(position.latitude, position.longitude) ?? NO_FIGURE)
           }
+          pinned={positionSource === 'map'}
+          mapMeta={
+            position === null || positionSource !== 'map'
+              ? t('newPlace.dropAPin')
+              : (formatCoordinates(position.latitude, position.longitude) ?? NO_FIGURE)
+          }
           busy={locating || saving}
-          onPress={() => void locate()}
+          onLocate={() => void locate()}
+          // The web build's map is a stub, so it offers none.
+          onChooseOnMap={Platform.OS === 'web' ? null : chooseOnMap}
         />
         <FieldNote message={positionNote ?? undefined} scheme={scheme} />
         {/* Read-only: what the position says, in the stored ISO code a site's own page shows. */}
@@ -905,28 +953,73 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
  */
 function PositionCard({
   styles,
+  deviceMeta,
+  pinned,
+  mapMeta,
+  busy,
+  onLocate,
+  onChooseOnMap,
+}: {
+  styles: Styles;
+  deviceMeta: string;
+  /** Whether the position on the page was set on a map — the second row then names it. */
+  pinned: boolean;
+  mapMeta: string;
+  busy: boolean;
+  onLocate: () => void;
+  /** *Choose on map* (#30); null where there is no map to choose on (the web). */
+  onChooseOnMap: (() => void) | null;
+}) {
+  const mapTitle = t(pinned ? 'newPlace.pinnedOnMap' : 'newPlace.chooseOnMap');
+  return (
+    <View style={styles.newPlacePositionCard}>
+      <PositionRow
+        styles={styles}
+        glyph={CURRENT_POSITION_GLYPH}
+        title={t('newPlace.useCurrentPosition')}
+        meta={deviceMeta}
+        busy={busy}
+        onPress={onLocate}
+      />
+      {onChooseOnMap !== null && (
+        <>
+          <View style={styles.newPlacePositionDivider} />
+          <PositionRow styles={styles} glyph={SHOW_ON_MAP_GLYPH} title={mapTitle} meta={mapMeta} busy={busy} onPress={onChooseOnMap} />
+        </>
+      )}
+    </View>
+  );
+}
+
+/** One way to set the position: its glyph, what it does, and under that what it holds or asks. */
+function PositionRow({
+  styles,
+  glyph,
+  title,
   meta,
   busy,
   onPress,
 }: {
   styles: Styles;
+  glyph: PlatformSymbol;
+  title: string;
   meta: string;
   busy: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
-      style={styles.newPlacePositionCard}
+      style={styles.newPlacePositionRow}
       onPress={onPress}
       disabled={busy}
       accessibilityRole="button"
-      accessibilityLabel={t('newPlace.useCurrentPosition')}
+      accessibilityLabel={title}
       accessibilityHint={meta}
       accessibilityState={{ disabled: busy, busy }}
     >
-      <SymbolView name={symbolName(CURRENT_POSITION_GLYPH)} size={20} tintColor={styles.newPlaceGlyph.color} />
+      <SymbolView name={symbolName(glyph)} size={20} tintColor={styles.newPlaceGlyph.color} />
       <View style={styles.newPlacePositionText}>
-        <Text style={styles.newPlacePositionTitle}>{t('newPlace.useCurrentPosition')}</Text>
+        <Text style={styles.newPlacePositionTitle}>{title}</Text>
         <Text style={styles.newPlacePositionMeta}>{meta}</Text>
       </View>
     </Pressable>

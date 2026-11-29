@@ -429,15 +429,17 @@ export const en = {
        * positionDenied` already said "the device's Settings" for the same act — one of the two
        * was wrong and it was this one. */
       locationGrantedNote:
-        'Ponor can pin a new place where you are, and list places near you. Open the device’s Settings to change that.',
+        'Ponor can pin a new place where you are, and find places near you. Open the device’s Settings to change that.',
       locationDenied: 'Not allowed',
       locationDeniedNote:
         'Ponor may not use your location. iOS asks once and never again, so Settings is the only place this can change.',
       locationUndetermined: 'Not asked yet',
-      /** Two controls ask: the create page's *Use current position* and the picker's *Near me*. The
-       * dive form's GPS row was a third from issue #19 until #39 took the position off the dive. */
+      /** Four controls ask: the create page's *Use current position*, the picker's *Near me*,
+       * and since #30 the picker's *Map* and the create page's *Choose on map* when there is
+       * nothing to frame. The dive form's GPS row asked too from issue #19 until #39 took the
+       * position off the dive. */
       locationUndeterminedNote:
-        'Nobody has been asked yet — Ponor asks the first time you pin a new place, or tap Near me.',
+        'Nobody has been asked yet — Ponor asks the first time you pin a new place, or tap Near me or Map.',
       locationServicesOff: 'Location Services off',
       locationServicesOffNote:
         'Location Services are off for the whole device, so nothing on it can be located. That switch is the device’s, not Ponor’s.',
@@ -907,20 +909,20 @@ export const en = {
        * forms.
        */
       noDiveSitePositions_one:
-        'Your only logged dive is at a site with no position yet. A new site gets one when you tap “Use current position” as you create it.',
+        'Your only logged dive is at a site with no position yet. A new site gets one when you tap “Use current position” or “Choose on map” as you create it.',
       noDiveSitePositions_other:
-        'None of your {{count, figure}} logged dives is at a site with a position yet. A new site gets one when you tap “Use current position” as you create it.',
+        'None of your {{count, figure}} logged dives is at a site with a position yet. A new site gets one when you tap “Use current position” or “Choose on map” as you create it.',
       noSitesGuest: 'No community sites here yet. They arrive with an account, on your first sync.',
       noSitesMember:
         'No community sites here yet. Sites appear as divers add them and your next sync brings them down.',
       /** The same shape as `noDiveSitePositions` above (M3i). *On this phone* rather than
        * *community* since issue #19: a guest's own sites are in this layer too, and are not the
-       * community's until they sign in. One way to give a new site a position since #39 — the
-       * create page's own button; it took the dive's pin as well until then. */
+       * community's until they sign in. Two ways to give a new site a position — the create page's
+       * own two rows (*Choose on map* since #30); it took the dive's pin as well until #39. */
       noSitePositions_one:
-        'The only dive site on this phone has no position yet. Tap “Use current position” as you create a new one.',
+        'The only dive site on this phone has no position yet. Tap “Use current position” or “Choose on map” as you create a new one.',
       noSitePositions_other:
-        'None of the {{count, figure}} dive sites on this phone has a position yet. Tap “Use current position” as you create a new one.',
+        'None of the {{count, figure}} dive sites on this phone has a position yet. Tap “Use current position” or “Choose on map” as you create a new one.',
       noCentresGuest: 'No dive centres here yet. They arrive with an account, on your first sync.',
       noCentresMember:
         'No dive centres here yet. Centres appear as divers add them and your next sync brings them down.',
@@ -1014,6 +1016,19 @@ export const en = {
       clearSearch: 'Clear search',
       nearMe: 'Near me',
       locating: 'Locating…',
+      /** The pill beside *Near me* that turns the list into a map (#30). */
+      map: 'Map',
+      /** The hint over the picker's map while nothing is chosen on it (#30). */
+      mapHint: 'tap a mark to pick it · tap the water for a new one',
+      /** A chosen centre's card on the picker's map (#30); a site's says `site.useThisSite`. */
+      useThisCenter: 'Use this centre',
+      /** The hint while the map is too far out to drop a pin: a tap there flies in (#30). */
+      mapHintFar: 'tap a mark to pick it · zoom in to drop a pin',
+      /** A dropped pin's card on the picker's map (#30). */
+      newSiteHere: 'A new site here',
+      newCenterHere: 'A new centre here',
+      createSiteHere: 'Create a site here',
+      createCenterHere: 'Create a centre here',
       divedHere: 'Dived here',
       divedWith: 'Dived with',
       otherSites: 'Other sites',
@@ -1056,6 +1071,18 @@ export const en = {
       locationFailed: 'Couldn’t find where you are. Try again.',
     },
 
+    /** **Placing a new place on the map** (#30): *Choose on map* on the create pages. */
+    placing: {
+      titleSite: 'Where is the site?',
+      titleCenter: 'Where is the centre?',
+      /** The hint over the map: the pin stays in the middle and the map moves under it. */
+      hintSite: 'move the map to put the pin on the site',
+      hintCenter: 'move the map to put the pin on the centre',
+      use: 'Use this position',
+      /** The card's line while the map is too far out to keep the point (`preciseEnough`). */
+      zoomIn: 'zoom in to place it precisely',
+    },
+
     /**
      * The *New dive site / New dive centre* pages (issue #19), pushed from the picker's *Create
      * “…”* row. Only the page's own words: its rows that are fields elsewhere too — *Country*,
@@ -1072,6 +1099,10 @@ export const en = {
       name: 'Name',
       position: 'Position',
       useCurrentPosition: 'Use current position',
+      /** The Position card's second row (#30): the placing screen, and what it set. */
+      chooseOnMap: 'Choose on map',
+      dropAPin: 'drop a pin where it is',
+      pinnedOnMap: 'Pinned on the map',
       /** Under *Altitude* once a fix carried a height (#31): the offer, which fills the row only when
        * tapped — a diver often logs a dive somewhere else than the site. `value` is the figure with
        * its unit, `12 m`. */

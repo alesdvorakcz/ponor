@@ -5,8 +5,8 @@ import { COARSEST_USABLE_FIX_M, type PositionRefusal } from '../platform/locatio
  * A module of its own rather than a function in `display.ts`, because of the import above:
  * `imprecise` needs `COARSEST_USABLE_FIX_M`, whose owner is `platform/location.ts`, and that module
  * loads `expo-location` the moment it is imported. `display.ts` is imported by nearly every file in
- * the app and imports nothing from `platform/`; this keeps it that way, and only the two screens
- * that ask the device for a pin — both of which already import `platform/location` — import this.
+ * the app and imports nothing from `platform/`; this keeps it that way, and only the screens that
+ * ask the device where it is — all of which already load `platform/location` — import this.
  */
 
 /**
@@ -61,4 +61,23 @@ const POSITION_REFUSAL_SENTENCES: Record<PositionRefusal, () => string> = {
 /** The sentence for one refusal, in the language the app is in now. */
 export function positionRefusalSentence(reason: PositionRefusal): string {
   return POSITION_REFUSAL_SENTENCES[reason]();
+}
+
+/**
+ * **What a refused rough fix says** — *Near me*'s, worded for a list rather than for a pin that is
+ * stored, and since #30 the same for the maps that ask for that fix (the picker's map, and the
+ * placing screen's). A timeout and a failure ask the same of the diver, so they share a sentence;
+ * `roughPosition` never answers `imprecise`, and it would mean the same if it did.
+ */
+export function roughPositionRefusalSentence(reason: PositionRefusal): string {
+  switch (reason) {
+    case 'denied':
+      return t('picker.locationDenied');
+    case 'servicesOff':
+      return t('picker.locationServicesOff');
+    case 'timedOut':
+    case 'imprecise':
+    case 'failed':
+      return t('picker.locationFailed');
+  }
 }
