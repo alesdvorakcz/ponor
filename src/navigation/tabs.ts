@@ -1,5 +1,5 @@
 import type { BottomTabNavigationOptions } from 'expo-router/js-tabs';
-import type { NativeTabsProps } from 'expo-router/unstable-native-tabs';
+import type { NativeTabsProps } from 'expo-router/native-tabs';
 import { Platform, type ImageSourcePropType } from 'react-native';
 
 import { nativeTabSymbol, symbolName, type PlatformSymbol } from '../components/symbolName';
@@ -231,7 +231,7 @@ export function jsTabItems(): readonly JsTabItem[] {
  * bars are different objects at all.
  *
  * **The bar itself is the platform's**, and that is the point of using
- * `expo-router/unstable-native-tabs` rather than drawing one: on iOS 26 it is a real
+ * `expo-router/native-tabs` rather than drawing one: on iOS 26 it is a real
  * `UITabBarController`, so the Liquid Glass material, the scroll-edge appearance, the
  * minimize-on-scroll behaviour and the platform's own accessibility and tap targets all
  * arrive without this app approximating any of them. §0.5's 48 dp floor is UIKit's

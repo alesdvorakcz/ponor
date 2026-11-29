@@ -62,7 +62,7 @@ export function symbolName(symbol: PlatformSymbol): PlatformSymbol & { web: Andr
 /**
  * The same one symbol, under the keys **`expo-router`'s native tab bar** asks for: `sf` for
  * the SF Symbol and `md` for the Material one (`NativeTabs.Trigger.Icon`,
- * expo-router/unstable-native-tabs).
+ * expo-router/native-tabs).
  *
  * It lives here rather than at the tab layout, because this file is §4.1's owner of "the
  * per-platform key an SF/Material symbol is requested by" and the native tab bar simply
