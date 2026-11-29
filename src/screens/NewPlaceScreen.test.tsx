@@ -31,6 +31,7 @@ jest.mock('../navigation/placePick', () => ({
   placePickRequest: jest.fn(),
   completePlacePick: jest.fn(),
   firstParam: jest.requireActual('../navigation/placePick').firstParam,
+  pointFromParams: jest.requireActual('../navigation/placePick').pointFromParams,
 }));
 // The catalogue's writes and §2.3's duplicate check, at their own seam: `addToCatalogue.test.ts` proves
 // what each writes and asks. This file owns which of them the page calls, when, and with what.
@@ -1854,4 +1855,28 @@ describe('in Czech', () => {
     await press(centre, 'Rozbalit Služby');
     expect(textIn(centre)).toContain('Výcvikové agentury');
   });
+});
+
+// --- Opened from a pin on the picker's map (#30) -----------------------------------------------
+
+it('starts on the position it was opened with', async () => {
+  mockParams.mockReturnValue({ token: 'tok', name: 'Kut', latitude: '43.09847', longitude: '16.24955' });
+  mockCountry.mockResolvedValue('HR');
+  const t = await showSite();
+  await act(async () => {});
+  expect(textIn(t)).toContain('43.09847, 16.24955');
+  expect(mockCountry).toHaveBeenCalledWith(43.09847, 16.24955);
+});
+
+/** #30's review focus: a route param is text anyone can type into a link. */
+it.each([
+  ['not a number', { latitude: 'abc', longitude: '16.2' }],
+  ['off the earth', { latitude: '95', longitude: '16.2' }],
+  ['half a point', { latitude: '43.1' }],
+])('starts empty on a point that is not one (%s)', async (_, point) => {
+  mockParams.mockReturnValue({ token: 'tok', name: 'Kut', ...point });
+  const t = await showSite();
+  await act(async () => {});
+  expect(textIn(t)).toContain('asks the phone where you are');
+  expect(mockCountry).not.toHaveBeenCalled();
 });

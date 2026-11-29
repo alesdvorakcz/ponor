@@ -1020,6 +1020,13 @@ export const en = {
       mapHint: 'tap a mark to pick it · tap the water for a new one',
       /** A chosen centre's card on the picker's map (#30); a site's says `site.useThisSite`. */
       useThisCenter: 'Use this centre',
+      /** The hint while the map is too far out to drop a pin: a tap there flies in (#30). */
+      mapHintFar: 'tap a mark to pick it · zoom in to drop a pin',
+      /** A dropped pin's card on the picker's map (#30). */
+      newSiteHere: 'A new site here',
+      newCenterHere: 'A new centre here',
+      createSiteHere: 'Create a site here',
+      createCenterHere: 'Create a centre here',
       divedHere: 'Dived here',
       divedWith: 'Dived with',
       otherSites: 'Other sites',

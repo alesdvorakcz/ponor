@@ -31,7 +31,7 @@ import { useDiveSite } from '../db/useDiveSite';
 import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { catalogueUnreadable } from '../domain/logbook';
-import { pointOf, type MapPoint, type MapRegion } from '../domain/mapSites';
+import { pointOf, regionFor, type MapPoint, type MapRegion } from '../domain/mapSites';
 import { pickerMapOpening, refusedRegion } from '../domain/pickerMap';
 import {
   NEAR_ME_RADIUS_KM,
@@ -86,10 +86,17 @@ const searchCentersNearMe = (cloud: Cloud, point: MapPoint) => searchCentersNear
 
 /**
  * The create page for `kind`, carrying the form's token and the typed name — `/site/new` or
- * `/center/new`, which complete the same request two screens up. Checked by typed routes.
+ * `/center/new`, which complete the same request two screens up. Checked by typed routes. From a
+ * pin on the map (#30) it carries the point too, to five decimals — the app's coordinates'
+ * precision (`formatCoordinates`), about a metre — and the page opens on it (`pointFromParams`).
  */
-function newPlaceHref(kind: PlaceKind, token: string, name: string): Href {
-  return { pathname: kind === 'site' ? '/site/new' : '/center/new', params: { token, name } };
+function newPlaceHref(kind: PlaceKind, token: string, name: string, at?: MapPoint): Href {
+  const pathname = kind === 'site' ? '/site/new' : '/center/new';
+  if (at === undefined) return { pathname, params: { token, name } };
+  return {
+    pathname,
+    params: { token, name, latitude: at.latitude.toFixed(5), longitude: at.longitude.toFixed(5) },
+  };
 }
 
 /** *Near me*: off (perhaps having just said why), asking the device, or on with a fix. */
@@ -370,15 +377,19 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
       return;
     }
     Keyboard.dismiss();
-    const shown = mapPlacesFor(query);
+    // A search already typed is what the diver is looking for: the map opens on what it found, as
+    // it moves to whenever the search changes. Otherwise the rule, over every place — not only
+    // those the search would keep.
+    const found = query.trim() === '' ? null : regionFor(mapPlacesFor(query).map((place) => place.point));
+    const all = mapPlacesFor('');
     const held = places.find((place) => place.id === selectedId);
     const opening = pickerMapOpening({
       fix,
       selected: held === undefined ? null : pointOf(held),
       anchor: kind === 'center' ? nearSite : null,
-      dived: shown.filter((place) => place.group === 'dived').map((place) => place.point),
+      dived: all.filter((place) => place.group === 'dived').map((place) => place.point),
     });
-    setMapRegion(opening === 'ask' ? refusedRegion(shown.map((place) => place.point)) : opening);
+    setMapRegion(found ?? (opening === 'ask' ? refusedRegion(all.map((place) => place.point)) : opening));
   };
 
   const typed = query.trim();
@@ -451,6 +462,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
       router.back();
     });
   const create = (name: string) => once(() => router.push(newPlaceHref(kind, token, name)));
+  const createAt = (point: MapPoint) => once(() => router.push(newPlaceHref(kind, token, typed, point)));
 
   const on = nearMe.state === 'on';
   const busy = nearMe.state === 'locating';
@@ -572,6 +584,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
           query={query}
           wording={wording}
           onUse={pick}
+          onCreateAt={createAt}
           bottomInset={screenBottomInset(insets.bottom)}
         />
       ) : (

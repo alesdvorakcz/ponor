@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { regionFor, type MapRegion } from '../domain/mapSites';
+import { regionFor, type MapPoint, type MapRegion } from '../domain/mapSites';
+import { preciseEnough, zoomTowards } from '../domain/pickerMap';
 import { type PickerMapPlace, type PickerRow, type PlaceKind } from '../domain/placePicker';
 import {
   formatCenterMarkLabel,
+  formatCoordinates,
   formatDiveMarkLabel,
   formatPickerMeta,
   formatSiteMarkLabel,
@@ -60,6 +62,12 @@ function markOf(kind: PlaceKind, place: PickerMapPlace, unnamed: () => string): 
  * **The map follows the search**: a new query moves the camera to frame what it found, and a mark
  * the search has taken off the map takes its card with it — a card for a place the map no longer
  * shows would offer to pick something the diver cannot see.
+ *
+ * **A tap on the water drops a pin** (the owner's look A) and its card offers *Create a site here*,
+ * which the screen turns into the create page opened on that point. A second tap moves the pin;
+ * choosing a mark puts it away. **Too far out to keep the point** (`preciseEnough`), the tap flies
+ * the camera in on it instead, and the hint says so: a pin dropped on a map showing a country
+ * would be kilometres off and look exact (M2l's 100 m rule).
  */
 export function PickerMap({
   kind,
@@ -69,6 +77,7 @@ export function PickerMap({
   query,
   wording,
   onUse,
+  onCreateAt,
   bottomInset,
 }: {
   kind: PlaceKind;
@@ -80,17 +89,28 @@ export function PickerMap({
   query: string;
   wording: PickerWording;
   onUse: (row: PickerRow) => void;
+  /** *Create a site here* on a dropped pin. */
+  onCreateAt: (point: MapPoint) => void;
   bottomInset: number;
 }) {
   const styles = makeStyles(scheme);
   const map = useRef<DiveMapHandle | null>(null);
   const [camera, setCamera] = useState<MapRegion>(region);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [pin, setPin] = useState<MapPoint | null>(null);
+  // A move this map asks for is where the camera is from then on: a real map reports it when the
+  // flight ends, and nothing here should judge precision from where the camera was before it.
+  const moveTo = (to: MapRegion) => {
+    setCamera(to);
+    map.current?.moveTo(to);
+  };
   const unnamed = kind === 'site' ? unnamedSite : unnamedCenter;
   const marks = useMemo(() => places.map((place) => markOf(kind, place, unnamed)), [kind, places, unnamed]);
   // Derived, not stored: a chosen place the search has filtered out simply has no card.
   const chosenPlace = chosen === null ? null : (places.find((place) => place.row.id === chosen) ?? null);
 
+  // A new search moves the camera to what it found. The camera state follows when the map reports
+  // where it came to rest (`onRegionSettled`), as after any flight this component did not start.
   const lastQuery = useRef(query);
   useEffect(() => {
     if (lastQuery.current === query) return;
@@ -99,12 +119,28 @@ export function PickerMap({
     if (found !== null) map.current?.moveTo(found);
   }, [query, places]);
 
+  /** Brings `point` clear of the card when the card would stand over it. */
+  const clearOfCard = (point: MapPoint) => {
+    const north = camera.latitude + camera.latitudeDelta / 2;
+    if ((north - point.latitude) / camera.latitudeDelta > CARD_REACH) {
+      moveTo({ ...camera, latitude: point.latitude - camera.latitudeDelta * CLEARANCE });
+    }
+  };
+
   const choose = (mark: MapMark) => {
     setChosen(mark.key);
-    const north = camera.latitude + camera.latitudeDelta / 2;
-    if ((north - mark.point.latitude) / camera.latitudeDelta > CARD_REACH) {
-      map.current?.moveTo({ ...camera, latitude: mark.point.latitude - camera.latitudeDelta * CLEARANCE });
+    setPin(null);
+    clearOfCard(mark.point);
+  };
+
+  const pressWater = (point: MapPoint) => {
+    if (!preciseEnough(camera)) {
+      moveTo(zoomTowards(point));
+      return;
     }
+    setPin(point);
+    setChosen(null);
+    clearOfCard(point);
   };
 
   return (
@@ -118,10 +154,22 @@ export function PickerMap({
         selected={chosenPlace === null ? null : { kind: kindOf(kind, chosenPlace), key: chosenPlace.row.id }}
         onSelect={choose}
         showsUserLocation={false}
+        onPressMap={pressWater}
+        pin={pin}
       />
-      {chosenPlace === null ? (
+      {pin !== null ? (
+        <MapPickCard
+          scheme={scheme}
+          name={t(kind === 'site' ? 'picker.newSiteHere' : 'picker.newCenterHere')}
+          meta={formatCoordinates(pin.latitude, pin.longitude)}
+          action={t(kind === 'site' ? 'picker.createSiteHere' : 'picker.createCenterHere')}
+          onAction={() => onCreateAt(pin)}
+          onClose={() => setPin(null)}
+          bottomInset={bottomInset}
+        />
+      ) : chosenPlace === null ? (
         <View style={styles.pickerMapHint} pointerEvents="none">
-          <Text style={styles.pickerMapHintText}>{t('picker.mapHint')}</Text>
+          <Text style={styles.pickerMapHintText}>{t(preciseEnough(camera) ? 'picker.mapHint' : 'picker.mapHintFar')}</Text>
         </View>
       ) : (
         <MapPickCard

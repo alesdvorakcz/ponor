@@ -51,7 +51,7 @@ import { positionRefusalSentence } from '../format/positionRefusal';
 import { displayNumber, parseAltitudeMetres, storedValueFor, unitLabel } from '../format/units';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { t, useT } from '../i18n';
-import { completePlacePick, firstParam, placePickRequest, type PlacePick } from '../navigation/placePick';
+import { completePlacePick, firstParam, placePickRequest, pointFromParams, type PlacePick } from '../navigation/placePick';
 import { countryFor, countryForAddress } from '../platform/geocode';
 import { currentPosition } from '../platform/location';
 import { resolveScheme } from '../theme/resolve';
@@ -199,15 +199,23 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
   const keyboardShown = useKeyboardShown();
   const { session, resolved } = useAuthSession();
   const units = useUnitSystem();
-  const params = useLocalSearchParams<{ token?: string | string[]; name?: string | string[] }>();
+  const params = useLocalSearchParams<{
+    token?: string | string[];
+    name?: string | string[];
+    latitude?: string | string[];
+    longitude?: string | string[];
+  }>();
   const token = firstParam(params.token) ?? '';
   // Read once, as the picker reads it: completing forgets the token.
   const [request] = useState(() => placePickRequest(token));
   const dive = request?.dive ?? null;
 
   const [name, setName] = useState(() => firstParam(params.name) ?? '');
-  // Empty until the diver asks: a dive hands no position over since #39.
-  const [position, setPosition] = useState<MapPoint | null>(null);
+  // Empty until the diver asks: a dive hands no position over since #39. Opened from a pin on the
+  // picker's map (#30), it starts on that point — one the diver chose, never the phone's unasked.
+  const [position, setPosition] = useState<MapPoint | null>(() =>
+    pointFromParams(firstParam(params.latitude), firstParam(params.longitude)),
+  );
   // **The water body sets the salinity** (#53), here as on the dive form: the dive's own pair
   // when it handed one over, salt for the ocean, and otherwise fresh *from the water body*.
   const handed: InheritedValues = { waterBody: dive?.waterBody ?? null, salinity: dive?.salinity ?? null };

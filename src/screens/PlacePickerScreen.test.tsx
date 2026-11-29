@@ -1034,3 +1034,29 @@ describe('the map (#30)', () => {
     }
   });
 });
+
+describe('a new place on the map (#30)', () => {
+  it('opens the create page with the pinned point and the typed name', async () => {
+    const dived = site({ name: 'Modrá stěna', latitude: 43.1012, longitude: 16.2985 });
+    mockUseDiveSites.mockReturnValue(sitesState([dived]));
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: dived.id })]));
+    const t = await render(<PlacePickerScreen kind="site" />);
+    await act(async () => {
+      fireEvent.changeText(t.getByLabelText('Search sites'), 'Kut');
+    });
+    await act(async () => {
+      fireEvent.press(t.getByRole('button', { name: 'Map' }));
+    });
+    const map = allNodes(t).find((n) => n.props?.initialRegion !== undefined) as Node;
+    await act(async () => {
+      (map.props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: { latitude: 43.098474, longitude: 16.249551 } } });
+    });
+    await act(async () => {
+      fireEvent.press(t.getByRole('button', { name: 'Create a site here' }));
+    });
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/site/new',
+      params: { token: 'tok', name: 'Kut', latitude: '43.09847', longitude: '16.24955' },
+    });
+  });
+});

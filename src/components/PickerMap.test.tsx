@@ -1,0 +1,100 @@
+import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+
+import { zoomTowards } from '../domain/pickerMap';
+import { type PickerMapPlace } from '../domain/placePicker';
+import { formatCoordinates } from '../format/display';
+import { makeStyles } from '../theme/styles';
+import { PickerMap } from './PickerMap';
+
+const styles = makeStyles('light');
+const WATER = { latitude: 43.09847, longitude: 16.24955 };
+const OTHER_WATER = { latitude: 43.1, longitude: 16.26 };
+const VIS: PickerMapPlace = {
+  row: { id: 'vis', name: 'Vis', country: 'HR', provenance: 'community', dived: null, distanceKm: null, selected: false, alsoCalled: null },
+  group: 'other',
+  point: { latitude: 43.06, longitude: 16.18 },
+};
+const CLOSE = zoomTowards(WATER);
+const FAR = { latitude: 43, longitude: 16, latitudeDelta: 3, longitudeDelta: 3 };
+
+type Node = NonNullable<RenderResult['root']>;
+const allNodes = (t: RenderResult): Node[] => (t.root ? [t.root, ...t.root.queryAll(() => true)] : []);
+const stylesOf = (n: Node) => [n.props?.style].flat(Infinity);
+const mapView = (t: RenderResult) => allNodes(t).find((n) => n.props?.initialRegion !== undefined) as Node;
+const pins = (t: RenderResult) =>
+  allNodes(t).filter((n) => n.props?.coordinate !== undefined && n.queryAll((c) => stylesOf(c).includes(styles.mapDroppedPin)).length > 0);
+const textIn = (t: RenderResult) =>
+  allNodes(t)
+    .filter((n) => n.type === 'Text')
+    .flatMap((n) => n.children)
+    .filter((c): c is string => typeof c === 'string');
+
+function draw(region = CLOSE, onCreateAt = jest.fn()) {
+  return render(
+    <PickerMap
+      kind="site"
+      scheme="light"
+      places={[VIS]}
+      region={region}
+      query=""
+      wording={{ siteName: '', nearRadiusKm: 50, system: 'metric' }}
+      onUse={() => {}}
+      onCreateAt={onCreateAt}
+      bottomInset={34}
+    />,
+  );
+}
+
+async function tapWater(t: RenderResult, point: { latitude: number; longitude: number }) {
+  await act(async () => {
+    (mapView(t).props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: point } });
+  });
+}
+
+it('drops a pin where the water is tapped and offers to create a place there', async () => {
+  const onCreateAt = jest.fn();
+  const t = await draw(CLOSE, onCreateAt);
+  await tapWater(t, WATER);
+  expect(pins(t).map((p) => p.props.coordinate)).toEqual([WATER]);
+  expect(textIn(t)).toEqual(expect.arrayContaining(['A new site here', formatCoordinates(WATER.latitude, WATER.longitude) as string]));
+  await act(async () => {
+    fireEvent.press(t.getByRole('button', { name: 'Create a site here' }));
+  });
+  expect(onCreateAt).toHaveBeenCalledWith(WATER);
+});
+
+/** #30's review focus: a pin dropped on a map showing a whole country would be kilometres off. */
+it('flies in instead of pinning while zoomed out', async () => {
+  const t = await draw(FAR);
+  await tapWater(t, WATER);
+  expect(pins(t)).toHaveLength(0);
+  expect(mapView(t).props.__camera).toEqual(zoomTowards(WATER));
+  // Flown in, the next tap pins.
+  await tapWater(t, WATER);
+  expect(pins(t)).toHaveLength(1);
+});
+
+it('moves the pin on a second tap and drops the chosen mark', async () => {
+  const t = await draw();
+  const vis = allNodes(t).find((n) => n.props?.accessibilityLabel === 'Vis, dive site') as Node;
+  await act(async () => {
+    (vis.props.onPress as () => void)();
+  });
+  expect(textIn(t)).toContain('Use this site');
+  await tapWater(t, WATER);
+  await tapWater(t, OTHER_WATER);
+  expect(pins(t).map((p) => p.props.coordinate)).toEqual([OTHER_WATER]);
+  expect(textIn(t)).not.toContain('Use this site');
+  expect(textIn(t)).toContain('Create a site here');
+});
+
+it('puts a pin away when a mark is chosen instead', async () => {
+  const t = await draw();
+  await tapWater(t, WATER);
+  const vis = allNodes(t).find((n) => n.props?.accessibilityLabel === 'Vis, dive site') as Node;
+  await act(async () => {
+    (vis.props.onPress as () => void)();
+  });
+  expect(pins(t)).toHaveLength(0);
+  expect(textIn(t)).toContain('Use this site');
+});

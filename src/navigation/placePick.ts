@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 
 import { newId } from '../domain/ids';
+import { pointOf, type MapPoint } from '../domain/mapSites';
 import type { PlaceKind } from '../domain/placePicker';
 import type { Entry, Salinity, WaterBody } from '../domain/types';
 
@@ -80,6 +81,16 @@ export function openPlacePicker(request: PlacePickRequest): void {
  */
 export function firstParam(param: string | string[] | undefined): string | undefined {
   return Array.isArray(param) ? param[0] : param;
+}
+
+/**
+ * **A point carried in a route's params** (issue #30: the picker's *Create a site here* opens the
+ * create page on the pinned point). A param is text anyone can type into a link, so both halves
+ * must parse as finite numbers on the earth (`pointOf`'s own test) or there is no point at all.
+ */
+export function pointFromParams(latitude: string | undefined, longitude: string | undefined): MapPoint | null {
+  if (latitude === undefined || longitude === undefined || latitude.trim() === '' || longitude.trim() === '') return null;
+  return pointOf({ latitude: Number(latitude), longitude: Number(longitude) });
 }
 
 /** The request behind a token, or null when it was completed, forgotten or lost to a reload. */
