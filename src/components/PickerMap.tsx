@@ -34,6 +34,15 @@ function kindOf(kind: PlaceKind, place: PickerMapPlace): MapMarkKind {
   return place.row.dived !== null ? 'mine' : 'community';
 }
 
+/**
+ * **The marks a picker's map draws for `places`** — shared with the placing screen (#30), which
+ * draws the same marks so a duplicate is in sight while a new place is placed.
+ */
+export function pickerMarks(kind: PlaceKind, places: readonly PickerMapPlace[]): MapMark[] {
+  const unnamed = kind === 'site' ? unnamedSite : unnamedCenter;
+  return places.map((place) => markOf(kind, place, unnamed));
+}
+
 function markOf(kind: PlaceKind, place: PickerMapPlace, unnamed: () => string): MapMark {
   const { row, point } = place;
   const name = row.name ?? unnamed();
@@ -105,7 +114,7 @@ export function PickerMap({
     map.current?.moveTo(to);
   };
   const unnamed = kind === 'site' ? unnamedSite : unnamedCenter;
-  const marks = useMemo(() => places.map((place) => markOf(kind, place, unnamed)), [kind, places, unnamed]);
+  const marks = useMemo(() => pickerMarks(kind, places), [kind, places]);
   // Derived, not stored: a chosen place the search has filtered out simply has no card.
   const chosenPlace = chosen === null ? null : (places.find((place) => place.row.id === chosen) ?? null);
 

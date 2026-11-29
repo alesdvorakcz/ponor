@@ -1208,6 +1208,8 @@ describe('the app content column', () => {
     // not on a screen's column at all, they are on Apple's cartography.
     'mapCount',
     'mapLabel',
+    // The hint floating over a picker's map (issue #30): the padding inside its pill, on the map.
+    'pickerMapHint',
     // The Map's three pills that leave the screen — *All sites* and *All centres* under the
     // summary line (M3c, M3f) and *Site page* inside an open sheet: the 48 dp target around each
     // and the pill's own label padding. All of them are distances INSIDE a control —

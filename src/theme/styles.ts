@@ -5231,6 +5231,18 @@ function build(scheme: ColorScheme) {
       fontSize: 11,
       color: theme.fgMuted,
     },
+    // **The placing screen** (#30): the map under the header, and the pin held over its middle —
+    // the map moves under it, so the pin's tip is always the camera's centre.
+    placePositionMap: {
+      flex: 1,
+      marginTop: 8,
+    },
+    placePositionPin: {
+      position: 'absolute',
+      left: '50%',
+      top: '50%',
+      transform: [{ translateX: -MAP_PIN_HEAD / 2 }, { translateY: -MAP_PIN_HEIGHT }],
+    },
     // **The card a map pick stands on** (issue #30): a chosen mark's, a dropped pin's, placing's
     // own. The sheet's ground and top corners (§0.2 `sheet`, the Map tab's sheet), the place's name
     // over its list row's line, *Close* in the one treatment for leaving, and the app's one

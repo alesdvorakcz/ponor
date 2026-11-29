@@ -830,6 +830,14 @@ export const cs = {
      * hang it off a noun instead of a preposition: *U lokality Vrak Teti*, *3,4 km od lokality
      * Vrak Teti* — *poblíž* would want a genitive no template can give a name. *Přidáno vámi* is
      * passive for the same reason one sentence serves a lokalita and a centrum. */
+    placing: {
+      titleSite: 'Kde je lokalita?',
+      titleCenter: 'Kde je centrum?',
+      hintSite: 'posuňte mapu, aby špendlík byl na lokalitě',
+      hintCenter: 'posuňte mapu, aby špendlík byl na centru',
+      use: 'Použít tuto polohu',
+      zoomIn: 'přibližte mapu pro přesné umístění',
+    },
     picker: {
       titleSite: 'Vyberte lokalitu',
       titleCenter: 'Vyberte centrum',
