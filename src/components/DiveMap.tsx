@@ -10,7 +10,9 @@ import {
   MAP_CHOSEN,
   MAP_COUNT,
   MAP_DOT,
+  MAP_HALO_SIZE,
   MAP_LABEL_GAP,
+  MAP_LABEL_METRICS,
   MAP_MARK_SLOT,
   MAP_PIN,
   MAP_SQUARE,
@@ -223,9 +225,13 @@ export interface DiveMapHandle {
  * could not be pressed at all — found by being the first task with a catalogue row positioned to
  * tap, and confirmed by growing the dot until it answered. So the box went, the marks became
  * 26 pt discs, and the size of the mark was the target. A mocked map could never have said so: it
- * measures no view and produces no gesture. **Since #84 the drawn marks are smaller again and sit
- * in a 44 pt slot** (`mapPinSlot`); on the simulator a press 10 pt off a 15 pt dot's centre still
- * reached it, so the slot is what is hit-tested now, not the drawing.
+ * measures no view and produces no gesture. **Since #84 the drawn marks are smaller again, and on
+ * iOS the target is the 22 pt box** Apple Maps centres on the coordinate (`mapPin`), not the drawing
+ * and not the 44 pt slot it sits in (`mapPinSlot`): on the simulator a press 10 pt off a 15 pt
+ * dot's centre reached it, and presses 12 to 26 pt off a pill's centre did not (review of PR #85).
+ * The slot overflows the native view, and what overflows it is drawn but not hit-tested — the
+ * name beside a mark is the same case (`MapMarkItem`). That leaves the target below M3c's 26 pt,
+ * recorded in DESIGN.md §0.5 as the price of the one layout that sits true.
  *
  * ── Three kinds on one map, told apart by shape and by name (issue #84) ───────────────────
  *
@@ -271,7 +277,8 @@ const MARK_GLYPH_SIZE_CHOSEN = Math.round(MARK_GLYPH_SIZE * MAP_CHOSEN);
 
 /**
  * **How wide a mark is drawn, halved** — so its label starts `MAP_LABEL_GAP` clear of the mark's
- * own edge whatever its kind, and `placeLabels` knows what a label must not cover. The diver's own
+ * own edge whatever its kind, and `placeLabels` knows what another label must not cover (for a
+ * chosen mark, its wider halo: `clearRadius` below). The diver's own
  * pill grows with its count; its width here is an estimate from the digits (Plex Mono is fixed
  * pitch, so the estimate is close), never a measurement.
  */
@@ -401,16 +408,22 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
   const sides = useMemo(() => {
     const candidates = marks.map((mark) => {
       const chosen = isChosen(mark, selected);
+      const half = markHalfWidth(mark, chosen);
       return {
         id: `${mark.kind}:${mark.key}`,
         point: mark.point,
-        markRadius: markHalfWidth(mark, chosen),
-        labelWidth: estimateLabelWidth(mark.name),
+        markRadius: half,
+        // A chosen mark's halo is wider than the grown mark, and no other name is laid across it.
+        clearRadius: chosen ? Math.max(half, MAP_HALO_SIZE / 2) : half,
+        labelWidth: estimateLabelWidth(mark.name, MAP_LABEL_METRICS),
         priority: labelPriority(mark),
+        // A chosen name may cover only what is drawn beneath it, and MapKit keeps a chosen mark at
+        // its kind's level (`MARK_Z`'s note).
+        layer: MARK_Z[mark.kind],
         chosen,
       };
     });
-    return placeLabels(candidates, camera, size);
+    return placeLabels(candidates, camera, size, MAP_LABEL_METRICS);
   }, [marks, selected, camera, size]);
   return (
     <MapView
@@ -492,8 +505,8 @@ function isChosen(mark: MapMark, selected: MapMarkRef | null): boolean {
  * by an amount that changed with the name. A fixed 22 pt box with everything centred on it drew
  * every mark on its coordinate, within a pixel, and stays there as the camera moves — found on the
  * simulator by comparing each layout against the old 26 pt discs at the same points. The cost is
- * that the name, being outside the native view's bounds, is drawn but cannot be pressed; the mark
- * can.
+ * that only the box itself can be pressed: the name, being outside the native view's bounds, is
+ * drawn but cannot be pressed, and the mark only within the box's 22 pt (DESIGN.md §0.5).
  *
  * **On Android the row is made symmetric about the mark** by an invisible copy of the name on the
  * far side, and centred by `anchor`: Android draws a custom marker from a bitmap of the view's own

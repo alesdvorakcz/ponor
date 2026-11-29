@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, type Href } from 'expo-router';
 import {
   FlatList,
@@ -51,8 +51,8 @@ import {
   type MapFocusKind,
 } from '../domain/mapFocus';
 import { catalogueSiteIdentity } from '../domain/siteIdentity';
-import { type DiveCenter, type DiveSite } from '../domain/types';
-import { t, useT, type TranslationKey } from '../i18n';
+import { type Dive, type DiveCenter, type DiveSite } from '../domain/types';
+import { activeLanguage, t, useT, type TranslationKey } from '../i18n';
 import {
   diveSiteLabel,
   formatCenterMarkLabel,
@@ -221,6 +221,66 @@ function catalogueMarks<T extends { id: string }>(
   label: (name: string) => string,
 ): MapMark[] {
   return placed.map(({ row, point }) => ({ kind, key: row.id, name: name(row), label: label(name(row)), point }));
+}
+
+/**
+ * **The three populations for a given filter, each of them empty when its kind is off** — so
+ * everything below (the marks, the region, the summary's figures and the selection lookup) is
+ * computed from what is actually on the map rather than from what the device happens to hold.
+ *
+ * **A function of the filter rather than three `const`s, because it is asked twice** (M3l): once
+ * for what to draw now, and once inside `toggleKind` for what a press is about to produce. The
+ * alternative was an effect comparing the filter to its own previous value after the render had
+ * already happened, and the linter is right to refuse the shape it needs — but the deeper reason
+ * is §4.1: a second derivation of "which marks does this filter draw" is a second answer waiting
+ * to disagree with the first.
+ *
+ * **Outside the component, and its answer kept between renders** (`useMemo` in `MapScreen`): the
+ * map places every name beside every mark again whenever the marks it is handed change (DiveMap's
+ * `sides`), and a fresh array on every render of this screen was a change on every render — every
+ * name re-placed across the whole community catalogue, which #76's import makes large.
+ */
+function drawnFor(
+  kinds: ReadonlySet<MapMarkKind>,
+  dives: readonly Dive[],
+  sites: readonly DiveSite[],
+  centers: readonly DiveCenter[],
+) {
+  const places: MapSite[] = kinds.has('mine') ? groupDivesByPlace(dives, sites) : [];
+  // **The catalogue sites that are not already standing under one of the diver's own marks.**
+  // A dived site's mark and its community dot are not near each other, they are the same
+  // coordinate: since #39 the diver's mark stands on the site's own position.
+  // `sitesWithoutYourMark` (domain/mapSites.ts) settles it by identity rather than by distance,
+  // and the place's sheet below carries the row's facts so nothing is lost with the dot.
+  const communitySites = kinds.has('community')
+    ? sitesWithoutYourMark(withPoints(sites), places)
+    : [];
+  const placedCentres = kinds.has('centers') ? withPoints(centers) : [];
+
+  const marks: MapMark[] = [
+    ...places.map((place): MapMark => ({
+      kind: 'mine',
+      key: place.key,
+      // The mark's spoken name says the kind as well as the place, because three kinds are on
+      // one map and the numeral that tells this one apart is invisible to a screen reader
+      // (`format/display.ts`).
+      label: formatDiveMarkLabel(place.label, place.dives.length),
+      // The name drawn beside the mark (issue #84): the place alone — the pill with its count
+      // already says these are your dives.
+      name: place.label,
+      point: place.point,
+      // §3's "badge = count per site". Always drawn, including `1` — see `mapCount`
+      // (theme/styles.ts) for why a bare mark for a single dive would be a legend.
+      badge: String(place.dives.length),
+    })),
+    // `unnamedSite`/`unnamedCenter` rather than a literal, so a catalogue row with no name is
+    // called on this map exactly what the rest of the app calls one (§4.1). §5 asks a new row
+    // only for a name, so this is an edge rather than the norm — but a mark with no label at all
+    // is a mark a screen reader cannot announce.
+    ...catalogueMarks(communitySites, 'community', siteLabel, formatSiteMarkLabel),
+    ...catalogueMarks(placedCentres, 'centers', centreLabel, formatCenterMarkLabel),
+  ];
+  return { places, communitySites, placedCentres, marks };
 }
 
 /**
@@ -471,57 +531,16 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     refit(kind, next);
   };
 
-  /**
-   * **The three populations for a given filter, each of them empty when its kind is off** — so
-   * everything below (the marks, the region, the summary's figures and the selection lookup) is
-   * computed from what is actually on the map rather than from what the device happens to hold.
-   *
-   * **A function of the filter rather than three `const`s, because it is asked twice** (M3l): once
-   * for what to draw now, and once inside `toggleKind` for what a press is about to produce. The
-   * alternative was an effect comparing the filter to its own previous value after the render had
-   * already happened, and the linter is right to refuse the shape it needs — but the deeper reason
-   * is §4.1: a second derivation of "which marks does this filter draw" is a second answer waiting
-   * to disagree with the first.
-   */
-  const drawnFor = (kinds: ReadonlySet<MapMarkKind>) => {
-    const places: MapSite[] = kinds.has('mine') ? groupDivesByPlace(dives, catalogue.sites) : [];
-    // **The catalogue sites that are not already standing under one of the diver's own marks.**
-    // A dived site's mark and its community dot are not near each other, they are the same
-    // coordinate: since #39 the diver's mark stands on the site's own position.
-    // `sitesWithoutYourMark` (domain/mapSites.ts) settles it by identity rather than by distance,
-    // and the place's sheet below carries the row's facts so nothing is lost with the dot.
-    const communitySites = kinds.has('community')
-      ? sitesWithoutYourMark(withPoints(catalogue.sites), places)
-      : [];
-    const placedCentres = kinds.has('centers') ? withPoints(centres.centers) : [];
-
-    const marks: MapMark[] = [
-      ...places.map((place): MapMark => ({
-        kind: 'mine',
-        key: place.key,
-        // The mark's spoken name says the kind as well as the place, because three kinds are on
-        // one map and the numeral that tells this one apart is invisible to a screen reader
-        // (`format/display.ts`).
-        label: formatDiveMarkLabel(place.label, place.dives.length),
-        // The name drawn beside the mark (issue #84): the place alone — the pill with its count
-        // already says these are your dives.
-        name: place.label,
-        point: place.point,
-        // §3's "badge = count per site". Always drawn, including `1` — see `mapCount`
-        // (theme/styles.ts) for why a bare mark for a single dive would be a legend.
-        badge: String(place.dives.length),
-      })),
-      // `unnamedSite`/`unnamedCenter` rather than a literal, so a catalogue row with no name is
-      // called on this map exactly what the rest of the app calls one (§4.1). §5 asks a new row
-      // only for a name, so this is an edge rather than the norm — but a mark with no label at all
-      // is a mark a screen reader cannot announce.
-      ...catalogueMarks(communitySites, 'community', siteLabel, formatSiteMarkLabel),
-      ...catalogueMarks(placedCentres, 'centers', centreLabel, formatCenterMarkLabel),
-    ];
-    return { places, communitySites, placedCentres, marks };
-  };
-
-  const { places, communitySites, placedCentres, marks } = drawnFor(shown);
+  // The marks' spoken labels and an unnamed row's name are worded in the language the app is in,
+  // so a change of language is a change of marks: `language` is not read by `drawnFor`, but its
+  // answer is stale without it.
+  const language = activeLanguage();
+  const onMap = useMemo(
+    () => drawnFor(shown, dives, catalogue.sites, centres.centers),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `language`: see above.
+    [shown, dives, catalogue.sites, centres.centers, language],
+  );
+  const { places, communitySites, placedCentres, marks } = onMap;
 
   /**
    * **Where the map opens.** Every mark framed, on the Map tab; on a focused map, the place —
@@ -575,7 +594,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     camera.current = settled;
   }, []);
   const refit = (kind: MapMarkKind, next: ReadonlySet<MapMarkKind>) => {
-    const drawn = drawnFor(next).marks;
+    const drawn = drawnFor(next, dives, catalogue.sites, centres.centers).marks;
     // **What has just arrived, and there is deliberately no branch on which way the switch went.**
     // Switching a kind OFF makes this empty by construction — `drawnFor(next)` draws none of a kind
     // that is not in `next` — and `refitRegion` is what turns no arrivals into no move. A

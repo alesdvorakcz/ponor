@@ -309,11 +309,13 @@ export const PROFILE_SPARK_HEIGHT = 16;
  * (`mapLabel`), over Apple's muted map. Sizes in points.
  *
  * `MAP_MARK_SLOT` is the square every mark is drawn in, whatever its kind: the mark sits in its
- * middle, so the mark's centre is the coordinate (`anchor`, DiveMap.tsx) for every kind and size,
- * and a chosen mark grows inside it without moving. It is 44 because that is the tap target
- * §0.5 asks of a control; whether MapKit hit-tests the slot or only what is drawn in it is the
- * simulator's question (M3c measured the latter once), and the label beside a mark is pressable
- * too.
+ * middle, so the mark's centre is the coordinate for every kind and size, and a chosen mark grows
+ * inside it without moving. **On iOS it is not the tap target**: it is centred on the 22 pt box
+ * Apple Maps hit-tests (`MAP_PIN`) and overflows it, and what overflows that box is drawn but not
+ * pressed — on the simulator, presses 12 pt and more off a mark's centre missed it (review of PR
+ * #85), and the name beside a mark cannot be pressed for the same reason. DESIGN.md §0.5 records
+ * the 22 pt target as an exception. On Android, which draws a marker from its own bounds, the slot
+ * is the marker and so the target; that is not checked on a device.
  */
 export const MAP_MARK_SLOT = 44;
 /**
@@ -340,6 +342,21 @@ export const MAP_HALO_SIZE = MAP_COUNT * MAP_CHOSEN + 2 * MAP_HALO;
 /** The name beside a mark (`mapLabel`): its height, and its gap from the mark's edge. */
 export const MAP_LABEL_HEIGHT = 22;
 export const MAP_LABEL_GAP = 6;
+/** The name's pill: its padding either side of the text, and the widest it is drawn — 8 pt short
+ * of its lane (`MAP_LABEL_MAX`), so the pill never meets the lane's far end. */
+export const MAP_LABEL_PADDING = 8;
+export const MAP_LABEL_PILL_MAX = MAP_LABEL_MAX - 8;
+/**
+ * **The name's sizes, as the one place that decides where names go reads them**
+ * (`placeLabels` and `estimateLabelWidth`, domain/mapLabels.ts, by way of DiveMap). Placing a name
+ * and drawing it from two copies of these numbers would agree only until one of them changed.
+ */
+export const MAP_LABEL_METRICS = {
+  height: MAP_LABEL_HEIGHT,
+  gap: MAP_LABEL_GAP,
+  padding: MAP_LABEL_PADDING,
+  maxWidth: MAP_LABEL_PILL_MAX,
+} as const;
 
 function build(scheme: ColorScheme) {
   const theme = themeFor(scheme);
@@ -2027,10 +2044,10 @@ function build(scheme: ColorScheme) {
     // The name beside a mark: a muted pill (`mapLabel`, tokens.js) with a pointer at the mark.
     // Chosen, it turns to ink — the one inverted thing on the map, as a chosen chip is (§0.6).
     mapLabel: {
-      maxWidth: MAP_LABEL_MAX - 8,
+      maxWidth: MAP_LABEL_PILL_MAX,
       height: MAP_LABEL_HEIGHT,
       borderRadius: 6,
-      paddingHorizontal: 8,
+      paddingHorizontal: MAP_LABEL_PADDING,
       justifyContent: 'center',
       backgroundColor: theme.mapLabel,
     },

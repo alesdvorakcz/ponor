@@ -1917,6 +1917,24 @@ describe('in Czech', () => {
     expect(textIn(t)).toContain('Mapa');
     expect(textIn(t)).not.toContain('Map');
   });
+
+  /**
+   * **The marks are kept between renders, and a change of language is a change of them** (review
+   * of #85): their spoken labels are worded in the app's language, and nothing they are built
+   * from — the dives, the catalogue, the filter — changes when the language does.
+   */
+  it('re-words its marks when the language changes under it', async () => {
+    await cleanup();
+    setActiveLanguage('en');
+    mockUseDives.mockReturnValue(divesState([pinned(), pinned({ id: 'd2' })]));
+    const t = await show();
+    expect(markLabels(t)).toEqual(['Blue Hole, 2 dives']);
+
+    await act(() => {
+      setActiveLanguage('cs');
+    });
+    expect(markLabels(t)).toEqual(['Blue Hole, 2 ponory']);
+  });
 });
 
 // ---------------------------------------------------------------------------------------
@@ -1928,6 +1946,29 @@ describe('in Czech', () => {
  * label, which also names the kind (*"Blue Hole, 2 dives"*, *"Vis, dive site"*): beside the mark
  * the shape already says the kind. Laid out first, because a map with no size names nothing.
  */
+/**
+ * **The map is handed the same marks while nothing they are built from changes** (review of #85):
+ * it places every name beside every mark again whenever its marks change, so a fresh set on every
+ * render of this screen was every name re-placed on every render, across the whole community
+ * catalogue. Choosing a mark re-renders the screen and changes none of what the marks are built
+ * from, so every mark keeps the very coordinate object it was drawn with.
+ */
+it('hands the map the same marks when nothing they are built from has changed', async () => {
+  mockUseDives.mockReturnValue(divesState([pinned()]));
+  const t = await show();
+  await press(t, 'Show community sites');
+  const before = markers(t).map((m) => m.props.coordinate as unknown);
+  expect(before).toHaveLength(2);
+
+  await tapMark(t, 'Blue Hole, 1 dive');
+  // The screen did re-render: the pressed mark is the chosen one now, its sheet open.
+  const halo = makeStyles('light').mapMarkHalo;
+  expect(markers(t).filter((m) => m.queryAll((n) => [n.props?.style].flat(5).includes(halo)).length > 0)).toHaveLength(1);
+  const after = markers(t).map((m) => m.props.coordinate as unknown);
+  expect(after).toHaveLength(2);
+  after.forEach((coordinate, i) => expect(coordinate).toBe(before[i]));
+});
+
 it('names each mark beside it by its place alone', async () => {
   mockUseDives.mockReturnValue(divesState([pinned(), pinned({ id: 'd2' })]));
   mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, site({ id: 'vis', name: 'Vis', latitude: 43.06, longitude: 16.18 })]));

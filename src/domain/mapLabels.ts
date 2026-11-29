@@ -12,14 +12,18 @@ import { type MapPoint, type MapRegion } from './mapSites';
  *
  * **The rule, in the order it is applied:**
  *
- *  1. **The chosen mark first**, so the place a sheet is describing is always named — its label
- *     may cover a neighbouring mark, since it is drawn above every mark, but never leaves the map.
+ *  1. **The chosen mark first**, so the place a sheet is describing is named whenever it can be.
+ *     Its label may cover a neighbouring mark **drawn beneath its own** — a lower `layer`, which
+ *     is DiveMap's `MARK_Z` — and never one at its level or above: MapKit keeps a chosen mark at
+ *     its kind's level rather than lifting it (DiveMap's `MARK_Z` note measured that), so a
+ *     focused community site's name laid over one of the diver's pills would be drawn under it.
  *  2. **Then the diver's own places, most dives first; then centres; then community sites.** The
  *     same order as DiveMap's `MARK_Z` — the mark that says the most wins an overlap — applied to
  *     the one thing marks now compete for that `zIndex` cannot settle.
  *  3. **Each label tries the mark's right side, then its left**, and takes the first that stays on
- *     screen and covers neither another label nor another mark. Neither fits: no label — the mark
- *     is still drawn, still pressable, and named by its sheet or page.
+ *     screen and covers neither another label nor another mark — nor a chosen mark's halo, which
+ *     is wider than the mark (`clearRadius`). Neither fits: no label — the mark is still drawn,
+ *     still pressable, and named by its sheet or page.
  *
  * **Pure, and asked again whenever the camera settles** (`onRegionChangeComplete`), never per
  * frame of a gesture: a pinch shows the labels it started with until it comes to rest, then the set
@@ -31,6 +35,10 @@ import { type MapPoint, type MapRegion } from './mapSites';
  * and correct to within a point or two at the zoom a label can be read at. A label's width is
  * likewise estimated from its text (`estimateLabelWidth`), so two labels that only just touch may
  * be judged a few points apart either way — which the gap below absorbs.
+ *
+ * **The label's sizes come from what draws it** (`LabelMetrics`, passed in by DiveMap from
+ * theme/styles.ts' `MAP_LABEL_METRICS`), never a copy of them here, so placing a label and
+ * drawing it cannot disagree about how big it is.
  */
 
 /** Which side of its mark a label is drawn on. */
@@ -40,13 +48,33 @@ export type LabelSide = 'right' | 'left';
 export interface LabelCandidate {
   id: string;
   point: MapPoint;
-  /** Half the mark's drawn width, in points — the label starts this far from the coordinate. */
+  /** Half the mark's drawn width, in points — its own label starts this far from the coordinate,
+   * plus the gap. */
   markRadius: number;
+  /** Half the width of what the mark puts on the map, which every other label keeps clear of: the
+   * mark itself, or for a chosen mark its halo, which is wider than the grown mark. */
+  clearRadius: number;
   /** The label's width in points (`estimateLabelWidth`). */
   labelWidth: number;
   /** Higher is placed first; the chosen mark is always placed before any other. */
   priority: number;
+  /** Which marks are drawn over which, the higher on top (DiveMap's `MARK_Z`): a chosen mark's
+   * label may cover only a mark with a lower layer than its own. */
+  layer: number;
   chosen: boolean;
+}
+
+/** **How big a label is drawn**, in points — the pill DiveMap draws (`mapLabel`,
+ * theme/styles.ts), which owns these numbers. */
+export interface LabelMetrics {
+  /** The pill's height. */
+  height: number;
+  /** Between a mark's edge and the near end of its label. */
+  gap: number;
+  /** The pill's padding on each side of its text. */
+  padding: number;
+  /** The widest the pill is drawn; a longer name is cut with an ellipsis inside it. */
+  maxWidth: number;
 }
 
 /** The map's size in points, from its layout. */
@@ -55,10 +83,12 @@ export interface MapSize {
   height: number;
 }
 
-/** A label's height in points — the pill DiveMap draws (`mapLabel`, theme/styles.ts). */
-export const LABEL_HEIGHT = 22;
-/** Between a mark's edge and its label's pointer, in points. */
-export const LABEL_GAP = 6;
+/**
+ * Points added to every estimated width. The pill's pointer reaches back into the gap rather than
+ * past the pill's far end, so this is slack, not the pointer: a misjudged width drops a label
+ * rather than letting two touch.
+ */
+const ESTIMATE_SLACK = 4;
 
 interface Rect {
   left: number;
@@ -100,12 +130,14 @@ export function projectPoint(point: MapPoint, region: MapRegion, size: MapSize):
 
 /**
  * **A label's width from its text**, in points: Archivo Medium at 12.5 averages a little over
- * half its size per character, plus the pill's padding and its pointer. An estimate on purpose —
- * see this module's note — and generous rather than tight, so a misjudgement drops a label rather
- * than letting two overlap.
+ * half its size per character, plus the pill's padding — and **never more than the pill is drawn**
+ * (`maxWidth`), since a longer name is cut with an ellipsis rather than widening it. Unbounded, a
+ * thirty-letter name was judged about 250 pt wide: dropped where its real pill fitted, and its
+ * phantom pushing its neighbours' names off too. An estimate on purpose — see this module's note —
+ * and generous rather than tight (`ESTIMATE_SLACK`).
  */
-export function estimateLabelWidth(name: string): number {
-  return Math.ceil(name.length * 7.2) + 8 * 2 + 4;
+export function estimateLabelWidth(name: string, metrics: Pick<LabelMetrics, 'padding' | 'maxWidth'>): number {
+  return Math.min(Math.ceil(name.length * 7.2) + metrics.padding * 2, metrics.maxWidth) + ESTIMATE_SLACK;
 }
 
 /**
@@ -116,32 +148,43 @@ export function placeLabels(
   candidates: readonly LabelCandidate[],
   region: MapRegion,
   size: MapSize,
+  metrics: Pick<LabelMetrics, 'height' | 'gap'>,
 ): Map<string, LabelSide> {
   const placed = new Map<string, LabelSide>();
   if (size.width <= 0 || size.height <= 0 || region.longitudeDelta <= 0 || region.latitudeDelta <= 0) return placed;
   const at = new Map(candidates.map((c) => [c.id, projectPoint(c.point, region, size)]));
-  // Every mark is an obstacle, so a label never covers a mark it does not belong to.
-  const marks: { id: string; rect: Rect }[] = candidates.map((c) => {
+  const map: Rect = { left: 0, top: 0, right: size.width, bottom: size.height };
+  // Every mark is an obstacle, so a label never covers a mark it does not belong to — every mark
+  // that is on the map, that is: a label never leaves the map, so a mark wholly off it can never be
+  // in one's way, and a catalogue the size of a country's need not be compared against it.
+  const marks: { id: string; layer: number; rect: Rect }[] = [];
+  for (const c of candidates) {
     const p = at.get(c.id) as { x: number; y: number };
-    return { id: c.id, rect: { left: p.x - c.markRadius, top: p.y - c.markRadius, right: p.x + c.markRadius, bottom: p.y + c.markRadius } };
-  });
+    const r = c.clearRadius;
+    const rect = { left: p.x - r, top: p.y - r, right: p.x + r, bottom: p.y + r };
+    if (overlaps(rect, map)) marks.push({ id: c.id, layer: c.layer, rect });
+  }
   const labels: Rect[] = [];
   const order = [...candidates].sort((a, b) => Number(b.chosen) - Number(a.chosen) || b.priority - a.priority);
   for (const c of order) {
     const p = at.get(c.id) as { x: number; y: number };
     if (p.x < 0 || p.x > size.width || p.y < 0 || p.y > size.height) continue;
-    const top = p.y - LABEL_HEIGHT / 2;
+    const top = p.y - metrics.height / 2;
+    const bottom = top + metrics.height;
+    const near = c.markRadius + metrics.gap;
     const sides: [LabelSide, Rect][] = [
-      ['right', { left: p.x + c.markRadius + LABEL_GAP, top, right: p.x + c.markRadius + LABEL_GAP + c.labelWidth, bottom: top + LABEL_HEIGHT }],
-      ['left', { left: p.x - c.markRadius - LABEL_GAP - c.labelWidth, top, right: p.x - c.markRadius - LABEL_GAP, bottom: top + LABEL_HEIGHT }],
+      ['right', { left: p.x + near, top, right: p.x + near + c.labelWidth, bottom }],
+      ['left', { left: p.x - near - c.labelWidth, top, right: p.x - near, bottom }],
     ];
     for (const [side, rect] of sides) {
       const onScreen = rect.left >= 0 && rect.right <= size.width && rect.top >= 0 && rect.bottom <= size.height;
       if (!onScreen) continue;
       if (labels.some((l) => overlaps(l, rect))) continue;
-      // The chosen mark's label may cover a neighbouring mark — it is drawn above every mark, and
-      // the place its sheet is describing must be named (rule 1 in this module's note).
-      if (!c.chosen && marks.some((m) => m.id !== c.id && overlaps(m.rect, rect))) continue;
+      // The chosen mark's label may cover a mark drawn beneath its own, and only that (rule 1 in
+      // this module's note).
+      const covered = (m: { id: string; layer: number; rect: Rect }) =>
+        m.id !== c.id && overlaps(m.rect, rect) && !(c.chosen && m.layer < c.layer);
+      if (marks.some(covered)) continue;
       placed.set(c.id, side);
       labels.push(rect);
       break;
