@@ -1235,6 +1235,7 @@ describe('the app content column', () => {
     // The *New dive site* page's position card (issue #19): `detailMapCard`'s own frame, whose
     // padding is a distance inside the card and whose margin is the column.
     'newPlacePositionCard',
+    'newPlacePositionRow',
     // Issue #24. The outlined button — the label's air inside the box, exactly as `action`'s —
     // under its shared name, inside the offer card, and as *Sign out*.
     'secondaryAction',

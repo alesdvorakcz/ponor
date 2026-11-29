@@ -5180,7 +5180,23 @@ function build(scheme: ColorScheme) {
     },
     newPlaceSectionTitle: clusterLabel,
     // *Use current position*: the *Show on map* card's look (`placeCard`), as the spec asks.
-    newPlacePositionCard: placeCard,
+    // The Position card (#30): one frame holding two ways to set the position — *Use current
+    // position* and *Choose on map* — each a `placeCard` row, a hairline between them indented to
+    // the words, as the canvas draws it.
+    newPlacePositionCard: detailCardFrame,
+    newPlacePositionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      minHeight: 56,
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+    },
+    newPlacePositionDivider: {
+      height: StyleSheet.hairlineWidth,
+      marginLeft: 16 + 20 + 12,
+      backgroundColor: theme.border,
+    },
     newPlacePositionText: placeCardText,
     newPlacePositionTitle: placeCardTitle,
     newPlacePositionMeta: placeCardMeta,

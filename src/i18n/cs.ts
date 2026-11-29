@@ -741,24 +741,24 @@ export const cs = {
       closeSheet: 'Zavřít {{name}}',
       noDives: 'Zatím žádný zaznamenaný ponor. Ponor se na mapě objeví v místě své lokality.',
       noDiveSitePositions_one:
-        'Váš jediný zaznamenaný ponor je na lokalitě, která zatím nemá polohu. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“.',
+        'Váš jediný zaznamenaný ponor je na lokalitě, která zatím nemá polohu. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
       noDiveSitePositions_few:
-        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“.',
+        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
       noDiveSitePositions_many:
-        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“.',
+        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
       noDiveSitePositions_other:
-        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“.',
+        'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
       noSitesGuest: 'Zatím tu nejsou žádné komunitní lokality. Přijdou s účtem, při první synchronizaci.',
       noSitesMember:
         'Zatím tu nejsou žádné komunitní lokality. Lokality přibývají, jak je potápěči přidávají, a další synchronizace je stáhne.',
       noSitePositions_one:
-        'Jediná potápěčská lokalita v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“.',
+        'Jediná potápěčská lokalita v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
       noSitePositions_few:
-        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“.',
+        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
       noSitePositions_many:
-        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“.',
+        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
       noSitePositions_other:
-        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“.',
+        'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
       noCentresGuest: 'Zatím tu nejsou žádná potápěčská centra. Přijdou s účtem, při první synchronizaci.',
       noCentresMember:
         'Zatím tu nejsou žádná potápěčská centra. Centra přibývají, jak je potápěči přidávají, a další synchronizace je stáhne.',
@@ -898,6 +898,9 @@ export const cs = {
       name: 'Název',
       position: 'Poloha',
       useCurrentPosition: 'Použít aktuální polohu',
+      chooseOnMap: 'Vybrat na mapě',
+      dropAPin: 'označte místo na mapě',
+      pinnedOnMap: 'Označeno na mapě',
       useGpsAltitude: 'Použít výšku z GPS · {{value}}',
       asksThePhone: 'zeptá se telefonu, kde jste',
       fromTheAddress: 'z adresy',

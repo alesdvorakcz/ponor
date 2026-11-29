@@ -2,12 +2,14 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Platform } from 'react-native';
 
 import { addCenter, addSite, findSiteTwins, type SiteTwin } from '../cloud/addToCatalogue';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { setActiveLanguage } from '../i18n';
 import { completePlacePick, placePickRequest, type DiveContext, type PlacePickRequest } from '../navigation/placePick';
+import { openPositionPicker, type PositionPickRequest } from '../navigation/positionPick';
 import { countryFor, countryForAddress } from '../platform/geocode';
 import { currentPosition, type PositionOutcome } from '../platform/location';
 import { makeStyles } from '../theme/styles';
@@ -46,6 +48,9 @@ jest.mock('../platform/location', () => ({
   currentPosition: jest.fn(),
 }));
 jest.mock('../platform/geocode', () => ({ countryFor: jest.fn(), countryForAddress: jest.fn() }));
+// *Choose on map* hands its request to the placing screen's registry (#30), whose own suite proves
+// what it does; this file owns what the page asks it and what the page does with the answer.
+jest.mock('../navigation/positionPick', () => ({ openPositionPicker: jest.fn() }));
 jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
 
 const mockParams = useLocalSearchParams as jest.MockedFunction<typeof useLocalSearchParams>;
@@ -1879,4 +1884,70 @@ it.each([
   await act(async () => {});
   expect(textIn(t)).toContain('asks the phone where you are');
   expect(mockCountry).not.toHaveBeenCalled();
+});
+
+// --- Choose on map (#30) ------------------------------------------------------------------------
+
+describe('Choose on map (#30)', () => {
+  const placed = { latitude: 43.08416, longitude: 16.26286 };
+  const mockOpenPlacing = openPositionPicker as jest.MockedFunction<typeof openPositionPicker>;
+  /** The request the page handed the placing screen, the last time it opened it. */
+  const placingRequest = () => mockOpenPlacing.mock.calls[mockOpenPlacing.mock.calls.length - 1]?.[0] as PositionPickRequest;
+
+  async function placeOnMap(t: RenderResult, at = placed) {
+    await press(t, 'Choose on map');
+    await act(async () => {
+      placingRequest().onPlace(at);
+    });
+  }
+
+  it('offers Choose on map under Use current position', async () => {
+    const t = await showSite();
+    const lines = textIn(t);
+    expect(lines.indexOf('Choose on map')).toBeGreaterThan(lines.indexOf('Use current position'));
+    expect(lines).toContain('drop a pin where it is');
+  });
+
+  it('opens placing on the page’s own pin, named for the place', async () => {
+    const t = await showSite();
+    await locateAt(t);
+    await press(t, 'Choose on map');
+    expect(mockOpenPlacing).toHaveBeenCalledWith(expect.objectContaining({ kind: 'site', name: 'Lom Leštinka', start: pin }));
+  });
+
+  it('takes a placed position, says it was pinned on the map, and drops the altitude offer', async () => {
+    mockPosition.mockResolvedValue({ found: true, latitude: 50.1, longitude: 14.4, altitude: 312.6 });
+    mockCountry.mockResolvedValue('HR');
+    const t = await showSite();
+    await press(t, 'Use current position');
+    expect(has(t, 'Use GPS altitude · 313 m')).toBe(true);
+    await placeOnMap(t);
+    expect(textIn(t)).toEqual(expect.arrayContaining(['Pinned on the map', '43.08416, 16.26286', 'asks the phone where you are']));
+    expect(has(t, 'Use GPS altitude · 313 m')).toBe(false);
+    expect(mockCountry).toHaveBeenLastCalledWith(placed.latitude, placed.longitude);
+  });
+
+  it('goes back to Choose on map after Use current position', async () => {
+    const t = await showSite();
+    await placeOnMap(t);
+    await locateAt(t);
+    expect(textIn(t)).toEqual(expect.arrayContaining(['Choose on map', 'drop a pin where it is']));
+    expect(textIn(t)).not.toContain('Pinned on the map');
+  });
+
+  it('says a page opened from a pin was pinned on the map', async () => {
+    mockParams.mockReturnValue({ token: 'tok', name: 'Kut', latitude: '43.09847', longitude: '16.24955' });
+    const t = await showSite();
+    expect(textIn(t)).toEqual(expect.arrayContaining(['Pinned on the map', '43.09847, 16.24955']));
+  });
+
+  it('offers no Choose on map on the web', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      const t = await showSite();
+      expect(textIn(t)).not.toContain('Choose on map');
+    } finally {
+      os.restore();
+    }
+  });
 });
