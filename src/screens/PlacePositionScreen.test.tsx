@@ -2,6 +2,8 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { StyleSheet } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useDiveCenters, type DiveCenterListState } from '../db/useDiveCenters';
@@ -198,4 +200,28 @@ it('keeps the hint inside the screen’s column, however long its words', async 
   const rows = allNodes(t).filter((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.pickerMapHintRow));
   expect(rows).toHaveLength(1);
   expect(rows[0]?.queryAll((c) => typeof c.type === 'string' && stylesOf(c).includes(styles.pickerMapHint))).toHaveLength(1);
+});
+
+// **The pin and the map share one frame, ending above the home indicator** (#30, measured on the
+// simulator): Apple Maps centres its camera on what the indicator leaves clear, so with the map
+// running under it the camera's centre — the point *Use this position* places — sat 17 pt above
+// the pin's tip, some 67 m away on the water. Ended above the indicator, the frame's middle is the
+// camera's centre, and the pin stands on it.
+it('stands the map and its pin in one frame that ends above the home indicator', async () => {
+  expect(styles.placePositionFrame).toBeDefined();
+  const t = await render(
+    <SafeAreaInsetsContext.Provider value={{ top: 59, right: 0, bottom: 34, left: 0 }}>
+      <PlacePositionScreen />
+    </SafeAreaInsetsContext.Provider>,
+  );
+  await act(async () => {});
+  const frames = allNodes(t).filter((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.placePositionFrame));
+  expect(frames).toHaveLength(1);
+  const frame = frames[0] as Node;
+  expect(StyleSheet.flatten(frame.props.style as object)).toMatchObject({ bottom: 34 });
+  expect(frame.queryAll((n) => n.props?.initialRegion !== undefined)).not.toHaveLength(0);
+  expect(frame.queryAll((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.mapDroppedPin))).toHaveLength(1);
+  // The card still reaches the screen's bottom edge: it is not in the frame.
+  expect(frame.queryAll((n) => n.children.includes('Use this position'))).toHaveLength(0);
+  expect(textIn(t)).toContain('Use this position');
 });

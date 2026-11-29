@@ -5266,6 +5266,11 @@ function build(scheme: ColorScheme) {
       flex: 1,
       marginTop: 8,
     },
+    // The map's frame on the placing screen, holding the map and its pin; its bottom is the
+    // screen's own inset, given where it is drawn, so it ends above the home indicator. Apple Maps
+    // centres its camera on what the indicator leaves clear: under it, the camera's centre stood
+    // 17 pt above the frame's middle, where the pin is.
+    placePositionFrame: { position: 'absolute', top: 0, left: 0, right: 0 },
     placePositionPin: {
       position: 'absolute',
       left: '50%',

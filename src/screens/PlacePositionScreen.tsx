@@ -180,18 +180,23 @@ function PlacingMap({
         </View>
       )}
       <View style={styles.pickerMap}>
-        <DiveMap
-          scheme={scheme}
-          region={opening.region}
-          onRegionSettled={setCamera}
-          marks={marks}
-          selected={null}
-          // Drawn so a duplicate is in sight; nothing to open here.
-          onSelect={() => {}}
-          showsUserLocation={false}
-        />
-        <View style={styles.placePositionPin} pointerEvents="none">
-          <DroppedPinDrawing scheme={scheme} />
+        {/* The pin's tip must be the camera's centre, the point placed: Apple Maps centres the
+            camera on what the home indicator leaves clear, so the map and its pin share a frame
+            that ends above it, and the pin stands in that frame's middle. */}
+        <View style={[styles.placePositionFrame, { bottom: insets.bottom }]}>
+          <DiveMap
+            scheme={scheme}
+            region={opening.region}
+            onRegionSettled={setCamera}
+            marks={marks}
+            selected={null}
+            // Drawn so a duplicate is in sight; nothing to open here.
+            onSelect={() => {}}
+            showsUserLocation={false}
+          />
+          <View style={styles.placePositionPin} pointerEvents="none">
+            <DroppedPinDrawing scheme={scheme} />
+          </View>
         </View>
         <View style={styles.pickerMapHintRow} pointerEvents="none">
           <View style={styles.pickerMapHint}>
