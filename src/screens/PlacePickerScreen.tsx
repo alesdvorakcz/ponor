@@ -361,11 +361,16 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
    * (`useMapOpening`; the owner's call). The keyboard goes down: the map is what the diver looks
    * at now. Off while asking drops the ask.
    */
+  // **Not before the logbook has answered** (review of PR #88): until both reads have, the places
+  // and the dives are both `[]`, and the rule would take "nothing to frame" for the truth and ask for
+  // the location instead of opening on the places dived. Local reads answer within moments.
+  const readsAnswered = catalogue.resolved && divesResolved;
   const toggleMap = () => {
     if (mapOn) {
       closeMap();
       return;
     }
+    if (!readsAnswered) return;
     Keyboard.dismiss();
     // A search already typed is what the diver is looking for: the map opens on what it found, as
     // it moves to whenever the search changes. Otherwise the rule, over every place — not only
@@ -558,7 +563,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
             style={styles.pickerNearMe}
             onPress={toggleMap}
             accessibilityRole="button"
-            accessibilityState={{ selected: mapOn, busy: mapAsking }}
+            accessibilityState={{ selected: mapOn, busy: mapAsking, disabled: !mapOn && !readsAnswered }}
           >
             <View style={[styles.pickerNearMePill, mapOn && styles.pickerNearMePillOn]}>
               <Text style={[styles.pickerNearMeLabel, mapOn && styles.pickerNearMeLabelOn]}>

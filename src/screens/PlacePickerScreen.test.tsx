@@ -1095,6 +1095,28 @@ describe('a map with nothing to frame (#30)', () => {
     expect(mapView(framed)?.props.initialRegion).toMatchObject({ latitude: 43.1, longitude: expect.closeTo(16.3, 9) });
   });
 
+  // **Not before the logbook has answered** (review of PR #88): before the reads, the places and the
+  // dives are both `[]`, so a press then would take "nothing to frame" for the truth and ask for the
+  // location — the permission sheet, on a first run — instead of opening on the places dived.
+  it('waits for the logbook before Map does anything', async () => {
+    const dived = site({ name: 'Modrá stěna', ...at(43.1, 16.3) });
+    mockUseDiveSites.mockReturnValue(sitesState([], { resolved: false }));
+    mockUseDives.mockReturnValue({ ...divesState([]), resolved: false });
+    const t = await show();
+    expect(t.getByRole('button', { name: 'Map' }).props.accessibilityState).toMatchObject({ disabled: true });
+    await pressMap(t);
+    expect(mockRough).not.toHaveBeenCalled();
+    expect(mapView(t)).toBeUndefined();
+
+    mockUseDiveSites.mockReturnValue(sitesState([dived]));
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: dived.id })]));
+    await t.rerender(<PlacePickerScreen kind="site" />);
+    expect(t.getByRole('button', { name: 'Map' }).props.accessibilityState).toMatchObject({ disabled: false });
+    await pressMap(t);
+    expect(mockRough).not.toHaveBeenCalled();
+    expect(mapView(t)?.props.initialRegion).toMatchObject({ latitude: 43.1 });
+  });
+
   it('opens on the fix, and leaves Near me off', async () => {
     mockRough.mockResolvedValue({ found: true, ...at(43.5, 16.4) });
     const t = await show();
