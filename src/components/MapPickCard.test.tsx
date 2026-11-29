@@ -4,8 +4,7 @@ import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { MapPickCard } from './MapPickCard';
 
 function textIn(t: RenderResult): string[] {
-  return t.root
-    .queryAll((n) => n.type === 'Text')
+  return (t.root?.queryAll((n) => n.type === 'Text') ?? [])
     .flatMap((n) => n.children)
     .filter((c): c is string => typeof c === 'string');
 }

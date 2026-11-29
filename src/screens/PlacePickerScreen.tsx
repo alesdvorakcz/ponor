@@ -31,8 +31,8 @@ import { useDiveSite } from '../db/useDiveSite';
 import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { catalogueUnreadable } from '../domain/logbook';
-import { pointOf, regionFor, type MapPoint, type MapRegion } from '../domain/mapSites';
-import { pickerMapOpening, refusedRegion } from '../domain/pickerMap';
+import { pointOf, regionFor, type MapPoint } from '../domain/mapSites';
+import { pickerMapOpening } from '../domain/pickerMap';
 import {
   NEAR_ME_RADIUS_KM,
   pickerGroups,
@@ -56,6 +56,7 @@ import {
   type PickerWording,
 } from '../format/display';
 import { useCatalogueSupplement, useNearbySupplement } from '../hooks/useCatalogueSupplement';
+import { useMapOpening } from '../hooks/useMapOpening';
 import { t, useT } from '../i18n';
 import {
   completePlacePick,
@@ -240,10 +241,12 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
   const [query, setQuery] = useState('');
   const [nearMe, setNearMe] = useState<NearMe>({ state: 'off', refusal: null });
   const fix = nearMe.state === 'on' ? nearMe.fix : null;
-  // **The map (#30)**: where it opened while it is on, null while the list is showing. The web
-  // build's map is a stub, so it offers none.
-  const [mapRegion, setMapRegion] = useState<MapRegion | null>(null);
-  const mapOn = mapRegion !== null;
+  // **The map (#30)**: off, asking the phone where the diver is, or open on a region — with the
+  // refusal, when the phone said no (`useMapOpening`). The web build's map is a stub, so it offers
+  // none.
+  const { opening: mapOpening, open: openMap, close: closeMap } = useMapOpening();
+  const mapOn = mapOpening.state !== 'closed';
+  const mapAsking = mapOpening.state === 'asking';
   const mapOffered = Platform.OS !== 'web';
 
   // §2.3's online supplement, for the table this page is choosing from and never the other: each
@@ -369,11 +372,13 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
   /**
    * **Map on or off.** On, the map opens where `pickerMapOpening` says (domain/pickerMap.ts): the
    * *Near me* fix, else the place the field holds, else (for a centre) the dive's site, else the
-   * places the diver has dived. The keyboard goes down — the map is what the diver looks at now.
+   * places the diver has dived — and with none of those it asks for the rough location
+   * (`useMapOpening`; the owner's call). The keyboard goes down: the map is what the diver looks
+   * at now. Off while asking drops the ask.
    */
   const toggleMap = () => {
     if (mapOn) {
-      setMapRegion(null);
+      closeMap();
       return;
     }
     Keyboard.dismiss();
@@ -389,7 +394,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
       anchor: kind === 'center' ? nearSite : null,
       dived: all.filter((place) => place.group === 'dived').map((place) => place.point),
     });
-    setMapRegion(found ?? (opening === 'ask' ? refusedRegion(all.map((place) => place.point)) : opening));
+    openMap(found ?? opening, () => all.map((place) => place.point));
   };
 
   const typed = query.trim();
@@ -466,7 +471,13 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
 
   const on = nearMe.state === 'on';
   const busy = nearMe.state === 'locating';
-  const refusal = nearMe.state === 'off' && nearMe.refusal !== null ? refusalSentence(nearMe.refusal) : null;
+  // Near me's refusal, or the map's when it asked for the same fix and was refused.
+  const refusal =
+    nearMe.state === 'off' && nearMe.refusal !== null
+      ? refusalSentence(nearMe.refusal)
+      : mapOpening.state === 'open' && mapOpening.refusal !== null
+        ? refusalSentence(mapOpening.refusal)
+        : null;
 
   const renderItem = ({ item }: { item: PickerItem }) => {
     switch (item.type) {
@@ -562,10 +573,12 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
             style={styles.pickerNearMe}
             onPress={toggleMap}
             accessibilityRole="button"
-            accessibilityState={{ selected: mapOn }}
+            accessibilityState={{ selected: mapOn, busy: mapAsking }}
           >
             <View style={[styles.pickerNearMePill, mapOn && styles.pickerNearMePillOn]}>
-              <Text style={[styles.pickerNearMeLabel, mapOn && styles.pickerNearMeLabelOn]}>{t('picker.map')}</Text>
+              <Text style={[styles.pickerNearMeLabel, mapOn && styles.pickerNearMeLabelOn]}>
+                {mapAsking ? t('picker.locating') : t('picker.map')}
+              </Text>
             </View>
           </Pressable>
         )}
@@ -575,12 +588,15 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
           <Text style={styles.pickerNoteText}>{refusal}</Text>
         </View>
       )}
-      {mapRegion !== null ? (
+      {mapAsking ? (
+        // The map's place while the phone answers: the ground, and nothing drawn on it yet.
+        <View style={styles.pickerMap} />
+      ) : mapOpening.state === 'open' ? (
         <PickerMap
           kind={kind}
           scheme={scheme}
           places={mapPlaces}
-          region={mapRegion}
+          region={mapOpening.region}
           query={query}
           wording={wording}
           onUse={pick}

@@ -429,15 +429,16 @@ export const en = {
        * positionDenied` already said "the device's Settings" for the same act — one of the two
        * was wrong and it was this one. */
       locationGrantedNote:
-        'Ponor can pin a new place where you are, and list places near you. Open the device’s Settings to change that.',
+        'Ponor can pin a new place where you are, and find places near you. Open the device’s Settings to change that.',
       locationDenied: 'Not allowed',
       locationDeniedNote:
         'Ponor may not use your location. iOS asks once and never again, so Settings is the only place this can change.',
       locationUndetermined: 'Not asked yet',
-      /** Two controls ask: the create page's *Use current position* and the picker's *Near me*. The
-       * dive form's GPS row was a third from issue #19 until #39 took the position off the dive. */
+      /** Three controls ask: the create page's *Use current position*, the picker's *Near me*,
+       * and its *Map* when there is nothing to frame (#30). The dive form's GPS row asked too from
+       * issue #19 until #39 took the position off the dive. */
       locationUndeterminedNote:
-        'Nobody has been asked yet — Ponor asks the first time you pin a new place, or tap Near me.',
+        'Nobody has been asked yet — Ponor asks the first time you pin a new place, or tap Near me or Map.',
       locationServicesOff: 'Location Services off',
       locationServicesOffNote:
         'Location Services are off for the whole device, so nothing on it can be located. That switch is the device’s, not Ponor’s.',

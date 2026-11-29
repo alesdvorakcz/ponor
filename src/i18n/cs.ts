@@ -393,7 +393,7 @@ export const cs = {
       /** `aplikace`, for `locationGrantedNote`'s reason: the sentence said *připnete ponor* until
        * #39. */
       locationUndeterminedNote:
-        'Nikdo se zatím neptal — aplikace se zeptá, až poprvé připnete nové místo nebo klepnete na „V okolí“.',
+        'Nikdo se zatím neptal — aplikace se zeptá, až poprvé připnete nové místo nebo klepnete na „V okolí“ či „Mapa“.',
       locationServicesOff: 'Polohové služby vypnuté',
       locationServicesOffNote:
         'Polohové služby jsou vypnuté pro celé zařízení, takže na něm nelze nic lokalizovat. Ten přepínač patří zařízení, ne Ponoru.',

@@ -1060,3 +1060,95 @@ describe('a new place on the map (#30)', () => {
     });
   });
 });
+
+describe('a map with nothing to frame (#30)', () => {
+  const at = (latitude: number, longitude: number) => ({ latitude, longitude });
+  const mapView = (t: RenderResult) => allNodes(t).find((n) => n.props?.initialRegion !== undefined);
+
+  async function show() {
+    const t = await render(<PlacePickerScreen kind="site" />);
+    await act(async () => {});
+    return t;
+  }
+
+  async function pressMap(t: RenderResult) {
+    await act(async () => {
+      fireEvent.press(t.getByRole('button', { name: /^(Map|Locating…)$/ }));
+    });
+  }
+
+  it('asks for the rough location only when the map has nothing to frame', async () => {
+    mockRough.mockResolvedValue({ found: true, ...at(43.5, 16.4) });
+    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', ...at(43.06, 16.18) })]));
+    const asked = await show();
+    await pressMap(asked);
+    expect(mockRough).toHaveBeenCalledTimes(1);
+    await cleanup();
+
+    mockRough.mockClear();
+    const dived = site({ name: 'Modrá stěna', ...at(43.1, 16.3) });
+    mockUseDiveSites.mockReturnValue(sitesState([dived]));
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: dived.id })]));
+    const framed = await show();
+    await pressMap(framed);
+    expect(mockRough).not.toHaveBeenCalled();
+    expect(mapView(framed)?.props.initialRegion).toMatchObject({ latitude: 43.1, longitude: expect.closeTo(16.3, 9) });
+  });
+
+  it('opens on the fix, and leaves Near me off', async () => {
+    mockRough.mockResolvedValue({ found: true, ...at(43.5, 16.4) });
+    const t = await show();
+    await pressMap(t);
+    await act(async () => {});
+    expect(mapView(t)?.props.initialRegion).toMatchObject({ latitude: 43.5, longitude: expect.closeTo(16.4, 9) });
+    expect(t.getByRole('button', { name: 'Near me' }).props.accessibilityState).toMatchObject({ selected: false });
+  });
+
+  it('opens zoomed out under the refusal sentence when refused', async () => {
+    mockRough.mockResolvedValue({ found: false, reason: 'denied' });
+    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', ...at(43, 16) }), site({ name: 'Brač', ...at(44, 17) })]));
+    const t = await show();
+    await pressMap(t);
+    await act(async () => {});
+    expect(textIn(t)).toContain('Location is off for Ponor. Turn it on in the device’s Settings.');
+    expect(mapView(t)?.props.initialRegion).toMatchObject({ latitude: 43.5, longitude: expect.closeTo(16.5, 9) });
+  });
+
+  it('says Locating… on the pill and draws no map while the phone answers', async () => {
+    const fix = deferred<PositionOutcome>();
+    mockRough.mockReturnValue(fix.promise);
+    const t = await show();
+    await pressMap(t);
+    expect(t.getByRole('button', { name: 'Locating…' })).toBeTruthy();
+    expect(mapView(t)).toBeUndefined();
+    await act(async () => {
+      fix.resolve({ found: true, ...at(43.5, 16.4) });
+    });
+  });
+
+  /** #30's review focus: an answer that lands after the diver moved on changes nothing. */
+  it('drops a fix that lands after Map was switched off', async () => {
+    const fix = deferred<PositionOutcome>();
+    mockRough.mockReturnValue(fix.promise);
+    const t = await show();
+    await pressMap(t);
+    await pressMap(t);
+    await act(async () => {
+      fix.resolve({ found: true, ...at(43.5, 16.4) });
+    });
+    expect(mapView(t)).toBeUndefined();
+    expect(t.getByRole('button', { name: 'Map' }).props.accessibilityState).toMatchObject({ selected: false });
+  });
+
+  it('drops a fix that lands after the page closed', async () => {
+    const fix = deferred<PositionOutcome>();
+    mockRough.mockReturnValue(fix.promise);
+    const t = await show();
+    await pressMap(t);
+    await t.unmount();
+    await act(async () => {
+      fix.resolve({ found: true, ...at(43.5, 16.4) });
+    });
+    expect(mockRough).toHaveBeenCalledTimes(1);
+  });
+});

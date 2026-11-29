@@ -691,7 +691,7 @@ it('draws no pin when there is none', async () => {
 it('fills the square of a centre you have dived with', async () => {
   const styles = makeStyles('light');
   const filled = await draw({ marks: [{ ...CENTRE, dived: true }], region: FRAMED });
-  expect(filled.root.queryAll((n) => stylesOf(n).includes(styles.mapSquareDived))).not.toHaveLength(0);
+  expect(filled.root?.queryAll((n) => stylesOf(n).includes(styles.mapSquareDived)) ?? []).not.toHaveLength(0);
   const plain = await draw({ marks: [CENTRE], region: FRAMED });
-  expect(plain.root.queryAll((n) => stylesOf(n).includes(styles.mapSquareDived))).toHaveLength(0);
+  expect(plain.root?.queryAll((n) => stylesOf(n).includes(styles.mapSquareDived)) ?? []).toHaveLength(0);
 });
