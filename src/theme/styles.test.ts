@@ -1401,6 +1401,20 @@ describe('the app content column', () => {
     }
   });
 
+  // **The hint over a picker's map stops at the column** (#30). Its pill sizes to its words, and
+  // the Czech hint wraps on a phone: positioned on its own, the pill then grew to both screen
+  // edges. So a row standing on the column on both sides is what is positioned, it centres the
+  // pill, and a wrapped hint centres its lines inside it.
+  it('stands the picker map hint on the column and centres a wrapped hint', () => {
+    for (const scheme of ['dark', 'light'] as const) {
+      const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
+      const column = sheet.diveRow?.paddingHorizontal;
+      expect(sheet.pickerMapHintRow).toMatchObject({ position: 'absolute', left: column, right: column, alignItems: 'center' });
+      expect(sheet.pickerMapHint?.position).toBeUndefined();
+      expect(sheet.pickerMapHintText?.textAlign).toBe('center');
+    }
+  });
+
   // **Which styles override that column's own trailing edge, named** (M1m). `paddingHorizontal`
   // sets both edges, and an edge-specific `paddingRight` beside it wins on the right — which is
   // how the Dives header stops short of the floating capsule while its left edge stays in the

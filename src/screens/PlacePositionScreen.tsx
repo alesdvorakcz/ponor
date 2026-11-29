@@ -193,8 +193,10 @@ function PlacingMap({
         <View style={styles.placePositionPin} pointerEvents="none">
           <DroppedPinDrawing scheme={scheme} />
         </View>
-        <View style={styles.pickerMapHint} pointerEvents="none">
-          <Text style={styles.pickerMapHintText}>{t(kind === 'site' ? 'placing.hintSite' : 'placing.hintCenter')}</Text>
+        <View style={styles.pickerMapHintRow} pointerEvents="none">
+          <View style={styles.pickerMapHint}>
+            <Text style={styles.pickerMapHintText}>{t(kind === 'site' ? 'placing.hintSite' : 'placing.hintCenter')}</Text>
+          </View>
         </View>
         <MapPickCard
           scheme={scheme}

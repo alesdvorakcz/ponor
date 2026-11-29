@@ -189,3 +189,13 @@ it('paints nothing the stylesheet does not own', async () => {
   const t = await show();
   expect(unexpectedGraphics(t, 'light')).toEqual([]);
 });
+
+// A hint that wraps — the Czech one does on a phone — grows to the screen's column and no further
+// (#30): its pill sits inside the row that stands on the column.
+it('keeps the hint inside the screen’s column, however long its words', async () => {
+  const t = await show();
+  expect(styles.pickerMapHintRow).toBeDefined();
+  const rows = allNodes(t).filter((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.pickerMapHintRow));
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.queryAll((c) => typeof c.type === 'string' && stylesOf(c).includes(styles.pickerMapHint))).toHaveLength(1);
+});

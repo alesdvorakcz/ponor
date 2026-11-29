@@ -177,8 +177,10 @@ export function PickerMap({
           bottomInset={bottomInset}
         />
       ) : chosenPlace === null ? (
-        <View style={styles.pickerMapHint} pointerEvents="none">
-          <Text style={styles.pickerMapHintText}>{t(preciseEnough(camera) ? 'picker.mapHint' : 'picker.mapHintFar')}</Text>
+        <View style={styles.pickerMapHintRow} pointerEvents="none">
+          <View style={styles.pickerMapHint}>
+            <Text style={styles.pickerMapHintText}>{t(preciseEnough(camera) ? 'picker.mapHint' : 'picker.mapHintFar')}</Text>
+          </View>
         </View>
       ) : (
         <MapPickCard

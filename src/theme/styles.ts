@@ -5238,10 +5238,17 @@ function build(scheme: ColorScheme) {
       flex: 1,
       marginTop: 4,
     },
-    pickerMapHint: {
+    // The row is what is positioned, standing on the column on both sides, so a hint that wraps
+    // (the Czech one does on a phone) grows to the column and no further; the pill sizes to its
+    // words inside it, centred.
+    pickerMapHintRow: {
       position: 'absolute',
       top: 12,
-      alignSelf: 'center',
+      left: CONTENT_INSET,
+      right: CONTENT_INSET,
+      alignItems: 'center',
+    },
+    pickerMapHint: {
       paddingHorizontal: 12,
       paddingVertical: 7,
       borderRadius: 999,
@@ -5251,6 +5258,7 @@ function build(scheme: ColorScheme) {
       fontFamily: fonts.mono,
       fontSize: 11,
       color: theme.fgMuted,
+      textAlign: 'center',
     },
     // **The placing screen** (#30): the map under the header, and the pin held over its middle —
     // the map moves under it, so the pin's tip is always the camera's centre.
