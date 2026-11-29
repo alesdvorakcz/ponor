@@ -440,10 +440,12 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
   // that typing is the way in, as the Search screen's empty field does; it opened on a title, a
   // search and a pill otherwise. Not before both reads have answered, so it never stands for a
   // moment over the *Dived here* rows about to arrive. The centre picker's *Or · No centre* is not a
-  // place, so the line stands above it there.
-  if (typed === '' && nearMe.state === 'off' && groups.length === 0 && divesResolved && catalogue.resolved) {
-    notes.push(t(kind === 'site' ? 'picker.promptSite' : 'picker.promptCenter'));
-  }
+  // place, so the line stands above it there. The list's alone: the map has its own hint.
+  const prompt =
+    typed === '' && nearMe.state === 'off' && groups.length === 0 && divesResolved && catalogue.resolved
+      ? t(kind === 'site' ? 'picker.promptSite' : 'picker.promptCenter')
+      : null;
+  const listNotes = prompt === null ? notes : [...notes, prompt];
 
   const selected = request?.selected ?? null;
   const selectedName =
@@ -578,6 +580,14 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
           <Text style={styles.pickerNoteText}>{refusal}</Text>
         </View>
       )}
+      {/* The list's notes stand over the map too (review of PR #88): an unread catalogue leaves
+          the map empty, and without the reason a pin would be dropped for a place that is there. */}
+      {mapOn &&
+        notes.map((note) => (
+          <View key={note} style={styles.pickerNote}>
+            <Text style={styles.pickerNoteText}>{note}</Text>
+          </View>
+        ))}
       {mapAsking ? (
         // The map's place while the phone answers: the ground, and nothing drawn on it yet.
         <View style={styles.pickerMap} />
@@ -601,9 +611,9 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
           keyExtractor={(item) => item.key}
           renderItem={renderItem}
           ListHeaderComponent={
-            notes.length === 0 ? null : (
+            listNotes.length === 0 ? null : (
               <View>
-                {notes.map((note) => (
+                {listNotes.map((note) => (
                   <View key={note} style={styles.pickerNote}>
                     <Text style={styles.pickerNoteText}>{note}</Text>
                   </View>

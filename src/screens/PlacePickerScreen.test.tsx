@@ -950,6 +950,17 @@ describe('the map (#30)', () => {
     expect(hosts(t, styles.pickerRow)).toHaveLength(0);
   });
 
+  // **The list's notes stand over the map too** (review of PR #88): a catalogue that could not be
+  // read leaves the map empty, and without the reason a diver would drop a pin for a place that is
+  // there. The typing prompt stays the list's: the map has its own hint.
+  it('says the catalogue could not be read over the map, as over the list', async () => {
+    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', ...at(43.06, 16.18) })], { error: new Error('nope') }));
+    const t = await show();
+    await pressMap(t);
+    expect(mapView(t)).toBeDefined();
+    expect(textIn(t)).toContain(catalogueUnreadable());
+  });
+
   it('draws your sites with their count and the rest hollow', async () => {
     const dived = site({ name: 'Modrá stěna', ...at(43.1, 16.3) });
     mockUseDiveSites.mockReturnValue(sitesState([dived, site({ name: 'Stupišće', ...at(43.09, 16.27) })]));
