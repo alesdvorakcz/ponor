@@ -278,15 +278,14 @@ function MapPill({
  *
  * ── What is actually on this map, which is less than the sentence above suggests ───────────
  *
- * A pin needs coordinates, and there are two sources. A dive's own `latitude`/`longitude` has
- * been settable since M2l's *use my location* and is **null on every dive logged before it**
- * (§10: "no dive logged in M1 can carry a GPS point"). `dive_sites.location` and
- * `dive_centers.location` reach the device through a pull, or from the create page when the
- * diver gives a new place one (issue #19) — and §2.3 gives a new centre no position unasked — so
- * the state this screen was built for, and the one it will be in for a while, is a handful of the
- * diver's own pins over an empty catalogue. **Every one of the three filters
- * therefore has an empty case, and §1 binds all of them**: no dives, no catalogue, no permission,
- * no network and no account each open a tab that says something true.
+ * A mark needs coordinates, and since #39 there is one source: the catalogue's own positions,
+ * `dive_sites.location` and `dive_centers.location`, which reach the device through a pull, or
+ * from the create page when the diver gives a new place one (issue #19) — and §2.3 gives a new
+ * place no position unasked. **The diver's own layer is drawn from the catalogue too**: a dive is
+ * on the map at its site's position (`groupDivesByPlace`), so that layer waits for, and fails
+ * with, the catalogue read as well as the logbook's. **Every one of the three filters therefore
+ * has an empty case, and §1 binds all of them**: no dives, no catalogue, no permission, no network
+ * and no account each open a tab that says something true.
  *
  * ── What this screen owns, and what it hands over ─────────────────────────────────────────
  *
@@ -482,13 +481,12 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * to disagree with the first.
    */
   const drawnFor = (kinds: ReadonlySet<MapMarkKind>) => {
-    const places: MapSite[] = kinds.has('mine') ? groupDivesByPlace(dives) : [];
+    const places: MapSite[] = kinds.has('mine') ? groupDivesByPlace(dives, catalogue.sites) : [];
     // **The catalogue sites that are not already standing under one of the diver's own marks.**
-    // A dive and the site it was logged at are not near each other, they are the same coordinate:
-    // §2.3's *Add "…" as a new site* copies the dive's own pin into the new row and pairs the dive
-    // to it by id. `sitesWithoutYourMark` (domain/mapSites.ts) settles it by that identity rather
-    // than by distance, and the place's sheet below carries the row's facts so nothing is lost
-    // with the dot.
+    // A dived site's mark and its community dot are not near each other, they are the same
+    // coordinate: since #39 the diver's mark stands on the site's own position.
+    // `sitesWithoutYourMark` (domain/mapSites.ts) settles it by identity rather than by distance,
+    // and the place's sheet below carries the row's facts so nothing is lost with the dot.
     const communitySites = kinds.has('community')
       ? sitesWithoutYourMark(withPoints(catalogue.sites), places)
       : [];
@@ -532,7 +530,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     marks.length === 0 || target === 'pending'
       ? null
       : found !== null
-        ? focusRegion(found.markAt, opensSheet(found.mark.kind))
+        ? focusRegion(found.point, opensSheet(found.mark.kind))
         : regionFor(marks.map((mark) => mark.point));
 
   /**
@@ -649,12 +647,14 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    *
    * The dives figure counts LOGGED dives at drawn places against the whole logbook, which is what
    * the badges add up to; §2.4's plans are excluded by `logbookStats` and by `groupDivesByPlace`
-   * alike, so the two cannot disagree.
+   * alike, so the two cannot disagree. **It waits for the sites read as well** (#39): a dive is
+   * drawn at its site's position, so until the sites are read the figure on the map is not known.
    */
   const divesOnMap = places.reduce((count, place) => count + place.dives.length, 0);
   const logged = logbookStats(dives).dives;
+  const sitesAnswered = catalogue.resolved && catalogue.error === undefined;
   const summary = formatMapSummary(
-    shown.has('mine') && resolved && error === undefined ? { onMap: divesOnMap, known: logged } : null,
+    shown.has('mine') && resolved && error === undefined && sitesAnswered ? { onMap: divesOnMap, known: logged } : null,
     shown.has('community') && catalogue.resolved && catalogue.error === undefined
       ? { onMap: communitySites.length, known: catalogue.sites.length }
       : null,
@@ -673,11 +673,15 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * **One sentence per distinct failure, not per kind.** `catalogueUnreadable` (domain/
    * logbook.ts) is one sentence about "the community catalogue", and both catalogue reads failing
    * at once is one thing gone wrong — printing it twice would be the screen counting its own
-   * tables at the diver.
+   * tables at the diver. **The diver's own layer reads the sites too** (#39: a dive stands at its
+   * site's position), so a failed sites read is said for that layer as well.
    */
   const failures: string[] = [];
   if (shown.has('mine') && error) failures.push(logbookUnreadable());
-  if ((shown.has('community') && catalogue.error) || (shown.has('centers') && centres.error)) {
+  if (
+    ((shown.has('mine') || shown.has('community')) && catalogue.error) ||
+    (shown.has('centers') && centres.error)
+  ) {
     failures.push(catalogueUnreadable());
   }
 
@@ -703,17 +707,17 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     if (shown.has('mine') && resolved && !error) {
       if (logged === 0) {
         reasons.push(t('map.noDives'));
-      } else {
-        // **The common case, and a different sentence from the one above it.** Every dive logged
-        // before M2l has null coordinates (§10), so a full logbook with an empty map is the
-        // expected state rather than a fault — and the sentence has to name the gesture, because
-        // nothing on this screen sets a pin (§2.3's other half; see the note at the foot of this
-        // file).
+      } else if (sitesAnswered) {
+        // **A different sentence from the one above it, and not a fault.** A dive is drawn at its
+        // site's position (#39), and a site needs nothing but a name (§5), so a full logbook at
+        // sites with no position is an ordinary state — and the sentence has to name the gesture,
+        // because nothing on this screen sets a position (see the note at the foot of this file).
+        // Asked only once the sites are read: before that, the map's emptiness is not known.
         // **A counted noun inside a sentence, so the sentence carries the count** rather than
         // interpolating a phrase built elsewhere: Czech puts the noun in the genitive after
         // *z vašich* and a nominative count phrase dropped in here would read wrong and pass
         // every test (§4.1's Czech case-government note, `cs.ts`).
-        reasons.push(t('map.noDivePins', { count: logged }));
+        reasons.push(t('map.noDiveSitePositions', { count: logged }));
       }
     }
     if (shown.has('community') && catalogue.resolved && !catalogue.error) {
@@ -729,9 +733,9 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
         // from "there are none"** — and it did not exist before M3e, though the state always
         // did: the community layer said "No community sites here yet" over a device holding
         // thirty of them, because it only ever counted the ones it could position. A new site
-        // needs nothing but a name (§5): it takes the dive's pin when the dive has one, or the
-        // phone's when the diver presses *Use current position* on the create page, so a catalogue
-        // of rows with no position is ordinary — and the sentence names both ways to give the next
+        // needs nothing but a name (§5): it takes the phone's position when the diver presses *Use
+        // current position* on the create page (and took the dive's pin until #39), so a catalogue
+        // of rows with no position is ordinary — and the sentence names the way to give the next
         // one a position. *On this phone* rather than *community*: a guest's own sites are drawn
         // in this layer too. The centres layer has had its own version of this sentence since M3c;
         // this is the sibling it should always have had.
@@ -1022,11 +1026,12 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
  * **The seam this task deliberately did not build** (§2.3: *"a GPS pin can be set from the map
  * or 'use my location'"*), recorded here rather than left as a gap someone rediscovers.
  *
- * Half of that sentence exists — M2l's *use my location* row on the dive form — and the other
- * half is setting a pin **from** the map, which belongs to whoever builds site creation next.
+ * Half of that sentence exists — the create page's *Use current position* (issue #19; M2l's *use
+ * my location* row on the dive form until #39 took the position off the dive) — and the other
+ * half is setting a pin **from** the map, which is #30's *Choose on map*.
  * The shape it wants is a `MapView` `onPress`, whose event carries the tapped `coordinate`, and
  * the honest place for it is the site-creation flow rather than this screen: a tap on THIS map
- * has a meaning already (it deselects), and a map that sometimes moved a dive's pin and
+ * has a meaning already (it deselects), and a map that sometimes moved a place's pin and
  * sometimes closed a sheet would be a control whose behaviour depends on what is open.
  *
  * So the seam is a *route*, not a mode: the creation screen pushes a picker map of its own,

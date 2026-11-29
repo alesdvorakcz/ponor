@@ -81,9 +81,9 @@ set search_path = public, extensions;
 -- make Postgres disagree with SQLite about what a valid row is, which is the drift the
 -- parity test exists to catch.
 --
--- `latitude`/`longitude` stay two columns, per §6: SQLite has no point type, and the
--- sync payload carries the pair. No PostGIS geometry is composed from them yet — see
--- supabase/README.md for what that would take and why nothing in v1 needs it.
+-- No position of its own (issue #39, the owner's call of 2026-11-16): a dive's place is its
+-- site, and `dive_sites.location` is where the position lives. `latitude`/`longitude` were
+-- here until then; a project created before #39 drops them by the line in supabase/README.md.
 --
 -- There is deliberately no `dive_number`: numbers are computed from chronology plus the
 -- `dives_before` offset (§2.5). Do not add one.
@@ -105,8 +105,6 @@ create table if not exists public.dives (
   entry text,
   salinity text,
   water_body text,
-  latitude double precision,
-  longitude double precision,
   max_depth_m double precision,
   avg_depth_m double precision,
   water_temp_c double precision,
@@ -133,8 +131,8 @@ create table if not exists public.dives (
   deleted_at timestamptz
 );
 
--- Community dive sites. Server-authoritative, which is why this table gets the single
--- PostGIS `location` §6 gives it while a dive keeps its pair.
+-- Community dive sites. Server-authoritative, and the one place a dive site's position lives:
+-- the PostGIS `location` §6 gives it (since #39 a dive keeps no pair of its own).
 --
 -- `status` is active·merged·hidden (§6) and `merged_into` names the survivor: §5's whole
 -- repair model is an admin setting those two, never a delete. Rows are never hard-deleted

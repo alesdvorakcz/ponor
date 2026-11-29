@@ -102,7 +102,6 @@ describe('a decimal comma, which is what `decimal-pad` types on a Czech device',
       durationMin: '47,5',
       waterTempC: '-1,5',
       weightsKg: '6,5',
-      latitude: '50,12345',
       tanks: [{ sizeL: '11,1', workingBar: '232', startBar: '210,5' }],
     });
     expect(v.maxDepthM).toBe(18.4);
@@ -110,7 +109,6 @@ describe('a decimal comma, which is what `decimal-pad` types on a Czech device',
     expect(v.durationMin).toBe(47.5);
     expect(v.waterTempC).toBe(-1.5);
     expect(v.weightsKg).toBe(6.5);
-    expect(v.latitude).toBe(50.12345);
     expect(v.tanks[0]?.sizeL).toBe(11.1);
     expect(v.tanks[0]?.startBar).toBe(210.5);
   });
@@ -634,7 +632,6 @@ describe('working in the diver’s own units', () => {
           weightsKg: 6.5,
           durationMin: 47,
           rating: 4,
-          latitude: 50.12345,
           tanks: [{ sizeL: 12, configuration: 'single', workingBar: 232, startBar: 200, endBar: 50, o2Pct: 32, hePct: null, material: 'steel' }],
         }),
         'imperial',
@@ -648,11 +645,10 @@ describe('working in the diver’s own units', () => {
       expect(seeded.tanks?.[0]?.workingBar).toBe(3365);
       expect(seeded.tanks?.[0]?.startBar).toBe(2901);
       expect(seeded.tanks?.[0]?.endBar).toBe(725);
-      // Untouched: minutes are minutes, a rating is a rating, a coordinate is degrees, and
-      // a cylinder's litres have no imperial counterpart that is the same quantity.
+      // Untouched: minutes are minutes, a rating is a rating, and a cylinder's litres have no
+      // imperial counterpart that is the same quantity.
       expect(seeded.durationMin).toBe(47);
       expect(seeded.rating).toBe(4);
-      expect(seeded.latitude).toBe(50.12345);
       expect(seeded.tanks?.[0]?.sizeL).toBe(12);
       expect(seeded.tanks?.[0]?.o2Pct).toBe(32);
       expect(seeded.tanks?.[0]?.configuration).toBe('single');
@@ -832,30 +828,9 @@ describe('siteFactsFrom', () => {
     expect(facts.waterBody).toBe('ocean');
   });
 
-  it('seeds the pin the diver took at the site', () => {
-    const facts = siteFactsFrom('Blue Hole', { ...base, latitude: 43.5081, longitude: 16.4402 });
-    expect(facts.latitude).toBe(43.5081);
-    expect(facts.longitude).toBe(16.4402);
-  });
-
-  // Both columns or neither (§6): half a point is not a place, and a seeded dive can hold a
-  // half that `ControlledPositionField` could never produce.
-  it.each([
-    ['latitude alone', { latitude: 43.5081 }],
-    ['longitude alone', { longitude: 16.4402 }],
-  ])('drops a half-recorded pin — %s', (_case, half) => {
-    const facts = siteFactsFrom('Blue Hole', { ...base, ...half });
-    expect(facts.latitude).toBeNull();
-    expect(facts.longitude).toBeNull();
-  });
-
-  // The offline answer, and the one the brief singles out: no pin is a real state, not a
-  // failure, and the row is created without one rather than not at all.
-  it('carries no pin when the dive has none', () => {
-    const facts = siteFactsFrom('Blue Hole', base);
-    expect(facts.latitude).toBeNull();
-    expect(facts.longitude).toBeNull();
-  });
+  // A dive carries no position since #39 — its place is its site — so a new site's position is
+  // set on its own page, never handed over from the dive. The sweep below holds that no key for
+  // one is seeded.
 
   // **The half of the decision that is invisible on screen.** `max_depth_m` on a site is the
   // SITE's depth (§6), and one dive's max depth is how deep that diver went — a 12 m dive on a
@@ -869,7 +844,7 @@ describe('siteFactsFrom', () => {
 
   // Everything else on the form is what one day was like or what one diver wore. Swept rather
   // than listed one by one, so a field added to the form joins this by construction: the row
-  // holds the six keys the decision names and no others.
+  // holds the four keys the decision names and no others.
   it('takes nothing else off the dive at all', () => {
     const facts = siteFactsFrom('Blue Hole', {
       ...base,
@@ -896,29 +871,24 @@ describe('siteFactsFrom', () => {
       status: 'planned',
     });
     expect(Object.keys(facts).sort()).toEqual(
-      ['entry', 'latitude', 'longitude', 'name', 'salinity', 'waterBody'].sort(),
+      ['entry', 'name', 'salinity', 'waterBody'].sort(),
     );
   });
 
-  // §2.3 says country is INFERRED, from the pin and by `platform/geocode.ts`. It is not a form
-  // value, so nothing here may invent one — a site created offline gets none.
+  // §2.3 says country is INFERRED, from the row's own pin and by `platform/geocode.ts`. It is not
+  // a form value, so nothing here may invent one — a site created offline gets none.
   it('never carries a country, which is inferred and not typed', () => {
-    const facts = siteFactsFrom('Blue Hole', { ...base, latitude: 43.5081, longitude: 16.4402 });
+    const facts = siteFactsFrom('Blue Hole', { ...base, entry: 'shore' });
     expect(facts).not.toHaveProperty('country');
   });
 
   // Read through the schema's own `pick`, so the coercions are the save path's rather than a
-  // second transcription of them: a Czech decimal comma is a decimal point here too, and a
-  // blank picker is `null` and not `''`.
+  // second transcription of them: a blank picker is `null` and not `''`.
   it('reads raw form values through the schema\'s own coercions', () => {
     const facts = siteFactsFrom('Blue Hole', {
       ...base,
-      latitude: '43,5081',
-      longitude: '16,4402',
       entry: '',
     });
-    expect(facts.latitude).toBe(43.5081);
-    expect(facts.longitude).toBe(16.4402);
     // No entry on the dive is an empty set on the site, never a set holding a blank.
     expect(facts.entry).toEqual([]);
   });

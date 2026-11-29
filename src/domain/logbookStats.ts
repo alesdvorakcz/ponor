@@ -141,15 +141,15 @@ export type DiveSitesVisited = Pick<Dive, 'status' | 'siteId' | 'siteName'>;
  * **§3's *"sites visited"*** — how many distinct places this logbook has dives at.
  *
  * Identity is `siteIdentityOf` (domain/siteIdentity.ts) and not a rule of this module's own,
- * which is the entire point: §3's Map tab groups its markers by the same function, so "12
- * sites" here and twelve markers there are the same twelve. That module carries the argument
- * for `site_id` before the folded `site_name` and names the cost of it.
+ * which is the entire point: a count of places is decided once. §3's Map tab keys its marks by
+ * that function's first tier and, since #39, draws only catalogue sites with a position, so its
+ * marks are a subset of these sites — never a different count of the same places. That module
+ * carries the argument for `site_id` before the folded `site_name` and names the cost of it.
  *
  * **A dive that names no place at all contributes nothing**, because `siteIdentityOf` answers
  * `null` for it. Counting such dives would invent a site out of an absence, and counting
- * several of them as one would invent a shared place out of a shared absence — the map adds a
- * per-dive tier for exactly those, and it is a tier about where to draw a marker rather than
- * about how many places a diver has been.
+ * several of them as one would invent a shared place out of a shared absence. The map draws no
+ * mark for them either (#39).
  *
  * **Planned dives are excluded** (§2.4), like every figure in this module: a site you intend to
  * dive is not a site visited, and a count that included them would say a diver had been
@@ -180,7 +180,7 @@ export type SiteCountry = Pick<DiveSite, 'id' | 'country'>;
  * that the country *"is derived from the row's own pin and from nothing else, so a site created
  * out of signal has `null` and stays correct"* — so a site can be perfectly real and still know
  * no country, and this reports that as not knowing rather than as the diver having been
- * nowhere. Nothing here reads a dive's own pin, its site NAME, or its centre: a name is not a
+ * nowhere. Nothing here reads a position, the dive's site NAME, or its centre: a name is not a
  * place on the earth, `platform/geocode.ts` is §4.1's owner of turning a pin into a country,
  * and a guess dressed as a count is the one thing a figure may not be.
  *

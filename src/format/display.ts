@@ -1611,18 +1611,17 @@ function formatCoverage(onMap: number, known: number, count: (value: number) => 
  * one noun in one sentence. The markers are visible and countable; how much of the logbook is
  * missing from them is not, which is why that is the figure worth the space.
  *
- * **"dives", not "pinned dives", and the words are not interchangeable.** The figure counts every
- * dive at a place the map could position, including dives at that place carrying no coordinates
- * of their own — which is exactly what the badges add up to (`groupDivesByPlace`, domain/
- * mapSites.ts: a site's badge counts your dives there, not your fixes there). Calling them
- * "pinned" would make this line disagree with the numbers drawn beside it.
+ * **"dives", not "pinned dives".** The figure counts every dive at a place the map could
+ * position, which is exactly what the badges add up to (`groupDivesByPlace`, domain/
+ * mapSites.ts: a site's badge counts your dives there). Since #39 no dive carries a fix of its
+ * own, so "pinned" would name nothing; before it, it would have made this line disagree with the
+ * numbers drawn beside it.
  *
- * **A centre seldom has a position, by design** (§2.3: *"a centre inherits its name alone —
- * the form's pin is where the diver entered the water, so writing it to a centre files a dive
- * site as the shop's address"*; the create page's *Use current position* is optional), so `1 of 5
- * centres` is that clause's ordinary shape rather than its exceptional one. Sites are the same
- * story less severely: §5 asks a new site for a name, and its position is the dive's pin when the
- * dive carried one or the phone's when the diver asked for it.
+ * **A centre seldom has a position, by design** (§2.3: a centre inherits its name alone, and the
+ * create page's *Use current position* is optional), so `1 of 5 centres` is that clause's ordinary
+ * shape rather than its exceptional one. Sites are the same story: §5 asks a new site for a name,
+ * and its position is the phone's when the diver asked for it (the dive's own pin until #39 took
+ * that off the dive).
  *
  * **The sites figure counts marks, so a site the diver has dived is not in it** — it is on the
  * map wearing their own badge instead (`sitesWithoutYourMark`, domain/mapSites.ts). The clause

@@ -26,12 +26,12 @@ import { MERGED_CATALOGUE_STATUS, type CatalogueStatus } from './types';
  * the pointer and leaving the snapshot alone is that split taken at its word.
  *
  * The alternative was resolving on read, and §4.1 is what rules it out: every reader would have
- * to apply the rule, and the readers are already four (`placeKeyOf` on the Map, carry-over, the
- * form, and §2.1's defaults when they land). Forgetting it in the fifth costs nothing visible —
- * a dive quietly not grouped — which is the exact class of failure this milestone keeps
- * finding. It would also have to reach `domain/mapSites.ts`, which is pure and takes a `Dive`
- * alone: the personal layer would have to be handed the catalogue, and §3's Map bullet keeps
- * the two layers apart deliberately. After a rewrite there is nothing for anyone to remember.
+ * to apply the rule, and the readers are already four (`groupDivesByPlace` on the Map,
+ * carry-over, the form, and §2.1's defaults when they land). Forgetting it in the fifth costs
+ * nothing visible — a dive quietly not grouped — which is the exact class of failure this
+ * milestone keeps finding. Since #39 the Map is handed the catalogue for its positions, but only
+ * the `pickable` rows, and a merged row is not one: a dive still pointing at the folded site
+ * would quietly drop off the map. After a rewrite there is nothing for anyone to remember.
  *
  * **This module decides where; it never writes.** `db/catalogue.ts` reads the rows,
  * `db/dives.ts` writes the dives, `cloud/sync.ts` sequences the two after a pull.

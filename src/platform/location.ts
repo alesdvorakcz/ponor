@@ -57,7 +57,7 @@ export type PositionOutcome =
  *
  * `Accuracy.High` is "accurate to within ten meters of the desired target", in
  * expo-location's own words. This is a **single deliberate fix**, not a tracking session — a
- * few seconds of receiver, once per dive, at the moment a diver has explicitly asked for it —
+ * few seconds of receiver, once per place, at the moment a diver has explicitly asked for it —
  * so the battery argument that would otherwise favour `Balanced` barely applies, and
  * `Balanced`'s hundred metres is too coarse for an entry point somebody wants to find again.
  * `BestForNavigation` spins up the motion sensors for turn-by-turn and buys nothing on one
@@ -80,23 +80,26 @@ export const POSITION_ACCURACY = Location.Accuracy.High;
 export const POSITION_TIMEOUT_MS = 20_000;
 
 /**
- * **How rough a fix may be and still be stored as this dive's own position**, in metres of
- * reported uncertainty.
+ * **How rough a fix may be and still be stored as a place's position**, in metres of reported
+ * uncertainty. (It was a dive's own position until #39 took that off the dive; a new site's or
+ * centre's is what this stores now.)
  *
  * The question this answers is not "is the fix good" but "may the app print it". A stored pin
  * is read back through `formatCoordinates`, which renders **five decimal places — about one
  * metre** (§4.1 gives it every coordinate in the app, and it takes no accuracy figure because
- * §6 gives a dive two coordinate columns and no third one to qualify them with). So a fix
+ * §6 gives a place two coordinate columns and no third one to qualify them with). So a fix
  * good to 500 m, saved, becomes a permanent one-metre claim with nowhere left to say
  * otherwise. That is §0.4's rule pointed at a different number: the app refuses to draw a
  * profile it has no samples for, because "an invented shape on a dive log reads as recorded
  * data, and it isn't."
  *
- * **What settles it is that a dive's own point is an override, not a bonus.** §5: "Divers who
- * disagree with a pin still get precision — a dive can carry its own optional GPS point, and
- * the personal map prefers it." So a rough fix does not add detail to a dive; it *outranks*
- * the community site's surveyed pin on the diver's own map. The bar for storing one is
- * therefore "better than the thing it displaces", and half a kilometre is not.
+ * **What settles it is that a stored position is published.** A new site or centre is a
+ * community row (§5), and its position is where every diver's map draws it and where *Near me*
+ * measures from — and since #39 where the diver's own dives there are drawn too. A rough fix is
+ * not a detail added to one diver's logbook; it is the community's pin for that place, and half a
+ * kilometre is not good enough to be that. (Until #39 the argument was that a dive's own point
+ * *outranked* the site's surveyed pin on the diver's map, so it had to be better than what it
+ * displaced; the bar is the same, for a wider reason.)
  *
  * The number is `Accuracy.Balanced`'s own boundary — "accurate to within one hundred meters",
  * one step of expo-location's own scale below the `High` this asks for — so it is the
@@ -104,8 +107,8 @@ export const POSITION_TIMEOUT_MS = 20_000;
  * library will still name as an accuracy for a location request that is not the network.
  *
  * **The two alternatives, and why they lose.** *Show the accuracy beside the pin* would be
- * honest for exactly as long as the form is open: there is no column to store it in, so the
- * dive detail and the Map tab would show the same bare five decimals the moment it was saved.
+ * honest for exactly as long as the page is open: there is no column to store it in, so the
+ * place's page and the Map tab would show the same bare five decimals the moment it was saved.
  * *Round the display to what the fix supports* needs `formatCoordinates` to take an accuracy
  * it cannot have on any other screen, and rounding the stored value instead trades one false
  * claim for another — a position sitting exactly on a grid point is no truer than a precise
@@ -124,21 +127,21 @@ export const COARSEST_USABLE_FIX_M = 100;
 export const COARSEST_USABLE_ALTITUDE_ACCURACY_M = 50;
 
 /**
- * **The one owner of "ask the device where this dive is."**
+ * **The one owner of "ask the device where this place is."**
  *
- * §2.3's *"a GPS pin can be set from the map or 'use my location' — pressed right on the
- * boat"*, as the half that needs no map. It is the only producer of a dive's
- * `latitude`/`longitude` pair in the app: M1i took the two coordinate keypads off the form
- * (§2.2, §10 — "no one will ever type it manually") and nothing has written those columns
- * since.
+ * The *New dive site* / *New dive centre* page's *Use current position* (issue #19), and until #39
+ * the dive form's *Use my location* row too, which wrote a dive's own `latitude`/`longitude` — a
+ * pair `dives` no longer has, since a dive's place is its site. Nothing in the app types a
+ * coordinate (§2.2, §10 — "no one will ever type it manually"); a stored position comes from here,
+ * and with #30 from a map.
  *
  * **It never throws and never rejects.** Every path returns a `PositionOutcome`, because the
- * caller is a row on the dive form and §1 binds it: a diver must be able to log the dive
- * whatever the device says about where they are, and an exception escaping into a form's save
- * flow is how "never block a save" gets broken by accident.
+ * caller is a control on a page that saves and §1 binds it: a diver must be able to save the
+ * place whatever the device says about where they are, and an exception escaping into a save flow
+ * is how "never block a save" gets broken by accident.
  *
  * **It reads the permission before asking for it** (`platform/locationPermission.ts`, which
- * owns that question for this row and for §3's Settings row alike). A device that has already
+ * owns that question for this control and for §3's Settings row alike). A device that has already
  * granted it is never sent through the request path at all; every other state is asked, every
  * time, because on Android and the web the next tap really can be granted and a remembered
  * refusal is what makes a control dead.
@@ -147,10 +150,9 @@ export const COARSEST_USABLE_ALTITUDE_ACCURACY_M = 50;
  * at the return. `os` is a parameter so a test can be either platform, as `countryForAddress`'s is.
  *
  * **`getLastKnownPositionAsync` is deliberately not a fallback.** A cached position is where
- * the phone was, which on a dive boat is the harbour it left an hour ago — §2.1 makes the pin
- * fresh every dive precisely because "a carried-over pressure or pin looks like data and is
- * not", and a last-known fix is that same stale claim arriving from the device instead of
- * from the previous dive.
+ * the phone was, which on a dive boat is the harbour it left an hour ago — the stale claim §2.1
+ * keeps out of a dive's fresh fields ("a carried-over pressure … looks like data and is not"),
+ * arriving from the device instead, and stored for everyone.
  */
 export async function currentPosition(os: typeof Platform.OS = Platform.OS): Promise<PositionOutcome> {
   try {
@@ -160,7 +162,7 @@ export async function currentPosition(os: typeof Platform.OS = Platform.OS): Pro
     if (fix === null) return { found: false, reason: 'timedOut' };
     const { latitude, longitude, accuracy, altitude, altitudeAccuracy } = fix.coords;
     // A pair that is not two numbers is not a point. It should be unreachable — the native
-    // side types both as `number` — but this value is about to be written to a dive and read
+    // side types both as `number` — but this value is about to be written to a place and read
     // back as a place, and catching it in `formatCoordinates` at the far end would leave a
     // `NaN` in the column with nothing on screen to say so.
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return { found: false, reason: 'failed' };
@@ -220,7 +222,7 @@ export const ROUGH_POSITION_TIMEOUT_MS = 10_000;
 /**
  * **A position good enough to sort a list by — the looser sibling of `currentPosition`.**
  *
- * `currentPosition` exists to store a dive's pin: it asks for `High` accuracy, waits twenty
+ * `currentPosition` exists to store a place's pin: it asks for `High` accuracy, waits twenty
  * seconds and refuses anything rougher than `COARSEST_USABLE_FIX_M`, because a stored pin
  * becomes a permanent one-metre claim. Near me stores nothing; it orders sites within 50 km,
  * so a fix good to a few kilometres is all it needs and refusing one as `imprecise` would

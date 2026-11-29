@@ -507,8 +507,6 @@ export const diveFormSchema = z.object({
   entry: optionalPicked(ENTRY_VALUES),
   salinity: optionalPicked(SALINITY_VALUES),
   waterBody: optionalPicked(WATER_BODY_VALUES),
-  latitude: optionalNumber,
-  longitude: optionalNumber,
 
   // Gas & cylinders. Defaults to [] rather than null: `tanks` is the one
   // Dive field that is never nullable (DESIGN.md §6) — an empty array
@@ -568,9 +566,9 @@ export type TankFormInput = NonNullable<DiveFormInput['tanks']>[number];
 export type FormFieldsExistOnDive = Assert<keyof DiveFormValues extends keyof Dive ? true : false>;
 
 /**
- * One form figure back in the SI the database stores, or the value unchanged when the
- * field measures nothing §3 gives a pair for (`durationMin`, `rating`, a gas percentage,
- * a latitude...) or is not a number at all (a site name, a status, a boolean).
+ * One form figure back in the SI the database stores, or the value unchanged when the field
+ * measures nothing §3 gives a pair for (`durationMin`, `rating`, a gas percentage...) or is not a
+ * number at all (a site name, a status, a boolean).
  *
  * `stored` is the value the dive being edited already holds for this field, and it is what
  * lets an untouched field come back bit-for-bit — see `storedValueFor` (format/units.ts)
@@ -805,16 +803,9 @@ export function toNewDiveInput(
  * two must not be confused: the form is already holding facts that belong to the place, and a
  * row created with a name and nothing else would make §2.1's *"picking a site prefills entry,
  * salinity and water body from the site's own defaults"* dead for every site this app ever
- * creates. So four things are seeded, and everything else is deliberately not.
+ * creates. So three things are seeded, and everything else is deliberately not.
  *
  * ── What is seeded, and why each one is a fact about the place ────────────────────────────
- *
- * · **The pin.** §2.3 says a new site's pin comes from *"use my location — pressed right on
- *   the boat"*, and `platform/location.ts` is the only thing in the app that produces one:
- *   the form's pair is a fix a diver took **at this site**, good to `COARSEST_USABLE_FIX_M`
- *   or it would not be there. It is how the first pin gets onto a community record at all.
- *   **Both columns or neither** — §6 stores the pair, `formatCoordinates` refuses to draw
- *   half of one, and half a point is not a place.
  *
  * · **`entry`, `salinity` and `waterBody`.** §2.1 calls these three the **site defaults** and
  *   §2.2 spends a paragraph on why they are not conditions: *"Entry, salinity and water body
@@ -835,7 +826,12 @@ export function toNewDiveInput(
  *   community record"* — and the column stays null until someone who knows the site fills it.
  *
  * · **`country`** is not a form value at all: §2.3 says it is *inferred*, and
- *   `platform/geocode.ts` owns that, from the pin above and from nothing else.
+ *   `platform/geocode.ts` owns that, from the row's own pin and from nothing else.
+ *
+ * · **A position.** Until #39 the dive's own GPS point was seeded here, as the first pin a
+ *   community record could get. A dive carries no position since then — its place is its site
+ *   (the owner's call, 2026-11-16) — so a new site's position is set on its own page: *Use
+ *   current position*, or the map once #30 brings *Choose on map*.
  *
  * · **Everything else on the dive** — depths, temperatures, visibility, waves, the gas, the
  *   suit, the buddy. All of it is what one day was like or what one diver wore.
@@ -862,28 +858,20 @@ export function toNewDiveInput(
  * transcription of those rules, and never the whole schema, whose `date` refinement is the one
  * thing on this form that can fail and has nothing to do with a site.
  */
-export type NewSiteFacts = Pick<DiveSite, 'latitude' | 'longitude' | 'entry' | 'salinity' | 'waterBody'> & {
+export type NewSiteFacts = Pick<DiveSite, 'entry' | 'salinity' | 'waterBody'> & {
   name: string;
 };
 
 const siteFactsSchema = diveFormSchema.pick({
-  latitude: true,
-  longitude: true,
   entry: true,
   salinity: true,
   waterBody: true,
 });
 
 export function siteFactsFrom(name: string, values: DiveFormInput): NewSiteFacts {
-  const { latitude, longitude, entry, salinity, waterBody } = siteFactsSchema.parse(values);
-  // Both or neither — see the docblock. Written as one condition rather than two independent
-  // copies so the pair cannot come apart on a form holding a longitude and no latitude, which
-  // is a state `ControlledPositionField` cannot produce and a seeded dive could.
-  const pinned = latitude !== null && longitude !== null;
+  const { entry, salinity, waterBody } = siteFactsSchema.parse(values);
   return {
     name,
-    latitude: pinned ? latitude : null,
-    longitude: pinned ? longitude : null,
     entry: entry === null ? [] : [entry],
     salinity,
     waterBody,

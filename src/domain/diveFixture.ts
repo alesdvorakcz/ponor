@@ -29,7 +29,7 @@ export const dive = (over: Partial<Dive> = {}): Dive => {
     date: '2026-08-16',
     timeIn: null, manualOrder: null, durationMin: null, title: null, notes: null,
     rating: null, siteId: null, siteName: null, centerId: null, centerName: null,
-    entry: null, salinity: null, waterBody: null, latitude: null, longitude: null,
+    entry: null, salinity: null, waterBody: null,
     maxDepthM: null, avgDepthM: null, waterTempC: null, airTempC: null,
     visibility: null, visibilityM: null, waves: null, current: null, surge: null,
     weather: null, tanks: [],

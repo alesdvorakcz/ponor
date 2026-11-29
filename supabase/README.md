@@ -5,7 +5,8 @@ DESIGN.md §5, §6 and §7 in SQL. Seven files, applied in order, on the project
 All seven have been run, by the owner, on his own project — see [Applied](#applied) below.
 M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
-is [below](#applying-m2q-to-a-project-that-already-has-files-16). **No one working in this repository has credentials for
+is [below](#applying-m2q-to-a-project-that-already-has-files-16). #31's and #39's upgrade went up
+on 2026-11-29, as one paste ([Applying #39](#applying-39-to-a-project-that-already-has-files-17)). **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
 the CLI is supported but not required, and nothing assumes a linked project.
@@ -119,15 +120,56 @@ blank that row's new facts, and a site's entry with them — because the project
 only. **A build from before the entry became a set does not keep syncing either**: its device
 column for a site's `entry` is still `text`, a list arriving in a pull does not fit it, and the
 pull fails on the first site it carries until the new build is installed.
-**None of this is applied to the project yet.** It has run twice on a throwaway Postgres 16 +
+**Applied to the project on 2026-11-29**, by the owner, together with #39's line as the one paste
+[Applying #39](#applying-39-to-a-project-that-already-has-files-17) describes. Before that it ran twice on a throwaway Postgres 16 +
 PostGIS 3.4 on 2026-11-17 — as a fresh project and by exactly these steps from the files before
 #31, and again after a site's entry became a set and gained its altitude (the `alter column`
 statement above included) — and passed both times; what that showed, and what it still cannot,
 is at the end of [Applied](#applied). **File 6's later change — `best_alt_name` and
 `matched_name` — ran a third time on that throwaway (Postgres 16.4 + PostGIS 3.4.3, 2026-11-17)
 and passed with no defects, and a fourth time after `similar_sites`' filter was made to read its
-scores from `scores` (the SQL as it stands now), with results identical to the third; it has still
-not run on the project.**
+scores from `scores` (the SQL as it stands now), with results identical to the third.**
+
+### Applying #39 to a project that already has files 1–7
+
+Issue #39 takes a dive's own GPS point off `dives` — the owner's call of 2026-11-16: a dive's place
+is its site, and `dive_sites.location` holds the position. File 2 no longer creates the two columns
+and file 4's `push_changes` no longer names them; on a project that already has them they go by
+hand:
+
+```sql
+alter table public.dives
+  drop column if exists latitude,
+  drop column if exists longitude;
+```
+
+**It goes with #31's lines above — those lines and this one, then file 6, then file 4, then the
+build.** Between this line and file 4 the old `push_changes` names two columns that no longer
+exist, so every push fails until file 4 lands: the same window #31's `alter column` already opens,
+and the safe direction, since a failed push keeps the device's dirty flags (§7). `pull_changes`
+needs nothing: it renders a dive with `to_jsonb`, so the pair leaves its answer with the columns.
+Nothing else on the server reads them.
+
+**After it, a build from before #39 stops syncing.** It still sends `latitude` and `longitude` with
+every dive, and `sync_reject_unknown_keys` refuses a key the table has no column for. That is the
+cost #39 accepts: the only build in use is the owner's TestFlight build, so the line and the new
+build ship together. A build from #39 on syncs with a project on either side of the line — it sends
+neither key, and a pull that still carries them is read column by column off the device's own
+schema, which drops the two (`fromWireRow`, `src/cloud/sync.ts`).
+
+`drop column if exists` can be pasted again. It removes whatever pins the project's dives held,
+which are test data.
+
+**The simplest way is one paste**: #31's lines, this one, file 6 and file 4, in that order, between
+`begin;` and `commit;`. Either all of it lands or none of it does, so the window above never opens,
+and a second paste fails at #31's `alter column` and changes nothing. **The owner applied it to
+the project this way on 2026-11-29.** Before that, the same paste ran on a throwaway Postgres 16.4 + PostGIS 3.4 on 2026-11-29, over a database
+built from the files as the project holds them (`d6c7166`) and seeded through the old
+`push_changes` with a pinned dive. It passed, and the upgraded schema matched a fresh build of
+these files in every column, constraint, index, function body, grant, policy, trigger and RLS
+flag. On it, a dive without the pair, a site with no position and a near-duplicate site all pushed
+— the recheck flagged the last, which the project has never shown — and a dive still carrying
+`latitude` was refused.
 
 <a id="applying-m2q-to-a-project-that-already-has-files-16"></a>
 **Applying M2q to a project that already has files 1–6 is file 7 and then file 4, in that
@@ -192,13 +234,9 @@ parity test below goes red, which is what it is for.
   their absence. (`import_source` / `import_id` are the third item on that reserved list
   and are the exception: they are *columns on `dives`*, `src/db/schema.ts` has shipped
   them since M1, and leaving them out here would make the local schema unsyncable.)
-- **A PostGIS point on `dives`.** §6 says Postgres composes the latitude/longitude pair
-  into a point; nothing in v1 reads it — the personal map draws from the device's own rows
-  — and a generated column with a PostGIS expression is precisely the statement most
-  likely to fail on a server nobody here can test against. When something server-side
-  needs it, one statement adds it:
-  `alter table public.dives add column location extensions.geography(Point, 4326) generated always as (case when latitude is not null and longitude is not null then extensions.st_setsrid(extensions.st_makepoint(longitude, latitude), 4326)::extensions.geography end) stored;`
-  — and the parity test will demand it be listed as a Postgres-only column with a reason.
+- **A position on `dives`.** A dive's place is its site since #39, so `dives` has no
+  coordinates at all — the position is `dive_sites.location`. (Until then the device held a
+  dive's own pair, and this bullet explained why no PostGIS point was composed from it.)
 
 ## The two RLS decisions worth a second look
 
@@ -509,7 +547,13 @@ the `%` operator's cut-off is the session GUC
 GUC is ever raised on this project, both search functions quietly return less, and the remedy
 is `alter role authenticated set pg_trgm.similarity_threshold = 0.3;`.
 
-**#31's SQL is not applied to the project yet, but it has run twice** on a throwaway Postgres 16 +
+**The third run, 2026-11-29 (#31 and #39).** #31's `alter table` lines, #39's `drop column`, file 6
+and file 4, pasted by the owner as one transaction, after the throwaway run that
+[Applying #39](#applying-39-to-a-project-that-already-has-files-17) describes. What it has not
+established yet: a push and a pull from a build with #39 in it, and file 7's recheck firing on
+the project — the first new site that arrives near another one settles the second.
+
+**Before it, #31's SQL had run twice** on a throwaway Postgres 16 +
 PostGIS 3.4 with a small stand-in for Supabase's `auth` schema and roles (2026-11-17): first with
 the files as they were before a site's `entry` became a set, then again after the set and
 `altitude_m`. Each time as a fresh project, re-applied over itself, and by the upgrade path in

@@ -146,9 +146,18 @@ const site = (over: Partial<DiveSite> = {}): DiveSite => ({
   ...over,
 });
 
+/**
+ * **The two sites the diver's own dives below are at** (`pinned()`, and Shark Point's dives). A
+ * dive is drawn at its site's own position since #39, so the catalogue the screen reads has to
+ * hold them — the default every test starts from. A test about the community layer that sets a
+ * catalogue of its own includes `BLUE_HOLE_SITE` when the diver's mark is part of it.
+ */
+const BLUE_HOLE_SITE = site({ id: 's1', name: 'Blue Hole', latitude: 43.5081, longitude: 16.4402 });
+const SHARK_POINT_SITE = site({ id: 's2', name: 'Shark Point', latitude: 43.9, longitude: 15.2 });
+
 beforeEach(() => {
   mockUseDives.mockReturnValue(divesState([]));
-  mockUseDiveSites.mockReturnValue(catalogueState([]));
+  mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, SHARK_POINT_SITE]));
   mockUseDiveCenters.mockReturnValue(centresState([]));
   mockUseDiveSampleShapes.mockReturnValue({ shapes: new Map(), resolved: true, error: undefined });
   mockUseAuthSession.mockReturnValue({ session: null, resolved: true });
@@ -266,9 +275,9 @@ async function tapMark(t: RenderResult, label: string) {
   });
 }
 
-/** A dive at a named site with a fix on it — the shape M2l's *use my location* produces. */
-const pinned = (over: Partial<Dive> = {}) =>
-  dive({ siteId: 's1', siteName: 'Blue Hole', latitude: 43.5081, longitude: 16.4402, ...over });
+/** A dive at Blue Hole, a catalogue site with a position — so on the map, at the site's own
+ * position (#39). The name is kept from when the dive carried a pin of its own. */
+const pinned = (over: Partial<Dive> = {}) => dive({ siteId: 's1', siteName: 'Blue Hole', ...over });
 
 // Task 6's row sparkline: a small hand-rolled series, enough to prove the wiring reaches the
 // row at all — `ProfileSparkline.test.tsx` and `DiveRow.test.tsx` already own the real fixture.
@@ -312,20 +321,43 @@ it('reports a failed logbook read rather than an empty map', async () => {
   expect(hasMap(t)).toBe(false);
 });
 
-// **The two empty states, and they are different sentences.** The second is the common one for
-// every logbook older than M2l (§10: no dive logged in M1 can carry a GPS point), and it is the
-// one that has to name the gesture — nothing on this screen sets a pin, so a diver told only
-// "nothing here" has been given no way to act.
-it('tells an empty logbook apart from a logbook with no pins in it', async () => {
+// **The two empty states, and they are different sentences.** The second is a logbook whose
+// dives are at sites with no position — or at no site — and it is the one that has to name the
+// gesture: nothing on this screen sets a position, so a diver told only "nothing here" has been
+// given no way to act. Since #39 that gesture is the create page's, not the dive form's.
+it('tells an empty logbook apart from a logbook at sites with no position', async () => {
   mockUseDives.mockReturnValue(divesState([]));
   const empty = textIn(await show()).join(' ');
   expect(empty).toContain('No dives logged yet');
 
-  mockUseDives.mockReturnValue(divesState([dive(), dive(), dive()]));
-  const unpinned = textIn(await show()).join(' ');
-  expect(unpinned).not.toContain('No dives logged yet');
-  expect(unpinned).toContain('None of your 3 logged dives has a pin yet');
-  expect(unpinned).toContain('Use my location');
+  mockUseDiveSites.mockReturnValue(catalogueState([site({ id: 's1', name: 'Blue Hole' })]));
+  mockUseDives.mockReturnValue(divesState([pinned(), dive(), dive()]));
+  const unplaced = textIn(await show()).join(' ');
+  expect(unplaced).not.toContain('No dives logged yet');
+  expect(unplaced).toContain('None of your 3 logged dives is at a site with a position yet');
+  expect(unplaced).toContain('Use current position');
+});
+
+// The diver's own layer stands on the sites' positions (#39), so until the sites are read the
+// screen does not know whether that layer is empty — and says nothing rather than the sentence
+// above for a frame.
+it('says nothing about the dives on the map until the sites are read', async () => {
+  mockUseDives.mockReturnValue(divesState([pinned(), dive()]));
+  mockUseDiveSites.mockReturnValue(catalogueState([], { resolved: false }));
+  const t = await show();
+  expect(textIn(t)).toEqual(['Map']);
+  expect(summaryLine(t)).toBeNull();
+});
+
+// ...and a sites read that failed is said for the diver's own layer too, since that layer is drawn
+// from it: an empty map with no reason would read as "none of your dives has a place".
+it('reports a failed sites read for the diver’s own dives', async () => {
+  mockUseDives.mockReturnValue(divesState([pinned()]));
+  mockUseDiveSites.mockReturnValue(catalogueState([], { error: new Error('nope') }));
+  const t = await show();
+  expect(textIn(t).join(' ')).toContain(catalogueUnreadable());
+  expect(textIn(t).join(' ')).not.toContain('is at a site with a position');
+  expect(summaryLine(t)).toBeNull();
 });
 
 // **One dive is its own sentence, and it shipped as "None of your 1 logged dives" (M3i).** Every
@@ -338,10 +370,10 @@ it('names the single dive rather than counting a set of one', async () => {
   mockUseDives.mockReturnValue(divesState([dive()]));
   const alone = textIn(await show()).join(' ');
 
-  expect(alone).toContain('Your only logged dive has no pin yet');
+  expect(alone).toContain('Your only logged dive is at a site with no position yet');
   expect(alone).not.toContain('logged dives');
   expect(alone).not.toContain(' 1 ');
-  expect(alone).toContain('Use my location');
+  expect(alone).toContain('Use current position');
 });
 
 // §1: the tab opens and says something true with no dives, no permission and no network. The
@@ -358,8 +390,8 @@ it('draws one mark per site, badged with the dives there', async () => {
   mockUseDives.mockReturnValue(
     divesState([
       pinned(),
-      pinned({ latitude: null, longitude: null }),
-      dive({ siteId: 's2', siteName: 'Shark Point', latitude: 43.9, longitude: 15.2 }),
+      pinned(),
+      dive({ siteId: 's2', siteName: 'Shark Point' }),
     ]),
   );
   const t = await show();
@@ -381,7 +413,7 @@ it('says how much of the logbook is on the map', async () => {
   mockUseDives.mockReturnValue(
     divesState([
       pinned(),
-      pinned({ latitude: null, longitude: null }),
+      pinned(),
       dive(),
       dive({ status: 'planned' }),
     ]),
@@ -395,7 +427,7 @@ async function openBlueHole(): Promise<RenderResult> {
   mockUseDives.mockReturnValue(
     divesState([
       pinned({ maxDepthM: 18.2, waterTempC: 24, durationMin: 45 }),
-      pinned({ latitude: null, longitude: null, maxDepthM: 12, waterTempC: 18, durationMin: 40 }),
+      pinned({ maxDepthM: 12, waterTempC: 18, durationMin: 40 }),
     ]),
   );
   const t = await show();
@@ -529,20 +561,21 @@ it('opens on the diver’s own dives and reports which switches are on', async (
  */
 it('draws the diver’s dives, the community’s sites and its centres together', async () => {
   mockUseDives.mockReturnValue(divesState([pinned()]));
-  mockUseDiveSites.mockReturnValue(catalogueState([site({ name: 'Vis', latitude: 43.06, longitude: 16.18 })]));
+  mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, site({ name: 'Vis', latitude: 43.06, longitude: 16.18 })]));
   mockUseDiveCenters.mockReturnValue(centresState([centre({ name: 'Ponorka', latitude: 43.5, longitude: 16.44 })]));
   const t = await show();
   await press(t, 'Show community sites');
   await press(t, 'Show dive centres');
   expect(markLabels(t)).toEqual(['Blue Hole, 1 dive', 'Vis, dive site', 'Ponorka, dive centre']);
-  expect(summaryLine(t)).toBe('1 dive · 1 site · 1 centre');
+  // Two sites known, one of them under the diver's own mark (`sitesWithoutYourMark`).
+  expect(summaryLine(t)).toBe('1 dive · 1 of 2 sites · 1 centre');
 });
 
 // Switching a kind off takes its marks off the map and its clause out of the line — the half
 // that makes this a filter rather than three things always drawn.
 it('takes a kind off the map when it is switched off', async () => {
   mockUseDives.mockReturnValue(divesState([pinned()]));
-  mockUseDiveSites.mockReturnValue(catalogueState([site({ name: 'Vis', latitude: 43.06, longitude: 16.18 })]));
+  mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, site({ name: 'Vis', latitude: 43.06, longitude: 16.18 })]));
   const t = await show();
   await press(t, 'Show community sites');
   expect(markLabels(t)).toEqual(['Blue Hole, 1 dive', 'Vis, dive site']);
@@ -562,7 +595,7 @@ it.each([
   ['Show dive centres', 'Ponorka, dive centre'],
 ] as const)('draws nothing for a kind whose switch is off (%s)', async (label, mark) => {
   mockUseDives.mockReturnValue(divesState([pinned()]));
-  mockUseDiveSites.mockReturnValue(catalogueState([site({ name: 'Vis', latitude: 43.06, longitude: 16.18 })]));
+  mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, site({ name: 'Vis', latitude: 43.06, longitude: 16.18 })]));
   mockUseDiveCenters.mockReturnValue(centresState([centre({ name: 'Ponorka', latitude: 43.5, longitude: 16.44 })]));
   const t = await show();
   expect(markLabels(t)).toEqual(['Blue Hole, 1 dive']);
@@ -612,6 +645,7 @@ it('keeps the filter reachable when a kind it is showing has failed', async () =
 // sentences, because a guest is not waiting for the same thing a signed-in diver is — §7.4
 // erases the catalogue on the way out precisely because "a guest never had them".
 it('says why there are no community sites, and says it differently to a guest', async () => {
+  mockUseDiveSites.mockReturnValue(catalogueState([]));
   const guest = await show();
   await press(guest, 'Show community sites');
   const guestText = textIn(guest).join(' ');
@@ -643,8 +677,9 @@ it('tells an empty catalogue apart from a catalogue with no positions in it', as
   const said = textIn(t).join(' ');
   expect(said).not.toContain('No community sites here yet');
   expect(said).toContain('None of the 2 dive sites on this phone has a position yet');
-  // Both ways a new site gets a position: the dive's pin, and the create page's own button.
-  expect(said).toContain('Use my location');
+  // The one way a new site gets a position since #39: the create page's own button. (It named
+  // the dive's pin too until the dive stopped carrying one.)
+  expect(said).not.toContain('Use my location');
   expect(said).toContain('Use current position');
 });
 
@@ -664,8 +699,9 @@ it('states nothing about a catalogue it has not read yet', async () => {
   const t = await show();
   await press(t, 'Show community sites');
   expect(textIn(t).join(' ')).not.toContain('No community sites here yet');
-  // No clause in the summary either: a read with no answer must not be reported as `0 sites`.
-  expect(summaryLine(t)).toBe('1 dive');
+  // No clause in the summary either: a read with no answer must not be reported as `0 sites` —
+  // and since #39 not as `0 of 1 dives` either, since the diver's own marks stand on the sites.
+  expect(summaryLine(t)).toBeNull();
 });
 
 /**
@@ -682,11 +718,16 @@ it('states nothing about a catalogue it has not read yet', async () => {
  */
 it('reports an empty kind as a nought rather than a paragraph, while there is a map', async () => {
   mockUseDives.mockReturnValue(divesState([pinned()]));
+  mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE]));
   const t = await show();
   await press(t, 'Show community sites');
   expect(hasMap(t)).toBe(true);
-  expect(summaryLine(t)).toBe('1 dive · 0 sites');
+  // The one site the device holds is under the diver's own mark, so no community dot is drawn.
+  expect(summaryLine(t)).toBe('1 dive · 0 of 1 site');
   expect(textIn(t).join(' ')).not.toContain('No community sites here yet');
+  await press(t, 'Show dive centres');
+  expect(summaryLine(t)).toBe('1 dive · 0 of 1 site · 0 centres');
+  expect(textIn(t).join(' ')).not.toContain('No dive centres here yet');
 });
 
 /**
@@ -697,18 +738,18 @@ it('reports an empty kind as a nought rather than a paragraph, while there is a 
  */
 it('says a switched-on kind failed even when the map is still full', async () => {
   mockUseDives.mockReturnValue(divesState([pinned()]));
-  mockUseDiveSites.mockReturnValue(catalogueState([], { error: new Error('nope') }));
+  mockUseDiveCenters.mockReturnValue(centresState([], { error: new Error('nope') }));
   const t = await show();
-  await press(t, 'Show community sites');
+  await press(t, 'Show dive centres');
   expect(hasMap(t)).toBe(true);
   expect(textIn(t).join(' ')).toContain(catalogueUnreadable());
 });
 
 // ...and it is not said about a kind the diver switched off. A catalogue that failed while
-// nobody asked for it is not news.
+// nobody asked for it is not news. (A failed SITES read is news to the diver's own layer since
+// #39, which stands on it — see "reports a failed sites read for the diver's own dives".)
 it('says nothing about a kind that failed and is not switched on', async () => {
   mockUseDives.mockReturnValue(divesState([pinned()]));
-  mockUseDiveSites.mockReturnValue(catalogueState([], { error: new Error('nope') }));
   mockUseDiveCenters.mockReturnValue(centresState([], { error: new Error('nope') }));
   expect(textIn(await show()).join(' ')).not.toContain(catalogueUnreadable());
 });
@@ -756,12 +797,10 @@ it('calls an unnamed catalogue site what the rest of the app calls one', async (
 // --- One place, one mark (M3e, brief §2) ---
 
 /**
- * **A dive and the site it was logged at are the same coordinate, not near it.**
- *
- * §2.3's *Add "…" as a new site* copies the dive's own pin into the new row and pairs the dive to
- * it by id (`siteFactsFrom`, domain/diveFormSchema.ts), so every site this app creates sits
- * exactly under the dive that created it. With both switched on, nothing stopping it would draw
- * two marks in one pixel — and which one a diver saw would be whichever the platform drew last.
+ * **A dived site's mark and its community dot are the same coordinate, not near it** — since
+ * #39 by construction: the diver's mark stands on the site's own position. With both switched
+ * on, nothing stopping it would draw two marks in one pixel — and which one a diver saw would be
+ * whichever the platform drew last. (#39's third map case.)
  *
  * The diver's own mark wins because it says strictly more, and `sitesWithoutYourMark`
  * (domain/mapSites.ts) decides it by identity rather than by distance.
@@ -801,7 +840,7 @@ it('draws the catalogue’s own mark for that place once your dives are switched
 it('gives a dived catalogue site’s facts to the sheet its own mark opens', async () => {
   mockUseDives.mockReturnValue(divesState([pinned({ maxDepthM: 18.2 })]));
   mockUseDiveSites.mockReturnValue(
-    catalogueState([site({ id: 's1', name: 'Blue Hole', country: 'Croatia', entry: ['boat'], maxDepthM: 34 })]),
+    catalogueState([{ ...BLUE_HOLE_SITE, country: 'Croatia', entry: ['boat'], maxDepthM: 34 }]),
   );
   const t = await show();
   await tapMark(t, 'Blue Hole, 1 dive');
@@ -820,7 +859,7 @@ it('gives a dived catalogue site’s facts to the sheet its own mark opens', asy
  */
 it('offers the site’s page from the sheet its own mark opens', async () => {
   mockUseDives.mockReturnValue(divesState([pinned({ maxDepthM: 18.2 })]));
-  mockUseDiveSites.mockReturnValue(catalogueState([site({ id: 's1', name: 'Blue Hole', country: 'Croatia' })]));
+  mockUseDiveSites.mockReturnValue(catalogueState([{ ...BLUE_HOLE_SITE, country: 'Croatia' }]));
   const t = await show();
   await tapMark(t, 'Blue Hole, 1 dive');
   expect(textIn(t)).toContain('Site page');
@@ -848,20 +887,20 @@ it("passes each dive its own series from useDiveSampleShapes() through to the sh
   expect(t.root ? t.root.queryAll((n) => n.type === 'RNSVGPath') : []).toHaveLength(1);
 });
 
-// ...and a place the catalogue does not hold gets no line rather than an empty one — a dive at a
-// hand-typed site is every dive in a logbook that has never synced.
-it('says nothing about a place the catalogue does not know', async () => {
-  mockUseDives.mockReturnValue(
-    divesState([dive({ siteName: 'Kotelna', latitude: 43.5, longitude: 16.4, maxDepthM: 18.2 })]),
+// ...and a dive at a site typed by hand — no id, so no catalogue row — has no mark at all since
+// #39 (a dive's place is its site, and only a row has a position). Not even beside a row of the
+// same name: §3 never matches by name, so that row keeps its own community dot. Until #39 such a
+// dive stood at its own pin, with a sheet that had no facts and no page to offer.
+it('draws no mark of the diver’s for a dive at a site typed by hand', async () => {
+  mockUseDives.mockReturnValue(divesState([dive({ siteName: 'Kotelna', maxDepthM: 18.2 })]));
+  mockUseDiveSites.mockReturnValue(
+    catalogueState([site({ id: 's9', name: 'Kotelna', country: 'Croatia', latitude: 43.5, longitude: 16.4 })]),
   );
-  mockUseDiveSites.mockReturnValue(catalogueState([site({ id: 's9', name: 'Kotelna', country: 'Croatia' })]));
   const t = await show();
-  await tapMark(t, 'Kotelna, 1 dive');
-  expect(textIn(t)).toContain('1 dive · deepest 18.2 m');
-  expect(textIn(t)).not.toContain('Croatia');
-  // ...and no page to offer either, for the same reason: the dive names the site by hand, so
-  // nothing pairs it to the row of that name and there is no row to open (M3f).
-  expect(textIn(t)).not.toContain('Site page');
+  expect(markers(t)).toHaveLength(0);
+  await press(t, 'Show community sites');
+  expect(markLabels(t)).toEqual(['Kotelna, dive site']);
+  expect(summaryLine(t)).toBe('0 of 1 dive · 1 site');
 });
 
 /**
@@ -1088,7 +1127,7 @@ it('sends a site’s mark to the site’s page even when a centre shares its id'
 /**
  * **The two key spaces touch, and the kind is what keeps them apart.**
  *
- * A place's key is `site:<id>` / `name:<fold>` / `dive:<id>` and a catalogue mark's key is the
+ * A place's key is `site:<id>` (since #39 the only tier) and a catalogue mark's key is the
  * row's own id, so the two overlap only if a `dive_sites` row is literally called `site:s1` —
  * which nothing this app writes ever is (§6's ids are client-generated UUIDv7) and which a pull
  * from a server this build did not write could still deliver. The sheet is looked up by KIND as
@@ -1099,7 +1138,10 @@ it('sends a site’s mark to the site’s page even when a centre shares its id'
 it('tells a place from a catalogue row whose id spells a place key', async () => {
   mockUseDives.mockReturnValue(divesState([pinned({ maxDepthM: 18.2 })]));
   mockUseDiveSites.mockReturnValue(
-    catalogueState([site({ id: 'site:s1', name: 'Vis', country: 'Croatia', latitude: 43.06, longitude: 16.18 })]),
+    catalogueState([
+      BLUE_HOLE_SITE,
+      site({ id: 'site:s1', name: 'Vis', country: 'Croatia', latitude: 43.06, longitude: 16.18 }),
+    ]),
   );
   const t = await show();
   await press(t, 'Show community sites');
@@ -1182,8 +1224,8 @@ async function pan(t: RenderResult, region: MapRegion) {
   });
 }
 
-/** Split, where the diver's own pinned dive is. */
-const HERE = { latitude: 43.5081, longitude: 16.4402 };
+/** Split, where the diver's own dive is — at Blue Hole, whose row stands here (#39). */
+const HERE = { latitude: BLUE_HOLE_SITE.latitude as number, longitude: BLUE_HOLE_SITE.longitude as number };
 /** Two islands and a shop, far enough away that a frame around one dive holds none of them —
  * the seeding that reproduced the defect on the simulator. */
 const VIS = { latitude: 43.06, longitude: 16.18 };
@@ -1191,9 +1233,10 @@ const HVAR = { latitude: 43.17, longitude: 16.44 };
 const DUBROVNIK = { latitude: 42.65, longitude: 18.09 };
 
 function acrossTheAdriatic() {
-  mockUseDives.mockReturnValue(divesState([pinned({ latitude: HERE.latitude, longitude: HERE.longitude })]));
+  mockUseDives.mockReturnValue(divesState([pinned()]));
   mockUseDiveSites.mockReturnValue(
     catalogueState([
+      BLUE_HOLE_SITE,
       site({ name: 'Vis', latitude: VIS.latitude, longitude: VIS.longitude }),
       site({ name: 'Hvar', latitude: HVAR.latitude, longitude: HVAR.longitude }),
     ]),
@@ -1212,7 +1255,8 @@ it('brings a switched-on kind into frame instead of counting it off-screen', asy
   expect(regionContains(cameraOf(t), HVAR)).toBe(false);
 
   await press(t, 'Show community sites');
-  expect(summaryLine(t)).toBe('1 dive · 2 sites');
+  // Three sites known, one of them under the diver's own mark.
+  expect(summaryLine(t)).toBe('1 dive · 2 of 3 sites');
   // ...and the map now shows what that line is counting — every mark of both kinds, the diver's
   // own included, because a refit that abandoned their dives would be a different defect.
   for (const point of [HERE, VIS, HVAR]) {
@@ -1229,7 +1273,7 @@ it('brings a second switched-on kind into frame after the first has moved the ca
   expect(regionContains(cameraOf(t), DUBROVNIK)).toBe(false);
 
   await press(t, 'Show dive centres');
-  expect(summaryLine(t)).toBe('1 dive · 2 sites · 1 centre');
+  expect(summaryLine(t)).toBe('1 dive · 2 of 3 sites · 1 centre');
   for (const point of [HERE, VIS, HVAR, DUBROVNIK]) {
     expect(regionContains(cameraOf(t), point)).toBe(true);
   }
@@ -1271,10 +1315,13 @@ it('never moves the map for a kind that has just been switched off', async () =>
  * region `regionFor` exists to refuse.
  */
 it.each([
-  ['a catalogue with nothing in it', () => catalogueState([])],
-  ['a catalogue whose rows have no pins', () => catalogueState([site({ name: 'Vis' }), site({ name: 'Hvar' })])],
+  ['a catalogue with nothing in it but the dived site', () => catalogueState([BLUE_HOLE_SITE])],
+  [
+    'a catalogue whose other rows have no pins',
+    () => catalogueState([BLUE_HOLE_SITE, site({ name: 'Vis' }), site({ name: 'Hvar' })]),
+  ],
 ] as const)('never moves the map for %s', async (_what, rows) => {
-  mockUseDives.mockReturnValue(divesState([pinned({ latitude: HERE.latitude, longitude: HERE.longitude })]));
+  mockUseDives.mockReturnValue(divesState([pinned()]));
   mockUseDiveSites.mockReturnValue(rows());
   const t = await show();
   const opened = cameraOf(t);
@@ -1355,7 +1402,7 @@ it('reserves exactly the header width the capsule it renders actually needs', as
 
 it('paints nothing outside the sheet, and never from the depth scale on a mark', async () => {
   mockUseDives.mockReturnValue(divesState([pinned({ maxDepthM: 18.2 })]));
-  mockUseDiveSites.mockReturnValue(catalogueState([site({ name: 'Vis', latitude: 43.06, longitude: 16.18 })]));
+  mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, site({ name: 'Vis', latitude: 43.06, longitude: 16.18 })]));
   mockUseDiveCenters.mockReturnValue(centresState([centre({ name: 'Ponorka', latitude: 43.5, longitude: 16.44 })]));
   const t = await show();
   await press(t, 'Show community sites');
@@ -1431,11 +1478,20 @@ describe('pointed at one place', () => {
   const BLUE_HOLE = { latitude: 43.0378, longitude: 16.1489 };
   const SPLIT = { latitude: 43.5081, longitude: 16.4402 };
 
-  /** Two Blue Hole dives, one with a pin, and a dive far away at Split — so a map that framed every
-   * mark would open between the two and visibly not on the dive. */
-  const blueDeep = dive({ id: 'blue-deep', siteId: 'blue', siteName: 'Blue Hole', ...BLUE_HOLE, maxDepthM: 18.2 });
+  /** Two Blue Hole dives and a dive far away at Split — so a map that framed every mark would open
+   * between the two and visibly not on the dive. Each stands on its site's own position (#39), so
+   * the catalogue below holds both sites unless a test says otherwise. */
+  const blueDeep = dive({ id: 'blue-deep', siteId: 'blue', siteName: 'Blue Hole', maxDepthM: 18.2 });
   const blueShallow = dive({ id: 'blue-shallow', siteId: 'blue', siteName: 'Blue Hole', maxDepthM: 12 });
-  const split = dive({ id: 'split', siteName: 'Split', ...SPLIT });
+  const split = dive({ id: 'split', siteId: 'split', siteName: 'Split' });
+  beforeEach(() => {
+    mockUseDiveSites.mockReturnValue(
+      catalogueState([
+        site({ id: 'blue', name: 'Blue Hole', ...BLUE_HOLE }),
+        site({ id: 'split', name: 'Split', ...SPLIT }),
+      ]),
+    );
+  });
 
   async function showFocused(focus: MapFocus): Promise<RenderResult> {
     const t = await render(<MapScreen focus={focus} />);
@@ -1585,15 +1641,27 @@ describe('pointed at one place', () => {
     expect(openURL).toHaveBeenCalledWith('https://maps.apple.com/?ll=43.0378,16.1489&q=Blue%20Hole');
   });
 
-  // #27's second review: the camera centres on the mark, which stands at the place's first pinned
-  // dive; Directions goes to THIS dive's own pin, the one its card shows.
-  it('centres on the place’s mark and gives directions to the dive’s own pin', async () => {
-    const drifted = dive({ id: 'drifted', siteId: 'blue', siteName: 'Blue Hole', latitude: 43.0381, longitude: 16.1492 });
-    mockUseDives.mockReturnValue(divesState([blueDeep, drifted]));
-    const t = await showFocused({ kind: 'dive', id: 'drifted' });
+  // A dive's place is its site (#39): any dive there centres on the site's mark, and Directions
+  // goes to the site's own position — what the dive's card shows. (#27's second review had split
+  // the two, when a dive carried a pin of its own that could drift from its mark.)
+  it('centres any dive at a site on the site’s mark, and gives directions to the site', async () => {
+    mockUseDives.mockReturnValue(divesState([blueDeep, blueShallow]));
+    const t = await showFocused({ kind: 'dive', id: 'blue-shallow' });
     expectCamera(t, 43.0328, 16.1489);
     await press(t, 'Directions to Blue Hole');
-    expect(openURL).toHaveBeenLastCalledWith('https://maps.apple.com/?ll=43.0381,16.1492&q=Blue%20Hole');
+    expect(openURL).toHaveBeenLastCalledWith('https://maps.apple.com/?ll=43.0378,16.1489&q=Blue%20Hole');
+  });
+
+  // A dive whose site the map cannot draw is not found, and the map opens as the tab does.
+  it('finds nothing for a dive whose site has no position', async () => {
+    mockUseDives.mockReturnValue(divesState([blueDeep, split]));
+    mockUseDiveSites.mockReturnValue(
+      catalogueState([site({ id: 'blue', name: 'Blue Hole' }), site({ id: 'split', name: 'Split', ...SPLIT })]),
+    );
+    const t = await showFocused({ kind: 'dive', id: 'blue-deep' });
+    expectCamera(t, 43.5081, 16.4402);
+    expect(chosenMarks(t)).toEqual([]);
+    expect(textIn(t)).not.toContain('Directions');
   });
 
   // The pill is about the place, not the filter: switching the diver's dives off takes the mark
@@ -1659,7 +1727,7 @@ describe('pointed at one place', () => {
     // Kind and id both, since a dive's id and a site's id are two tables' ids: a dive that happens
     // to share its site's id is still not that site's page.
     it('pushes a site’s page from a dive whose id is the same string', async () => {
-      const twin = dive({ id: 'blue', siteId: 'blue', siteName: 'Blue Hole', ...BLUE_HOLE, maxDepthM: 18.2 });
+      const twin = dive({ id: 'blue', siteId: 'blue', siteName: 'Blue Hole', maxDepthM: 18.2 });
       mockUseDives.mockReturnValue(divesState([twin]));
       mockUseDiveSites.mockReturnValue(catalogueState([site({ id: 'blue', name: 'Blue Hole', ...BLUE_HOLE })]));
       const t = await showFocused({ kind: 'dive', id: 'blue', overItsPage: true });
@@ -1753,15 +1821,15 @@ describe('in Czech', () => {
    * form that has to differ is `one`, which drops the numeral for *jediný* rather than writing
    * the ungrammatical *z vašich 1 ponorů*.
    */
-  it('declines the pinless-dives sentence rather than interpolating a count into it', async () => {
+  it('declines the dives-on-no-placed-site sentence rather than interpolating a count into it', async () => {
     mockUseDives.mockReturnValue(divesState([dive({ id: 'a' })]));
     const one = await show();
-    expect(textIn(one).join(' ')).toContain('Váš jediný zaznamenaný ponor zatím nemá bod.');
+    expect(textIn(one).join(' ')).toContain('Váš jediný zaznamenaný ponor je na lokalitě, která zatím nemá polohu.');
     await cleanup();
 
     mockUseDives.mockReturnValue(divesState([dive({ id: 'a' }), dive({ id: 'b' }), dive({ id: 'c' })]));
     const three = await show();
-    expect(textIn(three).join(' ')).toContain('Žádný z vašich 3 zaznamenaných ponorů zatím nemá bod.');
+    expect(textIn(three).join(' ')).toContain('Žádný z vašich 3 zaznamenaných ponorů zatím není na lokalitě s polohou.');
     expect(textIn(three).join(' ')).not.toContain('None of your');
   });
 
@@ -1821,7 +1889,7 @@ describe('in Czech', () => {
   /** The sheet a diver's own place opens, including the directory pill M3f put in it. */
   it('opens a place’s sheet in Czech, with its way to the site’s page', async () => {
     mockUseDives.mockReturnValue(divesState([pinned({ siteId: 'site-a', siteName: 'Vis', maxDepthM: 18.2 })]));
-    mockUseDiveSites.mockReturnValue(catalogueState([site({ id: 'site-a', name: 'Vis', country: 'HR' })]));
+    mockUseDiveSites.mockReturnValue(catalogueState([site({ id: 'site-a', name: 'Vis', country: 'HR', latitude: 43.06, longitude: 16.18 })]));
     const t = await show();
     await tapMark(t, 'Vis, 1 ponor');
     expect(textIn(t)).toContain('1 ponor · nejhlubší 18,2 m');

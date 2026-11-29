@@ -62,11 +62,13 @@ const mockUnits = useUnitSystem as jest.MockedFunction<typeof useUnitSystem>;
 
 const styles = makeStyles('light');
 
+/** A position the phone answers *Use current position* with, in tests that need one on the page.
+ * (It was the dive's own pin, handed over, until #39 took the position off the dive.) */
 const pin = { latitude: 43.06, longitude: 16.18 };
 // The dive's entry as a new site inherits it — a set of its one way in (#31, `siteFactsFrom`).
 // A salt lake (#53): a dive in the ocean hides the Salinity row, and most tests here need the row.
-const diveAt: DiveContext = { pin, entry: ['boat'], salinity: 'salt', waterBody: 'lake', siteId: null, diveId: null };
-const noDive: DiveContext = { pin: null, entry: [], salinity: null, waterBody: null, siteId: null, diveId: null };
+const diveAt: DiveContext = { entry: ['boat'], salinity: 'salt', waterBody: 'lake', siteId: null, diveId: null };
+const noDive: DiveContext = { entry: [], salinity: null, waterBody: null, siteId: null, diveId: null };
 
 /** One of §2.3's near-matches as `findSiteTwins` answers it — no country and no position unless
  * told, and through the site's own name. */
@@ -190,6 +192,13 @@ async function press(t: RenderResult, label: string) {
   await fireEvent.press(labelled(t, label));
 }
 
+/** Puts a position on the page the one way there is since #39 — *Use current position*, with the
+ * phone answering `at`. (A dive handed its own pin over until then.) */
+async function locateAt(t: RenderResult, at: { latitude: number; longitude: number } = pin) {
+  mockPosition.mockResolvedValue({ found: true, ...at });
+  await press(t, 'Use current position');
+}
+
 async function type(t: RenderResult, label: string, text: string) {
   await fireEvent.changeText(labelled(t, label), text);
 }
@@ -236,7 +245,7 @@ const NO_CENTRE_DETAILS = {
 
 // --- Opening ------------------------------------------------------------------------------------
 
-it('prefills the typed name, the dive’s pin, salinity, water body and entry', async () => {
+it('prefills the typed name, salinity, water body and entry — and no position', async () => {
   mockRequest.mockReturnValue(request({ dive: diveAt }));
   mockCountry.mockResolvedValue('HR');
   const t = await showSite();
@@ -246,25 +255,26 @@ it('prefills the typed name, the dive’s pin, salinity, water body and entry', 
   expect(labelled(t, 'Name').props.value).toBe('Lom Leštinka');
   // A capital on the first letter only — most languages do not title-case a place's name.
   expect(labelled(t, 'Name').props.autoCapitalize).toBe('sentences');
-  // The dive's own pin, and the country it answers to.
-  expect(textIn(t)).toContain('43.06000, 16.18000');
-  expect(mockCountry).toHaveBeenCalledWith(43.06, 16.18);
-  expect(rowValue(t, 'Country')).toBe('HR');
-  // The water and the entry, as the dive has them — each one marked as the dive's, and the pin too.
+  // No position from the dive: a dive carries none since #39, its place being its site. The card
+  // says what a press does, and the country has nothing to answer to.
+  expect(textIn(t)).toContain('asks the phone where you are');
+  expect(mockCountry).not.toHaveBeenCalled();
+  expect(rowValue(t, 'Country')).toBe('—');
+  // The water and the entry, as the dive has them — each one marked as the dive's.
   expect(labelled(t, 'Salinity: Salt').props.accessibilityState).toMatchObject({ selected: true });
   expect(labelled(t, 'Water body: Lake').props.accessibilityState).toMatchObject({ selected: true });
   expect(labelled(t, 'Entry: Boat').props.accessibilityState).toMatchObject({ checked: true });
-  expect(count(t, 'from this dive')).toBe(4);
+  expect(count(t, 'from this dive')).toBe(3);
   // Never the phone's position unasked (the spec's anti-goal).
   expect(mockPosition).not.toHaveBeenCalled();
 
   // A chip the diver changes is no longer the dive's.
   await press(t, 'Salinity: Fresh');
   expect(labelled(t, 'Salinity: Fresh').props.accessibilityState).toMatchObject({ selected: true });
-  expect(count(t, 'from this dive')).toBe(3);
+  expect(count(t, 'from this dive')).toBe(2);
 });
 
-it('a centre’s position starts empty even when the dive has a pin', async () => {
+it('a centre’s position starts empty', async () => {
   mockRequest.mockReturnValue(request({ kind: 'center', dive: diveAt }));
   const t = await showCenter();
   expect(textIn(t)).toContain('New dive centre');
@@ -305,19 +315,17 @@ it('Use current position asks the device and shows the coordinates', async () =>
   expect(rowValue(t, 'Country')).toBe('CZ');
 });
 
-it('a site prefilled with the dive’s pin takes the phone’s once asked, and saves that', async () => {
+it('a site created from a dive takes the phone’s position once asked, and saves that', async () => {
   mockRequest.mockReturnValue(request({ dive: diveAt }));
   mockPosition.mockResolvedValue({ found: true, latitude: 50.1, longitude: 14.4 });
   const t = await showSite();
-  expect(count(t, 'from this dive')).toBe(4);
   await press(t, 'Use current position');
   expect(textIn(t)).toContain('50.10000, 14.40000');
-  expect(textIn(t)).not.toContain('43.06000, 16.18000');
-  // The position's caption goes; the three chips are still the dive's.
+  // The position is the phone's, never captioned as the dive's; the three chips still are.
   expect(count(t, 'from this dive')).toBe(3);
   await press(t, 'Save site');
   expect(mockTwins).toHaveBeenCalledWith('Lom Leštinka', [], { latitude: 50.1, longitude: 14.4 });
-  // The country handed on is the phone's position's, never the dive pin's it replaced.
+  // The country handed on is the phone's position's.
   expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ latitude: 50.1, longitude: 14.4 }), {
     latitude: 50.1,
     longitude: 14.4,
@@ -379,7 +387,7 @@ it('Use current position pressed twice at once asks the device once', async () =
 });
 
 it.each([
-  ['servicesOff', 'Location Services are off for this device. Turn them on to pin a dive.'],
+  ['servicesOff', 'Location Services are off for this device. Turn them on to pin a place.'],
   ['denied', 'Ponor is not allowed to use your location. Allow it in the device’s Settings, then tap again.'],
   ['timedOut', 'That took too long. Try again where there is more sky.'],
   [
@@ -387,7 +395,7 @@ it.each([
     'That fix was only good to about 100 m — too rough to pin a dive site. Try again where there is more sky.',
   ],
   ['failed', 'Could not get a location fix. Try again in a moment.'],
-] as const)('a refusal (%s) shows the GPS row’s sentence and keeps the position empty', async (reason, sentence) => {
+] as const)('a refusal (%s) shows its sentence and keeps the position empty', async (reason, sentence) => {
   mockPosition.mockResolvedValue({ found: false, reason });
   const t = await showSite();
   await press(t, 'Use current position');
@@ -414,6 +422,7 @@ it('the guest line shows only for a guest', async () => {
 it('Save with no near match creates the site and returns its id and name to the form, closing both pages', async () => {
   mockRequest.mockReturnValue(request({ dive: diveAt }));
   const t = await showSite();
+  await locateAt(t);
   await press(t, 'Save site');
   expect(mockTwins).toHaveBeenCalledWith('Lom Leštinka', [], pin);
   expect(mockAddSite).toHaveBeenCalledWith(
@@ -592,6 +601,7 @@ it('comes back from a match’s page as it was left, and can open another or sav
   mockRequest.mockReturnValue(request({ dive: diveAt }));
   mockTwins.mockResolvedValue([sameName('Lom Leštinka', 's-same'), twin('Lom Leština', 's-twin')]);
   const t = await showSite();
+  await locateAt(t);
   await press(t, 'Salinity: Fresh');
   await press(t, 'Save site');
   await press(t, 'Did you mean “Lom Leština”?');
@@ -620,11 +630,12 @@ it('comes back from a match’s page as it was left, and can open another or sav
 // be pressed.
 it('words a match with its country and its distance from the position on the page, and draws no chevron', async () => {
   mockRequest.mockReturnValue(request({ dive: diveAt }));
-  // 0.0011° of latitude north of the dive's pin: about 122 m, read to the nearest ten.
+  // 0.0011° of latitude north of the position on the page: about 122 m, read to the nearest ten.
   mockTwins.mockResolvedValue([
     twin('Lom Leština', 's-twin', { country: 'HR', point: { latitude: 43.0611, longitude: 16.18 } }),
   ]);
   const t = await showSite();
+  await locateAt(t);
   await press(t, 'Save site');
   expect(textIn(t)).toContain('HR · 120 m away');
   expect(labelled(t, 'Did you mean “Lom Leština”?').props.accessibilityHint).toBe('HR · 120 m away');
@@ -636,7 +647,7 @@ it('leaves out the distance when either place has no position, and the line when
     twin('Lom Leština', 's-twin', { country: 'HR', point: { latitude: 43.0611, longitude: 16.18 } }),
     sameName('Lom Leštinka', 's-same'),
   ]);
-  // No position on the page: the dive has no pin.
+  // No position on the page: nobody pressed *Use current position*.
   const t = await showSite();
   await press(t, 'Save site');
   expect(textIn(t)).toContain('HR');
@@ -910,7 +921,7 @@ it('opens The site when the dive handed it a value, with the dive’s marks', as
   expect(labelled(t, 'Salinity: Salt').props.accessibilityState).toMatchObject({ selected: true });
   expect(labelled(t, 'Water body: Lake').props.accessibilityState).toMatchObject({ selected: true });
   expect(labelled(t, 'Entry: Boat').props.accessibilityState).toMatchObject({ checked: true });
-  expect(count(t, 'from this dive')).toBe(4);
+  expect(count(t, 'from this dive')).toBe(3);
   // *Other names* holds nothing, so it stays shut.
   expect(labelled(t, 'Expand Other names').props.accessibilityState).toMatchObject({ expanded: false });
 
@@ -918,15 +929,16 @@ it('opens The site when the dive handed it a value, with the dive’s marks', as
   await press(t, 'Collapse The site');
   expect(has(t, 'Salinity: Salt')).toBe(false);
   await press(t, 'Save site');
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ salinity: 'salt', waterBody: 'lake', entry: ['boat'] }), {
-    ...pin,
-    country: null,
-  });
+  // No position, so no country asked for one: `addSite` is handed nothing to reuse.
+  expect(mockAddSite).toHaveBeenCalledWith(
+    expect.objectContaining({ salinity: 'salt', waterBody: 'lake', entry: ['boat'], latitude: null, longitude: null }),
+    undefined,
+  );
 });
 
 it('keeps a group closed while it holds nothing, saying what it holds', async () => {
-  // The dive's pin alone opens nothing: the position stands above the groups, not in one.
-  mockRequest.mockReturnValue(request({ dive: { ...noDive, pin } }));
+  // A dive that hands nothing over opens nothing.
+  mockRequest.mockReturnValue(request({ dive: noDive }));
   const site = await showSite();
   expect(labelled(site, 'Expand The site').props.accessibilityState).toMatchObject({ expanded: false });
   expect(textIn(site)).toContain('water, entry, type, depth');
@@ -1027,22 +1039,19 @@ it('takes every way into the site, starting from the dive’s', async () => {
   const boat = labelled(t, 'Entry: Boat');
   expect(boat.props.accessibilityRole).toBe('checkbox');
   expect(boat.props.accessibilityState).toMatchObject({ checked: true });
-  expect(count(t, 'from this dive')).toBe(4);
+  expect(count(t, 'from this dive')).toBe(3);
   // *Site type*'s caption, and not yet the entry's: that one still says the set is the dive's.
   expect(count(t, 'any that apply')).toBe(1);
 
   await press(t, 'Entry: Shore');
   expect(labelled(t, 'Entry: Shore').props.accessibilityState).toMatchObject({ checked: true });
   expect(labelled(t, 'Entry: Boat').props.accessibilityState).toMatchObject({ checked: true });
-  expect(count(t, 'from this dive')).toBe(3);
+  expect(count(t, 'from this dive')).toBe(2);
   expect(count(t, 'any that apply')).toBe(2);
 
   await press(t, 'Save site');
   // The vocabulary's order, whichever was pressed first.
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ entry: ['shore', 'boat'] }), {
-    ...pin,
-    country: null,
-  });
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ entry: ['shore', 'boat'] }), undefined);
 });
 
 it('says any that apply on the entry of a site no dive handed one, and saves none as an empty set', async () => {
@@ -1319,10 +1328,11 @@ it('holds the offer still while a save is out', async () => {
   await act(async () => written.resolve('new-id'));
 });
 
-it('sets no altitude and offers none from a pin the dive handed over', async () => {
+it('sets no altitude and offers none for a site created from a dive', async () => {
   mockRequest.mockReturnValue(request({ dive: diveAt }));
   const t = await showSite();
-  // The dive's salinity, water body and entry open the group already.
+  // The dive's salinity, water body and entry open the group already. (A dive handed its pin over
+  // until #39, and that pin never brought an altitude offer either.)
   expect(labelled(t, 'Altitude').props.value).toBe('');
   await press(t, 'Save site');
   expect(mockAddSite.mock.calls[0]?.[0].altitudeM).toBeNull();
@@ -1513,6 +1523,7 @@ it('Save hands on the country the page shows for the position it saves', async (
   mockRequest.mockReturnValue(request({ dive: diveAt }));
   mockCountry.mockResolvedValue('HR');
   const t = await showSite();
+  await locateAt(t);
   expect(rowValue(t, 'Country')).toBe('HR');
   await press(t, 'Save site');
   expect(mockCountry).toHaveBeenCalledTimes(1);
@@ -1538,16 +1549,16 @@ it('a centre hands on the country shown for the position it asked for', async ()
   );
 });
 
-// An answer about the dive's pin is not an answer about the phone's position that replaced it, and
+// An answer about an earlier position is not an answer about the position that replaced it, and
 // one still on its way is not on screen: either way `addSite` asks for itself.
 it('hands on nothing while the position on screen has no answer yet', async () => {
   mockRequest.mockReturnValue(request({ dive: diveAt }));
   const forPhone = deferred<string | null>();
   mockCountry.mockImplementation(async (latitude) => (latitude === 50.1 ? forPhone.promise : 'HR'));
-  mockPosition.mockResolvedValue({ found: true, latitude: 50.1, longitude: 14.4 });
   const t = await showSite();
+  await locateAt(t);
   expect(rowValue(t, 'Country')).toBe('HR');
-  await press(t, 'Use current position');
+  await locateAt(t, { latitude: 50.1, longitude: 14.4 });
   expect(rowValue(t, 'Country')).toBe('—');
   await press(t, 'Save site');
   expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ latitude: 50.1, longitude: 14.4 }), undefined);
@@ -1726,7 +1737,7 @@ it('hides Salinity for an ocean dive and saves salt', async () => {
   expect(has(t, 'Salinity: Salt')).toBe(false);
   expect(textIn(t)).not.toContain('Salinity');
   await press(t, 'Save site');
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ salinity: 'salt', waterBody: 'ocean' }), expect.anything());
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ salinity: 'salt', waterBody: 'ocean' }), undefined);
 });
 
 it('brings Fresh, from the water body, when the diver taps Lake on an ocean dive’s site', async () => {
@@ -1782,6 +1793,8 @@ describe('in Czech', () => {
       twin('Lom Leština', 's-twin', { country: 'HR', point: { latitude: 43.0611, longitude: 16.18 } }),
     ]);
     const t = await showSite();
+    mockPosition.mockResolvedValue({ found: true, ...pin });
+    await press(t, 'Použít aktuální polohu');
     await press(t, 'Uložit lokalitu');
     expect(textIn(t)).toContain('Nemysleli jste „Lom Leština“?');
     expect(textIn(t)).toContain('HR · 120 m odtud');

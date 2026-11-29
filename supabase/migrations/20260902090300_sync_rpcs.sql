@@ -330,7 +330,7 @@ begin
     insert into public.dives as t (
       id, user_id, status, date, time_in, manual_order, duration_min, title, notes, rating,
       site_id, site_name, center_id, center_name, entry, salinity, water_body,
-      latitude, longitude, max_depth_m, avg_depth_m, water_temp_c, air_temp_c,
+      max_depth_m, avg_depth_m, water_temp_c, air_temp_c,
       visibility, visibility_m, waves, current, surge, weather, tanks,
       suit, suit_thickness_mm, equipment, weights_kg, weights_feel, buddy, guide,
       import_source, import_id, import_device, created_at, updated_at, deleted_at
@@ -340,7 +340,7 @@ begin
       incoming.manual_order, incoming.duration_min, incoming.title, incoming.notes, incoming.rating,
       incoming.site_id, incoming.site_name, incoming.center_id, incoming.center_name,
       incoming.entry, incoming.salinity, incoming.water_body,
-      incoming.latitude, incoming.longitude, incoming.max_depth_m, incoming.avg_depth_m,
+      incoming.max_depth_m, incoming.avg_depth_m,
       incoming.water_temp_c, incoming.air_temp_c, incoming.visibility, incoming.visibility_m,
       incoming.waves, incoming.current, incoming.surge, incoming.weather,
       coalesce(incoming.tanks, '[]'::jsonb), incoming.suit, incoming.suit_thickness_mm,
@@ -355,7 +355,6 @@ begin
       site_id = excluded.site_id, site_name = excluded.site_name,
       center_id = excluded.center_id, center_name = excluded.center_name,
       entry = excluded.entry, salinity = excluded.salinity, water_body = excluded.water_body,
-      latitude = excluded.latitude, longitude = excluded.longitude,
       max_depth_m = excluded.max_depth_m, avg_depth_m = excluded.avg_depth_m,
       water_temp_c = excluded.water_temp_c, air_temp_c = excluded.air_temp_c,
       visibility = excluded.visibility, visibility_m = excluded.visibility_m,

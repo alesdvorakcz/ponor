@@ -321,8 +321,6 @@ function diveColumns(
     { header: 'entry', cell: (dive) => textCell(dive.entry) },
     { header: 'salinity', cell: (dive) => textCell(dive.salinity) },
     { header: 'water_body', cell: (dive) => textCell(dive.waterBody) },
-    { header: 'latitude', cell: (dive) => numberCell(dive.latitude) },
-    { header: 'longitude', cell: (dive) => numberCell(dive.longitude) },
     measure('max_depth', 'depth', system, (dive) => dive.maxDepthM),
     measure('avg_depth', 'depth', system, (dive) => dive.avgDepthM),
     measure('water_temp', 'temperature', system, (dive) => dive.waterTempC),

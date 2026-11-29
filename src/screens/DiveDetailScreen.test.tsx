@@ -86,8 +86,8 @@ jest.mock('../db/useDiveSamples', () => ({
 // test controls what the write resolves or rejects with and no real database is involved.
 // `router.push` joins the fake for the Edit control, which opens `/dive/[id]/edit`.
 jest.mock('../db/dives', () => ({ softDeleteDive: jest.fn() }));
-// A planned dive's *Show on map* reads its one site live (#27's two reviews); no site unless a test
-// hands one over.
+// *Show on map* reads the dive's one site live (#27's two reviews; every dive's since #39, when a
+// dive's place became its site); no site unless a test hands one over.
 jest.mock('../db/useDiveSite', () => ({ useDiveSite: jest.fn(() => null) }));
 jest.mock('expo-router', () => ({
   useLocalSearchParams: jest.fn(),
@@ -808,8 +808,6 @@ it('never renders the literal string "NaN", for any of the fields that used to l
     await renderDetail(
       dive({
         date: '2026-08-16',
-        latitude: Number.NaN,
-        longitude: Number.NaN,
         waves: Number.NaN,
         current: Number.NaN,
         surge: Number.NaN,
@@ -835,13 +833,8 @@ it('never renders the literal string "NaN", for any of the fields that used to l
 
 // The mirror of the test above: the same fields with real readings still reach the screen,
 // so the fix routing them through format/display.ts didn't just make them disappear.
-it('shows GPS, condition scale, weight and rating fields when they are real readings', async () => {
-  const text = (
-    await renderDetail(
-      dive({ date: '2026-08-16', latitude: 50.12345, longitude: 14.56789, waves: 2, weightsKg: 6.5, rating: 4 }),
-    )
-  ).join(' ');
-  expect(text).toContain('50.12345, 14.56789');
+it('shows condition scale, weight and rating fields when they are real readings', async () => {
+  const text = (await renderDetail(dive({ date: '2026-08-16', waves: 2, weightsKg: 6.5, rating: 4 }))).join(' ');
   expect(text).toContain('6.5 kg');
   // The rating is the drawn dots since issue #6, so its figure is no longer printed — the row
   // announces it instead (the dots test below reads the dots themselves).
@@ -2149,7 +2142,9 @@ describe('in Czech', () => {
 
   /** The screen's own chrome: the way out, the actions, and the record's sheet behind ⋯. */
   it('names its way out and its actions in Czech, the sheet behind ⋯ included', async () => {
-    const t = await renderDetailTree(dive({ status: 'planned', latitude: 43.0378, longitude: 16.1489 }));
+    (useDiveSite as jest.Mock).mockReturnValue({ id: 'blue', name: 'Blue Hole', latitude: 43.0378, longitude: 16.1489 } as DiveSite);
+    const t = await renderDetailTree(dive({ status: 'planned', siteId: 'blue' }));
+    (useDiveSite as jest.Mock).mockReturnValue(null);
     expect(textIn(t)).toContain('‹ Zpět');
     expect(textIn(t)).toContain('Upravit');
     expect(textIn(t)).toContain('Dokončit ponor');
@@ -2196,11 +2191,11 @@ describe('in Czech', () => {
 // ------------------------------------------------------------------------------------------
 // Issue #3: the screen brought to the owner's design canvas (screens 03 and 14).
 //
-// What the canvas draws, and what each test below holds the screen to: a compact hero with the
-// dive number on its own line, a "Show on map" card carrying the position, rows of one height
+// What the canvas draws, and what each test below holds the screen to: a compact hero with the dive
+// number on its own line, a "Show on map" card carrying the site's position, rows of one height
 // with a hairline on each, a muted `=` in a fixed slot, and the record's own actions behind ⋯
-// rather than at the end of the content. DESIGN.md §0.6 and §10 record what changed and where
-// the screen deliberately does not follow the drawing.
+// rather than at the end of the content. DESIGN.md §0.6 and §10 record what changed and where the
+// screen deliberately does not follow the drawing.
 // ------------------------------------------------------------------------------------------
 
 describe('brought to the design canvas', () => {
@@ -2223,10 +2218,9 @@ describe('brought to the design canvas', () => {
     id: 'placed',
     date: '2026-08-22',
     timeIn: '09:15',
+    siteId: 'blue',
     siteName: 'Blue Hole',
     centerName: 'Ponorka',
-    latitude: 43.0378,
-    longitude: 16.1489,
     maxDepthM: 18,
     durationMin: 45,
   });
@@ -2334,16 +2328,34 @@ describe('brought to the design canvas', () => {
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
     afterEach(() => openURL.mockClear());
 
-    it('carries the dive’s position under "Show on map", in place of a GPS row', async () => {
+    // The dive's site row, as `useDiveSite` would hand it over — only the fields the map reads. A
+    // dive's place is its site since #39, so the card shows the site's position and opens the map
+    // on the site's mark.
+    const blueRow = (over: Partial<DiveSite> = {}) =>
+      ({ id: 'blue', name: 'Blue Hole', latitude: 43.0378, longitude: 16.1489, ...over }) as DiveSite;
+    beforeEach(() => (useDiveSite as jest.Mock).mockReturnValue(blueRow()));
+    afterEach(() => (useDiveSite as jest.Mock).mockReturnValue(null));
+
+    it('carries the site’s position under "Show on map", with no GPS row', async () => {
       const lines = textIn(await renderNumbered(placed, 6));
+      expect(useDiveSite).toHaveBeenLastCalledWith('blue');
       expect(lines).toContain(t('detail.showOnMap'));
       expect(lines).toContain('43.03780, 16.14890');
-      expect(lines).not.toContain(t('field.gps'));
+      expect(lines).not.toContain('GPS');
     });
 
-    it('is not drawn for a dive with no position', async () => {
-      const lines = textIn(await renderNumbered(dive({ ...placed, latitude: null, longitude: null }), 6));
+    // #39: "A dive whose site cannot be drawn gets no card" — and nothing in its place, since a
+    // dive has no position of its own to fall back on.
+    it.each([
+      ['has no site', { ...placed, siteId: null }, blueRow()],
+      ['is at a site this device does not hold', placed, null],
+      ['is at a site with no position', placed, blueRow({ latitude: null, longitude: null })],
+      ['is at a site no map can draw', placed, blueRow({ latitude: 91 })],
+    ] as const)('is not drawn for a dive that %s', async (_case, d, row) => {
+      (useDiveSite as jest.Mock).mockReturnValue(row);
+      const lines = textIn(await renderNumbered(d, 6));
       expect(lines).not.toContain(t('detail.showOnMap'));
+      expect(lines.some((line) => line.includes('16.14890'))).toBe(false);
     });
 
     it('sits between the hero and the first cluster', async () => {
@@ -2352,8 +2364,9 @@ describe('brought to the design canvas', () => {
       expect(lines.indexOf(t('detail.showOnMap'))).toBeLessThan(lines.indexOf(t('group.dateTime')));
     });
 
-    // Issue #21: Ponor's own map, pointed at the dive, pushed over this screen so Back returns
-    // here. Where the map opens and what it selects is `MapScreen.test.tsx`'s.
+    // Issue #21: Ponor's own map, pointed at the dive — its site's mark with the sheet up — pushed
+    // over this screen so Back returns here. Where the map opens and what it selects is
+    // `MapScreen.test.tsx`'s.
     it('opens Ponor’s map pointed at the dive, and not the device’s maps', async () => {
       (router.push as jest.Mock).mockClear();
       const screen = await renderNumbered(placed, 6);
@@ -2363,10 +2376,7 @@ describe('brought to the design canvas', () => {
       expect(openURL).not.toHaveBeenCalled();
     });
 
-    // A plan's site row, as `useDiveSite` would hand it over — only the fields the map reads.
-    const blueRow = (over: Partial<DiveSite> = {}) =>
-      ({ id: 'blue', name: 'Blue Hole', latitude: 43.0378, longitude: 16.1489, ...over }) as DiveSite;
-    const plan = dive({ ...placed, status: 'planned', siteId: 'blue' });
+    const plan = dive({ ...placed, status: 'planned' });
 
     async function renderPlan(site: DiveSite | null, logbook: Dive[] = [plan]): Promise<RenderResult> {
       (useDiveSite as jest.Mock).mockReturnValue(site);
@@ -2376,11 +2386,10 @@ describe('brought to the design canvas', () => {
       (router.push as jest.Mock).mockClear();
       return screen;
     }
-    afterEach(() => (useDiveSite as jest.Mock).mockReturnValue(null));
 
-    // §2.4 keeps a plan off the map, so a plan points the map at its SITE when it has one (the
-    // owner's call on #21's PR) — the same map the site's own page opens. Pushed over the PLAN, so
-    // it does not claim to be over the site's page (#27's second review): no `over`.
+    // §2.4 keeps a plan off the map, so a plan points the map at its SITE (the owner's call on
+    // #21's PR) — the same map the site's own page opens. Pushed over the PLAN, so it does not
+    // claim to be over the site's page (#27's second review): no `over`.
     it('opens Ponor’s map on a planned dive’s site, since the plan itself is not drawn', async () => {
       const screen = await renderPlan(blueRow());
       expect(useDiveSite).toHaveBeenLastCalledWith('blue');
@@ -2389,26 +2398,20 @@ describe('brought to the design canvas', () => {
       expect(openURL).not.toHaveBeenCalled();
     });
 
-    // #27's second review: whether the map can show the site is the MAP's rule, asked here — and the
-    // map finds a site the diver has dived at their own mark, with or without a catalogue position.
-    it('opens Ponor’s map on a dived site that has no position of its own', async () => {
-      const been = dive({ id: 'been', siteId: 'blue', siteName: 'Blue Hole', latitude: 43.0378, longitude: 16.1489 });
-      const screen = await renderPlan(blueRow({ latitude: null, longitude: null }), [plan, been]);
-      await pressControl(screen, t('detail.showOnMap'));
-      expect(router.push).toHaveBeenCalledWith({ pathname: '/site/[id]/map', params: { id: 'blue' } });
-    });
-
-    // #27's review: a map pointed at a site it cannot find opens on everything with nothing
-    // selected and no Directions — worse than the plan's own pin in the device's maps. So a site
-    // this device does not hold (or has not read yet), and one the map could not place, go there.
+    // Until #39 a plan the map could not point at opened the device's maps at the plan's own pin. A
+    // plan has no pin now, so one whose site the map cannot draw has no card at all — even where
+    // the diver has dived that site, since a dived site with no position is on no map either.
     it.each([
-      ['is not on this device', null],
-      ['has no position and has not been dived', blueRow({ latitude: null, longitude: null })],
-    ])('opens the device’s maps for a plan whose site %s', async (_, row) => {
-      const screen = await renderPlan(row);
-      await pressControl(screen, t('detail.showOnMap'));
-      expect(openURL).toHaveBeenCalledWith('https://maps.apple.com/?ll=43.0378,16.1489&q=Blue%20Hole');
-      expect(router.push).not.toHaveBeenCalled();
+      ['is not on this device', null, [plan]],
+      ['has no position', blueRow({ latitude: null, longitude: null }), [plan]],
+      [
+        'has no position, though the diver has dived it',
+        blueRow({ latitude: null, longitude: null }),
+        [plan, dive({ id: 'been', siteId: 'blue', siteName: 'Blue Hole' })],
+      ],
+    ] as const)('draws no card for a plan whose site %s', async (_, row, logbook) => {
+      const screen = await renderPlan(row, [...logbook]);
+      expect(textIn(screen)).not.toContain(t('detail.showOnMap'));
     });
 
     // The decision is made from what the screen already holds, so a press does nothing it would
@@ -2421,34 +2424,11 @@ describe('brought to the design canvas', () => {
       expect(router.push).toHaveBeenCalledTimes(1);
     });
 
-    // A logged dive with a site still points at the DIVE — its place, with its sheet — not at the
-    // site: the site branch is for what the map does not draw, and must not shadow the dive's own.
-    it('points a logged dive at the dive, even when it has a site', async () => {
-      (router.push as jest.Mock).mockClear();
-      const screen = await renderNumbered(dive({ ...placed, siteId: 'blue' }), 6);
+    // A plan at a place typed by hand has no mark anywhere, and no position of its own since #39.
+    it('draws no card for a planned dive with no site', async () => {
+      const screen = await renderPlan(null, [{ ...plan, siteId: null }]);
       expect(useDiveSite).toHaveBeenLastCalledWith(null);
-      await pressControl(screen, t('detail.showOnMap'));
-      expect(router.push).toHaveBeenCalledWith({ pathname: '/dive/[id]/map', params: { id: 'placed', over: 'page' } });
-    });
-
-    // A plan at a place typed by hand has no mark anywhere, so the device's maps do what the words
-    // promise, as every dive's card did before #21.
-    it('opens a planned dive with no site in the device’s maps', async () => {
-      (router.push as jest.Mock).mockClear();
-      const screen = await renderNumbered(dive({ ...placed, status: 'planned' }), 6);
-      expect(useDiveSite).toHaveBeenLastCalledWith(null);
-      await pressControl(screen, t('detail.showOnMap'));
-      expect(openURL).toHaveBeenCalledWith('https://maps.apple.com/?ll=43.0378,16.1489&q=Blue%20Hole');
-      expect(router.push).not.toHaveBeenCalled();
-    });
-
-    // A pair no map can draw — finite, but off the globe — gets no card, and must not therefore
-    // vanish from the dive: it stays the GPS row it always was.
-    it('keeps a position no map can draw as the row it was, rather than dropping it', async () => {
-      const lines = textIn(await renderNumbered(dive({ ...placed, latitude: 91, longitude: 16.1489 }), 6));
-      expect(lines).not.toContain(t('detail.showOnMap'));
-      expect(lines).toContain(t('field.gps'));
-      expect(lines).toContain('91.00000, 16.14890');
+      expect(textIn(screen)).not.toContain(t('detail.showOnMap'));
     });
 
     it('is a surface card, radius 12, at least 56 tall, on the app’s column', async () => {

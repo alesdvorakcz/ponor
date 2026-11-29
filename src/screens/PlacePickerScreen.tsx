@@ -100,7 +100,7 @@ type PickerItem =
   | { type: 'noCenter'; key: string }
   | { type: 'create'; key: string; name: string };
 
-/** Why Near me came back empty, worded for a list rather than for the form's GPS row. A timeout
+/** Why Near me came back empty, worded for a list rather than for a pin that is stored. A timeout
  * and a failure ask the same of the diver, so they share a sentence; `roughPosition` never answers
  * `imprecise`, and it would mean the same if it did. */
 function refusalSentence(reason: PositionRefusal): string {

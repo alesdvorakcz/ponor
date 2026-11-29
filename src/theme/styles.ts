@@ -2700,10 +2700,11 @@ function build(scheme: ColorScheme) {
       color: theme.fgMuted,
     },
     // "Show on map" (issue #3): a position as a card the diver can press — on the dive detail in
-    // place of the GPS row that used to state the two numbers in Site & centre, and since issue
-    // #21 on a site's and a centre's pages too (`MapCard`, one component on all three). The map
-    // glyph, the words, and the coordinates muted beneath them; the canvas's 56 is the height it
-    // gives every card that holds a place — this one and the new-place page's position card.
+    // place of the GPS row that used to state the two numbers in Site & centre (the site's position
+    // since #39), and since issue #21 on a site's and a centre's pages too (`MapCard`, one
+    // component on all three). The map glyph, the words, and the coordinates muted beneath them;
+    // the canvas's 56 is the height it gives every card that holds a place — this one and the
+    // new-place page's position card.
     //
     // **No chevron, where the canvas draws one** (§0.6: the chevron is spent on in-place
     // disclosure and "never on navigation"). The words say what a press does, and a card is

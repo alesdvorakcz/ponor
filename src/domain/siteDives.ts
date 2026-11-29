@@ -53,7 +53,8 @@ import { type Dive, type DiveSite } from './types';
  *
  * `isDiveWithCenter` (domain/centerDives.ts) is this question about the other table and shares
  * this one's rule. `siteIdentityOf` and `catalogueSiteIdentity` (domain/siteIdentity.ts) group
- * and compare by key, as above. `placeKeyOf` (domain/mapSites.ts) adds the map's third tier.
+ * and compare by key, as above. `groupDivesByPlace` (domain/mapSites.ts) groups the map's marks
+ * by the first of those keys.
  * `tripKeyOf` (domain/trips.ts) groups a trip by centre. `diveSiteLabel` (format/display.ts)
  * DISPLAYS. Do not unify any of them.
  */

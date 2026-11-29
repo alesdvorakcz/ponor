@@ -3,16 +3,18 @@ import { type Dive } from './types';
 
 /**
  * **Which dives are at one site** — the single rule behind every figure that counts places
- * rather than dives (DESIGN.md §4.1).
+ * rather than dives (DESIGN.md §4.1), first among them §3's *"sites visited"* (`sitesVisited`,
+ * domain/logbookStats.ts).
  *
- * It exists because two features ask exactly this question and must not answer it differently:
- * §3's Map tab groups the diver's dives into markers (`placeKeyOf`, domain/mapSites.ts) and
- * §3's Stats tab counts *"sites visited"* (`sitesVisited`, domain/logbookStats.ts). A logbook
- * that draws three markers and reports four sites is §4.1's defining defect said out loud, and
- * it is the shape this repo has shipped before — a dive number reading #2, #1, #3.
+ * It exists because a count of places must be decided once. A logbook that reports four sites
+ * on one screen and three on another is §4.1's defining defect said out loud, and it is the
+ * shape this repo has shipped before — a dive number reading #2, #1, #3. §3's Map tab asks only
+ * the first half of this question since #39: it draws catalogue sites with a position, keyed by
+ * `catalogueSiteIdentity` below (`groupDivesByPlace`, domain/mapSites.ts), so its marks are a
+ * subset of these sites and never a different count of the same places.
  *
- * Extracted from `placeKeyOf` rather than copied out of it (M3a): that function was the first
- * reader and kept the rule private, so the second reader had nowhere to get it from.
+ * Extracted from the Map's grouping rather than copied out of it (M3a): that function was the
+ * first reader and kept the rule private, so the second reader had nowhere to get it from.
  */
 
 /** The only fields site identity depends on — §6's snapshot/id pair, and nothing else. */
@@ -40,16 +42,15 @@ export type DiveSiteIdentity = Pick<Dive, 'siteId' | 'siteName'>;
  * older dives are repointed. That is accepted for two reasons. It never merges two places the
  * catalogue says are different — a name-first rule would file Egypt's *Blue Hole* and Malta's
  * as one site the moment a diver had both, and would do it in the direction that *hides* a
- * place. And it is the same rule the map groups markers by, so "12 sites" on Stats and the
- * markers on the map are the same twelve; a cleverer count here would be a second answer, which
- * is the thing this module exists to prevent.
+ * place. And the map keys its marks by the same first tier, so no site is one place on Stats and
+ * two on the map. The map draws fewer — a site typed by hand or with no position has no mark
+ * (#39) — but every mark it draws is one of these sites. A cleverer count here would be a second
+ * answer, which is the thing this module exists to prevent.
  *
  * **`null` is a real answer and not a failure.** A dive with neither an id nor a name is a dive
  * whose place was never recorded; counting it as a site would invent one out of an absence, and
  * counting *several* such dives as one site would invent a shared place out of a shared
- * absence. The map adds a third tier of its own for them (`placeKeyOf` keys them by the dive's
- * own id) because a pinned dive still has somewhere to draw a marker — that tier belongs to the
- * map's question, not to this one, and is deliberately not here.
+ * absence. The map draws no mark for such a dive either: since #39 a dive's place is its site.
  *
  * **Prefixed per tier** so a site whose id happens to be `blue hole` cannot collide with a site
  * *named* "Blue Hole".
@@ -81,11 +82,11 @@ export function siteIdentityOf(dive: DiveSiteIdentity | null | undefined): strin
  * for an id that names nothing.
  *
  * It exists because M3e put the diver's own dives and the community catalogue on the map *at the
- * same time*, and a site a diver has dived is then drawn twice at one coordinate — exactly once
- * where the app created that site from that dive (`siteFactsFrom`, domain/diveFormSchema.ts,
- * copies the dive's own pin into the new row and the dive is paired to it by id, so the two marks
- * are not near each other, they are the same pixel). `sitesWithoutYourMark` (domain/mapSites.ts)
- * settles that by identity, and this is the half of the comparison the catalogue side needs.
+ * same time*, and a site a diver has dived is then drawn twice at one coordinate — since #39 by
+ * construction, because the diver's mark stands on the site's own position, so the two marks are
+ * not near each other, they are the same pixel. `sitesWithoutYourMark` (domain/mapSites.ts)
+ * settles that by identity, and this is the half of the comparison the catalogue side needs —
+ * which `groupDivesByPlace` also uses to find a dived site's position.
  *
  * **Tier 1 only, and that is the decision rather than an unfinished version of it.** A dive that
  * names its site by hand has a `name:<folded>` identity, and folding a catalogue row's name into
@@ -94,9 +95,10 @@ export function siteIdentityOf(dive: DiveSiteIdentity | null | undefined): strin
  * continents. `isDiveWithCenter` (domain/centerDives.ts) accepts precisely that fold for a
  * *page's* list of dives, where the cost is a dive listed under two shops the diver never told
  * apart; here the cost would be a place missing from a map, which is the one thing a map may not
- * do. So an unpaired dive and its catalogue row draw two marks a few metres apart, which is
- * honest — the app genuinely does not know they are one place — and is the same trade-off this
- * module's own docblock already accepts for `sites visited`.
+ * do. So a dive whose site was typed by hand draws no mark of the diver's (#39), and the
+ * catalogue row of the same name keeps its community dot, which is honest — the app genuinely
+ * does not know they are one place — and is the same trade-off this module's own docblock
+ * already accepts for `sites visited`.
  *
  * Exported so the prefix is written once. It was inline in the tier above until this second
  * reader arrived, and a second `site:${id}` typed anywhere is the drift §4.1 is about.

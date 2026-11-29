@@ -1238,21 +1238,20 @@ describe('a merge arriving in a pull (§5, M2r)', () => {
 
   it('groups the two sites’ dives under one marker afterwards, which is the point of it', async () => {
     // The §3 half, end to end and through the real grouping function. Before the repair these
-    // are two markers a few metres apart, one of them badged for a site nothing will show.
-    const atFolded = await createDive(db, {
-      date: '2026-08-16', siteId: 'folded', siteName: 'Blue Hole', latitude: 36.05, longitude: 14.19,
-    });
-    const atSurvivor = await createDive(db, {
-      date: '2026-08-17', siteId: 'survivor', siteName: 'Blue Hole (Gozo)', latitude: 36.05, longitude: 14.19,
-    });
+    // are two markers a few metres apart, one of them badged for a site nothing will show. Each
+    // mark stands on its site's own position (#39), so both rows have one.
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'folded', name: 'Blue Hole', latitude: 36.05, longitude: 14.19 }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'survivor', name: 'Blue Hole (Gozo)', latitude: 36.0501, longitude: 14.1902 }));
+    const atFolded = await createDive(db, { date: '2026-08-16', siteId: 'folded', siteName: 'Blue Hole' });
+    const atSurvivor = await createDive(db, { date: '2026-08-17', siteId: 'survivor', siteName: 'Blue Hole (Gozo)' });
     await syncNow(db, client);
-    expect(groupDivesByPlace(await listDives(db))).toHaveLength(2);
+    expect(groupDivesByPlace(await listDives(db), await listDiveSites(db))).toHaveLength(2);
 
     server.tick(10_000);
     folding('folded', 'survivor');
     await syncNow(db, client);
 
-    const places = groupDivesByPlace(await listDives(db));
+    const places = groupDivesByPlace(await listDives(db), await listDiveSites(db));
     expect(places).toHaveLength(1);
     expect(places[0]?.key).toBe('site:survivor');
     expect(places[0]?.dives.map((row) => row.id).sort()).toEqual([atFolded.id, atSurvivor.id].sort());

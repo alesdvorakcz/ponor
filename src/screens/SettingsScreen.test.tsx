@@ -1433,7 +1433,7 @@ const LOCATION_LINES: [LocationPermissionState, string, string][] = [
   [
     'granted',
     'Allowed',
-    'Ponor can pin a dive or a new place where you are, and list places near you. Open the device’s Settings to change that.',
+    'Ponor can pin a new place where you are, and list places near you. Open the device’s Settings to change that.',
   ],
   [
     'denied',
@@ -1443,7 +1443,7 @@ const LOCATION_LINES: [LocationPermissionState, string, string][] = [
   [
     'undetermined',
     'Not asked yet',
-    'Nobody has been asked yet — Ponor asks the first time you pin a dive or a new place, or tap Near me.',
+    'Nobody has been asked yet — Ponor asks the first time you pin a new place, or tap Near me.',
   ],
   [
     'servicesOff',
@@ -1520,7 +1520,7 @@ it('re-reads the permission when the diver comes back from Settings', async () =
 
   expect(locationStatus(t)).toBe('Allowed');
   expect(textIn(t)).toContain(
-    'Ponor can pin a dive or a new place where you are, and list places near you. Open the device’s Settings to change that.',
+    'Ponor can pin a new place where you are, and list places near you. Open the device’s Settings to change that.',
   );
   // Twice: once on arrival, once on the return. Whether a given `AppState` event counts as a
   // return is `hooks/useForegroundReturn.ts`'s rule and is tested there rather than restated
@@ -1824,7 +1824,7 @@ describe('data export', () => {
     // dives under it would pass any check that only looked at the file name.
     expect(String(body).slice(1).split('\r\n')[0]?.startsWith('computed_dive_number,status,date,')).toBe(true);
     expect(String(body).slice(1).split('\r\n')[1]).toBe(
-      '1,logged,2026-08-16,,,,,,,,,,24.6,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+      '1,logged,2026-08-16,,,,,,,,24.6,,,,,,,,,,,,,,,,,,,,,,,,,,,',
     );
   });
 

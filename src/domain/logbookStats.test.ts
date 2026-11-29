@@ -275,7 +275,7 @@ describe('countriesVisited', () => {
   // pin: a name is not a place on the earth, and `platform/geocode.ts` owns turning a pin into
   // a country (§4.1).
   it('infers nothing from a dive that names no catalogue site', () => {
-    expect(countriesVisited([dive({ siteName: 'Kotelna' }), dive({ latitude: 43.5, longitude: 16.4 })], sites)).toBe(0);
+    expect(countriesVisited([dive({ siteName: 'Kotelna' }), dive({ centerName: 'Nautica' })], sites)).toBe(0);
   });
 
   // A dive pointing at a site this device has not pulled yet is not an error and not a country:

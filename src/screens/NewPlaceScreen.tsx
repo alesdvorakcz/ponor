@@ -61,9 +61,6 @@ import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../t
  * so `symbolName.test.tsx` can pin its Android and web names. */
 export const CURRENT_POSITION_GLYPH: PlatformSymbol = { ios: 'location', android: 'near_me' };
 
-/** Where the new place is, and whose answer that is: the dive's own pin, or the phone's, asked for. */
-type Position = MapPoint & { from: 'dive' | 'phone' };
-
 /** *from this dive* while a value is still the one the dive handed the page; nothing once it is not. */
 function fromDive<T>(value: T | null, dives: T | null | undefined): string | undefined {
   return value !== null && value === dives ? t('newPlace.fromThisDive') : undefined;
@@ -135,17 +132,17 @@ function twinHref(id: string, token: string): Href {
  *
  * ── What a new row starts with ────────────────────────────────────────────────────────────
  *
- * The typed name; for a site, the dive's own pin, water body, salinity and entry, each marked *from
- * this dive* until the diver changes it — the salinity following its water body (#53): not drawn
- * for the ocean, and *from the water body* when the rule chose it (§2.3: a site inherits them, never `max_depth_m`) — the
- * entry as a set holding the dive's one way in, since a site's entry is every way it offers (#31),
- * so the diver adds the others rather than replacing it; for a
- * centre, the name alone and an empty position — the dive's pin is where the diver entered the
- * water, not the shop. **Never the phone's position unasked**: *Use current position* is the one
- * thing that asks, through `currentPosition`, the stored-pin request (100 m rule), because this one
- * is stored. *Country* is `countryFor`'s answer for the position on screen, for the diver to read
- * — and, once it has come back, the one stored: Save hands it to `addSite`/`addCenter` with the
- * point it is for, so the geocoder is asked once. Saved before it answers, the row's country is
+ * The typed name; for a site, the dive's water body, salinity and entry, each marked *from this
+ * dive* until the diver changes it — the salinity following its water body (#53): not drawn for the
+ * ocean, and *from the water body* when the rule chose it (§2.3: a site inherits them, never
+ * `max_depth_m`) — the entry as a set holding the dive's one way in, since a site's entry is every
+ * way it offers (#31), so the diver adds the others rather than replacing it; for a centre, the
+ * name alone. **The position always starts empty** — a dive has carried none of its own since #39,
+ * its place being its site — and **never the phone's position unasked**: *Use current position* is
+ * the one thing that asks, through `currentPosition`, the stored-pin request (100 m rule), because
+ * this one is stored. *Country* is `countryFor`'s answer for the position on screen, for the diver
+ * to read — and, once it has come back, the one stored: Save hands it to `addSite`/`addCenter` with
+ * the point it is for, so the geocoder is asked once. Saved before it answers, the row's country is
  * theirs to derive from the row's own pin, as it always was.
  *
  * ── What else a place says (issue #31, the canvas's round 3) ──────────────────────────────
@@ -209,9 +206,8 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
   const dive = request?.dive ?? null;
 
   const [name, setName] = useState(() => firstParam(params.name) ?? '');
-  const [position, setPosition] = useState<Position | null>(() =>
-    kind === 'site' && dive !== null && dive.pin !== null ? { ...dive.pin, from: 'dive' } : null,
-  );
+  // Empty until the diver asks: a dive hands no position over since #39.
+  const [position, setPosition] = useState<MapPoint | null>(null);
   // **The water body sets the salinity** (#53), here as on the dive form: the dive's own pair
   // when it handed one over, salt for the ocean, and otherwise fresh *from the water body*.
   const handed: InheritedValues = { waterBody: dive?.waterBody ?? null, salinity: dive?.salinity ?? null };
@@ -398,7 +394,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
     if (!alive.current) return;
     setLocating(false);
     if (outcome.found) {
-      setPosition({ latitude: outcome.latitude, longitude: outcome.longitude, from: 'phone' });
+      setPosition({ latitude: outcome.latitude, longitude: outcome.longitude });
       // The fix's altitude is offered, never written: the field keeps whatever it held until the
       // offer is tapped. Each fix replaces the offer — one with no altitude takes it away, since the
       // old height was about the old position — and the group opens so an offer is never out of sight.
@@ -421,7 +417,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
     setSaving(true);
     setFailed(false);
     // Both halves or neither — `position` holds a whole point or none.
-    const at: MapPoint | null = position === null ? null : { latitude: position.latitude, longitude: position.longitude };
+    const at: MapPoint | null = position;
     // The *Country* row's answer, about exactly `at` (the position cannot move while Save is out).
     const known = shown ?? undefined;
     // The other names as the row will hold them — and so as the question is asked about them.
@@ -577,7 +573,6 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
         />
         <View style={styles.newPlaceSectionHeader}>
           <Text style={styles.newPlaceSectionTitle}>{t('newPlace.position')}</Text>
-          {position?.from === 'dive' && <Text style={styles.formFieldCaption}>{t('newPlace.fromThisDive')}</Text>}
         </View>
         <PositionCard
           styles={styles}

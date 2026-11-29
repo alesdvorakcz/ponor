@@ -491,8 +491,6 @@ const DIVE_FIELD_QUANTITY: { readonly [K in keyof Dive]: Quantity | null } = {
   entry: null,
   salinity: null,
   waterBody: null,
-  latitude: null,
-  longitude: null,
 
   maxDepthM: 'depth',
   avgDepthM: 'depth',

@@ -1,5 +1,5 @@
 import { diveSiteLabel } from '../format/display';
-import { catalogueSiteIdentity, siteIdentityOf } from './siteIdentity';
+import { catalogueSiteIdentity } from './siteIdentity';
 import { type Dive } from './types';
 
 /**
@@ -10,25 +10,24 @@ import { type Dive } from './types';
  * Everything here is pure and takes no renderer, no database and no `MapView` — which is the
  * point of the split. `react-native-maps` cannot be exercised under Jest in any way that means
  * anything (`components/DiveMap.tsx` records exactly what a mocked map can and cannot prove),
- * so every rule the map obeys that is *ours* lives here instead: which dives can be pinned,
- * which of them share a pin, where that pin sits, and what rectangle frames the lot.
+ * so every rule the map obeys that is *ours* lives here instead: which dives are on the map,
+ * which of them share a mark, where that mark sits, and what rectangle frames the lot.
  *
- * ── Where a pin comes from, which is the fact that shapes this whole screen ────────────────
+ * ── Where a mark stands, which is the fact that shapes this whole screen ────────────────────
  *
- * Two sources, and only one of them has anything in it today:
+ * **On a catalogue row's own position, and nowhere else** (issue #39, the owner's call of
+ * 2026-11-16: *a dive's place is its site*). The diver's own layer is *sites you have dived* — one
+ * mark per site, at the site's position, badged with how many of their dives were there — and the
+ * community layers are the rows they have not dived. A dive carries no position of its own any
+ * more: M2l's GPS point came off the form and its two columns off `dives`. So **a dive with no
+ * site, or whose site has no position, is not on the map**, and the screen's summary line counts
+ * the dives that are against the logbook.
  *
- *  · **A dive's own `latitude`/`longitude`** (§6's optional exact point). Settable since M2l's
- *    *use my location*, and **null on every dive logged before it** — M1i took the coordinate
- *    keypads off the form and §10 records the consequence in as many words: *"no dive logged in
- *    M1 can carry a GPS point"*. So a real logbook arrives here with a handful of pinned dives
- *    at most, and the honest common case for a while is *"you have dives, none with a pin"*.
- *  · **`dive_sites.location`**, which reaches the device only through a pull and is empty today
- *    because nothing creates a site yet. That is the community layer, and it is why the toggle
- *    §3 asks for has an empty-handed branch that is a real sentence rather than a blank map.
- *
- * §5 already settled which wins where both exist: *"a dive can carry its own optional GPS
- * point, and the personal map prefers it"*. So a place mark never consults a site's surveyed pin,
- * and a catalogue mark never consults a dive.
+ * Until #39 it was the other way round: a mark stood at one of its dives' own pins and never
+ * consulted the site's (§5 said *"the personal map prefers it"*), because most sites were typed by
+ * hand and had no catalogue row to hold a position. Since #19 every site on a new dive is a
+ * catalogue row, so the site is where a position belongs — and a site dived ten times with no phone
+ * fix, which had no mark of the diver's at all, now has one.
  *
  * **Since M3e the two are drawn together**, because §3's layers became a filter rather than a
  * mode — which makes "where both exist" a thing a diver can now see rather than a rule about
@@ -45,23 +44,21 @@ export interface MapPoint {
 }
 
 /**
- * A place with at least one pin behind it: one marker on the map, and one sheet when it is
+ * A site the diver has dived, with a position: one marker on the map, and one sheet when it is
  * tapped.
  *
- * `dives` is **every logged dive at that place**, not only the ones carrying a point — §3 says
- * tapping a site shows *"your dives there"*, and a diver with four dives at Blue Hole of which
- * one was logged after M2l has four dives there. The badge therefore counts more than the app
- * has coordinates for, which is correct and is the reason `point` is a separate field rather
- * than something a caller could derive from the list.
+ * `dives` is **every logged dive at that site** — §3 says tapping a site shows *"your dives
+ * there"* — and the badge counts them.
  */
 export interface MapSite {
-  /** Stable across renders and unique within one grouping — see `placeKeyOf`. */
+  /** Stable across renders and unique within one grouping: the site's `catalogueSiteIdentity`
+   * (`site:<id>`, domain/siteIdentity.ts). */
   key: string;
   /** What the marker announces and the sheet is titled: `diveSiteLabel`'s answer for the
    * group's first dive, so a place is called on this screen exactly what it is called in a
    * dive row and on the dive detail. */
   label: string;
-  /** Where the marker goes: the first pinned dive in the order this was handed. */
+  /** Where the marker goes: the site's own position, from its catalogue row (#39). */
   point: MapPoint;
   /** Every logged dive at this place, in the order it arrived (newest first, from `useDives`). */
   dives: Dive[];
@@ -123,14 +120,32 @@ export function pointOf(source: { latitude: number | null; longitude: number | n
 }
 
 /**
- * **Which dives share a pin** — §3's clustering, and the reason it needs no library.
+ * **Which dives share a mark, and where it stands** — §3's clustering, and the reason it needs no
+ * library.
  *
  * §3 asks for a *"badge = count per site"*, and dives at one site already carry the thing that
- * says so: §6's `site_id` + `site_name` snapshot pair. So the grouping is by identity rather
- * than by geometry, which is both cheaper and more truthful — two dives 40 m apart at the same
- * site are one place whatever the zoom, and geometric clustering would merge or split them as
- * the diver pinched. §4 rejected FlashList partly to avoid another New-Architecture dependency
- * and the same instinct applies here: a personal logbook is hundreds of pins, not thousands.
+ * says so: §6's `site_id`. So the grouping is by identity rather than by geometry, which is both
+ * cheaper and more truthful — two dives at the same site are one place whatever the zoom, and
+ * geometric clustering would merge or split marks as the diver pinched. §4 rejected FlashList
+ * partly to avoid another New-Architecture dependency and the same instinct applies here: a
+ * personal logbook is hundreds of sites, not thousands.
+ *
+ * **One mark per catalogue site the diver has logged a dive at, standing on that site's own
+ * position** (issue #39). `sites` is the device's catalogue, and a row is looked up by
+ * `catalogueSiteIdentity` — the same key `sitesWithoutYourMark` below drops the row's community
+ * dot by, so a dived site is drawn once and the two layers cannot disagree about which. What is
+ * left off, and why:
+ *
+ *  · **A dive with no `site_id`.** No site, no position: a dive's place is its site (#39). That
+ *    includes a site typed by hand and never published (`site_name` alone), which every dive
+ *    logged before M2o is — §2.3 makes those test data, and **a name is never matched against the
+ *    catalogue here**: folding `Blue Hole` into a row's name would put a Croatian dive on
+ *    Egypt's rock. Until #39 this function had two more tiers — a folded name, and a pinned dive
+ *    with no site at all standing alone as *Unnamed site* — both of which only ever existed to
+ *    give a dive's own pin somewhere to stand.
+ *  · **A site this device holds no row for, or whose row has no position** (`pointOf`). Not an
+ *    error: a new site needs nothing but a name (§5), and the screen counts the dives on the map
+ *    against the logbook rather than this function reporting the gap.
  *
  * **This is the fourth reader of a dive's place and §4.1 requires it to name the other three.**
  * `tripKeyOf` (domain/trips.ts) groups a TRIP — centre first, and nullable, because a trip is
@@ -139,34 +154,17 @@ export function pointOf(source: { latitude: number | null; longitude: number | n
  * `rowLabel` SPEAKS. This one groups a MAP, and it differs from `tripKeyOf` on the one axis
  * that matters here: **it never falls back to the centre.** A dive centre is a shop, not a
  * place you dived; grouping by it would put four dives at four different sites under one shop's
- * marker, at whichever of their coordinates happened to come first. Do not unify these.
+ * marker. Do not unify these. (`siteIdentityOf`, domain/siteIdentity.ts, is Stats' *sites
+ * visited* key; its first tier is this one, and its second — the folded name — is the one a map
+ * cannot use, since a name has no position.)
  *
- * The three tiers, in order — **and the first two are no longer this module's own** (M3a).
- * They are `siteIdentityOf` (domain/siteIdentity.ts), because §3's Stats tab counts *"sites
- * visited"* and asks the identical question; a marker count and a site count that disagree by
- * one hand-typed spelling is exactly what §4.1 exists to stop, so the rule moved to a module
- * named for it and this function adds only the tier the MAP needs:
+ * **A merge needs nothing here** (M2r): when an admin folds one site into another, `db/dives.ts`
+ * rewrites the dives' `site_id` to the survivor and leaves every snapshot alone, so two markers
+ * collapse into one standing on the survivor — see `domain/merges.ts` for why it is a rewrite.
  *
- *  1. **`siteId`** — the catalogue's own identity (§6). Two dives pointing at one site are one
- *     place even if their `site_name` snapshots differ, which they will once an admin renames a
- *     site (§5) and old dives keep the name they were logged with. **A merge is the second way
- *     that happens** (M2r): when an admin folds one site into another, `db/dives.ts` rewrites
- *     the dives' `site_id` to the survivor and leaves every snapshot alone, so two markers
- *     collapse into one whose `label` is the newest dive's own recorded spelling. Nothing here
- *     knows about `merged_into`, and that is the point of doing it as a rewrite — see
- *     `domain/merges.ts` for why the alternative would have had to reach into this function.
- *  2. **The folded `siteName`** — for a site typed by hand and never picked from the catalogue,
- *     which is every site in a logbook that has never synced. Folded through `foldForMatching`
- *     (domain/search.ts, §4.1's owner of "how text is read before it is compared"), so
- *     `Blue hole` and `Blue Hole` are one marker rather than two on the same rock. The fold is
- *     for MATCHING only; the label comes back from `diveSiteLabel` in the diver's own spelling.
- *  3. **The dive's own id** — a pinned dive with no site at all. **This tier is the map's and
- *     stays here**, which is the whole reason the extraction is a delegation rather than a
- *     move: a pinned dive the diver never named still has somewhere to draw a marker, so it
- *     stands alone, badged `1`, and labelled by `diveSiteLabel`, which gives its centre's name
- *     or `Unnamed site`. Stats must NOT count it — a place with no name is not a site visited,
- *     and several of them are not one site either — so `siteIdentityOf` answers `null` there
- *     and each caller decides what that means.
+ * The **label** is `diveSiteLabel`'s answer for the group's first dive, so a place is called on
+ * this screen exactly what it is called in a dive row and on the dive detail — after a rename or a
+ * merge, the newest dive's own recorded spelling.
  *
  * **Planned dives never reach the map** (§2.4: *"excluded from stats and dive numbering"*). A
  * plan is somewhere you intend to go; a map of where you have dived that counted them would put
@@ -176,68 +174,42 @@ export function pointOf(source: { latitude: number | null; longitude: number | n
  *
  * **Order in, order out.** Groups come back in the order their first dive appeared and each
  * group holds its dives in that order too, exactly as `groupIntoTrips` operates on the order
- * `useDives()` already hands back rather than re-deriving one. That is what makes `point` the
- * NEWEST pinned dive's point on a real screen, and it is stated rather than assumed: hand this
- * a differently-ordered array and you get a different, equally-defensible pin.
+ * `useDives()` already hands back rather than re-deriving one.
  */
-export function groupDivesByPlace(dives: readonly Dive[]): MapSite[] {
+export function groupDivesByPlace<T extends { id: string; latitude: number | null; longitude: number | null }>(
+  dives: readonly Dive[],
+  sites: readonly T[],
+): MapSite[] {
+  const positions = new Map<string, MapPoint>();
+  for (const site of sites) {
+    if (!site) continue;
+    const key = catalogueSiteIdentity(site.id);
+    const point = pointOf(site);
+    if (key !== null && point !== null) positions.set(key, point);
+  }
+
   const groups = new Map<string, Dive[]>();
   for (const dive of dives) {
     if (!dive || dive.status !== 'logged') continue;
-    const key = placeKeyOf(dive);
+    const key = catalogueSiteIdentity(dive.siteId);
+    // No site: not on the map (see above). A site with no position is dropped below, as a group.
+    if (key === null) continue;
     const existing = groups.get(key);
     if (existing === undefined) groups.set(key, [dive]);
     else existing.push(dive);
   }
 
-  const sites: MapSite[] = [];
+  const places: MapSite[] = [];
   for (const [key, group] of groups) {
     const first = group[0];
-    // Unreachable — a key exists only because a dive was pushed under it — but typed rather
-    // than asserted past, the same choice `toListEntries` (DivesScreen.tsx) makes for the same
-    // shape of gap under `noUncheckedIndexedAccess`.
-    if (first === undefined) continue;
-    const point = firstPoint(group);
-    // **A place with no coordinates anywhere is not on the map**, and it is not an error
-    // either: it is every site in a logbook older than M2l. The screen counts what it dropped
-    // rather than this module reporting it, because "how many of your dives are pinned" is a
-    // sentence and this is a grouping.
-    if (point === null) continue;
-    sites.push({ key, label: diveSiteLabel(first), point, dives: group });
+    const point = positions.get(key);
+    // **A site this device holds no row for, or whose row has no position, has nowhere to stand**
+    // (see above). `first` is unreachable — a key exists only because a dive was pushed under it —
+    // but typed rather than asserted past, as `toListEntries` (DivesScreen.tsx) does.
+    if (first === undefined || point === undefined) continue;
+    places.push({ key, label: diveSiteLabel(first), point, dives: group });
   }
-  return sites;
-}
-
-/**
- * **Whether the map draws this dive at all** — a logged dive with a position a map can show.
- *
- * Asked of `groupDivesByPlace` itself rather than written as `status === 'logged' && pointOf(…)`,
- * because that function is the owner of both halves (§2.4 keeps a plan off the map; `pointOf`
- * decides what a position is), and the dive detail's *Show on map* has to agree with the map it
- * opens about which dives it can point at (issue #21). A second statement of the rule is a second
- * answer waiting to disagree with the first.
- */
-export function drawsOnMap(dive: Dive): boolean {
-  return groupDivesByPlace([dive]).length > 0;
-}
-
-/** The first dive in the group that actually carries a point — see `groupDivesByPlace` on why
- * "first" is the caller's order and therefore the most recent dive. */
-function firstPoint(dives: readonly Dive[]): MapPoint | null {
-  for (const dive of dives) {
-    const point = pointOf(dive);
-    if (point !== null) return point;
-  }
-  return null;
-}
-
-/**
- * The three-tier key `groupDivesByPlace` documents: `siteIdentityOf`'s two, plus the map's own
- * fallback for a pinned dive that names no place at all. Prefixed per tier — including this
- * one, so a dive standing alone cannot collide with a site whose id or name is that string.
- */
-function placeKeyOf(dive: Dive): string {
-  return siteIdentityOf(dive) ?? `dive:${dive.id}`;
+  return places;
 }
 
 /**
@@ -245,10 +217,10 @@ function placeKeyOf(dive: Dive): string {
  * M3c the same question asked of `dive_centers`.
  *
  * A different question from the personal layer's, and deliberately a different function rather
- * than one that takes both: a catalogue row has a surveyed position and no dives of yours, a
- * personal place has your dives and one of their positions. §5 settles which wins where both
- * exist — the dive's own point — and since M3e made §3's layers a filter, `sitesWithoutYourMark`
- * below settles which of the two gets a mark when they are the same place.
+ * than one that takes both: a community mark is a row and nothing else, a personal place is a row
+ * with your dives at it. Since #39 both stand on the row's own position, and since M3e made §3's
+ * layers a filter, `sitesWithoutYourMark` below settles which of the two gets a mark when they are
+ * the same place.
  *
  * **Generic over the row rather than duplicated per table** (M3c), and that is §4.1 read
  * strictly rather than loosely: `dive_sites` and `dive_centers` are the *same* table under two
@@ -260,8 +232,7 @@ function placeKeyOf(dive: Dive): string {
  * `db/catalogue.ts` has already filtered to what may be offered (live, and `status = 'active'`,
  * so a merged duplicate is not drawn twice); what is left to decide here is only whether a row
  * has a position at all — **which most centres never will**, by design: §2.3 gives a new centre
- * its name alone, because the dive form's pin is where the diver entered the water and writing
- * it to a centre would file a dive site as the shop's address.
+ * its name alone, and a position only when the diver gives it one on its create page.
  */
 export function withPoints<T extends { latitude: number | null; longitude: number | null }>(
   rows: readonly T[],
@@ -282,12 +253,12 @@ export function withPoints<T extends { latitude: number | null; longitude: numbe
  *
  * ── Why this is needed at all, which is sharper than "they might overlap" ──────────────────
  *
- * A dive at a catalogue site and that site are not *near* each other in the case that matters:
- * they are the **same coordinate**. §2.3's *Add "Kotelna" as a new site* passes the dive's own
- * pin straight into the new row (`siteFactsFrom`, domain/diveFormSchema.ts) and pairs the dive to
- * it by id, so every site this app has ever created sits exactly under the dive that created it.
- * Two marks in one pixel is not an overlap a diver can read as two things; it is one mark hiding
- * another, and which one wins is whichever the platform happens to draw last.
+ * A dived site's mark and that site's community dot are not *near* each other: they are the
+ * **same coordinate**, by construction since #39 — `groupDivesByPlace` stands the diver's mark on
+ * the row's own position. (Before #39 they were the same coordinate for the site a dive created,
+ * which copied the dive's own pin.) Two marks in one pixel is not an overlap a diver can read as
+ * two things; it is one mark hiding another, and which one wins is whichever the platform happens
+ * to draw last.
  *
  * ── The rule, and what it deliberately does not do ────────────────────────────────────────
  *

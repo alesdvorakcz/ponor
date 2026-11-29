@@ -165,12 +165,8 @@ export const dives = sqliteTable('dives', {
   entry: text('entry').$type<Entry>(),
   salinity: text('salinity').$type<Salinity>(),
   waterBody: text('water_body').$type<WaterBody>(),
-  /**
-   * Two columns rather than one, because SQLite has no point type. The Postgres
-   * side composes them into a single PostGIS point in M2 — see DESIGN.md §6.
-   */
-  latitude: real('latitude'),
-  longitude: real('longitude'),
+  // **No position of its own** (issue #39, the owner's call of 2026-11-16): a dive's place is its
+  // site, and the site carries the position. `latitude`/`longitude` were here from M1a until then.
 
   maxDepthM: real('max_depth_m'),
   avgDepthM: real('avg_depth_m'),
@@ -350,8 +346,8 @@ export const diveSamples = sqliteTable('dive_samples', {
  *
  * **Column for column the Postgres table (`supabase/migrations/20260902090100_schema.sql`),
  * with exactly one difference:** SQLite has no point type, so the server's single PostGIS
- * `location` is the `latitude`/`longitude` pair here — precisely the rule §6 already states
- * for a dive's own GPS point, and precisely what `public.sync_site` puts on the wire in both
+ * `location` is the `latitude`/`longitude` pair here — the rule §6 stated for a dive's own GPS
+ * point until #39 dropped that, and precisely what `public.sync_site` puts on the wire in both
  * directions. `src/db/schemaParity.test.ts` carries that difference as a named exception and
  * fails on any other.
  *

@@ -73,7 +73,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-describe('a fix a diver can pin a dive with', () => {
+describe('a fix a diver can pin a new place with', () => {
   it('hands back the pair the device reported', async () => {
     expect(await currentPosition()).toEqual({ found: true, latitude: 28.51234, longitude: 34.51234 });
   });
