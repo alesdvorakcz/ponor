@@ -134,7 +134,8 @@ export interface DiveMapProps {
    * **A press on the map itself, as the point pressed** (issue #30) — the picker drops a pin
    * there. Not called for a press on a mark: on iOS the library hands a mark's press to the map's
    * `onPress` too, marked `action: 'marker-press'`, and a pin under every chosen mark would offer
-   * to create a place on top of the one just chosen. Left out, the map takes no presses at all.
+   * to create a place on top of the one just chosen, nor for a press on a mark's name, which picks
+   * the mark (`onSelect`) on every map. Left out, a press on the open map does nothing.
    */
   onPressMap?: (point: MapPoint) => void;
   /** **The dropped pin** (#30), its tip on this point; none when null or absent. */
@@ -245,9 +246,10 @@ export interface DiveMapHandle {
  * iOS the target is the 22 pt box** Apple Maps centres on the coordinate (`mapPin`), not the drawing
  * and not the 44 pt slot it sits in (`mapPinSlot`): on the simulator a press 10 pt off a 15 pt
  * dot's centre reached it, and presses 12 to 26 pt off a pill's centre did not (review of PR #85).
- * The slot overflows the native view, and what overflows it is drawn but not hit-tested — the
- * name beside a mark is the same case (`MapMarkItem`). That leaves the target below M3c's 26 pt,
- * recorded in DESIGN.md §0.5 as the price of the one layout that sits true.
+ * The slot overflows the native view, and what overflows it is not hit-tested by the marker — the
+ * name beside a mark is the same case (`MapMarkItem`). Since #30 a press there reaches the map,
+ * which hands one on a mark's ink or name to the mark (`markAtPress`); the target is otherwise
+ * below M3c's 26 pt, recorded in DESIGN.md §0.5 as the price of the one layout that sits true.
  *
  * ── Three kinds on one map, told apart by shape and by name (issue #84) ───────────────────
  *
@@ -492,24 +494,20 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       // platform's own material — the same category as the pull-to-refresh spinner §0.6 allows
       // and the destructive dialog §10 keeps: chrome the app does not draw.
       showsCompass
-      onPress={
-        onPressMap === undefined
-          ? undefined
-          : (e) => {
-              const { action, coordinate } = e.nativeEvent;
-              if (action === 'marker-press') return;
-              const point = { latitude: coordinate.latitude, longitude: coordinate.longitude };
-              // A press on a mark's name, or on its ink beyond the 22 pt box iOS answers to (§0.5),
-              // meant the place, not the water beside it (#30, final review).
-              const hit = markAtPress(point, candidates, sides, camera, size, MAP_LABEL_METRICS);
-              const mark = hit === null ? undefined : marks.find((m) => `${m.kind}:${m.key}` === hit);
-              if (mark !== undefined) {
-                onSelect(mark);
-                return;
-              }
-              onPressMap(point);
-            }
-      }
+      onPress={(e) => {
+        const { action, coordinate } = e.nativeEvent;
+        if (action === 'marker-press') return;
+        const point = { latitude: coordinate.latitude, longitude: coordinate.longitude };
+        // A press on a mark's name, or on its ink beyond the 22 pt box iOS answers to (§0.5), meant
+        // the place, not the map beside it (#30) — on every map, the Map tab's included.
+        const hit = markAtPress(point, candidates, sides, camera, size, MAP_LABEL_METRICS);
+        const mark = hit === null ? undefined : marks.find((m) => `${m.kind}:${m.key}` === hit);
+        if (mark !== undefined) {
+          onSelect(mark);
+          return;
+        }
+        onPressMap?.(point);
+      }}
     >
       {marks.map((mark) => (
         <MapMarkItem
@@ -573,8 +571,8 @@ function isChosen(mark: MapMark, selected: MapMarkRef | null): boolean {
  * by an amount that changed with the name. A fixed 22 pt box with everything centred on it drew
  * every mark on its coordinate, within a pixel, and stays there as the camera moves — found on the
  * simulator by comparing each layout against the old 26 pt discs at the same points. The cost is
- * that only the box itself can be pressed: the name, being outside the native view's bounds, is
- * drawn but cannot be pressed, and the mark only within the box's 22 pt (DESIGN.md §0.5).
+ * that only the box answers as the marker: a press on the name, outside the native view's bounds,
+ * reaches the map instead, which since #30 hands it to the mark (`markAtPress`, DESIGN.md §0.5).
  *
  * **On Android the row is made symmetric about the mark** by an invisible copy of the name on the
  * far side, and centred by `anchor`: Android draws a custom marker from a bitmap of the view's own

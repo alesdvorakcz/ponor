@@ -684,6 +684,30 @@ it('picks the mark, not the water, when a press lands on its name', async () => 
 });
 
 /**
+ * **The Map tab's names are pressable too** (#30): it takes no presses on the water, but a press on
+ * a mark's name reaches the map all the same, and the diver meant the place.
+ */
+it('picks the mark for a press on its name where the map takes no other presses', async () => {
+  const onSelect = jest.fn();
+  const at = { latitude: 43, longitude: 16, latitudeDelta: 0.04, longitudeDelta: 0.04 };
+  const t = await draw({ marks: [SITE], region: at, onSelect });
+  await layOut(t);
+  const onName = { latitude: 43, longitude: 16 + (markHalfWidth(SITE, false) + MAP_LABEL_GAP + 10) * 0.0001 };
+  const press = mapView(t).props.onPress as ((e: unknown) => void) | undefined;
+  expect(press).toBeDefined();
+  await act(async () => {
+    press?.({ nativeEvent: { coordinate: onName } });
+  });
+  expect(onSelect).toHaveBeenCalledWith(SITE);
+  // The open water is still nothing here.
+  onSelect.mockClear();
+  await act(async () => {
+    press?.({ nativeEvent: { coordinate: { latitude: 43, longitude: 16.015 } } });
+  });
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+/**
  * **A press on a mark is not a press on the water** (#30's review focus): on iOS the library hands
  * a mark's press to the map's `onPress` as well, marked `action: 'marker-press'`, and a pin
  * dropped under every chosen mark would offer to create a place on top of the one just chosen.

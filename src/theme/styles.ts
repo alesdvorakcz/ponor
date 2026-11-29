@@ -311,10 +311,10 @@ export const PROFILE_SPARK_HEIGHT = 16;
  * `MAP_MARK_SLOT` is the square every mark is drawn in, whatever its kind: the mark sits in its
  * middle, so the mark's centre is the coordinate for every kind and size, and a chosen mark grows
  * inside it without moving. **On iOS it is not the tap target**: it is centred on the 22 pt box
- * Apple Maps hit-tests (`MAP_PIN`) and overflows it, and what overflows that box is drawn but not
- * pressed — on the simulator, presses 12 pt and more off a mark's centre missed it (review of PR
- * #85), and the name beside a mark cannot be pressed for the same reason. DESIGN.md §0.5 records
- * the 22 pt target as an exception. On Android, which draws a marker from its own bounds, the slot
+ * Apple Maps hit-tests (`MAP_PIN`) and overflows it, and what overflows that box is not hit-tested
+ * by the marker — on the simulator, presses 12 pt and more off a mark's centre missed it (review of
+ * PR #85). Since #30 the map hands a press on a mark's drawn ink or its name to the mark
+ * (`markAtPress`, DiveMap). DESIGN.md §0.5 records the 22 pt target as an exception. On Android, which draws a marker from its own bounds, the slot
  * is the marker and so the target; that is not checked on a device.
  */
 export const MAP_MARK_SLOT = 44;
