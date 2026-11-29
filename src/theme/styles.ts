@@ -2152,14 +2152,14 @@ function build(scheme: ColorScheme) {
     // ── The filter's glyphs: each kind's own mark, small (issue #84) ──
     // Drawn in the capsule's ink, which inverts with the switch: the `On` styles are the same
     // shapes in `actionFg` on `action`, for a switch that is on.
-    mapKindMine: {
-      width: 18,
-      height: 12,
-      borderRadius: 6,
-      backgroundColor: theme.fg,
-    },
+    // Your sites' is the map's own count pill (`mapCount`, `mapCountLabel`), figure and all, as
+    // #84's pick D draws it; on, the pill is `actionFg` in an `action` ring, its figure `action`.
     mapKindMineOn: {
       backgroundColor: theme.actionFg,
+      borderColor: theme.action,
+    },
+    mapKindMineFigureOn: {
+      color: theme.action,
     },
     mapKindDot: {
       width: 15,

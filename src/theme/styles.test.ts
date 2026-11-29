@@ -497,6 +497,17 @@ describe('the picker map (#30)', () => {
    * ringed in `surface` with a `surface` dot; the dived centre is the square filled —
    * `fg` inside a `surface` edge, as the count pill is.
    */
+  /**
+   * **Your sites' filter icon, switched on, inverts as #84's pick D draws it**: the pill turns
+   * `actionFg` inside an `action` ring, its figure `action` — on the switch's `action` disc.
+   */
+  it.each(['dark', 'light'] as const)('inverts your sites’ filter pill when it is on (%s)', (scheme) => {
+    const theme = themeFor(scheme);
+    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
+    expect([sheet.mapKindMineOn?.backgroundColor, sheet.mapKindMineOn?.borderColor]).toEqual([theme.actionFg, theme.action]);
+    expect(sheet.mapKindMineFigureOn?.color).toBe(theme.action);
+  });
+
   it.each(['dark', 'light'] as const)('paints the pin and the filled square in the two inks (%s)', (scheme) => {
     const theme = themeFor(scheme);
     const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;

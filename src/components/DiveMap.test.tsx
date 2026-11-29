@@ -4,7 +4,7 @@ import { act, render, type RenderResult } from '@testing-library/react-native';
 
 import { type MapRegion } from '../domain/mapSites';
 import { type DiveMapHandle, type MapMark, type MapMarkRef } from './DiveMap';
-import { CENTERS_GLYPH, DiveMap, MAP_KIND_GLYPH, MAP_MARK_KINDS, markHalfWidth } from './DiveMap';
+import { CENTERS_GLYPH, DiveMap, MAP_KIND_GLYPH, MAP_MARK_KINDS, MapKindGlyph, markHalfWidth } from './DiveMap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthScale } from '../theme/tokens';
 import { MAP_LABEL_GAP, makeStyles } from '../theme/styles';
@@ -786,4 +786,23 @@ it('fills the square of a centre you have dived with', async () => {
   expect(filled.root?.queryAll((n) => stylesOf(n).includes(styles.mapSquareDived)) ?? []).not.toHaveLength(0);
   const plain = await draw({ marks: [CENTRE], region: FRAMED });
   expect(plain.root?.queryAll((n) => stylesOf(n).includes(styles.mapSquareDived)) ?? []).toHaveLength(0);
+});
+
+/**
+ * **Your sites' filter icon is the map's own count pill, with a figure** — as #84's pick D draws
+ * it on the canvas. A blank lozenge was built instead and read as nothing in particular: the filter
+ * is the legend, so the icon is the mark. On, it inverts as the capsule's other icons do.
+ */
+it.each([false, true])('draws your sites’ filter icon as the count pill (on: %s)', async (on) => {
+  const styles = makeStyles('light');
+  const t = await render(<MapKindGlyph kind="mine" on={on} scheme="light" />);
+  // The pill is the icon's own root, and `queryAll` walks only what is under a node.
+  const all = t.root === null ? [] : [t.root, ...t.root.queryAll(() => true)];
+  const pill = all.filter((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.mapCount));
+  expect(pill).toHaveLength(1);
+  expect(textIn(pill[0] as NonNullable<typeof t.root>)).toEqual(['3']);
+  const figure = pill[0]?.queryAll((n) => n.type === 'Text')[0];
+  expect(stylesOf(figure as NonNullable<typeof t.root>)).toContain(styles.mapCountLabel);
+  expect(stylesOf(pill[0] as NonNullable<typeof t.root>).includes(styles.mapKindMineOn)).toBe(on);
+  expect(stylesOf(figure as NonNullable<typeof t.root>).includes(styles.mapKindMineFigureOn)).toBe(on);
 });

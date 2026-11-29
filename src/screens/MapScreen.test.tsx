@@ -186,6 +186,19 @@ function textIn(t: RenderResult): string[] {
     .filter((c): c is string => typeof c === 'string');
 }
 
+/**
+ * **What the screen says**: its words, leaving out the filter's drawn icons. Your sites' icon is
+ * the count pill with the canvas's figure, a picture of a count that says nothing about the logbook.
+ */
+function saidIn(t: RenderResult): string[] {
+  const float = allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleFloat));
+  const drawn = new Set(float === undefined ? [] : float.queryAll((n) => n.type === 'Text'));
+  return allNodes(t)
+    .filter((n) => n.type === 'Text' && !drawn.has(n))
+    .flatMap((n) => n.children)
+    .filter((c): c is string => typeof c === 'string');
+}
+
 function markers(t: RenderResult) {
   return allNodes(t).filter((n) => n.props?.coordinate !== undefined);
 }
@@ -308,7 +321,7 @@ it('says what screen this is whatever else it can say', async () => {
 it('states nothing about a logbook it has not read yet', async () => {
   mockUseDives.mockReturnValue(divesState([], { resolved: false }));
   const t = await show();
-  expect(textIn(t)).toEqual(['Map']);
+  expect(saidIn(t)).toEqual(['Map']);
   expect(hasMap(t)).toBe(false);
 });
 
@@ -348,7 +361,7 @@ it('says nothing about the dives on the map until the sites are read', async () 
   mockUseDives.mockReturnValue(divesState([pinned(), dive()]));
   mockUseDiveSites.mockReturnValue(catalogueState([], { resolved: false }));
   const t = await show();
-  expect(textIn(t)).toEqual(['Map']);
+  expect(saidIn(t)).toEqual(['Map']);
   expect(summaryLine(t)).toBeNull();
 });
 
@@ -1999,7 +2012,8 @@ it('shows each kind’s own mark in the filter', async () => {
   mockUseDives.mockReturnValue(divesState([pinned()]));
   const t = await show();
   const styles = makeStyles('light');
-  const kinds = [styles.mapKindMine, styles.mapKindDot, styles.mapKindSquare];
+  // Your sites' is the map's own count pill (`mapCount`), figure and all, as the canvas draws it.
+  const kinds = [styles.mapCount, styles.mapKindDot, styles.mapKindSquare];
   const drawn = capsuleButtons(t).map((b) =>
     kinds.findIndex((k) => b.queryAll((n) => [n.props?.style].flat(5).includes(k)).length > 0),
   );

@@ -705,16 +705,26 @@ function MapMarkItem({
   );
 }
 
+/** The figure your sites' filter icon carries — the canvas's, a picture of a count rather than one. */
+const MAP_KIND_MINE_FIGURE = '3';
+
 /**
  * **Each kind's mark, small, for the filter capsule** (issue #84): the Map's three switches show
  * the mark each one puts on the map, so the control is the legend. A switch that is on draws it in
  * inverted ink (`mapKind…On`), as the capsule draws any glyph that is on. The diver's own mark is
- * the ink pill without a figure — a count in a control would be a number that counts nothing.
+ * the map's count pill itself, with a figure (`MAP_KIND_MINE_FIGURE`), as #84's pick D draws it:
+ * a figureless lozenge was built at first, and it read as nothing in particular.
  */
 export function MapKindGlyph({ kind, on, scheme }: { kind: MapMarkKind; on: boolean; scheme: ColorScheme }) {
   const styles = makeStyles(scheme);
   const theme = themeFor(scheme);
-  if (kind === 'mine') return <View style={[styles.mapKindMine, on && styles.mapKindMineOn]} />;
+  if (kind === 'mine') {
+    return (
+      <View style={[styles.mapCount, on && styles.mapKindMineOn]}>
+        <Text style={[styles.mapCountLabel, on && styles.mapKindMineFigureOn]}>{MAP_KIND_MINE_FIGURE}</Text>
+      </View>
+    );
+  }
   if (kind === 'centers') {
     return (
       <View style={[styles.mapKindSquare, on && styles.mapKindSquareOn]}>
