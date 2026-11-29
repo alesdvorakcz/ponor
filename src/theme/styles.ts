@@ -339,6 +339,15 @@ export const MAP_CHOSEN = 1.35;
  * and this much more on every side. */
 export const MAP_HALO = 7;
 export const MAP_HALO_SIZE = MAP_COUNT * MAP_CHOSEN + 2 * MAP_HALO;
+/**
+ * **The dropped pin** (issue #30, the owner's look A): a 23 pt ink head over a tip whose point is
+ * 38 pt below the head's top — the one mark on the map that points, so it cannot be read as a
+ * place already there, and its tip is exactly the point that will be stored. The tip is a 12 pt
+ * square turned 45°, its lower corner on the drawing's bottom edge.
+ */
+export const MAP_PIN_HEAD = 23;
+export const MAP_PIN_HEIGHT = 38;
+export const MAP_PIN_TIP = 12;
 /** The name beside a mark (`mapLabel`): its height, and its gap from the mark's edge. */
 export const MAP_LABEL_HEIGHT = 22;
 export const MAP_LABEL_GAP = 6;
@@ -2040,6 +2049,55 @@ function build(scheme: ColorScheme) {
       width: MAP_SQUARE * MAP_CHOSEN,
       height: MAP_SQUARE * MAP_CHOSEN,
       borderRadius: 7,
+    },
+    // A centre the diver has dived with, in the centre picker's map (#30): the square filled, as
+    // the diver's own sites are the only solid round marks — a place you have been out-ranks the
+    // rest in ink, never in colour (§0.1). `fg` inside a `surface` edge, the count pill's pairing.
+    mapSquareDived: {
+      backgroundColor: theme.fg,
+      borderColor: theme.surface,
+    },
+    // **The dropped pin** (#30): `MAP_PIN_HEAD` … `MAP_PIN_TIP` above say what each part is. On
+    // iOS it hangs from the 22 pt box (`mapPin`) with its tip on the box's centre, the one layout
+    // that sits on its coordinate (`MapMarkItem`'s note); the placing screen draws the same pin
+    // over its map's centre.
+    mapDroppedPin: {
+      width: MAP_PIN_HEAD,
+      height: MAP_PIN_HEIGHT,
+      alignItems: 'center',
+    },
+    mapDroppedPinSlot: {
+      position: 'absolute',
+      left: (MAP_PIN - MAP_PIN_HEAD) / 2,
+      top: MAP_PIN / 2 - MAP_PIN_HEIGHT,
+    },
+    mapDroppedPinHead: {
+      width: MAP_PIN_HEAD,
+      height: MAP_PIN_HEAD,
+      borderRadius: MAP_PIN_HEAD / 2,
+      borderWidth: 2,
+      borderColor: theme.surface,
+      backgroundColor: theme.fg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    mapDroppedPinDot: {
+      width: 9,
+      height: 9,
+      borderRadius: 4.5,
+      backgroundColor: theme.surface,
+    },
+    mapDroppedPinTip: {
+      position: 'absolute',
+      left: (MAP_PIN_HEAD - MAP_PIN_TIP) / 2,
+      // The turned square's lower corner on the bottom edge: its centre half a diagonal up.
+      top: MAP_PIN_HEIGHT - (MAP_PIN_TIP * Math.SQRT2) / 2 - MAP_PIN_TIP / 2,
+      width: MAP_PIN_TIP,
+      height: MAP_PIN_TIP,
+      borderWidth: 2,
+      borderColor: theme.surface,
+      backgroundColor: theme.fg,
+      transform: [{ rotate: '45deg' }],
     },
     // The name beside a mark: a muted pill (`mapLabel`, tokens.js) with a pointer at the mark.
     // Chosen, it turns to ink — the one inverted thing on the map, as a chosen chip is (§0.6).

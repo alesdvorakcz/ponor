@@ -19,6 +19,7 @@ import {
 } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { themeFor } from '../theme/resolve';
+import { DroppedPinDrawing } from './DroppedPin';
 import { symbolName, type PlatformSymbol } from './symbolName';
 
 /**
@@ -86,7 +87,13 @@ export type MapMark = MapMarkRef & {
    */
   name: string;
   point: MapPoint;
-} & ({ kind: 'mine'; badge: string } | { kind: 'community' } | { kind: 'centers' });
+} & (
+    | { kind: 'mine'; badge: string }
+    | { kind: 'community' }
+    // `dived`: a centre the diver has dived with, filled (`mapSquareDived`) — the centre picker's
+    // map draws it (#30); the Map tab never sets it.
+    | { kind: 'centers'; dived?: boolean }
+  );
 
 export interface DiveMapProps {
   scheme: ColorScheme;
@@ -123,6 +130,15 @@ export interface DiveMapProps {
    * Showing the blue dot is a nicety, and a nicety never gets to ask.
    */
   showsUserLocation: boolean;
+  /**
+   * **A press on the map itself, as the point pressed** (issue #30) — the picker drops a pin
+   * there. Not called for a press on a mark: on iOS the library hands a mark's press to the map's
+   * `onPress` too, marked `action: 'marker-press'`, and a pin under every chosen mark would offer
+   * to create a place on top of the one just chosen. Left out, the map takes no presses at all.
+   */
+  onPressMap?: (point: MapPoint) => void;
+  /** **The dropped pin** (#30), its tip on this point; none when null or absent. */
+  pin?: MapPoint | null;
 }
 
 /**
@@ -331,6 +347,12 @@ function labelPriority(mark: MapMark): number {
  */
 const MARK_Z: Record<MapMarkKind, number> = { community: 1, centers: 2, mine: 3 };
 
+/** The dropped pin is above every mark (#30). */
+const PIN_Z = 4;
+
+/** The dropped pin's point is the bottom centre of its drawing — where Android anchors it. */
+const PIN_ANCHOR = { x: 0.5, y: 1 } as const;
+
 /**
  * How long a refit takes, in milliseconds.
  *
@@ -343,7 +365,7 @@ const MARK_Z: Record<MapMarkKind, number> = { community: 1, centers: 2, mine: 3 
 const REFIT_MS = 400;
 
 export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
-  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation },
+  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation, onPressMap, pin },
   handle,
 ) {
   const styles = makeStyles(scheme);
@@ -470,6 +492,15 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       // platform's own material — the same category as the pull-to-refresh spinner §0.6 allows
       // and the destructive dialog §10 keeps: chrome the app does not draw.
       showsCompass
+      onPress={
+        onPressMap === undefined
+          ? undefined
+          : (e) => {
+              const { action, coordinate } = e.nativeEvent;
+              if (action === 'marker-press') return;
+              onPressMap({ latitude: coordinate.latitude, longitude: coordinate.longitude });
+            }
+      }
     >
       {marks.map((mark) => (
         <MapMarkItem
@@ -481,6 +512,30 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
           scheme={scheme}
         />
       ))}
+      {pin !== undefined && pin !== null && (
+        <Marker
+          key="dropped-pin"
+          coordinate={pin}
+          // Above every mark (`MARK_Z`): the pin is what the card beneath is about.
+          zIndex={PIN_Z}
+          // The point is the tip: on iOS the pin hangs from the 22 pt box with its tip on the box's
+          // centre (`mapDroppedPinSlot`); Android anchors the drawing's own bottom centre.
+          anchor={PIN_ANCHOR}
+          // The card says what the pin is; the pin itself is neither pressed nor read out.
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {Platform.OS === 'ios' ? (
+            <View style={styles.mapPin}>
+              <View style={styles.mapDroppedPinSlot}>
+                <DroppedPinDrawing scheme={scheme} />
+              </View>
+            </View>
+          ) : (
+            <DroppedPinDrawing scheme={scheme} />
+          )}
+        </Marker>
+      )}
     </MapView>
   );
 });
@@ -540,11 +595,11 @@ function MapMarkItem({
           <Text style={[styles.mapCountLabel, chosen && styles.mapCountLabelChosen]}>{mark.badge}</Text>
         </View>
       ) : mark.kind === 'centers' ? (
-        <View style={[styles.mapSquare, chosen && styles.mapSquareChosen]}>
+        <View style={[styles.mapSquare, mark.dived === true && styles.mapSquareDived, chosen && styles.mapSquareChosen]}>
           <SymbolView
             name={symbolName(CENTERS_GLYPH)}
             size={chosen ? MARK_GLYPH_SIZE_CHOSEN : MARK_GLYPH_SIZE}
-            tintColor={theme.fg}
+            tintColor={mark.dived === true ? theme.surface : theme.fg}
           />
         </View>
       ) : (

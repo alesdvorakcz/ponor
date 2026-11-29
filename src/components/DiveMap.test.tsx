@@ -640,3 +640,58 @@ it('reports where the camera settled, once per gesture rather than once per fram
   expect(settled).toHaveBeenLastCalledWith(ELSEWHERE);
   expect(cameraOf(t)).toBe(ELSEWHERE);
 });
+
+// ---------------------------------------------------------------------------------------
+// Issue #30 — a press on the water, a dropped pin, a centre you have dived with
+// ---------------------------------------------------------------------------------------
+
+const WATER = { latitude: 43.1, longitude: 16.2 };
+
+it('hands a press on the water to onPressMap as a point', async () => {
+  const onPressMap = jest.fn();
+  const t = await draw({ onPressMap });
+  await act(async () => {
+    (mapView(t).props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: WATER } });
+  });
+  expect(onPressMap).toHaveBeenCalledWith(WATER);
+});
+
+/**
+ * **A press on a mark is not a press on the water** (#30's review focus): on iOS the library hands
+ * a mark's press to the map's `onPress` as well, marked `action: 'marker-press'`, and a pin
+ * dropped under every chosen mark would offer to create a place on top of the one just chosen.
+ */
+it('does not hand a marker press to onPressMap', async () => {
+  const onPressMap = jest.fn();
+  const t = await draw({ onPressMap });
+  await act(async () => {
+    (mapView(t).props.onPress as (e: unknown) => void)({ nativeEvent: { coordinate: WATER, action: 'marker-press' } });
+  });
+  expect(onPressMap).not.toHaveBeenCalled();
+});
+
+it('draws the dropped pin with its tip on the point, above every mark', async () => {
+  const styles = makeStyles('light');
+  const t = await draw({ pin: WATER });
+  const pins = markers(t).filter((m) => m.queryAll((n) => stylesOf(n).includes(styles.mapDroppedPin)).length > 0);
+  expect(pins).toHaveLength(1);
+  expect(pins[0]?.props.coordinate).toEqual(WATER);
+  const marks = markers(t).filter((m) => m !== pins[0]);
+  for (const mark of marks) expect(pins[0]?.props.zIndex).toBeGreaterThan(mark.props.zIndex as number);
+  // The card says what the pin is; the pin itself is neither pressed nor read out.
+  expect(pins[0]?.props.onPress).toBeUndefined();
+  expect(pins[0]?.props.accessibilityElementsHidden).toBe(true);
+});
+
+it('draws no pin when there is none', async () => {
+  const t = await draw({ pin: null });
+  expect(markers(t)).toHaveLength(MARKS.length);
+});
+
+it('fills the square of a centre you have dived with', async () => {
+  const styles = makeStyles('light');
+  const filled = await draw({ marks: [{ ...CENTRE, dived: true }], region: FRAMED });
+  expect(filled.root.queryAll((n) => stylesOf(n).includes(styles.mapSquareDived))).not.toHaveLength(0);
+  const plain = await draw({ marks: [CENTRE], region: FRAMED });
+  expect(plain.root.queryAll((n) => stylesOf(n).includes(styles.mapSquareDived))).toHaveLength(0);
+});

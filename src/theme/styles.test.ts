@@ -393,6 +393,22 @@ describe('the dive detail’s rows', () => {
  * sit on their coordinates and read apart over Apple's muted map is the simulator's (DiveMap.tsx,
  * `MapMarkItem`, records the three layouts it measured).
  */
+describe('the picker map (#30)', () => {
+  /**
+   * **The dropped pin and a centre you have dived with are ink too** (§0.1): the pin's head is `fg`
+   * ringed in `surface` with a `surface` dot, its tip `fg`; the dived centre is the square filled —
+   * `fg` inside a `surface` edge, as the count pill is.
+   */
+  it.each(['dark', 'light'] as const)('paints the pin and the filled square in the two inks (%s)', (scheme) => {
+    const theme = themeFor(scheme);
+    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
+    expect([sheet.mapDroppedPinHead?.backgroundColor, sheet.mapDroppedPinHead?.borderColor]).toEqual([theme.fg, theme.surface]);
+    expect(sheet.mapDroppedPinDot?.backgroundColor).toBe(theme.surface);
+    expect(sheet.mapDroppedPinTip?.backgroundColor).toBe(theme.fg);
+    expect([sheet.mapSquareDived?.backgroundColor, sheet.mapSquareDived?.borderColor]).toEqual([theme.fg, theme.surface]);
+  });
+});
+
 describe('a map mark', () => {
   /**
    * **Three shapes, so the kinds read apart before anything inside them does**: a hollow round dot,
