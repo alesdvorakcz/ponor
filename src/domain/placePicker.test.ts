@@ -1,5 +1,5 @@
 import { dive } from './diveFixture';
-import { pickerGroups, provenanceOf, type PickerInput, type PickerPlace } from './placePicker';
+import { pickerGroups, pickerMapPlaces, provenanceOf, type PickerInput, type PickerPlace } from './placePicker';
 
 const place = (over: Partial<PickerPlace> & { id: string }): PickerPlace => ({
   name: over.id,
@@ -321,5 +321,65 @@ describe('provenanceOf', () => {
 
   it('a signed-in viewer with no user id never matches a null creator', () => {
     expect(provenanceOf(place({ id: 'a', createdBy: null }), { signedIn: true, userId: null })).toBe('community');
+  });
+});
+
+/**
+ * **The picker's map (#30): every positioned place, in the list's own rows.** The list shows the
+ * diver's history until something is typed; the map shows every place it can draw, so a diver can
+ * find one by where it is. Each carries the row the list would have given it, so a mark's card and
+ * a list row can never describe one place two ways.
+ */
+describe('pickerMapPlaces', () => {
+  const at = (latitude: number, longitude: number) => ({ latitude, longitude });
+
+  it('maps every positioned place, dived ones as dived with their history', () => {
+    const places = [
+      place({ id: 'quiet', name: 'Quiet', ...at(43.1, 16.2) }),
+      place({ id: 'dived', name: 'Dived', ...at(43.0, 16.1) }),
+      place({ id: 'nowhere', name: 'Nowhere' }),
+    ];
+    const dives = [dive({ siteId: 'dived', date: '2026-05-18' }), dive({ siteId: 'dived', date: '2026-05-19' })];
+    const mapped = pickerMapPlaces(input({ places, dives }));
+    expect(mapped.map((m) => [m.row.id, m.group])).toEqual([
+      ['dived', 'dived'],
+      ['quiet', 'other'],
+    ]);
+    expect(mapped[0]?.row.dived?.dives).toBe(2);
+    expect(mapped[0]?.point).toEqual(at(43.0, 16.1));
+  });
+
+  it('narrows to what the search finds, by any name a place goes by', () => {
+    const places = [
+      place({ id: 'k', name: 'Kamena vrata', altNames: ['Stone Gate'], ...at(43.0, 16.0) }),
+      place({ id: 'v', name: 'Vis', ...at(43.1, 16.1) }),
+    ];
+    const mapped = pickerMapPlaces(input({ places, query: 'stone' }));
+    expect(mapped.map((m) => m.row.id)).toEqual(['k']);
+    expect(mapped[0]?.row.alsoCalled).toBe('Stone Gate');
+  });
+
+  it('measures from the Near me fix at any distance', () => {
+    const places = [place({ id: 'far', name: 'Far', ...at(44.08, 16.0) })];
+    const mapped = pickerMapPlaces(input({ places, near: at(43.0, 16.0) }));
+    expect(mapped.map((m) => m.group)).toEqual(['near']);
+    expect(mapped[0]?.row.distanceKm).toBeGreaterThan(119);
+    expect(mapped[0]?.row.distanceKm).toBeLessThan(121);
+  });
+
+  it('never maps a place whose coordinates are not a usable point', () => {
+    const places = [
+      place({ id: 'nan', ...at(Number.NaN, 16.0) }),
+      place({ id: 'east', ...at(43.0, 200) }),
+      place({ id: 'half', latitude: 0, longitude: null }),
+    ];
+    expect(pickerMapPlaces(input({ places }))).toEqual([]);
+  });
+
+  it('marks the place the field already holds', () => {
+    const places = [place({ id: 'held', ...at(43.0, 16.0) }), place({ id: 'other', ...at(43.1, 16.1) })];
+    const mapped = pickerMapPlaces(input({ places, selectedId: 'held' }));
+    expect(mapped.find((m) => m.row.id === 'held')?.row.selected).toBe(true);
+    expect(mapped.find((m) => m.row.id === 'other')?.row.selected).toBe(false);
   });
 });
