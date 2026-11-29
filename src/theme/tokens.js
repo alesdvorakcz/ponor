@@ -25,6 +25,11 @@ const depthScale = {
  *
  * `sheetItem` equals `surface` in dark and does not in light, which is why it is its own token:
  * on a light sheet a white card would be the brightest thing on screen and read as a field.
+ *
+ * `mapLabel` and `mapLabelFg` are the name beside a map mark (issue #84, the owner's pick D on the
+ * design canvas): a muted pill and its text, read over Apple's muted map. Grey steps again, never
+ * a hue. In light the pill is `fgMuted` itself; in dark `fgMuted` is too light to carry white text
+ * and `border` too close to a night sea, so the pill is a slate step between the two.
  */
 const tokens = {
   dark: {
@@ -38,6 +43,8 @@ const tokens = {
     sheet: '#0F161D',
     sheetItem: '#111820',
     scrim: 'rgba(8, 11, 15, 0.66)',
+    mapLabel: '#3A4651',
+    mapLabelFg: '#F0F5F8',
   },
   light: {
     bg: '#EDEEEA',
@@ -50,6 +57,8 @@ const tokens = {
     sheet: '#F4F5F1',
     sheetItem: '#E4E6E0',
     scrim: 'rgba(13, 18, 22, 0.42)',
+    mapLabel: '#5A6670',
+    mapLabelFg: '#FFFFFF',
   },
 };
 

@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, View } from 'react-native';
@@ -44,6 +44,14 @@ export interface CapsuleAction {
    * trigger the day it grows one.
    */
   selected?: boolean;
+  /**
+   * **A drawn glyph in place of the symbol** (issue #84). The Map's three filters show each kind's
+   * own map mark — the control is the legend — and a mark is drawn, not a symbol in any font.
+   * Handed whether the switch is on, so the glyph can invert exactly as a symbol does. `symbol` is
+   * still required: it names the control's glyph for the platforms and tests that read it, and is
+   * what draws when this is absent.
+   */
+  glyph?: (on: boolean) => ReactNode;
   onPress: () => void;
 }
 
@@ -126,11 +134,15 @@ export function ActionCapsule({ scheme, actions }: ActionCapsuleProps) {
               — see that module for why `web` is derived from `android` and why nothing about
               the iOS render changes. Inverted ink inside an inverted pill, exactly as a
               selected option chip's label is (`selectedInk`, theme/styles.ts). */}
-          <SymbolView
-            name={symbolName(action.symbol)}
-            size={GLYPH_SIZE}
-            tintColor={action.selected === true ? theme.actionFg : theme.fg}
-          />
+          {action.glyph !== undefined ? (
+            action.glyph(action.selected === true)
+          ) : (
+            <SymbolView
+              name={symbolName(action.symbol)}
+              size={GLYPH_SIZE}
+              tintColor={action.selected === true ? theme.actionFg : theme.fg}
+            />
+          )}
         </View>
       </Pressable>
     </Fragment>

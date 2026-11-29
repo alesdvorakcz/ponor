@@ -388,130 +388,100 @@ describe('the dive detail’s rows', () => {
 // `formField` itself when §0.6's design pass collapsed the two into one row — same floor,
 // same reason, one row instead of two.
 /**
- * **A map mark is its own tap target** (M3c, measured on a device).
- *
- * Each mark used to sit in a transparent 48 dp box, written to meet §0.5's floor the way
- * `capsuleGlyph` does for a capsule. An `MKAnnotationView` is hit-tested over the mark it
- * actually draws, so that box bought nothing and the 14 pt community dot could not be pressed at
- * all — on a mocked map nothing could have said so, since it measures no view and produces no
- * gesture.
- *
- * What is left to pin from here is the half a stylesheet can see: **the two marks are the same
- * size**, so whichever one a layer draws, a press lands on the same thing. A dot quietly shrunk
- * back below the badge is the defect returning.
+ * **The map's marks, issue #84 — the owner's pick D**: small marks in ink, each with its name
+ * beside it. What the stylesheet can pin is the vocabulary's geometry and ink; whether the marks
+ * sit on their coordinates and read apart over Apple's muted map is the simulator's (DiveMap.tsx,
+ * `MapMarkItem`, records the three layouts it measured).
  */
 describe('a map mark', () => {
-  it.each(['dark', 'light'] as const)('draws both marks at one size, which is what a press hits (%s)', (scheme) => {
-    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
-    const dot = sheet.mapMarkDot?.width;
-    expect(typeof dot).toBe('number');
-    expect(dot).toBe(sheet.mapMarkDot?.height);
-    expect(dot).toBe(sheet.mapMarkBadge?.height);
-    // The badge grows with a three-digit count, so its width is a MINIMUM rather than a size.
-    expect(sheet.mapMarkBadge?.minWidth).toBe(dot);
-    // 26 rather than 48, which is §0.5's floor and is deliberately not met here: a 48 pt disc on
-    // a map covers the place it is marking. Asserted as an upper bound so that "make it bigger
-    // until it is pressable" cannot creep back the other way without a decision.
-    expect(dot).toBeLessThan(48);
+  /**
+   * **Three shapes, so the kinds read apart before anything inside them does**: a hollow round dot,
+   * a fully rounded pill, and a square with corners — and the square is the one kind that is not
+   * round, because §3's one forbidden confusion is a centre reading as a site.
+   */
+  it.each(['dark', 'light'] as const)('draws the three kinds in three shapes (%s)', (scheme) => {
+    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, number>>;
+    expect(sheet.mapDot?.borderRadius).toBe((sheet.mapDot?.width ?? 0) / 2);
+    expect(sheet.mapCount?.borderRadius).toBe((sheet.mapCount?.height ?? 0) / 2);
+    expect(sheet.mapSquare?.borderRadius).toBeLessThan((sheet.mapSquare?.width ?? 0) / 2);
   });
 
   /**
-   * **And both marks place their interior the same way** (M3e), because since the filter there is
-   * an interior in both: a numeral in the badge, and a `storefront` glyph in the dot when the
-   * mark is a dive centre. Two discs of one size whose contents sat on two different centres
-   * would read as two shapes rather than one vocabulary — which is exactly the failure M3c
-   * measured when it tried a square beside a circle.
-   *
-   * Written as an equality AND against `'center'`, so it fails whether the dot alone loses its
-   * centring or both do. The dot had none at all until a glyph needed one, and nothing here
-   * noticed until this was written.
+   * **Ink only** (§0.1): every mark is painted in `fg` and `surface`, one way round or the other —
+   * the dot hollow (`surface` inside an `fg` ring), the count pill solid (`fg` inside a `surface`
+   * ring that keeps it off the map's own dark ink), the square hollow.
    */
-  it.each(['dark', 'light'] as const)('centres what is inside both marks, identically (%s)', (scheme) => {
+  it.each(['dark', 'light'] as const)('paints every mark in the two inks and no other (%s)', (scheme) => {
+    const theme = themeFor(scheme);
     const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
-    for (const axis of ['alignItems', 'justifyContent'] as const) {
-      expect(sheet.mapMarkDot?.[axis]).toBe('center');
-      expect(sheet.mapMarkDot?.[axis]).toBe(sheet.mapMarkBadge?.[axis]);
+    expect([sheet.mapDot?.backgroundColor, sheet.mapDot?.borderColor]).toEqual([theme.surface, theme.fg]);
+    expect([sheet.mapCount?.backgroundColor, sheet.mapCount?.borderColor]).toEqual([theme.fg, theme.surface]);
+    expect([sheet.mapSquare?.backgroundColor, sheet.mapSquare?.borderColor]).toEqual([theme.surface, theme.fg]);
+    expect(sheet.mapCountLabel?.color).toBe(theme.surface);
+    expect(sheet.mapDotPip?.backgroundColor).toBe(theme.fg);
+  });
+
+  /**
+   * **A chosen mark is the same mark, bigger** — by one factor for every kind, so a focused site
+   * and a pressed place are visibly the same state — and its `Chosen` style changes its size and
+   * nothing else: a chosen dot that acquired a fill would read as a count pill.
+   */
+  it('grows a chosen mark by one factor and touches nothing but its size', () => {
+    const sheet = makeStyles('dark') as unknown as Record<string, Record<string, number>>;
+    const factor = (sheet.mapDotChosen?.width ?? 0) / (sheet.mapDot?.width ?? 1);
+    expect(factor).toBeGreaterThan(1);
+    expect((sheet.mapCountChosen?.height ?? 0) / (sheet.mapCount?.height ?? 1)).toBeCloseTo(factor);
+    expect((sheet.mapSquareChosen?.width ?? 0) / (sheet.mapSquare?.width ?? 1)).toBeCloseTo(factor);
+    for (const chosen of ['mapDotChosen', 'mapCountChosen', 'mapSquareChosen']) {
+      for (const key of Object.keys(sheet[chosen] ?? {})) {
+        expect(['width', 'height', 'minWidth', 'borderRadius']).toContain(key);
+      }
     }
   });
 
   /**
-   * **The second ink weight is an inversion of the first and nothing else** (M3k).
-   *
-   * A community site is the same disc with its ink and its ground swapped — that is the whole of
-   * what tells it apart from a centre, and §3 names centre-read-as-site as the one confusion this
-   * map may not create, so it is worth being a fact about the sheet rather than a claim in a
-   * comment. Asserted as the swap itself (each colour is the other style's other colour), so a
-   * `mapMarkDotFilled` that quietly stopped inverting — a `border`-token hairline, say, or a fill
-   * that is not full ink — fails here.
+   * **The halo is ink at low strength, and big enough to show round the biggest chosen mark** —
+   * the canvas's selected place sits in a soft disc, never in a hue.
    */
-  it.each(['dark', 'light'] as const)('draws the filled mark as the outlined one inverted (%s)', (scheme) => {
+  it.each(['dark', 'light'] as const)('haloes a chosen mark in faint ink (%s)', (scheme) => {
+    const theme = themeFor(scheme);
+    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, number | string>>;
+    expect(sheet.mapMarkHalo?.backgroundColor).toBe(theme.fg);
+    expect(sheet.mapMarkHalo?.opacity as number).toBeLessThan(0.5);
+    expect(sheet.mapMarkHalo?.width as number).toBeGreaterThan(sheet.mapCountChosen?.height as number);
+  });
+
+  /**
+   * **A name is a muted pill, and the chosen one is inverted** — `mapLabel`/`mapLabelFg`, two grey
+   * steps that are tokens of their own (tokens.js), and `action` ink for the chosen place, as a
+   * chosen chip is (§0.6). Its pointer is painted with it, so the two never part.
+   */
+  it.each(['dark', 'light'] as const)('draws a name in the label inks, and a chosen name inverted (%s)', (scheme) => {
+    const theme = themeFor(scheme);
     const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
-    expect(sheet.mapMarkDotFilled?.backgroundColor).toBe(sheet.mapMarkDot?.borderColor);
-    expect(sheet.mapMarkDotFilled?.borderColor).toBe(sheet.mapMarkDot?.backgroundColor);
-    // ...and the two really are two, or the assertions above are satisfied by one flat colour.
-    expect(sheet.mapMarkDot?.backgroundColor).not.toBe(sheet.mapMarkDot?.borderColor);
+    expect(sheet.mapLabel?.backgroundColor).toBe(theme.mapLabel);
+    expect(sheet.mapLabelText?.color).toBe(theme.mapLabelFg);
+    expect(sheet.mapLabelPointer?.backgroundColor).toBe(theme.mapLabel);
+    expect(sheet.mapLabelChosen?.backgroundColor).toBe(theme.action);
+    expect(sheet.mapLabelTextChosen?.color).toBe(theme.actionFg);
+    expect(sheet.mapLabelPointerChosen?.backgroundColor).toBe(theme.action);
+    expect(theme.mapLabel).not.toBe(theme.mapLabelFg);
   });
 
   /**
-   * **...and it may swap ONLY those two.** It is composed onto `mapMarkDot` at the call site
-   * (`[mapMarkDot, mapMarkDotFilled]`, DiveMap.tsx), so any other property written here silently
-   * overrides the disc for one kind of mark — a second diameter, a second radius, a lost centring
-   * rule. §3's whole mechanism is that the shape never varies; this is what keeps that true when
-   * the ink does.
+   * **The iOS box is the size the measurement found** — the one layout that sat on its coordinate —
+   * and the mark's slot and the name's lane are centred on it.
    */
-  it('lets the filled mark override the ink and nothing else', () => {
-    const sheet = makeStyles('dark') as unknown as Record<string, Record<string, unknown>>;
-    expect(Object.keys(sheet.mapMarkDotFilled ?? {}).sort()).toEqual(['backgroundColor', 'borderColor']);
-  });
-
-  /**
-   * **A ring survives the swap, and it is load-bearing on both weights.** The outlined disc's
-   * hairline is full `fg` rather than the `border` token because a seam tuned to separate two of
-   * the app's own surfaces disappears over Apple's cartography; the filled disc's is `surface` for
-   * the same reason from the other side, and it is additionally what keeps two solid marks in one
-   * bay from merging into a single blob — M3c's "two overlapping squares read as one stacked card"
-   * arriving on the other side of the ink.
-   */
-  it.each(['dark', 'light'] as const)('keeps a hairline on both weights (%s)', (scheme) => {
-    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
-    expect(sheet.mapMarkDot?.borderWidth).toBeGreaterThan(0);
-    expect(sheet.mapMarkBadge?.borderWidth).toBe(sheet.mapMarkDot?.borderWidth);
-  });
-
-  /**
-   * **A chosen mark is the same mark eight points bigger, floating** (issue #21) — the design
-   * canvas's `pin.selected = +4 px and a floating shadow`, scaled to Ponor's larger marks (+4 on the
-   * canvas's 14 pt pin is ~30%; on 26 that is 8 — `MAP_MARK_LIFT` has the measurement). Measured
-   * from the marks' own size, so a
-   * re-sized mark carries its chosen size with it; radius half the height, so the disc stays a
-   * disc and the badge a fully rounded pill; and the shadow the floating capsules' own, so "this
-   * floats" is one treatment across the app rather than a second one invented for the map.
-   */
-  it.each(['dark', 'light'] as const)('lifts a chosen mark by eight points and the floating shadow (%s)', (scheme) => {
-    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
-    const lifted = sheet.mapMarkLifted;
-    const size = sheet.mapMarkDot?.height as number;
-    expect(lifted?.height).toBe(size + 8);
-    expect(lifted?.minWidth).toBe(size + 8);
-    expect(lifted?.borderRadius).toBe((size + 8) / 2);
-    for (const key of ['shadowColor', 'shadowOffset', 'shadowOpacity', 'shadowRadius', 'elevation']) {
-      expect(lifted?.[key]).toBeDefined();
-      expect(lifted?.[key]).toEqual(sheet.searchCapsuleGlass?.[key]);
-    }
-  });
-
-  /**
-   * **...and it spends no ink**, which is the whole reason it can reach the community site's solid
-   * disc: that mark is already at full ink and inverting it is impossible (`action` is `fg`). A
-   * lift that also wrote a fill or a border would override the mark's own ink for one kind and
-   * not another — a chosen community site redrawn as an outlined disc would read as a centre,
-   * the one confusion §3 says the map may not create.
-   */
-  it('lifts a mark without touching its ink', () => {
-    const sheet = makeStyles('dark') as unknown as Record<string, Record<string, unknown>>;
-    expect(Object.keys(sheet.mapMarkLifted ?? {}).sort()).toEqual(
-      ['borderRadius', 'elevation', 'height', 'minWidth', 'shadowColor', 'shadowOffset', 'shadowOpacity', 'shadowRadius'],
-    );
+  it('centres the mark and the name on the 22 pt box Apple Maps places', () => {
+    const sheet = makeStyles('light') as unknown as Record<string, Record<string, number>>;
+    expect(sheet.mapPin?.width).toBe(22);
+    expect(sheet.mapPin?.height).toBe(22);
+    const slot = sheet.mapPinSlot;
+    expect((slot?.left ?? 0) * 2 + (slot?.width ?? 0)).toBe(22);
+    expect((slot?.top ?? 0) * 2 + (slot?.height ?? 0)).toBe(22);
+    const lane = sheet.mapLabelLane;
+    expect((lane?.top ?? 0) * 2 + (lane?.height ?? 0)).toBe(22);
+    expect(lane?.height).toBe(sheet.mapLabel?.height);
   });
 });
 
@@ -1217,10 +1187,11 @@ describe('the app content column', () => {
     'reorderNotice',
     'settingsNotice',
     'presetNotice',
-    // A map mark's own pill: the padding inside the badge that holds a dive count, at map
-    // scale. Nothing about it is where a screen's content begins — it is not on a screen's
-    // column at all, it is on Apple's cartography.
-    'mapMarkBadge',
+    // A map mark's own pills: the padding inside the count pill and inside a name beside a mark,
+    // at map scale (issue #84). Nothing about them is where a screen's content begins — they are
+    // not on a screen's column at all, they are on Apple's cartography.
+    'mapCount',
+    'mapLabel',
     // The Map's three pills that leave the screen — *All sites* and *All centres* under the
     // summary line (M3c, M3f) and *Site page* inside an open sheet: the 48 dp target around each
     // and the pill's own label padding. All of them are distances INSIDE a control —

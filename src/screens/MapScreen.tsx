@@ -15,6 +15,7 @@ import { ActionCapsule, type CapsuleAction } from '../components/ActionCapsule';
 import {
   DiveMap,
   MAP_KIND_GLYPH,
+  MapKindGlyph,
   MAP_MARK_KINDS,
   type DiveMapHandle,
   type MapMark,
@@ -208,16 +209,18 @@ function focusLabel(target: FocusTarget): string {
  * **Generic over the row, on `withPoints`' own reasoning** (domain/mapSites.ts): `dive_sites` and
  * `dive_centers` are the same shape under two names, and "a catalogue row at a point, with a name
  * and no badge" is one mark rather than two that happen to look alike. What differs between the
- * two is the label rule and the kind, so those are the arguments — and the kind is what decides
- * both the glyph inside the mark and what a tap on it does, so it travels with the mark rather
- * than being re-derived where those questions are asked.
+ * two is the naming rule and the kind, so those are the arguments — and the kind is what decides
+ * both the mark's shape and what a tap on it does, so it travels with the mark rather than being
+ * re-derived where those questions are asked. A row's name is drawn beside its mark (issue #84)
+ * and spoken with its kind (`label`).
  */
 function catalogueMarks<T extends { id: string }>(
   placed: readonly { row: T; point: MapPoint }[],
   kind: 'community' | 'centers',
-  label: (row: T) => string,
+  name: (row: T) => string,
+  label: (name: string) => string,
 ): MapMark[] {
-  return placed.map(({ row, point }) => ({ kind, key: row.id, label: label(row), point }));
+  return placed.map(({ row, point }) => ({ kind, key: row.id, name: name(row), label: label(name(row)), point }));
 }
 
 /**
@@ -500,8 +503,11 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
         // one map and the numeral that tells this one apart is invisible to a screen reader
         // (`format/display.ts`).
         label: formatDiveMarkLabel(place.label, place.dives.length),
+        // The name drawn beside the mark (issue #84): the place alone — the pill with its count
+        // already says these are your dives.
+        name: place.label,
         point: place.point,
-        // §3's "badge = count per site". Always drawn, including `1` — see `mapMarkBadge`
+        // §3's "badge = count per site". Always drawn, including `1` — see `mapCount`
         // (theme/styles.ts) for why a bare mark for a single dive would be a legend.
         badge: String(place.dives.length),
       })),
@@ -509,8 +515,8 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
       // called on this map exactly what the rest of the app calls one (§4.1). §5 asks a new row
       // only for a name, so this is an edge rather than the norm — but a mark with no label at all
       // is a mark a screen reader cannot announce.
-      ...catalogueMarks(communitySites, 'community', (row) => formatSiteMarkLabel(siteLabel(row))),
-      ...catalogueMarks(placedCentres, 'centers', (row) => formatCenterMarkLabel(centreLabel(row))),
+      ...catalogueMarks(communitySites, 'community', siteLabel, formatSiteMarkLabel),
+      ...catalogueMarks(placedCentres, 'centers', centreLabel, formatCenterMarkLabel),
     ];
     return { places, communitySites, placedCentres, marks };
   };
@@ -632,6 +638,8 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   const capsuleActions: readonly CapsuleAction[] = MAP_MARK_KINDS.map((kind) => ({
     key: kind,
     symbol: MAP_KIND_GLYPH[kind],
+    // Each switch shows the mark it puts on the map (issue #84) — the control is the legend.
+    glyph: (on: boolean) => <MapKindGlyph kind={kind} on={on} scheme={scheme} />,
     label: t(shown.has(kind) ? KIND_SWITCH[kind].hide : KIND_SWITCH[kind].show),
     selected: shown.has(kind),
     onPress: () => toggleKind(kind),
@@ -780,7 +788,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * **Only a place of the diver's own opens a sheet** (M3f). A catalogue mark of either kind
    * navigates to that row's page, so a *press* never selects one — but since issue #21 a focused
    * map starts with its place selected, and that place can be a centre or a community site —
-   * drawn chosen like any mark (lifted, and the centre's outlined disc inverted too, `DiveMap`).
+   * drawn chosen like any mark (grown and haloed, `DiveMap`).
    * Neither has a sheet, which is what `opensSheet` says.
    */
   const selectedPlace =
@@ -824,7 +832,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    *
    * **What is left is a better rule than the one it replaces**, and it is legible from the mark:
    * the mark that opens a sheet is the one wearing a numeral, because the numeral is what says
-   * *these dives are yours*. The two catalogue marks — a plain dot and a storefront glyph — both
+   * *these dives are yours*. The two catalogue marks — a hollow dot and a square with the shop — both
    * leave the screen. M3e's worry was that a diver should never have to work out which kind of
    * thing they are about to press, and one rule over two kinds of interior answers it better than
    * one exception did.
