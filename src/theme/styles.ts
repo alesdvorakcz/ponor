@@ -5211,6 +5211,26 @@ function build(scheme: ColorScheme) {
     newPlaceSaveUnavailable: {
       opacity: 0.35,
     },
+    // **The picker's map** (issue #30): it takes the list's place under the pills and runs to the
+    // bottom of the display; the hint floats over its top until something is chosen on it.
+    pickerMap: {
+      flex: 1,
+      marginTop: 4,
+    },
+    pickerMapHint: {
+      position: 'absolute',
+      top: 12,
+      alignSelf: 'center',
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 999,
+      backgroundColor: theme.surface,
+    },
+    pickerMapHintText: {
+      fontFamily: fonts.mono,
+      fontSize: 11,
+      color: theme.fgMuted,
+    },
     // **The card a map pick stands on** (issue #30): a chosen mark's, a dropped pin's, placing's
     // own. The sheet's ground and top corners (§0.2 `sheet`, the Map tab's sheet), the place's name
     // over its list row's line, *Close* in the one treatment for leaving, and the app's one

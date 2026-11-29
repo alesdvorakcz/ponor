@@ -1,6 +1,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
@@ -904,5 +905,132 @@ describe('in Czech', () => {
     await type(t, 'Vis', 'Hledat lokality');
     expect(rowNames(t)).toEqual(['Vytvořit „Vis“']);
     expect(textIn(t)).not.toContain('Choose a site');
+  });
+});
+
+// --- The map (#30) ------------------------------------------------------------------------------
+
+describe('the map (#30)', () => {
+  const at = (latitude: number, longitude: number) => ({ latitude, longitude });
+
+  async function show(kind: 'site' | 'center' = 'site') {
+    const t = await render(<PlacePickerScreen kind={kind} />);
+    await act(async () => {});
+    return t;
+  }
+
+  async function pressMap(t: RenderResult) {
+    await act(async () => {
+      fireEvent.press(t.getByRole('button', { name: 'Map' }));
+    });
+  }
+
+  const marks = (t: RenderResult) => allNodes(t).filter((n) => n.props?.coordinate !== undefined && n.props?.accessibilityLabel !== undefined);
+  const markLabels = (t: RenderResult) => marks(t).map((n) => String(n.props.accessibilityLabel));
+  const mapView = (t: RenderResult) => allNodes(t).find((n) => n.props?.initialRegion !== undefined);
+
+  async function pressMark(t: RenderResult, label: string) {
+    const mark = marks(t).find((n) => n.props.accessibilityLabel === label);
+    if (mark === undefined) throw new Error(`no mark labelled ${label}`);
+    await act(async () => {
+      (mark.props.onPress as () => void)();
+    });
+  }
+
+  const cardName = (t: RenderResult) => hosts(t, styles.mapPickCardName).map(textOf)[0];
+  const cardMeta = (t: RenderResult) => hosts(t, styles.mapPickCardMeta).map(textOf)[0];
+
+  it('offers Map beside Near me, inverted while on', async () => {
+    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', ...at(43.06, 16.18) })]));
+    const t = await show();
+    expect(mapView(t)).toBeUndefined();
+    await pressMap(t);
+    expect(t.getByRole('button', { name: 'Map' }).props.accessibilityState).toMatchObject({ selected: true });
+    expect(mapView(t)).toBeDefined();
+    expect(hosts(t, styles.pickerRow)).toHaveLength(0);
+  });
+
+  it('draws your sites with their count and the rest hollow', async () => {
+    const dived = site({ name: 'Modrá stěna', ...at(43.1, 16.3) });
+    mockUseDiveSites.mockReturnValue(sitesState([dived, site({ name: 'Stupišće', ...at(43.09, 16.27) })]));
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: dived.id }), dive({ siteId: dived.id, date: '2026-05-20' })]));
+    const t = await show();
+    await pressMap(t);
+    expect(markLabels(t)).toEqual(['Modrá stěna, 2 dives', 'Stupišće, dive site']);
+  });
+
+  it('picks a mark through the same path as a row', async () => {
+    const vis = site({ name: 'Vis', ...at(43.06, 16.18) });
+    mockUseDiveSites.mockReturnValue(sitesState([vis]));
+    const t = await show();
+    await pressMap(t);
+    await pressMark(t, 'Vis, dive site');
+    expect(cardName(t)).toBe('Vis');
+    await act(async () => {
+      fireEvent.press(t.getByRole('button', { name: 'Use this site' }));
+    });
+    expect(mockComplete).toHaveBeenCalledTimes(1);
+    expect(mockComplete).toHaveBeenCalledWith('tok', { id: vis.id, name: 'Vis' }, 1);
+  });
+
+  it('says a mark’s line as its list row does', async () => {
+    const dived = site({ name: 'Modrá stěna', ...at(43.1, 16.3) });
+    mockUseDiveSites.mockReturnValue(sitesState([dived]));
+    mockUseDives.mockReturnValue(divesState([dive({ siteId: dived.id, date: '2026-11-22' })]));
+    const t = await show();
+    const listed = metaOf(rowFor(t, 'Modrá stěna'));
+    await pressMap(t);
+    await pressMark(t, 'Modrá stěna, 1 dive');
+    expect(cardMeta(t)).toBe(listed);
+  });
+
+  it('closes the card when the search takes its mark off the map', async () => {
+    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', ...at(43.06, 16.18) }), site({ name: 'Ravnik', ...at(43.06, 16.28) })]));
+    const t = await show();
+    await pressMap(t);
+    await pressMark(t, 'Vis, dive site');
+    expect(cardName(t)).toBe('Vis');
+    await act(async () => {
+      fireEvent.changeText(t.getByLabelText('Search sites'), 'Rav');
+    });
+    expect(markLabels(t)).toEqual(['Ravnik, dive site']);
+    expect(cardName(t)).toBeUndefined();
+  });
+
+  it('moves the map to show what the search found', async () => {
+    mockUseDiveSites.mockReturnValue(sitesState([site({ name: 'Vis', ...at(43.06, 16.18) }), site({ name: 'Brač', ...at(43.3, 16.6) })]));
+    mockUseDives.mockReturnValue(divesState([]));
+    mockRequest.mockReturnValue(request({ selected: { id: null, name: '' } }));
+    const t = await show();
+    await pressMap(t);
+    await act(async () => {
+      fireEvent.changeText(t.getByLabelText('Search sites'), 'Bra');
+    });
+    expect(mapView(t)?.props.__camera).toMatchObject({ latitude: 43.3 });
+    await act(async () => {
+      fireEvent.changeText(t.getByLabelText('Search sites'), 'nothing here');
+    });
+    expect(mapView(t)?.props.__camera).toMatchObject({ latitude: 43.3 });
+  });
+
+  it('fills the square of a centre you have dived with', async () => {
+    const used = center({ name: 'Nautica Vis', ...at(43.06, 16.18) });
+    mockUseDiveCenters.mockReturnValue(centersState([used, center({ name: 'Blue Bay', ...at(43.05, 16.2) })]));
+    mockUseDives.mockReturnValue(divesState([dive({ centerId: used.id })]));
+    mockRequest.mockReturnValue(request({ kind: 'center' }));
+    const t = await show('center');
+    await pressMap(t);
+    expect(hosts(t, styles.mapSquareDived)).toHaveLength(1);
+    expect(hosts(t, styles.mapSquare)).toHaveLength(2);
+  });
+
+  it('draws no Map pill on the web', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      const t = await show();
+      expect(t.queryByRole('button', { name: 'Map' })).toBeNull();
+    } finally {
+      os.restore();
+    }
   });
 });

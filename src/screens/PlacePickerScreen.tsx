@@ -3,6 +3,7 @@ import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-ro
 import { SymbolView } from 'expo-symbols';
 import {
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -17,6 +18,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ClearFieldControl } from '../components/ClearFieldControl';
+import { PickerMap } from '../components/PickerMap';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
 import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
 import { searchSites, searchSitesNear } from '../cloud/searchSites';
@@ -29,10 +31,13 @@ import { useDiveSite } from '../db/useDiveSite';
 import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { catalogueUnreadable } from '../domain/logbook';
-import { pointOf, type MapPoint } from '../domain/mapSites';
+import { pointOf, type MapPoint, type MapRegion } from '../domain/mapSites';
+import { pickerMapOpening, refusedRegion } from '../domain/pickerMap';
 import {
   NEAR_ME_RADIUS_KM,
   pickerGroups,
+  pickerMapPlaces,
+  type PickerMapPlace,
   type PickerGroupKey,
   type PickerPlace,
   type PickerRow,
@@ -228,6 +233,11 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
   const [query, setQuery] = useState('');
   const [nearMe, setNearMe] = useState<NearMe>({ state: 'off', refusal: null });
   const fix = nearMe.state === 'on' ? nearMe.fix : null;
+  // **The map (#30)**: where it opened while it is on, null while the list is showing. The web
+  // build's map is a stub, so it offers none.
+  const [mapRegion, setMapRegion] = useState<MapRegion | null>(null);
+  const mapOn = mapRegion !== null;
+  const mapOffered = Platform.OS !== 'web';
 
   // §2.3's online supplement, for the table this page is choosing from and never the other: each
   // pair is handed a blank query or no point when it is not this page's, which asks nothing.
@@ -271,6 +281,24 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
       }),
     [kind, places, history, query, selectedId, fix, nearSite, signedIn, userId],
   );
+
+  // What the map draws: every place the search finds that has a position, as the list's own rows
+  // (`pickerMapPlaces`). Asked only while the map is on.
+  const mapPlacesFor = useCallback(
+    (forQuery: string): PickerMapPlace[] =>
+      pickerMapPlaces({
+        kind,
+        places,
+        dives: history,
+        query: forQuery,
+        selectedId,
+        near: fix,
+        nearSite,
+        viewer: { signedIn, userId },
+      }),
+    [kind, places, history, selectedId, fix, nearSite, signedIn, userId],
+  );
+  const mapPlaces = useMemo(() => (mapOn ? mapPlacesFor(query) : []), [mapOn, mapPlacesFor, query]);
 
   // A fix that lands after the page has gone is dropped; leaving by swipe-back forgets the request
   // exactly as `‹ Cancel` does, so the registry does not keep a closed page's request.
@@ -329,6 +357,28 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
           : { state: 'off', refusal: outcome.reason },
       );
     })();
+  };
+
+  /**
+   * **Map on or off.** On, the map opens where `pickerMapOpening` says (domain/pickerMap.ts): the
+   * *Near me* fix, else the place the field holds, else (for a centre) the dive's site, else the
+   * places the diver has dived. The keyboard goes down — the map is what the diver looks at now.
+   */
+  const toggleMap = () => {
+    if (mapOn) {
+      setMapRegion(null);
+      return;
+    }
+    Keyboard.dismiss();
+    const shown = mapPlacesFor(query);
+    const held = places.find((place) => place.id === selectedId);
+    const opening = pickerMapOpening({
+      fix,
+      selected: held === undefined ? null : pointOf(held),
+      anchor: kind === 'center' ? nearSite : null,
+      dived: shown.filter((place) => place.group === 'dived').map((place) => place.point),
+    });
+    setMapRegion(opening === 'ask' ? refusedRegion(shown.map((place) => place.point)) : opening);
   };
 
   const typed = query.trim();
@@ -495,34 +545,59 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
             </Text>
           </View>
         </Pressable>
+        {mapOffered && (
+          <Pressable
+            style={styles.pickerNearMe}
+            onPress={toggleMap}
+            accessibilityRole="button"
+            accessibilityState={{ selected: mapOn }}
+          >
+            <View style={[styles.pickerNearMePill, mapOn && styles.pickerNearMePillOn]}>
+              <Text style={[styles.pickerNearMeLabel, mapOn && styles.pickerNearMeLabelOn]}>{t('picker.map')}</Text>
+            </View>
+          </Pressable>
+        )}
       </View>
       {refusal !== null && (
         <View style={styles.pickerNote}>
           <Text style={styles.pickerNoteText}>{refusal}</Text>
         </View>
       )}
-      <FlatList
-        style={styles.pickerList}
-        data={items}
-        keyExtractor={(item) => item.key}
-        renderItem={renderItem}
-        ListHeaderComponent={
-          notes.length === 0 ? null : (
-            <View>
-              {notes.map((note) => (
-                <View key={note} style={styles.pickerNote}>
-                  <Text style={styles.pickerNoteText}>{note}</Text>
-                </View>
-              ))}
-            </View>
-          )
-        }
-        contentContainerStyle={[styles.pickerListContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
-        // `SearchScreen`'s pair: a drag reads, so the keyboard goes; a tap still picks the row
-        // rather than being spent putting the keyboard away.
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
-      />
+      {mapRegion !== null ? (
+        <PickerMap
+          kind={kind}
+          scheme={scheme}
+          places={mapPlaces}
+          region={mapRegion}
+          query={query}
+          wording={wording}
+          onUse={pick}
+          bottomInset={screenBottomInset(insets.bottom)}
+        />
+      ) : (
+        <FlatList
+          style={styles.pickerList}
+          data={items}
+          keyExtractor={(item) => item.key}
+          renderItem={renderItem}
+          ListHeaderComponent={
+            notes.length === 0 ? null : (
+              <View>
+                {notes.map((note) => (
+                  <View key={note} style={styles.pickerNote}>
+                    <Text style={styles.pickerNoteText}>{note}</Text>
+                  </View>
+                ))}
+              </View>
+            )
+          }
+          contentContainerStyle={[styles.pickerListContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
+          // `SearchScreen`'s pair: a drag reads, so the keyboard goes; a tap still picks the row
+          // rather than being spent putting the keyboard away.
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+        />
+      )}
     </KeyboardAvoidingView>
   );
 }

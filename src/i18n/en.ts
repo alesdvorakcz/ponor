@@ -1014,6 +1014,12 @@ export const en = {
       clearSearch: 'Clear search',
       nearMe: 'Near me',
       locating: 'Locating…',
+      /** The pill beside *Near me* that turns the list into a map (#30). */
+      map: 'Map',
+      /** The hint over the picker's map while nothing is chosen on it (#30). */
+      mapHint: 'tap a mark to pick it · tap the water for a new one',
+      /** A chosen centre's card on the picker's map (#30); a site's says `site.useThisSite`. */
+      useThisCenter: 'Use this centre',
       divedHere: 'Dived here',
       divedWith: 'Dived with',
       otherSites: 'Other sites',
