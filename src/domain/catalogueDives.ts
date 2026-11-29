@@ -63,11 +63,10 @@ import { type Dive } from './types';
  *
  * `siteIdentityOf` (domain/siteIdentity.ts) asks the dive-to-dive question above;
  * `groupDivesByPlace` (domain/mapSites.ts) groups the map's marks by its first tier alone;
- * `tripKeyOf` (domain/trips.ts) groups
- * a TRIP and is the one that *does* read the centre — centre first, nullable, because a trip is
- * "the same shop over a few days" and, unlike this, it has no catalogue row to compare against,
- * so it can and must treat "no place recorded" as a group of its own. `diveSiteLabel`
- * (format/display.ts) DISPLAYS. Do not unify any of them.
+ * `tripKeyOf` (domain/trips.ts) groups a TRIP and is the one that *does* read the centre — centre
+ * first, nullable, because a trip is "the same shop over a few days" and, unlike this, it has no
+ * catalogue row to compare against, so it can and must treat "no place recorded" as a group of its
+ * own. `diveSiteLabel` (format/display.ts) DISPLAYS. Do not unify any of them.
  *
  * Called during render over rows a bad join can put holes in, so it never dereferences what it
  * was not given — the stance `siteIdentityOf`, `logbookStats` and `assignDiveNumbers` all take.
