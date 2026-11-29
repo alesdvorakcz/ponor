@@ -1004,17 +1004,6 @@ export const en = {
      * siblings), which is also what reads `provenance` — the three words for where a row came
      * from, tied to `domain/placePicker.ts`'s list at compile time like every vocabulary above.
      */
-    /** **Placing a new place on the map** (#30): *Choose on map* on the create pages. */
-    placing: {
-      titleSite: 'Where is the site?',
-      titleCenter: 'Where is the centre?',
-      /** The hint over the map: the pin stays in the middle and the map moves under it. */
-      hintSite: 'move the map to put the pin on the site',
-      hintCenter: 'move the map to put the pin on the centre',
-      use: 'Use this position',
-      /** The card's line while the map is too far out to keep the point (`preciseEnough`). */
-      zoomIn: 'zoom in to place it precisely',
-    },
     picker: {
       titleSite: 'Choose a site',
       titleCenter: 'Choose a centre',
@@ -1080,6 +1069,18 @@ export const en = {
       locationDenied: 'Location is off for Ponor. Turn it on in the device’s Settings.',
       locationServicesOff: 'Location Services are off for this device.',
       locationFailed: 'Couldn’t find where you are. Try again.',
+    },
+
+    /** **Placing a new place on the map** (#30): *Choose on map* on the create pages. */
+    placing: {
+      titleSite: 'Where is the site?',
+      titleCenter: 'Where is the centre?',
+      /** The hint over the map: the pin stays in the middle and the map moves under it. */
+      hintSite: 'move the map to put the pin on the site',
+      hintCenter: 'move the map to put the pin on the centre',
+      use: 'Use this position',
+      /** The card's line while the map is too far out to keep the point (`preciseEnough`). */
+      zoomIn: 'zoom in to place it precisely',
     },
 
     /**

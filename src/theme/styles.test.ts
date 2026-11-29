@@ -375,55 +375,12 @@ describe('the dive detail’s rows', () => {
   });
 });
 
-// Every field on the dive form (FormField.tsx, DateTimeField.tsx, OptionChips /
-// EquipmentTokenField in DiveFormScreen.tsx) is one CONTROL row: §0.6's clear control, a
-// picker field's `×`, one accessory's Yes/No chip and the field's own input all land in it. The
-// two `×` controls reached §0.5's floor through `hitSlop` when this was written and are one real
-// 48 dp box now (`ClearFieldControl`, whose callers' tests assert it carries no slop at all) —
-// either way the row has to be at least as tall as the tallest thing that sits in it, and it was
-// 24 dp while its contents claimed 48. Pinned here rather than left implicit: a row that is only
-// as tall as its label is what put those targets outside their own row in the first place.
-//
-// The floor moved from `formFieldHeader` (the label row above a bordered input) to
-// `formField` itself when §0.6's design pass collapsed the two into one row — same floor,
-// same reason, one row instead of two.
 /**
  * **The map's marks, issue #84 — the owner's pick D**: small marks in ink, each with its name
  * beside it. What the stylesheet can pin is the vocabulary's geometry and ink; whether the marks
  * sit on their coordinates and read apart over Apple's muted map is the simulator's (DiveMap.tsx,
  * `MapMarkItem`, records the three layouts it measured).
  */
-describe('the picker map (#30)', () => {
-  /**
-   * **The pin is one teardrop, its point on the spot** — a square with three corners rounded to a
-   * circle and the fourth sharp, turned so the sharp corner points down. Drawn as a disc over a
-   * turned square it read as two marks on the simulator: a diamond is widest in its middle, so it
-   * hung under the disc rather than growing out of it.
-   */
-  it.each(['dark', 'light'] as const)('draws the pin as one teardrop pointing down (%s)', (scheme) => {
-    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
-    const head = sheet.mapDroppedPinHead ?? {};
-    const round = (head.width as number) / 2;
-    expect([head.borderTopLeftRadius, head.borderTopRightRadius, head.borderBottomRightRadius]).toEqual([round, round, round]);
-    expect(head.borderBottomLeftRadius).toBe(0);
-    expect(head.transform).toEqual([{ rotate: '-45deg' }]);
-    // The drawing ends at the point: half the head above its centre, half a diagonal below.
-    expect(sheet.mapDroppedPin?.height).toBeCloseTo(round + (head.width as number) * Math.SQRT1_2, 5);
-  });
-
-  /**
-   * **The dropped pin and a centre you have dived with are ink too** (§0.1): the pin's head is `fg`
-   * ringed in `surface` with a `surface` dot, its tip `fg`; the dived centre is the square filled —
-   * `fg` inside a `surface` edge, as the count pill is.
-   */
-  it.each(['dark', 'light'] as const)('paints the pin and the filled square in the two inks (%s)', (scheme) => {
-    const theme = themeFor(scheme);
-    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
-    expect([sheet.mapDroppedPinHead?.backgroundColor, sheet.mapDroppedPinHead?.borderColor]).toEqual([theme.fg, theme.surface]);
-    expect(sheet.mapDroppedPinDot?.backgroundColor).toBe(theme.surface);
-    expect([sheet.mapSquareDived?.backgroundColor, sheet.mapSquareDived?.borderColor]).toEqual([theme.fg, theme.surface]);
-  });
-});
 
 describe('a map mark', () => {
   /**
@@ -517,6 +474,50 @@ describe('a map mark', () => {
   });
 });
 
+describe('the picker map (#30)', () => {
+  /**
+   * **The pin is one teardrop, its point on the spot** — a square with three corners rounded to a
+   * circle and the fourth sharp, turned so the sharp corner points down. Drawn as a disc over a
+   * turned square it read as two marks on the simulator: a diamond is widest in its middle, so it
+   * hung under the disc rather than growing out of it.
+   */
+  it.each(['dark', 'light'] as const)('draws the pin as one teardrop pointing down (%s)', (scheme) => {
+    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
+    const head = sheet.mapDroppedPinHead ?? {};
+    const round = (head.width as number) / 2;
+    expect([head.borderTopLeftRadius, head.borderTopRightRadius, head.borderBottomRightRadius]).toEqual([round, round, round]);
+    expect(head.borderBottomLeftRadius).toBe(0);
+    expect(head.transform).toEqual([{ rotate: '-45deg' }]);
+    // The drawing ends at the point: half the head above its centre, half a diagonal below.
+    expect(sheet.mapDroppedPin?.height).toBeCloseTo(round + (head.width as number) * Math.SQRT1_2, 5);
+  });
+
+  /**
+   * **The dropped pin and a centre you have dived with are ink too** (§0.1): the pin's head is `fg`
+   * ringed in `surface` with a `surface` dot; the dived centre is the square filled —
+   * `fg` inside a `surface` edge, as the count pill is.
+   */
+  it.each(['dark', 'light'] as const)('paints the pin and the filled square in the two inks (%s)', (scheme) => {
+    const theme = themeFor(scheme);
+    const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
+    expect([sheet.mapDroppedPinHead?.backgroundColor, sheet.mapDroppedPinHead?.borderColor]).toEqual([theme.fg, theme.surface]);
+    expect(sheet.mapDroppedPinDot?.backgroundColor).toBe(theme.surface);
+    expect([sheet.mapSquareDived?.backgroundColor, sheet.mapSquareDived?.borderColor]).toEqual([theme.fg, theme.surface]);
+  });
+});
+
+// Every field on the dive form (FormField.tsx, DateTimeField.tsx, OptionChips /
+// EquipmentTokenField in DiveFormScreen.tsx) is one CONTROL row: §0.6's clear control, a
+// picker field's `×`, one accessory's Yes/No chip and the field's own input all land in it. The
+// two `×` controls reached §0.5's floor through `hitSlop` when this was written and are one real
+// 48 dp box now (`ClearFieldControl`, whose callers' tests assert it carries no slop at all) —
+// either way the row has to be at least as tall as the tallest thing that sits in it, and it was
+// 24 dp while its contents claimed 48. Pinned here rather than left implicit: a row that is only
+// as tall as its label is what put those targets outside their own row in the first place.
+//
+// The floor moved from `formFieldHeader` (the label row above a bordered input) to
+// `formField` itself when §0.6's design pass collapsed the two into one row — same floor,
+// same reason, one row instead of two.
 describe('the form field row', () => {
   it('is tall enough for the controls that sit in it', () => {
     expect(makeStyles('dark').formField.minHeight).toBe(48);
