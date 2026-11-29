@@ -88,7 +88,7 @@ cylinders could be always-open cards or compact rows; the owner chose rows (2026
 
 ```ts
 interface Tank {
-  role?: TankRole | null;            // 'back' | 'left' | 'right' | 'stage' | 'deco' | 'bailout'
+  role: TankRole | null;             // 'back' | 'left' | 'right' | 'stage' | 'deco' | 'bailout'
   configuration: Configuration | null; // 'single' | 'twinset' — what stands behind ONE gauge
   material: TankMaterial | null;
   sizeL: number | null;
@@ -97,9 +97,13 @@ interface Tank {
   hePct: number | null;
   startBar: number | null;
   endBar: number | null;
-  sizeBasis?: 'assumed' | 'not_specified'; // absent: picked when sizeL is set, never said when null
+  sizeBasis: SizeBasis | null;       // 'assumed' | 'not_specified'; null: picked when sizeL is set, never said when null
 }
 ```
+
+Both new keys are **required and nullable** in the type, as every other `Tank` key is, so the form
+schema's compile-time match (`TankFormFieldsMatchTank`) forces the schema to declare them. Stored
+JSON may lack them; `normalizeTanks` fills `null` on read.
 
 - **`role`.** A missing or null role reads as `back` on the first entry. On a later entry it reads
   as "a cylinder with no role", drawn *Cylinder 2*. An unknown token is kept and flagged, as §10
@@ -147,9 +151,13 @@ interface Tank {
 - **`gear_presets` is dropped.**
   - On the device: a Drizzle migration drops the table, and the table leaves the sync lists
     (`cloud/sync.ts`, `localLogbook.ts`, `usePendingChanges`, `fakeSyncServer`, the parity tests).
-  - On the server: a new SQL file drops the table, its RLS and its branch in
-    `push_changes`/`pull_changes`, and the key leaves `sync_reject_unknown_keys`' list.
-    `supabase/README.md` gets the upgrade lines for the owner to paste, as #39 did.
+  - On the server, **as #39 did**: the table, its index, its RLS block and its branches in
+    `push_changes`/`pull_changes` are taken out of the existing files in place (files 2, 3 and 4),
+    and the key leaves `push_changes`' table allow-list. No new migration file: the parity tests'
+    SQL reader (`src/testing/migrationSql.ts`) has no `drop table`, and the fresh-project files
+    should simply never create it. `supabase/README.md` gets an *Applying #44* section with the
+    upgrade paste for the owner (re-run file 4, then `drop table if exists public.gear_presets`,
+    in one transaction).
   - The accepted cost, the same as #39's: a build that still sends `gear_presets` is refused until
     it updates.
   - The export drops its `gearPresets` key. Account texts that list "cylinder presets" lose the
@@ -224,7 +232,11 @@ The board's frames are the spec. In summary:
   - The country is the paired site's, named by `countryName(code, locale)`. It reads a generated
     en + cs table, `src/i18n/countryNames.ts`, made once from CLDR by a kept script that uses
     Node's `Intl.DisplayNames`. Hermes has no `Intl.DisplayNames`.
-  - With no site, or a site with no country, the caption reads *the usual size*.
+  - The table holds names in the nominative only, so the Czech caption is worded to take one:
+    *obvyklá v zemi Chorvatsko* (English *usual in Croatia*). The board drew *obvyklá v
+    Chorvatsku*, which would need a locative for every country.
+  - With no site, or a site with no country, the caption reads *the usual size* / *obvyklý
+    objem*.
   - **The detail never names a country.** It says only *assumed*, so nothing about the
     assumption's origin is stored, and a site's corrected country can never contradict a stored
     cylinder.
@@ -289,7 +301,9 @@ The board's frames are the spec. In summary:
 ## Stats, export and import
 
 - **Stats.** The RMV figure is an average over a window. It takes `≈` when any dive in its window
-  used an assumed size. The sparkline is unchanged.
+  used an assumed size. The sparkline is unchanged. This is the one mark on the Stats screen,
+  whose docblock says no row there carries `=`: `≈` is not "computed", it is "estimated", and
+  hiding it would let an assumption read as a fact.
 - **CSV export.** Per cylinder, `cylinder_N_role` and `cylinder_N_size_basis` are added beside the
   existing columns. The JSON export carries `tanks` as stored, so it holds the new keys already.
 - **Suunto import.**
