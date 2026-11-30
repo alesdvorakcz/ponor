@@ -53,7 +53,8 @@ import {
   type Weather,
   type WeightsFeel,
 } from '../domain/types';
-import { t, type TranslationKey } from '../i18n';
+import { activeLanguage, t, type TranslationKey } from '../i18n';
+import { COUNTRY_NAMES } from '../i18n/countryNames';
 import {
   displayFigure,
   displayNumber,
@@ -2145,4 +2146,17 @@ export function formatDiveStatus(status: DiveStatus): string {
  */
 export function formatUnitSystem(system: UnitSystem): string {
   return known(UNIT_SYSTEMS, system) ? t(`vocabulary.unitSystem.${system}`) : capitalize(system);
+}
+
+/**
+ * **A site's country as a name, in the app's language** - `HR` is *Croatia* or *Chorvatsko*.
+ * The code is trimmed and upper-cased (it is stored as ISO 3166-1 alpha-2, but a caption must
+ * not break on a stray space); null when there is no code or it names no country. The table is
+ * generated (`scripts/gen-country-names.mjs`) because Hermes has no `Intl.DisplayNames`.
+ */
+export function countryName(code: string | null): string | null {
+  if (code === null) return null;
+  const key = code.trim().toUpperCase();
+  const names = activeLanguage() === 'cs' ? COUNTRY_NAMES.cs : COUNTRY_NAMES.en;
+  return Object.hasOwn(names, key) ? (names[key] ?? null) : null;
 }

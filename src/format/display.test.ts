@@ -10,6 +10,7 @@ import {
   type Tank,
 } from '../domain/types';
 import {
+  countryName,
   formatSuggestionFigure,
   formatSuggestionMeta,
   formatSuggestionsTitle,
@@ -2168,5 +2169,26 @@ describe('formatAltNames', () => {
     expect(formatAltNames(['Teti wreck', ' ', 4, 'Vrak Teti'])).toBe('Teti wreck · Vrak Teti');
     expect(formatAltNames([])).toBeNull();
     expect(formatAltNames([' ', null])).toBeNull();
+  });
+});
+
+describe('countryName', () => {
+  afterEach(() => {
+    setActiveLanguage('en');
+  });
+  it('names a country in the active language', () => {
+    expect(countryName('HR')).toBe('Croatia');
+    expect(countryName('EG')).toBe('Egypt');
+    setActiveLanguage('cs');
+    expect(countryName('HR')).toBe('Chorvatsko');
+    expect(countryName('EG')).toBe('Egypt');
+  });
+  it('reads a code with stray spaces or lower case', () => {
+    expect(countryName(' hr ')).toBe('Croatia');
+  });
+  it('is null for no code, a blank one, or one that is not a country', () => {
+    expect(countryName(null)).toBeNull();
+    expect(countryName('')).toBeNull();
+    expect(countryName('XX')).toBeNull();
   });
 });
