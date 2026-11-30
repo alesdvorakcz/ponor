@@ -970,6 +970,11 @@ describe('save rules for cylinders (#44)', () => {
     expect(patchAfterEditing({ tanks: [stored] })).toEqual({});
   });
 
+  it('leaves a stored assumed cylinder with no pressures alone on an untouched edit', () => {
+    expect(patchAfterEditing({ tanks: [{ ...assumedTank, o2Pct: 32 } as never] })).toEqual({});
+    expect(patchAfterEditing({ tanks: [assumedTank as never] })).toEqual({});
+  });
+
   it('leaves a legacy sidemount dive alone on an untouched edit', () => {
     const legacy = normalizeTanks([
       { configuration: 'sidemount', sizeL: 11.1, workingBar: 207, o2Pct: 32, startBar: 200, endBar: 90 },

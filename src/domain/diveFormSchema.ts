@@ -1020,7 +1020,9 @@ export function toDivePatch(
   const nextTanks = finalizeTanks(
     tanks.map((tank, index) => toStoredTank(tank, original.tanks[index], units)),
   );
-  const currentTanks = original.tanks.filter(isRecordedTank);
+  // Finalized like the form side, so a stored assumption with no pressure (another device,
+  // an older build) is not read as a change on an untouched edit.
+  const currentTanks = finalizeTanks(original.tanks);
   if (!sameTanks(currentTanks, nextTanks)) patch.tanks = nextTanks;
 
   // Lifted out of the loop above for the same reason `tanks` is: an array field compared
