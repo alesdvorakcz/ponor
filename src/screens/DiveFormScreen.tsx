@@ -2700,7 +2700,9 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
    * iOS' edge-swipe and Android's hardware back are three gestures that all end in a
    * navigation action removing this route, and `usePreventRemove` holds back every one of them
    * while the form has something to lose (it replaced the `beforeRemove` listener this was
-   * written as, which expo-router 58 removed). A press handler bolted to `CancelControl` would
+   * written as, which expo-router 58 removed). On web the same hook adds a fourth door: while the
+   * form is dirty it also asks the browser to confirm a reload or a closed tab (the browser's own
+   * *Leave site?*), which `beforeRemove` never covered. A press handler bolted to `CancelControl` would
    * have guarded exactly the door a diver is least likely to hit by accident. So `CancelControl` is
    * untouched and `leaveScreen.ts` keeps owning *where* a departure lands; this owns *whether*
    * one happens.
@@ -2764,7 +2766,11 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
    *
    * Since expo-router 58 the native stack also hands `usePreventRemove`'s state to the screen
    * as `preventNativeDismiss`, which should let the swipe ask instead of being switched off.
-   * Until that has been seen on a device the gesture stays off as before (issue #86).
+   * The gesture stays off as before (issue #86), but the two are not applied in the same step:
+   * the hook hands its state over in a layout effect, `gestureEnabled` below in a plain effect.
+   * So for a moment after the first change a swipe can still start, and on iOS 27.2 one did and
+   * reached the guard, which asked. That is the safe direction: the form still leaves only
+   * through the question.
    *
    * Off only while dirty, never for the screen's whole life: a diver who opened `+` and
    * changed their mind keeps every way out they normally have, because they have nothing to
