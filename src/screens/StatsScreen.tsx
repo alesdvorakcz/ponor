@@ -143,11 +143,15 @@ function Counter({
   label,
   value,
   shape = null,
+  mark = null,
   styles,
 }: {
   label: string;
   value: string | null;
   shape?: ReactNode;
+  /** `≈` ahead of an estimated figure, in its own node so `value` stays exactly what the
+   * formatter returned. Only drawn when there is a figure to qualify. */
+  mark?: string | null;
   styles: Styles;
 }) {
   return (
@@ -155,6 +159,7 @@ function Counter({
       <View style={styles.formFieldRow}>
         <Text style={styles.formFieldLabel}>{label}</Text>
         {shape}
+        {mark !== null && value !== null ? <Text style={styles.statsValueMark}>{mark}</Text> : null}
         <Text style={styles.statsValue}>{value ?? NO_FIGURE}</Text>
       </View>
     </View>
@@ -221,18 +226,24 @@ function Note({ message, styles }: { message: string | null; styles: Styles }) {
  * drawing and the argument for it — including that this app has no drawing primitive, so it is
  * `View`s, exactly as the first-run depth legend's bars are.
  *
- * ── The mark that is deliberately absent ──────────────────────────────────────────────────
+ * ── The one mark: `≈`, and what it means here ─────────────────────────────────────────────
  *
  * §0.6 marks a derived value with a muted `=`, "with no exception for arithmetic simple enough
  * to do in your head", and by the letter of it the RMV rows qualify — `rmv` is in
- * `domain/derived.ts`, which is the rule's own test. **No row on this screen carries the mark**,
- * and that is a reading of the rule rather than a lapse from it. The mark exists so that "a
- * diver should never have to wonder which numbers came off their computer and which the app
- * worked out" — a distinction between the rows of *one screen*, where some values were typed
- * and others were not. On this screen nothing was typed: every figure is worked out, so the
+ * `domain/derived.ts`, which is the rule's own test. **No row on this screen carries `=`**, and
+ * that is a reading of the rule rather than a lapse from it. The mark exists so that "a diver
+ * should never have to wonder which numbers came off their computer and which the app worked
+ * out" — a distinction between the rows of *one screen*, where some values were typed and
+ * others were not. On this screen nothing was typed: every figure is worked out, so the
  * distinction has no work to do, and marking the two gas rows would say the opposite of the
- * truth about the six beside them. Recorded here rather than decided quietly, because it is
- * §0.6's sentence being read against a screen it did not have when it was written.
+ * truth about the six beside them.
+ *
+ * **`≈` is the one mark here, and it means "estimated", not "computed".** The RMV row wears it
+ * when a cylinder size the app assumed is among the dives its figure averages
+ * (`RmvTrend.assumed`): the litres behind it came from a size nobody confirmed. That is a fact
+ * about a figure's footing rather than about where it came from, so it is the one distinction
+ * that does have work to do on a screen where everything is worked out. It stands in the same
+ * 14 pt slot the detail screen gives `=`, as a node of its own beside the figure.
  *
  * ── No capsule, and no colour ─────────────────────────────────────────────────────────────
  *
@@ -384,6 +395,9 @@ export default function StatsScreen() {
           <Counter
             label={t('stats.rmv')}
             value={trend === null ? null : formatRmv(trend.recent, units)}
+            // `≈` when a cylinder size the app assumed is in the window: gas used is then an
+            // estimate, and so is the figure worked out from it.
+            mark={trend !== null && trend.assumed ? '≈' : null}
             // **The one drawn figure on the screen** (M3d), and the dives it draws are the
             // dives the number beside it is averaged over — `rmvTrend`'s own window, handed
             // over whole rather than re-selected here. A window of its own would have been a

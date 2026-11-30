@@ -1,5 +1,6 @@
 import { isDisplayableDepth } from '../format/display';
 import { daysBetweenCalendarDates } from './datetime';
+import { usesAssumedSize } from './cylinders';
 import { rmv } from './derived';
 import { compareDiveOrder, type DiveOrdering } from './diveNumber';
 import { siteIdentityOf } from './siteIdentity';
@@ -260,6 +261,13 @@ export interface RmvTrend {
    * has one — in which case there is no trend to state, only a figure.
    */
   previous: number | null;
+  /**
+   * Whether any dive in `recentValues` used a cylinder whose size the app assumed
+   * (`usesAssumedSize`, domain/cylinders.ts). The Stats row then marks the figure `≈`: it is an
+   * estimate, because litres were worked out from a size nobody confirmed. Only the dives in
+   * the window count — an assumed size on a dive that has aged out does not touch the figure.
+   */
+  assumed: boolean;
 }
 
 /** Everything an RMV trend reads: the ordering tiers (§2.5) plus `rmv`'s own three fields. */
@@ -300,14 +308,16 @@ export function rmvTrend(dives: readonly DiveRmv[]): RmvTrend | null {
   if (!Array.isArray(dives)) return null;
 
   const logged = dives.filter((d): d is DiveRmv => Boolean(d) && d.status === 'logged');
-  const values: number[] = [];
+  const entries: { value: number; assumed: boolean }[] = [];
   for (const d of [...logged].sort(compareDiveOrder)) {
     const value = rmv(d);
-    if (value !== null) values.push(value);
+    if (value !== null) entries.push({ value, assumed: usesAssumedSize(d.tanks) });
   }
-  if (values.length === 0) return null;
+  if (entries.length === 0) return null;
 
+  const values = entries.map((entry) => entry.value);
   const recentValues = values.slice(-RMV_WINDOW);
+  const assumed = entries.slice(-RMV_WINDOW).some((entry) => entry.assumed);
   const previous = values.slice(
     Math.max(0, values.length - RMV_WINDOW * 2),
     values.length - recentValues.length,
@@ -316,6 +326,7 @@ export function rmvTrend(dives: readonly DiveRmv[]): RmvTrend | null {
     recent: mean(recentValues),
     recentValues,
     previous: previous.length === 0 ? null : mean(previous),
+    assumed,
   };
 }
 

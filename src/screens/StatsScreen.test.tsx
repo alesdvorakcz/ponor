@@ -162,7 +162,9 @@ function counters(t: RenderResult): Record<string, string> {
       .filter((n) => n.type === 'Text')
       .flatMap((n) => n.children)
       .filter((c): c is string => typeof c === 'string');
-    const [label, value] = texts;
+    // The figure is the row's last text: a mark (`≈`) may sit between the label and it.
+    const label = texts[0];
+    const value = texts.length > 1 ? texts[texts.length - 1] : undefined;
     if (label !== undefined) found[label] = value ?? '';
   }
   return found;
@@ -420,6 +422,25 @@ it('learns no country from a site that does not know its own', async () => {
   const t = await show();
   expect(counters(t).Countries).toBe(NO_FIGURE);
   expect(textIn(t)).toContain(countriesUnknownNote());
+});
+
+// The estimate mark: a sibling Text in the 14 pt slot, never part of the figure's string.
+it('marks the RMV with ≈ when an assumed size is in its window', async () => {
+  const base = gasDive(10, { date: daysAgo(1) });
+  const assumed = { ...base, tanks: base.tanks.map((t) => ({ ...t, sizeBasis: 'assumed' as const })) };
+  mockUseDives.mockReturnValue(divesState([assumed]));
+  const t = await show();
+  const styles = makeStyles('light');
+  const marks = allNodes(t).filter((n) => [n.props?.style].flat(5).includes(styles.statsValueMark));
+  expect(marks.map((n) => n.children)).toEqual([['≈']]);
+  expect(counters(t).RMV).toBe('10.0 l/min');
+});
+
+it('leaves the RMV unmarked when no assumed size is in its window', async () => {
+  mockUseDives.mockReturnValue(divesState([gasDive(10, { date: daysAgo(1) })]));
+  const t = await show();
+  const styles = makeStyles('light');
+  expect(allNodes(t).filter((n) => [n.props?.style].flat(5).includes(styles.statsValueMark))).toEqual([]);
 });
 
 // §3's "RMV trend", as §3's own "counters first": the recent mean, the direction it moved, and

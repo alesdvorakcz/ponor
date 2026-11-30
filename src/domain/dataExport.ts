@@ -264,12 +264,14 @@ function cylinderColumns(index: number, system: UnitSystem): Column[] {
   const pressure = (name: string, read: (tank: Tank) => number | null): Column =>
     measure(`${prefix}_${name}`, 'pressure', system, field(read));
   return [
+    { header: `${prefix}_role`, cell: (dive) => textCell(field((t) => t.role)(dive)) },
     { header: `${prefix}_material`, cell: (dive) => textCell(field((t) => t.material)(dive)) },
     {
       header: `${prefix}_configuration`,
       cell: (dive) => textCell(field((t) => t.configuration)(dive)),
     },
     { header: `${prefix}_size_l`, cell: (dive) => numberCell(field((t) => t.sizeL)(dive)) },
+    { header: `${prefix}_size_basis`, cell: (dive) => textCell(field((t) => t.sizeBasis)(dive)) },
     pressure('working_pressure', (t) => t.workingBar),
     { header: `${prefix}_o2_pct`, cell: (dive) => numberCell(field((t) => t.o2Pct)(dive)) },
     { header: `${prefix}_he_pct`, cell: (dive) => numberCell(field((t) => t.hePct)(dive)) },

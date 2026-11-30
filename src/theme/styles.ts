@@ -2390,6 +2390,14 @@ function build(scheme: ColorScheme) {
       ...rowValueMono,
       flexShrink: 1,
     },
+    // The `≈` before an estimated figure: the detail screen's mark slot (`detailValueMark`,
+    // 14 pt, mono 13.5, muted ink), as its own node ahead of the figure's untouched `Text`.
+    statsValueMark: {
+      width: 14,
+      fontFamily: fonts.mono,
+      fontSize: 13.5,
+      color: theme.fgMuted,
+    },
     // A figure with nothing behind it, and the caption that explains one when the reason is
     // structural rather than a diver's omission. `captionBlock`/`captionText` at the top of
     // this function — the same sentence-under-a-row treatment Settings and the account screen

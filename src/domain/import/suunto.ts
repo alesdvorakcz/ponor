@@ -124,8 +124,11 @@ export const suuntoJsonImporter: DiveImporter = {
     );
 
     const gases: any[] = Array.isArray(header?.Diving?.Gases) ? header.Diving.Gases : [];
-    const tanks = gases.map((g) => ({
-      role: null,
+    const tanks = gases.map((g, index) => ({
+      // The file lists the gases in the order they were configured: the first is the diver's
+      // main gas, every later one a decompression gas. A size from the file is a fact, and no
+      // size is no basis — never `'assumed'`.
+      role: index === 0 ? ('back' as const) : ('deco' as const),
       sizeBasis: null,
       material: null,
       configuration: null,

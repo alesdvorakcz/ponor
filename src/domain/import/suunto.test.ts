@@ -58,6 +58,12 @@ it('converts the gas block into a tank, in Ponor’s units', () => {
   });
 });
 
+it('gives the first gas the back role, and a size from the file no basis', () => {
+  for (const name of ['suunto-d5', 'suunto-d5-no-transmitter']) {
+    expect(only(name).dive.tanks?.[0]).toMatchObject({ role: 'back', sizeBasis: null });
+  }
+});
+
 it('rounds the duration to whole minutes and ignores PauseDuration', () => {
   // 2211 s is the dive; the samples span 2210.9 s, so the separate PauseDuration is something
   // else and must reach nothing.
