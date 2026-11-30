@@ -86,7 +86,14 @@ const NO_TANK: Tank = {
 /** A form cylinder as the domain types it, its role read as none where the form has none. */
 function asTank(tank: FormTank): Tank {
   const read = tank as unknown as Tank;
-  return { ...read, role: read.role ?? null, sizeL: read.sizeL ?? null, sizeBasis: read.sizeBasis ?? null };
+  return {
+    ...read,
+    role: read.role ?? null,
+    sizeL: read.sizeL ?? null,
+    material: read.material ?? null,
+    workingBar: read.workingBar ?? null,
+    sizeBasis: read.sizeBasis ?? null,
+  };
 }
 
 /** The back-gas cylinders' indices, in order: the one back cylinder, or a sidemount pair. */
@@ -274,8 +281,10 @@ function BackGas(props: BackGasProps) {
   const pickSize = (choice: SizeChoice) => {
     drop(SPEC_KEYS);
     if (choice === 'other') {
+      // A size already there (assumed or picked) is kept as a fact. With none, the answer stays
+      // *Not specified* until a figure is typed, so the assumption cannot fill the empty rows.
       setOtherOpen(true);
-      write({ sizeBasis: null });
+      write({ sizeBasis: hasSize(tank) ? null : 'not_specified' });
       return;
     }
     setOtherOpen(false);
@@ -390,10 +399,12 @@ function BackGas(props: BackGasProps) {
               onTyped={(key, text) => {
                 drop(SPEC_KEYS);
                 mirror(key, text);
+                // Whatever is typed under *Other* is the diver's own figure, never an assumption.
+                write({ sizeBasis: null });
               }}
               onMaterial={(material) => {
                 drop(SPEC_KEYS);
-                write({ material: material === '' ? null : material });
+                write({ material: material === '' ? null : material, sizeBasis: null });
               }}
             />
           )}

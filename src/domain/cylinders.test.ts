@@ -270,6 +270,9 @@ describe('isAssumptionEligible', () => {
     ['create, blank back gas', defaults, 0, 'create', true],
     ['create, picked 12 l', { ...defaults, sizeL: 12, material: 'steel' }, 0, 'create', false],
     ['create, not specified', { ...defaults, sizeBasis: 'not_specified' }, 0, 'create', false],
+    // A cylinder the diver recorded anything about is never assumed over (#44, R10).
+    ['create, carried material only', { ...defaults, material: 'steel' }, 0, 'create', false],
+    ['create, carried working pressure only', { ...defaults, workingBar: 232 }, 0, 'create', false],
     ['create, stage at index 1', { ...defaults, role: 'stage' }, 1, 'create', false],
     ['create, assumed', assumed12, 0, 'create', true],
     ['edit, null size and no basis', defaults, 0, 'edit', false],

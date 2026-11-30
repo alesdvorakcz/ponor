@@ -176,13 +176,15 @@ export function withoutAssumedSize(tank: Tank): Tank {
 
 /**
  * Whether the form may write an assumption into this cylinder. Create: a back-gas cylinder
- * with no size and no answer yet, or one already assumed. Edit: only one already assumed, so
- * opening an old dive never invents a size for it.
+ * the diver has said nothing about — no size, material or working pressure, and no answer —
+ * or one already assumed. Edit: only one already assumed, so opening an old dive never invents
+ * a size for it. A cylinder that recorded anything is never assumed over.
  */
 export function isAssumptionEligible(tank: Tank, index: number, mode: 'create' | 'edit'): boolean {
   if (!isBackGas(tank, index)) return false;
   if (tank.sizeBasis === 'assumed') return true;
-  return mode === 'create' && tank.sizeL === null && tank.sizeBasis === null;
+  const unsaid = tank.sizeL === null && tank.material === null && tank.workingBar === null;
+  return mode === 'create' && unsaid && tank.sizeBasis === null;
 }
 
 /**

@@ -7595,6 +7595,85 @@ describe('Gas & cylinders (#44)', () => {
     ]);
   });
 
+  describe('Other', () => {
+    it('after Not specified: the typed size is a fact, and the assumption never writes over it', async () => {
+      mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openCylinder(t);
+      await pressChip(t, 'Size', SIZE.notSpecified);
+      await pressChip(t, 'Size', SIZE.other);
+      // No size to keep, so *Other* opens empty and nothing is assumed beside it.
+      expect(findTextInput(t, 'Size')?.props?.value).toBe('');
+      expect(shownIn(t, 'Cylinder')).toBe('Not specified');
+      expect(textIn(t)).not.toContain(translated('form.assumedHelp'));
+      await typeInto(t, 'Size', '1');
+      expect(findTextInput(t, 'Size')?.props?.value).toBe('1');
+      await typeInto(t, 'Size', '15');
+      expect(findTextInput(t, 'Size')?.props?.value).toBe('15');
+      // A fact, no ≈: a 15 l with no material reads as the 15 l chip, which is steel.
+      expect(shownIn(t, 'Cylinder')).toBe('15 l steel');
+
+      await pressSave(t);
+      await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+      expect(saved()).toEqual([expect.objectContaining({ sizeL: 15, material: null, workingBar: null, sizeBasis: null })]);
+    });
+
+    it('over the assumed 12 l: what is typed is a fact', async () => {
+      mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openCylinder(t);
+      await pressChip(t, 'Size', SIZE.other);
+      expect(findTextInput(t, 'Size')?.props?.value).toBe('12');
+      await typeInto(t, 'Size', '15');
+      expect(shownIn(t, 'Cylinder')).toBe('15 l steel');
+
+      await pressSave(t);
+      await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+      expect(saved()).toEqual([expect.objectContaining({ sizeL: 15, material: 'steel', sizeBasis: null })]);
+    });
+
+    it('after Not specified, with nothing typed: still Not specified', async () => {
+      mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openCylinder(t);
+      await pressChip(t, 'Size', SIZE.notSpecified);
+      await pressChip(t, 'Size', SIZE.other);
+      await typeInto(t, 'Start pressure', '200');
+
+      await pressSave(t);
+      await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+      expect(saved()).toEqual([
+        expect.objectContaining({ sizeL: null, material: null, workingBar: null, sizeBasis: 'not_specified', startBar: 200 }),
+      ]);
+    });
+  });
+
+  it('never assumes over a carried cylinder that recorded a material and a working pressure', async () => {
+    // An older or imported dive: no size, but steel at 232 bar. At an AL80 site the assumption
+    // must not replace what the diver recorded, nor leave the carried mark vouching for its own.
+    stubSitesIn('EG');
+    stubDives({
+      dives: [dive({
+        date: '2026-08-10', siteName: 'Site EG', siteId: 'site-eg',
+        tanks: [tank({ role: 'back', sizeL: null, material: 'steel', workingBar: 232, o2Pct: 21 })],
+      })],
+    });
+    mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+    const t = await render(<DiveFormScreen mode="create" />);
+    await openGroup(t, 'Gas & cylinders');
+    expect(shownIn(t, 'Cylinder')).not.toContain('≈');
+    expect(textIn(t)).not.toContain('usual in Egypt');
+    await openCylinder(t);
+    expect(findClearCarried(t, 'Size')).toBeDefined();
+    await typeInto(t, 'Start pressure', '200');
+
+    await pressSave(t);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(saved()).toEqual([
+      expect.objectContaining({ sizeL: null, material: 'steel', workingBar: 232, sizeBasis: null, startBar: 200 }),
+    ]);
+  });
+
   it('saves Not specified as an answer, and assumes nothing', async () => {
     mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
     const t = await render(<DiveFormScreen mode="create" />);
