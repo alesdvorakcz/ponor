@@ -43,6 +43,20 @@ describe('createDive', () => {
     // The second non-nullable array column (§6), and its default has to be the same `[]`
     // for the same reason: an empty set already means "no accessories recorded".
     expect(dive.equipment).toEqual([]);
+    // #63's two columns: the set is `[]` and never null, the course is a plain nullable text.
+    expect(dive.features).toEqual([]);
+    expect(dive.course).toBeNull();
+  });
+
+  it('round-trips a dive features set and its course (#63)', async () => {
+    const created = await createDive(db, {
+      date: '2026-08-16',
+      features: ['wreck', 'night'],
+      course: 'AOW · Deep',
+    });
+    const read = await getDive(db, created.id);
+    expect(read?.features).toEqual(['wreck', 'night']);
+    expect(read?.course).toBe('AOW · Deep');
   });
 
   it('round-trips the tanks JSON array', async () => {
@@ -191,6 +205,19 @@ describe('a corrupt JSON blob costs that row its own field, not the whole list',
     expect(listed.find((d) => d.title === 'corrupt')?.equipment).toEqual([]);
     expect(await getDive(db, good.id)).not.toBeNull();
     expect((await getDive(db, bad.id))?.equipment).toEqual([]);
+  });
+
+  it.each(corruptions)('survives a %s blob in features', async (_label, blob) => {
+    // #63's set goes through the same `jsonArray` decoder and `toDive` guard as `equipment`.
+    const good = await createDive(db, { date: '2026-08-16', title: 'healthy' });
+    const bad = await createDive(db, { date: '2026-08-17', title: 'corrupt' });
+    await db.run(sql`update dives set features = ${blob} where id = ${bad.id}`);
+
+    const listed = await listDives(db);
+    expect(listed.map((d) => d.title).sort()).toEqual(['corrupt', 'healthy']);
+    expect(listed.find((d) => d.title === 'corrupt')?.features).toEqual([]);
+    expect(await getDive(db, good.id)).not.toBeNull();
+    expect((await getDive(db, bad.id))?.features).toEqual([]);
   });
 
   it('cannot hold a SQL NULL in the first place — the column rejects it', async () => {

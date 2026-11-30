@@ -152,6 +152,11 @@ export type TankMaterial = (typeof TANK_MATERIAL_VALUES)[number];
 export type Configuration = (typeof CONFIGURATION_VALUES)[number];
 export type TankRole = (typeof TANK_ROLE_VALUES)[number];
 export type SizeBasis = (typeof SIZE_BASIS_VALUES)[number];
+/**
+ * What a dive was (#63): the nine things a site can be, spread so the two lists cannot drift
+ * apart, plus the two only a dive can be. A set, `[]` when unrecorded, as `equipment`.
+ */
+export const DIVE_FEATURE_VALUES = [...SITE_TYPE_VALUES, 'night', 'training'] as const;
 export type Weather = (typeof WEATHER_VALUES)[number];
 export type Visibility = (typeof VISIBILITY_VALUES)[number];
 export type Suit = (typeof SUIT_VALUES)[number];
@@ -162,6 +167,7 @@ export type SiteType = (typeof SITE_TYPE_VALUES)[number];
 export type SuitableFor = (typeof SUITABLE_FOR_VALUES)[number];
 export type Service = (typeof SERVICE_VALUES)[number];
 export type Agency = (typeof AGENCY_VALUES)[number];
+export type DiveFeature = (typeof DIVE_FEATURE_VALUES)[number];
 
 /**
  * The one status under which a catalogue row may be **offered to a diver** — written once,
@@ -352,11 +358,15 @@ export interface Dive {
    * is, and nobody logs the absence of a torch.
    */
   equipment: Equipment[];
+  /** What this dive was (#63) — never null, `[]` when unrecorded, as `equipment`. */
+  features: DiveFeature[];
   weightsKg: number | null;
   /** Under, good or over — see `visibility` above for why a judgement sits beside a number. */
   weightsFeel: WeightsFeel | null;
   buddy: string | null;
   guide: string | null;
+  /** The course this dive belonged to (#63), free text. */
+  course: string | null;
 
   importSource: string | null;
   importId: string | null;

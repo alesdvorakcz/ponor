@@ -511,10 +511,12 @@ const DIVE_FIELD_QUANTITY: { readonly [K in keyof Dive]: Quantity | null } = {
   // 5 mm suit on the m/ft pair and render it as 0.02 ft.
   suitThicknessMm: null,
   equipment: null,
+  features: null,
   weightsKg: 'weight',
   weightsFeel: null,
   buddy: null,
   guide: null,
+  course: null,
 
   importSource: null,
   importId: null,

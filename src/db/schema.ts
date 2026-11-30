@@ -4,6 +4,7 @@ import {
   ACTIVE_CATALOGUE_STATUS,
   type Agency,
   type CatalogueStatus,
+  type DiveFeature,
   type DiveStatus,
   type Entry,
   type Equipment,
@@ -71,6 +72,7 @@ const jsonArray = <T>() =>
 
 const tanksJson = jsonArray<Tank>();
 const equipmentJson = jsonArray<Equipment>();
+const featuresJson = jsonArray<DiveFeature>();
 /** Issue #31's catalogue sets (§6), behind the same decoder: a pull writes them from other divers' clients. */
 const siteTypesJson = jsonArray<SiteType>();
 /** A site's ways in — a set since #31's second round, where a dive's `entry` stays one value (§6). */
@@ -208,10 +210,14 @@ export const dives = sqliteTable('dives', {
    * the whole dive list down.
    */
   equipment: equipmentJson('equipment').notNull().default(sql`'[]'`),
+  /** #63: what the dive was — a set, `'[]'` when unrecorded, decoded as `equipment`. */
+  features: featuresJson('features').notNull().default(sql`'[]'`),
   weightsKg: real('weights_kg'),
   weightsFeel: text('weights_feel').$type<WeightsFeel>(),
   buddy: text('buddy'),
   guide: text('guide'),
+  /** #63: the course the dive belonged to, free text. */
+  course: text('course'),
 
   /** Reserved so a future dive-computer import can dedupe safely (§6). */
   importSource: text('import_source'),

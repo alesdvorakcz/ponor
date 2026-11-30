@@ -332,7 +332,7 @@ begin
       site_id, site_name, center_id, center_name, entry, salinity, water_body,
       max_depth_m, avg_depth_m, water_temp_c, air_temp_c,
       visibility, visibility_m, waves, current, surge, weather, tanks,
-      suit, suit_thickness_mm, equipment, weights_kg, weights_feel, buddy, guide,
+      suit, suit_thickness_mm, equipment, features, weights_kg, weights_feel, buddy, guide, course,
       import_source, import_id, import_device, created_at, updated_at, deleted_at
     )
     select
@@ -344,8 +344,9 @@ begin
       incoming.water_temp_c, incoming.air_temp_c, incoming.visibility, incoming.visibility_m,
       incoming.waves, incoming.current, incoming.surge, incoming.weather,
       coalesce(incoming.tanks, '[]'::jsonb), incoming.suit, incoming.suit_thickness_mm,
-      coalesce(incoming.equipment, '[]'::jsonb), incoming.weights_kg, incoming.weights_feel,
-      incoming.buddy, incoming.guide, incoming.import_source, incoming.import_id,
+      coalesce(incoming.equipment, '[]'::jsonb), coalesce(incoming.features, '[]'::jsonb),
+      incoming.weights_kg, incoming.weights_feel,
+      incoming.buddy, incoming.guide, incoming.course, incoming.import_source, incoming.import_id,
       incoming.import_device, coalesce(incoming.created_at, v_now), v_now, incoming.deleted_at
     from incoming
     on conflict (id) do update set
@@ -361,8 +362,9 @@ begin
       waves = excluded.waves, current = excluded.current, surge = excluded.surge,
       weather = excluded.weather, tanks = excluded.tanks, suit = excluded.suit,
       suit_thickness_mm = excluded.suit_thickness_mm, equipment = excluded.equipment,
+      features = excluded.features,
       weights_kg = excluded.weights_kg, weights_feel = excluded.weights_feel,
-      buddy = excluded.buddy, guide = excluded.guide,
+      buddy = excluded.buddy, guide = excluded.guide, course = excluded.course,
       import_source = excluded.import_source, import_id = excluded.import_id,
       import_device = excluded.import_device,
       updated_at = v_now, deleted_at = excluded.deleted_at

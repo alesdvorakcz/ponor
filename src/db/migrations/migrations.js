@@ -12,6 +12,7 @@ import m0007 from './0007_narrow_dagger.sql';
 import m0008 from './0008_harsh_network.sql';
 import m0009 from './0009_drop_dive_position.sql';
 import m0010 from './0010_drop_gear_presets.sql';
+import m0011 from './0011_dive_features_course.sql';
 
   export default {
     journal,
@@ -26,7 +27,8 @@ m0006,
 m0007,
 m0008,
 m0009,
-m0010
+m0010,
+m0011
     }
   }
   

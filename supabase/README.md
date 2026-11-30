@@ -8,7 +8,9 @@ M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, toge
 is [below](#applying-m2q-to-a-project-that-already-has-files-16). #31's and #39's upgrade went up
 on 2026-11-29, as one paste ([Applying #39](#applying-39-to-a-project-that-already-has-files-17)).
 \#44 then removes the cylinder presets' table from files 2–4; what to paste is
-[Applying #44](#applying-44-to-a-project-that-already-has-files-17). **No one working in this repository has credentials for
+[Applying #44](#applying-44-to-a-project-that-already-has-files-17).
+\#63 adds `dives.features` and `dives.course`; what to paste is
+[Applying #63](#applying-63-to-a-project-that-already-has-files-17). **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
 the CLI is supported but not required, and nothing assumes a linked project.
@@ -205,6 +207,31 @@ longer returns one.
 
 `drop table if exists` can be pasted again, and so can file 4 (`create or replace`): a second
 paste changes nothing.
+
+### Applying #63 to a project that already has files 1–7
+
+\#63 gives a dive two columns: `features`, a set of what the dive was (`jsonb`, NOT NULL, `'[]'`,
+as `equipment`), and `course`, free text. File 2 declares both beside `equipment` and `guide`, and
+file 4's `push_changes` writes them. `create table if not exists` does not alter a table that
+exists, so a project that already has `dives` adds the columns by hand, in one paste with file 4:
+
+```sql
+begin;
+alter table public.dives
+  add column if not exists features jsonb not null default '[]'::jsonb,
+  add column if not exists course text;
+-- the whole of migrations/20260902090300_sync_rpcs.sql (file 4), pasted here
+commit;
+```
+
+Paste it **before** installing the build that has #63 in it: `sync_reject_unknown_keys` refuses
+the two new keys until the columns and the new `push_changes` exist, and the new build's pull
+throws on columns the server does not return. A pre-#63 build keeps syncing after the paste, but
+a dive it saves resets both columns on the server (its push carries neither key, so they come
+back `'[]'` and null). `pull_changes` renders a dive with `to_jsonb` and needs nothing.
+
+`add column if not exists` and `create or replace` can both be pasted again: a second paste
+changes nothing.
 
 <a id="applying-m2q-to-a-project-that-already-has-files-16"></a>
 **Applying M2q to a project that already has files 1–6 is file 7 and then file 4, in that
@@ -488,7 +515,7 @@ the site's own-name scores outright, as a key beside `sync_site`'s rendering —
 `src/db/schemaParity.test.ts` also asserts the guarantees the SQL text carries that a column
 comparison cannot see: no serial or identity anywhere (ids are the client's UUIDv7), no trigger
 stamping `created_at` or `updated_at`, no enum or CHECK on a vocabulary column (§10: an unknown
-value is stored and flagged, never rejected), every JSON-array column (`tanks`, `equipment`,
+value is stored and flagged, never rejected), every JSON-array column (`tanks`, `equipment`, `features`,
 `series`, #31's four catalogue sets and a site's `entry`) NOT NULL with a `'[]'` default — and
 every `jsonb` column of a synced table one of them, so another set cannot arrive nullable by being
 left off the list — RLS enabled on all six tables, and no client role granted DELETE.
@@ -502,6 +529,9 @@ never run.
 
 <a id="applied"></a>
 ### Applied
+
+**#63's columns are not on the project yet** — [Applying #63](#applying-63-to-a-project-that-already-has-files-17)
+is written and has not been pasted; this section is updated when the owner does.
 
 **All seven, in two runs.** Files 1–6 went up 2026-09-02 to 09-04; M2q's `push_changes`, the
 whole of file 7, `dive_samples` and `dives.import_device` followed on 2026-09-11 (M3o and M3p).
