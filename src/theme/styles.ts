@@ -4013,7 +4013,7 @@ function build(scheme: ColorScheme) {
     // **An extra cylinder's compact row** (#44, the board's strip 5): its role small and mono over
     // the hairline, the summary in the row's own ink, and the disclosure chevron; the pressure pair
     // sits right under it. The role is a label (mono 10.5 uppercase muted, `rowTag`'s family), the
-    // summary a value (`formFieldPickerText`), so a cylinder reads as one line and not a form.
+    // summary a value (`formCylinderValue`), so a cylinder reads as one line and not a form.
     formCylinderHead: {
       minHeight: 48,
       flexDirection: 'row',
@@ -4034,6 +4034,12 @@ function build(scheme: ColorScheme) {
       flex: 1,
       textAlign: 'right',
     },
+    // **A cylinder read as one line, in Archivo** — the closed back-gas row (`2 × 12 l steel`) and
+    // an extra cylinder's head (`7 l steel · EAN50`), as the board draws them and the detail reads
+    // them (the owner's call on #44's pull request), where the form's other picker values are mono
+    // (`formFieldPickerText`). Muted for an assumption or *Not specified*, as those are.
+    formCylinderValue: rowValueSans,
+    formCylinderValueMuted: rowValueSansMuted,
     // *Remove*, a plain text action at the foot of an opened extra cylinder, in a 48 dp target.
     formCylinderRemove: {
       minHeight: 48,

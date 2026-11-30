@@ -536,7 +536,7 @@ function CylinderSummaryRow({
         <Text style={styles.formFieldLabel}>{label}</Text>
         {carried && <CarriedMark scheme={scheme} />}
         <View style={styles.formFieldPlace}>
-          <Text style={muted ? styles.formFieldPickerTextUnset : styles.formFieldPickerText}>{value}</Text>
+          <Text style={muted ? styles.formCylinderValueMuted : styles.formCylinderValue}>{value}</Text>
           {caption !== null && <Text style={styles.formValueCaption}>{caption}</Text>}
         </View>
         <View style={[styles.disclosureChevron, expanded && styles.disclosureChevronExpanded]} />
@@ -640,7 +640,7 @@ function ExtraCylinderBlock(props: {
         {headCarried && <CarriedMark scheme={scheme} />}
         <Text
           style={[
-            summary === null ? styles.formFieldPickerTextUnset : styles.formFieldPickerText,
+            summary === null ? styles.formCylinderValueMuted : styles.formCylinderValue,
             styles.formCylinderSummary,
           ]}
         >

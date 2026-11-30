@@ -10,7 +10,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react-native';
-import { Alert, TextInput } from 'react-native';
+import { Alert, StyleSheet, TextInput } from 'react-native';
 import { router, useFocusEffect, useNavigation, usePreventRemove } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -63,6 +63,7 @@ import {
 import { setActiveLanguage, t as translated } from '../i18n';
 import { openPlacePicker, type PlacePick, type PlacePickRequest } from '../navigation/placePick';
 import { themeFor } from '../theme/resolve';
+import { fonts } from '../theme/fonts';
 import { makeStyles } from '../theme/styles';
 import { paint, paintOf } from '../testing/svgPaint';
 import { depthScale } from '../theme/tokens';
@@ -2336,6 +2337,25 @@ it('keeps the closed cylinder row marked for a carried sidemount rig once the si
   await openCylinder(t);
   await fireEvent.press(findChip(t, 'Size', 3)!);
   expect(marksIn(findButton(t, 'Cylinder: '))).toBe(1);
+});
+
+it('sets the cylinder summaries in Archivo, as the board and the detail do', async () => {
+  // The owner's call on #44's pull request: the closed back-gas row and an extra cylinder's head
+  // read their cylinder in the sans face, not the form's mono picker face.
+  stubDives({
+    dives: [dive({
+      date: '2026-08-10',
+      tanks: [tank({ role: 'back', sizeL: 12, workingBar: null }), tank({ role: 'deco', sizeL: 7, workingBar: null, o2Pct: 50 })],
+    })],
+  });
+  const t = await render(<DiveFormScreen mode="create" />);
+  await openGroup(t, 'Gas & cylinders');
+  const faceOf = (text: string) => {
+    const node = textNodesOf(t).find((n) => n.props?.children === text);
+    return node === undefined ? undefined : StyleSheet.flatten(node.props.style).fontFamily;
+  };
+  expect(faceOf('12 l steel')).toBe(fonts.sans);
+  expect(faceOf('7 l steel · EAN50')).toBe(fonts.sans);
 });
 
 it('leaves the closed cylinder row unmarked when nothing it shows was carried', async () => {
