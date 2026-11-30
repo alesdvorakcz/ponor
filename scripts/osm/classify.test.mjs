@@ -41,9 +41,10 @@ test('a named charted wreck within 40 m is only a candidate', () => {
   assert.equal(classifyOsmTags({ 'seamark:type': 'wreck', name: 'Villon', depth: '17.8' }), 'wreck_candidate');
 });
 
-test('a charted wreck too deep, or unnamed, is skipped', () => {
+test('a charted wreck too deep, unnamed, or with no charted depth is skipped', () => {
   assert.equal(classifyOsmTags({ 'seamark:type': 'wreck', name: 'X', depth: '55' }), 'skip');
   assert.equal(classifyOsmTags({ 'seamark:type': 'wreck', depth: '12' }), 'skip');
+  assert.equal(classifyOsmTags({ historic: 'wreck', name: 'X' }), 'skip');
 });
 
 test('a pool with an address is still not a dive centre', () => {
