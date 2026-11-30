@@ -162,9 +162,7 @@ function counters(t: RenderResult): Record<string, string> {
       .filter((n) => n.type === 'Text')
       .flatMap((n) => n.children)
       .filter((c): c is string => typeof c === 'string');
-    // The figure is the row's last text: a mark (`≈`) may sit between the label and it.
-    const label = texts[0];
-    const value = texts.length > 1 ? texts[texts.length - 1] : undefined;
+    const [label, value] = texts;
     if (label !== undefined) found[label] = value ?? '';
   }
   return found;
@@ -424,23 +422,15 @@ it('learns no country from a site that does not know its own', async () => {
   expect(textIn(t)).toContain(countriesUnknownNote());
 });
 
-// The estimate mark: a sibling Text in the 14 pt slot, never part of the figure's string.
-it('marks the RMV with ≈ when an assumed size is in its window', async () => {
+// No `≈` on this screen (#44, the owner's call on its pull request): an RMV averaged over a dive
+// whose cylinder size the app assumed is unmarked here — the estimate is said on that dive's detail.
+it('leaves the RMV unmarked even when an assumed size is in its window', async () => {
   const base = gasDive(10, { date: daysAgo(1) });
   const assumed = { ...base, tanks: base.tanks.map((t) => ({ ...t, sizeBasis: 'assumed' as const })) };
   mockUseDives.mockReturnValue(divesState([assumed]));
   const t = await show();
-  const styles = makeStyles('light');
-  const marks = allNodes(t).filter((n) => [n.props?.style].flat(5).includes(styles.statsValueMark));
-  expect(marks.map((n) => n.children)).toEqual([['≈']]);
   expect(counters(t).RMV).toBe('10.0 l/min');
-});
-
-it('leaves the RMV unmarked when no assumed size is in its window', async () => {
-  mockUseDives.mockReturnValue(divesState([gasDive(10, { date: daysAgo(1) })]));
-  const t = await show();
-  const styles = makeStyles('light');
-  expect(allNodes(t).filter((n) => [n.props?.style].flat(5).includes(styles.statsValueMark))).toEqual([]);
+  expect(textIn(t).join(' ')).not.toContain('≈');
 });
 
 // §3's "RMV trend", as §3's own "counters first": the recent mean, the direction it moved, and
