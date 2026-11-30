@@ -875,7 +875,22 @@ describe('formatSetup', () => {
       '2 × 12 l · Air · EAN50 deco',
     );
     const sides = [back({ role: 'left', ...alu }), back({ role: 'right', ...alu })];
-    expect(formatSetup(made(...sides), 'metric')).toBe('2 × AL80 · Air');
+    expect(formatSetup(made(...sides), 'metric')).toBe('2 × AL80 · Sidemount · Air');
+  });
+
+  // Review of #89, finding 2: a twinset and a sidemount pair of the same size and gas were two
+  // chips reading the same words. The pair says *Sidemount*, as `formatRig` does; a rig with no
+  // size still says which rig it is.
+  it('tells a twinset from a sidemount pair of the same size', () => {
+    const twinset = formatSetup(made(back({ configuration: 'twinset' })), 'metric');
+    const pair = formatSetup(made(back({ role: 'left' }), back({ role: 'right' })), 'metric');
+    expect(twinset).toBe('2 × 12 l · Air');
+    expect(pair).toBe('2 × 12 l · Sidemount · Air');
+    const bare = { sizeL: null, material: null } as const;
+    expect(formatSetup(made(back({ ...bare, role: 'left' }), back({ ...bare, role: 'right' })), 'metric')).toBe(
+      'Sidemount · Air',
+    );
+    expect(formatSetup(made(back({ ...bare, configuration: 'twinset' })), 'metric')).toBe('Twinset · Air');
   });
 
   it('says the extra in Czech', () => {

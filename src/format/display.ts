@@ -2151,7 +2151,8 @@ export function formatRig(back: readonly Tank[], system: UnitSystem): string | n
 /**
  * A recent setup as its chip reads it (#44): the back gas's size and mix, then each extra
  * cylinder's mix and role — *12 l · Air*, *AL80 · EAN32*, *2 × 12 l · EAN50 deco*. The size is
- * the cylinder's name without the material word (*2 ×* before a twinset or a sidemount pair),
+ * the cylinder's name without the material word (*2 ×* before a twinset or a sidemount pair, and
+ * *Sidemount* after a pair, so it never reads as a twinset; a rig with no size reads by its word),
  * an *Other* cylinder reads by its figure (*11 l*), and a part with nothing to say is left out.
  * Sizes are litres in either unit system.
  */
@@ -2168,12 +2169,18 @@ export function formatSetup(setup: Setup, _system: UnitSystem): string {
     const names = back.map(sizeOf);
     const same = names.every((name) => name === names[0]);
     const name = names[0] ?? null;
+    const pair = back.length >= 2 && back.every((tank) => tank.role === 'left' || tank.role === 'right');
     if (name !== null && same) {
       const count = back.length > 1 ? back.length : lead.configuration === 'twinset' ? 2 : 1;
       parts.push(count > 1 ? `${count} × ${name}` : name);
     } else if (!same) {
       parts.push(names.map((one) => one ?? t('field.notSpecified')).join(' + '));
     }
+    // No size to put *2 ×* before: the rig says it. And a sidemount pair always says so, as
+    // `formatRig` does, or it reads as a twinset of the same size.
+    const rig = pair ? 'sidemount' : name === null && same && lead.configuration === 'twinset' ? 'twinset' : null;
+    const rigWord = formatConfiguration(rig);
+    if (rigWord !== null) parts.push(rigWord);
     const mix = formatGasMix(lead.o2Pct, lead.hePct);
     if (mix !== null) parts.push(mix);
   }
