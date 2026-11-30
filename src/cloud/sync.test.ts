@@ -24,8 +24,17 @@ import {
 import { onLocalWrite, type PushableTable } from '../db/dirty';
 import { getDiveSamples, putDiveSamples } from '../db/diveSamples';
 import { createDive, getDive, listDives, pendingDives, softDeleteDive, updateDive } from '../db/dives';
+import { createGearItem, listGearItems, softDeleteGearItem } from '../db/gearItems';
 import * as localSchema from '../db/schema';
-import { certifications, diveCenters, diveSamples, diveSites, dives, type DiveSample } from '../db/schema';
+import {
+  certifications,
+  diveCenters,
+  diveSamples,
+  diveSites,
+  dives,
+  gearItems,
+  type DiveSample,
+} from '../db/schema';
 import { getLastPulledAt, recordPull } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { groupDivesByPlace } from '../domain/mapSites';
@@ -121,6 +130,7 @@ async function storedRow(table: PushableTable, id: string): Promise<Record<strin
 const NOT_NULL_DEFAULTS: Record<string, WireRow> = {
   dives: { status: 'logged', date: '2026-08-16', tanks: [], equipment: [], features: [] },
   certifications: {},
+  gear_items: {},
   profiles: {},
   dive_sites: { status: 'active', entry: [], site_types: [], alt_names: [] },
   dive_centers: { status: 'active', services: [], agencies: [] },
@@ -219,9 +229,10 @@ describe('the wire shape, against the server’s own column lists (§6, §7)', (
   });
 
   it('names each table the way the RPCs do', () => {
-    expect([dives, certifications, diveSites, diveCenters].map(wireTableName)).toEqual([
+    expect([dives, certifications, gearItems, diveSites, diveCenters].map(wireTableName)).toEqual([
       'dives',
       'certifications',
+      'gear_items',
       'dive_sites',
       'dive_centers',
     ]);
@@ -237,9 +248,10 @@ describe('push (§7.1)', () => {
   it('sends every dirty row across the tables it carries in one call', async () => {
     await createDive(db, { date: '2026-08-16' });
     await createCertification(db, { agency: 'PADI', course: 'Rescue Diver' });
+    await createGearItem(db, { name: 'Apeks MTX', type: 'regulator' });
     await createDiveSite(db, { name: 'Blue Hole' });
 
-    expect(await pushPendingRows(db, client)).toBe(3);
+    expect(await pushPendingRows(db, client)).toBe(4);
 
     const pushes = server.calls.filter((call) => call.rpc === PUSH_RPC);
     expect(pushes.length).toBe(1);
@@ -248,9 +260,11 @@ describe('push (§7.1)', () => {
       'certifications',
       'dive_sites',
       'dives',
+      'gear_items',
     ]);
     expect(server.rows('dives').length).toBe(1);
     expect(server.rows('certifications').length).toBe(1);
+    expect(server.rows('gear_items').length).toBe(1);
     expect(server.rows('dive_sites').length).toBe(1);
   });
 
@@ -665,9 +679,12 @@ describe('what this device still owes (§7.4’s gate)', () => {
     await createCertification(db, { agency: 'PADI' });
     expect(await countUnsyncedRows(db)).toBe(1);
 
+    await createGearItem(db, { name: 'Apeks MTX' });
+    expect(await countUnsyncedRows(db)).toBe(2);
+
     await createDive(db, { date: '2026-08-16' });
     await createDiveSite(db, { name: 'Blue Hole' });
-    expect(await countUnsyncedRows(db)).toBe(3);
+    expect(await countUnsyncedRows(db)).toBe(4);
 
     await pushPendingRows(db, client);
     expect(await countUnsyncedRows(db)).toBe(0);
@@ -706,23 +723,26 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
     );
 
     expect(excused.sort()).toEqual(['dive_centers', 'dive_sites']);
-    expect(swept.sort()).toEqual(['certifications', 'dive_samples', 'dives']);
+    expect(swept.sort()).toEqual(['certifications', 'dive_samples', 'dives', 'gear_items']);
     // Floored, because two empty lists are equal — the failure this file already records once.
-    expect(SYNCED_TABLES.length).toBe(5);
+    expect(SYNCED_TABLES.length).toBe(6);
   });
 
   it('tombstones every personal row and no community one', async () => {
     const dive = await createDive(db, { date: '2026-08-16' });
     await createCertification(db, { agency: 'PADI' });
+    const kit = await createGearItem(db, { name: 'Apeks MTX', type: 'regulator' });
     // A profile is one dive's (§6), so it is swept exactly as the dive it belongs to is.
     await putDiveSamples(db, dive.id, [[0, 1.27, 27.7, 188.9]]);
     const site = await createDiveSite(db, { name: 'Blue Hole' });
     const centre = await createDiveCenter(db, { name: 'Emperor' });
 
-    expect(await tombstonePersonalRows(db)).toBe(3);
+    expect(await tombstonePersonalRows(db)).toBe(4);
 
     expect(await listDives(db)).toEqual([]);
     expect(await listCertifications(db)).toEqual([]);
+    expect(await listGearItems(db)).toEqual([]);
+    expect((await db.select().from(gearItems)).find((row) => row.id === kit.id)?.deletedAt).not.toBeNull();
     expect(await getDiveSamples(db, dive.id)).toBeNull();
     // The row is still there, carrying the deletion — this is a tombstone, not a delete, and
     // the row IS the deletion (§7.2). Read past the repository, which hides it.
@@ -745,13 +765,14 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
   it('leaves every tombstone it writes owed to the server', async () => {
     const dive = await createDive(db, { date: '2026-08-16' });
     await createCertification(db, { agency: 'PADI' });
+    await createGearItem(db, { name: 'Apeks MTX' });
     await putDiveSamples(db, dive.id, [[0, 1.27, 27.7, 188.9]]);
     await pushPendingRows(db, client);
     expect(await countUnsyncedRows(db)).toBe(0);
 
     await tombstonePersonalRows(db);
 
-    expect(await countUnsyncedRows(db)).toBe(3);
+    expect(await countUnsyncedRows(db)).toBe(4);
   });
 
   /**
@@ -972,15 +993,16 @@ describe('the tables the loop covers', () => {
     expect(SYNCED_TABLES.map((synced) => wireTableName(synced.table)).sort()).toEqual(flagged);
     // Floored, because two empty lists are equal — and an extractor that matched nothing is
     // exactly how the version this replaced managed to assert nothing while looking finished.
-    expect(flagged.length).toBe(5);
+    expect(flagged.length).toBe(6);
 
     const dive = await createDive(db, { date: '2026-08-16' });
     await createCertification(db, { agency: 'PADI' });
+    await createGearItem(db, { name: 'Apeks MTX' });
     await putDiveSamples(db, dive.id, [[0, 1.27, 27.7, 188.9]]);
     await createDiveSite(db, { name: 'Blue Hole' });
     await createDiveCenter(db, { name: 'Emperor' });
 
-    expect(await countUnsyncedRows(db)).toBe(5);
+    expect(await countUnsyncedRows(db)).toBe(6);
     await pushPendingRows(db, client);
     expect(await countUnsyncedRows(db)).toBe(0);
     // The rows really reached the server, table by table — and the tables are the extracted
@@ -1104,6 +1126,87 @@ describe('a certification’s own columns (§6, M3b)', () => {
 
     expect(await listCertifications(db)).toEqual([]);
     expect((await storedRow(certifications, 'k1')).deletedAt).not.toBeNull();
+  });
+});
+
+/**
+ * **A gear item on the wire (#58), column by column** — as a certification's block above does,
+ * for the same reason: `SYNCED_TABLES` naming the table is not the same claim as its columns
+ * arriving, and every value here differs from the others so a swapped pair cannot pass.
+ */
+describe('a gear item’s own columns (#58)', () => {
+  const item = { name: 'Apeks MTX', type: 'regulator', retiredAt: '2026-10-01T08:00:00.000Z' };
+
+  it('sends exactly the columns the server has, and no others', async () => {
+    const stored = await createGearItem(db, item);
+    const sent = Object.keys(toWireRow(gearItems, stored)).sort();
+    const expected = wireColumnsOf('gear_items')
+      .filter((column) => column !== 'user_id')
+      .sort();
+
+    expect(sent.length).toBeGreaterThan(6);
+    expect(sent).toEqual(expected);
+  });
+
+  it('carries every value up under its own snake_case name and clears the flag', async () => {
+    const stored = await createGearItem(db, item);
+
+    await pushPendingRows(db, client);
+
+    expect(server.row('gear_items', stored.id)).toMatchObject({
+      name: 'Apeks MTX',
+      type: 'regulator',
+      retired_at: '2026-10-01T08:00:00.000Z',
+      deleted_at: null,
+    });
+    expect(await isDirty(gearItems, stored.id)).toBe(false);
+  });
+
+  it('lands every value from a pull in the property it belongs to', async () => {
+    server.seed(
+      'gear_items',
+      wireRow('gear_items', {
+        id: 'g1',
+        name: 'Hollis F1',
+        type: 'bcd',
+        retired_at: '2026-11-02T09:00:00.000Z',
+      }),
+    );
+
+    expect(await pullChanges(db, client)).toBe(1);
+
+    const [pulled] = await listGearItems(db);
+    expect(pulled).toMatchObject({
+      id: 'g1',
+      name: 'Hollis F1',
+      type: 'bcd',
+      retiredAt: '2026-11-02T09:00:00.000Z',
+      dirty: false,
+    });
+  });
+
+  it('carries a tombstoned item up and takes one down, keeping the tombstone', async () => {
+    const stored = await createGearItem(db, item);
+    await pushPendingRows(db, client);
+    await tick();
+    await softDeleteGearItem(db, stored.id);
+
+    await pushPendingRows(db, client);
+
+    expect(server.row('gear_items', stored.id)?.deleted_at).not.toBeNull();
+    expect(await listGearItems(db)).toEqual([]);
+
+    server.seed('gear_items', wireRow('gear_items', { id: 'g2', name: 'Fins' }));
+    await pullChanges(db, client);
+    expect(await listGearItems(db)).toHaveLength(1);
+    server.tick();
+    server.seed(
+      'gear_items',
+      wireRow('gear_items', { id: 'g2', name: 'Fins', updated_at: server.now(), deleted_at: server.now() }),
+    );
+    await pullChanges(db, client);
+    expect(await listGearItems(db)).toEqual([]);
+    expect((await storedRow(gearItems, 'g2')).deletedAt).not.toBeNull();
   });
 });
 

@@ -62,6 +62,7 @@ const GEOGRAPHIC_TABLES = new Set(['dive_sites', 'dive_centers']);
 const OWNER_COLUMNS: Record<string, string> = {
   dives: 'user_id',
   certifications: 'user_id',
+  gear_items: 'user_id',
   dive_samples: 'user_id',
   dive_sites: 'created_by',
   dive_centers: 'created_by',
@@ -70,10 +71,11 @@ const OWNER_COLUMNS: Record<string, string> = {
 /** Columns §5 gives to the admin, which `push_changes` will not take from a device. */
 const ADMIN_COLUMNS = ['status', 'merged_into'];
 
-/** The six tables both RPCs name. */
+/** The seven tables both RPCs name. */
 export const SERVER_TABLES = [
   'dives',
   'certifications',
+  'gear_items',
   'dive_samples',
   'profiles',
   'dive_sites',
@@ -243,16 +245,16 @@ export class FakeSyncServer {
   /**
    * **`delete_account`, modelled as its foreign keys rather than as its body** — which is the
    * only honest way to model it, because the function itself is one `delete from auth.users`
-   * and *"what happens to the other six tables is decided by their foreign keys in file 2,
+   * and *"what happens to the other seven tables is decided by their foreign keys in file 2,
    * not by a list here"* (20260902090500_catalogue_rpcs.sql).
    *
    * So this is that table, executed:
    *
-   *     dives · certifications · dive_samples · profiles   on delete CASCADE
-   *                                                        → the rows go
-   *     dive_sites · dive_centers                          on delete SET NULL
-   *                                                        → the rows stay,
-   *                                                          `created_by` null
+   *     dives · certifications · gear_items · dive_samples · profiles   on delete CASCADE
+   *                                                                     → the rows go
+   *     dive_sites · dive_centers                                       on delete SET NULL
+   *                                                                     → the rows stay,
+   *                                                                       `created_by` null
    *
    * **It answers with the two counts taken BEFORE the delete**, as the SQL does — they are the
    * sentence a departing diver reads, and counted afterwards they would both be whatever a
@@ -291,7 +293,7 @@ export class FakeSyncServer {
     const sitesKept = mine('dive_sites', 'created_by').length;
     const centersKept = mine('dive_centers', 'created_by').length;
 
-    for (const table of ['dives', 'certifications', 'dive_samples', 'profiles'] as const) {
+    for (const table of ['dives', 'certifications', 'gear_items', 'dive_samples', 'profiles'] as const) {
       for (const row of mine(table, table === 'profiles' ? 'id' : 'user_id')) {
         this.table(table).delete(String(row.id));
       }
