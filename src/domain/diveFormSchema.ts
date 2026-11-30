@@ -927,18 +927,23 @@ export function isRecordedTank(tank: Tank): boolean {
 }
 
 /**
- * The form's cylinders as they are saved: an assumption with no pressure beside it is dropped
+ * The form's cylinders as they are saved: an assumption with no pressure beside it — on any side
+ * of the back gas, which is assumed as one — is dropped
  * (nothing was measured, so there is nothing to compute from), then a cylinder that records
  * nothing is dropped. The defaults alone record nothing — except that a back gas on air is kept
  * beside another cylinder that is (R13): it is what the diver breathed, and without it a deco
  * would read as the dive's only gas. A back gas with no gas at all is still dropped.
  */
 export function finalizeTanks(tanks: readonly Tank[]): Tank[] {
-  const stripped = tanks.map((tank) =>
-    tank.sizeBasis === 'assumed' && tank.startBar === null && tank.endBar === null
-      ? withoutAssumedSize(tank)
-      : tank,
-  );
+  // Decided once for the whole back gas: a sidemount pair shares one size, so a gauge read on
+  // either side keeps the assumption on both (review of #89).
+  const measured = (tank: Tank) => tank.startBar !== null || tank.endBar !== null;
+  const backMeasured = tanks.some((tank, index) => isBackGas(tank, index) && measured(tank));
+  const stripped = tanks.map((tank, index) => {
+    if (tank.sizeBasis !== 'assumed') return tank;
+    const kept = isBackGas(tank, index) ? backMeasured : measured(tank);
+    return kept ? tank : withoutAssumedSize(tank);
+  });
   const recorded = stripped.map(isRecordedTank);
   if (!recorded.includes(true)) return [];
   return stripped.filter(

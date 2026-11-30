@@ -313,6 +313,24 @@ describe('finalizeTanks', () => {
     const [stripped] = finalizeTanks([{ ...assumed12, o2Pct: 32 }]);
     expect(stripped).toMatchObject({ sizeL: null, material: null, sizeBasis: null, o2Pct: 32 });
   });
+  // Review of #89, finding 3: a sidemount pair shares one size, so the assumption is kept or
+  // dropped for the whole back gas at once — read from either side's gauge.
+  it('decides an assumption once for the whole back gas', () => {
+    const side = (role: 'left' | 'right', over: Partial<Tank> = {}): Tank => ({
+      ...assumed12, role, configuration: 'single', ...over,
+    });
+    const kept = finalizeTanks([side('left', { startBar: 200, endBar: 100 }), side('right')]);
+    expect(kept.map((one) => [one.role, one.sizeL, one.sizeBasis])).toEqual([
+      ['left', 12, 'assumed'],
+      ['right', 12, 'assumed'],
+    ]);
+    // No gauge read on either side: the assumption goes from both, and the pair the diver chose
+    // stays — sidemount on air, with no size.
+    expect(finalizeTanks([side('left'), side('right')]).map((one) => [one.role, one.sizeL, one.sizeBasis])).toEqual([
+      ['left', null, null],
+      ['right', null, null],
+    ]);
+  });
   it('drops a cylinder holding only the defaults', () => {
     expect(finalizeTanks([defaults])).toEqual([]);
     expect(finalizeTanks([assumed12])).toEqual([]);
