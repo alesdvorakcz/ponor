@@ -24,9 +24,8 @@ import {
 import { onLocalWrite, type PushableTable } from '../db/dirty';
 import { getDiveSamples, putDiveSamples } from '../db/diveSamples';
 import { createDive, getDive, listDives, pendingDives, softDeleteDive, updateDive } from '../db/dives';
-import { createGearPreset, listGearPresets } from '../db/gearPresets';
 import * as localSchema from '../db/schema';
-import { certifications, diveCenters, diveSamples, diveSites, dives, gearPresets, type DiveSample } from '../db/schema';
+import { certifications, diveCenters, diveSamples, diveSites, dives, type DiveSample } from '../db/schema';
 import { getLastPulledAt, recordPull } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { groupDivesByPlace } from '../domain/mapSites';
@@ -121,7 +120,6 @@ async function storedRow(table: PushableTable, id: string): Promise<Record<strin
  */
 const NOT_NULL_DEFAULTS: Record<string, WireRow> = {
   dives: { status: 'logged', date: '2026-08-16', tanks: [], equipment: [] },
-  gear_presets: { name: 'a preset', tanks: [] },
   certifications: {},
   profiles: {},
   dive_sites: { status: 'active', entry: [], site_types: [], alt_names: [] },
@@ -221,9 +219,8 @@ describe('the wire shape, against the server’s own column lists (§6, §7)', (
   });
 
   it('names each table the way the RPCs do', () => {
-    expect([dives, gearPresets, certifications, diveSites, diveCenters].map(wireTableName)).toEqual([
+    expect([dives, certifications, diveSites, diveCenters].map(wireTableName)).toEqual([
       'dives',
-      'gear_presets',
       'certifications',
       'dive_sites',
       'dive_centers',
@@ -239,11 +236,10 @@ describe('push (§7.1)', () => {
 
   it('sends every dirty row across the tables it carries in one call', async () => {
     await createDive(db, { date: '2026-08-16' });
-    await createGearPreset(db, { name: 'twin 12 steel' });
     await createCertification(db, { agency: 'PADI', course: 'Rescue Diver' });
     await createDiveSite(db, { name: 'Blue Hole' });
 
-    expect(await pushPendingRows(db, client)).toBe(4);
+    expect(await pushPendingRows(db, client)).toBe(3);
 
     const pushes = server.calls.filter((call) => call.rpc === PUSH_RPC);
     expect(pushes.length).toBe(1);
@@ -252,10 +248,8 @@ describe('push (§7.1)', () => {
       'certifications',
       'dive_sites',
       'dives',
-      'gear_presets',
     ]);
     expect(server.rows('dives').length).toBe(1);
-    expect(server.rows('gear_presets').length).toBe(1);
     expect(server.rows('certifications').length).toBe(1);
     expect(server.rows('dive_sites').length).toBe(1);
   });
@@ -268,13 +262,11 @@ describe('push (§7.1)', () => {
    */
   it('clears the flag of every row the server took', async () => {
     const dive = await createDive(db, { date: '2026-08-16' });
-    const preset = await createGearPreset(db, { name: 'alu 80' });
     const site = await createDiveSite(db, { name: 'Blue Hole' });
 
     await pushPendingRows(db, client);
 
     expect(await isDirty(dives, dive.id)).toBe(false);
-    expect(await isDirty(gearPresets, preset.id)).toBe(false);
     expect(await isDirty(diveSites, site.id)).toBe(false);
     expect(await pendingDives(db)).toEqual([]);
   });
@@ -479,7 +471,7 @@ describe('pull (§7.2, §7.3)', () => {
   });
 
   /**
-   * `pull_changes` returns seven tables and this device has six. A server that grows a table
+   * `pull_changes` returns six tables and this device has five. A server that grows a table
    * must not break a device that has not grown it.
    *
    * **`certifications` was on this list until M3b and has left it**, which is the whole of that
@@ -498,15 +490,13 @@ describe('pull (§7.2, §7.3)', () => {
     await expect(pullChanges(db, client)).resolves.toBe(1);
   });
 
-  it('takes the whole catalogue, the presets and the wallet, not only the dives', async () => {
+  it('takes the whole catalogue and the wallet, not only the dives', async () => {
     server.seed('dives', wireRow('dives', { id: 'd1', date: '2026-08-16' }));
-    server.seed('gear_presets', wireRow('gear_presets', { id: 'g1', name: 'alu 80', tanks: [] }));
     server.seed('certifications', wireRow('certifications', { id: 'k1', course: 'Rescue Diver' }));
     server.seed('dive_sites', wireRow('dive_sites', { id: 's1', name: 'Blue Hole', status: 'active' }));
     server.seed('dive_centers', wireRow('dive_centers', { id: 'c1', name: 'Emperor', status: 'active' }));
 
-    expect(await pullChanges(db, client)).toBe(5);
-    expect((await listGearPresets(db)).map((preset) => preset.name)).toEqual(['alu 80']);
+    expect(await pullChanges(db, client)).toBe(4);
     expect((await listCertifications(db)).map((card) => card.course)).toEqual(['Rescue Diver']);
     expect((await listDiveSites(db)).map((site) => site.name)).toEqual(['Blue Hole']);
   });
@@ -672,15 +662,12 @@ describe('what this device still owes (§7.4’s gate)', () => {
   it('counts every table, so one owing table is not hidden by the empty ones', async () => {
     expect(await countUnsyncedRows(db)).toBe(0);
 
-    await createGearPreset(db, { name: 'alu 80' });
-    expect(await countUnsyncedRows(db)).toBe(1);
-
     await createCertification(db, { agency: 'PADI' });
-    expect(await countUnsyncedRows(db)).toBe(2);
+    expect(await countUnsyncedRows(db)).toBe(1);
 
     await createDive(db, { date: '2026-08-16' });
     await createDiveSite(db, { name: 'Blue Hole' });
-    expect(await countUnsyncedRows(db)).toBe(4);
+    expect(await countUnsyncedRows(db)).toBe(3);
 
     await pushPendingRows(db, client);
     expect(await countUnsyncedRows(db)).toBe(0);
@@ -703,7 +690,7 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
    * §7.4: "Community rows are not included in either start-over or deletion: a site or centre
    * the diver contributed belongs to everyone who has dived it." That is a fact about *which
    * tables*, and the way to get it wrong quietly is to keep it somewhere other than where the
-   * tables are named — a sixth synced table would then simply not appear in either list and
+   * tables are named — a further synced table would then simply not appear in either list and
    * every count would agree with itself.
    *
    * `tombstoneAll` is a **required** field on each entry, so a table joining the protocol has
@@ -719,24 +706,22 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
     );
 
     expect(excused.sort()).toEqual(['dive_centers', 'dive_sites']);
-    expect(swept.sort()).toEqual(['certifications', 'dive_samples', 'dives', 'gear_presets']);
+    expect(swept.sort()).toEqual(['certifications', 'dive_samples', 'dives']);
     // Floored, because two empty lists are equal — the failure this file already records once.
-    expect(SYNCED_TABLES.length).toBe(6);
+    expect(SYNCED_TABLES.length).toBe(5);
   });
 
   it('tombstones every personal row and no community one', async () => {
     const dive = await createDive(db, { date: '2026-08-16' });
-    await createGearPreset(db, { name: 'alu 80' });
     await createCertification(db, { agency: 'PADI' });
     // A profile is one dive's (§6), so it is swept exactly as the dive it belongs to is.
     await putDiveSamples(db, dive.id, [[0, 1.27, 27.7, 188.9]]);
     const site = await createDiveSite(db, { name: 'Blue Hole' });
     const centre = await createDiveCenter(db, { name: 'Emperor' });
 
-    expect(await tombstonePersonalRows(db)).toBe(4);
+    expect(await tombstonePersonalRows(db)).toBe(3);
 
     expect(await listDives(db)).toEqual([]);
-    expect(await listGearPresets(db)).toEqual([]);
     expect(await listCertifications(db)).toEqual([]);
     expect(await getDiveSamples(db, dive.id)).toBeNull();
     // The row is still there, carrying the deletion — this is a tombstone, not a delete, and
@@ -759,7 +744,6 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
    */
   it('leaves every tombstone it writes owed to the server', async () => {
     const dive = await createDive(db, { date: '2026-08-16' });
-    await createGearPreset(db, { name: 'alu 80' });
     await createCertification(db, { agency: 'PADI' });
     await putDiveSamples(db, dive.id, [[0, 1.27, 27.7, 188.9]]);
     await pushPendingRows(db, client);
@@ -767,7 +751,7 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
 
     await tombstonePersonalRows(db);
 
-    expect(await countUnsyncedRows(db)).toBe(4);
+    expect(await countUnsyncedRows(db)).toBe(3);
   });
 
   /**
@@ -800,7 +784,7 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
    * It asserted exactly this and passed against code that read the clock **once per table**,
    * because three reads a few microseconds apart nearly always land in the same millisecond.
    * It failed once, under full-suite load, and looked like flakiness. It was not: a start over
-   * really could write the dive, preset and certification tombstones of one tap at three
+   * really could write the dive and certification tombstones of one tap at two
    * different instants.
    *
    * **So the clock is replaced by one that never repeats itself**, and under it "all equal" is
@@ -815,12 +799,12 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
    * luck again, exactly as its predecessor did — so every stamp is checked to *begin with the
    * double's own fixed second*, which no real clock can produce and no lucky run can fake.
    * (Mutation-checked: deleting the install line leaves the "one moment" assertion green and is
-   * caught by this one alone.) The second control is that the four rows created inside the same
-   * window carry four *different* `created_at` values, which is what proves the double moves
+   * caught by this one alone.) The second control is that the three rows created inside the same
+   * window carry three *different* `created_at` values, which is what proves the double moves
    * rather than freezing — the failure mode `jest.setSystemTime` would have had.
    *
    * Which tables a start over sweeps is the sibling case's question, not this one's; this one
-   * needs all three personal tables present so that a wrapper stamping itself instead of using
+   * needs the personal tables present so that a wrapper stamping itself instead of using
    * the act's stamp shows up as a second instant.
    */
   it('stamps every row it takes with the one moment, on a clock that never repeats', async () => {
@@ -828,7 +812,6 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
     try {
       await createDive(db, { date: '2026-08-16' });
       await createDive(db, { date: '2026-08-17' });
-      await createGearPreset(db, { name: 'alu 80' });
       await createCertification(db, { agency: 'PADI' });
 
       await tombstonePersonalRows(db);
@@ -838,17 +821,16 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
 
     // Read past every repository: `listDives` and its siblings hide a tombstoned row, and the
     // row IS the deletion here.
-    const clockColumns = (table: typeof dives | typeof gearPresets | typeof certifications) =>
+    const clockColumns = (table: typeof dives | typeof certifications) =>
       db.select({ born: table.createdAt, at: table.updatedAt, gone: table.deletedAt }).from(table);
     const rows = [
       ...(await clockColumns(dives)),
-      ...(await clockColumns(gearPresets)),
       ...(await clockColumns(certifications)),
     ];
 
-    // Floored: four rows across the three personal tables, or the sets below are sets of
+    // Floored: three rows across the personal tables, or the sets below are sets of
     // nothing and agree with anything.
-    expect(rows.length).toBe(4);
+    expect(rows.length).toBe(3);
     // Control 1 — every stamp came from the double. The real clock cannot produce this second,
     // so a harness that failed to install fails here rather than passing the case below.
     for (const row of rows) {
@@ -856,10 +838,10 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
         expect(stamp).toEqual(expect.stringContaining(clock.second));
       }
     }
-    // Control 2 — and the double moves. Four separate writes, four separate instants; a frozen
+    // Control 2 — and the double moves. Three separate writes, three separate instants; a frozen
     // clock would make the assertion below true for the wrong reason.
-    expect(new Set(rows.map((row) => row.born)).size).toBe(4);
-    // The property. Both columns the tombstone stamps, across all three tables: one instant.
+    expect(new Set(rows.map((row) => row.born)).size).toBe(3);
+    // The property. Both columns the tombstone stamps, across both tables: one instant.
     expect(new Set(rows.flatMap((row) => [row.at, row.gone])).size).toBe(1);
   });
 });
@@ -964,7 +946,7 @@ describe('the tables the loop covers', () => {
    * **Read out of `src/db/schema.ts` rather than listed here, and until M3b it was not.**
    *
    * This case's docblock said "floored against the schema rather than against a number typed
-   * here" and its first line was `const flagged = [dives, gearPresets, diveSites,
+   * here" and its first line was `const flagged = [dives, diveSites,
    * diveCenters]` — the four tables `SYNCED_TABLES` already held, typed out. So it proved that
    * those four carry a flag, which nothing disputes, and said **nothing at all** about the
    * table it claimed to be guarding against: a fifth flagged table added to the schema and
@@ -990,16 +972,15 @@ describe('the tables the loop covers', () => {
     expect(SYNCED_TABLES.map((synced) => wireTableName(synced.table)).sort()).toEqual(flagged);
     // Floored, because two empty lists are equal — and an extractor that matched nothing is
     // exactly how the version this replaced managed to assert nothing while looking finished.
-    expect(flagged.length).toBe(6);
+    expect(flagged.length).toBe(5);
 
     const dive = await createDive(db, { date: '2026-08-16' });
-    await createGearPreset(db, { name: 'alu 80' });
     await createCertification(db, { agency: 'PADI' });
     await putDiveSamples(db, dive.id, [[0, 1.27, 27.7, 188.9]]);
     await createDiveSite(db, { name: 'Blue Hole' });
     await createDiveCenter(db, { name: 'Emperor' });
 
-    expect(await countUnsyncedRows(db)).toBe(6);
+    expect(await countUnsyncedRows(db)).toBe(5);
     await pushPendingRows(db, client);
     expect(await countUnsyncedRows(db)).toBe(0);
     // The rows really reached the server, table by table — and the tables are the extracted

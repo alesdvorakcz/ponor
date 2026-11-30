@@ -18,7 +18,7 @@ export interface OpenFormGroupsState {
   /**
    * Whether the read has produced an answer yet — rows, or a failure (`isResolved`,
    * db/liveQuery.ts). The same field, the same name and the same meaning `useDives`,
-   * `useGearPresets` and `useDivesBefore` carry; four hooks, one word for one fact (§4.1).
+   * `useCertifications` and `useDivesBefore` carry; four hooks, one word for one fact (§4.1).
    *
    * **What a caller does with it here is deliberately NOT what the other three do**, and the
    * difference is worth stating because it looks like an inconsistency. Those three gate a
@@ -50,7 +50,7 @@ export interface OpenFormGroupsState {
  * It returns no `error`, like `useUnitSystem` and unlike `useDives`, because there is nothing a
  * caller could do differently: `readOpenFormGroups` (db/settings.ts) degrades an unreadable row
  * to §2.2's own defaults, and a banner over a dive being logged, about which groups are open,
- * would be the failure `useGearPresets`' docblock describes.
+ * would be the failure `useCertifications`' docblock describes.
  *
  * Its whole pipeline is `readOpenFormGroups(openFormGroupsQuery(db))`, which `db/settings.test.ts`
  * exercises against a real database — the same split every other hook here documents, where the

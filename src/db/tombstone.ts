@@ -7,13 +7,12 @@ import { isNull, type Column, type SQL } from 'drizzle-orm';
  * propagate to the diver's other devices when M2's `pull_changes` arrives — and nothing at
  * the schema level stops a query from forgetting to filter it out. What a forgotten filter
  * costs is not merely a stale row on screen: a tombstoned dive reaching `assignDiveNumbers`
- * shifts the number of every dive after it, and a tombstoned preset would offer the diver a
- * cylinder set they deleted.
+ * shifts the number of every dive after it, and a tombstoned certification would still show in the wallet.
  *
  * **This was `liveDives` in db/dives.ts, and it is generalised here now because there are
  * two.** That constant's own docblock said so in as many words — "generalising to a
  * `liveRows(table)` helper with one call site would be abstraction ahead of the second
- * instance. Extract it when the gear-presets repository is written (M1e, §2.1) and there
+ * instance. Extract it when the second repository is written and there
  * are two." `dives.ts` keeps exporting `liveDives`, built from this, so its existing callers
  * and the reasoning attached to that name are untouched.
  *

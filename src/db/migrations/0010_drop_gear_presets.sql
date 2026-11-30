@@ -1,0 +1,1 @@
+DROP TABLE `gear_presets`;

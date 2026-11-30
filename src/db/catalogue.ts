@@ -22,7 +22,7 @@ import { EVERY_ROW } from './wipe';
 
 /**
  * The device's copy of the community catalogue — every read and every write of `dive_sites`
- * and `dive_centers`, the way `db/dives.ts` owns a dive and `db/gearPresets.ts` a preset
+ * and `dive_centers`, the way `db/dives.ts` owns a dive and `db/certifications.ts` a card
  * (§4.1).
  *
  * **Why the device has a copy at all.** §5: "the compact site/center catalogue syncs to every
@@ -169,7 +169,7 @@ export type MutualDiveCenter = Assert<
 
 /**
  * The site read, filtered by `pickable` and deliberately unsorted — the shape
- * `diveRowsQuery` and `gearPresetRowsQuery` take, and for the same reason: `listDiveSites`
+ * `diveRowsQuery` and `certificationRowsQuery` take, and for the same reason: `listDiveSites`
  * awaits it and a `useLiveQuery` caller needs the builder. Ordering belongs to
  * `domain/suggest.ts`, which decides what autocomplete offers and in what order (§4.1).
  */
@@ -301,7 +301,7 @@ export async function createDiveCenter(db: Db, input: NewDiveCenterInput): Promi
 /**
  * Writes rows the server sent, **clean**, and only where they may safely replace what is here
  * — `applyPulledRows` (db/dirty.ts) is the rule and carries the three reasons. It lived here
- * until M2g, and moved when `dives` and `gear_presets` turned out to need exactly it.
+ * until M2g, and moved when `dives` and `certifications` turned out to need exactly it.
  */
 export async function applyPulledDiveSites(db: Db, rows: readonly PulledSite[]): Promise<string[]> {
   return applyPulledRows(db, diveSites, rows);

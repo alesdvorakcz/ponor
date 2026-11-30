@@ -8,6 +8,7 @@ import {
   toInputString,
   toNewDiveInput,
   sameEquipment,
+  sameTanks,
   toStoredTanks,
   unknownOptionNote,
   outOfScaleNote,
@@ -16,6 +17,7 @@ import {
   unknownOptionMessage,
 } from './diveFormSchema';
 import { type UnitSystem } from '../format/units';
+import { blankBackGas, normalizeTanks } from './cylinders';
 import {
   CONDITION_SCALE_VALUES,
   ENTRY_VALUES,
@@ -549,7 +551,7 @@ describe('toDivePatch', () => {
   });
 
   const tank = (over: Partial<Tank> = {}): Tank => ({
-    material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
+    role: null, sizeBasis: null, material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
     o2Pct: 21, hePct: null, startBar: 200, endBar: 50, ...over,
   });
 
@@ -591,7 +593,7 @@ describe('toDivePatch', () => {
 
   it('treats the form\'s always-present blank cylinder as no cylinder, in both directions', () => {
     const blank: Tank = {
-      material: null, configuration: null, sizeL: null, workingBar: null,
+      role: null, sizeBasis: null, material: null, configuration: null, sizeL: null, workingBar: null,
       o2Pct: null, hePct: null, startBar: null, endBar: null,
     };
     // The form shows one cylinder whether or not the dive has one, so an untouched cylinder
@@ -632,7 +634,7 @@ describe('working in the diver’s own units', () => {
           weightsKg: 6.5,
           durationMin: 47,
           rating: 4,
-          tanks: [{ sizeL: 12, configuration: 'single', workingBar: 232, startBar: 200, endBar: 50, o2Pct: 32, hePct: null, material: 'steel' }],
+          tanks: [{ sizeL: 12, configuration: 'single', workingBar: 232, startBar: 200, endBar: 50, o2Pct: 32, hePct: null, role: null, sizeBasis: null, material: 'steel' }],
         }),
         'imperial',
       );
@@ -687,7 +689,7 @@ describe('working in the diver’s own units', () => {
     it('writes nothing for a field the imperial diver never touched', () => {
       expect(
         patchAfterEditing(
-          { maxDepthM: 24.6, waterTempC: 25, weightsKg: 6.5, tanks: [{ startBar: 200, endBar: 50, sizeL: 12, configuration: 'single', workingBar: 232, o2Pct: 32, hePct: null, material: 'steel' }] },
+          { maxDepthM: 24.6, waterTempC: 25, weightsKg: 6.5, tanks: [{ startBar: 200, endBar: 50, sizeL: 12, configuration: 'single', workingBar: 232, o2Pct: 32, hePct: null, role: null, sizeBasis: null, material: 'steel' }] },
           {},
           'imperial',
         ),
@@ -706,17 +708,30 @@ describe('working in the diver’s own units', () => {
     });
 
     it('leaves a cylinder alone whose pressures the imperial diver only read', () => {
-      const stored = { tanks: [{ sizeL: 12, configuration: 'single' as const, workingBar: 232, o2Pct: 32, hePct: null, startBar: 200, endBar: 50, material: 'steel' as const }] };
+      const stored = { tanks: [{ role: null, sizeBasis: null, sizeL: 12, configuration: 'single' as const, workingBar: 232, o2Pct: 32, hePct: null, startBar: 200, endBar: 50, material: 'steel' as const }] };
       expect(patchAfterEditing(stored, {}, 'imperial')).toEqual({});
+    });
+
+    // #44, R13: a dive stored with only a deco opens with an empty back gas put first, so the
+    // deco sits one place later in the form than in the stored array. Its figures must still be
+    // read against the stored deco, or every imperial pressure reads as a change.
+    it('writes nothing for a stored deco-only dive opened with the back gas put first', () => {
+      const deco: Tank = {
+        role: 'deco', sizeBasis: null, material: 'alu', configuration: 'single', sizeL: 5.7, workingBar: 207,
+        o2Pct: 50, hePct: null, startBar: 200, endBar: 150,
+      };
+      const original = dive({ tanks: [deco] });
+      const shown = toDisplayUnits(original, 'imperial');
+      const values = diveFormSchema.parse({ ...shown, tanks: [blankBackGas('edit'), ...(shown.tanks ?? [])] });
+      expect(toDivePatch(original, values, 'imperial')).toEqual({});
     });
   });
 
-  // The cylinders-only door into the same rules, used by the two screens that hold raw form
-  // cylinders outside a submit: the dive form's *Save as preset* (M1e task 2) and §3's
-  // preset editor (task 3).
+  // The cylinders-only door into the same rules, used by any screen that holds raw form
+  // cylinders outside a submit.
   describe('toStoredTanks', () => {
     const stored: Tank = {
-      material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
+      role: null, sizeBasis: null, material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
       o2Pct: 32, hePct: null, startBar: null, endBar: null,
     };
 
@@ -771,6 +786,19 @@ describe('working in the diver’s own units', () => {
         [stored, deco],
       );
       expect(converted.map((tank) => tank.workingBar)).toEqual([232, 207]);
+    });
+
+    // #44: a named chip, or the assumption, writes AL80's 207 bar into the form as 3002 psi, and
+    // 3002 psi is 206.98 bar. With nothing stored to keep, the named spec is what the figure is
+    // read against, so an AL80 is saved at its own 207 and goes on reading as plain *AL80*.
+    it('saves a named cylinder at its own working pressure when the psi figure reads as it', () => {
+      const al80 = { sizeL: '11.1', material: 'alu', workingBar: '3002' };
+      expect(toStoredTanks([al80], 'imperial')[0]?.workingBar).toBe(207);
+      // ...and a figure that is not the spec still converts, as for any other cylinder.
+      expect(toStoredTanks([{ ...al80, workingBar: '3000' }], 'imperial')[0]?.workingBar).toBeCloseTo(206.84, 2);
+      // A stored figure the diver only read still wins over the spec.
+      const stored200: Tank = { ...stored, sizeL: 11.1, material: 'alu', workingBar: 200 };
+      expect(toStoredTanks([{ ...al80, workingBar: '2901' }], 'imperial', [stored200])[0]?.workingBar).toBe(200);
     });
   });
 });
@@ -936,5 +964,56 @@ describe('in Czech', () => {
     );
     // The figure travels through `figure`, so a fraction reads with a Czech decimal mark.
     expect(outOfScaleNote([0, 1, 2, 3], 1.5)).toContain('1,5 není');
+  });
+});
+
+describe('save rules for cylinders (#44)', () => {
+  // Task 6's blank cylinder, built literally.
+  const blankTank = {
+    role: 'back', o2Pct: 21, material: null, configuration: null, sizeL: null, workingBar: null,
+    hePct: null, startBar: null, endBar: null, sizeBasis: null,
+  };
+  const assumedTank = { ...blankTank, sizeL: 12, material: 'steel', sizeBasis: 'assumed' };
+
+  it('writes no cylinder for an untouched gas group', () => {
+    const input = toNewDiveInput(diveFormSchema.parse({ ...base, tanks: [blankTank] }), 'metric');
+    expect(input.tanks).toEqual([]);
+  });
+
+  it('stores the assumption with the pressures', () => {
+    const input = toNewDiveInput(
+      diveFormSchema.parse({ ...base, tanks: [{ ...assumedTank, startBar: 200, endBar: 50 }] }),
+      'metric',
+    );
+    expect(input.tanks).toEqual([
+      expect.objectContaining({ sizeL: 12, material: 'steel', sizeBasis: 'assumed', startBar: 200, endBar: 50 }),
+    ]);
+    const without = toNewDiveInput(diveFormSchema.parse({ ...base, tanks: [assumedTank] }), 'metric');
+    expect(without.tanks).toEqual([]);
+  });
+
+  it('leaves a stored assumed cylinder alone on an untouched edit', () => {
+    const stored = { ...assumedTank, startBar: 200, endBar: 50 } as never;
+    expect(patchAfterEditing({ tanks: [stored] })).toEqual({});
+  });
+
+  it('leaves a stored assumed cylinder with no pressures alone on an untouched edit', () => {
+    expect(patchAfterEditing({ tanks: [{ ...assumedTank, o2Pct: 32 } as never] })).toEqual({});
+    expect(patchAfterEditing({ tanks: [assumedTank as never] })).toEqual({});
+  });
+
+  it('leaves a legacy sidemount dive alone on an untouched edit', () => {
+    const legacy = normalizeTanks([
+      { configuration: 'sidemount', sizeL: 11.1, workingBar: 207, o2Pct: 32, startBar: 200, endBar: 90 },
+    ]);
+    expect(legacy).toHaveLength(2);
+    expect(patchAfterEditing({ tanks: legacy })).toEqual({});
+  });
+
+  it('counts a role-only or size-basis-only change as a change', () => {
+    const a = normalizeTanks([{ sizeL: 12, startBar: 200 }]);
+    expect(sameTanks(a, [{ ...a[0]!, role: 'stage' }])).toBe(false);
+    expect(sameTanks(a, [{ ...a[0]!, sizeBasis: 'not_specified' }])).toBe(false);
+    expect(sameTanks(a, [{ ...a[0]! }])).toBe(true);
   });
 });

@@ -12,7 +12,7 @@ export interface DiveSiteListState {
   sites: DiveSite[];
   /**
    * Whether the read has produced an answer yet — rows, or a failure (`isResolved`,
-   * db/liveQuery.ts). The same name and the same meaning as `useDives`' and `useGearPresets`'
+   * db/liveQuery.ts). The same name and the same meaning as `useDives`' and `useCertifications`'
    * own `resolved`, which is the requirement rather than a coincidence: three hooks growing
    * three vocabularies for one fact is §4.1's defining defect.
    *
@@ -30,7 +30,7 @@ export interface DiveSiteListState {
    * own `error`).
    *
    * The Map tab reports it rather than ignoring it, for the reason §3's Settings list reports a
-   * failed preset read: "couldn't read the catalogue" and "there are no community sites yet" are
+   * failed certification read: "couldn't read the catalogue" and "there are no community sites yet" are
    * different sentences, and today they would look identical — an empty layer is the expected
    * state, which is exactly what would let a failure hide inside it for ever.
    */
@@ -48,14 +48,14 @@ export interface DiveSiteListState {
  * placeholder waiting on code, it is a real read of a real table that has nothing in it yet, and
  * it fills the day a pull brings sites down.
  *
- * **Its own hook rather than a field on `useDives()`**, for the reason `useGearPresets` records
+ * **Its own hook rather than a field on `useDives()`**, for the reason `useCertifications` records
  * at length: merging a second read into the dives read once let a failed *settings* read blank
  * the whole logbook. Here the direction that matters is that a failed catalogue read must not
  * take the diver's own pins off the map — they are two layers, and only one of them is being
  * read by this.
  *
  * There is nothing here beyond the query, `isResolved` and `useCurrentError`. No memo, unlike
- * the two hooks it is modelled on: neither `toDives` nor `toGearPresets` has an equivalent here
+ * the two hooks it is modelled on: neither `toDives` nor `toCertifications` has an equivalent here
  * — the rows are handed on exactly as `useLiveQuery` holds them, so the array reference is
  * already stable until the query genuinely re-runs and a `useMemo` over an identity function
  * would buy nothing. **Ordering is deliberately absent too**: a map has no first site.

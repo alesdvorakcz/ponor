@@ -49,15 +49,15 @@ export async function putDiveSamples(db: Db, diveId: string, series: readonly Di
 }
 
 /**
- * Every live series' row query, unfiltered by dive — `gearPresetRowsQuery`'s shape
- * (db/gearPresets.ts): a query BUILDER, not an executed read, so `useDiveSampleShapes`
+ * Every live series' row query, unfiltered by dive — `diveRowsQuery`'s shape
+ * (db/dives.ts): a query BUILDER, not an executed read, so `useDiveSampleShapes`
  * (db/useDiveSampleShapes.ts, Task 6's row sparkline) can hand it to `useLiveQuery` directly
  * and have it re-run on every database change, the same way `diveSampleRowsQuery` below
  * already lets `useDiveSamples` do for one dive.
  *
  * **Named apart from `diveSampleRowsQuery` below, and that split is deliberate rather than a
  * missed rename.** Every OTHER table in this app with both an all-rows live query and a list
- * read spends the plain `<entity>RowsQuery(db)` name on the all-rows one (`gearPresetRowsQuery`,
+ * read spends the plain `<entity>RowsQuery(db)` name on the all-rows one (`diveRowsQuery`,
  * `diveSiteRowsQuery`, `certificationRowsQuery` — none of them also needs a single-row live
  * query, so none of them had to choose). This table already had `diveSampleRowsQuery(db,
  * diveId)` for the one-dive read before Task 6 existed, and renaming that one — `useDiveSamples`'
@@ -70,15 +70,15 @@ export function everyDiveSampleRowsQuery(db: Db) {
 
 /** Every live series this device holds, for §8's JSON export (`db/exportSource.ts`) — the CSV
  * has no shape for a profile (`domain/dataExport.ts`'s own split) and nothing else needs every
- * series at once. A thin wrapper over `everyDiveSampleRowsQuery` above — `listGearPresets`'s
- * own relationship to `gearPresetRowsQuery` — so the export path and `useDiveSampleShapes`'s
+ * series at once. A thin wrapper over `everyDiveSampleRowsQuery` above — `listDives`'s
+ * own relationship to `diveRowsQuery` — so the export path and `useDiveSampleShapes`'s
  * reactive one are built from the same query and cannot read two different sets of rows. */
 export async function listDiveSamples(db: Db): Promise<DiveSampleRow[]> {
   return everyDiveSampleRowsQuery(db);
 }
 
 /**
- * One dive's series, tombstone-filtered — `gearPresetRowsQuery`'s shape (db/gearPresets.ts),
+ * One dive's series, tombstone-filtered — `diveRowsQuery`'s shape (db/dives.ts),
  * and the same split for the same reason: `getDiveSamples` below awaits it, and
  * `useDiveSamples` hands it to drizzle's `useLiveQuery`, which needs a synchronous query it
  * can re-run on every database change.
@@ -97,7 +97,7 @@ export function diveSampleRowsQuery(db: Db, diveId: string) {
 }
 
 /**
- * Raw rows to a drawable series — `toGearPresets`' counterpart, and the half of the pipeline
+ * Raw rows to a drawable series — `toDives`' counterpart, and the half of the pipeline
  * that carries the rule.
  *
  * **A missing row and a stored-but-empty series are the same answer, `null`.** `[]` would
@@ -105,15 +105,15 @@ export function diveSampleRowsQuery(db: Db, diveId: string) {
  * nothing to draw" — §0.4 forbids the second being rendered as the first, and
  * `diveSamples.test.ts` pins the equivalence at the repository.
  *
- * Takes `unknown[]` rather than the row type for the reason `toGearPresets` records:
+ * Takes `unknown[]` rather than the row type for the reason `toDives` records:
  * `useLiveQuery`'s `.data` is typed that loosely, and this function existing is what stops
  * every caller writing its own `.at(0)`. The cast is sound because both callers only ever
  * hand it rows `diveSampleRowsQuery` itself produced — which is also why the id filter is not
  * restated here.
  */
 export function toDiveSamples(rows: unknown[]): DiveSample[] | null {
-  // `.at(0)` plus an explicit undefined check rather than a destructure: `getGearPreset`
-  // (db/gearPresets.ts) records why — TypeScript cannot narrow an element type from a length
+  // `.at(0)` plus an explicit undefined check rather than a destructure: `getDive`
+  // (db/dives.ts) records why — TypeScript cannot narrow an element type from a length
   // check, and provable is what `noUncheckedIndexedAccess` is on for.
   const row = (rows as DiveSampleRow[]).at(0);
   if (row === undefined) return null;
@@ -248,7 +248,7 @@ export async function tombstoneSamplesOfDeletedDives(db: Db): Promise<string[]> 
 }
 
 /**
- * **The sixth synced table (§7), and the seven functions below are its sync surface** —
+ * **The fifth synced table (§7), and the seven functions below are its sync surface** —
  * copied from `db/certifications.ts`'s own seven, which is the shape every synced table's
  * sync surface takes and must not grow logic of its own. **Six of the seven are thin wrappers
  * over `db/dirty.ts` alone**; `wipeDiveSamples` at the end is the one exception, wrapping

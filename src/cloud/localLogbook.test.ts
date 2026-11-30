@@ -7,13 +7,11 @@ import { createDiveCenter, createDiveSite, listDiveCenters, listDiveSites } from
 import type { PushableTable } from '../db/dirty';
 import { createCertification, listCertifications } from '../db/certifications';
 import { createDive, listDives, softDeleteDive } from '../db/dives';
-import { createGearPreset, listGearPresets } from '../db/gearPresets';
 import {
   certifications,
   diveCenters,
   diveSites,
   dives,
-  gearPresets,
   settings,
 } from '../db/schema';
 import { getLastPulledAt, recordPull } from '../db/syncState';
@@ -110,7 +108,6 @@ async function clocks(table: PushableTable): Promise<unknown[]> {
  */
 async function aSyncedLogbook() {
   const dive = await createDive(db, { date: '2026-08-16', maxDepthM: 18 });
-  const preset = await createGearPreset(db, { name: 'twin 12 steel' });
   const card = await createCertification(db, { agency: 'PADI', course: 'Rescue Diver' });
   const site = await createDiveSite(db, { name: 'Blue Hole' });
   const centre = await createDiveCenter(db, { name: 'Emperor' });
@@ -121,13 +118,13 @@ async function aSyncedLogbook() {
   await setOpenFormGroups(db, { conditions: true });
   await setDivesBefore(db, 247);
   await recordPull(db, '2026-09-02T08:59:00.000Z');
-  return { dive, preset, card, site, centre };
+  return { dive, card, site, centre };
 }
 
 /** Every table §7.4's erase visits, read from `SYNCED_TABLES` rather than listed — so a table
  * added to the protocol and left out of `adopt` or `wipe` fails here rather than being one
  * more thing a signed-out phone quietly keeps. */
-const SYNCED = [dives, gearPresets, certifications, diveSites, diveCenters];
+const SYNCED = [dives, certifications, diveSites, diveCenters];
 
 describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () => {
   it('flags every row on the device, across every synced table', async () => {
@@ -148,7 +145,7 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
     }
     // Floored, so a `SYNCED` that lost its members could not make the loop above pass by
     // having nothing to iterate.
-    expect(SYNCED.length).toBe(5);
+    expect(SYNCED.length).toBe(4);
   });
 
   /**
@@ -161,7 +158,6 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
     await aSyncedLogbook();
     const before = {
       dives: await clocks(dives),
-      presets: await clocks(gearPresets),
       cards: await clocks(certifications),
       sites: await clocks(diveSites),
       centres: await clocks(diveCenters),
@@ -171,7 +167,6 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
     await wired(seam()).adopt();
 
     expect(await clocks(dives)).toEqual(before.dives);
-    expect(await clocks(gearPresets)).toEqual(before.presets);
     expect(await clocks(certifications)).toEqual(before.cards);
     expect(await clocks(diveSites)).toEqual(before.sites);
     expect(await clocks(diveCenters)).toEqual(before.centres);
@@ -187,14 +182,14 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
     await createDive(db, { date: '2026-08-17' });
     const deleted = await createDive(db, { date: '2026-08-18' });
     await softDeleteDive(db, deleted.id);
-    await createGearPreset(db, { name: 'alu 80' });
+    await createCertification(db, { agency: 'PADI' });
     await createDiveSite(db, { name: 'Blue Hole' });
 
     expect(await wired(seam()).adopt()).toBe(2);
 
     // …and the tombstone is flagged all the same, or the deletion never leaves the phone.
     expect((await flags(dives)).filter(Boolean).length).toBe(3);
-    expect(await flags(gearPresets)).toEqual([true]);
+    expect(await flags(certifications)).toEqual([true]);
     expect(await flags(diveSites)).toEqual([true]);
   });
 
@@ -230,7 +225,7 @@ describe('wipe — §7.4’s erase, and the rule that gates it', () => {
 
     expect((await listDives(db)).length).toBe(2);
     expect((await listDives(db)).map((row) => row.id)).toContain(dive.id);
-    expect((await listGearPresets(db)).length).toBe(1);
+    expect((await listCertifications(db)).length).toBe(1);
     expect((await listDiveSites(db)).length).toBe(1);
     expect((await listDiveCenters(db)).length).toBe(1);
     expect(await getLastPulledAt(db)).toBe('2026-09-02T08:59:00.000Z');
@@ -268,7 +263,6 @@ describe('wipe — §7.4’s erase, and the rule that gates it', () => {
     expect(await wired(seam()).wipe()).toEqual({ done: true });
 
     expect(await listDives(db)).toEqual([]);
-    expect(await listGearPresets(db)).toEqual([]);
     // §8 counts a card number as personal data on the server (M3b), so a signed-out phone
     // holding one is exactly the state §7.4's erase exists to prevent.
     expect(await listCertifications(db)).toEqual([]);
@@ -397,7 +391,7 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
 
     expect(await wired(seam()).startOver()).toEqual({ done: true });
 
-    for (const table of ['dives', 'gear_presets', 'certifications'] as const) {
+    for (const table of ['dives', 'certifications'] as const) {
       const rows = server.rows(table);
       expect(`${table}: ${String(rows.length)}`).toBe(`${table}: 1`);
       expect(`${table}: ${String(rows[0]?.deleted_at)}`).not.toBe(`${table}: null`);
@@ -464,17 +458,16 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
     const { dive } = await aSyncedLogbook();
     server.refusal = { message: 'fetch failed' };
 
-    expect(await wired(seam()).startOver()).toEqual({ done: false, pending: 3 });
+    expect(await wired(seam()).startOver()).toEqual({ done: false, pending: 2 });
 
     // The rows are still here — so the deletion can still be delivered.
     expect((await db.select().from(dives)).length).toBe(1);
     // …tombstoned, so the diver sees what they asked for…
     expect(await listDives(db)).toEqual([]);
-    expect(await listGearPresets(db)).toEqual([]);
     expect(await listCertifications(db)).toEqual([]);
     // …and flagged, so the next cycle finishes the job.
     expect(await flags(dives)).toEqual([true]);
-    expect(await countUnsyncedRows(db)).toBe(3);
+    expect(await countUnsyncedRows(db)).toBe(2);
     // The account still holds the dive, live: nothing was delivered.
     expect(server.row('dives', dive.id)?.deleted_at).toBeNull();
     // And the community rows were never tombstoned in the first place.
@@ -576,7 +569,7 @@ describe('erase — the ungated one, for §8’s account deletion (M3j)', () => 
    */
   it('erases without pushing, counting or refusing', async () => {
     await createDive(db, { date: '2026-08-16', notes: 'never sent' });
-    await createGearPreset(db, { name: 'alu 80' });
+    await createCertification(db, { agency: 'PADI' });
     expect(await countUnsyncedRows(db)).toBe(2);
 
     await wired(seam()).erase();
@@ -631,8 +624,8 @@ describe('deleteAccount against the fake server (§8, M3j)', () => {
       centresKept: 1,
     });
 
-    // Gone from the account: the four tables whose foreign keys cascade.
-    for (const table of ['dives', 'gear_presets', 'certifications'] as const) {
+    // Gone from the account: the tables whose foreign keys cascade.
+    for (const table of ['dives', 'certifications'] as const) {
       expect(`${table}: ${String(server.rows(table).length)}`).toBe(`${table}: 0`);
     }
     // Standing in the account, with authorship severed — §5's "editable by nobody through the

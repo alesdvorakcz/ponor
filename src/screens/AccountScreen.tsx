@@ -151,7 +151,7 @@ export function adoptionSentence(count: number): string | null {
  * because a diver who reads only the first sentence must not be reassured out of noticing it.
  *
  * Held as functions rather than inline for `deleteTitle`/`deleteBody`'s own reason
- * (GearPresetScreen.tsx): a test asserts on the same strings the diver reads.
+ * (CertificationScreen.tsx): a test asserts on the same strings the diver reads.
  */
 export function signOutTitle(): string {
   return t('account.signOutTitle');
@@ -213,7 +213,7 @@ function noBackendMessage(): string {
  *
  * 1. *No backend* — `noBackendMessage` above.
  * 2. *Not answered yet* — the session read has not come back. Heading and way out, nothing
- *    else, which is M1f's rule as `DiveDetailScreen` and `GearPresetScreen` both apply it: a
+ *    else, which is M1f's rule as `DiveDetailScreen` and `CertificationScreen` both apply it: a
  *    screen must not claim "you are not signed in" before anything has looked.
  * 3. *Signed out* — the form.
  * 4. *Signed up, not confirmed* — the owner switched email confirmation on (M2e), so creating
@@ -297,10 +297,10 @@ export default function AccountScreen() {
   const [adopted, setAdopted] = useState(0);
   // Non-null only while a sign-out attempt has failed and not yet been retried — cleared at the
   // START of the next attempt, never on a timer, so it reads as "still true" for exactly as
-  // long as it still is (`GearPresetScreen`'s own rule for its two notices).
+  // long as it still is (`CertificationScreen`'s own rule for its notices).
   const [signOutError, setSignOutError] = useState<string | null>(null);
 
-  // §10's in-flight guard, in the two halves that must not be confused (GearPresetScreen.tsx):
+  // §10's in-flight guard, in the two halves that must not be confused (CertificationScreen.tsx):
   // the ref is written and read synchronously, so the second tap of a double-tap is turned away
   // before it reaches the network; `busy` is only how that is SHOWN, a render flag that by
   // definition lags a render behind and could never have enforced anything. Without the ref a
@@ -469,7 +469,7 @@ export default function AccountScreen() {
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
         <BackControl styles={styles} />
         {/* Heading and way out and nothing else: M1f's rule, which `DiveDetailScreen` and
-            `GearPresetScreen` both apply to their own not-found branches — a screen must not
+            `CertificationScreen` both apply to their own not-found branches — a screen must not
             say "you are not signed in" before anything has looked. The heading stays put
             through all of it, so this is a screen filling in rather than one appearing. */}
         <View style={styles.settingsContent}>
@@ -603,7 +603,7 @@ export default function AccountScreen() {
             </View>
           )}
 
-          {/* At the END of the content — the position *Delete dive* and *Delete preset*
+          {/* At the END of the content — the position *Delete dive* and *Delete certification*
               occupy, for the reason those record: the one act that removes something should
               take a deliberate reach. There is no footer on this branch, because signing out
               is not this screen's primary action and putting it in the slot §0.5 reserves for
@@ -809,7 +809,7 @@ export default function AccountScreen() {
       </ScrollView>
 
       {/* §0.5: the primary action sits in the bottom third — a fixed footer outside the
-          scroll, the dive form's and the preset editor's own arrangement. `insets.bottom` is
+          scroll, the dive form's and the certification editor's own arrangement. `insets.bottom` is
           the one value here that cannot live in a scheme-only stylesheet, and it stays
           composed onto the footer rather than onto the toggle now standing below the button:
           the clearance belongs to whatever this block's bottom edge turns out to be, and it

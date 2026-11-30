@@ -636,7 +636,7 @@ describe('a screen title', () => {
     for (const other of [
       styles.formHeading,
       styles.settingsHeading,
-      styles.presetHeading,
+      styles.certificationHeading,
       // Issue #19's *Choose a site*, and the *New dive site* page it pushes.
       styles.pickerHeading,
       styles.newPlaceHeading,
@@ -1226,11 +1226,10 @@ describe('the app content column', () => {
     'formTile',
     // ...and the empty slot of a short tile row, which carries the tile's padding to keep its width.
     'formTileSpacer',
-    'formPresetAction',
     'formSaveError',
     'reorderNotice',
     'settingsNotice',
-    'presetNotice',
+    'certificationNotice',
     // A map mark's own pills: the padding inside the count pill and inside a name beside a mark,
     // at map scale (issue #84). Nothing about them is where a screen's content begins — they are
     // not on a screen's column at all, they are on Apple's cartography.
@@ -1247,6 +1246,8 @@ describe('the app content column', () => {
     'mapDirectoryActionPill',
     'mapSheetAction',
     'mapSheetActionPill',
+    // *+ Add cylinder* (#44): the pill's own label padding, inside the 48 dp target around it.
+    'formAddCylinderPill',
     // The focused field's card (2026-11-14): its padding is a distance inside the card, and its
     // negative margin exactly undoes it, so what the card holds sits on the column. That
     // cancellation is asserted on its own below rather than taken on trust here.
@@ -1284,7 +1285,7 @@ describe('the app content column', () => {
   ];
 
   // The surfaces this is about, named so the test says which screens it is claiming — the
-  // Dives list, the first-run screen, the dive detail, the form, Settings and the preset
+  // Dives list, the first-run screen, the dive detail, the form, Settings and the certification
   // editor. This half catches a rename or a deletion; the sweep above catches a drift, and
   // catches it whether or not anyone remembered to add the style here.
   const COLUMN = [
@@ -1311,12 +1312,11 @@ describe('the app content column', () => {
     'formFieldError',
     'formBack',
     'formFooter',
-    'formPresetActions',
-    'presetHeading',
+    'certificationHeading',
     'settingsHeading',
     'settingsCaption',
     'settingsSectionTitle',
-    'settingsPresetEmpty',
+    'settingsCertificationEmpty',
     // The Map tab (M2n): its title and the layer line under it, and the three blocks of the
     // sheet a tapped site opens. The sheet is a panel over the map rather than a screen, and it
     // still hangs off the app's one column — a site's name starting 4 pt inboard of the dive
@@ -1407,7 +1407,7 @@ describe('the app content column', () => {
     for (const scheme of ['dark', 'light'] as const) {
       const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
       const column = sheet.diveRow?.paddingHorizontal;
-      for (const name of ['reorderNotice', 'settingsNotice', 'syncNotice', 'formSaveError', 'presetNotice', 'detailDeleteError']) {
+      for (const name of ['reorderNotice', 'settingsNotice', 'syncNotice', 'formSaveError', 'certificationNotice', 'detailDeleteError']) {
         expect([name, sheet[name]?.marginHorizontal]).toEqual([name, column]);
       }
     }
@@ -1619,9 +1619,9 @@ describe('the account screen', () => {
 
     // The sentence under a row, shared with Settings — one definition, two names.
     expect(styles.accountCaptionText).toBe(styles.settingsCaptionText);
-    // The notice, shared with the preset editor's own failed save.
-    expect(styles.accountNotice).toBe(styles.presetNotice);
-    expect(styles.accountNoticeText).toBe(styles.presetNoticeText);
+    // The notice, shared with the certification editor's own failed save.
+    expect(styles.accountNotice).toBe(styles.certificationNotice);
+    expect(styles.accountNoticeText).toBe(styles.certificationNoticeText);
     // *Forgot password?* is §0.6's quiet pill — the day strip's *Reorder* — not a look-alike.
     expect(styles.accountForgotPill).toBe(styles.dayStripActionPill);
     expect(styles.accountForgotLabel).toBe(styles.dayStripActionLabel);
@@ -1631,7 +1631,7 @@ describe('the account screen', () => {
   });
 
   /**
-   * The two rows on Settings that are not settings — a preset's name and §3's account & sync —
+   * The two rows on Settings that are not settings — a card's name and §3's account & sync —
    * wear one ink, and it is not the ink a label wears. §0.6: "ink versus muted ink is the only
    * lever", §0.1 rules out a hue, and the chevron "is never spent on navigation".
    */
@@ -1639,7 +1639,7 @@ describe('the account screen', () => {
     const styles = makeStyles(scheme);
     const theme = themeFor(scheme);
 
-    expect(styles.settingsAccountLabel).toBe(styles.settingsPresetName);
+    expect(styles.settingsAccountLabel).toBe(styles.settingsCertificationName);
     expect((styles.settingsAccountLabel as Record<string, unknown>).color).toBe(theme.fg);
     // The contrast is the rule: a row taking the label's own muted ink would be
     // indistinguishable from `Units` with its value missing.
@@ -1819,5 +1819,15 @@ describe('catalogue fact rows', () => {
       expect(value.flexShrink).toBe(1);
       expect(value.textAlign).toBe('right');
     }
+  });
+});
+
+describe('the assumed-size helper under the size chips', () => {
+  // The simulator pass (#44) found its ≈ on the screen's edge and the sentence running past the
+  // right one: it sits between rows, outside any field, so it must carry the rows' own inset.
+  it.each(['dark', 'light'] as const)('is inset like the form rows around it (%s)', (scheme) => {
+    const styles = makeStyles(scheme);
+    const helper = styles.formAssumedHelper as Record<string, unknown>;
+    expect(helper.paddingHorizontal).toBe((styles.formField as Record<string, unknown>).paddingHorizontal);
   });
 });

@@ -71,6 +71,24 @@ it('inverts the chosen chip, ground and ink together', async () => {
   expect(inkOf('Fresh')).not.toContain(styles.formChipTextSelected);
 });
 
+// #44: the size the app assumed stands in the row as a dashed, unfilled chip, and only while it
+// is not the chosen one — a chosen chip is inverted, whatever was assumed. Pressing it chooses it.
+it('outlines the assumed option, and drops the outline once something is chosen', async () => {
+  const styles = makeStyles('dark');
+  const onChange = jest.fn();
+  const styleOf = (t: RenderResult, label: string) => [findChip(t, label).props.style].flat(5);
+  const assumed = await renderChips({ assumed: 'fresh', onChange });
+  expect(styleOf(assumed, 'Fresh')).toContain(styles.formChipAssumed);
+  expect(styleOf(assumed, 'Salt')).not.toContain(styles.formChipAssumed);
+  expect(findChip(assumed, 'Fresh').props.accessibilityState).toEqual({ selected: false });
+  await fireEvent.press(findChip(assumed, 'Fresh'));
+  expect(onChange).toHaveBeenCalledWith('fresh');
+
+  const chosen = await renderChips({ assumed: 'fresh', value: 'fresh' });
+  expect(styleOf(chosen, 'Fresh')).not.toContain(styles.formChipAssumed);
+  expect(styleOf(chosen, 'Fresh')).toContain(styles.formChipSelected);
+});
+
 // A screen reader hears the field AND the value, so a diver moving through a form of chip
 // rows can tell one row's "Salt" from another's — and the selection state is announced as
 // state rather than baked into the words.

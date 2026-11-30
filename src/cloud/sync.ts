@@ -42,14 +42,7 @@ import {
   repointDivesToSurvivors,
   tombstoneAllDives,
 } from '../db/dives';
-import {
-  applyPulledGearPresets,
-  clearGearPresetDirtyFlags,
-  countPendingGearPresets,
-  pendingGearPresets,
-  tombstoneAllGearPresets,
-} from '../db/gearPresets';
-import { certifications, diveCenters, diveSamples, diveSites, dives, gearPresets } from '../db/schema';
+import { certifications, diveCenters, diveSamples, diveSites, dives } from '../db/schema';
 import { getLastPulledAt, recordPull } from '../db/syncState';
 import type { Db } from '../db/types';
 
@@ -60,7 +53,7 @@ import type { Db } from '../db/types';
  * written first; every rule below is the client's side of a sentence stated there. §4.1 makes
  * this module the owner of *a sync cycle* — what goes up, what comes down, in what order, and
  * what is written down afterwards. It owns no row: every write goes through `db/dives.ts`,
- * `db/gearPresets.ts`, `db/catalogue.ts` and `db/syncState.ts`, which own their tables.
+ * `db/catalogue.ts` and `db/syncState.ts`, which own their tables.
  *
  * ── **No round trip has ever been performed from this repository** ────────────────────────
  *
@@ -176,7 +169,7 @@ function synced<Pending extends object, Pulled extends object>(spec: {
 }
 
 /**
- * The six tables §7.1 pushes and §7.2 pulls: "dives, presets, and any sites or centers
+ * The five tables §7.1 pushes and §7.2 pulls: "dives and any sites or centers
  * created offline", §6's certification wallet, the import spec's depth profiles, plus the
  * community catalogue coming the other way.
  *
@@ -200,14 +193,6 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
     tombstoneAll: tombstoneAllDives,
   }),
   synced({
-    table: gearPresets,
-    pending: pendingGearPresets,
-    clear: clearGearPresetDirtyFlags,
-    apply: applyPulledGearPresets,
-    countPending: countPendingGearPresets,
-    tombstoneAll: tombstoneAllGearPresets,
-  }),
-  synced({
     table: certifications,
     pending: pendingCertifications,
     clear: clearCertificationDirtyFlags,
@@ -215,7 +200,7 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
     countPending: countPendingCertifications,
     tombstoneAll: tombstoneAllCertifications,
   }),
-  // **The sixth table, and it needed no protocol change** — a series is one row keyed by its
+  // **The fifth table, and it needed no protocol change** — a series is one row keyed by its
   // dive's id, so §7's whole-row LWW carries it exactly as it carries a dive. It is also
   // *immutable*: nothing in the app edits a profile, so the only conflict LWW can meet is a
   // re-import of the same file, whose content is identical.
@@ -257,7 +242,7 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
  */
 const DIRTY_KEY = 'dirty' satisfies keyof PushableTable;
 
-/** The wire name of a table — `dives`, `gear_presets`, … — read off the schema rather than
+/** The wire name of a table — `dives`, `dive_sites`, … — read off the schema rather than
  * written down again, so the key in a payload cannot drift from the table it came from. */
 export function wireTableName(table: PushableTable): string {
   return getTableName(table);
@@ -642,7 +627,7 @@ export async function syncNow(db: Db, client: SupabaseClient): Promise<SyncRepor
  * answer the same way here — with the rows.
  *
  * Summed across every table in `SYNCED_TABLES` on purpose: a per-table check would let a
- * diver's dives be erased because their *presets* were the thing that had not gone up. It is
+ * diver's dives be erased because their *certifications* were the thing that had not gone up. It is
  * the list rather than a count for the same reason — a table added to the protocol and left
  * out of this sum would be rows the wipe never noticed were still owed.
  */

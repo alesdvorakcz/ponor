@@ -1,6 +1,6 @@
 import { todayCalendarDate } from './datetime';
 import { dive } from './diveFixture';
-import { CARRIED_FIELDS, carryOverFrom } from './carryOver';
+import { CARRIED_FIELDS, carryOverFrom, shiftTankPaths } from './carryOver';
 import { diveFormSchema } from './diveFormSchema';
 
 /**
@@ -20,7 +20,7 @@ const previous = dive({
   visibility: 'high', visibilityM: 25, waterTempC: 26, airTempC: 30, waves: 1, current: 2, surge: 0,
   weather: 'sunny', rating: 5, title: 'Arch dive', notes: 'Arch at 30 m',
   tanks: [
-    { material: 'steel', configuration: 'twinset', sizeL: 12, workingBar: 232, o2Pct: 21, hePct: 0, startBar: 200, endBar: 60 },
+    { role: null, sizeBasis: null, material: 'steel', configuration: 'twinset', sizeL: 12, workingBar: 232, o2Pct: 21, hePct: 0, startBar: 200, endBar: 60 },
   ],
 });
 
@@ -268,5 +268,42 @@ describe('shape', () => {
   it('produces values the real form schema accepts, so a stale shape cannot slip past this module', () => {
     const c = carryOverFrom(previous);
     expect(() => diveFormSchema.parse(c)).not.toThrow();
+  });
+});
+
+describe('carrying cylinder sizes', () => {
+  const cyl = (over: object) => dive({ tanks: [{ role: 'back', sizeBasis: null, material: null, configuration: null, sizeL: null, workingBar: null, o2Pct: 21, hePct: null, startBar: 200, endBar: 60, ...over }] });
+
+  it('carries an assumed cylinder without its assumed size, so the next dive assumes again', () => {
+    const t = carryOverFrom(cyl({ sizeL: 12, material: 'steel', sizeBasis: 'assumed' })).tanks?.[0];
+    expect(t).toMatchObject({ sizeL: null, material: null, workingBar: null, sizeBasis: null, role: 'back' });
+  });
+
+  it('carries a picked size and not specified as they are', () => {
+    const picked = carryOverFrom(cyl({ sizeL: 15, material: 'steel' })).tanks?.[0];
+    expect(picked).toMatchObject({ sizeL: 15, material: 'steel', sizeBasis: null });
+    const none = carryOverFrom(cyl({ sizeBasis: 'not_specified' })).tanks?.[0];
+    expect(none?.sizeBasis).toBe('not_specified');
+  });
+});
+
+describe('shiftTankPaths', () => {
+  it('drops the removed cylinders and moves later ones down, leaving other paths alone', () => {
+    const paths = new Set(['buddy', 'tanks.0.o2Pct', 'tanks.1.o2Pct', 'tanks.2.sizeL', 'tanks.3.hePct']);
+    expect([...shiftTankPaths(paths, { removed: [1] })].sort()).toEqual(
+      ['buddy', 'tanks.0.o2Pct', 'tanks.1.sizeL', 'tanks.2.hePct'].sort(),
+    );
+    expect([...shiftTankPaths(paths, { removed: [1, 2] })].sort()).toEqual(['buddy', 'tanks.0.o2Pct', 'tanks.1.hePct'].sort());
+  });
+
+  it('changes nothing when nothing is removed', () => {
+    expect([...shiftTankPaths(new Set(['tanks.2.sizeL']), {})]).toEqual(['tanks.2.sizeL']);
+  });
+
+  it('moves cylinders at or after an inserted one up, leaving the inserted one unmarked', () => {
+    const paths = new Set(['tanks.0.o2Pct', 'tanks.1.o2Pct', 'tanks.2.sizeL', 'buddy']);
+    expect([...shiftTankPaths(paths, { inserted: [1] })].sort()).toEqual(
+      ['buddy', 'tanks.0.o2Pct', 'tanks.2.o2Pct', 'tanks.3.sizeL'].sort(),
+    );
   });
 });

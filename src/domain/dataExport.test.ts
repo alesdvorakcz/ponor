@@ -2,7 +2,7 @@ import type { DiveSample } from '../db/schema';
 import { setActiveLanguage } from '../i18n';
 import { csvExport, isOwnCatalogueRow, jsonExport, type ExportSource } from './dataExport';
 import { dive } from './diveFixture';
-import type { Certification, DiveCenter, DiveSite, GearPreset, Tank } from './types';
+import type { Certification, DiveCenter, DiveSite, Tank } from './types';
 
 /**
  * **Asserted against literal expected text, never against a reader of our own.**
@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 const tank = (over: Partial<Tank> = {}): Tank => ({
-  material: null,
+  role: null, sizeBasis: null, material: null,
   configuration: null,
   sizeL: null,
   workingBar: null,
@@ -41,7 +41,6 @@ const tank = (over: Partial<Tank> = {}): Tank => ({
 const source = (over: Partial<ExportSource> = {}): ExportSource => ({
   dives: [],
   diveSamples: [],
-  gearPresets: [],
   certifications: [],
   diveSites: [],
   diveCenters: [],
@@ -63,18 +62,18 @@ const METRIC_HEADER =
   'computed_dive_number,status,date,time_in,duration_min,site,center,entry,salinity,water_body,' +
   'max_depth_m,avg_depth_m,water_temp_c,air_temp_c,visibility,visibility_m,' +
   'waves,current,surge,weather,suit,suit_thickness_mm,equipment,weights_kg,weights_feel,buddy,' +
-  'guide,title,notes,rating,cylinder_1_material,cylinder_1_configuration,cylinder_1_size_l,' +
-  'cylinder_1_working_pressure_bar,cylinder_1_o2_pct,cylinder_1_he_pct,' +
+  'guide,title,notes,rating,cylinder_1_role,cylinder_1_material,cylinder_1_configuration,' +
+  'cylinder_1_size_l,cylinder_1_size_basis,cylinder_1_working_pressure_bar,cylinder_1_o2_pct,cylinder_1_he_pct,' +
   'cylinder_1_start_pressure_bar,cylinder_1_end_pressure_bar';
 
-/** The same thirty-eight columns for an imperial diver — four headers differ, and they are the four
+/** The same thirty-nine columns for an imperial diver — four headers differ, and they are the four
  * §3 gives a unit pair. */
 const IMPERIAL_HEADER =
   'computed_dive_number,status,date,time_in,duration_min,site,center,entry,salinity,water_body,' +
   'max_depth_ft,avg_depth_ft,water_temp_f,air_temp_f,visibility,visibility_ft,' +
   'waves,current,surge,weather,suit,suit_thickness_mm,equipment,weights_lb,weights_feel,buddy,' +
-  'guide,title,notes,rating,cylinder_1_material,cylinder_1_configuration,cylinder_1_size_l,' +
-  'cylinder_1_working_pressure_psi,cylinder_1_o2_pct,cylinder_1_he_pct,' +
+  'guide,title,notes,rating,cylinder_1_role,cylinder_1_material,cylinder_1_configuration,' +
+  'cylinder_1_size_l,cylinder_1_size_basis,cylinder_1_working_pressure_psi,cylinder_1_o2_pct,cylinder_1_he_pct,' +
   'cylinder_1_start_pressure_psi,cylinder_1_end_pressure_psi';
 
 /** The file with its byte-order mark taken off, split into records. The mark is `format/csv.ts`'s
@@ -104,6 +103,7 @@ const full = dive({
   rating: 4,
   tanks: [
     tank({
+      role: 'back',
       material: 'steel',
       configuration: 'single',
       sizeL: 12,
@@ -149,14 +149,14 @@ describe('csvExport — a whole file, written out', () => {
     expect(text.slice(1)).toBe(
       [
         METRIC_HEADER,
-        // The dive with almost nothing on it: three values and thirty-seven empty positions,
+        // The dive with almost nothing on it: three values and thirty-eight empty positions,
         // still in their columns. §0.4 — a gap is not a zero and not an empty string that reads
         // as a value.
-        '101,logged,2026-08-16,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+        '101,logged,2026-08-16,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
         // The full one. The note is quoted and its quote doubled; the Czech site name is
         // untouched; the equipment set is one space-separated cell.
         '102,logged,2026-08-17,09:15,47,Divoká Šárka,,,,,24.6,,12,,,,,,,,,,hood torch,6.5,,,,,' +
-          '"said "",\nthen left",4,steel,single,12,232,32,,210,60',
+          '"said "",\nthen left",4,back,steel,single,12,,232,32,,210,60',
         '',
       ].join('\r\n'),
     );
@@ -169,7 +169,7 @@ describe('csvExport — a whole file, written out', () => {
       // 3365/3046/870 psi. The cylinder's 12 L stays 12 L: a cubic foot measures free gas
       // rather than water capacity, so §3's four pairs do not include one (format/units.ts).
       '1,logged,2026-08-17,09:15,47,Divoká Šárka,,,,,81,,54,,,,,,,,,,hood torch,14,,,,,' +
-        '"said "",\nthen left",4,steel,single,12,3365,32,,3046,870',
+        '"said "",\nthen left",4,back,steel,single,12,,3365,32,,3046,870',
     );
   });
 });
@@ -244,14 +244,27 @@ describe('csvExport — cylinders', () => {
 
   it('writes every cylinder’s pressure, not just the first', () => {
     const line = records(csvExport(source({ dives: [three] }), 'metric').text)[1] ?? '';
-    expect(line.endsWith(',steel,,,,,,200,,alu,,,,,,190,,alu,,,,,,180,')).toBe(true);
+    expect(line.endsWith(',,steel,,,,,,,200,,,alu,,,,,,,190,,,alu,,,,,,,180,')).toBe(true);
   });
 
   it('leaves the blocks a dive does not fill as empty positions', () => {
     const text = csvExport(source({ dives: [full, three] }), 'metric').text;
     // `full` has one cylinder in a logbook whose widest rig is three, so its row still carries
     // three blocks and the last two are empty.
-    expect(records(text)[1]?.endsWith(',steel,single,12,232,32,,210,60,,,,,,,,,,,,,,,,')).toBe(true);
+    expect(records(text)[1]?.endsWith(',back,steel,single,12,,232,32,,210,60,,,,,,,,,,,,,,,,,,,,')).toBe(true);
+  });
+
+  it('says which cylinder size was assumed, in the size_basis cell', () => {
+    const assumed = dive({
+      date: '2026-08-21',
+      tanks: [tank({ role: 'back', material: 'steel', sizeL: 12, sizeBasis: 'assumed', startBar: 200 })],
+    });
+    const [header, line] = records(csvExport(source({ dives: [assumed] }), 'metric').text);
+    const cells = (line ?? '').split(',');
+    const at = (name: string) => cells[(header ?? '').split(',').indexOf(name)];
+    expect(at('cylinder_1_size_basis')).toBe('assumed');
+    expect(at('cylinder_1_size_l')).toBe('12');
+    expect(at('cylinder_1_role')).toBe('back');
   });
 
   it('keeps one block for a logbook that has recorded no cylinder at all', () => {
@@ -306,15 +319,6 @@ describe('jsonExport', () => {
     deletedAt: null,
     dirty: false,
   };
-  const preset: GearPreset = {
-    id: 'preset-1',
-    name: 'twin 12 steel',
-    tanks: [tank({ material: 'steel', configuration: 'twinset', sizeL: 12 })],
-    createdAt: '2026-08-01T00:00:00.000Z',
-    updatedAt: '2026-08-01T00:00:00.000Z',
-    deletedAt: null,
-    dirty: false,
-  };
   const card: Certification = {
     id: 'cert-1',
     agency: 'SSI',
@@ -334,7 +338,7 @@ describe('jsonExport', () => {
       text.startsWith(
         '{\n' +
           '  "format": "ponor-logbook-export",\n' +
-          '  "version": 1,\n' +
+          '  "version": 2,\n' +
           '  "exportedAt": "2026-09-06T08:30:00.000Z",\n' +
           '  "units": "si",\n' +
           '  "divesBefore": 100,\n',
@@ -357,13 +361,13 @@ describe('jsonExport', () => {
     const text = jsonExport(
       source({
         dives: [full],
-        gearPresets: [preset],
         certifications: [card],
         diveSites: [site],
         diveCenters: [],
       }),
     ).text;
-    expect(text).toContain('"twin 12 steel"');
+    // The cylinder presets are gone (#44), and so is their key: version 2 is the file without it.
+    expect(text).not.toContain('gearPresets');
     expect(text).toContain('"Open Water"');
     expect(text).toContain('"12345"');
     expect(text).toContain(`"name": "${CZECH_SITE}"`);
@@ -443,7 +447,7 @@ describe('jsonExport', () => {
 
   it('leaves out the sync flag, which is this phone’s and not the diver’s', () => {
     const text = jsonExport(
-      source({ dives: [full], gearPresets: [preset], certifications: [card], diveSites: [site] }),
+      source({ dives: [full], certifications: [card], diveSites: [site] }),
     ).text;
     expect(text).not.toContain('"dirty"');
   });

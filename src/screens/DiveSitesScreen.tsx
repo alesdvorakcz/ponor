@@ -179,7 +179,7 @@ export default function DiveSitesScreen() {
  * all). A site the search found by another name it goes by says which first — *also called Stone
  * Gate · …* — through `withAlsoCalled`, the picker's own words for it (#31).
  *
- * `formField`/`formFieldRow` is the row, exactly as Settings' preset and certification rows and
+ * `formField`/`formFieldRow` is the row, exactly as Settings' certification rows and
  * the centres directory's own rows are: §0.6's row grammar, not a fifth vocabulary for a name over
  * a summary. The announcement says what pressing it does rather than merely what the row is
  * called — Settings' own rule for every row that opens something.

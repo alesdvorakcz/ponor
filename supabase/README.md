@@ -6,7 +6,9 @@ All seven have been run, by the owner, on his own project — see [Applied](#app
 M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
 is [below](#applying-m2q-to-a-project-that-already-has-files-16). #31's and #39's upgrade went up
-on 2026-11-29, as one paste ([Applying #39](#applying-39-to-a-project-that-already-has-files-17)). **No one working in this repository has credentials for
+on 2026-11-29, as one paste ([Applying #39](#applying-39-to-a-project-that-already-has-files-17)).
+\#44 then removes the cylinder presets' table from files 2–4; what to paste is
+[Applying #44](#applying-44-to-a-project-that-already-has-files-17). **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
 the CLI is supported but not required, and nothing assumes a linked project.
@@ -170,6 +172,39 @@ these files in every column, constraint, index, function body, grant, policy, tr
 flag. On it, a dive without the pair, a site with no position and a near-duplicate site all pushed
 — the recheck flagged the last, which the project has never shown — and a dive still carrying
 `latitude` was refused.
+
+### Applying #44 to a project that already has files 1–7
+
+Issue #44 replaces the named cylinder presets with setups learned from the diver's own dives, so
+the `gear_presets` table has no job left. File 2 no longer creates it or its index, file 3 no
+longer enables RLS or creates policies for it, and file 4's `push_changes` and `pull_changes` no
+longer name it — `push_changes` also drops `gear_presets` from the table allow-list. A project
+that already has the table drops it by hand, **after** file 4 has replaced the two functions, so
+that nothing still refers to the table when it goes. Its policies and its index go with it.
+
+**The simplest way is one paste**, between `begin;` and `commit;`, in this order:
+
+```sql
+begin;
+-- the whole of migrations/20260902090300_sync_rpcs.sql (file 4), pasted here
+drop table if exists public.gear_presets;
+commit;
+```
+
+Either all of it lands or none of it does, so there is no moment at which a push or a pull names a
+table that is gone. File 4 comes first for that reason: the other order would leave the old
+`push_changes` and `pull_changes` failing on a missing table until file 4 landed. Files 2 and 3
+need no re-run — they only ever created what the `drop` removes, and a fresh project simply never
+creates it. The project's cylinder presets were the owner's own test data.
+
+**After it, a build from before #44 stops syncing.** It still sends a `gear_presets` key with
+every push, and `push_changes` refuses a table it has no entry for (`unknown table`, the allow-list
+in file 4). That is the cost #44 accepts: the only build in use is the owner's TestFlight build, so
+the line and the new build ship together. A build from #44 on sends no such key, and a pull no
+longer returns one.
+
+`drop table if exists` can be pasted again, and so can file 4 (`create or replace`): a second
+paste changes nothing.
 
 <a id="applying-m2q-to-a-project-that-already-has-files-16"></a>
 **Applying M2q to a project that already has files 1–6 is file 7 and then file 4, in that
@@ -387,7 +422,7 @@ check that the diver's rows are gone and that any site they created is still the
 ## The parity checks
 
 `src/db/schemaParity.test.ts` reads the migration files above and `src/db/schema.ts` and
-fails when they disagree about the columns of `dives` or `gear_presets`, in either
+fails when they disagree about the columns of `dives` or `certifications`, in either
 direction. It exists because §6 opens by claiming the two schemas are the same, and that
 claim was previously checked by nobody.
 

@@ -35,7 +35,7 @@ set search_path = public, extensions;
 -- `id`, `user_id`, `date`, the two timestamps, and the columns whose empty value already
 -- means "not recorded": `tanks` and `equipment` (`'[]'`, §6's stated one exception),
 -- `series`, and #31's catalogue sets `site_types`, `alt_names`, `services` and `agencies`
--- (`'[]'` likewise), `dives.status` (`'logged'`), `gear_presets.name`, and the community
+-- (`'[]'` likewise), `dives.status` (`'logged'`), and the community
 -- `status` (`'active'`). Each of those mirrors a NOT NULL that `src/db/schema.ts` already
 -- has, which is what "the same schema" means.
 --
@@ -197,22 +197,6 @@ create table if not exists public.dive_centers (
   deleted_at timestamptz
 );
 
--- Named cylinder sets, private. Cylinders and gas and nothing else (§10) — the suit,
--- hood, gloves, boots and weights this table once carried are filled by carry-over
--- instead, and a preset holding them too would be a second, staler source.
---
--- The table keeps the name `gear_presets` because §6 and §7 both name it that and
--- §7 pushes it by that name.
-create table if not exists public.gear_presets (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users (id) on delete cascade,
-  name text not null,
-  tanks jsonb not null default '[]'::jsonb,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  deleted_at timestamptz
-);
-
 -- The certification wallet (§6), private. Manual entry — no agency exposes a public API.
 -- Card photos join with v1.1 photos, so there is no path column here yet.
 --
@@ -291,7 +275,6 @@ create table if not exists public.profiles (
 -- ─────────────────────────────────────────────────────────────────────────────────────
 
 create index if not exists dives_user_id_updated_at_idx on public.dives (user_id, updated_at);
-create index if not exists gear_presets_user_id_updated_at_idx on public.gear_presets (user_id, updated_at);
 create index if not exists certifications_user_id_updated_at_idx on public.certifications (user_id, updated_at);
 create index if not exists dive_samples_user_id_updated_at_idx on public.dive_samples (user_id, updated_at);
 

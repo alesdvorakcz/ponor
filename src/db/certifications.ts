@@ -22,9 +22,9 @@ import { EVERY_ROW } from './wipe';
 
 /**
  * Every write to a certification (DESIGN.md §3's wallet, §6's table), and the
- * `undefined` = don't touch / `null` = clear patch contract — `db/dives.ts` and
- * `db/gearPresets.ts` are this file's two models, and §4.1 gains a third row for the same
- * reason it holds the other two: a screen issuing its own UPDATE would be outside every rule
+ * `undefined` = don't touch / `null` = clear patch contract — `db/dives.ts` is
+ * this file's model, and §4.1 holds it for the same
+ * reason it holds that one: a screen issuing its own UPDATE would be outside every rule
  * in `db/dirty.ts`, and would fail nothing.
  *
  * **The server half already exists.** M2a created `public.certifications`, `push_changes`
@@ -34,8 +34,7 @@ import { EVERY_ROW } from './wipe';
  */
 
 /**
- * Fields nothing may set after the row is created — the same five `db/dives.ts` and
- * `db/gearPresets.ts` name, for the same reasons: `id` is the primary key, `createdAt` is the
+ * Fields nothing may set after the row is created — the same five `db/dives.ts` names, for the same reasons: `id` is the primary key, `createdAt` is the
  * audit trail (§2.5 reads it as an ordering tier and §7 preserves it), `updatedAt` is stamped
  * by the writers below, `deletedAt` only ever moves through `softDeleteCertification`, and
  * `dirty` is a consequence of a write rather than its subject — a patch able to carry
@@ -47,13 +46,13 @@ type ImmutableField = (typeof IMMUTABLE_FIELDS)[number];
 
 /**
  * Anything a caller may set, and **nothing is required** — unlike a dive, which keeps its
- * date, and a preset, which keeps its name. §6 makes every column here nullable and
+ * date. §6 makes every column here nullable and
  * `Certification`'s own docblock says why: there is no one field the others are meaningless
  * without.
  *
  * That a wholly empty card may not be *authored* is a different claim and lives where a
  * screen can act on it (`certificationRefusal`, domain/certifications.ts). It is not enforced
- * here for `presetNamed`'s stated reason: a check inside the repository would need the same
+ * here because a check inside the repository would need the same
  * verdict a screen has already computed, and would leave that screen with nothing to *say*.
  */
 export type NewCertificationInput = Partial<Omit<Certification, ImmutableField>>;
@@ -62,9 +61,7 @@ export type NewCertificationInput = Partial<Omit<Certification, ImmutableField>>
  * What `updateCertification` accepts: any of the five fields, each either a new value or
  * `null` to clear it.
  *
- * **The untouched/cleared distinction `GearPresetPatch` deliberately does not carry.** A
- * preset's two columns are NOT NULL, so neither can be cleared and "here is the new value" is
- * the whole vocabulary; every column here is nullable, so `null` has to mean *clear this* and
+ * **The untouched/cleared distinction.** Every column here is nullable, so `null` has to mean *clear this* and
  * a carried `undefined` has to mean *leave it alone* — which is exactly `DivePatch`'s
  * contract, enforced below by the same `withoutUndefinedFields` rule (see `db/dives.ts` for
  * the entry time this silently erased before that rule existed).
@@ -74,7 +71,7 @@ export type CertificationPatch = Partial<Omit<Certification, ImmutableField>>;
 /**
  * Type-level proof that the `certifications` row and the `Certification` domain type describe
  * the same shape, so `toCertification`'s cast below has a contract to lean on. The assertion
- * `db/dives.ts`'s `Mutual` and `db/gearPresets.ts`'s `MutualGearPreset` both make; if it stops
+ * `db/dives.ts`'s `Mutual` makes; if it stops
  * compiling, `schema.ts` and `domain/types.ts` have drifted apart — fix the drift, do not
  * loosen this.
  */
@@ -86,14 +83,14 @@ export type MutualCertification = Assert<
 >;
 
 /**
- * The tombstone filter for this table (`liveRows`, db/tombstone.ts) — the rule `liveDives` and
- * `livePresets` name for theirs, from the same owner rather than a third `isNull` written
+ * The tombstone filter for this table (`liveRows`, db/tombstone.ts) — the rule `liveDives`
+ * names for its own, from the same owner rather than a third `isNull` written
  * here. Every read below goes through it.
  */
 const liveCertifications = liveRows(certifications);
 
 function toCertification(row: typeof certifications.$inferSelect): Certification {
-  // A plain widening, unlike `toDive`/`toGearPreset`: every column here is `text` or the
+  // A plain widening, unlike `toDive`: every column here is `text` or the
   // boolean flag, so there is no JSON blob to re-check `Array.isArray` on and no integer
   // affinity to round. `MutualCertification` above is what makes it sound.
   return row;
@@ -126,7 +123,7 @@ function withNormalisedDates<T extends object>(input: T): T {
  * `NewCertificationInput`'s `Omit` keeps `IMMUTABLE_FIELDS` out at the type level, but that
  * guarantee is compile-time only — a cast or an untyped payload could still carry one, and a
  * bare `{ ...patch }` would spread it straight into the statement. Same strip `db/dives.ts`
- * and `db/gearPresets.ts` apply, and for the same reasons.
+ * applies, and for the same reasons.
  */
 function withoutImmutableFields<T extends object>(patch: T): Omit<T, ImmutableField> {
   const safe = { ...patch } as Record<string, unknown>;
@@ -153,7 +150,7 @@ export async function createCertification(
   input: NewCertificationInput = {},
 ): Promise<Certification> {
   // The clock and the dirty flag from one stamp, and `createdAt` from the same one — see
-  // `stampLocalWrite` (db/dirty.ts); `createDive` and `createGearPreset` are written
+  // `stampLocalWrite` (db/dirty.ts); `createDive` is written
   // identically.
   const stamp = stampLocalWrite();
   const id = newId();
@@ -189,7 +186,7 @@ export async function getCertification(db: Db, id: string): Promise<Certificatio
 }
 
 /**
- * The wallet read, tombstone-filtered and deliberately UNSORTED — `gearPresetRowsQuery`'s
+ * The wallet read, tombstone-filtered and deliberately UNSORTED — `diveRowsQuery`'s
  * shape and the same split for the same reason: `listCertifications` awaits it, and
  * `useCertifications` hands it to drizzle's `useLiveQuery`, which needs a synchronous query it
  * can re-run on every database change. The order is `compareCertifications`' alone
@@ -201,7 +198,7 @@ export function certificationRowsQuery(db: Db) {
 }
 
 /**
- * Raw rows to sorted domain certifications — `toGearPresets`' counterpart and the same
+ * Raw rows to sorted domain certifications — `toDives`' counterpart and the same
  * contract. Takes `unknown[]` because `useLiveQuery`'s `.data` is typed that loosely, and
  * sorts what it is given rather than trusting the caller's order, because `useLiveQuery` makes
  * no ordering promise at all.
@@ -224,16 +221,15 @@ export async function listCertifications(db: Db): Promise<Certification[]> {
  * **A write that changes nothing must not advance `updated_at`.** §7 is whole-row
  * last-write-wins keyed on that column, so a no-op write makes the device that did nothing
  * win the conflict against the device that did something. `updateDive` closes this by diffing
- * in the domain before it is ever called; `updateGearPreset` compares its two values here
- * because a preset has no diff to hand it. This is the second shape and needs the stricter
- * form of it: the editor hands over **all five fields every time** (it has no dirty tracking —
+ * in the domain before it is ever called; this one has no diff to be handed, so it needs
+ * the stricter form of it: the editor hands over **all five fields every time** (it has no dirty tracking —
  * see `CertificationScreen`), so an unchanged Save arrives as a full patch that is not empty
  * and would write. The comparison is therefore per field, against the row as it stands, over
  * the values as they will actually be stored — dates already canonicalised, because
  * `2026-8-1` and `2026-08-01` are the same date and re-storing one as the other is not an
  * edit.
  *
- * **The read-then-write window is the one `updateGearPreset` documents**, and closed the same
+ * **The read-then-write window is the one `updateDive` documents**, and closed the same
  * way as far as it can be: both the read and the write are scoped to `liveCertifications`, so
  * a row tombstoned in between produces the same "not found" a missing one does; what remains
  * is a concurrent *edit* making this call's "nothing changed" verdict stale, which is the
@@ -294,8 +290,8 @@ export async function updateCertification(
  * diver's other devices (§7.2).
  *
  * Scoped to `liveCertifications` and rejects when nothing matched, rather than no-op-ing on an
- * id that was never real — the "nothing may silently do nothing" rule `softDeleteDive` and
- * `softDeleteGearPreset` both follow.
+ * id that was never real — the "nothing may silently do nothing" rule `softDeleteDive`
+ * follows.
  */
 export async function softDeleteCertification(db: Db, id: string): Promise<void> {
   // A delete is a write and its tombstone has to go up, so it carries the flag exactly as the

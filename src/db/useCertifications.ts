@@ -13,8 +13,8 @@ export interface CertificationListState {
    * Whether the read has produced an answer yet — rows, or a failure (`isResolved`,
    * db/liveQuery.ts, which owns the mechanism and both words' exact meaning).
    *
-   * **The same name and the same meaning as `useDives`' and `useGearPresets`' own `resolved`,
-   * and that is the requirement rather than a coincidence** (§4.1): three hooks growing three
+   * **The same name and the same meaning as `useDives`' own `resolved`,
+   * and that is the requirement rather than a coincidence** (§4.1): hooks growing
    * vocabularies for one fact is this project's defining defect, and the fact is shared.
    * `certifications` alone cannot say it — `[]` means "you hold no cards" and "nothing has
    * been read yet" at once, and both screens below would otherwise state the first while the
@@ -24,7 +24,7 @@ export interface CertificationListState {
   /**
    * Set when the wallet could not be read at all.
    *
-   * Read on both screens that show a card, for `useGearPresets`' stated reason: "couldn't load
+   * Read on both screens that show a card, for `useDives`' stated reason: "couldn't load
    * your certifications" and "you have none yet" are different sentences, and a diver who went
    * to Settings specifically to check a card must not be shown the second when the first is
    * true. The editor one route deeper needs it for the sharper version of the same
@@ -42,17 +42,16 @@ export interface CertificationListState {
  * The diver's certification wallet (DESIGN.md §3, §6), live: save a card and every screen
  * holding this re-renders with it.
  *
- * **Its own hook rather than a field on any other read**, for the reason `useGearPresets`
+ * **Its own hook rather than a field on any other read**, for the reason `useDives`
  * records at length: a failed read of one thing must not blank another, and separate hooks are
  * the strongest form of that separation rather than a stated one, because there is no shared
  * object for two failures to be conflated inside.
  *
  * Its whole pipeline is `toCertifications(certificationRowsQuery(db))`, both of which
- * `db/certifications.test.ts` exercises against a real database — the split `useDives` and
- * `useGearPresets` both document, where the pure half is tested directly and `useLiveQuery`
+ * `db/certifications.test.ts` exercises against a real database — the split `useDives` documents, where the pure half is tested directly and `useLiveQuery`
  * itself is left to the app. There is nothing here beyond that call, `isResolved` and the memo.
  *
- * `toCertifications` is memoised on the raw row array for `useGearPresets`' reason: it is
+ * `toCertifications` is memoised on the raw row array for `useDives`' reason: it is
  * `rows.map(...).sort(...)`, so without this every consumer would get a brand-new array on
  * every render whether or not a row had changed. It is an optimisation, not a contract — no
  * consumer may assume `certifications` is referentially stable.

@@ -7,7 +7,6 @@ import type {
   Dive,
   DiveCenter,
   DiveSite,
-  GearPreset,
   Tank,
 } from './types';
 import { wordsOf } from './words';
@@ -77,7 +76,7 @@ import { wordsOf } from './words';
  *
  * ── What is exported at all ───────────────────────────────────────────────────────────────
  *
- * The diver's own data: dives, cylinder presets, certifications, and the community sites and
+ * The diver's own data: dives, certifications, and the community sites and
  * centres **they created** (`isOwnCatalogueRow` below). Not the rest of the catalogue — those
  * rows are everybody's, and a copy of them is not this diver's data under Art. 20.
  *
@@ -125,7 +124,6 @@ export interface ExportSource {
   readonly dives: readonly Dive[];
   /** A dive's profile, keyed by its own id — most dives have none (§0.4). */
   readonly diveSamples: readonly ExportedDiveSample[];
-  readonly gearPresets: readonly GearPreset[];
   readonly certifications: readonly Certification[];
   readonly diveSites: readonly DiveSite[];
   readonly diveCenters: readonly DiveCenter[];
@@ -266,12 +264,14 @@ function cylinderColumns(index: number, system: UnitSystem): Column[] {
   const pressure = (name: string, read: (tank: Tank) => number | null): Column =>
     measure(`${prefix}_${name}`, 'pressure', system, field(read));
   return [
+    { header: `${prefix}_role`, cell: (dive) => textCell(field((t) => t.role)(dive)) },
     { header: `${prefix}_material`, cell: (dive) => textCell(field((t) => t.material)(dive)) },
     {
       header: `${prefix}_configuration`,
       cell: (dive) => textCell(field((t) => t.configuration)(dive)),
     },
     { header: `${prefix}_size_l`, cell: (dive) => numberCell(field((t) => t.sizeL)(dive)) },
+    { header: `${prefix}_size_basis`, cell: (dive) => textCell(field((t) => t.sizeBasis)(dive)) },
     pressure('working_pressure', (t) => t.workingBar),
     { header: `${prefix}_o2_pct`, cell: (dive) => numberCell(field((t) => t.o2Pct)(dive)) },
     { header: `${prefix}_he_pct`, cell: (dive) => numberCell(field((t) => t.hePct)(dive)) },
@@ -416,7 +416,8 @@ function withoutDirtyFlag<T extends { dirty: boolean }>(row: T): Omit<T, 'dirty'
 
 /** What the JSON says it is, so a tool reading one in five years knows what it has. */
 const EXPORT_FORMAT = 'ponor-logbook-export';
-const EXPORT_VERSION = 1;
+/** 2: the `gearPresets` collection is gone (#44) — a v1 file carries one a v2 reader must ignore. */
+const EXPORT_VERSION = 2;
 
 /**
  * **The faithful file: every row of the diver's own data, every column, SI as stored.**
@@ -425,6 +426,9 @@ const EXPORT_VERSION = 1;
  * schema has — and it is the spelling that keeps the file internally consistent, since §6
  * fixes the interior of the `tanks` blob as camelCase whatever the columns around it are
  * called. Nothing here is derived, converted or worded: `units: 'si'` says so in the file.
+ * `tanks` goes out as the app reads it rather than byte for byte as stored — normalised by
+ * `normalizeTanks` (#44): the first cylinder given `back`, a legacy sidemount entry as its left
+ * and right — the same cylinders every screen shows.
  *
  * `divesBefore` is included because without it §2.5's numbering cannot be reproduced from this
  * file at all — and it is written as `null` when the stored value is not a count, rather than
@@ -442,7 +446,6 @@ export function jsonExport(source: ExportSource): ExportFile {
     divesBefore: isDiveCount(source.divesBefore) ? source.divesBefore : null,
     dives: orderedDives(source.dives).map(withoutDirtyFlag),
     diveSamples: source.diveSamples.map(withoutDirtyFlag),
-    gearPresets: source.gearPresets.map(withoutDirtyFlag),
     certifications: source.certifications.map(withoutDirtyFlag),
     diveSites: source.diveSites.map(withoutDirtyFlag),
     diveCenters: source.diveCenters.map(withoutDirtyFlag),

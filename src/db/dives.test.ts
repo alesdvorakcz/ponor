@@ -47,11 +47,22 @@ describe('createDive', () => {
 
   it('round-trips the tanks JSON array', async () => {
     const tanks = [
-      { material: 'steel' as const, configuration: 'twinset' as const, sizeL: 12, workingBar: 232, o2Pct: 21, hePct: null, startBar: 200, endBar: 50 },
+      { role: 'back' as const, material: 'steel' as const, configuration: 'twinset' as const, sizeL: 12, workingBar: 232, o2Pct: 21, hePct: null, startBar: 200, endBar: 50, sizeBasis: null },
     ];
     const created = await createDive(db, { date: '2026-08-16', tanks });
     const read = await getDive(db, created.id);
     expect(read?.tanks).toEqual(tanks);
+  });
+
+  it('reads a stored legacy sidemount cylinder as left and right', async () => {
+    const created = await createDive(db, { date: '2026-08-16' });
+    const legacy = JSON.stringify([
+      { material: 'alu', configuration: 'sidemount', sizeL: 11.1, workingBar: 207, o2Pct: 32, hePct: null, startBar: 200, endBar: 90 },
+    ]);
+    await db.run(sql`update dives set tanks = ${legacy} where id = ${created.id}`);
+    const read = await getDive(db, created.id);
+    expect(read?.tanks.map((t) => t.role)).toEqual(['left', 'right']);
+    expect(read?.tanks.map((t) => t.configuration)).toEqual(['single', 'single']);
   });
 
   it('round-trips the equipment token set through the same JSON decoder', async () => {

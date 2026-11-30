@@ -14,7 +14,7 @@ export interface DiveListState {
   /**
    * Whether the DIVES read has produced an answer yet — rows, or a failure (`isResolved`,
    * db/liveQuery.ts, which is also where the mechanism and the two words' exact meaning live).
-   * `false` only on the renders before the query first returns; `useGearPresets` carries the
+   * `false` only on the renders before the query first returns; `useCertifications` carries the
    * same field, under the same name, meaning the same thing.
    *
    * **`dives` alone cannot say this**, which is the defect it exists to close: `[]` means "no

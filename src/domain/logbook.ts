@@ -12,15 +12,13 @@ import { t } from '../i18n';
  * anybody noticed they were four.
  *
  * **A module rather than a constant on `db/useDives.ts`, and the reason is concrete rather than
- * aesthetic.** `domain/presets.ts` is the precedent for the shape — `PRESETS_UNREADABLE` lives
- * in the module that owns what a preset is, not in `db/useGearPresets.ts` — and here there is a
- * second argument on top of it: every screen test in this repository mocks `../db/useDives`
+ * aesthetic.** Every screen test in this repository mocks `../db/useDives`
  * wholesale, so a string exported from there is reachable only through `jest.requireActual`,
  * which would pull `expo-sqlite` and drizzle's live-query machinery into four test files that
  * exist precisely to avoid them. A sentence a screen renders must not carry a database with it.
  *
  * **The straight apostrophe is the majority spelling of the four and is what survived** —
- * deliberate rather than accidental, and `PRESETS_UNREADABLE` spells it the same way. The app
+ * deliberate rather than accidental. The app
  * is inconsistent about this more widely (`SETTINGS_UNREACHABLE` and `cloud/auth.ts` use `’`);
  * that is one sweep, not four, and it belongs with i18next.
  *
@@ -54,8 +52,8 @@ export function logbookUnreadable(): string {
  *
  * **Here for this module's whole reason, one copy earlier than last time** (M3c). The Map tab has
  * carried this as a literal since M2n and it was the only reader; the centres directory and a
- * centre's own page are the second and third, and `PRESETS_UNREADABLE`/`LOGBOOK_UNREADABLE` are
- * both records of what waiting until the fourth costs. Same shape as the sentence above — it
+ * centre's own page are the second and third, and `LOGBOOK_UNREADABLE` is
+ * a record of what waiting until the fourth costs. Same shape as the sentence above — it
  * names what to do rather than what happened — and the same straight apostrophe, deliberately.
  */
 export function catalogueUnreadable(): string {

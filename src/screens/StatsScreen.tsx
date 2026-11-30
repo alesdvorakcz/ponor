@@ -162,7 +162,7 @@ function Counter({
 }
 
 /** A named group of counters — §0.6's cluster label over its rows, the same object *Conditions*
- * and *Cylinder presets* are on the three screens that already draw one. The first row's own
+ * and *Certifications* are on the screens that already draw one. The first row's own
  * top hairline is what separates the heading from it, which is why the heading carries only its
  * bottom padding (`statsSectionTitle`, theme/styles.ts). */
 function Group({ title, styles, children }: { title: string; styles: Styles; children: ReactNode }) {
@@ -233,6 +233,10 @@ function Note({ message, styles }: { message: string | null; styles: Styles }) {
  * distinction has no work to do, and marking the two gas rows would say the opposite of the
  * truth about the six beside them. Recorded here rather than decided quietly, because it is
  * §0.6's sentence being read against a screen it did not have when it was written.
+ *
+ * **Nor does `≈`** (#44). An RMV averaged over dives whose cylinder size the app assumed is an
+ * estimate, and each of those dives says so on its own detail; this screen stays unmarked all
+ * the same — the owner's call on #44's pull request, keeping Stats a read with no marks at all.
  *
  * ── No capsule, and no colour ─────────────────────────────────────────────────────────────
  *

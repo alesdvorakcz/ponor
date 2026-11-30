@@ -536,12 +536,14 @@ const DIVE_FIELD_QUANTITY: { readonly [K in keyof Dive]: Quantity | null } = {
  * this file a later reader is most likely to want to "fix". A cylinder's size is its *water
  * capacity*; a cubic foot is *free gas at working pressure*. They are different quantities about
  * the same steel, and `'gasVolume'` here would render an 11.1 L cylinder as `0.4 cu ft` on the
- * form, the detail and every preset chip. The pair added in M3 is for the two figures
+ * form and the detail. The pair added in M3 is for the two figures
  * `domain/derived.ts` computes, which really are free gas; see this module's top docblock, which
  * states both halves together for exactly this reason. `o2Pct`/`hePct` are percentages and
  * `configuration` names a rig; none of the three is a measurement in any system.
  */
 const TANK_FIELD_QUANTITY: { readonly [K in keyof Tank]: Quantity | null } = {
+  role: null,
+  sizeBasis: null,
   material: null,
   configuration: null,
   sizeL: null,

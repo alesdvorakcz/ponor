@@ -11,6 +11,7 @@ import type {
   Salinity,
   Suit,
   TankMaterial,
+  TankRole,
   Visibility,
   WaterBody,
   Weather,
@@ -70,6 +71,15 @@ export const cs = {
         pool: 'Bazén',
       } satisfies Record<WaterBody, string>,
       tankMaterial: { steel: 'Ocel', alu: 'Hliník' } satisfies Record<TankMaterial, string>,
+      tankMaterialInline: { steel: 'ocel', alu: 'hliník' } satisfies Record<TankMaterial, string>,
+      tankRole: {
+        back: 'Hlavní',
+        left: 'Levá',
+        right: 'Pravá',
+        stage: 'Stage',
+        deco: 'Deko',
+        bailout: 'Bailout',
+      } satisfies Record<TankRole, string>,
       /** *Dvojče* and *sidemount* are what Czech divers say; *jedna láhev* is the plain
        * description, since there is no single word for a single. */
       configuration: {
@@ -149,6 +159,14 @@ export const cs = {
       waves: { '0': 'Klid', '1': 'Malé', '2': 'Střední', '3': 'Velké' } satisfies Record<ConditionLevel, string>,
       current: { '0': 'Žádný', '1': 'Slabý', '2': 'Střední', '3': 'Silný' } satisfies Record<ConditionLevel, string>,
       surge: { '0': 'Žádné', '1': 'Mírné', '2': 'Střední', '3': 'Silné' } satisfies Record<ConditionLevel, string>,
+    },
+
+    gasMix: {
+      air: 'Vzduch',
+    },
+
+    cylinder: {
+      named: '{{size}} {{material}}',
     },
 
     count: {
@@ -311,7 +329,6 @@ export const cs = {
     unreadable: {
       logbook: 'Deník se nepodařilo otevřít. Zkuste aplikaci zavřít a znovu otevřít.',
       catalogue: 'Komunitní katalog se nepodařilo načíst. Zkuste aplikaci zavřít a znovu otevřít.',
-      presets: 'Předvolby se nepodařilo načíst. Zkuste to znovu.',
       certifications: 'Certifikace se nepodařilo načíst. Zkuste to znovu.',
     },
 
@@ -370,9 +387,6 @@ export const cs = {
       divesBeforeNote: 'Počet ponorů, než jste začali používat Ponor. Čísla ponorů začínají za nimi.',
       divesBeforeUnreadable: 'Uložený počet se nepodařilo přečíst. Napište ho znovu.',
       divesBeforeInvalid: 'Jen celé ponory, 0 a více — nic se neuložilo.',
-      presetsSection: 'Předvolby lahví',
-      noPresets: 'Uložte si ji u ponoru ve skupině Plyn a láhve a objeví se tady.',
-      editPreset: 'Upravit předvolbu {{name}}',
       locationSection: 'Poloha',
       locationLabel: 'Přístup k poloze',
       locationUnread: 'Zjišťuji…',
@@ -409,7 +423,7 @@ export const cs = {
       exportCsv: 'Exportovat jako CSV',
       exportJson: 'Exportovat jako JSON',
       exportContents:
-        'Vaše ponory, předvolby lahví, certifikace a lokality a centra, která jste přidali.',
+        'Vaše ponory, certifikace a lokality a centra, která jste přidali.',
       exportFiles:
         'CSV má jeden řádek na ponor, ve vašich jednotkách, pro tabulkový editor. JSON obsahuje všechno přesně tak, jak je to uložené.',
       exportBusy: 'Připravuji…',
@@ -441,12 +455,12 @@ export const cs = {
       startOver: 'Začít znovu',
       startOverTitle: 'Začít znovu?',
       startOverBody:
-        'Každý ponor, předvolba lahví i certifikace se smažou — tady, ve vašem účtu i ve vašich dalších zařízeních. Účet vám zůstane a zůstanou i lokality a centra, která jste přidali. Nejde to vzít zpět.',
+        'Každý ponor i certifikace se smažou — tady, ve vašem účtu i ve vašich dalších zařízeních. Účet vám zůstane a zůstanou i lokality a centra, která jste přidali. Nejde to vzít zpět.',
       startOverDone: 'Váš deník je prázdný — tady i ve vašem účtu.',
       deleteAccount: 'Smazat účet',
       deleteAccountTitle: 'Smazat váš účet?',
       deleteAccountBody:
-        'Váš účet a všechno v něm — ponory, předvolby lahví, certifikace — se nenávratně smaže, ve všech zařízeních. Lokality a centra, která jste přidali, zůstanou v komunitním katalogu a nikdo je už nebude moct upravit, ani vy, pokud si založíte účet znovu. Nejde to vzít zpět.',
+        'Váš účet a všechno v něm — ponory, certifikace — se nenávratně smaže, ve všech zařízeních. Lokality a centra, která jste přidali, zůstanou v komunitním katalogu a nikdo je už nebude moct upravit, ani vy, pokud si založíte účet znovu. Nejde to vzít zpět.',
       accountDeleted: 'Váš účet je smazaný a s ním i jeho deník.',
       /** All four forms. *Lokalita* is feminine, so the verb and the relative pronoun move
        * with the count as well as the noun — `account.adopted`'s own rule. */
@@ -550,6 +564,11 @@ export const cs = {
       duration: 'Doba ponoru',
       cylinder: 'Láhev',
       cylinderNumbered: 'Láhev {{number}}',
+      cylinders: 'Láhve',
+      gas: 'Plyn',
+      pressure: 'Tlak',
+      assumed: 'předpoklad',
+      notSpecified: 'Neuvedeno',
       material: 'Materiál',
       /** A cylinder's water capacity in litres, which Czech divers call its *objem*. */
       size: 'Objem',
@@ -557,6 +576,8 @@ export const cs = {
       workingPressure: 'Provozní tlak',
       startPressure: 'Počáteční tlak',
       endPressure: 'Konečný tlak',
+      startPressureOf: '{{cylinder}} – počáteční tlak',
+      endPressureOf: '{{cylinder}} – konečný tlak',
       /** *Spotřeba* is the bar used; *Spotřeba plynu* the litres. Same noun, two quantities,
        * exactly as English's *Used* and *Gas used* are. */
       used: 'Spotřeba',
@@ -586,7 +607,6 @@ export const cs = {
       title: 'Název',
       notes: 'Poznámky',
       rating: 'Hodnocení',
-      presetName: 'Název předvolby',
       /** *Importováno z* — příčestí, ne podstatné jméno: řádek říká, odkud se ponor do aplikace
        * dostal, ne že by ho počítač vlastnil. *Ponor* se sem záměrně nedostal (§ M3n): věta o
        * ponoru se jménem aplikace uvnitř čte dvojznačně, a tady není potřeba ani jedno. */
@@ -598,8 +618,6 @@ export const cs = {
       siteCentre: 'Lokalita a centrum',
       depthDuration: 'Hloubka a doba',
       timesDepth: 'Časy a hloubka',
-      /** Named in `settings.noPresets` too — *"ve skupině Plyn a láhve"* — so the sentence
-       * pointing at this group and the group's own heading are one string. */
       gas: 'Plyn a láhve',
       conditions: 'Podmínky',
       waterEntry: 'Voda a vstup',
@@ -676,25 +694,19 @@ export const cs = {
         'Tato hodnota pochází z novější verze Ponoru. Ukládá se tak, jak je — nahradíte ji výběrem některé z možností.',
       outOfScale:
         '{{value, figure}} není žádná z těchto možností. Ukládá se tak, jak je — nahradíte ji klepnutím na některou.',
-    },
-
-    preset: {
-      heading: 'Upravit předvolbu',
-      presets: 'Předvolby',
-      apply: 'Použít předvolbu {{name}}',
-      saveAs: 'Uložit jako předvolbu',
-      save: 'Uložit předvolbu',
-      cancelSaving: 'Zrušit ukládání předvolby',
-      namePlaceholder: 'dvojče 12 ocel',
-      unnamed: 'Pojmenujte tuto předvolbu, ať ji zase najdete.',
-      noCylinders: 'Předvolba bez lahví nic nevyplní — vyplňte nejdřív pole láhve.',
-      duplicate: 'Předvolbu s názvem „{{name}}“ už máte.',
-      saveFailed: 'Předvolbu se nepodařilo uložit. Zkuste to znovu.',
-      notFound: 'Tu předvolbu se nepodařilo najít — možná byla smazána.',
-      deleteLabel: 'Smazat předvolbu',
-      deleteTitle: 'Smazat tuto předvolbu?',
-      deleteBody: 'Zmizí z vašich předvoleb. Tohle nejde vzít zpět.',
-      deleteFailed: 'Předvolbu se nepodařilo smazat. Zkuste to znovu.',
+      gasKind: { air: 'Vzduch', nitrox: 'Nitrox', trimix: 'Trimix' },
+      /** *Láhev* is feminine, so the chip that stands for one says *Jiná*. */
+      sizeOther: 'Jiná',
+      /** The country table holds nominatives only, so the caption is worded to take one:
+       * *obvyklá v zemi Chorvatsko* rather than a locative (*v Chorvatsku*) for every country. */
+      usualIn: 'obvyklá v zemi {{country}}',
+      usualSize: 'obvyklý objem',
+      assumedHelp:
+        'Předpoklad: láhev, kterou tu půjčuje většina center. Ťukněte na tu, se kterou jste se potápěli — objem je vyražený na hrdle.',
+      cylinderRole: 'Účel',
+      addCylinder: '+ Přidat láhev',
+      recentSetups: 'Nedávné sestavy',
+      removeCylinder: 'Odebrat',
     },
 
     detail: {

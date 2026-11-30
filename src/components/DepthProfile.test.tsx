@@ -102,7 +102,7 @@ async function scrubTo(x: number) {
  * diver would actually fill in — the fields `consumptionSeries` reads, and nothing else. */
 function tank(over: Partial<Tank> = {}): Tank {
   return {
-    material: 'steel', configuration: 'single', sizeL: 10, workingBar: 232,
+    role: null, sizeBasis: null, material: 'steel', configuration: 'single', sizeL: 10, workingBar: 232,
     o2Pct: 21, hePct: null, startBar: null, endBar: null, ...over,
   };
 }

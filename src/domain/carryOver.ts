@@ -1,4 +1,5 @@
 import { calendarDateToUtcMs, todayCalendarDate } from './datetime';
+import { withoutAssumedSize } from './cylinders';
 import { diveFormSchema, type DiveFormValues } from './diveFormSchema';
 import type { Dive, Tank } from './types';
 
@@ -82,11 +83,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * The two cylinder fields that describe **what was left in the cylinder**, as opposed to
  * what the cylinder is. Named as a list rather than written into `withoutPressures` below,
- * because two other places need to know exactly which fields that rule touches: the dive
- * form preserves a pressure the diver has already typed when a preset is applied over it,
- * and it leaves those same two fields out of the §0.6 carried marks it drops on the way
- * (DiveFormScreen.tsx). Three copies of "startBar and endBar" would be three chances to
- * disagree about which fields a preset has no opinion on.
+ * so that anything that needs to know exactly which fields that rule touches reads one list
+ * rather than keeping its own copy of "startBar and endBar".
  */
 export const TANK_PRESSURE_FIELDS = ['startBar', 'endBar'] as const satisfies readonly (keyof Tank)[];
 
@@ -96,19 +94,10 @@ export const TANK_PRESSURE_FIELDS = ['startBar', 'endBar'] as const satisfies re
  * survive the copy — a stale 200 bar is a wrong gas-consumption figure for the next dive,
  * and §2.1 puts both pressures in the "fresh every dive" half explicitly.
  *
- * **Two mechanisms need it, and it lives here because both are §2.1's.** Carry-over is the
- * first, and this function was private to it (as `carryOverTank`). Cylinder presets are the
- * second: DESIGN.md §10 settles that a preset stores no pressures "on precisely §2.1's
- * reasoning for carry-over: a preset that filled in 200 bar would be inventing a reading.
- * One rule strips them, shared with carry-over's own — not a second copy." So
- * `db/gearPresets.ts` imports this rather than writing the same two nulls again, which is
- * §4.1's "a second implementation is a defect, not a style preference" applied to the one
- * rule this milestone was most likely to duplicate.
- *
- * Named for the rule rather than for either caller, which is what makes it readable in
- * both: a preset repository calling something named `carryOverTank` would read as a
- * mechanism borrowing another mechanism's helper, rather than as two mechanisms sharing
- * one rule.
+ * **It is §2.1's rule, named for the rule.** It was private to carry-over (as
+ * `carryOverTank`) and was shared with the cylinder presets until #44 removed them; it stays
+ * named for the rule rather than for its caller so the next mechanism that needs it does not
+ * read as borrowing another mechanism's helper.
  */
 export function withoutPressures(tank: Tank): Tank {
   const next = { ...tank };
@@ -207,7 +196,7 @@ function carryOverDate(previousDate: string, now: Date): string {
  * mutate, so a plain read is a copy already.
  */
 function carriedValue(previous: Dive, field: keyof DiveFormValues): unknown {
-  if (field === 'tanks') return previous.tanks.map(withoutPressures);
+  if (field === 'tanks') return previous.tanks.map(withoutPressures).map(withoutAssumedSize);
   if (field === 'equipment') return [...previous.equipment];
   return (previous as unknown as Record<string, unknown>)[field];
 }
@@ -239,4 +228,38 @@ export function carryOverFrom(previous: Dive | null, now: Date = new Date()): Pa
   }
 
   return result;
+}
+
+/** Cylinders taken out of, or put into, the form's `tanks` array: `removed` are indices in the
+ * array before, `inserted` indices in the array after. */
+export interface TankMove {
+  removed?: readonly number[];
+  inserted?: readonly number[];
+}
+
+/**
+ * The form's per-field path sets (carried, cleared, typed…) after cylinders moved in the `tanks`
+ * array: a removed cylinder's own `tanks.N.*` paths go, and every later cylinder's paths move down
+ * by the number removed before it (or up by the number inserted at or before it), so each keeps
+ * its own marks and none points past the end. An inserted cylinder starts with no paths — it is
+ * a copy the diver made, not something carried. Other paths pass through untouched.
+ */
+export function shiftTankPaths(paths: ReadonlySet<string>, move: TankMove): Set<string> {
+  const removed = move.removed ?? [];
+  const inserted = [...(move.inserted ?? [])].sort((a, b) => a - b);
+  const next = new Set<string>();
+  for (const path of paths) {
+    const match = /^tanks\.(\d+)(\..*)?$/.exec(path);
+    if (match === null) {
+      next.add(path);
+      continue;
+    }
+    let index = Number(match[1]);
+    if (removed.includes(index)) continue;
+    index -= removed.filter((at) => at < index).length;
+    // Ascending, each insert's index is already a place in the final array.
+    for (const at of inserted) if (at <= index) index += 1;
+    next.add(`tanks.${index}${match[2] ?? ''}`);
+  }
+  return next;
 }

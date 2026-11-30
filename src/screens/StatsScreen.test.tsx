@@ -97,7 +97,7 @@ function daysAgo(n: number): string {
  * a used pressure of `10 × R` bar gives `R` l/min (`rmv`, domain/derived.ts). */
 const gasDive = (litresPerMin: number, over: Partial<Dive> = {}): Dive => {
   const tank: Tank = {
-    material: null,
+    role: null, sizeBasis: null, material: null,
     configuration: 'single',
     sizeL: 10,
     workingBar: null,
@@ -420,6 +420,17 @@ it('learns no country from a site that does not know its own', async () => {
   const t = await show();
   expect(counters(t).Countries).toBe(NO_FIGURE);
   expect(textIn(t)).toContain(countriesUnknownNote());
+});
+
+// No `≈` on this screen (#44, the owner's call on its pull request): an RMV averaged over a dive
+// whose cylinder size the app assumed is unmarked here — the estimate is said on that dive's detail.
+it('leaves the RMV unmarked even when an assumed size is in its window', async () => {
+  const base = gasDive(10, { date: daysAgo(1) });
+  const assumed = { ...base, tanks: base.tanks.map((t) => ({ ...t, sizeBasis: 'assumed' as const })) };
+  mockUseDives.mockReturnValue(divesState([assumed]));
+  const t = await show();
+  expect(counters(t).RMV).toBe('10.0 l/min');
+  expect(textIn(t).join(' ')).not.toContain('≈');
 });
 
 // §3's "RMV trend", as §3's own "counters first": the recent mean, the direction it moved, and

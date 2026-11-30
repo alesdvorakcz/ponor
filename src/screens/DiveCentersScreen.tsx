@@ -169,7 +169,7 @@ export default function DiveCentersScreen() {
  * One centre in the directory: its name, and what the catalogue and the logbook together know
  * about it (`formatCenterRow` — "Croatia · 3 dives", or no second line at all).
  *
- * `formField`/`formFieldRow` is the row, exactly as Settings' preset and certification rows are:
+ * `formField`/`formFieldRow` is the row, exactly as Settings' certification rows are:
  * §0.6's row grammar, not a fourth vocabulary for a name over a summary. The announcement says
  * what pressing it does rather than merely what the row is called — Settings' own rule for every
  * row that opens something.

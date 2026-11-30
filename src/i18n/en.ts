@@ -11,6 +11,7 @@ import type {
   Salinity,
   Suit,
   TankMaterial,
+  TankRole,
   Visibility,
   WaterBody,
   Weather,
@@ -83,6 +84,17 @@ export const en = {
         pool: 'Pool',
       } satisfies Record<WaterBody, string>,
       tankMaterial: { steel: 'Steel', alu: 'Alu' } satisfies Record<TankMaterial, string>,
+      /** The material inside a cylinder's name (*12 l steel*), where the chip's capital would shout. */
+      tankMaterialInline: { steel: 'steel', alu: 'alu' } satisfies Record<TankMaterial, string>,
+      /** What a cylinder is for, as the dive detail's cluster heading and a sidemount side's row. */
+      tankRole: {
+        back: 'Back gas',
+        left: 'Left',
+        right: 'Right',
+        stage: 'Stage',
+        deco: 'Deco',
+        bailout: 'Bailout',
+      } satisfies Record<TankRole, string>,
       configuration: {
         single: 'Single',
         twinset: 'Twinset',
@@ -160,6 +172,16 @@ export const en = {
       waves: { '0': 'Flat', '1': 'Small', '2': 'Medium', '3': 'Large' } satisfies Record<ConditionLevel, string>,
       current: { '0': 'None', '1': 'Light', '2': 'Medium', '3': 'Strong' } satisfies Record<ConditionLevel, string>,
       surge: { '0': 'None', '1': 'Some', '2': 'Medium', '3': 'Strong' } satisfies Record<ConditionLevel, string>,
+    },
+
+    /** The mix's name where it has one (#44); EAN and Trimix are the same word in both languages. */
+    gasMix: {
+      air: 'Air',
+    },
+
+    /** A cylinder's name where it has none of its own (*12 l steel*). */
+    cylinder: {
+      named: '{{size}} {{material}}',
     },
 
     /** The four plurals the app counts things with. All four are `format/display.ts`'s. */
@@ -346,11 +368,10 @@ export const en = {
     },
 
     /** What the app says when it cannot read something whole (`domain/logbook.ts`,
-     * `domain/presets.ts`, `screens/CertificationScreen.tsx`). */
+     * `screens/CertificationScreen.tsx`). */
     unreadable: {
       logbook: "Couldn't open your logbook. Try closing and reopening the app.",
       catalogue: "Couldn't read the community catalogue. Try closing and reopening the app.",
-      presets: "Couldn't load your presets. Try again.",
       certifications: "Couldn't load your certifications. Try again.",
     },
 
@@ -412,12 +433,8 @@ export const en = {
       divesBeforeNote: 'Dives you logged before Ponor. Your dive numbers start after it.',
       divesBeforeUnreadable: "Your saved count couldn't be read. Type it again to replace it.",
       divesBeforeInvalid: 'Whole dives only, 0 or more — nothing was saved.',
-      presetsSection: 'Cylinder presets',
-      noPresets: 'Save one from a dive’s Gas & cylinders group and it will show up here.',
-      editPreset: 'Edit preset {{name}}',
-      /** M3n: its own section. This row used to render under `presetsSection`'s heading with
-       * nothing of its own, so a diver reading down met a cylinder-preset heading, a sentence
-       * about cylinder presets, and then a location control that looked like part of both. */
+      /** M3n: its own section, so the location control does not read as part of whatever
+       * sits above it. */
       locationSection: 'Location',
       locationLabel: 'Location access',
       locationUnread: 'Checking…',
@@ -468,7 +485,7 @@ export const en = {
       exportCsv: 'Export as CSV',
       exportJson: 'Export as JSON',
       exportContents:
-        'Your dives, cylinder presets, certifications, and the sites and centres you added.',
+        'Your dives, certifications, and the sites and centres you added.',
       exportFiles:
         'CSV is one row per dive for a spreadsheet, in your units. JSON is everything, exactly as stored.',
       exportBusy: 'Preparing…',
@@ -535,12 +552,12 @@ export const en = {
       startOver: 'Start over',
       startOverTitle: 'Start over?',
       startOverBody:
-        'Every dive, cylinder preset and certification is deleted — here, in your account, and on your other devices. Your account stays, and so do the dive sites and centres you added. This can’t be undone.',
+        'Every dive and certification is deleted — here, in your account, and on your other devices. Your account stays, and so do the dive sites and centres you added. This can’t be undone.',
       startOverDone: 'Your logbook is empty, here and in your account.',
       deleteAccount: 'Delete account',
       deleteAccountTitle: 'Delete your account?',
       deleteAccountBody:
-        'Your account and everything in it — dives, cylinder presets, certifications — is deleted for good, on every device. The dive sites and centres you added stay in the community catalogue, and nobody can edit them again, including you if you sign up afresh. This can’t be undone.',
+        'Your account and everything in it — dives, certifications — is deleted for good, on every device. The dive sites and centres you added stay in the community catalogue, and nobody can edit them again, including you if you sign up afresh. This can’t be undone.',
       /** Said afterwards, to someone who no longer has an account — §7.4's adoption sentence's
        * own shape: a statement about what already happened, with nothing to dismiss. */
       accountDeleted: 'Your account is deleted, and its logbook with it.',
@@ -579,8 +596,8 @@ export const en = {
      * wrong on the two entrances out of three that were not the fallback.
      *
      * So the three that could not keep their promise are one pair — `any`, which names the act
-     * instead, exactly as `cancel` already does for the three editors (the dive form, the preset
-     * editor, the certification editor). The account screen said *‹ Settings* while Settings was
+     * instead, exactly as `cancel` already does for the two editors (the dive form and the
+     * certification editor). The account screen said *‹ Settings* while Settings was
      * its only way in, and joined `any` when issue #24 gave it a second.
      */
     back: {
@@ -607,8 +624,8 @@ export const en = {
      * detail… they are not unified yet on purpose: translation has to key every one of them, and
      * that pass is where the set belongs"*. This is that pass, and this is where the set landed.
      *
-     * Four screens read these keys — the dive form, the dive detail, the preset editor and a
-     * site's page — and each of the four used to carry its own literal. A word here is what the
+     * Three screens read these keys — the dive form, the dive detail and a
+     * site's page — and each of the three used to carry its own literal. A word here is what the
      * FIELD is called; what a field's *value* reads as is still `format/display.ts`'s and
      * nothing on a screen may look one up.
      *
@@ -675,12 +692,22 @@ export const en = {
       duration: 'Duration',
       cylinder: 'Cylinder',
       cylinderNumbered: 'Cylinder {{number}}',
+      cylinders: 'Cylinders',
+      gas: 'Gas',
+      pressure: 'Pressure',
+      /** The caption under a cylinder whose size the app assumed (#44). */
+      assumed: 'assumed',
+      notSpecified: 'Not specified',
       material: 'Material',
       size: 'Size',
       configuration: 'Configuration',
       workingPressure: 'Working pressure',
       startPressure: 'Start pressure',
       endPressure: 'End pressure',
+      /** One slot of a named cylinder's pressure pair, as a screen reader hears it (#44):
+       * *Left start pressure*. The back gas alone says plain *Start pressure*. */
+      startPressureOf: '{{cylinder}} start pressure',
+      endPressureOf: '{{cylinder}} end pressure',
       used: 'Used',
       mod: 'MOD',
       gasUsed: 'Gas used',
@@ -703,7 +730,6 @@ export const en = {
       title: 'Title',
       notes: 'Notes',
       rating: 'Rating',
-      presetName: 'Preset name',
       /**
        * §7's provenance row on the dive detail — the dive computer the dive was read off, or
        * the importer's own name where the export never said which model wrote it.
@@ -785,7 +811,7 @@ export const en = {
       savePlan: 'Save plan',
       /**
        * M3m's discard confirmation, in the shape every other destructive dialog in this app
-       * uses (`detail.deleteTitle`/`deleteBody`, `preset.*`, `certification.*`): the question
+       * uses (`detail.deleteTitle`/`deleteBody`, `certification.*`): the question
        * in the title, what is about to happen underneath.
        *
        * **Two pairs, because the true sentence is not the same one.** Leaving a new dive
@@ -833,27 +859,24 @@ export const en = {
         'This value came from a newer version of Ponor. It is saved as it is — pick one of the options to replace it.',
       outOfScale:
         '{{value, figure}} is not one of these options. It is saved as it is — tap an option to replace it.',
-    },
-
-    /** §2.1's cylinder presets — the form's capture controls, §3's editor, and the three
-     * refusals `domain/presets.ts` owns for both. */
-    preset: {
-      heading: 'Edit preset',
-      presets: 'Presets',
-      apply: 'Apply preset {{name}}',
-      saveAs: 'Save as preset',
-      save: 'Save preset',
-      cancelSaving: 'Cancel saving a preset',
-      namePlaceholder: 'twin 12 steel',
-      unnamed: 'Give this preset a name, so you can find it again.',
-      noCylinders: 'A preset with no cylinders fills nothing in — fill the cylinder fields first.',
-      duplicate: 'You already have a preset called “{{name}}”.',
-      saveFailed: "Couldn't save that preset. Try again.",
-      notFound: "Couldn't find that preset — it may have been deleted.",
-      deleteLabel: 'Delete preset',
-      deleteTitle: 'Delete this preset?',
-      deleteBody: "It will be removed from your presets. This can't be undone.",
-      deleteFailed: "Couldn't delete that preset. Try again.",
+      /** The gas chips over a cylinder (#44). */
+      gasKind: { air: 'Air', nitrox: 'Nitrox', trimix: 'Trimix' },
+      /** The size chip that opens a cylinder's own figures (#44). */
+      sizeOther: 'Other',
+      /** The caption under an assumed cylinder: the paired site's country, or none (#44). */
+      usualIn: 'usual in {{country}}',
+      usualSize: 'the usual size',
+      /** The line under the size chips while the size is assumed (#44). */
+      assumedHelp:
+        'Assumed: the cylinder most centres here hand out. Tap the one you dived — its size is stamped on the neck.',
+      /** What an extra cylinder (stage, deco, bailout) is for: its chips' label (#44). */
+      cylinderRole: 'Role',
+      /** The foot of the group: adds a stage, deco or bailout cylinder (#44). */
+      addCylinder: '+ Add cylinder',
+      /** The chip row at the top of the group: setups from your own dives (#44). */
+      recentSetups: 'Recent setups',
+      /** An opened extra cylinder's own action; the dive's Save is the commit (#44). */
+      removeCylinder: 'Remove',
     },
 
     /** §3's dive detail — the screen's own chrome. Its rows are `field.*` and its clusters

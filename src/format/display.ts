@@ -1,4 +1,5 @@
 import type { ExpiryState } from '../domain/certifications';
+import { cylinderName, isBackGas, namedCylinder } from '../domain/cylinders';
 import { timeOut } from '../domain/derived';
 import { isCalendarDate } from '../domain/datetime';
 // **A type, and `import type` is what keeps that true.** `domain/logbookStats.ts` imports
@@ -14,6 +15,7 @@ import type { MapPoint, WaterTempRange } from '../domain/mapSites';
 // A value this time, and safe as one: `domain/geo.ts` imports nothing from the app but a type.
 import { distanceKm } from '../domain/geo';
 import { altNamesIn } from '../domain/search';
+import type { Setup } from '../domain/setups';
 import { wordsOf } from '../domain/words';
 // Types again, and for the same reason: `domain/placePicker.ts` reaches this module through
 // `logbookStats`, so only the shape of a picker row may come back.
@@ -31,6 +33,7 @@ import {
   SUITABLE_FOR_VALUES,
   SUIT_VALUES,
   TANK_MATERIAL_VALUES,
+  TANK_ROLE_VALUES,
   VISIBILITY_VALUES,
   WATER_BODY_VALUES,
   WEATHER_VALUES,
@@ -48,12 +51,14 @@ import {
   type Suit,
   type Tank,
   type TankMaterial,
+  type TankRole,
   type Visibility,
   type WaterBody,
   type Weather,
   type WeightsFeel,
 } from '../domain/types';
-import { t, type TranslationKey } from '../i18n';
+import { activeLanguage, t, type TranslationKey } from '../i18n';
+import { COUNTRY_NAMES } from '../i18n/countryNames';
 import {
   displayFigure,
   displayNumber,
@@ -665,6 +670,24 @@ export function formatPressure(bar: number | null, system: UnitSystem): string |
 }
 
 /**
+ * A cylinder's gauge, start then end, with the unit said once: *200 → 50 bar*, *2901 → 725 psi*.
+ * One reading alone keeps its arrow (*200 bar →*, *→ 50 bar*) so a lone end never reads as a
+ * start. Null when neither is recorded.
+ */
+export function formatPressureRange(
+  startBar: number | null,
+  endBar: number | null,
+  system: UnitSystem,
+): string | null {
+  const start = isFiniteNumber(startBar) ? displayFigure('pressure', startBar, system) : null;
+  const end = isFiniteNumber(endBar) ? displayFigure('pressure', endBar, system) : null;
+  if (start !== null && end !== null) return `${start.value} → ${end.value} ${end.unit}`;
+  if (start !== null) return `${start.value} ${start.unit} →`;
+  if (end !== null) return `→ ${end.value} ${end.unit}`;
+  return null;
+}
+
+/**
  * Review task 7, Important #1: the formatters below close the gap that let
  * `DiveDetailScreen.tsx` build seven fields' worth of unit-suffixed strings
  * itself, inline, bypassing every guard above — and rendering the literal
@@ -876,8 +899,8 @@ export const HE_LABEL = 'He';
  * of those already said in prose that they were obeying one rule, which is precisely how a
  * rule ends up written five times and changed in four places: the WORDS on either side of this
  * had an owner and the separator between them did not. Found in review, on the two functions
- * that had just been split apart — `formatCylinderSpec` and `formatCylinder` state the same
- * join one line of code apart.
+ * that had just been split apart — `formatCylinderSpec` and the whole-cylinder line (since removed)
+ * stated the same join one line of code apart.
  *
  * The spaces are part of it. `12 l Steel·232 bar` is a different mark from `12 l Steel · 232
  * bar`, and a caller that had to remember to pad it would be the same defect one character
@@ -995,7 +1018,7 @@ export function formatSuitThickness(mm: number | null): string | null {
  * pressure.
  *
  * Deliberately not `startBar`/`endBar`. Those two are gauge readings: they describe one
- * dive's consumption, not the cylinder, which is why a preset stores neither (DESIGN.md
+ * dive's consumption, not the cylinder, which is why a cylinder's own spec carries neither (DESIGN.md
  * §10) and why a summary of "what kind of cylinder is this" has nothing to say about them.
  * Every field goes through this module's own per-field formatter — `formatVolume`,
  * `formatTankMaterial`, `formatConfiguration`, `formatPressure` — the same ones
@@ -1010,8 +1033,7 @@ export function formatSuitThickness(mm: number | null): string | null {
  * exactly the distinction the ruling established; and `single` is a fact the diver chose to
  * record about their rig, not arithmetic — suppressing it would also let a cylinder that
  * records nothing but its rig summarise to nothing at all, silently losing the only thing it
- * has to say. `Twinset 12 l Steel` is how the design's own example preset names ("twin 12
- * steel") already read.
+ * has to say. `Twinset 12 l Steel` is how the design's own example ("twin 12 steel") already reads.
  *
  * **`Single` was re-examined in M1h, once the dive form began showing this line back to the
  * diver, and kept.** The objection is real — `Single 12 l Steel` puts a word in front of the
@@ -1027,9 +1049,8 @@ export function formatSuitThickness(mm: number | null): string | null {
  * fields collapse into one row there and expand when a diver wants to correct them on this
  * dive, while the gas and the two pressures stay directly editable beside it — they are
  * per-dive facts, and a summary that restated them would put the same value on screen twice
- * with only one of the two editable. That split is why this is a function rather than a
- * paragraph inside `formatCylinder` below: the whole-cylinder line and the spec-only line are
- * two callers of ONE statement of the order and the separators, not two spellings of it.
+ * with only one of the two editable. That split is why this is a function of its own
+ * rather than a paragraph inside a longer line.
  *
  * `null` when the cylinder records no specification at all — including a cylinder holding
  * nothing but gas and gauge readings, which looks full on a form and has no spec to show. A
@@ -1050,54 +1071,6 @@ export function formatCylinderSpec(tank: Tank, system: UnitSystem): string | nul
   if (working !== null) parts.push(working);
 
   return parts.length === 0 ? null : parts.join(METADATA_SEPARATOR);
-}
-
-/**
- * One whole cylinder on a single line — `Twinset 12 l Steel · 232 bar · O₂ 32 %`: its
- * specification (`formatCylinderSpec` above) plus the gas in it.
- *
- * The gas is here rather than in the spec because a mix is a fact about **this dive**, not
- * about the cylinder: the same twinset holds air on one dive and 32 % on the next. §3's
- * preset list is the caller that wants both halves — a preset stores a mix (§2.1: "gas mixture
- * per cylinder"), so a chip named "alu 80 nitrox" has to be able to say so.
- *
- * `null` when the cylinder records nothing this line can show, on `formatCylinderSpec`'s own
- * reasoning.
- */
-function formatCylinder(tank: Tank, system: UnitSystem): string | null {
-  const parts: string[] = [];
-
-  const spec = formatCylinderSpec(tank, system);
-  if (spec !== null) parts.push(spec);
-
-  // The two label constants, never bare percentages: a trimix cylinder shows both fractions,
-  // and `32 % · 21 %` says which is which to nobody. `O2_LABEL`/`HE_LABEL` exist because
-  // exactly these two labels had already drifted between the form and the detail.
-  const o2 = formatPercent(tank.o2Pct);
-  if (o2 !== null) parts.push(`${O2_LABEL} ${o2}`);
-  const he = formatPercent(tank.hePct);
-  if (he !== null) parts.push(`${HE_LABEL} ${he}`);
-
-  return parts.length === 0 ? null : parts.join(METADATA_SEPARATOR);
-}
-
-/**
- * A whole set of cylinders on one line — what §3's preset list shows under a preset's name
- * (M1e), and the only caller today.
- *
- * **Two separators, because there are two levels.** Fields inside one cylinder are
- * middot-separated, which is §0.6's own treatment for a row's metadata; cylinders are joined
- * with ` + `, which is how a diver writes a bottom mix and a deco gas ("12 l steel + alu 80")
- * and which keeps the middots readable as belonging to the cylinder on their left. One
- * separator for both levels would flatten a two-cylinder preset into an unreadable run.
- *
- * A cylinder that summarises to nothing is dropped rather than joined as a gap, and `null`
- * comes back when none of them had anything to say — `[]` and `[{ every field null }]` are
- * the same claim under §6 ("no cylinders recorded"), so they must produce the same answer.
- */
-export function formatCylinders(tanks: readonly Tank[], system: UnitSystem): string | null {
-  const summaries = tanks.map((tank) => formatCylinder(tank, system)).filter((part) => part !== null);
-  return summaries.length === 0 ? null : summaries.join(' + ');
 }
 
 /**
@@ -1454,9 +1427,8 @@ export function certificationLabel(
  * **Null rather than an em dash, and that is §3's own distinction rather than an
  * inconsistency with the Stats screen.** M3a gives a dash to a screen with a *fixed
  * inventory*, where a missing row would read as a screen that failed. This is a list whose
- * rows vary with what a diver recorded — the dive detail's case — and `settingsPresetSummary`
- * one section up already omits its line for a preset holding no cylinders, for the same
- * reason: an empty second line under a name reads as a value that failed to load.
+ * rows vary with what a diver recorded — the dive detail's case — and an
+ * empty second line under a name reads as a value that failed to load.
  *
  * **The expiry is a fact, never a nudge.** A card past its date reads `expired 3 Mar 2024`
  * and nothing else happens: no colour (§0.1 spends hue on depth alone), no icon, no banner.
@@ -1787,11 +1759,11 @@ export function formatSiteRow(
  * indicator quiet: on a device that is up to date there is no line at all, so the only thing
  * the diver ever sees here is a fact worth their attention.
  *
- * **"changes", not "dives", and the word is load-bearing.** The count is rows across all four
- * synced tables (`cloud/sync.ts`), so a cylinder preset and a site created on the boat are in
+ * **"changes", not "dives", and the word is load-bearing.** The count is rows across all the
+ * synced tables (`cloud/sync.ts`), so a certification and a site created on the boat are in
  * it. §7.4's adoption sentence goes the other way — it counts *dives* and says so — for the
  * matching reason: a number that says "dives" must be dives. Saying "3 dives waiting" over a
- * count that includes a preset would be a sentence a diver could go and disprove.
+ * count that includes a site would be a sentence a diver could go and disprove.
  *
  * Nothing here says *why* they are waiting, and that is deliberate: a diver on a boat is not
  * being told about a failure (§1, "sync failures never block logging"), they are being told
@@ -1990,8 +1962,7 @@ export function formatWaterBody(waterBody: WaterBody | null): string | null {
  *
  * The replacement for `formatCount`, which M1h deleted with the `count` field it formatted.
  * A rig is a name, not a number, so this joins the capitalising family above rather than
- * keeping the numeral formatter's shape — and `formatCylinder` above records what that
- * changed about the cylinder summary line.
+ * keeping the numeral formatter's shape — which changed what the cylinder summary line says.
  */
 export function formatConfiguration(configuration: Configuration | null): string | null {
   if (configuration === null) return null;
@@ -2048,7 +2019,7 @@ export function formatWeightsFeel(weightsFeel: WeightsFeel | null): string | nul
  * The accessory set on one line, e.g. "Hood · Gloves · Torch".
  *
  * A middot list because that is this app's own separator for a sequence of small facts
- * (§0.6's row metadata, and `formatCylinder` above for the fields of one cylinder), and
+ * (§0.6's row metadata, and `formatCylinderSpec` above for the fields of one cylinder), and
  * each token capitalises through the same shared `capitalize` every other categorical value
  * does — never a per-value table.
  *
@@ -2110,6 +2081,128 @@ export function formatTankMaterial(material: TankMaterial | null): string | null
 }
 
 /**
+ * What a cylinder holds, as the diver would say it: *Air*, *EAN32*, *O₂*, *Trimix 21/35*, or null
+ * without an O₂ figure. Helium decides first (any above 0 is trimix), then 21 % with none is air
+ * and 100 % is oxygen; every other O₂ is nitrox. EAN and Trimix are the same word in both
+ * languages, so only *Air* is translated (#44).
+ */
+export function formatGasMix(o2Pct: number | null, hePct: number | null): string | null {
+  if (!isFiniteNumber(o2Pct)) return null;
+  const o2 = figureText(o2Pct);
+  if (isFiniteNumber(hePct) && hePct > 0) return `Trimix ${o2}/${figureText(hePct)}`;
+  if (o2Pct === 21) return t('gasMix.air');
+  if (o2Pct === 100) return O2_LABEL;
+  return `EAN${o2}`;
+}
+
+/**
+ * A cylinder's name on the dive detail: *12 l steel*, *AL80*, or size and material for one no one
+ * names (*11 l steel*), then a stored working pressure after the middot (unless a named cylinder's own spec has that pressure). Null without a size —
+ * what stands in for it (*Not specified*) is the screen's to say, since it depends on `sizeBasis`.
+ */
+export function formatCylinderName(tank: Tank, system: UnitSystem): string | null {
+  const size = formatVolume(tank.sizeL);
+  if (size === null) return null;
+  const key = cylinderName(tank);
+  let name: string;
+  if (key !== null && key.startsWith('AL')) {
+    name = key;
+  } else {
+    const material = key !== null ? namedCylinder(key).material : tank.material;
+    name = material === null ? size : t('cylinder.named', { size, material: inlineMaterial(material) });
+  }
+  // A named cylinder at its own spec's working pressure reads by its name alone.
+  if (key !== null && tank.workingBar === namedCylinder(key).workingBar) return name;
+  const working = formatPressure(tank.workingBar, system);
+  return working === null ? name : `${name}${METADATA_SEPARATOR}${working}`;
+}
+
+/** The material as one word inside a name, *steel* rather than the chip's *Steel*. */
+function inlineMaterial(material: TankMaterial): string {
+  return known(TANK_MATERIAL_VALUES, material)
+    ? t(`vocabulary.tankMaterialInline.${material}`)
+    : material.toLowerCase();
+}
+
+/**
+ * The back gas as one line: its cylinder's name, *2 × * before it for a twinset, and for a
+ * left/right pair *2 × name · Sidemount*. The *n ×* form is for cylinders that all read the same
+ * name; cylinders that differ are listed (*AL80 + 7 l alu · Sidemount*), a size-less one as *Not
+ * specified*, so the line never states a size a cylinder does not have. Null when none has a size.
+ */
+export function formatRig(back: readonly Tank[], system: UnitSystem): string | null {
+  const first = back[0];
+  if (first === undefined) return null;
+  const names = back.map((tank) => formatCylinderName(tank, system));
+  if (names.every((name) => name === null)) return null;
+  const pair = back.length >= 2 && back.every((tank) => tank.role === 'left' || tank.role === 'right');
+  const suffix = pair ? `${METADATA_SEPARATOR}${formatConfiguration('sidemount')}` : '';
+  if (back.length === 1) {
+    const only = names[0] ?? null;
+    return first.configuration === 'twinset' ? `2 × ${only}` : only;
+  }
+  const same = names.every((name) => name === names[0]);
+  const body = same
+    ? `${back.length} × ${names[0]}`
+    : names.map((name) => name ?? t('field.notSpecified')).join(' + ');
+  return `${body}${suffix}`;
+}
+
+/**
+ * A recent setup as its chip reads it (#44): the back gas's size and mix, then each extra
+ * cylinder's mix and role — *12 l · Air*, *AL80 · EAN32*, *2 × 12 l · EAN50 deco*. The size is
+ * the cylinder's name without the material word (*2 ×* before a twinset or a sidemount pair, and
+ * *Sidemount* after a pair, so it never reads as a twinset; a rig with no size reads by its word),
+ * an *Other* cylinder reads by its figure (*11 l*), and a part with nothing to say is left out.
+ * Sizes are litres in either unit system.
+ */
+export function formatSetup(setup: Setup, _system: UnitSystem): string {
+  const sizeOf = (tank: Tank): string | null => {
+    const key = cylinderName(tank);
+    if (key !== null) return key.startsWith('AL') ? key : `${namedCylinder(key).sizeL} l`;
+    return formatVolume(tank.sizeL);
+  };
+  const back = setup.tanks.filter((tank, index) => isBackGas(tank, index));
+  const lead = back[0];
+  const parts: string[] = [];
+  if (lead !== undefined) {
+    const names = back.map(sizeOf);
+    const same = names.every((name) => name === names[0]);
+    const name = names[0] ?? null;
+    const pair = back.length >= 2 && back.every((tank) => tank.role === 'left' || tank.role === 'right');
+    if (name !== null && same) {
+      const count = back.length > 1 ? back.length : lead.configuration === 'twinset' ? 2 : 1;
+      parts.push(count > 1 ? `${count} × ${name}` : name);
+    } else if (!same) {
+      parts.push(names.map((one) => one ?? t('field.notSpecified')).join(' + '));
+    }
+    // No size to put *2 ×* before: the rig says it. And a sidemount pair always says so, as
+    // `formatRig` does, or it reads as a twinset of the same size.
+    const rig = pair ? 'sidemount' : name === null && same && lead.configuration === 'twinset' ? 'twinset' : null;
+    const rigWord = formatConfiguration(rig);
+    if (rigWord !== null) parts.push(rigWord);
+    const mix = formatGasMix(lead.o2Pct, lead.hePct);
+    if (mix !== null) parts.push(mix);
+  }
+  setup.tanks.forEach((tank, index) => {
+    if (isBackGas(tank, index)) return;
+    const mix = formatGasMix(tank.o2Pct, tank.hePct);
+    const role = formatTankRole(tank.role, index).toLowerCase();
+    parts.push(mix === null ? role : `${mix} ${role}`);
+  });
+  return parts.join(METADATA_SEPARATOR);
+}
+
+/**
+ * What a cylinder is for: *Back gas*, *Deco* … A token this build has no word for reads
+ * capitalised, as every vocabulary here does. No role past the first cylinder reads *Cylinder 2*.
+ */
+export function formatTankRole(role: TankRole | string | null, index: number): string {
+  if (role === null) return t('field.cylinderNumbered', { number: index + 1 });
+  return known(TANK_ROLE_VALUES, role as TankRole) ? t(`vocabulary.tankRole.${role as TankRole}`) : capitalize(role);
+}
+
+/**
  * A dive's status, "Logged" or "Planned". Unlike the four formatters above, `status` is
  * never null (domain/types.ts: the one exception alongside `id` and `date`), so this takes
  * and returns a plain string rather than threading a null case that can't occur.
@@ -2145,4 +2238,19 @@ export function formatDiveStatus(status: DiveStatus): string {
  */
 export function formatUnitSystem(system: UnitSystem): string {
   return known(UNIT_SYSTEMS, system) ? t(`vocabulary.unitSystem.${system}`) : capitalize(system);
+}
+
+/**
+ * **A site's country as a name, in the app's language** - `HR` is *Croatia* or *Chorvatsko*.
+ * The code is trimmed and upper-cased (it is stored as ISO 3166-1 alpha-2, but a caption must
+ * not break on a stray space); null when there is no code or it names no country. The table is
+ * generated (`scripts/gen-country-names.mjs`) because Hermes has no `Intl.DisplayNames`.
+ */
+export function countryName(code: string | null): string | null {
+  if (code === null) return null;
+  const key = code.trim().toUpperCase();
+  // Any language other than Czech reads the English table, on purpose: it is the one fallback.
+  const names = activeLanguage() === 'cs' ? COUNTRY_NAMES.cs : COUNTRY_NAMES.en;
+  // `?? null` stays: `noUncheckedIndexedAccess` types the lookup `string | undefined`.
+  return Object.hasOwn(names, key) ? (names[key] ?? null) : null;
 }

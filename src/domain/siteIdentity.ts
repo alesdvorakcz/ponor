@@ -59,11 +59,9 @@ export type DiveSiteIdentity = Pick<Dive, 'siteId' | 'siteName'>;
  * (domain/trips.ts) groups a TRIP — centre first, and nullable, because a trip is the same shop
  * over a few days. `diveSiteLabel` (format/display.ts) DISPLAYS — site first, centre next,
  * never null, because a row with no heading is a blank line. `ReorderControls`' `rowLabel`
- * SPEAKS. And `presetNameKey` (domain/presets.ts) is the near-miss worth stating outright: it
- * looks like this expression and must never be given this fold — it decides whether two presets
- * are the *same preset*, so folding it would make `Zelezna` and `Železná` one preset and a
- * rename would silently collide. That one is an identity key that may not move; this one is a
- * match fold that already has (M2j).
+ * SPEAKS. This one is a match fold that has moved before (M2j); an identity key must not
+ * be given such a fold, or `Zelezna` and `Železná` would become one record and a rename would
+ * silently collide.
  *
  * Called during render, on a list a bad join can put holes in, so it never dereferences what it
  * was not given — the same stance `logbookStats` and `assignDiveNumbers` take for the same

@@ -48,7 +48,7 @@ it.each(exits)('%s pops the navigation stack when there is history to go back to
 });
 
 // The one thing the two exits differ in, and the reason the fallback is a parameter: a diver
-// who deep-linked into the preset editor belongs back on Settings, where the preset list is,
+// who deep-linked into the certification editor belongs back on Settings, where the wallet is,
 // not on the logbook.
 it.each(exits)('%s replaces to its own screen for a cold deep link with no history', (_name, leave, fallback) => {
   mockCanGoBack.mockReturnValue(false);

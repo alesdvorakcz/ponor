@@ -43,8 +43,7 @@ function missingCertificationMessage(): string {
  * for exactly this distinction, and telling a diver their card may have been deleted when the
  * database simply could not be read sends them looking for something that is still there.
  * Shared with Settings, which says the same thing about the same event one route up — two
- * screens naming the same object is what turns a look-alike into a copy (`presetsUnreadable`,
- * domain/presets.ts, is the same call one object over).
+ * screens naming the same object is what turns a look-alike into a copy.
  */
 export function certificationsUnreadable(): string {
   return t('unreadable.certifications');
@@ -59,12 +58,12 @@ function saveErrorMessage(): string {
 
 /** Shown when `softDeleteCertification`'s write rejects. Its own literal, unlike the read
  * failure above: no other screen deletes a card, so there is nothing here for a second copy to
- * drift from — `GearPresetScreen`'s own delete error makes the same call. */
+ * drift from. */
 function deleteErrorMessage(): string {
   return t('certification.deleteFailed');
 }
 
-/** What the delete confirmation says — `GearPresetScreen`'s own pair, one object over. Held
+/** What the delete confirmation says. Held
  * here rather than inline so a test can assert on the same strings the diver reads. */
 function deleteTitle(): string {
   return t('certification.deleteTitle');
@@ -76,15 +75,15 @@ function deleteBody(): string {
 /**
  * The five fields as text, plus the card they came from.
  *
- * **Keyed on the id, not on the object** — `PresetDraft`'s rule and for its stated reason:
+ * **Keyed on the id, not on the object**, for this reason:
  * `useCertifications` hands back a fresh array of fresh objects whenever the query re-runs,
  * including on this screen's own save, so an identity comparison could never settle. A string
  * compares by value and settles on the second render.
  *
- * **And there is no `units` half**, which is the one way this differs from `PresetDraft`.
+ * **And there is no `units` half.**
  * Nothing on this screen is a converted figure: an agency, a course and a card number are
- * text, and a date is a calendar date in both systems. So the unit-change defect that
- * docblock records as still open cannot arise here at all.
+ * text, and a date is a calendar date in both systems. So no unit-change defect can
+ * arise here.
  *
  * The consequence worth stating, and it is the same one: once seeded, the diver's draft wins
  * over a later change to the same CARD from elsewhere — the gate compares an identity that has
@@ -114,12 +113,11 @@ export interface CertificationScreenProps {
    * one that can tell *there is no card yet* from *the card you asked for is gone*. Without
    * it those two states are both "no certification in hand", and the screen would either
    * refuse to create or silently create a duplicate — the defect `missingDiveMessage`
-   * records. `GearPresetScreen` gets away with a bare optional id because §10 puts preset
-   * creation in the dive form; a certification has nowhere else to come from.
+   * records. A certification has nowhere else to come from, so the create mode is needed.
    */
   mode: 'create' | 'edit';
   /** Which card `mode="edit"` is for — found inside `useCertifications()`'s own list, never
-   * fetched with a second query, exactly as `GearPresetScreen` finds its preset. */
+   * fetched with a second query, by id, the way a dive is found. */
   certificationId?: string;
 }
 
@@ -129,13 +127,12 @@ export interface CertificationScreenProps {
  * outside expo-router's swept tree so its colocated test is not bundled into the app, the same
  * shape every other screen here has.
  *
- * **The read is `useCertifications()` and nothing else**, exactly as `GearPresetScreen` finds
- * its preset inside `useGearPresets()`: the card shown here is found by id in the list the
+ * **The read is `useCertifications()` and nothing else**: the card shown here is found by id in the list the
  * Settings row was tapped from, never fetched with a second, independent query. A second read
  * path is a second place this screen could disagree with the list that opened it — the class
  * of mistake §4.1 opens with.
  *
- * **It is not react-hook-form, for `GearPresetScreen`'s reason**: that library buys a
+ * **It is not react-hook-form**: that library buys a
  * thirty-field form per-field validation, dirty tracking and a resolver, and this is five text
  * boxes with no coercion at all — the dates are the platform's picker's and are canonicalised
  * by `db/certifications.ts` (§4.1), and the three text fields are trimmed by
@@ -204,8 +201,8 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
         <BackControl styles={styles} />
         <View style={styles.centerFill}>
           {/* **Neither sentence is said until there is an answer to say one about** (M1f) —
-              the gate `GearPresetScreen` and `DiveDetailScreen` both put on their own
-              not-found lines, so all three go quiet in the same circumstances instead of each
+              the gate `DiveDetailScreen` also puts on its own
+              not-found line, so both go quiet in the same circumstances instead of each
               inventing a rule. `error` decides WHICH sentence; `resolved` decides WHETHER
               there is one, which works only because a failed read counts as an answer
               (`isResolved`, db/liveQuery.ts). The way out above is rendered on both branches
@@ -275,7 +272,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
     }
   };
 
-  // A confirmation drawn by the platform, not by this app — `GearPresetScreen` carries the
+  // A confirmation drawn by the platform, not by this app — `DiveDetailScreen` carries the
   // whole reasoning: §0.1 reserves colour for depth, so the destructive weight goes into
   // chrome the app does not draw, and `platform/confirmDestructive.ts` owns which chrome.
   const confirmDelete = () => {
@@ -359,8 +356,8 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
         />
         <FieldNote message={note ?? undefined} scheme={scheme} />
 
-        {/* Deleting, at the END of the content — the position *Delete dive* and *Delete
-            preset* occupy, for the reason those screens record: a deliberate act on the one
+        {/* Deleting, at the END of the content — the position *Delete dive* occupies,
+            for the reason that screen records: a deliberate act on the one
             thing you are looking at should take a deliberate reach. Absent in create mode,
             where there is nothing yet to delete. */}
         {certification !== null && (
@@ -403,8 +400,8 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
           // it is about rather than a control that does nothing.
           disabled={busy}
           accessibilityRole="button"
-          // Verb plus noun, naming what it writes — the shape `Save dive` and `Save preset`
-          // already use, and the same words in both modes because it is the same act.
+          // Verb plus noun, naming what it writes — the shape `Save dive`
+          // already uses, and the same words in both modes because it is the same act.
           accessibilityLabel={t('certification.save')}
           accessibilityState={{ disabled: busy }}
         >
@@ -417,7 +414,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
 
 /**
  * The way out (§0.6: "leaving a screen has one treatment everywhere") — `formBack`, the
- * definition the dive form's `‹ Cancel`, the dive detail's `‹ Back` and the preset editor all
+ * definition the dive form's `‹ Cancel`, the dive detail's `‹ Back` all
  * share. Pinned above the scroll rather than scrolling with it, and rendered in the not-found
  * state too.
  *

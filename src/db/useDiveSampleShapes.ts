@@ -17,7 +17,7 @@ export interface DiveSampleShapesState {
    * Whether the read has produced an answer yet — rows, or a failure (`isResolved`,
    * db/liveQuery.ts, which owns the mechanism and both words' exact meaning).
    *
-   * **The same name and the same meaning as `useDives`' and `useGearPresets`' own `resolved`**
+   * **The same name and the same meaning as `useDives`' and `useCertifications`' own `resolved`**
    * (§4.1) — nothing in this app currently gates on it (every caller reads `shapes` alone,
    * the way `DepthProfile`'s own caller ignores `useDiveSamples`' `resolved`), but the field is
    * here for the reason `useDiveSamples`' docblock gives for carrying it unused: it is the
@@ -30,7 +30,7 @@ export interface DiveSampleShapesState {
    *
    * **Deliberately ignored by every current caller, and that is the whole point of this being
    * its own hook rather than a field on `useDives()`.** A failed sample-series read must not
-   * blank the diver's logbook — the exact failure `useGearPresets`' own docblock records
+   * blank the diver's logbook — the exact failure `useCertifications`' own docblock records
    * `useDives()` once suffering from a *settings* read, one column over. A row with no
    * `points` prop renders exactly as it always has, whether that absence means "never
    * imported" or "the read that would have said otherwise just failed" — so there is nothing
@@ -50,7 +50,7 @@ export interface DiveSampleShapesState {
  * components/ProfileSparkline.tsx) is what this exists for: import a file and every screen
  * holding this re-renders with the new shape.
  *
- * **Deliberately its own hook rather than a field on `useDives()`.** `useGearPresets`' own
+ * **Deliberately its own hook rather than a field on `useDives()`.** `useCertifications`' own
  * docblock records what merging a second read into the dives read already cost once — "a
  * failed *settings* read... blanked the entire logbook the same way a failed *dives* read
  * does" — and the same reasoning binds here in the direction that matters most for this hook:
@@ -60,10 +60,10 @@ export interface DiveSampleShapesState {
  *
  * Its whole pipeline is `toDiveSampleShapes(everyDiveSampleRowsQuery(db))`, both of which
  * `db/diveSamples.test.ts` exercises against a real database — the same split `useDives` and
- * `useGearPresets` document, where the pure half is tested directly and `useLiveQuery` itself
+ * `useCertifications` document, where the pure half is tested directly and `useLiveQuery` itself
  * is left to the app. There is nothing here beyond that call, `isResolved` and the memo below.
  *
- * `toDiveSampleShapes` is memoised on the raw row array for the reason `useGearPresets`
+ * `toDiveSampleShapes` is memoised on the raw row array for the reason `useCertifications`
  * records: it rebuilds a `Map` from `rows.map(...).filter(...)`, so without this every
  * consumer would get a brand-new `Map` on every render whether or not a row had changed — and
  * **these rows render in a list**, so a fresh reference on every parent render would defeat

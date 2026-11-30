@@ -35,14 +35,12 @@ import { setDivesBefore, setLanguage, setUnitSystem } from '../db/settings';
 import { useCertifications } from '../db/useCertifications';
 import { useDivesBefore } from '../db/useDivesBefore';
 import { useLanguagePreference } from '../db/useLanguage';
-import { useGearPresets } from '../db/useGearPresets';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { type ExportSource } from '../domain/dataExport';
 import { todayCalendarDate } from '../domain/datetime';
 import { dive } from '../domain/diveFixture';
 import { importerLabels } from '../domain/import/registry';
-import { type Certification, type GearPreset, type Tank } from '../domain/types';
-import { formatCylinders } from '../format/display';
+import { type Certification } from '../domain/types';
 import { UNIT_SYSTEMS } from '../format/units';
 import { LANGUAGE_PREFERENCES, setActiveLanguage, type LanguagePreference } from '../i18n';
 import {
@@ -79,10 +77,6 @@ jest.mock('../db/useDivesBefore', () => ({ useDivesBefore: jest.fn() }));
 // four others are — it is a database read, and this screen must render against any of the
 // three preferences without one.
 jest.mock('../db/useLanguage', () => ({ useLanguagePreference: jest.fn() }));
-// The third live read (M1e): §3's cylinder presets, mocked per module for the same reason
-// the two above are — it is a database read, and this screen must render against any list of
-// presets, and against a read that failed, without one.
-jest.mock('../db/useGearPresets', () => ({ useGearPresets: jest.fn() }));
 // The fourth live read (M3b): §3's certification wallet, mocked per module for the same reason
 // the three above are — it is a database read, and this screen must render against any wallet,
 // and against a read that failed, without one.
@@ -97,7 +91,7 @@ jest.mock('../domain/datetime', () => ({
   ...jest.requireActual('../domain/datetime'),
   todayCalendarDate: jest.fn(() => '2026-09-04'),
 }));
-// A preset row pushes `/preset/<id>`; nothing else here navigates.
+// A certification row pushes `/certification/<id>`; nothing else here navigates.
 // Issue #24's offer is `offersAccount`'s to decide; a switch here, off unless a test turns it on,
 // so every older test sees the Settings it always did.
 jest.mock('../cloud/accountOffer', () => ({ offersAccount: jest.fn(() => false) }));
@@ -172,7 +166,6 @@ jest.mock('../cloud/useAuthSession', () => ({ useAuthSession: jest.fn() }));
 const mockUseUnitSystem = useUnitSystem as jest.Mock;
 const mockUseDivesBefore = useDivesBefore as jest.Mock;
 const mockUseLanguagePreference = useLanguagePreference as jest.Mock;
-const mockUseGearPresets = useGearPresets as jest.Mock;
 const mockUseCertifications = useCertifications as jest.Mock;
 const mockSetUnitSystem = setUnitSystem as jest.Mock;
 const mockSetDivesBefore = setDivesBefore as jest.Mock;
@@ -242,25 +235,9 @@ async function confirmTheDialog() {
   });
 }
 
-let presetSeq = 0;
-/** A `GearPreset` with only the fields a case cares about. Ids come from a counter for the
- * reason `diveFixture`'s own do: two presets built with identical arguments must still be
- * distinct, since this list keys its rows by id and the editor is opened by one. */
-const preset = (over: Partial<GearPreset> = {}): GearPreset => ({
-  id: `preset-${String(presetSeq++).padStart(4, '0')}`,
-  name: 'twin 12 steel',
-  tanks: [],
-  createdAt: '2026-08-16T00:00:00.000Z',
-  updatedAt: '2026-08-16T00:00:00.000Z',
-  // Never written by the repository, so never flagged (§7.1) — `diveFixture`'s reasoning.
-  dirty: false,
-  deletedAt: null,
-  ...over,
-});
-
 let cardSeq = 0;
-/** A `Certification` with only the fields a case cares about — `preset`'s own shape, and ids
- * from a counter for its reason: two cards built with identical arguments must still be
+/** A `Certification` with only the fields a case cares about — ids come
+ * from a counter for the reason `diveFixture`'s own do: two cards built with identical arguments must still be
  * distinct, since this list keys its rows by id and the editor is opened by one. */
 const certification = (over: Partial<Certification> = {}): Certification => ({
   id: `cert-${String(cardSeq++).padStart(4, '0')}`,
@@ -271,29 +248,21 @@ const certification = (over: Partial<Certification> = {}): Certification => ({
   expiresOn: null,
   createdAt: '2026-08-16T00:00:00.000Z',
   updatedAt: '2026-08-16T00:00:00.000Z',
-  // Never written by the repository, so never flagged (§7.1) — `preset`'s own reasoning.
+  // Never written by the repository, so never flagged (§7.1) — `diveFixture`'s reasoning.
   dirty: false,
   deletedAt: null,
   ...over,
 });
 
-const tank = (over: Partial<Tank> = {}): Tank => ({
-  material: null, configuration: null, sizeL: null, workingBar: null,
-  o2Pct: null, hePct: null, startBar: null, endBar: null, ...over,
-});
-
-/** All four reads at once, so no test can forget one and render against `undefined`.
+/** All the reads at once, so no test can forget one and render against `undefined`.
  *
- * The presets stub spreads into a fresh array per call for the reason `stubDives`
+ * The certifications stub spreads into a fresh array per call for the reason `stubDives`
  * (DiveFormScreen.test.tsx) records at length: the real hook builds its list with
  * `rows.map(...).sort(...)`, so a stub handing back one referentially-stable array forever
  * would model a contract it does not have. */
 function stubSettings({
   units = 'metric',
   divesBefore = 0,
-  presets = [],
-  presetsError,
-  presetsResolved = true,
   certifications = [],
   certificationsError,
   certificationsResolved = true,
@@ -303,9 +272,6 @@ function stubSettings({
 }: {
   units?: string;
   divesBefore?: number | null;
-  presets?: GearPreset[];
-  presetsError?: Error;
-  presetsResolved?: boolean;
   certifications?: Certification[];
   certificationsError?: Error;
   certificationsResolved?: boolean;
@@ -327,15 +293,7 @@ function stubSettings({
   // modelling a state the real hooks can actually be in, and so the two describe-less cases
   // that set them `false` cannot be re-hidden by the default.
   mockUseDivesBefore.mockImplementation(() => ({ count: divesBefore, resolved: divesBeforeResolved }));
-  // `presetsResolved` defaults to TRUE — the read has answered — because that is what every
-  // test in this file is about. Spelled out rather than left `undefined` so this stub keeps
-  // modelling a state the real hook can actually be in.
-  mockUseGearPresets.mockImplementation(() => ({
-    presets: [...presets],
-    error: presetsError,
-    resolved: presetsResolved,
-  }));
-  // A fresh array per call, for the reason the presets stub spreads: the real hook builds its
+  // A fresh array per call, for the reason `stubDives` (DiveFormScreen.test.tsx) records: the real hook builds its
   // list with `rows.map(...).sort(...)`, so a stub handing back one referentially-stable array
   // for ever would model a contract it does not have.
   mockUseCertifications.mockImplementation(() => ({
@@ -402,7 +360,6 @@ afterEach(() => {
   mockUseUnitSystem.mockReset();
   mockUseDivesBefore.mockReset();
   mockUseLanguagePreference.mockReset();
-  mockUseGearPresets.mockReset();
   mockUseCertifications.mockReset();
   mockSetUnitSystem.mockReset();
   mockSetDivesBefore.mockReset();
@@ -433,7 +390,6 @@ function exportSource(over: Partial<ExportSource> = {}): ExportSource {
   return {
     dives: [],
     diveSamples: [],
-    gearPresets: [],
     certifications: [],
     diveSites: [],
     diveCenters: [],
@@ -477,23 +433,6 @@ function buttonLabels(t: RenderResult): string[] {
   return (t.root ? t.root.queryAll((n) => n.props?.accessibilityRole === 'button') : []).map((n) =>
     String(n.props?.accessibilityLabel ?? ''),
   );
-}
-
-/** Every preset row's name, in the order the screen drew them — read off the announced
- * labels, which is also what proves each row says what pressing it DOES rather than merely
- * repeating the name it shows. Whole-label matching, never a substring: this screen's other
- * controls are the unit chips, and a loose match is what let a save control hide behind a
- * preset one earlier in this milestone. */
-function presetRowNames(t: RenderResult): string[] {
-  return buttonLabels(t)
-    .filter((label) => label.startsWith('Edit preset '))
-    .map((label) => label.slice('Edit preset '.length));
-}
-
-function findPresetRow(t: RenderResult, name: string) {
-  const [node] = t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === `Edit preset ${name}`) : [];
-  if (!node) throw new Error(`SettingsScreen rendered no row for the preset "${name}"`);
-  return node;
 }
 
 function findCertificationRow(t: RenderResult, name: string) {
@@ -683,7 +622,7 @@ it('does not replace a count the diver is typing when the stored one lands', asy
   await t.rerender(<SettingsScreen />);
 
   // The diver's draft wins over a later answer — `SeedState.typed` (DiveFormScreen.tsx) and
-  // `PresetDraft` (GearPresetScreen.tsx) both state the same rule for the same reason: "the
+  // state the same rule for the same reason: "the
   // alternative is a diver's half-typed edit being overwritten mid-keystroke".
   expect(findCountField(t).props.value).toBe('2');
 });
@@ -782,77 +721,23 @@ it('says so when a count write fails', async () => {
   await waitFor(() => expect(textIn(t).join(' ')).toContain("Couldn't save that"));
 });
 
-// ---------------------------------------------------------------------------------------
-// Cylinder presets (DESIGN.md §3, and §10: "§3's Settings list is then a real editor")
-// ---------------------------------------------------------------------------------------
-
-// The order is `comparePresets`' (domain/presets.ts), decided once and applied inside
-// `toGearPresets` — this screen must draw the list it is handed and never re-sort it, or
-// Settings and the dive form's chip row would disagree about where a preset sits.
-//
-// Stubbed in the order that is NOT sorted, deliberately: with `['alu 80', 'twin 12 steel']`
-// — already the comparator's answer — a screen that re-sorted would pass a test named for
-// not re-sorting.
-it('lists every preset in the order the hook hands them, never its own', async () => {
-  stubSettings({ presets: [preset({ name: 'twin 12 steel' }), preset({ name: 'alu 80' })] });
-  const t = await render(<SettingsScreen />);
-  expect(presetRowNames(t)).toEqual(['twin 12 steel', 'alu 80']);
-});
-
-// The summary goes through `formatCylinders` (format/display.ts), which is also what the
-// dive detail's own cylinder rows are built from — never a second formatter here. Asserted as
-// the whole line a diver reads, and separately against the formatter itself, so neither a
-// respelling nor a screen that stopped calling it can pass.
-it('shows a preset’s cylinders under its name', async () => {
-  const tanks = [tank({ material: 'steel', configuration: 'twinset', sizeL: 12, workingBar: 232, o2Pct: 32 })];
-  stubSettings({ presets: [preset({ name: 'twin 12 steel', tanks })] });
-  const t = await render(<SettingsScreen />);
-  expect(textIn(t)).toContain('Twinset 12 l Steel · 232 bar · O₂ 32 %');
-  expect(textIn(t)).toContain(formatCylinders(tanks, 'metric'));
-});
-
-// §3 gives Settings the unit setting, so a preset's figures are read in it too — the same
-// stored preset, two systems, one owner (`formatCylinders` takes it as an argument).
-it('reads a preset’s cylinders in the diver’s own units', async () => {
-  stubSettings({
-    units: 'imperial',
-    presets: [preset({ tanks: [tank({ sizeL: 11.1, workingBar: 207 })] })],
-  });
-  const t = await render(<SettingsScreen />);
-  expect(textIn(t)).toContain('11.1 l · 3002 psi');
-});
-
-// **The recurring defect §10 names: "a label and a link that disagree."** A row that always
-// opened the first preset would be indistinguishable from this one on a one-preset list, so
-// the assertion is on the id the tapped row actually sends.
-it('opens the editor for the preset whose row was tapped', async () => {
-  const second = preset({ name: 'alu 80' });
-  stubSettings({ presets: [preset({ name: 'twin 12 steel' }), second] });
-  const t = await render(<SettingsScreen />);
-  await fireEvent.press(findPresetRow(t, 'alu 80'));
-  expect(mockPush).toHaveBeenCalledTimes(1);
-  expect(mockPush).toHaveBeenCalledWith(`/preset/${second.id}`);
-});
-
-// The brief's own rule, and the reason it is a rule: deleting lives at the END of the editor,
-// exactly as *Delete dive* sits at the end of the dive detail rather than on a row of the
-// dive list. That is what keeps the list a list. Asserted as "one control per row, and it is
-// the row" — a delete added beside a name would be a second button inside it.
+// Deleting lives at the END of an editor, exactly as *Delete dive* sits at the end of the dive
+// detail rather than on a row of the dive list. That is what keeps the list a list. Asserted as
+// "one control per row, and it is the row" — a delete added beside a name would be a second
+// button inside it.
 //
 // The account row (§3, M2e), the location row (§3, M2m) and the wallet's two (§3, M3b) are
 // listed with it and are the reason this is an exhaustive list rather than a filter: it is the
 // whole inventory of what this screen can be pressed on, so a control added anywhere on it — a
-// delete on a preset row or on a certification row included — lands here.
+// delete on a certification row included — lands here.
 //
 // **The list grows by §3's entries arriving and never by being loosened**, which is the same
 // discipline the labelled-settings assertion below keeps. M3b added two: a card's own row, and
-// the *Add a certification* row the preset list has no counterpart for (§10 puts preset
-// creation in the dive form; a card has nowhere else to come from). Task 7 added the last one
-// below, *Import dives* — an action with nothing to delete, on the same reasoning as the export
-// rows beside it.
+// the *Add a certification* row (a card has nowhere else to come from). Task 7 added the last
+// one below, *Import dives* — an action with nothing to delete, on the same reasoning as the
+// export rows beside it.
 it('carries no delete of its own, so the list stays a list', async () => {
   stubSettings({
-    presets: [preset({ name: 'twin 12 steel' })],
     certifications: [certification({ agency: 'PADI', course: 'Rescue Diver' })],
   });
   const t = await render(<SettingsScreen />);
@@ -866,7 +751,6 @@ it('carries no delete of its own, so the list stays a list', async () => {
       (label) => !label.startsWith('Units: ') && !label.startsWith('Language: '),
     );
     expect(labels).toEqual([
-      'Edit preset twin 12 steel',
       'Location access: Allowed',
       'Edit certification PADI Rescue Diver',
       'Add a certification',
@@ -878,69 +762,14 @@ it('carries no delete of its own, so the list stays a list', async () => {
   });
 });
 
-// A diver who has never saved one must not find an unexplained empty section — the preset is
-// captured in the dive form (§10), and nothing on this screen would otherwise say so.
-it('says where presets come from when there are none', async () => {
-  stubSettings({ presets: [] });
-  const t = await render(<SettingsScreen />);
-  expect(textIn(t).join(' ')).toContain('Save one from a dive’s Gas & cylinders group');
-  expect(presetRowNames(t)).toEqual([]);
-});
-
-// The whole reason `useGearPresets` carries an `error` at all (its own docblock: "'Couldn't
-// load your presets' and 'you have none yet' are different sentences, and a diver who went to
-// that screen specifically to manage presets must not be shown the second when the first is
-// true").
-it('says the read failed rather than claiming the diver has none', async () => {
-  stubSettings({ presets: [], presetsError: new Error('disk') });
-  const t = await render(<SettingsScreen />);
-  expect(textIn(t).join(' ')).toContain("Couldn't load your presets");
-  expect(textIn(t).join(' ')).not.toContain('Save one from a dive’s Gas & cylinders group');
-});
-
-/**
- * M1f. `resolved` (useGearPresets.ts) exists because `presets: []` means "you have none" and
- * "nothing read yet" at once, and `GearPresetScreen` one route deeper asserted the first while
- * the second was true. **"You have no presets" is an answer too**, so this line waits for one
- * as well — the rule is that a screen with no answer must not state one, and it holds wherever
- * a screen would otherwise state one.
- *
- * The pair below is one guard and needs both halves. Absent while there is no answer; PRESENT
- * the instant the answer is "none", because a gate that never opens — or opens on the wrong
- * polarity — leaves the *Cylinder presets* heading standing over nothing at all. That section
- * has no other affordance: a preset is created in the dive form (§10), so this line is the only
- * thing on this screen that says where one comes from, and without it the section is a mystery.
- */
-it('does not say the diver has no presets before the read has answered', async () => {
-  stubSettings({ presets: [], presetsResolved: false });
-  const t = await render(<SettingsScreen />);
-  expect(textIn(t).join(' ')).not.toContain('Save one from a dive’s Gas & cylinders group');
-  // The section still names itself, so nothing above the line moves when the line arrives.
-  expect(textIn(t).join(' ')).toContain('Cylinder presets');
-});
-
-it('shows the empty line as soon as the read answers with no presets, rather than waiting for more', async () => {
-  stubSettings({ presets: [], presetsResolved: true });
-  const t = await render(<SettingsScreen />);
-  expect(textIn(t).join(' ')).toContain('Save one from a dive’s Gas & cylinders group');
-});
-
-// The other direction of the same line: a diver who HAS presets is told nothing about where
-// they come from, because the list in front of them says it.
-it('drops the empty line once there is a preset to show', async () => {
-  stubSettings({ presets: [preset({ name: 'twin 12 steel' })] });
-  const t = await render(<SettingsScreen />);
-  expect(textIn(t).join(' ')).not.toContain('Save one from a dive’s Gas & cylinders group');
-});
-
 // ---------------------------------------------------------------------------------------
 // §3's certification wallet (M3b)
 // ---------------------------------------------------------------------------------------
 
 /** Every certification row's name, in the order the screen drew them — read off the announced
  * labels, which is also what proves each row says what pressing it DOES rather than merely
- * repeating the name it shows. `presetRowNames`' shape, and whole-label matching for its
- * reason: a loose match is what let a save control hide behind a preset one earlier on. */
+ * repeating the name it shows. Whole-label matching, never a substring:
+ * a loose match is what once let a save control hide behind another control. */
 function certificationRowNames(t: RenderResult): string[] {
   return buttonLabels(t)
     .filter((label) => label.startsWith('Edit certification '))
@@ -948,7 +777,7 @@ function certificationRowNames(t: RenderResult): string[] {
 }
 
 // The order is the hook's (`compareCertifications`, domain/certifications.ts), never this
-// screen's — the same rule the preset list keeps. A screen that sorted would be a second
+// screen's — the same rule every list here keeps. A screen that sorted would be a second
 // comparator, free to disagree with the one the editor and the repository both read through.
 it('lists every card in the order the hook hands them, never its own', async () => {
   stubSettings({
@@ -1032,9 +861,8 @@ it('follows the device’s day when it moves', async () => {
   expect(textIn(t).join(' ')).toContain('expired 4 Sep 2026');
 });
 
-// A card holding nothing beyond its name draws no second line at all — a preset with no
-// cylinders makes the same call one section up, because an empty second line under a name
-// reads as a value that failed to load.
+// A card holding nothing beyond its name draws no second line at all, because an empty second
+// line under a name reads as a value that failed to load.
 it('draws no second line for a card with nothing to put in it', async () => {
   stubSettings({ certifications: [certification({ agency: 'PADI', course: 'Rescue Diver' })] });
   const t = await render(<SettingsScreen />);
@@ -1055,9 +883,7 @@ it('opens the editor for the card whose row was tapped', async () => {
 });
 
 /**
- * **The wallet has a way in and the preset list does not**, which is the one structural
- * difference between the two sections. §10 puts preset creation in the dive form, "where the
- * cylinders are already typed"; a certification is copied off a plastic card with no dive
+ * **The wallet has a way in.** A certification is copied off a plastic card with no dive
  * attached to it, so without this row the section would have no way to fill itself.
  */
 it('offers a way to add a card, whether or not the wallet holds any', async () => {
@@ -1092,13 +918,12 @@ it('says the read failed rather than leaving an empty section', async () => {
 });
 
 /**
- * **And nothing is said before there is an answer to say it about** (M1f) — the gate the
- * preset section keeps for its own pair, and the reason `resolved` exists at all. A screen
+ * **And nothing is said before there is an answer to say it about** (M1f) — the reason
+ * `resolved` exists at all. A screen
  * with no answer must not state one.
  *
  * The other half of the guard is the empty case: an unread wallet and an empty one must both
- * be silent, because the *Add* row already says what to do. That is what makes this different
- * from the presets, where the empty case has a sentence of its own.
+ * be silent, because the *Add* row already says what to do.
  */
 it('says nothing about the wallet before the read has answered, nor when it is simply empty', async () => {
   stubSettings({ certifications: [], certificationsResolved: false, certificationsError: new Error('x') });
@@ -1111,29 +936,6 @@ it('says nothing about the wallet before the read has answered, nor when it is s
   const empty = await render(<SettingsScreen />);
   expect(textIn(empty).join(' ')).not.toContain("Couldn't load your certifications");
   expect(textIn(empty).join(' ')).toContain('Certifications');
-});
-
-/**
- * **A failed read of one list must not blank the other**, which is why the two are separate
- * hooks (`useCertifications`' own docblock, quoting `useGearPresets`' at length). This is that
- * separation asserted through the screen rather than stated in a comment.
- */
-it('keeps the presets when the wallet cannot be read, and the other way round', async () => {
-  stubSettings({
-    presets: [preset({ name: 'twin 12 steel' })],
-    certifications: [],
-    certificationsError: new Error('no database'),
-  });
-  const t = await render(<SettingsScreen />);
-  expect(presetRowNames(t)).toEqual(['twin 12 steel']);
-
-  stubSettings({
-    presets: [],
-    presetsError: new Error('no database'),
-    certifications: [certification({ agency: 'PADI', course: 'Open Water' })],
-  });
-  const other = await render(<SettingsScreen />);
-  expect(certificationRowNames(other)).toEqual(['PADI Open Water']);
 });
 
 // ---------------------------------------------------------------------------------------
@@ -1150,17 +952,15 @@ it('keeps the presets when the wallet cannot be read, and the other way round', 
 // **The list grows by §3's entries arriving, one deliberate edit at a time, and never by being
 // loosened.** §3's location access is the third and arrived in M2m — a row whose label is a
 // setting's label because it reports a value, even though the value belongs to the operating
-// system and this screen cannot write it. Cylinder presets are a §3 entry too and are NOT here,
-// because they are a LIST rather than a setting and carry a section heading instead of a field
-// label; **§3's certification wallet arrived in M3b and is NOT here for exactly that reason**,
-// which is the point of this assertion rather than an exception to it — an entry landing on
+// system and this screen cannot write it. **§3's certification wallet arrived in M3b and is NOT here**
+// because it is a LIST rather than a setting and carries a section heading instead of a field
+// label, which is the point of this assertion rather than an exception to it — an entry landing on
 // this screen has to be classified as a setting or as a list, and the wallet is a list. Account
 // & sync likewise, as a destination in full ink. "Fields I use" was on this list until M1i
 // dropped it from v1 (§2.2, §9) — it is not a later milestone, it is not coming, and this test
 // should not start expecting it.
 it('carries §3’s four labelled settings and no more', async () => {
   stubSettings({
-    presets: [preset({ name: 'twin 12 steel' })],
     certifications: [certification()],
   });
   const t = await render(<SettingsScreen />);
@@ -1171,7 +971,6 @@ it('carries §3’s four labelled settings and no more', async () => {
     'Dives before Ponor',
     'Location access',
   ]);
-  expect(textIn(t)).toContain('Cylinder presets');
   // And the wallet really is on screen while that list stays at three, so this cannot pass
   // because the section failed to render at all.
   expect(textIn(t)).toContain('Certifications');
@@ -1181,19 +980,17 @@ it('carries §3’s four labelled settings and no more', async () => {
 // "The form is the dive detail you can type into", and Settings is that same grammar asking
 // about the app. Both rows must be the form's own `formField` row — a screen that drew its
 // own boxes would look right in a screenshot and be a third vocabulary in the code.
-// Eleven rows with one preset and one card: Units, §3's language, Dives before Ponor, the
-// preset's own, §3's location access, the card's own, *Add a certification*, §3's account &
+// Ten rows with one card: Units, §3's language, Dives before Ponor, §3's location access, the card's own, *Add a certification*, §3's account &
 // sync, M3i's two export rows and Task 7's *Import dives* — every one of them the same
-// `formField` row, so a preset, a card, a report, an action and a destination are rows of this
+// `formField` row, so a card, a report, an action and a destination are rows of this
 // screen rather than new kinds of object drawn beside them.
 it('uses the form’s own row grammar rather than inventing a third one', async () => {
   stubSettings({
-    presets: [preset({ name: 'twin 12 steel' })],
     certifications: [certification()],
   });
   const t = await render(<SettingsScreen />);
   const rows = t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').formField)) : [];
-  expect(rows).toHaveLength(11);
+  expect(rows).toHaveLength(10);
 });
 
 // §0.6: "Figures in mono, names in sans." A dive count is a figure, and the keypad it asks
@@ -1249,7 +1046,7 @@ it('gives the first group’s label the same room off the rule as the second’s
 // itself, and 43 pt short here, where the ScrollView is its root's only child and runs to the
 // bottom of the display. On the Dives list that same mistake put the last row under the Liquid
 // Glass with its site name cut mid-word; here it is invisible today only because two settings
-// and no presets do not reach the bottom of the screen. That is not a reason to leave it —
+// and little else do not reach the bottom of the screen. That is not a reason to leave it —
 // it is precisely how the list's copy survived until a logbook grew long enough to scroll.
 //
 // Two devices, and the clearance required to follow both, exactly as the Dives list's own test
@@ -1720,7 +1517,6 @@ describe('in Czech', () => {
 
   it('moves every label, caption and status on the screen', async () => {
     stubSettings({
-      presets: [preset({ name: 'twin 12 steel', tanks: [tank({ sizeL: 12, material: 'steel' })] })],
       certifications: [certification({ cardNumber: '1234567', expiresOn: '2027-07-14' })],
       divesBefore: 247,
     });
@@ -1731,20 +1527,16 @@ describe('in Czech', () => {
     expect(text).toContain('Jednotky');
     expect(text).toContain('Jazyk');
     expect(text).toContain('Dřívější ponory');
-    expect(text).toContain('Předvolby lahví');
     expect(text).toContain('Poloha');
     expect(text).toContain('Přístup k poloze');
     expect(text).toContain('Certifikace');
     expect(text).toContain('Účet');
     expect(text).toContain('Účet a synchronizace');
-    // A preset's summary is `format/display.ts`'s, not this screen's, and it moves with it:
-    // *Jedna láhev* is not in this file's vocabulary at all.
-    expect(text).toContain('12 l Ocel');
     // A card's dates likewise — and its date is written the Czech way.
     expect(text).toContain('platí do 14. 7. 2027');
     // And nothing is left behind in English.
     expect(text).not.toContain('Settings');
-    expect(text).not.toContain('Cylinder presets');
+    expect(text).not.toContain('Certifications');
   });
 
   /**
@@ -1824,7 +1616,7 @@ describe('data export', () => {
     // dives under it would pass any check that only looked at the file name.
     expect(String(body).slice(1).split('\r\n')[0]?.startsWith('computed_dive_number,status,date,')).toBe(true);
     expect(String(body).slice(1).split('\r\n')[1]).toBe(
-      '1,logged,2026-08-16,,,,,,,,24.6,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+      '1,logged,2026-08-16,,,,,,,,24.6,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
     );
   });
 
@@ -2634,11 +2426,9 @@ describe('data import', () => {
  *
  * The treatments here are right and §0.6 owns them: `clusterLabel` at 11.5 muted is the one
  * group-header treatment everywhere in the app, and the chip rows correctly reuse the form's
- * field row. What was wrong is structural. *Location access* rendered after the cylinder
- * presets' own caption with no header of its own, so a diver reading down met
- * `CYLINDER PRESETS` → "Save one from a dive's Gas & cylinders group…" → *Location access*, and
- * the location row read as something to do with presets. *Account & sync* sat under
- * `CERTIFICATIONS` the same way.
+ * field row. What was wrong is structural. *Location access* rendered after the section
+ * above it with no header of its own, so the location row read as something to do with that
+ * section. *Account & sync* sat under `CERTIFICATIONS` the same way.
  *
  * Asserted by ORDER rather than by presence: a header that exists but renders after the row it
  * heads is the same defect with an extra line, and only the sequence can tell those apart.
@@ -2649,13 +2439,13 @@ describe('the sections a row belongs to', () => {
    * heading that is missing entirely reads as the same failure as one in the wrong place. */
   const orderOf = (lines: string[], ...needles: string[]): number[] => needles.map((n) => lines.indexOf(n));
 
-  it('heads the location row with its own section rather than leaving it under the presets', async () => {
+  it('heads the location row with its own section rather than leaving it under the settings', async () => {
     stubSettings();
     const t = await render(<SettingsScreen />);
     const lines = textIn(t);
 
-    const [presets = -1, location = -1, locationRow = -1] = orderOf(lines, 'Cylinder presets', 'Location', 'Location access');
-    expect(location).toBeGreaterThan(presets);
+    const [divesBefore = -1, location = -1, locationRow = -1] = orderOf(lines, 'Dives before Ponor', 'Location', 'Location access');
+    expect(location).toBeGreaterThan(divesBefore);
     expect(locationRow).toBeGreaterThan(location);
   });
 
