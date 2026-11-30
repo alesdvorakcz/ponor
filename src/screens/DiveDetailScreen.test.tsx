@@ -334,19 +334,19 @@ it('names a twinset as the rig, under Cylinders rather than Cylinder', async () 
   expect(text).not.toContain('Configuration');
 });
 
-it('shows nitrogen on nitrox and trimix, and leaves it out of plain air, which the Gas row already says', async () => {
-  // N₂ is 100 − O₂ − He, so it carries `=`; it is shown where the mix is not obvious from its
-  // name. An air cylinder (21, no helium) reads `Air` and N₂ 79 would only repeat it.
+it('shows nitrogen on an ordinary air cylinder, which is the whole point of reading a blank helium as none', async () => {
+  // The owner's ruling, kept by #44 ("as today"): a cylinder recording O2 21 and nothing about
+  // helium reads N2 79 with the computed `=`, beside the Gas row's *Air*.
+  const air = (await renderDetail(dive({ date: '2026-08-16', tanks: [tank({ o2Pct: 21, hePct: null })] }))).join(' ');
+  expect(air).toContain(`${N2_LABEL} = 79 %`);
+  expect(air).toContain('Gas Air');
+
   const nitrox = (await renderDetail(dive({ date: '2026-08-16', tanks: [tank({ o2Pct: 32, hePct: null })] }))).join(' ');
   expect(nitrox).toContain(`${N2_LABEL} = 68 %`);
 
   // ...and a mix that states both is untouched by that reading: 18/45 is 37, not 82.
   const trimix = (await renderDetail(dive({ date: '2026-08-16', tanks: [tank({ o2Pct: 18, hePct: 45 })] }))).join(' ');
   expect(trimix).toContain(`${N2_LABEL} = 37 %`);
-
-  const air = (await renderDetail(dive({ date: '2026-08-16', tanks: [tank({ o2Pct: 21, hePct: null })] }))).join(' ');
-  expect(air).toContain('Gas Air');
-  expect(air).not.toContain(N2_LABEL);
 });
 
 it('shows one cylinder as Cylinder, Gas, MOD and Pressure start → end', async () => {

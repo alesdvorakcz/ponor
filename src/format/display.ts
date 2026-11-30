@@ -2096,7 +2096,7 @@ export function formatGasMix(o2Pct: number | null, hePct: number | null): string
 
 /**
  * A cylinder's name on the dive detail: *12 l steel*, *AL80*, or size and material for one no one
- * names (*11 l steel*), then a stored working pressure after the middot. Null without a size —
+ * names (*11 l steel*), then a stored working pressure after the middot (unless a named cylinder's own spec has that pressure). Null without a size —
  * what stands in for it (*Not specified*) is the screen's to say, since it depends on `sizeBasis`.
  */
 export function formatCylinderName(tank: Tank, system: UnitSystem): string | null {
@@ -2110,6 +2110,8 @@ export function formatCylinderName(tank: Tank, system: UnitSystem): string | nul
     const material = key !== null ? namedCylinder(key).material : tank.material;
     name = material === null ? size : t('cylinder.named', { size, material: inlineMaterial(material) });
   }
+  // A named cylinder at its own spec's working pressure reads by its name alone.
+  if (key !== null && tank.workingBar === namedCylinder(key).workingBar) return name;
   const working = formatPressure(tank.workingBar, system);
   return working === null ? name : `${name}${METADATA_SEPARATOR}${working}`;
 }

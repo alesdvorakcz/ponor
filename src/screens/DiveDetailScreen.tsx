@@ -762,8 +762,8 @@ function equipmentFields(dive: Dive, units: UnitSystem): Field[] {
  *
  * MOD is computed per cluster from its own `o2Pct` — never once for the dive. DESIGN.md §10:
  * "MOD is per cylinder, and there is no single 'dive MOD'." Read from derived.ts, so it carries
- * `=` (M1c task 5, §0.6). N₂ is shown for nitrox and trimix, not for air or oxygen, where the
- * Gas row already says it; `nitrogenPct` reads a blank helium as none.
+ * `=` (M1c task 5, §0.6). N₂ shows wherever `nitrogenPct` has an answer, air included, as it did
+ * before #44; it reads a blank helium as none.
  */
 function cylinderFields(group: readonly Tank[], units: UnitSystem): Field[] {
   const first = group[0];
@@ -787,12 +787,9 @@ function cylinderFields(group: readonly Tank[], units: UnitSystem): Field[] {
   const mix = formatGasMix(first.o2Pct, first.hePct);
   if (mix !== null) fields.push({ label: t('field.gas'), value: mix, mono: false });
 
-  const o2 = first.o2Pct;
-  const hasHelium = typeof first.hePct === 'number' && first.hePct > 0;
-  if (hasHelium || (o2 !== null && o2 !== 21 && o2 !== 100)) {
-    const n2 = formatPercent(nitrogenPct(first.o2Pct, first.hePct));
-    if (n2 !== null) fields.push({ label: N2_LABEL, value: n2, mono: true, mark: '=' });
-  }
+  // N₂ as before #44: wherever `nitrogenPct` has an answer (air 79 %, nitrox, trimix, O₂ 0 %).
+  const n2 = formatPercent(nitrogenPct(first.o2Pct, first.hePct));
+  if (n2 !== null) fields.push({ label: N2_LABEL, value: n2, mono: true, mark: '=' });
   const tankMod = formatDepth(mod(first.o2Pct), units);
   if (tankMod !== null) fields.push({ label: t('field.mod'), value: tankMod, mono: true, mark: '=' });
 

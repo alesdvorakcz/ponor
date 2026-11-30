@@ -869,6 +869,17 @@ describe('formatCylinderName', () => {
     );
   });
 
+  it('names an AL80 alone at its own 207 bar, and adds any other working pressure', () => {
+    expect(formatCylinderName(tank({ sizeL: 11.1, material: 'alu', workingBar: 207 }), 'metric')).toBe('AL80');
+    expect(formatCylinderName(tank({ sizeL: 11.1, material: 'alu', workingBar: 232 }), 'metric')).toBe(
+      'AL80 · 232 bar',
+    );
+  });
+
+  it('reads a named steel cylinder with no stored pressure by its name alone', () => {
+    expect(formatCylinderName(tank({ sizeL: 12, material: 'steel', workingBar: null }), 'metric')).toBe('12 l steel');
+  });
+
   it('is null without a size', () => {
     expect(formatCylinderName(tank({ material: 'steel', workingBar: 232 }), 'metric')).toBeNull();
   });
