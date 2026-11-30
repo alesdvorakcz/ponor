@@ -1821,3 +1821,13 @@ describe('catalogue fact rows', () => {
     }
   });
 });
+
+describe('the assumed-size helper under the size chips', () => {
+  // The simulator pass (#44) found its ≈ on the screen's edge and the sentence running past the
+  // right one: it sits between rows, outside any field, so it must carry the rows' own inset.
+  it.each(['dark', 'light'] as const)('is inset like the form rows around it (%s)', (scheme) => {
+    const styles = makeStyles(scheme);
+    const helper = styles.formAssumedHelper as Record<string, unknown>;
+    expect(helper.paddingHorizontal).toBe((styles.formField as Record<string, unknown>).paddingHorizontal);
+  });
+});

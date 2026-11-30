@@ -4071,6 +4071,8 @@ function build(scheme: ColorScheme) {
     formAssumedHelper: {
       flexDirection: 'row',
       alignItems: 'flex-start',
+      // It sits between rows, outside any field, so it carries the rows' own inset.
+      paddingHorizontal: CONTENT_INSET,
       paddingBottom: FIELD_EXTRA_CLEARANCE,
     },
     formAssumedHelperMark: {
