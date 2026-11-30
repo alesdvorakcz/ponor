@@ -4468,6 +4468,44 @@ function build(scheme: ColorScheme) {
       right: 4,
       opacity: 0.75,
     },
+    // **A word under a tile's own** (#58: *retired* on an item the dive already holds), the board's
+    // caption: mono 10 in capitals, in the tile's ink at 70 % — so a chosen tile's note inverts with
+    // its word (`formTileTextSelected` over it) and still reads quieter than the word.
+    formTileNote: {
+      fontFamily: fonts.mono,
+      fontSize: 10,
+      lineHeight: 12,
+      letterSpacing: 0.8,
+      textTransform: 'uppercase',
+      textAlign: 'center',
+      color: theme.fg,
+      opacity: 0.7,
+    },
+    // **The tile that adds an option rather than being one** (#58: the gear grid's *Add item*),
+    // composed over `formTile`: a dashed hairline in `border` and no fill, so it reads as a place for
+    // a tile rather than a tile anybody could choose — `formChipAssumed`'s dash, at the tile's own
+    // weight. The + and the word are in muted ink (`formTileAddText`, over `formTileText`).
+    formTileAdd: {
+      backgroundColor: 'transparent',
+      borderStyle: 'dashed',
+      borderColor: theme.border,
+    },
+    formTileAddText: {
+      color: theme.fgMuted,
+    },
+    // **The *My gear* section with nothing to tick** (#58): one muted sentence saying what the tiles
+    // would be, then *+ Add your gear* as the outlined pill in its 48 dp box — the board's empty state,
+    // and the same pill as *+ Other features* above it on the form. The 6 under the box makes the
+    // pill's clearance to the next row the tile grid's own (`FIELD_EXTRA_CLEARANCE`).
+    formGearEmpty: {
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      lineHeight: 21,
+      color: theme.fgMuted,
+    },
+    formGearAddFirst: { ...outlinePillBox, alignSelf: 'flex-start', marginBottom: FIELD_EXTRA_CLEARANCE - 6 },
+    formGearAddFirstPill: outlinePill,
+    formGearAddFirstLabel: outlinePillLabel,
     // **What the *On this dive* set says under its tiles** (#63). The caption is why Night is
     // chosen, while the sunset rule is what chose it — muted mono 11.5, a closed group's hint's
     // treatment, because it is the same kind of aside about what the app filled in.

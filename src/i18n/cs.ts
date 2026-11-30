@@ -662,6 +662,14 @@ export const cs = {
       surge: 'Vlnobití',
       suit: 'Oblek',
       suitThickness: 'Tloušťka obleku',
+      /** The dive form's *My gear* section (#58). *Přidat* alone on the last tile: the grid's own label
+       * already says what is added, and *Přidat kus* would wrap in a third of a row. */
+      gear: 'Moje výbava',
+      gearNote: 'co jste měli s sebou',
+      gearAdd: 'Přidat',
+      gearRetired: 'vyřazeno',
+      gearEmpty: 'Vaše automatika, počítač, svítilna … Přidejte je jednou a u každého ponoru jen označte, co jste měli s sebou.',
+      gearAddFirst: '+ Přidat výbavu',
       /** The lead itself is *zátěž*; how it felt is *vyvážení*, which is what a diver says about
        * being over- or under-weighted. */
       weights: 'Zátěž',

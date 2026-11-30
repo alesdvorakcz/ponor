@@ -51,6 +51,7 @@ import { useUnitSystem } from '../db/useUnitSystem';
 import { CARRIED_FIELDS, carryOverFrom, shiftTankPaths, type TankMove } from '../domain/carryOver';
 import { blankBackGas, withBackGas } from '../domain/cylinders';
 import { todayCalendarDate } from '../domain/datetime';
+import { offeredGearIds, resolveGear } from '../domain/gear';
 import { siteWaysIn, waterFold } from '../domain/onThisDive';
 import { type PlaceKind } from '../domain/placePicker';
 import {
@@ -105,6 +106,7 @@ import {
 } from '../format/display';
 import { unitLabel, type UnitSystem } from '../format/units';
 import { t, useT, type TranslationKey } from '../i18n';
+import { openNewGearItem } from '../navigation/gearPick';
 import { backToDives } from '../navigation/leaveScreen';
 import { openPlacePicker, type DiveContext, type PlacePick } from '../navigation/placePick';
 import { confirmDestructive } from '../platform/confirmDestructive';
@@ -112,6 +114,7 @@ import { resolveScheme } from '../theme/resolve';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { GasGroupBody, assumptionWrites, cylinderRowStartsOpen, tankFieldOrder } from './DiveFormGas';
+import { GearSection } from './DiveFormGear';
 import { featuresHeld, OnThisDiveSection, withFeature } from './DiveFormOnThisDive';
 import { ControlledTextField } from './DiveFormTextField';
 
@@ -288,9 +291,10 @@ function carryOverSource(mode: 'create' | 'edit', dives: Dive[]): Dive | null {
  * what their previous dives happened to record. What the previous dive recorded is a fact about
  * that dive, not about this one.
  *
- * `offeredGear` is the ids of the diver's gear items the form offers (`offeredGearOf`): only
- * those carry into `gear` (#58), so a retired item, a deleted one and an id this device has
- * never seen stay on the previous dive.
+ * `offeredGear` is the ids of the diver's gear items the form offers (`offeredGearIds`,
+ * domain/gear.ts — the rule the *My gear* tiles draw by too, so the seed never chooses an item
+ * the grid does not offer): only those carry into `gear` (#58), so a retired item, a deleted
+ * one and an id this device has never seen stay on the previous dive.
  *
  * Callers must not treat this as a one-shot read: `useDives()` starts empty and resolves
  * asynchronously (`useLiveQuery`'s own initial state, well after this screen's first
@@ -302,15 +306,6 @@ function carryOverSource(mode: 'create' | 'edit', dives: Dive[]): Dive | null {
  */
 function initialFormValues(source: Dive | null, offeredGear: ReadonlySet<string>): DiveFormInput {
   return { ...blankFormValues(), ...carryOverFrom(source, undefined, offeredGear) };
-}
-
-/**
- * The gear items a new dive's form offers (#58), by id: the diver's live items that are not
- * retired. A retired item is offered only on a dive that already holds it, and never carries.
- * `items` is `useGearItems()`'s list, which the tombstone filter has already left live.
- */
-function offeredGearOf(items: readonly GearItem[]): ReadonlySet<string> {
-  return new Set(items.filter((item) => item.retiredAt === null).map((item) => item.id));
 }
 
 /**
@@ -335,8 +330,8 @@ function offeredKeyOf(mode: 'create' | 'edit', offeredGear: ReadonlySet<string>)
  * An **empty array** is deliberately not on that list, and `gear` and `features` are the
  * fields it matters for: `[]` is a real recorded value meaning "none" (§6), so a previous dive
  * that recorded none genuinely carried that answer forward. Neither list has one row for a
- * mark and a clear to sit on (`CARRIED_WITHOUT_A_MARK`, `MARKED_WITH_TRAINING`), so this is
- * stated rather than special-cased.
+ * mark and a clear to sit on — their marks are on tiles, per member (`MARKED_WITH_TRAINING`,
+ * `carriedGearMarks`) — so this is stated rather than special-cased.
  */
 function hasCarriedValue(value: unknown): boolean {
   if (value === null || value === undefined) return false;
@@ -358,10 +353,10 @@ function hasCarriedValue(value: unknown): boolean {
  * a cylinder field added later is covered automatically. Every other `CARRIED_FIELDS`
  * entry without a `ControlledTextField` anywhere on this screen (`siteId`/`centerId`,
  * which have no input of their own yet; `entry`/`salinity`/`waterBody`/`suit`/tank
- * `material` and `configuration`, which render as `OptionChips`; `gear`, which has no control
- * on this form yet) still gets a correct entry in the returned set — simply one nothing
- * currently reads — rather than being silently skipped here and needing this function
- * revisited the day one of those fields grows a chip of its own.
+ * `material` and `configuration`, which render as `OptionChips`; `gear`, whose marks are its
+ * tiles' (`carriedGearMarks`)) still gets a correct entry in the returned set — one a chip or a
+ * tile reads, or simply one nothing currently reads — rather than being silently skipped here
+ * and needing this function revisited the day one of those fields grows a chip of its own.
  */
 function computeCarriedPaths(values: DiveFormInput): Set<string> {
   const paths = new Set<string>();
@@ -953,11 +948,17 @@ export const OFF_FORM_FIELDS: readonly FieldPath<DiveFormInput>[] = ['status', '
  *
  * `0` and `false` count, for the reason `hasCarriedValue` gives: a diver who dove with zero
  * weight recorded that.
+ *
+ * **A gear list holds something when it names an item this device holds** (#58) — live, retired
+ * ones included, since the form draws those first (`resolveGear`). Readers skip the rest: a
+ * number, a blank, an id never seen or a deleted item's draw no tile, so they open nothing. `gear`
+ * is the diver's items as `useGearItems()` holds them, `[]` until that read has answered.
  */
-function holdsValue(value: unknown, path?: string): boolean {
+function holdsValue(value: unknown, path: string, gear: readonly GearItem[]): boolean {
   // The cylinders hold a value when one of them records something: the blank back gas an
   // untouched form shows, on air, is the form's default rather than anything to open a group for.
   if (path === 'tanks') return Array.isArray(value) && value.some((tank) => isRecordedTank(tank as Tank));
+  if (path === 'gear') return resolveGear(value, gear).length > 0;
   if (value === null || value === undefined) return false;
   if (typeof value === 'string') return value.trim() !== '';
   if (Array.isArray(value)) return value.length > 0;
@@ -1048,6 +1049,10 @@ function hasTraining(features: unknown): boolean {
  * nothing.** It is a newer build's group (§10's "kept, not refused" — see `readOpenFormGroups`),
  * and the form writes it back untouched rather than deleting a memory it does not understand.
  *
+ * `gear` is the diver's items (`useGearItems()`), which the value half needs for one field: a gear
+ * list opens *Equipment* only when it names an item the form will draw (`holdsValue`). Required for
+ * `logbookEmpty`'s reason.
+ *
  * A pure function, so the rule can be swept over every field in the schema without a renderer;
  * the screen's own test then proves each `FormGroup` is actually wired to its own entry, which
  * is the half a pure test cannot see.
@@ -1056,12 +1061,13 @@ export function defaultOpenGroups(
   values: DiveFormInput,
   remembered: Readonly<Record<string, boolean>>,
   logbookEmpty: boolean,
+  gear: readonly GearItem[],
 ): Set<string> {
   const open = new Set<string>(Object.keys(remembered).filter((id) => remembered[id] === true));
   for (const id of FORM_GROUP_IDS) {
     if (remembered[id] === undefined && (logbookEmpty || FORM_GROUPS[id].startsOpen)) open.add(id);
     const shown = FORM_GROUPS[id].fields.filter((field) => drawnInItsGroup(values, field));
-    if (shown.some((field) => holdsValue(valueAtPath(values, field), field))) open.add(id);
+    if (shown.some((field) => holdsValue(valueAtPath(values, field), field, gear))) open.add(id);
   }
   return open;
 }
@@ -1787,20 +1793,18 @@ function carriedFromLabel(sourceNumber: number | undefined): string {
 }
 
 /**
- * The three fields `computeCarriedPaths` marks that **no row can show a mark for**, and
- * therefore the three that must not make the caption above appear.
+ * The two fields `computeCarriedPaths` marks that **no row can show a mark for**, and
+ * therefore the two that must not make the caption above appear.
  *
  * `siteId` and `centerId` are §6's half of the site snapshot: written by a pick on the Site or
  * Centre row, never typed, so they have no row at all (`OFF_FORM_FIELDS` already says so for a different
- * rule). `gear` (#58) carries the diver's items, but this form draws no control for it yet, so
- * there is nowhere for its mark to sit; it leaves this list when the form draws its tiles.
+ * rule). (`gear` stood here while the form drew no control for it; #58's tiles wear its marks, and
+ * `hasVisibleCarryOver` counts it while one of them does.)
  *
  * **This list is what stands between the caption and a permanent lie**, which is why it is a
- * named rule rather than an `if`. `hasCarriedValue` counts `[]` as carried on purpose (see its
- * own docblock — an empty list is an answer), and `gear` is non-nullable (§6), so
- * **every previous dive that has ever existed carries it**: gated on `paths.size` alone the
- * caption would be permanent, standing over a form whose every visible mark the diver had
- * already dealt with, telling them to clear things that are not there.
+ * named rule rather than an `if`: a path whose mark is drawn nowhere would hold the caption up
+ * over a form whose every visible mark the diver had already dealt with, telling them to clear
+ * things that are not there.
  *
  * `computeCarriedPaths`' own docblock already anticipates exactly this: it marks these fields
  * "simply one nothing currently reads", so that a field growing a row later is covered
@@ -1809,10 +1813,10 @@ function carriedFromLabel(sourceNumber: number | undefined): string {
  *
  * **Exported for `DiveFormScreen.test.tsx` alone**, which holds its own hand-written list of
  * the carried fields with no row and sweeps the rest against what the screen actually renders.
- * Comparing the two is what stops a fourth name being added here — silently turning the caption
+ * Comparing the two is what stops a third name being added here — silently turning the caption
  * off for a dive whose only carried field is that one — without the sweep noticing.
  */
-export const CARRIED_WITHOUT_A_MARK: ReadonlySet<string> = new Set(['siteId', 'centerId', 'gear']);
+export const CARRIED_WITHOUT_A_MARK: ReadonlySet<string> = new Set(['siteId', 'centerId']);
 
 /**
  * The carried fields whose mark is drawn **only while the set holds Training** (#63): the set's
@@ -1822,14 +1826,33 @@ export const CARRIED_WITHOUT_A_MARK: ReadonlySet<string> = new Set(['siteId', 'c
  */
 const MARKED_WITH_TRAINING: ReadonlySet<string> = new Set(['features', 'course']);
 
+/**
+ * **The *My gear* tiles that wear the return mark** (#58): the items the last dive carried that are
+ * still chosen, while the `gear` path stands. A tile tapped off loses its mark with its place in the
+ * list; one the diver puts on was never carried, so it wears none; and the path drops once no
+ * carried item is still chosen (`onGearTouched`), so putting one back after that is the diver's own.
+ * Always empty in edit mode, whose `paths` is.
+ */
+function carriedGearMarks(seed: SeedState, held: unknown): ReadonlySet<string> {
+  if (!seed.paths.has('gear')) return new Set<string>();
+  const now = new Set(asTokens(held));
+  return new Set(asTokens(seed.values.gear).filter((id) => now.has(id)));
+}
+
 /** Whether any field on this form is currently wearing §0.6's return mark — which is the only
  * thing the caption above has to explain, and the only condition under which "clear any of
- * them" names anything a diver can act on. `values` is what the form holds now, for the two
- * marks Training decides (`MARKED_WITH_TRAINING`). */
-function hasVisibleCarryOver(paths: ReadonlySet<string>, values: { features: unknown }): boolean {
+ * them" names anything a diver can act on. `values` is what the form shows now, for the marks a
+ * member decides: Training's (`MARKED_WITH_TRAINING`), and the gear tiles' (`carriedGearMarks`) —
+ * `gear` is never null either, so its path stands on every dive and counts only while a tile is
+ * marked. */
+function hasVisibleCarryOver(
+  paths: ReadonlySet<string>,
+  values: { features: unknown; markedGear: ReadonlySet<string> },
+): boolean {
   for (const path of paths) {
     if (CARRIED_WITHOUT_A_MARK.has(path)) continue;
     if (MARKED_WITH_TRAINING.has(path) && !hasTraining(values.features)) continue;
+    if (path === 'gear' && values.markedGear.size === 0) continue;
     return true;
   }
   return false;
@@ -1947,9 +1970,9 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // The diver's own gear (#58): which items a new dive's form offers, and so which of the last
   // dive's items carry. Its own hook, read here for the reason `units` is: it answers after
   // mount, on its own schedule, and the seed depends on it — so it is part of the reseed gate
-  // below too (`offeredKey`).
-  const { items: gearItems } = useGearItems();
-  const offeredGear = useMemo(() => offeredGearOf(gearItems), [gearItems]);
+  // below too (`offeredKey`). The *My gear* tiles draw from this same answer (`GearSection`).
+  const { items: gearItems, resolved: gearResolved } = useGearItems();
+  const offeredGear = useMemo(() => offeredGearIds(gearItems), [gearItems]);
   const offeredKey = offeredKeyOf(mode, offeredGear);
   // The dive being edited, found inside the one read every screen uses rather than through
   // a second query of this screen's own — the identical rule (and the identical `find`)
@@ -2285,6 +2308,9 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
       : null;
   // Training shows the course and moves the guide up beside it (#63).
   const trainingHeld = hasTraining(featuresNow);
+  // The *My gear* tiles still wearing the return mark (#58) — the carried items still chosen.
+  const watchedGear: unknown = useWatch({ control, name: 'gear' });
+  const markedGear = carriedGearMarks(carried, watchedGear);
 
   // The return key's walk, with the cylinders' own text fields where the group sits (#44): one
   // set per cylinder, recounted only when a cylinder is added or taken away. The guide walks where
@@ -2336,7 +2362,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // `cylinderStartsOpen` above makes in the same words.
   const { remembered, resolved: rememberedResolved } = useOpenFormGroups();
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const openByRule = defaultOpenGroups(carried.values, remembered, resolved && dives.length === 0);
+  const openByRule = defaultOpenGroups(carried.values, remembered, resolved && dives.length === 0, gearItems);
   // **Groups a gesture opened for this form alone** (#63): turning Training off moves the guide
   // back into *People*, and a carried guide must not land in a closed group, out of sight and
   // still to be saved — §2.2's value rule, applied at the moment the value arrives rather than at
@@ -2530,6 +2556,20 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
     [dropCarried, getValues],
   );
 
+  /**
+   * **A press on a *My gear* tile** (#58). Taking a carried item off is how it is cleared, and its
+   * mark goes with its place in the list (`carriedGearMarks`); the other carried tiles keep theirs.
+   * Once no carried item is still chosen the `gear` path drops — the diver has dealt with what the
+   * last dive brought, so the caption stops counting it and an item put back is their own. Read from
+   * the latest seed (`carriedRef`): a press lands after the commit that drew the tile.
+   */
+  const onGearTouched = useCallback(
+    (next: readonly string[]) => {
+      if (!asTokens(carriedRef.current.values.gear).some((id) => next.includes(id))) dropCarried('gear');
+    },
+    [dropCarried],
+  );
+
   // §0.6's carried treatment, bundled once and handed to every field row — see
   // `CarryOverControls` for why it is one prop and why it goes to fresh rows too. Rebuilt each
   // render, which costs nothing: these are plain props on components nothing memoises, and the
@@ -2648,8 +2688,9 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   const signedIn = useAuthSession().session !== null;
 
   /**
-   * **One picker at a time, for both place rows.** A press on Site or Centre claims this; the form
-   * being focused again — the picker closed, by any of its ways out — releases it. A ref rather
+   * **One picker at a time, for both place rows** — and for the gear grid's item page (#58,
+   * `addGearItem`). A press on Site, Centre or *Add item* claims this; the form being focused
+   * again — the page closed, by any of its ways out — releases it. A ref rather
    * than state, because two taps can land before the re-render a state would need; one claim for
    * the screen rather than one per row, because a tap on Site and a tap on Centre before the page
    * has covered the form would otherwise stack two pickers. It lives on the screen rather than in
@@ -2662,6 +2703,20 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
       pickerOpenRef.current = false;
     }, []),
   );
+
+  /**
+   * ***Add item* and *+ Add your gear*** (#58): the item page, pushed over the form, which adds the
+   * item to the diver's gear and hands its id back (`navigation/gearPick.ts`). The id joins the list
+   * as it stands when it lands — chosen, and unmarked, since it came from no dive — read then rather
+   * than at the press, so nothing the list held is lost. The item stays the diver's even if this
+   * dive is then thrown away. The same one-page claim as the place rows: a second tap before the
+   * page has covered the form must not stack a second page.
+   */
+  const addGearItem = useCallback(() => {
+    if (pickerOpenRef.current) return;
+    pickerOpenRef.current = true;
+    openNewGearItem((id) => setValue('gear', [...asTokens(getValues('gear')), id], { shouldDirty: true }));
+  }, [getValues, setValue]);
 
   /**
    * **What the *Choose a site / Choose a centre* page is told about this dive**, read at the
@@ -3077,9 +3132,9 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             It is `hasVisibleCarryOver` rather than `paths.size > 0`, and that is not a
             refinement: `gear` is non-nullable and an empty list counts as carried, so every
             previous dive that has ever existed puts a path in that set and the plain size
-            check would make this line permanent. See `CARRIED_WITHOUT_A_MARK`, and
-            `MARKED_WITH_TRAINING` for #63's set, which is never null either. */}
-        {hasVisibleCarryOver(carried.paths, { features: featuresNow }) && (
+            check would make this line permanent. See `CARRIED_WITHOUT_A_MARK`, `carriedGearMarks`
+            for the gear tiles, and `MARKED_WITH_TRAINING` for #63's set, which is never null either. */}
+        {hasVisibleCarryOver(carried.paths, { features: featuresNow, markedGear }) && (
           <View style={styles.formCarriedNote}>
             {/* 12 rather than a field row's 16: the mark keeps the same relationship to the
                 line it sits on that it has beside a 15 px label — a shade larger than the
@@ -3446,6 +3501,17 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             carryOver={carryOver}
             mono
             unit="mm"
+          />
+          {/* #58's *My gear*: the diver's own items as tiles, the last dive's carried and marked.
+              DiveFormGear.tsx; the marks and what *Add item* does are worked out above. */}
+          <GearSection
+            control={control}
+            scheme={scheme}
+            items={gearItems}
+            resolved={gearResolved}
+            markedIds={markedGear}
+            onGearTouched={onGearTouched}
+            onAddItem={addGearItem}
           />
           <ControlledTextField
             control={control}

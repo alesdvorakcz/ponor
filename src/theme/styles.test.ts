@@ -1264,6 +1264,8 @@ describe('the app content column', () => {
     // ...and as the dive form's *+ Other features* (#63), inside the set's own field, which is on
     // the column.
     'formFeaturesMorePill',
+    // ...and as *+ Add your gear* (#58), inside the *My gear* field, which is on the column.
+    'formGearAddFirstPill',
     // The *New dive site* page's position card (issue #19): `detailMapCard`'s own frame, whose
     // padding is a distance inside the card and whose margin is the column.
     'newPlacePositionCard',

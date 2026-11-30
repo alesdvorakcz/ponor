@@ -4,7 +4,7 @@ import { Text, View, type ColorValue } from 'react-native';
 import { t } from '../i18n';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
-import { ChoiceGrid, type ChoiceBehaviour } from './ChoiceGrid';
+import { ChoiceGrid, type ChoiceBehaviour, type ChoiceExtraTile } from './ChoiceGrid';
 
 export interface TokenGridProps<T extends string> {
   /** The field's label, for what a screen reader hears on each option. */
@@ -32,6 +32,11 @@ export interface TokenGridProps<T extends string> {
    * members (the site's types, Night) are this dive's own and never came from anywhere.
    */
   marked?: ReadonlySet<T>;
+  /** A word under an option's own, or `undefined` for none (#58: *retired* on an item the dive
+   * already holds) — `ChoiceBehaviour.note`. */
+  noteFor?: (option: T) => string | undefined;
+  /** A last tile that adds rather than toggles (#58's *Add item*) — `ChoiceGridProps.extraTile`. */
+  extraTile?: ChoiceExtraTile;
 }
 
 /**
@@ -52,6 +57,8 @@ export function TokenGrid<T extends string>({
   columns = 3,
   icon,
   marked,
+  noteFor,
+  extraTile,
 }: TokenGridProps<T>) {
   const toggle = (option: T) => {
     const next = values.includes(option) ? values.filter((value) => value !== option) : [...values, option];
@@ -68,6 +75,7 @@ export function TokenGrid<T extends string>({
       state: { checked, disabled: disabled === true },
       carried,
       hint: checked && carried ? t('field.clearCarried', { label: displayLabel(option) }) : undefined,
+      note: noteFor?.(option),
     };
   };
   return (
@@ -81,6 +89,7 @@ export function TokenGrid<T extends string>({
       icon={icon}
       disabled={disabled}
       behaviour={behaviour}
+      extraTile={extraTile}
     />
   );
 }

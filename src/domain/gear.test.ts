@@ -1,4 +1,14 @@
-import { carriedGear, compareGear, countGearUse, gearLabel, gearRefusal, gearTypeOf, resolveGear } from './gear';
+import {
+  carriedGear,
+  compareGear,
+  countGearUse,
+  gearLabel,
+  gearRefusal,
+  gearTypeOf,
+  offeredGear,
+  offeredGearIds,
+  resolveGear,
+} from './gear';
 import { GEAR_TYPE_VALUES, type GearItem } from './types';
 
 function item(over: Partial<GearItem> & { id: string }): GearItem {
@@ -106,4 +116,16 @@ it('counts dives and holders, skipping malformed lists and repeats', () => {
 it('carries only the offered members of the previous list', () => {
   expect(carriedGear(['idA', 7, 'idRetired', 'idA'], new Set(['idA']))).toEqual(['idA']);
   expect(carriedGear(null, new Set(['idA']))).toEqual([]);
+});
+
+it('offers the live items that are not retired, in gear order, whatever order they came in', () => {
+  const torch = item({ id: 'idTorch', type: 'torch' });
+  const reg = item({ id: 'idReg', type: 'regulator' });
+  const retired = item({ id: 'idOld', type: 'mask', retiredAt: '2026-03-01T00:00:00.000Z' });
+  const gone = item({ id: 'idGone', type: 'bcd', deletedAt: '2026-03-01T00:00:00.000Z' });
+  const given = [torch, retired, gone, reg];
+  expect(offeredGear(given).map((g) => g.id)).toEqual(['idReg', 'idTorch']);
+  // A new list: the caller's own stays in the order it handed over.
+  expect(given.map((g) => g.id)).toEqual(['idTorch', 'idOld', 'idGone', 'idReg']);
+  expect([...offeredGearIds(given)]).toEqual(['idReg', 'idTorch']);
 });

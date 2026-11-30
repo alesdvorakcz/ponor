@@ -778,6 +778,14 @@ export const en = {
       surge: 'Surge',
       suit: 'Suit',
       suitThickness: 'Suit thickness',
+      /** The dive form's *My gear* section (#58): its label and the note beside it, the last tile, the
+       * caption on a retired item the dive already holds, and what a diver with no items is told. */
+      gear: 'My gear',
+      gearNote: 'what you dived with',
+      gearAdd: 'Add item',
+      gearRetired: 'retired',
+      gearEmpty: 'Your own regulator, computer, torch … Add them once, then tick what went on each dive.',
+      gearAddFirst: '+ Add your gear',
       weights: 'Weights',
       weighting: 'Weighting',
       buddy: 'Buddy',

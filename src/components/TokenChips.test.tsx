@@ -2,6 +2,7 @@ import { fireEvent, render, type RenderResult } from '@testing-library/react-nat
 import { Text } from 'react-native';
 
 import { makeStyles } from '../theme/styles';
+import { paint, paintOf } from '../testing/svgPaint';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { TokenChips, TokenGrid } from './TokenChips';
 
@@ -183,3 +184,77 @@ it('toggles a member from a second grid of the same field, keeping the members t
 function textOf(t: RenderResult): string[] {
   return (t.root ? t.root.queryAll((n) => n.type === 'Text') : []).flatMap((n) => n.children).filter((c): c is string => typeof c === 'string');
 }
+
+// --- #58: a note under a tile's word, and a tile that adds to the options ---
+
+it('draws a note under a tile’s word in the tile’s own ink, and says it after the word', async () => {
+  const styles = makeStyles('dark');
+  const t = await renderChips({
+    layout: 'tiles',
+    values: ['reef'],
+    noteFor: (option) => (option === 'wall' ? undefined : 'retired'),
+  });
+  const noteIn = (label: string) =>
+    findChip(t, label).queryAll((n) => n.type === 'Text' && [n.props.style].flat(3).includes(styles.formTileNote));
+  const [checked] = noteIn('Reef, retired');
+  const [unchecked] = noteIn('Wreck, retired');
+  expect(checked?.children).toEqual(['retired']);
+  // A chosen tile inverts, so its note takes the chosen ink with the word over it.
+  expect([checked?.props.style].flat(3)).toContain(styles.formTileTextSelected);
+  expect([unchecked?.props.style].flat(3)).not.toContain(styles.formTileTextSelected);
+  // No note, no caption — and the label is the plain one.
+  expect(findChip(t, 'Wall').queryAll((n) => n.type === 'Text')).toHaveLength(1);
+});
+
+it('draws the extra tile last, dashed and unfilled, as a button that is never a member', async () => {
+  const styles = makeStyles('dark');
+  const onChange = jest.fn();
+  const onPress = jest.fn();
+  const t = await renderChips({
+    layout: 'tiles',
+    values: ['reef'],
+    onChange,
+    extraTile: { label: 'Add item', accessibilityLabel: 'Type: Add item', onPress },
+  });
+  const add = findChip(t, 'Add item');
+  expect(add.props.accessibilityRole).toBe('button');
+  expect(add.props.accessibilityState?.checked).toBeUndefined();
+  expect(add.props.accessibilityState?.selected).toBeUndefined();
+  expect([add.props.style].flat(5)).toEqual(expect.arrayContaining([styles.formTile, styles.formTileAdd]));
+  expect([add.props.style].flat(5)).not.toContain(styles.formTileSelected);
+  expect(styles.formTileAdd).toMatchObject({
+    borderStyle: 'dashed',
+    borderColor: styles.formTile.borderColor,
+    backgroundColor: 'transparent',
+  });
+  // The word in muted ink, under the drawn +.
+  const word = add.queryAll((n) => n.type === 'Text')[0];
+  expect(word?.children).toEqual(['Add item']);
+  expect([word?.props.style].flat(3)).toContain(styles.formTileAddText);
+  // The + is Ponor's own drawing, stroked in that muted ink and nothing else.
+  const strokes = add.queryAll((n) => n.type === 'RNSVGPath').map((p) => paintOf(p, 'stroke'));
+  expect(strokes.length).toBeGreaterThan(0);
+  expect(new Set(strokes)).toEqual(new Set([paint(styles.formTileAddText.color as string)]));
+
+  await fireEvent.press(add);
+  expect(onPress).toHaveBeenCalledTimes(1);
+  expect(onChange).not.toHaveBeenCalled();
+
+  // The last cell of the grid: three options and the extra make two rows, the second padded.
+  const wearing = (style: object) => (n: { type: unknown; props: { style?: unknown } }) =>
+    n.type === 'View' && [n.props.style].flat(3).includes(style);
+  const rows = t.root ? t.root.queryAll(wearing(styles.formTileRow)) : [];
+  expect(rows).toHaveLength(2);
+  expect(rows[1]?.queryAll((n) => n.props?.accessibilityLabel === 'Type: Add item')).toHaveLength(1);
+  expect(rows[1]?.queryAll(wearing(styles.formTileSpacer))).toHaveLength(2);
+});
+
+it('paints nothing of its own with a note and the extra tile', async () => {
+  const t = await renderChips({
+    layout: 'tiles',
+    values: ['reef'],
+    noteFor: () => 'retired',
+    extraTile: { label: 'Add item', accessibilityLabel: 'Add item', onPress: () => {} },
+  });
+  expect(unexpectedGraphics(t, 'dark')).toHaveLength(0);
+});

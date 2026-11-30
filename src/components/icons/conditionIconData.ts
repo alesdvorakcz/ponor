@@ -73,7 +73,8 @@ export type ConditionIconName =
   | 'gear.boots'
   | 'gear.torch'
   | 'gear.camera'
-  | 'gear.other';
+  | 'gear.other'
+  | 'add';
 
 /** The wetsuit, drawn once: a dive's `suit.wet` and the gear type `gear.suit` are the same garment. */
 // prettier-ignore
@@ -137,4 +138,6 @@ export const CONDITION_ICONS: Record<ConditionIconName, IconElement[]> = {
   'gear.torch': [{"role": "line", "d": "M3 15.5 H20 V24.5 H3 Q2 24.5 2 23.5 V16.5 Q2 15.5 3 15.5 Z"}, {"role": "line", "d": "M20 13 L25.5 10.5 V29.5 L20 27 Z"}, {"role": "detail", "d": "M7 15.5 V24.5 M10 15.5 V24.5 M13 15.5 V24.5"}, {"role": "line", "d": "M29 13 L37 9.5 M29.5 20 H38 M29 27 L37 30.5"}],
   'gear.camera': [{"role": "line", "d": "M5 12 H11 L13.5 8 H21.5 L24 12 H35 Q37 12 37 14 V31 Q37 33 35 33 H5 Q3 33 3 31 V14 Q3 12 5 12 Z"}, {"role": "line", "d": "M20 15.5 A7 7 0 1 1 19.99 15.5"}, {"role": "detail", "d": "M20 18.6 A3.9 3.9 0 1 1 19.99 18.6"}, {"role": "detail", "d": "M29.5 15.5 H33"}],
   'gear.other': [{"role": "line", "d": "M14.5 9 H33 Q35 9 35 11 V29 Q35 31 33 31 H14.5 L7.5 24.4 V15.6 Z"}, {"role": "detail", "d": "M10.7 20 A1.9 1.9 0 1 0 14.5 20 A1.9 1.9 0 1 0 10.7 20 Z"}, {"role": "detail", "d": "M10.7 20 C6.4 19.6 3.4 22.4 3.6 26.2 C3.8 30.2 7.4 31.6 9.6 29.6"}, {"role": "detail", "d": "M19 16.4 H30 M19 21 H30 M19 25.6 H25.6"}],
+  // The gear grid's *Add item* tile (#58), as the board draws it: a plain + in the grid's middle.
+  'add': [{"role": "line", "d": "M20 11 V29 M11 20 H29"}],
 };

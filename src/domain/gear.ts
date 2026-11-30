@@ -58,6 +58,20 @@ export function resolveGear(ids: unknown, items: readonly GearItem[]): GearItem[
   return items.filter((item) => item.deletedAt === null && named.has(item.id)).sort(compareGear);
 }
 
+/**
+ * The items the dive form offers, in `compareGear`'s order: live and not retired. One owner for
+ * both places that ask (§4.1): a new dive's seed, which carries only these, and the form's tiles.
+ * A retired item is drawn only on a dive that already holds it, and never carries.
+ */
+export function offeredGear(items: readonly GearItem[]): GearItem[] {
+  return items.filter((item) => item.deletedAt === null && item.retiredAt === null).sort(compareGear);
+}
+
+/** `offeredGear`'s ids, which a new dive's seed carries by (`carriedGear`). */
+export function offeredGearIds(items: readonly GearItem[]): ReadonlySet<string> {
+  return new Set(offeredGear(items).map((item) => item.id));
+}
+
 /** How often an item is used: `dives` counts logged dives, `holders` dives of any status. */
 export interface GearUse {
   dives: number;
