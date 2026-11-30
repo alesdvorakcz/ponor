@@ -131,7 +131,8 @@ const EMPTY_TANK: TankFormInput = blankBackGas('create');
 /**
  * `values` with the back gas the *Gas & cylinders* group is drawn from (#44, R13): its cylinders
  * as they are when one of them is back gas, else `blankBackGas(mode)` put first — air on a new
- * dive, nothing at all on an edit, so an untouched edit writes nothing the dive did not hold
+ * dive, nothing at all on an edit whose dive holds other cylinders (a dive with none opens on
+ * air, `diveToFormValues`), so an untouched edit writes nothing the dive did not hold
  * (`toDivePatch` pairs against the same seed). Without it a previous dive that recorded no
  * cylinders, or a dive stored with only a deco, opens a group with no gas, no cylinder row, no
  * setups and no *+ Add cylinder*.
@@ -232,18 +233,25 @@ const FORM_FIELDS = Object.keys(diveFormSchema.shape) as (keyof DiveFormValues)[
  * name — `FORM_FIELDS` above, never a hand-written list — because `DiveFormValues` and
  * `Dive` name the same fields the same way, which the assertion above pins.
  *
- * `tanks` gets an empty back gas put first when the dive holds none — no cylinders at all, or
- * only a deco (`withBackGasSeeded`): the gas group draws its rows from the back-gas cylinder the
- * form holds (DiveFormGas.tsx), and with none it would offer nothing to fill in. It says nothing,
- * not even air, so `toDivePatch` (diveFormSchema.ts) — which finalizes both sides and pairs the
- * figures against this same seed — never turns it into a write.
+ * `tanks` always holds a back gas, because the gas group draws its rows from it
+ * (DiveFormGas.tsx) and with none it would offer nothing to fill in. A dive that recorded **no
+ * cylinders** gets `blankFormValues()`'s blank on Air, as a new dive does (R14): air alone records
+ * nothing, so an untouched save still writes none, and completing a planned dive keeps Air as the
+ * default. A dive whose cylinders hold **no back gas** — only a deco — gets one put first that
+ * says nothing, not even air (`withBackGasSeeded`, R13): air there would be kept beside the deco
+ * (`finalizeTanks`) and turn an untouched save into a write. `toDivePatch` (diveFormSchema.ts)
+ * finalizes both sides and pairs the figures against the stored cylinders with that same back
+ * gas put first.
  */
 function diveToFormValues(dive: Dive): DiveFormInput {
-  const values = { ...blankFormValues() } as Record<string, unknown>;
+  const blank = blankFormValues();
+  const values = { ...blank } as Record<string, unknown>;
   for (const field of FORM_FIELDS) {
     values[field] = (dive as unknown as Record<string, unknown>)[field];
   }
-  return withBackGasSeeded(values as DiveFormInput, 'edit');
+  const seeded = values as DiveFormInput;
+  if ((seeded.tanks ?? []).length === 0) return { ...seeded, tanks: blank.tanks };
+  return withBackGasSeeded(seeded, 'edit');
 }
 
 /**

@@ -8234,6 +8234,43 @@ describe('Gas & cylinders (#44)', () => {
         expect(writtenPatch()).not.toHaveProperty('tanks');
       });
 
+      // R14: a dive stored with no cylinders at all opens on the Air blank as a new dive does —
+      // Air alone records nothing, so an untouched save still writes none.
+      it('opens a stored dive with no cylinders on Air, and an untouched save writes no cylinders', async () => {
+        const target = dive({ id: 'target', date: '2026-08-16', tanks: [] });
+        stubLogbookFor(target);
+        mockUpdate.mockResolvedValue(target);
+        const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+        await openGroup(t, 'Gas & cylinders');
+        expect(chosenGas(t)).toBe('Air');
+        // Edit mode never assumes into a stored dive, so the size is simply not said.
+        expect(shownIn(t, 'Cylinder')).toBe('Not specified');
+
+        await pressSave(t);
+        await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+        expect(writtenPatch()).not.toHaveProperty('tanks');
+      });
+
+      it('completes a planned dive with no cylinders on Air, with the two pressures typed', async () => {
+        const planned = dive({ id: 'p1', date: '2026-08-16', status: 'planned', tanks: [] });
+        stubLogbookFor(planned);
+        mockUpdate.mockResolvedValue(planned);
+        const t = await render(<DiveFormScreen mode="edit" diveId="p1" initialStatus="logged" />);
+        await openGroup(t, 'Gas & cylinders');
+        expect(chosenGas(t)).toBe('Air');
+        await typeInto(t, 'Start pressure', '200');
+        await typeInto(t, 'End pressure', '60');
+
+        await pressSave(t);
+        await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+        expect(writtenPatch().status).toBe('logged');
+        expect(writtenPatch().tanks).toEqual([
+          expect.objectContaining({
+            role: 'back', o2Pct: 21, startBar: 200, endBar: 60, sizeL: null, material: null, sizeBasis: null,
+          }),
+        ]);
+      });
+
       it('shows a first cylinder in a role this build does not know as the back gas', async () => {
         const target = dive({
           id: 'target', date: '2026-08-16',
