@@ -294,8 +294,10 @@ The board's frames are the spec. In summary:
   wherever the cylinder is described (*12 l steel · 232 bar*), except a named cylinder at its own
   spec's pressure, which reads by its name (*AL80*). *(Changed in the build: this line first said
   the working pressure shows only for an Other cylinder, which contradicted the Data section's
-  "kept, and shown wherever the cylinder is described".)* N₂ (`=`) shows for nitrox and trimix,
-  as today. *Used* goes; the start → end pair says it.
+  "kept, and shown wherever the cylinder is described".)* N₂ (`=`) shows wherever it is
+  computed, air included, as today. *(Changed in the build: this line first said "for nitrox and
+  trimix", which contradicted its own "as today" — before #44 the row showed wherever N₂ has a
+  figure, air's 79 % included.)* *Used* goes; the start → end pair says it.
 - **Sidemount:** *Cylinders* reads *2 × AL80 · Sidemount*, followed by *Left* and *Right* pressure
   rows.
 - **Several cylinders:** the totals first, then one small cluster per cylinder, headed by its role
