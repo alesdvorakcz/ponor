@@ -115,6 +115,28 @@ create policy certifications_update_own on public.certifications
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));
 
+-- ─── gear_items — private, identical model to dives (#58) ───────────────────────────
+
+alter table public.gear_items enable row level security;
+revoke all on table public.gear_items from anon, authenticated;
+grant select, insert, update on table public.gear_items to authenticated;
+
+drop policy if exists gear_items_select_own on public.gear_items;
+create policy gear_items_select_own on public.gear_items
+  for select to authenticated
+  using (user_id = (select auth.uid()));
+
+drop policy if exists gear_items_insert_own on public.gear_items;
+create policy gear_items_insert_own on public.gear_items
+  for insert to authenticated
+  with check (user_id = (select auth.uid()));
+
+drop policy if exists gear_items_update_own on public.gear_items;
+create policy gear_items_update_own on public.gear_items
+  for update to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
 -- ─── dive_samples — private, identical model to dives ────────────────────────────────
 
 alter table public.dive_samples enable row level security;

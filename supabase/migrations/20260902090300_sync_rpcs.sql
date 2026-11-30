@@ -315,7 +315,7 @@ begin
   select string_agg(distinct keys.key, ', ' order by keys.key)
     into v_unknown
     from jsonb_object_keys(v_changes) as keys(key)
-   where keys.key not in ('dives', 'certifications', 'dive_samples', 'profiles', 'dive_sites', 'dive_centers');
+   where keys.key not in ('dives', 'certifications', 'gear_items', 'dive_samples', 'profiles', 'dive_sites', 'dive_centers');
   if v_unknown is not null then
     raise exception 'push_changes: unknown table %', v_unknown using errcode = '42P01';
   end if;
@@ -397,6 +397,31 @@ begin
   )
   select coalesce(jsonb_agg(public.sync_row(to_jsonb(u))), '[]'::jsonb) into v_rows from upserted as u;
   v_out := v_out || jsonb_build_object('certifications', v_rows);
+
+  -- ── gear_items ─────────────────────────────────────────────────────────────────────────
+  -- The diver's own gear (#58), in certifications' shape: name, type and retired_at are the
+  -- diver's to write; the owner and the clock are the server's, as everywhere in this function.
+  perform public.sync_reject_unknown_keys('gear_items', v_changes->'gear_items');
+
+  with incoming as (
+    select * from jsonb_populate_recordset(null::public.gear_items, coalesce(v_changes->'gear_items', '[]'::jsonb))
+  ),
+  upserted as (
+    insert into public.gear_items as t (
+      id, user_id, name, type, retired_at,
+      created_at, updated_at, deleted_at
+    )
+    select
+      incoming.id, v_uid, incoming.name, incoming.type, incoming.retired_at,
+      coalesce(incoming.created_at, v_now), v_now, incoming.deleted_at
+    from incoming
+    on conflict (id) do update set
+      name = excluded.name, type = excluded.type, retired_at = excluded.retired_at,
+      updated_at = v_now, deleted_at = excluded.deleted_at
+    returning t.*
+  )
+  select coalesce(jsonb_agg(public.sync_row(to_jsonb(u))), '[]'::jsonb) into v_rows from upserted as u;
+  v_out := v_out || jsonb_build_object('gear_items', v_rows);
 
   -- ── dive_samples ───────────────────────────────────────────────────────────────────────
   -- A dive's depth profile (import spec §3), private and immutable: nothing in the app EDITS
@@ -707,6 +732,12 @@ begin
    where c.user_id = v_uid
      and (last_pulled_at is null or c.updated_at > last_pulled_at);
   v_out := v_out || jsonb_build_object('certifications', v_rows);
+
+  select coalesce(jsonb_agg(public.sync_row(to_jsonb(g))), '[]'::jsonb) into v_rows
+    from public.gear_items as g
+   where g.user_id = v_uid
+     and (last_pulled_at is null or g.updated_at > last_pulled_at);
+  v_out := v_out || jsonb_build_object('gear_items', v_rows);
 
   select coalesce(jsonb_agg(public.sync_row(to_jsonb(ds))), '[]'::jsonb) into v_rows
     from public.dive_samples as ds

@@ -1,0 +1,42 @@
+import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useMemo } from 'react';
+
+import { type GearItem } from '../domain/types';
+import { db } from './client';
+import { gearItemRowsQuery, toGearItems } from './gearItems';
+import { isResolved, useCurrentError } from './liveQuery';
+
+export interface GearItemListState {
+  /** Every live item, retired ones included, in `compareGear`'s order (`toGearItems`). */
+  items: GearItem[];
+  /**
+   * Whether the read has produced an answer yet — rows, or a failure (`isResolved`,
+   * db/liveQuery.ts). The same name and meaning as `useCertifications`' own (§4.1): `[]` alone
+   * means "you own no gear yet" and "nothing has been read yet" at once.
+   */
+  resolved: boolean;
+  /**
+   * Set when the list could not be read at all, and only while that failure is still what the
+   * read last said (`useCurrentError`) — `CertificationListState.error`'s meaning: "couldn't load
+   * your gear" and "you have none yet" are different sentences.
+   */
+  error: Error | undefined;
+}
+
+/**
+ * The diver's own gear (#58), live: save an item and every screen holding this re-renders with it.
+ *
+ * `useCertifications` one table over, and its docblock carries the reasons: its own hook so a
+ * failed read of the gear list cannot blank anything else, a pipeline of `toGearItems(
+ * gearItemRowsQuery(db))` that `db/gearItems.test.ts` exercises against a real database, and the
+ * sort memoised on the raw rows as an optimisation rather than a contract.
+ *
+ * **Screens call this; components take the answer as a prop**, the rule `useUnitSystem` states.
+ */
+export function useGearItems(): GearItemListState {
+  const rows = useLiveQuery(gearItemRowsQuery(db));
+  const rowData = rows.data;
+  const items = useMemo(() => toGearItems(rowData), [rowData]);
+  // `useCurrentError`, not `rows.error`: `useLiveQuery` never clears its own.
+  return { items, resolved: isResolved(rows), error: useCurrentError(rows) };
+}

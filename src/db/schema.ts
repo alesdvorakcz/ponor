@@ -279,6 +279,39 @@ export const certifications = sqliteTable('certifications', {
 });
 
 /**
+ * The diver's own gear (#58) — one row per thing they own, which a dive names by id in its
+ * `gear` list.
+ *
+ * **`certifications`' shape, one table over**: column for column the Postgres table, with the
+ * same two differences — the server's `user_id` and the device's `dirty` — which
+ * `src/db/schemaParity.test.ts` carries as named exceptions. Unlike that table, both sides
+ * arrive in the same change, as `dive_samples` did.
+ *
+ * **Every column nullable**, §6's rule. An item with neither a name nor a type may not be
+ * *authored* (`gearRefusal`, domain/gear.ts), but a row from another device may carry any
+ * subset, and `gearLabel` has a word for each case.
+ *
+ * **`type` is a word, not an enum and not a `$type<GearType>`** — §10's store-and-flag: a type
+ * this build does not know is kept as it arrived and drawn and sorted as `other`
+ * (`gearTypeOf`), so typing the column as the vocabulary would make it assert something a
+ * pulled row need not hold.
+ *
+ * **`retiredAt` is a moment, not a calendar date**: the device's own `toISOString()`, like the
+ * three sync stamps beside it. A retired item still resolves on every dive that holds it; it is
+ * only no longer offered on the form.
+ */
+export const gearItems = sqliteTable('gear_items', {
+  id: text('id').primaryKey(),
+  name: text('name'),
+  type: text('type'),
+  retiredAt: text('retired_at'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+  deletedAt: text('deleted_at'),
+  dirty: dirtyFlag(),
+});
+
+/**
  * A dive's depth profile — **one row per dive, not one per sample** (§6, and the import spec).
  *
  * §10 settled this shape once already, for `tanks`: "a JSON array on the dive row, not a child

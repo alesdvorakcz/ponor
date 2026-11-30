@@ -90,10 +90,10 @@ function schemaColumns(table: string): string[] {
 
 /**
  * The column that ties a row to an account, **derived from the schema migration** rather than
- * listed here: it is the one that references `auth.users`. `dives` and
- * `certifications` answer `user_id`; the two community tables answer `created_by`; `profiles`
- * answers `id`, because §6 makes a profile *be* the user. Deriving it is what lets one rule —
- * "the owner is the server's to decide, never the payload's" — be asserted once for five
+ * listed here: it is the one that references `auth.users`. `dives`, `certifications`,
+ * `gear_items` and `dive_samples` answer `user_id`; the two community tables answer `created_by`;
+ * `profiles` answers `id`, because §6 makes a profile *be* the user. Deriving it is what lets one
+ * rule — "the owner is the server's to decide, never the payload's" — be asserted once for seven
  * tables that spell it three ways.
  */
 function ownershipColumn(table: string): string {
@@ -435,8 +435,8 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
     // visible, and used here; two copies of the verification would be the drift §4.1 names.
   });
 
-  it('names the same six tables the schema does, in every list that names one', () => {
-    // Six independent lists inside the RPC file, each compared against the schema migration
+  it('names the same seven tables the schema does, in every list that names one', () => {
+    // Seven independent lists inside the RPC file, each compared against the schema migration
     // rather than against each other: a table missing from any one of them is a table whose
     // rows never sync, and nothing else in this repository would notice.
     expect(upserts.map((upsert) => upsert.table).sort()).toEqual(SCHEMA_TABLES);
@@ -749,7 +749,7 @@ describe('the guarantees that fail without an error (DESIGN.md §6, §7)', () =>
         expect(read.where).toContain(`${read.alias}.${owner} = v_uid`);
       }
     }
-    // Two community tables, four private ones — stated so this cannot pass by finding none.
+    // Two community tables, five private ones — stated so this cannot pass by finding none.
     expect(pullReads.filter((read) => ownershipColumn(read.source) === 'created_by').length).toBe(2);
   });
 

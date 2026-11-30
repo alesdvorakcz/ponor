@@ -1,4 +1,5 @@
--- Ponor · M2a · 2 of 3 — the tables of DESIGN.md §6 (dive_samples added by the dive-import task)
+-- Ponor · M2a · 2 of 3 — the tables of DESIGN.md §6 (dive_samples added by the dive-import task,
+-- gear_items by #58)
 --
 -- §6 opens with "the same schema lives in SQLite (Drizzle) and Postgres". That sentence
 -- is a claim about two hand-maintained files, which is §4.1's defining defect waiting to
@@ -222,6 +223,30 @@ create table if not exists public.certifications (
   deleted_at timestamptz
 );
 
+-- The diver's own gear (#58), private: one row per thing they own, which a dive names by id in
+-- its `gear` list. Mirrors `gear_items` in src/db/schema.ts column for column, plus `user_id`,
+-- in certifications' shape above. Every column but the id, the owner and the stamps is nullable
+-- (§6): an item may arrive from another device with any subset.
+--
+-- `type` is plain `text`, a word from `GEAR_TYPE_VALUES` (src/domain/types.ts) or one this build
+-- does not know, under the header's no-enum, no-CHECK rule; the app draws an unknown one as
+-- "other".
+--
+-- `retired_at` is a moment the device writes with its own clock, so `timestamptz`, as the header
+-- block says of every timestamp. `sync_row` re-spells only the three sync stamps, because §7
+-- compares those as strings; nothing compares this one, so a pulled value may read `+00:00`
+-- where the device wrote `Z`, the same instant either way.
+create table if not exists public.gear_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  name text,
+  type text,
+  retired_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz
+);
+
 -- A dive's depth profile (import spec §3), private. One row per dive, and `id` IS the dive's
 -- id — there is exactly one series per dive, so this is a 1:1 extension rather than a child
 -- collection, with no join key and no unique index. Mirrors `dive_samples` in src/db/schema.ts
@@ -278,6 +303,7 @@ create table if not exists public.profiles (
 
 create index if not exists dives_user_id_updated_at_idx on public.dives (user_id, updated_at);
 create index if not exists certifications_user_id_updated_at_idx on public.certifications (user_id, updated_at);
+create index if not exists gear_items_user_id_updated_at_idx on public.gear_items (user_id, updated_at);
 create index if not exists dive_samples_user_id_updated_at_idx on public.dive_samples (user_id, updated_at);
 
 create index if not exists dive_sites_updated_at_idx on public.dive_sites (updated_at);

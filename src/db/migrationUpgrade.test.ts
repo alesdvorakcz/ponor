@@ -238,3 +238,49 @@ describe('0010: the cylinder presets go (#44)', () => {
     expect(sqlite.prepare('select id, max_depth_m from dives').get()).toEqual({ id: 'd1', max_depth_m: 28 });
   });
 });
+
+describe('0012: the diver’s own gear arrives (#58)', () => {
+  /**
+   * A new private synced table, `certifications`' shape: everything nullable but the id, the two
+   * stamps and the flag. Asked on a device at 0011 that already holds a dive, because the table
+   * has to arrive beside the logbook rather than instead of any of it.
+   */
+  it('creates gear_items with its columns and keeps every dive', () => {
+    const target = journal.entries.findIndex((entry) => sqlOf(entry).includes('CREATE TABLE `gear_items`'));
+    expect(target).toBeGreaterThan(0);
+    expect(journal.entries[target - 1]?.tag).toBe('0011_dive_features_course');
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-12-01T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dives (id, status, date, max_depth_m, created_at, updated_at, dirty)
+         values ('d1', 'logged', '2026-11-20', 28, '${stamp}', '${stamp}', 0)`,
+    );
+    expect(columnsOf(sqlite, 'gear_items')).toEqual([]);
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(columnsOf(sqlite, 'gear_items')).toEqual([
+      'id',
+      'name',
+      'type',
+      'retired_at',
+      'created_at',
+      'updated_at',
+      'deleted_at',
+      'dirty',
+    ]);
+    // Only the id, the stamps and the flag are required; an item may carry nothing else.
+    sqlite.exec(
+      `insert into gear_items (id, created_at, updated_at, dirty) values ('g1', '${stamp}', '${stamp}', 1)`,
+    );
+    expect(sqlite.prepare('select name, type, retired_at, deleted_at from gear_items').get()).toEqual({
+      name: null,
+      type: null,
+      retired_at: null,
+      deleted_at: null,
+    });
+    expect(sqlite.prepare('select id, max_depth_m from dives').get()).toEqual({ id: 'd1', max_depth_m: 28 });
+  });
+});

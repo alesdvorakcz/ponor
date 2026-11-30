@@ -55,7 +55,18 @@ import {
   updateDive,
   wipeDives,
 } from './dives';
-import { certifications, diveCenters, diveSamples, diveSites, dives } from './schema';
+import * as gearItemsModule from './gearItems';
+import {
+  adoptGearItems,
+  applyPulledGearItems,
+  clearGearItemDirtyFlags,
+  createGearItem,
+  softDeleteGearItem,
+  tombstoneAllGearItems,
+  updateGearItem,
+  wipeGearItems,
+} from './gearItems';
+import { certifications, diveCenters, diveSamples, diveSites, dives, gearItems } from './schema';
 import { createTestDb, type TestDb } from './testDb';
 
 /**
@@ -164,6 +175,11 @@ const aSite = async (database: TestDb): Promise<Subject> => {
 const aCard = async (database: TestDb): Promise<Subject> => {
   const card = await createCertification(database, { agency: 'PADI', course: 'Rescue Diver' });
   return { table: certifications, id: card.id, updatedAt: card.updatedAt };
+};
+
+const aGearItem = async (database: TestDb): Promise<Subject> => {
+  const item = await createGearItem(database, { name: 'Big Blue', type: 'torch' });
+  return { table: gearItems, id: item.id, updatedAt: item.updatedAt };
 };
 
 const aCenter = async (database: TestDb): Promise<Subject> => {
@@ -384,6 +400,90 @@ const CERTIFICATIONS: Record<keyof typeof certificationsModule, WritePath> = {
   toCertifications: { reads: 'Rows to sorted domain certifications \u2014 a mapper.' },
   listCertifications: { reads: 'A read.' },
   pendingCertifications: { reads: 'The push set \u2014 reads the flag, never moves it.' },
+};
+
+/** `pulledDive` for a gear item (#58). */
+async function pulledGearItem(database: TestDb, id: string) {
+  const seed = await createGearItem(database, { name: 'Hydros', type: 'bcd' });
+  const { dirty: _flag, ...row } = seed;
+  return { ...row, id, updatedAt: '2099-01-01T00:00:00.000Z' };
+}
+
+/** The diver's own gear (#58) — `CERTIFICATIONS`' matrix one table over, write for write. */
+const GEAR_ITEMS: Record<keyof typeof gearItemsModule, WritePath> = {
+  createGearItem: {
+    leaves: 'dirty',
+    when: async (database) => {
+      const item = await createGearItem(database, { type: 'mask' });
+      return { table: gearItems, id: item.id };
+    },
+  },
+  updateGearItem: {
+    // Retiring is this write too, so it is the edit exercised here.
+    leaves: 'dirty',
+    given: aGearItem,
+    when: async (database, given) => {
+      const subject = required(given);
+      await updateGearItem(database, subject.id, { retiredAt: '2026-12-01T09:00:00.000Z' });
+      return subject;
+    },
+  },
+  softDeleteGearItem: {
+    leaves: 'dirty',
+    given: aGearItem,
+    when: async (database, given) => {
+      const subject = required(given);
+      await softDeleteGearItem(database, subject.id);
+      return subject;
+    },
+  },
+  clearGearItemDirtyFlags: {
+    leaves: 'clean',
+    given: aGearItem,
+    when: async (database, given) => {
+      const subject = required(given);
+      await clearGearItemDirtyFlags(database, [{ id: subject.id, updatedAt: subject.updatedAt ?? '' }]);
+      return subject;
+    },
+  },
+  tombstoneAllGearItems: {
+    // §7.4's start over, for the gear list — `tombstoneAllDives` above carries the reasoning.
+    leaves: 'dirty',
+    given: aGearItem,
+    when: async (database, given) => {
+      const subject = required(given);
+      await tombstoneAllGearItems(database, stampLocalWrite());
+      return subject;
+    },
+  },
+  adoptGearItems: {
+    leaves: 'dirty',
+    given: aGearItem,
+    when: async (database, given) => {
+      const subject = required(given);
+      await adoptGearItems(database);
+      return subject;
+    },
+  },
+  applyPulledGearItems: {
+    leaves: 'clean',
+    when: async (database) => {
+      await applyPulledGearItems(database, [await pulledGearItem(database, 'pulled-item')]);
+      return { table: gearItems, id: 'pulled-item' };
+    },
+  },
+  wipeGearItems: {
+    erases: '\u00a77.4\u2019s sign-out: the row goes, so there is no flag left to have a state.',
+    table: gearItems,
+    seed: aGearItem,
+    erase: (database) => wipeGearItems(database),
+  },
+  getGearItem: { reads: 'A read.' },
+  countPendingGearItems: { reads: 'Counts the push set \u2014 reads the flag, never moves it.' },
+  gearItemRowsQuery: { reads: 'A query builder for useLiveQuery.' },
+  toGearItems: { reads: 'Rows to sorted domain gear items \u2014 a mapper.' },
+  listGearItems: { reads: 'A read.' },
+  pendingGearItems: { reads: 'The push set \u2014 reads the flag, never moves it.' },
 };
 
 /** A live series, prepared past every rule under test \u2014 `aDive`/`aCard`'s counterpart for the
@@ -660,6 +760,7 @@ const CATALOGUE: Record<keyof typeof catalogueModule, WritePath> = {
 const OWNERS: Record<string, { module: Record<string, unknown>; paths: Record<string, WritePath> }> = {
   'db/dives.ts': { module: divesModule, paths: DIVES },
   'db/certifications.ts': { module: certificationsModule, paths: CERTIFICATIONS },
+  'db/gearItems.ts': { module: gearItemsModule, paths: GEAR_ITEMS },
   'db/diveSamples.ts': { module: diveSamplesModule, paths: DIVE_SAMPLES },
   'db/catalogue.ts': { module: catalogueModule, paths: CATALOGUE },
 };
@@ -701,6 +802,8 @@ describe('every write path is classified, and the classification is exhaustive (
       'db/dives.ts': 9,
       // create · update · soft-delete · clear · adopt · apply-pulled (M3b) · tombstone-all
       'db/certifications.ts': 7,
+      // the same seven, for the gear list (#58)
+      'db/gearItems.ts': 7,
       // put (create+update in one) · tombstone · clear · adopt · apply-pulled · tombstone-all ·
       // tombstone the profiles of deleted dives (#9)
       'db/diveSamples.ts': 7,
@@ -713,13 +816,13 @@ describe('every write path is classified, and the classification is exhaustive (
         `${owner}: ${floor}`,
       );
     }
-    expect(writePaths.length).toBe(31);
+    expect(writePaths.length).toBe(38);
 
     // §7.4's erases, counted the same way and for the same reason: one filed as a read would
     // never be run, and a sign-out that quietly left a table behind is a device holding one
     // person's logbook after they have gone.
-    // dives · cards · series · sites · centres
-    expect(erasePaths.length).toBe(5);
+    // dives · cards · gear · series · sites · centres
+    expect(erasePaths.length).toBe(6);
 
     // And a read is classified with a reason, not with an empty string.
     for (const { paths } of Object.values(OWNERS)) {
@@ -1070,6 +1173,7 @@ describe('the owners are the only writers, and every write of theirs carries the
   const OWNER_SOURCES = [
     'dives.ts',
     'certifications.ts',
+    'gearItems.ts',
     'diveSamples.ts',
     'catalogue.ts',
     'dirty.ts',
@@ -1098,6 +1202,7 @@ describe('the owners are the only writers, and every write of theirs carries the
   const WRITERS: Record<string, { readonly role: 'synced' | 'mechanism' | 'local'; readonly why: string }> = {
     'db/dives.ts': { role: 'synced', why: '§4.1: every write to a dive.' },
     'db/certifications.ts': { role: 'synced', why: "§4.1, M3b: every write to a diver's card." },
+    'db/gearItems.ts': { role: 'synced', why: "§4.1, #58: every write to one of the diver's own gear items." },
     'db/diveSamples.ts': {
       role: 'synced',
       why: 'The dive-import task: every write to a depth profile.',
@@ -1201,7 +1306,7 @@ describe('the owners are the only writers, and every write of theirs carries the
     // NULL with **no Drizzle default**, so Drizzle's own insert type requires it. Every
     // `@ts-expect-error` below is an assertion that `npm run typecheck` still refuses the row
     // — delete the flag from `schema.ts`'s `dirtyFlag`, or give it a `.default()`, and these
-    // five lines stop erroring and the gate goes red.
+    // six lines stop erroring and the gate goes red.
     const stamps = { createdAt: '2026-08-16T00:00:00.000Z', updatedAt: '2026-08-16T00:00:00.000Z' };
 
     // @ts-expect-error — a dive insert with no flag
@@ -1214,14 +1319,17 @@ describe('the owners are the only writers, and every write of theirs carries the
     const centre: typeof diveCenters.$inferInsert = { id: 'd', ...stamps };
     // @ts-expect-error — a series insert with no flag
     const series: typeof diveSamples.$inferInsert = { id: 'f', ...stamps };
+    // @ts-expect-error — a gear item insert with no flag
+    const item: typeof gearItems.$inferInsert = { id: 'g', ...stamps };
 
-    // Used, so the five declarations are not dead code the linter would ask to delete.
-    expect([dive, site, centre, card, series].map((row) => row.id)).toEqual([
+    // Used, so the six declarations are not dead code the linter would ask to delete.
+    expect([dive, site, centre, card, series, item].map((row) => row.id)).toEqual([
       'a',
       'c',
       'd',
       'e',
       'f',
+      'g',
     ]);
   });
 });
