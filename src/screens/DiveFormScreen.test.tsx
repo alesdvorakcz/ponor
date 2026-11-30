@@ -8987,3 +8987,78 @@ describe('On this dive', () => {
     });
   });
 });
+
+// --- #63: Water & entry folds to one line when the site supplies it ---
+
+describe('Water & entry, folded', () => {
+  const boatOcean = () => siteSaying('Blue Hole', 'site-blue', { entry: ['boat'], waterBody: 'ocean' });
+  const shoreOrBoat = () => siteSaying('Blue Hole', 'site-blue', { entry: ['boat', 'shore'], waterBody: 'ocean' });
+
+  async function atSite(site: DiveSite, remembered: Record<string, boolean> = {}) {
+    stubOpenGroups(remembered);
+    stubDives({ dives: [] });
+    mockUseDiveSites.mockReturnValue({ sites: [site], resolved: true, error: undefined });
+    stubCatalogueRows({ [site.id]: site });
+    const t = await render(<DiveFormScreen mode="create" />);
+    await pickSite(t, site.name ?? '', site.id);
+    return t;
+  }
+
+  const waterHeader = (t: RenderResult) => findButton(t, 'Water & entry');
+  const entryTiles = (t: RenderResult) =>
+    buttonsOf(t)
+      .filter((n) => String(n.props?.accessibilityLabel ?? '').startsWith('Entry: '))
+      .map((n) => String(n.props.accessibilityLabel).slice('Entry: '.length));
+
+  it('shows the group closed over the site’s water and way in, even when it was left open', async () => {
+    for (const remembered of [{}, { water: true }] as Record<string, boolean>[]) {
+      const t = await atSite(boatOcean(), remembered);
+      expect(waterHeader(t)?.props?.accessibilityState?.expanded).toBe(false);
+      expect(textIn(t)).toContain('Ocean · Boat');
+      expect(textIn(t)).toContain('from the site');
+      expect(entryTiles(t)).toEqual([]);
+      await cleanup();
+    }
+  });
+
+  it('opens to today’s rows, and stays open when the water body changes there', async () => {
+    const t = await atSite(boatOcean());
+    await openGroup(t, 'Water & entry');
+    expect(entryTiles(t).length).toBeGreaterThan(0);
+    await pressChip(t, 'Water body', WATER_BODY_VALUES.indexOf('lake'));
+    expect(waterHeader(t)?.props?.accessibilityState?.expanded).toBe(true);
+    expect(textIn(t)).not.toContain('from the site');
+  });
+
+  it('is today’s group, with no hint, at no site', async () => {
+    stubOpenGroups({});
+    stubDives({ dives: [] });
+    const t = await render(<DiveFormScreen mode="create" />);
+    expect(textIn(t)).not.toContain('from the site');
+    expect(waterHeader(t)?.props?.accessibilityState?.expanded).toBe(true);
+  });
+
+  it('asks a several-way site its entry under the closed group, once', async () => {
+    mockCreate.mockResolvedValue(dive({ id: 'new' }));
+    const t = await atSite(shoreOrBoat());
+    expect(waterHeader(t)?.props?.accessibilityState?.expanded).toBe(false);
+    expect(textIn(t)).toContain('Ocean');
+    expect(textIn(t)).not.toContain('Ocean · ');
+    expect(textIn(t)).toContain('the site’s ways in');
+    expect(entryTiles(t)).toEqual(['Shore', 'Boat'].map((w) => expect.stringContaining(w)));
+
+    const boat = buttonsOf(t).find((n) => String(n.props?.accessibilityLabel ?? '').startsWith('Entry: Boat'));
+    if (!boat) throw new Error('no Boat tile');
+    await fireEvent.press(boat);
+    expect(entryTiles(t)).toHaveLength(2);
+    expect(waterHeader(t)?.props?.accessibilityState?.expanded).toBe(false);
+
+    await openGroup(t, 'Water & entry');
+    expect(entryTiles(t)).toHaveLength(ENTRY_VALUES.length);
+    expect(textIn(t)).not.toContain('the site’s ways in');
+
+    await pressSave(t);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(writtenInput(0)).toMatchObject({ entry: 'boat' });
+  });
+});

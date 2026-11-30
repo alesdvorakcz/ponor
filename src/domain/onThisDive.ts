@@ -36,9 +36,15 @@ export function offeredFeatures(
  */
 export function siteWaysIn(site: Pick<DiveSite, 'entry'> | null): Entry[] | null {
   if (site === null) return null;
-  const words = new Set(wordsOf(site.entry));
-  const known = ENTRY_VALUES.filter((way) => words.has(way));
+  const known = knownWays(site);
   return known.length >= 2 ? known : null;
+}
+
+/** The site's known, distinct ways in, in `ENTRY_VALUES`' order — the one count `siteWaysIn` and
+ * `waterFold` share, so a site folds as several-way exactly when it is asked as several-way. */
+function knownWays(site: Pick<DiveSite, 'entry'>): Entry[] {
+  const words = new Set(wordsOf(site.entry));
+  return ENTRY_VALUES.filter((way) => words.has(way));
 }
 
 /**
@@ -64,11 +70,10 @@ export function waterFold(
     inherited: {},
   }).value;
   if (values.salinity?.trim() !== implied) return null;
-  const ways = wordsOf(site.entry);
+  const ways = knownWays(site);
   const entry = values.entry?.trim() || null;
   if (ways.length === 0) return entry === null ? { waterBody: body, entry: null } : null;
-  if (ways.length === 1) {
-    return entry === ways[0] ? { waterBody: body, entry: entry as Entry } : null;
-  }
-  return entry === null || ways.includes(entry) ? { waterBody: body, entry: null } : null;
+  const [only] = ways;
+  if (ways.length === 1) return entry === only ? { waterBody: body, entry: only } : null;
+  return entry === null || ways.some((way) => way === entry) ? { waterBody: body, entry: null } : null;
 }

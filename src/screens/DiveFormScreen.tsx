@@ -50,6 +50,7 @@ import { useUnitSystem } from '../db/useUnitSystem';
 import { CARRIED_FIELDS, carryOverFrom, shiftTankPaths, type TankMove } from '../domain/carryOver';
 import { blankBackGas, withBackGas } from '../domain/cylinders';
 import { todayCalendarDate } from '../domain/datetime';
+import { siteWaysIn, waterFold } from '../domain/onThisDive';
 import { type PlaceKind } from '../domain/placePicker';
 import {
   diveFormSchema,
@@ -2433,6 +2434,32 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   const [openedForThisForm, setOpenedForThisForm] = useState<ReadonlySet<FormGroupId>>(new Set());
 
   /**
+   * **The site's water and way in as one line** (#63), while the dive says what the site says
+   * (`waterFold`): *Water & entry* is then closed over `Ocean · Boat` and *from the site*, and a
+   * site with several ways in asks its entry under the closed group instead. Computed from the
+   * LIVE values, so changing the water body in the opened group ends the fold; the group itself
+   * stays open through that, because the toggle that opened it outranks the fold.
+   */
+  const watchedSalinity: unknown = useWatch({ control, name: 'salinity' });
+  const watchedEntry: unknown = useWatch({ control, name: 'entry' });
+  const asText = (value: unknown) => (typeof value === 'string' ? value : null);
+  const fold = waterFold(siteHere, {
+    waterBody: asText(waterBodyNow),
+    salinity: asText(watchedSalinity),
+    entry: asText(watchedEntry),
+  });
+  const waterLine =
+    fold === null
+      ? null
+      : {
+          hint: [formatWaterBody(fold.waterBody), fold.entry !== null && formatEntry(fold.entry)]
+            .filter(Boolean)
+            .join(' · '),
+          hintCaption: t('field.fromTheSite'),
+        };
+  const waysIn = siteWaysIn(siteHere);
+
+  /**
    * A diver's press on a group header: shown at once, and written back so the next dive opens
    * the same way.
    *
@@ -2473,8 +2500,13 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   const groupProps = (id: FormGroupId) => ({
     title: t(FORM_GROUPS[id].titleKey),
     scheme,
-    expanded: toggled.get(id) ?? (openedForThisForm.has(id) || openByRule.has(id)),
+    expanded:
+      toggled.get(id) ??
+      // The fold outranks every rule that would open *Water & entry* — the remembered state, a
+      // value in the group, this form's own openings — and only the diver's own toggle outranks it.
+      (id === 'water' && waterLine !== null ? false : openedForThisForm.has(id) || openByRule.has(id)),
     onToggle: (open: boolean) => toggleGroup(id, open),
+    ...(id === 'water' && waterLine !== null ? waterLine : {}),
   });
 
   // Shared by every field below rather than one closure per field, so there is exactly one
@@ -3430,6 +3462,25 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             />
           )}
         </FormGroup>
+
+        {/* A several-way site asks its entry here, under the CLOSED group and only while it is
+            closed, so `entry` never has two `Controller`s mounted (see the core strip's note). */}
+        {fold !== null && waysIn !== null && !groupProps('water').expanded && (
+          <View style={styles.formGroupBody}>
+            <ControlledOptionField
+              control={control}
+              carryOver={carryOver}
+              name="entry"
+              label={t('field.entry')}
+              options={waysIn}
+              displayLabel={(option) => formatEntry(option) ?? option}
+              scheme={scheme}
+              layout="tiles"
+              icon={drawnIcon('entry')}
+              caption={t('field.siteWaysIn')}
+            />
+          </View>
+        )}
 
         <FormGroup {...groupProps('equipment')}>
           <ControlledOptionField

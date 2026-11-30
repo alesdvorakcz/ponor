@@ -19,6 +19,12 @@ describe('siteWaysIn', () => {
     expect(siteWaysIn({ entry: [] })).toBeNull();
     expect(siteWaysIn(null)).toBeNull();
   });
+
+  it('counts only known, distinct ways', () => {
+    expect(siteWaysIn({ entry: ['shore', 'pier'] as never })).toBeNull();
+    expect(siteWaysIn({ entry: ['shore', 'shore'] as never })).toBeNull();
+    expect(siteWaysIn({ entry: ['pier'] as never })).toBeNull();
+  });
 });
 
 describe('waterFold', () => {
@@ -40,5 +46,19 @@ describe('waterFold', () => {
     expect(waterFold(oneWay, { waterBody: 'lake', salinity: 'salt', entry: 'shore' })).toBeNull();
     expect(waterFold({ ...oneWay, waterBody: null }, { waterBody: 'ocean', salinity: 'salt', entry: 'shore' })).toBeNull();
     expect(waterFold(null, { waterBody: 'ocean', salinity: 'salt', entry: 'shore' })).toBeNull();
+  });
+
+  it('counts the site’s ways the way siteWaysIn does: known and distinct only', () => {
+    const dive = { waterBody: 'ocean', salinity: 'salt' };
+    const site = (entry: string[]) => ({ ...oneWay, entry: entry as never });
+    // One known way besides an unknown token: a one-way (shore) site.
+    expect(waterFold(site(['shore', 'pier']), { ...dive, entry: 'shore' })).toEqual({ waterBody: 'ocean', entry: 'shore' });
+    expect(waterFold(site(['shore', 'pier']), { ...dive, entry: null })).toBeNull();
+    // A repeated word is one way.
+    expect(waterFold(site(['shore', 'shore']), { ...dive, entry: 'shore' })).toEqual({ waterBody: 'ocean', entry: 'shore' });
+    expect(waterFold(site(['shore', 'shore']), { ...dive, entry: null })).toBeNull();
+    // Unknown only: no ways, so the dive's entry must be empty to fold.
+    expect(waterFold(site(['pier']), { ...dive, entry: null })).toEqual({ waterBody: 'ocean', entry: null });
+    expect(waterFold(site(['pier']), { ...dive, entry: 'shore' })).toBeNull();
   });
 });

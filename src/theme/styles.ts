@@ -4250,8 +4250,21 @@ function build(scheme: ColorScheme) {
       fontSize: 11.5,
       lineHeight: 17,
       color: theme.fgMuted,
+      textAlign: 'right',
+    },
+    // The hint and its caption as one right-aligned pair before the chevron (#63): the hint's own
+    // 60% cap moves to the block, so a caption cannot push the title off the row.
+    formGroupHintBlock: {
       flexShrink: 1,
       maxWidth: '60%',
+      alignItems: 'flex-end',
+    },
+    formGroupHintCaption: {
+      fontFamily: fonts.mono,
+      fontSize: 11,
+      lineHeight: 15,
+      color: theme.fgMuted,
+      textAlign: 'right',
     },
     // §0.6: "**A collapsible group is marked by a chevron, not by the words 'Show'/'Hide'.**
     // **Drawn, not typed** — the same reason §0.6 already gives for rating marks: a glyph's
