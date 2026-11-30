@@ -26,7 +26,14 @@ const fail = (message) => {
 
 const loadResponse = async () => {
   const inputAt = process.argv.indexOf('--input');
-  if (inputAt !== -1) return JSON.parse(readFileSync(process.argv[inputAt + 1], 'utf8'));
+  if (inputAt !== -1) {
+    const file = process.argv[inputAt + 1];
+    if (file === undefined) {
+      console.error('--input needs a file: node scripts/osm/measure.mjs --input saved.json');
+      process.exit(1);
+    }
+    return JSON.parse(readFileSync(file, 'utf8'));
+  }
   const query = readFileSync(new URL('./dive-features.overpassql', import.meta.url), 'utf8');
   const response = await fetch(OVERPASS_URL, {
     method: 'POST',
@@ -70,6 +77,16 @@ const centreRow = (tags, where) => ({
   ...syncColumns(),
 });
 
+// The other names the README's mapping takes, split on `;`, without the name itself or repeats.
+const ALT_NAME_KEYS = ['alt_name', 'name:en', 'loc_name', 'int_name', 'short_name', 'old_name', 'official_name'];
+const altNames = (tags) => {
+  const own = (displayName(tags) ?? '').trim().toLowerCase();
+  const seen = new Set([own]);
+  return ALT_NAME_KEYS.flatMap((key) => (tags[key] ?? '').split(';'))
+    .map((name) => name.trim())
+    .filter((name) => name !== '' && !seen.has(name.toLowerCase()) && seen.add(name.toLowerCase()));
+};
+
 const siteRow = (tags, where) => ({
   name: displayName(tags),
   country: 'XX',
@@ -81,7 +98,7 @@ const siteRow = (tags, where) => ({
   altitude_m: null,
   site_types: [],
   suitable_for: null,
-  alt_names: [tags.alt_name, tags.old_name, tags['name:en']].filter(Boolean),
+  alt_names: altNames(tags),
   description: tags.description ?? null,
   wreck_name: null,
   wreck_sunk_year: null,

@@ -23,10 +23,13 @@ node --test 'scripts/osm/*.test.mjs'               # the classifier's and the sc
     or that carries a phone, an email or a street address, unless it is an attraction or a
     natural feature. A pool counts only when it is tagged as a dive centre or shop itself.
   - **`site`**: a place tagged for diving. Pools are left out.
-  - **`wreck_candidate`**: a named charted wreck within 40 m that has no diving tag. It
-    is imported only when research confirms that divers go there.
+  - **`wreck_candidate`**: a named wreck that has no diving tag, **with a charted depth
+    of 40 m or less**. It is imported only when research confirms that divers go there.
+    Named wrecks with no depth tag at all (about 1,575) are left out: most are charted
+    hazards or hulks on a shore, and a wreck that divers visit tends to carry a depth or
+    a diving tag.
   - **`skip`**: everything else, such as springboard diving (`sport=diving`), pools, and
-    deep or unnamed wrecks.
+    wrecks that are unnamed, deeper than 40 m or have no charted depth.
 - Only named elements become rows. The size estimate builds each row with `pull_changes`'
   keys.
 
@@ -35,7 +38,7 @@ node --test 'scripts/osm/*.test.mjs'               # the classifier's and the sc
 | | Rows |
 |---|---|
 | Dive centres | 4,272 (+335 unnamed, left out) |
-| Dive sites | 3,726 (+456 unnamed, left out) |
+| Dive sites | 3,726 (+453 unnamed, left out) |
 | … from OSM's bulk import of dive-links.com | 892 |
 | … with a Wikipedia or Wikidata link | 152 |
 | Charted wreck candidates, research decides | 178 |

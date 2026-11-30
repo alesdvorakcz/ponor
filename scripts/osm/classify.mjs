@@ -4,9 +4,10 @@
 // into four classes:
 //   centre           a dive centre or shop
 //   site             a place tagged for diving
-//   wreck_candidate  a named charted wreck within recreational depth with no diving tag,
+//   wreck_candidate  a named wreck with no diving tag whose charted depth is within 40 m,
 //                    imported only once research confirms divers go there
-//   skip             everything else: springboard diving, pools, deep or unnamed charted wrecks
+//   skip             everything else: springboard diving, pools, and charted wrecks that are
+//                    unnamed, deeper than 40 m or have no charted depth at all
 // No network and no state, so `measure.mjs` and the import can share it.
 
 const SCUBA_SPORTS = new Set(['scuba_diving', 'free_diving', 'freediving', 'snorkeling', 'snorkelling']);
@@ -68,11 +69,14 @@ export const displayName = (tags) => tags.name ?? tags['scuba_diving:name'] ?? n
 
 /** @returns {'centre' | 'site' | 'wreck_candidate' | 'skip'} */
 export const classifyOsmTags = (tags) => {
+  // A pool is a pool, even a deep one tagged as a dive spot or one with an address: only an
+  // explicit dive centre or shop in it counts.
+  if (tags.leisure === 'swimming_pool') {
+    return tags.amenity === 'dive_centre' || tags.shop === 'scuba_diving' ? 'centre' : 'skip';
+  }
   const divespot = isDiveSpot(tags);
   if (!divespot) {
     if (tags.amenity === 'dive_centre' || tags.shop === 'scuba_diving') return 'centre';
-    // A pool is a pool even with an address: only an explicit dive centre or shop in it counts.
-    if (tags.leisure === 'swimming_pool') return 'skip';
     if (CENTRE_KEYS.some((key) => key in tags)) return 'centre';
     if (isScuba(tags) && isBusiness(tags)) return 'centre';
     if (
@@ -86,7 +90,7 @@ export const classifyOsmTags = (tags) => {
   }
   if (divespot) return 'site';
   if (tags['scuba_diving:divespot'] === 'no') return 'skip';
-  if (isScuba(tags)) return tags.leisure === 'swimming_pool' ? 'skip' : 'site';
+  if (isScuba(tags)) return 'site';
   if (isWreck(tags) && displayName(tags) !== null) {
     const depth = chartedDepthM(tags);
     if (depth !== null && depth <= WRECK_CANDIDATE_MAX_DEPTH_M) return 'wreck_candidate';

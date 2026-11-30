@@ -560,7 +560,7 @@ One Supabase project (EU region, Frankfurt) provides everything server-side; we 
   - **What is imported:**
     - Dive-tagged places are imported.
     - The 892 sites OSM took in bulk from one dive-site directory are imported as unverified.
-    - The 178 named charted wrecks with no diving tag are imported only once research confirms that divers go there.
+    - The 178 named wrecks with no diving tag but a charted depth of 40 m or less are imported only once research confirms that divers go there. Named wrecks with no depth tag (about 1,575) are left out (the session's call): most are charted hazards or hulks on a shore.
     - Unnamed elements, pools and springboard diving are not imported.
   **Each site is then researched, with sources** (the owner's call, 2026-11-30; the data structure is #91, the workflow #92, the page #93).
   - An AI researches every site on the web, one by one. It records only facts found on a page, each with that page as its source, and writes the texts in its own words.
