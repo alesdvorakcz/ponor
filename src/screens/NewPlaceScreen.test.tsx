@@ -888,8 +888,8 @@ it('puts the description straight under the name, saying everyone can read it', 
   expect(lines.indexOf('Use current position')).toBeGreaterThan(at);
   const description = labelled(t, 'Description');
   expect(description.props).toMatchObject({ placeholder: 'optional', multiline: true, autoCapitalize: 'sentences' });
-  // No cap on what it holds.
-  expect(description.props.maxLength).toBeUndefined();
+  // The server's cap (#59), so the diver meets it here rather than losing text to it.
+  expect(description.props.maxLength).toBe(2000);
 });
 
 it('puts a centre’s address under its name, and the description under the address', async () => {
@@ -1511,13 +1511,113 @@ it('holds the new fields still while saving', async () => {
   await act(async () => written.resolve('new-centre-id'));
 });
 
-it('saves a long description whole', async () => {
-  const long = 'Bow at 18 m, stern at 34 m; expect current on the outer side.\n'.repeat(100).slice(0, 5000);
-  expect(long).toHaveLength(5000);
+// --- The caps every phone's catalogue is held to (#59) --------------------------------------------
+
+const LONG = 'Bow at 18 m, stern at 34 m; expect current on the outer side.\n'.repeat(100);
+
+it('saves a description of 2,000 characters whole', async () => {
+  const atCap = LONG.slice(0, 2000);
   const t = await showSite();
-  await type(t, 'Description', long);
+  await type(t, 'Description', atCap);
   await press(t, 'Save site');
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ description: long }), undefined);
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ description: atCap }), undefined);
+});
+
+// `maxLength` stops typing and pasting on a device; the test renderer does not, and neither does a
+// paste on every platform, so Save holds the text to the same caps.
+it('cuts a longer description at 2,000 characters when it saves', async () => {
+  const t = await showSite();
+  await type(t, 'Description', LONG.slice(0, 5000));
+  await press(t, 'Save site');
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ description: LONG.slice(0, 2000) }), undefined);
+});
+
+it('counts an emoji at the cap as one character and never saves half of it', async () => {
+  const t = await showSite();
+  await type(t, 'Description', `${'d'.repeat(1999)}😀 and more`);
+  await press(t, 'Save site');
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ description: `${'d'.repeat(1999)}😀` }), undefined);
+});
+
+it('holds every one-line field of a site to 255 characters', async () => {
+  const t = await showSite();
+  await expand(t, 'The site');
+  await press(t, 'Site type: Wreck');
+  await expand(t, 'Other names');
+  expect(labelled(t, 'Name').props.maxLength).toBe(255);
+  expect(labelled(t, 'Wreck name').props.maxLength).toBe(255);
+  expect(inputsLabelled(t, 'Other name').map((n) => n.props.maxLength)).toEqual([255]);
+});
+
+it('holds every one-line field of a centre to 255 characters, and its description to 2,000', async () => {
+  mockRequest.mockReturnValue(request({ kind: 'center' }));
+  const t = await showCenter();
+  await expand(t, 'Contact');
+  for (const label of ['Name', 'Address', 'Website', 'Phone', 'Email', 'Opening hours']) {
+    expect([label, labelled(t, label).props.maxLength]).toEqual([label, 255]);
+  }
+  expect(labelled(t, 'Description').props.maxLength).toBe(2000);
+});
+
+const OVER_CAP = 'x'.repeat(300);
+
+it('cuts a site’s one-line fields at 255 characters when it saves', async () => {
+  mockParams.mockReturnValue({ token: 'tok', name: `Lom ${OVER_CAP}` });
+  const t = await showSite();
+  // The picker's search takes any length; the page holds what it is handed to the cap.
+  expect(labelled(t, 'Name').props.value).toHaveLength(255);
+  await expand(t, 'The site');
+  await press(t, 'Site type: Wreck');
+  await type(t, 'Wreck name', OVER_CAP);
+  await expand(t, 'Other names');
+  await typeOtherName(t, 0, OVER_CAP);
+  await press(t, 'Save site');
+  expect(mockAddSite).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: `Lom ${OVER_CAP}`.slice(0, 255),
+      wreckName: OVER_CAP.slice(0, 255),
+      altNames: [OVER_CAP.slice(0, 255)],
+    }),
+    undefined,
+  );
+});
+
+it('cuts a centre’s one-line fields at 255 characters when it saves', async () => {
+  mockRequest.mockReturnValue(request({ kind: 'center' }));
+  const t = await showCenter();
+  await expand(t, 'Contact');
+  for (const label of ['Website', 'Phone', 'Email', 'Opening hours']) await type(t, label, OVER_CAP);
+  await press(t, 'Save centre');
+  expect(mockAddCenter.mock.calls[0]?.[0]).toEqual(
+    expect.objectContaining({
+      website: OVER_CAP.slice(0, 255),
+      phone: OVER_CAP.slice(0, 255),
+      email: OVER_CAP.slice(0, 255),
+      openingHours: OVER_CAP.slice(0, 255),
+    }),
+  );
+});
+
+// The address asks the geocoder for a country (#31), so it is typed on its own, with the answer
+// awaited, as that suite's own tests do.
+it('cuts a centre’s address at 255 characters when it saves', async () => {
+  mockRequest.mockReturnValue(request({ kind: 'center' }));
+  const t = await showCenter();
+  await type(t, 'Address', OVER_CAP);
+  await act(async () => {});
+  await press(t, 'Save centre');
+  expect(mockAddCenter.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ address: OVER_CAP.slice(0, 255) }));
+});
+
+it('offers another name until there are ten', async () => {
+  const t = await showSite();
+  await expand(t, 'Other names');
+  for (let rows = 1; rows < 10; rows += 1) {
+    expect([rows, has(t, 'Add another name')]).toEqual([rows, true]);
+    await press(t, 'Add another name');
+  }
+  expect(otherNames(t)).toHaveLength(10);
+  expect(has(t, 'Add another name')).toBe(false);
 });
 
 // --- The country, asked once ----------------------------------------------------------------------

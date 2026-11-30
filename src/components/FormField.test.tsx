@@ -101,6 +101,20 @@ it('gives each field the keyboard it asked for, decimal-pad and whole-number apa
   expect(text?.props.keyboardType).not.toBe('number-pad');
 });
 
+// #59: a community place's text has a server cap, and its field stops there. Side by side, as the
+// keyboard test above, so a limit cannot pass for the input's own default.
+it('stops at the length its caller asked for, and sets no limit otherwise', async () => {
+  const t = await render(
+    <View>
+      <FormField label="Name" value="" onChange={() => {}} scheme="light" maxLength={7} />
+      <FormField label="Notes" value="" onChange={() => {}} scheme="light" />
+    </View>,
+  );
+  const [capped, free] = inputsOf(t);
+  expect(capped?.props.maxLength).toBe(7);
+  expect(free?.props.maxLength).toBeUndefined();
+});
+
 // DESIGN.md §0.5: "Czech runs 20-30% longer than English. Labels wrap to two lines
 // rather than truncate." A long, real fixture label (matching the one `styles.ts`'s own
 // `tripTitle` comment cites) with neither `numberOfLines` nor `ellipsizeMode` set is what
