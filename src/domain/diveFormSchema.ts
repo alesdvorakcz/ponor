@@ -8,7 +8,7 @@ import {
   type UnitSystem,
 } from '../format/units';
 import { t } from '../i18n';
-import { finalizeTanks } from './cylinders';
+import { cylinderName, finalizeTanks, namedCylinder } from './cylinders';
 import { isCalendarDate } from './datetime';
 import {
   CONFIGURATION_VALUES,
@@ -610,8 +610,17 @@ function storedFieldValue(
  */
 function toStoredTank(tank: Tank, stored: Tank | undefined, units: UnitSystem): Tank {
   const next = { ...tank } as Record<string, unknown>;
+  // A named cylinder's own working pressure (AL80's 207 bar) reaches the form as a rounded
+  // imperial figure, so with no stored figure that reads the same, the spec's is the one kept.
+  const key = cylinderName(tank);
+  const named = key === null ? null : namedCylinder(key).workingBar;
   for (const field of TANK_FIELDS) {
-    next[field] = storedFieldValue(tankFieldQuantity(field), tank[field], stored?.[field], units);
+    const quantity = tankFieldQuantity(field);
+    const kept = storedFieldValue(quantity, tank[field], stored?.[field], units);
+    next[field] =
+      field === 'workingBar' && named !== null && kept !== stored?.[field]
+        ? storedFieldValue(quantity, tank[field], named, units)
+        : kept;
   }
   return next as unknown as Tank;
 }

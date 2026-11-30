@@ -773,6 +773,19 @@ describe('working in the diver’s own units', () => {
       );
       expect(converted.map((tank) => tank.workingBar)).toEqual([232, 207]);
     });
+
+    // #44: a named chip, or the assumption, writes AL80's 207 bar into the form as 3002 psi, and
+    // 3002 psi is 206.98 bar. With nothing stored to keep, the named spec is what the figure is
+    // read against, so an AL80 is saved at its own 207 and goes on reading as plain *AL80*.
+    it('saves a named cylinder at its own working pressure when the psi figure reads as it', () => {
+      const al80 = { sizeL: '11.1', material: 'alu', workingBar: '3002' };
+      expect(toStoredTanks([al80], 'imperial')[0]?.workingBar).toBe(207);
+      // ...and a figure that is not the spec still converts, as for any other cylinder.
+      expect(toStoredTanks([{ ...al80, workingBar: '3000' }], 'imperial')[0]?.workingBar).toBeCloseTo(206.84, 2);
+      // A stored figure the diver only read still wins over the spec.
+      const stored200: Tank = { ...stored, sizeL: 11.1, material: 'alu', workingBar: 200 };
+      expect(toStoredTanks([{ ...al80, workingBar: '2901' }], 'imperial', [stored200])[0]?.workingBar).toBe(200);
+    });
   });
 });
 
