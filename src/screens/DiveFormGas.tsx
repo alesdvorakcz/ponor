@@ -340,7 +340,7 @@ function BackGas(props: BackGasProps) {
   const mergeSides = () => {
     if (!sidemount) return;
     setValue(path('role'), 'back', { shouldDirty: true });
-    carryOver.onTanksRemoved(back.slice(1));
+    carryOver.onTanksMoved({ removed: back.slice(1) });
     props.remove(back.slice(1));
   };
 
@@ -353,6 +353,7 @@ function BackGas(props: BackGasProps) {
       setValue(path('role'), 'left', { shouldDirty: true });
       setValue(path('configuration'), 'single', { shouldDirty: true });
       const right = { ...source, role: 'right', configuration: 'single', startBar: null, endBar: null };
+      carryOver.onTanksMoved({ inserted: [lead + 1] });
       props.insert(lead + 1, right, { shouldFocus: false });
       return;
     }
@@ -690,7 +691,7 @@ function ExtraCylinderBlock(props: {
             onPress={() => {
               // Nothing of a cylinder that is gone is left to be vouched for as carried, and the
               // cylinders after it keep their own marks.
-              carryOver.onTanksRemoved([index]);
+              carryOver.onTanksMoved({ removed: [index] });
               props.onRemove();
             }}
             accessibilityRole="button"

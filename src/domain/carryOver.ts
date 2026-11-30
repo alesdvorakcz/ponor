@@ -230,14 +230,23 @@ export function carryOverFrom(previous: Dive | null, now: Date = new Date()): Pa
   return result;
 }
 
+/** Cylinders taken out of, or put into, the form's `tanks` array: `removed` are indices in the
+ * array before, `inserted` indices in the array after. */
+export interface TankMove {
+  removed?: readonly number[];
+  inserted?: readonly number[];
+}
+
 /**
- * The form's per-field path sets (carried, cleared, typed…) after cylinders were taken out of the
- * `tanks` array: the removed cylinders' own `tanks.N.*` paths go, and every later cylinder's
- * paths move down by the number removed before it, so each keeps its own marks and none points
- * past the end. Other paths pass through untouched.
+ * The form's per-field path sets (carried, cleared, typed…) after cylinders moved in the `tanks`
+ * array: a removed cylinder's own `tanks.N.*` paths go, and every later cylinder's paths move down
+ * by the number removed before it (or up by the number inserted at or before it), so each keeps
+ * its own marks and none points past the end. An inserted cylinder starts with no paths — it is
+ * a copy the diver made, not something carried. Other paths pass through untouched.
  */
-export function shiftTankPaths(paths: ReadonlySet<string>, removed: readonly number[]): Set<string> {
-  const gone = new Set(removed);
+export function shiftTankPaths(paths: ReadonlySet<string>, move: TankMove): Set<string> {
+  const removed = move.removed ?? [];
+  const inserted = [...(move.inserted ?? [])].sort((a, b) => a - b);
   const next = new Set<string>();
   for (const path of paths) {
     const match = /^tanks\.(\d+)(\..*)?$/.exec(path);
@@ -245,10 +254,12 @@ export function shiftTankPaths(paths: ReadonlySet<string>, removed: readonly num
       next.add(path);
       continue;
     }
-    const index = Number(match[1]);
-    if (gone.has(index)) continue;
-    const shift = removed.filter((at) => at < index).length;
-    next.add(`tanks.${index - shift}${match[2] ?? ''}`);
+    let index = Number(match[1]);
+    if (removed.includes(index)) continue;
+    index -= removed.filter((at) => at < index).length;
+    // Ascending, each insert's index is already a place in the final array.
+    for (const at of inserted) if (at <= index) index += 1;
+    next.add(`tanks.${index}${match[2] ?? ''}`);
   }
   return next;
 }

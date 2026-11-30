@@ -48,7 +48,7 @@ import { useDiveSite } from '../db/useDiveSite';
 import { setOpenFormGroups } from '../db/settings';
 import { useOpenFormGroups } from '../db/useOpenFormGroups';
 import { useUnitSystem } from '../db/useUnitSystem';
-import { CARRIED_FIELDS, carryOverFrom, shiftTankPaths } from '../domain/carryOver';
+import { CARRIED_FIELDS, carryOverFrom, shiftTankPaths, type TankMove } from '../domain/carryOver';
 import { todayCalendarDate } from '../domain/datetime';
 import { type PlaceKind } from '../domain/placePicker';
 import {
@@ -1028,9 +1028,9 @@ export interface CarryOverControls {
   /** The diver threw a carried value away: the clear control on a carried row, or the picker's
    * *No centre* over a carried centre. */
   onClear: (name: FieldPath<DiveFormInput>) => void;
-  /** Cylinders at these indices were taken out of the `tanks` array: the later ones' marks move
-   * down with them and the removed ones' marks go (`shiftTankPaths`). */
-  onTanksRemoved: (indices: readonly number[]) => void;
+  /** Cylinders were taken out of or put into the `tanks` array: the later ones' marks move with
+   * them and a removed one's marks go (`shiftTankPaths`). */
+  onTanksMoved: (move: TankMove) => void;
 }
 
 /**
@@ -2667,17 +2667,17 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
     setCarried((prev) => (prev.salinityPin === value ? prev : { ...prev, salinityPin: value }));
   }, []);
 
-  const tanksRemoved = useCallback((indices: readonly number[]) => {
+  const tanksMoved = useCallback((move: TankMove) => {
     setCarried((prev) => ({
       ...prev,
-      paths: shiftTankPaths(prev.paths, indices),
-      cleared: shiftTankPaths(prev.cleared, indices),
-      typed: shiftTankPaths(prev.typed, indices),
-      fromSite: shiftTankPaths(prev.fromSite, indices),
-      fromWaterBody: shiftTankPaths(prev.fromWaterBody, indices),
+      paths: shiftTankPaths(prev.paths, move),
+      cleared: shiftTankPaths(prev.cleared, move),
+      typed: shiftTankPaths(prev.typed, move),
+      fromSite: shiftTankPaths(prev.fromSite, move),
+      fromWaterBody: shiftTankPaths(prev.fromWaterBody, move),
     }));
     const touched = touchedSincePickRef.current;
-    const shifted = shiftTankPaths(touched, indices);
+    const shifted = shiftTankPaths(touched, move);
     touched.clear();
     shifted.forEach((path) => touched.add(path));
   }, []);
@@ -2687,7 +2687,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
     cleared: carried.cleared,
     onDrop: dropCarried,
     onClear: clearCarried,
-    onTanksRemoved: tanksRemoved,
+    onTanksMoved: tanksMoved,
   };
 
   // The id half of DESIGN.md §6's `site_id` + `site_name` snapshot pair, moved by whatever

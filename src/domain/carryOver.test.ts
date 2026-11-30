@@ -290,13 +290,20 @@ describe('carrying cylinder sizes', () => {
 describe('shiftTankPaths', () => {
   it('drops the removed cylinders and moves later ones down, leaving other paths alone', () => {
     const paths = new Set(['buddy', 'tanks.0.o2Pct', 'tanks.1.o2Pct', 'tanks.2.sizeL', 'tanks.3.hePct']);
-    expect([...shiftTankPaths(paths, [1])].sort()).toEqual(
+    expect([...shiftTankPaths(paths, { removed: [1] })].sort()).toEqual(
       ['buddy', 'tanks.0.o2Pct', 'tanks.1.sizeL', 'tanks.2.hePct'].sort(),
     );
-    expect([...shiftTankPaths(paths, [1, 2])].sort()).toEqual(['buddy', 'tanks.0.o2Pct', 'tanks.1.hePct'].sort());
+    expect([...shiftTankPaths(paths, { removed: [1, 2] })].sort()).toEqual(['buddy', 'tanks.0.o2Pct', 'tanks.1.hePct'].sort());
   });
 
   it('changes nothing when nothing is removed', () => {
-    expect([...shiftTankPaths(new Set(['tanks.2.sizeL']), [])]).toEqual(['tanks.2.sizeL']);
+    expect([...shiftTankPaths(new Set(['tanks.2.sizeL']), {})]).toEqual(['tanks.2.sizeL']);
+  });
+
+  it('moves cylinders at or after an inserted one up, leaving the inserted one unmarked', () => {
+    const paths = new Set(['tanks.0.o2Pct', 'tanks.1.o2Pct', 'tanks.2.sizeL', 'buddy']);
+    expect([...shiftTankPaths(paths, { inserted: [1] })].sort()).toEqual(
+      ['buddy', 'tanks.0.o2Pct', 'tanks.2.o2Pct', 'tanks.3.sizeL'].sort(),
+    );
   });
 });

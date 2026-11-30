@@ -8127,6 +8127,21 @@ describe('Gas & cylinders (#44)', () => {
         expect(clearControls(t, 'Size')).toHaveLength(1);
       });
 
+      it('keeps an extra marked when the back gas is split into sidemount', async () => {
+        carriedDeco();
+        const t = await render(<DiveFormScreen mode="create" />);
+        await openGroup(t, 'Gas & cylinders');
+        await openCylinder(t);
+        await pressChip(t, 'Configuration', 2);
+        const head = findButton(t, 'Deco: ');
+        expect(head).toBeDefined();
+        expect(marksIn(head)).toBeGreaterThan(0);
+        await fireEvent.press(head!);
+        // The extra's gas still clears as carried; the new right side's copy does not.
+        expect(clearControls(t, 'Gas')).toHaveLength(2);
+        expect(clearControls(t, 'Size')).toHaveLength(2);
+      });
+
       it('leaves no carried path behind when the extra is removed', async () => {
         carriedDeco();
         const t = await render(<DiveFormScreen mode="create" />);
