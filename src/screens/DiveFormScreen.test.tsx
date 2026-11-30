@@ -289,12 +289,12 @@ function stubOpenGroups(remembered: Record<string, boolean> = {}, resolved = tru
 }
 
 /**
- * What `useGearItems()` holds (#58), and whether it has answered. `mockImplementation` and a fresh
- * array per call, on `stubDives`' reasoning: the real hook's list is rebuilt when its rows change,
- * and the screen must not lean on one array staying the same object.
+ * What `useGearItems()` holds (#58), whether it has answered, and whether that answer was a failure.
+ * `mockImplementation` and a fresh array per call, on `stubDives`' reasoning: the real hook's list
+ * is rebuilt when its rows change, and the screen must not lean on one array staying the same object.
  */
-function stubGear(items: GearItem[] = [], resolved = true) {
-  mockUseGearItems.mockImplementation(() => ({ items: [...items], resolved, error: undefined }));
+function stubGear(items: GearItem[] = [], resolved = true, error?: Error) {
+  mockUseGearItems.mockImplementation(() => ({ items: [...items], resolved, error }));
 }
 
 /** One of the diver's own items (#58), with only what a case cares about. */
@@ -5195,6 +5195,36 @@ describe('the My gear tiles (#58)', () => {
       );
       const unresolved = await render(<DiveFormScreen mode="edit" diveId="target" />);
       expect(expandedGroups(unresolved)).not.toContain('Equipment');
+    });
+  });
+
+  describe('a gear list that could not be read', () => {
+    it('says so, offers nothing to add, and saves the dive’s list exactly as it was', async () => {
+      // A failed read answers with no items, which is not "you own none": telling this diver to add
+      // their gear would invite a second copy of every item, beside a dive that holds them.
+      const target = dive({
+        id: 'target',
+        date: '2026-08-16',
+        gear: ['gear-reg', 3, '<unknown id>'],
+      } as unknown as Parameters<typeof dive>[0]);
+      stubLogbookFor(target);
+      stubGear([], true, new Error('disk I/O error'));
+      mockUpdate.mockResolvedValue(target);
+      const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+      await openGroup(t, 'Equipment');
+
+      expect(textIn(t)).toContain('My gear');
+      expect(textIn(t)).toContain("Couldn't load your gear. Try again.");
+      expect(textIn(t)).not.toContain('Your own regulator, computer, torch … Add them once, then tick what went on each dive.');
+      expect(findButton(t, '+ Add your gear')).toBeUndefined();
+      expect(addItemTile(t)).toBeUndefined();
+      expect(gearTiles(t)).toHaveLength(0);
+
+      await typeInto(t, 'Max depth', '28');
+      await pressSave(t);
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+      expect(writtenPatch()).toHaveProperty('maxDepthM', 28);
+      expect(writtenPatch()).not.toHaveProperty('gear');
     });
   });
 

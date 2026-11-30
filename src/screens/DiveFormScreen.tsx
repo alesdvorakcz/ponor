@@ -1971,7 +1971,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // dive's items carry. Its own hook, read here for the reason `units` is: it answers after
   // mount, on its own schedule, and the seed depends on it — so it is part of the reseed gate
   // below too (`offeredKey`). The *My gear* tiles draw from this same answer (`GearSection`).
-  const { items: gearItems, resolved: gearResolved } = useGearItems();
+  const { items: gearItems, resolved: gearResolved, error: gearError } = useGearItems();
   const offeredGear = useMemo(() => offeredGearIds(gearItems), [gearItems]);
   const offeredKey = offeredKeyOf(mode, offeredGear);
   // The dive being edited, found inside the one read every screen uses rather than through
@@ -3509,6 +3509,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             scheme={scheme}
             items={gearItems}
             resolved={gearResolved}
+            error={gearError}
             markedIds={markedGear}
             onGearTouched={onGearTouched}
             onAddItem={addGearItem}

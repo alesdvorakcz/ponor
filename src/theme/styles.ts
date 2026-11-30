@@ -4506,6 +4506,9 @@ function build(scheme: ColorScheme) {
     formGearAddFirst: { ...outlinePillBox, alignSelf: 'flex-start', marginBottom: FIELD_EXTRA_CLEARANCE - 6 },
     formGearAddFirstPill: outlinePill,
     formGearAddFirstLabel: outlinePillLabel,
+    // ...and when the gear could not be read: Settings' read-failure line (`settingsCaptionText`,
+    // `captionText`), under the section's label, in place of the tiles or the sentence and pill.
+    formGearUnreadable: captionText,
     // **What the *On this dive* set says under its tiles** (#63). The caption is why Night is
     // chosen, while the sunset rule is what chose it — muted mono 11.5, a closed group's hint's
     // treatment, because it is the same kind of aside about what the app filled in.

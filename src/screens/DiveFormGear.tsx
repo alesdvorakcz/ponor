@@ -30,6 +30,13 @@ export interface GearSectionProps {
   /** Whether that read has answered. Until it has, the section says nothing about the diver's gear:
    * an empty list then is "not read yet", and the sentence for a diver with none would be a lie. */
   resolved: boolean;
+  /**
+   * Set while the read's last answer was a failure (`useGearItems`' `error`). A failure resolves with
+   * no items, and "couldn't load your gear" is not "you have none yet": the section says the first
+   * (`unreadable.gear`, Settings' line) and draws no tile, no sentence and nothing to add — an invite
+   * to add gear the diver may own would make a second copy of it. The dive's list is left as stored.
+   */
+  error: Error | undefined;
   /** The carried ids still chosen: each wears #63's return mark, and its press is how it is cleared. */
   markedIds: ReadonlySet<string>;
   /** Told after every press, with the list it left — the screen drops the carried path once no
@@ -41,7 +48,8 @@ export interface GearSectionProps {
 
 /**
  * The section itself: its label row (*My gear* · *what you dived with*), then the tiles — or, with
- * nothing to tick, the board's sentence and the *+ Add your gear* pill.
+ * nothing to tick, the board's sentence and the *+ Add your gear* pill; or, when the list could not
+ * be read, only the line saying so (`error`).
  *
  * **The options are the dive's retired items, then the offered ones.** A retired item the list holds
  * is drawn first, chosen, with its *retired* note; tapped off, it leaves the list and the grid, since
@@ -58,12 +66,23 @@ export function GearSection({
   scheme,
   items,
   resolved,
+  error,
   markedIds,
   onGearTouched,
   onAddItem,
 }: GearSectionProps) {
   const styles = makeStyles(scheme);
   const label = t('field.gear');
+  if (resolved && error !== undefined) {
+    return (
+      <View style={styles.formField}>
+        <View style={styles.formFieldRow}>
+          <Text style={styles.formFieldLabel}>{label}</Text>
+        </View>
+        <Text style={styles.formGearUnreadable}>{t('unreadable.gear')}</Text>
+      </View>
+    );
+  }
   return (
     <Controller
       control={control}
