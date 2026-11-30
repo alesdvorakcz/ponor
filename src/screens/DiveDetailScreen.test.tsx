@@ -26,6 +26,7 @@ import { type DiveSample } from '../db/schema';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSamples } from '../db/useDiveSamples';
 import { useDiveSite } from '../db/useDiveSite';
+import { useGearItems } from '../db/useGearItems';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { suuntoJsonImporter } from '../domain/import/suunto';
 import { renderInGestureRoot as render } from '../testing/gestureRoot';
@@ -35,7 +36,7 @@ import { fixtureSeries } from '../testing/suuntoFixture';
 // at runtime, via `Object.keys`, rather than a set of names typed into this file — see that
 // test's own comment for why.
 import * as derived from '../domain/derived';
-import { type Dive, type DiveSite, type Tank } from '../domain/types';
+import { type Dive, type DiveSite, type GearItem, type Tank } from '../domain/types';
 import { completeDiveHref, editDiveHref } from '../navigation/editDiveLink';
 import { setActiveLanguage, t } from '../i18n';
 import { depthColor } from '../theme/depth';
@@ -88,6 +89,12 @@ jest.mock('../db/dives', () => ({ softDeleteDive: jest.fn() }));
 // *Show on map* reads the dive's one site live (#27's two reviews; every dive's since #39, when a
 // dive's place became its site); no site unless a test hands one over.
 jest.mock('../db/useDiveSite', () => ({ useDiveSite: jest.fn(() => null) }));
+// The diver's own gear (#58), which the dive's gear ids resolve against: a live read, mocked per
+// module for the reason `useDives` is. Its default is a diver who owns nothing, read and answered
+// (the factory returns a fresh object per call, as `useDiveSamples`' does); `stubGear` says more.
+jest.mock('../db/useGearItems', () => ({
+  useGearItems: jest.fn(() => ({ items: [], resolved: true, error: undefined })),
+}));
 jest.mock('expo-router', () => ({
   useLocalSearchParams: jest.fn(),
   router: { back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn(), push: jest.fn() },
@@ -224,6 +231,35 @@ const mockPush = router.push as jest.Mock;
 const mockSoftDelete = softDeleteDive as jest.Mock;
 const mockUseUnitSystem = useUnitSystem as jest.Mock;
 const mockUseDiveSamples = useDiveSamples as jest.Mock;
+const mockUseGearItems = useGearItems as jest.Mock;
+
+/** What the diver's own gear holds (#58); a fresh array per call, as the real hook's memo may rebuild it. */
+function stubGear(items: GearItem[] = [], resolved = true, error?: Error) {
+  mockUseGearItems.mockImplementation(() => ({ items: [...items], resolved, error }));
+}
+
+/** One of the diver's own items, with only what a case cares about. */
+function gearItem(id: string, over: Partial<GearItem> = {}): GearItem {
+  return {
+    id,
+    name: null,
+    type: 'torch',
+    retiredAt: null,
+    createdAt: '2026-08-01T00:00:00.000Z',
+    updatedAt: '2026-08-01T00:00:00.000Z',
+    deletedAt: null,
+    dirty: false,
+    ...over,
+  };
+}
+
+/** The accessibility labels of every condition tile a rendered detail draws, in order (a tile is labelled by its word). */
+function tileLabels(tree: RenderResult): string[] {
+  const styles = makeStyles('light');
+  return (tree.root?.queryAll((n) => n.type === 'View' && [n.props.style].flat(3).includes(styles.conditionTile)) ?? []).map(
+    (n) => String(n.props.accessibilityLabel),
+  );
+}
 
 /**
  * The dive's recorded profile, for the handful of tests that are about the card §0.4 puts on
@@ -249,6 +285,7 @@ afterEach(() => {
   // no-series screen every other test in this file expects.
   stubSamples(null);
   mockUseDiveSamples.mockClear();
+  stubGear();
   mockUseDives.mockReset();
   mockUseLocalSearchParams.mockReset();
   mockCanGoBack.mockReset();
@@ -1322,14 +1359,55 @@ it('finds its own dive inside a multi-dive list, not just the first entry', asyn
 });
 
 // #58, and #65's rule: a dive's gear is a list of item ids that no reader trusts, and one written
-// by another client may hold a number, a null, a blank or an id this device has never seen. The
-// dive still opens, the rest of it is drawn (an absence alone would also pass on a blank
-// screen), and no member is read out as though it were a word.
+// by another client may hold a number, a null, a blank, an id this device has never seen or the
+// id of an item since deleted. The dive still opens, the rest of it is drawn (an absence alone
+// would also pass on a blank screen), the resolvable members are drawn, and no other member is
+// read out as though it were a word or given a tile.
 it('opens a dive whose gear list holds members nothing resolves, reading none of them out', async () => {
-  const unresolved = [3, null, '', '<unknown id>'] as never;
-  const said = (await renderDetail(dive({ date: '2026-08-16', siteName: 'Shark Reef', gear: unresolved }))).join(' ');
+  stubGear([
+    gearItem('gear-torch', { name: 'Big torch' }),
+    gearItem('gear-gone', { name: 'Old fins', deletedAt: '2026-09-01T00:00:00.000Z' }),
+  ]);
+  const members = [3, null, '', '<unknown id>', 'gear-gone', 'gear-torch'] as never;
+  const tree = await renderDetailTree(dive({ date: '2026-08-16', siteName: 'Shark Reef', gear: members }));
+  const said = textIn(tree).join(' ');
   expect(said).toContain('Shark Reef');
   expect(said).not.toContain('<unknown id>');
+  expect(said).not.toContain('Old fins');
+  expect(tileLabels(tree)).toEqual(['Big torch']);
+});
+
+describe('Gear on the detail (#58)', () => {
+  it('opens Equipment & people with the gear as tiles in type order, before Weights', async () => {
+    stubGear([
+      gearItem('t', { type: 'torch', name: 'Big torch' }),
+      gearItem('r', { type: 'regulator', name: 'Apeks' }),
+      gearItem('x', { type: 'mask', name: 'Not taken' }),
+    ]);
+    const tree = await renderDetailTree(dive({ weightsKg: 6, gear: ['t', 'r'] }));
+    const said = textIn(tree);
+    expect(tileLabels(tree)).toEqual(['Apeks', 'Big torch']);
+    expect(said.indexOf('Equipment & people')).toBeGreaterThan(-1);
+    expect(said.indexOf('Equipment & people')).toBeLessThan(said.indexOf('Weights'));
+    expect(said).not.toContain('Not taken');
+  });
+
+  it('draws a retired item like any other', async () => {
+    stubGear([gearItem('old', { type: 'fins', name: 'Retired fins', retiredAt: '2026-09-01T00:00:00.000Z' })]);
+    expect(tileLabels(await renderDetailTree(dive({ gear: ['old'] })))).toEqual(['Retired fins']);
+  });
+
+  it('shows the cluster for a dive with only gear', async () => {
+    stubGear([gearItem('t', { name: 'Big torch' })]);
+    expect(await renderDetail(dive({ gear: ['t'] }))).toContain('Equipment & people');
+  });
+
+  it('draws no gear, and does not throw, while the gear read has not answered or has failed', async () => {
+    stubGear([], false);
+    expect(await renderDetail(dive({ weightsKg: 6, gear: ['t'] }))).toContain('Weights');
+    stubGear([], true, new Error('no'));
+    expect(await renderDetail(dive({ gear: ['t'] }))).not.toContain('Equipment & people');
+  });
 });
 
 // M1h's other new fields, on the screen the form writes into. Each is a §10 pairing where a
