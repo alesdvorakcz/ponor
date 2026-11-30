@@ -65,6 +65,7 @@ import {
   type DiveFormInput,
   type DiveFormValues,
   type TankFormInput,
+  withCourseOnlyForTraining,
 } from '../domain/diveFormSchema';
 import { isOcean, salinityFor, siteDefaultFills, type InheritedValues, type SiteDefaults } from '../domain/siteDefaults';
 import {
@@ -202,6 +203,8 @@ export function blankFormValues(): DiveFormInput {
     weightsFeel: null,
     buddy: null,
     guide: null,
+    features: [],
+    course: null,
     title: null,
     notes: null,
     rating: null,
@@ -895,7 +898,12 @@ export const FORM_FIELD_ORDER: readonly FieldPath<DiveFormInput>[] = [
  * until #39 took the pair off the dive altogether: a dive's place is its site, and the position is
  * the site's.
  */
-export const OFF_FORM_FIELDS: readonly FieldPath<DiveFormInput>[] = ['status', 'siteId', 'centerId'];
+export const OFF_FORM_FIELDS: readonly FieldPath<DiveFormInput>[] = [
+  'status', 'siteId', 'centerId',
+  // Drawn by #63's *On this dive* group once its form rows land; listed here until they do, so
+  // every field still has exactly one place.
+  'features', 'course',
+];
 
 /**
  * Whether a field holds something a diver would expect to find behind a closed group.
@@ -1823,14 +1831,14 @@ function EquipmentTokenField({ label, worn, onChange, scheme }: EquipmentTokenFi
  * wrong: rebuilding the array from the five chips — `EQUIPMENT_VALUES.filter(isOn)` — reads
  * as the obvious implementation and would silently DELETE any token this build has no chip
  * for. §10's "kept, not refused" policy is what makes that reachable rather than
- * theoretical: `optionalTokenSet` (diveFormSchema.ts) deliberately preserves a token written
+ * theoretical: `tokenSet` (diveFormSchema.ts) deliberately preserves a token written
  * by a newer client, and this is the other half of that promise. A diver who toggles their
  * gloves on a dive synced from a future build must not lose whatever that build recorded.
  *
  * The known tokens come out in `EQUIPMENT_VALUES` order — the vocabulary's own order, which
  * `domain/types.ts` says is part of what the list declares — and anything unrecognised is
  * kept, in its own order, after them. Order is not a difference `toDivePatch` can see
- * (`sameEquipment` compares sets), so this is about what the value READS like, not about
+ * (`sameTokenSet` compares sets), so this is about what the value READS like, not about
  * what gets written.
  *
  * **A member is the accessory its word is** (`wordsOf`, PR #72's re-review): a stored ` hood`
@@ -2060,7 +2068,11 @@ function carriedFromLabel(sourceNumber: number | undefined): string {
  * Comparing the two is what stops a fourth name being added here — silently turning the caption
  * off for a dive whose only carried field is that one — without the sweep noticing.
  */
-export const CARRIED_WITHOUT_A_MARK: ReadonlySet<string> = new Set(['siteId', 'centerId', 'equipment']);
+export const CARRIED_WITHOUT_A_MARK: ReadonlySet<string> = new Set([
+  'siteId', 'centerId', 'equipment',
+  // #63: carried, but with no row to wear a mark until the *On this dive* group is drawn.
+  'features', 'course',
+]);
 
 /** Whether any field on this form is currently wearing §0.6's return mark — which is the only
  * thing the caption above has to explain, and the only condition under which "clear any of
@@ -3022,10 +3034,10 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
         // produces no patch entry at all rather than a re-quantised one. See that
         // function's own docblock — this is the one call that would silently rewrite every
         // imperial diver's stored depths if the argument were dropped.
-        const patch = toDivePatch(target, values, units);
+        const patch = toDivePatch(target, withCourseOnlyForTraining(values), units);
         await updateDive(db, target.id, patch);
       } else {
-        await createDive(db, toNewDiveInput(oceanIsSalt(values), units));
+        await createDive(db, toNewDiveInput(withCourseOnlyForTraining(oceanIsSalt(values)), units));
       }
       // Lifted before leaving, and this is the whole of what M3m's discard guard needs from
       // the save: the form is at its dirtiest right now, and without this the guard would meet

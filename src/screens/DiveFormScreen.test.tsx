@@ -2719,7 +2719,7 @@ const CARRIED_ROWS: Record<string, { label: string; group?: FormGroupId; cylinde
  * `ControlledEquipmentField` says the honest wording for that control's own state is still
  * outstanding.
  */
-const CARRIED_WITHOUT_A_ROW = ['siteId', 'centerId', 'equipment'];
+const CARRIED_WITHOUT_A_ROW = ['siteId', 'centerId', 'equipment', 'features', 'course'];
 
 /** A previous dive that filled every carried field there is, so one render can be asked about
  * all of them. The two pressures are set and must NOT carry — `withoutPressures` strips them

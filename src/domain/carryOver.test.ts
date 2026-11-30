@@ -2,6 +2,7 @@ import { todayCalendarDate } from './datetime';
 import { dive } from './diveFixture';
 import { CARRIED_FIELDS, carryOverFrom, shiftTankPaths } from './carryOver';
 import { diveFormSchema } from './diveFormSchema';
+import type { DiveFeature } from './types';
 
 /**
  * Every carried field and every fresh field gets a real, distinct value —
@@ -17,6 +18,7 @@ const previous = dive({
   entry: 'shore', salinity: 'salt', waterBody: 'ocean',
   suit: 'wet', suitThicknessMm: 5, equipment: ['hood', 'gloves'], weightsKg: 6, weightsFeel: 'over',
   buddy: 'Petra', guide: 'Mahmoud',
+  features: ['wreck', 'night', 'training', 'cavern' as DiveFeature], course: 'AOW · Deep',
   visibility: 'high', visibilityM: 25, waterTempC: 26, airTempC: 30, waves: 1, current: 2, surge: 0,
   weather: 'sunny', rating: 5, title: 'Arch dive', notes: 'Arch at 30 m',
   tanks: [
@@ -213,11 +215,27 @@ describe('the carry-over date window', () => {
   });
 });
 
+describe('carrying a course forward', () => {
+  it('carries Training, its course and the guide, and nothing else of the features', () => {
+    const c = carryOverFrom(
+      dive({ features: ['wreck', 'night', 'training', 'cavern' as DiveFeature], course: 'AOW · Deep', guide: 'Jana K.' }),
+    );
+    expect(c.features).toEqual(['training']);
+    expect(c.course).toBe('AOW · Deep');
+    expect(c.guide).toBe('Jana K.');
+  });
+
+  it('carries no features from a dive that was not training', () => {
+    expect(carryOverFrom(dive({ features: ['wreck', 'night'] })).features).toEqual([]);
+  });
+});
+
 describe('CARRIED_FIELDS matching the behaviour', () => {
   it('copies every field it names, and every one of them is a real value, not a null in disguise', () => {
     const c = carryOverFrom(previous);
     for (const field of CARRIED_FIELDS) {
       if (field === 'tanks') continue; // its pressure-stripping is covered above
+      if (field === 'features') continue; // only Training carries, covered below
       expect(c[field]).toEqual((previous as unknown as Record<string, unknown>)[field]);
       expect(c[field]).not.toBeNull();
     }
