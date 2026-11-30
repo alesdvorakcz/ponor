@@ -1,8 +1,9 @@
 import { fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { Text } from 'react-native';
 
 import { makeStyles } from '../theme/styles';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
-import { TokenChips } from './TokenChips';
+import { TokenChips, TokenGrid } from './TokenChips';
 
 type Kind = 'wreck' | 'reef' | 'wall';
 const OPTIONS: readonly Kind[] = ['wreck', 'reef', 'wall'];
@@ -115,3 +116,70 @@ it('draws a tile per option with the icon over the word, checked tiles inverted 
   expect(seen.reef).toEqual([styles.formTileTextSelected.color, styles.formTileSelected.backgroundColor]);
   expect(seen.wreck).toEqual([styles.formTileText.color, styles.formTile.backgroundColor]);
 });
+
+// --- #63: a carried member wears the return mark in its tile's corner ---
+
+/** The SF Symbols drawn inside one tile — the return mark is the only one a tile can hold (its
+ * icon, when it has one, is Ponor's own drawing, never a symbol). */
+function symbolsInside(node: ReturnType<typeof findChip>) {
+  return node.queryAll((n) => typeof n.type === 'string' && n.type.includes('SymbolModule'));
+}
+
+it('draws the return mark in the corner of a checked tile it is told was carried, and on no other', async () => {
+  const styles = makeStyles('dark');
+  const t = await renderChips({ layout: 'tiles', values: ['reef', 'wall'], marked: new Set<Kind>(['reef', 'wreck']) });
+  const [mark] = symbolsInside(findChip(t, 'Reef'));
+  expect(mark?.props.name).toBe('return');
+  // The canvas's corner mark: smaller than a row's, in the chosen tile's own ink.
+  expect(mark?.props.size).toBe(12);
+  expect(mark?.props.tintColor).toBe(styles.carriedMarkChosenInk.color);
+  expect(styles.carriedMarkChosenInk.color).toBe(styles.formTileTextSelected.color);
+  const corner = findChip(t, 'Reef').queryAll((n) => [n.props.style].flat(3).includes(styles.formTileCarriedMark));
+  expect(corner).toHaveLength(1);
+  // Checked but not carried, and carried but not checked: neither wears it.
+  expect(symbolsInside(findChip(t, 'Wall'))).toHaveLength(0);
+  expect(symbolsInside(findChip(t, 'Wreck'))).toHaveLength(0);
+});
+
+it('says a carried tile is carried in the words a carried row’s clear control says it', async () => {
+  const t = await renderChips({ layout: 'tiles', values: ['reef', 'wall'], marked: new Set<Kind>(['reef']) });
+  expect(findChip(t, 'Reef').props.accessibilityHint).toBe('Clear carried Reef');
+  // The label is untouched, so the tile is still found and heard by what it is.
+  expect(findChip(t, 'Reef').props.accessibilityLabel).toBe('Type: Reef');
+  expect(findChip(t, 'Wall').props.accessibilityHint).toBeUndefined();
+});
+
+it('marks nothing when nothing was carried, the tree it drew before', async () => {
+  const t = await renderChips({ layout: 'tiles', values: ['reef'] });
+  expect(symbolsInside(findChip(t, 'Reef'))).toHaveLength(0);
+  expect(findChip(t, 'Reef').props.accessibilityHint).toBeUndefined();
+});
+
+it('paints nothing of its own with a carried tile', async () => {
+  const t = await renderChips({ layout: 'tiles', values: ['reef'], marked: new Set<Kind>(['reef']) });
+  expect(unexpectedGraphics(t, 'dark')).toHaveLength(0);
+});
+
+it('draws what it is given under its options, inside the same field', async () => {
+  const styles = makeStyles('dark');
+  const t = await renderChips({ children: <Text>under the set</Text> });
+  // The field is the component's own root, which `queryAll` never returns, so it is looked at too.
+  const field = (t.root ? [t.root, ...t.root.queryAll(() => true)] : []).find((n) => [n.props.style].flat(3).includes(styles.formField));
+  expect(field?.queryAll((n) => n.type === 'Text').flatMap((n) => n.children)).toContain('under the set');
+});
+
+// The grid alone, for a second set of the same field's options under the first (#63's *Other
+// features*): the same press, the same kept tokens, no label row of its own.
+it('toggles a member from a second grid of the same field, keeping the members the first one shows', async () => {
+  const onChange = jest.fn();
+  const t = await render(
+    <TokenGrid label="Type" values={['wall', 'cavern' as Kind]} options={['reef'] as const} displayLabel={capitalize} onChange={onChange} scheme="dark" />,
+  );
+  expect(textOf(t)).not.toContain('Type');
+  await fireEvent.press(findChip(t, 'Reef'));
+  expect(onChange).toHaveBeenCalledWith(['reef', 'wall', 'cavern']);
+});
+
+function textOf(t: RenderResult): string[] {
+  return (t.root ? t.root.queryAll((n) => n.type === 'Text') : []).flatMap((n) => n.children).filter((c): c is string => typeof c === 'string');
+}

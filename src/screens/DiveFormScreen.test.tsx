@@ -57,6 +57,7 @@ import {
   WEIGHTS_FEEL_VALUES,
   type Dive,
   type DiveCenter,
+  type DiveFeature,
   type DiveSite,
   type Tank,
 } from '../domain/types';
@@ -77,6 +78,7 @@ import DiveFormScreen, {
   FORM_GROUPS,
   FORM_GROUP_IDS,
   OFF_FORM_FIELDS,
+  ON_THIS_DIVE_FIELDS,
 } from './DiveFormScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -795,6 +797,7 @@ it('places every field the schema declares exactly once, and invents none', () =
   // mirror image — a group that opens for a value no row shows.
   const placed = [
     ...CORE_STRIP_FIELDS,
+    ...ON_THIS_DIVE_FIELDS,
     ...OFF_FORM_FIELDS,
     ...FORM_GROUP_IDS.flatMap((id) => FORM_GROUPS[id].fields),
   ];
@@ -839,11 +842,15 @@ it('draws its groups in the order the layout declares, under the titles it decla
  * Two entries are not a plain label row and say why here rather than in the assertion:
  * `equipment` renders five accessory rows rather than one labelled row, so its probe is the
  * first of them; `tanks` is the gas group's field array, whose first row is *Gas* (#44).
+ * `features` is #63's set, under the core strip, and *Course* beside it is drawn only while the
+ * set holds Training — so the group sweep below sees the set and never the course.
  */
 const FIELD_LABELS: Record<string, string> = {
   date: 'Date',
   siteName: 'Site',
   centerName: 'Centre',
+  features: 'On this dive',
+  course: 'Course',
   maxDepthM: 'Max depth',
   durationMin: 'Duration',
   timeIn: 'Time in',
@@ -904,7 +911,9 @@ it.each(FORM_GROUP_IDS)(
     const shown = Object.entries(FIELD_LABELS)
       .filter(([, label]) => onScreen.has(label))
       .map(([field]) => field);
-    expect(shown.sort()).toEqual([...CORE_STRIP_FIELDS, ...FORM_GROUPS[id].fields].sort());
+    // #63's set is always in view under the strip; its *Course* row only on a training dive, which
+    // this form is not.
+    expect(shown.sort()).toEqual([...CORE_STRIP_FIELDS, 'features', ...FORM_GROUPS[id].fields].sort());
   },
 );
 
@@ -1141,6 +1150,15 @@ describe('defaultOpenGroups', () => {
   // memory and the value rule disagree, open still wins. Recorded as a test because it is a
   // decision with a visible cost — cylinders carry over, so a collapse of *Gas & cylinders*
   // will not survive to the next dive — and a silent flip of it should fail here.
+  // #63: on a training dive the guide is drawn beside the course as *Instructor*, so its value is
+  // not a value in *People* — opening that group for it would show a buddy row and nothing else.
+  it('does not open People for a guide the set draws as the instructor', () => {
+    const training = { ...valuesWith('guide', 'Ana'), features: ['training'] } as Parameters<typeof defaultOpenGroups>[0];
+    expect([...defaultOpenGroups(training, NOTHING_STARTS_OPEN, HAS_DIVES)]).toEqual([]);
+    // ...and a buddy beside it still opens it, which is the value the group does show.
+    expect([...defaultOpenGroups({ ...training, buddy: 'Petr' }, NOTHING_STARTS_OPEN, HAS_DIVES)]).toEqual(['people']);
+  });
+
   it('opens a collapsed group that this dive has a value in, which is the settled union', () => {
     expect([
       ...defaultOpenGroups(valuesWith('buddy', 'Petr'), { people: false, ...NOTHING_STARTS_OPEN }, HAS_DIVES),
@@ -2686,9 +2704,15 @@ it('writes a cleared chip group as null', async () => {
  * configuration. So a label here names the ROW a path's mark is drawn on, and only one
  * cylinder's paths may share one.
  */
-const CARRIED_ROWS: Record<string, { label: string; group?: FormGroupId; cylinder?: true }> = {
+const CARRIED_ROWS: Record<string, { label: string; group?: FormGroupId; cylinder?: true; training?: true; tile?: true }> = {
   siteName: { label: 'Site' },
   centerName: { label: 'Centre' },
+  // #63: the set carries its Training alone, and its mark is that TILE's corner rather than a row's
+  // ring — pressing the tile is how it is thrown away. The course and the guide are drawn beside
+  // it while it is held, the guide as *Instructor* (`training`: a fresh form shows them once the
+  // diver presses Training).
+  features: { label: 'Training', tile: true },
+  course: { label: 'Course', training: true },
   entry: { label: 'Entry', group: 'water' },
   salinity: { label: 'Salinity', group: 'water' },
   waterBody: { label: 'Water body', group: 'water' },
@@ -2702,13 +2726,14 @@ const CARRIED_ROWS: Record<string, { label: string; group?: FormGroupId; cylinde
   suitThicknessMm: { label: 'Suit thickness', group: 'equipment' },
   weightsKg: { label: 'Weights', group: 'equipment' },
   buddy: { label: 'Buddy', group: 'people' },
-  guide: { label: 'Guide', group: 'people' },
+  guide: { label: 'Instructor', training: true },
 };
 
 /**
  * The three carried fields that deliberately have no row of their own to wear the treatment,
  * each for a different reason — named here so "every carried field is covered" stays a
- * checkable claim rather than one with a silent exception.
+ * checkable claim rather than one with a silent exception. (#63's set and course joined them for
+ * one task while they had no row, and left again with the *On this dive* section.)
  *
  * `siteId`/`centerId` are §6's half of the site snapshot: written by a pick on the Site or
  * Centre row, never typed, so there is no row and nothing to clear (`computeCarriedPaths` marks them all
@@ -2719,11 +2744,13 @@ const CARRIED_ROWS: Record<string, { label: string; group?: FormGroupId; cylinde
  * `ControlledEquipmentField` says the honest wording for that control's own state is still
  * outstanding.
  */
-const CARRIED_WITHOUT_A_ROW = ['siteId', 'centerId', 'equipment', 'features', 'course'];
+const CARRIED_WITHOUT_A_ROW = ['siteId', 'centerId', 'equipment'];
 
 /** A previous dive that filled every carried field there is, so one render can be asked about
  * all of them. The two pressures are set and must NOT carry — `withoutPressures` strips them
- * (§2.1), which is what keeps them out of the table above. */
+ * (§2.1), which is what keeps them out of the table above. A training dive (#63), so the course
+ * and the instructor are on screen; its wreck stays behind, as every set member but Training does
+ * (carryOver.ts). */
 const FULLY_CARRIED = () =>
   dive({
     date: '2026-08-10',
@@ -2737,6 +2764,7 @@ const FULLY_CARRIED = () =>
     tanks: [tank({ hePct: 20 })],
     suit: 'wet', suitThicknessMm: 5, equipment: ['hood'], weightsKg: 6,
     buddy: 'Petr', guide: 'Ondra',
+    features: ['wreck', 'training'], course: 'AOW · Deep',
   });
 
 it('has a carried row for every field §2.1 carries, and names the three that have none', () => {
@@ -2773,17 +2801,22 @@ const CARRIED_ROW_LIST = [...new Map(Object.values(CARRIED_ROWS).map((row) => [r
 
 it.each(CARRIED_ROW_LIST)(
   'offers the carried treatment on the %s row, and only when that field carried something',
-  async (_label, { label, group, cylinder }) => {
+  async (_label, { label, group, cylinder, training, tile }) => {
     const reveal = async (t: RenderResult) => {
       if (group !== undefined) await openGroup(t, translated(FORM_GROUPS[group].titleKey));
       if (cylinder === true) await openCylinder(t);
+      // The course and instructor rows are drawn beside a held Training (#63).
+      if (training === true && !trainingTile(t)?.props?.accessibilityState?.checked) await fireEvent.press(trainingTile(t)!);
     };
+    // A tile's treatment is the mark in its corner; a row's is the ring beside its mark.
+    const offersTreatment = (t: RenderResult) =>
+      tile === true ? symbolsInside(trainingTile(t)).some((n) => n.props.name === 'return') : findClearCarried(t, label) !== undefined;
 
     // Carried: the row offers a way to throw the value away.
     stubDives({ dives: [FULLY_CARRIED()] });
     const carried = await render(<DiveFormScreen mode="create" />);
     await reveal(carried);
-    expect(findClearCarried(carried, label)).toBeDefined();
+    expect(offersTreatment(carried)).toBe(true);
 
     // Not carried: the same row, from a previous dive that recorded nothing, offers none. The
     // pair is the assertion — a screen that put a clear control on every row would pass the
@@ -2798,9 +2831,16 @@ it.each(CARRIED_ROW_LIST)(
     // never been drawn — absent, and passing, over nothing at all. `reveal` is what makes the
     // row reachable, and this is what proves it did.
     expect(new Set(textIn(fresh)).has(label)).toBe(true);
-    expect(findClearCarried(fresh, label)).toBeUndefined();
+    expect(offersTreatment(fresh)).toBe(false);
   },
 );
+
+/** #63's Training tile, which the carried sweep above reveals rows with and reads a mark off. */
+function trainingTile(t: RenderResult) {
+  return (t.root ? t.root.queryAll((n) => n.props?.accessibilityRole === 'checkbox') : []).find(
+    (n) => n.props?.accessibilityLabel === 'On this dive: Training',
+  );
+}
 
 // **Both halves of the treatment, on every carried row at once** — the assertion the per-field
 // sweep above structurally cannot make.
@@ -2823,11 +2863,15 @@ it('gives every carried row both halves of the treatment, and nothing a fresh ro
   const styles = makeStyles('light');
   const slots = t.root ? t.root.queryAll((n) => wears(n, styles.formFieldCarryState)) : [];
   // Exactly the rows `CARRIED_ROWS` names — which is itself checked against `CARRIED_FIELDS`
-  // above, so this is the §2.1 rule arriving on screen rather than a number typed twice.
-  expect(slots).toHaveLength(CARRIED_ROW_LIST.length);
+  // above, so this is the §2.1 rule arriving on screen rather than a number typed twice. A tile's
+  // mark is its corner, not a slot (#63), and is counted on its own.
+  expect(slots).toHaveLength(CARRIED_ROW_LIST.filter(([, row]) => row.tile !== true).length);
   for (const slot of slots) {
     expect(symbolsInside(slot).map((n) => n.props.name)).toEqual(['return', 'xmark.circle']);
   }
+  const corners = t.root ? t.root.queryAll((n) => wears(n, styles.formTileCarriedMark)) : [];
+  expect(corners).toHaveLength(CARRIED_ROW_LIST.filter(([, row]) => row.tile === true).length);
+  for (const corner of corners) expect(symbolsInside(corner).map((n) => n.props.name)).toEqual(['return']);
 
   // The control: a previous dive that recorded nothing draws no slot at all, so "both halves
   // everywhere" cannot be satisfied by drawing them unconditionally.
@@ -2835,6 +2879,7 @@ it('gives every carried row both halves of the treatment, and nothing a fresh ro
   const fresh = await render(<DiveFormScreen mode="create" />);
   for (const id of FORM_GROUP_IDS) await openGroup(fresh, translated(FORM_GROUPS[id].titleKey));
   expect(fresh.root ? fresh.root.queryAll((n) => wears(n, styles.formFieldCarryState)) : []).toHaveLength(0);
+  expect(fresh.root ? fresh.root.queryAll((n) => wears(n, styles.formTileCarriedMark)) : []).toHaveLength(0);
 });
 
 // --- The header line that names the mark ---
@@ -8558,4 +8603,354 @@ describe('Gas & cylinders (#44)', () => {
     });
   });
 
+});
+
+// --- #63: *On this dive* — what one dive included, Night from sunset, and Training ---
+
+describe('On this dive', () => {
+  /** A wreck site with a position: three types, so the set offers them and keeps six back. */
+  const wreckPoint = () =>
+    siteSaying('Wreck Point', 'wreck-point', {
+      siteTypes: ['wreck', 'wall', 'swim_through'],
+      latitude: 43.0353,
+      longitude: 16.1608,
+    });
+
+  /** The rows the device holds, which the live site row (`useDiveSite`) answers from. */
+  function stubSites(...sites: DiveSite[]) {
+    mockUseDiveSites.mockReturnValue({ sites, resolved: true, error: undefined });
+  }
+
+  /** A logbook whose last dive was at Wreck Point, so the next one opens there (the site carries). */
+  function lastDiveAtWreckPoint(over: Partial<Dive> = {}) {
+    stubSites(wreckPoint());
+    stubDives({ dives: [dive({ date: '2026-05-17', siteId: 'wreck-point', siteName: 'Wreck Point', ...over })] });
+  }
+
+  /** The set's tiles, by what each announces — a set is heard as checkboxes, never as buttons. */
+  function featureTiles(t: RenderResult) {
+    return (t.root ? t.root.queryAll((n) => n.props?.accessibilityRole === 'checkbox') : []).filter(
+      (n, index, all) =>
+        String(n.props?.accessibilityLabel ?? '').startsWith('On this dive: ') &&
+        // One node per tile: the host view repeats its composite's props.
+        all.findIndex((other) => other.props?.accessibilityLabel === n.props?.accessibilityLabel) === index,
+    );
+  }
+
+  function featureWords(t: RenderResult): string[] {
+    return featureTiles(t).map((n) => String(n.props.accessibilityLabel).slice('On this dive: '.length));
+  }
+
+  function findFeature(t: RenderResult, word: string) {
+    return featureTiles(t).find((n) => n.props.accessibilityLabel === `On this dive: ${word}`);
+  }
+
+  async function pressFeature(t: RenderResult, word: string) {
+    const tile = findFeature(t, word);
+    if (!tile) throw new Error(`no ${word} tile in the set`);
+    await fireEvent.press(tile);
+  }
+
+  function checkedFeatures(t: RenderResult): string[] {
+    return featureTiles(t)
+      .filter((n) => n.props.accessibilityState?.checked === true)
+      .map((n) => String(n.props.accessibilityLabel).slice('On this dive: '.length));
+  }
+
+  /** Whether a tile wears the return mark in its corner. */
+  function tileMarked(t: RenderResult, word: string): boolean {
+    return symbolsInside(findFeature(t, word)).some((n) => n.props.name === 'return');
+  }
+
+  async function timeIn(t: RenderResult, hours: number, minutes: number) {
+    await pickInto(t, 'Time in', new Date(2026, 4, 18, hours, minutes));
+  }
+
+  /** The dive's date, 18 May 2026, with the date's picker left shut: it closes itself on a pick,
+   * so `pickInto`'s own closing press opens it again, and the next pick would land in it. */
+  async function onTheDay(t: RenderResult) {
+    await pickDate(t, '2026-05-18');
+    const field = findPickerField(t, 'Date');
+    if (field?.props?.accessibilityState?.expanded === true) await fireEvent.press(field);
+  }
+
+  const NIGHT_CAPTION = 'Night: after sunset, 20:14';
+
+  describe('the set', () => {
+    it('offers the site’s own types, then Night and Training, none of them chosen', async () => {
+      lastDiveAtWreckPoint();
+      const t = await render(<DiveFormScreen mode="create" />);
+      expect(featureWords(t)).toEqual(['Wreck', 'Wall', 'Swim-through', 'Night', 'Training']);
+      expect(checkedFeatures(t)).toEqual([]);
+      expect(textIn(t)).toContain('On this dive');
+      expect(textIn(t)).toContain('any that apply');
+    });
+
+    it('sits under the core strip and outside it, above the first group', async () => {
+      lastDiveAtWreckPoint();
+      const t = await render(<DiveFormScreen mode="create" />);
+      const strip = regionWith(t, makeStyles('light').formCoreStrip);
+      expect(strip?.queryAll((n) => n.props?.accessibilityRole === 'checkbox') ?? []).toHaveLength(0);
+      const said = textIn(t);
+      expect(said.indexOf('Centre')).toBeLessThan(said.indexOf('On this dive'));
+      expect(said.indexOf('On this dive')).toBeLessThan(said.indexOf('Times & depth'));
+    });
+
+    it('opens the six other types under a line saying the site does not list them, moving nothing above', async () => {
+      lastDiveAtWreckPoint();
+      const t = await render(<DiveFormScreen mode="create" />);
+      expect(textIn(t)).not.toContain('Not listed for this site');
+      const more = findButton(t, '+ Other features');
+      if (!more) throw new Error('no + Other features');
+      await fireEvent.press(more);
+
+      expect(textIn(t)).toContain('Not listed for this site');
+      expect(featureWords(t)).toEqual([
+        'Wreck', 'Wall', 'Swim-through', 'Night', 'Training',
+        'Reef', 'Pinnacle', 'Canyon', 'Muck', 'Drift', 'Blue water',
+      ]);
+      expect(findButton(t, '+ Other features')).toBeUndefined();
+      // A type picked down there stays where it was picked.
+      await pressFeature(t, 'Reef');
+      expect(checkedFeatures(t)).toEqual(['Reef']);
+      expect(featureWords(t).slice(0, 5)).toEqual(['Wreck', 'Wall', 'Swim-through', 'Night', 'Training']);
+    });
+
+    it('offers Night and Training with no site, and all nine types behind + Features', async () => {
+      stubReturningDiver();
+      const t = await render(<DiveFormScreen mode="create" />);
+      expect(featureWords(t)).toEqual(['Night', 'Training']);
+      expect(findButton(t, '+ Other features')).toBeUndefined();
+      const more = findButton(t, '+ Features');
+      if (!more) throw new Error('no + Features');
+      await fireEvent.press(more);
+      expect(featureWords(t)).toEqual([
+        'Night', 'Training',
+        'Wreck', 'Reef', 'Wall', 'Pinnacle', 'Canyon', 'Swim-through', 'Muck', 'Drift', 'Blue water',
+      ]);
+      // No site, so there is no site that does not list them.
+      expect(textIn(t)).not.toContain('Not listed for this site');
+    });
+
+    it('saves what the diver pressed', async () => {
+      mockCreate.mockResolvedValue(dive({ date: '2026-05-18' }));
+      lastDiveAtWreckPoint();
+      const t = await render(<DiveFormScreen mode="create" />);
+      await pressFeature(t, 'Wreck');
+      await pressFeature(t, 'Night');
+      await pressSave(t);
+      await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+      expect(writtenInput(0).features).toEqual(['wreck', 'night']);
+    });
+
+    // Review Focus 4: a newer build's token is kept and never drawn, and a type the site no longer
+    // lists is still offered on the dive that holds it.
+    it('shows a stored type the site no longer lists, draws no tile for a token it does not know, and writes nothing untouched', async () => {
+      stubSites(siteSaying('Wall Site', 'wall-site', { siteTypes: ['wall'] }));
+      stubLogbookFor(dive({ id: 'target', siteId: 'wall-site', siteName: 'Wall Site', features: ['reef', 'cavern' as DiveFeature] }));
+      const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+      expect(featureWords(t)).toEqual(['Reef', 'Wall', 'Night', 'Training']);
+      expect(checkedFeatures(t)).toEqual(['Reef']);
+      expect(textIn(t).join(' ')).not.toContain('cavern');
+
+      await pressSave(t);
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+      expect(writtenPatch()).not.toHaveProperty('features');
+      expect(writtenPatch()).not.toHaveProperty('course');
+    });
+
+    it('keeps a token it does not know when the diver presses another', async () => {
+      stubSites(siteSaying('Wall Site', 'wall-site', { siteTypes: ['wall'] }));
+      stubLogbookFor(dive({ id: 'target', siteId: 'wall-site', siteName: 'Wall Site', features: ['reef', 'cavern' as DiveFeature] }));
+      const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+      await pressFeature(t, 'Wall');
+      await pressSave(t);
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+      expect(writtenPatch().features).toEqual(['reef', 'wall', 'cavern']);
+    });
+  });
+
+  describe('Night, from sunset at the site', () => {
+    it('checks Night for a time in after sunset and says why, and takes it back for a morning one', async () => {
+      lastDiveAtWreckPoint();
+      const t = await render(<DiveFormScreen mode="create" />);
+      await onTheDay(t);
+      await timeIn(t, 20, 40);
+      expect(checkedFeatures(t)).toEqual(['Night']);
+      expect(textIn(t)).toContain(NIGHT_CAPTION);
+
+      await timeIn(t, 9, 42);
+      expect(checkedFeatures(t)).toEqual([]);
+      expect(textIn(t).join(' ')).not.toContain('Night: ');
+    });
+
+    it('leaves Night as the diver pressed it once they have, with no caption', async () => {
+      lastDiveAtWreckPoint();
+      const t = await render(<DiveFormScreen mode="create" />);
+      await onTheDay(t);
+      await pressFeature(t, 'Night');
+      await timeIn(t, 20, 40);
+      expect(checkedFeatures(t)).toEqual(['Night']);
+      expect(textIn(t).join(' ')).not.toContain('Night: ');
+      // ...and a morning time does not take the diver's Night away either.
+      await timeIn(t, 9, 42);
+      expect(checkedFeatures(t)).toEqual(['Night']);
+    });
+
+    it('stops for a press that turns Night off, too', async () => {
+      lastDiveAtWreckPoint();
+      const t = await render(<DiveFormScreen mode="create" />);
+      await onTheDay(t);
+      await timeIn(t, 20, 40);
+      await pressFeature(t, 'Night');
+      expect(checkedFeatures(t)).toEqual([]);
+      await timeIn(t, 21, 5);
+      expect(checkedFeatures(t)).toEqual([]);
+    });
+
+    it('keeps the rule going when the diver presses another tile', async () => {
+      lastDiveAtWreckPoint();
+      const t = await render(<DiveFormScreen mode="create" />);
+      await onTheDay(t);
+      await timeIn(t, 20, 40);
+      await pressFeature(t, 'Wreck');
+      expect(checkedFeatures(t)).toEqual(['Wreck', 'Night']);
+      expect(textIn(t)).toContain(NIGHT_CAPTION);
+      await timeIn(t, 9, 42);
+      expect(checkedFeatures(t)).toEqual(['Wreck']);
+    });
+
+    // Review Focus 2: the rule follows the latest answer while it owns Night.
+    it('checks Night when the site’s row answers after the time in, and takes it back for a site with no position', async () => {
+      // The site carries, but its row has not reached the device yet.
+      stubSites();
+      stubDives({ dives: [dive({ date: '2026-05-17', siteId: 'wreck-point', siteName: 'Wreck Point' })] });
+      const t = await render(<DiveFormScreen mode="create" />);
+      await onTheDay(t);
+      await timeIn(t, 20, 40);
+      expect(checkedFeatures(t)).toEqual([]);
+
+      stubSites(wreckPoint(), siteSaying('Shore Reef', 'shore-reef', { siteTypes: ['reef'] }));
+      await t.rerender(<DiveFormScreen mode="create" />);
+      expect(checkedFeatures(t)).toEqual(['Night']);
+
+      await pickSite(t, 'Shore Reef', 'shore-reef');
+      expect(checkedFeatures(t)).toEqual([]);
+      expect(textIn(t).join(' ')).not.toContain('Night: ');
+    });
+
+    // The rule's write is the dive's answer, so a newer dive landing under the form (a reseed)
+    // does not take it away.
+    it('keeps a preset Night through a reseed', async () => {
+      lastDiveAtWreckPoint();
+      const t = await render(<DiveFormScreen mode="create" />);
+      await onTheDay(t);
+      await timeIn(t, 20, 40);
+      expect(checkedFeatures(t)).toEqual(['Night']);
+
+      stubDives({ dives: [dive({ id: 'newer', date: '2026-05-18', siteId: 'wreck-point', siteName: 'Wreck Point', buddy: 'Petr' })] });
+      await t.rerender(<DiveFormScreen mode="create" />);
+      // The control: the reseed really ran — the newer dive's buddy is on the form.
+      await openGroup(t, 'People');
+      expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Petr');
+      expect(checkedFeatures(t)).toEqual(['Night']);
+      expect(textIn(t)).toContain(NIGHT_CAPTION);
+    });
+
+    it('never flips Night on a stored dive', async () => {
+      stubSites(wreckPoint());
+      stubLogbookFor(
+        dive({ id: 'target', date: '2026-05-18', timeIn: '20:40', siteId: 'wreck-point', siteName: 'Wreck Point', features: [] }),
+      );
+      const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+      expect(checkedFeatures(t)).toEqual([]);
+      await timeIn(t, 20, 50);
+      expect(checkedFeatures(t)).toEqual([]);
+      expect(textIn(t).join(' ')).not.toContain('Night: ');
+    });
+  });
+
+  describe('Training', () => {
+    it('shows Course and the guide as Instructor under the set, and takes Guide out of People', async () => {
+      stubDives({ dives: [dive({ date: '2026-08-10', guide: 'Ondra' })] });
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openGroup(t, 'People');
+      expect(findTextInput(t, 'Guide')?.props?.value).toBe('Ondra');
+      expect(findTextInput(t, 'Course')).toBeUndefined();
+
+      await pressFeature(t, 'Training');
+      expect(findTextInput(t, 'Course')).toBeDefined();
+      expect(findTextInput(t, 'Instructor')?.props?.value).toBe('Ondra');
+      expect(findTextInput(t, 'Guide')).toBeUndefined();
+      const said = textIn(t);
+      expect(said.indexOf('On this dive')).toBeLessThan(said.indexOf('Course'));
+      expect(said.indexOf('Instructor')).toBeLessThan(said.indexOf('Times & depth'));
+
+      // Off again, and the guide goes back to People.
+      await pressFeature(t, 'Training');
+      expect(findTextInput(t, 'Instructor')).toBeUndefined();
+      expect(findTextInput(t, 'Course')).toBeUndefined();
+      expect(findTextInput(t, 'Guide')?.props?.value).toBe('Ondra');
+    });
+
+    it('marks a carried Training in its corner, and the carried course and instructor on their rows', async () => {
+      stubDives({ dives: [dive({ date: '2026-08-10', features: ['training'], course: 'AOW · Deep', guide: 'Ondra' })] });
+      const t = await render(<DiveFormScreen mode="create" />);
+      expect(checkedFeatures(t)).toEqual(['Training']);
+      expect(tileMarked(t, 'Training')).toBe(true);
+      expect(findTextInput(t, 'Course')?.props?.value).toBe('AOW · Deep');
+      expect(findClearCarried(t, 'Course')).toBeDefined();
+      expect(findTextInput(t, 'Instructor')?.props?.value).toBe('Ondra');
+      expect(findClearCarried(t, 'Instructor')).toBeDefined();
+    });
+
+    it('keeps a carried Training’s mark when another tile is pressed, and drops it when Training is', async () => {
+      lastDiveAtWreckPoint({ features: ['training'] });
+      const t = await render(<DiveFormScreen mode="create" />);
+      await pressFeature(t, 'Wreck');
+      expect(tileMarked(t, 'Training')).toBe(true);
+      await pressFeature(t, 'Training');
+      await pressFeature(t, 'Training');
+      expect(checkedFeatures(t)).toEqual(['Wreck', 'Training']);
+      expect(tileMarked(t, 'Training')).toBe(false);
+    });
+
+    it('draws the carried caption for a carried Training alone, and not for a set that carried nothing', async () => {
+      stubDives({ dives: [dive({ date: '2026-08-10', features: ['training'] })] });
+      const carried = await render(<DiveFormScreen mode="create" />);
+      expect(captionIn(carried)).toBeDefined();
+      await pressFeature(carried, 'Training');
+      expect(captionIn(carried)).toBeUndefined();
+
+      // `features` is never null, so every previous dive carries an empty set — which marks nothing.
+      stubDives({ dives: [dive({ date: '2026-08-10', features: [] })] });
+      const fresh = await render(<DiveFormScreen mode="create" />);
+      expect(captionIn(fresh)).toBeUndefined();
+    });
+
+    // Review Focus 5, through the screen.
+    it('does not save a course typed before Training was turned off', async () => {
+      mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+      stubReturningDiver();
+      const t = await render(<DiveFormScreen mode="create" />);
+      await pressFeature(t, 'Training');
+      await typeInto(t, 'Course', 'AOW · Deep');
+      await pressFeature(t, 'Training');
+      await pressSave(t);
+      await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+      expect(writtenInput(0).course ?? null).toBeNull();
+      expect(writtenInput(0).features).toEqual([]);
+    });
+
+    it('clears a stored course when an edit turns Training off', async () => {
+      stubLogbookFor(dive({ id: 'target', features: ['training'], course: 'AOW · Deep' }));
+      const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+      expect(findTextInput(t, 'Course')?.props?.value).toBe('AOW · Deep');
+      await pressFeature(t, 'Training');
+      await pressSave(t);
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+      expect(writtenPatch().course).toBeNull();
+      expect(writtenPatch().features).toEqual([]);
+    });
+  });
 });
