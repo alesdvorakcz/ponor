@@ -10,6 +10,7 @@ import {
   type UseFormSetValue,
 } from 'react-hook-form';
 
+import { CarriedMark } from '../components/CarriedMark';
 import { OptionChips } from '../components/OptionChips';
 import {
   BACK_GAS_SIZES,
@@ -216,6 +217,7 @@ export function GasGroupBody(props: GasGroupBodyProps) {
           setValue={props.setValue}
           units={props.units}
           scheme={props.scheme}
+          carryOver={props.carryOver}
           index={index}
           tank={tanks[index] as FormTank}
           focusStart={added === index}
@@ -234,7 +236,8 @@ export function GasGroupBody(props: GasGroupBodyProps) {
   );
 }
 
-/** A cylinder the diver adds: a deco cylinder with nothing said. Never assumed, never carried. */
+/** A cylinder the diver adds: a deco cylinder with nothing said. Never assumed; a cylinder the
+ * last dive carried arrives through the seed instead, and wears the carried mark. */
 const NEW_EXTRA: FormTank = {
   role: 'deco',
   material: null,
@@ -531,6 +534,7 @@ function ExtraCylinderBlock(props: {
   setValue: UseFormSetValue<DiveFormInput>;
   units: UnitSystem;
   scheme: ColorScheme;
+  carryOver: CarryOverControls;
   index: number;
   tank: FormTank;
   /** Just added: the block opens and its start pressure takes focus. */
@@ -539,7 +543,7 @@ function ExtraCylinderBlock(props: {
   onSettled: () => void;
   onRemove: () => void;
 }) {
-  const { control, setValue, units, scheme, index, tank } = props;
+  const { control, setValue, units, scheme, carryOver, index, tank } = props;
   const styles = makeStyles(scheme);
   const [expanded, setExpanded] = useState(props.focusStart);
   const { focusStart, onSettled } = props;
@@ -563,17 +567,28 @@ function ExtraCylinderBlock(props: {
   const summary = parts.length === 0 ? null : parts.join(' · ');
   const shown = summary ?? t('field.notSpecified');
 
+  const path = (key: keyof FormTank) => `tanks.${index}.${key}` as FieldPath<DiveFormInput>;
+  const drop = (keys: readonly (keyof FormTank)[]) => keys.forEach((key) => carryOver.onDrop(path(key)));
+  const markOf = (keys: readonly (keyof FormTank)[]) => ({
+    carried: keys.some((key) => carryOver.paths.has(path(key))),
+    cleared: keys.some((key) => carryOver.cleared.has(path(key))),
+  });
+  const gas = markOf(['o2Pct', 'hePct']);
+  const spec = markOf(SPEC_KEYS);
+  const headCarried = markOf(['role', 'o2Pct', 'hePct', ...SPEC_KEYS]).carried;
   const write = (patch: Partial<FormTank>) => {
     for (const [key, value] of Object.entries(patch)) {
       setValue(`tanks.${index}.${key}` as FieldPath<DiveFormInput>, value as never, { shouldDirty: true });
     }
   };
   const onKind = (kind: GasKind) => {
+    drop(['o2Pct', 'hePct']);
     if (kind === 'air') write({ o2Pct: 21, hePct: null });
     else if (kind === 'nitrox') write({ o2Pct: null, hePct: null });
     else write({ hePct: null });
   };
   const pickSize = (choice: SizeChoice) => {
+    drop(SPEC_KEYS);
     if (choice === 'other') {
       setOtherOpen(true);
       write({ sizeBasis: otherBasis(tank.sizeL) });
@@ -597,6 +612,7 @@ function ExtraCylinderBlock(props: {
         accessibilityState={{ expanded }}
       >
         <Text style={styles.formCylinderRole}>{roleText}</Text>
+        {headCarried && <CarriedMark scheme={scheme} />}
         <Text
           style={[
             summary === null ? styles.formFieldPickerTextUnset : styles.formFieldPickerText,
@@ -615,11 +631,26 @@ function ExtraCylinderBlock(props: {
             options={EXTRA_ROLES}
             displayLabel={(option) => formatTankRole(option, index)}
             onChange={(chosen) => {
-              if (chosen !== '') write({ role: chosen });
+              if (chosen === '') return;
+              drop(['role']);
+              write({ role: chosen });
             }}
             scheme={scheme}
           />
-          <GasMixField control={control} index={index} scheme={scheme} onKind={onKind} />
+          <GasMixField
+            control={control}
+            index={index}
+            scheme={scheme}
+            onKind={onKind}
+            onTyped={() => drop(['o2Pct', 'hePct'])}
+            carried={gas.carried}
+            cleared={gas.cleared}
+            onClear={() => {
+              carryOver.onClear(path('o2Pct'));
+              carryOver.onClear(path('hePct'));
+              write({ o2Pct: null, hePct: null });
+            }}
+          />
           <SizeChips
             tank={tank}
             sizes={STAGE_SIZES}
@@ -628,6 +659,13 @@ function ExtraCylinderBlock(props: {
             onPick={pickSize}
             scheme={scheme}
             other={otherOpen}
+            carried={spec.carried}
+            cleared={spec.cleared}
+            onClear={() => {
+              SPEC_KEYS.forEach((key) => carryOver.onClear(path(key)));
+              setOtherOpen(false);
+              write({ sizeL: null, material: null, workingBar: null, sizeBasis: null });
+            }}
           />
           {otherOpen && (
             <OtherSizeRows
@@ -637,16 +675,22 @@ function ExtraCylinderBlock(props: {
               units={units}
               scheme={scheme}
               onTyped={(key, text) => {
+                drop(SPEC_KEYS);
                 write({ sizeBasis: otherBasis(key === 'sizeL' ? text : tank.sizeL) });
               }}
-              onMaterial={(material) =>
-                write({ material: material === '' ? null : material, sizeBasis: otherBasis(tank.sizeL) })
-              }
+              onMaterial={(material) => {
+                drop(SPEC_KEYS);
+                write({ material: material === '' ? null : material, sizeBasis: otherBasis(tank.sizeL) });
+              }}
             />
           )}
           <Pressable
             style={styles.formCylinderRemove}
-            onPress={props.onRemove}
+            onPress={() => {
+              // Nothing of a cylinder that is gone is left to be vouched for as carried.
+              drop(['role', 'o2Pct', 'hePct', 'configuration', ...SPEC_KEYS]);
+              props.onRemove();
+            }}
             accessibilityRole="button"
             accessibilityLabel={t('form.removeCylinder')}
           >

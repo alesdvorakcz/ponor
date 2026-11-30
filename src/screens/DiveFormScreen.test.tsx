@@ -8063,6 +8063,58 @@ describe('Gas & cylinders (#44)', () => {
       expect(nth(t, 'Cylinder 2 start pressure', 0)?.props?.value).toBe('190');
     });
 
+    describe('carried from the last dive', () => {
+      const carriedDeco = () =>
+        stubDives({
+          dives: [dive({
+            date: '2026-08-10',
+            tanks: [
+              tank({ role: 'back', sizeL: 12, material: 'steel', o2Pct: 21 }),
+              tank({ role: 'deco', sizeL: namedCylinder('AL40').sizeL, material: 'alu', workingBar: 207, o2Pct: 50 }),
+            ],
+          })],
+        });
+      const clearControls = (t: RenderResult, label: string) =>
+        buttonsOf(t).filter((n) => String(n.props?.accessibilityLabel ?? '') === `Clear carried ${label}`);
+      const marksIn = (node: TestNode | undefined) =>
+        node ? node.parent!.queryAll((n) => n.type === 'SymbolView' || n.props?.name === 'return').length : 0;
+
+      it('marks the head and the opened fields of a carried extra', async () => {
+        carriedDeco();
+        const t = await render(<DiveFormScreen mode="create" />);
+        await openGroup(t, 'Gas & cylinders');
+        const head = findButton(t, 'Deco: ');
+        expect(head).toBeDefined();
+        expect(marksIn(head)).toBeGreaterThan(0);
+        await fireEvent.press(head!);
+        // The back gas's size rows are closed behind its summary; its gas and the extra's gas and
+        // size each wear the clear control.
+        expect(clearControls(t, 'Gas')).toHaveLength(2);
+        expect(clearControls(t, 'Size')).toHaveLength(1);
+      });
+
+      it('drops the mark on the field whose mix was changed', async () => {
+        carriedDeco();
+        const t = await render(<DiveFormScreen mode="create" />);
+        await openGroup(t, 'Gas & cylinders');
+        await fireEvent.press(findButton(t, 'Deco: ')!);
+        await typeNth(t, O2_LABEL, 0, '36');
+        expect(clearControls(t, 'Gas')).toHaveLength(1);
+        expect(clearControls(t, 'Size')).toHaveLength(1);
+      });
+
+      it('leaves no carried path behind when the extra is removed', async () => {
+        carriedDeco();
+        const t = await render(<DiveFormScreen mode="create" />);
+        await openGroup(t, 'Gas & cylinders');
+        await fireEvent.press(findButton(t, 'Deco: ')!);
+        await fireEvent.press(findButton(t, 'Remove')!);
+        expect(findButton(t, 'Deco: ')).toBeUndefined();
+        expect(clearControls(t, 'Gas')).toHaveLength(1);
+        expect(clearControls(t, 'Size')).toHaveLength(0);
+      });
+    });
+
     it('labels the blocks in Czech', async () => {
       setActiveLanguage('cs');
       try {
