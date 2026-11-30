@@ -11,7 +11,9 @@ on 2026-11-29, as one paste ([Applying #39](#applying-39-to-a-project-that-alrea
 \#63 adds `dives.features` and `dives.course`; what to paste is
 [Applying #63](#applying-63-to-a-project-that-already-has-files-17).
 \#59 adds file 8, which cuts community text to its caps; what to paste is
-[Applying #59](#applying-59-to-a-project-that-already-has-files-17). **No one working in this repository has credentials for
+[Applying #59](#applying-59-to-a-project-that-already-has-files-17).
+\#58 adds the `gear_items` table and swaps `dives.equipment` for `dives.gear`; what to paste is
+[Applying #58](#applying-58-to-a-project-that-already-has-files-17). **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
 the CLI is supported but not required, and nothing assumes a linked project.
@@ -23,7 +25,7 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | # | File | What it does |
 |---|---|---|
 | 1 | `migrations/20260902090000_extensions.sql` | `postgis`, `pg_trgm` and `unaccent`, all into the `extensions` schema (§5) |
-| 2 | `migrations/20260902090100_schema.sql` | The six tables of §6, plus the `updated_at` and GiST indexes §5 and §7 need |
+| 2 | `migrations/20260902090100_schema.sql` | The seven tables of §6, plus the `updated_at` and GiST indexes §5 and §7 need |
 | 3 | `migrations/20260902090200_rls.sql` | Row-Level Security on every table, and every policy |
 | 4 | `migrations/20260902090300_sync_rpcs.sql` | `push_changes` and `pull_changes` — §7's whole protocol |
 | 5 | `migrations/20260902090400_site_edits.sql` | The review queue §5 requires and §6 never listed, and its policies |
@@ -279,6 +281,74 @@ triggers with themselves, and no row is over a cap any more. This exact block wa
 throwaway Postgres 16 with files 1–7 and an over-long row (#59's PR): the row was cut and restamped,
 a row within the caps was left alone, and a second paste restamped nothing.
 
+### Applying #58 to a project that already has files 1–7
+
+\#58 gives the diver a gear list: a `gear_items` table, one row per thing they own, and a dive's
+`gear` column (`jsonb`, NOT NULL, `'[]'`) holding the ids of the items it used. `gear` takes the
+place of `dives.equipment`, which is dropped. File 2 declares the table, its index and the new
+column, file 3 its RLS block, and file 4's `push_changes` and `pull_changes` carry the table and
+write `gear` instead of `equipment` (file 6 changed in comments only). `create table if not exists`
+does not alter a table that exists, so on a project that already has `dives` the paste is the
+table, its index and its policies (copied from files 2 and 3), the `alter`, and file 4, in one
+`begin … commit`:
+
+```sql
+begin;
+create table if not exists public.gear_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  name text,
+  type text,
+  retired_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz
+);
+create index if not exists gear_items_user_id_updated_at_idx on public.gear_items (user_id, updated_at);
+
+alter table public.gear_items enable row level security;
+revoke all on table public.gear_items from anon, authenticated;
+grant select, insert, update on table public.gear_items to authenticated;
+
+drop policy if exists gear_items_select_own on public.gear_items;
+create policy gear_items_select_own on public.gear_items
+  for select to authenticated
+  using (user_id = (select auth.uid()));
+
+drop policy if exists gear_items_insert_own on public.gear_items;
+create policy gear_items_insert_own on public.gear_items
+  for insert to authenticated
+  with check (user_id = (select auth.uid()));
+
+drop policy if exists gear_items_update_own on public.gear_items;
+create policy gear_items_update_own on public.gear_items
+  for update to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+alter table public.dives
+  add column if not exists gear jsonb not null default '[]'::jsonb,
+  drop column if exists equipment;
+-- the whole of migrations/20260902090300_sync_rpcs.sql (file 4), pasted here
+commit;
+```
+
+Paste it **before** installing the build that has #58 in it, and paste it whole. Order inside it: the
+table and its policies come first so that file 4, which reads and writes `gear_items`, finds it; the
+`alter` precedes file 4 so that `push_changes` finds `gear`. Each half alone is worse than neither: with only
+file 4, every push fails on a table or column that does not exist; with only the table and the `alter`,
+the old `push_changes` still writes `equipment`, a column that is gone, and every push from every build
+fails. **After it, a build from before #58 stops syncing.** Its push still sends `equipment`, which
+`sync_reject_unknown_keys` refuses (the column no longer exists), and its pull expects that column
+back. That is the cost #58 accepts, as #44 did: the only build in use is the owner's TestFlight build, so
+the paste and the new build ship together. `drop column` discards what `equipment` held (the Yes/No accessory words, replaced by the
+gear list; the owner chose not to convert them); nothing in files 1–8 reads it.
+
+Every statement can be pasted again, so a second paste changes nothing: `create table if not exists` and
+`create index if not exists` skip what exists, `enable row level security` and `revoke`/`grant` are
+idempotent, each policy is a `drop policy if exists` followed by its `create policy`, `add column if not
+exists` and `drop column if exists` skip what is done, and file 4 is `create or replace`.
+
 <a id="applying-m2q-to-a-project-that-already-has-files-16"></a>
 **Applying M2q to a project that already has files 1–6 is file 7 and then file 4, in that
 order, and nothing else.** File 7 creates `site_duplicate_suspicions`, its two indexes and its
@@ -319,9 +389,10 @@ likely next one.
 The one thing to know, because it is the opposite of what "idempotent" suggests: `create
 table if not exists` does **not** alter a table that already exists. If you edit file 2
 after applying it, re-running changes nothing. On a throwaway project, `drop table` all
-eight this directory creates and start over. On a project with real dives in it, write a fourth file with the
-`alter table` in it — and add the column to `src/db/schema.ts` in the same commit, or the
-parity test below goes red, which is what it is for.
+nine this directory creates and start over. On a project with real dives in it, edit the file in place
+(as #31, #39, #44, #63 and #58 did) and put the `alter table` only in the README's *Applying* paste, never in a
+file: the parity readers refuse an `alter table` that is not RLS. Add the column to `src/db/schema.ts` in the
+same commit, or the parity test below goes red, which is what it is for.
 
 ## What is deliberately not here
 
@@ -352,7 +423,7 @@ Both are the owner's to overturn; they are recorded here because a default nobod
 how a security model rots.
 
 **An anonymous reader sees nothing.** `anon` — the role the publishable key in the shipped
-app authenticates as — has every privilege revoked on all six tables and is named by no
+app authenticates as — has every privilege revoked on all seven tables of file 2 and is named by no
 policy. §5 says sites and centers are "readable by everyone", and this reads that as every
 *user*: §1 makes an account the condition for syncing at all, the catalogue reaches a
 device through `pull_changes`, and an account-less device never talks to the server. The
@@ -567,10 +638,10 @@ the site's own-name scores outright, as a key beside `sync_site`'s rendering —
 `src/db/schemaParity.test.ts` also asserts the guarantees the SQL text carries that a column
 comparison cannot see: no serial or identity anywhere (ids are the client's UUIDv7), no trigger
 stamping `created_at` or `updated_at`, no enum or CHECK on a vocabulary column (§10: an unknown
-value is stored and flagged, never rejected), every JSON-array column (`tanks`, `equipment`, `features`,
+value is stored and flagged, never rejected), every JSON-array column (`tanks`, `gear`, `features`,
 `series`, #31's four catalogue sets and a site's `entry`) NOT NULL with a `'[]'` default — and
 every `jsonb` column of a synced table one of them, so another set cannot arrive nullable by being
-left off the list — RLS enabled on all six tables, and no client role granted DELETE.
+left off the list — RLS enabled on all seven tables of file 2, and no client role granted DELETE.
 
 **What neither proves:** that this SQL runs. **Nothing in this repository can establish that**
 — the readers are strict on purpose (they throw on anything they have not been taught rather
