@@ -1,8 +1,8 @@
 # Supabase — the Postgres half of Ponor
 
-DESIGN.md §5, §6 and §7 in SQL. Seven files, applied in order, on the project the owner owns.
+DESIGN.md §5, §6 and §7 in SQL. Eight files, applied in order, on the project the owner owns.
 
-All seven have been run, by the owner, on his own project — see [Applied](#applied) below.
+Files 1–7 have been run, by the owner, on his own project — see [Applied](#applied) below.
 M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
 is [below](#applying-m2q-to-a-project-that-already-has-files-16). #31's and #39's upgrade went up
@@ -10,7 +10,9 @@ on 2026-11-29, as one paste ([Applying #39](#applying-39-to-a-project-that-alrea
 \#44 then removes the cylinder presets' table from files 2–4; what to paste is
 [Applying #44](#applying-44-to-a-project-that-already-has-files-17).
 \#63 adds `dives.features` and `dives.course`; what to paste is
-[Applying #63](#applying-63-to-a-project-that-already-has-files-17). **No one working in this repository has credentials for
+[Applying #63](#applying-63-to-a-project-that-already-has-files-17).
+\#59 adds file 8, which cuts community text to its caps; what to paste is
+[Applying #59](#applying-59-to-a-project-that-already-has-files-17). **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
 the CLI is supported but not required, and nothing assumes a linked project.
@@ -28,12 +30,14 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 5 | `migrations/20260902090400_site_edits.sql` | The review queue §5 requires and §6 never listed, and its policies |
 | 6 | `migrations/20260902090500_catalogue_rpcs.sql` | `name_fold`, the four helpers that fold a site's other names (#31), `search_sites`, `search_centers`, `similar_sites`, `suggest_site_edit`, `delete_account`, and the three trigram indexes |
 | 7 | `migrations/20260902090600_site_duplicates.sql` | `site_duplicate_suspicions` — where §5's "flags likely duplicates" puts the flag — and its policies |
+| 8 | `migrations/20260902090700_text_caps.sql` | `cap_text_set` and the two triggers that cut `dive_sites` and `dive_centers` text to its caps (#59) |
 
 Order matters six times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
-indexes two of file 2's tables, and file 7's table references `dive_sites` as well. Run each
+indexes two of file 2's tables, and file 7's table references `dive_sites` as well. File 8
+puts its triggers on file 2's two community tables and needs nothing from files 3–7. Run each
 one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 
 **File 4 now depends on files 6 and 7 at run time, which is the one backward arrow here.**
@@ -239,6 +243,43 @@ and null). `pull_changes` renders a dive with `to_jsonb` and needs nothing.
 `add column if not exists` and `create or replace` can both be pasted again: a second paste
 changes nothing.
 
+### Applying #59 to a project that already has files 1–7
+
+\#59 adds file 8: a `BEFORE INSERT OR UPDATE` trigger on `dive_sites` and on `dive_centers` that
+cuts every text column to its cap (DESIGN.md §6), and `cap_text_set`, which does the same to a set.
+No column changes and `push_changes` does not change, so it can go in **at any time, before or after
+any build**: an older build's over-long push is simply stored cut, and the cut row comes back to the
+phone in the push's own response.
+
+A new trigger does nothing to the rows already stored, so the paste ends by touching every row that
+is over a cap. The trigger cuts it on that update, and the stamp makes every phone pull the cut
+version on its next sync. None is expected today; the statements are there so the paste is the whole
+job either way.
+
+```sql
+begin;
+-- the whole of migrations/20260902090700_text_caps.sql (file 8), pasted here
+update public.dive_sites set updated_at = now()
+ where length(name) > 255 or length(country) > 40 or length(salinity) > 40
+    or length(water_body) > 40 or length(suitable_for) > 40
+    or length(description) > 2000 or length(wreck_name) > 255
+    or public.cap_text_set(alt_names, 10, 255) <> alt_names
+    or public.cap_text_set(entry, 20, 40) <> entry
+    or public.cap_text_set(site_types, 20, 40) <> site_types;
+update public.dive_centers set updated_at = now()
+ where length(name) > 255 or length(country) > 40 or length(website) > 255
+    or length(address) > 255 or length(phone) > 255 or length(email) > 255
+    or length(opening_hours) > 255 or length(description) > 2000
+    or public.cap_text_set(services, 20, 40) <> services
+    or public.cap_text_set(agencies, 20, 40) <> agencies;
+commit;
+```
+
+Pasted twice, it changes nothing the second time: `create or replace` replaces the functions and
+triggers with themselves, and no row is over a cap any more. This exact block was run on a
+throwaway Postgres 16 with files 1–7 and an over-long row (#59's PR): the row was cut and restamped,
+a row within the caps was left alone, and a second paste restamped nothing.
+
 <a id="applying-m2q-to-a-project-that-already-has-files-16"></a>
 **Applying M2q to a project that already has files 1–6 is file 7 and then file 4, in that
 order, and nothing else.** File 7 creates `site_duplicate_suspicions`, its two indexes and its
@@ -264,7 +305,7 @@ The filenames are already in the CLI's `<timestamp>_name.sql` form and sort into
 
 Every statement is `create … if not exists`, `enable row level security` (idempotent), a
 `drop policy if exists` immediately followed by its `create policy`, a `create or replace
-function`, or — once, in file 6 — a `drop function if exists` of a signature that no longer
+function`, a `create or replace trigger` (file 8), or — once, in file 6 — a `drop function if exists` of a signature that no longer
 exists after the first paste. **Pasting any file a second time is a no-op and cannot half-apply.**
 
 The one thing `create or replace function` cannot do is change a **signature**: it refuses a
@@ -468,6 +509,12 @@ asserted by name. Both readers share `src/testing/migrationSql.ts`, and since #3
 `drop function`: it says nothing about a column or a function's body, so it is skipped, and kept
 among the statements for `catalogueRpcParity` to check which signature it drops and where.
 
+`src/db/textCapsParity.test.ts` holds file 8 to `src/domain/catalogueCaps.ts`, where the create
+page reads its caps: each trigger cuts exactly the columns the module caps, at exactly its numbers,
+every `text` and `jsonb` column of the two tables is capped or named as exempt with a reason
+(`status`, the admin's), the functions assign nothing else, and only `cap_text_set` is granted.
+`schemaParity` refuses any trigger but these two.
+
 `src/db/syncRpcParity.test.ts` also covers M2q's recheck, and those assertions are the ones
 worth knowing about, because every one of them fails in silence on a server nobody here can
 reach: that the arrival question is asked *before* the upsert makes its answer "none"; that the
@@ -538,6 +585,9 @@ never run.
 
 **#63's columns are not on the project yet** — [Applying #63](#applying-63-to-a-project-that-already-has-files-17)
 is written and has not been pasted; this section is updated when the owner does.
+
+**File 8 (#59) is not on the project yet** — [Applying #59](#applying-59-to-a-project-that-already-has-files-17)
+is written and has not been pasted.
 
 **All seven, in two runs.** Files 1–6 went up 2026-09-02 to 09-04; M2q's `push_changes`, the
 whole of file 7, `dive_samples` and `dives.import_device` followed on 2026-09-11 (M3o and M3p).
