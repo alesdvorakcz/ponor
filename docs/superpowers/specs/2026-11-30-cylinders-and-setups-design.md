@@ -271,6 +271,8 @@ The board's frames are the spec. In summary:
   and gases. The rest of its behaviour follows today's `applyPreset`:
   - **Typed pressures survive the tap.** A pressure stays with the cylinder of the same role: back
     to back, left to left, right to right. Extra cylinders pair in order within the same role.
+    *(Changed in the pull request's review: the back gas is one pool whatever its rig, so a
+    single's readings go to the left side of a sidemount pair and back.)*
   - A cylinder the setup removes leaves with its pressures. The diver changed the rig, and the form
     shows it.
   - A back gas with no picked size is assumed by the rule above. On a stored dive, that means only
