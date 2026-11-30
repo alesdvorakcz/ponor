@@ -297,7 +297,8 @@ The board's frames are the spec. In summary:
   "kept, and shown wherever the cylinder is described".)* N₂ (`=`) shows wherever it is
   computed, air included, as today. *(Changed in the build: this line first said "for nitrox and
   trimix", which contradicted its own "as today" — before #44 the row showed wherever N₂ has a
-  figure, air's 79 % included.)* *Used* goes; the start → end pair says it.
+  figure, air's 79 % included. Changed again on the pull request, the owner's call: N₂ shows for
+  nitrox and trimix and not on air.)* *Used* goes; the start → end pair says it.
 - **Sidemount:** *Cylinders* reads *2 × AL80 · Sidemount*, followed by *Left* and *Right* pressure
   rows.
 - **Several cylinders:** the totals first, then one small cluster per cylinder, headed by its role
@@ -308,7 +309,8 @@ The board's frames are the spec. In summary:
 - **Stats.** The RMV figure is an average over a window. It takes `≈` when any dive in its window
   used an assumed size. The sparkline is unchanged. This is the one mark on the Stats screen,
   whose docblock says no row there carries `=`: `≈` is not "computed", it is "estimated", and
-  hiding it would let an assumption read as a fact.
+  hiding it would let an assumption read as a fact. *(Changed on the pull request, the owner's
+  call: Stats wears no `≈`; each dive behind the figure says it on its own detail.)*
 - **CSV export.** Per cylinder, `cylinder_N_role` and `cylinder_N_size_basis` are added beside the
   existing columns. The JSON export carries `tanks` as stored, so it holds the new keys already.
 - **Suunto import.**
