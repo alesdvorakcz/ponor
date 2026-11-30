@@ -1,0 +1,83 @@
+import { nightAt, sunTimes, zoneAt } from './sun';
+
+describe('zoneAt', () => {
+  it('names the IANA zone of a place', () => {
+    expect(zoneAt(43.0353, 16.1608)).toBe('Europe/Zagreb');
+    expect(zoneAt(20.42, -86.92)).toBe('America/Cancun');
+  });
+
+  it('is null for input that is not a place', () => {
+    expect(zoneAt(Number.NaN, 16)).toBeNull();
+    expect(zoneAt(95, 16)).toBeNull();
+  });
+});
+
+/** Minutes since midnight, so a time can be compared to within a minute. */
+const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+const near = (actual: string | undefined, expected: string) =>
+  expect(Math.abs(minutes(actual ?? '00:00') - minutes(expected))).toBeLessThanOrEqual(1);
+
+describe('sunTimes', () => {
+  it('gives local sunrise and sunset on Vis in summer (CEST)', () => {
+    const t = sunTimes(43.0353, 16.1608, '2026-05-18');
+    near(t?.sunrise, '05:29');
+    near(t?.sunset, '20:15');
+  });
+
+  it('gives local sunset on Vis in winter (CET)', () => {
+    near(sunTimes(43.0353, 16.1608, '2026-12-21')?.sunset, '16:23');
+  });
+
+  it('gives local sunset at Cozumel (UTC-5)', () => {
+    near(sunTimes(20.42, -86.92, '2026-03-03')?.sunset, '18:53');
+  });
+
+  it('gives local times in Sydney, whose sunrise is the previous UTC day (UTC+10)', () => {
+    const t = sunTimes(-33.86, 151.21, '2026-06-21');
+    near(t?.sunrise, '07:00');
+    near(t?.sunset, '16:54');
+  });
+
+  it('is null in polar day and polar night', () => {
+    expect(sunTimes(69.65, 18.96, '2026-06-21')).toBeNull();
+    expect(sunTimes(69.65, 18.96, '2026-12-21')).toBeNull();
+  });
+
+  it('is null for a date that is not a date', () => {
+    expect(sunTimes(43, 16, '2026-02-30')).toBeNull();
+  });
+});
+
+describe('nightAt', () => {
+  const vis = { latitude: 43.0353, longitude: 16.1608, date: '2026-05-18' };
+
+  it('is night after sunset, naming the sunset', () => {
+    const r = nightAt({ ...vis, timeIn: '20:40' });
+    expect(r?.night).toBe(true);
+    expect(r?.because).toBe('after_sunset');
+    near(r?.at ?? undefined, '20:15');
+  });
+
+  it('is not night in the morning', () => {
+    expect(nightAt({ ...vis, timeIn: '09:42' })).toEqual({ night: false, because: null, at: null });
+  });
+
+  it('is night before sunrise, naming the sunrise', () => {
+    const r = nightAt({ ...vis, timeIn: '05:00' });
+    expect(r?.night).toBe(true);
+    expect(r?.because).toBe('before_sunrise');
+    near(r?.at ?? undefined, '05:29');
+  });
+
+  it('has no answer without a place, a time or a real date', () => {
+    expect(nightAt({ ...vis, latitude: null, timeIn: '20:40' })).toBeNull();
+    expect(nightAt({ ...vis, longitude: null, timeIn: '20:40' })).toBeNull();
+    expect(nightAt({ ...vis, timeIn: null })).toBeNull();
+    expect(nightAt({ ...vis, timeIn: '25:00' })).toBeNull();
+    expect(nightAt({ ...vis, date: 'nope', timeIn: '20:40' })).toBeNull();
+  });
+
+  it('has no answer in polar day', () => {
+    expect(nightAt({ latitude: 69.65, longitude: 18.96, date: '2026-06-21', timeIn: '23:00' })).toBeNull();
+  });
+});
