@@ -50,9 +50,16 @@ export interface GearUseState {
    * whose item is gone may be a key here too; nothing looks it up.
    */
   use: Map<string, GearUse>;
-  /** Whether the read has answered yet (`isResolved`, db/liveQuery.ts): an empty map before it
-   * has is "not counted yet", not "never used", and *Delete item* must not be offered on it. */
+  /** Whether the read has answered yet — rows, or a failure (`isResolved`, db/liveQuery.ts). An
+   * empty map before it has is "not counted yet", not "never used". */
   resolved: boolean;
+  /**
+   * Set when the dives could not be counted, and only while that failure is still what the read
+   * last said (`useCurrentError`) — `GearItemListState.error`'s meaning. A failed read resolves
+   * with an empty map, which reads as Holders 0 for every item, so **a caller offers *Delete
+   * item* only on `resolved && error === undefined`**: "could not count" is not "never used".
+   */
+  error: Error | undefined;
 }
 
 /**
@@ -67,5 +74,6 @@ export function useGearUse(): GearUseState {
   const rows = useLiveQuery(gearUseRowsQuery(db));
   const rowData = rows.data;
   const use = useMemo(() => countGearUse(rowData), [rowData]);
-  return { use, resolved: isResolved(rows) };
+  // `useCurrentError`, not `rows.error`: `useLiveQuery` never clears its own.
+  return { use, resolved: isResolved(rows), error: useCurrentError(rows) };
 }

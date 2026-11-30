@@ -214,6 +214,7 @@ describe('useGearUse', () => {
     expect(result.current.use.get(REG)).toEqual({ dives: 1, holders: 2 });
     expect(result.current.use.get(TORCH)).toEqual({ dives: 1, holders: 1 });
     expect(result.current.resolved).toBe(true);
+    expect(result.current.error).toBeUndefined();
   });
 
   it('counts nothing for a dive whose list is corrupt, and does not throw', async () => {
@@ -234,6 +235,33 @@ describe('useGearUse', () => {
     const { result } = await renderHook(() => useGearUse());
     expect(result.current.resolved).toBe(false);
     expect(result.current.use.size).toBe(0);
+    expect(result.current.error).toBeUndefined();
+  });
+
+  it('says the read failed, rather than handing back a map that reads as nothing used', async () => {
+    // A failure resolves the read (`isResolved`), and its map is empty — every item would read
+    // Holders 0, and the item page would offer *Delete item* for gear that is in use. `error`
+    // is what tells "could not count" from "never used".
+    const failed = new Error('disk full');
+    stubQuery({ error: failed });
+    const { result } = await renderHook(() => useGearUse());
+    expect(result.current.resolved).toBe(true);
+    expect(result.current.error).toBe(failed);
+    expect(result.current.use.size).toBe(0);
+  });
+
+  it('stops reporting a failure once a later read succeeds', async () => {
+    // `useCurrentError`'s rule, wired: `useLiveQuery` never clears its own `error`.
+    const failed = new Error('disk full');
+    stubQuery({ error: failed });
+    const { result, rerender } = await renderHook(() => useGearUse());
+    expect(result.current.error).toBe(failed);
+
+    stubQuery({ data: [{ status: 'logged', gear: [REG] }], error: failed, updatedAt: ANSWERED });
+    await rerender(undefined);
+
+    expect(result.current.error).toBeUndefined();
+    expect(result.current.use.get(REG)).toEqual({ dives: 1, holders: 1 });
   });
 
   it('reads through its query, against the app’s own database', async () => {
