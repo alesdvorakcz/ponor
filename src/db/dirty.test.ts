@@ -481,6 +481,7 @@ const GEAR_ITEMS: Record<keyof typeof gearItemsModule, WritePath> = {
   getGearItem: { reads: 'A read.' },
   countPendingGearItems: { reads: 'Counts the push set \u2014 reads the flag, never moves it.' },
   gearItemRowsQuery: { reads: 'A query builder for useLiveQuery.' },
+  gearUseRowsQuery: { reads: 'A query builder for useLiveQuery, over the live dives.' },
   toGearItems: { reads: 'Rows to sorted domain gear items \u2014 a mapper.' },
   listGearItems: { reads: 'A read.' },
   pendingGearItems: { reads: 'The push set \u2014 reads the flag, never moves it.' },

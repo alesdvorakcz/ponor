@@ -391,6 +391,7 @@ function exportSource(over: Partial<ExportSource> = {}): ExportSource {
     dives: [],
     diveSamples: [],
     certifications: [],
+    gearItems: [],
     diveSites: [],
     diveCenters: [],
     divesBefore: 0,

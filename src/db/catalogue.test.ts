@@ -196,7 +196,7 @@ describe('the facts #31 gives a site and a centre (§6)', () => {
 
   it('gives a site created with a name only empty sets and no facts', async () => {
     // §1: a sparse row is normal. The two sets are `[]` rather than null for the reason §6 gives
-    // `dives.equipment` — an empty set already means "nothing recorded".
+    // `dives.tanks` — an empty set already means "nothing recorded".
     const created = await createDiveSite(db, { name: 'Kamena vrata' });
 
     expect(await getDiveSite(db, created.id)).toMatchObject({

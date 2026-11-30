@@ -32,6 +32,10 @@ import {
 
 const base = { date: '2026-08-16' };
 
+/** Two of the diver's own items (#58), by id — what a dive's `gear` list holds. */
+const GEAR_A = '0192aaaa-0000-7000-8000-0000000000a1';
+const GEAR_B = '0192aaaa-0000-7000-8000-0000000000a2';
+
 /** The form as the diver found it: this dive's own stored values, parsed back through the
  * schema exactly as `DiveFormScreen` seeds and submits them. `over` is what they changed. */
 const patchAfterEditing = (
@@ -179,31 +183,35 @@ describe('the fixed-option fields, against the vocabulary they come from', () =>
     expect(diveFormSchema.parse({ ...base, entry: 'liveaboard' }).entry).not.toBeNull();
   });
 
-  it('keeps an equipment token it has never heard of, for the same reason', () => {
-    // The set's own version of the rule. Rejecting the token would make `handleSubmit`
-    // decline to call `onValid` for the WHOLE form, so a dive synced from a newer build
-    // could not be saved at all — over an accessory the diver cannot even see.
-    const v = diveFormSchema.parse({ ...base, equipment: ['hood', 'rebreather-bailout'] });
-    expect(v.equipment).toEqual(['hood', 'rebreather-bailout']);
+  it('keeps every member of a gear list exactly, including ones no reader can resolve (#58)', () => {
+    // The list's own version of the rule, and #65's: readers skip a member that is not the id
+    // of a live item, writers keep every one. A number, a null, a blank and an id this device has
+    // never seen (another device's item, not synced yet) all survive a save untouched — refusing
+    // one would make `handleSubmit` decline the WHOLE form, and dropping one would delete
+    // another build's data over an item the diver cannot even see.
+    const held = [3, null, '', '<unknown id>', GEAR_A];
+    const v = diveFormSchema.parse({ ...base, gear: held });
+    expect(v.gear).toEqual([3, null, '', '<unknown id>', GEAR_A]);
+    expect(toNewDiveInput(v, 'metric').gear).toEqual([3, null, '', '<unknown id>', GEAR_A]);
   });
 
-  it('reads anything that is not an array at all as an empty set, never as a refusal', () => {
+  it('reads anything that is not an array at all as an empty list, never as a refusal', () => {
     // `[]` is what the column means by "nothing recorded" (§6), so a malformed sync payload
     // costs the field and nothing else — the same degradation `schema.ts`'s decoder applies
     // one layer down.
-    for (const raw of [null, undefined, 'hood', 7, { hood: true }]) {
-      expect(diveFormSchema.parse({ ...base, equipment: raw }).equipment).toEqual([]);
+    for (const raw of [null, undefined, GEAR_A, 7, { [GEAR_A]: true }]) {
+      expect(diveFormSchema.parse({ ...base, gear: raw }).gear).toEqual([]);
     }
   });
 
-  it('copies the equipment array rather than holding the caller\'s own', () => {
+  it('copies the gear array rather than holding the caller\'s own', () => {
     // Two reasons, and the second is the one that bites: nothing downstream may mutate a
     // value the caller still holds, and `toDivePatch` must never find two fields equal by
     // aliasing rather than by their contents actually matching.
-    const held = ['hood'];
-    const v = diveFormSchema.parse({ ...base, equipment: held });
-    expect(v.equipment).toEqual(['hood']);
-    expect(v.equipment).not.toBe(held);
+    const held = [GEAR_A];
+    const v = diveFormSchema.parse({ ...base, gear: held });
+    expect(v.gear).toEqual([GEAR_A]);
+    expect(v.gear).not.toBe(held);
   });
 
   it('flags exactly the values it cannot represent, and nothing a chip can produce', () => {
@@ -556,29 +564,32 @@ describe('toDivePatch', () => {
     o2Pct: 21, hePct: null, startBar: 200, endBar: 50, ...over,
   });
 
-  it('leaves a recorded equipment set alone when nothing in it changed', () => {
-    // The assertion `Object.is` cannot make. `equipment` is an array, and two arrays are
-    // never `Object.is`-equal however identical their contents — so without a comparison of
-    // its own this key would be written on every single save, advancing `updated_at` and
-    // handing §7's whole-row last-write-wins to the device that changed nothing.
-    expect(patchAfterEditing({ equipment: ['hood', 'gloves'] })).toEqual({});
-    expect(patchAfterEditing({ equipment: [] })).toEqual({});
+  it('leaves a recorded gear list alone when nothing in it changed (#58)', () => {
+    // The assertion `Object.is` cannot make. `gear` is an array, and two arrays are never
+    // `Object.is`-equal however identical their contents — so without a comparison of its own
+    // this key would be written on every single save, advancing `updated_at` and handing §7's
+    // whole-row last-write-wins to the device that changed nothing. Members no reader resolves
+    // are part of the list like any other.
+    expect(patchAfterEditing({ gear: [GEAR_A, GEAR_B] })).toEqual({});
+    expect(patchAfterEditing({ gear: [] })).toEqual({});
+    expect(patchAfterEditing({ gear: [3, null, '', '<unknown id>', GEAR_A] as never })).toEqual({});
   });
 
-  it('sends the equipment set when the diver actually changed it, in both directions', () => {
+  it('sends the gear list when the diver actually changed it, in both directions', () => {
     // The other half, so the test above cannot be passing merely because this key is never
-    // sent at all — which is the failure mode a set-comparison bug would take.
-    expect(patchAfterEditing({ equipment: ['hood'] }, { equipment: ['hood', 'torch'] }))
-      .toEqual({ equipment: ['hood', 'torch'] });
-    expect(patchAfterEditing({ equipment: ['hood', 'torch'] }, { equipment: [] }))
-      .toEqual({ equipment: [] });
+    // sent at all — which is the failure mode a set-comparison bug would take. The members it
+    // cannot resolve ride along: the save writes the whole list, as the diver's form holds it.
+    expect(patchAfterEditing({ gear: [GEAR_A] }, { gear: [GEAR_A, GEAR_B] })).toEqual({ gear: [GEAR_A, GEAR_B] });
+    expect(patchAfterEditing({ gear: [GEAR_A, GEAR_B] }, { gear: [] })).toEqual({ gear: [] });
+    expect(patchAfterEditing({ gear: [3, '<unknown id>'] as never }, { gear: [3, '<unknown id>', GEAR_B] })).toEqual({
+      gear: [3, '<unknown id>', GEAR_B],
+    });
   });
 
-  it('does not read a reordered equipment set as an edit', () => {
-    // A stored order this build did not write — an older build, a hand-edited row, another
-    // client. Wearing a hood and gloves is one fact whichever order it was written down in.
-    expect(patchAfterEditing({ equipment: ['gloves', 'hood'] }, { equipment: ['hood', 'gloves'] }))
-      .toEqual({});
+  it('does not read a reordered gear list as an edit', () => {
+    // A stored order this build did not write — another device, another client. Diving with a
+    // regulator and a torch is one fact whichever order it was written down in.
+    expect(patchAfterEditing({ gear: [GEAR_B, GEAR_A] }, { gear: [GEAR_A, GEAR_B] })).toEqual({});
   });
 
   it('leaves a recorded cylinder alone when nothing in it changed', () => {

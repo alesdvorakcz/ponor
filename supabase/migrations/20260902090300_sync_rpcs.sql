@@ -332,7 +332,7 @@ begin
       site_id, site_name, center_id, center_name, entry, salinity, water_body,
       max_depth_m, avg_depth_m, water_temp_c, air_temp_c,
       visibility, visibility_m, waves, current, surge, weather, tanks,
-      suit, suit_thickness_mm, equipment, features, weights_kg, weights_feel, buddy, guide, course,
+      suit, suit_thickness_mm, gear, features, weights_kg, weights_feel, buddy, guide, course,
       import_source, import_id, import_device, created_at, updated_at, deleted_at
     )
     select
@@ -344,7 +344,7 @@ begin
       incoming.water_temp_c, incoming.air_temp_c, incoming.visibility, incoming.visibility_m,
       incoming.waves, incoming.current, incoming.surge, incoming.weather,
       coalesce(incoming.tanks, '[]'::jsonb), incoming.suit, incoming.suit_thickness_mm,
-      coalesce(incoming.equipment, '[]'::jsonb), coalesce(incoming.features, '[]'::jsonb),
+      coalesce(incoming.gear, '[]'::jsonb), coalesce(incoming.features, '[]'::jsonb),
       incoming.weights_kg, incoming.weights_feel,
       incoming.buddy, incoming.guide, incoming.course, incoming.import_source, incoming.import_id,
       incoming.import_device, coalesce(incoming.created_at, v_now), v_now, incoming.deleted_at
@@ -361,7 +361,7 @@ begin
       visibility = excluded.visibility, visibility_m = excluded.visibility_m,
       waves = excluded.waves, current = excluded.current, surge = excluded.surge,
       weather = excluded.weather, tanks = excluded.tanks, suit = excluded.suit,
-      suit_thickness_mm = excluded.suit_thickness_mm, equipment = excluded.equipment,
+      suit_thickness_mm = excluded.suit_thickness_mm, gear = excluded.gear,
       features = excluded.features,
       weights_kg = excluded.weights_kg, weights_feel = excluded.weights_feel,
       buddy = excluded.buddy, guide = excluded.guide, course = excluded.course,
@@ -432,7 +432,7 @@ begin
   -- `series` is `jsonb` (file 2's own comment on the table records why, in full) so it needs no
   -- special-casing here: `jsonb_populate_recordset` below folds the incoming JSON array straight
   -- into the column, and `sync_row`'s generic `to_jsonb(row)` on the way back out hands it back
-  -- as that same array — exactly the round trip `tanks`/`equipment` already get above, and
+  -- as that same array — exactly the round trip `tanks`/`gear` already get above, and
   -- `coalesce(incoming.series, '[]'::jsonb)` matches their own null-guard rather than a bare
   -- `'[]'` text literal, which would no longer be this column's type.
   perform public.sync_reject_unknown_keys('dive_samples', v_changes->'dive_samples');

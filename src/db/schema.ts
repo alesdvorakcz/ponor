@@ -7,7 +7,6 @@ import {
   type DiveFeature,
   type DiveStatus,
   type Entry,
-  type Equipment,
   type Salinity,
   type Service,
   type SiteType,
@@ -21,8 +20,8 @@ import {
 } from '../domain/types';
 
 /**
- * Any JSON **array** column, stored as text: `tanks` on both tables, and `equipment` on a
- * dive.
+ * Any JSON **array** column, stored as text: `tanks`, a dive's `gear` and `features`, and the
+ * catalogue's sets.
  *
  * A custom type rather than `text(..., { mode: 'json' })` for one reason —
  * `mode: 'json'` decodes with a bare `JSON.parse`, and that runs inside
@@ -40,8 +39,8 @@ import {
  * through this decoder.
  *
  * **Generalised over the element type rather than copied per column** (M1h). It was
- * `tanksJson`, and `equipment` needs exactly the same protection for exactly the same
- * reason — so a second decoder would be §4.1's defining defect installed deliberately, and
+ * `tanksJson`, and M1h's second list column needed exactly the same protection for exactly the
+ * same reason — so a second decoder would be §4.1's defining defect installed deliberately, and
  * the copy that got it wrong would be the one nobody tested, because "one corrupt row must
  * not take the list down" is not a thing a screen shows. The element type is a *label*
  * either way: `JSON.parse` cannot check it, which is why `db/dives.ts`'s `toDive` re-checks
@@ -71,7 +70,8 @@ const jsonArray = <T>() =>
   });
 
 const tanksJson = jsonArray<Tank>();
-const equipmentJson = jsonArray<Equipment>();
+/** #58: the ids of the diver's own gear items, unchecked (`Dive.gear`). */
+const gearJson = jsonArray<string>();
 const featuresJson = jsonArray<DiveFeature>();
 /** Issue #31's catalogue sets (§6), behind the same decoder: a pull writes them from other divers' clients. */
 const siteTypesJson = jsonArray<SiteType>();
@@ -200,17 +200,17 @@ export const dives = sqliteTable('dives', {
   /** Millimetres in both unit systems — a 5 mm suit is 5 mm everywhere (format/units.ts). */
   suitThicknessMm: real('suit_thickness_mm'),
   /**
-   * The accessory token set (§6, §10) — hood, gloves, boots, torch, camera — replacing the
-   * three boolean columns `hood`/`gloves`/`boots`. A set rather than more columns for the
-   * reason §6 gives for `tanks`: adding "camera" must not cost a column.
+   * #58: the ids of the diver's own gear items this dive took (`Dive.gear`), a list held on the
+   * row as `tanks` is rather than a join table (§10). It replaced M1h's accessory word column,
+   * which 0013 drops.
    *
    * NOT NULL with a `'[]'` default, and through the same `jsonArray` decoder `tanks` uses,
    * for both of that column's stated reasons — an empty array already means "nothing
-   * recorded", and one corrupt blob must lose its own row's accessories rather than throw
-   * the whole dive list down.
+   * recorded", and one corrupt blob must lose its own row's gear rather than throw the whole
+   * dive list down.
    */
-  equipment: equipmentJson('equipment').notNull().default(sql`'[]'`),
-  /** #63: what the dive was — a set, `'[]'` when unrecorded, decoded as `equipment`. */
+  gear: gearJson('gear').notNull().default(sql`'[]'`),
+  /** #63: what the dive was — a set, `'[]'` when unrecorded, decoded as `gear`. */
   features: featuresJson('features').notNull().default(sql`'[]'`),
   weightsKg: real('weights_kg'),
   weightsFeel: text('weights_feel').$type<WeightsFeel>(),
@@ -381,7 +381,7 @@ export const diveSites = sqliteTable('dive_sites', {
   maxDepthM: real('max_depth_m'),
   /** Metres above sea level, negative below it — nullable, no data step (§6). */
   altitudeM: real('altitude_m'),
-  /** Issue #31's facts (§6): every one nullable but the two sets, which are `'[]'` as `dives.equipment`. */
+  /** Issue #31's facts (§6): every one nullable but the two sets, which are `'[]'` as `dives.features`. */
   siteTypes: siteTypesJson('site_types').notNull().default(sql`'[]'`),
   suitableFor: text('suitable_for').$type<SuitableFor>(),
   altNames: altNamesJson('alt_names').notNull().default(sql`'[]'`),
@@ -409,7 +409,7 @@ export const diveCenters = sqliteTable('dive_centers', {
   latitude: real('latitude'),
   longitude: real('longitude'),
   website: text('website'),
-  /** Issue #31's facts (§6): free text, nullable, but the two sets, which are `'[]'` as `dives.equipment`. */
+  /** Issue #31's facts (§6): free text, nullable, but the two sets, which are `'[]'` as `dives.features`. */
   address: text('address'),
   phone: text('phone'),
   email: text('email'),

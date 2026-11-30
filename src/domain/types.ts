@@ -57,7 +57,6 @@ export const WEATHER_VALUES = ['sunny', 'cloudy', 'overcast', 'rainy', 'windy', 
 export const VISIBILITY_VALUES = ['high', 'average', 'low'] as const;
 export const SUIT_VALUES = ['none', 'shorty', 'wet', 'semidry', 'dry'] as const;
 export const WEIGHTS_FEEL_VALUES = ['under', 'good', 'over'] as const;
-export const EQUIPMENT_VALUES = ['hood', 'gloves', 'boots', 'torch', 'camera'] as const;
 /**
  * What a piece of the diver's own gear is (#58): the twelve drawn types, in the order the picker and
  * the gear list read them. Stored as the word, with no enum and no CHECK, so a type this build does
@@ -173,14 +172,13 @@ export type TankRole = (typeof TANK_ROLE_VALUES)[number];
 export type SizeBasis = (typeof SIZE_BASIS_VALUES)[number];
 /**
  * What a dive was (#63): the nine things a site can be, spread so the two lists cannot drift
- * apart, plus the two only a dive can be. A set, `[]` when unrecorded, as `equipment`.
+ * apart, plus the two only a dive can be. A set, `[]` when unrecorded, never null (§6).
  */
 export const DIVE_FEATURE_VALUES = [...SITE_TYPE_VALUES, 'night', 'training'] as const;
 export type Weather = (typeof WEATHER_VALUES)[number];
 export type Visibility = (typeof VISIBILITY_VALUES)[number];
 export type Suit = (typeof SUIT_VALUES)[number];
 export type WeightsFeel = (typeof WEIGHTS_FEEL_VALUES)[number];
-export type Equipment = (typeof EQUIPMENT_VALUES)[number];
 export type GearType = (typeof GEAR_TYPE_VALUES)[number];
 export type CatalogueStatus = (typeof CATALOGUE_STATUS_VALUES)[number];
 export type SiteType = (typeof SITE_TYPE_VALUES)[number];
@@ -294,11 +292,11 @@ export interface Tank {
  * A dive as the app sees it. Mirrors the `dives` table; SI units throughout.
  * Everything is nullable except id, date and status — see DESIGN.md §6.
  *
- * `tanks` and `equipment` are the two further exceptions, and deliberately so:
+ * `tanks`, `gear` and `features` are the further exceptions, and deliberately so:
  * an empty array already means "nothing recorded", so a nullable field would
  * add a second way to say the same thing and force every reader to handle
- * both. §6 states that rule for `tanks`; `equipment` is the same shape of
- * value and inherits it word for word.
+ * both. §6 states that rule for `tanks`; the other two are the same shape of
+ * value and inherit it word for word.
  *
  * Note what is absent: no dive number, no used pressure, no RMV, no MOD, no
  * time out, no surface interval. Those six are computed from this data, never
@@ -364,21 +362,22 @@ export interface Dive {
    */
   suitThicknessMm: number | null;
   /**
-   * Hood, gloves, boots, torch, camera — a **token set**, never one boolean column each
-   * (§10, and §6's own reason for `tanks`): adding "camera" must not cost a column. It is
-   * also what splits the exclusive choice from the non-exclusive one — you wear one suit and
-   * any number of accessories, so `suit` above is a picked value and this is a set.
+   * The diver's own gear this dive took (#58): the ids of their `GearItem`s, a JSON list held on
+   * the row the way `tanks` is (§10: data that belongs to one dive, never queried on its own, so
+   * no join table). It replaced M1h's accessory words (hood, gloves, boots, torch, camera), whose
+   * values were dropped rather than converted (the owner's call).
    *
-   * Never null, for the reason `tanks` is never null: an empty array already means "no
-   * accessories recorded".
+   * Never null, for the reason `tanks` is never null: an empty array already means "no gear
+   * recorded".
    *
-   * Note what this cannot say, since the three booleans it replaced could: a token that is
-   * absent from the set means "not worn OR not recorded", where `hood: false` used to mean
-   * "recorded, and no hood". §10 took that trade knowingly — a set is what an accessory list
-   * is, and nobody logs the absence of a torch.
+   * **Members are not checked, and that is the rule every reader and writer follows** (#65): a
+   * member may be a number, a blank, an id this device has never seen or a deleted item's.
+   * Readers resolve the list against the live items and skip the rest (`resolveGear`,
+   * domain/gear.ts); writers keep every member, so another device's data survives a save here.
+   * `string[]` is the label on what this client writes, not a guarantee about what it reads.
    */
-  equipment: Equipment[];
-  /** What this dive was (#63) — never null, `[]` when unrecorded, as `equipment`. */
+  gear: string[];
+  /** What this dive was (#63) — never null, `[]` when unrecorded, as `gear`. */
   features: DiveFeature[];
   weightsKg: number | null;
   /** Under, good or over — see `visibility` above for why a judgement sits beside a number. */
@@ -496,7 +495,7 @@ export interface DiveSite {
   maxDepthM: number | null;
   /** How high the site lies above sea level, in metres (§6) — negative below it. Not a depth. */
   altitudeM: number | null;
-  /** Issue #31's facts (§6): token sets are `[]` when unrecorded, never null, as `equipment`. */
+  /** Issue #31's facts (§6): token sets are `[]` when unrecorded, never null, as a dive's `features`. */
   siteTypes: SiteType[];
   suitableFor: SuitableFor | null;
   /** Other names the place goes by — *Stone Gate* for *Kamena vrata*. */

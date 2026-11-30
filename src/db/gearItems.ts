@@ -3,6 +3,7 @@ import { and, eq, getTableColumns } from 'drizzle-orm';
 import { compareGear } from '../domain/gear';
 import { newId } from '../domain/ids';
 import type { GearItem } from '../domain/types';
+import { liveDives } from './dives';
 import {
   applyPulledRows,
   clearDirtyFlags,
@@ -14,7 +15,7 @@ import {
   type LocalWriteStamp,
   type PushedRow,
 } from './dirty';
-import { gearItems } from './schema';
+import { dives, gearItems } from './schema';
 import { liveRows } from './tombstone';
 import type { Db } from './types';
 import { EVERY_ROW } from './wipe';
@@ -145,6 +146,21 @@ export function toGearItems(rows: unknown[]): GearItem[] {
 /** Every live item, retired ones included, in `compareGear`'s order. */
 export async function listGearItems(db: Db): Promise<GearItem[]> {
   return toGearItems(await gearItemRowsQuery(db));
+}
+
+/**
+ * What `countGearUse` (domain/gear.ts) counts an item's use over: each live dive's status and
+ * its `gear` list, and nothing else — every dive, so a planned one is a holder (the *Delete
+ * item* rule) and a logged one a use (*Used on N dives*). A builder rather than a Promise for
+ * `gearItemRowsQuery`'s reason: `useGearUse` hands it to `useLiveQuery`.
+ *
+ * **Here rather than in `db/dives.ts`**, though it reads `dives`: it is a read about gear, its
+ * one caller is the gear hook, and it goes through `liveDives`, the dive tombstone filter every
+ * dive read shares, so a deleted dive is no item's holder. The list comes through the column's
+ * `jsonArray` decoder, so a corrupt blob arrives as `[]` and counts nothing.
+ */
+export function gearUseRowsQuery(db: Db) {
+  return db.select({ status: dives.status, gear: dives.gear }).from(dives).where(liveDives);
 }
 
 /**

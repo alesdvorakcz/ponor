@@ -24,7 +24,7 @@ import { ControlledTextField } from './DiveFormTextField';
 
 /**
  * **The features a set holds**, in the vocabulary's order. A member is the word it holds
- * (`wordsOf`, #69's rule for equipment): a synced ` training` is Training, so its tile is checked,
+ * (`wordsOf`, #69's rule): a synced ` training` is Training, so its tile is checked,
  * the course shows, and the press that turns it off takes the padded member with it.
  */
 export function featuresHeld(tokens: unknown): DiveFeature[] {

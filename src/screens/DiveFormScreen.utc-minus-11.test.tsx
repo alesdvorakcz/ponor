@@ -33,6 +33,10 @@ jest.mock('../db/dives', () => ({ createDive: jest.fn(), updateDive: jest.fn() }
 // since #36) — live reads, mocked for the same reason, and empty: nothing here is paired to a place.
 jest.mock('../db/useDiveSite', () => ({ useDiveSite: jest.fn(() => null) }));
 jest.mock('../db/useDiveCenter', () => ({ useDiveCenter: jest.fn(() => null) }));
+// The diver's own gear (#58), a live read mocked for the same reason: a diver who owns none.
+jest.mock('../db/useGearItems', () => ({
+  useGearItems: jest.fn(() => ({ items: [], resolved: true, error: undefined })),
+}));
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn(), push: jest.fn() },
   useLocalSearchParams: jest.fn(() => ({})),

@@ -1,9 +1,10 @@
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMemo } from 'react';
 
+import { countGearUse, type GearUse } from '../domain/gear';
 import { type GearItem } from '../domain/types';
 import { db } from './client';
-import { gearItemRowsQuery, toGearItems } from './gearItems';
+import { gearItemRowsQuery, gearUseRowsQuery, toGearItems } from './gearItems';
 import { isResolved, useCurrentError } from './liveQuery';
 
 export interface GearItemListState {
@@ -39,4 +40,32 @@ export function useGearItems(): GearItemListState {
   const items = useMemo(() => toGearItems(rowData), [rowData]);
   // `useCurrentError`, not `rows.error`: `useLiveQuery` never clears its own.
   return { items, resolved: isResolved(rows), error: useCurrentError(rows) };
+}
+
+export interface GearUseState {
+  /**
+   * How often each item id is used over the live dives (`countGearUse`, domain/gear.ts): `dives`
+   * counts logged dives, `holders` dives of any status. An id no dive holds has no entry, so a
+   * caller reads `use.get(id)?.dives ?? 0`. Keyed by every string a dive's list holds, so an id
+   * whose item is gone may be a key here too; nothing looks it up.
+   */
+  use: Map<string, GearUse>;
+  /** Whether the read has answered yet (`isResolved`, db/liveQuery.ts): an empty map before it
+   * has is "not counted yet", not "never used", and *Delete item* must not be offered on it. */
+  resolved: boolean;
+}
+
+/**
+ * Every item's use (#58), live: log a dive with an item and every screen holding this re-counts.
+ * Settings' *N dives* and the item page's *Used on N dives* and delete rule read it.
+ *
+ * Its own hook rather than a field on `useGearItems()`, for `useCertifications`' reason: a
+ * failed count must not blank the gear list. The pipeline is `countGearUse(gearUseRowsQuery(db))`,
+ * memoised on the raw rows as `useGearItems` memoises its sort — an optimisation, not a contract.
+ */
+export function useGearUse(): GearUseState {
+  const rows = useLiveQuery(gearUseRowsQuery(db));
+  const rowData = rows.data;
+  const use = useMemo(() => countGearUse(rowData), [rowData]);
+  return { use, resolved: isResolved(rows) };
 }

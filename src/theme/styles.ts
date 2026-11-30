@@ -3133,7 +3133,7 @@ function build(scheme: ColorScheme) {
      * the row's own padding.
      *
      * `center` because a row is now taller than its line, and a line left at the top of a box
-     * reads as a row that failed to render. A value that wraps (a long equipment list, a name in
+     * reads as a row that failed to render. A value that wraps (a long course name, a name in
      * Czech) grows the row past 48 and is centred against its label, which is how a settings list
      * reads one too.
      *
@@ -3629,8 +3629,8 @@ function build(scheme: ColorScheme) {
     formStatusLabel: actionPillLabel,
     formStatusLabelOn: selectedInk,
     // **A field is a row, not a box** (DESIGN.md §0.6, M1d design pass) — the root every
-    // field on this form shares: FormField.tsx, DateTimeField.tsx, and `OptionChips` /
-    // `EquipmentTokenField` in DiveFormScreen.tsx. It is `detailRow` one screen over, made
+    // field on this form shares: FormField.tsx, DateTimeField.tsx, and `OptionChips` in
+    // DiveFormScreen.tsx. It is `detailRow` one screen over, made
     // typeable: a label leading, the value trailing, and a hairline on the row's TOP edge,
     // "the same rule dive rows follow" (`diveRow` above records at length why the edge is
     // not interchangeable — a top edge draws the line under whatever PRECEDES the row, so a
@@ -3724,11 +3724,10 @@ function build(scheme: ColorScheme) {
     // there, notes puts its own box there, and §2.3's autocomplete list now sits there too
     // (`formSuggestions` below) — §0.6: "The list belongs directly under the focused row."
     //
-    // `justifyContent: 'space-between'` is what makes "the value trailing" (§0.6) true for
-    // the one field whose value has no `formFieldValue` slot to grow into: each accessory in
-    // the equipment set puts a `formChip` straight in the row, and without this it sat flush
-    // against the end of the word "Hood" in the middle of an otherwise empty row. It is a no-op for every other
-    // field, whose value slot already carries `flex: 1`.
+    // `justifyContent: 'space-between'` is what makes "the value trailing" (§0.6) true for a
+    // field whose value has no `formFieldValue` slot to grow into: a control put straight in the
+    // row would otherwise sit flush against the end of its label in the middle of an otherwise
+    // empty row. It is a no-op for every field whose value slot carries `flex: 1`.
     //
     // **`minHeight: 48` is §0.5's floor, on the row rather than on one of its children, and
     // it is what puts a label in the same place in every field.** `formField` above states
@@ -3749,19 +3748,6 @@ function build(scheme: ColorScheme) {
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 12,
-    },
-    // A field whose value is a CONTROL rather than text — one accessory's Yes/No chip in the
-    // equipment set, and nothing else today. Composed onto `formField` above at that one call
-    // site.
-    //
-    // `formChip` carries §0.5's 48 dp floor as a real box, and a 48 dp box inside a 48 dp row
-    // puts its border exactly on the row's hairlines, top and bottom — three of them in a
-    // column read as chips spilling out of their rows. This row can afford the padding
-    // `formField` deliberately withholds precisely because it holds no `TextInput`: the rule
-    // there exists so an input's own floor cannot end up shorter than the row it fills, and
-    // there is no input here to fall short.
-    formFieldChoice: {
-      paddingVertical: 6,
     },
     // §0.6's carried treatment, as M1h's design sheet redrew it — **a drawn return mark and
     // a clear control, where a `carried ×` chip used to sit**. Three styles replace four, and

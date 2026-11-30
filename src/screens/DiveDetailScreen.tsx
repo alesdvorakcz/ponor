@@ -42,7 +42,6 @@ import {
   formatDuration,
   formatAltitude,
   formatEntry,
-  formatEquipment,
   formatFeature,
   formatGasMix,
   formatGasUsed,
@@ -722,7 +721,7 @@ export function conditionTiles(dive: Dive): ConditionTile[] {
  * **What this dive included** (#63) as tiles: the known features in the vocabulary's order, each its
  * drawing and its word, no caption (the cluster's heading says what they are). A token this build
  * does not know (`cavern`) is kept on the dive and never drawn. A member is the word it holds
- * (`wordsOf`, as for equipment): a synced `wreck ` is the wreck. Exported for tests.
+ * (`wordsOf`, as for a place's sets): a synced `wreck ` is the wreck. Exported for tests.
  */
 export function featureTiles(dive: Dive): ConditionTile[] {
   const held = new Set<string>(wordsOf(dive.features));
@@ -756,13 +755,8 @@ function trainingFields(dive: Dive): Field[] {
 /**
  * DESIGN.md §6's "Equipment & people" fields.
  *
- * `hood`, `gloves` and `boots` were three `boolean | null` rows here until M1h, and the row
- * this file used to argue about — a recorded `false` ("no hood worn") had to render as "No"
- * rather than be swallowed the way `dive.hood && ...` swallows it. §10 replaced all three
- * with the `equipment` token set, which cannot make that mistake because it cannot express
- * that answer: a token is present or it is not. The three-way distinction genuinely went
- * (see `Dive.equipment`, domain/types.ts, where the trade is recorded), so an empty set is
- * simply an absent row here, exactly as an unrecorded suit is.
+ * No row lists the dive's gear: M1h's accessory row went with its word set when #58 replaced
+ * that set with the diver's own items.
  *
  * The weighting is two rows, not one — the kilos and the judgement — for the reason §10
  * gives: "6 kg" means nothing on its own, and "6 kg, and I was over" is the fact a diver
@@ -776,8 +770,6 @@ function equipmentFields(dive: Dive, units: UnitSystem): Field[] {
   if (thickness !== null && formatSuit(dive.suit) === null) {
     fields.push({ label: t('field.suitThickness'), value: thickness, mono: true });
   }
-  const equipment = formatEquipment(dive.equipment);
-  if (equipment !== null) fields.push({ label: t('field.equipment'), value: equipment, mono: false });
   const weights = formatWeight(dive.weightsKg, units);
   if (weights !== null) fields.push({ label: t('field.weights'), value: weights, mono: true });
   const weightsFeel = formatWeightsFeel(dive.weightsFeel);

@@ -284,3 +284,42 @@ describe('0012: the diver’s own gear arrives (#58)', () => {
     expect(sqlite.prepare('select id, max_depth_m from dives').get()).toEqual({ id: 'd1', max_depth_m: 28 });
   });
 });
+
+describe('0013: a dive holds gear ids, and the equipment set goes (#58)', () => {
+  /**
+   * The owner's call: the old `equipment` words are dropped, not converted — a converted torch
+   * would be one generic item per type, and renaming it later would rewrite dives that had a
+   * different torch. So a dive arrives holding no gear, and `equipment` leaves by `DROP COLUMN`,
+   * as #39's pair did. Asked on a device at 0012 that holds a dive with a torch recorded.
+   */
+  it('gives every stored dive an empty gear list and drops equipment, keeping the dive', () => {
+    const target = journal.entries.findIndex((entry) => sqlOf(entry).includes('DROP COLUMN `equipment`'));
+    expect(target).toBeGreaterThan(0);
+    expect(journal.entries[target - 1]?.tag).toBe('0012_gear_items');
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-12-01T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dives (id, status, date, max_depth_m, equipment, created_at, updated_at, dirty)
+         values ('d1', 'logged', '2026-11-20', 28, '["torch"]', '${stamp}', '${stamp}', 1)`,
+    );
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(columnsOf(sqlite, 'dives')).not.toContain('equipment');
+    expect(sqlite.prepare('select id, max_depth_m, gear, dirty from dives').get()).toEqual({
+      id: 'd1',
+      max_depth_m: 28,
+      gear: '[]',
+      dirty: 1,
+    });
+    // And the column is a list's from here on: a dive written without one holds `[]`, never null.
+    sqlite.exec(
+      `insert into dives (id, status, date, created_at, updated_at, dirty)
+         values ('d2', 'logged', '2026-11-21', '${stamp}', '${stamp}', 0)`,
+    );
+    expect(sqlite.prepare(`select gear from dives where id = 'd2'`).get()).toEqual({ gear: '[]' });
+    expect(() => sqlite.exec(`update dives set gear = null where id = 'd2'`)).toThrow(/NOT NULL/);
+  });
+});

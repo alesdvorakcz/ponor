@@ -5,7 +5,6 @@ import {
   WEATHER_VALUES,
   WEIGHTS_FEEL_VALUES,
   type Entry,
-  type Equipment,
   type Suit,
   type Tank,
 } from '../domain/types';
@@ -73,8 +72,6 @@ import {
   formatRmvTrend,
   formatRmvWindow,
   formatDaysSince,
-  formatEquipment,
-  formatEquipmentToken,
   formatFeature,
   formatSalinity,
   formatSuit,
@@ -1041,52 +1038,6 @@ describe('formatSuitThickness', () => {
     expect(formatSuitThickness(null)).toBeNull();
     expect(formatSuitThickness(Number.NaN)).toBeNull();
     expect(formatSuitThickness(Number.POSITIVE_INFINITY)).toBeNull();
-  });
-});
-
-describe('formatEquipment', () => {
-  it('reads the accessory set as a middot list', () => {
-    expect(formatEquipment(['hood', 'gloves', 'torch'])).toBe('Hood · Gloves · Torch');
-  });
-
-  it('keeps the array\'s own order rather than re-sorting it into the vocabulary\'s', () => {
-    // Imposing the order here would be a second owner of it, and would quietly restate what
-    // some other client recorded.
-    expect(formatEquipment(['torch', 'hood'])).toBe('Torch · Hood');
-  });
-
-  it('is null for an empty set, so a caller omits the row instead of drawing a blank one', () => {
-    expect(formatEquipment([])).toBeNull();
-  });
-
-  it('is null rather than a throw for a value that is not a set at all', () => {
-    // This module's own top docblock makes that the rule for every formatter here: a value
-    // that reached the database from an older or buggy client comes back as null so the
-    // caller omits the element, never as an exception on a screen. The type says it cannot
-    // happen; `db/dives.ts`'s `toDive` makes the same assumption explicitly and then checks
-    // it anyway, for the same reason.
-    expect(() => formatEquipment(null as unknown as Equipment[])).not.toThrow();
-    expect(formatEquipment(null as unknown as Equipment[])).toBeNull();
-    expect(formatEquipment('hood' as unknown as Equipment[])).toBeNull();
-  });
-
-  it('skips what is not a string, and is null when nothing is left (#65)', () => {
-    // `equipment` is a JSON list, and the decoder guarantees only the list: one written by
-    // another client's build may hold a number or a `null`, as a place's sets may
-    // (`formatPlaceTokens`, below). Neither is a word, and neither may take the detail down.
-    expect(formatEquipment(['torch', 3, null] as unknown as Equipment[])).toBe('Torch');
-    expect(formatEquipment([3, null] as unknown as Equipment[])).toBeNull();
-  });
-
-  it('skips a blank string, which would read as nothing between two separators (#65)', () => {
-    expect(formatEquipment(['torch', '', '  '] as unknown as Equipment[])).toBe('Torch');
-    expect(formatEquipment([''] as unknown as Equipment[])).toBeNull();
-  });
-
-  it('spells one token the same way the form\'s own chip does', () => {
-    // The `Steel`/`steel` drift, one field over: the chip label and the detail row are the
-    // same string by construction rather than by two authors agreeing.
-    expect(formatEquipment(['camera'])).toBe(formatEquipmentToken('camera'));
   });
 });
 
@@ -2197,8 +2148,7 @@ describe('formatPlaceTokens', () => {
     expect(formatPlaceTokens('siteTypes', [3, null])).toBeNull();
   });
   // #69: a blank string passes a string check and is still not a word. It read as `''`, so
-  // `Nitrox · ` ended on a separator and `['']` drew a labelled row with nothing in it, the
-  // same blank `formatEquipment` skips since #68.
+  // `Nitrox · ` ended on a separator and `['']` drew a labelled row with nothing in it.
   it('skips a blank token, which is not a word either', () => {
     expect(formatPlaceTokens('services', ['nitrox', '', '  '])).toBe('Nitrox');
     expect(formatPlaceTokens('services', [''])).toBeNull();
@@ -2208,7 +2158,6 @@ describe('formatPlaceTokens', () => {
   // not an unknown one read as ` nitrox`.
   it('reads a token stored with spaces around it as the word it is', () => {
     expect(formatPlaceTokens('services', [' nitrox', 'rental '])).toBe('Nitrox · Rental');
-    expect(formatEquipment([' torch'] as unknown as Equipment[])).toBe('Torch');
   });
   it('reads in Czech', () => {
     setActiveLanguage('cs');

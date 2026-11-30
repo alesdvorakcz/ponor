@@ -33,7 +33,6 @@ import {
   type DiveSite,
   type DiveStatus,
   type DiveFeature,
-  type Equipment,
   type Tank,
 } from './types';
 import { wordsOf } from './words';
@@ -214,9 +213,8 @@ const optionalText = z
  * dropped and nothing is silently rewritten.
  *
  * A second constant, `UNKNOWN_BOOLEAN_NOTE`, said the same for a yes/no field. M1h replaced
- * `hood`/`gloves`/`boots` — the only three booleans a dive ever had — with the `equipment`
- * token set, so it went with them rather than waiting for a boolean field that may never
- * exist.
+ * `hood`/`gloves`/`boots` — the only three booleans a dive ever had — with a token set, so it
+ * went with them rather than waiting for a boolean field that may never exist.
  */
 export function unknownOptionMessage(): string {
   return t('form.unknownOption');
@@ -309,8 +307,8 @@ export function optionNote<T extends string | number>(options: readonly T[], val
 }
 
 /**
- * The **token set** field — today `equipment` (hood · gloves · boots · torch · camera) and
- * nothing else.
+ * The **list** fields — #63's `features` (a set of words) and #58's `gear` (the ids of the
+ * diver's own items).
  *
  * `[]` is the value for "nothing recorded", never `null`: §6 makes this column NOT NULL for
  * the reason it makes `tanks` NOT NULL, and an empty array already says it. So anything that
@@ -320,12 +318,14 @@ export function optionNote<T extends string | number>(options: readonly T[], val
  * value this client cannot read must cost the field, never the save (§1) and never the
  * screen.
  *
- * **Members are NOT checked against `EQUIPMENT_VALUES`, deliberately.** A `z.enum` inside
- * the array would reject a token written by a newer client, and a rejected field makes
- * `handleSubmit` decline to call `onValid` for the WHOLE form — §10's "kept, not refused"
- * exists because that shipped once as a Save button that did nothing. So an unrecognised
- * token survives the round trip; the cast is the one `db/dives.ts`'s `toDive` already makes,
- * for the same "the type is a label on what this client can produce" reason.
+ * **Members are NOT checked, deliberately** — not against a vocabulary, and for `gear` not even
+ * for being strings. A `z.enum` inside the array would reject a token written by a newer
+ * client, and a rejected field makes `handleSubmit` decline to call `onValid` for the WHOLE
+ * form — §10's "kept, not refused" exists because that shipped once as a Save button that did
+ * nothing. So an unrecognised member survives the round trip, a number or a blank in `gear`
+ * included: readers skip what they cannot resolve and writers keep every member (#65's rule,
+ * `domain/gear.ts`). The cast is the one `db/dives.ts`'s `toDive` already makes, for the same
+ * "the type is a label on what this client can produce" reason.
  *
  * The array is **copied**, not passed through, so nothing downstream can mutate the value a
  * caller still holds — and so a `Object.is` comparison in `toDivePatch` can never
@@ -537,12 +537,13 @@ export const diveFormSchema = z.object({
   // already means "no cylinders recorded".
   tanks: z.array(tankFormSchema).default([]),
 
-  // Equipment. The exclusive choice and the non-exclusive one are separate controls (§10):
-  // you wear one suit and any number of accessories, so `suit` is picked and `equipment` is
-  // a set. Thickness is a number rather than a token so a 5 mm suit is sayable.
+  // Equipment. The suit stays its own field (#58, the owner's call): the suit and its thickness
+  // are what divers compare across dives, and a suit *item* in `gear` says which suit.
+  // Thickness is a number rather than a token so a 5 mm suit is sayable. `gear` is the ids of
+  // the diver's own items, kept whole (`tokenSet`).
   suit: optionalPicked(SUIT_VALUES),
   suitThicknessMm: optionalNumber,
-  equipment: tokenSet<Equipment>(),
+  gear: tokenSet<string>(),
   weightsKg: optionalNumber,
   weightsFeel: optionalPicked(WEIGHTS_FEEL_VALUES),
 
@@ -763,10 +764,10 @@ function displayFieldValue(quantity: Quantity | null, value: unknown, units: Uni
  * touch. `date` and `tanks` are set unconditionally rather than passing
  * through the same null-check as everything else: `date` is required and
  * `tanks` needs the SI conversion below, which the loop cannot do for an
- * array of cylinders. `equipment` is a third field that is never `null`, but
- * it needs no conversion and no special case — the loop copies it every time,
- * which is exactly right, because `[]` is a real recorded value meaning "no
- * accessories" and not an absent one.
+ * array of cylinders. `gear` and `features` are never `null` either, but
+ * they need no conversion and no special case — the loop copies them every time,
+ * which is exactly right, because `[]` is a real recorded value meaning "none"
+ * and not an absent one.
  *
  * `status` needs no such exemption and gets none: it is never `null` either
  * (§2.4's control always holds one of its two states), so the loop below copies
@@ -980,24 +981,23 @@ export function sameTanks(before: readonly Tank[], after: readonly Tank[]): bool
 }
 
 /**
- * Whether two equipment sets record the same accessories — `sameTanks`'s sibling, and
- * needed for the identical reason: `toDivePatch` below compares every other field with
- * `Object.is`, and **`Object.is` on two arrays is false however equal their contents are.**
- * Without this, opening any dive and pressing Save would name `equipment` in the patch,
- * write it, and advance `updated_at` — and §7's whole-row last-write-wins is keyed on that
- * column, so the device that changed nothing would beat the device that changed something.
- * The array shape is what makes this a hazard; `hood`/`gloves`/`boots` were scalars and
- * never needed one.
+ * Whether two lists — a dive's `gear` or its `features` — hold the same members:
+ * `sameTanks`'s sibling, and needed for the identical reason: `toDivePatch` below compares
+ * every other field with `Object.is`, and **`Object.is` on two arrays is false however equal
+ * their contents are.** Without this, opening any dive and pressing Save would name the list
+ * in the patch, write it, and advance `updated_at` — and §7's whole-row last-write-wins is
+ * keyed on that column, so the device that changed nothing would beat the device that changed
+ * something.
  *
- * **Compared as SETS, not as sequences.** Wearing a hood and gloves is the same fact
- * whichever order it was written down in, so a stored `['gloves', 'hood']` — from an older
- * build, a hand-edited row, or another client — must not read as an edit merely because
- * this build writes the vocabulary's own order. Set comparison also makes a repeated token
- * a non-difference, which is right for the same reason: `['hood', 'hood']` records that a
- * hood was worn and nothing else, exactly as `['hood']` does. Comparing sizes of the two
- * `Set`s rather than the two arrays is what makes that hold — array lengths would call
- * `['hood', 'hood']` and `['hood', 'gloves']` the same size and then find every member of
- * the first present in the second.
+ * **Compared as SETS, not as sequences.** Diving with a regulator and a torch is the same fact
+ * whichever order it was written down in, so a stored `[torch, regulator]` — from another
+ * device, a hand-edited row, or another client — must not read as an edit merely because this
+ * build writes another order. Set comparison also makes a repeated member a non-difference,
+ * which is right for the same reason: `[a, a]` records that `a` was taken and nothing else,
+ * exactly as `[a]` does. Comparing sizes of the two `Set`s rather than the two arrays is what
+ * makes that hold — array lengths would call `[a, a]` and `[a, b]` the same size and then find
+ * every member of the first present in the second. Members are compared as they are, so one no
+ * reader resolves (a number, an unknown id) is part of the list like any other.
  */
 export function sameTokenSet(before: readonly string[], after: readonly string[]): boolean {
   const first = new Set<string>(before);
@@ -1069,7 +1069,7 @@ export function toDivePatch(
   units: UnitSystem,
 ): Partial<Omit<Dive, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'manualOrder'>> {
   const patch: Record<string, unknown> = {};
-  const { tanks, equipment, features, ...rest } = values;
+  const { tanks, gear, features, ...rest } = values;
   const before = original as unknown as Record<string, unknown>;
 
   for (const key of Object.keys(rest) as (keyof typeof rest)[]) {
@@ -1098,8 +1098,9 @@ export function toDivePatch(
 
   // Lifted out of the loop above for the same reason `tanks` is: an array field compared
   // with `Object.is` reports a change on every save for ever. `sameTokenSet`'s own docblock
-  // has the §7 last-write-wins cost of getting that wrong.
-  if (!sameTokenSet(original.equipment, equipment)) patch.equipment = equipment;
+  // has the §7 last-write-wins cost of getting that wrong. The whole list goes when it changed,
+  // members no reader resolves included — writers keep every member (#58, #65).
+  if (!sameTokenSet(original.gear, gear)) patch.gear = gear;
   // The features set is compared the same way, for the same reason (#63).
   if (!sameTokenSet(original.features, features)) patch.features = features;
 

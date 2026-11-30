@@ -2,7 +2,7 @@ import { wordsOf } from './words';
 
 /**
  * **The one guard for a stored list of words** (#69): a place's sets, the site's tiles, the
- * prefill's ways in, a dive's equipment and the CSV export all read their lists through it, so
+ * prefill's ways in, a dive's features and the CSV export all read their lists through it, so
  * none of them can disagree with another about what counts as a word.
  */
 describe('wordsOf', () => {

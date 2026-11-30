@@ -348,7 +348,7 @@ describe('readOpenFormGroups', () => {
     expect(readOpenFormGroups(await openFormGroupsQuery(db))).toEqual({});
   });
 
-  // §10's "kept, not refused", the same policy `tokenSet` applies to an equipment token
+  // §10's "kept, not refused", the same policy `tokenSet` applies to a list member
   // a newer client wrote: a build that has never heard of a group must not delete another
   // build's memory of it merely by opening a form. What is dropped is what could never be a
   // decision about a group at all.

@@ -25,7 +25,6 @@ import {
   CONDITION_SCALE_VALUES,
   CONFIGURATION_VALUES,
   ENTRY_VALUES,
-  EQUIPMENT_VALUES,
   AGENCY_VALUES,
   SALINITY_VALUES,
   SERVICE_VALUES,
@@ -1267,7 +1266,7 @@ export function formatDaysSince(days: number | null): string | null {
  * **A figure with nothing behind it is omitted, not drawn as an em dash.** That is this
  * module's standing rule — see its top docblock: a formatter returns null "so it can omit the
  * element entirely, never a placeholder like '— m'" — and it is what every other middot list
- * in the app already does (`formatCylinderSpec`, `formatEquipment`, a dive row's metadata).
+ * in the app already does (`formatCylinderSpec`, `formatPlaceTokens`, a dive row's metadata).
  * The em-dash convention the form and the dive row use is for a **labelled row**, which is
  * drawn whether or not it holds a value and therefore needs something in the slot; this line
  * reserves no slots. So a logbook whose dives record no durations reads `28 dives · deepest
@@ -1847,7 +1846,7 @@ export function formatTimeRange(timeIn: string | null, durationMin: number | nul
 
 /**
  * Categorical fields — entry, salinity, water body, cylinder material, rig configuration,
- * weather, visibility, suit, weighting feel and each equipment token — are stored as the closed
+ * weather, visibility, suit, weighting feel and each place token — are stored as the closed
  * lowercase vocabulary `domain/types.ts` declares: the database's vocabulary, not the diver's.
  * This module is the one other place a stored value becomes a displayed string in this app, so
  * that is where the words live, rather than each screen translating inline.
@@ -1913,7 +1912,7 @@ export function formatPlaceToken(set: PlaceTokenSet, token: string): string {
 
 /**
  * A place's token set on one line, e.g. "Nitrox · Rental", in the array's own order, read through
- * `wordsOf` (domain/words.ts). `null` when no word is left, as `formatEquipment` is for `[]`.
+ * `wordsOf` (domain/words.ts). `null` when no word is left, as for `[]`.
  */
 export function formatPlaceTokens(set: PlaceTokenSet, tokens: unknown): string | null {
   const words = wordsOf(tokens).map((token) => formatPlaceToken(set, token));
@@ -2013,54 +2012,6 @@ export function formatSuit(suit: Suit | null): string | null {
 export function formatWeightsFeel(weightsFeel: WeightsFeel | null): string | null {
   if (weightsFeel === null) return null;
   return known(WEIGHTS_FEEL_VALUES, weightsFeel) ? t(`vocabulary.weightsFeel.${weightsFeel}`) : capitalize(weightsFeel);
-}
-
-/**
- * The accessory set on one line, e.g. "Hood · Gloves · Torch".
- *
- * A middot list because that is this app's own separator for a sequence of small facts
- * (§0.6's row metadata, and `formatCylinderSpec` above for the fields of one cylinder), and
- * each token capitalises through the same shared `capitalize` every other categorical value
- * does — never a per-value table.
- *
- * **Rendered in the array's own order rather than re-sorted into `EQUIPMENT_VALUES` order.**
- * The form writes the vocabulary's order already (`DiveFormScreen`), so in practice the two
- * coincide; imposing it here as well would be a second owner of that order, and would also
- * quietly reorder a row written by some other client into a claim about what that client
- * recorded.
- *
- * `null` for an empty set, exactly as every formatter above returns `null` for an absent
- * value — `[]` means "no accessories recorded" (§6), and a caller that got `''` would draw
- * a labelled row with nothing in it.
- *
- * **Only words are read** (#65), through `wordsOf` (domain/words.ts), the guard a place's sets go through too: the
- * column is a JSON list and its decoder guarantees the list, not its members, so one written by
- * another client's build may hold a number, a `null` or a blank string. None is a word: each is
- * skipped, and a set with no word left is `null` like `[]`. A word this build does not know is
- * still kept (§10's store-and-flag).
- */
-export function formatEquipment(equipment: unknown): string | null {
-  const words = wordsOf(equipment).map((token) => formatEquipmentToken(token));
-  return words.length === 0 ? null : words.join(METADATA_SEPARATOR);
-}
-
-/**
- * One accessory on its own, e.g. "Torch" — what the form's per-token chip is labelled.
- *
- * Separate from `formatEquipment` above because the two answer different questions: that one
- * names a whole recorded set for a detail row, this one names a single member for a control
- * the diver is about to press. `formatEquipment` is written in terms of this rather than
- * capitalising a second time, so the word a chip offers and the word the detail reads back
- * are the same string by construction — the `Steel`/`steel` drift `formatTankMaterial`
- * records is exactly this failure between exactly these two screens.
- *
- * Never null, unlike its siblings: a token is a member of a set, so there is no "no value"
- * case for it to report.
- */
-export function formatEquipmentToken(token: string): string {
-  return known<string>(EQUIPMENT_VALUES, token)
-    ? t(`vocabulary.equipment.${token}` as TranslationKey)
-    : capitalize(token);
 }
 
 /**

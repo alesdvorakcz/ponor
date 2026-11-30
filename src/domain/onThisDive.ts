@@ -18,7 +18,7 @@ import {
  * is every site type left over, for the "more" fold. A token this build does not know
  * (`cavern`) is in neither list: it is kept on the dive and shown by its own reader, never
  * offered as a choice (§10's store-and-flag). A held member is the word it holds (`wordsOf`, as
- * for equipment): a synced `wreck ` is the wreck.
+ * for a place's sets): a synced `wreck ` is the wreck.
  */
 export function offeredFeatures(
   siteTypes: readonly string[] | null,

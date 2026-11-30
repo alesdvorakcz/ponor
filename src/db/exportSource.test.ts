@@ -6,6 +6,7 @@ import { createCertification } from './certifications';
 import { putDiveSamples } from './diveSamples';
 import { createDive, softDeleteDive } from './dives';
 import { readExportSource } from './exportSource';
+import { createGearItem, softDeleteGearItem } from './gearItems';
 import { setDivesBefore } from './settings';
 import { settings } from './schema';
 import { createTestDb, type TestDb } from './testDb';
@@ -102,6 +103,19 @@ describe('readExportSource', () => {
     expect(source.dives).toHaveLength(1);
     expect(source.dives[0]?.siteName).toBe('Kotelna');
     expect(source.certifications.map((card) => card.agency)).toEqual(['SSI']);
+  });
+
+  it('collects the diver’s gear, retired items included and deleted ones left out (#58)', async () => {
+    // A dive's `gear` holds ids, so the export has to carry what they name — a retired item
+    // still names the gear on the dives that used it. A deleted one is gone, as a deleted dive is.
+    const torch = await createGearItem(db, { name: 'Big torch', type: 'torch' });
+    const old = await createGearItem(db, { name: 'Apeks XTX50', type: 'regulator', retiredAt: STAMP });
+    const gone = await createGearItem(db, { name: 'Lost fins', type: 'fins' });
+    await softDeleteGearItem(db, gone.id);
+
+    const source = await readExportSource(db, null);
+
+    expect(source.gearItems.map((row) => row.id)).toEqual([old.id, torch.id]);
   });
 
   it('leaves out a dive the diver deleted', async () => {

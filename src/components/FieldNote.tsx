@@ -33,8 +33,8 @@ import { type ColorScheme } from '../theme/tokens';
  * not refused"). A value from a newer client is kept and saved, and `unknownOptionNote`
  * (diveFormSchema.ts) says so here — where a refusal used to be a dead Save button and,
  * before that, silence. A second helper, `unknownBooleanNote`, said the same for a yes/no
- * field until M1h replaced `hood`/`gloves`/`boots` with the `equipment` token set and left
- * a dive with no boolean field at all.
+ * field until M1h replaced `hood`/`gloves`/`boots` with a token set and left a dive with no
+ * boolean field at all.
  *
  * That sentence comes from `diveFormSchema.ts` rather than from a caller, for the same
  * reason: what a value means is that file's rule to state, and a copy at a screen would

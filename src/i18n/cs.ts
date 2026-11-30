@@ -7,7 +7,6 @@ import type {
   ConditionLevel,
   DiveStatus,
   Entry,
-  Equipment,
   Salinity,
   GearType,
   Suit,
@@ -121,13 +120,6 @@ export const cs = {
         dry: 'Suchý',
       } satisfies Record<Suit, string>,
       weightsFeel: { under: 'Málo', good: 'Akorát', over: 'Hodně' } satisfies Record<WeightsFeel, string>,
-      equipment: {
-        hood: 'Kukla',
-        gloves: 'Rukavice',
-        boots: 'Boty',
-        torch: 'Svítilna',
-        camera: 'Fotoaparát',
-      } satisfies Record<Equipment, string>,
       siteTypes: {
         wreck: 'Vrak',
         reef: 'Útes',
@@ -547,8 +539,6 @@ export const cs = {
       clearedSpoken: 'vymazáno',
       expand: 'Rozbalit {{title}}',
       collapse: 'Sbalit {{title}}',
-      yes: 'Ano',
-      no: 'Ne',
       date: 'Datum',
       site: 'Lokalita',
       centre: 'Centrum',
@@ -630,7 +620,6 @@ export const cs = {
       surge: 'Vlnobití',
       suit: 'Oblek',
       suitThickness: 'Tloušťka obleku',
-      equipment: 'Vybavení',
       /** The lead itself is *zátěž*; how it felt is *vyvážení*, which is what a diver says about
        * being over- or under-weighted. */
       weights: 'Zátěž',

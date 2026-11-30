@@ -44,6 +44,7 @@ import { createDive, updateDive } from '../db/dives';
 import { useDiveCenter } from '../db/useDiveCenter';
 import { useDives } from '../db/useDives';
 import { useDiveSite } from '../db/useDiveSite';
+import { useGearItems } from '../db/useGearItems';
 import { setOpenFormGroups } from '../db/settings';
 import { useOpenFormGroups } from '../db/useOpenFormGroups';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -75,7 +76,6 @@ import {
   ENTRY_VALUES,
   RATING_MAX,
   RATING_VALUES,
-  EQUIPMENT_VALUES,
   SALINITY_VALUES,
   SUIT_VALUES,
   VISIBILITY_VALUES,
@@ -84,7 +84,7 @@ import {
   WEIGHTS_FEEL_VALUES,
   type Dive,
   type DiveStatus,
-  type Equipment,
+  type GearItem,
   type Tank,
 } from '../domain/types';
 import { wordsOf } from '../domain/words';
@@ -92,7 +92,6 @@ import {
   formatCurrent,
   formatDiveStatus,
   formatEntry,
-  formatEquipmentToken,
   formatSalinity,
   formatSurge,
   formatSuit,
@@ -191,9 +190,9 @@ export function blankFormValues(): DiveFormInput {
     tanks: [EMPTY_TANK],
     suit: null,
     suitThicknessMm: null,
-    // `[]`, never `null`: `equipment` is the second of the two array fields §6 makes
-    // non-nullable, and an empty set already means "no accessories recorded".
-    equipment: [],
+    // `[]`, never `null`: `gear` is one of the array fields §6 makes non-nullable, and an
+    // empty list already means "no gear recorded" (#58).
+    gear: [],
     weightsKg: null,
     weightsFeel: null,
     buddy: null,
@@ -289,14 +288,38 @@ function carryOverSource(mode: 'create' | 'edit', dives: Dive[]): Dive | null {
  * what their previous dives happened to record. What the previous dive recorded is a fact about
  * that dive, not about this one.
  *
+ * `offeredGear` is the ids of the diver's gear items the form offers (`offeredGearOf`): only
+ * those carry into `gear` (#58), so a retired item, a deleted one and an id this device has
+ * never seen stay on the previous dive.
+ *
  * Callers must not treat this as a one-shot read: `useDives()` starts empty and resolves
  * asynchronously (`useLiveQuery`'s own initial state, well after this screen's first
- * render), so `source` — and therefore this function's result — can change after mount. See
- * the render body below for how that reaches the live form via `useForm`'s `values`
- * option rather than `defaultValues` alone.
+ * render), so `source` — and therefore this function's result — can change after mount. The
+ * same holds for `offeredGear`, which `useGearItems()` answers on its own schedule, before or
+ * after the dives: until it has, nothing is offered and nothing carries into `gear`. See the
+ * render body below for how both reach the live form via `useForm`'s `values` option rather
+ * than `defaultValues` alone.
  */
-function initialFormValues(source: Dive | null): DiveFormInput {
-  return { ...blankFormValues(), ...carryOverFrom(source) };
+function initialFormValues(source: Dive | null, offeredGear: ReadonlySet<string>): DiveFormInput {
+  return { ...blankFormValues(), ...carryOverFrom(source, undefined, offeredGear) };
+}
+
+/**
+ * The gear items a new dive's form offers (#58), by id: the diver's live items that are not
+ * retired. A retired item is offered only on a dive that already holds it, and never carries.
+ * `items` is `useGearItems()`'s list, which the tombstone filter has already left live.
+ */
+function offeredGearOf(items: readonly GearItem[]): ReadonlySet<string> {
+  return new Set(items.filter((item) => item.retiredAt === null).map((item) => item.id));
+}
+
+/**
+ * The one **scalar** a reseed compares for the gear half of the seed (`SeedState.offeredKey`):
+ * the offered ids in a fixed order, in create mode, where carry-over reads them; `''` in edit
+ * mode, whose seed is the dive's own list and reads none.
+ */
+function offeredKeyOf(mode: 'create' | 'edit', offeredGear: ReadonlySet<string>): string {
+  return mode === 'edit' ? '' : JSON.stringify([...offeredGear].sort());
 }
 
 /**
@@ -309,12 +332,11 @@ function initialFormValues(source: Dive | null): DiveFormInput {
  * `optionalNumber`/`optionalText` already draw for the opposite direction (a value
  * reaching the schema, not leaving it).
  *
- * An **empty array** is deliberately not on that list, and `equipment` is the field it
- * matters for: `[]` is a real recorded value meaning "no accessories" (§6), so a previous
- * dive that recorded none genuinely carried that answer forward. Nothing reads an
- * `equipment` carried mark today — the set has five Yes/No rows and no single row for a mark
- * and a clear to sit on (`CARRIED_WITHOUT_A_MARK`) — so this is stated
- * rather than special-cased.
+ * An **empty array** is deliberately not on that list, and `gear` and `features` are the
+ * fields it matters for: `[]` is a real recorded value meaning "none" (§6), so a previous dive
+ * that recorded none genuinely carried that answer forward. Neither list has one row for a
+ * mark and a clear to sit on (`CARRIED_WITHOUT_A_MARK`, `MARKED_WITH_TRAINING`), so this is
+ * stated rather than special-cased.
  */
 function hasCarriedValue(value: unknown): boolean {
   if (value === null || value === undefined) return false;
@@ -336,8 +358,8 @@ function hasCarriedValue(value: unknown): boolean {
  * a cylinder field added later is covered automatically. Every other `CARRIED_FIELDS`
  * entry without a `ControlledTextField` anywhere on this screen (`siteId`/`centerId`,
  * which have no input of their own yet; `entry`/`salinity`/`waterBody`/`suit`/tank
- * `material` and `configuration`, which render as `OptionChips`; `equipment`, which renders
- * as a row of toggling chips) still gets a correct entry in the returned set — simply one nothing
+ * `material` and `configuration`, which render as `OptionChips`; `gear`, which has no control
+ * on this form yet) still gets a correct entry in the returned set — simply one nothing
  * currently reads — rather than being silently skipped here and needing this function
  * revisited the day one of those fields grows a chip of its own.
  */
@@ -389,6 +411,15 @@ interface SeedState {
    * conversion. A string, so it compares by value and the gate closes on the next render.
    */
   units: UnitSystem;
+  /**
+   * The gear items these `values` were seeded with as offered (`offeredKeyOf`) — the third
+   * scalar the render body's gate compares, for the same reason as `units`: `useGearItems()`
+   * resolves on its own schedule, before or after `useDives()`, and a seed taken before it had
+   * answered offered nothing, so it carried no gear (#58). Without this a diver whose gear list
+   * arrived after their last dive would open every new dive holding none of it. A string, so it
+   * compares by value and the gate closes on the next render.
+   */
+  offeredKey: string;
   /** This form's starting values, in the diver's own units (`toDisplayUnits`), held rather
    * than recomputed so `useForm`'s `values` option has a reference that changes only when
    * the seed dive or the unit system really does. */
@@ -609,6 +640,7 @@ function seedStateFor(
   mode: 'create' | 'edit',
   seed: Dive | null,
   units: UnitSystem,
+  offeredGear: ReadonlySet<string>,
   openAs?: DiveStatus,
   typed: ReadonlySet<string> = new Set<string>(),
   cleared: ReadonlySet<string> = new Set<string>(),
@@ -618,6 +650,7 @@ function seedStateFor(
   salinityPin: string | null | undefined = undefined,
 ): SeedState {
   const sourceId = seed?.id ?? null;
+  const offeredKey = offeredKeyOf(mode, offeredGear);
   // Every seed goes through `toDisplayUnits` (diveFormSchema.ts) on its way in, and only
   // here: from this point down the form holds the figures the diver reads and types, and
   // SI reappears on the far side in `toNewDiveInput`/`toDivePatch`. Wrapped around
@@ -630,6 +663,7 @@ function seedStateFor(
     return {
       sourceId,
       units,
+      offeredKey,
       // A `null` seed in edit mode means the id names no live dive at all, and the blank form
       // is what shows for it; `onValid` below refuses to write anything without a real dive,
       // so a form that opened blank can never save its blanks over a dive it never loaded.
@@ -661,7 +695,7 @@ function seedStateFor(
       salinityPin,
     };
   }
-  const carried = seedValues(initialFormValues(seed));
+  const carried = seedValues(initialFormValues(seed, offeredGear));
   const seeded = withBackGasSeeded(carried, 'create');
   // The carried cylinders' marks move one place on when the back gas went in front of them.
   const inserted = (seeded.tanks?.length ?? 0) > (carried.tanks?.length ?? 0) ? [0] : [];
@@ -703,6 +737,7 @@ function seedStateFor(
   return {
     sourceId,
     units,
+    offeredKey,
     values,
     paths: marked,
     cleared,
@@ -848,7 +883,7 @@ export const FORM_GROUPS: Record<FormGroupId, FormGroupSpec> = {
   equipment: {
     titleKey: 'group.equipment',
     startsOpen: false,
-    fields: ['suit', 'suitThicknessMm', 'equipment', 'weightsKg', 'weightsFeel'],
+    fields: ['suit', 'suitThicknessMm', 'gear', 'weightsKg', 'weightsFeel'],
   },
   people: { titleKey: 'group.people', fields: ['buddy', 'guide'], startsOpen: false },
   notes: { titleKey: 'group.notesRating', fields: ['title', 'notes', 'rating'], startsOpen: false },
@@ -911,10 +946,10 @@ export const OFF_FORM_FIELDS: readonly FieldPath<DiveFormInput>[] = ['status', '
  * **A deliberate near-duplicate of `hasCarriedValue` above, and they differ on exactly one
  * input** (§4.1 asks for the note): an empty array. That function answers "did carry-over say
  * something here", where `[]` is a real recorded answer — a previous dive that genuinely
- * recorded no accessories carried that forward. This one answers "is there anything in this
- * group for the diver to see", and an empty accessory set shows five chips reading *No*, which
- * is what an untouched form shows too. Opening the Equipment group for it would open that group
- * on every dive ever logged, which is the same as not having the rule.
+ * recorded no gear carried that forward. This one answers "is there anything in this group for
+ * the diver to see", and an empty gear list selects nothing, which is what an untouched form
+ * shows too. Opening the Equipment group for it would open that group on every dive ever
+ * logged, which is the same as not having the rule.
  *
  * `0` and `false` count, for the reason `hasCarriedValue` gives: a diver who dove with zero
  * weight recorded that.
@@ -1618,138 +1653,6 @@ function ControlledRatingField({ control, scheme }: { control: FormControl; sche
   );
 }
 
-interface EquipmentTokenFieldProps {
-  label: string;
-  worn: boolean;
-  onChange: (worn: boolean) => void;
-  scheme: ColorScheme;
-}
-
-/**
- * One accessory, as a single toggling Yes/No chip.
- *
- * **This is `BooleanField` under a new name and with the same body**, because the control a
- * diver touches has not changed — only what it writes. It used to be bound to a `hood`,
- * `gloves` or `boots` column of its own; §10 replaced the three with the `equipment` token
- * set, so each chip now toggles membership rather than a boolean, and two more accessories
- * (torch, camera) join at no cost — which is the whole reason a set beat three columns.
- *
- * A chip rather than RN's own `Switch`: `Switch` needs raw `trackColor`/`thumbColor`
- * strings, which have no way to come from `makeStyles(scheme)` the way every other colour in
- * this screen must (`src/screens/**`'s colour-literal lint rule scans for exactly that),
- * where a chip reuses the monochrome `formChip`/`formChipSelected` treatment already built
- * for the pick fields above.
- */
-function EquipmentTokenField({ label, worn, onChange, scheme }: EquipmentTokenFieldProps) {
-  const styles = makeStyles(scheme);
-  return (
-    // The one field whose value genuinely fits the row's trailing slot as a control rather
-    // than as text — so it is `formField` plus `formFieldRow` like every other field (§0.6),
-    // with the chip standing where a typed value would. It used to be the bare label row with
-    // no field wrapper at all, which is why these rows drew no hairline of their own.
-    // `formFieldChoice` is the padding a 48 dp chip needs inside a 48 dp row — see that style.
-    <View style={[styles.formField, styles.formFieldChoice]}>
-      <View style={styles.formFieldRow}>
-        <Text style={styles.formFieldLabel}>{label}</Text>
-        <Pressable
-          style={[styles.formChip, worn && styles.formChipSelected]}
-          onPress={() => onChange(!worn)}
-          accessibilityRole="switch"
-          accessibilityLabel={label}
-          accessibilityState={{ checked: worn }}
-        >
-          <Text style={[styles.formChipText, worn && styles.formChipTextSelected]}>
-            {worn ? t('field.yes') : t('field.no')}
-          </Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-
-/**
- * Adds or removes one token from an equipment set, **without disturbing anything else in
- * it**.
- *
- * That is the whole function, and it is the one rule this control could plausibly get
- * wrong: rebuilding the array from the five chips — `EQUIPMENT_VALUES.filter(isOn)` — reads
- * as the obvious implementation and would silently DELETE any token this build has no chip
- * for. §10's "kept, not refused" policy is what makes that reachable rather than
- * theoretical: `tokenSet` (diveFormSchema.ts) deliberately preserves a token written
- * by a newer client, and this is the other half of that promise. A diver who toggles their
- * gloves on a dive synced from a future build must not lose whatever that build recorded.
- *
- * The known tokens come out in `EQUIPMENT_VALUES` order — the vocabulary's own order, which
- * `domain/types.ts` says is part of what the list declares — and anything unrecognised is
- * kept, in its own order, after them. Order is not a difference `toDivePatch` can see
- * (`sameTokenSet` compares sets), so this is about what the value READS like, not about
- * what gets written.
- *
- * **A member is the accessory its word is** (`wordsOf`, PR #72's re-review): a stored ` hood`
- * is the hood, as the dive's page reads it, so its row reads Yes here too, switching it off
- * takes the padded copy with it, and a press on another row writes it back as `hood`. Only a
- * member that reads as a known accessory is rewritten. Anything else, a word this build does
- * not know or a member that is no word at all, is kept exactly as stored.
- */
-function withEquipmentToken(current: readonly Equipment[], token: Equipment, worn: boolean): Equipment[] {
-  const held = new Set<string>(wordsOf(current));
-  if (worn) held.add(token);
-  else held.delete(token);
-  const known = EQUIPMENT_VALUES.filter((value) => held.has(value));
-  const foreign = current.filter((member) => !wordsOf([member]).some((word) => isEquipmentToken(word)));
-  return [...known, ...foreign];
-}
-
-/** Whether a word is one of the accessories this build has a row for. */
-function isEquipmentToken(word: string): boolean {
-  return (EQUIPMENT_VALUES as readonly string[]).includes(word);
-}
-
-/**
- * DESIGN.md §6's accessory token set — one Yes/No row per accessory, all bound to the single
- * `equipment` field.
- *
- * One `Controller` for the whole set rather than one per token, because there is one form
- * field: `equipment` is an array, and five `Controller`s on the same path would each hold a
- * stale copy of it between renders and overwrite one another's toggles.
- *
- * **An unrecognised token has no chip and is not shown anywhere on this form**, which is a
- * known and deliberate gap rather than an oversight. It is *kept* — `withEquipmentToken`
- * above is what guarantees that, and it is the part that actually matters, since the failure
- * this policy exists to prevent is silent data loss. Telling the diver it is there needs a
- * sentence in the shape of `unknownOptionMessage`, and that sentence ("pick one of the
- * options to replace it") is wrong for a set, where tapping a chip adds a different token
- * rather than replacing this one. M1h's form-design task owns how this control presents
- * itself; the honest wording belongs with it rather than invented here.
- */
-function ControlledEquipmentField({ control, scheme }: { control: FormControl; scheme: ColorScheme }) {
-  return (
-    <Controller
-      control={control}
-      name="equipment"
-      render={({ field, fieldState }) => {
-        const current = Array.isArray(field.value) ? (field.value as Equipment[]) : [];
-        // Read as the dive's page reads it (`wordsOf`): a stored ` hood` is the hood.
-        const held = new Set<string>(wordsOf(current));
-        return (
-          <>
-            {EQUIPMENT_VALUES.map((token) => (
-              <EquipmentTokenField
-                key={token}
-                label={formatEquipmentToken(token)}
-                worn={held.has(token)}
-                onChange={(worn) => field.onChange(withEquipmentToken(current, token, worn))}
-                scheme={scheme}
-              />
-            ))}
-            <FieldNote message={fieldState.error?.message} scheme={scheme} />
-          </>
-        );
-      }}
-    />
-  );
-}
-
 /**
  * DESIGN.md §2.4's Logged/Planned control — the producer half of prepare-ahead planned
  * dives, and the app's **only** way for a dive's status to change. Everything downstream
@@ -1763,9 +1666,8 @@ function ControlledEquipmentField({ control, scheme }: { control: FormControl; s
  * visual idiom, and emphatically not a fourth slot in §2.2's core strip — that strip says which
  * dive this is, and whether it has happened yet is not one of the things that say so.
  *
- * A toggle, in the same `accessibilityRole="switch"` idiom `EquipmentTokenField` above
- * already uses for each accessory, because this is the same shape of question: one control,
- * two states, the current one written on its face. Only the unusual state fills
+ * A toggle, in the `accessibilityRole="switch"` idiom, because this is that shape of question:
+ * one control, two states, the current one written on its face. Only the unusual state fills
  * (`formStatusPillOn`) — §0.1's inverted ink, never a hue, since colour is spoken for.
  *
  * It carries no rule about what saving does. It is a plain form field
@@ -1890,14 +1792,12 @@ function carriedFromLabel(sourceNumber: number | undefined): string {
  *
  * `siteId` and `centerId` are §6's half of the site snapshot: written by a pick on the Site or
  * Centre row, never typed, so they have no row at all (`OFF_FORM_FIELDS` already says so for a different
- * rule). `equipment` has five rows and no single one of them: it is a token set of Yes/No
- * chips, so there is nowhere for one mark and one clear to sit, and `[]` is itself a real
- * carried answer meaning "no accessories" that a clear control could not distinguish itself
- * from.
+ * rule). `gear` (#58) carries the diver's items, but this form draws no control for it yet, so
+ * there is nowhere for its mark to sit; it leaves this list when the form draws its tiles.
  *
  * **This list is what stands between the caption and a permanent lie**, which is why it is a
  * named rule rather than an `if`. `hasCarriedValue` counts `[]` as carried on purpose (see its
- * own docblock — an empty accessory set is an answer), and `equipment` is non-nullable (§6), so
+ * own docblock — an empty list is an answer), and `gear` is non-nullable (§6), so
  * **every previous dive that has ever existed carries it**: gated on `paths.size` alone the
  * caption would be permanent, standing over a form whose every visible mark the diver had
  * already dealt with, telling them to clear things that are not there.
@@ -1912,13 +1812,13 @@ function carriedFromLabel(sourceNumber: number | undefined): string {
  * Comparing the two is what stops a fourth name being added here — silently turning the caption
  * off for a dive whose only carried field is that one — without the sweep noticing.
  */
-export const CARRIED_WITHOUT_A_MARK: ReadonlySet<string> = new Set(['siteId', 'centerId', 'equipment']);
+export const CARRIED_WITHOUT_A_MARK: ReadonlySet<string> = new Set(['siteId', 'centerId', 'gear']);
 
 /**
  * The carried fields whose mark is drawn **only while the set holds Training** (#63): the set's
  * own mark is Training's tile, and the course row is shown only beside it. `features` is never
  * null, so every previous dive carries it — `[]` included — and counted as a plain path it would
- * make the caption permanent, exactly as `equipment` would.
+ * make the caption permanent, exactly as `gear` would.
  */
 const MARKED_WITH_TRAINING: ReadonlySet<string> = new Set(['features', 'course']);
 
@@ -2044,6 +1944,13 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // db/useUnitSystem.ts. It decides what this form's figures are expressed in, so it is
   // part of the reseed gate below exactly as the seed dive's id is.
   const units = useUnitSystem();
+  // The diver's own gear (#58): which items a new dive's form offers, and so which of the last
+  // dive's items carry. Its own hook, read here for the reason `units` is: it answers after
+  // mount, on its own schedule, and the seed depends on it — so it is part of the reseed gate
+  // below too (`offeredKey`).
+  const { items: gearItems } = useGearItems();
+  const offeredGear = useMemo(() => offeredGearOf(gearItems), [gearItems]);
+  const offeredKey = offeredKeyOf(mode, offeredGear);
   // The dive being edited, found inside the one read every screen uses rather than through
   // a second query of this screen's own — the identical rule (and the identical `find`)
   // DiveDetailScreen.tsx follows for the dive it shows, so the form and the detail it was
@@ -2083,16 +1990,19 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // and `carried.pairedNames` go back in for the same reason, one for the site and one for
   // §6's pair.
   //
-  // **The gate still compares two scalars and must go on doing so** (§10): `sourceId` is a
-  // string or null and `units` is a string, so both settle by value on the render after they
-  // change. None of the collections is in it, and adding one would be the object-identity
-  // comparison this gate was rewritten to stop being — a fresh `Set` every render, never equal
-  // to the last, and "Too many re-renders." on mount.
-  const [carried, setCarried] = useState<SeedState>(() => seedStateFor(mode, seedDive, units, initialStatus));
-  if (carried.sourceId !== sourceId || carried.units !== units) {
+  // **The gate still compares scalars only and must go on doing so** (§10): `sourceId` is a
+  // string or null, and `units` and `offeredKey` (#58, the offered gear spelled as one string)
+  // are strings, so all three settle by value on the render after they change. None of the
+  // collections is in it, and adding one would be the object-identity comparison this gate was
+  // rewritten to stop being — a fresh `Set` every render, never equal to the last, and "Too many
+  // re-renders." on mount.
+  const [carried, setCarried] = useState<SeedState>(() =>
+    seedStateFor(mode, seedDive, units, offeredGear, initialStatus),
+  );
+  if (carried.sourceId !== sourceId || carried.units !== units || carried.offeredKey !== offeredKey) {
     setCarried(
       seedStateFor(
-        mode, seedDive, units, initialStatus,
+        mode, seedDive, units, offeredGear, initialStatus,
         carried.typed, carried.cleared, carried.fromSite, carried.pairedNames, carried.fromWaterBody, carried.salinityPin,
       ),
     );
@@ -3165,7 +3075,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             agree about what to do with that.
 
             It is `hasVisibleCarryOver` rather than `paths.size > 0`, and that is not a
-            refinement: `equipment` is non-nullable and an empty set counts as carried, so every
+            refinement: `gear` is non-nullable and an empty list counts as carried, so every
             previous dive that has ever existed puts a path in that set and the plain size
             check would make this line permanent. See `CARRIED_WITHOUT_A_MARK`, and
             `MARKED_WITH_TRAINING` for #63's set, which is never null either. */}
@@ -3537,10 +3447,6 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             mono
             unit="mm"
           />
-          {/* The non-exclusive half of what used to be one control: you wear one suit and any
-              number of accessories (§10). Five rows where there were three, and the two new
-              ones cost no columns — which is the point of a token set. */}
-          <ControlledEquipmentField control={control} scheme={scheme} />
           <ControlledTextField
             control={control}
             name="weightsKg"

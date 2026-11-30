@@ -4,6 +4,10 @@ import { CARRIED_FIELDS, carryOverFrom, shiftTankPaths } from './carryOver';
 import { diveFormSchema } from './diveFormSchema';
 import type { DiveFeature } from './types';
 
+/** Two of the diver's own items (#58): a regulator still in use, and a torch they have retired. */
+const REG = '0192aaaa-0000-7000-8000-0000000000a1';
+const OLD_TORCH = '0192aaaa-0000-7000-8000-0000000000a2';
+
 /**
  * Every carried field and every fresh field gets a real, distinct value —
  * including falsy-but-real ones (`hePct: 0`, `surge: 0`) —
@@ -16,7 +20,7 @@ const previous = dive({
   timeIn: '09:15', durationMin: 44, maxDepthM: 32.4, avgDepthM: 18.2,
   siteId: 'site-1', siteName: 'Blue Hole', centerId: 'center-1', centerName: 'Dahab Divers',
   entry: 'shore', salinity: 'salt', waterBody: 'ocean',
-  suit: 'wet', suitThicknessMm: 5, equipment: ['hood', 'gloves'], weightsKg: 6, weightsFeel: 'over',
+  suit: 'wet', suitThicknessMm: 5, gear: [REG, OLD_TORCH], weightsKg: 6, weightsFeel: 'over',
   buddy: 'Petra', guide: 'Mahmoud',
   features: ['wreck', 'night', 'training', 'cavern' as DiveFeature], course: 'AOW · Deep',
   visibility: 'high', visibilityM: 25, waterTempC: 26, airTempC: 30, waves: 1, current: 2, surge: 0,
@@ -38,7 +42,6 @@ describe('carrying gear and location forward', () => {
     expect(c.waterBody).toBe('ocean');
     expect(c.suit).toBe('wet');
     expect(c.suitThicknessMm).toBe(5);
-    expect(c.equipment).toEqual(['hood', 'gloves']);
     expect(c.weightsKg).toBe(6);
     expect(c.buddy).toBe('Petra');
     expect(c.guide).toBe('Mahmoud');
@@ -59,15 +62,38 @@ describe('carrying gear and location forward', () => {
     expect(c.tanks?.[0]?.endBar ?? null).toBeNull();
   });
 
-  it('copies the equipment set rather than handing over the previous dive\'s own array', () => {
-    // A carried value becomes the live form's state. Aliasing would let an edit to this
-    // dive's accessories reach back and alter a dive already saved — invisibly, since
-    // nothing on screen says that dive is being touched. `tanks` was always safe because
-    // `withoutPressures` builds new cylinders; this one needed saying out loud.
-    const c = carryOverFrom(previous);
-    expect(c.equipment).not.toBe(previous.equipment);
-    (c.equipment as string[]).push('torch');
-    expect(previous.equipment).toEqual(['hood', 'gloves']);
+});
+
+/**
+ * #58: the gear a diver dived with yesterday they own today, so it carries — but only the items
+ * the form offers (`offeredGear`: live and not retired). A retired item is never offered and
+ * never carries, and a member that is not the id of a live item (a number, an id this device
+ * has never seen) is skipped, as every reader of the list skips it.
+ */
+describe('carrying the diver’s gear (#58)', () => {
+  it('carries only the offered items, in the previous dive’s order', () => {
+    const held = dive({ date: '2026-08-16', gear: [REG, OLD_TORCH, 3 as unknown as string] });
+    const c = carryOverFrom(held, new Date(2026, 7, 16, 18, 0), new Set([REG]));
+    expect(c.gear).toEqual([REG]);
+  });
+
+  it('carries nothing when it is told of no items, which is its default', () => {
+    // A form that has not read the diver's gear yet offers nothing, so nothing carries until it
+    // has — the form re-seeds when the list resolves (DiveFormScreen's `initialFormValues`).
+    expect(carryOverFrom(previous).gear).toEqual([]);
+    expect(carryOverFrom(previous, new Date(2026, 7, 16, 18, 0), new Set()).gear).toEqual([]);
+  });
+
+  it('hands over a new list rather than the previous dive’s own array', () => {
+    // A carried value becomes the live form's state. Aliasing would let an edit to this dive's
+    // gear reach back and alter a dive already saved — invisibly, since nothing on screen says
+    // that dive is being touched. `tanks` was always safe because `withoutPressures` builds new
+    // cylinders; this one needs saying out loud.
+    const c = carryOverFrom(previous, new Date(2026, 7, 16, 18, 0), new Set([REG, OLD_TORCH]));
+    expect(c.gear).toEqual([REG, OLD_TORCH]);
+    expect(c.gear).not.toBe(previous.gear);
+    (c.gear as string[]).push('another');
+    expect(previous.gear).toEqual([REG, OLD_TORCH]);
   });
 });
 
@@ -237,7 +263,8 @@ describe('carrying a course forward', () => {
 
 describe('CARRIED_FIELDS matching the behaviour', () => {
   it('copies every field it names, and every one of them is a real value, not a null in disguise', () => {
-    const c = carryOverFrom(previous);
+    // Every item the previous dive held is offered, so `gear` is asked here like the rest.
+    const c = carryOverFrom(previous, new Date(2026, 7, 16, 18, 0), new Set([REG, OLD_TORCH]));
     for (const field of CARRIED_FIELDS) {
       if (field === 'tanks') continue; // its pressure-stripping is covered above
       if (field === 'features') continue; // only Training carries, covered below

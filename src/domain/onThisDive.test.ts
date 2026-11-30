@@ -11,7 +11,7 @@ describe('offeredFeatures', () => {
     expect(offeredFeatures(null, ['reef', 'cavern']).offered).toEqual(['reef', 'night', 'training']);
   });
 
-  // A member is the word it holds (#69's rule, as for equipment): a synced `wreck ` is the wreck.
+  // A member is the word it holds (#69's rule, as for a place's sets): a synced `wreck ` is the wreck.
   it('reads a held member as the word it holds', () => {
     const { offered, others } = offeredFeatures(null, ['wreck ', ' ', 7 as never]);
     expect(offered).toEqual(['wreck', 'night', 'training']);

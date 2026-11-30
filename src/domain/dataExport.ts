@@ -2,11 +2,13 @@ import type { DiveSample } from '../db/schema';
 import { csvDocument } from '../format/csv';
 import { displayNumber, unitLabel, type Quantity, type UnitSystem } from '../format/units';
 import { assignDiveNumbers, compareDiveOrder, isDiveCount } from './diveNumber';
+import { gearLabel, resolveGear } from './gear';
 import type {
   Certification,
   Dive,
   DiveCenter,
   DiveSite,
+  GearItem,
   Tank,
 } from './types';
 import { wordsOf } from './words';
@@ -76,7 +78,7 @@ import { wordsOf } from './words';
  *
  * ── What is exported at all ───────────────────────────────────────────────────────────────
  *
- * The diver's own data: dives, certifications, and the community sites and
+ * The diver's own data: dives, certifications, gear items (#58), and the community sites and
  * centres **they created** (`isOwnCatalogueRow` below). Not the rest of the catalogue — those
  * rows are everybody's, and a copy of them is not this diver's data under Art. 20.
  *
@@ -125,6 +127,9 @@ export interface ExportSource {
   /** A dive's profile, keyed by its own id — most dives have none (§0.4). */
   readonly diveSamples: readonly ExportedDiveSample[];
   readonly certifications: readonly Certification[];
+  /** The diver's own gear (#58): every live item, retired ones included — a dive's `gear` names
+   * them by id, and a retired item still names the gear on the dives that used it. */
+  readonly gearItems: readonly GearItem[];
   readonly diveSites: readonly DiveSite[];
   readonly diveCenters: readonly DiveCenter[];
   readonly divesBefore: unknown;
@@ -306,6 +311,7 @@ function diveColumns(
   dives: readonly Dive[],
   numbers: ReadonlyMap<string, number>,
   system: UnitSystem,
+  gearItems: readonly GearItem[],
 ): Column[] {
   const columns: Column[] = [
     {
@@ -336,13 +342,20 @@ function diveColumns(
     { header: 'suit', cell: (dive) => textCell(dive.suit) },
     // Millimetres in both systems — the fourth quantity with no pair (format/units.ts).
     { header: 'suit_thickness_mm', cell: (dive) => numberCell(dive.suitThicknessMm) },
+    // The diver's own items by what they are called (#58), not by id: a UUID is noise in a
+    // spreadsheet (see above), and the JSON carries the ids. Resolved as every reader resolves
+    // the list (`resolveGear`): a member that is not the id of a live item — a number, a blank,
+    // an id this device has never seen, a deleted item's — is skipped, and the rest come in
+    // `compareGear`'s order. `; ` between names rather than a space: a name is free text with
+    // spaces in it, and a comma is the one character this file may not spend on anything else.
+    // An item with no name is called what the app calls it (`gearLabel`): its type's word, in
+    // the app's language — the one word in this sheet that is not a stored value, because the
+    // stored value is an id.
+    { header: 'gear', cell: (dive) => resolveGear(dive.gear, gearItems).map(gearLabel).join('; ') },
     // Space-separated, and that is safe rather than lucky: `domain/types.ts` guarantees every
-    // member of a closed vocabulary is lowercase words joined by `_`, so no token can
-    // contain the separator. A comma would have been the natural list mark and is the one
-    // character this file may not spend on anything else. Read through `wordsOf`, as the dive's
-    // page reads it (#69): a blank, a number or a `null` in a list another client's build wrote
-    // is no word, and exported raw it left `hood  3 ` where the page shows *Hood*.
-    { header: 'equipment', cell: (dive) => wordsOf(dive.equipment).join(' ') },
+    // member of a closed vocabulary is lowercase words joined by `_`, so no token can contain
+    // the separator. Read through `wordsOf`, as the dive's page reads it (#69): a blank, a number
+    // or a `null` in a list another client's build wrote is no word.
     { header: 'features', cell: (dive) => wordsOf(dive.features).join(' ') },
     measure('weights', 'weight', system, (dive) => dive.weightsKg),
     { header: 'weights_feel', cell: (dive) => textCell(dive.weightsFeel) },
@@ -391,7 +404,7 @@ const JSON_NAME = 'ponor-logbook';
 export function csvExport(source: ExportSource, system: UnitSystem): ExportFile {
   const dives = orderedDives(source.dives);
   const numbers = assignDiveNumbers(dives, source.divesBefore);
-  const columns = diveColumns(dives, numbers, system);
+  const columns = diveColumns(dives, numbers, system, source.gearItems);
   const records = [
     columns.map((column) => column.header),
     ...dives.map((dive) => columns.map((column) => column.cell(dive))),
@@ -418,8 +431,9 @@ function withoutDirtyFlag<T extends { dirty: boolean }>(row: T): Omit<T, 'dirty'
 
 /** What the JSON says it is, so a tool reading one in five years knows what it has. */
 const EXPORT_FORMAT = 'ponor-logbook-export';
-/** 2: the `gearPresets` collection is gone (#44) — a v1 file carries one a v2 reader must ignore. */
-const EXPORT_VERSION = 2;
+/** 2: the `gearPresets` collection is gone (#44) — a v1 file carries one a v2 reader must ignore.
+ * 3: the `gearItems` collection arrives, and a dive's `equipment` words become `gear` ids (#58). */
+const EXPORT_VERSION = 3;
 
 /**
  * **The faithful file: every row of the diver's own data, every column, SI as stored.**
@@ -449,6 +463,7 @@ export function jsonExport(source: ExportSource): ExportFile {
     dives: orderedDives(source.dives).map(withoutDirtyFlag),
     diveSamples: source.diveSamples.map(withoutDirtyFlag),
     certifications: source.certifications.map(withoutDirtyFlag),
+    gearItems: source.gearItems.map(withoutDirtyFlag),
     diveSites: source.diveSites.map(withoutDirtyFlag),
     diveCenters: source.diveCenters.map(withoutDirtyFlag),
   };

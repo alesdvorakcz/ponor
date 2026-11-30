@@ -1,9 +1,12 @@
 import { renderHook } from '@testing-library/react-native';
+import { sql } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 
 import { db } from './client';
-import { gearItemRowsQuery } from './gearItems';
-import { useGearItems } from './useGearItems';
+import { createDive, softDeleteDive } from './dives';
+import { gearItemRowsQuery, gearUseRowsQuery } from './gearItems';
+import { createTestDb } from './testDb';
+import { useGearItems, useGearUse } from './useGearItems';
 
 /**
  * The hook's own wiring, which nothing else can reach: every screen that reads it will
@@ -12,20 +15,24 @@ import { useGearItems } from './useGearItems';
  * been deleted" on the item page.
  *
  * `useLiveQuery` is replaced wholesale — it needs a real reactive database — and `./client` with
- * it, since importing it opens one. `gearItemRowsQuery` is stubbed only so it can be asked what
- * it was handed; **`toGearItems` stays real**, because it is the half of the pipeline with a rule
- * in it (`compareGear`), and stubbing it would leave this file asserting its own idea of the
- * answer.
+ * it, since importing it opens one. `gearItemRowsQuery` and `gearUseRowsQuery` are stubbed only
+ * so they can be asked what they were handed; **`toGearItems` and `countGearUse` stay real**,
+ * because they are the halves of the two pipelines with a rule in them (`compareGear`, and what
+ * counts as a use), and stubbing them would leave this file asserting its own idea of the answer.
  */
 jest.mock('./client', () => ({ db: { theAppsOwnDatabase: true } }));
 jest.mock('drizzle-orm/expo-sqlite', () => ({ useLiveQuery: jest.fn() }));
 jest.mock('./gearItems', () => ({
   ...jest.requireActual('./gearItems'),
   gearItemRowsQuery: jest.fn(() => 'the live rows query'),
+  gearUseRowsQuery: jest.fn(() => 'the live use query'),
 }));
 
 const mockUseLiveQuery = useLiveQuery as unknown as jest.Mock;
 const mockRowsQuery = gearItemRowsQuery as unknown as jest.Mock;
+const mockUseRowsQuery = gearUseRowsQuery as unknown as jest.Mock;
+/** The query itself, unstubbed — what `useGearUse`'s rows are read with below. */
+const realUseRowsQuery = jest.requireActual<typeof import('./gearItems')>('./gearItems').gearUseRowsQuery;
 
 let seq = 0;
 const row = (over: Record<string, unknown> = {}) => ({
@@ -172,4 +179,67 @@ it('reads through the shared query, against the app’s own database', async () 
   await renderHook(() => useGearItems());
   expect(mockRowsQuery).toHaveBeenCalledWith(db);
   expect(mockUseLiveQuery).toHaveBeenCalledWith('the live rows query');
+});
+
+/**
+ * **How often each item is used (#58)**, counted over the live dives: *Dives* are logged dives
+ * holding the id, *Holders* dives of any status, so a plan's item is never offered for deleting.
+ *
+ * The rows are the real query's over a real database rather than a fixture — the stub stands in
+ * for `useLiveQuery`'s reactivity alone — so a query that let a deleted dive through, or one
+ * that dropped the planned ones, shows up here as a wrong number.
+ */
+describe('useGearUse', () => {
+  const REG = '0192aaaa-0000-7000-8000-0000000000a1';
+  const TORCH = '0192aaaa-0000-7000-8000-0000000000a2';
+
+  /** The live dives' rows, read the way the hook asks for them, from a database seeded by `seed`. */
+  async function rowsAfter(seed: (testDb: ReturnType<typeof createTestDb>) => Promise<void>) {
+    const testDb = createTestDb();
+    await seed(testDb);
+    return realUseRowsQuery(testDb);
+  }
+
+  it('counts a logged dive in both numbers, a planned one in holders only, and a deleted one in neither', async () => {
+    const rows = await rowsAfter(async (testDb) => {
+      await createDive(testDb, { date: '2026-11-20', gear: [REG, TORCH] });
+      await createDive(testDb, { date: '2026-12-24', status: 'planned', gear: [REG] });
+      const gone = await createDive(testDb, { date: '2026-11-21', gear: [REG, TORCH] });
+      await softDeleteDive(testDb, gone.id);
+    });
+    stubQuery({ data: rows, updatedAt: ANSWERED });
+
+    const { result } = await renderHook(() => useGearUse());
+
+    expect(result.current.use.get(REG)).toEqual({ dives: 1, holders: 2 });
+    expect(result.current.use.get(TORCH)).toEqual({ dives: 1, holders: 1 });
+    expect(result.current.resolved).toBe(true);
+  });
+
+  it('counts nothing for a dive whose list is corrupt, and does not throw', async () => {
+    const rows = await rowsAfter(async (testDb) => {
+      await createDive(testDb, { date: '2026-11-20', gear: [REG] });
+      const bad = await createDive(testDb, { date: '2026-11-21' });
+      await testDb.run(sql`update dives set gear = ${'[{"truncated'} where id = ${bad.id}`);
+    });
+    stubQuery({ data: rows, updatedAt: ANSWERED });
+
+    const { result } = await renderHook(() => useGearUse());
+
+    expect([...result.current.use.entries()]).toEqual([[REG, { dives: 1, holders: 1 }]]);
+  });
+
+  it('is unresolved and empty before the query has answered', async () => {
+    stubQuery({});
+    const { result } = await renderHook(() => useGearUse());
+    expect(result.current.resolved).toBe(false);
+    expect(result.current.use.size).toBe(0);
+  });
+
+  it('reads through its query, against the app’s own database', async () => {
+    stubQuery({ data: [], updatedAt: ANSWERED });
+    await renderHook(() => useGearUse());
+    expect(mockUseRowsQuery).toHaveBeenCalledWith(db);
+    expect(mockUseLiveQuery).toHaveBeenCalledWith('the live use query');
+  });
 });

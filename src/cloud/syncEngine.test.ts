@@ -485,7 +485,7 @@ describe('what a cycle actually does, end to end', () => {
       status: 'logged',
       max_depth_m: 18,
       tanks: [],
-      equipment: [],
+      gear: [],
     });
 
     expect(await engineOver().request()).toEqual({ kind: 'synced', report: { pushed: 0, pulled: 1 } });

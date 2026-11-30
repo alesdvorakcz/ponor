@@ -108,15 +108,16 @@ function toDive(row: typeof dives.$inferSelect): Dive {
   // Drizzle's $type<Tank[]>() is a compile-time label, not a runtime
   // guarantee.
   //
-  // Both array columns, not just `tanks`. `equipment` arrived in M1h through the
-  // same decoder and is `Equipment[]` and never null for the same reason, so
-  // leaving it unchecked here would be the belt covering one brace of two —
-  // and the cost of a non-array reaching a caller is the same either way: every
-  // reader of a dive spreads or maps it without asking.
+  // Every array column, not just `tanks`. #58's `gear` arrives through the same
+  // decoder and is never null for the same reason, so leaving it unchecked here
+  // would be the belt covering one brace of several — and the cost of a
+  // non-array reaching a caller is the same either way: every reader of a dive
+  // spreads or maps it without asking. Only the list is checked, never its
+  // members: readers skip what they cannot resolve (domain/gear.ts).
   return {
     ...row,
     tanks: normalizeTanks(row.tanks),
-    equipment: Array.isArray(row.equipment) ? row.equipment : [],
+    gear: Array.isArray(row.gear) ? row.gear : [],
     // #63's set, guarded for the same reason.
     features: Array.isArray(row.features) ? row.features : [],
   } as Dive;

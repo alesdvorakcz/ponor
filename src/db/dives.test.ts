@@ -41,8 +41,8 @@ describe('createDive', () => {
     expect(dive.maxDepthM).toBeNull();
     expect(dive.tanks).toEqual([]);
     // The second non-nullable array column (§6), and its default has to be the same `[]`
-    // for the same reason: an empty set already means "no accessories recorded".
-    expect(dive.equipment).toEqual([]);
+    // for the same reason: an empty list already means "no gear recorded" (#58).
+    expect(dive.gear).toEqual([]);
     // #63's two columns: the set is `[]` and never null, the course is a plain nullable text.
     expect(dive.features).toEqual([]);
     expect(dive.course).toBeNull();
@@ -79,14 +79,22 @@ describe('createDive', () => {
     expect(read?.tanks.map((t) => t.configuration)).toEqual(['single', 'single']);
   });
 
-  it('round-trips the equipment token set through the same JSON decoder', async () => {
-    // `jsonArray` is one decoder over two columns (schema.ts) rather than a copy per column,
-    // so this is the second column proving the shared one actually works for it — a text
-    // column that silently stored `"hood,gloves"` would still read back as *something*.
-    const equipment = ['hood' as const, 'gloves' as const, 'camera' as const];
-    const created = await createDive(db, { date: '2026-08-16', equipment });
+  it('round-trips the gear ids through the same JSON decoder (#58)', async () => {
+    // `jsonArray` is one decoder over every list column (schema.ts) rather than a copy per
+    // column, so this is the gear list proving the shared one actually works for it — a text
+    // column that silently stored `"a,b"` would still read back as *something*.
+    const gear = ['0192aaaa-0000-7000-8000-00000000000a', '0192aaaa-0000-7000-8000-00000000000b'];
+    const created = await createDive(db, { date: '2026-08-16', gear });
     const read = await getDive(db, created.id);
-    expect(read?.equipment).toEqual(equipment);
+    expect(read?.gear).toEqual(gear);
+  });
+
+  it('stores an empty gear list for a dive written without one (#58)', async () => {
+    // The column's own default, asked of the stored text rather than of the decoded dive: a
+    // NULL decoded to `[]` on the way out would pass a read-back and still break §6's rule.
+    const created = await createDive(db, { date: '2026-08-16' });
+    const stored = await db.all<{ gear: unknown }>(sql`select gear from dives where id = ${created.id}`);
+    expect(stored).toEqual([{ gear: '[]' }]);
   });
 
   it('stamps created and updated times', async () => {
@@ -191,24 +199,24 @@ describe('a corrupt JSON blob costs that row its own field, not the whole list',
     expect((await getDive(db, bad.id))?.tanks).toEqual([]);
   });
 
-  it.each(corruptions)('survives a %s blob in equipment', async (_label, blob) => {
+  it.each(corruptions)('survives a %s blob in gear (#58)', async (_label, blob) => {
     // The whole reason `tanksJson` was generalised into `jsonArray` rather than copied: the
-    // protection is a property of the decoder, so the second column that needs it must
-    // actually be getting it. Untested, a second column added with `mode: 'json'` would look
+    // protection is a property of the decoder, so every other column that needs it must
+    // actually be getting it. Untested, a column added with `mode: 'json'` would look
     // identical in the schema and take the list down exactly as the first one once did.
     const good = await createDive(db, { date: '2026-08-16', title: 'healthy' });
     const bad = await createDive(db, { date: '2026-08-17', title: 'corrupt' });
-    await db.run(sql`update dives set equipment = ${blob} where id = ${bad.id}`);
+    await db.run(sql`update dives set gear = ${blob} where id = ${bad.id}`);
 
     const listed = await listDives(db);
     expect(listed.map((d) => d.title).sort()).toEqual(['corrupt', 'healthy']);
-    expect(listed.find((d) => d.title === 'corrupt')?.equipment).toEqual([]);
+    expect(listed.find((d) => d.title === 'corrupt')?.gear).toEqual([]);
     expect(await getDive(db, good.id)).not.toBeNull();
-    expect((await getDive(db, bad.id))?.equipment).toEqual([]);
+    expect((await getDive(db, bad.id))?.gear).toEqual([]);
   });
 
   it.each(corruptions)('survives a %s blob in features', async (_label, blob) => {
-    // #63's set goes through the same `jsonArray` decoder and `toDive` guard as `equipment`.
+    // #63's set goes through the same `jsonArray` decoder and `toDive` guard as `gear`.
     const good = await createDive(db, { date: '2026-08-16', title: 'healthy' });
     const bad = await createDive(db, { date: '2026-08-17', title: 'corrupt' });
     await db.run(sql`update dives set features = ${blob} where id = ${bad.id}`);

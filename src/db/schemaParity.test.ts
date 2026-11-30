@@ -531,7 +531,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
 
   it('keeps every JSON-array column NOT NULL with an empty-array default (§6)', () => {
     // `series` (dive_samples) joined this list with the dive-import task: it is the same
-    // JSON-array-on-a-row shape as `tanks`/`equipment`, and for the same reason needs the same
+    // JSON-array-on-a-row shape as `tanks`/`gear`, and for the same reason needs the same
     // type — `jsonb`, not `text` — or `sync_row`'s `to_jsonb(row)` would round-trip the array
     // as a quoted string instead of an array (schema.sql's own comment on the table carries
     // the full trace of what that breaks). #31's four catalogue sets joined it too, and then a
@@ -544,8 +544,8 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       'dive_sites.alt_names',
       'dive_sites.entry',
       'dive_sites.site_types',
-      'dives.equipment',
       'dives.features',
+      'dives.gear',
       'dives.tanks',
     ];
     const arrays = columnDefinitions.filter((column) => SETS.includes(`${column.table}.${column.name}`));

@@ -22,6 +22,7 @@ import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
 import { useDiveSite } from '../db/useDiveSite';
 import { useDiveSites } from '../db/useDiveSites';
+import { useGearItems } from '../db/useGearItems';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { useOpenFormGroups } from '../db/useOpenFormGroups';
 import { setOpenFormGroups } from '../db/settings';
@@ -33,7 +34,6 @@ import { diveFormSchema, outOfScaleNote, TANK_FIELDS } from '../domain/diveFormS
 import {
   formatCurrent,
   formatRig,
-  formatEquipmentToken,
   formatSurge,
   formatTankMaterial,
   formatWaves,
@@ -47,7 +47,6 @@ import {
   ENTRY_VALUES,
   RATING_MAX,
   RATING_VALUES,
-  EQUIPMENT_VALUES,
   SALINITY_VALUES,
   SUIT_VALUES,
   TANK_MATERIAL_VALUES,
@@ -59,6 +58,7 @@ import {
   type DiveCenter,
   type DiveFeature,
   type DiveSite,
+  type GearItem,
   type Tank,
 } from '../domain/types';
 import { setActiveLanguage, t as translated } from '../i18n';
@@ -136,6 +136,10 @@ jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
 // without calling them, so a test can also say the form never reads a whole table.
 jest.mock('../db/useDiveSite', () => ({ useDiveSite: jest.fn() }));
 jest.mock('../db/useDiveCenter', () => ({ useDiveCenter: jest.fn() }));
+// The diver's own gear (#58): which items a new dive offers, and so which of the last dive's
+// carry. A live read, mocked per module for `useDives`' reason; `stubGear` says what it holds,
+// and every test that does not call it gets a diver who owns no gear, read and answered.
+jest.mock('../db/useGearItems', () => ({ useGearItems: jest.fn() }));
 // A successful save calls router.back()/canGoBack() (returnToList, DiveFormScreen.tsx) —
 // the identical shape DiveDetailScreen.test.tsx's own mock already uses for the same
 // canGoBack()-guarded pattern in that screen's BackButton.
@@ -223,6 +227,7 @@ const mockUseDiveSites = useDiveSites as jest.Mock;
 const mockUseDiveCenters = useDiveCenters as jest.Mock;
 const mockUseDiveSite = useDiveSite as jest.Mock;
 const mockUseDiveCenter = useDiveCenter as jest.Mock;
+const mockUseGearItems = useGearItems as jest.Mock;
 
 /**
  * The one place this file stubs `useDives()`, and deliberately `mockImplementation`
@@ -282,6 +287,30 @@ function stubOpenGroups(remembered: Record<string, boolean> = {}, resolved = tru
   mockUseOpenGroups.mockImplementation(() => ({ remembered: { ...remembered }, resolved }));
 }
 
+/**
+ * What `useGearItems()` holds (#58), and whether it has answered. `mockImplementation` and a fresh
+ * array per call, on `stubDives`' reasoning: the real hook's list is rebuilt when its rows change,
+ * and the screen must not lean on one array staying the same object.
+ */
+function stubGear(items: GearItem[] = [], resolved = true) {
+  mockUseGearItems.mockImplementation(() => ({ items: [...items], resolved, error: undefined }));
+}
+
+/** One of the diver's own items (#58), with only what a case cares about. */
+function gearItem(id: string, over: Partial<GearItem> = {}): GearItem {
+  return {
+    id,
+    name: null,
+    type: 'torch',
+    retiredAt: null,
+    createdAt: '2026-08-01T00:00:00.000Z',
+    updatedAt: '2026-08-01T00:00:00.000Z',
+    deletedAt: null,
+    dirty: false,
+    ...over,
+  };
+}
+
 /** #44's size chips, in the order the form draws them — read by `it.each` tables, so declared
  * above all of them. */
 const SIZE_CHOICES = ['not_specified', ...BACK_GAS_SIZES, 'other'] as const;
@@ -329,6 +358,7 @@ beforeEach(() => {
   (useNavigation as jest.Mock).mockReturnValue({ dispatch: mockDispatch, setOptions: mockSetOptions });
   stubDives();
   stubOpenGroups();
+  stubGear();
   mockSetOpenGroups.mockResolvedValue(undefined);
   // Set explicitly rather than left to the module factory's own `jest.fn(() => true)`:
   // `clearAllMocks` clears calls but not return values, so one test overriding this would
@@ -578,8 +608,7 @@ async function openCylinder(t: RenderResult) {
 // --- §2.4: the Logged/Planned control ---
 //
 // Queried by the `switch` role rather than by `button`, which is exactly how the screen
-// declares it (the same idiom `EquipmentTokenField` uses for each accessory) — and which
-// means `findSaveControl(t)` above can never accidentally land on it.
+// declares it — and which means `findSaveControl(t)` above can never accidentally land on it.
 
 /** The status control itself, or `undefined` when the screen renders none. */
 function findStatusControl(t: RenderResult) {
@@ -740,8 +769,8 @@ it('keeps a second group collapsed by default, not only the one the sample test 
  * does not read the code.
  *
  * Field PATHS rather than labels, so `FIELD_LABELS` above stays the one place a row's visible
- * word is written down; the two assertions below map through it. `equipment` renders five
- * accessory rows and its probe is the first of them, exactly as that table records.
+ * word is written down; the two assertions below map through it. `gear` (#58) is placed and
+ * not yet drawn (`FIELDS_WITHOUT_A_ROW`), so the order sweep steps over it.
  */
 const SECTION_ORDER: readonly (readonly [string, readonly string[]])[] = [
   ['Times & depth', ['maxDepthM', 'avgDepthM', 'durationMin', 'timeIn']],
@@ -752,7 +781,7 @@ const SECTION_ORDER: readonly (readonly [string, readonly string[]])[] = [
   // §2.2 gives this group "where you are" — the three a site supplies. M2l's GPS row sat last
   // here until #39 took the position off the dive.
   ['Water & entry', ['entry', 'waterBody', 'salinity']],
-  ['Equipment', ['suit', 'suitThicknessMm', 'equipment', 'weightsKg', 'weightsFeel']],
+  ['Equipment', ['suit', 'suitThicknessMm', 'gear', 'weightsKg', 'weightsFeel']],
   ['People', ['buddy', 'guide']],
   ['Notes & rating', ['title', 'notes', 'rating']],
 ];
@@ -839,11 +868,11 @@ it('draws its groups in the order the layout declares, under the titles it decla
  * §4.1's "one deliberate exception, until i18next" already scopes duplicated **field labels** as
  * the acceptable duplication, which is exactly what these are.
  *
- * Two entries are not a plain label row and say why here rather than in the assertion:
- * `equipment` renders five accessory rows rather than one labelled row, so its probe is the
- * first of them; `tanks` is the gas group's field array, whose first row is *Gas* (#44).
- * `features` is #63's set, under the core strip, and *Course* beside it is drawn only while the
- * set holds Training — so the group sweep below sees the set and never the course.
+ * One entry is not a plain label row and says why here rather than in the assertion: `tanks`
+ * is the gas group's field array, whose first row is *Gas* (#44). `features` is #63's set,
+ * under the core strip, and *Course* beside it is drawn only while the set holds Training — so
+ * the group sweep below sees the set and never the course. `gear` (#58) has no entry: it is
+ * placed in *Equipment* and the form draws no control for it yet (`FIELDS_WITHOUT_A_ROW`).
  */
 const FIELD_LABELS: Record<string, string> = {
   date: 'Date',
@@ -870,7 +899,6 @@ const FIELD_LABELS: Record<string, string> = {
   tanks: 'Gas',
   suit: 'Suit',
   suitThicknessMm: 'Suit thickness',
-  equipment: formatEquipmentToken('hood'),
   weightsKg: 'Weights',
   weightsFeel: 'Weighting',
   buddy: 'Buddy',
@@ -880,11 +908,21 @@ const FIELD_LABELS: Record<string, string> = {
   rating: 'Rating',
 };
 
-it('has a label for every field that has a row, and none for the three that do not', () => {
+/**
+ * The fields a group places and the form does not draw yet — named, so "every placed field has a
+ * row" stays a checkable claim with its exceptions stated rather than silent. `gear` (#58) is the
+ * diver's own items, whose tiles come with the *My gear* section; it leaves this list then.
+ */
+const FIELDS_WITHOUT_A_ROW: readonly string[] = ['gear'];
+
+/** A group's fields that have a row on screen — `FIELDS_WITHOUT_A_ROW` stepped over. */
+const drawnFields = (fields: readonly string[]) => fields.filter((field) => !FIELDS_WITHOUT_A_ROW.includes(field));
+
+it('has a label for every field that has a row, and none for the ones that do not', () => {
   // Keeps the witness honest in the other direction: a field added to the schema and rendered
   // into a group has to get a probe here, or the sweep below would silently stop watching it.
   expect(Object.keys(FIELD_LABELS).sort()).toEqual(
-    ALL_FORM_FIELDS.filter((field) => !(OFF_FORM_FIELDS as readonly string[]).includes(field)).sort(),
+    drawnFields(ALL_FORM_FIELDS.filter((field) => !(OFF_FORM_FIELDS as readonly string[]).includes(field))).sort(),
   );
   // Exact strings, matched against whole `Text` children — so `Suit` cannot match
   // `Suit thickness`, and `Visibility` cannot match `Visibility distance`. One label per row.
@@ -913,7 +951,7 @@ it.each(FORM_GROUP_IDS)(
       .map(([field]) => field);
     // #63's set is always in view under the strip; its *Course* row only on a training dive, which
     // this form is not.
-    expect(shown.sort()).toEqual([...CORE_STRIP_FIELDS, 'features', ...FORM_GROUPS[id].fields].sort());
+    expect(shown.sort()).toEqual([...CORE_STRIP_FIELDS, 'features', ...drawnFields(FORM_GROUPS[id].fields)].sort());
   },
 );
 
@@ -932,7 +970,7 @@ it.each(SECTION_ORDER)(
     const t = await render(<DiveFormScreen mode="create" />);
     await openGroup(t, title);
 
-    const expected = fields.map((field) => FIELD_LABELS[field]);
+    const expected = drawnFields(fields).map((field) => FIELD_LABELS[field]);
     const wanted = new Set(expected);
     expect(textIn(t).filter((shown) => wanted.has(shown))).toEqual(expected);
   },
@@ -1025,7 +1063,7 @@ describe('defaultOpenGroups', () => {
     waterBody: 'ocean',
     suit: 'wet',
     suitThicknessMm: 5,
-    equipment: ['hood'],
+    gear: ['an-item'],
     weightsKg: 0,
     weightsFeel: 'good',
     buddy: 'Petr',
@@ -1079,11 +1117,11 @@ describe('defaultOpenGroups', () => {
     expect([...defaultOpenGroups(blankFormValues(), NOTHING_STARTS_OPEN, HAS_DIVES)]).toEqual([]);
   });
 
-  it('does not open Equipment for an accessory set that records no accessories', () => {
+  it('does not open Equipment for a gear list that holds nothing', () => {
     // The one input on which this rule and the carried-mark rule deliberately disagree
     // (`holdsValue` vs `hasCarriedValue`): `[]` is a real carried answer, and it is also what
     // every untouched form holds — so opening the group for it would open it on every dive.
-    expect([...defaultOpenGroups(valuesWith('equipment', []), NOTHING_STARTS_OPEN, HAS_DIVES)]).toEqual([]);
+    expect([...defaultOpenGroups(valuesWith('gear', []), NOTHING_STARTS_OPEN, HAS_DIVES)]).toEqual([]);
   });
 
   it('opens a group the diver left open last time even though this dive has nothing in it', () => {
@@ -1778,34 +1816,6 @@ it('rules every field on its top edge, the way a dive row is ruled', async () =>
   expect((styles.formField as unknown as Record<string, unknown>).borderBottomWidth ?? 0).toBe(0);
 });
 
-// The fields that are NOT a `FormField` — each accessory in the equipment set is an
-// `EquipmentTokenField`, and suit and weights sit beside them — have to be rows too, or
-// "a field is a row" is a rule with exceptions in one group. That control used to render the
-// bare label row with no field wrapper at all, which is exactly why those rows drew no
-// hairline of their own and their Yes/No chips sat flush against the end of the word instead
-// of at the row's edge. (It was `BooleanField`, bound to `hood`/`gloves`/`boots`, until M1h
-// replaced the three columns with a token set; the body is unchanged, only what it writes.)
-it('makes a yes/no field a row like every other field, hairline and all', async () => {
-  const t = await render(<DiveFormScreen mode="create" />);
-  const styles = makeStyles('light');
-  await openGroup(t, 'Equipment');
-
-  // By the `switch` role `EquipmentTokenField` declares, the same idiom §2.4's control uses
-  // — never `buttonsOf`, which would find neither.
-  const chip = (t.root ? t.root.queryAll((n) => n.props?.accessibilityRole === 'switch') : []).find(
-    (n) => String(n.props?.accessibilityLabel ?? '') === 'Hood',
-  );
-  expect(chip).toBeDefined();
-  const row = fieldRootOf(chip);
-  expect(row).not.toBeNull();
-  // The row it sits in is `formField` — so it carries the hairline and the 48 dp floor — and
-  // it also carries the padding a 48 dp chip needs inside a 48 dp row.
-  expect([row?.props?.style].flat(5)).toContain(styles.formFieldChoice);
-  // ...and the value trails, which for this one field depends on the row itself rather than
-  // on a `formFieldValue` slot it does not have.
-  expect(styles.formFieldRow.justifyContent).toBe('space-between');
-});
-
 // --- mode is a real prop, not a dead one, even though Task 7 owns loading the dive ---
 
 it('shows an edit heading in edit mode, and a new-dive heading in create mode', async () => {
@@ -2036,55 +2046,21 @@ describe('a value the form itself could not have produced, in a field that is no
     await waitFor(() => expect(router.back).toHaveBeenCalled());
   });
 
-  it('keeps an equipment token it has no chip for, and still saves the dive', async () => {
-    // The token set's version of the rule, and it has one extra trap the scalar fields do
-    // not: the chips could plausibly be implemented by rebuilding the array from the five
-    // this build knows, which would DELETE the foreign token on the first unrelated toggle.
-    // So this drives a real toggle and then reads the write.
-    const target = fromANewerClient({ equipment: ['hood', 'rebreather-bailout'] });
+  it('keeps a gear list it cannot resolve, and still saves the dive (#58)', async () => {
+    // The list's version of the rule (#65): a number, a null, a blank and an id this device has
+    // never seen are no item, and a save over them keeps every one. The form has nothing to
+    // change in the list, so the patch does not name it and the stored list stands whole.
+    const target = fromANewerClient({ gear: [3, null, '', '<unknown id>', 'gear-torch'] });
     stubLogbookFor(target);
+    stubGear([gearItem('gear-torch')]);
     mockUpdate.mockResolvedValue(target);
     const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
-    await openGroup(t, 'Equipment');
-    await pressEquipmentToken(t, 'Gloves');
 
     await typeInto(t, 'Max depth', '28');
     await pressSave(t);
     await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
     expect(writtenPatch()).toHaveProperty('maxDepthM', 28);
-    expect(writtenPatch().equipment).toEqual(['hood', 'gloves', 'rebreather-bailout']);
-  });
-
-  // PR #72's re-review, finding 1: the detail reads a stored ` hood` as *Hood* (`wordsOf` trims),
-  // so the form reads it so too. Matched raw, the Hood row read No for a dive the detail says
-  // carried one, and turning it on saved a second hood beside the first (*Hood · Hood*).
-  it('reads a stored accessory with spaces around it as that accessory, and switches it off whole', async () => {
-    const target = fromANewerClient({ equipment: [' hood', 'rebreather-bailout', 3, ''] as never });
-    stubLogbookFor(target);
-    mockUpdate.mockResolvedValue(target);
-    const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
-    await openGroup(t, 'Equipment');
-    expect(findEquipmentToken(t, 'Hood')?.props?.accessibilityState?.checked).toBe(true);
-
-    await pressEquipmentToken(t, 'Hood');
-    expect(findEquipmentToken(t, 'Hood')?.props?.accessibilityState?.checked).toBe(false);
-    await pressSave(t);
-    await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
-    // The hood is gone, its padded copy with it. What is no accessory this build knows, a word
-    // or not, is kept exactly as stored: §10's store-and-flag is not this control's to clean.
-    expect(writtenPatch().equipment).toEqual(['rebreather-bailout', 3, '']);
-  });
-
-  it('writes a padded accessory back as its own token when another row is switched', async () => {
-    const target = fromANewerClient({ equipment: [' hood'] as never });
-    stubLogbookFor(target);
-    mockUpdate.mockResolvedValue(target);
-    const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
-    await openGroup(t, 'Equipment');
-    await pressEquipmentToken(t, 'Gloves');
-    await pressSave(t);
-    await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
-    expect(writtenPatch().equipment).toEqual(['hood', 'gloves']);
+    expect(writtenPatch()).not.toHaveProperty('gear');
   });
 
   it('carries an unknown option into a NEW dive rather than dropping it on the way', async () => {
@@ -2122,7 +2098,7 @@ describe('a value the form itself could not have produced, in a field that is no
   it('says nothing at all about a field holding a value this client knows', async () => {
     // The control that stops the note from being a permanent fixture under every option and
     // boolean row: an ordinary dive shows none of it.
-    stubLogbookFor(fromANewerClient({ entry: 'boat', equipment: ['hood'] }));
+    stubLogbookFor(fromANewerClient({ entry: 'boat', suit: 'wet' }));
     const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
     await openGroup(t, 'Water & entry');
     await openGroup(t, 'Equipment');
@@ -2739,14 +2715,11 @@ const CARRIED_ROWS: Record<string, { label: string; group?: FormGroupId; cylinde
  *
  * `siteId`/`centerId` are §6's half of the site snapshot: written by a pick on the Site or
  * Centre row, never typed, so there is no row and nothing to clear (`computeCarriedPaths` marks them all
- * the same, and nothing reads that mark). `equipment` is a token set rendered as five Yes/No
- * rows, so there is no single row for one mark and one clear to sit on — and `[]` is a real
- * carried answer meaning "no accessories", which a clear control could not distinguish itself
- * from. That is a known gap rather than an oversight: M1h's own note on
- * `ControlledEquipmentField` says the honest wording for that control's own state is still
- * outstanding.
+ * the same, and nothing reads that mark). `gear` (#58) carries the diver's own items, and the
+ * form draws no control for it yet (`FIELDS_WITHOUT_A_ROW`), so its mark has nowhere to sit
+ * until the *My gear* tiles arrive.
  */
-const CARRIED_WITHOUT_A_ROW = ['siteId', 'centerId', 'equipment'];
+const CARRIED_WITHOUT_A_ROW = ['siteId', 'centerId', 'gear'];
 
 /** A previous dive that filled every carried field there is, so one render can be asked about
  * all of them. The two pressures are set and must NOT carry — `withoutPressures` strips them
@@ -2764,7 +2737,7 @@ const FULLY_CARRIED = () =>
     // like the rest, and a fixture that left it empty would sweep past its row reporting
     // "not carried" as a pass.
     tanks: [tank({ hePct: 20 })],
-    suit: 'wet', suitThicknessMm: 5, equipment: ['hood'], weightsKg: 6,
+    suit: 'wet', suitThicknessMm: 5, gear: ['gear-torch'], weightsKg: 6,
     buddy: 'Petr', guide: 'Ondra',
     features: ['wreck', 'training'], course: 'AOW · Deep',
   });
@@ -3668,7 +3641,7 @@ it('inverts the entry icon along with the label it sits beside', async () => {
 //
 // `ControlledOptionField`'s `onChange={field.onChange}` could be replaced by `() => {}` with
 // the whole suite green, and so could `OptionChips`' "tapping the selected chip clears it"
-// and the equipment chip's own toggle. Between them that was entry, salinity, water body,
+// and M1h's accessory chips' own toggle. Between them that was entry, salinity, water body,
 // suit, cylinder material and the three accessory booleans: eight fields that could
 // silently never save, or save but never clear, with nothing to say so.
 //
@@ -3679,7 +3652,7 @@ it('inverts the entry icon along with the label it sits beside', async () => {
 // per-call-site prop: a chip row wired to the wrong field would save the wrong column.**
 //
 // **M1h added seven fields to this screen and only three of them joined this sweep**, which
-// is exactly the hole the paragraph above was written about. `equipment` and
+// is exactly the hole the paragraph above was written about. The accessory set and
 // `tanks.0.configuration` were covered; `visibility`, `weather`, `weightsFeel` and
 // `suitThicknessMm` were not, and every one of them could be repointed at another column
 // with 1285 tests green — tapping *High* under Visibility would have written
@@ -3712,21 +3685,6 @@ async function revealCylinderRows(t: RenderResult, label: string) {
   if (!['Configuration', 'Size', 'Material'].includes(label)) return;
   await openCylinder(t);
   if (label === 'Material') await pressChip(t, 'Size', SIZE_CHOICES.indexOf('other'));
-}
-
-/** One accessory's own control (`EquipmentTokenField`), which declares itself a `switch`
- * exactly as §2.4's status control does — so this can never land on that one, which is
- * labelled "Planned dive". */
-function findEquipmentToken(t: RenderResult, label: string) {
-  return (t.root ? t.root.queryAll((n) => n.props?.accessibilityRole === 'switch') : []).find(
-    (n) => String(n.props?.accessibilityLabel ?? '') === label,
-  );
-}
-
-async function pressEquipmentToken(t: RenderResult, label: string) {
-  const control = findEquipmentToken(t, label);
-  if (!control) throw new Error(`no ${label} control found`);
-  await fireEvent.press(control);
 }
 
 /** The input `createDive` was handed on the nth save of this test. */
@@ -4025,29 +3983,6 @@ it('keeps an out-of-scale rating rather than quietly correcting it to the neares
   expect(writtenPatch()).not.toHaveProperty('rating');
 });
 
-it.each(EQUIPMENT_VALUES.map((token) => [formatEquipmentToken(token), token] as const))(
-  'adds %s to the equipment set and takes it out again — a token is not a one-way door',
-  async (label, token) => {
-    mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
-    const t = await render(<DiveFormScreen mode="create" />);
-    await openGroup(t, 'Equipment');
-
-    await pressEquipmentToken(t, label);
-    expect(findEquipmentToken(t, label)?.props?.accessibilityState?.checked).toBe(true);
-    await pressSave(t);
-    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
-    expect(writtenInput(0).equipment).toEqual([token]);
-
-    await pressEquipmentToken(t, label);
-    expect(findEquipmentToken(t, label)?.props?.accessibilityState?.checked).toBe(false);
-    await pressSave(t);
-    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
-    // `[]`, not the token still sitting there: taking an accessory off is a real edit, and a
-    // control that could only ever add would look identical after one tap.
-    expect(writtenInput(1).equipment).toEqual([]);
-  },
-);
-
 it('saves the start pressure a diver typed, which reaches the write inside the dive’s tanks', async () => {
   // §2.2's core strip reaches into `tanks.0` for the two pressures, which makes them the only
   // rows on this form whose position is dive-level and whose column is not — so a repointed
@@ -4100,38 +4035,21 @@ it('saves the suit thickness a diver typed, and clears it when they empty the fi
   expect(writtenInput(1)).not.toHaveProperty('suitThicknessMm');
 });
 
-it('writes the equipment set in the vocabulary\'s own order, whichever order the diver taps', async () => {
-  // The order is what `domain/types.ts` says the list declares, and what `formatEquipment`
-  // reads back on the detail — so a set assembled in tap order would read "Torch · Hood" on
-  // one dive and "Hood · Torch" on the next for identical gear.
-  mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Equipment');
-  await pressEquipmentToken(t, 'Camera');
-  await pressEquipmentToken(t, 'Hood');
-  await pressSave(t);
-  await waitFor(() => expect(mockCreate).toHaveBeenCalled());
-  expect(writtenInput(0).equipment).toEqual(['hood', 'camera']);
-});
-
-it('carries an option and an equipment token into an edit through the same two controls', async () => {
+it('carries an option into an edit through its control', async () => {
   // The write is `updateDive` here, not `createDive`, and the diff (`toDivePatch`) is what
-  // decides whether either field is named at all — so the create-mode tests above cannot
-  // stand in for this one. Both fields start unset on the stored dive, so a patch that
-  // names them is the control having reached the form.
+  // decides whether the field is named at all — so the create-mode tests above cannot stand in
+  // for this one. The field starts unset on the stored dive, so a patch that names it is the
+  // control having reached the form.
   const target = existing();
   stubLogbookFor(target);
   mockUpdate.mockResolvedValue(target);
   const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
   await openGroup(t, 'Water & entry');
   await pressChip(t, 'Entry', 1);
-  await openGroup(t, 'Equipment');
-  await pressEquipmentToken(t, 'Gloves');
   await pressSave(t);
   await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
 
   expect(writtenPatch()).toHaveProperty('entry', ENTRY_VALUES[1]);
-  expect(writtenPatch().equipment).toEqual(['gloves']);
 });
 
 it('labels the material chips from the one owner of that string, not a private copy', async () => {
@@ -4898,6 +4816,80 @@ describe('before the dives read has answered', () => {
     const t = await render(<DiveFormScreen mode="create" />);
     expect(findPickerField(t, 'Site')).toBeDefined();
     expect(findSaveControl(t)).toBeDefined();
+  });
+});
+
+/**
+ * **The diver's gear on a new dive (#58)**: the last dive's items carry, but only the ones the
+ * form offers — live and not retired — so a retired item stays behind with the members no item
+ * answers to. The form draws no gear control yet, so what is read here is the save.
+ *
+ * `useGearItems()` answers on its own schedule, before or after `useDives()`, and the seed has to
+ * be taken again when it does (`SeedState.offeredKey`): a seed from before it had answered
+ * offered nothing and carried nothing.
+ */
+describe('the diver’s gear on a new dive (#58)', () => {
+  const lastDive = () =>
+    dive({ date: '2026-08-16', gear: ['gear-reg', 'gear-old-torch', 3 as unknown as string, '<unknown id>'] });
+  const owned = [
+    gearItem('gear-reg', { type: 'regulator' }),
+    gearItem('gear-old-torch', { retiredAt: '2026-08-01T00:00:00.000Z' }),
+  ];
+
+  it('carries the last dive’s items that are still in use, and nothing else', async () => {
+    stubDives({ dives: [lastDive()] });
+    stubGear(owned);
+    mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+    const t = await render(<DiveFormScreen mode="create" />);
+    await pressSave(t);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(writtenInput(0).gear).toEqual(['gear-reg']);
+  });
+
+  it('carries them once the gear list answers after the dives', async () => {
+    // Review Focus 1's mechanism: the dives are read, the gear is not yet, so the first seed
+    // offers nothing. The list answering is what has to re-seed the untouched form.
+    stubDives({ dives: [lastDive()] });
+    stubGear([], false);
+    mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+    const t = await render(<DiveFormScreen mode="create" />);
+
+    stubGear(owned);
+    await t.rerender(<DiveFormScreen mode="create" />);
+    await pressSave(t);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(writtenInput(0).gear).toEqual(['gear-reg']);
+  });
+
+  it('carries them when the gear list answers before the dives', async () => {
+    stubDives({ resolved: false });
+    stubGear(owned);
+    mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+    const t = await render(<DiveFormScreen mode="create" />);
+
+    stubDives({ dives: [lastDive()] });
+    await t.rerender(<DiveFormScreen mode="create" />);
+    await pressSave(t);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(writtenInput(0).gear).toEqual(['gear-reg']);
+  });
+
+  it('carries nothing for a diver who owns no gear', async () => {
+    stubDives({ dives: [lastDive()] });
+    mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+    const t = await render(<DiveFormScreen mode="create" />);
+    await pressSave(t);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(writtenInput(0).gear).toEqual([]);
+  });
+
+  it('does not show the carried caption for a gear list it cannot mark', async () => {
+    // The form draws no gear control yet, so carried gear has nowhere to wear its mark — and the
+    // caption explains marks. A last dive that carried only its gear leaves nothing to explain.
+    stubDives({ dives: [dive({ date: '2026-08-16', gear: ['gear-reg'] })] });
+    stubGear(owned);
+    const t = await render(<DiveFormScreen mode="create" />);
+    expect(textIn(t).join(' ')).not.toContain('Carried from');
   });
 });
 
@@ -8761,7 +8753,7 @@ describe('On this dive', () => {
       expect(writtenPatch()).not.toHaveProperty('course');
     });
 
-    // A member is the word it holds (#69's rule, as for equipment): a synced `wreck ` is the wreck.
+    // A member is the word it holds (#69's rule, as for a place's sets): a synced `wreck ` is the wreck.
     it('reads a stored member with spaces around it as its word, and writes it back as that word', async () => {
       stubLogbookFor(dive({ id: 'target', features: ['wreck ' as DiveFeature] }));
       const t = await render(<DiveFormScreen mode="edit" diveId="target" />);

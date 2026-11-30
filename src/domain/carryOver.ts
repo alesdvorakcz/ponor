@@ -1,6 +1,7 @@
 import { calendarDateToUtcMs, todayCalendarDate } from './datetime';
 import { withoutAssumedSize } from './cylinders';
 import { diveFormSchema, type DiveFormValues } from './diveFormSchema';
+import { carriedGear } from './gear';
 import type { Dive, Tank } from './types';
 import { wordsOf } from './words';
 
@@ -9,9 +10,9 @@ import { wordsOf } from './words';
  * diver reuses trip to trip — dive center and site · entry · salinity and
  * water body · cylinders (material, configuration, size, working pressure) ·
  * gas mixture per cylinder (O₂/He %) · weights · suit and its thickness ·
- * the equipment set · buddy and guide · and, for a training dive only, "Training" and its
- * course (#63: a course runs over several dives, while a wreck or a night dive is one dive's
- * own, and only `training` of the features set carries).
+ * your gear items, not retired ones (#58) · buddy and guide · and, for a training dive only,
+ * "Training" and its course (#63: a course runs over several dives, while a wreck or a night
+ * dive is one dive's own, and only `training` of the features set carries).
  *
  * `tanks` is named here, but carries only *most* of itself: `carryOverFrom`
  * still zeroes each cylinder's `startBar`/`endBar` (see `withoutPressures`).
@@ -20,14 +21,14 @@ import { wordsOf } from './words';
  * would silently become a wrong gas-consumption figure for the next dive.
  *
  * **M1h's five new fields split three-to-two across this line, and the split is the
- * point.** `suitThicknessMm` and `equipment` are gear: the diver who owned a 5 mm suit and
- * a torch yesterday owns them today, and `equipment` replaces `hood`/`gloves`/`boots`,
- * which were carried for exactly that reason. `weather`, `visibility` and `weightsFeel` are
- * **fresh**, and are not named here — they describe one dive's conditions and one dive's
- * outcome, so a carried one is the same lie §2.1 already names for a stale starting
- * pressure: a value that looks like data and is not. A weighting that felt right in a
- * 7 mm suit in fresh water is the single most misleading thing this form could offer to
- * prefill.
+ * point.** `suitThicknessMm` and the accessory set were gear: the diver who owned a 5 mm suit
+ * and a torch yesterday owns them today — which is why #58's `gear`, the diver's own items,
+ * carries in the accessories' place (only the items the form offers: see `carriedValue`).
+ * `weather`, `visibility` and `weightsFeel` are **fresh**, and are not named here — they
+ * describe one dive's conditions and one dive's outcome, so a carried one is the same lie
+ * §2.1 already names for a stale starting pressure: a value that looks like data and is not.
+ * A weighting that felt right in a 7 mm suit in fresh water is the single most misleading
+ * thing this form could offer to prefill.
  *
  * This is the *only* hand-maintained field list in this module. Every other
  * `DiveFormValues` field — `date` aside, which has `carryOverDate`'s own
@@ -43,7 +44,7 @@ export const CARRIED_FIELDS: readonly (keyof DiveFormValues)[] = [
   'centerId', 'centerName',
   'entry', 'salinity', 'waterBody',
   'tanks',
-  'suit', 'suitThicknessMm', 'equipment', 'weightsKg',
+  'suit', 'suitThicknessMm', 'gear', 'weightsKg',
   'buddy', 'guide',
   'features', 'course',
 ];
@@ -188,20 +189,25 @@ function carryOverDate(previousDate: string, now: Date): string {
 /**
  * One carried field's value, read off the previous dive.
  *
- * **The two array fields are copied rather than referenced, and that is not tidiness.** A
+ * **The array fields are copied rather than referenced, and that is not tidiness.** A
  * carried value becomes the live form's own state, and handing it the very array object the
- * previous dive is holding would let an edit to this dive's cylinders or accessories reach
- * back and alter the dive it was carried from — a dive already saved, which nothing on
- * screen says is being touched. `tanks` was always copied, because
- * `withoutPressures` had to build new cylinders anyway; `equipment` needs the copy stated
- * out loud, since a bare read would have aliased it silently and looked identical.
+ * previous dive is holding would let an edit to this dive's cylinders or gear reach back and
+ * alter the dive it was carried from — a dive already saved, which nothing on screen says is
+ * being touched. `tanks` was always copied, because `withoutPressures` had to build new
+ * cylinders anyway; `gear` and `features` are new lists by construction.
+ *
+ * **`gear` carries only what the form offers** (#58): `offeredGear` is the ids of the diver's
+ * live, unretired items, so a retired item, a deleted one and a member that names no item at
+ * all (a number, an id from another device) stay behind (`carriedGear`, domain/gear.ts). The
+ * form offers those items to pick from, and a carried id it does not offer would be selected
+ * where the diver cannot see it or take it off.
  *
  * Everything else a dive carries is a string, a number or `null`, none of which anything can
  * mutate, so a plain read is a copy already.
  */
-function carriedValue(previous: Dive, field: keyof DiveFormValues): unknown {
+function carriedValue(previous: Dive, field: keyof DiveFormValues, offeredGear: ReadonlySet<string>): unknown {
   if (field === 'tanks') return previous.tanks.map(withoutPressures).map(withoutAssumedSize);
-  if (field === 'equipment') return [...previous.equipment];
+  if (field === 'gear') return carriedGear(previous.gear, offeredGear);
   // Only Training carries (#63): the rest of the set describes the one dive it was ticked on. A
   // member is the word it holds (`wordsOf`), so a synced ` training` carries, as `training`.
   if (field === 'features') return wordsOf(previous.features).includes('training') ? ['training'] : [];
@@ -221,8 +227,16 @@ function carriedValue(previous: Dive, field: keyof DiveFormValues): unknown {
  *
  * `now` takes a default so `carryOverDate`'s window is testable without mocking the
  * system clock; it is the only thing here that reads the clock at all.
+ *
+ * `offeredGear` is the ids of the diver's live, unretired gear items (#58) — what the form
+ * offers as tiles — and defaults to none, so nothing carries into `gear` until the caller has
+ * read the diver's items. The form re-seeds once it has (`initialFormValues`, DiveFormScreen).
  */
-export function carryOverFrom(previous: Dive | null, now: Date = new Date()): Partial<DiveFormValues> {
+export function carryOverFrom(
+  previous: Dive | null,
+  now: Date = new Date(),
+  offeredGear: ReadonlySet<string> = new Set<string>(),
+): Partial<DiveFormValues> {
   if (previous === null) return {};
 
   const result: Partial<DiveFormValues> = { date: carryOverDate(previous.date, now) };
@@ -231,7 +245,7 @@ export function carryOverFrom(previous: Dive | null, now: Date = new Date()): Pa
     (result as Record<string, unknown>)[field] = null;
   }
   for (const field of CARRIED_FIELDS) {
-    (result as Record<string, unknown>)[field] = carriedValue(previous, field);
+    (result as Record<string, unknown>)[field] = carriedValue(previous, field, offeredGear);
   }
 
   return result;

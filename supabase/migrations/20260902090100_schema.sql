@@ -34,7 +34,7 @@ set search_path = public, extensions;
 -- EVERY COLUMN IS NULLABLE except the ones §6 exempts — a diver who surfaces knowing
 -- only that they dived today must still be able to save (§1). The exceptions are
 -- `id`, `user_id`, `date`, the two timestamps, and the columns whose empty value already
--- means "not recorded": `tanks`, `equipment` and #63's `features` (`'[]'`, §6's stated one exception),
+-- means "not recorded": `tanks`, #58's `gear` and #63's `features` (`'[]'`, §6's stated one exception),
 -- `series`, and #31's catalogue sets `site_types`, `alt_names`, `services` and `agencies`
 -- (`'[]'` likewise), `dives.status` (`'logged'`), and the community
 -- `status` (`'active'`). Each of those mirrors a NOT NULL that `src/db/schema.ts` already
@@ -119,7 +119,7 @@ create table if not exists public.dives (
   tanks jsonb not null default '[]'::jsonb,
   suit text,
   suit_thickness_mm double precision,
-  equipment jsonb not null default '[]'::jsonb,
+  gear jsonb not null default '[]'::jsonb,
   features jsonb not null default '[]'::jsonb,
   weights_kg double precision,
   weights_feel text,
@@ -253,7 +253,7 @@ create table if not exists public.gear_items (
 -- column for column, plus `user_id`, which every private table here carries for `dives.user_id`'s
 -- own reason above: a device holds one diver's logbook, so ownership is the server's alone.
 --
--- `series` is `jsonb`, the same as `tanks` and `equipment` above and for the same reason: it is
+-- `series` is `jsonb`, the same as `tanks` and `gear` above and for the same reason: it is
 -- the same JSON array of `[t, depth, temp, bar]` tuples the device decodes from its own column
 -- of the same name (`seriesJson`, src/db/schema.ts), and `sync_row`'s generic `to_jsonb(row)` —
 -- used for every synced table's push echo and every pull, this table included — hands a `jsonb`

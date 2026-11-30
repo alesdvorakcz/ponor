@@ -7,7 +7,6 @@ import type {
   ConditionLevel,
   DiveStatus,
   Entry,
-  Equipment,
   GearType,
   Salinity,
   Suit,
@@ -133,13 +132,6 @@ export const en = {
         dry: 'Dry',
       } satisfies Record<Suit, string>,
       weightsFeel: { under: 'Under', good: 'Good', over: 'Over' } satisfies Record<WeightsFeel, string>,
-      equipment: {
-        hood: 'Hood',
-        gloves: 'Gloves',
-        boots: 'Boots',
-        torch: 'Torch',
-        camera: 'Camera',
-      } satisfies Record<Equipment, string>,
       /** A dive site's kind, what it suits (read after *Suitable for*), and a centre's services
        * and agencies — the token sets of #31. Agency names are the agencies' own, in both languages. */
       siteTypes: {
@@ -668,10 +660,6 @@ export const en = {
       clearedSpoken: 'cleared',
       expand: 'Expand {{title}}',
       collapse: 'Collapse {{title}}',
-      /** The two answers an accessory chip gives. Not a vocabulary of `domain/types.ts` — the
-       * stored value is the token's presence in a set, and these are the control's own words. */
-      yes: 'Yes',
-      no: 'No',
       date: 'Date',
       site: 'Site',
       centre: 'Centre',
@@ -756,7 +744,6 @@ export const en = {
       surge: 'Surge',
       suit: 'Suit',
       suitThickness: 'Suit thickness',
-      equipment: 'Equipment',
       weights: 'Weights',
       weighting: 'Weighting',
       buddy: 'Buddy',
@@ -787,8 +774,8 @@ export const en = {
      * *Times & depth* where a detail clusters *Depth & duration* — and each is named for the
      * screen that has it rather than forced into a shared shape.
      *
-     * `equipment` and `notes` here are the *group* names; `field.equipment` and `field.notes`
-     * are the rows inside them (an accessory set, a free-text note). Same word, two objects.
+     * `notes` here is the *group* name; `field.notes` is the row inside it (a free-text note).
+     * Same word, two objects.
      */
     group: {
       dateTime: 'Date & time',

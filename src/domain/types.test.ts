@@ -3,7 +3,6 @@ import {
   AGENCY_VALUES,
   CONFIGURATION_VALUES,
   DIVE_FEATURE_VALUES,
-  EQUIPMENT_VALUES,
   SALINITY_VALUES,
   SERVICE_VALUES,
   SITE_TYPE_VALUES,
@@ -132,10 +131,6 @@ describe('the vocabularies', () => {
     ]);
   });
 
-  it('holds every accessory the equipment set can record', () => {
-    expect(EQUIPMENT_VALUES).toEqual(['hood', 'gloves', 'boots', 'torch', 'camera']);
-  });
-
   it('offers the site types, suitable-for levels, services and agencies #31 names, in that order', () => {
     // #31's lists as the issue orders them, which is the order the chips appear in. Four
     // members are more than one word and are spelled in snake_case by the rule below:
@@ -175,7 +170,7 @@ describe('the vocabularies', () => {
     // hand-maintained list of the lists, which is §4.1's defect one level up and exactly what
     // this file exists to catch one level down. Every `*_VALUES` export is swept, so a
     // vocabulary added to `domain/types.ts` is covered on the commit that adds it.
-    expect(VOCABULARIES.map(([name]) => name)).toHaveLength(19);
+    expect(VOCABULARIES.map(([name]) => name)).toHaveLength(18);
     for (const [, vocabulary] of VOCABULARIES) {
       for (const member of vocabulary) {
         expect(member).toMatch(SNAKE_CASE);

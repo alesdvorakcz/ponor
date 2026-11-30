@@ -1321,29 +1321,15 @@ it('finds its own dive inside a multi-dive list, not just the first entry', asyn
   expect(text).toContain('Shark Reef');
 });
 
-// This used to pin §1's no-form-shaming stance for BOOLEANS: `hood: false` was a real
-// recorded answer ("no hood worn") and had to render as "No" rather than vanish the way a
-// null does. M1h's token set cannot express that answer at all (§10, and `Dive.equipment`),
-// so what is left to defend is the half that survived — a recorded set reaches the screen as
-// the diver's own words, and an empty one is simply an absent row rather than an empty one.
-it('reads a recorded equipment set back in the diver\'s own words, and omits the row for an empty one', async () => {
-  const worn = (await renderDetail(dive({ date: '2026-08-16', equipment: ['hood', 'torch'] }))).join(' ');
-  expect(worn).toContain('Hood · Torch');
-  const none = (await renderDetail(dive({ date: '2026-08-16', equipment: [] }))).join(' ');
-  expect(none).not.toContain('Equipment');
-});
-
-// #65: a list from another client's build may hold a number, a null or a blank string. The dive
-// still opens, and the row reads the words it holds; with no word left, the row goes as it does
-// for `[]` while the rest of the dive is still drawn (an absence alone would also pass on a
-// blank screen).
-it('opens a dive whose equipment list holds a number, a null or a blank, reading only its words', async () => {
-  const mixed = (await renderDetail(dive({ date: '2026-08-16', equipment: ['hood', 3, null, '', 'torch'] as never }))).join(' ');
-  expect(mixed).toContain('Hood · Torch');
-  expect(mixed).not.toContain('Torch · ');
-  const noWords = (await renderDetail(dive({ date: '2026-08-16', siteName: 'Shark Reef', equipment: [3, null, ''] as never }))).join(' ');
-  expect(noWords).toContain('Shark Reef');
-  expect(noWords).not.toContain('Equipment');
+// #58, and #65's rule: a dive's gear is a list of item ids that no reader trusts, and one written
+// by another client may hold a number, a null, a blank or an id this device has never seen. The
+// dive still opens, the rest of it is drawn (an absence alone would also pass on a blank
+// screen), and no member is read out as though it were a word.
+it('opens a dive whose gear list holds members nothing resolves, reading none of them out', async () => {
+  const unresolved = [3, null, '', '<unknown id>'] as never;
+  const said = (await renderDetail(dive({ date: '2026-08-16', siteName: 'Shark Reef', gear: unresolved }))).join(' ');
+  expect(said).toContain('Shark Reef');
+  expect(said).not.toContain('<unknown id>');
 });
 
 // M1h's other new fields, on the screen the form writes into. Each is a §10 pairing where a
@@ -2225,7 +2211,6 @@ describe('in Czech', () => {
         weather: 'sunny',
         suit: 'wet',
         suitThicknessMm: 5,
-        equipment: ['hood', 'torch'],
         weightsKg: 6,
         weightsFeel: 'good',
         buddy: 'Jana',
@@ -2265,7 +2250,6 @@ describe('in Czech', () => {
     expect(said).toContain('Oblek');
     // The thickness rides on the suit's tile since issue #6 (*Mokrý · 5 mm*), not on a row of its own.
     expect(said).toContain(' · 5 mm');
-    expect(said).toContain('Vybavení');
     expect(said).toContain('Zátěž');
     expect(said).toContain('Vyvážení');
     expect(said).toContain('Buddy');
@@ -2765,7 +2749,7 @@ describe('the conditions as tiles', () => {
       expect(await renderDetail(dive({}))).not.toContain('On this dive');
     });
 
-    // A member is the word it holds (#69's rule, as for equipment): a synced ` training` is Training.
+    // A member is the word it holds (#69's rule, as for a place's sets): a synced ` training` is Training.
     it('reads a stored member with spaces around it as its word', async () => {
       const said = textIn(
         await renderDetailTree(
