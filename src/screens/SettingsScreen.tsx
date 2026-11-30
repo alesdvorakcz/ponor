@@ -337,8 +337,8 @@ function CertificationRow({
  * type alone: a zero would claim the item has never been used, which nobody has checked.
  *
  * **A retired item's name is in muted ink** (the spec's *Retired · n* fold: "it lists the retired
- * items in muted ink"), the ink its drawing and its second line already wear, so the row reads as
- * one quiet line under the live ones. Ink is the only lever §0.6 leaves: no hue (§0.1), no new mark.
+ * items in muted ink"), the ink its drawing wears with it (a live item's drawing is in the
+ * name's full ink), so the row reads as one quiet line under the live ones. Ink is the only lever §0.6 leaves: no hue (§0.1), no new mark.
  */
 function GearRow({
   item,
@@ -360,7 +360,7 @@ function GearRow({
       accessibilityRole="button"
       accessibilityLabel={t('settings.editGear', { name: gearLabel(item) })}
     >
-      <GearGlyph type={item.type} scheme={scheme} />
+      <GearGlyph type={item.type} scheme={scheme} retired={item.retiredAt !== null} />
       <View style={styles.settingsGearText}>
         <Text style={item.retiredAt === null ? styles.settingsGearName : styles.settingsGearNameRetired}>
           {gearLabel(item)}

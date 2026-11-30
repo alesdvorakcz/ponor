@@ -1117,6 +1117,9 @@ it('draws a retired item’s name and drawing in muted ink, and a live item’s 
 
   expect(strokesOf('Old mask').length).toBeGreaterThan(0);
   for (const stroke of strokesOf('Old mask')) expect(stroke).toEqual(paint(theme.fgMuted));
+  // A live item's drawing is in the name's own ink, not the muted one.
+  expect(strokesOf('New fins').length).toBeGreaterThan(0);
+  for (const stroke of strokesOf('New fins')) expect(stroke).toEqual(paint(theme.fg));
   // The meta line is unchanged: the same muted mono on both rows.
   const metaOf = (label: string, meta: string) =>
     gearButton(t, `Edit ${label}`).queryAll((n) => n.type === 'Text' && n.children.includes(meta))[0]?.props.style;

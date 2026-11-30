@@ -120,17 +120,19 @@ export function DepthGlyph({ depth, scheme }: { depth: 'max' | 'avg'; scheme: Co
 }
 
 /**
- * A gear item's drawing at the row size (`settingsGearIcon`, theme/styles.ts), for Settings' *My gear*
- * list: `FigureGlyph`'s shape, so one owner decides its size, its ink and its ground.
+ * A gear item's drawing at the row size (`settingsGearIcon`, or `settingsGearIconRetired` for a retired
+ * item, theme/styles.ts), for Settings' *My gear* list: `FigureGlyph`'s shape, so one owner decides its
+ * size, its ink and its ground.
  */
-export function GearGlyph({ type, scheme }: { type: string | null; scheme: ColorScheme }) {
+export function GearGlyph({ type, scheme, retired = false }: { type: string | null; scheme: ColorScheme; retired?: boolean }) {
   const styles = makeStyles(scheme);
+  const icon = retired ? styles.settingsGearIconRetired : styles.settingsGearIcon;
   return (
     <ConditionIcon
       name={gearIcon(type)}
-      ink={styles.settingsGearIcon.color as ColorValue}
+      ink={icon.color as ColorValue}
       ground={styles.screen.backgroundColor as ColorValue}
-      size={styles.settingsGearIcon.width}
+      size={icon.width}
     />
   );
 }

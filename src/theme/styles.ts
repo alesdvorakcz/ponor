@@ -4649,8 +4649,9 @@ function build(scheme: ColorScheme) {
     gearActionLabel: mutedControlLabel,
     gearNotice: noticeBanner,
     gearNoticeText: noticeBannerText,
-    // A gear row on Settings: the type's drawing at 28 pt, then the name over its meta line. The ink is
-    // the rows' label ink so the drawing never reads louder than the word beside it (§0.6).
+    // A gear row on Settings: the type's drawing at 28 pt, then the name over its meta line. The drawing
+    // wears the ink of the name beside it, so it never reads louder than the word: `fg` on a live item,
+    // `fgMuted` on a retired one (`settingsGearIconRetired`), as the board *My gear* draws them (§0.6).
     settingsGearRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -4663,15 +4664,20 @@ function build(scheme: ColorScheme) {
     settingsGearIcon: {
       width: 28,
       height: 28,
-      color: rowLabel.color,
+      color: theme.fg,
+    },
+    settingsGearIconRetired: {
+      width: 28,
+      height: 28,
+      color: theme.fgMuted,
     },
     settingsGearText: {
       flex: 1,
       flexShrink: 1,
     },
     settingsGearName: settingsRowInk,
-    // A retired item's name: muted, as the spec's fold lists them, which is the ink its drawing
-    // (`settingsGearIcon`) and its second line already wear, so the whole row steps back.
+    // A retired item's name: muted, as the spec's fold lists them, the ink its drawing
+    // (`settingsGearIconRetired`) and its second line wear, so the whole row steps back.
     settingsGearNameRetired: settingsRowMuted,
     settingsGearMeta: settingsRowMeta,
     // The *Retired · n* fold's label, before its `disclosureChevron`: muted, so it reads as part of
