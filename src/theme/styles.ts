@@ -4010,6 +4010,53 @@ function build(scheme: ColorScheme) {
       color: theme.fgMuted,
       textAlign: 'right',
     },
+    // **An extra cylinder's compact row** (#44, the board's strip 5): its role small and mono over
+    // the hairline, the summary in the row's own ink, and the disclosure chevron; the pressure pair
+    // sits right under it. The role is a label (mono 10.5 uppercase muted, `rowTag`'s family), the
+    // summary a value (`formFieldPickerText`), so a cylinder reads as one line and not a form.
+    formCylinderHead: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: CONTENT_INSET,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    formCylinderRole: {
+      fontFamily: fonts.mono,
+      fontSize: 10.5,
+      color: theme.fgMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 1,
+    },
+    formCylinderSummary: {
+      flex: 1,
+      textAlign: 'right',
+    },
+    // *Remove*, a plain text action at the foot of an opened extra cylinder, in a 48 dp target.
+    formCylinderRemove: {
+      minHeight: 48,
+      justifyContent: 'center',
+      paddingHorizontal: CONTENT_INSET,
+    },
+    formCylinderRemoveLabel: {
+      fontFamily: fonts['sans-medium'],
+      fontSize: 13,
+      color: theme.fgMuted,
+    },
+    // *+ Add cylinder* at the foot of the group: the outlined pill, in a 48 dp target.
+    formAddCylinder: {
+      minHeight: 48,
+      minWidth: 48,
+      justifyContent: 'center',
+      alignItems: 'flex-start',
+      paddingHorizontal: CONTENT_INSET,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    formAddCylinderPill: actionPill,
+    formAddCylinderLabel: actionPillLabel,
     // The line under the size chips while the size is assumed (#44): a sentence, so sans 13 over
     // 18 in muted ink, led by the `≈` in a 14 pt slot of its own — the slot `detailValueMark`
     // gives `=` on the detail, so the mark stands in a column rather than inside the sentence.

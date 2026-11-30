@@ -869,6 +869,12 @@ export const en = {
       /** The line under the size chips while the size is assumed (#44). */
       assumedHelp:
         'Assumed: the cylinder most centres here hand out. Tap the one you dived — its size is stamped on the neck.',
+      /** What an extra cylinder (stage, deco, bailout) is for: its chips' label (#44). */
+      cylinderRole: 'Role',
+      /** The foot of the group: adds a stage, deco or bailout cylinder (#44). */
+      addCylinder: '+ Add cylinder',
+      /** An opened extra cylinder's own action; the dive's Save is the commit (#44). */
+      removeCylinder: 'Remove',
     },
 
     /** §3's dive detail — the screen's own chrome. Its rows are `field.*` and its clusters

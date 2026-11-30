@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import {
   useFieldArray,
@@ -10,8 +10,10 @@ import {
   type UseFormSetValue,
 } from 'react-hook-form';
 
+import { OptionChips } from '../components/OptionChips';
 import {
   BACK_GAS_SIZES,
+  STAGE_SIZES,
   isAssumptionEligible,
   isBackGas,
   namedCylinder,
@@ -19,9 +21,20 @@ import {
   type GasKind,
   type NamedCylinderKey,
 } from '../domain/cylinders';
-import { toInputString, toStoredTanks, type DiveFormInput } from '../domain/diveFormSchema';
+import {
+  toFormNumber,
+  toInputString,
+  toStoredTanks,
+  type DiveFormInput,
+} from '../domain/diveFormSchema';
 import { type Configuration, type Tank } from '../domain/types';
-import { countryName, formatRig, formatTankRole } from '../format/display';
+import {
+  countryName,
+  formatCylinderName,
+  formatGasMix,
+  formatRig,
+  formatTankRole,
+} from '../format/display';
 import { displayValueFor, type UnitSystem } from '../format/units';
 import { t } from '../i18n';
 import { makeStyles } from '../theme/styles';
@@ -88,6 +101,15 @@ function formSpec(key: NamedCylinderKey, units: UnitSystem): Spec {
   const spec = namedCylinder(key);
   const workingBar = displayValueFor('pressure', spec.workingBar, units);
   return { sizeL: spec.sizeL, material: spec.material, workingBar, sizeBasis: null };
+}
+
+/**
+ * What *Other*'s rows write as the answer's basis: a size left (or made) empty stays *Not
+ * specified*, so the live assumption cannot fill the box the diver just emptied, and a size that
+ * is there is the diver's own figure, no basis at all.
+ */
+function otherBasis(sizeL: unknown): 'not_specified' | null {
+  return toFormNumber(sizeL) === null ? 'not_specified' : null;
 }
 
 /**
@@ -163,26 +185,83 @@ export interface GasGroupBodyProps {
  * or merge) go through `insert` and `remove`.
  */
 export function GasGroupBody(props: GasGroupBodyProps) {
-  const { fields, insert, remove } = useFieldArray({ control: props.control, name: 'tanks' });
+  const { fields, insert, remove, append } = useFieldArray({ control: props.control, name: 'tanks' });
   const tanks = (useWatch({ control: props.control, name: 'tanks' }) ?? []) as FormTank[];
   // The diver's own open/close outranks the seed's default for the life of the form, and lives
   // here so a reseed that starts the cylinder's controls afresh does not forget it.
   const [toggled, setToggled] = useState<boolean | null>(null);
+  // The cylinder just added, whose start pressure takes focus as it appears.
+  const [added, setAdded] = useState<number | null>(null);
   const back = backIndices(tanks);
   const lead = back[0];
   if (lead === undefined) return null;
+  const extras = tanks.flatMap((_tank, index) => (back.includes(index) ? [] : [index]));
   return (
-    <BackGas
-      key={fields[lead]?.id ?? lead}
-      {...props}
-      tanks={tanks}
-      back={back}
-      ids={back.map((index) => fields[index]?.id ?? String(index))}
-      expanded={toggled ?? props.startsOpen}
-      onToggle={setToggled}
-      insert={insert}
-      remove={remove}
-    />
+    <>
+      <BackGas
+        key={fields[lead]?.id ?? lead}
+        {...props}
+        tanks={tanks}
+        back={back}
+        ids={back.map((index) => fields[index]?.id ?? String(index))}
+        expanded={toggled ?? props.startsOpen}
+        onToggle={setToggled}
+        insert={insert}
+        remove={remove}
+      />
+      {extras.map((index) => (
+        <ExtraCylinderBlock
+          key={fields[index]?.id ?? index}
+          control={props.control}
+          setValue={props.setValue}
+          units={props.units}
+          scheme={props.scheme}
+          index={index}
+          tank={tanks[index] as FormTank}
+          focusStart={added === index}
+          onSettled={() => setAdded(null)}
+          onRemove={() => remove(index)}
+        />
+      ))}
+      <AddCylinderControl
+        scheme={props.scheme}
+        onAdd={() => {
+          setAdded(tanks.length);
+          append({ ...NEW_EXTRA }, { shouldFocus: false });
+        }}
+      />
+    </>
+  );
+}
+
+/** A cylinder the diver adds: a deco cylinder with nothing said. Never assumed, never carried. */
+const NEW_EXTRA: FormTank = {
+  role: 'deco',
+  material: null,
+  configuration: null,
+  sizeL: null,
+  workingBar: null,
+  o2Pct: null,
+  hePct: null,
+  startBar: null,
+  endBar: null,
+  sizeBasis: null,
+};
+
+/** *+ Add cylinder*: the outlined pill at the foot of the group. */
+function AddCylinderControl({ scheme, onAdd }: { scheme: ColorScheme; onAdd: () => void }) {
+  const styles = makeStyles(scheme);
+  return (
+    <Pressable
+      style={styles.formAddCylinder}
+      onPress={onAdd}
+      accessibilityRole="button"
+      accessibilityLabel={t('form.addCylinder')}
+    >
+      <View style={styles.formAddCylinderPill}>
+        <Text style={styles.formAddCylinderLabel}>{t('form.addCylinder')}</Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -361,12 +440,16 @@ function BackGas(props: BackGasProps) {
               onTyped={(key, text) => {
                 drop(SPEC_KEYS);
                 mirror(key, text);
-                // Whatever is typed under *Other* is the diver's own figure, never an assumption.
-                write({ sizeBasis: null });
+                // Whatever is typed under *Other* is the diver's own figure, never an assumption;
+                // and a size emptied again is still an answer, so nothing refills it.
+                write({ sizeBasis: otherBasis(key === 'sizeL' ? text : tank.sizeL) });
               }}
               onMaterial={(material) => {
                 drop(SPEC_KEYS);
-                write({ material: material === '' ? null : material, sizeBasis: null });
+                write({
+                  material: material === '' ? null : material,
+                  sizeBasis: otherBasis(tank.sizeL),
+                });
               }}
             />
           )}
@@ -431,5 +514,155 @@ function CylinderSummaryRow({
         <View style={[styles.disclosureChevron, expanded && styles.disclosureChevronExpanded]} />
       </View>
     </Pressable>
+  );
+}
+
+/** What an extra cylinder may be for, in the order its chips show. */
+const EXTRA_ROLES = ['stage', 'deco', 'bailout'] as const;
+
+/**
+ * **A stage, deco or bailout cylinder as a compact row** (#44): its role, its summary and the
+ * chevron on one line, then — opened — the role, gas and size, and *Remove*; its pressure pair
+ * sits under all of it, so a closed block is two lines. An extra cylinder is never assumed, so
+ * its size chips start from nothing, and *Not specified* is the plain absence of an answer.
+ */
+function ExtraCylinderBlock(props: {
+  control: FormControl;
+  setValue: UseFormSetValue<DiveFormInput>;
+  units: UnitSystem;
+  scheme: ColorScheme;
+  index: number;
+  tank: FormTank;
+  /** Just added: the block opens and its start pressure takes focus. */
+  focusStart: boolean;
+  /** Called once the block has taken its focus, so the group forgets it was just added. */
+  onSettled: () => void;
+  onRemove: () => void;
+}) {
+  const { control, setValue, units, scheme, index, tank } = props;
+  const styles = makeStyles(scheme);
+  const [expanded, setExpanded] = useState(props.focusStart);
+  const { focusStart, onSettled } = props;
+  useEffect(() => {
+    if (focusStart) onSettled();
+    // Once, as the block appears (the pressure row's own mount effect focuses it first).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [otherOpen, setOtherOpen] = useState(() => isOtherSize(tank, STAGE_SIZES));
+  if (!otherOpen && isOtherSize(tank, STAGE_SIZES)) setOtherOpen(true);
+
+  const role = (tank.role ?? null) as string | null;
+  const roleText = formatTankRole(role, index);
+  const stored = toStoredTanks([tank], units)[0];
+  const parts =
+    stored === undefined
+      ? []
+      : [formatCylinderName(stored, units), formatGasMix(stored.o2Pct, stored.hePct)].filter(
+          (part): part is string => part !== null,
+        );
+  const summary = parts.length === 0 ? null : parts.join(' · ');
+  const shown = summary ?? t('field.notSpecified');
+
+  const write = (patch: Partial<FormTank>) => {
+    for (const [key, value] of Object.entries(patch)) {
+      setValue(`tanks.${index}.${key}` as FieldPath<DiveFormInput>, value as never, { shouldDirty: true });
+    }
+  };
+  const onKind = (kind: GasKind) => {
+    if (kind === 'air') write({ o2Pct: 21, hePct: null });
+    else if (kind === 'nitrox') write({ o2Pct: null, hePct: null });
+    else write({ hePct: null });
+  };
+  const pickSize = (choice: SizeChoice) => {
+    if (choice === 'other') {
+      setOtherOpen(true);
+      write({ sizeBasis: otherBasis(tank.sizeL) });
+      return;
+    }
+    setOtherOpen(false);
+    if (choice === 'not_specified') {
+      write({ sizeL: null, material: null, workingBar: null, sizeBasis: 'not_specified' });
+    } else {
+      write(formSpec(choice, units));
+    }
+  };
+
+  return (
+    <>
+      <Pressable
+        style={styles.formCylinderHead}
+        onPress={() => setExpanded(!expanded)}
+        accessibilityRole="button"
+        accessibilityLabel={t('field.labelValue', { label: roleText, value: shown })}
+        accessibilityState={{ expanded }}
+      >
+        <Text style={styles.formCylinderRole}>{roleText}</Text>
+        <Text
+          style={[
+            summary === null ? styles.formFieldPickerTextUnset : styles.formFieldPickerText,
+            styles.formCylinderSummary,
+          ]}
+        >
+          {shown}
+        </Text>
+        <View style={[styles.disclosureChevron, expanded && styles.disclosureChevronExpanded]} />
+      </Pressable>
+      {expanded && (
+        <>
+          <OptionChips
+            label={t('form.cylinderRole')}
+            value={EXTRA_ROLES.find((option) => option === role) ?? null}
+            options={EXTRA_ROLES}
+            displayLabel={(option) => formatTankRole(option, index)}
+            onChange={(chosen) => {
+              if (chosen !== '') write({ role: chosen });
+            }}
+            scheme={scheme}
+          />
+          <GasMixField control={control} index={index} scheme={scheme} onKind={onKind} />
+          <SizeChips
+            tank={tank}
+            sizes={STAGE_SIZES}
+            assumedKey={null}
+            pair={false}
+            onPick={pickSize}
+            scheme={scheme}
+            other={otherOpen}
+          />
+          {otherOpen && (
+            <OtherSizeRows
+              control={control}
+              index={index}
+              material={tank.material}
+              units={units}
+              scheme={scheme}
+              onTyped={(key, text) => {
+                write({ sizeBasis: otherBasis(key === 'sizeL' ? text : tank.sizeL) });
+              }}
+              onMaterial={(material) =>
+                write({ material: material === '' ? null : material, sizeBasis: otherBasis(tank.sizeL) })
+              }
+            />
+          )}
+          <Pressable
+            style={styles.formCylinderRemove}
+            onPress={props.onRemove}
+            accessibilityRole="button"
+            accessibilityLabel={t('form.removeCylinder')}
+          >
+            <Text style={styles.formCylinderRemoveLabel}>{t('form.removeCylinder')}</Text>
+          </Pressable>
+        </>
+      )}
+      <PressurePairRow
+        control={control}
+        index={index}
+        label={t('field.pressure')}
+        spokenAs={roleText}
+        units={units}
+        scheme={scheme}
+        focusStart={props.focusStart}
+      />
+    </>
   );
 }

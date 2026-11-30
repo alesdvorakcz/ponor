@@ -27,7 +27,7 @@ import { useOpenFormGroups } from '../db/useOpenFormGroups';
 import { setOpenFormGroups } from '../db/settings';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { CARRIED_FIELDS, TANK_PRESSURE_FIELDS } from '../domain/carryOver';
-import { BACK_GAS_SIZES, GAS_KINDS } from '../domain/cylinders';
+import { BACK_GAS_SIZES, GAS_KINDS, namedCylinder } from '../domain/cylinders';
 import { dive } from '../domain/diveFixture';
 import { diveFormSchema, outOfScaleNote, TANK_FIELDS } from '../domain/diveFormSchema';
 import {
@@ -7889,6 +7889,196 @@ describe('Gas & cylinders (#44)', () => {
     await pressSave(t);
     await waitFor(() => expect(mockCreate).toHaveBeenCalled());
     expect(saved()[0]).toMatchObject({ sizeL: 11.1, material: 'alu', workingBar: 207, sizeBasis: 'assumed' });
+  });
+
+  describe('Other, emptied', () => {
+    it('keeps an emptied Size empty: Not specified, Other, 15, cleared, then 18 saves as a fact', async () => {
+      mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openCylinder(t);
+      await pressChip(t, 'Size', SIZE.notSpecified);
+      await pressChip(t, 'Size', SIZE.other);
+      await typeInto(t, 'Size', '15');
+      expect(findTextInput(t, 'Size')?.props?.value).toBe('15');
+      await typeInto(t, 'Size', '');
+      // Emptied, it is still the diver's answer: the assumption must not write 12 back into it.
+      expect(findTextInput(t, 'Size')?.props?.value).toBe('');
+      expect(shownIn(t, 'Cylinder')).toBe('Not specified');
+      await typeInto(t, 'Size', '18');
+      expect(findTextInput(t, 'Size')?.props?.value).toBe('18');
+      await typeInto(t, 'Start pressure', '200');
+
+      await pressSave(t);
+      await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+      expect(saved()).toEqual([expect.objectContaining({ sizeL: 18, sizeBasis: null, startBar: 200 })]);
+    });
+  });
+
+  it('saves an emptied Other size as Not specified, so the assumption cannot come back', async () => {
+    mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+    const t = await render(<DiveFormScreen mode="create" />);
+    await openCylinder(t);
+    await pressChip(t, 'Size', SIZE.other);
+    expect(findTextInput(t, 'Size')?.props?.value).toBe('12');
+    await typeInto(t, 'Size', '');
+    expect(findTextInput(t, 'Size')?.props?.value).toBe('');
+    await typeInto(t, 'Start pressure', '200');
+
+    await pressSave(t);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(saved()).toEqual([
+      expect.objectContaining({ sizeL: null, sizeBasis: 'not_specified', startBar: 200 }),
+    ]);
+  });
+
+  describe('Stage, deco and bailout', () => {
+    /** The nth input carrying `label`: several cylinders share a label (O₂, Deco start pressure). */
+    const nth = (t: RenderResult, label: string, n: number) =>
+      (t.root ? t.root.queryAll((node) => node.type === 'TextInput') : []).filter(
+        (node) => String(node.props?.accessibilityLabel ?? '') === label,
+      )[n];
+    const typeNth = async (t: RenderResult, label: string, n: number, value: string) => {
+      const input = nth(t, label, n);
+      if (!input) throw new Error(`no ${label} field #${n}`);
+      await fireEvent.changeText(input, value);
+    };
+    const addCylinder = async (t: RenderResult) => {
+      const add = findButton(t, '+ Add cylinder');
+      if (!add) throw new Error('no add control');
+      await fireEvent.press(add);
+    };
+    /** The size chips of a back gas of six, then each added cylinder's five. */
+    const extraChip = (extra: number) => ({
+      gas: 3 + 3 * extra,
+      size: 6 + 5 * extra,
+    });
+
+    it('adds a deco cylinder that opens with its pressures focused', async () => {
+      const t = await render(<DiveFormScreen mode="create" />);
+      expect(findButton(t, '+ Add cylinder')).toBeDefined();
+      const focus = (TextInput as unknown as { prototype: { focus: jest.Mock } }).prototype.focus;
+      const before = focus.mock.calls.length;
+      await addCylinder(t);
+      await waitFor(() => expect(focus.mock.calls.length).toBeGreaterThan(before));
+      expect((focus.mock.contexts.at(-1) as { props?: { accessibilityLabel?: string } }).props?.accessibilityLabel).toBe(
+        'Deco start pressure',
+      );
+      expect(findButton(t, 'Deco: ')?.props?.accessibilityState?.expanded).toBe(true);
+      // Pressures start empty, and the role chip says what the block is.
+      expect(nth(t, 'Deco start pressure', 0)?.props?.value).toBe('');
+      expect(nth(t, 'Deco end pressure', 0)?.props?.value).toBe('');
+      expect(findChip(t, 'Role', 1)?.props?.accessibilityState?.selected).toBe(true);
+      expect(findChip(t, 'Role', 0)?.props?.accessibilityState?.selected).toBe(false);
+    });
+
+    it('saves back gas plus two deco, each with its role, mix, size and pressures', async () => {
+      mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openCylinder(t);
+      await pressChip(t, 'Configuration', 1);
+      await pressChip(t, 'Size', SIZE.l12);
+      await pressChip(t, 'Gas', 2);
+      await typeInto(t, HE_LABEL, '35');
+      await typeInto(t, 'Start pressure', '220');
+      await typeInto(t, 'End pressure', '120');
+
+      await addCylinder(t);
+      const first = extraChip(0);
+      await pressChip(t, 'Gas', first.gas + 1);
+      await typeNth(t, O2_LABEL, 1, '50');
+      await pressChip(t, 'Size', first.size + 1);
+      await typeNth(t, 'Deco start pressure', 0, '200');
+      await typeNth(t, 'Deco end pressure', 0, '140');
+
+      await addCylinder(t);
+      const second = extraChip(1);
+      await pressChip(t, 'Gas', second.gas + 1);
+      await typeNth(t, O2_LABEL, 2, '100');
+      await pressChip(t, 'Size', second.size + 1);
+      await typeNth(t, 'Deco start pressure', 1, '200');
+      await typeNth(t, 'Deco end pressure', 1, '160');
+
+      await pressSave(t);
+      await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+      const al40 = namedCylinder('AL40');
+      expect(saved()).toEqual([
+        expect.objectContaining({ role: 'back', configuration: 'twinset', sizeL: 12, o2Pct: 21, hePct: 35, startBar: 220, endBar: 120 }),
+        expect.objectContaining({ role: 'deco', o2Pct: 50, sizeL: al40.sizeL, material: 'alu', sizeBasis: null, startBar: 200, endBar: 140 }),
+        expect.objectContaining({ role: 'deco', o2Pct: 100, sizeL: al40.sizeL, material: 'alu', sizeBasis: null, startBar: 200, endBar: 160 }),
+      ]);
+    });
+
+    it('never assumes a size for an added cylinder', async () => {
+      stubSitesIn('EG');
+      stubDives({ dives: [dive({ date: '2026-08-10', siteName: 'Site EG', siteId: 'site-eg' })] });
+      mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openGroup(t, 'Gas & cylinders');
+      expect(shownIn(t, 'Cylinder')).toBe('≈ AL80');
+      await addCylinder(t);
+      expect(findButton(t, 'Deco: ')?.props?.accessibilityLabel).toBe('Deco: Not specified');
+      expect(textIn(t).filter((said) => said.includes('≈'))).toEqual(['≈ AL80']);
+      await typeInto(t, 'Start pressure', '200');
+      await typeNth(t, 'Deco start pressure', 0, '160');
+
+      await pressSave(t);
+      await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+      expect(saved()[0]).toMatchObject({ role: 'back', sizeBasis: 'assumed' });
+      expect(saved()[1]).toMatchObject({ role: 'deco', sizeL: null, material: null, workingBar: null, sizeBasis: null, startBar: 160 });
+    });
+
+    it('removes a cylinder', async () => {
+      mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+      const t = await render(<DiveFormScreen mode="create" />);
+      await addCylinder(t);
+      await typeNth(t, 'Deco start pressure', 0, '160');
+      await fireEvent.press(findButton(t, 'Remove')!);
+      expect(findButton(t, 'Deco: ')).toBeUndefined();
+      expect(nth(t, 'Deco start pressure', 0)).toBeUndefined();
+      expect(findButton(t, '+ Add cylinder')).toBeDefined();
+      await typeInto(t, 'Start pressure', '200');
+
+      await pressSave(t);
+      await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+      expect(saved()).toHaveLength(1);
+    });
+
+    it('shows an imported second gas as Cylinder 2 with no role chosen', async () => {
+      const target = dive({
+        id: 'target', date: '2026-08-16',
+        tanks: [
+          tank({ role: 'back', sizeL: 12, material: 'steel', o2Pct: 21, startBar: 200, endBar: 50 }),
+          tank({ role: null, sizeL: null, material: null, o2Pct: 50, startBar: 190, endBar: 120 }),
+        ],
+      });
+      stubLogbookFor(target);
+      const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+      await openGroup(t, 'Gas & cylinders');
+      const head = findButton(t, 'Cylinder 2: ');
+      expect(head?.props?.accessibilityLabel).toBe('Cylinder 2: EAN50');
+      await fireEvent.press(head!);
+      for (const index of [0, 1, 2]) {
+        expect(findChip(t, 'Role', index)?.props?.accessibilityState?.selected).toBe(false);
+      }
+      expect(nth(t, 'Cylinder 2 start pressure', 0)?.props?.value).toBe('190');
+    });
+
+    it('labels the blocks in Czech', async () => {
+      setActiveLanguage('cs');
+      try {
+        const t = await render(<DiveFormScreen mode="create" />);
+        const add = findButton(t, '+ Přidat láhev');
+        expect(add).toBeDefined();
+        await fireEvent.press(add!);
+        const said = textIn(t);
+        expect(said).toContain('Deko');
+        expect(said).toContain('Odebrat');
+        expect(findButton(t, 'Deko: ')).toBeDefined();
+      } finally {
+        await cleanup();
+        setActiveLanguage('en');
+      }
+    });
   });
 
   it('labels the group in Czech', async () => {

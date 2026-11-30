@@ -1246,6 +1246,8 @@ describe('the app content column', () => {
     'mapDirectoryActionPill',
     'mapSheetAction',
     'mapSheetActionPill',
+    // *+ Add cylinder* (#44): the pill's own label padding, inside the 48 dp target around it.
+    'formAddCylinderPill',
     // The focused field's card (2026-11-14): its padding is a distance inside the card, and its
     // negative margin exactly undoes it, so what the card holds sits on the column. That
     // cancellation is asserted on its own below rather than taken on trust here.

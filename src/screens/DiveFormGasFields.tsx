@@ -343,6 +343,7 @@ export function PressurePairRow({
   units,
   scheme,
   spokenAs,
+  focusStart,
 }: {
   control: FormControl;
   index: number;
@@ -350,6 +351,8 @@ export function PressurePairRow({
   units: UnitSystem;
   scheme: ColorScheme;
   spokenAs?: string;
+  /** Focus the start pressure as the row appears: a cylinder the diver just added. */
+  focusStart?: boolean;
 }) {
   const styles = makeStyles(scheme);
   const keepInView = useKeepInView();
@@ -372,6 +375,7 @@ export function PressurePairRow({
             label={startLabel}
             scheme={scheme}
             onHold={hold}
+            focusOnMount={focusStart}
           />
           <Text style={styles.pressureArrow}>→</Text>
           <PressureSlot
@@ -396,17 +400,24 @@ function PressureSlot({
   label,
   scheme,
   onHold,
+  focusOnMount,
 }: {
   control: FormControl;
   name: FieldPath<DiveFormInput>;
   label: string;
   scheme: ColorScheme;
   onHold: (holding: boolean) => void;
+  focusOnMount?: boolean;
 }) {
   const styles = makeStyles(scheme);
   const [focused, setFocused] = useState(false);
   const input = useRef<TextInput | null>(null);
   const step = useFocusChainStep(name, true);
+  useEffect(() => {
+    if (focusOnMount === true) input.current?.focus();
+    // Once, as the row appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <Controller
       control={control}
