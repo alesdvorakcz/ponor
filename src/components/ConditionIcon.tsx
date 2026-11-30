@@ -119,6 +119,22 @@ export function DepthGlyph({ depth, scheme }: { depth: 'max' | 'avg'; scheme: Co
   return <FigureGlyph figure={depth === 'max' ? 'maxDepth' : 'avgDepth'} scheme={scheme} />;
 }
 
+/**
+ * A gear item's drawing at the row size (`settingsGearIcon`, theme/styles.ts), for Settings' *My gear*
+ * list: `FigureGlyph`'s shape, so one owner decides its size, its ink and its ground.
+ */
+export function GearGlyph({ type, scheme }: { type: string | null; scheme: ColorScheme }) {
+  const styles = makeStyles(scheme);
+  return (
+    <ConditionIcon
+      name={gearIcon(type)}
+      ink={styles.settingsGearIcon.color as ColorValue}
+      ground={styles.screen.backgroundColor as ColorValue}
+      size={styles.settingsGearIcon.width}
+    />
+  );
+}
+
 export type IconField = 'entry' | 'waterBody' | 'weather' | 'waves' | 'visibility' | 'current' | 'surge' | 'configuration' | 'suit' | 'siteType' | 'feature';
 
 /**

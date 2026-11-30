@@ -33,6 +33,7 @@ import { readExportSource } from '../db/exportSource';
 import { importFiles, type ImportOutcome } from '../db/importDives';
 import { setDivesBefore, setLanguage, setUnitSystem } from '../db/settings';
 import { useCertifications } from '../db/useCertifications';
+import { useGearItems, useGearUse } from '../db/useGearItems';
 import { useDivesBefore } from '../db/useDivesBefore';
 import { useLanguagePreference } from '../db/useLanguage';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -40,9 +41,10 @@ import { type ExportSource } from '../domain/dataExport';
 import { todayCalendarDate } from '../domain/datetime';
 import { dive } from '../domain/diveFixture';
 import { importerLabels } from '../domain/import/registry';
-import { type Certification } from '../domain/types';
+import { type Certification, type GearItem } from '../domain/types';
+import { type GearUse } from '../domain/gear';
 import { UNIT_SYSTEMS } from '../format/units';
-import { LANGUAGE_PREFERENCES, setActiveLanguage, type LanguagePreference } from '../i18n';
+import { LANGUAGE_PREFERENCES, setActiveLanguage, t as t0, type LanguagePreference } from '../i18n';
 import {
   LOCATION_PERMISSION_STATES,
   locationPermission,
@@ -81,6 +83,8 @@ jest.mock('../db/useLanguage', () => ({ useLanguagePreference: jest.fn() }));
 // the three above are — it is a database read, and this screen must render against any wallet,
 // and against a read that failed, without one.
 jest.mock('../db/useCertifications', () => ({ useCertifications: jest.fn() }));
+// The gear list and its counts (#58): two live reads, stubbed per case by `stubSettings`.
+jest.mock('../db/useGearItems', () => ({ useGearItems: jest.fn(), useGearUse: jest.fn() }));
 // **What day it is, faked so a wallet row can be judged against a known one** (M3b). §4.1 gives
 // that question to `domain/datetime.ts`, and this screen asks it once per render and hands the
 // answer down — so faking the OWNER is what proves the screen asks it, where a fixed date in a
@@ -167,6 +171,8 @@ const mockUseUnitSystem = useUnitSystem as jest.Mock;
 const mockUseDivesBefore = useDivesBefore as jest.Mock;
 const mockUseLanguagePreference = useLanguagePreference as jest.Mock;
 const mockUseCertifications = useCertifications as jest.Mock;
+const mockUseGearItems = useGearItems as jest.Mock;
+const mockUseGearUse = useGearUse as jest.Mock;
 const mockSetUnitSystem = setUnitSystem as jest.Mock;
 const mockSetDivesBefore = setDivesBefore as jest.Mock;
 const mockSetLanguage = setLanguage as jest.Mock;
@@ -269,6 +275,11 @@ function stubSettings({
   divesBeforeResolved = true,
   permission = 'granted',
   language = 'system',
+  gear = [],
+  gearUse = {},
+  gearError,
+  gearResolved = true,
+  gearUseError,
 }: {
   units?: string;
   divesBefore?: number | null;
@@ -278,6 +289,11 @@ function stubSettings({
   divesBeforeResolved?: boolean;
   permission?: LocationPermissionState;
   language?: LanguagePreference;
+  gear?: GearItem[];
+  gearUse?: Record<string, GearUse>;
+  gearError?: Error;
+  gearResolved?: boolean;
+  gearUseError?: Error;
 } = {}) {
   // A fresh promise per call, never one resolved object handed back for ever: this screen
   // reads the permission again every time the app returns to the foreground, and a stub that
@@ -300,6 +316,12 @@ function stubSettings({
     certifications: [...certifications],
     error: certificationsError,
     resolved: certificationsResolved,
+  }));
+  mockUseGearItems.mockImplementation(() => ({ items: [...gear], error: gearError, resolved: gearResolved }));
+  mockUseGearUse.mockImplementation(() => ({
+    use: new Map(Object.entries(gearUse)),
+    error: gearUseError,
+    resolved: true,
   }));
 }
 
@@ -361,6 +383,8 @@ afterEach(() => {
   mockUseDivesBefore.mockReset();
   mockUseLanguagePreference.mockReset();
   mockUseCertifications.mockReset();
+  mockUseGearItems.mockReset();
+  mockUseGearUse.mockReset();
   mockSetUnitSystem.mockReset();
   mockSetDivesBefore.mockReset();
   mockSetLanguage.mockReset();
@@ -755,6 +779,7 @@ it('carries no delete of its own, so the list stays a list', async () => {
       'Location access: Allowed',
       'Edit certification PADI Rescue Diver',
       'Add a certification',
+      'Add an item',
       'Open account & sync',
       'Export as CSV',
       'Export as JSON',
@@ -940,6 +965,118 @@ it('says nothing about the wallet before the read has answered, nor when it is s
 });
 
 // ---------------------------------------------------------------------------------------
+// My gear (#58)
+// ---------------------------------------------------------------------------------------
+
+let gearSeq = 0;
+const gearItem = (over: Partial<GearItem> = {}): GearItem => ({
+  id: `gear-${String(gearSeq++).padStart(4, '0')}`,
+  name: 'Big torch',
+  type: 'torch',
+  retiredAt: null,
+  createdAt: '2026-08-16T00:00:00.000Z',
+  updatedAt: '2026-08-16T00:00:00.000Z',
+  dirty: false,
+  deletedAt: null,
+  ...over,
+});
+
+function gearButton(t: RenderResult, label: string) {
+  const [node] = t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === label) : [];
+  if (!node) throw new Error(`SettingsScreen rendered no control labelled "${label}"`);
+  return node;
+}
+
+it('lists the diver\'s gear in the item order, each with its type and how many dives it has been on', async () => {
+  const torch = gearItem({ name: 'Big torch', type: 'torch' });
+  const mask = gearItem({ name: 'My mask', type: 'mask' });
+  const reg = gearItem({ name: null, type: 'regulator' });
+  stubSettings({ gear: [reg, mask, torch], gearUse: { [torch.id]: { dives: 27, holders: 28 }, [mask.id]: { dives: 1, holders: 1 } } });
+  const t = await render(<SettingsScreen />);
+  const lines = textIn(t);
+
+  expect(lines).toContain('My gear');
+  expect(lines).toContain('Torch · 27 dives');
+  expect(lines).toContain('Mask · 1 dive');
+  expect(lines).toContain('Regulator · 0 dives');
+  const [section = -1, regulator = -1, maskLine = -1, torchLine = -1] = ['My gear', 'Regulator · 0 dives', 'Mask · 1 dive', 'Torch · 27 dives'].map((n) => lines.indexOf(n));
+  expect(regulator).toBeGreaterThan(section);
+  expect(maskLine).toBeGreaterThan(regulator);
+  expect(torchLine).toBeGreaterThan(maskLine);
+});
+
+it('says no count rather than a made-up zero when the dives could not be counted', async () => {
+  stubSettings({ gear: [gearItem()], gearUseError: new Error('no db') });
+  const t = await render(<SettingsScreen />);
+  expect(textIn(t)).toContain('Torch');
+  expect(textIn(t).join(' ')).not.toContain('Torch ·');
+});
+
+it('opens the item page from a row, and a new one from Add an item', async () => {
+  const torch = gearItem();
+  stubSettings({ gear: [torch] });
+  const t = await render(<SettingsScreen />);
+
+  await act(async () => {
+    fireEvent.press(gearButton(t, 'Edit Big torch'));
+  });
+  expect(mockPush).toHaveBeenCalledWith(`/gear/${torch.id}`);
+
+  await act(async () => {
+    fireEvent.press(gearButton(t, 'Add an item'));
+  });
+  expect(mockPush).toHaveBeenCalledWith('/gear/new');
+});
+
+it('lists retired items behind Retired · N, and only when there are some', async () => {
+  const old = gearItem({ name: 'Old mask', type: 'mask', retiredAt: '2026-01-01T00:00:00.000Z' });
+  const older = gearItem({ name: 'Older fins', type: 'fins', retiredAt: '2025-01-01T00:00:00.000Z' });
+  stubSettings({ gear: [gearItem(), old, older] });
+  const t = await render(<SettingsScreen />);
+
+  expect(textIn(t)).toContain('Retired · 2');
+  expect(textIn(t)).not.toContain('Old mask');
+
+  await act(async () => {
+    fireEvent.press(gearButton(t, 'Retired · 2'));
+  });
+  expect(textIn(t)).toContain('Old mask');
+  expect(textIn(t)).toContain('Older fins');
+  await act(async () => {
+    fireEvent.press(gearButton(t, 'Edit Old mask'));
+  });
+  expect(mockPush).toHaveBeenCalledWith(`/gear/${old.id}`);
+
+  stubSettings({ gear: [gearItem()] });
+  expect(textIn(await render(<SettingsScreen />)).join(' ')).not.toContain('Retired ·');
+});
+
+it('says the gear could not be read, and nothing before there is an answer', async () => {
+  stubSettings({ gearError: new Error('no database') });
+  expect(textIn(await render(<SettingsScreen />))).toContain("Couldn't load your gear. Try again.");
+
+  stubSettings({ gearError: new Error('x'), gearResolved: false });
+  expect(textIn(await render(<SettingsScreen />))).not.toContain("Couldn't load your gear. Try again.");
+});
+
+it('names gear in the three sentences that list what the logbook holds', () => {
+  expect(t0('settings.exportContents')).toBe('Your dives, certifications, gear, and the sites and centres you added.');
+  expect(t0('settings.startOverBody')).toContain('Every dive, certification and item of gear is deleted');
+  expect(t0('settings.deleteAccountBody')).toContain('dives, certifications, gear');
+});
+
+// Review Focus 5: the four Czech forms, through the real catalogue.
+it('counts dives in Czech with the right form', () => {
+  setActiveLanguage('cs');
+  try {
+    const word = (count: number) => t0('settings.gearDives', { type: 'Svítilna', count }).replace('Svítilna · ', '');
+    expect([0, 1, 2, 5].map(word)).toEqual(['0 ponorů', '1 ponor', '2 ponory', '5 ponorů']);
+  } finally {
+    setActiveLanguage('en');
+  }
+});
+
+// ---------------------------------------------------------------------------------------
 // Scope and grammar
 // ---------------------------------------------------------------------------------------
 
@@ -981,7 +1118,7 @@ it('carries §3’s four labelled settings and no more', async () => {
 // "The form is the dive detail you can type into", and Settings is that same grammar asking
 // about the app. Both rows must be the form's own `formField` row — a screen that drew its
 // own boxes would look right in a screenshot and be a third vocabulary in the code.
-// Ten rows with one card: Units, §3's language, Dives before Ponor, §3's location access, the card's own, *Add a certification*, §3's account &
+// Eleven rows with one card: Units, §3's language, Dives before Ponor, §3's location access, the card's own, *Add a certification*, *Add an item* (#58), §3's account &
 // sync, M3i's two export rows and Task 7's *Import dives* — every one of them the same
 // `formField` row, so a card, a report, an action and a destination are rows of this
 // screen rather than new kinds of object drawn beside them.
@@ -991,7 +1128,7 @@ it('uses the form’s own row grammar rather than inventing a third one', async 
   });
   const t = await render(<SettingsScreen />);
   const rows = t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').formField)) : [];
-  expect(rows).toHaveLength(10);
+  expect(rows).toHaveLength(11);
 });
 
 // §0.6: "Figures in mono, names in sans." A dive count is a figure, and the keypad it asks

@@ -4582,6 +4582,49 @@ function build(scheme: ColorScheme) {
     certificationNotice: noticeBanner,
     certificationNoticeText: noticeBannerText,
     // ------------------------------------------------------------------------------------
+    // My gear (#58): the item page, `certificationHeading`'s shape one list over
+    // ------------------------------------------------------------------------------------
+    gearHeading: {
+      ...screenHeading,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    // What the diver's own figures say about the item (*Used on 27 dives*): row metadata, so mono.
+    gearStateLine: {
+      ...settingsRowMeta,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 14,
+    },
+    // The sentence under an action saying what it does: `captionBlock`'s treatment.
+    gearNote: captionBlock,
+    gearNoteText: captionText,
+    // Retire, Put back and Delete are text actions, the shape *Delete certification* has.
+    gearAction: mutedControl,
+    gearActionLabel: mutedControlLabel,
+    gearNotice: noticeBanner,
+    gearNoticeText: noticeBannerText,
+    // A gear row on Settings: the type's drawing at 28 pt, then the name over its meta line. The ink is
+    // the rows' label ink so the drawing never reads louder than the word beside it (§0.6).
+    settingsGearRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      minHeight: 56,
+      paddingHorizontal: CONTENT_INSET,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    settingsGearIcon: {
+      width: 28,
+      height: 28,
+      color: rowLabel.color,
+    },
+    settingsGearText: {
+      flex: 1,
+      flexShrink: 1,
+    },
+    settingsGearName: settingsRowInk,
+    settingsGearMeta: settingsRowMeta,
+    // ------------------------------------------------------------------------------------
     // Settings (DESIGN.md §3: units, `dives_before`, and the certification list)
     // ------------------------------------------------------------------------------------
     // The screen is a column of §0.6 rows, exactly as the form is — "a field is a row, label
