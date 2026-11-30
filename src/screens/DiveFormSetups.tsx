@@ -9,6 +9,7 @@ import {
   type TankFormInput,
 } from '../domain/diveFormSchema';
 import { TANK_PRESSURE_FIELDS } from '../domain/carryOver';
+import { blankBackGas, withBackGas } from '../domain/cylinders';
 import { applySetup, recentSetups, type Setup } from '../domain/setups';
 import type { Dive, Tank } from '../domain/types';
 import { formatSetup } from '../format/display';
@@ -38,17 +39,23 @@ export interface RecentSetupChipsProps {
   units: UnitSystem;
   scheme: ColorScheme;
   carryOver: CarryOverControls;
+  /** Which back gas a setup with none is given: air on a new dive, nothing said on an edit. */
+  mode: 'create' | 'edit';
 }
 
 export function RecentSetupChips(props: RecentSetupChipsProps) {
-  const { dives, tanks, setValue, getValues, units, scheme, carryOver } = props;
+  const { dives, tanks, setValue, getValues, units, scheme, carryOver, mode } = props;
   const styles = makeStyles(scheme);
   const setups = recentSetups(dives, toStoredTanks(tanks as DiveFormInput['tanks'], units));
   if (setups.length === 0) return null;
 
   const apply = (setup: Setup) => {
     const before = (getValues('tanks') ?? []) as unknown as Tank[];
-    const applied = applySetup(before, setup);
+    // A setup learned from a dive stored with no back gas (only a deco) is given one first, as
+    // every seed is (R13): the group is drawn from the back gas, and the back gas's typed
+    // pressures then stay on it like any other.
+    const tanks = withBackGas(setup.tanks, blankBackGas(mode));
+    const applied = applySetup(before, { ...setup, tanks });
     // Pressures stay as the diver typed them (their units); the rest is the setup's, converted.
     const written = applied.map((tank) => {
       const shown = toDisplayTank({ ...tank, startBar: null, endBar: null }, units);

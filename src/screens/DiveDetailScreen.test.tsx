@@ -502,6 +502,20 @@ it('shows a role this build does not know by its own word', async () => {
   expect(texts).toContain('Sling');
 });
 
+// R13: a dive stored with a deco and no back gas (an older build, another device) must not read
+// as a dive breathed on that deco alone, so its one cluster keeps its role heading.
+it('heads a lone cylinder that is not the back gas with its role', async () => {
+  const d = dive({
+    date: '2026-08-16',
+    tanks: [tank({ role: 'deco', sizeL: 7, o2Pct: 50, startBar: 200, endBar: 150 })],
+  });
+  stubDives({ dives: [d], numbers: new Map(), error: undefined });
+  mockUseLocalSearchParams.mockReturnValue({ id: d.id });
+  const texts = textIn(await render(<DiveDetailScreen id={d.id} />));
+  expect(texts.filter((s) => s === 'Deco')).toHaveLength(1);
+  expect(texts).not.toContain('Back gas');
+});
+
 it('shows every cylinder its own MOD, because there is no single dive MOD', async () => {
   const d = dive({
     date: '2026-06-04',

@@ -17,7 +17,7 @@ import {
   unknownOptionMessage,
 } from './diveFormSchema';
 import { type UnitSystem } from '../format/units';
-import { normalizeTanks } from './cylinders';
+import { blankBackGas, normalizeTanks } from './cylinders';
 import {
   CONDITION_SCALE_VALUES,
   ENTRY_VALUES,
@@ -710,6 +710,20 @@ describe('working in the diver’s own units', () => {
     it('leaves a cylinder alone whose pressures the imperial diver only read', () => {
       const stored = { tanks: [{ role: null, sizeBasis: null, sizeL: 12, configuration: 'single' as const, workingBar: 232, o2Pct: 32, hePct: null, startBar: 200, endBar: 50, material: 'steel' as const }] };
       expect(patchAfterEditing(stored, {}, 'imperial')).toEqual({});
+    });
+
+    // #44, R13: a dive stored with only a deco opens with an empty back gas put first, so the
+    // deco sits one place later in the form than in the stored array. Its figures must still be
+    // read against the stored deco, or every imperial pressure reads as a change.
+    it('writes nothing for a stored deco-only dive opened with the back gas put first', () => {
+      const deco: Tank = {
+        role: 'deco', sizeBasis: null, material: 'alu', configuration: 'single', sizeL: 5.7, workingBar: 207,
+        o2Pct: 50, hePct: null, startBar: 200, endBar: 150,
+      };
+      const original = dive({ tanks: [deco] });
+      const shown = toDisplayUnits(original, 'imperial');
+      const values = diveFormSchema.parse({ ...shown, tanks: [blankBackGas('edit'), ...(shown.tanks ?? [])] });
+      expect(toDivePatch(original, values, 'imperial')).toEqual({});
     });
   });
 

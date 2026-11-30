@@ -49,6 +49,7 @@ import { setOpenFormGroups } from '../db/settings';
 import { useOpenFormGroups } from '../db/useOpenFormGroups';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { CARRIED_FIELDS, carryOverFrom, shiftTankPaths, type TankMove } from '../domain/carryOver';
+import { blankBackGas, withBackGas } from '../domain/cylinders';
 import { todayCalendarDate } from '../domain/datetime';
 import { type PlaceKind } from '../domain/placePicker';
 import {
@@ -121,21 +122,23 @@ import { GasGroupBody, assumptionWrites, cylinderRowStartsOpen, tankFieldOrder }
 
 /**
  * The cylinder an untouched form shows (#44): the back gas, on air, with nothing else said. Air
- * is the default and records nothing on its own (`isRecordedTank`), and with no size and no answer
- * the back gas is what the live assumption fills (`assumptionWrites`, DiveFormGas.tsx).
+ * is the default and records nothing on its own (`isRecordedTank`) — only beside another cylinder
+ * that does (`finalizeTanks`, R13) — and with no size and no answer the back gas is what the live
+ * assumption fills (`assumptionWrites`, DiveFormGas.tsx).
  */
-const EMPTY_TANK: TankFormInput = {
-  role: 'back',
-  material: null,
-  configuration: null,
-  sizeL: null,
-  workingBar: null,
-  o2Pct: 21,
-  hePct: null,
-  startBar: null,
-  endBar: null,
-  sizeBasis: null,
-};
+const EMPTY_TANK: TankFormInput = blankBackGas('create');
+
+/**
+ * `values` with the back gas the *Gas & cylinders* group is drawn from (#44, R13): its cylinders
+ * as they are when one of them is back gas, else `blankBackGas(mode)` put first — air on a new
+ * dive, nothing at all on an edit, so an untouched edit writes nothing the dive did not hold
+ * (`toDivePatch` pairs against the same seed). Without it a previous dive that recorded no
+ * cylinders, or a dive stored with only a deco, opens a group with no gas, no cylinder row, no
+ * setups and no *+ Add cylinder*.
+ */
+function withBackGasSeeded(values: DiveFormInput, mode: 'create' | 'edit'): DiveFormInput {
+  return { ...values, tanks: withBackGas(values.tanks ?? [], blankBackGas(mode) as TankFormInput) };
+}
 
 /**
  * The form's own baseline, independent of carry-over. `carryOverFrom(null)` (Task 3)
@@ -229,20 +232,18 @@ const FORM_FIELDS = Object.keys(diveFormSchema.shape) as (keyof DiveFormValues)[
  * name — `FORM_FIELDS` above, never a hand-written list — because `DiveFormValues` and
  * `Dive` name the same fields the same way, which the assertion above pins.
  *
- * `tanks` gets `blankFormValues()`'s single blank cylinder when the dive recorded none, for
- * exactly the reason `initialFormValues` does: the gas group draws its rows from the back-gas
- * cylinder the form holds (DiveFormGas.tsx), and with none it would offer nothing to fill in.
- * `toDivePatch` (diveFormSchema.ts) treats a blank cylinder and no cylinder as the same claim
- * in both directions, so that blank never turns into a write.
+ * `tanks` gets an empty back gas put first when the dive holds none — no cylinders at all, or
+ * only a deco (`withBackGasSeeded`): the gas group draws its rows from the back-gas cylinder the
+ * form holds (DiveFormGas.tsx), and with none it would offer nothing to fill in. It says nothing,
+ * not even air, so `toDivePatch` (diveFormSchema.ts) — which finalizes both sides and pairs the
+ * figures against this same seed — never turns it into a write.
  */
 function diveToFormValues(dive: Dive): DiveFormInput {
-  const blank = blankFormValues();
-  const values = { ...blank } as Record<string, unknown>;
+  const values = { ...blankFormValues() } as Record<string, unknown>;
   for (const field of FORM_FIELDS) {
     values[field] = (dive as unknown as Record<string, unknown>)[field];
   }
-  const seeded = values as DiveFormInput;
-  return seeded.tanks !== undefined && seeded.tanks.length > 0 ? seeded : { ...seeded, tanks: blank.tanks };
+  return withBackGasSeeded(values as DiveFormInput, 'edit');
 }
 
 /**
@@ -272,14 +273,15 @@ function carryOverSource(mode: 'create' | 'edit', dives: Dive[]): Dive | null {
  * `carryOverFrom(null)` returns `{}`, so a `null` source (a first-ever dive, or edit mode)
  * leaves the blank baseline exactly as it is.
  *
- * `tanks` is re-asserted after the merge rather than taken from the spread. `[]` is a
- * legitimate value on the previous dive — "an empty array already means no cylinders
- * recorded" (DESIGN.md §6) — and `carryOverFrom` copies it faithfully, but carrying it
- * through here would drop the single blank cylinder `blankFormValues()` guarantees, and the gas
- * group — which draws its rows from the back-gas cylinder the form holds — would offer no gas,
- * no cylinder and no pressures to fill in; two divers who both left the group untouched would
- * also see different forms purely because of what their previous dives happened to record.
- * What the previous dive recorded is a fact about that dive, not about this one.
+ * `tanks` is taken from the spread as carried — `[]`, or a deco with no back gas, included —
+ * and the back gas is put in front of it afterwards (`withBackGasSeeded`, in `seedStateFor`),
+ * once the carried marks are known, so the marks stay on what was carried and the back gas put
+ * first wears none. `[]` is a legitimate value on the previous dive — "an empty array already means no
+ * cylinders recorded" (DESIGN.md §6) — but the gas group, which draws its rows from the back-gas
+ * cylinder the form holds, would offer no gas, no cylinder and no pressures to fill in; two
+ * divers who both left the group untouched would also see different forms purely because of
+ * what their previous dives happened to record. What the previous dive recorded is a fact about
+ * that dive, not about this one.
  *
  * Callers must not treat this as a one-shot read: `useDives()` starts empty and resolves
  * asynchronously (`useLiveQuery`'s own initial state, well after this screen's first
@@ -288,9 +290,7 @@ function carryOverSource(mode: 'create' | 'edit', dives: Dive[]): Dive | null {
  * option rather than `defaultValues` alone.
  */
 function initialFormValues(source: Dive | null): DiveFormInput {
-  const blank = blankFormValues();
-  const values = { ...blank, ...carryOverFrom(source) };
-  return values.tanks !== undefined && values.tanks.length > 0 ? values : { ...values, tanks: blank.tanks };
+  return { ...blankFormValues(), ...carryOverFrom(source) };
 }
 
 /**
@@ -335,13 +335,13 @@ function hasCarriedValue(value: unknown): boolean {
  * currently reads — rather than being silently skipped here and needing this function
  * revisited the day one of those fields grows a chip of its own.
  */
-function computeCarriedPaths(values: DiveFormInput, carriedTanks: boolean): Set<string> {
+function computeCarriedPaths(values: DiveFormInput): Set<string> {
   const paths = new Set<string>();
   for (const field of CARRIED_FIELDS) {
     if (field === 'tanks') {
-      // The blank cylinder a dive that recorded none is given holds the form's own defaults (the
-      // back role, air since #44), and a default is not something the last dive said.
-      if (!carriedTanks) continue;
+      // Read before the back gas is put in front of the carried cylinders (`seedStateFor`): it
+      // holds the form's own defaults (the back role, air since #44), and a default is not
+      // something the last dive said.
       values.tanks?.forEach((tank, index) => {
         for (const key of Object.keys(tank)) {
           if (hasCarriedValue((tank as Record<string, unknown>)[key])) {
@@ -655,8 +655,12 @@ function seedStateFor(
       salinityPin,
     };
   }
-  const seeded = seedValues(initialFormValues(seed));
-  const marked = seed === null ? new Set<string>() : computeCarriedPaths(seeded, seed.tanks.length > 0);
+  const carried = seedValues(initialFormValues(seed));
+  const seeded = withBackGasSeeded(carried, 'create');
+  // The carried cylinders' marks move one place on when the back gas went in front of them.
+  const inserted = (seeded.tanks?.length ?? 0) > (carried.tanks?.length ?? 0) ? [0] : [];
+  const marked =
+    seed === null ? new Set<string>() : shiftTankPaths(computeCarriedPaths(carried), { inserted });
   for (const field of typed) marked.delete(field);
   // The site's three columns outrank carry-over's (§2.1), so a row the site is answering for
   // is not a row that came from the diver's last dive — whatever the seed values still say

@@ -8,7 +8,7 @@ import {
   type UnitSystem,
 } from '../format/units';
 import { t } from '../i18n';
-import { cylinderName, finalizeTanks, namedCylinder } from './cylinders';
+import { blankBackGas, cylinderName, finalizeTanks, namedCylinder, withBackGas } from './cylinders';
 import { isCalendarDate } from './datetime';
 import {
   CONFIGURATION_VALUES,
@@ -1022,12 +1022,15 @@ export function toDivePatch(
     if (!Object.is(next, before[key])) patch[key] = next;
   }
 
-  // Converted against the cylinder sitting at the same index of the STORED array, not
-  // against the filtered one below: `isRecordedTank` can drop a blank cylinder from either
-  // side and shift the pairing, and the value being preserved belongs to a position in the
-  // stored dive, not to a position in a filtered view of it.
+  // Converted against the cylinder sitting at the same index of the stored array as the form
+  // was seeded with it — the back gas put first when the dive holds none (`withBackGas`, #44), so
+  // a stored deco-only dive's deco still pairs with itself — and not against the filtered one
+  // below: `isRecordedTank` can drop a blank cylinder from either side and shift the pairing, and
+  // the value being preserved belongs to a position in the stored dive, not to a position in a
+  // filtered view of it.
+  const seeded = withBackGas(original.tanks, blankBackGas('edit'));
   const nextTanks = finalizeTanks(
-    tanks.map((tank, index) => toStoredTank(tank, original.tanks[index], units)),
+    tanks.map((tank, index) => toStoredTank(tank, seeded[index], units)),
   );
   // Finalized like the form side, so a stored assumption with no pressure (another device,
   // an older build) is not read as a change on an untouched edit.

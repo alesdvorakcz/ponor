@@ -5,6 +5,7 @@ import {
   assumedCylinder,
   cylinderName,
   GAS_KINDS,
+  blankBackGas,
   finalizeTanks,
   gasKind,
   isAssumptionEligible,
@@ -13,6 +14,7 @@ import {
   normalizeTanks,
   usesAssumedSize,
   withAssumption,
+  withBackGas,
   withoutAssumedSize,
 } from './cylinders';
 import { isRecordedTank } from './diveFormSchema';
@@ -208,8 +210,30 @@ describe('isBackGas', () => {
     ['stage', 0, false],
     ['deco', 0, false],
     ['bailout', 0, false],
+    // A role this build does not know reads as the first cylinder's, so a foreign row shows as
+    // the back gas instead of vanishing; its word stays stored (§10 store-and-flag).
+    ['sling', 0, true],
+    ['sling', 1, false],
   ])('reads role %s at index %s as %s', (role, index, expected) => {
     expect(isBackGas({ ...defaults, role: role as Tank['role'] }, index)).toBe(expected);
+  });
+});
+
+describe('blankBackGas / withBackGas', () => {
+  it('is air on a new dive and nothing at all on an edit, in the back role either way', () => {
+    expect(blankBackGas('create')).toEqual(defaults);
+    expect(blankBackGas('edit')).toEqual({ ...defaults, o2Pct: null });
+  });
+  it('puts the blank first only when no cylinder is back gas', () => {
+    const deco: Tank = { ...defaults, role: 'deco', o2Pct: 50 };
+    const blank = blankBackGas('edit');
+    expect(withBackGas([deco], blank)).toEqual([blank, deco]);
+    expect(withBackGas([], blank)).toEqual([blank]);
+    const back: Tank = { ...defaults, sizeL: 12 };
+    expect(withBackGas([back, deco], blank)).toEqual([back, deco]);
+    // A first cylinder in a role this build does not know is the back gas, so nothing is added.
+    const sling = { ...defaults, role: 'sling' as Tank['role'] };
+    expect(withBackGas([sling], blank)).toEqual([sling]);
   });
 });
 
@@ -298,6 +322,24 @@ describe('finalizeTanks', () => {
     expect(finalizeTanks([{ ...defaults, sizeBasis: 'not_specified', startBar: 200 }])).toEqual([
       { ...defaults, sizeBasis: 'not_specified', startBar: 200 },
     ]);
+  });
+  // R13: the back gas on air is what the diver breathed beside the deco, so a deco alone would
+  // read as the dive's only gas.
+  it('keeps a back gas on air beside another recorded cylinder', () => {
+    const deco: Tank = { ...defaults, role: 'deco', o2Pct: 50, startBar: 200, endBar: 150 };
+    expect(finalizeTanks([defaults, deco])).toEqual([defaults, deco]);
+    // The assumption with no pressure still goes first, and the air it leaves is kept.
+    expect(finalizeTanks([assumed12, deco])).toEqual([defaults, deco]);
+  });
+  it('drops a back gas holding nothing at all, even beside a deco', () => {
+    const deco: Tank = { ...defaults, role: 'deco', o2Pct: 50, startBar: 200, endBar: 150 };
+    expect(finalizeTanks([{ ...defaults, o2Pct: null }, deco])).toEqual([deco]);
+  });
+  it('keeps no air-only cylinder that is not back gas, and no air beside nothing', () => {
+    const decoOnAir: Tank = { ...defaults, role: 'deco' };
+    expect(finalizeTanks([defaults, decoOnAir])).toEqual([]);
+    const deco: Tank = { ...defaults, role: 'deco', o2Pct: 50, startBar: 200 };
+    expect(finalizeTanks([defaults, deco, decoOnAir])).toEqual([defaults, deco]);
   });
 });
 

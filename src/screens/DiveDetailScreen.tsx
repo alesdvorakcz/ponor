@@ -816,30 +816,34 @@ function cylinderFields(group: readonly Tank[], units: UnitSystem): Field[] {
  * The dive's cylinders as clusters, in the order the diver carries them: every back-gas cylinder
  * (`isBackGas`: back, left, right, or the first with no role) forms one group where the first of
  * them stands, and each other cylinder is a group of its own, headed by its role. The heading is
- * null when there is only one group — the rows are then the whole story and a heading would only
- * repeat *Gas & cylinders*. A group with no rows to show is dropped, heading and all.
+ * null when the back gas is the only group — the rows are then the whole story and a heading
+ * would only repeat *Gas & cylinders*. A lone group that is not the back gas keeps its heading
+ * (R13), so a dive stored with only a deco never reads as breathed on that deco alone. A group
+ * with no rows to show is dropped, heading and all.
  */
 function cylinderGroups(
   tanks: readonly Tank[],
   units: UnitSystem,
 ): { key: number; heading: string | null; fields: Field[] }[] {
-  const groups: { key: number; heading: string; tanks: Tank[] }[] = [];
-  let back: { key: number; heading: string; tanks: Tank[] } | null = null;
+  type Group = { key: number; heading: string; tanks: Tank[]; back: boolean };
+  const groups: Group[] = [];
+  let back: Group | null = null;
   tanks.forEach((tank, index) => {
     if (isBackGas(tank, index)) {
       if (back === null) {
-        back = { key: index, heading: formatTankRole('back', 0), tanks: [] };
+        back = { key: index, heading: formatTankRole('back', 0), tanks: [], back: true };
         groups.push(back);
       }
       back.tanks.push(tank);
     } else {
-      groups.push({ key: index, heading: formatTankRole(tank.role, index), tanks: [tank] });
+      const heading = formatTankRole(tank.role, index);
+      groups.push({ key: index, heading, tanks: [tank], back: false });
     }
   });
   return groups
     .map((group) => ({
       key: group.key,
-      heading: groups.length > 1 ? group.heading : null,
+      heading: groups.length > 1 || !group.back ? group.heading : null,
       fields: cylinderFields(group.tanks, units),
     }))
     .filter((group) => group.fields.length > 0);

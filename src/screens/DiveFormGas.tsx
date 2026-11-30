@@ -198,6 +198,8 @@ export function GasGroupBody(props: GasGroupBodyProps) {
   const [added, setAdded] = useState<number | null>(null);
   const back = backIndices(tanks);
   const lead = back[0];
+  // Unreachable: every seed, and every setup tap, puts a back gas first when the cylinders hold
+  // none (R13). Kept as a guard so a list that somehow lacks one draws nothing rather than throws.
   if (lead === undefined) return null;
   const extras = tanks.flatMap((_tank, index) => (back.includes(index) ? [] : [index]));
   return (
@@ -210,6 +212,7 @@ export function GasGroupBody(props: GasGroupBodyProps) {
         units={props.units}
         scheme={props.scheme}
         carryOver={props.carryOver}
+        mode={props.mode}
       />
       <BackGas
         key={fields[lead]?.id ?? lead}

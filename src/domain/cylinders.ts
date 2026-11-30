@@ -1,6 +1,12 @@
 import { usedBar } from './derived';
 import { isRecordedTank } from './diveFormSchema';
-import type { SizeBasis, Tank, TankMaterial, TankRole } from './types';
+import {
+  TANK_ROLE_VALUES,
+  type SizeBasis,
+  type Tank,
+  type TankMaterial,
+  type TankRole,
+} from './types';
 
 /** The cylinders a diver names rather than measures. */
 export type NamedCylinderKey = '10' | '12' | '15' | 'AL80' | 'AL40' | '7';
@@ -104,10 +110,49 @@ export function gasKind(o2Pct: number | null, hePct: number | null): GasKind | n
   return o2Pct === 21 ? 'air' : 'nitrox';
 }
 
-/** Back gas: role back, left or right, or no role on the first cylinder. */
-export function isBackGas(tank: Tank, index: number): boolean {
-  if (tank.role === null) return index === 0;
-  return tank.role === 'back' || tank.role === 'left' || tank.role === 'right';
+const KNOWN_ROLES: ReadonlySet<unknown> = new Set(TANK_ROLE_VALUES);
+
+/**
+ * Back gas: role back, left or right, or the first cylinder when its role is none or one this
+ * build does not know — so a row a newer build wrote shows as the back gas instead of vanishing,
+ * its word kept as stored (§10 store-and-flag). Takes the form's raw cylinders too.
+ */
+export function isBackGas(tank: { readonly role?: unknown }, index: number): boolean {
+  const role = tank.role;
+  if (!KNOWN_ROLES.has(role)) return index === 0;
+  return role === 'back' || role === 'left' || role === 'right';
+}
+
+/**
+ * The back gas the form puts first when its cylinders hold none (#44): on air for a new dive,
+ * the form's default; with nothing at all for an edit, so opening and saving a stored dive
+ * writes nothing it did not hold.
+ */
+export function blankBackGas(mode: 'create' | 'edit'): Tank {
+  return {
+    role: 'back',
+    material: null,
+    configuration: null,
+    sizeL: null,
+    workingBar: null,
+    o2Pct: mode === 'create' ? 21 : null,
+    hePct: null,
+    startBar: null,
+    endBar: null,
+    sizeBasis: null,
+  };
+}
+
+/**
+ * `tanks` with a back gas: as they are when one of them is back gas, else `blank` put first. The
+ * dive form's *Gas & cylinders* group is drawn from the back gas, so a list without one — a
+ * previous dive that recorded none, a dive stored with only a deco — would offer nothing to fill.
+ */
+export function withBackGas<T extends { readonly role?: unknown }>(
+  tanks: readonly T[],
+  blank: T,
+): T[] {
+  return tanks.some((tank, index) => isBackGas(tank, index)) ? [...tanks] : [blank, ...tanks];
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -190,14 +235,19 @@ export function isAssumptionEligible(tank: Tank, index: number, mode: 'create' |
 /**
  * The form's cylinders as they are saved: an assumption with no pressure beside it is dropped
  * (nothing was measured, so there is nothing to compute from), then a cylinder that records
- * nothing is dropped. The defaults alone record nothing.
+ * nothing is dropped. The defaults alone record nothing — except that a back gas on air is kept
+ * beside another cylinder that is (R13): it is what the diver breathed, and without it a deco
+ * would read as the dive's only gas. A back gas with no gas at all is still dropped.
  */
 export function finalizeTanks(tanks: readonly Tank[]): Tank[] {
-  return tanks
-    .map((tank) =>
-      tank.sizeBasis === 'assumed' && tank.startBar === null && tank.endBar === null
-        ? withoutAssumedSize(tank)
-        : tank,
-    )
-    .filter(isRecordedTank);
+  const stripped = tanks.map((tank) =>
+    tank.sizeBasis === 'assumed' && tank.startBar === null && tank.endBar === null
+      ? withoutAssumedSize(tank)
+      : tank,
+  );
+  const recorded = stripped.map(isRecordedTank);
+  if (!recorded.includes(true)) return [];
+  return stripped.filter(
+    (tank, index) => recorded[index] || (isBackGas(tank, index) && tank.o2Pct === 21),
+  );
 }

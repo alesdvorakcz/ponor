@@ -8154,6 +8154,105 @@ describe('Gas & cylinders (#44)', () => {
       });
     });
 
+    // R13: the group is drawn from the back gas, so a form whose cylinders hold none showed no
+    // gas, no cylinder row, no setups and no + Add cylinder — and a deco saved without a back-gas
+    // pressure became the dive's only gas, then rode carry-over into every later dive.
+    describe('the back gas is always there', () => {
+      const al40 = () => namedCylinder('AL40');
+      const decoOnly = (over: Partial<Tank> = {}) =>
+        tank({ role: 'deco', sizeL: al40().sizeL, material: 'alu', workingBar: 207, o2Pct: 50, ...over });
+      const setupChipCount = (t: RenderResult) =>
+        buttonsOf(t).filter((n) => String(n.props?.accessibilityLabel ?? '').startsWith('Recent setups: ')).length;
+      const marksIn = (node: TestNode | undefined) =>
+        node ? node.queryAll((n) => n.props?.name === 'return').length : 0;
+
+      it('saves the back gas on air beside a deco, though the back gas has no pressure', async () => {
+        mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+        const t = await render(<DiveFormScreen mode="create" />);
+        await addCylinder(t);
+        await pressChip(t, 'Gas', extraChip(0).gas + 1);
+        // The back gas is on air, which draws no O₂ box, so the deco's is the first.
+        await typeNth(t, O2_LABEL, 0, '50');
+        await typeNth(t, 'Deco start pressure', 0, '200');
+        await typeNth(t, 'Deco end pressure', 0, '150');
+
+        await pressSave(t);
+        await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+        expect(saved()).toEqual([
+          expect.objectContaining({
+            role: 'back', o2Pct: 21, sizeL: null, material: null, sizeBasis: null, startBar: null, endBar: null,
+          }),
+          expect.objectContaining({ role: 'deco', o2Pct: 50, startBar: 200, endBar: 150 }),
+        ]);
+      });
+
+      it('opens the dive after a deco-only one with the back gas, the deco, setups and + Add cylinder', async () => {
+        mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+        stubDives({
+          dives: [
+            dive({ id: 'newest', date: '2026-08-10', tanks: [decoOnly()] }),
+            dive({ id: 'older', date: '2026-08-05', tanks: [tank({ role: 'back', sizeL: 15, material: 'steel', workingBar: null, o2Pct: 32 })] }),
+          ],
+        });
+        const t = await render(<DiveFormScreen mode="create" />);
+        await openGroup(t, 'Gas & cylinders');
+        expect(chosenGas(t)).toBe('Air');
+        expect(shownIn(t, 'Cylinder')).toBe('≈ 12 l steel');
+        expect(findTextInput(t, 'Start pressure')).toBeDefined();
+        const head = findButton(t, 'Deco: ');
+        expect(head?.props?.accessibilityLabel).toBe('Deco: AL40 · EAN50');
+        expect(setupChipCount(t)).toBeGreaterThan(0);
+        expect(findButton(t, '+ Add cylinder')).toBeDefined();
+        // The carried mark is the deco's: the back gas put in front of it was not carried.
+        expect(marksIn(head)).toBeGreaterThan(0);
+        expect(findClearCarried(t, 'Gas')).toBeUndefined();
+        await fireEvent.press(head!);
+        expect(buttonsOf(t).filter((n) => n.props?.accessibilityLabel === 'Clear carried Gas')).toHaveLength(1);
+
+        await pressSave(t);
+        await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+        expect(saved()).toEqual([
+          expect.objectContaining({ role: 'back', o2Pct: 21, sizeL: null }),
+          expect.objectContaining({ role: 'deco', o2Pct: 50, sizeL: al40().sizeL }),
+        ]);
+      });
+
+      it('opens a stored deco-only dive with a back gas, and an untouched save writes no cylinders', async () => {
+        const target = dive({ id: 'target', date: '2026-08-16', tanks: [decoOnly({ startBar: 200, endBar: 150 })] });
+        stubLogbookFor(target);
+        mockUpdate.mockResolvedValue(target);
+        const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+        await openGroup(t, 'Gas & cylinders');
+        expect(findPickerField(t, 'Cylinder')).toBeDefined();
+        // Nothing was said about the back gas, so no gas is chosen for it — not even air.
+        expect(chosenGas(t)).toBeUndefined();
+        expect(findButton(t, 'Deco: ')).toBeDefined();
+        expect(findButton(t, '+ Add cylinder')).toBeDefined();
+
+        await pressSave(t);
+        await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+        expect(writtenPatch()).not.toHaveProperty('tanks');
+      });
+
+      it('shows a first cylinder in a role this build does not know as the back gas', async () => {
+        const target = dive({
+          id: 'target', date: '2026-08-16',
+          tanks: [tank({ role: 'sling' as Tank['role'], sizeL: 12, material: 'steel', workingBar: null, o2Pct: 32, startBar: 200, endBar: 50 })],
+        });
+        stubLogbookFor(target);
+        mockUpdate.mockResolvedValue(target);
+        const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+        await openGroup(t, 'Gas & cylinders');
+        expect(shownIn(t, 'Cylinder')).toBe('12 l steel');
+        expect(chosenGas(t)).toBe('Nitrox');
+        expect(findTextInput(t, 'Start pressure')?.props?.value).toBe('200');
+        // Its word stays stored: an untouched save writes nothing.
+        await pressSave(t);
+        await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+        expect(writtenPatch()).not.toHaveProperty('tanks');
+      });
+    });
+
     it('labels the blocks in Czech', async () => {
       setActiveLanguage('cs');
       try {
@@ -8294,6 +8393,26 @@ describe('Gas & cylinders (#44)', () => {
       await fireEvent.press(findButton(t, 'Deco: ')!);
       await openCylinder(t);
       expect(clearControls(t)).toHaveLength(0);
+    });
+
+    // R13: a setup learned from a dive stored with only a deco would leave the form with no back
+    // gas, and the group drew nothing at all — no cylinder row, no pressures, no way back.
+    it('gives a setup with no back gas one, which keeps the typed back-gas pressure', async () => {
+      stubDives({
+        dives: [
+          dive({ id: 'newest', date: '2026-08-10', tanks: [twelve()] }),
+          dive({ id: 'older', date: '2026-08-05', tanks: [tank({ role: 'deco', sizeL: 7, material: 'steel', workingBar: null, o2Pct: 50 })] }),
+        ],
+      });
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openGroup(t, 'Gas & cylinders');
+      expect(setupWords(t)).toEqual(['EAN50 deco']);
+      await typeInto(t, 'Start pressure', '210');
+      await fireEvent.press(setupChips(t)[0]!);
+      expect(findPickerField(t, 'Cylinder')).toBeDefined();
+      expect(findTextInput(t, 'Start pressure')?.props?.value).toBe('210');
+      expect(findButton(t, 'Deco: ')).toBeDefined();
+      expect(findButton(t, '+ Add cylinder')).toBeDefined();
     });
 
     it('offers recent setups in edit mode too', async () => {
