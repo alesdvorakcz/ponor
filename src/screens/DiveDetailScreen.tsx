@@ -772,26 +772,33 @@ function cylinderFields(group: readonly Tank[], units: UnitSystem): Field[] {
 
   const rig = formatRig(group, units);
   const cylinderLabel = group.length > 1 || first.configuration === 'twinset' ? t('field.cylinders') : t('field.cylinder');
+  // Any assumed cylinder makes the row an assumption; *Not specified* only when every one is.
+  const anyAssumed = group.some((tank) => tank.sizeBasis === 'assumed');
   if (rig !== null) {
-    const assumed = first.sizeBasis === 'assumed';
     fields.push({
       label: cylinderLabel,
       value: rig,
       mono: false,
-      ...(assumed ? { mark: '≈' as const, caption: t('field.assumed'), muted: true } : {}),
+      ...(anyAssumed ? { mark: '≈' as const, caption: t('field.assumed'), muted: true } : {}),
     });
-  } else if (first.sizeBasis === 'not_specified') {
+  } else if (group.every((tank) => tank.sizeBasis === 'not_specified')) {
     fields.push({ label: cylinderLabel, value: t('field.notSpecified'), mono: false, muted: true });
   }
 
-  const mix = formatGasMix(first.o2Pct, first.hePct);
-  if (mix !== null) fields.push({ label: t('field.gas'), value: mix, mono: false });
-
-  // N₂ as before #44: wherever `nitrogenPct` has an answer (air 79 %, nitrox, trimix, O₂ 0 %).
-  const n2 = formatPercent(nitrogenPct(first.o2Pct, first.hePct));
-  if (n2 !== null) fields.push({ label: N2_LABEL, value: n2, mono: true, mark: '=' });
-  const tankMod = formatDepth(mod(first.o2Pct), units);
-  if (tankMod !== null) fields.push({ label: t('field.mod'), value: tankMod, mono: true, mark: '=' });
+  // One Gas, N₂ and MOD per cluster when every cylinder in it holds the same mix; otherwise one
+  // of each per side, named by its role so a mixed pair never reads as one gas.
+  const sameMix = group.every((tank) => tank.o2Pct === first.o2Pct && tank.hePct === first.hePct);
+  const mixed = sameMix ? [first] : group;
+  mixed.forEach((tank, index) => {
+    const side = sameMix ? '' : `${METADATA_SEPARATOR}${formatTankRole(tank.role, index)}`;
+    const mix = formatGasMix(tank.o2Pct, tank.hePct);
+    if (mix !== null) fields.push({ label: `${t('field.gas')}${side}`, value: mix, mono: false });
+    // N₂ as before #44: wherever `nitrogenPct` has an answer (air 79 %, nitrox, trimix, O₂ 0 %).
+    const n2 = formatPercent(nitrogenPct(tank.o2Pct, tank.hePct));
+    if (n2 !== null) fields.push({ label: `${N2_LABEL}${side}`, value: n2, mono: true, mark: '=' });
+    const tankMod = formatDepth(mod(tank.o2Pct), units);
+    if (tankMod !== null) fields.push({ label: `${t('field.mod')}${side}`, value: tankMod, mono: true, mark: '=' });
+  });
 
   if (group.length > 1) {
     group.forEach((tank, index) => {

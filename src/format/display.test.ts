@@ -911,6 +911,13 @@ describe('formatRig', () => {
     expect(formatRig([left, right], 'metric')).toBe('2 × AL80 · Sidemount');
   });
 
+  it('lists cylinders that differ rather than multiplying the first', () => {
+    const left = tank({ sizeL: 11.1, material: 'alu', role: 'left' });
+    const right = tank({ sizeL: 7, material: 'alu', role: 'right' });
+    expect(formatRig([left, right], 'metric')).toBe('AL80 + 7 l alu · Sidemount');
+    expect(formatRig([left, tank({ role: 'right' })], 'metric')).toBe('AL80 + Not specified · Sidemount');
+  });
+
   it('is null when the cylinder has no size to name', () => {
     expect(formatRig([tank({ role: 'back' })], 'metric')).toBeNull();
     expect(formatRig([], 'metric')).toBeNull();

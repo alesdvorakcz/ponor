@@ -2125,19 +2125,26 @@ function inlineMaterial(material: TankMaterial): string {
 
 /**
  * The back gas as one line: its cylinder's name, *2 × * before it for a twinset, and for a
- * left/right pair *2 × name · Sidemount*. Null when the first cylinder has no size to name.
+ * left/right pair *2 × name · Sidemount*. The *n ×* form is for cylinders that all read the same
+ * name; cylinders that differ are listed (*AL80 + 7 l alu · Sidemount*), a size-less one as *Not
+ * specified*, so the line never states a size a cylinder does not have. Null when none has a size.
  */
 export function formatRig(back: readonly Tank[], system: UnitSystem): string | null {
   const first = back[0];
   if (first === undefined) return null;
-  const name = formatCylinderName(first, system);
-  if (name === null) return null;
-  const sides = back.filter((tank) => tank.role === 'left' || tank.role === 'right');
-  if (back.length >= 2 && sides.length === back.length) {
-    return `${back.length} × ${name}${METADATA_SEPARATOR}${formatConfiguration('sidemount')}`;
+  const names = back.map((tank) => formatCylinderName(tank, system));
+  if (names.every((name) => name === null)) return null;
+  const pair = back.length >= 2 && back.every((tank) => tank.role === 'left' || tank.role === 'right');
+  const suffix = pair ? `${METADATA_SEPARATOR}${formatConfiguration('sidemount')}` : '';
+  if (back.length === 1) {
+    const only = names[0] ?? null;
+    return first.configuration === 'twinset' ? `2 × ${only}` : only;
   }
-  if (back.length >= 2) return `${back.length} × ${name}`;
-  return first.configuration === 'twinset' ? `2 × ${name}` : name;
+  const same = names.every((name) => name === names[0]);
+  const body = same
+    ? `${back.length} × ${names[0]}`
+    : names.map((name) => name ?? t('field.notSpecified')).join(' + ');
+  return `${body}${suffix}`;
 }
 
 /**

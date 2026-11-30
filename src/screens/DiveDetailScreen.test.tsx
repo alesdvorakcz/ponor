@@ -434,6 +434,41 @@ it('reads a sidemount pair as one Cylinders row and Left and Right pressures', a
   expect(texts.filter((s) => s === 'MOD')).toHaveLength(1);
 });
 
+it('marks the Cylinders row ≈ when only one side of a sidemount pair was assumed', async () => {
+  const d = dive({
+    date: '2026-08-16',
+    tanks: [
+      tank({ role: 'left', sizeL: 11.1, material: 'alu', workingBar: null }),
+      tank({ role: 'right', sizeL: 11.1, material: 'alu', workingBar: null, sizeBasis: 'assumed' }),
+    ],
+  });
+  stubDives({ dives: [d], numbers: new Map(), error: undefined });
+  mockUseLocalSearchParams.mockReturnValue({ id: d.id });
+  const t = await render(<DiveDetailScreen id={d.id} />);
+  expect(markOf(t, '2 × AL80 · Sidemount')).toBe('≈');
+  expect(textIn(t)).toContain('assumed');
+});
+
+it('lists a mixed-size sidemount pair, and gives a pair with different mixes a Gas and MOD per side', async () => {
+  const d = dive({
+    date: '2026-08-16',
+    tanks: [
+      tank({ role: 'left', sizeL: 11.1, material: 'alu', workingBar: null, o2Pct: 21 }),
+      tank({ role: 'right', sizeL: 7, material: 'alu', workingBar: null, o2Pct: 32 }),
+    ],
+  });
+  stubDives({ dives: [d], numbers: new Map(), error: undefined });
+  mockUseLocalSearchParams.mockReturnValue({ id: d.id });
+  const texts = textIn(await render(<DiveDetailScreen id={d.id} />));
+  expect(texts).toContain('AL80 + 7 l alu · Sidemount');
+  expect(texts).toContain('Gas · Left');
+  expect(texts).toContain('Gas · Right');
+  expect(texts).toContain('MOD · Left');
+  expect(texts).toContain('MOD · Right');
+  expect(texts).toContain('Air');
+  expect(texts).toContain('EAN32');
+});
+
 it('gives each of several cylinders its own cluster, headed by its role', async () => {
   const d = dive({
     date: '2026-08-16',
