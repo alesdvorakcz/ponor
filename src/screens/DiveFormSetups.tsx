@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { FieldPath, UseFormGetValues, UseFormSetValue } from 'react-hook-form';
 
@@ -10,7 +11,7 @@ import {
 } from '../domain/diveFormSchema';
 import { TANK_PRESSURE_FIELDS } from '../domain/carryOver';
 import { blankBackGas, withBackGas } from '../domain/cylinders';
-import { applySetup, recentSetups, type Setup } from '../domain/setups';
+import { applySetup, offeredSetups, rankSetups, type Setup } from '../domain/setups';
 import type { Dive, Tank } from '../domain/types';
 import { formatSetup } from '../format/display';
 import type { UnitSystem } from '../format/units';
@@ -46,7 +47,10 @@ export interface RecentSetupChipsProps {
 export function RecentSetupChips(props: RecentSetupChipsProps) {
   const { dives, tanks, setValue, getValues, units, scheme, carryOver, mode } = props;
   const styles = makeStyles(scheme);
-  const setups = recentSetups(dives, toStoredTanks(tanks as DiveFormInput['tanks'], units));
+  // Every dive is read once per dive list, not once per keystroke; only the form's own setup,
+  // which the offer leaves out, follows what is typed.
+  const ranked = useMemo(() => rankSetups(dives), [dives]);
+  const setups = offeredSetups(ranked, toStoredTanks(tanks as DiveFormInput['tanks'], units));
   if (setups.length === 0) return null;
 
   const apply = (setup: Setup) => {

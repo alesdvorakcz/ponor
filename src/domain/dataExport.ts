@@ -426,6 +426,9 @@ const EXPORT_VERSION = 2;
  * schema has — and it is the spelling that keeps the file internally consistent, since §6
  * fixes the interior of the `tanks` blob as camelCase whatever the columns around it are
  * called. Nothing here is derived, converted or worded: `units: 'si'` says so in the file.
+ * `tanks` goes out as the app reads it rather than byte for byte as stored — normalised by
+ * `normalizeTanks` (#44): the first cylinder given `back`, a legacy sidemount entry as its left
+ * and right — the same cylinders every screen shows.
  *
  * `divesBefore` is included because without it §2.5's numbering cannot be reproduced from this
  * file at all — and it is written as `null` when the stored value is not a count, rather than

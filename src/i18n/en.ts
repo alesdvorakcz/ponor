@@ -174,7 +174,6 @@ export const en = {
       surge: { '0': 'None', '1': 'Some', '2': 'Medium', '3': 'Strong' } satisfies Record<ConditionLevel, string>,
     },
 
-    /** The four plurals the app counts things with. All four are `format/display.ts`'s. */
     /** The mix's name where it has one (#44); EAN and Trimix are the same word in both languages. */
     gasMix: {
       air: 'Air',
@@ -185,6 +184,7 @@ export const en = {
       named: '{{size}} {{material}}',
     },
 
+    /** The four plurals the app counts things with. All four are `format/display.ts`'s. */
     count: {
       dives_one: '{{count, figure}} dive',
       dives_other: '{{count, figure}} dives',

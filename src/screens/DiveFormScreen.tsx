@@ -3632,7 +3632,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
  * dives read has not answered. §0.6's "a form with no visible way out was shipped once and only
  * found by using the app" binds hardest on the second of those — a screen showing nothing else
  * at all — and a second copy of this control is exactly how one of the two frames ends up
- * quietly losing it. 
+ * quietly losing it.
  */
 function CancelControl({ styles }: { styles: Styles }) {
   return (

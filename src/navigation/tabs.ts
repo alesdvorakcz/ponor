@@ -131,7 +131,7 @@ export type JsTabIcon = { name: ReturnType<typeof symbolName> } | { image: Image
  *
  * This exists because of where the two layouts live. `src/app/` is swept by expo-router as
  * the route tree, so a test file in it ships to a diver's phone (this file's own suite
- * records that, and it is why `DivesScreen`, and `DiveDetailScreen` all
+ * records that, and it is why `DivesScreen` and `DiveDetailScreen` both
  * live outside it). Nothing under `src/app/` can therefore be tested — which was fine while
  * the layouts only mapped over data, and was not fine at all for the one expression each of
  * them still computed:

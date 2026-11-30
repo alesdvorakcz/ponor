@@ -18,7 +18,7 @@ import { t } from '../i18n';
  * exist precisely to avoid them. A sentence a screen renders must not carry a database with it.
  *
  * **The straight apostrophe is the majority spelling of the four and is what survived** —
- * deliberate rather than accidental, The app
+ * deliberate rather than accidental. The app
  * is inconsistent about this more widely (`SETTINGS_UNREACHABLE` and `cloud/auth.ts` use `’`);
  * that is one sweep, not four, and it belongs with i18next.
  *

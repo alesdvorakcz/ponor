@@ -33,8 +33,9 @@ export interface DiveSamplesState {
   /**
    * Set when the series could not be read at all.
    *
-   * **The chart deliberately ignores it, and that is the same decision the dive form makes
-   * about `useCertifications`' own `error`.** A failed profile read draws exactly what a dive
+   * **The chart deliberately ignores it, for the reason `useDives` keeps `settingsError` apart
+   * from `error` (db/useDives.ts): a failed read of something that only decorates a record must
+   * not take the record down with it.** A failed profile read draws exactly what a dive
    * without a profile draws — nothing — and a banner over a dive detail, about a chart the
    * diver may never have had, would be a display convenience shouting over the record it is
    * supposed to decorate. It is here for the same reason `resolved` is: the fact exists, and a

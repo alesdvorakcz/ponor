@@ -248,7 +248,7 @@ export async function tombstoneSamplesOfDeletedDives(db: Db): Promise<string[]> 
 }
 
 /**
- * **The sixth synced table (§7), and the seven functions below are its sync surface** —
+ * **The fifth synced table (§7), and the seven functions below are its sync surface** —
  * copied from `db/certifications.ts`'s own seven, which is the shape every synced table's
  * sync surface takes and must not grow logic of its own. **Six of the seven are thin wrappers
  * over `db/dirty.ts` alone**; `wipeDiveSamples` at the end is the one exception, wrapping

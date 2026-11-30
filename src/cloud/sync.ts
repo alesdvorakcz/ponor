@@ -200,7 +200,7 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
     countPending: countPendingCertifications,
     tombstoneAll: tombstoneAllCertifications,
   }),
-  // **The sixth table, and it needed no protocol change** — a series is one row keyed by its
+  // **The fifth table, and it needed no protocol change** — a series is one row keyed by its
   // dive's id, so §7's whole-row LWW carries it exactly as it carries a dive. It is also
   // *immutable*: nothing in the app edits a profile, so the only conflict LWW can meet is a
   // re-import of the same file, whose content is identical.

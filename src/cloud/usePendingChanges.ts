@@ -17,7 +17,7 @@ import { certifications, diveCenters, diveSamples, diveSites, dives } from '../d
  *
  * `useLiveQuery` subscribes to exactly one table — it reads `query.config.table` and re-runs
  * only when `addDatabaseChangeListener` names that table
- * (drizzle-orm/expo-sqlite/query.js) — so six synced tables is six hooks. They are spelled
+ * (drizzle-orm/expo-sqlite/query.js) — so five synced tables is five hooks. They are spelled
  * out rather than mapped over `SYNCED_TABLES` because a hook inside a loop is a hook whose
  * call order depends on a list, and React's rule is not negotiable for a list that "cannot"
  * change. What keeps this list honest instead is `usePendingChanges.test.tsx`, which compares

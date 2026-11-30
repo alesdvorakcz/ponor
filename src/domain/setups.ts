@@ -86,6 +86,14 @@ export function recentSetups(
   current: readonly Tank[],
   limit = SETUP_LIMIT,
 ): Setup[] {
+  return offeredSetups(rankSetups(dives), current, limit);
+}
+
+/**
+ * Every setup of the diver's logged dives, in `recentSetups`' order — the part that reads every
+ * dive, so the form can memoise it on the dive list rather than redo it on every keystroke.
+ */
+export function rankSetups(dives: readonly SetupDive[]): Setup[] {
   const seen = new Map<string, { setup: Setup; count: number; latest: SetupDive }>();
   for (const dive of dives) {
     if (dive.status !== 'logged') continue;
@@ -98,12 +106,19 @@ export function recentSetups(
       if (compareDiveOrder(dive, entry.latest) > 0) entry.latest = dive;
     }
   }
-  const skip = setupOf(current)?.key;
   return [...seen.values()]
-    .filter((entry) => entry.setup.key !== skip)
     .sort((a, b) => b.count - a.count || compareDiveOrder(b.latest, a.latest))
-    .slice(0, limit)
     .map((entry) => entry.setup);
+}
+
+/** `ranked` (`rankSetups`) without the setup `current` already makes, at most `limit`. */
+export function offeredSetups(
+  ranked: readonly Setup[],
+  current: readonly Tank[],
+  limit = SETUP_LIMIT,
+): Setup[] {
+  const skip = setupOf(current)?.key;
+  return ranked.filter((setup) => setup.key !== skip).slice(0, limit);
 }
 
 /**
