@@ -6,7 +6,6 @@ import {
   cylinderName,
   GAS_KINDS,
   blankBackGas,
-  finalizeTanks,
   gasKind,
   isAssumptionEligible,
   isBackGas,
@@ -17,7 +16,7 @@ import {
   withBackGas,
   withoutAssumedSize,
 } from './cylinders';
-import { isRecordedTank } from './diveFormSchema';
+import { finalizeTanks, isRecordedTank } from './diveFormSchema';
 import { gasUsedLitres } from './derived';
 import type { Tank } from './types';
 

@@ -8,7 +8,14 @@ import {
   type UnitSystem,
 } from '../format/units';
 import { t } from '../i18n';
-import { blankBackGas, cylinderName, finalizeTanks, namedCylinder, withBackGas } from './cylinders';
+import {
+  blankBackGas,
+  cylinderName,
+  isBackGas,
+  namedCylinder,
+  withBackGas,
+  withoutAssumedSize,
+} from './cylinders';
 import { isCalendarDate } from './datetime';
 import {
   CONFIGURATION_VALUES,
@@ -908,7 +915,7 @@ export function siteFactsFrom(name: string, values: DiveFormInput): NewSiteFacts
  * therefore normalises BOTH sides with this before comparing them.
  *
  * **Exported** because "does this cylinder record anything" is a question callers outside
- * this file ask (`finalizeTanks` in `cylinders.ts`, which decides what a save writes), and the question is
+ * this file ask (the form's "does this group hold a value" check), and the question is
  * "does this record anything" rather than "did the diver type anything": a block holding
  * nothing but a gauge reading is a full-looking form and an empty cylinder.
  */
@@ -916,6 +923,26 @@ export function isRecordedTank(tank: Tank): boolean {
   // Air is the default, so `o2Pct: 21` alone records nothing; neither does a role.
   return TANK_FIELDS.some((field) =>
     field === 'o2Pct' ? tank.o2Pct !== null && tank.o2Pct !== 21 : tank[field] !== null,
+  );
+}
+
+/**
+ * The form's cylinders as they are saved: an assumption with no pressure beside it is dropped
+ * (nothing was measured, so there is nothing to compute from), then a cylinder that records
+ * nothing is dropped. The defaults alone record nothing — except that a back gas on air is kept
+ * beside another cylinder that is (R13): it is what the diver breathed, and without it a deco
+ * would read as the dive's only gas. A back gas with no gas at all is still dropped.
+ */
+export function finalizeTanks(tanks: readonly Tank[]): Tank[] {
+  const stripped = tanks.map((tank) =>
+    tank.sizeBasis === 'assumed' && tank.startBar === null && tank.endBar === null
+      ? withoutAssumedSize(tank)
+      : tank,
+  );
+  const recorded = stripped.map(isRecordedTank);
+  if (!recorded.includes(true)) return [];
+  return stripped.filter(
+    (tank, index) => recorded[index] || (isBackGas(tank, index) && tank.o2Pct === 21),
   );
 }
 
