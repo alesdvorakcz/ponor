@@ -59,6 +59,25 @@ export const SUIT_VALUES = ['none', 'shorty', 'wet', 'semidry', 'dry'] as const;
 export const WEIGHTS_FEEL_VALUES = ['under', 'good', 'over'] as const;
 export const EQUIPMENT_VALUES = ['hood', 'gloves', 'boots', 'torch', 'camera'] as const;
 /**
+ * What a piece of the diver's own gear is (#58): the twelve drawn types, in the order the picker and
+ * the gear list read them. Stored as the word, with no enum and no CHECK, so a type this build does
+ * not know is kept and drawn and sorted as `other` (§10's store-and-flag).
+ */
+export const GEAR_TYPE_VALUES = [
+  'regulator',
+  'bcd',
+  'computer',
+  'mask',
+  'fins',
+  'suit',
+  'hood',
+  'gloves',
+  'boots',
+  'torch',
+  'camera',
+  'other',
+] as const;
+/**
  * What a community site or centre may be in (§5, §6): `active` is the ordinary state,
  * `merged` says an admin has folded it into the row `mergedInto` names, and `hidden` is a
  * bad entry taken out of circulation. **The only vocabulary here no form ever offers** — §5
@@ -162,6 +181,7 @@ export type Visibility = (typeof VISIBILITY_VALUES)[number];
 export type Suit = (typeof SUIT_VALUES)[number];
 export type WeightsFeel = (typeof WEIGHTS_FEEL_VALUES)[number];
 export type Equipment = (typeof EQUIPMENT_VALUES)[number];
+export type GearType = (typeof GEAR_TYPE_VALUES)[number];
 export type CatalogueStatus = (typeof CATALOGUE_STATUS_VALUES)[number];
 export type SiteType = (typeof SITE_TYPE_VALUES)[number];
 export type SuitableFor = (typeof SUITABLE_FOR_VALUES)[number];
@@ -415,6 +435,24 @@ export interface Dive {
  * that do, "(O₂, first aid)", which is why the column exists and why a null in it means "this
  * card does not expire" rather than "nobody has typed it yet".
  */
+/**
+ * One piece of the diver's own gear (#58). Every field a diver fills in is nullable, as a
+ * certification's are: the editor refuses an item with neither a name nor a type, the store does not.
+ * `type` is a plain string because another build may have written a word this one does not know.
+ */
+export interface GearItem {
+  id: string;
+  name: string | null;
+  type: string | null;
+  /** When the diver stopped using it: still counted and shown on dives that hold it, no longer offered. */
+  retiredAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+  /** Waiting to go up (§7.1) — see `Dive['dirty']`. */
+  dirty: boolean;
+}
+
 export interface Certification {
   id: string;
   agency: string | null;

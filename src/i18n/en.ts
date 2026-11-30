@@ -8,6 +8,7 @@ import type {
   DiveStatus,
   Entry,
   Equipment,
+  GearType,
   Salinity,
   Suit,
   TankMaterial,
@@ -109,6 +110,21 @@ export const en = {
         foggy: 'Foggy',
       } satisfies Record<Weather, string>,
       visibility: { high: 'High', average: 'Average', low: 'Low' } satisfies Record<Visibility, string>,
+      /** The twelve kinds of gear a diver can own (#58); the drawings are `gear.*` in `conditionIconData.ts`. */
+      gearType: {
+        regulator: 'Regulator',
+        bcd: 'BCD / wing',
+        computer: 'Computer',
+        mask: 'Mask',
+        fins: 'Fins',
+        suit: 'Suit',
+        hood: 'Hood',
+        gloves: 'Gloves',
+        boots: 'Boots',
+        torch: 'Torch',
+        camera: 'Camera',
+        other: 'Other',
+      } satisfies Record<GearType, string>,
       suit: {
         none: 'None',
         shorty: 'Shorty',
@@ -283,6 +299,11 @@ export const en = {
       /** A centre's two groups of facts (#31): on the create page, and on its own page. */
       contact: 'Contact',
       services: 'Services',
+    },
+
+    /** The diver's own gear (#58): what an item with neither name nor known type is called. */
+    gear: {
+      untitled: 'Item',
     },
 
     /** §3's certification wallet — the card's own summary line, and the editor that writes it. */

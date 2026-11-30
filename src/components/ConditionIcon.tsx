@@ -6,6 +6,7 @@ import {
   CONDITION_SCALE_VALUES,
   CONFIGURATION_VALUES,
   ENTRY_VALUES,
+  GEAR_TYPE_VALUES,
   SITE_TYPE_VALUES,
   SUIT_VALUES,
   VISIBILITY_VALUES,
@@ -170,4 +171,11 @@ export function conditionIconFor(field: IconField, value: string | number | null
       if (!is(CONDITION_SCALE_VALUES)) return null;
       return value === 0 ? `${field}.none` : field;
   }
+}
+
+/** The drawing for a piece of gear: its type's, and `gear.other` for a type this build does not know (#58). */
+export function gearIcon(type: string | null): ConditionIconName {
+  return (GEAR_TYPE_VALUES as readonly (string | null)[]).includes(type)
+    ? (`gear.${type}` as ConditionIconName)
+    : 'gear.other';
 }

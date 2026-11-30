@@ -9,6 +9,7 @@ import type {
   Entry,
   Equipment,
   Salinity,
+  GearType,
   Suit,
   TankMaterial,
   TankRole,
@@ -97,6 +98,21 @@ export const cs = {
         foggy: 'Mlhavo',
       } satisfies Record<Weather, string>,
       visibility: { high: 'Vysoká', average: 'Průměrná', low: 'Nízká' } satisfies Record<Visibility, string>,
+      /** The twelve kinds of gear a diver can own (#58); the drawings are `gear.*` in `conditionIconData.ts`. */
+      gearType: {
+        regulator: 'Automatika',
+        bcd: 'Žaket / křídlo',
+        computer: 'Počítač',
+        mask: 'Maska',
+        fins: 'Ploutve',
+        suit: 'Oblek',
+        hood: 'Kukla',
+        gloves: 'Rukavice',
+        boots: 'Boty',
+        torch: 'Svítilna',
+        camera: 'Fotoaparát',
+        other: 'Jiné',
+      } satisfies Record<GearType, string>,
       suit: {
         none: 'Žádný',
         shorty: 'Shorty',
@@ -257,6 +273,11 @@ export const cs = {
       yourDives: 'Vaše ponory',
       contact: 'Kontakt',
       services: 'Služby',
+    },
+
+    /** The diver's own gear (#58): what an item with neither name nor known type is called. */
+    gear: {
+      untitled: 'Kus výbavy',
     },
 
     certification: {
