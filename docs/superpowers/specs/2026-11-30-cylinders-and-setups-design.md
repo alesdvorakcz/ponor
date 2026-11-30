@@ -290,9 +290,12 @@ The board's frames are the spec. In summary:
   - *Pressure* *210 → 60 bar*.
 
   This replaces today's per-field rows (Material, Configuration, Size, Working pressure, O₂, He,
-  N₂, MOD, Start, End, Used) with the canvas's compact cluster. The working pressure shows only for
-  an *Other* cylinder that has one. N₂ (`=`) shows for nitrox and trimix, as today. *Used* goes;
-  the start → end pair says it.
+  N₂, MOD, Start, End, Used) with the canvas's compact cluster. A stored working pressure shows
+  wherever the cylinder is described (*12 l steel · 232 bar*), except a named cylinder at its own
+  spec's pressure, which reads by its name (*AL80*). *(Changed in the build: this line first said
+  the working pressure shows only for an Other cylinder, which contradicted the Data section's
+  "kept, and shown wherever the cylinder is described".)* N₂ (`=`) shows for nitrox and trimix,
+  as today. *Used* goes; the start → end pair says it.
 - **Sidemount:** *Cylinders* reads *2 × AL80 · Sidemount*, followed by *Left* and *Right* pressure
   rows.
 - **Several cylinders:** the totals first, then one small cluster per cylinder, headed by its role
