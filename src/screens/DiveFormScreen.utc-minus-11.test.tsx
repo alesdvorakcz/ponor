@@ -41,11 +41,12 @@ jest.mock('../db/useDiveCenter', () => ({ useDiveCenter: jest.fn(() => null) }))
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn(), push: jest.fn() },
   useLocalSearchParams: jest.fn(() => ({})),
-  // M3m's discard guard registers a `beforeRemove` listener on mount, so this screen cannot
-  // render at all without a navigation object. This file's subject is the date default rather
-  // than the guard — `DiveFormScreen.test.tsx` owns that — so the listener is accepted and
-  // dropped, and the unsubscribe it returns is real enough to run on unmount.
-  useNavigation: jest.fn(() => ({ addListener: () => () => {}, dispatch: jest.fn(), setOptions: jest.fn() })),
+  // M3m's discard guard calls `usePreventRemove` and reads the navigation object on mount, so
+  // this screen cannot render at all without them. This file's subject is the date default
+  // rather than the guard — `DiveFormScreen.test.tsx` owns that — so the guard is accepted and
+  // dropped, and the `disablePrevention` it returns is real enough for a save to call.
+  useNavigation: jest.fn(() => ({ dispatch: jest.fn(), setOptions: jest.fn() })),
+  usePreventRemove: jest.fn(() => () => {}),
   // The place rows release their one-shot claim on focus (issue #19); nothing here presses one.
   useFocusEffect: jest.fn(),
 }));

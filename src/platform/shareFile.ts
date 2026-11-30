@@ -86,7 +86,10 @@ export async function shareTextFile(name: string, text: string): Promise<ShareOu
   const file = new File(Paths.cache, name);
   try {
     file.create({ overwrite: true, intermediates: true });
-    file.write(text);
+    // Awaited: since expo-file-system 58 `write` is asynchronous (`writeSync` is the old one),
+    // and an unawaited write would open the share sheet on a file still being written and let
+    // a failed write escape the `catch` below.
+    await file.write(text);
   } catch (error) {
     discard(file);
     throw error;

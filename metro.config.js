@@ -47,8 +47,9 @@ config.resolver.sourceExts.push('sql');
 // web-spike-report.md for the server used to test it.
 //
 // The rest of what web needs lives in `src/db/client.web.ts` (why `openDatabaseSync` cannot
-// be the browser's entry point) and `patches/expo-sqlite+57.0.2.patch` (why any sync result
-// over 255 bytes came back truncated). This line only makes the bundle build.
+// be the browser's entry point). Until Expo SDK 58 a patch to expo-sqlite was needed too, for
+// sync results over 255 bytes coming back truncated; expo-sqlite 58 fixed that upstream and the
+// patch went with the upgrade (#86). This line only makes the bundle build.
 //
 // It is here now because it was not before: 6350908 committed eighteen lines of comment
 // explaining this fix and never committed the fix, so `expo export --platform web` went on

@@ -19,10 +19,10 @@ import {
   type ColorValue,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-// M3m's discard guard. `useNavigation` is expo-router's own public re-export of the
-// navigation object; `leaveScreen.ts` still owns where a save GOES, and this owns whether a
-// departure happens at all — two different questions about the same act.
-import { useFocusEffect, useNavigation } from 'expo-router';
+// M3m's discard guard. `usePreventRemove` and `useNavigation` are expo-router's own public
+// exports; `leaveScreen.ts` still owns where a save GOES, and this owns whether a departure
+// happens at all — two different questions about the same act.
+import { useFocusEffect, useNavigation, usePreventRemove } from 'expo-router';
 // M3m: whether the keyboard is covering the bottom edge, which is what decides whether the
 // save footer still has a home indicator to clear (`liftedBottomInset`).
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
@@ -2696,11 +2696,14 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
    * dive being written destroys the same thing through a quieter door, and on a boat, one
    * thumb, that door is the easier one to lean on.
    *
-   * **One listener, not one handler per control, because there is not one door.** `‹ Cancel`,
+   * **One guard, not one handler per control, because there is not one door.** `‹ Cancel`,
    * iOS' edge-swipe and Android's hardware back are three gestures that all end in a
-   * navigation action removing this route, and `beforeRemove` is emitted — cancellably —
-   * ahead of every one of them. A press handler bolted to `CancelControl` would have guarded
-   * exactly the door a diver is least likely to hit by accident. So `CancelControl` is
+   * navigation action removing this route, and `usePreventRemove` holds back every one of them
+   * while the form has something to lose (it replaced the `beforeRemove` listener this was
+   * written as, which expo-router 58 removed). On web the same hook adds a fourth door: while the
+   * form is dirty it also asks the browser to confirm a reload or a closed tab (the browser's own
+   * *Leave site?*), which `beforeRemove` never covered. A press handler bolted to `CancelControl` would
+   * have guarded exactly the door a diver is least likely to hit by accident. So `CancelControl` is
    * untouched and `leaveScreen.ts` keeps owning *where* a departure lands; this owns *whether*
    * one happens.
    *
@@ -2712,49 +2715,45 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
    * it. That is the failure that would make the guard worse than its absence — a question
    * asked so often it is answered without reading — and it has its own test.
    *
-   * **`leavingRef` is what stops the guard firing on its own success.** A saved dive leaves
+   * **`leaving` is what stops the guard firing on its own success.** A saved dive leaves
    * through `backToDives()` at the exact moment the form is dirtiest, and asking whether to
    * discard the dive that was just written is the guard misreading a completed act as an
-   * abandoned one. A ref rather than state, and read inside the listener: this is the event
-   * handler case `onValid`'s own `savingRef` records, where `current` is the only value that
-   * means anything.
+   * abandoned one. The save lifts the guard twice over: `disablePrevention()` lifts it at
+   * once, for the navigation about to happen, and `leaving` brings the hook's own argument
+   * into line, which the hook asks of every caller — it warns in development when the two
+   * disagree. A confirmed discard does the same before `repeat()`.
    *
    * The confirmation itself goes to `confirmDestructive` (platform/confirmDestructive.ts) —
    * §10's rule that the destructive weight belongs to chrome the app does not draw, which is
    * why this screen shows no in-app modal and `‹ Cancel` stays the muted label it is.
    */
-  const leavingRef = useRef(false);
+  const [leaving, setLeaving] = useState(false);
   const navigation = useNavigation();
   const canDiscard = formState.isDirty;
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove', (event) => {
-      // Nothing to lose, or a departure this screen already decided on — let it through
-      // untouched rather than asking a question with one honest answer.
-      if (!canDiscard || leavingRef.current) return;
-      event.preventDefault();
-      confirmDestructive({
-        title: mode === 'edit' ? t('form.discardEditTitle') : t('form.discardTitle'),
-        body: mode === 'edit' ? t('form.discardEditBody') : t('form.discardBody'),
-        confirmLabel: t('form.discardConfirm'),
-        cancelLabel: t('form.discardCancel'),
-        // The SAME action that was stopped, re-dispatched — so confirming a swipe-back swipes
-        // back and confirming a Cancel cancels. Re-dispatching a hard-coded `backToDives()`
-        // instead would collapse three gestures into one destination and send a diver who
-        // deep-linked into the form somewhere they never asked to go.
-        onConfirm: () => {
-          leavingRef.current = true;
-          navigation.dispatch(event.data.action);
-        },
-      });
+  // Nothing to lose, or a departure this screen already decided on — let it through untouched
+  // rather than asking a question with one honest answer.
+  const disablePrevention = usePreventRemove(canDiscard && !leaving, ({ repeat }) => {
+    confirmDestructive({
+      title: mode === 'edit' ? t('form.discardEditTitle') : t('form.discardTitle'),
+      body: mode === 'edit' ? t('form.discardEditBody') : t('form.discardBody'),
+      confirmLabel: t('form.discardConfirm'),
+      cancelLabel: t('form.discardCancel'),
+      // The SAME action that was stopped, repeated — so confirming a swipe-back swipes back
+      // and confirming a Cancel cancels. Dispatching a hard-coded `backToDives()` instead
+      // would collapse three gestures into one destination and send a diver who deep-linked
+      // into the form somewhere they never asked to go.
+      onConfirm: () => {
+        setLeaving(true);
+        repeat();
+      },
     });
-    return unsubscribe;
-  }, [navigation, canDiscard, mode]);
+  });
 
   /**
-   * **The half the listener above cannot do, and it took the device to find it.**
+   * **The half the guard above could not do, and it took the device to find it.**
    *
-   * `beforeRemove` guards every exit that goes through JS — `‹ Cancel` and Android's hardware
-   * back — and iOS' edge-swipe is not one of them. The native stack pops the screen on the
+   * The old `beforeRemove` listener guarded every exit that goes through JS — `‹ Cancel` and
+   * Android's hardware back — and iOS' edge-swipe was not one of them. The native stack pops the screen on the
    * gesture *before* JS is consulted, so `preventDefault` has nothing left to prevent: the
    * form asked "discard this dive?" and left anyway, the question hanging over the list it had
    * already returned to, with React Navigation's own error underneath — *"removed natively but
@@ -2764,6 +2763,14 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
    * React Navigation's documented answer for this stack. It is not a lesser fix: the promise
    * was that no exit discards a dive silently, and a gesture that does not fire discards
    * nothing. `‹ Cancel` remains, in the same place it has always been, and it asks.
+   *
+   * Since expo-router 58 the native stack also hands `usePreventRemove`'s state to the screen
+   * as `preventNativeDismiss`, which should let the swipe ask instead of being switched off.
+   * The gesture stays off as before (issue #86), but the two are not applied in the same step:
+   * the hook hands its state over in a layout effect, `gestureEnabled` below in a plain effect.
+   * So for a moment after the first change a swipe can still start, and on iOS 27.2 one did and
+   * reached the guard, which asked. That is the safe direction: the form still leaves only
+   * through the question.
    *
    * Off only while dirty, never for the screen's whole life: a diver who opened `+` and
    * changed their mind keeps every way out they normally have, because they have nothing to
@@ -3469,11 +3476,12 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
       } else {
         await createDive(db, toNewDiveInput(oceanIsSalt(values), units));
       }
-      // Set before leaving, and this is the whole of what M3m's discard guard needs from the
-      // save: the form is at its dirtiest right now, and without this the guard would meet a
-      // dirty form on the way out and ask whether to throw away the dive it has just written.
-      // See the guard's own docblock for why the flag is a ref.
-      leavingRef.current = true;
+      // Lifted before leaving, and this is the whole of what M3m's discard guard needs from
+      // the save: the form is at its dirtiest right now, and without this the guard would meet
+      // a dirty form on the way out and ask whether to throw away the dive it has just written.
+      // See the guard's own docblock for why it is lifted twice.
+      setLeaving(true);
+      disablePrevention();
       // `backToDives` (navigation/leaveScreen.ts), not a private copy of its guard: this
       // screen is reachable directly by URL exactly as DiveDetailScreen is, and a diver who
       // deep-linked into the form and saved must land on the list rather than sitting on a

@@ -245,9 +245,9 @@ it('keeps the first action the inverted primary, with the card’s button under 
   const t = await render(<EmptyState scheme="light" system="metric" onPress={() => {}} onAccount={() => {}} />);
   const styles = makeStyles('light');
   // The first button on the screen is still *Log your first dive*, filled; the card's is drawn.
-  expect(StyleSheet.flatten(actionIn(t).props.style)).toMatchObject(StyleSheet.flatten(styles.action));
+  expect(StyleSheet.flatten(actionIn(t).props.style)).toMatchObject(StyleSheet.flatten(styles.action)!);
   expect(StyleSheet.flatten(buttonNamed(t, 'Sign in or create an account').props.style).backgroundColor).not.toBe(
-    StyleSheet.flatten(styles.action).backgroundColor,
+    StyleSheet.flatten(styles.action)!.backgroundColor,
   );
 });
 

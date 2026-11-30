@@ -832,7 +832,7 @@ export default function DivesScreen() {
             // **The last row's clearance is the device's, not a number** (M1h) —
             // `screenBottomInset(insets.bottom)`, the same owner the empty state below asks and
             // the bottom-edge sibling of the `screenTopInset` this screen's root spends above.
-            // Under `unstable-native-tabs` that inset already contains the tab bar: 83 pt on an
+            // Under expo-router's native tabs that inset already contains the tab bar: 83 pt on an
             // iPhone 17 Pro, against the flat 24 this carried, so the last dive scrolled to sat
             // 59 pt under the Liquid Glass with its site name cut mid-word. No gap is added on
             // top, unlike the empty state's button: a row's own `paddingVertical` already keeps

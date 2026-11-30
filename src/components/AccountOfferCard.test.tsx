@@ -37,8 +37,8 @@ it('draws its button outlined, never as the inverted primary', async () => {
   const styles = makeStyles('light');
   const button = StyleSheet.flatten(screen.getByRole('button', { name: 'Sign in or create an account' }).props.style);
   // The inverted fill is *Log your first dive*'s, and the card sits right under it.
-  expect(button).toMatchObject(StyleSheet.flatten(styles.accountOfferButton));
-  expect(button.backgroundColor).not.toBe(StyleSheet.flatten(styles.action).backgroundColor);
+  expect(button).toMatchObject(StyleSheet.flatten(styles.accountOfferButton)!);
+  expect(button.backgroundColor).not.toBe(StyleSheet.flatten(styles.action)!.backgroundColor);
   expect(button.borderWidth).toBe(1);
   // One outlined definition for every second button (review of PR #52) — not a near-copy.
   expect(styles.accountOfferButton).toBe(styles.secondaryAction);
@@ -49,7 +49,7 @@ it('lets the three words wrap rather than clip', async () => {
   const styles = makeStyles('dark');
   // Czech runs 20–30 % longer (§0.5): three words that fit in English must be free to take a
   // second line rather than run off the card.
-  expect(StyleSheet.flatten(styles.accountPerkWords).flexWrap).toBe('wrap');
+  expect(StyleSheet.flatten(styles.accountPerkWords)!.flexWrap).toBe('wrap');
   if (t.root === null) throw new Error('the card drew nothing');
   const row = t.root.queryAll((n) => n.type === 'View' && StyleSheet.flatten(n.props.style) === StyleSheet.flatten(styles.accountPerkWords));
   expect(row.length).toBeGreaterThan(0);

@@ -1,4 +1,4 @@
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { useColorScheme } from 'react-native';
 
 import { useT } from '../../i18n';
@@ -14,8 +14,8 @@ import { resolveScheme } from '../../theme/resolve';
  * `UITabBarController`, which is the only way to get the Liquid Glass tab bar, its
  * scroll-edge behaviour and the platform's own accessibility without approximating any of
  * them; `navigation/tabs.ts` records what that buys and what it costs. It is imported from
- * `expo-router/unstable-native-tabs` — the `unstable_` name is the package's, and the props
- * used here were read off the installed build rather than the docs.
+ * `expo-router/native-tabs`, stable since expo-router 58 (it was `unstable-native-tabs` until
+ * then, #86); the props used here were read off the installed build rather than the docs.
  *
  * Everything rendered below is `navigation/tabs.ts`'s data; there is deliberately nothing
  * per-tab here to keep in step with that list. Both tabs §3 was still owed arrived that way —

@@ -9,7 +9,7 @@ import {
   View,
   useColorScheme,
   type ImageSourcePropType,
-  type TextInput,
+  type TextInputInstance,
 } from 'react-native';
 import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 
@@ -315,7 +315,7 @@ export default function AccountScreen() {
   // Whether the footer is riding on the keyboard, for the clearance under it (`liftedBottomInset`).
   const keyboardShown = useKeyboardShown();
   // The password row, so the address row's return key can hand the keyboard to it.
-  const passwordRef = useRef<TextInput | null>(null);
+  const passwordRef = useRef<TextInputInstance | null>(null);
   // The address a reset mail went to — the reset's own "check your email" state, the
   // confirmation's twin.
   const [resetSentTo, setResetSentTo] = useState<string | null>(null);

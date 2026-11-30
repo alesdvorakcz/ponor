@@ -5351,7 +5351,7 @@ function build(scheme: ColorScheme) {
     // The tab bar (DESIGN.md §3's note — "Tabs go to the bottom")
     // ------------------------------------------------------------------------------------
     // **One key, and that is the point.** The bar is the platform's own — `NativeTabs`
-    // (expo-router/unstable-native-tabs) renders a real `UITabBarController` on iOS, so its
+    // (expo-router/native-tabs) renders a real `UITabBarController` on iOS, so its
     // ground, its hairline, its height and its tap targets are UIKit's and not this sheet's.
     // This file previously carried a `tabBar` fill-plus-hairline and a `tabBarItem` with
     // §0.5's 48 dp floor, and both are gone rather than merely unused: painting a ground

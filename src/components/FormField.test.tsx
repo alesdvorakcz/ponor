@@ -1,6 +1,6 @@
 import { fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { createRef } from 'react';
-import { Platform, StyleSheet, Text, type TextInput, View } from 'react-native';
+import { Platform, StyleSheet, Text, type TextInputInstance, View } from 'react-native';
 
 import { type Suggestion } from '../domain/suggest';
 import { themeFor } from '../theme/resolve';
@@ -768,7 +768,7 @@ function labelOf(t: RenderResult, label: string) {
 // Czech, whose labels run 20–30 % longer — was dead to a tap, and only the value side focused
 // the field. The canvas treats the whole row as the field.
 it('focuses its input when the diver taps the label, not only the value', async () => {
-  const ref = createRef<TextInput>();
+  const ref = createRef<TextInputInstance>();
   const t = await render(<FormField ref={ref} label="Site" value="" onChange={() => {}} scheme="light" />);
   // The test double's `focus` is one spy shared by every instance, so count from here.
   const focus = ref.current?.focus as unknown as jest.Mock | undefined;

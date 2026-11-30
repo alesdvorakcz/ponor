@@ -45,7 +45,8 @@ jest.mock('expo-file-system', () => {
     create(): void {
       state.created.push(this.name);
     }
-    write(text: string): void {
+    // Asynchronous, as expo-file-system 58's `File.write` is: a failure is a rejection.
+    async write(text: string): Promise<void> {
       if (state.writeError !== null) throw state.writeError;
       state.written.push({ name: this.name, text });
     }

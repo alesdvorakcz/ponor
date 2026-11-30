@@ -613,7 +613,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
           keyExtractor={(item) => item.key}
           renderItem={renderItem}
           ListHeaderComponent={
-            listNotes.length === 0 ? null : (
+            listNotes.length === 0 ? undefined : (
               <View>
                 {listNotes.map((note) => (
                   <View key={note} style={styles.pickerNote}>

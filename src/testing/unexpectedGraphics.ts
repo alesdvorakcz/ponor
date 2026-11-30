@@ -4,6 +4,7 @@ import { processColor } from 'react-native';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { depthScale, type ColorScheme } from '../theme/tokens';
+import { renderedRoot } from './gestureRoot';
 
 /**
  * The §0.4/§0.1 guard: **every graphic on screen is one somebody decided to draw, in a colour
@@ -306,7 +307,10 @@ type Node = NonNullable<RenderResult['root']>;
  * the dark sheet would find none of its own styles known and report the entire tree.
  */
 export function unexpectedGraphics(t: RenderResult, scheme: ColorScheme): Node[] {
-  if (!t.root) return [];
+  // What the test rendered, not the gesture root a `renderInGestureRoot` wraps it in: that
+  // root is the app's frame, styled by the gesture library rather than the sheet (#86).
+  const root = renderedRoot(t);
+  if (!root) return [];
   const known = Object.values(makeStyles(scheme)) as unknown[];
   // Built once beside `known` and for the same reason: it is a property of the scheme, not of
   // any node, and a whole-screen sweep asks it of several hundred of them.
@@ -315,7 +319,7 @@ export function unexpectedGraphics(t: RenderResult, scheme: ColorScheme): Node[]
   // the rendered subject's own root node was the one element the guard could never see. A
   // component whose outermost View carried the literal was therefore exempt, which is the
   // second half of the same hole and free to close here.
-  const nodes = [t.root, ...t.root.queryAll(() => true)];
+  const nodes = [root, ...root.queryAll(() => true)];
   // The mark is the one sanctioned image, monochrome from the sheet: the first-run screen's,
   // and since issue #24 the account screen's head, which opens the same way.
   const marks = [makeStyles(scheme).emptyStateMark, makeStyles(scheme).accountMark] as unknown[];

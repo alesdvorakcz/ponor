@@ -44,7 +44,9 @@ export function useForegroundReturn(onReturn: () => void): void {
   });
 
   useEffect(() => {
-    let previous: AppStateStatus = AppState.currentState;
+    // React Native 0.88 types `currentState` as any string or nothing, wider than the
+    // `AppStateStatus` the listener is handed; only `'active'` is ever compared against.
+    let previous: typeof AppState.currentState = AppState.currentState;
     const subscription = AppState.addEventListener('change', (next: AppStateStatus) => {
       const wasActive = previous === 'active';
       previous = next;

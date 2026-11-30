@@ -1483,7 +1483,7 @@ it('says the centres sentence in the same English the composed version said', as
 // are two witnesses rather than one.
 
 describe('pointed at one place', () => {
-  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   beforeEach(() => {
     openURL.mockClear();
     (router.back as jest.Mock).mockClear();

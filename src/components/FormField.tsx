@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useRef, useState, type ReactNode } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View, type TextInputInstance, type ViewInstance } from 'react-native';
 
 import { type Suggestion } from '../domain/suggest';
 import { t } from '../i18n';
@@ -316,7 +316,7 @@ export interface FormFieldProps {
  * confirming `field.ref` forwarded straight through as a prop survives this repo's lint
  * and typecheck gates.
  */
-export const FormField = forwardRef<TextInput, FormFieldProps>(function FormField(
+export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function FormField(
   { label, leading, value, onChange, onBlur, scheme, keyboardType, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, mono, unit, caption, carried, cleared, onClear, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, grouped },
   ref,
 ) {
@@ -327,9 +327,9 @@ export const FormField = forwardRef<TextInput, FormFieldProps>(function FormFiel
   // The input, held here as well as handed to the caller: the row focuses it when the diver
   // presses the label, and react-hook-form's `field.ref` still has to reach the same input for
   // its own focus management (`setFocus`, which the form's return key now walks through).
-  const inputRef = useRef<TextInput | null>(null);
+  const inputRef = useRef<TextInputInstance | null>(null);
   const attachInput = useCallback(
-    (node: TextInput | null) => {
+    (node: TextInputInstance | null) => {
       inputRef.current = node;
       if (typeof ref === 'function') ref(node);
       else if (ref !== null) ref.current = node;
@@ -339,7 +339,7 @@ export const FormField = forwardRef<TextInput, FormFieldProps>(function FormFiel
 
   // The node the form keeps in view — the whole field, card AND list, since the list is what
   // has to fit above the keyboard.
-  const fieldRef = useRef<View | null>(null);
+  const fieldRef = useRef<ViewInstance | null>(null);
   const hold = (holding: boolean) => {
     if (fieldRef.current !== null) keepInView(fieldRef.current, holding);
   };

@@ -1,5 +1,5 @@
 import { type CSSProperties, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { t } from '../i18n';
 import { makeStyles } from '../theme/styles';
@@ -56,14 +56,15 @@ export function DateTimeField({ label, value, onChange, mode, scheme, onClear }:
   // target so the whole value area is tappable — and carries no colour of its own.
   // `colorScheme` is the exception that earns its place: it is what makes the browser render
   // its *own* calendar and clock chrome dark, and without it a dark app opens a white picker.
-  const { color, fontFamily, fontSize, fontVariant } = StyleSheet.flatten(
-    recorded ? styles.formFieldPickerText : styles.formFieldPickerTextUnset,
-  );
+  const picked: TextStyle =
+    StyleSheet.flatten(recorded ? styles.formFieldPickerText : styles.formFieldPickerTextUnset) ?? {};
+  const { color, fontFamily, fontSize, fontVariant } = picked;
   const inputStyle: CSSProperties = {
     color: typeof color === 'string' ? color : undefined,
     fontFamily,
     fontSize,
-    fontVariantNumeric: fontVariant?.join(' '),
+    // React Native 0.88 also accepts the CSS spelling, one space-separated string.
+    fontVariantNumeric: (Array.isArray(fontVariant) ? fontVariant.join(' ') : fontVariant) as CSSProperties['fontVariantNumeric'],
     textAlign: 'right',
     width: '100%',
     height: 48,

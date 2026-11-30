@@ -20,6 +20,12 @@ module.exports = {
   // an unhandled 'error' event. Not in the brief; added because Jest is
   // otherwise unusable here.
   watchman: false,
+  // react-native-gesture-handler's own Jest setup, which mocks its native module (#86). Since
+  // gesture-handler 3 a `GestureDetector` attaches its handlers through that module as soon as
+  // it renders under a `GestureHandlerRootView` — which it now must, see
+  // `src/testing/gestureRoot.tsx` — and Jest has no native side to attach to. Jest appends this
+  // to jest-expo's own `setupFiles` rather than replacing them.
+  setupFiles: ['react-native-gesture-handler/jestSetup.js'],
   // A test that prints to console.error fails (#61); see the file for why and how a test that
   // means to provoke one says so.
   setupFilesAfterEnv: ['<rootDir>/src/testing/failOnConsoleError.ts'],
