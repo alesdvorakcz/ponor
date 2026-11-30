@@ -27,10 +27,17 @@ function pickedSpec(tank: Tank): Pick<Tank, 'sizeL' | 'material' | 'workingBar'>
   return { sizeL: tank.sizeL, material: tank.material, workingBar: tank.workingBar };
 }
 
-function setupTank(tank: Tank): Tank {
+/**
+ * One cylinder as a setup holds it. A back gas with no oxygen figure reads as air, the form's
+ * default (`isBlankDefault` reads it the same way), so air stored as null and as 21 % make one
+ * setup, and a tap never writes `o2Pct: null` over the form's Air. Other cylinders have no
+ * default gas, so theirs stays as stored.
+ */
+function setupTank(tank: Tank, index: number): Tank {
   return {
     ...tank,
     ...pickedSpec(tank),
+    o2Pct: tank.o2Pct ?? (isBackGas(tank, index) ? 21 : null),
     hePct: heOf(tank),
     startBar: null,
     endBar: null,
@@ -62,7 +69,7 @@ function isBlankDefault(tanks: readonly Tank[]): boolean {
  * one no one names) and gas, in order.
  */
 export function setupOf(tanks: readonly Tank[]): Setup | null {
-  const made = normalizeTanks(tanks).map(setupTank);
+  const made = normalizeTanks(tanks).map((tank, index) => setupTank(tank, index));
   if (made.length === 0 || isBlankDefault(made)) return null;
   return { key: made.map(tankKey).join(';'), tanks: made };
 }

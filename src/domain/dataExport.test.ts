@@ -254,6 +254,19 @@ describe('csvExport — cylinders', () => {
     expect(records(text)[1]?.endsWith(',back,steel,single,12,,232,32,,210,60,,,,,,,,,,,,,,,,,,,,')).toBe(true);
   });
 
+  it('says which cylinder size was assumed, in the size_basis cell', () => {
+    const assumed = dive({
+      date: '2026-08-21',
+      tanks: [tank({ role: 'back', material: 'steel', sizeL: 12, sizeBasis: 'assumed', startBar: 200 })],
+    });
+    const [header, line] = records(csvExport(source({ dives: [assumed] }), 'metric').text);
+    const cells = (line ?? '').split(',');
+    const at = (name: string) => cells[(header ?? '').split(',').indexOf(name)];
+    expect(at('cylinder_1_size_basis')).toBe('assumed');
+    expect(at('cylinder_1_size_l')).toBe('12');
+    expect(at('cylinder_1_role')).toBe('back');
+  });
+
   it('keeps one block for a logbook that has recorded no cylinder at all', () => {
     const header = records(csvExport(source({ dives: [almostEmpty] }), 'metric').text)[0] ?? '';
     expect(header).toContain('cylinder_1_material');

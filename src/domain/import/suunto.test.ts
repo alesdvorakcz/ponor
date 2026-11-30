@@ -64,6 +64,33 @@ it('gives the first gas the back role, and a size from the file no basis', () =>
   }
 });
 
+it('gives every gas after the first the deco role, and none of them a size basis', () => {
+  // Built in code with invented values: no real multi-gas export is on hand (DESIGN.md §9), and
+  // both fixtures carry one gas, so this is the only thing that reaches the deco branch.
+  const gas = (oxygen: number, tankSize: number) => ({
+    Oxygen: oxygen, Helium: 0, TankSize: tankSize, TankFillPressure: 20000000,
+    StartPressure: 20000000, EndPressure: 15000000,
+  });
+  const threeGases = new TextEncoder().encode(
+    JSON.stringify({
+      DeviceLog: {
+        Header: {
+          DateTime: '2026-01-01T10:00:00.000+00:00',
+          Depth: { Max: 40, Avg: 20 },
+          Diving: { Gases: [gas(0.21, 0.012), gas(0.5, 0.007), gas(1, 0.007)] },
+        },
+        Samples: [],
+      },
+    }),
+  );
+  const [imported] = suuntoJsonImporter.parse(threeGases);
+  if (!imported) throw new Error('no dive parsed');
+  const tanks = imported.dive.tanks ?? [];
+  expect(tanks.map((tank) => tank.role)).toEqual(['back', 'deco', 'deco']);
+  expect(tanks.map((tank) => tank.sizeBasis)).toEqual([null, null, null]);
+  expect(tanks.map((tank) => tank.o2Pct)).toEqual([21, 50, 100]);
+});
+
 it('rounds the duration to whole minutes and ignores PauseDuration', () => {
   // 2211 s is the dive; the samples span 2210.9 s, so the separate PauseDuration is something
   // else and must reach nothing.

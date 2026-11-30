@@ -58,6 +58,21 @@ describe('recentSetups', () => {
     expect(setupOf([tank({ sizeL: 11 })])?.tanks[0]).toMatchObject({ sizeL: 11, material: 'steel' });
   });
 
+  // A back gas with no oxygen figure and one on 21 % are both air — the form's default — so they
+  // must not be two chips, one of which would write `o2Pct: null` over the form's Air.
+  it('reads a back gas with no oxygen figure as air, one setup with the one on 21 %', () => {
+    const dives = [
+      logged([tank({ o2Pct: null })], '2026-08-01'),
+      logged([tank({ o2Pct: 21 })], '2026-08-02'),
+    ];
+    const offered = recentSetups(dives, []);
+    expect(offered).toHaveLength(1);
+    const [applied] = applySetup([tank({ o2Pct: 32, startBar: 200 })], offered[0]!);
+    expect(applied).toMatchObject({ sizeL: 12, o2Pct: 21, startBar: 200 });
+    // A deco with no gas said is not given air: only the back gas has a default.
+    expect(setupOf([tank(), decoTank({ o2Pct: null })])?.tanks[1]?.o2Pct).toBeNull();
+  });
+
   it('leaves out the current setup and the blank default, and returns three at most', () => {
     const blank = tank({ sizeL: null, material: null, workingBar: null });
     const dives = [
