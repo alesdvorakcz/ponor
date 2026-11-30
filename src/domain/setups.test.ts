@@ -115,19 +115,43 @@ describe('applySetup', () => {
     expect(applied[0]).toMatchObject({ startBar: 200, endBar: 60 });
   });
 
-  it('pairs sidemount sides by role and keeps an assumed back gas assumed', () => {
-    const pair = setupOf([
-      al80({ role: 'left' }),
-      al80({ role: 'right' }),
-    ]) as NonNullable<ReturnType<typeof setupOf>>;
-    const applied = applySetup([tank({ startBar: 190, endBar: 80 })], pair);
-    expect(applied.map((one) => [one.role, one.startBar])).toEqual([['left', null], ['right', null]]);
+  // Review of #89, finding 1: the back gas is one pool whatever its rig, so a tap that turns a
+  // single into a sidemount pair (or back) keeps the gauge readings already typed.
+  it('carries the back gas’s typed pressures across a change of rig', () => {
+    const pair = setupOf([al80({ role: 'left' }), al80({ role: 'right' })]) as NonNullable<ReturnType<typeof setupOf>>;
+    const single = setupOf([al80()]) as NonNullable<ReturnType<typeof setupOf>>;
+    const toPair = applySetup([tank({ startBar: 190, endBar: 80 })], pair);
+    expect(toPair.map((one) => [one.role, one.startBar, one.endBar])).toEqual([
+      ['left', 190, 80],
+      ['right', null, null],
+    ]);
+    const sides = [tank({ role: 'left', startBar: 190, endBar: 80 }), tank({ role: 'right', startBar: 180, endBar: 70 })];
+    expect(applySetup(sides, single).map((one) => [one.role, one.startBar, one.endBar])).toEqual([['back', 190, 80]]);
+    expect(applySetup(sides, pair).map((one) => [one.role, one.startBar, one.endBar])).toEqual([
+      ['left', 190, 80],
+      ['right', 180, 70],
+    ]);
+  });
 
-    const unsized = setupOf([tank({ sizeL: null, material: null, o2Pct: 32 })]) as NonNullable<
-      ReturnType<typeof setupOf>
-    >;
-    const assumed = tank({ sizeBasis: 'assumed' });
-    expect(applySetup([assumed], unsized)[0]?.sizeBasis).toBe('assumed');
-    expect(applySetup([tank()], unsized)[0]?.sizeBasis).toBeNull();
+  // Review of #89, finding 4: a setup that names no size over an assumed back gas keeps the
+  // assumption whole — the size with its mark — so an edit, where nothing refills it, never
+  // saves an assumed cylinder with no size.
+  it('keeps an assumed back gas, size and mark, when the setup names no size', () => {
+    const unsized = setupOf([tank({ sizeL: null, material: null, o2Pct: 32 })]) as NonNullable<ReturnType<typeof setupOf>>;
+    const assumed = al80({ o2Pct: 21, sizeBasis: 'assumed', startBar: 200, endBar: 50 });
+    expect(applySetup([assumed], unsized)[0]).toMatchObject({
+      sizeL: 11.1, material: 'alu', workingBar: 207, sizeBasis: 'assumed', o2Pct: 32, startBar: 200, endBar: 50,
+    });
+    // A back gas the diver sized is not an assumption to keep: the setup's no size stands.
+    expect(applySetup([tank()], unsized)[0]).toMatchObject({ sizeL: null, sizeBasis: null });
+    // Both sides of a size-less pair take the assumed size, so the pair shares one size.
+    const unsizedPair = setupOf([
+      tank({ role: 'left', sizeL: null, material: null }),
+      tank({ role: 'right', sizeL: null, material: null }),
+    ]) as NonNullable<ReturnType<typeof setupOf>>;
+    expect(applySetup([assumed], unsizedPair).map((one) => [one.role, one.sizeL, one.sizeBasis])).toEqual([
+      ['left', 11.1, 'assumed'],
+      ['right', 11.1, 'assumed'],
+    ]);
   });
 });

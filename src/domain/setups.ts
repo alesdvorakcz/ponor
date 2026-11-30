@@ -123,22 +123,32 @@ export function offeredSetups(
 
 /**
  * `current` as `setup` has it: the setup's cylinders, each keeping the pressures typed on the
- * cylinder of the same role (back to back, left to left, extras in order within their role).
- * A back-gas cylinder with no picked size has no basis, so the form's assumption may fill it,
- * unless the cylinder it replaces was assumed, which it stays.
+ * cylinder it takes the place of. **The back gas is one pool whatever its rig** (`isBackGas`), so
+ * a tap that turns a single into a sidemount pair gives the left side the single's readings, and
+ * one that turns a pair into a single keeps the left side's; extras pair by role, in order.
+ *
+ * **A back gas the setup names no size for keeps the form's assumption, size and mark** when the
+ * cylinder it replaces was assumed — every side of a pair alike, since a pair shares one size —
+ * so an edit, where nothing refills it, never saves an assumed cylinder with no size. Otherwise a
+ * size-less back gas has no basis, and on a new dive the form's assumption may fill it.
  */
 export function applySetup(current: readonly Tank[], setup: Setup): Tank[] {
+  const BACK_GAS = '\u0000back gas';
+  const poolOf = (tank: Tank, index: number): string => (isBackGas(tank, index) ? BACK_GAS : roleOf(tank));
   const pools = new Map<string, Tank[]>();
   current.forEach((tank, index) => {
-    const role = tank.role ?? (index === 0 ? 'back' : '');
-    pools.set(role, [...(pools.get(role) ?? []), tank]);
+    const pool = poolOf(tank, index);
+    pools.set(pool, [...(pools.get(pool) ?? []), tank]);
   });
+  const assumed = current.find(
+    (tank, index) => isBackGas(tank, index) && tank.sizeBasis === 'assumed' && tank.sizeL !== null,
+  );
   return setup.tanks.map((tank, index) => {
-    const role = tank.role ?? (index === 0 ? 'back' : '');
-    const was = pools.get(role)?.shift();
-    const keepsAssumed = was?.sizeBasis === 'assumed' && tank.sizeL === null && isBackGas(tank, index);
+    const was = pools.get(poolOf(tank, index))?.shift();
+    const keepsAssumed = assumed !== undefined && tank.sizeL === null && isBackGas(tank, index);
     return {
       ...tank,
+      ...(keepsAssumed ? { sizeL: assumed.sizeL, material: assumed.material, workingBar: assumed.workingBar } : {}),
       startBar: was?.startBar ?? null,
       endBar: was?.endBar ?? null,
       sizeBasis: keepsAssumed ? 'assumed' : null,
