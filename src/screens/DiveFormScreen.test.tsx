@@ -2304,6 +2304,52 @@ it('prefills and marks a carried cylinder field too, not just top-level ones', a
   expect(findClearCarried(t, 'Configuration')).toBeUndefined();
 });
 
+it('marks the closed cylinder row when its size or rig was carried, as an extra cylinder’s head is', async () => {
+  // The simulator pass found the closed back-gas row bare while the deco row under it wore the
+  // mark: the carried size was invisible until the row was opened.
+  const marksIn = (node: TestNode | undefined) =>
+    node ? node.queryAll((n) => n.props?.name === 'return').length : 0;
+  stubDives({ dives: [dive({ date: '2026-08-10', tanks: [tank({ sizeL: 12, configuration: 'twinset' })] })] });
+  const t = await render(<DiveFormScreen mode="create" />);
+  await openGroup(t, 'Gas & cylinders');
+  expect(marksIn(findButton(t, 'Cylinder: '))).toBe(1);
+
+  // A size the diver picks is theirs, so the mark goes — but the rig is still the carried one.
+  await openCylinder(t);
+  await fireEvent.press(findChip(t, 'Size', 3)!);
+  expect(marksIn(findButton(t, 'Cylinder: '))).toBe(1);
+  await fireEvent.press(findChip(t, 'Configuration', 0)!);
+  expect(marksIn(findButton(t, 'Cylinder: '))).toBe(0);
+});
+
+it('keeps the closed cylinder row marked for a carried sidemount rig once the size is the diver’s', async () => {
+  const marksIn = (node: TestNode | undefined) =>
+    node ? node.queryAll((n) => n.props?.name === 'return').length : 0;
+  stubDives({
+    dives: [dive({
+      date: '2026-08-10',
+      tanks: [tank({ role: 'left', sizeL: 12 }), tank({ role: 'right', sizeL: 12 })],
+    })],
+  });
+  const t = await render(<DiveFormScreen mode="create" />);
+  await openGroup(t, 'Gas & cylinders');
+  await openCylinder(t);
+  await fireEvent.press(findChip(t, 'Size', 3)!);
+  expect(marksIn(findButton(t, 'Cylinder: '))).toBe(1);
+});
+
+it('leaves the closed cylinder row unmarked when nothing it shows was carried', async () => {
+  // The gas and a single rig came from the last dive, but the row shows neither — it shows the
+  // assumption, and a mark beside `≈ 12 l steel` would say the assumed size was carried.
+  const marksIn = (node: TestNode | undefined) =>
+    node ? node.queryAll((n) => n.props?.name === 'return').length : 0;
+  stubDives({ dives: [dive({ date: '2026-08-10', tanks: [tank({ sizeL: null, material: null, workingBar: null, configuration: 'single', o2Pct: 32 })] })] });
+  const t = await render(<DiveFormScreen mode="create" />);
+  await openGroup(t, 'Gas & cylinders');
+  expect(findClearCarried(t, 'Gas')).toBeDefined();
+  expect(marksIn(findButton(t, 'Cylinder: '))).toBe(0);
+});
+
 // `hasCarriedValue`'s whole reason to exist is that `0` is a real answer and `null` is not,
 // yet `if (!value) return false;` was a green mutation: every test above happens to carry a
 // truthy value, so the function was only ever asked the easy question. The two cases below

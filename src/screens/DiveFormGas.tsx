@@ -410,6 +410,7 @@ function BackGas(props: BackGasProps) {
         value={rig === null ? t('field.notSpecified') : assumedHere ? `≈ ${rig}` : rig}
         muted={rig === null || assumedHere}
         caption={caption}
+        carried={spec.carried || (rigMark.carried && (twinset || sidemount))}
         expanded={props.expanded}
         onToggle={props.onToggle}
         scheme={scheme}
@@ -498,11 +499,16 @@ function BackGas(props: BackGasProps) {
  * The back gas as one line — `formatRig`'s, so the form and the detail say a cylinder the same
  * way — with the disclosure chevron (§0.6: it opens rows in place). An assumed size reads muted
  * behind `≈`, with where the assumption comes from under it; no size reads *Not specified*.
+ * When something the row shows came from the last dive — the size, or a twinset or sidemount
+ * rig — it wears the carried mark after the label, where an extra cylinder's head wears it. A
+ * carried single rig shows nothing here, so it marks only its own opened row: beside an
+ * assumption, the mark would say the assumed size was carried.
  */
 function CylinderSummaryRow({
   value,
   muted,
   caption,
+  carried,
   expanded,
   onToggle,
   scheme,
@@ -510,6 +516,7 @@ function CylinderSummaryRow({
   value: string;
   muted: boolean;
   caption: string | null;
+  carried: boolean;
   expanded: boolean;
   onToggle: (expanded: boolean) => void;
   scheme: ColorScheme;
@@ -527,6 +534,7 @@ function CylinderSummaryRow({
     >
       <View style={styles.formFieldRow}>
         <Text style={styles.formFieldLabel}>{label}</Text>
+        {carried && <CarriedMark scheme={scheme} />}
         <View style={styles.formFieldPlace}>
           <Text style={muted ? styles.formFieldPickerTextUnset : styles.formFieldPickerText}>{value}</Text>
           {caption !== null && <Text style={styles.formValueCaption}>{caption}</Text>}
