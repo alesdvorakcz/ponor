@@ -93,7 +93,9 @@ const megabytes = (bytes) => (bytes / 1e6).toFixed(2);
 const main = async () => {
   const data = await loadResponse();
   if (typeof data.remark === 'string' && data.remark.includes('runtime error')) fail(data.remark);
-  const elements = data.elements ?? [];
+  const elements = data.elements;
+  // Nowhere on Earth has no dive places: an empty answer is a failed query, not a measurement.
+  if (!Array.isArray(elements) || elements.length === 0) fail('returned no elements');
 
   const counts = { centre: 0, site: 0, wreck_candidate: 0, skip: 0 };
   const unnamed = { centre: 0, site: 0 };
@@ -116,7 +118,7 @@ const main = async () => {
         continue;
       }
       rows[kind].push(kind === 'centre' ? centreRow(tags, where) : siteRow(tags, where));
-      if (kind === 'site' && (tags.source ?? '').startsWith('www.dive-links.com')) fromDiveLinks += 1;
+      if (kind === 'site' && (tags.source ?? '').includes('dive-links.com')) fromDiveLinks += 1;
       if (kind === 'site' && (tags.wikidata || tags.wikipedia)) withWiki += 1;
     }
     counts[kind] += 1;

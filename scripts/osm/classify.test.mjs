@@ -1,5 +1,5 @@
-// Run with `node --test scripts/osm/`. Jest's default testMatch does not pick up `.mjs`,
-// so this stays out of `npm test` and CI's Jest run.
+// Run with `node --test 'scripts/osm/*.test.mjs'`. jest.config.js leaves `scripts/` out of Jest,
+// which cannot load these ES modules, and CI runs them in a step of its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -11,7 +11,7 @@ test('a tagged dive centre or dive shop is a centre', () => {
 });
 
 test('a scuba point with a phone or street address is a centre, unless it is an attraction', () => {
-  const shop = { sport: 'scuba_diving', phone: '+393396094156', 'addr:street': 'Via Volterra' };
+  const shop = { sport: 'scuba_diving', phone: '+00 000 000 000', 'addr:street': 'Harbour Road' };
   assert.equal(classifyOsmTags(shop), 'centre');
   assert.equal(classifyOsmTags({ ...shop, tourism: 'attraction' }), 'site');
 });
@@ -44,6 +44,12 @@ test('a named charted wreck within 40 m is only a candidate', () => {
 test('a charted wreck too deep, or unnamed, is skipped', () => {
   assert.equal(classifyOsmTags({ 'seamark:type': 'wreck', name: 'X', depth: '55' }), 'skip');
   assert.equal(classifyOsmTags({ 'seamark:type': 'wreck', depth: '12' }), 'skip');
+});
+
+test('a pool with an address is still not a dive centre', () => {
+  const pool = { leisure: 'swimming_pool', sport: 'swimming;scuba_diving', 'addr:street': 'Harbour Road' };
+  assert.equal(classifyOsmTags(pool), 'skip');
+  assert.equal(classifyOsmTags({ ...pool, amenity: 'dive_centre' }), 'centre');
 });
 
 test('springboard diving and pools are not dive places', () => {

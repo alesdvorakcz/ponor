@@ -22,6 +22,14 @@ test('an Overpass runtime error fails the run instead of reporting an empty OSM'
   assert.match(run.stderr, /Overpass/);
 });
 
+test('an empty answer fails the run instead of reporting an empty OSM', () => {
+  for (const response of [{}, { elements: [] }]) {
+    const run = runOn(response);
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /Overpass/);
+  }
+});
+
 test('an element without coordinates is counted as skipped, not fatal', () => {
   const run = runOn({
     elements: [
@@ -32,4 +40,11 @@ test('an element without coordinates is counted as skipped, not fatal', () => {
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /skipped \(no coordinates\): 1/);
   assert.match(run.stdout, /centres: 1\b/);
+});
+
+test('a site counts as from dive-links.com wherever the source tag names it', () => {
+  const site = (id, source) => ({ type: 'node', id, lat: 47, lon: 13, tags: { 'scuba_diving:divespot': 'yes', name: `Spot ${id}`, source } });
+  const run = runOn({ elements: [site(1, 'www.dive-links.com'), site(2, 'ENDA SeeDABa;www.dive-links.com'), site(3, 'http://www.dive-links.com/x'), site(4, 'survey')] });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /of which from dive-links\.com: 3\b/);
 });

@@ -16,8 +16,12 @@ node --test 'scripts/osm/*.test.mjs'               # the classifier's and the sc
   dive centres and dive shops, anything with a diving `sport` or a `scuba_diving*` key, and
   every charted or historic wreck.
 - `classify.mjs` sorts each element into one of four classes:
-  - **`centre`**: a dive centre, shop, club or dive resort. A diving element with a phone
-    or a street address also counts, unless it is an attraction or a natural feature.
+  - **`centre`**: `amenity=dive_centre` or `shop=scuba_diving`. Also any element with a
+    key for what a centre sells or teaches (`scuba_diving:courses`, `:rental`, `:filling`,
+    `:air_filling`, `:nitrox_filling`, `:repair`, `:education`, `:organization`). Also a
+    diving element that is a club, shop, office, craft, sports centre, hotel or guest house,
+    or that carries a phone, an email or a street address, unless it is an attraction or a
+    natural feature. A pool counts only when it is tagged as a dive centre or shop itself.
   - **`site`**: a place tagged for diving. Pools are left out.
   - **`wreck_candidate`**: a named charted wreck within 40 m that has no diving tag. It
     is imported only when research confirms that divers go there.
@@ -30,12 +34,12 @@ node --test 'scripts/osm/*.test.mjs'               # the classifier's and the sc
 
 | | Rows |
 |---|---|
-| Dive centres | 4,273 (+336 unnamed, left out) |
+| Dive centres | 4,272 (+335 unnamed, left out) |
 | Dive sites | 3,726 (+456 unnamed, left out) |
-| … from OSM's bulk import of dive-links.com | 877 |
+| … from OSM's bulk import of dive-links.com | 892 |
 | … with a Wikipedia or Wikidata link | 152 |
 | Charted wreck candidates, research decides | 178 |
-| **Catalogue** | **7,999 rows: 3.7 MB as pull JSON, 0.53 MB gzipped** |
+| **Catalogue** | **7,998 rows: 3.7 MB as pull JSON, 0.53 MB gzipped** |
 
 ## Tag → field mapping
 
@@ -74,14 +78,14 @@ The rule throughout: **a field with no clean mapping stays empty rather than gue
 | `website` | `website`, `contact:website`, `url` | as written |
 | `phone` | `phone`, `contact:phone` | as written, several numbers kept |
 | `email` | `email`, `contact:email` | as written |
-| `address` | `addr:full`; else `addr:street` (or `addr:place`) + `addr:housenumber`, `addr:postcode` + `addr:city` | one line, e.g. *Via Volterra 10, 57023 Cecina* |
+| `address` | `addr:full`; else `addr:street` (or `addr:place`) + `addr:housenumber`, `addr:postcode` + `addr:city` | one line, e.g. *Harbour Road 12, 12345 Seatown* |
 | `opening_hours` | `opening_hours` | as written, in OSM's syntax |
 | `services` | `scuba_diving:courses` or `:education` → `courses`; `:rental` → `rental`; `:air_filling` or `:filling` → `air`; `:nitrox_filling` → `nitrox`; `:trimix_filling` → `trimix`; `:repair` → `repair` | only when the value is `yes` |
 | `agencies` | `scuba_diving:organization`, split on `,` `;` `/` | PADI, SSI, CMAS, NAUI, BSAC, RAID, GUE, IANTD by name; SDI or TDI → `sdi_tdi`; anything else → `other`, once |
 
 ### Kept as leads for research, not imported as values
 
-- `source=www.dive-links.com…` marks a place as **unverified** until research confirms it
+- A `source` that names dive-links.com marks a place as **unverified** until research confirms it
   from other sources. dive-links.com itself is never a source.
 - `verified=no`, `scuba_diving:difficulty`, `scuba_diving:dangers:*`,
   `scuba_diving:type:night`, `wikidata` / `wikipedia`.

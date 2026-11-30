@@ -554,12 +554,12 @@ One Supabase project (EU region, Frankfurt) provides everything server-side; we 
 - **Seeding from OpenStreetMap, before release** (#76; the owner's call, 2026-11-19, in #22). The catalogue was planned community-grown first, with open data topping it up one day; it moved because a picker that is empty for the first divers in a place is what a stranger meets on day one. Issue #31 looked at the sources (2026-11-17): **Wikidata** is CC0 and safe to mix, but thin; **OpenStreetMap** has good dive-centre coverage under the ODbL, whose share-alike commits the catalogue to an open licence; **wreck datasets** ask for attribution only.
   **The licence is decided** (the owner's call, #31): places divers add are published under the ODbL (§8) — OpenStreetMap's own licence, so an import from it stays possible without asking every contributor, and anyone reusing the catalogue must share theirs back.
   **How a re-import would work is recorded, not built.** Each imported place keeps — **server-side, in a table of its own** — which source and id it came from and **the values that source gave at the last import**. A re-import then decides per field: ours unchanged since the last import → take the source's new value; ours changed (a suggestion or an admin edit) and the source's unchanged → keep ours; both changed → keep ours, and file the source's value as a suggestion in #54's queue. No edit has to record anything for this to work, and keeping it off the place rows keeps it out of every phone's sync, since `pull_changes` sends whole rows. That is also why #31 added no provenance column: it arrives with the import, on the server.
-  **What OpenStreetMap holds** (#76 steps 1–2, 2026-11-30). The numbers, the query and the tag → field mapping are in `scripts/osm/`, and `measure.mjs` reruns the count. OSM has 4,273 named dive centres and 3,726 named dive sites.
+  **What OpenStreetMap holds** (#76 steps 1–2, 2026-11-30). The numbers, the query and the tag → field mapping are in `scripts/osm/`, and `measure.mjs` reruns the count. OSM has 4,272 named dive centres and 3,726 named dive sites.
   - Sites are thin: 14 % carry a depth and 19 % a type.
   - Some are wrong: a dive centre tagged as a site, a point kilometres off its reef.
   - **What is imported:**
     - Dive-tagged places are imported.
-    - The 877 sites OSM took in bulk from one dive-site directory are imported as unverified.
+    - The 892 sites OSM took in bulk from one dive-site directory are imported as unverified.
     - The 178 named charted wrecks with no diving tag are imported only once research confirms that divers go there.
     - Unnamed elements, pools and springboard diving are not imported.
   **Each site is then researched, with sources** (the owner's call, 2026-11-30; the data structure is #91, the workflow #92, the page #93).

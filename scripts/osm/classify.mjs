@@ -71,6 +71,8 @@ export const classifyOsmTags = (tags) => {
   const divespot = isDiveSpot(tags);
   if (!divespot) {
     if (tags.amenity === 'dive_centre' || tags.shop === 'scuba_diving') return 'centre';
+    // A pool is a pool even with an address: only an explicit dive centre or shop in it counts.
+    if (tags.leisure === 'swimming_pool') return 'skip';
     if (CENTRE_KEYS.some((key) => key in tags)) return 'centre';
     if (isScuba(tags) && isBusiness(tags)) return 'centre';
     if (
