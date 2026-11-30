@@ -81,3 +81,27 @@ describe('nightAt', () => {
     expect(nightAt({ latitude: 69.65, longitude: 18.96, date: '2026-06-21', timeIn: '23:00' })).toBeNull();
   });
 });
+
+describe('a sunset after midnight', () => {
+  // Reykjavik, 2026-06-21, UTC+0 all year. NOAA's formulas give sunrise 02:55 and sunset 00:03
+  // (the next morning, by the clock), which is local minute 1443 of the dive's date.
+  const reykjavik = { latitude: 64.1466, longitude: -21.9426, date: '2026-06-21' };
+
+  it('reads sunrise 02:55 and sunset 00:03 on the clock', () => {
+    const t = sunTimes(reykjavik.latitude, reykjavik.longitude, reykjavik.date);
+    near(t?.sunrise, '02:55');
+    near(t?.sunset, '00:03');
+  });
+
+  it('is not night at noon, nor at 23:50 (the sun is still up)', () => {
+    expect(nightAt({ ...reykjavik, timeIn: '12:00' })).toEqual({ night: false, because: null, at: null });
+    expect(nightAt({ ...reykjavik, timeIn: '23:50' })).toEqual({ night: false, because: null, at: null });
+  });
+
+  it('is night at 01:00 of the same date, before sunrise', () => {
+    const r = nightAt({ ...reykjavik, timeIn: '01:00' });
+    expect(r?.night).toBe(true);
+    expect(r?.because).toBe('before_sunrise');
+    near(r?.at ?? undefined, '02:55');
+  });
+});

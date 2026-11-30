@@ -80,22 +80,58 @@ function solarEdgesUtcMin(
   return { sunrise: solarNoon - 4 * hourAngle, sunset: solarNoon + 4 * hourAngle };
 }
 
-/** The wall-clock `HH:MM` that a UTC instant shows in a zone, or null if `Intl` cannot say. */
-function wallClockIn(timeZone: string, instantMs: number): string | null {
+/**
+ * What a UTC instant looks like on a zone's clock: the wall-clock `HH:MM`, and the same moment
+ * as minutes counted from the zone's midnight on the calendar date (`dateUtcMs` is that date's
+ * UTC midnight), so it can run below 0 or past 1440. A sunset at 00:03 the next morning is
+ * 1443, not 3 — which is what makes it comparable with a dive's time in. Null if `Intl`
+ * cannot say.
+ */
+function localEdge(
+  timeZone: string,
+  instantMs: number,
+  dateUtcMs: number,
+): { clock: string; minutes: number } | null {
   try {
     const parts = new Intl.DateTimeFormat('en-US', {
       timeZone,
       hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
       hour: '2-digit',
       minute: '2-digit',
     }).formatToParts(new Date(instantMs));
-    const hour = parts.find((p) => p.type === 'hour')?.value;
-    const minute = parts.find((p) => p.type === 'minute')?.value;
-    if (hour === undefined || minute === undefined) return null;
-    return `${hour === '24' ? '00' : hour}:${minute}`;
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+    const hour = get('hour') % 24;
+    const minute = get('minute');
+    const wallAsUtcMs = Date.UTC(get('year'), get('month') - 1, get('day'), hour, minute);
+    if (!Number.isFinite(wallAsUtcMs)) return null;
+    // Wall clock read as if it were UTC, minus the instant it really is: the zone's offset.
+    const offsetMs = wallAsUtcMs - Math.floor(instantMs / 60_000) * 60_000;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return {
+      clock: `${pad(hour)}:${pad(minute)}`,
+      minutes: Math.round((instantMs + offsetMs - dateUtcMs) / 60_000),
+    };
   } catch {
     return null;
   }
+}
+
+function localSunEdges(
+  latitude: number,
+  longitude: number,
+  date: string,
+): { sunrise: { clock: string; minutes: number }; sunset: { clock: string; minutes: number } } | null {
+  const dateUtcMs = calendarDateToUtcMs(date);
+  const zone = zoneAt(latitude, longitude);
+  if (dateUtcMs === null || zone === null) return null;
+  const edges = solarEdgesUtcMin(latitude, longitude, dateUtcMs);
+  if (edges === null) return null;
+  const sunrise = localEdge(zone, dateUtcMs + edges.sunrise * 60_000, dateUtcMs);
+  const sunset = localEdge(zone, dateUtcMs + edges.sunset * 60_000, dateUtcMs);
+  return sunrise === null || sunset === null ? null : { sunrise, sunset };
 }
 
 /**
@@ -107,14 +143,8 @@ export function sunTimes(
   longitude: number,
   date: string,
 ): { sunrise: string; sunset: string } | null {
-  const dateUtcMs = calendarDateToUtcMs(date);
-  const zone = zoneAt(latitude, longitude);
-  if (dateUtcMs === null || zone === null) return null;
-  const edges = solarEdgesUtcMin(latitude, longitude, dateUtcMs);
-  if (edges === null) return null;
-  const sunrise = wallClockIn(zone, dateUtcMs + edges.sunrise * 60_000);
-  const sunset = wallClockIn(zone, dateUtcMs + edges.sunset * 60_000);
-  return sunrise === null || sunset === null ? null : { sunrise, sunset };
+  const edges = localSunEdges(latitude, longitude, date);
+  return edges === null ? null : { sunrise: edges.sunrise.clock, sunset: edges.sunset.clock };
 }
 
 /**
@@ -131,11 +161,11 @@ export function nightAt(input: {
   if (latitude === null || longitude === null || timeIn === null) return null;
   const time = timeOfDayToMinutes(timeIn);
   if (time === null) return null;
-  const sun = sunTimes(latitude, longitude, date);
-  const sunrise = sun === null ? null : timeOfDayToMinutes(sun.sunrise);
-  const sunset = sun === null ? null : timeOfDayToMinutes(sun.sunset);
-  if (sun === null || sunrise === null || sunset === null) return null;
-  if (time >= sunset) return { night: true, because: 'after_sunset', at: sun.sunset };
-  if (time < sunrise) return { night: true, because: 'before_sunrise', at: sun.sunrise };
+  // Compared as unwrapped minutes from the date's local midnight, not as clock readings: at
+  // high latitudes the summer sunset can be 00:03, which as a clock reading would sort before noon.
+  const sun = localSunEdges(latitude, longitude, date);
+  if (sun === null) return null;
+  if (time >= sun.sunset.minutes) return { night: true, because: 'after_sunset', at: sun.sunset.clock };
+  if (time < sun.sunrise.minutes) return { night: true, because: 'before_sunrise', at: sun.sunrise.clock };
   return { night: false, because: null, at: null };
 }
