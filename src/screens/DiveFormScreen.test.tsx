@@ -8444,6 +8444,33 @@ describe('Gas & cylinders (#44)', () => {
       ]);
     });
 
+    // Review of #89, round 2: the form holds an imperial diver's working pressure in psi, so the
+    // assumed AL80 a size-less setup keeps must come back as its spec, not as the form's psi
+    // figure read as bar and converted a second time.
+    it('keeps an imperial diver’s assumed AL80 at 207 bar under a setup that names no size', async () => {
+      mockUseUnitSystem.mockReturnValue('imperial');
+      stubSitesIn('EG');
+      stubDives({
+        dives: [
+          dive({ id: 'newest', date: '2026-08-10', siteName: 'Site EG', siteId: 'site-eg' }),
+          dive({ id: 'older', date: '2026-08-05', tanks: [twelve({ sizeL: null, material: null, o2Pct: 32 })] }),
+        ],
+      });
+      mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openGroup(t, 'Gas & cylinders');
+      expect(shownIn(t, 'Cylinder')).toBe('≈ AL80');
+      expect(setupWords(t)).toEqual(['EAN32']);
+
+      await typeInto(t, 'Start pressure', '3000');
+      await fireEvent.press(setupChips(t)[0]!);
+      expect(shownIn(t, 'Cylinder')).toBe('≈ AL80');
+      await pressSave(t);
+      await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+      expect(saved()[0]).toMatchObject({ sizeL: 11.1, material: 'alu', workingBar: 207, sizeBasis: 'assumed', o2Pct: 32 });
+      expect(saved()[0]?.startBar).toBeCloseTo(206.84, 1);
+    });
+
     it('drops the carried mark from what a setup wrote', async () => {
       stubDives({ dives: logbook() });
       const t = await render(<DiveFormScreen mode="create" />);

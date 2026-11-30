@@ -54,7 +54,16 @@ export function RecentSetupChips(props: RecentSetupChipsProps) {
   if (setups.length === 0) return null;
 
   const apply = (setup: Setup) => {
-    const before = (getValues('tanks') ?? []) as unknown as Tank[];
+    // The setup rule reads cylinders as the database holds them, in SI — an assumed AL80 it keeps
+    // must be 207 bar, not the form's psi figure, which the conversion below would turn a second
+    // time (review of #89). Only the pressures stay as typed: a tap never touches them, and they
+    // go back into the fields exactly as they came out.
+    const raw = (getValues('tanks') ?? []) as NonNullable<DiveFormInput['tanks']>;
+    const before: Tank[] = toStoredTanks(raw, units).map((tank, index) => ({
+      ...tank,
+      startBar: (raw[index]?.startBar ?? null) as Tank['startBar'],
+      endBar: (raw[index]?.endBar ?? null) as Tank['endBar'],
+    }));
     // A setup learned from a dive stored with no back gas (only a deco) is given one first, as
     // every seed is (R13): the group is drawn from the back gas, and the back gas's typed
     // pressures then stay on it like any other.
