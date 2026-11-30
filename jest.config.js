@@ -13,7 +13,10 @@ module.exports = {
   // second React — the app's own map suites then fail with a null `useRef`. So `.claude/` leaves
   // the module map too. Both are anchored at `<rootDir>`: inside a worktree every path contains
   // `/.claude/`, and an unanchored pattern would ignore all of that worktree's own tests.
-  testPathIgnorePatterns: ['/node_modules/', '/ios/', '/android/', '/.superpowers/', '<rootDir>/\\.claude/'],
+  //
+  // `scripts/` holds Node tools whose tests are plain `node:test` ES modules (`scripts/osm`, #76).
+  // Jest cannot load them as CommonJS, and CI runs them with `node --test` in a step of its own.
+  testPathIgnorePatterns: ['/node_modules/', '/ios/', '/android/', '/.superpowers/', '<rootDir>/\\.claude/', '<rootDir>/scripts/'],
   modulePathIgnorePatterns: ['<rootDir>/\\.claude/'],
   // Watchman's daemon cannot start on this machine, and Metro/Jest's probe
   // for it has no timeout, so it hangs indefinitely and crashes Jest with
