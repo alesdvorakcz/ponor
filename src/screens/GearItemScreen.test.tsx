@@ -241,6 +241,22 @@ describe('a retired item', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
+  // A retired item only plans hold is not deletable, and the line has to say why: without the
+  // planned suffix it read "on 0 dives" with no Delete beside it, which looks like a bug.
+  it('names the planned dives that hold it, before the dash, the way an unretired item does', async () => {
+    const torch = retired();
+    const one = await openEdit(torch, { [torch.id]: { dives: 0, holders: 1 } });
+    expect(textIn(one)).toContain(
+      'Retired 20 Nov 2026 · on 0 dives · on 1 planned dive — the dive form no longer offers it.',
+    );
+    expect(buttonLabels(one)).not.toContain('Delete item');
+
+    const both = await openEdit(torch, { [torch.id]: { dives: 4, holders: 6 } });
+    expect(textIn(both)).toContain(
+      'Retired 20 Nov 2026 · on 4 dives · on 2 planned dives — the dive form no longer offers it.',
+    );
+  });
+
   it('an unused retired item shows both Put back and Delete', async () => {
     const torch = retired();
     const t = await openEdit(torch);

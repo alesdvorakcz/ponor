@@ -434,6 +434,20 @@ export interface Dive {
  * that do, "(O₂, first aid)", which is why the column exists and why a null in it means "this
  * card does not expire" rather than "nobody has typed it yet".
  */
+export interface Certification {
+  id: string;
+  agency: string | null;
+  course: string | null;
+  cardNumber: string | null;
+  issuedOn: string | null;
+  expiresOn: string | null;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+  /** Waiting to go up (§7.1) — see `Dive['dirty']` for what it is and what may move it. */
+  dirty: boolean;
+}
+
 /**
  * One piece of the diver's own gear (#58). Every field a diver fills in is nullable, as a
  * certification's are: the editor refuses an item with neither a name nor a type, the store does not.
@@ -449,20 +463,6 @@ export interface GearItem {
   updatedAt: string;
   deletedAt: string | null;
   /** Waiting to go up (§7.1) — see `Dive['dirty']`. */
-  dirty: boolean;
-}
-
-export interface Certification {
-  id: string;
-  agency: string | null;
-  course: string | null;
-  cardNumber: string | null;
-  issuedOn: string | null;
-  expiresOn: string | null;
-  createdAt: string;
-  updatedAt: string;
-  deletedAt: string | null;
-  /** Waiting to go up (§7.1) — see `Dive['dirty']` for what it is and what may move it. */
   dirty: boolean;
 }
 

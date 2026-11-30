@@ -195,11 +195,14 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
     });
   };
 
+  // Dives only plans hold, said after the logged figure on both lines: they are why an item on
+  // *0 dives* still offers no Delete.
   const plannedOnly = holders - dives;
-  const usedLine = [
-    t('gear.usedOn', { count: dives }),
-    ...(plannedOnly > 0 ? [t('gear.plannedToo', { count: plannedOnly })] : []),
-  ].join(METADATA_SEPARATOR);
+  const planned = plannedOnly > 0 ? [t('gear.plannedToo', { count: plannedOnly })] : [];
+  const usedLine = [t('gear.usedOn', { count: dives }), ...planned].join(METADATA_SEPARATOR);
+  const retiredOn = item?.retiredAt == null ? null : retiredDate(item.retiredAt);
+  const retiredFigures = (date: string) =>
+    [t('gear.retiredOn', { date, count: dives }), ...planned].join(METADATA_SEPARATOR);
 
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
@@ -236,11 +239,11 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
         />
         <FieldNote message={refused ? t('gear.refusal') : undefined} scheme={scheme} />
 
-        {item !== null && retired && (
+        {retiredOn !== null && (
           <Text style={styles.gearStateLine}>
             {counted
-              ? t('gear.retiredOn', { date: retiredDate(item.retiredAt ?? ''), count: dives })
-              : t('gear.retiredSince', { date: retiredDate(item.retiredAt ?? '') })}
+              ? t('gear.retiredLine', { figures: retiredFigures(retiredOn) })
+              : t('gear.retiredSince', { date: retiredOn })}
           </Text>
         )}
         {item !== null && !retired && counted && holders > 0 && <Text style={styles.gearStateLine}>{usedLine}</Text>}

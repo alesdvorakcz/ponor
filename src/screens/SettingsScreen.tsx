@@ -33,7 +33,7 @@ import { csvExport, jsonExport, type ExportFile, type ExportSource } from '../do
 import { todayCalendarDate } from '../domain/datetime';
 import { isDiveCount } from '../domain/diveNumber';
 import { importerLabels } from '../domain/import/registry';
-import { gearLabel, gearTypeOf, type GearUse } from '../domain/gear';
+import { gearLabel, gearTypeOf, offeredGear, type GearUse } from '../domain/gear';
 import { type Certification, type GearItem } from '../domain/types';
 import {
   certificationLabel,
@@ -333,8 +333,12 @@ function CertificationRow({
  * dives it has been on. `CertificationRow`'s grammar — the whole row opens the page, which holds
  * every action — with the drawing leading.
  *
- * **`use` is undefined when the dives could not be counted**, and the second line is then the
+ * **`use` is null when the dives could not be counted**, and the second line is then the
  * type alone: a zero would claim the item has never been used, which nobody has checked.
+ *
+ * **A retired item's name is in muted ink** (the spec's *Retired · n* fold: "it lists the retired
+ * items in muted ink"), the ink its drawing and its second line already wear, so the row reads as
+ * one quiet line under the live ones. Ink is the only lever §0.6 leaves: no hue (§0.1), no new mark.
  */
 function GearRow({
   item,
@@ -358,7 +362,9 @@ function GearRow({
     >
       <GearGlyph type={item.type} scheme={scheme} />
       <View style={styles.settingsGearText}>
-        <Text style={styles.settingsGearName}>{gearLabel(item)}</Text>
+        <Text style={item.retiredAt === null ? styles.settingsGearName : styles.settingsGearNameRetired}>
+          {gearLabel(item)}
+        </Text>
         <Text style={styles.settingsGearMeta}>{meta}</Text>
       </View>
     </Pressable>
@@ -474,8 +480,11 @@ export default function SettingsScreen() {
   const { items: gearItems, error: gearError, resolved: gearResolved } = useGearItems();
   const { use: gearUse, resolved: gearUseResolved, error: gearUseError } = useGearUse();
   const gearCounted = gearUseResolved && gearUseError === undefined;
+  /** An item's figures for its row, or null when the dives could not be counted (`GearRow`). */
+  const gearUseOf = (item: GearItem): GearUse | null =>
+    gearCounted ? (gearUse.get(item.id) ?? { dives: 0, holders: 0 }) : null;
   const [retiredGearShown, setRetiredGearShown] = useState(false);
-  const liveGear = gearItems.filter((item) => item.retiredAt === null);
+  const liveGear = offeredGear(gearItems);
   const retiredGear = gearItems.filter((item) => item.retiredAt !== null);
 
   const [unitsError, setUnitsError] = useState<string | null>(null);
@@ -1130,13 +1139,7 @@ export default function SettingsScreen() {
         <View>
           <Text style={styles.settingsSectionTitle}>{t('settings.gearSection')}</Text>
           {liveGear.map((item) => (
-            <GearRow
-              key={item.id}
-              item={item}
-              use={gearCounted ? (gearUse.get(item.id) ?? { dives: 0, holders: 0 }) : null}
-              scheme={scheme}
-              styles={styles}
-            />
+            <GearRow key={item.id} item={item} use={gearUseOf(item)} scheme={scheme} styles={styles} />
           ))}
           <Pressable
             style={styles.formField}
@@ -1148,6 +1151,9 @@ export default function SettingsScreen() {
               <Text style={styles.settingsAddCertificationLabel}>{t('settings.addGear')}</Text>
             </View>
           </Pressable>
+          {/* The fold discloses rows in place, so it carries §0.6's drawn chevron — `FormGroup`'s mark,
+              down while closed and turned up while open — and its label is in muted ink, where *Add an
+              item* above it is a full-ink action. */}
           {retiredGear.length > 0 && (
             <Pressable
               style={styles.formField}
@@ -1157,21 +1163,16 @@ export default function SettingsScreen() {
               accessibilityLabel={t('settings.gearRetired', { count: retiredGear.length })}
             >
               <View style={styles.formFieldRow}>
-                <Text style={styles.settingsAddCertificationLabel}>
+                <Text style={styles.settingsGearRetiredLabel}>
                   {t('settings.gearRetired', { count: retiredGear.length })}
                 </Text>
+                <View style={[styles.disclosureChevron, retiredGearShown && styles.disclosureChevronExpanded]} />
               </View>
             </Pressable>
           )}
           {retiredGearShown &&
             retiredGear.map((item) => (
-              <GearRow
-                key={item.id}
-                item={item}
-                use={gearCounted ? (gearUse.get(item.id) ?? { dives: 0, holders: 0 }) : null}
-                scheme={scheme}
-                styles={styles}
-              />
+              <GearRow key={item.id} item={item} use={gearUseOf(item)} scheme={scheme} styles={styles} />
             ))}
           {gearResolved && gearError !== undefined && (
             <View style={styles.settingsCertificationEmpty}>

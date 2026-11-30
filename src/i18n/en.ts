@@ -312,8 +312,10 @@ export const en = {
       retireNote_other: 'It leaves the dive form, and stays on the {{count, figure}} dives it went on.',
       /** The retired line when the dives could not be counted: the date alone, never a made-up zero. */
       retiredSince: 'Retired {{date}}',
-      retiredOn_one: 'Retired {{date}} · on {{count, figure}} dive — the dive form no longer offers it.',
-      retiredOn_other: 'Retired {{date}} · on {{count, figure}} dives — the dive form no longer offers it.',
+      retiredOn_one: 'Retired {{date}} · on {{count, figure}} dive',
+      retiredOn_other: 'Retired {{date}} · on {{count, figure}} dives',
+      /** The retired line: its figures (`retiredOn`, then `plannedToo` when plans hold it too), then why it is gone. */
+      retiredLine: '{{figures}} — the dive form no longer offers it.',
       unretire: 'Put back in use',
       delete: 'Delete item',
       deleteNote: 'No dive has it, so it can go entirely.',

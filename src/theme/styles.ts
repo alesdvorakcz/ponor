@@ -959,6 +959,12 @@ function build(scheme: ColorScheme) {
     color: theme.fg,
     flexShrink: 1,
   };
+  // The same words in the muted ink, for what on a Settings list is there but not in use: the
+  // *Retired · n* fold and the retired items it opens onto (#58). One definition, two keys.
+  const settingsRowMuted: TextStyle = {
+    ...settingsRowInk,
+    color: theme.fgMuted,
+  };
 
   // A row's trailing half, in the two faces §0.2 splits on content — "Figures in mono, names
   // in sans" (§0.6). Which one a given field takes is decided EXPLICITLY at each call site,
@@ -4664,7 +4670,13 @@ function build(scheme: ColorScheme) {
       flexShrink: 1,
     },
     settingsGearName: settingsRowInk,
+    // A retired item's name: muted, as the spec's fold lists them, which is the ink its drawing
+    // (`settingsGearIcon`) and its second line already wear, so the whole row steps back.
+    settingsGearNameRetired: settingsRowMuted,
     settingsGearMeta: settingsRowMeta,
+    // The *Retired · n* fold's label, before its `disclosureChevron`: muted, so it reads as part of
+    // the list it opens rather than as an action like *Add an item* (`settingsAddCertificationLabel`).
+    settingsGearRetiredLabel: settingsRowMuted,
     // ------------------------------------------------------------------------------------
     // Settings (DESIGN.md §3: units, `dives_before`, and the certification list)
     // ------------------------------------------------------------------------------------

@@ -5,6 +5,7 @@ import {
   gearLabel,
   gearRefusal,
   gearTypeOf,
+  isGearType,
   offeredGear,
   offeredGearIds,
   resolveGear,
@@ -41,6 +42,11 @@ it('has the twelve gear types in the picker order', () => {
   ]);
 });
 
+it('knows the twelve types and nothing else, whatever the stored value is', () => {
+  expect(GEAR_TYPE_VALUES.every(isGearType)).toBe(true);
+  expect([null, undefined, '', 'cavern', 'Torch', 3, ['torch']].some(isGearType)).toBe(false);
+});
+
 it('reads an unknown or missing type as other', () => {
   expect(gearTypeOf({ type: 'torch' })).toBe('torch');
   expect(gearTypeOf({ type: 'cavern' })).toBe('other');
@@ -50,6 +56,7 @@ it('reads an unknown or missing type as other', () => {
 describe('gearLabel', () => {
   it('is the trimmed name', () => expect(gearLabel({ name: '  Big torch ', type: 'torch' })).toBe('Big torch'));
   it('falls back to the type word', () => expect(gearLabel({ name: '', type: 'torch' })).toBe('Torch'));
+  it('reads a name of blanks as no name', () => expect(gearLabel({ name: '  ', type: 'torch' })).toBe('Torch'));
   it('falls back to a generic word with neither', () => expect(gearLabel({ name: null, type: null })).toBe('Item'));
 });
 
@@ -92,14 +99,19 @@ it('refuses an item with neither a name nor a type', () => {
   expect(gearRefusal({ name: 'x', type: null })).toBe(false);
 });
 
-it('resolves only members naming a live item, once, in gear order', () => {
+// "Retired items do resolve" (the spec): a retired item was real on the dives it went on.
+it('resolves only members naming a live item, retired ones included, once, in gear order', () => {
   const a = item({ id: 'idA', type: 'mask' });
   const gone = item({
     id: 'idDeleted',
     type: 'fins',
     deletedAt: '2026-03-01T00:00:00.000Z',
   });
-  expect(resolveGear([3, null, '', '<unknown id>', 'idA', 'idA', 'idDeleted'], [a, gone])).toEqual([a]);
+  const old = item({ id: 'idRetired', type: 'regulator', retiredAt: '2026-02-01T00:00:00.000Z' });
+  expect(resolveGear([3, null, '', '<unknown id>', 'idA', 'idA', 'idDeleted', 'idRetired'], [a, gone, old])).toEqual([
+    old,
+    a,
+  ]);
   expect(resolveGear('oops', [a])).toEqual([]);
 });
 

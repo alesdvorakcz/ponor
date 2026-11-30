@@ -7,7 +7,7 @@ The owner runs them on his own project, and [Applied](#applied) below logs each 
 is [below](#applying-m2q-to-a-project-that-already-has-files-16). #31's and #39's upgrade went up
 on 2026-11-29, as one paste ([Applying #39](#applying-39-to-a-project-that-already-has-files-17)).
 \#44 then removes the cylinder presets' table from files 2–4; what to paste is
-[Applying #44](#applying-44-to-a-project-that-already-has-files-17).
+[Applying #44](#applying-44-to-a-project-that-already-has-files-17) (pasted 2026-11-30).
 \#63 adds `dives.features` and `dives.course`; what to paste is
 [Applying #63](#applying-63-to-a-project-that-already-has-files-17).
 \#59 adds file 8, which cuts community text to its caps; what to paste is
@@ -47,6 +47,16 @@ one whole — file 2 begins with a `set search_path` that the statements after i
 still applies on its own — but a push before file 7 exists would find the table missing,
 which the recheck's `exception` block would swallow into a server-log warning rather than a
 failed sync. On a fresh project the numbered order handles it; on the owner's, see below.
+
+**File 4 in this repository is always the newest one**, today #58's, which reads and writes
+`gear_items` and `dives.gear`. Each *Applying* section below says "the whole of file 4" because,
+when it was written, file 4 was that issue's. So a project several issues behind does not paste
+the sections one by one: it pastes what each section it is missing adds besides file 4 — its table
+and column statements, and file 6 or file 8 where a section names it — in the sections' order, and then the
+current file 4 once, all in one `begin … commit`. Inside one transaction no push runs between a
+statement and file 4, so #44's `drop table` may come before it (nothing in file 4 is `begin atomic`,
+so no function body pins the table). **Applying #58's statements must be on the project before the
+current file 4 is**, or every push fails on a table and a column that do not exist.
 
 ### Applying #31 to a project that already has files 1–7
 

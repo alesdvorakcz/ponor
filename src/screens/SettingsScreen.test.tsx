@@ -53,6 +53,7 @@ import {
 } from '../platform/locationPermission';
 import { pickImportFiles } from '../platform/pickImportFiles';
 import { shareTextFile } from '../platform/shareFile';
+import { paint, paintOf } from '../testing/svgPaint';
 import { themeFor } from '../theme/resolve';
 import { makeStyles, screenBottomInset } from '../theme/styles';
 import SettingsScreen, {
@@ -1049,6 +1050,78 @@ it('lists retired items behind Retired · N, and only when there are some', asyn
 
   stubSettings({ gear: [gearItem()] });
   expect(textIn(await render(<SettingsScreen />)).join(' ')).not.toContain('Retired ·');
+});
+
+// The spec's Settings bullet: "*Retired · n* with a chevron. It folds on tap … Open, it lists the
+// retired items in muted ink." The fold discloses rows in place, which is what §0.6 spends the
+// drawn chevron on (FormGroup's mark, down when closed and up when open); its label is muted so it
+// does not read as *Add an item*'s full-ink action one row up.
+it('marks the Retired fold with the disclosure chevron, which turns when it opens, under a muted label', async () => {
+  stubSettings({ gear: [gearItem({ name: 'Old mask', type: 'mask', retiredAt: '2026-01-01T00:00:00.000Z' })] });
+  const t = await render(<SettingsScreen />);
+  const styles = makeStyles('light');
+  const fold = () => gearButton(t, 'Retired · 1');
+  const chevronsIn = () => fold().queryAll((n) => [n.props?.style].flat(5).includes(styles.disclosureChevron));
+
+  expect(chevronsIn()).toHaveLength(1);
+  expect(chevronsIn()[0]?.type).toBe('View');
+  expect([chevronsIn()[0]?.props?.style].flat(5)).not.toContain(styles.disclosureChevronExpanded);
+  const [label] = fold().queryAll((n) => n.type === 'Text' && n.children.includes('Retired · 1'));
+  expect(label?.props.style).toBe(styles.settingsGearRetiredLabel);
+  expect(styles.settingsGearRetiredLabel.color).toBe(themeFor('light').fgMuted);
+
+  await act(async () => {
+    fireEvent.press(fold());
+  });
+  expect(fold().props.accessibilityState).toEqual({ expanded: true });
+  expect([chevronsIn()[0]?.props?.style].flat(5)).toContain(styles.disclosureChevronExpanded);
+
+  await act(async () => {
+    fireEvent.press(fold());
+  });
+  expect(fold().props.accessibilityState).toEqual({ expanded: false });
+  expect([chevronsIn()[0]?.props?.style].flat(5)).not.toContain(styles.disclosureChevronExpanded);
+});
+
+// "Open, it lists the retired items in muted ink": the name drops to the muted ink the drawing
+// and the second line already wear, where a live item's name is in full ink. Asserted against a
+// live row on the same screen, because the difference is the claim.
+it('draws a retired item’s name and drawing in muted ink, and a live item’s name in full ink', async () => {
+  stubSettings({
+    gear: [
+      gearItem({ name: 'New fins', type: 'fins' }),
+      gearItem({ name: 'Old mask', type: 'mask', retiredAt: '2026-01-01T00:00:00.000Z' }),
+    ],
+  });
+  const t = await render(<SettingsScreen />);
+  const styles = makeStyles('light');
+  const theme = themeFor('light');
+  await act(async () => {
+    fireEvent.press(gearButton(t, 'Retired · 1'));
+  });
+
+  const nameOf = (label: string) => {
+    const [text] = gearButton(t, `Edit ${label}`).queryAll((n) => n.type === 'Text' && n.children.includes(label));
+    if (!text) throw new Error(`no name text in the ${label} row`);
+    return text.props.style;
+  };
+  const strokesOf = (label: string) =>
+    gearButton(t, `Edit ${label}`)
+      .queryAll((n) => n.type === 'RNSVGPath' && paintOf(n, 'stroke') !== undefined)
+      .map((n) => paintOf(n, 'stroke'));
+
+  expect(nameOf('Old mask')).toBe(styles.settingsGearNameRetired);
+  expect(styles.settingsGearNameRetired.color).toBe(theme.fgMuted);
+  expect(nameOf('New fins')).toBe(styles.settingsGearName);
+  expect(styles.settingsGearName.color).toBe(theme.fg);
+
+  expect(strokesOf('Old mask').length).toBeGreaterThan(0);
+  for (const stroke of strokesOf('Old mask')) expect(stroke).toEqual(paint(theme.fgMuted));
+  // The meta line is unchanged: the same muted mono on both rows.
+  const metaOf = (label: string, meta: string) =>
+    gearButton(t, `Edit ${label}`).queryAll((n) => n.type === 'Text' && n.children.includes(meta))[0]?.props.style;
+  expect(metaOf('Old mask', 'Mask · 0 dives')).toBe(styles.settingsGearMeta);
+  expect(metaOf('New fins', 'Fins · 0 dives')).toBe(styles.settingsGearMeta);
 });
 
 it('says the gear could not be read, and nothing before there is an answer', async () => {

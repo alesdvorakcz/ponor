@@ -12,18 +12,24 @@ import { GEAR_TYPE_VALUES, type DiveStatus, type GearItem, type GearType } from 
  * below ignores such a member; nothing here rewrites the list, so another build's data survives.
  */
 
+/**
+ * Whether a stored type is one of the twelve this build knows. The column is a plain word, so
+ * another build may have written one this build has never heard of (§10's store-and-flag).
+ */
+export function isGearType(value: unknown): value is GearType {
+  return typeof value === 'string' && (GEAR_TYPE_VALUES as readonly string[]).includes(value);
+}
+
 /** The known type of an item, else `other`: an unknown or missing type is drawn and sorted as that. */
 export function gearTypeOf(item: Pick<GearItem, 'type'>): GearType {
-  return (GEAR_TYPE_VALUES as readonly string[]).includes(item.type ?? '') ? (item.type as GearType) : 'other';
+  return isGearType(item.type) ? item.type : 'other';
 }
 
 /** The name, trimmed; else the type's word when the type is known; else a generic word. */
 export function gearLabel(item: Pick<GearItem, 'name' | 'type'>): string {
   const name = item.name?.trim() ?? '';
   if (name !== '') return name;
-  if (item.type !== null && (GEAR_TYPE_VALUES as readonly string[]).includes(item.type)) {
-    return t(`vocabulary.gearType.${gearTypeOf(item)}`);
-  }
+  if (isGearType(item.type)) return t(`vocabulary.gearType.${item.type}`);
   return t('gear.untitled');
 }
 
@@ -52,7 +58,7 @@ function idsIn(list: unknown): string[] {
   return [...seen];
 }
 
-/** The live items a dive's `gear` list names, once each, in list order of `compareGear`. */
+/** The live items a dive's `gear` list names, once each, in `compareGear` order. */
 export function resolveGear(ids: unknown, items: readonly GearItem[]): GearItem[] {
   const named = new Set(idsIn(ids));
   return items.filter((item) => item.deletedAt === null && named.has(item.id)).sort(compareGear);
