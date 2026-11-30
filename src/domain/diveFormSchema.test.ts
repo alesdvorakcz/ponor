@@ -827,6 +827,21 @@ describe('features and course (#63)', () => {
   it('keeps the course only while Training is among the features', () => {
     expect(withCourseOnlyForTraining({ features: ['wreck'], course: 'AOW' }).course).toBeNull();
     expect(withCourseOnlyForTraining({ features: ['wreck', 'training'], course: 'AOW' }).course).toBe('AOW');
+    // A member is the word it holds (#69's rule): a synced ` training` is Training.
+    expect(withCourseOnlyForTraining({ features: [' training'], course: 'AOW' }).course).toBe('AOW');
+  });
+
+  // Review round 1: an edit clears only a course this form turned Training off over.
+  it('on an edit, keeps the stored course without Training unless the form turned Training off', () => {
+    const stored = { features: [], course: 'AOW' };
+    // Another client's course without Training survives, and is not this form's to change.
+    expect(withCourseOnlyForTraining({ features: [], course: 'AOW' }, stored).course).toBe('AOW');
+    expect(withCourseOnlyForTraining({ features: [], course: 'Typed, then hidden' }, stored).course).toBe('AOW');
+    expect(withCourseOnlyForTraining({ features: [], course: 'Typed' }, { features: [], course: null }).course).toBeNull();
+    // Turning Training off clears it.
+    expect(withCourseOnlyForTraining({ features: [], course: 'AOW' }, { features: ['training'], course: 'AOW' }).course).toBeNull();
+    // With Training, the form's course is saved.
+    expect(withCourseOnlyForTraining({ features: ['training'], course: 'OWD' }, stored).course).toBe('OWD');
   });
 });
 

@@ -228,6 +228,11 @@ describe('carrying a course forward', () => {
   it('carries no features from a dive that was not training', () => {
     expect(carryOverFrom(dive({ features: ['wreck', 'night'] })).features).toEqual([]);
   });
+
+  // A member is the word it holds (#69's rule): a synced ` training` was a training dive.
+  it('carries a Training stored with spaces around it, as `training`', () => {
+    expect(carryOverFrom(dive({ features: [' training' as DiveFeature, 'wreck'] })).features).toEqual(['training']);
+  });
 });
 
 describe('CARRIED_FIELDS matching the behaviour', () => {

@@ -6,6 +6,7 @@ import { drawnIcon } from '../components/ConditionIcon';
 import { TokenChips, TokenGrid } from '../components/TokenChips';
 import { offeredFeatures } from '../domain/onThisDive';
 import { DIVE_FEATURE_VALUES, type Dive, type DiveFeature } from '../domain/types';
+import { wordsOf } from '../domain/words';
 import { formatFeature } from '../format/display';
 import { t } from '../i18n';
 import { makeStyles } from '../theme/styles';
@@ -22,20 +23,36 @@ import { ControlledTextField } from './DiveFormTextField';
  */
 
 /**
- * A set in the vocabulary's order — the site types, then Night, then Training — with any token this
- * build does not know kept after them in its stored order (§10's store-and-flag). Both of the
- * section's grids, and the screen's Night rule, write through this, so the set reads the same
- * whichever wrote it.
+ * **The features a set holds**, in the vocabulary's order. A member is the word it holds
+ * (`wordsOf`, #69's rule for equipment): a synced ` training` is Training, so its tile is checked,
+ * the course shows, and the press that turns it off takes the padded member with it.
  */
-export function inFeatureOrder(tokens: readonly string[]): DiveFeature[] {
-  const known = DIVE_FEATURE_VALUES.filter((token) => tokens.includes(token));
-  const foreign = tokens.filter((token) => !(DIVE_FEATURE_VALUES as readonly string[]).includes(token));
-  return [...known, ...(foreign as DiveFeature[])];
+export function featuresHeld(tokens: unknown): DiveFeature[] {
+  const words = new Set(wordsOf(tokens));
+  return DIVE_FEATURE_VALUES.filter((token) => words.has(token));
 }
 
-/** The set with one member put in or taken out, everything else as it was. */
+/** Whether a stored member reads as a feature this build knows. */
+function isKnownFeature(member: unknown): boolean {
+  return wordsOf([member]).some((word) => (DIVE_FEATURE_VALUES as readonly string[]).includes(word));
+}
+
+/**
+ * A set in the vocabulary's order — the site types, then Night, then Training — written back as
+ * their own words, with anything else kept after them exactly as stored: a token this build does
+ * not know, or a member that is no word at all (§10's store-and-flag). Both of the section's
+ * grids, and the screen's Night rule, write through this, so the set reads the same whichever
+ * wrote it.
+ */
+export function inFeatureOrder(tokens: readonly string[]): DiveFeature[] {
+  const foreign = tokens.filter((member) => !isKnownFeature(member));
+  return [...featuresHeld(tokens), ...(foreign as DiveFeature[])];
+}
+
+/** The set with one member put in or taken out — any stored copy of its word with it — and
+ * everything else as it was. */
 export function withFeature(tokens: readonly string[], token: DiveFeature, held: boolean): DiveFeature[] {
-  const rest = tokens.filter((member) => member !== token);
+  const rest = tokens.filter((member) => !wordsOf([member]).includes(token));
   return inFeatureOrder(held ? [...rest, token] : rest);
 }
 
@@ -78,7 +95,7 @@ export function OnThisDiveSection({
 }: OnThisDiveSectionProps) {
   const styles = makeStyles(scheme);
   const watched: unknown = useWatch({ control, name: 'features' });
-  const live = Array.isArray(watched) ? (watched as string[]) : [];
+  const live = featuresHeld(watched);
   // **What the set held when the diver opened the other types**, or `null` while they are shut.
   // The two lists are worked out from it rather than from the live set while they are open, so a
   // type picked down there stays where it was picked instead of jumping up into the set above —
@@ -94,13 +111,16 @@ export function OnThisDiveSection({
         control={control}
         name="features"
         render={({ field }) => {
-          const values = (Array.isArray(field.value) ? field.value : []) as DiveFeature[];
+          const stored = (Array.isArray(field.value) ? field.value : []) as string[];
+          // The grid toggles the words the set holds; what it does not draw goes back as stored.
+          const values = featuresHeld(stored);
+          const unread = stored.filter((member) => !isKnownFeature(member));
           const grid = {
             label: t('field.onThisDive'),
             values,
             displayLabel: (option: DiveFeature) => formatFeature(option) ?? option,
             onChange: (next: DiveFeature[]) => {
-              const ordered = inFeatureOrder(next);
+              const ordered = inFeatureOrder([...next, ...unread]);
               field.onChange(ordered);
               onFeaturesTouched(values, ordered);
             },

@@ -113,7 +113,7 @@ import { resolveScheme } from '../theme/resolve';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { GasGroupBody, assumptionWrites, cylinderRowStartsOpen, tankFieldOrder } from './DiveFormGas';
-import { OnThisDiveSection, withFeature } from './DiveFormOnThisDive';
+import { featuresHeld, OnThisDiveSection, withFeature } from './DiveFormOnThisDive';
 import { ControlledTextField } from './DiveFormTextField';
 
 /**
@@ -962,9 +962,10 @@ function asTokens(value: unknown): string[] {
   return Array.isArray(value) ? (value as string[]) : [];
 }
 
-/** Whether a set holds Training — what moves the guide up and shows the course (#63). */
+/** Whether a set holds Training — what moves the guide up and shows the course (#63). A member is
+ * the word it holds (`wordsOf`): a synced ` training` is Training. */
 function hasTraining(features: unknown): boolean {
-  return asTokens(features).includes('training');
+  return wordsOf(features).includes('training');
 }
 
 /**
@@ -2347,7 +2348,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   const [nightRule, setNightRule] = useState<'auto' | 'decided'>(mode === 'create' ? 'auto' : 'decided');
   const watchedTimeIn: unknown = useWatch({ control, name: 'timeIn' });
   const watchedFeatures: unknown = useWatch({ control, name: 'features' });
-  const featuresNow = asTokens(watchedFeatures);
+  const featuresNow = featuresHeld(watchedFeatures);
   const siteHere = heldSite !== null && heldSite.id === heldSiteId ? heldSite : null;
   const siteLatitude = siteHere?.latitude ?? null;
   const siteLongitude = siteHere?.longitude ?? null;
@@ -2426,19 +2427,33 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   const { remembered, resolved: rememberedResolved } = useOpenFormGroups();
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const openByRule = defaultOpenGroups(carried.values, remembered, resolved && dives.length === 0);
-  // **Groups a gesture elsewhere opened for this form alone** (#63): turning Training off moves the
-  // guide back into *People*, and a carried guide must not land in a closed group, out of sight
-  // and still to be saved — §2.2's value rule, applied at the moment the value arrives rather than
-  // at seed time. Never written to the remembered state: the diver did not choose to open the
-  // group. Under `toggled`, so a collapse of their own still wins, as an ordinary toggle.
+  // **Groups a gesture opened for this form alone** (#63): turning Training off moves the guide
+  // back into *People*, and a carried guide must not land in a closed group, out of sight and
+  // still to be saved — §2.2's value rule, applied at the moment the value arrives rather than at
+  // seed time. And a value changed inside the open *Water & entry* keeps it open (`keepWaterOpen`).
+  // Never written to the remembered state: the diver did not choose to open the group. Under
+  // `toggled`, so a collapse of their own still wins, as an ordinary toggle — and over the fold.
   const [openedForThisForm, setOpenedForThisForm] = useState<ReadonlySet<FormGroupId>>(new Set());
+  /**
+   * **A value changed inside the open *Water & entry*** (#63's review) is the diver working there:
+   * tapping Boat on a shore dive at a boat-only site makes the dive say what the site says, and
+   * the fold must not shut the group under their finger. Counted as their own opening for this
+   * form, never remembered. Only the rows inside the group call it; the several-way *Entry* row
+   * under the closed group is outside it and leaves it closed.
+   */
+  const keepWaterOpen = useCallback(
+    () => setOpenedForThisForm((open) => (open.has('water') ? open : new Set(open).add('water'))),
+    [],
+  );
 
   /**
    * **The site's water and way in as one line** (#63), while the dive says what the site says
-   * (`waterFold`): *Water & entry* is then closed over `Ocean · Boat` and *from the site*, and a
+   * (`waterFold`): *Water & entry* is then closed over `Ocean · Boat` and *from the site* — with the
+   * site's salinity between them when its water would say another, *Lake · Salt · Shore* — and a
    * site with several ways in asks its entry under the closed group instead. Computed from the
    * LIVE values, so changing the water body in the opened group ends the fold; the group itself
-   * stays open through that, because the toggle that opened it outranks the fold.
+   * stays open through that, and through a change that starts the fold, because the toggle that
+   * opened it and a change made inside it (`keepWaterOpen`) both outrank the fold.
    */
   const watchedSalinity: unknown = useWatch({ control, name: 'salinity' });
   const watchedEntry: unknown = useWatch({ control, name: 'entry' });
@@ -2452,7 +2467,11 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
     fold === null
       ? null
       : {
-          hint: [formatWaterBody(fold.waterBody), fold.entry !== null && formatEntry(fold.entry)]
+          hint: [
+            formatWaterBody(fold.waterBody),
+            fold.salinity !== null && formatSalinity(fold.salinity),
+            fold.entry !== null && formatEntry(fold.entry),
+          ]
             .filter(Boolean)
             .join(' · '),
           hintCaption: t('field.fromTheSite'),
@@ -2502,9 +2521,10 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
     scheme,
     expanded:
       toggled.get(id) ??
-      // The fold outranks every rule that would open *Water & entry* — the remembered state, a
-      // value in the group, this form's own openings — and only the diver's own toggle outranks it.
-      (id === 'water' && waterLine !== null ? false : openedForThisForm.has(id) || openByRule.has(id)),
+      // The fold outranks the rules that would open *Water & entry* — the remembered state, a value
+      // in the group — and only the diver's own gestures outrank it: their toggle, and this form's
+      // own openings (a value changed inside the open group, `keepWaterOpen`).
+      (openedForThisForm.has(id) || (id === 'water' && waterLine !== null ? false : openByRule.has(id))),
     onToggle: (open: boolean) => toggleGroup(id, open),
     ...(id === 'water' && waterLine !== null ? waterLine : {}),
   });
@@ -2992,7 +3012,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
         // produces no patch entry at all rather than a re-quantised one. See that
         // function's own docblock — this is the one call that would silently rewrite every
         // imperial diver's stored depths if the argument were dropped.
-        const patch = toDivePatch(target, withCourseOnlyForTraining(values), units);
+        const patch = toDivePatch(target, withCourseOnlyForTraining(values, target), units);
         await updateDive(db, target.id, patch);
       } else {
         await createDive(db, toNewDiveInput(withCourseOnlyForTraining(oceanIsSalt(values)), units));
@@ -3429,6 +3449,8 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             // not), so this call site does not repeat that judgement.
             layout="tiles"
             icon={drawnIcon('entry')}
+            // Each row in here keeps the open group open (#63's review).
+            onPicked={keepWaterOpen}
           />
           <ControlledOptionField
             control={control}
@@ -3440,7 +3462,10 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             scheme={scheme}
             layout="tiles"
             icon={drawnIcon('waterBody')}
-            onPicked={onWaterBodyPicked}
+            onPicked={(previous, chosen) => {
+              keepWaterOpen();
+              onWaterBodyPicked(previous, chosen);
+            }}
           />
           {/* **Salinity after the water body, and not at all for the ocean** (#53, the owner's
               call): the water body sets the salinity, so the answer sits under the question that
@@ -3458,7 +3483,10 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
               displayLabel={(option) => formatSalinity(option) ?? option}
               scheme={scheme}
               caption={carried.fromWaterBody.has('salinity') ? t('field.fromWaterBody') : undefined}
-              onPicked={pinSalinity}
+              onPicked={(previous, chosen) => {
+                keepWaterOpen();
+                pinSalinity(previous, chosen);
+              }}
             />
           )}
         </FormGroup>

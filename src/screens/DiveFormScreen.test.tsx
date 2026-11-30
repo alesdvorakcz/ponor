@@ -8761,6 +8761,18 @@ describe('On this dive', () => {
       expect(writtenPatch()).not.toHaveProperty('course');
     });
 
+    // A member is the word it holds (#69's rule, as for equipment): a synced `wreck ` is the wreck.
+    it('reads a stored member with spaces around it as its word, and writes it back as that word', async () => {
+      stubLogbookFor(dive({ id: 'target', features: ['wreck ' as DiveFeature] }));
+      const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+      expect(featureWords(t)).toEqual(['Wreck', 'Night', 'Training']);
+      expect(checkedFeatures(t)).toEqual(['Wreck']);
+      await pressFeature(t, 'Night');
+      await pressSave(t);
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+      expect(writtenPatch().features).toEqual(['wreck', 'night']);
+    });
+
     it('keeps a token it does not know when the diver presses another', async () => {
       stubSites(siteSaying('Wall Site', 'wall-site', { siteTypes: ['wall'] }));
       stubLogbookFor(dive({ id: 'target', siteId: 'wall-site', siteName: 'Wall Site', features: ['reef', 'cavern' as DiveFeature] }));
@@ -8975,6 +8987,37 @@ describe('On this dive', () => {
       expect(writtenInput(0).features).toEqual([]);
     });
 
+    // A synced ` training` is Training: the course and instructor show, and the press that turns it
+    // off takes the padded member with it — one member, not a second `training` beside it.
+    it('reads a stored Training with spaces around it as Training, and turns it off', async () => {
+      stubLogbookFor(dive({ id: 'target', features: [' training' as DiveFeature], course: 'AOW · Deep', guide: 'Ondra' }));
+      const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+      expect(checkedFeatures(t)).toEqual(['Training']);
+      expect(findTextInput(t, 'Course')?.props?.value).toBe('AOW · Deep');
+      expect(findTextInput(t, 'Instructor')?.props?.value).toBe('Ondra');
+      expect(findTextInput(t, 'Guide')).toBeUndefined();
+
+      await pressFeature(t, 'Training');
+      expect(checkedFeatures(t)).toEqual([]);
+      await pressSave(t);
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+      expect(writtenPatch().features).toEqual([]);
+      expect(writtenPatch().course).toBeNull();
+    });
+
+    // Review round 1: only this form turning Training off drops the course. A course another client
+    // stored without Training survives a save that changed something else.
+    it('keeps a course stored without Training through an edit that changed the rating', async () => {
+      stubLogbookFor(dive({ id: 'target', features: [], course: 'AOW · Deep' }));
+      const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+      await openGroup(t, 'Notes & rating');
+      await pressRatingDot(t, 3);
+      await pressSave(t);
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+      expect(writtenPatch()).toMatchObject({ rating: 3 });
+      expect(writtenPatch()).not.toHaveProperty('course');
+    });
+
     it('clears a stored course when an edit turns Training off', async () => {
       stubLogbookFor(dive({ id: 'target', features: ['training'], course: 'AOW · Deep' }));
       const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
@@ -9043,6 +9086,38 @@ describe('Water & entry, folded', () => {
     expect(waterHeader(t)?.props?.accessibilityState?.expanded).toBe(false);
     expect(textIn(t)).toContain('Ocean · Boat');
     expect(textIn(t)).toContain('from the site');
+  });
+
+  // Review round 1: a tap inside the open group is the diver working there, so the fold does not
+  // shut the group under their finger — for this form only, remembered nowhere.
+  it('stays open when a tap inside it makes the dive say what its site says, and remembers nothing', async () => {
+    const site = boatOcean();
+    mockUseDiveSites.mockReturnValue({ sites: [site], resolved: true, error: undefined });
+    stubCatalogueRows({ [site.id]: site });
+    stubOpenGroups({});
+    stubLogbookFor(
+      dive({ id: 'target', siteId: site.id, siteName: 'Blue Hole', waterBody: 'ocean', salinity: 'salt', entry: 'shore' }),
+    );
+    const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+    await act(async () => {});
+    // Open by the value rule: the stored dive went in from the shore at a boat-only site.
+    expect(waterHeader(t)?.props?.accessibilityState?.expanded).toBe(true);
+
+    await pressChip(t, 'Entry', ENTRY_VALUES.indexOf('boat'));
+    expect(waterHeader(t)?.props?.accessibilityState?.expanded).toBe(true);
+    expect(chosenChip(t, 'Entry', ENTRY_VALUES)).toBe('boat');
+    expect(mockSetOpenGroups).not.toHaveBeenCalled();
+
+    // The diver's own collapse still wins, and the summary comes back.
+    await fireEvent.press(waterHeader(t)!);
+    expect(waterHeader(t)?.props?.accessibilityState?.expanded).toBe(false);
+    expect(textIn(t)).toContain('Ocean · Boat');
+  });
+
+  it('says a site’s own salinity in the summary when its water would say another', async () => {
+    const t = await atSite(siteSaying('Salt Lake', 'site-salt', { entry: ['shore'], waterBody: 'lake', salinity: 'salt' }));
+    expect(waterHeader(t)?.props?.accessibilityState?.expanded).toBe(false);
+    expect(textIn(t)).toContain('Lake · Salt · Shore');
   });
 
   it('is today’s group, with no hint, at no site', async () => {

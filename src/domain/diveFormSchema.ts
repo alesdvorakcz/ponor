@@ -36,6 +36,7 @@ import {
   type Equipment,
   type Tank,
 } from './types';
+import { wordsOf } from './words';
 
 /**
  * A comma read as the decimal point it is on this form.
@@ -1010,13 +1011,21 @@ export function sameTokenSet(before: readonly string[], after: readonly string[]
 
 /**
  * A course belongs to a training dive (#63): without `training` among the features it is
- * `null`, so turning Training off clears the course instead of leaving a stale one behind.
- * Applied where the form is saved, on both the create and the edit path.
+ * `null`, so turning Training off clears the course instead of leaving a stale one behind. A
+ * member is the word it holds (`wordsOf`): a synced ` training` is Training. Applied where the
+ * form is saved, on both the create and the edit path.
+ *
+ * **An edit passes the `stored` dive, and clears only a course the form turned Training off
+ * over** (#63's review). Without Training the course row is not drawn, so the course stays what
+ * was stored: one another client saved without Training survives a save that changed the rating,
+ * and one typed while Training was on and then hidden is not saved.
  */
 export function withCourseOnlyForTraining<
   T extends { features: readonly string[]; course: string | null },
->(values: T): T {
-  return values.features.includes('training') ? values : { ...values, course: null };
+>(values: T, stored?: { features: readonly string[]; course: string | null }): T {
+  if (wordsOf(values.features).includes('training')) return values;
+  if (stored !== undefined && !wordsOf(stored.features).includes('training')) return { ...values, course: stored.course };
+  return { ...values, course: null };
 }
 
 /**

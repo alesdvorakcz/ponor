@@ -2765,6 +2765,20 @@ describe('the conditions as tiles', () => {
       expect(await renderDetail(dive({}))).not.toContain('On this dive');
     });
 
+    // A member is the word it holds (#69's rule, as for equipment): a synced ` training` is Training.
+    it('reads a stored member with spaces around it as its word', async () => {
+      const said = textIn(
+        await renderDetailTree(
+          dive({ features: [' training', 'wreck '] as unknown as Dive['features'], course: 'AOW · Deep', guide: 'Jana K.' }),
+        ),
+      );
+      expect(said).toContain('Wreck');
+      expect(said).toContain('Training');
+      expect(said).toContain('Course');
+      expect(said).toContain('Instructor');
+      expect(said).not.toContain('Guide');
+    });
+
     it('puts the flush on On this dive when it is the first cluster, and not under Imported from', async () => {
       const top = (tree: RenderResult, title: string) =>
         StyleSheet.flatten(textNode(tree, title)?.parent?.props.style).paddingTop;

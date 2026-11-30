@@ -25,6 +25,7 @@ import { type MapPoint } from '../domain/mapSites';
 import { splitPlanned } from '../domain/trips';
 import { ALTITUDE_DIVING_FROM_M } from '../domain/onThisDive';
 import { DIVE_FEATURE_VALUES, RATING_VALUES, type Dive, type DiveSite, type Tank } from '../domain/types';
+import { wordsOf } from '../domain/words';
 import { backToDives } from '../navigation/leaveScreen';
 import { completeDiveHref, editDiveHref } from '../navigation/editDiveLink';
 import {
@@ -720,10 +721,11 @@ export function conditionTiles(dive: Dive): ConditionTile[] {
 /**
  * **What this dive included** (#63) as tiles: the known features in the vocabulary's order, each its
  * drawing and its word, no caption (the cluster's heading says what they are). A token this build
- * does not know (`cavern`) is kept on the dive and never drawn. Exported for tests.
+ * does not know (`cavern`) is kept on the dive and never drawn. A member is the word it holds
+ * (`wordsOf`, as for equipment): a synced `wreck ` is the wreck. Exported for tests.
  */
 export function featureTiles(dive: Dive): ConditionTile[] {
-  const held = new Set<string>(dive.features);
+  const held = new Set<string>(wordsOf(dive.features));
   const tiles: ConditionTile[] = [];
   for (const token of DIVE_FEATURE_VALUES) {
     if (!held.has(token)) continue;
@@ -733,13 +735,18 @@ export function featureTiles(dive: Dive): ConditionTile[] {
   return tiles;
 }
 
+/** Whether the dive was a training dive: a synced ` training` is Training (`wordsOf`). */
+function isTraining(dive: Dive): boolean {
+  return wordsOf(dive.features).includes('training');
+}
+
 /**
  * The Course and Instructor rows of *On this dive*: only with `training` held, as the form saves
  * them, so a course left on a dive that is no longer training is not shown. The guide is the
  * instructor here and leaves *Equipment & people* (`equipmentFields`).
  */
 function trainingFields(dive: Dive): Field[] {
-  if (!dive.features.includes('training')) return [];
+  if (!isTraining(dive)) return [];
   const fields: Field[] = [];
   if (dive.course !== null) fields.push({ label: t('field.course'), value: dive.course, mono: false });
   if (dive.guide !== null) fields.push({ label: t('field.instructor'), value: dive.guide, mono: false });
@@ -777,7 +784,7 @@ function equipmentFields(dive: Dive, units: UnitSystem): Field[] {
   if (weightsFeel !== null) fields.push({ label: t('field.weighting'), value: weightsFeel, mono: false });
   if (dive.buddy !== null) fields.push({ label: t('field.buddy'), value: dive.buddy, mono: false });
   // With training the guide is the instructor and sits in *On this dive* (`trainingFields`).
-  if (dive.guide !== null && !dive.features.includes('training')) {
+  if (dive.guide !== null && !isTraining(dive)) {
     fields.push({ label: t('field.guide'), value: dive.guide, mono: false });
   }
   return fields;

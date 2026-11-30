@@ -2,6 +2,7 @@ import { calendarDateToUtcMs, todayCalendarDate } from './datetime';
 import { withoutAssumedSize } from './cylinders';
 import { diveFormSchema, type DiveFormValues } from './diveFormSchema';
 import type { Dive, Tank } from './types';
+import { wordsOf } from './words';
 
 /**
  * DESIGN.md §2.1, "Carried over from the last dive": the gear and location a
@@ -201,8 +202,9 @@ function carryOverDate(previousDate: string, now: Date): string {
 function carriedValue(previous: Dive, field: keyof DiveFormValues): unknown {
   if (field === 'tanks') return previous.tanks.map(withoutPressures).map(withoutAssumedSize);
   if (field === 'equipment') return [...previous.equipment];
-  // Only Training carries (#63): the rest of the set describes the one dive it was ticked on.
-  if (field === 'features') return previous.features.filter((token) => token === 'training');
+  // Only Training carries (#63): the rest of the set describes the one dive it was ticked on. A
+  // member is the word it holds (`wordsOf`), so a synced ` training` carries, as `training`.
+  if (field === 'features') return wordsOf(previous.features).includes('training') ? ['training'] : [];
   return (previous as unknown as Record<string, unknown>)[field];
 }
 
