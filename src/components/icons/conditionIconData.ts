@@ -58,7 +58,10 @@ export type ConditionIconName =
   | 'siteType.swim_through'
   | 'siteType.blue_water'
   | 'figure.maxDepth'
-  | 'figure.avgDepth';
+  | 'figure.avgDepth'
+  | 'figure.altitude'
+  | 'night'
+  | 'training';
 
 // prettier-ignore
 export const CONDITION_ICONS: Record<ConditionIconName, IconElement[]> = {
@@ -103,4 +106,7 @@ export const CONDITION_ICONS: Record<ConditionIconName, IconElement[]> = {
   'siteType.blue_water': [{"role": "detail", "d": "M5 5.4 q1.25 -1.6 2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0"}, {"role": "group", "transform": "translate(10.4 3.2) scale(0.5)", "scale": 0.5, "children": [{"role": "line", "d": "M13 20.4 H22.4 A2.2 2.2 0 0 1 22.4 24.8 H13 A2.2 2.2 0 0 1 13 20.4 Z"}, {"role": "knock", "d": "M14.4 16.8 H20.8 A1.8 1.8 0 0 1 20.8 20.4 H14.4 A1.8 1.8 0 0 1 14.4 16.8 Z"}, {"role": "line", "d": "M14.4 16.8 H20.8 A1.8 1.8 0 0 1 20.8 20.4 H14.4 A1.8 1.8 0 0 1 14.4 16.8 Z"}, {"role": "detail", "d": "M12.6 18.6 H11.2 V17"}, {"role": "line", "d": "M7.8 19.2 A2.6 2.6 0 1 1 7.79 19.2"}, {"role": "line", "d": "M24.4 21.6 L30 21 M24.4 23.6 L29.8 24.8"}, {"role": "line", "d": "M30 21 L36.2 19.2 L36.4 22 Z M29.8 24.8 L36 25.6 L35.2 28.2 Z"}, {"role": "detail", "d": "M9 14.6 A1.1 1.1 0 1 1 8.99 14.6 M10.6 12.4 A0.7 0.7 0 1 1 10.59 12.4"}]}, {"role": "line", "d": "M20 22.2 C17.6 22.2 16.4 23.4 15.2 25 C12.4 25.4 7.4 26.8 4 30 C8.6 30.4 13.2 30.4 16.8 29.4 C17.8 30.6 18.8 31.2 20 31.2 C21.2 31.2 22.2 30.6 23.2 29.4 C26.8 30.4 31.4 30.4 36 30 C32.6 26.8 27.6 25.4 24.8 25 C23.6 23.4 22.4 22.2 20 22.2 Z"}, {"role": "line", "d": "M18.4 22.6 L17.6 20.6 M21.6 22.6 L22.4 20.6"}, {"role": "line", "d": "M20 31.2 C20 33.4 21 35 22.6 36"}],
   'figure.maxDepth': [{"role": "detail", "d": "M5 6 q1.25 -1.6 2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0"}, {"role": "line", "d": "M20 10.4 V31.4 M16.80 28.20 L20.00 31.40 L23.20 28.20"}, {"role": "line", "d": "M7 34.8 H33"}],
   'figure.avgDepth': [{"role": "detail", "d": "M5 6 q1.25 -1.6 2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0 t2.5 0"}, {"role": "line", "d": "M20 10.4 V18.6 M16.80 15.40 L20.00 18.60 L23.20 15.40"}, {"role": "line", "d": "M7 21.8 H33"}, {"role": "detail", "d": "M7 34.8 H33", "dash": "1.4 2.6"}],
+  'night': [{"role": "line", "d": "M24.6 3.6 A8.4 8.4 0 1 0 33.6 15.6 A6.6 6.6 0 1 1 24.6 3.6 Z"}, {"role": "dot", "cx": 8.4, "cy": 6.4, "r": 0.95}, {"role": "dot", "cx": 14.6, "cy": 11.6, "r": 0.8}, {"role": "dot", "cx": 6.2, "cy": 14.2, "r": 0.7}, {"role": "line", "d": "M3 22 q1.7 -3 3.4 0 t3.4 0 t3.4 0 t3.4 0 t3.4 0 t3.4 0 t3.4 0 t3.4 0 t3.4 0 t3.4 0"}, {"role": "detail", "d": "M8 28 q1.2 -1.4 2.4 0 t2.4 0 t2.4 0 t2.4 0 t2.4 0 t2.4 0 t2.4 0 t2.4 0 t2.4 0 t2.4 0"}, {"role": "detail", "d": "M13 33 q1.2 -1.4 2.4 0 t2.4 0 t2.4 0 t2.4 0 t2.4 0"}],
+  'training': [{"role": "line", "d": "M6 10 H34 Q36 10 36 12 V28 Q36 30 34 30 H6 Q4 30 4 28 V12 Q4 10 6 10 Z"}, {"role": "line", "d": "M9 15 H16 V24 H9 Z"}, {"role": "detail", "d": "M12.5 18.6 A1.5 1.5 0 1 1 12.49 18.6 M10.2 23.4 C10.6 21.4 14.4 21.4 14.8 23.4"}, {"role": "detail", "d": "M19.6 15.6 H31 M19.6 19.6 H28 M19.6 23.6 H30"}, {"role": "line", "d": "M7 34.6 q1.3 -1.6 2.6 0 t2.6 0 t2.6 0 t2.6 0 t2.6 0 t2.6 0 t2.6 0 t2.6 0 t2.6 0 t2.6 0"}],
+  'figure.altitude': [{"role": "line", "d": "M11 35 L14.6 24.6 L13.8 20.6 L16.6 13.6 H19.4 C19.6 17.6 28.2 17.6 28.4 13.6 H31.4 L34 20.4 L33.2 25 L36.6 35"}, {"role": "detail", "d": "M20.4 14.6 q0.875 -1 1.75 0 t1.75 0 t1.75 0 t1.75 0"}, {"role": "line", "d": "M3 34.2 q1 -1.8 2 0 t2 0 t2 0 t2 0"}, {"role": "detail", "d": "M6 31.6 V13.6 M6 13.6 L4.6 16 M6 13.6 L7.4 16 M6 31.6 L4.6 29.2 M6 31.6 L7.4 29.2 M4.2 13.6 H7.8"}, {"role": "detail", "d": "M19.6 23.4 L22.4 24.6 M26.4 28.2 L29.4 29.6"}],
 };

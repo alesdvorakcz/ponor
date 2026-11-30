@@ -75,6 +75,7 @@ import {
   formatDaysSince,
   formatEquipment,
   formatEquipmentToken,
+  formatFeature,
   formatSalinity,
   formatSuit,
   formatSuitThickness,
@@ -2272,5 +2273,28 @@ describe('countryName', () => {
     expect(countryName(null)).toBeNull();
     expect(countryName('')).toBeNull();
     expect(countryName('XX')).toBeNull();
+  });
+});
+
+describe('formatFeature', () => {
+  it('names a site type, Night and Training in English', () => {
+    expect(formatFeature('blue_water')).toBe('Blue water');
+    expect(formatFeature('night')).toBe('Night');
+    expect(formatFeature('training')).toBe('Training');
+  });
+
+  it('names them in Czech', () => {
+    setActiveLanguage('cs');
+    try {
+      expect(formatFeature('blue_water')).toBe('Modrá voda');
+      expect(formatFeature('night')).toBe('Noc');
+      expect(formatFeature('training')).toBe('Výcvik');
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+
+  it('is null for a token this build does not know (store-and-flag: never drawn)', () => {
+    expect(formatFeature('cavern')).toBeNull();
   });
 });

@@ -137,6 +137,8 @@ export const en = {
         drift: 'Drift',
         blue_water: 'Blue water',
       } satisfies Record<SiteType, string>,
+      /** The two dive features that are not a site type (#63); the site types read as `siteTypes`. */
+      diveFeatures: { night: 'Night', training: 'Training' },
       suitableFor: {
         open_water: 'Open Water',
         advanced: 'Advanced',
@@ -669,6 +671,17 @@ export const en = {
       services: 'Services',
       agencies: 'Training agencies',
       siteTypes: 'Site type',
+      onThisDive: 'On this dive',
+      anyThatApply: 'any that apply',
+      otherFeatures: '+ Other features',
+      features: '+ Features',
+      notListedHere: 'Not listed for this site',
+      course: 'Course',
+      instructor: 'Instructor',
+      nightAfterSunset: 'Night: after sunset, {{time}}',
+      nightBeforeSunrise: 'Night: before sunrise, {{time}}',
+      fromTheSite: 'from the site',
+      siteWaysIn: 'the site’s ways in',
       suitableFor: 'Suitable for',
       wreckName: 'Wreck name',
       wreckSunkYear: 'Year sunk',
@@ -768,6 +781,7 @@ export const en = {
       equipmentPeople: 'Equipment & people',
       people: 'People',
       notes: 'Notes',
+      onThisDive: 'On this dive',
       notesRating: 'Notes & rating',
       /** §0.4's chart on the dive detail (`DepthProfile`). A cluster label like the rest of
        * this namespace, even though nothing on the form types it in: it names a block on the

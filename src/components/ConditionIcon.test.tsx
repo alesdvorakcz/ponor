@@ -3,6 +3,7 @@ import { render, type RenderResult } from '@testing-library/react-native';
 import {
   CONDITION_SCALE_VALUES,
   CONFIGURATION_VALUES,
+  DIVE_FEATURE_VALUES,
   ENTRY_VALUES,
   SITE_TYPE_VALUES,
   SUIT_VALUES,
@@ -12,7 +13,7 @@ import {
 } from '../domain/types';
 import { paint, paintOf } from '../testing/svgPaint';
 import { makeStyles } from '../theme/styles';
-import { ConditionIcon, conditionIconFor, DepthGlyph, type IconField } from './ConditionIcon';
+import { ConditionIcon, conditionIconFor, DepthGlyph, FigureGlyph, type IconField } from './ConditionIcon';
 import { CONDITION_ICONS } from './icons/conditionIconData';
 
 // react-native-svg's elements reach the test tree under their native names (see
@@ -39,6 +40,11 @@ it.each([
   ['surge', 3, 'surge'],
   ['siteType', 'swim_through', 'siteType.swim_through'],
   ['siteType', 'cavern', null],
+  ['feature', 'wreck', 'siteType.wreck'],
+  ['feature', 'swim_through', 'siteType.swim_through'],
+  ['feature', 'night', 'night'],
+  ['feature', 'training', 'training'],
+  ['feature', 'cavern', null],
   ['waterBody', null, null],
 ])('conditionIconFor(%s, %p) is %p', (field, value, name) => {
   expect(conditionIconFor(field as IconField, value)).toBe(name);
@@ -58,6 +64,7 @@ it('has a drawing for every value of every icon vocabulary except the words-only
     ['configuration', CONFIGURATION_VALUES],
     ['suit', SUIT_VALUES],
     ['siteType', SITE_TYPE_VALUES],
+    ['feature', DIVE_FEATURE_VALUES],
   ];
   const wordsOnly = new Set(['entry:other', 'suit:none']);
   for (const [field, values] of vocabularies) {
@@ -112,9 +119,12 @@ it('draws the dashed None for current with the line dashed', async () => {
 it.each([
   ['max', 'figure.maxDepth'],
   ['avg', 'figure.avgDepth'],
-] as const)('draws the %s depth glyph at the figure size, in the label ink on the screen ground', async (depth, name) => {
+  ['altitude', 'figure.altitude'],
+] as const)('draws the %s figure glyph at the figure size, in the label ink on the screen ground', async (figure, name) => {
   const styles = makeStyles('dark');
-  const glyph = await render(<DepthGlyph depth={depth} scheme="dark" />);
+  const glyph = await render(
+    figure === 'altitude' ? <FigureGlyph figure="altitude" scheme="dark" /> : <DepthGlyph depth={figure} scheme="dark" />,
+  );
   expect(glyph.root!.props.width).toBe(24);
   expect(glyph.root!.props.width).toBe(styles.figureGlyph.width);
   for (const p of nodes(glyph, 'RNSVGPath').filter((path) => paintOf(path, 'stroke') !== undefined)) {
