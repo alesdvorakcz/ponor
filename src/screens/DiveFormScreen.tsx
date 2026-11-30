@@ -48,7 +48,7 @@ import { useDiveSite } from '../db/useDiveSite';
 import { setOpenFormGroups } from '../db/settings';
 import { useOpenFormGroups } from '../db/useOpenFormGroups';
 import { useUnitSystem } from '../db/useUnitSystem';
-import { CARRIED_FIELDS, carryOverFrom } from '../domain/carryOver';
+import { CARRIED_FIELDS, carryOverFrom, shiftTankPaths } from '../domain/carryOver';
 import { todayCalendarDate } from '../domain/datetime';
 import { type PlaceKind } from '../domain/placePicker';
 import {
@@ -1028,6 +1028,9 @@ export interface CarryOverControls {
   /** The diver threw a carried value away: the clear control on a carried row, or the picker's
    * *No centre* over a carried centre. */
   onClear: (name: FieldPath<DiveFormInput>) => void;
+  /** Cylinders at these indices were taken out of the `tanks` array: the later ones' marks move
+   * down with them and the removed ones' marks go (`shiftTankPaths`). */
+  onTanksRemoved: (indices: readonly number[]) => void;
 }
 
 /**
@@ -2664,11 +2667,27 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
     setCarried((prev) => (prev.salinityPin === value ? prev : { ...prev, salinityPin: value }));
   }, []);
 
+  const tanksRemoved = useCallback((indices: readonly number[]) => {
+    setCarried((prev) => ({
+      ...prev,
+      paths: shiftTankPaths(prev.paths, indices),
+      cleared: shiftTankPaths(prev.cleared, indices),
+      typed: shiftTankPaths(prev.typed, indices),
+      fromSite: shiftTankPaths(prev.fromSite, indices),
+      fromWaterBody: shiftTankPaths(prev.fromWaterBody, indices),
+    }));
+    const touched = touchedSincePickRef.current;
+    const shifted = shiftTankPaths(touched, indices);
+    touched.clear();
+    shifted.forEach((path) => touched.add(path));
+  }, []);
+
   const carryOver: CarryOverControls = {
     paths: carried.paths,
     cleared: carried.cleared,
     onDrop: dropCarried,
     onClear: clearCarried,
+    onTanksRemoved: tanksRemoved,
   };
 
   // The id half of DESIGN.md §6's `site_id` + `site_name` snapshot pair, moved by whatever

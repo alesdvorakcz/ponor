@@ -340,6 +340,7 @@ function BackGas(props: BackGasProps) {
   const mergeSides = () => {
     if (!sidemount) return;
     setValue(path('role'), 'back', { shouldDirty: true });
+    carryOver.onTanksRemoved(back.slice(1));
     props.remove(back.slice(1));
   };
 
@@ -687,8 +688,9 @@ function ExtraCylinderBlock(props: {
           <Pressable
             style={styles.formCylinderRemove}
             onPress={() => {
-              // Nothing of a cylinder that is gone is left to be vouched for as carried.
-              drop(['role', 'o2Pct', 'hePct', 'configuration', ...SPEC_KEYS]);
+              // Nothing of a cylinder that is gone is left to be vouched for as carried, and the
+              // cylinders after it keep their own marks.
+              carryOver.onTanksRemoved([index]);
               props.onRemove();
             }}
             accessibilityRole="button"

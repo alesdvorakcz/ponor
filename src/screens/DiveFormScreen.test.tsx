@@ -8077,7 +8077,7 @@ describe('Gas & cylinders (#44)', () => {
       const clearControls = (t: RenderResult, label: string) =>
         buttonsOf(t).filter((n) => String(n.props?.accessibilityLabel ?? '') === `Clear carried ${label}`);
       const marksIn = (node: TestNode | undefined) =>
-        node ? node.parent!.queryAll((n) => n.type === 'SymbolView' || n.props?.name === 'return').length : 0;
+        node ? node.queryAll((n) => n.props?.name === 'return').length : 0;
 
       it('marks the head and the opened fields of a carried extra', async () => {
         carriedDeco();
@@ -8100,6 +8100,30 @@ describe('Gas & cylinders (#44)', () => {
         await fireEvent.press(findButton(t, 'Deco: ')!);
         await typeNth(t, O2_LABEL, 0, '36');
         expect(clearControls(t, 'Gas')).toHaveLength(1);
+        expect(clearControls(t, 'Size')).toHaveLength(1);
+      });
+
+      it('keeps the second extra marked when the first is removed', async () => {
+        stubDives({
+          dives: [dive({
+            date: '2026-08-10',
+            tanks: [
+              tank({ role: 'back', sizeL: 12, material: 'steel', o2Pct: 21 }),
+              tank({ role: 'deco', sizeL: namedCylinder('AL40').sizeL, material: 'alu', workingBar: 207, o2Pct: 50 }),
+              tank({ role: 'bailout', sizeL: namedCylinder('AL80').sizeL, material: 'alu', workingBar: 207, o2Pct: 32 }),
+            ],
+          })],
+        });
+        const t = await render(<DiveFormScreen mode="create" />);
+        await openGroup(t, 'Gas & cylinders');
+        await fireEvent.press(findButton(t, 'Deco: ')!);
+        await fireEvent.press(findButton(t, 'Bailout: ')!);
+        expect(clearControls(t, 'Gas')).toHaveLength(3);
+        await fireEvent.press(findButton(t, 'Remove')!);
+        expect(findButton(t, 'Deco: ')).toBeUndefined();
+        const head = findButton(t, 'Bailout: ');
+        expect(marksIn(head)).toBeGreaterThan(0);
+        expect(clearControls(t, 'Gas')).toHaveLength(2);
         expect(clearControls(t, 'Size')).toHaveLength(1);
       });
 

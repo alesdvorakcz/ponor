@@ -229,3 +229,26 @@ export function carryOverFrom(previous: Dive | null, now: Date = new Date()): Pa
 
   return result;
 }
+
+/**
+ * The form's per-field path sets (carried, cleared, typed…) after cylinders were taken out of the
+ * `tanks` array: the removed cylinders' own `tanks.N.*` paths go, and every later cylinder's
+ * paths move down by the number removed before it, so each keeps its own marks and none points
+ * past the end. Other paths pass through untouched.
+ */
+export function shiftTankPaths(paths: ReadonlySet<string>, removed: readonly number[]): Set<string> {
+  const gone = new Set(removed);
+  const next = new Set<string>();
+  for (const path of paths) {
+    const match = /^tanks\.(\d+)(\..*)?$/.exec(path);
+    if (match === null) {
+      next.add(path);
+      continue;
+    }
+    const index = Number(match[1]);
+    if (gone.has(index)) continue;
+    const shift = removed.filter((at) => at < index).length;
+    next.add(`tanks.${index - shift}${match[2] ?? ''}`);
+  }
+  return next;
+}

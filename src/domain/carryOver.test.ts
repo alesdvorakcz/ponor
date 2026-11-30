@@ -1,6 +1,6 @@
 import { todayCalendarDate } from './datetime';
 import { dive } from './diveFixture';
-import { CARRIED_FIELDS, carryOverFrom } from './carryOver';
+import { CARRIED_FIELDS, carryOverFrom, shiftTankPaths } from './carryOver';
 import { diveFormSchema } from './diveFormSchema';
 
 /**
@@ -284,5 +284,19 @@ describe('carrying cylinder sizes', () => {
     expect(picked).toMatchObject({ sizeL: 15, material: 'steel', sizeBasis: null });
     const none = carryOverFrom(cyl({ sizeBasis: 'not_specified' })).tanks?.[0];
     expect(none?.sizeBasis).toBe('not_specified');
+  });
+});
+
+describe('shiftTankPaths', () => {
+  it('drops the removed cylinders and moves later ones down, leaving other paths alone', () => {
+    const paths = new Set(['buddy', 'tanks.0.o2Pct', 'tanks.1.o2Pct', 'tanks.2.sizeL', 'tanks.3.hePct']);
+    expect([...shiftTankPaths(paths, [1])].sort()).toEqual(
+      ['buddy', 'tanks.0.o2Pct', 'tanks.1.sizeL', 'tanks.2.hePct'].sort(),
+    );
+    expect([...shiftTankPaths(paths, [1, 2])].sort()).toEqual(['buddy', 'tanks.0.o2Pct', 'tanks.1.hePct'].sort());
+  });
+
+  it('changes nothing when nothing is removed', () => {
+    expect([...shiftTankPaths(new Set(['tanks.2.sizeL']), [])]).toEqual(['tanks.2.sizeL']);
   });
 });
