@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View, type TextInputInstance, type ViewInstance } from 'react-native';
 import { Controller, useWatch, type FieldPath } from 'react-hook-form';
 
 import { drawnIcon } from '../components/ConditionIcon';
@@ -85,7 +85,7 @@ export function GasMixField(props: GasMixFieldProps) {
   const [o2, he] = useWatch({ control, name: [`tanks.${index}.o2Pct`, `tanks.${index}.hePct`] });
   const [kind, setKind] = useState<GasKind | null>(() => gasKind(toFormNumber(o2), toFormNumber(he)));
   // The figure a chip opens is focused once it is on screen, so the diver types the mix at once.
-  const inputs = useRef<Partial<Record<'o2Pct' | 'hePct', TextInput | null>>>({});
+  const inputs = useRef<Partial<Record<'o2Pct' | 'hePct', TextInputInstance | null>>>({});
   const focusNext = useRef<'o2Pct' | 'hePct' | null>(null);
   useEffect(() => {
     const wanted = focusNext.current;
@@ -299,7 +299,7 @@ export function TankFigureField({
   unit: string;
   scheme: ColorScheme;
   onTyped: (text: string) => void;
-  inputRef?: (node: TextInput | null) => void;
+  inputRef?: (node: TextInputInstance | null) => void;
 }) {
   const step = useFocusChainStep(name, true);
   return (
@@ -308,7 +308,7 @@ export function TankFigureField({
       name={name}
       render={({ field }) => (
         <FormField
-          ref={(node: TextInput | null) => {
+          ref={(node: TextInputInstance | null) => {
             field.ref(node);
             inputRef?.(node);
           }}
@@ -356,7 +356,7 @@ export function PressurePairRow({
 }) {
   const styles = makeStyles(scheme);
   const keepInView = useKeepInView();
-  const row = useRef<View | null>(null);
+  const row = useRef<ViewInstance | null>(null);
   const hold = (holding: boolean) => {
     if (row.current !== null) keepInView(row.current, holding);
   };
@@ -411,7 +411,7 @@ function PressureSlot({
 }) {
   const styles = makeStyles(scheme);
   const [focused, setFocused] = useState(false);
-  const input = useRef<TextInput | null>(null);
+  const input = useRef<TextInputInstance | null>(null);
   const step = useFocusChainStep(name, true);
   useEffect(() => {
     if (focusOnMount === true) input.current?.focus();
