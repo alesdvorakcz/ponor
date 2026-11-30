@@ -334,12 +334,14 @@ it('names a twinset as the rig, under Cylinders rather than Cylinder', async () 
   expect(text).not.toContain('Configuration');
 });
 
-it('shows nitrogen on an ordinary air cylinder, which is the whole point of reading a blank helium as none', async () => {
-  // The owner's ruling, kept by #44 ("as today"): a cylinder recording O2 21 and nothing about
-  // helium reads N2 79 with the computed `=`, beside the Gas row's *Air*.
+it('shows nitrogen for nitrox and trimix, and leaves it off air, where 79 % says nothing', async () => {
+  // The owner's call on #44's PR (2026-11-30): N₂ is shown where the mix makes it worth reading.
+  // Air — O₂ 21 with helium blank or 0 — reads *Gas Air* and no N₂ row.
   const air = (await renderDetail(dive({ date: '2026-08-16', tanks: [tank({ o2Pct: 21, hePct: null })] }))).join(' ');
-  expect(air).toContain(`${N2_LABEL} = 79 %`);
   expect(air).toContain('Gas Air');
+  expect(air).not.toContain(N2_LABEL);
+  const airWithHe0 = (await renderDetail(dive({ date: '2026-08-16', tanks: [tank({ o2Pct: 21, hePct: 0 })] }))).join(' ');
+  expect(airWithHe0).not.toContain(N2_LABEL);
 
   const nitrox = (await renderDetail(dive({ date: '2026-08-16', tanks: [tank({ o2Pct: 32, hePct: null })] }))).join(' ');
   expect(nitrox).toContain(`${N2_LABEL} = 68 %`);

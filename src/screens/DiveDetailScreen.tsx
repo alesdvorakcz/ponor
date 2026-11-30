@@ -17,7 +17,7 @@ import { useDives } from '../db/useDives';
 import { useDiveSamples } from '../db/useDiveSamples';
 import { useDiveSite } from '../db/useDiveSite';
 import { useUnitSystem } from '../db/useUnitSystem';
-import { isBackGas, usesAssumedSize } from '../domain/cylinders';
+import { gasKind, isBackGas, usesAssumedSize } from '../domain/cylinders';
 import { gasUsedLitres, mod, nitrogenPct, rmv, surfaceIntervalMin, timeOut } from '../domain/derived';
 import { importerLabelFor } from '../domain/import/registry';
 import { focusTarget, type MapFocus } from '../domain/mapFocus';
@@ -762,8 +762,8 @@ function equipmentFields(dive: Dive, units: UnitSystem): Field[] {
  *
  * MOD is computed per cluster from its own `o2Pct` — never once for the dive. DESIGN.md §10:
  * "MOD is per cylinder, and there is no single 'dive MOD'." Read from derived.ts, so it carries
- * `=` (M1c task 5, §0.6). N₂ shows wherever `nitrogenPct` has an answer, air included, as it did
- * before #44; it reads a blank helium as none.
+ * `=` (M1c task 5, §0.6). N₂ shows wherever `nitrogenPct` has an answer except on air (O₂ 21,
+ * helium blank or 0), where it would only restate *Air*; it reads a blank helium as none.
  */
 function cylinderFields(group: readonly Tank[], units: UnitSystem): Field[] {
   const first = group[0];
@@ -793,8 +793,10 @@ function cylinderFields(group: readonly Tank[], units: UnitSystem): Field[] {
     const side = sameMix ? '' : `${METADATA_SEPARATOR}${formatTankRole(tank.role, index)}`;
     const mix = formatGasMix(tank.o2Pct, tank.hePct);
     if (mix !== null) fields.push({ label: `${t('field.gas')}${side}`, value: mix, mono: false });
-    // N₂ as before #44: wherever `nitrogenPct` has an answer (air 79 %, nitrox, trimix, O₂ 0 %).
-    const n2 = formatPercent(nitrogenPct(tank.o2Pct, tank.hePct));
+    // N₂ where the mix makes it worth reading — nitrox, trimix, O₂ 0 % — and never on air, where
+    // 79 % says nothing the *Air* beside it has not (the owner's call on #44's PR).
+    const n2 =
+      gasKind(tank.o2Pct, tank.hePct) === 'air' ? null : formatPercent(nitrogenPct(tank.o2Pct, tank.hePct));
     if (n2 !== null) fields.push({ label: `${N2_LABEL}${side}`, value: n2, mono: true, mark: '=' });
     const tankMod = formatDepth(mod(tank.o2Pct), units);
     if (tankMod !== null) fields.push({ label: `${t('field.mod')}${side}`, value: tankMod, mono: true, mark: '=' });

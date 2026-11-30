@@ -173,7 +173,7 @@ describe('logbookStats', () => {
  */
 const gasDive = (litresPerMin: number, over: Partial<Dive> = {}): Dive => {
   const tank: Tank = {
-    role: null, sizeBasis: null, material: null,
+    material: null,
     configuration: 'single',
     sizeL: 10,
     workingBar: null,
@@ -322,7 +322,7 @@ describe('rmvTrend', () => {
   );
 
   it('averages the recent window and the window before it', () => {
-    expect(rmvTrend(improving)).toEqual({ recent: 10, recentValues: [10, 10, 10, 10, 10], previous: 20, assumed: false });
+    expect(rmvTrend(improving)).toEqual({ recent: 10, recentValues: [10, 10, 10, 10, 10], previous: 20 });
   });
 
   // **The window's own dives, oldest first** (M3d). The figure is a mean and a mean survives a
@@ -330,20 +330,6 @@ describe('rmvTrend', () => {
   // the answer rather than a detail of the slice. Five distinct values, because `improving`'s
   // recent window is five identical ones and would read the same drawn backwards — which is
   // exactly the assertion that would pass while the row showed a diver their trip in reverse.
-  // The mark `≈` follows the dives in the window, not the logbook: an assumed size on a dive
-  // that has aged out of the five does not touch the figure shown.
-  it('says when an assumed size is in the RMV window', () => {
-    const assumedDive = (date: string): Dive => {
-      const base = gasDive(10, { date });
-      return { ...base, tanks: base.tanks.map((t) => ({ ...t, sizeBasis: 'assumed' as const })) };
-    };
-    const plain = (date: string): Dive => gasDive(10, { date });
-    const days = [1, 2, 3, 4, 5, 6].map((n) => `2026-08-0${String(n)}`);
-    expect(rmvTrend([assumedDive(days[5]!), ...days.slice(0, 5).map(plain)])?.assumed).toBe(true);
-    // Six dives, the assumed one oldest: it is outside the window of five.
-    expect(rmvTrend([assumedDive(days[0]!), ...days.slice(1).map(plain)])?.assumed).toBe(false);
-  });
-
   it('hands back the dives that mean is over, oldest first', () => {
     const trip = [18, 17, 15, 14, 12].map((value, index) =>
       gasDive(value, { date: `2026-08-${String(index + 1).padStart(2, '0')}` }),
@@ -370,7 +356,7 @@ describe('rmvTrend', () => {
     const many = Array.from({ length: 30 }, (_, index) =>
       gasDive(index < 25 ? 20 : 10, { date: `2026-08-${String(index + 1).padStart(2, '0')}` }),
     );
-    expect(rmvTrend(many)).toEqual({ recent: 10, recentValues: [10, 10, 10, 10, 10], previous: 20, assumed: false });
+    expect(rmvTrend(many)).toEqual({ recent: 10, recentValues: [10, 10, 10, 10, 10], previous: 20 });
   });
 
   // **A dive with no gas recorded is skipped, never counted as zero** — RMV needs an average
@@ -383,7 +369,7 @@ describe('rmvTrend', () => {
       dive({ date: '2026-08-02' }),
       dive({ date: '2026-08-03', durationMin: 40, maxDepthM: 18 }),
     ];
-    expect(rmvTrend(dives)).toEqual({ recent: 10, recentValues: [10], previous: null, assumed: false });
+    expect(rmvTrend(dives)).toEqual({ recent: 10, recentValues: [10], previous: null });
   });
 
   // No earlier window means no trend — a direction stated from one figure is a direction made
@@ -393,7 +379,6 @@ describe('rmvTrend', () => {
       recent: 14,
       recentValues: [14],
       previous: null,
-      assumed: false,
     });
   });
 
@@ -405,7 +390,7 @@ describe('rmvTrend', () => {
         gasDive(10, { date: '2026-08-01', status: 'logged' }),
         gasDive(20, { date: '2026-08-02', status: 'planned' }),
       ]),
-    ).toEqual({ recent: 10, recentValues: [10], previous: null, assumed: false });
+    ).toEqual({ recent: 10, recentValues: [10], previous: null });
   });
 
   it('has nothing to say about a logbook with no gas in it, and survives a corrupt read', () => {
@@ -416,7 +401,6 @@ describe('rmvTrend', () => {
       recent: 12,
       recentValues: [12],
       previous: null,
-      assumed: false,
     });
   });
 });
