@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import {
-  Controller,
   useFieldArray,
   useWatch,
   type FieldPath,
@@ -11,17 +10,8 @@ import {
   type UseFormSetValue,
 } from 'react-hook-form';
 
-import { drawnIcon } from '../components/ConditionIcon';
-import { FieldNote } from '../components/FieldNote';
-import { useFocusChainStep } from '../components/FocusChain';
-import { FormField } from '../components/FormField';
-import { useKeepInView } from '../components/FormReveal';
-import { OptionChips } from '../components/OptionChips';
 import {
   BACK_GAS_SIZES,
-  GAS_KINDS,
-  cylinderName,
-  gasKind,
   isAssumptionEligible,
   isBackGas,
   namedCylinder,
@@ -29,30 +19,26 @@ import {
   type GasKind,
   type NamedCylinderKey,
 } from '../domain/cylinders';
-import {
-  optionNote,
-  toFormNumber,
-  toInputString,
-  toStoredTanks,
-  type DiveFormInput,
-  type TankFormInput,
-} from '../domain/diveFormSchema';
-import { CONFIGURATION_VALUES, TANK_MATERIAL_VALUES, type Configuration, type Tank } from '../domain/types';
-import {
-  HE_LABEL,
-  O2_LABEL,
-  countryName,
-  formatConfiguration,
-  formatRig,
-  formatTankMaterial,
-  formatTankRole,
-  formatVolume,
-} from '../format/display';
-import { displayValueFor, unitLabel, type UnitSystem } from '../format/units';
+import { toInputString, toStoredTanks, type DiveFormInput } from '../domain/diveFormSchema';
+import { type Configuration, type Tank } from '../domain/types';
+import { countryName, formatRig, formatTankRole } from '../format/display';
+import { displayValueFor, type UnitSystem } from '../format/units';
 import { t } from '../i18n';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import type { CarryOverControls, FormControl } from './DiveFormScreen';
+import {
+  GasMixField,
+  OtherSizeRows,
+  PressurePairRow,
+  RigTiles,
+  SizeChips,
+  hasSize,
+  isOtherSize,
+  nameOf,
+  type FormTank,
+  type SizeChoice,
+} from './DiveFormGasFields';
 
 /*
  * **The dive form's *Gas & cylinders* group** (#44): the gas as chips, one cylinder row that
@@ -66,16 +52,10 @@ import type { CarryOverControls, FormControl } from './DiveFormScreen';
  * pressure an imperial diver types is psi until the save converts it (`toStoredTanks`).
  */
 
-/** One cylinder as the form holds it: figures may be the strings being typed. */
-type FormTank = TankFormInput;
-
 /** The four keys that say what size a cylinder is: written together, dropped together. */
 const SPEC_KEYS = ['sizeL', 'material', 'workingBar', 'sizeBasis'] as const;
 type SpecKey = (typeof SPEC_KEYS)[number];
 type Spec = Pick<FormTank, SpecKey>;
-
-/** A size chip: a named cylinder, the *Not specified* answer, or *Other*'s own figures. */
-export type SizeChoice = NamedCylinderKey | 'not_specified' | 'other';
 
 /** A cylinder with nothing in it, for the domain helpers that build on one. */
 const NO_TANK: Tank = {
@@ -103,29 +83,11 @@ export function backIndices(tanks: readonly (FormTank | undefined)[]): number[] 
   );
 }
 
-/** Whether a cylinder holds a size, typed or written. */
-function hasSize(tank: FormTank): boolean {
-  return toFormNumber(tank.sizeL) !== null;
-}
-
 /** A named cylinder's spec as the form holds it — its working pressure in the diver's unit. */
 function formSpec(key: NamedCylinderKey, units: UnitSystem): Spec {
   const spec = namedCylinder(key);
   const workingBar = displayValueFor('pressure', spec.workingBar, units);
   return { sizeL: spec.sizeL, material: spec.material, workingBar, sizeBasis: null };
-}
-
-/** The named chip a cylinder reads as, from what the form holds (sizes may be typed text). */
-function nameOf(tank: FormTank): NamedCylinderKey | null {
-  const material = typeof tank.material === 'string' && tank.material !== '' ? tank.material : null;
-  return cylinderName({ sizeL: toFormNumber(tank.sizeL), material: material as Tank['material'] });
-}
-
-/** A size no chip names, picked rather than assumed: what *Other*'s rows hold. */
-function isOtherSize(tank: FormTank, sizes: readonly NamedCylinderKey[]): boolean {
-  if ((tank.sizeBasis ?? null) !== null || !hasSize(tank)) return false;
-  const key = nameOf(tank);
-  return key === null || !sizes.includes(key);
 }
 
 /**
@@ -429,80 +391,6 @@ function BackGas(props: BackGasProps) {
   );
 }
 
-interface GasMixFieldProps {
-  control: FormControl;
-  index: number;
-  scheme: ColorScheme;
-  /** A gas chip was tapped; the caller writes the mix it stands for. */
-  onKind: (kind: GasKind) => void;
-  /** O₂ or He was typed into, after the field took it. */
-  onTyped?: (key: 'o2Pct' | 'hePct', text: string) => void;
-  carried?: boolean;
-  cleared?: boolean;
-  onClear?: () => void;
-}
-
-/**
- * **Gas: Air · Nitrox · Trimix**, and the figures the chosen one needs — none for air, O₂ for
- * nitrox, O₂ and He for trimix. The chip is this component's own state, started from the stored
- * mix (`gasKind`), because the mix alone cannot say *Nitrox* while its O₂ is still being typed:
- * an empty O₂ reads as no gas, and a 21 typed on the way to 21.5 would read as air.
- */
-export function GasMixField(props: GasMixFieldProps) {
-  const { control, index, scheme, onKind, onTyped, carried, cleared, onClear } = props;
-  const [o2, he] = useWatch({ control, name: [`tanks.${index}.o2Pct`, `tanks.${index}.hePct`] });
-  const [kind, setKind] = useState<GasKind | null>(() => gasKind(toFormNumber(o2), toFormNumber(he)));
-  // The figure a chip opens is focused once it is on screen, so the diver types the mix at once.
-  const inputs = useRef<Partial<Record<'o2Pct' | 'hePct', TextInput | null>>>({});
-  const focusNext = useRef<'o2Pct' | 'hePct' | null>(null);
-  useEffect(() => {
-    const wanted = focusNext.current;
-    if (wanted === null) return;
-    focusNext.current = null;
-    inputs.current[wanted]?.focus();
-  });
-
-  const figure = (key: 'o2Pct' | 'hePct', label: string) => (
-    <TankFigureField
-      control={control}
-      name={`tanks.${index}.${key}`}
-      label={label}
-      unit="%"
-      scheme={scheme}
-      inputRef={(node) => {
-        inputs.current[key] = node;
-      }}
-      onTyped={(text) => onTyped?.(key, text)}
-    />
-  );
-
-  return (
-    <>
-      <OptionChips
-        label={t('field.gas')}
-        value={kind}
-        options={GAS_KINDS}
-        displayLabel={(option) => t(`form.gasKind.${option}`)}
-        onChange={(chosen) => {
-          if (chosen === '') return;
-          setKind(chosen);
-          focusNext.current = chosen === 'nitrox' ? 'o2Pct' : chosen === 'trimix' ? 'hePct' : null;
-          onKind(chosen);
-        }}
-        scheme={scheme}
-        carried={carried}
-        cleared={cleared}
-        onClear={() => {
-          setKind(null);
-          onClear?.();
-        }}
-      />
-      {(kind === 'nitrox' || kind === 'trimix') && figure('o2Pct', O2_LABEL)}
-      {kind === 'trimix' && figure('hePct', HE_LABEL)}
-    </>
-  );
-}
-
 /**
  * The back gas as one line — `formatRig`'s, so the form and the detail say a cylinder the same
  * way — with the disclosure chevron (§0.6: it opens rows in place). An assumed size reads muted
@@ -543,314 +431,5 @@ function CylinderSummaryRow({
         <View style={[styles.disclosureChevron, expanded && styles.disclosureChevronExpanded]} />
       </View>
     </Pressable>
-  );
-}
-
-/** Single · Twinset · Sidemount, as #6's drawn tiles. A rig always has an answer, so the chosen
- * tile pressed again changes nothing; a token this build has no tile for is kept and flagged. */
-function RigTiles({
-  value,
-  onPick,
-  scheme,
-  carried,
-  cleared,
-  onClear,
-}: {
-  value: Configuration | string;
-  onPick: (choice: Configuration) => void;
-  scheme: ColorScheme;
-  carried?: boolean;
-  cleared?: boolean;
-  onClear?: () => void;
-}) {
-  return (
-    <>
-      <OptionChips
-        label={t('field.configuration')}
-        value={value as Configuration}
-        options={CONFIGURATION_VALUES}
-        displayLabel={(option) => formatConfiguration(option) ?? option}
-        onChange={(chosen) => {
-          if (chosen !== '') onPick(chosen);
-        }}
-        scheme={scheme}
-        layout="tiles"
-        icon={drawnIcon('configuration')}
-        carried={carried}
-        cleared={cleared}
-        onClear={onClear}
-      />
-      <FieldNote message={optionNote(CONFIGURATION_VALUES, value)} scheme={scheme} />
-    </>
-  );
-}
-
-export interface SizeChipsProps {
-  tank: FormTank;
-  sizes: readonly NamedCylinderKey[];
-  /** The named size the app assumed for this cylinder, drawn as a dashed chip; null for none. */
-  assumedKey: NamedCylinderKey | null;
-  /** Twinset or sidemount: each chip names one of two, *2 × 12 l*. */
-  pair: boolean;
-  onPick: (choice: SizeChoice) => void;
-  scheme: ColorScheme;
-  /** Whether *Other*'s rows are showing, which makes *Other* the chosen chip. */
-  other?: boolean;
-  carried?: boolean;
-  cleared?: boolean;
-  onClear?: () => void;
-}
-
-/** What a size chip says: *12 l*, *AL80*, *2 × 12 l*, *Not specified*, *Other*. */
-function sizeLabel(choice: SizeChoice, pair: boolean): string {
-  if (choice === 'not_specified') return t('field.notSpecified');
-  if (choice === 'other') return t('form.sizeOther');
-  const name = choice.startsWith('AL') ? choice : (formatVolume(namedCylinder(choice).sizeL) ?? choice);
-  return pair ? `2 × ${name}` : name;
-}
-
-/**
- * **The size, as chips**: *Not specified*, the named sizes, *Other*. The chosen chip is the
- * named size the cylinder reads as, but only when somebody picked it; an assumed size stands in
- * the row as a dashed chip instead (`assumedKey`), so a suggestion never looks like an answer.
- * The chosen chip pressed again writes nothing — a size is replaced, not cleared.
- */
-export function SizeChips(props: SizeChipsProps) {
-  const { tank, sizes, assumedKey, pair, onPick, scheme, other, carried, cleared, onClear } = props;
-  const options: readonly SizeChoice[] = ['not_specified', ...sizes, 'other'];
-  const basis = tank.sizeBasis ?? null;
-  const key = nameOf(tank);
-  let chosen: SizeChoice | null = null;
-  if (other === true || isOtherSize(tank, sizes)) chosen = 'other';
-  else if (basis === 'not_specified') chosen = 'not_specified';
-  else if (basis === null && key !== null && sizes.includes(key)) chosen = key;
-  return (
-    <OptionChips
-      label={t('field.size')}
-      value={chosen}
-      options={options}
-      displayLabel={(option) => sizeLabel(option, pair)}
-      onChange={(picked) => {
-        if (picked !== '') onPick(picked);
-      }}
-      scheme={scheme}
-      assumed={assumedKey ?? undefined}
-      carried={carried}
-      cleared={cleared}
-      onClear={onClear}
-    />
-  );
-}
-
-/** *Other*'s three rows: the size typed in litres, the material, the working pressure. */
-function OtherSizeRows({
-  control,
-  index,
-  material,
-  units,
-  scheme,
-  onTyped,
-  onMaterial,
-}: {
-  control: FormControl;
-  index: number;
-  material: unknown;
-  units: UnitSystem;
-  scheme: ColorScheme;
-  onTyped: (key: 'sizeL' | 'workingBar', text: string) => void;
-  onMaterial: (material: Tank['material'] | '') => void;
-}) {
-  const picked =
-    typeof material === 'string' && material !== '' ? (material as NonNullable<Tank['material']>) : null;
-  return (
-    <>
-      <TankFigureField
-        control={control}
-        name={`tanks.${index}.sizeL`}
-        label={t('field.size')}
-        unit="l"
-        scheme={scheme}
-        onTyped={(text) => onTyped('sizeL', text)}
-      />
-      <OptionChips
-        label={t('field.material')}
-        value={picked}
-        options={TANK_MATERIAL_VALUES}
-        displayLabel={(option) => formatTankMaterial(option) ?? option}
-        onChange={onMaterial}
-        scheme={scheme}
-      />
-      <FieldNote message={optionNote(TANK_MATERIAL_VALUES, material)} scheme={scheme} />
-      <TankFigureField
-        control={control}
-        name={`tanks.${index}.workingBar`}
-        label={t('field.workingPressure')}
-        unit={unitLabel('pressure', units)}
-        scheme={scheme}
-        onTyped={(text) => onTyped('workingBar', text)}
-      />
-    </>
-  );
-}
-
-/** One typed figure of a cylinder: mono, a decimal keypad, its unit after it, a step in the
- * return key's walk. What is typed reaches the form as typed; the save parses it. */
-function TankFigureField({
-  control,
-  name,
-  label,
-  unit,
-  scheme,
-  onTyped,
-  inputRef,
-}: {
-  control: FormControl;
-  name: FieldPath<DiveFormInput>;
-  label: string;
-  unit: string;
-  scheme: ColorScheme;
-  onTyped: (text: string) => void;
-  inputRef?: (node: TextInput | null) => void;
-}) {
-  const step = useFocusChainStep(name, true);
-  return (
-    <Controller
-      control={control}
-      name={name}
-      render={({ field }) => (
-        <FormField
-          ref={(node: TextInput | null) => {
-            field.ref(node);
-            inputRef?.(node);
-          }}
-          label={label}
-          value={toInputString(field.value)}
-          onChange={(text) => {
-            field.onChange(text);
-            onTyped(text);
-          }}
-          onBlur={field.onBlur}
-          scheme={scheme}
-          keyboardType="decimal-pad"
-          mono
-          unit={unit}
-          returnKeyType={step?.returnKeyType}
-          onSubmitEditing={step?.onSubmitEditing}
-        />
-      )}
-    />
-  );
-}
-
-/**
- * **A cylinder's two gauge readings on one row**: start → end, each slot its own input with its
- * own spoken label, in the diver's pressure unit. `spokenAs` names the cylinder for a screen
- * reader (*Left start pressure*); without it the slots are plain *Start* and *End pressure*.
- */
-export function PressurePairRow({
-  control,
-  index,
-  label,
-  units,
-  scheme,
-  spokenAs,
-}: {
-  control: FormControl;
-  index: number;
-  label: string;
-  units: UnitSystem;
-  scheme: ColorScheme;
-  spokenAs?: string;
-}) {
-  const styles = makeStyles(scheme);
-  const keepInView = useKeepInView();
-  const row = useRef<View | null>(null);
-  const hold = (holding: boolean) => {
-    if (row.current !== null) keepInView(row.current, holding);
-  };
-  const startLabel =
-    spokenAs === undefined ? t('field.startPressure') : t('field.startPressureOf', { cylinder: spokenAs });
-  const endLabel =
-    spokenAs === undefined ? t('field.endPressure') : t('field.endPressureOf', { cylinder: spokenAs });
-  return (
-    <View ref={row} style={styles.formField}>
-      <View style={styles.formFieldRow}>
-        <Text style={styles.formFieldLabel}>{label}</Text>
-        <View style={styles.formFieldValue}>
-          <PressureSlot
-            control={control}
-            name={`tanks.${index}.startBar`}
-            label={startLabel}
-            scheme={scheme}
-            onHold={hold}
-          />
-          <Text style={styles.pressureArrow}>→</Text>
-          <PressureSlot
-            control={control}
-            name={`tanks.${index}.endBar`}
-            label={endLabel}
-            scheme={scheme}
-            onHold={hold}
-          />
-          <Text style={styles.formFieldUnit}>{unitLabel('pressure', units)}</Text>
-        </View>
-      </View>
-    </View>
-  );
-}
-
-/** One pressure slot: a filled box whose focus draws an ink border, in a 48 dp box that focuses
- * it from anywhere inside (§0.5). */
-function PressureSlot({
-  control,
-  name,
-  label,
-  scheme,
-  onHold,
-}: {
-  control: FormControl;
-  name: FieldPath<DiveFormInput>;
-  label: string;
-  scheme: ColorScheme;
-  onHold: (holding: boolean) => void;
-}) {
-  const styles = makeStyles(scheme);
-  const [focused, setFocused] = useState(false);
-  const input = useRef<TextInput | null>(null);
-  const step = useFocusChainStep(name, true);
-  return (
-    <Controller
-      control={control}
-      name={name}
-      render={({ field }) => (
-        <Pressable style={styles.pressureSlotBox} onPress={() => input.current?.focus()} accessible={false}>
-          <TextInput
-            ref={(node) => {
-              field.ref(node);
-              input.current = node;
-            }}
-            style={[styles.pressureSlot, focused && styles.pressureSlotFocused]}
-            value={toInputString(field.value)}
-            onChangeText={field.onChange}
-            onFocus={() => {
-              setFocused(true);
-              onHold(true);
-            }}
-            onBlur={() => {
-              setFocused(false);
-              onHold(false);
-              field.onBlur();
-            }}
-            keyboardType="decimal-pad"
-            accessibilityLabel={label}
-            selectionColor={styles.formFieldCaret.color}
-            cursorColor={styles.formFieldCaret.color}
-            returnKeyType={step?.returnKeyType}
-            onSubmitEditing={step?.onSubmitEditing}
-            submitBehavior={step === undefined ? undefined : 'submit'}
-          />
-        </Pressable>
-      )}
-    />
   );
 }
