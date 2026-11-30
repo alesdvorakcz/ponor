@@ -16,7 +16,8 @@ export interface ConditionTile {
   key: string;
   icon: ConditionIconName | null;
   value: string;
-  label: string;
+  /** The field's name under the value; omitted where the cluster's heading says it (*On this dive*). */
+  label?: string;
   /** Follows the value after a middot, in muted mono: the suit's thickness (*Wet · 5 mm*). */
   extra?: string;
 }
@@ -48,10 +49,14 @@ export function ConditionTiles({ tiles, scheme }: { tiles: ConditionTile[]; sche
                 key={tile.key}
                 style={styles.conditionTile}
                 accessible
-                accessibilityLabel={t('field.labelValue', {
-                  label: tile.label,
-                  value: tile.extra !== undefined ? `${tile.value}, ${tile.extra}` : tile.value,
-                })}
+                accessibilityLabel={
+                  tile.label === undefined
+                    ? tile.value
+                    : t('field.labelValue', {
+                        label: tile.label,
+                        value: tile.extra !== undefined ? `${tile.value}, ${tile.extra}` : tile.value,
+                      })
+                }
               >
                 {tile.icon !== null ? (
                   <ConditionIcon name={tile.icon} ink={ink} ground={ground} />
@@ -68,7 +73,7 @@ export function ConditionTiles({ tiles, scheme }: { tiles: ConditionTile[]; sche
                     )}
                   </Text>
                   {/* Wraps rather than truncates (§0.5): Czech field names in mono caps fill the tile. */}
-                  <Text style={styles.conditionTileLabel}>{tile.label}</Text>
+                  {tile.label !== undefined && <Text style={styles.conditionTileLabel}>{tile.label}</Text>}
                 </View>
               </View>
             ),

@@ -2724,6 +2724,112 @@ describe('the conditions as tiles', () => {
     expect(said).not.toContain('Conditions');
   });
 
+  describe('On this dive (#63)', () => {
+    const onThisDive = dive({
+      features: ['night', 'wreck', 'training', 'cavern'] as Dive['features'],
+      course: 'AOW · Deep',
+      guide: 'Jana K.',
+      buddy: 'Petr',
+    });
+
+    it('shows the cluster before Conditions: tiles without captions, then Course and Instructor', async () => {
+      const tree = await renderDetailTree({ ...onThisDive, entry: 'boat' });
+      const said = textIn(tree);
+      expect(said.indexOf('On this dive')).toBeGreaterThan(-1);
+      expect(said.indexOf('On this dive')).toBeLessThan(said.indexOf('Conditions'));
+      const styles = makeStyles('light');
+      const featureTiles = (tree.root?.queryAll((n) => n.type === 'View' && [n.props.style].flat(3).includes(styles.conditionTile)) ?? []).filter(
+        (n) => ['Wreck', 'Night', 'Training'].includes(String(n.props.accessibilityLabel)),
+      );
+      expect(featureTiles.map((n) => n.props.accessibilityLabel)).toEqual(['Wreck', 'Night', 'Training']);
+      expect(said).not.toContain('cavern');
+      expect(said).not.toContain('Cavern');
+      expect(said.indexOf('Training')).toBeLessThan(said.indexOf('Course'));
+      expect(said.indexOf('Course')).toBeLessThan(said.indexOf('Instructor'));
+      expect(said).toContain('AOW · Deep');
+      // The guide moved to the cluster: Equipment & people keeps the buddy only.
+      expect(said.filter((s) => s === 'Instructor')).toHaveLength(1);
+      expect(said).not.toContain('Guide');
+      expect(said).toContain('Buddy');
+    });
+
+    it('leaves the guide in Equipment & people, and draws no Course row, without training', async () => {
+      const said = textIn(await renderDetailTree(dive({ features: ['wreck'], course: 'AOW', guide: 'Jana K.' })));
+      expect(said).toContain('On this dive');
+      expect(said).toContain('Guide');
+      expect(said).not.toContain('Instructor');
+      expect(said).not.toContain('Course');
+    });
+
+    it('shows no heading for a bare dive', async () => {
+      expect(await renderDetail(dive({}))).not.toContain('On this dive');
+    });
+
+    it('puts the flush on On this dive when it is the first cluster, and not under Imported from', async () => {
+      const top = (tree: RenderResult, title: string) =>
+        StyleSheet.flatten(textNode(tree, title)?.parent?.props.style).paddingTop;
+      const first = await renderDetailTree(dive({ features: ['wreck'] }));
+      expect([top(first, 'On this dive'), top(first, 'Date & time')]).toEqual([0, 22]);
+      const imported = await renderDetailTree(
+        dive({ features: ['wreck'], importSource: suuntoJsonImporter.source, importDevice: 'Suunto D5' }),
+      );
+      expect(top(imported, 'On this dive')).toBe(22);
+    });
+
+    it('says it in Czech', async () => {
+      setActiveLanguage('cs');
+      const said = await renderDetail(dive({ features: ['training'], course: 'AOW', guide: 'Jana K.' }));
+      await cleanup();
+      setActiveLanguage('en');
+      expect(said).toContain('Na tomto ponoru');
+      expect(said).toContain('Kurz');
+      expect(said).toContain('Instruktor');
+    });
+  });
+
+  describe('the site’s altitude (#63)', () => {
+    const siteAt = (altitudeM?: number | null) =>
+      ({ id: 'lake', name: 'Lake Bled', altitudeM }) as unknown as DiveSite;
+    afterEach(() => (useDiveSite as jest.Mock).mockReturnValue(null));
+
+    it('puts Altitude after Site, led by one glyph, in plain value ink', async () => {
+      (useDiveSite as jest.Mock).mockReturnValue(siteAt(525));
+      const tree = await renderDetailTree(dive({ siteId: 'lake', siteName: 'Lake Bled' }));
+      const said = textIn(tree);
+      expect(said).toContain('525 m');
+      expect(said.indexOf('Altitude')).toBeGreaterThan(said.indexOf('Site'));
+      const styles = makeStyles('light');
+      const row = tree.root
+        ?.queryAll((n) => n.type === 'View' && [n.props.style].flat(3).includes(styles.detailRow))
+        .find((r) => r.queryAll((n) => n.type === 'Text').some((n) => n.children.join('') === 'Altitude'));
+      expect(row?.queryAll((n) => n.type === 'RNSVGSvgView')).toHaveLength(1);
+      expect([textNode(tree, '525 m')?.props.style].flat(3)).toContain(styles.detailValue);
+      expect(markOf(tree, '525 m')).toBeNull();
+    });
+
+    it.each([299, undefined, null])('shows no row for %s', async (altitude) => {
+      (useDiveSite as jest.Mock).mockReturnValue(siteAt(altitude as number | undefined));
+      expect(await renderDetail(dive({ siteId: 'lake', siteName: 'Lake Bled' }))).not.toContain('Altitude');
+    });
+
+    it('reads in feet when imperial', async () => {
+      (useDiveSite as jest.Mock).mockReturnValue(siteAt(525));
+      mockUseUnitSystem.mockReturnValue('imperial');
+      const said = await renderDetail(dive({ siteId: 'lake', siteName: 'Lake Bled' }));
+      mockUseUnitSystem.mockReturnValue('metric');
+      expect(said).toContain('1722 ft');
+    });
+
+    it('says it in Czech', async () => {
+      (useDiveSite as jest.Mock).mockReturnValue(siteAt(525));
+      setActiveLanguage('cs');
+      const said = await renderDetail(dive({ siteId: 'lake', siteName: 'Lake Bled' }));
+      await cleanup();
+      setActiveLanguage('en');
+      expect(said).toContain('Nadmořská výška');
+    });
+  });
+
   it('leads the max and average depth rows with their glyphs', async () => {
     const t = await renderDetailTree(dive({ maxDepthM: 28.4, avgDepthM: 17.6, durationMin: 47 }));
     const styles = makeStyles('light');

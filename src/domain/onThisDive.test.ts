@@ -1,4 +1,4 @@
-import { offeredFeatures, siteWaysIn, waterFold } from './onThisDive';
+import { ALTITUDE_DIVING_FROM_M, offeredFeatures, siteWaysIn, waterFold } from './onThisDive';
 
 describe('offeredFeatures', () => {
   it('offers the site types, then Night and Training, and folds the rest away', () => {
@@ -60,5 +60,11 @@ describe('waterFold', () => {
     // Unknown only: no ways, so the dive's entry must be empty to fold.
     expect(waterFold(site(['pier']), { ...dive, entry: null })).toEqual({ waterBody: 'ocean', entry: null });
     expect(waterFold(site(['pier']), { ...dive, entry: 'shore' })).toBeNull();
+  });
+});
+
+describe('ALTITUDE_DIVING_FROM_M', () => {
+  it('is 300 m, where altitude diving begins', () => {
+    expect(ALTITUDE_DIVING_FROM_M).toBe(300);
   });
 });

@@ -77,3 +77,10 @@ export function waterFold(
   if (ways.length === 1) return entry === only ? { waterBody: body, entry: only } : null;
   return entry === null || ways.some((way) => way === entry) ? { waterBody: body, entry: null } : null;
 }
+
+/**
+ * **From where a site's altitude is worth saying** (#63): at 300 m and above a dive is an
+ * altitude dive, with its own tables and ascent rules, so the dive detail shows the site's
+ * altitude from here and says nothing below it.
+ */
+export const ALTITUDE_DIVING_FROM_M = 300;
