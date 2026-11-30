@@ -123,8 +123,8 @@ export const cs = {
         drift: 'Drift',
         blue_water: 'Modrá voda',
       } satisfies Record<SiteType, string>,
-      /** Read after *Vhodné pro*. */
       diveFeatures: { night: 'Noc', training: 'Výcvik' },
+      /** Read after *Vhodné pro*. */
       suitableFor: {
         open_water: 'Open Water',
         advanced: 'Pokročilé',

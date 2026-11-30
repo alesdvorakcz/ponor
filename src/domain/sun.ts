@@ -107,12 +107,12 @@ function localEdge(
     const minute = get('minute');
     const wallAsUtcMs = Date.UTC(get('year'), get('month') - 1, get('day'), hour, minute);
     if (!Number.isFinite(wallAsUtcMs)) return null;
-    // Wall clock read as if it were UTC, minus the instant it really is: the zone's offset.
-    const offsetMs = wallAsUtcMs - Math.floor(instantMs / 60_000) * 60_000;
     const pad = (n: number) => String(n).padStart(2, '0');
     return {
       clock: `${pad(hour)}:${pad(minute)}`,
-      minutes: Math.round((instantMs + offsetMs - dateUtcMs) / 60_000),
+      // Both fields come from the one floored wall-clock minute, so the edge a dive is compared
+      // with and the clock shown for it can never differ by a minute.
+      minutes: (wallAsUtcMs - dateUtcMs) / 60_000,
     };
   } catch {
     return null;
@@ -130,7 +130,8 @@ function localSunEdges(
   let edges = solarEdgesUtcMin(latitude, longitude, dateUtcMs);
   if (edges === null) return null;
   // The solar day of UTC date D is not always the one whose local noon is on wall-clock date D:
-  // at UTC+13/+14 its noon is already D+1 on the clock, and far west it can still be D-1. Read
+  // at UTC+13/+14 its noon is already D+1 on the clock. (A D-1 reading is not reachable in a real
+  // zone; the floor below only guards it.) Read
   // the wall-clock date of that noon and, if it is off, take the neighbouring solar day, so the
   // edges used for a dive dated D are those of the day it is actually lived in.
   const noon = localEdge(zone, dateUtcMs + ((edges.sunrise + edges.sunset) / 2) * 60_000, dateUtcMs);

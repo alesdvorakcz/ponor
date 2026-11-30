@@ -51,7 +51,7 @@ const source = (over: Partial<ExportSource> = {}): ExportSource => ({
 });
 
 /**
- * The header row a metric diver's file starts with, spelled out. Thirty-eight columns: §6's
+ * The header row a metric diver's file starts with, spelled out. Forty-two columns: §6's
  * clusters in order, then one cylinder block.
  *
  * It is written here rather than derived from the module, which is the whole point — a header
@@ -66,7 +66,7 @@ const METRIC_HEADER =
   'cylinder_1_size_l,cylinder_1_size_basis,cylinder_1_working_pressure_bar,cylinder_1_o2_pct,cylinder_1_he_pct,' +
   'cylinder_1_start_pressure_bar,cylinder_1_end_pressure_bar';
 
-/** The same forty-one columns for an imperial diver — four headers differ, and they are the four
+/** The same forty-two columns for an imperial diver — four headers differ, and they are the four
  * §3 gives a unit pair. */
 const IMPERIAL_HEADER =
   'computed_dive_number,status,date,time_in,duration_min,site,center,entry,salinity,water_body,' +
@@ -151,7 +151,7 @@ describe('csvExport — a whole file, written out', () => {
     expect(text.slice(1)).toBe(
       [
         METRIC_HEADER,
-        // The dive with almost nothing on it: three values and forty empty positions,
+        // The dive with almost nothing on it: three values and thirty-nine empty positions,
         // still in their columns. §0.4 — a gap is not a zero and not an empty string that reads
         // as a value.
         '101,logged,2026-08-16,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',

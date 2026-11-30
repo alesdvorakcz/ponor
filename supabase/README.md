@@ -224,11 +224,17 @@ alter table public.dives
 commit;
 ```
 
-Paste it **before** installing the build that has #63 in it: `sync_reject_unknown_keys` refuses
-the two new keys until the columns and the new `push_changes` exist, and the new build's pull
-throws on columns the server does not return. A pre-#63 build keeps syncing after the paste, but
-a dive it saves resets both columns on the server (its push carries neither key, so they come
-back `'[]'` and null). `pull_changes` renders a dive with `to_jsonb` and needs nothing.
+Paste it **before** installing the build that has #63 in it, and paste both halves together, in
+the one `begin … commit` above. `sync_reject_unknown_keys` looks at columns only (it reads
+`pg_attribute`), so it stops refusing `features` and `course` the moment the `alter` has run,
+whether or not the new `push_changes` is there. Each half alone is worse than neither: with only
+the `alter`, a #63 build's push is accepted, the old `push_changes` ignores both keys and returns
+the canonical row with `'[]'` and null, and the phone clears its dirty flag and writes that row
+over its own copy, so the set and the course are lost without a message; with only file 4, every
+push from every build fails on a column that does not exist. The new build's pull also throws on
+columns the server does not return. A pre-#63 build keeps syncing after the paste, but a dive it
+saves resets both columns on the server (its push carries neither key, so they come back `'[]'`
+and null). `pull_changes` renders a dive with `to_jsonb` and needs nothing.
 
 `add column if not exists` and `create or replace` can both be pasted again: a second paste
 changes nothing.

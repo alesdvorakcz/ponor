@@ -80,6 +80,36 @@ describe('nightAt', () => {
   it('has no answer in polar day', () => {
     expect(nightAt({ latitude: 69.65, longitude: 18.96, date: '2026-06-21', timeIn: '23:00' })).toBeNull();
   });
+
+  it('has no answer when no zone is known for the place (pins existing behaviour)', () => {
+    expect(nightAt({ latitude: Number.NaN, longitude: 16, date: '2026-05-18', timeIn: '20:40' })).toBeNull();
+  });
+
+  it('has no answer when the platform cannot format the zone', () => {
+    const spy = jest.spyOn(Intl, 'DateTimeFormat').mockImplementation(() => {
+      throw new RangeError('Invalid time zone specified');
+    });
+    try {
+      expect(nightAt({ ...vis, timeIn: '20:40' })).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('agrees with the clock it shows: a dive at the named minute is not before that sunrise', () => {
+    // The compared edge and the shown edge come from one floored minute, all year round.
+    for (let day = 0; day < 365; day += 1) {
+      const date = new Date(Date.UTC(2026, 0, 1 + day)).toISOString().slice(0, 10);
+      const times = sunTimes(vis.latitude, vis.longitude, date);
+      if (times === null) continue;
+      expect(nightAt({ ...vis, date, timeIn: times.sunrise })?.night).toBe(false);
+      const sunset = nightAt({ ...vis, date, timeIn: times.sunset });
+      expect(sunset).toEqual({ night: true, because: 'after_sunset', at: times.sunset });
+      const before = minutes(times.sunrise) - 1;
+      const hhmm = `${String(Math.floor(before / 60)).padStart(2, '0')}:${String(before % 60).padStart(2, '0')}`;
+      expect(nightAt({ ...vis, date, timeIn: hhmm })).toEqual({ night: true, because: 'before_sunrise', at: times.sunrise });
+    }
+  });
 });
 
 describe('a sunset after midnight', () => {

@@ -67,6 +67,10 @@ export interface FormGroupProps {
  * `accessibilityState.expanded` still carries the state as state — both unchanged, and both
  * are what a screen reader has always actually read here: "Show"/"Hide" was never part of
  * the announcement, so a diver using VoiceOver hears exactly what they heard before.
+ *
+ * **A folded summary is announced too.** The explicit label above replaces what a screen reader
+ * would otherwise read off the header's children, so the folded hint (and its caption) would
+ * be seen but never heard. While closed they are given as `accessibilityHint`, after the label.
  */
 export function FormGroup({ title, scheme, children, expanded, onToggle, hint, hintCaption }: FormGroupProps) {
   const styles = makeStyles(scheme);
@@ -78,6 +82,9 @@ export function FormGroup({ title, scheme, children, expanded, onToggle, hint, h
         onPress={() => onToggle(!expanded)}
         accessibilityRole="button"
         accessibilityLabel={expanded ? t('field.collapse', { title }) : t('field.expand', { title })}
+        accessibilityHint={
+          !expanded && hint !== undefined ? (hintCaption !== undefined ? `${hint}, ${hintCaption}` : hint) : undefined
+        }
         accessibilityState={{ expanded }}
       >
         <Text style={styles.formGroupTitle}>{title}</Text>

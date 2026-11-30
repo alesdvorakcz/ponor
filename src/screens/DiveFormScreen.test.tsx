@@ -9030,6 +9030,21 @@ describe('Water & entry, folded', () => {
     expect(textIn(t)).not.toContain('from the site');
   });
 
+  it('folds an edited dive whose water and way in equal its site’s, closed over its summary', async () => {
+    const site = boatOcean();
+    mockUseDiveSites.mockReturnValue({ sites: [site], resolved: true, error: undefined });
+    stubCatalogueRows({ [site.id]: site });
+    stubOpenGroups({ water: true });
+    stubLogbookFor(
+      dive({ id: 'target', siteId: site.id, siteName: 'Blue Hole', waterBody: 'ocean', salinity: 'salt', entry: 'boat' }),
+    );
+    const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+    await act(async () => {});
+    expect(waterHeader(t)?.props?.accessibilityState?.expanded).toBe(false);
+    expect(textIn(t)).toContain('Ocean · Boat');
+    expect(textIn(t)).toContain('from the site');
+  });
+
   it('is today’s group, with no hint, at no site', async () => {
     stubOpenGroups({});
     stubDives({ dives: [] });

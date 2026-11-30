@@ -30,6 +30,8 @@ about three times taller while they are almost always just the site's answer —
   open state. A site with several ways in fills no entry, and an *Entry* tile row offering only the site's
   ways in sits under the closed header; it stays after a pick. Touching any value in the group, or
   opening it, ends the fold for this form.
+  *As built:* the fold ends only when a value stops matching the site, and closing the group again brings
+  the summary back (DESIGN.md §10).
 
 **Detail** (strip 5)
 - *On this dive* cluster under the map card, the profile card and the *Imported from* row, before
@@ -56,7 +58,7 @@ about three times taller while they are almost always just the site's answer —
 ## Sunrise and sunset
 
 A dive stores a local date and `HH:MM`, never a zone, so the site's zone is looked up from its
-coordinates with `@photostructure/tz-lookup` (11.8.0, CC0, pure JS, ~90 KB, no native rebuild), and the
+coordinates with `@photostructure/tz-lookup` (11.8.0, CC0, pure JS, ~75 KB, no native rebuild), and the
 zone's offset at that instant comes from `Intl.DateTimeFormat(…, { timeZone }).formatToParts`. Sunrise
 and sunset come from NOAA's solar-position formulas (zenith 90.833°), computed for the calendar date at
 the site. No sunrise or no sunset that day (polar), an unknown zone, or `Intl` refusing it: no preset.
