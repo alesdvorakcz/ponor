@@ -36,6 +36,7 @@ import {
   formatGasMix,
   formatPressureRange,
   formatRig,
+  formatSetup,
   formatTankRole,
   formatAltitude,
   formatDepth,
@@ -99,6 +100,7 @@ import {
 import { UNIT_SYSTEMS } from './units';
 import { setActiveLanguage } from '../i18n';
 import { type PickerRow } from '../domain/placePicker';
+import { setupOf, type Setup } from '../domain/setups';
 
 describe('formatAltitude', () => {
   // An altitude is not a depth (#31): it reads to the whole metre in both systems, and below sea
@@ -848,6 +850,41 @@ describe('formatGasMix', () => {
     setActiveLanguage('cs');
     try {
       expect(formatGasMix(21, null)).toBe('Vzduch');
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+});
+
+describe('formatSetup', () => {
+  const made = (...tanks: Tank[]) => setupOf(tanks) as Setup;
+  const back = (over: Partial<Tank> = {}) =>
+    tank({ role: 'back', sizeL: 12, material: 'steel', workingBar: null, o2Pct: 21, ...over });
+  const alu = { sizeL: 11.1, material: 'alu', workingBar: 207 } as const;
+
+  it('reads size and mix: 12 l · Air, AL80 · EAN32', () => {
+    expect(formatSetup(made(back()), 'metric')).toBe('12 l · Air');
+    expect(formatSetup(made(back({ sizeL: 10, o2Pct: 36 })), 'metric')).toBe('10 l · EAN36');
+    expect(formatSetup(made(back({ ...alu, o2Pct: 32 })), 'imperial')).toBe('AL80 · EAN32');
+    expect(formatSetup(made(back({ sizeL: 11 })), 'metric')).toBe('11 l · Air');
+  });
+
+  it('reads a twinset and a sidemount pair as 2 ×, and an extra by its mix and role', () => {
+    const deco = tank({ role: 'deco', sizeL: 7, material: 'steel', workingBar: null, o2Pct: 50 });
+    expect(formatSetup(made(back({ configuration: 'twinset' }), deco), 'metric')).toBe(
+      '2 × 12 l · Air · EAN50 deco',
+    );
+    const sides = [back({ role: 'left', ...alu }), back({ role: 'right', ...alu })];
+    expect(formatSetup(made(...sides), 'metric')).toBe('2 × AL80 · Air');
+  });
+
+  it('says the extra in Czech', () => {
+    const deco = tank({ role: 'deco', sizeL: 7, material: 'steel', workingBar: null, o2Pct: 50 });
+    setActiveLanguage('cs');
+    try {
+      expect(formatSetup(made(back({ configuration: 'twinset' }), deco), 'metric')).toBe(
+        '2 × 12 l · Vzduch · EAN50 deko',
+      );
     } finally {
       setActiveLanguage('en');
     }

@@ -28,7 +28,7 @@ import {
   toStoredTanks,
   type DiveFormInput,
 } from '../domain/diveFormSchema';
-import { type Configuration, type Tank } from '../domain/types';
+import { type Configuration, type Dive, type Tank } from '../domain/types';
 import {
   countryName,
   formatCylinderName,
@@ -53,6 +53,7 @@ import {
   type FormTank,
   type SizeChoice,
 } from './DiveFormGasFields';
+import { RecentSetupChips } from './DiveFormSetups';
 
 /*
  * **The dive form's *Gas & cylinders* group** (#44): the gas as chips, one cylinder row that
@@ -178,6 +179,8 @@ export interface GasGroupBodyProps {
   country: string | null;
   /** Whether the cylinder row starts open (`cylinderRowStartsOpen`, read off the seed). */
   startsOpen: boolean;
+  /** The diver's dives, which the recent setups are learned from. */
+  dives: readonly Dive[];
 }
 
 /**
@@ -199,6 +202,15 @@ export function GasGroupBody(props: GasGroupBodyProps) {
   const extras = tanks.flatMap((_tank, index) => (back.includes(index) ? [] : [index]));
   return (
     <>
+      <RecentSetupChips
+        dives={props.dives}
+        tanks={tanks}
+        setValue={props.setValue}
+        getValues={props.getValues}
+        units={props.units}
+        scheme={props.scheme}
+        carryOver={props.carryOver}
+      />
       <BackGas
         key={fields[lead]?.id ?? lead}
         {...props}

@@ -1,0 +1,93 @@
+import { Pressable, Text, View } from 'react-native';
+import type { FieldPath, UseFormGetValues, UseFormSetValue } from 'react-hook-form';
+
+import {
+  TANK_FIELDS,
+  toDisplayTank,
+  toStoredTanks,
+  type DiveFormInput,
+  type TankFormInput,
+} from '../domain/diveFormSchema';
+import { TANK_PRESSURE_FIELDS } from '../domain/carryOver';
+import { applySetup, recentSetups, type Setup } from '../domain/setups';
+import type { Dive, Tank } from '../domain/types';
+import { formatSetup } from '../format/display';
+import type { UnitSystem } from '../format/units';
+import { t } from '../i18n';
+import { makeStyles } from '../theme/styles';
+import type { ColorScheme } from '../theme/tokens';
+import type { CarryOverControls } from './DiveFormScreen';
+
+/*
+ * **Recent setups** (#44): the cylinder-and-gas sets from the diver's own logged dives, most used
+ * first, as a chip row at the top of *Gas & cylinders*. One tap fills the cylinders and the gas
+ * and never the pressures: a typed pressure stays on the cylinder of the same role.
+ */
+
+/** The fields a tap rewrites on a cylinder: everything that describes it, never its pressures. */
+const WRITTEN_FIELDS: readonly string[] = [...TANK_FIELDS, 'role', 'sizeBasis'].filter(
+  (field) => !(TANK_PRESSURE_FIELDS as readonly string[]).includes(field),
+);
+
+export interface RecentSetupChipsProps {
+  dives: readonly Dive[];
+  /** The form's cylinders as it holds them now (the diver's units). */
+  tanks: readonly TankFormInput[];
+  setValue: UseFormSetValue<DiveFormInput>;
+  getValues: UseFormGetValues<DiveFormInput>;
+  units: UnitSystem;
+  scheme: ColorScheme;
+  carryOver: CarryOverControls;
+}
+
+export function RecentSetupChips(props: RecentSetupChipsProps) {
+  const { dives, tanks, setValue, getValues, units, scheme, carryOver } = props;
+  const styles = makeStyles(scheme);
+  const setups = recentSetups(dives, toStoredTanks(tanks as DiveFormInput['tanks'], units));
+  if (setups.length === 0) return null;
+
+  const apply = (setup: Setup) => {
+    const before = (getValues('tanks') ?? []) as unknown as Tank[];
+    const applied = applySetup(before, setup);
+    // Pressures stay as the diver typed them (their units); the rest is the setup's, converted.
+    const written = applied.map((tank) => {
+      const shown = toDisplayTank({ ...tank, startBar: null, endBar: null }, units);
+      return { ...shown, startBar: tank.startBar, endBar: tank.endBar } as TankFormInput;
+    });
+    setValue('tanks', written, { shouldDirty: true });
+    // A cylinder the setup replaced takes its carried marks with it; what the tap wrote did not
+    // come from the last dive any more (§0.6: overwriting is just typing).
+    if (before.length > applied.length) {
+      const removed = before.map((_tank, index) => index).slice(applied.length);
+      carryOver.onTanksMoved({ removed });
+    }
+    applied.forEach((_tank, index) => {
+      for (const field of WRITTEN_FIELDS) {
+        carryOver.onDrop(`tanks.${index}.${field}` as FieldPath<DiveFormInput>);
+      }
+    });
+  };
+
+  const label = t('form.recentSetups');
+  return (
+    <View style={styles.formField}>
+      <Text style={styles.formFieldLabel}>{label}</Text>
+      <View style={styles.formChipRow}>
+        {setups.map((setup) => {
+          const text = formatSetup(setup, units);
+          return (
+            <Pressable
+              key={setup.key}
+              style={styles.formChip}
+              onPress={() => apply(setup)}
+              accessibilityRole="button"
+              accessibilityLabel={`${label}: ${text}`}
+            >
+              <Text style={styles.formChipText}>{text}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}

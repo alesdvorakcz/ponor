@@ -873,6 +873,8 @@ export const en = {
       cylinderRole: 'Role',
       /** The foot of the group: adds a stage, deco or bailout cylinder (#44). */
       addCylinder: '+ Add cylinder',
+      /** The chip row at the top of the group: setups from your own dives (#44). */
+      recentSetups: 'Recent setups',
       /** An opened extra cylinder's own action; the dive's Save is the commit (#44). */
       removeCylinder: 'Remove',
     },

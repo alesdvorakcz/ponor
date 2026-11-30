@@ -705,6 +705,7 @@ export const cs = {
         'Předpoklad: láhev, kterou tu půjčuje většina center. Ťukněte na tu, se kterou jste se potápěli — objem je vyražený na hrdle.',
       cylinderRole: 'Účel',
       addCylinder: '+ Přidat láhev',
+      recentSetups: 'Nedávné sestavy',
       removeCylinder: 'Odebrat',
     },
 

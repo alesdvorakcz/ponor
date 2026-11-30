@@ -1,5 +1,5 @@
 import type { ExpiryState } from '../domain/certifications';
-import { cylinderName, namedCylinder } from '../domain/cylinders';
+import { cylinderName, isBackGas, namedCylinder } from '../domain/cylinders';
 import { timeOut } from '../domain/derived';
 import { isCalendarDate } from '../domain/datetime';
 // **A type, and `import type` is what keeps that true.** `domain/logbookStats.ts` imports
@@ -15,6 +15,7 @@ import type { MapPoint, WaterTempRange } from '../domain/mapSites';
 // A value this time, and safe as one: `domain/geo.ts` imports nothing from the app but a type.
 import { distanceKm } from '../domain/geo';
 import { altNamesIn } from '../domain/search';
+import type { Setup } from '../domain/setups';
 import { wordsOf } from '../domain/words';
 // Types again, and for the same reason: `domain/placePicker.ts` reaches this module through
 // `logbookStats`, so only the shape of a picker row may come back.
@@ -2145,6 +2146,44 @@ export function formatRig(back: readonly Tank[], system: UnitSystem): string | n
     ? `${back.length} × ${names[0]}`
     : names.map((name) => name ?? t('field.notSpecified')).join(' + ');
   return `${body}${suffix}`;
+}
+
+/**
+ * A recent setup as its chip reads it (#44): the back gas's size and mix, then each extra
+ * cylinder's mix and role — *12 l · Air*, *AL80 · EAN32*, *2 × 12 l · EAN50 deco*. The size is
+ * the cylinder's name without the material word (*2 ×* before a twinset or a sidemount pair),
+ * an *Other* cylinder reads by its figure (*11 l*), and a part with nothing to say is left out.
+ * Sizes are litres in either unit system.
+ */
+export function formatSetup(setup: Setup, _system: UnitSystem): string {
+  const sizeOf = (tank: Tank): string | null => {
+    const key = cylinderName(tank);
+    if (key !== null) return key.startsWith('AL') ? key : `${namedCylinder(key).sizeL} l`;
+    return formatVolume(tank.sizeL);
+  };
+  const back = setup.tanks.filter((tank, index) => isBackGas(tank, index));
+  const lead = back[0];
+  const parts: string[] = [];
+  if (lead !== undefined) {
+    const names = back.map(sizeOf);
+    const same = names.every((name) => name === names[0]);
+    const name = names[0] ?? null;
+    if (name !== null && same) {
+      const count = back.length > 1 ? back.length : lead.configuration === 'twinset' ? 2 : 1;
+      parts.push(count > 1 ? `${count} × ${name}` : name);
+    } else if (!same) {
+      parts.push(names.map((one) => one ?? t('field.notSpecified')).join(' + '));
+    }
+    const mix = formatGasMix(lead.o2Pct, lead.hePct);
+    if (mix !== null) parts.push(mix);
+  }
+  setup.tanks.forEach((tank, index) => {
+    if (isBackGas(tank, index)) return;
+    const mix = formatGasMix(tank.o2Pct, tank.hePct);
+    const role = formatTankRole(tank.role, index).toLowerCase();
+    parts.push(mix === null ? role : `${mix} ${role}`);
+  });
+  return parts.join(METADATA_SEPARATOR);
 }
 
 /**

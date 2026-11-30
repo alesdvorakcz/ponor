@@ -8192,4 +8192,121 @@ describe('Gas & cylinders (#44)', () => {
       setActiveLanguage('en');
     }
   });
+
+  describe('recent setups', () => {
+    const twelve = (over: Partial<Tank> = {}) =>
+      tank({ role: 'back', sizeL: 12, material: 'steel', workingBar: null, o2Pct: 32, ...over });
+    const aluminium = (over: Partial<Tank> = {}) =>
+      tank({ role: 'back', sizeL: 11.1, material: 'alu', workingBar: 207, o2Pct: 36, ...over });
+
+    /** The chips of the recent-setups row, by their words. */
+    const setupChips = (t: RenderResult) =>
+      buttonsOf(t).filter((n) => String(n.props?.accessibilityLabel ?? '').startsWith('Recent setups: '));
+    const setupWords = (t: RenderResult) =>
+      setupChips(t).map((n) => String(n.props?.accessibilityLabel).replace('Recent setups: ', ''));
+
+    /** A last dive on the 12 l, and two older ones on the aluminium 80. */
+    const logbook = () => [
+      dive({ id: 'newest', date: '2026-08-10', tanks: [twelve()] }),
+      dive({ id: 'older', date: '2026-08-05', tanks: [aluminium()] }),
+      dive({ id: 'oldest', date: '2026-08-01', tanks: [aluminium()] }),
+    ];
+
+    it('offers no recent setups on a first dive', async () => {
+      const t = await render(<DiveFormScreen mode="create" />);
+      expect(setupChips(t)).toHaveLength(0);
+      expect(textIn(t)).not.toContain('Recent setups');
+    });
+
+    it('offers the other setups, not the one carried, and fills cylinders and gas but not pressures on a tap', async () => {
+      mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+      stubDives({ dives: logbook() });
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openGroup(t, 'Gas & cylinders');
+      // The carried 12 l on EAN32 is the form's own setup, so only the aluminium 80 is offered.
+      expect(setupWords(t)).toEqual(['AL80 · EAN36']);
+      expect(textIn(t)).toContain('Recent setups');
+
+      await typeInto(t, 'Start pressure', '210');
+      await fireEvent.press(setupChips(t)[0]!);
+      expect(shownIn(t, 'Cylinder')).toBe('AL80');
+      // The tapped setup is now the form's own, and the 12 l one is offered in its place.
+      expect(setupWords(t)).toEqual(['12 l · EAN32']);
+      expect(findTextInput(t, 'Start pressure')?.props?.value).toBe('210');
+      expect(findTextInput(t, 'End pressure')?.props?.value).toBe('');
+
+      await pressSave(t);
+      await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+      expect(saved()).toEqual([
+        expect.objectContaining({ role: 'back', sizeL: 11.1, material: 'alu', workingBar: 207, o2Pct: 36, startBar: 210, endBar: null }),
+      ]);
+    });
+
+    it('drops the carried mark from what a setup wrote', async () => {
+      stubDives({ dives: logbook() });
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openGroup(t, 'Gas & cylinders');
+      await openCylinder(t);
+      expect(findClearCarried(t, 'Gas')).toBeDefined();
+      expect(findClearCarried(t, 'Size')).toBeDefined();
+
+      await fireEvent.press(setupChips(t)[0]!);
+      await openCylinder(t);
+      expect(findClearCarried(t, 'Gas')).toBeUndefined();
+      expect(findClearCarried(t, 'Size')).toBeUndefined();
+    });
+
+    it('takes the carried marks off the cylinders a setup replaced, extras included', async () => {
+      const clearControls = (t: RenderResult) =>
+        buttonsOf(t).filter((n) => String(n.props?.accessibilityLabel ?? '').startsWith('Clear carried'));
+      stubDives({
+        dives: [
+          dive({ id: 'newest', date: '2026-08-10', tanks: [twelve(), tank({ role: 'deco', sizeL: 7, o2Pct: 50 })] }),
+          dive({ id: 'older', date: '2026-08-05', tanks: [aluminium()] }),
+        ],
+      });
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openGroup(t, 'Gas & cylinders');
+      await fireEvent.press(findButton(t, 'Deco: ')!);
+      expect(clearControls(t).length).toBeGreaterThan(0);
+
+      // The offered setup is one cylinder: the carried deco goes, and no mark is left anywhere.
+      expect(setupWords(t)).toEqual(['AL80 · EAN36']);
+      await fireEvent.press(setupChips(t)[0]!);
+      expect(findButton(t, 'Deco: ')).toBeUndefined();
+      await openCylinder(t);
+      expect(clearControls(t)).toHaveLength(0);
+    });
+
+    it('keeps no mark on an extra the setup wrote over a carried one', async () => {
+      const clearControls = (t: RenderResult) =>
+        buttonsOf(t).filter((n) => String(n.props?.accessibilityLabel ?? '').startsWith('Clear carried'));
+      const withDeco = (o2Pct: number) => [twelve(), tank({ role: 'deco', sizeL: 7, material: 'steel', workingBar: null, o2Pct })];
+      stubDives({
+        dives: [
+          dive({ id: 'newest', date: '2026-08-10', tanks: withDeco(50) }),
+          dive({ id: 'older', date: '2026-08-05', tanks: withDeco(80) }),
+        ],
+      });
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openGroup(t, 'Gas & cylinders');
+      await fireEvent.press(setupChips(t)[0]!);
+      await fireEvent.press(findButton(t, 'Deco: ')!);
+      await openCylinder(t);
+      expect(clearControls(t)).toHaveLength(0);
+    });
+
+    it('offers recent setups in edit mode too', async () => {
+      stubDives({
+        dives: [
+          dive({ id: 'target', date: '2026-08-12', tanks: [twelve()] }),
+          dive({ id: 'older', date: '2026-08-05', tanks: [aluminium()] }),
+        ],
+      });
+      const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
+      await openGroup(t, 'Gas & cylinders');
+      expect(setupWords(t)).toEqual(['AL80 · EAN36']);
+    });
+  });
+
 });

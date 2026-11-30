@@ -3293,6 +3293,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             mode={mode}
             country={country}
             startsOpen={cylinderStartsOpen}
+            dives={dives}
           />
         </FormGroup>
 
