@@ -19,9 +19,7 @@ import {
   formatDepthParts,
   formatSurge,
   formatWaves,
-  HE_LABEL,
   N2_LABEL,
-  O2_LABEL,
 } from '../format/display';
 import { softDeleteDive } from '../db/dives';
 import { type DiveSample } from '../db/schema';
@@ -176,6 +174,21 @@ function isMarked(t: RenderResult, value: string): boolean {
   return parent.children.some((c) => typeof c !== 'string' && c.type === 'Text' && c.children[0] === '=');
 }
 
+/**
+ * Which mark sits beside the value `textNode(t, value)` finds: `'='` (computed), `'≈'` (computed
+ * from a size the app assumed, #44) or null (none) — read from the same sibling `Text` `isMarked`
+ * looks for, never from the value's own string.
+ */
+function markOf(t: RenderResult, value: string): '=' | '≈' | null {
+  const parent = textNode(t, value)?.parent;
+  if (!parent) return null;
+  for (const c of parent.children) {
+    if (typeof c === 'string' || c.type !== 'Text') continue;
+    if (c.children[0] === '=' || c.children[0] === '≈') return c.children[0];
+  }
+  return null;
+}
+
 const mockUseDives = useDives as jest.Mock;
 /**
  * The one place this file stubs `useDives()`, and deliberately `mockImplementation` rather
@@ -310,33 +323,148 @@ it('shows the computed values a diver cannot see in the raw fields', async () =>
   expect(text).toContain('MOD');
 });
 
-it('names the cylinder\'s rig, and names it as the rig rather than as the material', async () => {
-  // The row that replaced `Count` (§10). It is asserted label-and-value together and
-  // alongside its neighbour, because the two failures worth catching are the row vanishing
-  // and the row wearing the wrong label — and a bare `toContain('Twinset')` would miss the
-  // second. (`Count` was equally untested before this task; that is carried forward here
-  // rather than left carried forward.)
+it('names a twinset as the rig, under Cylinders rather than Cylinder', async () => {
+  // The compact cluster (#44) folds rig, size and material into one row: a twinset reads
+  // `2 × 12 l steel`. Asserted label-and-value together, so the row vanishing and the row
+  // wearing the wrong label both fail.
   const text = (
-    await renderDetail(dive({ date: '2026-08-16', tanks: [tank({ material: 'steel', configuration: 'twinset' })] }))
+    await renderDetail(dive({ date: '2026-08-16', tanks: [tank({ role: 'back', configuration: 'twinset' })] }))
   ).join(' ');
-  expect(text).toContain('Configuration Twinset');
-  expect(text).toContain('Material Steel');
+  expect(text).toContain('Cylinders 2 × 12 l steel · 232 bar');
+  expect(text).not.toContain('Configuration');
 });
 
-it('shows nitrogen on an ordinary air cylinder, which is the whole point of reading a blank helium as none', async () => {
-  // The owner's ruling, at the place a diver actually meets it. A cylinder recording O2 21
-  // and nothing about helium is what every air dive in a logbook looks like, and it reads
-  // N2 79 — the figure every dive planner shows. Asserted as label, mark and value together
-  // rather than as a bare "79" that could belong to anything: the `=` between them is §0.6's
-  // computed prefix, and it is what makes the reading honest, since a figure this app
-  // inferred from a field the diver left blank must never read as one they stated.
-  const air = (await renderDetail(dive({ date: '2026-08-16', tanks: [tank({ o2Pct: 21, hePct: null })] }))).join(' ');
-  expect(air).toContain(`${N2_LABEL} = 79 %`);
+it('shows nitrogen on nitrox and trimix, and leaves it out of plain air, which the Gas row already says', async () => {
+  // N₂ is 100 − O₂ − He, so it carries `=`; it is shown where the mix is not obvious from its
+  // name. An air cylinder (21, no helium) reads `Air` and N₂ 79 would only repeat it.
+  const nitrox = (await renderDetail(dive({ date: '2026-08-16', tanks: [tank({ o2Pct: 32, hePct: null })] }))).join(' ');
+  expect(nitrox).toContain(`${N2_LABEL} = 68 %`);
 
-  // ...and a mix that states both is untouched by that reading: 18/45 is 37, not 82. A rule
-  // that ignored helium entirely would satisfy the line above and strip it from every trimix.
+  // ...and a mix that states both is untouched by that reading: 18/45 is 37, not 82.
   const trimix = (await renderDetail(dive({ date: '2026-08-16', tanks: [tank({ o2Pct: 18, hePct: 45 })] }))).join(' ');
   expect(trimix).toContain(`${N2_LABEL} = 37 %`);
+
+  const air = (await renderDetail(dive({ date: '2026-08-16', tanks: [tank({ o2Pct: 21, hePct: null })] }))).join(' ');
+  expect(air).toContain('Gas Air');
+  expect(air).not.toContain(N2_LABEL);
+});
+
+it('shows one cylinder as Cylinder, Gas, MOD and Pressure start → end', async () => {
+  const text = (
+    await renderDetail(dive({ date: '2026-08-16', tanks: [tank({ workingBar: null, o2Pct: 32, startBar: 200, endBar: 50 })] }))
+  ).join(' | ');
+  expect(text).toContain('Cylinder | 12 l steel');
+  expect(text).toContain('Gas | EAN32');
+  expect(text).toContain('MOD | = | 33.8 m');
+  expect(text).toContain('Pressure | 200 → 50 bar');
+  // The per-field rows this compact cluster replaced.
+  for (const gone of ['Material', 'Size', 'Used', 'Configuration', 'Working pressure', 'Start pressure']) {
+    expect(text).not.toContain(gone);
+  }
+});
+
+it('marks gas used and RMV with ≈ when the size was assumed, and the cylinder too, captioned assumed', async () => {
+  const d = dive({
+    date: '2026-08-16',
+    avgDepthM: 20,
+    durationMin: 45,
+    tanks: [tank({ role: 'back', sizeBasis: 'assumed', workingBar: null })],
+  });
+  stubDives({ dives: [d], numbers: new Map(), error: undefined });
+  mockUseLocalSearchParams.mockReturnValue({ id: d.id });
+  const t = await render(<DiveDetailScreen id={d.id} />);
+  expect(markOf(t, '1800 l')).toBe('≈');
+  expect(markOf(t, '13.3 l/min')).toBe('≈');
+  expect(markOf(t, '12 l steel')).toBe('≈');
+  expect(textIn(t)).toContain('assumed');
+  // MOD does not depend on the size, so it keeps its `=`.
+  expect(markOf(t, '33.8 m')).toBe('=');
+  // Typed values carry no mark.
+  expect(markOf(t, '200 → 50 bar')).toBeNull();
+});
+
+it('keeps = on gas used and RMV when the size was stated', async () => {
+  const d = dive({ date: '2026-08-16', avgDepthM: 20, durationMin: 45, tanks: [tank({ sizeBasis: null })] });
+  stubDives({ dives: [d], numbers: new Map(), error: undefined });
+  mockUseLocalSearchParams.mockReturnValue({ id: d.id });
+  const t = await render(<DiveDetailScreen id={d.id} />);
+  expect(markOf(t, '1800 l')).toBe('=');
+  expect(markOf(t, '13.3 l/min')).toBe('=');
+  expect(textIn(t)).not.toContain('assumed');
+});
+
+it('shows Not specified in muted ink and no gas used or RMV', async () => {
+  const d = dive({
+    date: '2026-08-16',
+    avgDepthM: 20,
+    durationMin: 45,
+    tanks: [
+      tank({ role: 'back', sizeBasis: 'not_specified', sizeL: null, material: null, workingBar: null }),
+    ],
+  });
+  stubDives({ dives: [d], numbers: new Map(), error: undefined });
+  mockUseLocalSearchParams.mockReturnValue({ id: d.id });
+  const t = await render(<DiveDetailScreen id={d.id} />);
+  const said = textIn(t).join(' ');
+  expect(said).toContain('Not specified');
+  expect(said).not.toContain('Gas used');
+  expect(said).not.toContain('RMV');
+  expect(markOf(t, 'Not specified')).toBeNull();
+  expect(colorOf(textNode(t, 'Not specified'))).not.toBe(colorOf(textNode(t, '200 → 50 bar')));
+});
+
+it('reads a sidemount pair as one Cylinders row and Left and Right pressures', async () => {
+  const d = dive({
+    date: '2026-08-16',
+    tanks: [
+      tank({ role: 'left', sizeL: 11.1, material: 'alu', workingBar: null, startBar: 200, endBar: 60 }),
+      tank({ role: 'right', sizeL: 11.1, material: 'alu', workingBar: null, startBar: 190, endBar: 50 }),
+    ],
+  });
+  stubDives({ dives: [d], numbers: new Map(), error: undefined });
+  mockUseLocalSearchParams.mockReturnValue({ id: d.id });
+  const texts = textIn(await render(<DiveDetailScreen id={d.id} />));
+  expect(texts.filter((s) => s === 'Cylinders')).toHaveLength(1);
+  expect(texts).toContain('2 × AL80 · Sidemount');
+  const said = texts.join(' | ');
+  expect(said).toContain('Left | 200 → 60 bar');
+  expect(said).toContain('Right | 190 → 50 bar');
+  // One pair is one cluster, so no per-cylinder heading and one MOD.
+  expect(texts).not.toContain('Back gas');
+  expect(texts.filter((s) => s === 'MOD')).toHaveLength(1);
+});
+
+it('gives each of several cylinders its own cluster, headed by its role', async () => {
+  const d = dive({
+    date: '2026-08-16',
+    tanks: [
+      tank({ role: 'back', configuration: 'twinset', o2Pct: 21 }),
+      tank({ role: 'deco', sizeL: 7, o2Pct: 50, startBar: 200, endBar: 150 }),
+      tank({ role: 'deco', sizeL: 7, o2Pct: 80, startBar: 200, endBar: 160 }),
+    ],
+  });
+  stubDives({ dives: [d], numbers: new Map(), error: undefined });
+  mockUseLocalSearchParams.mockReturnValue({ id: d.id });
+  const texts = textIn(await render(<DiveDetailScreen id={d.id} />));
+  const headings = texts.filter((s) => s === 'Back gas' || s === 'Deco');
+  expect(headings).toEqual(['Back gas', 'Deco', 'Deco']);
+  expect(texts.filter((s) => s === 'MOD')).toHaveLength(3);
+  const said = texts.join(' | ');
+  // mod(21) = 56.7 m, mod(50) = 18.0 m, mod(80) = 7.5 m
+  expect(said).toContain('56.7 m');
+  expect(said).toContain('18.0 m');
+  expect(said).toContain('7.5 m');
+});
+
+it('shows a role this build does not know by its own word', async () => {
+  const d = dive({
+    date: '2026-08-16',
+    tanks: [tank({ role: 'back' }), tank({ role: 'sling' as Tank['role'], sizeL: 7 })],
+  });
+  stubDives({ dives: [d], numbers: new Map(), error: undefined });
+  mockUseLocalSearchParams.mockReturnValue({ id: d.id });
+  const texts = textIn(await render(<DiveDetailScreen id={d.id} />));
+  expect(texts).toContain('Sling');
 });
 
 it('shows every cylinder its own MOD, because there is no single dive MOD', async () => {
@@ -417,25 +545,12 @@ it('omits MOD alone on an otherwise fully-populated cylinder, when only its O₂
   mockUseLocalSearchParams.mockReturnValue({ id: d.id });
   const t = await render(<DiveDetailScreen id={d.id} />);
   const text = textIn(t).join(' ');
-  // Every other tank field the fixture recorded is still on screen...
-  // "Steel", not the stored 'steel'. This assertion used to pin the raw word, which is the
-  // side that was wrong: the form's own chip has always said "Steel", so the same cylinder
-  // read two ways one screen apart, and a test naming the lowercase form made the drift
-  // look intended. `formatTankMaterial` (format/display.ts) owns the string for both now.
-  expect(text).toContain('Steel'); // Material
-  expect(text).toContain('12 l'); // Size
-  expect(text).toContain('232 bar'); // Working pressure
-  expect(text).toContain('0 %'); // O₂ — recorded, not absent, even though unusable for MOD
-  expect(text).toContain('21 %'); // He
-  // ...and both are named by the shared constants, not by a literal this screen keeps to
-  // itself. The form used to label the same two fields `O2 %` and `He %` — one cylinder
-  // reading two ways one screen apart, the same shape as the "Steel"/'steel' drift above —
-  // and `O2_LABEL`/`HE_LABEL` (format/display.ts) is the single owner that closed it.
-  expect(textIn(t)).toContain(O2_LABEL);
-  expect(textIn(t)).toContain(HE_LABEL);
-  expect(text).toContain('200 bar'); // Start pressure
-  expect(text).toContain('50 bar'); // End pressure
-  expect(text).toContain('150 bar'); // Used (computed: 200 - 50)
+  // Every other tank field the fixture recorded is still on screen, in the compact rows:
+  // the cylinder (the stored working pressure rides on it), the mix, N₂ and the pressures.
+  expect(text).toContain('12 l steel · 232 bar'); // Cylinder
+  expect(text).toContain('Trimix 0/21'); // Gas — recorded, not absent, even though unusable for MOD
+  expect(text).toContain('79 %'); // N₂
+  expect(text).toContain('200 → 50 bar'); // Pressure
   // ...only MOD is gone.
   expect(textIn(t).filter((s) => s === 'MOD')).toHaveLength(0);
 });
@@ -450,7 +565,7 @@ it('omits MOD alone on an otherwise fully-populated cylinder, when only its O₂
 it('shows MOD on the cylinder with a usable O₂ %, and omits it on the other, in the same dive', async () => {
   const d = dive({
     date: '2026-06-04',
-    tanks: [tank({ o2Pct: 32 }), tank({ material: 'alu', o2Pct: null })],
+    tanks: [tank({ role: 'back', o2Pct: 32 }), tank({ role: 'deco', material: 'alu', o2Pct: null })],
   });
   stubDives({ dives: [d], numbers: new Map(), error: undefined });
   mockUseLocalSearchParams.mockReturnValue({ id: d.id });
@@ -458,24 +573,24 @@ it('shows MOD on the cylinder with a usable O₂ %, and omits it on the other, i
   const texts = textIn(t);
   expect(texts.filter((s) => s === 'MOD')).toHaveLength(1);
 
-  // Split the flat, tree-ordered text by each cylinder's own heading (`Cylinder 1`/
-  // `Cylinder 2`, DiveDetailScreen.tsx — used once `dive.tanks.length > 1`) rather than
-  // matching styles by reference, so this needs no assumption about which colour scheme
-  // the screen resolved under Jest.
-  const cylinder1 = texts.indexOf('Cylinder 1');
-  const cylinder2 = texts.indexOf('Cylinder 2');
-  expect(cylinder1).toBeGreaterThanOrEqual(0);
-  expect(cylinder2).toBeGreaterThan(cylinder1);
-  const firstTank = texts.slice(cylinder1, cylinder2);
-  const secondTank = texts.slice(cylinder2);
+  // Split the flat, tree-ordered text by each cylinder's own heading (`Back gas`/`Deco`, its
+  // role — shown once the dive has more than one cluster) rather than matching styles by
+  // reference, so this needs no assumption about which colour scheme the screen resolved under
+  // Jest.
+  const backGas = texts.indexOf('Back gas');
+  const deco = texts.indexOf('Deco');
+  expect(backGas).toBeGreaterThanOrEqual(0);
+  expect(deco).toBeGreaterThan(backGas);
+  const firstTank = texts.slice(backGas, deco);
+  const secondTank = texts.slice(deco);
   // mod(32) = (1.4 / 0.32 - 1) * 10 = 33.75 -> "33.8 m".
   expect(firstTank).toContain('MOD');
   expect(firstTank.join(' ')).toContain('33.8 m');
   expect(secondTank).not.toContain('MOD');
   // The second cylinder's own other fields still render — this is a selective MOD
   // omission, not the whole tank silently dropping out.
-  expect(secondTank).toContain('Size');
-  expect(secondTank.join(' ')).toContain('12 l');
+  expect(secondTank).toContain('Cylinder');
+  expect(secondTank.join(' ')).toContain('12 l alu');
 });
 
 // M1c task 5 (DESIGN.md §0.6): every value this screen reads from `src/domain/derived.ts`
@@ -538,28 +653,18 @@ it('marks Gas used and RMV as computed, distinctly from an entered field like O�
   expect(isMarked(t, '32 %')).toBe(false);
 });
 
-// The one field most likely to be mismarked "by analogy" the wrong way: `usedBar` (the
-// "Used" pressure row) looks like arithmetic simple enough to do in your head — start minus
-// end — but DESIGN.md §0.6 draws no exception for that: the rule is derived or entered,
-// full stop, and anything read from derived.ts is marked, `usedBar` included, for the same
-// reason MOD beside it is. An implementation that reasoned "this one's too simple to bother
-// marking" would pass every other test in this file and still be wrong; this is the test
-// that catches it. (An earlier version of this test asserted the opposite — that Used
-// pressure stayed unmarked — matching §0.6 as it read before it was amended to fold Used
-// pressure into the marked set; a test whose name asserted the rule its own body no longer
-// checks would have been the same defect as a comment that drifted from the code.)
-it('marks Used pressure as computed, the same as MOD beside it', async () => {
+// #44 retired the *Used* row: the Pressure row's start → end pair says it, and the figure was
+// arithmetic a diver could read off it. What this keeps from the old Used test is the contrast
+// that matters — MOD (read from derived.ts) is marked, the diver's own pressures are not.
+it('marks MOD as computed and leaves the diver-entered Pressure row alone', async () => {
   const d = dive({ date: '2026-06-04', tanks: [tank()] });
   stubDives({ dives: [d], numbers: new Map(), error: undefined });
   mockUseLocalSearchParams.mockReturnValue({ id: d.id });
   const t = await render(<DiveDetailScreen id={d.id} />);
-  // mod(32) = (1.4 / 0.32 - 1) * 10 = 33.75 -> "33.8 m"; usedBar = 200 - 50 = 150 -> "150 bar".
+  // mod(32) = (1.4 / 0.32 - 1) * 10 = 33.75 -> "33.8 m".
   expect(isMarked(t, '33.8 m')).toBe(true);
-  expect(isMarked(t, '150 bar')).toBe(true);
-  // Keeps this test's own marked-vs-unmarked contrast (see the block comment above) even
-  // though Used flipped sides: Start pressure sits in the same per-tank block and stays
-  // diver-entered, so it is the unmarked half of the same-assertion comparison now.
-  expect(isMarked(t, '200 bar')).toBe(false);
+  expect(isMarked(t, '200 → 50 bar')).toBe(false);
+  expect(textIn(t)).not.toContain('Used');
 });
 
 // Structural counterpart to every test above: rather than naming which values are
@@ -574,7 +679,7 @@ it('marks Used pressure as computed, the same as MOD beside it', async () => {
 // data, not something a screen could ever render) and then to the ones that module itself
 // does not name as shared arithmetic (see `SHARED_ARITHMETIC_EXPORTS`, derived.ts).
 //
-// The fixture below is built so all seven screen-facing exports return non-null and each
+// The fixture below is built so every screen-facing export return non-null and each
 // renders as exactly one row — the default cylinder's blank helium is read as none
 // (`nitrogenPct`), so N2 is present without the fixture having to state a fraction no diver
 // writes for air: one tank (not two) keeps MOD, N2 and Used from doubling up the way task
@@ -599,7 +704,7 @@ it('marks Used pressure as computed, the same as MOD beside it', async () => {
 // of its exports, not this test's guess at one. A future shared core is excluded from this
 // count by someone growing that array in derived.ts, in the same commit that adds it; this
 // test file does not change either way.
-it('marks every value this screen reads from derived.ts as computed, not just six of seven', async () => {
+it('marks every value this screen reads from derived.ts as computed', async () => {
   const earlier = dive({ id: 'earlier', date: '2026-08-16', timeIn: '08:12', durationMin: 44 });
   const target = dive({
     id: 'target',
@@ -617,7 +722,10 @@ it('marks every value this screen reads from derived.ts as computed, not just si
   const screenFacing = Object.keys(derived).filter(
     (name) =>
       typeof (derived as Record<string, unknown>)[name] === 'function' &&
-      !derived.SHARED_ARITHMETIC_EXPORTS.includes(name),
+      !derived.SHARED_ARITHMETIC_EXPORTS.includes(name) &&
+      // #44 retired the Used row (the Pressure row's start → end says it), so `usedBar` is
+      // no longer shown on this screen and has no mark to count.
+      name !== 'usedBar',
   );
   expect(markCount).toBe(screenFacing.length);
 });
@@ -1838,18 +1946,16 @@ describe('the unit setting', () => {
     mockUseUnitSystem.mockReturnValue('imperial');
     const text = readAs(await renderDetail(fullDive));
 
-    // Depth (hero, max, avg), visibility, both temperatures, weights, all three pressures,
-    // and the two derived figures that are themselves a depth and a pressure.
+    // Depth (hero, max, avg), visibility, both temperatures, weights, the three pressures
+    // (the cylinder's working pressure and the start → end pair), and the derived MOD.
     expect(text).toContain('81 ft'); // max depth, 24.6 m
     expect(text).toContain('59 ft'); // avg depth, 18 m
     expect(text).toContain('66 ft'); // visibility, 20 m
     expect(text).toContain('77 °F'); // water temp, 25 °C
     expect(text).toContain('86 °F'); // air temp, 30 °C
     expect(text).toContain('14 lb'); // weights, 6.5 kg
-    expect(text).toContain('3365 psi'); // working pressure, 232 bar
-    expect(text).toContain('2901 psi'); // start, 200 bar
-    expect(text).toContain('725 psi'); // end, 50 bar
-    expect(text).toContain('2176 psi'); // used = 150 bar, from derived.ts
+    expect(text).toContain('12 l steel · 3365 psi'); // the cylinder, with its working pressure, 232 bar
+    expect(text).toContain('2901 → 725 psi'); // start 200 bar → end 50 bar
     expect(text).toContain('111 ft'); // MOD for 32 % at 1.4 ata, 33.75 m
 
     // The two gas figures (M3). 150 bar x 12 l = 1800 l of free gas = 63.6 cu ft; over
@@ -1869,7 +1975,7 @@ describe('the unit setting', () => {
     // quantity), so `12 l` below is correct here and the metric gas total is named instead.
     expect(text).not.toMatch(/l\/min/);
     expect(text).not.toContain('1800 l');
-    expect(text).toContain('12 l'); // the cylinder itself, deliberately unconverted
+    expect(text).toContain('12 l steel'); // the cylinder itself, deliberately unconverted
 
     // Duration stays minutes in both systems, so it must still be here.
     expect(text).toContain('47 min');
@@ -1879,7 +1985,8 @@ describe('the unit setting', () => {
     const text = readAs(await renderDetail(fullDive));
     expect(text).toContain('24.6 m');
     expect(text).toContain('25 °C');
-    expect(text).toContain('232 bar');
+    expect(text).toContain('12 l steel · 232 bar');
+    expect(text).toContain('200 → 50 bar');
     expect(text).toContain('6.5 kg');
     // The same two gas figures, in the units they are stored in — the metric half of the pair
     // is the identity, so a metric diver reads exactly what `derived.ts` returned.
@@ -2113,13 +2220,10 @@ describe('in Czech', () => {
     expect(said).toContain('Buddy');
     expect(said).toContain('Hodnocení');
     expect(said).toContain('Láhev');
-    expect(said).toContain('Materiál');
-    expect(said).toContain('Objem');
-    expect(said).toContain('Konfigurace');
-    expect(said).toContain('Provozní tlak');
-    expect(said).toContain('Počáteční tlak');
-    expect(said).toContain('Konečný tlak');
-    expect(said).toContain('Spotřeba');
+    expect(said).toContain('Plyn');
+    expect(said).toContain('Tlak');
+    expect(said).toContain('12 l ocel · 232 bar');
+    expect(said).toContain('EAN32');
 
     // And no English label survived beside them. Named individually rather than swept, because
     // a sweep for "any ASCII word" would trip over MOD, RMV, O₂ and a buddy called Jana.
@@ -2127,6 +2231,7 @@ describe('in Czech', () => {
     expect(said).not.toContain('Water temp');
     expect(said).not.toContain('Conditions');
     expect(said).not.toContain('Gas & cylinders');
+    expect(said).not.toContain('Cylinder');
   });
 
   /** The values were already Czech before this milestone (M3g moved `format/display.ts`); what
@@ -2157,11 +2262,14 @@ describe('in Czech', () => {
     expect(textIn(t)).toContain('Zrušit');
   });
 
-  /** A numbered cylinder, which is the one label on this screen that interpolates. */
-  it('numbers a second cylinder in Czech', async () => {
-    const said = await renderDetail(dive({ tanks: [tank(), tank({ sizeL: 7 })] }));
-    expect(said).toContain('Láhev 1');
-    expect(said).toContain('Láhev 2');
+  /** Each cylinder's cluster is headed by its role, and a cylinder with none by its number. */
+  it('heads each cylinder by its role in Czech, and numbers one with no role', async () => {
+    const said = await renderDetail(
+      dive({ tanks: [tank({ role: 'back' }), tank({ role: 'deco', sizeL: 7 }), tank({ role: null, sizeL: 10 })] }),
+    );
+    expect(said).toContain('Hlavní');
+    expect(said).toContain('Deko');
+    expect(said).toContain('Láhev 3');
   });
 
   it('says a dive it cannot find is not there, in Czech', async () => {

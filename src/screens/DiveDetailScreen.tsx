@@ -17,7 +17,8 @@ import { useDives } from '../db/useDives';
 import { useDiveSamples } from '../db/useDiveSamples';
 import { useDiveSite } from '../db/useDiveSite';
 import { useUnitSystem } from '../db/useUnitSystem';
-import { gasUsedLitres, mod, nitrogenPct, rmv, surfaceIntervalMin, timeOut, usedBar } from '../domain/derived';
+import { isBackGas, usesAssumedSize } from '../domain/cylinders';
+import { gasUsedLitres, mod, nitrogenPct, rmv, surfaceIntervalMin, timeOut } from '../domain/derived';
 import { importerLabelFor } from '../domain/import/registry';
 import { focusTarget, type MapFocus } from '../domain/mapFocus';
 import { type MapPoint } from '../domain/mapSites';
@@ -32,29 +33,27 @@ import {
   formatCurrent,
   formatSurge,
   formatCoordinates,
-  HE_LABEL,
   N2_LABEL,
-  O2_LABEL,
-  formatConfiguration,
   formatDepth,
   formatDiveDate,
   formatDiveStatus,
   formatDuration,
   formatEntry,
   formatEquipment,
+  formatGasMix,
   formatGasUsed,
   formatPercent,
-  formatPressure,
+  formatPressureRange,
   formatRating,
   formatRmv,
   formatSalinity,
   formatSuit,
   formatSuitThickness,
   formatSurfaceInterval,
-  formatTankMaterial,
+  formatRig,
+  formatTankRole,
   formatTemperature,
   formatVisibility,
-  formatVolume,
   formatWaterBody,
   formatWeather,
   formatWeight,
@@ -99,7 +98,7 @@ import { type ColorScheme } from '../theme/tokens';
  * screen shows nothing there instead — never a NaN, never a dash standing in for the real
  * number. MOD is the one exception to "one row per value": `mod()` is called once per
  * tank, not once for the dive (DESIGN.md §10, "MOD is per cylinder, and there is no single
- * 'dive MOD'"), so it is read inside `tankFields` below rather than alongside gas-used/RMV.
+ * 'dive MOD'"), so it is read inside `cylinderFields` above rather than alongside gas-used/RMV.
  *
  * Time in and time out are two separate rows (M1c task 5), not the one merged
  * "09:15 – 09:59" range this screen used to show via `formatTimeRange`: half of that range
@@ -111,7 +110,7 @@ import { type ColorScheme } from '../theme/tokens';
  * Every one of the six derived values carries the computed-value marker (§0.6): the rule
  * is *derived or entered*, with no exception for arithmetic simple enough to do in your
  * head — anything read from `src/domain/derived.ts` is marked, used pressure included,
- * for the same reason RMV is. `Row`'s `computed` prop (see below) is what turns the marker
+ * for the same reason RMV is. `Row`'s `mark` prop (see below) is what turns the marker
  * on; it is independent of `mono` even though, on this screen today, every computed field
  * also happens to be one.
  *
@@ -205,8 +204,8 @@ import { type ColorScheme } from '../theme/tokens';
  * buddy's name) — decided explicitly at each call site below rather than inferred from
  * the value's type, so a new field can't silently pick up the wrong one.
  *
- * `computed` (M1c task 5, default falsy) marks a value DESIGN.md §0.6 calls derived rather
- * than diver-entered: the rule is anything read from `src/domain/derived.ts`, with no
+ * `mark` (M1c task 5, default none) marks a value DESIGN.md §0.6 calls derived rather
+ * than diver-entered with `=`, or with `≈` when it was worked out from a size the app assumed (#44): the rule is anything read from `src/domain/derived.ts`, with no
  * exception for arithmetic simple enough to do in your head — named here as the module,
  * not as a list of the values it currently exports, so this docblock can't go stale the
  * next time one is added. Set explicitly at each call site, the same reasoning `mono`
@@ -216,7 +215,11 @@ interface Field {
   label: string;
   value: string;
   mono: boolean;
-  computed?: boolean;
+  mark?: '=' | '≈';
+  /** A small line under the value (*assumed*), mono 11 in muted ink. */
+  caption?: string;
+  /** Muted ink for a value that is a placeholder or an assumption rather than a reading. */
+  muted?: boolean;
   /**
    * Where pressing this row goes, for the two rows on this screen that go anywhere: the **centre**
    * (M3c) and the **site** (M3f), each when §6's `*_id` pairs the dive to a catalogue row.
@@ -237,31 +240,43 @@ interface Field {
 }
 
 /**
- * `computed` prefixes the value with a muted `=` and mutes+shrinks the value itself (§0.6,
- * revised M1c task 7: "prefixed with a muted `=`... a symbol that needs a legend has
- * already failed" — replacing an earlier 6 px outlined square that the owner read as a
- * broken glyph in the running app, DESIGN.md §10). The mark is a real sibling `Text`
- * reading exactly `=` — `styles.detailValueMark` — placed immediately before the value's
- * own `Text` inside one `detailValueWrap` row, never concatenated into the value's own
- * string: `value` reaches this component already formatted by `format/display.ts`, and
- * stays exactly that string whether or not `computed` is set, so nothing here can turn a
- * real "09:59" into an unparseable "= 09:59" for anything downstream that reads it back
- * out. `detailValueMark`'s fixed `width` is what keeps it a slot rather than letting it
- * push the value around — see that style's own comment in theme/styles.ts.
+ * `mark` prefixes the value with a muted `=` (computed) or `≈` (computed from an assumed size,
+ * #44), and mutes+shrinks the value itself (§0.6, revised M1c task 7: "prefixed with a muted
+ * `=`... a symbol that needs a legend has already failed" — replacing an earlier 6 px outlined
+ * square that the owner read as a broken glyph in the running app, DESIGN.md §10). The mark is
+ * a real sibling `Text` — `styles.detailValueMark` — placed immediately before the value's own
+ * `Text` inside one `detailValueWrap` row, never concatenated into the value's own string:
+ * `value` reaches this component already formatted by `format/display.ts`, and stays exactly
+ * that string whether or not `mark` is set, so nothing here can turn a real "09:59" into an
+ * unparseable "= 09:59" for anything downstream that reads it back out. `detailValueMark`'s
+ * fixed `width` is what keeps it a slot rather than letting it push the value around — see that
+ * style's own comment in theme/styles.ts. A `caption` sits under the value, right-aligned.
  */
-function Row({ label, value, mono, computed, opens, styles }: Field & { styles: Styles }) {
+function Row({ label, value, mono, mark, caption, muted, opens, styles }: Field & { styles: Styles }) {
   const valueStyle = mono
-    ? computed
+    ? mark
       ? [styles.detailValue, styles.detailValueComputed]
       : styles.detailValue
-    : styles.detailValueText;
+    : muted
+      ? [styles.detailValueText, styles.detailValueMuted]
+      : styles.detailValueText;
+  const line = (
+    <View style={styles.detailValueWrap}>
+      {mark && <Text style={styles.detailValueMark}>{mark}</Text>}
+      <Text style={valueStyle}>{value}</Text>
+    </View>
+  );
   const contents = (
     <>
       <Text style={styles.detailLabel}>{label}</Text>
-      <View style={styles.detailValueWrap}>
-        {computed && <Text style={styles.detailValueMark}>=</Text>}
-        <Text style={valueStyle}>{value}</Text>
-      </View>
+      {caption === undefined ? (
+        line
+      ) : (
+        <View style={styles.detailValueStack}>
+          {line}
+          <Text style={styles.detailValueCaption}>{caption}</Text>
+        </View>
+      )}
     </>
   );
   // **A row that goes somewhere is a Pressable, at the same height as every other row** (M3k,
@@ -734,72 +749,96 @@ function equipmentFields(dive: Dive, units: UnitSystem): Field[] {
 }
 
 /**
- * One cylinder's own fields, plus the pressure it used and that mix's own MOD.
- * `usedBar` is read from derived.ts, never recomputed here as `startBar - endBar`:
- * that arithmetic already lives there, along with the guards that make it refuse a
- * transposed or negative reading rather than report a false figure. `material`,
- * `configuration`, `sizeL`, `o2Pct` and `hePct` go through `format/display.ts`'s
- * `formatTankMaterial`/`formatConfiguration`/`formatVolume`/`formatPercent` like every
- * other field on this screen —
- * the module's own docblock is the single owner of turning an SI value into a string,
- * and a dedicated formatter per field is what closes that even for a field with no unit
- * conversion (§3's four pairs are depth, temperature, pressure and weight — `sizeL` and
- * the gas fractions are none of them, so those formatters take no
- * `units`; see format/units.ts for why a cylinder's size has no imperial counterpart).
+ * One cluster of the dive's gas: the cylinders that stand behind it (one back-gas cylinder or a
+ * twinset, a sidemount pair, or one stage/deco/bailout cylinder) as the canvas's compact rows
+ * (#44): *Cylinder*, *Gas*, N₂ and *MOD* where the mix has them, then *Pressure* start → end.
+ * Replaces the per-field rows (Material, Size, O₂, He, Start, End, Used): the name, the mix and
+ * the pressure pair say all of them, and *Used* was arithmetic the pair already shows.
  *
- * MOD is computed here, per tank, from that tank's own `o2Pct` — never once for the
- * dive. DESIGN.md §10: "MOD is per cylinder, and there is no single 'dive MOD'." A
- * bottom mix and a deco gas carry two different limits, both true at once; showing one
- * of them above the tank list (as M1b did, reading `tanks[0]` only) hid the other
- * silently. It sits right after O₂/He — the mix that produces it — and before the
- * pressure fields, which describe consumption, not the mix's own limit.
+ * A sidemount pair is two stored cylinders but one cluster: one *Cylinders* row (*2 × AL80 ·
+ * Sidemount*), the mix from the left one, and a pressure row per side. The cylinder row is muted
+ * and carries `≈` and *assumed* when `sizeBasis` says the app filled the size in, and reads *Not
+ * specified* (muted) when the diver said they would rather not.
  *
- * MOD and `Used` (a few lines down) both carry `computed: true` (M1c task 5, §0.6): both
- * are read from derived.ts (`mod`, `usedBar`) rather than typed by the diver, and §0.6
- * draws no exception for either — anything in derived.ts is marked, full stop.
+ * MOD is computed per cluster from its own `o2Pct` — never once for the dive. DESIGN.md §10:
+ * "MOD is per cylinder, and there is no single 'dive MOD'." Read from derived.ts, so it carries
+ * `=` (M1c task 5, §0.6). N₂ is shown for nitrox and trimix, not for air or oxygen, where the
+ * Gas row already says it; `nitrogenPct` reads a blank helium as none.
  */
-function tankFields(tank: Tank, units: UnitSystem): Field[] {
+function cylinderFields(group: readonly Tank[], units: UnitSystem): Field[] {
+  const first = group[0];
+  if (first === undefined) return [];
   const fields: Field[] = [];
-  // `formatTankMaterial`, never the raw stored word: `material` is the same closed
-  // lowercase vocabulary as entry/salinity/suit, and this line used to render it as it is
-  // stored while the form's own chip said "Steel" — the same cylinder reading two ways one
-  // screen apart. format/display.ts owns that string for all five now.
-  const material = formatTankMaterial(tank.material);
-  if (material !== null) fields.push({ label: t('field.material'), value: material, mono: false });
-  // The rig, where a numeric `Count` used to sit (§10). It is `mono: false` because it is a
-  // name now, not a figure — the same line the rest of this screen draws between a word and
-  // a number.
-  const configuration = formatConfiguration(tank.configuration);
-  if (configuration !== null) fields.push({ label: t('field.configuration'), value: configuration, mono: false });
-  const size = formatVolume(tank.sizeL);
-  if (size !== null) fields.push({ label: t('field.size'), value: size, mono: true });
-  const working = formatPressure(tank.workingBar, units);
-  if (working !== null) fields.push({ label: t('field.workingPressure'), value: working, mono: true });
-  // The two label constants, not two more string literals: the form spelled these `O2 %` and
-  // `He %` — one cylinder reading two ways one screen apart, the same defect
-  // `formatTankMaterial` above was introduced to close. See `O2_LABEL` (format/display.ts)
-  // for which spelling won and where the `%` went.
-  const o2 = formatPercent(tank.o2Pct);
-  if (o2 !== null) fields.push({ label: O2_LABEL, value: o2, mono: true });
-  const he = formatPercent(tank.hePct);
-  if (he !== null) fields.push({ label: HE_LABEL, value: he, mono: true });
-  // Nitrogen is never stored — it is 100 − O₂ − He (§10) — so it is `computed: true` like
-  // MOD and `Used` below, and sits with the two fractions it is derived from. An air or
-  // nitrox cylinder shows it too: `nitrogenPct` reads a blank helium as none, because nobody
-  // writes "He: 0" for air and requiring both fractions would show N₂ on trimix alone. That
-  // function names the cost of the reading; the `=` prefix beside the value is what keeps it
-  // honest here, marking it as something the app worked out rather than something recorded.
-  const n2 = formatPercent(nitrogenPct(tank.o2Pct, tank.hePct));
-  if (n2 !== null) fields.push({ label: N2_LABEL, value: n2, mono: true, computed: true });
-  const tankMod = formatDepth(mod(tank.o2Pct), units);
-  if (tankMod !== null) fields.push({ label: t('field.mod'), value: tankMod, mono: true, computed: true });
-  const start = formatPressure(tank.startBar, units);
-  if (start !== null) fields.push({ label: t('field.startPressure'), value: start, mono: true });
-  const end = formatPressure(tank.endBar, units);
-  if (end !== null) fields.push({ label: t('field.endPressure'), value: end, mono: true });
-  const used = formatPressure(usedBar(tank), units);
-  if (used !== null) fields.push({ label: t('field.used'), value: used, mono: true, computed: true });
+
+  const rig = formatRig(group, units);
+  const cylinderLabel = group.length > 1 || first.configuration === 'twinset' ? t('field.cylinders') : t('field.cylinder');
+  if (rig !== null) {
+    const assumed = first.sizeBasis === 'assumed';
+    fields.push({
+      label: cylinderLabel,
+      value: rig,
+      mono: false,
+      ...(assumed ? { mark: '≈' as const, caption: t('field.assumed'), muted: true } : {}),
+    });
+  } else if (first.sizeBasis === 'not_specified') {
+    fields.push({ label: cylinderLabel, value: t('field.notSpecified'), mono: false, muted: true });
+  }
+
+  const mix = formatGasMix(first.o2Pct, first.hePct);
+  if (mix !== null) fields.push({ label: t('field.gas'), value: mix, mono: false });
+
+  const o2 = first.o2Pct;
+  const hasHelium = typeof first.hePct === 'number' && first.hePct > 0;
+  if (hasHelium || (o2 !== null && o2 !== 21 && o2 !== 100)) {
+    const n2 = formatPercent(nitrogenPct(first.o2Pct, first.hePct));
+    if (n2 !== null) fields.push({ label: N2_LABEL, value: n2, mono: true, mark: '=' });
+  }
+  const tankMod = formatDepth(mod(first.o2Pct), units);
+  if (tankMod !== null) fields.push({ label: t('field.mod'), value: tankMod, mono: true, mark: '=' });
+
+  if (group.length > 1) {
+    group.forEach((tank, index) => {
+      const pressure = formatPressureRange(tank.startBar, tank.endBar, units);
+      if (pressure !== null) fields.push({ label: formatTankRole(tank.role, index), value: pressure, mono: true });
+    });
+  } else {
+    const pressure = formatPressureRange(first.startBar, first.endBar, units);
+    if (pressure !== null) fields.push({ label: t('field.pressure'), value: pressure, mono: true });
+  }
   return fields;
+}
+
+/**
+ * The dive's cylinders as clusters, in the order the diver carries them: every back-gas cylinder
+ * (`isBackGas`: back, left, right, or the first with no role) forms one group where the first of
+ * them stands, and each other cylinder is a group of its own, headed by its role. The heading is
+ * null when there is only one group — the rows are then the whole story and a heading would only
+ * repeat *Gas & cylinders*. A group with no rows to show is dropped, heading and all.
+ */
+function cylinderGroups(
+  tanks: readonly Tank[],
+  units: UnitSystem,
+): { key: number; heading: string | null; fields: Field[] }[] {
+  const groups: { key: number; heading: string; tanks: Tank[] }[] = [];
+  let back: { key: number; heading: string; tanks: Tank[] } | null = null;
+  tanks.forEach((tank, index) => {
+    if (isBackGas(tank, index)) {
+      if (back === null) {
+        back = { key: index, heading: formatTankRole('back', 0), tanks: [] };
+        groups.push(back);
+      }
+      back.tanks.push(tank);
+    } else {
+      groups.push({ key: index, heading: formatTankRole(tank.role, index), tanks: [tank] });
+    }
+  });
+  return groups
+    .map((group) => ({
+      key: group.key,
+      heading: groups.length > 1 ? group.heading : null,
+      fields: cylinderFields(group.tanks, units),
+    }))
+    .filter((group) => group.fields.length > 0);
 }
 
 /**
@@ -1052,12 +1091,12 @@ export default function DiveDetailScreen({
   // Stats tab: these two rows sit one above the other, so converting the RMV alone would have
   // put `2382 l` directly above a `0.65 cu ft/min` — one cluster reporting the same gas in two
   // systems, which is worse than the defect it half-fixed. `format/units.ts` carries why free
-  // gas converts where a cylinder's water capacity (`formatVolume`, in `tankFields` below)
+  // gas converts where a cylinder's water capacity (`formatVolume`, in `cylinderFields` above)
   // does not.
   const gasUsed = formatGasUsed(gasUsedLitres(dive.tanks), units);
   const rmvValue = formatRmv(rmv(dive), units);
   // No dive-level MOD here — DESIGN.md §10: "MOD is per cylinder, and there is no single
-  // 'dive MOD'." Each tank computes its own inside tankFields below, from that tank's own
+  // 'dive MOD'." Each cylinder cluster computes its own inside cylinderFields above, from that tank's own
   // o2Pct; a multi-gas dive has as many MODs as it has distinct mixes, and picking one
   // (M1b read tanks[0] only) silently hid the rest.
   //
@@ -1070,8 +1109,10 @@ export default function DiveDetailScreen({
   // otherwise leave this heading standing over zero rows, the same "heading with nothing
   // under it" shape this screen's own "omits a cluster heading entirely..." test already
   // guards for its siblings.
-  const tankGroups = dive.tanks.map((tank, index) => ({ index, fields: tankFields(tank, units) }));
-  const showGasCluster = gasUsed !== null || rmvValue !== null || tankGroups.some((t) => t.fields.length > 0);
+  const tankGroups = cylinderGroups(dive.tanks, units);
+  const showGasCluster = gasUsed !== null || rmvValue !== null || tankGroups.length > 0;
+  // `≈` where any cylinder that contributed to gas used had its size assumed (#44), else `=`.
+  const gasMark = usesAssumedSize(dive.tanks) ? '≈' : '=';
 
   const rating = formatRating(dive.rating);
   const hasNotes = dive.title !== null || dive.notes !== null || rating !== null;
@@ -1179,10 +1220,10 @@ export default function DiveDetailScreen({
             <Row label={t('field.date')} value={formatDiveDate(dive.date)} mono styles={styles} />
             {dive.timeIn !== null && <Row label={t('field.timeIn')} value={dive.timeIn} mono styles={styles} />}
             {timeOutValue !== null && (
-              <Row label={t('field.timeOut')} value={timeOutValue} mono computed styles={styles} />
+              <Row label={t('field.timeOut')} value={timeOutValue} mono mark="=" styles={styles} />
             )}
             {surfaceInterval !== null && (
-              <Row label={t('field.surfaceInterval')} value={surfaceInterval} mono computed styles={styles} />
+              <Row label={t('field.surfaceInterval')} value={surfaceInterval} mono mark="=" styles={styles} />
             )}
           </Cluster>
 
@@ -1222,23 +1263,16 @@ export default function DiveDetailScreen({
 
           {showGasCluster && (
             <Cluster title={t('group.gas')} styles={styles}>
-              {gasUsed !== null && <Row label={t('field.gasUsed')} value={gasUsed} mono computed styles={styles} />}
-              {rmvValue !== null && <Row label={t('field.rmv')} value={rmvValue} mono computed styles={styles} />}
-              {tankGroups.map(({ index, fields }) => {
-                if (fields.length === 0) return null;
-                return (
-                  <View key={index}>
-                    <Text style={styles.detailTankTitle}>
-                      {dive.tanks.length > 1
-                        ? t('field.cylinderNumbered', { number: index + 1 })
-                        : t('field.cylinder')}
-                    </Text>
-                    {fields.map((f) => (
-                      <Row key={f.label} {...f} styles={styles} />
-                    ))}
-                  </View>
-                );
-              })}
+              {gasUsed !== null && <Row label={t('field.gasUsed')} value={gasUsed} mono mark={gasMark} styles={styles} />}
+              {rmvValue !== null && <Row label={t('field.rmv')} value={rmvValue} mono mark={gasMark} styles={styles} />}
+              {tankGroups.map(({ key, heading, fields }) => (
+                <View key={key}>
+                  {heading !== null && <Text style={styles.detailTankTitle}>{heading}</Text>}
+                  {fields.map((f) => (
+                    <Row key={f.label} {...f} styles={styles} />
+                  ))}
+                </View>
+              ))}
             </Cluster>
           )}
 

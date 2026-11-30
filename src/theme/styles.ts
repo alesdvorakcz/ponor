@@ -3283,6 +3283,23 @@ function build(scheme: ColorScheme) {
       fontSize: 13.5,
       color: theme.fgMuted,
     },
+    // A value with a caption under it (*assumed*, #44): the value's own line, then the caption
+    // flush right beneath it, in a column that shrinks like the value wrap it holds.
+    detailValueStack: {
+      alignItems: 'flex-end',
+      flexShrink: 1,
+    },
+    detailValueCaption: {
+      fontFamily: fonts.mono,
+      fontSize: 11,
+      color: theme.fgMuted,
+      textAlign: 'right',
+    },
+    // A value that is a placeholder or an assumption rather than a reading (*Not specified*, an
+    // assumed cylinder): the sans value in muted ink, composed onto `detailValueText`.
+    detailValueMuted: {
+      color: theme.fgMuted,
+    },
     // One cylinder's title within Gas & cylinders, when the dive has any. A heading between rows
     // rather than a row: it says which cylinder the rows beneath it describe, so it sits on the
     // column with the canvas's cluster rhythm above it and the first row's hairline under it.

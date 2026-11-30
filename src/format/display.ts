@@ -1,4 +1,5 @@
 import type { ExpiryState } from '../domain/certifications';
+import { cylinderName, namedCylinder } from '../domain/cylinders';
 import { timeOut } from '../domain/derived';
 import { isCalendarDate } from '../domain/datetime';
 // **A type, and `import type` is what keeps that true.** `domain/logbookStats.ts` imports
@@ -31,6 +32,7 @@ import {
   SUITABLE_FOR_VALUES,
   SUIT_VALUES,
   TANK_MATERIAL_VALUES,
+  TANK_ROLE_VALUES,
   VISIBILITY_VALUES,
   WATER_BODY_VALUES,
   WEATHER_VALUES,
@@ -48,6 +50,7 @@ import {
   type Suit,
   type Tank,
   type TankMaterial,
+  type TankRole,
   type Visibility,
   type WaterBody,
   type Weather,
@@ -663,6 +666,24 @@ export function formatPressure(bar: number | null, system: UnitSystem): string |
   if (!isFiniteNumber(bar)) return null;
   const parts = displayFigure('pressure', bar, system);
   return `${parts.value} ${parts.unit}`;
+}
+
+/**
+ * A cylinder's gauge, start then end, with the unit said once: *200 → 50 bar*, *2901 → 725 psi*.
+ * One reading alone keeps its arrow (*200 bar →*, *→ 50 bar*) so a lone end never reads as a
+ * start. Null when neither is recorded.
+ */
+export function formatPressureRange(
+  startBar: number | null,
+  endBar: number | null,
+  system: UnitSystem,
+): string | null {
+  const start = isFiniteNumber(startBar) ? displayFigure('pressure', startBar, system) : null;
+  const end = isFiniteNumber(endBar) ? displayFigure('pressure', endBar, system) : null;
+  if (start !== null && end !== null) return `${start.value} → ${end.value} ${end.unit}`;
+  if (start !== null) return `${start.value} ${start.unit} →`;
+  if (end !== null) return `→ ${end.value} ${end.unit}`;
+  return null;
 }
 
 /**
@@ -2059,6 +2080,74 @@ export function formatTankMaterial(material: TankMaterial | null): string | null
 }
 
 /**
+ * What a cylinder holds, as the diver would say it: *Air*, *EAN32*, *O₂*, *Trimix 21/35*, or null
+ * without an O₂ figure. Helium decides first (any above 0 is trimix), then 21 % with none is air
+ * and 100 % is oxygen; every other O₂ is nitrox. EAN and Trimix are the same word in both
+ * languages, so only *Air* is translated (#44).
+ */
+export function formatGasMix(o2Pct: number | null, hePct: number | null): string | null {
+  if (!isFiniteNumber(o2Pct)) return null;
+  const o2 = figureText(o2Pct);
+  if (isFiniteNumber(hePct) && hePct > 0) return `Trimix ${o2}/${figureText(hePct)}`;
+  if (o2Pct === 21) return t('gasMix.air');
+  if (o2Pct === 100) return O2_LABEL;
+  return `EAN${o2}`;
+}
+
+/**
+ * A cylinder's name on the dive detail: *12 l steel*, *AL80*, or size and material for one no one
+ * names (*11 l steel*), then a stored working pressure after the middot. Null without a size —
+ * what stands in for it (*Not specified*) is the screen's to say, since it depends on `sizeBasis`.
+ */
+export function formatCylinderName(tank: Tank, system: UnitSystem): string | null {
+  const size = formatVolume(tank.sizeL);
+  if (size === null) return null;
+  const key = cylinderName(tank);
+  let name: string;
+  if (key !== null && key.startsWith('AL')) {
+    name = key;
+  } else {
+    const material = key !== null ? namedCylinder(key).material : tank.material;
+    name = material === null ? size : t('cylinder.named', { size, material: inlineMaterial(material) });
+  }
+  const working = formatPressure(tank.workingBar, system);
+  return working === null ? name : `${name}${METADATA_SEPARATOR}${working}`;
+}
+
+/** The material as one word inside a name, *steel* rather than the chip's *Steel*. */
+function inlineMaterial(material: TankMaterial): string {
+  return known(TANK_MATERIAL_VALUES, material)
+    ? t(`vocabulary.tankMaterialInline.${material}`)
+    : material.toLowerCase();
+}
+
+/**
+ * The back gas as one line: its cylinder's name, *2 × * before it for a twinset, and for a
+ * left/right pair *2 × name · Sidemount*. Null when the first cylinder has no size to name.
+ */
+export function formatRig(back: readonly Tank[], system: UnitSystem): string | null {
+  const first = back[0];
+  if (first === undefined) return null;
+  const name = formatCylinderName(first, system);
+  if (name === null) return null;
+  const sides = back.filter((tank) => tank.role === 'left' || tank.role === 'right');
+  if (back.length >= 2 && sides.length === back.length) {
+    return `${back.length} × ${name}${METADATA_SEPARATOR}${formatConfiguration('sidemount')}`;
+  }
+  if (back.length >= 2) return `${back.length} × ${name}`;
+  return first.configuration === 'twinset' ? `2 × ${name}` : name;
+}
+
+/**
+ * What a cylinder is for: *Back gas*, *Deco* … A token this build has no word for reads
+ * capitalised, as every vocabulary here does. No role past the first cylinder reads *Cylinder 2*.
+ */
+export function formatTankRole(role: TankRole | string | null, index: number): string {
+  if (role === null) return t('field.cylinderNumbered', { number: index + 1 });
+  return known(TANK_ROLE_VALUES, role as TankRole) ? t(`vocabulary.tankRole.${role as TankRole}`) : capitalize(role);
+}
+
+/**
  * A dive's status, "Logged" or "Planned". Unlike the four formatters above, `status` is
  * never null (domain/types.ts: the one exception alongside `id` and `date`), so this takes
  * and returns a plain string rather than threading a null case that can't occur.
@@ -2105,6 +2194,8 @@ export function formatUnitSystem(system: UnitSystem): string {
 export function countryName(code: string | null): string | null {
   if (code === null) return null;
   const key = code.trim().toUpperCase();
+  // Any language other than Czech reads the English table, on purpose: it is the one fallback.
   const names = activeLanguage() === 'cs' ? COUNTRY_NAMES.cs : COUNTRY_NAMES.en;
+  // `?? null` stays: `noUncheckedIndexedAccess` types the lookup `string | undefined`.
   return Object.hasOwn(names, key) ? (names[key] ?? null) : null;
 }

@@ -11,6 +11,7 @@ import type {
   Salinity,
   Suit,
   TankMaterial,
+  TankRole,
   Visibility,
   WaterBody,
   Weather,
@@ -83,6 +84,17 @@ export const en = {
         pool: 'Pool',
       } satisfies Record<WaterBody, string>,
       tankMaterial: { steel: 'Steel', alu: 'Alu' } satisfies Record<TankMaterial, string>,
+      /** The material inside a cylinder's name (*12 l steel*), where the chip's capital would shout. */
+      tankMaterialInline: { steel: 'steel', alu: 'alu' } satisfies Record<TankMaterial, string>,
+      /** What a cylinder is for, as the dive detail's cluster heading and a sidemount side's row. */
+      tankRole: {
+        back: 'Back gas',
+        left: 'Left',
+        right: 'Right',
+        stage: 'Stage',
+        deco: 'Deco',
+        bailout: 'Bailout',
+      } satisfies Record<TankRole, string>,
       configuration: {
         single: 'Single',
         twinset: 'Twinset',
@@ -163,6 +175,16 @@ export const en = {
     },
 
     /** The four plurals the app counts things with. All four are `format/display.ts`'s. */
+    /** The mix's name where it has one (#44); EAN and Trimix are the same word in both languages. */
+    gasMix: {
+      air: 'Air',
+    },
+
+    /** A cylinder's name where it has none of its own (*12 l steel*). */
+    cylinder: {
+      named: '{{size}} {{material}}',
+    },
+
     count: {
       dives_one: '{{count, figure}} dive',
       dives_other: '{{count, figure}} dives',
@@ -670,6 +692,12 @@ export const en = {
       duration: 'Duration',
       cylinder: 'Cylinder',
       cylinderNumbered: 'Cylinder {{number}}',
+      cylinders: 'Cylinders',
+      gas: 'Gas',
+      pressure: 'Pressure',
+      /** The caption under a cylinder whose size the app assumed (#44). */
+      assumed: 'assumed',
+      notSpecified: 'Not specified',
       material: 'Material',
       size: 'Size',
       configuration: 'Configuration',

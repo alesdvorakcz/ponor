@@ -11,6 +11,7 @@ import type {
   Salinity,
   Suit,
   TankMaterial,
+  TankRole,
   Visibility,
   WaterBody,
   Weather,
@@ -70,6 +71,15 @@ export const cs = {
         pool: 'Bazén',
       } satisfies Record<WaterBody, string>,
       tankMaterial: { steel: 'Ocel', alu: 'Hliník' } satisfies Record<TankMaterial, string>,
+      tankMaterialInline: { steel: 'ocel', alu: 'hliník' } satisfies Record<TankMaterial, string>,
+      tankRole: {
+        back: 'Hlavní',
+        left: 'Levá',
+        right: 'Pravá',
+        stage: 'Stage',
+        deco: 'Deko',
+        bailout: 'Bailout',
+      } satisfies Record<TankRole, string>,
       /** *Dvojče* and *sidemount* are what Czech divers say; *jedna láhev* is the plain
        * description, since there is no single word for a single. */
       configuration: {
@@ -149,6 +159,14 @@ export const cs = {
       waves: { '0': 'Klid', '1': 'Malé', '2': 'Střední', '3': 'Velké' } satisfies Record<ConditionLevel, string>,
       current: { '0': 'Žádný', '1': 'Slabý', '2': 'Střední', '3': 'Silný' } satisfies Record<ConditionLevel, string>,
       surge: { '0': 'Žádné', '1': 'Mírné', '2': 'Střední', '3': 'Silné' } satisfies Record<ConditionLevel, string>,
+    },
+
+    gasMix: {
+      air: 'Vzduch',
+    },
+
+    cylinder: {
+      named: '{{size}} {{material}}',
     },
 
     count: {
@@ -546,6 +564,11 @@ export const cs = {
       duration: 'Doba ponoru',
       cylinder: 'Láhev',
       cylinderNumbered: 'Láhev {{number}}',
+      cylinders: 'Láhve',
+      gas: 'Plyn',
+      pressure: 'Tlak',
+      assumed: 'předpoklad',
+      notSpecified: 'Neuvedeno',
       material: 'Materiál',
       /** A cylinder's water capacity in litres, which Czech divers call its *objem*. */
       size: 'Objem',

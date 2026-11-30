@@ -32,6 +32,11 @@ import {
   formatCoordinates,
   formatConfiguration,
   formatCylinderSpec,
+  formatCylinderName,
+  formatGasMix,
+  formatPressureRange,
+  formatRig,
+  formatTankRole,
   formatAltitude,
   formatDepth,
   formatDepthBandRange,
@@ -819,6 +824,113 @@ describe('formatCylinderSpec', () => {
   // whole-cylinder line uses.
   it('reads the working pressure in the diver’s own units', () => {
     expect(formatCylinderSpec(tank({ sizeL: 11.1, workingBar: 207 }), 'imperial')).toBe('11.1 l · 3002 psi');
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// The dive detail's compact gas cluster (#44): the mix, the cylinder's name, the rig, the role
+// ---------------------------------------------------------------------------------------
+describe('formatGasMix', () => {
+  it('names air, nitrox, oxygen and trimix', () => {
+    expect(formatGasMix(21, null)).toBe('Air');
+    expect(formatGasMix(21, 0)).toBe('Air');
+    expect(formatGasMix(32, null)).toBe('EAN32');
+    expect(formatGasMix(100, null)).toBe('O₂');
+    expect(formatGasMix(21, 35)).toBe('Trimix 21/35');
+  });
+
+  it('is null without an O₂ figure', () => {
+    expect(formatGasMix(null, null)).toBeNull();
+    expect(formatGasMix(null, 35)).toBeNull();
+  });
+
+  it('says air in Czech', () => {
+    setActiveLanguage('cs');
+    try {
+      expect(formatGasMix(21, null)).toBe('Vzduch');
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+});
+
+describe('formatCylinderName', () => {
+  it('names a cylinder the diver names', () => {
+    expect(formatCylinderName(tank({ sizeL: 12, material: 'steel' }), 'metric')).toBe('12 l steel');
+    expect(formatCylinderName(tank({ sizeL: 11.1, material: 'alu' }), 'metric')).toBe('AL80');
+  });
+
+  it('reads size and material, then a stored working pressure, for any other cylinder', () => {
+    expect(formatCylinderName(tank({ sizeL: 11, material: 'steel', workingBar: 232 }), 'metric')).toBe(
+      '11 l steel · 232 bar',
+    );
+    expect(formatCylinderName(tank({ sizeL: 12, material: 'steel', workingBar: 232 }), 'imperial')).toBe(
+      '12 l steel · 3365 psi',
+    );
+  });
+
+  it('is null without a size', () => {
+    expect(formatCylinderName(tank({ material: 'steel', workingBar: 232 }), 'metric')).toBeNull();
+  });
+
+  it('reads the material in Czech', () => {
+    setActiveLanguage('cs');
+    try {
+      expect(formatCylinderName(tank({ sizeL: 12, material: 'steel' }), 'metric')).toBe('12 l ocel');
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+});
+
+describe('formatRig', () => {
+  it('reads one cylinder as its name', () => {
+    expect(formatRig([tank({ sizeL: 12, material: 'steel', role: 'back' })], 'metric')).toBe('12 l steel');
+  });
+
+  it('reads a twinset as 2 × the name', () => {
+    expect(
+      formatRig([tank({ sizeL: 12, material: 'steel', role: 'back', configuration: 'twinset' })], 'metric'),
+    ).toBe('2 × 12 l steel');
+  });
+
+  it('reads a left and right pair as 2 × the name, then Sidemount', () => {
+    const left = tank({ sizeL: 11.1, material: 'alu', role: 'left' });
+    const right = tank({ sizeL: 11.1, material: 'alu', role: 'right' });
+    expect(formatRig([left, right], 'metric')).toBe('2 × AL80 · Sidemount');
+  });
+
+  it('is null when the cylinder has no size to name', () => {
+    expect(formatRig([tank({ role: 'back' })], 'metric')).toBeNull();
+    expect(formatRig([], 'metric')).toBeNull();
+  });
+});
+
+describe('formatPressureRange', () => {
+  it('reads start → end with the unit once, in the diver’s system', () => {
+    expect(formatPressureRange(200, 50, 'metric')).toBe('200 → 50 bar');
+    expect(formatPressureRange(200, 50, 'imperial')).toBe('2901 → 725 psi');
+  });
+
+  it('keeps the arrow beside a lone reading, and is null with none', () => {
+    expect(formatPressureRange(200, null, 'metric')).toBe('200 bar →');
+    expect(formatPressureRange(null, 50, 'metric')).toBe('→ 50 bar');
+    expect(formatPressureRange(null, Number.NaN, 'metric')).toBeNull();
+  });
+});
+
+describe('formatTankRole', () => {
+  it('reads each role by its word', () => {
+    expect(formatTankRole('back', 0)).toBe('Back gas');
+    expect(formatTankRole('deco', 2)).toBe('Deco');
+  });
+
+  it('capitalises a role a newer build wrote', () => {
+    expect(formatTankRole('sling', 1)).toBe('Sling');
+  });
+
+  it('numbers a cylinder with no role after the first', () => {
+    expect(formatTankRole(null, 1)).toBe('Cylinder 2');
   });
 });
 
