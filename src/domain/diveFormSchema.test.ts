@@ -711,9 +711,8 @@ describe('working in the diver’s own units', () => {
     });
   });
 
-  // The cylinders-only door into the same rules, used by the two screens that hold raw form
-  // cylinders outside a submit: the dive form's *Save as preset* (M1e task 2) and §3's
-  // preset editor (task 3).
+  // The cylinders-only door into the same rules, used by any screen that holds raw form
+  // cylinders outside a submit.
   describe('toStoredTanks', () => {
     const stored: Tank = {
       role: null, sizeBasis: null, material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,

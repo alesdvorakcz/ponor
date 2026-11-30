@@ -7,7 +7,6 @@ import type {
   Dive,
   DiveCenter,
   DiveSite,
-  GearPreset,
   Tank,
 } from './types';
 import { wordsOf } from './words';
@@ -77,7 +76,7 @@ import { wordsOf } from './words';
  *
  * ── What is exported at all ───────────────────────────────────────────────────────────────
  *
- * The diver's own data: dives, cylinder presets, certifications, and the community sites and
+ * The diver's own data: dives, certifications, and the community sites and
  * centres **they created** (`isOwnCatalogueRow` below). Not the rest of the catalogue — those
  * rows are everybody's, and a copy of them is not this diver's data under Art. 20.
  *
@@ -125,7 +124,6 @@ export interface ExportSource {
   readonly dives: readonly Dive[];
   /** A dive's profile, keyed by its own id — most dives have none (§0.4). */
   readonly diveSamples: readonly ExportedDiveSample[];
-  readonly gearPresets: readonly GearPreset[];
   readonly certifications: readonly Certification[];
   readonly diveSites: readonly DiveSite[];
   readonly diveCenters: readonly DiveCenter[];
@@ -416,7 +414,8 @@ function withoutDirtyFlag<T extends { dirty: boolean }>(row: T): Omit<T, 'dirty'
 
 /** What the JSON says it is, so a tool reading one in five years knows what it has. */
 const EXPORT_FORMAT = 'ponor-logbook-export';
-const EXPORT_VERSION = 1;
+/** 2: the `gearPresets` collection is gone (#44) — a v1 file carries one a v2 reader must ignore. */
+const EXPORT_VERSION = 2;
 
 /**
  * **The faithful file: every row of the diver's own data, every column, SI as stored.**
@@ -442,7 +441,6 @@ export function jsonExport(source: ExportSource): ExportFile {
     divesBefore: isDiveCount(source.divesBefore) ? source.divesBefore : null,
     dives: orderedDives(source.dives).map(withoutDirtyFlag),
     diveSamples: source.diveSamples.map(withoutDirtyFlag),
-    gearPresets: source.gearPresets.map(withoutDirtyFlag),
     certifications: source.certifications.map(withoutDirtyFlag),
     diveSites: source.diveSites.map(withoutDirtyFlag),
     diveCenters: source.diveCenters.map(withoutDirtyFlag),

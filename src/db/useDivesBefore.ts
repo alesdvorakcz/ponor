@@ -15,7 +15,7 @@ export interface DivesBeforeState {
   /**
    * Whether the read has produced an answer yet — rows, or a failure (`isResolved`,
    * db/liveQuery.ts). The same field, the same name and the same meaning `useDives` and
-   * `useGearPresets` carry; three hooks, one word for one fact (§4.1).
+   * `useCertifications` carry; three hooks, one word for one fact (§4.1).
    *
    * **This is the one of the three where the missing signal destroyed data rather than merely
    * asserting something false.** `count` is 0 before the read answers, indistinguishable from

@@ -6,7 +6,6 @@ import { createCertification } from './certifications';
 import { putDiveSamples } from './diveSamples';
 import { createDive, softDeleteDive } from './dives';
 import { readExportSource } from './exportSource';
-import { createGearPreset } from './gearPresets';
 import { setDivesBefore } from './settings';
 import { settings } from './schema';
 import { createTestDb, type TestDb } from './testDb';
@@ -94,16 +93,14 @@ const pulledCenter = (over: Partial<PulledCenter>): PulledCenter => ({
 });
 
 describe('readExportSource', () => {
-  it('collects the diver’s own four private tables', async () => {
+  it('collects the diver’s own private tables', async () => {
     await createDive(db, { date: '2026-08-16', siteName: 'Kotelna' });
-    await createGearPreset(db, { name: 'twin 12 steel' });
     await createCertification(db, { agency: 'SSI', course: 'Open Water' });
 
     const source = await readExportSource(db, null);
 
     expect(source.dives).toHaveLength(1);
     expect(source.dives[0]?.siteName).toBe('Kotelna');
-    expect(source.gearPresets.map((preset) => preset.name)).toEqual(['twin 12 steel']);
     expect(source.certifications.map((card) => card.agency)).toEqual(['SSI']);
   });
 
@@ -194,7 +191,6 @@ describe('readExportSource', () => {
 
   it('fails as a whole when any one of its reads fails', async () => {
     await createDive(db, { date: '2026-08-16' });
-    await createGearPreset(db, { name: 'twin 12 steel' });
     // A real failure on a real path: the certifications read has nothing to read from. Nothing
     // here mocks a module, so a `catch` added anywhere between the repository and the caller —
     // the "export what we could" that produces a file missing a diver's cards while looking

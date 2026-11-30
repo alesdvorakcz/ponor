@@ -19,7 +19,7 @@ export interface DiveSamplesState {
    * Whether the read has produced an answer yet — rows, or a failure (`isResolved`,
    * db/liveQuery.ts, which owns the mechanism and both words' exact meaning).
    *
-   * **The same name and the same meaning as `useDives`' and `useGearPresets`' own `resolved`,
+   * **The same name and the same meaning as `useDives`' and `useCertifications`' own `resolved`,
    * and that is the requirement rather than a coincidence** (§4.1). `samples` alone cannot say
    * it: `null` means "this dive has no profile" and "nothing has been read yet" at once, and a
    * screen that wanted to tell them apart would have to invent its own way of asking.
@@ -34,7 +34,7 @@ export interface DiveSamplesState {
    * Set when the series could not be read at all.
    *
    * **The chart deliberately ignores it, and that is the same decision the dive form makes
-   * about `useGearPresets`' own `error`.** A failed profile read draws exactly what a dive
+   * about `useCertifications`' own `error`.** A failed profile read draws exactly what a dive
    * without a profile draws — nothing — and a banner over a dive detail, about a chart the
    * diver may never have had, would be a display convenience shouting over the record it is
    * supposed to decorate. It is here for the same reason `resolved` is: the fact exists, and a
@@ -53,7 +53,7 @@ export interface DiveSamplesState {
  *
  * Its whole pipeline is `toDiveSamples(diveSampleRowsQuery(db, diveId))`, both of which
  * `db/diveSamples.test.ts` exercises against a real database — the same split `useDives` and
- * `useGearPresets` document, where the pure half is tested directly and `useLiveQuery` itself
+ * `useCertifications` document, where the pure half is tested directly and `useLiveQuery` itself
  * is left to the app. There is nothing here beyond that call, `isResolved` and the memo below.
  *
  * **The dependency array is not decoration.** `useLiveQuery` subscribes inside a `useEffect`
@@ -66,7 +66,7 @@ export interface DiveSamplesState {
  * which is §0.4's rule broken in the one way it cannot be seen: the curve is real, it is just
  * not this dive's.
  *
- * `toDiveSamples` is memoised on the raw row array for the reason `useGearPresets` records:
+ * `toDiveSamples` is memoised on the raw row array for the reason `useCertifications` records:
  * `useLiveQuery` holds its `data` in `useState` and hands back the SAME array reference until
  * the query genuinely re-runs, so this returns a stable `samples` across renders that changed
  * nothing. It is an optimisation, not a contract.

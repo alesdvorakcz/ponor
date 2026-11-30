@@ -25,19 +25,16 @@ import { parseDiveCount, setDivesBefore, setLanguage, setUnitSystem } from '../d
 import { useCertifications } from '../db/useCertifications';
 import { useDivesBefore } from '../db/useDivesBefore';
 import { useLanguagePreference } from '../db/useLanguage';
-import { useGearPresets } from '../db/useGearPresets';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { certificationExpiry } from '../domain/certifications';
 import { csvExport, jsonExport, type ExportFile, type ExportSource } from '../domain/dataExport';
 import { todayCalendarDate } from '../domain/datetime';
 import { isDiveCount } from '../domain/diveNumber';
 import { importerLabels } from '../domain/import/registry';
-import { presetsUnreadable } from '../domain/presets';
-import { type Certification, type GearPreset } from '../domain/types';
+import { type Certification } from '../domain/types';
 import {
   certificationLabel,
   formatCertificationSummary,
-  formatCylinders,
   formatUnitSystem,
 } from '../format/display';
 import { UNIT_SYSTEMS, type UnitSystem } from '../format/units';
@@ -119,29 +116,6 @@ export function accountDeletedSentences(sitesKept: number, centresKept: number):
  * each, for `ExportKind`'s own reason one section up: two of these at once is not a state this
  * screen has, and they touch the same rows. */
 type DestructiveAct = 'startOver' | 'deleteAccount';
-
-/**
- * The two things that stand where the preset rows would be, and they are different sentences
- * on purpose — `useGearPresets`' `error` field exists for exactly this distinction, and its
- * own docblock says so: "a diver who went to that screen specifically to manage presets must
- * not be shown the second when the first is true."
- *
- * The empty one names where a preset comes from, because nothing on this screen otherwise
- * would: creation lives in the dive form (§10 — "saving one takes whatever cylinders are
- * already typed into the dive you are logging"), so a diver who has never saved one is
- * looking at a section with no visible way in. Without the line the section is a mystery.
- *
- * The read-failure half is `presetsUnreadable` (domain/presets.ts) rather than a literal
- * here, because `GearPresetScreen` says the same sentence about the same event one route
- * deeper and the two were byte-identical. A failure message normally belongs to the screen
- * that shows it — `saveFailed` above, the dive form's own save error, the detail screen's
- * delete error, all of which differ because each names a different object — and that stays
- * true; two screens naming the same object is what turns a look-alike into a copy. The empty
- * line below has no twin and stays here.
- */
-function noPresets(): string {
-  return t('settings.noPresets');
-}
 
 /** §3's own name for this row, and the leading half of what a screen reader announces about
  * it. The words are the design's ("**location access**"), not a paraphrase of them. */
@@ -294,35 +268,15 @@ function locationRowText(state: LocationPermissionState): LocationRowText {
 }
 
 /**
- * One preset: its name, and what its cylinders are (`formatCylinders`, format/display.ts —
- * the module §4.1 makes the one owner of turning a stored value into diver-facing text, built
- * from the same five formatters the dive detail's own cylinder rows use).
- *
- * **The whole row opens the editor, and the row carries no delete.** Deleting sits at the end
- * of the editor, exactly as *Delete dive* sits at the end of the dive detail rather than on a
- * row of the dive list — which is what keeps this a list rather than a control panel, and
- * what keeps the one act that removes something behind a deliberate reach.
- *
- * It is `formField`, the same row *Units* and *Dives before Ponor* are (§0.6, and this
- * screen's own rule that its rows are the form's rows). What differs is the ink: a preset's
- * name takes full `fg` where a setting's label is muted, because it is the diver's own data
- * and the thing they scan this list for — §0.6's "ink versus muted ink is the only lever",
- * used the same way `tripTitleUpNext` and `detailActionLabel` already use it.
- *
- * The summary is omitted rather than shown as a dash when there is nothing to say — a preset
- * holding no cylinders is a row `createGearPreset` permits and M2 sync can deliver, and an
- * empty second line under the name would read as a value that failed to load.
- */
-/**
  * One certification: what it is called (`certificationLabel`), and what its number and dates
  * say (`formatCertificationSummary`) — both from `format/display.ts`, the module §4.1 makes
  * the one owner of turning a stored value into diver-facing text.
  *
- * **`PresetRow`'s shape, deliberately and to the letter**: the whole row opens the editor, the
+ * **One grammar for the wallet's rows**: the whole row opens the editor, the
  * row carries no delete (that sits at the end of the editor, behind a deliberate reach), and
  * the name takes full `fg` where a setting's label is muted, because it is the diver's own
  * data. §3 lists both under Settings and §0.6 gives them one grammar; a second kind of row for
- * the second list would be exactly the third vocabulary §0.6 exists to prevent.
+ * another list would be exactly the extra vocabulary §0.6 exists to prevent.
  *
  * **The expiry is a fact and not a nudge.** A card past its date reads `expired 3 Mar 2024` in
  * the summary and nothing else changes — no colour (§0.1 spends hue on depth alone), no icon,
@@ -331,8 +285,8 @@ function locationRowText(state: LocationPermissionState): LocationRowText {
  * what they hold. `today` is passed in rather than read here so this component stays a pure
  * function of its props (`useUnitSystem`'s rule) and a test can put the clock where it likes.
  *
- * The summary is omitted rather than shown as a dash when there is nothing to say, exactly as
- * a preset holding no cylinders omits its own: an empty second line under a name reads as a
+ * The summary is omitted rather than shown as a dash when there is nothing to say, 
+ * an empty second line under a name reads as a
  * value that failed to load.
  */
 function CertificationRow({
@@ -351,13 +305,13 @@ function CertificationRow({
   return (
     <Pressable
       style={styles.formField}
-      // Absolute and interpolated, for `PresetRow`'s own recorded reason: expo-router's typed
+      // Absolute and interpolated, for the reason `DivesScreen`'s own `openDive` records: expo-router's typed
       // routes check an absolute path against the routes that exist on disk, where a relative
       // one is resolved at runtime and checked against nothing at all.
       onPress={() => router.push(`/certification/${certification.id}`)}
       accessibilityRole="button"
-      // Says what pressing it does, not merely what it is called — `Edit preset X`'s shape,
-      // and the same verb because it is the same kind of act on the same kind of row.
+      // Says what pressing it does, not merely what it is called — the same
+      // shape every pressable row on this screen uses.
       accessibilityLabel={t('settings.editCertification', {
         name: certificationLabel(certification),
       })}
@@ -366,31 +320,6 @@ function CertificationRow({
         <Text style={styles.settingsCertificationName}>{certificationLabel(certification)}</Text>
       </View>
       {summary !== null && <Text style={styles.settingsCertificationSummary}>{summary}</Text>}
-    </Pressable>
-  );
-}
-
-function PresetRow({ preset, units, styles }: { preset: GearPreset; units: UnitSystem; styles: Styles }) {
-  const summary = formatCylinders(preset.tanks, units);
-  return (
-    <Pressable
-      style={styles.formField}
-      // Absolute and interpolated, for the reason `DivesScreen`'s own `openDive` records:
-      // expo-router's typed routes (app.config.ts's `experiments.typedRoutes`) check an
-      // absolute path against the routes that actually exist on disk, where a relative one is
-      // resolved at runtime and checked against nothing at all.
-      onPress={() => router.push(`/preset/${preset.id}`)}
-      accessibilityRole="button"
-      // Says what pressing it does, not merely what it is called — a row announced as a bare
-      // name says nothing about where a tap would land. The same shape the dive form's own
-      // chips use ("Apply preset X"), and deliberately a different verb, because these two
-      // rows do different things to the same preset.
-      accessibilityLabel={t('settings.editPreset', { name: preset.name })}
-    >
-      <View style={styles.formFieldRow}>
-        <Text style={styles.settingsPresetName}>{preset.name}</Text>
-      </View>
-      {summary !== null && <Text style={styles.settingsPresetSummary}>{summary}</Text>}
     </Pressable>
   );
 }
@@ -427,14 +356,7 @@ function PresetRow({ preset, units, styles }: { preset: GearPreset; units: UnitS
  *   the languages the app has and names none of them itself.
  * - **`dives_before`** (§2.5: "asked once at onboarding, editable in settings any time").
  *
- * The third entry is §3's **cylinder presets**, which is a list rather than a setting: it is
- * where a saved preset is renamed, re-specified or deleted (§10 — "§3's Settings list is then
- * a real editor, name and cylinders both, not a list of names with a delete button"). It
- * writes nothing itself. A row opens `/preset/[id]`, and every rule about a preset — what its
- * name may be, what its cylinders convert to, whether it may be emptied — lives on that
- * screen and in `db/gearPresets.ts`, not here.
- *
- * The fourth is §3's **location access**, which is neither a setting nor a list: it is the one
+ * Beyond them is §3's **location access**, which is neither a setting nor a list: it is the one
  * row on this screen that only *reports*. The value belongs to the operating system, this
  * screen cannot write it and must not even ask for it — see `LOCATION_ROW_KEYS` above for the
  * five answers it can report and for why the row exists at all.
@@ -485,15 +407,8 @@ export default function SettingsScreen() {
   // The row's `0` placeholder then says what belongs there without asserting a value (§0.6).
   const storedCountText = () =>
     !divesBeforeResolved || divesBefore === null ? '' : String(divesBefore);
-  // §2.1's cylinder presets, from their own hook rather than a field on either read above —
-  // see db/useGearPresets.ts for why a failed preset read must not be able to blank anything
-  // else. Its `error` IS read here, and this is the screen it was carried for.
-  // `resolved` is read alongside the list for the reason its own docblock gives: `presets`
-  // alone cannot say whether it has been read yet, and the line below states an answer.
-  const { presets, error: presetsError, resolved: presetsResolved } = useGearPresets();
-  // §3's certification wallet (M3b), from its own hook for `useGearPresets`' stated reason: a
-  // failed read of one list must not be able to blank another, and separate hooks are the
-  // strongest form of that separation rather than a stated one.
+  // §3's certification wallet (M3b), from its own hook so that a failed read of this list
+  // cannot blank anything else on the screen.
   const {
     certifications,
     error: certificationsError,
@@ -525,7 +440,7 @@ export default function SettingsScreen() {
    * an explicit flag, because this row has neither of the two things the other seeded screens
    * lean on.
    *
-   * **Three screens hold a draft over an asynchronous read, and all three protect it by
+   * **Two screens hold a draft over an asynchronous read, and they protect it by
    * DIFFERENT mechanisms** (§4.1's "a deliberate near-duplicate names its siblings"). They are
    * not one rule written three times, and unifying them would be its own bug — each screen has
    * a different thing available to compare:
@@ -534,16 +449,12 @@ export default function SettingsScreen() {
    *   protecting. Its `SeedState.typed` does NOT — that set only suppresses §0.6's carried marks
    *   (see its own docblock). The form library knows which fields the diver moved, so nothing
    *   here has to.
-   * - `GearPresetScreen`: **a structural gate**, no flag at all. `PresetDraft` reseeds only when
-   *   `sourceId` or `units` changes, so a re-read of the SAME preset cannot disturb a draft —
-   *   the identity it compares is already the answer. (Its `units` half is a different story;
-   *   that docblock records it.)
    * - Here: **this flag.** There is no form library on this row, and no source identity to
    *   compare either — the stored count IS the value, so "has the answer changed" and "is this
    *   what the diver typed" cannot be told apart by comparing anything. Something has to
    *   remember the gesture, so this does.
    *
-   * The principle all three serve is the same, and `PresetDraft` states it: a diver's half-typed
+   * The principle both serve is the same: a diver's half-typed
    * edit must not be overwritten mid-keystroke.
    *
    * Cleared by `settleCount`, and only there — see it for why a discarded draft has nothing left
@@ -769,8 +680,7 @@ export default function SettingsScreen() {
    */
   const [destructiveNotice, setDestructiveNotice] = useState<string[] | null>(null);
   /**
-   * §10's in-flight guard, in the half that enforces anything (`AccountScreen`, and
-   * `GearPresetScreen` before it): the ref is written and read synchronously, so the second
+   * §10's in-flight guard, in the half that enforces anything (`AccountScreen`): the ref is written and read synchronously, so the second
    * call of a double-confirm is turned away before it reaches the network, where
    * `destructiveAct` is a render flag that by definition lags a render behind. It matters more
    * here than anywhere else in the app — the second call of a doubled *Delete account* is a
@@ -972,7 +882,7 @@ export default function SettingsScreen() {
         // inherited while `settingsContent` was shared with the dive form is 43 short of the
         // 83 a screen inside `(tabs)` reports. The form's copy keeps its constant and is
         // right to: its scroll stops at `formFooter`, which spends the inset itself. Nothing
-        // stops this one. Not yet visible with two settings and no presets — the content does
+        // stops this one. Not yet visible with two settings and nothing else — the content does
         // not reach the bottom — which is exactly how the same defect stayed hidden on the
         // Dives list until a logbook was long enough to scroll.
         contentContainerStyle={[styles.settingsContent, { paddingBottom: screenBottomInset(insets.bottom) }]}
@@ -1064,38 +974,7 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* §3's cylinder presets. A named section rather than a bare run of rows, because it
-            is the first thing on this screen that is a list of the diver's own things rather
-            than a setting about the app — `clusterLabel`'s treatment (§0.6: "a group header
-            is a cluster label"), the same one *Conditions* and *Gas & cylinders* wear on both
-            other screens. */}
-        <View>
-          <Text style={styles.settingsSectionTitle}>{t('settings.presetsSection')}</Text>
-          {presets.map((preset) => (
-            <PresetRow key={preset.id} preset={preset} units={units} styles={styles} />
-          ))}
-          {/* **Neither sentence is said until there is an answer to say one about** (M1f).
-              `useGearPresets()` hands back an empty list on the renders before its query
-              returns, so "save one from a dive" — a claim about what this diver has — was told
-              to every diver on every open of this screen, including the ones with four presets.
-              `presetsError` decides WHICH sentence; `presetsResolved` decides WHETHER there is
-              one, the same two-part gate `GearPresetScreen` puts on its own pair one route
-              deeper, and safe in this order only because a failed read counts as an answer
-              (`isResolved`, db/liveQuery.ts).
-
-              The heading above stays put through all of it, so this is a section filling in
-              rather than one appearing: nothing on screen moves when the line or the rows land
-              under it. */}
-          {presetsResolved && presets.length === 0 && (
-            <View style={styles.settingsPresetEmpty}>
-              <Text style={styles.settingsCaptionText}>
-                {presetsError === undefined ? noPresets() : presetsUnreadable()}
-              </Text>
-            </View>
-          )}
-        </View>
-
-        {/* §3's **location access**, in the place §3 lists it: after the presets and before
+        {/* §3's **location access**, in the place §3 lists it: after the settings and before
             account & sync.
 
             **A row, not a new idiom** (§0.6) — the label leading and muted like *Units*' own,
@@ -1112,12 +991,9 @@ export default function SettingsScreen() {
             to exist is the answer it carries. The caption below says what a press does, in
             the diver's own words rather than in a control's.
 
-            **A section of its own** (M3n). This row used to follow the cylinder presets' empty
-            caption with no heading between them, so reading down gave `CYLINDER PRESETS` → "Save
-            one from a dive's Gas & cylinders group…" → *Location access*, and the location
-            control read as a third thing about presets. The treatment is unchanged — §0.6's
-            `clusterLabel`, the same one every section on every screen uses — this only gives the
-            row a heading to belong to. */}
+            **A section of its own** (M3n), so the location control does not read as part of
+            whatever sits above it. The treatment is §0.6's `clusterLabel`, the same one every
+            section on every screen uses. */}
         <Text style={styles.settingsSectionTitle}>{t('settings.locationSection')}</Text>
         <View>
           <Pressable
@@ -1151,20 +1027,16 @@ export default function SettingsScreen() {
         {/* §3's **certification wallet** (M3b), in the place §3 lists it: after location
             access and before account & sync.
 
-            **A list, not a setting** — the second one on this screen, and drawn as the first
-            one is: a cluster-label heading (§0.6), a `formField` row per card, and the editor
-            one route deeper. What it has that the presets do not is a way *in*: §10 puts
-            preset creation in the dive form, "where the cylinders are already typed", and a
-            certification is captured from a plastic card with no dive attached to it.
+            **A list, not a setting**: a cluster-label heading (§0.6), a `formField` row per card,
+            and the editor one route deeper.
 
-            **Only one sentence stands where the rows would be**, where the presets have two.
-            The empty case needs none: the *Add* row below is on screen whether or not the
+            **Only one sentence stands where the rows would be.** The empty case needs none: the *Add* row below is on screen whether or not the
             wallet holds anything, so a diver who has never added a card is looking at a
-            control that says what to do rather than at a section with no visible way in —
-            which is the whole reason `noPresets` exists. The read-failure case still needs
+            control that says what to do rather than at a section with no visible way in. The
+            read-failure case still needs
             saying, because "couldn't read them" and "you have none" are the distinction
             `useCertifications`' `error` field exists for, and it is `certificationsUnreadable`
-            rather than a literal here for `presetsUnreadable()`'s reason: the editor says the
+            rather than a literal here because the editor says the
             same sentence about the same event one route deeper.
 
             `certificationsResolved` still gates it, on M1f's rule — a screen with no answer
@@ -1204,9 +1076,9 @@ export default function SettingsScreen() {
             top of this screen instead** (issue #24), and one way in at a time: the same
             destination offered twice on one screen would be two answers to one question.
 
-            **One row and no section heading**, unlike the preset list above. A cluster label
+            **One row and no section heading**, unlike the wallet above. A cluster label
             names a *group* of rows (§0.6), and this is one row; a heading over a single row
-            would be the label written twice. It is separated from the presets by this
+            would be the label written twice. It is separated from the wallet by this
             scroll's own gap and by the row's own top hairline, which `formField` draws.
 
             **It still says nothing about who is signed in** — the account screen is where that
@@ -1220,13 +1092,13 @@ export default function SettingsScreen() {
             <Text style={styles.settingsSectionTitle}>{t('settings.accountSection')}</Text>
             <Pressable
               style={styles.formField}
-              // Absolute and interpolated for `PresetRow`'s own recorded reason: expo-router's
+              // Absolute and interpolated for the reason `DivesScreen`'s own `openDive` records: expo-router's
               // typed routes check an absolute path against the routes that actually exist on
               // disk, where a relative one is resolved at runtime and checked against nothing.
               onPress={() => router.push('/account')}
               accessibilityRole="button"
               // Says what pressing it does rather than merely what it is called, the same shape
-              // `Edit preset X` uses one row-type above.
+              // every other pressable row on this screen uses.
               accessibilityLabel={t('settings.openAccount')}
             >
               <View style={styles.formFieldRow}>
@@ -1242,7 +1114,7 @@ export default function SettingsScreen() {
             **It lands before account deletion deliberately** — an app must never be able to
             destroy a diver's data before it can hand them a copy.
 
-            **A section of two rows and one caption**, which is the presets' and the wallet's
+            **A section of two rows and one caption**, which is the wallet's
             own shape (§0.6's cluster label over `formField` rows). Two rows because §8 names
             two files with two different jobs and `expo-sharing` hands over one file per sheet;
             a single *Export* row would have to open two sheets in a row, which reads as the

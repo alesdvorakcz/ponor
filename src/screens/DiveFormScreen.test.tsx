@@ -17,14 +17,12 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { getDiveSite } from '../db/catalogue';
 import { createDive, updateDive } from '../db/dives';
-import { createGearPreset } from '../db/gearPresets';
 import { useDiveCenter } from '../db/useDiveCenter';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
 import { useDiveSite } from '../db/useDiveSite';
 import { useDiveSites } from '../db/useDiveSites';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
-import { useGearPresets } from '../db/useGearPresets';
 import { useOpenFormGroups } from '../db/useOpenFormGroups';
 import { setOpenFormGroups } from '../db/settings';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -59,7 +57,6 @@ import {
   type Dive,
   type DiveCenter,
   type DiveSite,
-  type GearPreset,
   type Tank,
 } from '../domain/types';
 import { setActiveLanguage, t as translated } from '../i18n';
@@ -109,19 +106,6 @@ jest.mock('../db/useOpenFormGroups', () => ({ useOpenFormGroups: jest.fn() }));
 // the wrong set would look identical on screen.
 jest.mock('../db/settings', () => ({ ...jest.requireActual('../db/settings'), setOpenFormGroups: jest.fn() }));
 jest.mock('../db/dives', () => ({ createDive: jest.fn(), updateDive: jest.fn() }));
-// M1e task 2: the cylinder presets the form applies, mocked per module for the same reason
-// `useDives` above is — it is a live database read.
-jest.mock('../db/useGearPresets', () => ({ useGearPresets: jest.fn() }));
-// Only the WRITE is a mock here. `presetNamed` is a pure function over the list the screen
-// is already holding (db/gearPresets.ts), and it is the one owner of "is this name already
-// taken" — replacing it with a stub would let the duplicate-name tests below pass against a
-// screen wired to a rule that does not exist, which is this project's second-most-common
-// defect. `jest.requireActual` inside a `jest.mock` factory is one of the two references
-// babel-plugin-jest-hoist permits (`jest` and `require`).
-jest.mock('../db/gearPresets', () => ({
-  ...jest.requireActual('../db/gearPresets'),
-  createGearPreset: jest.fn(),
-}));
 // Whether anybody is signed in — which the place rows' caption reads (*on this phone only* is a
 // guest's). Mocked per module exactly as the database reads above are, and for a sharper
 // reason: left real it answers off `cloud.configured`, which is a property of whether the test
@@ -225,10 +209,8 @@ const mockKeyboardShown = useKeyboardShown as jest.Mock;
 const mockCreate = createDive as jest.Mock;
 const mockUpdate = updateDive as jest.Mock;
 const mockUseUnitSystem = useUnitSystem as jest.Mock;
-const mockUseGearPresets = useGearPresets as jest.Mock;
 const mockUseOpenGroups = useOpenFormGroups as jest.Mock;
 const mockSetOpenGroups = setOpenFormGroups as jest.Mock;
-const mockCreatePreset = createGearPreset as jest.Mock;
 const mockUseAuthSession = useAuthSession as jest.Mock;
 const mockGetSite = getDiveSite as jest.Mock;
 const mockOpenPicker = openPlacePicker as jest.Mock;
@@ -276,17 +258,6 @@ function stubDives(
     // exists for.
     resolved: state.resolved ?? true,
   }));
-}
-
-/**
- * The same `mockImplementation`-not-`mockReturnValue` discipline `stubDives` above
- * documents, and for the identical reason: `useGearPresets` builds its list with
- * `toGearPresets(rows)`, which is `rows.map(...).sort(...)` — a brand-new array whenever the
- * memo's input changes — so a stub handing back one referentially-stable array forever would
- * model a contract the real hook does not have.
- */
-function stubPresets(presets: GearPreset[] = [], error?: Error) {
-  mockUseGearPresets.mockImplementation(() => ({ presets: [...presets], error }));
 }
 
 /**
@@ -349,7 +320,6 @@ beforeEach(() => {
   });
   (useNavigation as jest.Mock).mockReturnValue({ dispatch: mockDispatch, setOptions: mockSetOptions });
   stubDives();
-  stubPresets();
   stubOpenGroups();
   mockSetOpenGroups.mockResolvedValue(undefined);
   // Set explicitly rather than left to the module factory's own `jest.fn(() => true)`:
@@ -428,9 +398,8 @@ function findButton(t: RenderResult, labelIncludes: string) {
  * Every one of this file's dozen save queries used to be `findButton(t, 'Save')`, which
  * matches by substring — and `formFooter` is a sibling AFTER `formScroll`, so any button
  * inside an open group whose label merely contains "Save" is earlier in tree order and wins.
- * That is not a hypothetical: it is why M1e's cylinder-preset capture was first labelled "Add
- * to my presets" rather than "Save as preset", a label chosen to route around this helper
- * instead of for the diver. Matching the whole label is what lets a control say what it does,
+ * That is not a hypothetical: it is why a cylinder control once had to be labelled to route
+ * around this helper instead of for the diver. Matching the whole label is what lets a control say what it does,
  * and it is what the next "Save and add another" or "Unsaved changes" will need too.
  *
  * The two literals are `saveLabelFor`'s own output (DiveFormScreen.tsx), which is
@@ -3742,8 +3711,8 @@ it("saves the cylinder material a diver picked, which lives inside the dive's ta
 });
 
 it("saves the cylinder configuration a diver picked, which lives inside the dive's tanks too", async () => {
-  // The sixth option field, and the rig `count` was replaced by (§10). It was already red
-  // under a repointed `name` — but only through a preset test that reads the chip's own
+  // The sixth option field, and the rig `count` was replaced by (§10). It was once red
+  // under a repointed `name` only through a test that reads the chip's own
   // selected state back, which is precisely the coverage this section's header warns is not
   // coverage ("a control that updates itself and never reaches the form is exactly the
   // failure, and reading the chip back would report it as working"). This drives it to the
@@ -4109,7 +4078,7 @@ it('reads a recorded cylinder back as one line instead of four fields', async ()
 
   // The line itself comes from `formatCylinderSpec` (format/display.ts) rather than being
   // spelled out here, so a screen that grew a private copy of the order or the separators
-  // fails this instead of quietly disagreeing with §3's preset list.
+  // fails this instead of quietly disagreeing with the dive detail.
   expect(shownIn(t, 'Cylinder')).toBe(formatCylinderSpec(cylinderDive().tanks[0] as Tank, 'metric'));
   // The formatter is not returning null, which would make the line above read "Not set" and
   // agree with a broken screen for the wrong reason.
@@ -4713,7 +4682,7 @@ it('seeds the form from a dive that only arrives after the first render', async 
 });
 
 /**
- * M1f, and the third face of the same defect `DiveDetailScreen` and `GearPresetScreen` show
+ * M1f, and the third face of the same defect `DiveDetailScreen` shows
  * as a sentence. Here it is thirty empty rows: on the renders before `useDives()` answers,
  * `target` is `null`, edit mode seeds from `blankFormValues()`, and the diver is shown a form
  * asserting that their dive has no site, no depth and no duration — then it corrects itself.
@@ -4752,7 +4721,7 @@ describe('before the dives read has answered', () => {
     // "logged" and said "Edit dive" over what may be a plan, then corrected itself to "Edit
     // plan" a render later. That correction is the proof it had been guessing, and this is the
     // one sentence left inside the code that exists so a screen with no answer does not state
-    // one. It says nothing instead, exactly as `DiveDetailScreen` and `GearPresetScreen` do.
+    // one. It says nothing instead, exactly as `DiveDetailScreen` does.
     stubDives({ resolved: false });
     const t = await render(<DiveFormScreen mode="edit" diveId="p1" />);
     expect(textIn(t).join(' ')).not.toContain('Edit dive');
@@ -5539,83 +5508,18 @@ it('offers the most-used buddies the moment a carried one is cleared', async () 
   expect(suggestionsUnder(t, 'Buddy')).toEqual(['Anna', 'Petr']);
 });
 
-// --- §2.1: cylinder presets, applied and captured in the Gas & cylinders group (M1e) ---
-//
-// The repository, the pressure strip, the ordering and the duplicate rule are all
-// `db/gearPresets.test.ts`'s, against a real database. What is this screen's, and is tested
-// here, is the wiring: which chips appear (and when none do), what one tap does to the
-// cylinder fields the diver is looking at, and — the correctness half — that a preset
-// captured from an imperial diver's form is stored in bar and litres rather than in psi.
-
-/** A `GearPreset` with only the fields a test cares about. Ids come from a counter for the
- * reason `diveFixture`'s own do: two presets built with identical arguments must still be
- * distinct, since this screen keys its chip row by id. */
-let presetSeq = 0;
-const preset = (over: Partial<GearPreset> = {}): GearPreset => ({
-  id: `preset-${String(presetSeq++).padStart(4, '0')}`,
-  name: 'twin 12 steel',
-  tanks: [],
-  createdAt: '2026-08-16T00:00:00.000Z',
-  updatedAt: '2026-08-16T00:00:00.000Z',
-  // Never written by the repository, so never flagged (§7.1) — `diveFixture`'s reasoning.
-  dirty: false,
-  deletedAt: null,
-  ...over,
-});
-
-/** A preset's own chip, by the `Apply preset <name>` label the row announces — a button that
- * DOES something, never a fixed-choice option that stays selected (see the screen's own
- * `PresetChips` for why this is not `OptionChips`). */
-const findPresetChip = (t: RenderResult, name: string) => findButton(t, `Apply preset ${name}`);
-
-/** Every preset chip currently offered, in the order the row draws them. */
-const presetChipsIn = (t: RenderResult): string[] =>
-  buttonsOf(t)
-    .map((n) => String(n.props?.accessibilityLabel ?? ''))
-    .filter((label) => label.startsWith('Apply preset '))
-    .map((label) => label.slice('Apply preset '.length));
-
-/** The cylinders the screen asked the repository to store. */
-function writtenPresetTanks(): Partial<Tank>[] | undefined {
-  return (mockCreatePreset.mock.calls[0]?.[1] as { tanks?: Partial<Tank>[] } | undefined)?.tanks;
-}
-
-/** Fills the cylinder group with enough for a preset to be worth storing. */
-async function typeACylinder(t: RenderResult, size = '12', workingPressure = '232') {
-  await typeInto(t, 'Size', size);
-  await typeInto(t, 'Working pressure', workingPressure);
-}
-
 /**
- * Reveals the name row and confirms it — the two-step the group's end offers.
+ * **The gesture that writes into the form without going through a `Controller`, and the
+ * one flag that keeps what it wrote.**
  *
- * `Save as preset` and `Save preset` are two distinct whole labels, and neither is a
- * substring of the other, so `findButton`'s substring match cannot confuse them. Neither can
- * reach `findSaveControl` above, which matches the dive's save by its whole label.
- */
-async function addPresetNamed(t: RenderResult, name: string) {
-  const reveal = findButton(t, 'Save as preset');
-  if (!reveal) throw new Error('no "Save as preset" control found');
-  await fireEvent.press(reveal);
-  if (name !== '') await typeInto(t, 'Preset name', name);
-  const confirm = findButton(t, 'Save preset');
-  if (!confirm) throw new Error('the name row offered no confirm');
-  await fireEvent.press(confirm);
-}
-
-/**
- * **The two gestures that write into the form without going through a `Controller`, and the
- * one flag that keeps what they wrote.**
+ * `setPairedId` reaches the form through `setValue`, so react-hook-form only knows the diver
+ * moved anything because of `{ shouldDirty: true }` — and `resetOptions.keepDirtyValues`
+ * protects nothing else. Without the flag the next `values` re-sync replaces it from
+ * carry-over: the paired id reverts to the id of a site the diver has already picked over
+ * (`siteName: "Blue Hole"` with `siteId: "site-silfra"`, which is verbatim the defect §10's
+ * autocomplete entry was amended for).
  *
- * `setPairedId` and `applyPreset` both reach the form through `setValue`, so react-hook-form
- * only knows the diver moved anything because of `{ shouldDirty: true }` — and
- * `resetOptions.keepDirtyValues` protects nothing else. Without the flag the next `values`
- * re-sync replaces both from carry-over: the paired id reverts to the id of a site the diver
- * has already picked over (`siteName: "Blue Hole"` with `siteId: "site-silfra"`, which is
- * verbatim the defect §10's autocomplete entry was amended for), and applied cylinders
- * silently become the previous dive's again.
- *
- * **Deleting `{ shouldDirty: true }` from both call sites left all 1155 tests green.** It was
+ * **Deleting `{ shouldDirty: true }` from the call sites once left all 1155 tests green.** It was
  * read and adjudicated as correct by two reviews before a probe went looking — which is the
  * milestone's own lesson, one layer below where it had been learned: reading cannot tell a
  * guarantee that holds from one that is merely undefended.
@@ -5628,16 +5532,15 @@ async function addPresetNamed(t: RenderResult, name: string) {
  *
  * The same race every other re-sync test here models (`useDives()` starts empty and resolves a
  * frame or more later), except that those all exercise TYPING, which a `Controller` marks
- * dirty on its own — so the two gestures that bypass the `Controller` are exactly the two the
+ * dirty on its own — so the gesture that bypasses the `Controller` is exactly the one the
  * suite never reached.
  *
- * **The first of the two no longer pins its flag on its own**, and saying so here is cheaper
+ * **The first test below does not pin the flag on its own**, and saying so here is cheaper
  * than the next reader discovering it: a pick writes the name through the row's `Controller`
  * straight after the id, and that write — differing from the seed's, on a form the id has just
  * made dirty — makes react-hook-form re-derive the whole dirty set from the values/seed diff
  * rather than record one field, sweeping `siteId` in whether or not `setPairedId` flagged it.
- * Deleting `shouldDirty` from `setPairedId` therefore leaves this test green. The cylinder test
- * below is unaffected and still fails on its own flag.
+ * Deleting `shouldDirty` from `setPairedId` therefore leaves this test green.
  *
  * The flag itself is pinned elsewhere: *keeps both halves of the pair when a newer dive lands
  * on a picked name* (below) picks the very name the seed already holds, so the name's write is
@@ -5739,497 +5642,6 @@ it('keeps No centre through a reseed after a pick', async () => {
   await waitFor(() => expect(mockCreate).toHaveBeenCalled());
   expect(Object.keys(writtenInput())).not.toContain('centerName');
   expect(Object.keys(writtenInput())).not.toContain('centerId');
-});
-
-it('keeps applied preset cylinders when carry-over resolves again afterwards', async () => {
-  mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
-  stubPresets([
-    preset({ name: 'alu 80', tanks: [tank({ material: 'alu', sizeL: 11.1, workingBar: 207, startBar: null, endBar: null })] }),
-  ]);
-  stubDives({ dives: [dive({ date: '2026-08-20', buddy: 'Petr', tanks: [tank({ sizeL: 15 })] })] });
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  await openCylinder(t);
-  const chip = findPresetChip(t, 'alu 80');
-  if (!chip) throw new Error('no preset chip found');
-  await fireEvent.press(chip);
-  expect(findTextInput(t, 'Size')?.props?.value).toBe('11.1');
-
-  stubDives({ dives: [dive({ date: '2026-08-21', buddy: 'Ondra', tanks: [tank({ sizeL: 15 })] })] });
-  await t.rerender(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'People');
-  expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Ondra');
-
-  // On screen and in what is written: the applied cylinder, not the carried 15 l one.
-  expect(findTextInput(t, 'Size')?.props?.value).toBe('11.1');
-  await pressSave(t);
-  await waitFor(() => expect(mockCreate).toHaveBeenCalled());
-  expect((writtenInput().tanks as { sizeL?: number }[])[0]?.sizeL).toBe(11.1);
-});
-
-it('shows nothing new to a diver who has never saved a preset', async () => {
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  expect(presetChipsIn(t)).toEqual([]);
-  // Not merely "no chips": the row's own label must be absent too, so an empty preset row
-  // does not read as a control that failed to load.
-  expect(textIn(t).join(' ')).not.toContain('Presets');
-  // The capture control is still there — it is how the first preset ever gets made.
-  expect(findButton(t, 'Save as preset')).toBeDefined();
-});
-
-// The order is `comparePresets`' (domain/presets.ts), decided once and applied inside
-// `toGearPresets` — this screen must draw the list it is handed and never re-sort it, or the
-// chips and §3's Settings list would disagree about where a preset sits.
-//
-// Stubbed in the order that is NOT sorted, deliberately: with `['alu 80', 'twin 12 steel']`
-// — which is already the comparator's answer — a screen that re-sorted would pass this test
-// while breaking the claim its name makes.
-it('offers one chip per preset, in the order the hook hands them', async () => {
-  stubPresets([preset({ name: 'twin 12 steel' }), preset({ name: 'alu 80' })]);
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  expect(presetChipsIn(t)).toEqual(['twin 12 steel', 'alu 80']);
-});
-
-// §2.1 puts the chips where the cylinders are, and §10 puts the capture where a deliberate
-// act belongs — "the position `Delete dive` occupies on the detail screen". Asserted by
-// position against the group's own first field rather than by looking at a style, because
-// position is the whole claim.
-it('puts the chips above the cylinder fields and the capture below them', async () => {
-  stubPresets([preset({ name: 'alu 80' })]);
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  const labels = buttonsOf(t).map((n) => String(n.props?.accessibilityLabel ?? ''));
-  const material = labels.indexOf(`Material: ${formatTankMaterial('steel')}`);
-  expect(material).toBeGreaterThan(-1);
-  expect(labels.indexOf('Apply preset alu 80')).toBeLessThan(material);
-  expect(labels.indexOf('Save as preset')).toBeGreaterThan(material);
-});
-
-// --- The capture control disappears once a preset is applied (M1h) ---
-//
-// The owner, verbatim: "there is 'Save as preset' button even I already selected a preset.
-// It's not intuitive." `presetMatching` (domain/presets.ts) owns what "applied" means and its
-// own tests pin the rule; these pin that the SCREEN asks it, of the live cylinder block, in
-// the diver's own units — the seam, not the rule.
-
-/** A preset holding one fully-specified cylinder and no gauge readings, which is what
- * `createGearPreset` actually stores (§10: a preset keeps no pressures). */
-const alu80 = () =>
-  preset({
-    name: 'alu 80',
-    tanks: [tank({ material: 'alu', configuration: 'single', sizeL: 11.1, workingBar: 207, o2Pct: 32, hePct: null, startBar: null, endBar: null })],
-  });
-
-it('stops offering to save a preset the diver just applied, and offers again the moment they change it', async () => {
-  stubPresets([alu80()]);
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  expect(findButton(t, 'Save as preset')).toBeDefined();
-
-  const chip = findPresetChip(t, 'alu 80');
-  if (!chip) throw new Error('no preset chip found');
-  await fireEvent.press(chip);
-  expect(findButton(t, 'Save as preset')).toBeUndefined();
-
-  // ...and back, because now there really is a new cylinder block to name. This is the half a
-  // remembered "a chip was tapped" flag would get wrong.
-  await openCylinder(t);
-  await typeInto(t, 'Size', '15');
-  expect(findButton(t, 'Save as preset')).toBeDefined();
-});
-
-it('stays hidden while the diver types the gauge readings a preset never stores', async () => {
-  // The ordinary next gesture after applying a preset. `withoutPressures` on both sides is what
-  // keeps this from reading as a new cylinder block (§10: a preset keeps no pressures).
-  stubPresets([alu80()]);
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  const chip = findPresetChip(t, 'alu 80');
-  if (!chip) throw new Error('no preset chip found');
-  await fireEvent.press(chip);
-
-  await typeInto(t, 'Start pressure', '210');
-  await typeInto(t, 'End pressure', '60');
-  expect(findButton(t, 'Save as preset')).toBeUndefined();
-});
-
-it('hides it for a block carry-over filled, which no remembered tap could know about', async () => {
-  // "Applied" is a fact about the cylinders rather than a gesture: the second dive of a trip
-  // arrives holding the same cylinders as the first without anybody tapping a chip, and the
-  // control has exactly as little to offer there.
-  const stored = alu80();
-  stubPresets([stored]);
-  stubDives({ dives: [dive({ date: '2026-08-16', tanks: [{ ...stored.tanks[0]!, startBar: 200, endBar: 50 }] })] });
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-
-  expect(findButton(t, 'Save as preset')).toBeUndefined();
-});
-
-it('keeps offering it over a block that records nothing, whatever presets exist', async () => {
-  // A preset holding one blank cylinder is a row M2 sync can deliver, and the form's own
-  // untouched block is byte-for-byte that. Matching it would take away the diver's only way to
-  // author a preset at all — so the control stays, and `presetRefusal` is what explains itself
-  // when they press it.
-  stubPresets([preset({ name: 'from another device', tanks: [tank({ material: null, configuration: null, sizeL: null, workingBar: null, o2Pct: null, hePct: null, startBar: null, endBar: null })] })]);
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-
-  expect(findButton(t, 'Save as preset')).toBeDefined();
-});
-
-it('compares the block as it would be stored, not as an imperial diver reads it', async () => {
-  // The form holds `3002 psi` where the preset holds `207 bar`, so a comparison made against
-  // the displayed figures would never match and the control would never disappear for an
-  // imperial diver. `toStoredTanks` is the same conversion *Save as preset* itself makes.
-  mockUseUnitSystem.mockReturnValue('imperial');
-  stubPresets([alu80()]);
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  const chip = findPresetChip(t, 'alu 80');
-  if (!chip) throw new Error('no preset chip found');
-  await fireEvent.press(chip);
-
-  expect(findTextInput(t, 'Working pressure')?.props?.value).toBe('3002');
-  expect(findButton(t, 'Save as preset')).toBeUndefined();
-});
-
-// Two controls, one word, and no ambiguity about which of them writes a dive. Worth pinning
-// because the preset control was first named AROUND this collision ("Add to my presets")
-// rather than for the diver: `formFooter` is a sibling AFTER `formScroll`, so a query that
-// matched "Save" as a substring landed on the group's control first. The screen is allowed to
-// say "Save" where it says what it saves; the query is what had to get stricter.
-it('keeps the dive’s own save distinct from the preset control beside it', async () => {
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  const labels = buttonsOf(t).map((n) => String(n.props?.accessibilityLabel ?? ''));
-  // In tree order — the group's control first, the footer's last — which is exactly why a
-  // substring match would have found the wrong one.
-  expect(labels.filter((label) => label.includes('Save'))).toEqual(['Save as preset', 'Save dive']);
-  expect(findSaveControl(t)?.props?.accessibilityLabel).toBe('Save dive');
-});
-
-it('fills the whole cylinder block in one tap', async () => {
-  stubPresets([
-    preset({ name: 'alu 80', tanks: [tank({ material: 'alu', configuration: 'twinset', sizeL: 11.1, workingBar: 207, o2Pct: 32, startBar: null, endBar: null })] }),
-  ]);
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  const chip = findPresetChip(t, 'alu 80');
-  if (!chip) throw new Error('no preset chip found');
-  await fireEvent.press(chip);
-
-  expect(findTextInput(t, 'Size')?.props?.value).toBe('11.1');
-  expect(findTextInput(t, 'Working pressure')?.props?.value).toBe('207');
-  expect(findTextInput(t, O2_LABEL)?.props?.value).toBe('32');
-  // The material and the rig are chip rows, not text fields — and "the chosen thing is the
-  // inverted thing" is what a diver actually sees change. The rig is asserted because it
-  // replaced a typed Count: a preset that stopped carrying it would look identical here
-  // without this line, and would silently halve a twinset's gas figure on every dive it
-  // filled in.
-  expect(findChip(t, 'Material', 1)?.props?.accessibilityState?.selected).toBe(true);
-  expect(findChip(t, 'Configuration', 1)?.props?.accessibilityState?.selected).toBe(true);
-});
-
-// A preset holds no pressures (§10), so it has nothing to say about them — and wiping a
-// gauge reading the diver typed thirty seconds ago would be the same silent destruction of
-// diver-entered data that `withoutUndefinedFields` (db/dives.ts) exists to prevent, arriving
-// through a tap instead of through a patch.
-it('leaves a pressure the diver has already typed exactly where it is', async () => {
-  stubPresets([preset({ name: 'alu 80', tanks: [tank({ sizeL: 11.1, startBar: null, endBar: null })] })]);
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  await typeInto(t, 'Start pressure', '210');
-  const chip = findPresetChip(t, 'alu 80');
-  if (!chip) throw new Error('no preset chip found');
-  await fireEvent.press(chip);
-
-  expect(findTextInput(t, 'Start pressure')?.props?.value).toBe('210');
-  expect(findTextInput(t, 'Size')?.props?.value).toBe('11.1');
-});
-
-// §0.6: "overwriting is just typing, and drops the chip". A field the diver has just filled
-// from a preset is not carried from their last dive any more, and an `×` still offering to
-// clear it would be offering to clear a value they chose.
-it('drops the carried mark from the fields it fills', async () => {
-  stubDives({ dives: [dive({ date: '2026-08-10', tanks: [tank({ sizeL: 15 })] })] });
-  stubPresets([preset({ name: 'alu 80', tanks: [tank({ sizeL: 11.1, startBar: null, endBar: null })] })]);
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  await openCylinder(t);
-  expect(findClearCarried(t, 'Size')).toBeDefined();
-
-  const chip = findPresetChip(t, 'alu 80');
-  if (!chip) throw new Error('no preset chip found');
-  await fireEvent.press(chip);
-  expect(findClearCarried(t, 'Size')).toBeUndefined();
-});
-
-/**
- * §0.6: "overwriting is just typing, and drops the chip". A preset holding NO cylinders blanks
- * the whole block — pressures included, since there is no cylinder left for a pressure to
- * belong to — so every carried mark over those fields is now offering to clear a value the
- * diver no longer has.
- *
- * The bug was in the shape of the loop rather than in the rule: `applied` is `[]` for such a
- * preset, so `applied.forEach` ran zero times while `setValue` wrote `[EMPTY_TANK]`. Dropping
- * the marks for what was WRITTEN rather than for what the preset held is the fix, and it is
- * the only arrangement that is true of both cases.
- *
- * Unreachable through either authoring path — `presetRefusal` refuses a cylinderless preset in
- * the form and in the editor alike — and reachable the day M2's `pull_changes` delivers one,
- * which is a row this branch writes both code and a §10 entry for.
- */
-it('drops the carried marks from a block a cylinderless preset blanked', async () => {
-  stubDives({ dives: [dive({ date: '2026-08-10', tanks: [tank({ sizeL: 15, workingBar: 300 })] })] });
-  stubPresets([preset({ name: 'from another device', tanks: [] })]);
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  await openCylinder(t);
-  expect(findClearCarried(t, 'Size')).toBeDefined();
-  expect(findClearCarried(t, 'Working pressure')).toBeDefined();
-
-  const chip = findPresetChip(t, 'from another device');
-  if (!chip) throw new Error('no preset chip found');
-  await fireEvent.press(chip);
-
-  // Blanked, which is the existing behaviour and the reason the marks are now wrong...
-  expect(findTextInput(t, 'Size')?.props?.value).toBe('');
-  expect(findTextInput(t, 'Working pressure')?.props?.value).toBe('');
-  // ...and no longer offering to clear what is already gone.
-  expect(findClearCarried(t, 'Size')).toBeUndefined();
-  expect(findClearCarried(t, 'Working pressure')).toBeUndefined();
-});
-
-// A preset is stored in SI (§6) and the form holds what the diver reads, so applying one has
-// to convert on the way IN as surely as capturing one converts on the way out.
-it('fills an imperial diver’s fields in psi, not in the bar it stores', async () => {
-  mockUseUnitSystem.mockReturnValue('imperial');
-  stubPresets([preset({ name: 'alu 80', tanks: [tank({ sizeL: 11.1, workingBar: 232, startBar: null, endBar: null })] })]);
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  const chip = findPresetChip(t, 'alu 80');
-  if (!chip) throw new Error('no preset chip found');
-  await fireEvent.press(chip);
-
-  // 232 bar is 3365 psi (format/units.ts owns the factor and the precision).
-  expect(findTextInput(t, 'Working pressure')?.props?.value).toBe('3365');
-  // Litres in both systems (§10): the imperial cylinder unit is the cubic foot, which is a
-  // different quantity rather than a conversion, so this figure must NOT move.
-  expect(findTextInput(t, 'Size')?.props?.value).toBe('11.1');
-});
-
-it('asks for a name before it writes anything', async () => {
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  // Nothing to type into until the diver says they want a preset.
-  expect(findTextInput(t, 'Preset name')).toBeUndefined();
-
-  const reveal = findButton(t, 'Save as preset');
-  if (!reveal) throw new Error('no "Save as preset" control found');
-  await fireEvent.press(reveal);
-  expect(findTextInput(t, 'Preset name')).toBeDefined();
-  expect(mockCreatePreset).not.toHaveBeenCalled();
-});
-
-/**
- * **The defect this task is most likely to ship.** The form holds what the diver reads —
- * `3365` in a field labelled `psi` — and §6 stores SI and nothing else, so a preset captured
- * without the conversion is stored in psi and then applied, wrongly, to every later dive.
- * `toNewDiveInput`'s own docblock records the identical trap for a dive.
- */
-it('stores an imperial diver’s preset in bar, not in the psi they typed', async () => {
-  mockUseUnitSystem.mockReturnValue('imperial');
-  mockCreatePreset.mockResolvedValue(preset({ name: 'alu 80' }));
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  await typeACylinder(t, '11.1', '3365');
-  await addPresetNamed(t, 'alu 80');
-
-  await waitFor(() => expect(mockCreatePreset).toHaveBeenCalledTimes(1));
-  expect(mockCreatePreset.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ name: 'alu 80' }));
-  // 3365 psi back to bar, exactly — the column is bar and stays bar. The figure is
-  // `format/units.ts`'s own psi-to-bar conversion of 3365 and nothing rounder, because a
-  // preset stored under the diver's psi reading would come back 3365 here and pass any
-  // assertion loose enough to call that "about 232".
-  expect(writtenPresetTanks()?.[0]?.workingBar).toBeCloseTo(232.0086, 4);
-  // Litres are litres in both systems (§10), so this one must survive untouched.
-  expect(writtenPresetTanks()?.[0]?.sizeL).toBe(11.1);
-});
-
-it('stores a metric diver’s preset exactly as they typed it', async () => {
-  mockCreatePreset.mockResolvedValue(preset({ name: 'twin 12 steel' }));
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  await typeACylinder(t, '12', '232');
-  await addPresetNamed(t, 'twin 12 steel');
-
-  await waitFor(() => expect(mockCreatePreset).toHaveBeenCalledTimes(1));
-  expect(writtenPresetTanks()?.[0]?.workingBar).toBe(232);
-  expect(writtenPresetTanks()?.[0]?.sizeL).toBe(12);
-});
-
-// §0.6: "a field error is text, not a field" — it was shipped once as a white box the same
-// height as an input.
-/**
- * **The three refusals below assert the whole sentence the diver reads, and assert it ABSENT
- * first.** They did not, and that was the defect this block shipped with: `toContain('name')`
- * is satisfied by the field's own "Preset name" label, `toContain('cylinder')` by the "Gas &
- * cylinders" group header, and `toContain('alu 80')` by the stubbed chip's own text. All
- * three passed with `PresetCapture`'s `<FieldNote>` deleted outright — so the diver being
- * told **nothing at all** was green.
- *
- * The brief's requirement is the half that was unguarded: "An empty name does not save. Say
- * so in muted text under the row — §0.6: 'a field error is text, not a field'", and §0.6
- * records that this exact rule shipped broken once already. The `not.toContain` before the
- * gesture is what makes each assertion provably a function of the message rather than of the
- * surrounding UI: a substring already on screen fails the first half.
- *
- * The sentences are literals here, and that is the same deliberate duplication §4.1 records
- * for this screen's field labels — the words a diver reads are part of what this suite pins,
- * and a test that followed a renamed constant would stop pinning them. `says so when the
- * write fails` below has always done it this way.
- */
-it('refuses an empty name, and says so in text rather than in a box', async () => {
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  await typeACylinder(t);
-  expect(textIn(t).join(' ')).not.toContain('Give this preset a name');
-
-  await addPresetNamed(t, '');
-
-  expect(mockCreatePreset).not.toHaveBeenCalled();
-  expect(textIn(t).join(' ')).toContain('Give this preset a name, so you can find it again.');
-  // The name row is still open, so the diver can fix exactly the thing they were told about.
-  expect(findTextInput(t, 'Preset name')).toBeDefined();
-});
-
-it('refuses a whitespace-only name for the same reason, and says the same thing', async () => {
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  await typeACylinder(t);
-  await addPresetNamed(t, '   ');
-  expect(mockCreatePreset).not.toHaveBeenCalled();
-  expect(textIn(t).join(' ')).toContain('Give this preset a name, so you can find it again.');
-});
-
-// A preset captured from an untouched cylinder block stores nothing useful — and a chip that
-// fills a dive with nothing is worse than no chip.
-it('refuses to store a preset from a cylinder block with nothing in it', async () => {
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  expect(textIn(t).join(' ')).not.toContain('A preset with no cylinders fills nothing in — fill the cylinder fields first.');
-
-  await addPresetNamed(t, 'empty');
-
-  expect(mockCreatePreset).not.toHaveBeenCalled();
-  expect(textIn(t).join(' ')).toContain('A preset with no cylinders fills nothing in — fill the cylinder fields first.');
-});
-
-// The pressures are the one thing a preset does not keep (§10), so a cylinder block holding
-// nothing but a gauge reading is still an empty preset — the refusal has to be judged on
-// what would actually be STORED, not on what is on screen.
-it('counts a cylinder holding only pressures as nothing to store', async () => {
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  expect(textIn(t).join(' ')).not.toContain('A preset with no cylinders fills nothing in — fill the cylinder fields first.');
-  await typeInto(t, 'Start pressure', '210');
-  await typeInto(t, 'End pressure', '50');
-  await addPresetNamed(t, 'gauge only');
-  expect(mockCreatePreset).not.toHaveBeenCalled();
-  expect(textIn(t).join(' ')).toContain('A preset with no cylinders fills nothing in — fill the cylinder fields first.');
-});
-
-// Two chips reading "alu 80" with different cylinders is a row the diver cannot tell apart
-// and cannot fix by looking. `presetNamed` (domain/presets.ts) is the one owner of the
-// question, and it is asked of the live list this screen is already showing.
-it('refuses a name the diver already has, whatever case they typed it in', async () => {
-  stubPresets([preset({ name: 'alu 80' })]);
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  await typeACylinder(t);
-  // The chip already puts the bare words "alu 80" on screen, which is exactly why the
-  // assertion below is the whole sentence and not the name.
-  expect(textIn(t).join(' ')).toContain('alu 80');
-  expect(textIn(t).join(' ')).not.toContain('You already have a preset called');
-
-  await addPresetNamed(t, 'Alu 80');
-
-  expect(mockCreatePreset).not.toHaveBeenCalled();
-  // Quoting the spelling the diver ALREADY has, not the one they just typed — "You already
-  // have a preset called “Alu 80”" would send them looking for a chip that says no such
-  // thing.
-  expect(textIn(t).join(' ')).toContain('You already have a preset called “alu 80”.');
-});
-
-it('closes the name row once the preset is written', async () => {
-  mockCreatePreset.mockResolvedValue(preset({ name: 'twin 12 steel' }));
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  await typeACylinder(t);
-  await addPresetNamed(t, 'twin 12 steel');
-
-  await waitFor(() => expect(mockCreatePreset).toHaveBeenCalled());
-  expect(findTextInput(t, 'Preset name')).toBeUndefined();
-  expect(findButton(t, 'Save as preset')).toBeDefined();
-});
-
-// §10: "A local save failure is shown to the diver." A preset that silently failed to save
-// is one the diver will look for on the next dive and not find.
-it('says so when the write fails, and keeps what the diver typed', async () => {
-  mockCreatePreset.mockRejectedValue(new Error('disk full'));
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  await typeACylinder(t);
-  await addPresetNamed(t, 'twin 12 steel');
-
-  await waitFor(() => expect(textIn(t).join(' ')).toContain("Couldn't"));
-  expect(findTextInput(t, 'Preset name')?.props?.value).toBe('twin 12 steel');
-});
-
-// The preset row is a convenience for filling in a cylinder the diver can simply type, so a
-// read that failed draws exactly what a diver with no presets sees — and never a banner over
-// the dive they are in the middle of logging (`useGearPresets`' own docblock).
-it('keeps working when the preset read itself fails', async () => {
-  stubPresets([], new Error('no database'));
-  mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  expect(presetChipsIn(t)).toEqual([]);
-  await typeInto(t, 'Size', '15');
-  await pressSave(t);
-  await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
-});
-
-// The mirror of the empty-preset case: a preset holding a bottom mix AND a deco gas applies
-// both, even though this form still shows only the first cylinder ("+ add cylinder" is not
-// built — §6, and the group's own note). Keeping only the first would silently lose gas the
-// diver deliberately named, which is most of what a multi-cylinder preset is for.
-it('applies every cylinder a preset holds, not just the one the form shows', async () => {
-  mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
-  stubPresets([
-    preset({
-      name: 'bottom plus deco',
-      tanks: [
-        tank({ sizeL: 12, o2Pct: 21, startBar: null, endBar: null }),
-        tank({ sizeL: 7, o2Pct: 80, startBar: null, endBar: null }),
-      ],
-    }),
-  ]);
-  const t = await render(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'Gas & cylinders');
-  const chip = findPresetChip(t, 'bottom plus deco');
-  if (!chip) throw new Error('no preset chip found');
-  await fireEvent.press(chip);
-
-  // The first is what the diver can see, and the second is what the form is holding for them.
-  expect(findTextInput(t, 'Size')?.props?.value).toBe('12');
-  await pressSave(t);
-  await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
-  expect(writtenTanks()).toHaveLength(2);
-  expect(writtenTanks()?.[1]?.sizeL).toBe(7);
 });
 
 // The other gesture that moves §6's snapshot pair: the clear control. Picking is pinned on the
@@ -7013,7 +6425,7 @@ it('leaves a cleared row cleared when the picked site says nothing about it', as
  * **The site's answers have to outlive the next reseed, and nothing here reached that.**
  *
  * `applySiteDefaults` writes its three rows with `{ shouldDirty: true }` for the same reason
- * `setPairedId` and `applyPreset` do — `resetOptions.keepDirtyValues` keeps only what
+ * `setPairedId` does — `resetOptions.keepDirtyValues` keeps only what
  * react-hook-form has RECORDED — but every test above this one stops at the fill. Delete that
  * flag and they all stay green while a newer dive landing a second later re-syncs all three
  * rows back to carry-over's answers, which is §2.1's rule undone by a race rather than by a
@@ -7427,7 +6839,7 @@ describe('in Czech', () => {
     expect(said).not.toContain('Water temp');
   });
 
-  /** The cylinder block, whose four spec rows the preset editor reads under the same keys. */
+  /** The cylinder block, whose four spec rows are read under the same keys. */
   it('labels the cylinder rows in Czech', async () => {
     const t = await render(<DiveFormScreen mode="create" />);
     await openGroup(t, 'Plyn a láhve');
@@ -7475,8 +6887,8 @@ describe('in Czech', () => {
     expect(textIn(t).join(' ')).toContain('Převzato z #1 — cokoli z toho můžete vymazat');
   });
 
-  /** The way out, which three editors share (`back.cancel`). */
-  it('offers the same way out the preset and certification editors offer', async () => {
+  /** The way out, which the editors share (`back.cancel`). */
+  it('offers the same way out the certification editor offers', async () => {
     const t = await render(<DiveFormScreen mode="create" />);
     expect(textIn(t)).toContain('‹ Zrušit');
   });

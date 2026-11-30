@@ -32,9 +32,6 @@ import {
   formatCoordinates,
   formatConfiguration,
   formatCylinderSpec,
-  formatCylinders,
-  HE_LABEL,
-  O2_LABEL,
   formatAltitude,
   formatDepth,
   formatDepthBandRange,
@@ -501,8 +498,8 @@ describe('formatDiveCount', () => {
 });
 
 // §7.5's quiet indicator. The two things worth pinning are the word and the silence: the count
-// spans all four synced tables, so "dives" would be a claim a diver could disprove by having a
-// preset in it, and zero has to produce nothing at all or the line stops being quiet.
+// spans every synced table, so "dives" would be a claim a diver could disprove by having a
+// certification in it, and zero has to produce nothing at all or the line stops being quiet.
 describe('formatPendingChanges', () => {
   it('says nothing at all when the account has everything', () => {
     expect(formatPendingChanges(0)).toBeNull();
@@ -523,7 +520,7 @@ describe('formatPendingChanges', () => {
   });
 
   // The word is deliberate and is the opposite choice from §7.4's adoption sentence, which
-  // counts dives and says "dives". This one counts rows across `dives`, `gear_presets`,
+  // counts dives and says "dives". This one counts rows across `dives`, `certifications`,
   // `dive_sites` and `dive_centers` (cloud/sync.ts), so it must not name any one of them.
   it('never calls them dives', () => {
     expect(formatPendingChanges(3)).not.toContain('dive');
@@ -774,7 +771,7 @@ describe('formatConfiguration', () => {
 });
 
 // ---------------------------------------------------------------------------------------
-// formatCylinders (§3's preset list, M1e) — a whole cylinder spec on one line
+// The `tank` fixture, shared by the cylinder formatters below
 // ---------------------------------------------------------------------------------------
 
 /** One cylinder with only the fields a case cares about, the same per-file fixture shape
@@ -791,91 +788,6 @@ const tank = (over: Partial<Tank> = {}): Tank => ({
   ...over,
 });
 
-describe('formatCylinders', () => {
-  // The whole line, asserted as one string rather than by substring: what this function
-  // actually decides is the ORDER and the separators, and a `toContain('steel')` would pass
-  // against any arrangement of the same words.
-  it('reads the rig and cylinder, then its working pressure, then its mix', () => {
-    expect(
-      formatCylinders([tank({ material: 'steel', configuration: 'twinset', sizeL: 12, workingBar: 232, o2Pct: 32 })], 'metric'),
-    ).toBe('Twinset 12 l Steel · 232 bar · O₂ 32 %');
-  });
-
-  // The rule that changed with §10's `count` → `configuration`. A `2 ×` multiplier could not
-  // tell a twinset from a sidemount, which is exactly the distinction that ruling made real,
-  // so the rig is named rather than counted — and the two rigs must read differently here
-  // even though `cylinderCount` gives them the same number.
-  it('tells a twinset from a sidemount, which a multiplier could not', () => {
-    expect(formatCylinders([tank({ sizeL: 12, configuration: 'twinset' })], 'metric')).toBe('Twinset 12 l');
-    expect(formatCylinders([tank({ sizeL: 12, configuration: 'sidemount' })], 'metric')).toBe('Sidemount 12 l');
-  });
-
-  // `single` is shown, where a count of `1` was suppressed as noise. It is a fact the diver
-  // recorded about their rig rather than arithmetic — and suppressing it would let a
-  // cylinder that records nothing else summarise to nothing at all, silently losing the only
-  // thing it has to say.
-  it('names a single rig rather than treating it as noise', () => {
-    expect(formatCylinders([tank({ material: 'steel', sizeL: 12, configuration: 'single' })], 'metric')).toBe('Single 12 l Steel');
-    expect(formatCylinders([tank({ configuration: 'single' })], 'metric')).toBe('Single');
-  });
-
-  // §6 stores bar; §3 shows the diver their own units. `formatPressure` owns the conversion,
-  // and this is the assertion that the summary actually goes through it.
-  it('reads the working pressure in the diver’s own units', () => {
-    expect(formatCylinders([tank({ sizeL: 11.1, workingBar: 207 })], 'imperial')).toBe('11.1 l · 3002 psi');
-  });
-
-  // §10: "Cylinder volume stays litres in both systems" — the imperial counterpart is the
-  // cubic foot, which is a different quantity rather than a conversion. So this figure must
-  // NOT move between the two cases above and this one.
-  it('leaves the size in litres in both systems', () => {
-    expect(formatCylinders([tank({ sizeL: 11.1 })], 'imperial')).toBe('11.1 l');
-    expect(formatCylinders([tank({ sizeL: 11.1 })], 'metric')).toBe('11.1 l');
-  });
-
-  // Both fractions carry the label constants `O2_LABEL`/`HE_LABEL` rather than standing as
-  // bare percentages: a trimix cylinder shows two of them, and "32 % · 21 %" says which is
-  // which to nobody. Asserted through the constants themselves, so a respelling there moves
-  // this line with it (that pair exists because those two labels had already drifted).
-  it('names each gas fraction, since a trimix cylinder shows two', () => {
-    expect(formatCylinders([tank({ o2Pct: 21, hePct: 35 })], 'metric')).toBe(
-      `${O2_LABEL} 21 % · ${HE_LABEL} 35 %`,
-    );
-  });
-
-  // A bottom mix and a deco gas are most of what a multi-cylinder preset is for, so both
-  // are shown — joined with the `+` a diver writes them with, which also keeps the middots
-  // inside one cylinder readable as belonging to it.
-  it('joins several cylinders with a plus', () => {
-    expect(
-      formatCylinders([tank({ sizeL: 12, material: 'steel' }), tank({ sizeL: 11.1, material: 'alu', o2Pct: 50 })], 'metric'),
-    ).toBe('12 l Steel + 11.1 l Alu · O₂ 50 %');
-  });
-
-  // Every field is nullable (§6) and a preset filled in halfway is ordinary, so an
-  // unrecorded field is absent rather than shown as a dash or a zero.
-  it('omits every field the cylinder does not record', () => {
-    expect(formatCylinders([tank({ material: 'alu' })], 'metric')).toBe('Alu');
-  });
-
-  // `null`, not an empty string: the caller shows a different row entirely when a preset has
-  // nothing to summarise, and an empty string would draw a blank line under the name.
-  it.each([
-    ['no cylinders at all', [] as Tank[]],
-    ['one cylinder recording nothing', [tank()]],
-    ['nothing but the gauge readings a preset never stores', [tank({ startBar: 200, endBar: 60 })]],
-  ])('is null for %s', (_case, tanks) => {
-    expect(formatCylinders(tanks, 'metric')).toBeNull();
-  });
-
-  // The material is the same closed vocabulary `formatTankMaterial` owns — the "Steel" on one
-  // screen and "steel" on the next that §4.1 names as a shipped defect. Read through that
-  // function rather than retyped, so the two cannot part company here either.
-  it('spells the material the way the rest of the app does', () => {
-    expect(formatCylinders([tank({ material: 'steel' })], 'metric')).toBe(formatTankMaterial('steel'));
-  });
-});
-
 // ---------------------------------------------------------------------------------------
 // formatCylinderSpec (the dive form's cylinder row, M1h) — the spec WITHOUT the gas
 // ---------------------------------------------------------------------------------------
@@ -889,17 +801,6 @@ describe('formatCylinderSpec', () => {
   it('reads the rig, cylinder and working pressure, and says nothing about the gas', () => {
     const full = tank({ material: 'steel', configuration: 'twinset', sizeL: 12, workingBar: 232, o2Pct: 32, hePct: 21 });
     expect(formatCylinderSpec(full, 'metric')).toBe('Twinset 12 l Steel · 232 bar');
-  });
-
-  // The composition, asserted as a composition. `formatCylinders` prefixes its line with
-  // exactly this string — so a second, drifting copy of the order or the separators inside
-  // either function fails here rather than showing one cylinder two ways on two screens. It
-  // is the same assertion shape the material test above makes against `formatTankMaterial`.
-  it('is the opening of the whole-cylinder line, not a second spelling of it', () => {
-    const full = tank({ material: 'alu', configuration: 'single', sizeL: 11.1, workingBar: 207, o2Pct: 32 });
-    const spec = formatCylinderSpec(full, 'metric');
-    expect(spec).not.toBeNull();
-    expect(formatCylinders([full], 'metric')).toBe(`${spec} · ${O2_LABEL} 32 %`);
   });
 
   // The pressures are a dive's gauge readings and the gas is a dive's mix; neither is part of
@@ -1742,8 +1643,7 @@ describe('formatCertificationSummary', () => {
    * **Null rather than an em dash**, which is §3's own distinction rather than an
    * inconsistency with the Stats screen: M3a gives a dash to a screen with a fixed inventory,
    * and this is a list whose rows vary with what the diver recorded. An empty second line
-   * under a name reads as a value that failed to load — `settingsPresetSummary` one section up
-   * already omits its own for the same reason.
+   * under a name reads as a value that failed to load.
    */
   it('answers null when there is nothing to add beyond the card’s own name', () => {
     expect(formatCertificationSummary({ cardNumber: null, issuedOn: null, expiresOn: null }, null)).toBeNull();

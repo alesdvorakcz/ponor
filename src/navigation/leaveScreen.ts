@@ -6,8 +6,8 @@ import { router, type Href } from 'expo-router';
  *
  * `router.canGoBack()` decides which navigation actually happens: every stacked screen in
  * this app — a dive's detail (`DiveDetailScreen`), the entry form (`DiveFormScreen`, on a
- * successful save), full-screen search (`SearchScreen`) and §3's preset editor
- * (`GearPresetScreen`) — is reachable directly by URL (a future share link or notification,
+ * successful save), full-screen search (`SearchScreen`) and §3's certification editor
+ * (`CertificationScreen`) — is reachable directly by URL (a future share link or notification,
  * and a typed address in the browser build §9 keeps as a test target), where there is no
  * history to pop and `router.back()` would have nothing to do. `router.replace` rather than
  * `router.push` for that fallback, so a cold deep-link launch does not grow the stack by
@@ -37,7 +37,7 @@ import { router, type Href } from 'expo-router';
  *
  * **`fallback` is the screen this one sits on top of, and it is the only thing the two exits
  * below differ in.** It was `/` outright while every stacked screen sat on the dives list;
- * §3's preset editor sits on Settings, and sending a diver who deep-linked into it back to
+ * §3's certification editor sits on Settings, and sending a diver who deep-linked into it back to
  * the logbook would answer a question they did not ask. Parameterised rather than copied for
  * the reason this module exists at all — and the two named exits stay, so no call site has to
  * know a route and none can pick a fallback by accident.
@@ -56,8 +56,8 @@ export function backToDives(): void {
   leaveTo('/');
 }
 
-/** The way out of a screen stacked on Settings — §3's cylinder-preset editor, which is
- * reached from the preset list on that screen and belongs back on it. */
+/** The way out of a screen stacked on Settings — §3's certification editor, which is
+ * reached from the wallet on that screen and belongs back on it. */
 export function backToSettings(): void {
   leaveTo('/settings');
 }

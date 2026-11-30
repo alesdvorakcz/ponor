@@ -29,11 +29,6 @@ jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric')
 // groups that start open are open, the other four are shut.
 jest.mock('../db/useOpenFormGroups', () => ({ useOpenFormGroups: jest.fn(() => ({ remembered: {}, resolved: true })) }));
 jest.mock('../db/dives', () => ({ createDive: jest.fn(), updateDive: jest.fn() }));
-// §2.1's cylinder presets (M1e), mocked per module for the same reason the two hooks above
-// are: it is a live database read, and this screen must render without one. Nothing in this
-// file exercises presets — it exists for the date default alone — so the stub simply reports
-// that the diver has none, which is what draws no preset row at all.
-jest.mock('../db/useGearPresets', () => ({ useGearPresets: jest.fn(() => ({ presets: [], error: undefined })) }));
 // The catalogue rows the Site and Centre rows read their caption from (issue #19; one row by id
 // since #36) — live reads, mocked for the same reason, and empty: nothing here is paired to a place.
 jest.mock('../db/useDiveSite', () => ({ useDiveSite: jest.fn(() => null) }));

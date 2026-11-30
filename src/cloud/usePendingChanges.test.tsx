@@ -6,7 +6,6 @@ import { createDiveCenter, createDiveSite } from '../db/catalogue';
 import { createCertification } from '../db/certifications';
 import { putDiveSamples } from '../db/diveSamples';
 import { createDive, softDeleteDive } from '../db/dives';
-import { createGearPreset } from '../db/gearPresets';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { SYNCED_TABLES } from './sync';
 import { PENDING_TABLES, usePendingChanges } from './usePendingChanges';
@@ -81,7 +80,7 @@ describe('the count', () => {
    * **Every synced table is in it**, and each contributes a different number so that a term
    * dropped from the sum cannot be hidden by another. §7.4's wipe counts them all for the same
    * reason `countUnsyncedRows` gives — a per-table answer would let a diver's dives be treated
-   * as sent because their presets were the thing that had not gone up.
+   * as sent because their certifications were the thing that had not gone up.
    *
    * **The distinct counts are what make a NEW term real rather than assumed** (M3b). The tie
    * below proves `certifications` is in `PENDING_TABLES`; only this proves the hook actually
@@ -92,8 +91,6 @@ describe('the count', () => {
     await createDive(mockDb, { date: '2026-08-16' });
     await createDive(mockDb, { date: '2026-08-17' });
     await createDive(mockDb, { date: '2026-08-18' });
-    await createGearPreset(mockDb, { name: 'twin 12' });
-    await createGearPreset(mockDb, { name: 'single 15' });
     await createDiveSite(mockDb, { name: 'Blue Hole' });
     await createDiveCenter(mockDb, { name: 'Dahab Divers' });
     await createDiveCenter(mockDb, { name: 'Nautilus' });
@@ -106,7 +103,7 @@ describe('the count', () => {
       await putDiveSamples(mockDb, diveId, [[0, 1, null, null]]);
     }
 
-    expect(await count()).toBe(21);
+    expect(await count()).toBe(19);
   });
 
   /**
@@ -127,7 +124,7 @@ describe('the count', () => {
    * condition being read and not the protocol. */
   it('leaves out a row the server has already taken', async () => {
     const dive = await createDive(mockDb, { date: '2026-08-16' });
-    await createGearPreset(mockDb, { name: 'twin 12' });
+    await createCertification(mockDb, { agency: 'PADI' });
     await mockDb.run(`update dives set dirty = 0 where id = '${dive.id}'`);
 
     expect(await count()).toBe(1);
@@ -150,11 +147,10 @@ describe('the tie to §7’s own list of synced tables', () => {
   });
 
   /** Floored, because two empty lists are equal. */
-  it('is six tables, not an empty agreement', () => {
-    expect(PENDING_TABLES.length).toBe(6);
+  it('is five tables, not an empty agreement', () => {
+    expect(PENDING_TABLES.length).toBe(5);
     expect(PENDING_TABLES.map(getTableName)).toEqual([
       'dives',
-      'gear_presets',
       'certifications',
       'dive_samples',
       'dive_sites',

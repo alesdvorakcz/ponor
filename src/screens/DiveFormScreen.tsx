@@ -42,26 +42,18 @@ import { useAuthSession } from '../cloud/useAuthSession';
 import { getDiveSite } from '../db/catalogue';
 import { db } from '../db/client';
 import { createDive, updateDive } from '../db/dives';
-import { createGearPreset } from '../db/gearPresets';
 import { useDiveCenter } from '../db/useDiveCenter';
 import { useDives } from '../db/useDives';
 import { useDiveSite } from '../db/useDiveSite';
-import { useGearPresets } from '../db/useGearPresets';
 import { setOpenFormGroups } from '../db/settings';
 import { useOpenFormGroups } from '../db/useOpenFormGroups';
 import { useUnitSystem } from '../db/useUnitSystem';
-import {
-  CARRIED_FIELDS,
-  TANK_PRESSURE_FIELDS,
-  carryOverFrom,
-} from '../domain/carryOver';
+import { CARRIED_FIELDS, carryOverFrom } from '../domain/carryOver';
 import { todayCalendarDate } from '../domain/datetime';
 import { type PlaceKind } from '../domain/placePicker';
 import {
-  TANK_FIELDS,
   diveFormSchema,
   siteFactsFrom,
-  toDisplayTank,
   toDisplayUnits,
   toDivePatch,
   toNewDiveInput,
@@ -73,7 +65,6 @@ import {
   type DiveFormValues,
   type TankFormInput,
 } from '../domain/diveFormSchema';
-import { presetMatching, presetRefusal, presetSaveFailed } from '../domain/presets';
 import { isOcean, salinityFor, siteDefaultFills, type InheritedValues, type SiteDefaults } from '../domain/siteDefaults';
 import {
   asInlineSuggestedField,
@@ -99,7 +90,6 @@ import {
   type Dive,
   type DiveStatus,
   type Equipment,
-  type GearPreset,
 } from '../domain/types';
 import { wordsOf } from '../domain/words';
 import {
@@ -416,7 +406,7 @@ interface SeedState {
    * and lose the sentence explaining it, which is precisely the state this set exists to end.
    *
    * Every gesture that puts a value into a field takes the field back out of here (typing, a
-   * picked suggestion or place, an applied preset, a chosen chip), because the tag is a claim about
+   * picked suggestion or place, a chosen chip), because the tag is a claim about
    * what the row holds and a claim about a row holding a value is false. `FormField` and
    * `OptionChips` refuse to draw the tag over a non-empty value regardless — see either's own
    * render body — so the two halves of that guarantee sit on both sides of the boundary.
@@ -435,8 +425,7 @@ interface SeedState {
    * **Three screens hold a draft over an asynchronous read and protect it three different
    * ways** (§4.1's "a deliberate near-duplicate names its siblings"), because each has a
    * different thing available to compare: here, the form library already tracks which fields
-   * the diver moved, so `keepDirtyValues` needs no flag; `PresetDraft` (GearPresetScreen.tsx)
-   * has a stable source identity to compare and so needs no flag either; `countTyped`
+   * the diver moved, so `keepDirtyValues` needs no flag; `countTyped`
    * (SettingsScreen.tsx) has neither a form library nor an identity — the stored count IS the
    * value — so it has to remember the gesture explicitly. Unifying them would be its own bug.
    *
@@ -549,7 +538,7 @@ interface SeedState {
  */
 function pinPairedNames(values: DiveFormInput, pairedNames: ReadonlyMap<SuggestedField, string>): DiveFormInput {
   if (pairedNames.size === 0) return values;
-  // The same keyed-write `Record` `applyPreset` uses, and for the same reason: these fields are
+  // A keyed-write `Record`, because these fields are
   // named by a value rather than written literally, and `DiveFormInput` has no index signature
   // to write them through.
   const pinned = { ...values } as Record<string, unknown>;
@@ -1972,10 +1961,10 @@ function cylinderSpecText(tanks: DiveFormInput['tanks'], units: UnitSystem): str
  * `field.value` is `get(formValues, 'tanks')` — react-hook-form mutates that array **in place**
  * when a child path like `tanks.0.sizeL` is written, so the reference never changes and React
  * bails out of the re-render. It works until something calls `setValue('tanks', ...)` — which
- * applying a preset does — and from that point the summary silently freezes on the applied
+ * replacing the whole block does — and from that point the summary silently freezes on the replaced
  * cylinder while the diver edits the fields underneath it. `useWatch` clones what it hands back,
  * so a mutated array still arrives as a new reference and the row follows the fields. Found by a
- * test that applied a preset and then changed the size; the version without it was green
+ * test that replaced the block and then changed the size; the version without it was green
  * everywhere else.
  *
  * **Its anatomy is a field row and its behaviour is a group header, and the two halves come
@@ -2039,225 +2028,6 @@ function ControlledCylinderSpec({
       {expanded ? children : null}
     </>
   );
-}
-
-/**
- * DESIGN.md §2.1's cylinder presets, offered where the cylinders are: a row of chips at the
- * top of the Gas & cylinders group, one tap each. "Named cylinder sets ('twin 12 steel',
- * 'alu 80 nitrox') apply the whole cylinders-and-gas block in one tap."
- *
- * **Absent entirely when there are none**, label and all, so a diver who has never saved one
- * sees nothing new — and so an empty row can never read as a control that failed to load.
- *
- * **Deliberately not `OptionChips`, and the styles are still that component's.** What
- * `OptionChips` owns is §0.6's invert — "the chosen thing is the inverted thing" — and a
- * preset has no chosen state for it to express: a preset is *applied*, not *selected*, so
- * the moment after a tap the row looks exactly as it did before, and the value the diver
- * changed is in the fields below. Passing it a permanently-null `value` would render that
- * rule and then deny it, and would announce every chip to a screen reader as an unselected
- * option in a fixed-choice field for ever — a lie about what pressing one does. So these are
- * buttons ("Apply preset X"), wearing `formChip`/`formChipText` from theme/styles.ts, which
- * is where §0.6's chip treatment actually lives. What is NOT borrowed is `formChipSelected`,
- * which is the half `OptionChips` exists for.
- */
-function PresetChips({
-  presets,
-  onApply,
-  scheme,
-}: {
-  presets: readonly GearPreset[];
-  onApply: (preset: GearPreset) => void;
-  scheme: ColorScheme;
-}) {
-  const styles = makeStyles(scheme);
-  if (presets.length === 0) return null;
-  return (
-    <View style={styles.formField}>
-      <View style={styles.formFieldRow}>
-        <Text style={styles.formFieldLabel}>{t('preset.presets')}</Text>
-      </View>
-      <View style={styles.formChipRow}>
-        {presets.map((preset) => (
-          <Pressable
-            key={preset.id}
-            style={styles.formChip}
-            onPress={() => onApply(preset)}
-            accessibilityRole="button"
-            // Says what pressing it does, not merely what it is called: a row of chips
-            // announced as bare names says nothing about where a tap would land.
-            accessibilityLabel={t('preset.apply', { name: preset.name })}
-          >
-            <Text style={styles.formChipText}>{preset.name}</Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-/**
- * The other half of §2.1's presets: capturing one from the cylinders already in front of the
- * diver. §10, the owner's call — "saving one takes whatever cylinders are already typed into
- * the dive you are logging, because retyping them in Settings is the work the preset exists
- * to remove."
- *
- * **At the END of the group, and revealed rather than always open.** It is the position
- * *Delete dive* occupies on the detail screen and it is there for the same stated reason: a
- * deliberate act should take a deliberate reach, and this is not part of the flow down the
- * fields. Tapping it reveals an inline name row and a confirm — **not** a modal and not a
- * platform prompt: `Alert.prompt` is iOS-only, and `platform/confirmDestructive.ts` exists
- * for destructive chrome specifically (§10), which this is not.
- *
- * **It says "Save as preset", and it says what it saves.** This screen has a recorded rule
- * that its controls stay "deliberately free of the word 'Save', so it can never be mistaken
- * — by a screen reader or by a test query — for the save control" (`StatusControl` above),
- * and that rule is about a control whose label would name no object at all: a bare "Save" one
- * row from `Save dive` is genuinely ambiguous. `Save as preset` and `Save preset` both name
- * what they write, which is the same verb-plus-noun shape every other control in this app
- * uses (`Save dive`, `Delete dive`, `Complete dive`). The wording was briefly `Add to my
- * presets`, which dodged the collision at the cost of the only first-person possessive string
- * in the codebase — a label chosen to route around a test helper (`findButton`'s substring
- * match, since fixed) rather than for the diver reading it.
- *
- * **It decides nothing.** Whether a name is empty, whether the cylinders are worth storing
- * and whether the name is already taken are all the screen's rules (`savePreset`), because
- * two of the three need the form's values and the live preset list. This owns the reveal,
- * the name text, and where the answer is shown — under the row it belongs to, as text (§0.6:
- * "a field error is text, not a field"; it shipped once as a white box the same height as an
- * input).
- *
- * `onSave` returns the sentence to show, or `null` when the preset was written — one return
- * value for a refusal and a failed write alike, because from here they are the same event:
- * the row stays open, with what the diver typed still in it.
- */
-function PresetCapture({
-  onSave,
-  scheme,
-}: {
-  onSave: (name: string) => Promise<string | null>;
-  scheme: ColorScheme;
-}) {
-  const styles = makeStyles(scheme);
-  const [naming, setNaming] = useState(false);
-  const [name, setName] = useState('');
-  const [note, setNote] = useState<string | null>(null);
-  // The same two-part in-flight guard the dive's own save carries, and for the same reason:
-  // both taps of a double-tap reach the handler before React has rendered anything, so the
-  // ref is the latch and `saving` is only how that state is SHOWN. Without it a double-tap
-  // writes two presets under one name — which the duplicate check cannot catch, because the
-  // live list has not re-rendered between the two.
-  const savingRef = useRef(false);
-  const [saving, setSaving] = useState(false);
-
-  const confirm = async () => {
-    if (savingRef.current) return;
-    savingRef.current = true;
-    setSaving(true);
-    try {
-      const problem = await onSave(name);
-      setNote(problem);
-      if (problem === null) {
-        setName('');
-        setNaming(false);
-      }
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
-  };
-
-  return (
-    <>
-      {naming && (
-        <>
-          <FormField
-            label={t('field.presetName')}
-            value={name}
-            // Typing clears the note: it described the name that was in the box, and a
-            // sentence about a name the diver has already changed is a stale complaint.
-            onChange={(text) => {
-              setNote(null);
-              setName(text);
-            }}
-            scheme={scheme}
-            placeholder={t('preset.namePlaceholder')}
-          />
-          <FieldNote message={note ?? undefined} scheme={scheme} />
-        </>
-      )}
-      <View style={styles.formPresetActions}>
-        {naming && (
-          <Pressable
-            style={styles.formPresetAction}
-            onPress={() => {
-              setNaming(false);
-              setName('');
-              setNote(null);
-            }}
-            accessibilityRole="button"
-            // Announced more fully than it is written, exactly as this screen's own `‹ Cancel`
-            // is ("Leave without saving"): out of context a bare "Cancel" would be
-            // indistinguishable from the control that leaves the whole form.
-            accessibilityLabel={t('preset.cancelSaving')}
-          >
-            <Text style={styles.formPresetActionLabel}>{t('common.cancel')}</Text>
-          </Pressable>
-        )}
-        <Pressable
-          style={styles.formPresetAction}
-          onPress={naming ? () => confirm() : () => setNaming(true)}
-          disabled={naming && saving}
-          accessibilityRole="button"
-          accessibilityLabel={naming ? t('preset.save') : t('preset.saveAs')}
-          accessibilityState={{ disabled: naming && saving }}
-        >
-          <Text style={styles.formPresetActionLabel}>{naming ? t('preset.save') : t('preset.saveAs')}</Text>
-        </Pressable>
-      </View>
-    </>
-  );
-}
-
-/**
- * *Save as preset*, offered only while there is something new to save.
- *
- * The owner's complaint, verbatim: *"there is 'Save as preset' button even I already selected a
- * preset. It's not intuitive."* He is right — a control offering to store what he had just
- * loaded from storage. `presetMatching` (domain/presets.ts) decides what "already selected" is
- * and states at length why it is a comparison rather than a remembered tap; the consequence
- * that matters here is that **editing the cylinders after applying a preset brings the control
- * back**, because at that point there really is a new cylinder block to name.
- *
- * **Absent, not disabled.** A greyed-out control still occupies the row and still invites the
- * press it will refuse, which is the "told nothing, can do nothing" shape §1 keeps ruling out;
- * and this screen already has a control that vanishes when it has nothing to offer — the preset
- * chips themselves, absent entirely for a diver who has saved none, "so an empty row can never
- * read as a control that failed to load".
- *
- * **`useWatch` in a component of its own rather than in the screen**, for both of the reasons
- * `ControlledCylinderSpec` above records at length: it keeps a cylinder keystroke from
- * re-rendering the whole form, and a `Controller` on this path would freeze on the applied
- * preset the moment one was applied.
- */
-function ControlledPresetCapture({
-  control,
-  presets,
-  units,
-  onSave,
-  scheme,
-}: {
-  control: FormControl;
-  presets: readonly GearPreset[];
-  units: UnitSystem;
-  onSave: (name: string) => Promise<string | null>;
-  scheme: ColorScheme;
-}) {
-  // Asked of the raw form values and the diver's own units, because `presetMatching` converts
-  // each candidate preset's way (domain/presets.ts): an imperial diver's `3002` in a `psi` field
-  // has to compare equal to the `207 bar` their own preset holds, and converting once here would
-  // turn it into 206.98… and never match anything again.
-  const applied = presetMatching(presets, useWatch({ control, name: 'tanks' }), units);
-  return applied === null ? <PresetCapture onSave={onSave} scheme={scheme} /> : null;
 }
 
 /**
@@ -2472,14 +2242,6 @@ function missingDiveMessage(): string {
   return t('form.missingDive');
 }
 
-/* Nothing *Save as preset* says lives on this screen any more. The three refusals — an unnamed
- * preset, a duplicate name, a cylinder block with nothing in it — are `presetRefusal`'s
- * (domain/presets.ts), because §3's editor states exactly the same three and two of them were
- * byte-identical copies here; §4.1's "one deliberate exception, until i18next" covers duplicated
- * **field labels**, and a sentence stating a rule's verdict is not one. The failed-write
- * sentence went the same way (`presetSaveFailed`) for the plainer reason that the editor says
- * it too, about the same object, in the same words. */
-
 /**
  * The dive-entry form (DESIGN.md §2.2, M1d task 4): one scrollable form with a small
  * always-visible core strip — date, site and centre, what identifies the dive — and everything
@@ -2655,14 +2417,6 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // where this is a name the diver typed themselves and may want again. Tombstoned dives are
   // already absent: `useDives()` never hands one back.
   const history = target === null ? dives : dives.filter((d) => d.id !== target.id);
-
-  // §2.1's cylinder presets, from their own hook rather than a field on `useDives()` — see
-  // db/useGearPresets.ts. **Its `error` is deliberately not read here**: the chip row is
-  // absent when there are no presets, so a failed read draws exactly what a diver who has
-  // never saved one sees, and a banner over the dive being logged — about a shortcut for
-  // filling in a cylinder the diver can simply type — would be the failure that hook's own
-  // docblock describes. §3's Settings list is where the error is worth showing.
-  const { presets } = useGearPresets();
 
   const { control, handleSubmit, setValue, getValues, setFocus, formState } = useForm<DiveFormInput, unknown, DiveFormValues>({
     resolver: zodResolver(diveFormSchema),
@@ -2876,7 +2630,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
    * The write is fire-and-forget with its failure swallowed, deliberately, and it is the same
    * line `readOpenFormGroups` draws: §10's "a local save failure is shown to the diver" is about
    * a DIVE. A notice over the form a diver is filling in, about which groups will be open next
-   * time, would be the failure `useGearPresets`' docblock describes — and §1 binds hardest here,
+   * time, would be a failure shown over the wrong thing — and §1 binds hardest here,
    * since nothing about a display preference may interrupt a save.
    */
   const toggleGroup = (id: FormGroupId, open: boolean) => {
@@ -2953,7 +2707,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
     touchedSincePickRef.current.add(name);
   }, []);
 
-  /** The diver put a value in this field — typed it, picked it, applied a preset over it, or
+  /** The diver put a value in this field — typed it, picked it, or
    * chose a chip — or emptied a value of their own, which is an edit too. Drops the mark and any
    * cleared tag. */
   const dropCarried = useCallback(
@@ -3171,8 +2925,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
    * report for this task carries the argument. The short of it: the mark's legend names a dive
    * (`carriedFromLabel`) and one mark over two sources would stop that legend answering the
    * question it exists for, a second symbol is new vocabulary for one case, and this app
-   * already fills several rows from a stored record on one tap and marks none of them —
-   * `applyPreset`, below.
+   * already fills several rows from a stored record on one tap and marks none of them.
    *
    * ── The two races, which are one guard each ───────────────────────────────────────────────
    *
@@ -3211,7 +2964,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
         waterBody: getValues('waterBody'),
       };
       const { fills, released } = siteDefaultFills(site, inherited, typed, current, touchedSincePickRef.current);
-      // `shouldDirty`, the same declaration `setPairedId` and `applyPreset` make: this write is
+      // `shouldDirty`, the same declaration `setPairedId` makes: this write is
       // the gesture's, not the seed's, so `resetOptions.keepDirtyValues` must keep it when
       // `useDives()` or `useUnitSystem()` resolves underneath it.
       //
@@ -3292,136 +3045,6 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
       if (idField === 'siteId' && !sameSite) void applySiteDefaults(id);
     },
     [getValues, setValue, dropCarried, applySiteDefaults],
-  );
-
-  /**
-   * §2.1's "apply the whole cylinders-and-gas block in one tap".
-   *
-   * **Converted on the way in** (`toDisplayTank`, diveFormSchema.ts — the same function this
-   * form's own seeding goes through). A preset holds SI (§6) and this form holds the figures
-   * the diver reads, so an imperial diver tapping "alu 80" must see `3365` under a `psi`
-   * label, not `232`. The conversion has exactly one owner and this is one of its two
-   * callers; a second one here would be the mislabelled-form defect arriving through a chip.
-   *
-   * **A typed pressure survives the tap.** A preset stores none (§10: "a preset that filled
-   * in 200 bar would be inventing a reading"), so it has nothing to say about what is left in
-   * the cylinder — and clearing a gauge reading the diver typed thirty seconds ago would be
-   * the silent destruction of a diver-entered value that `withoutUndefinedFields`
-   * (db/dives.ts) exists to prevent, arriving through a tap instead of through a patch. The
-   * pressures are preserved **index-wise**, which is the pairing `toStoredTank` and
-   * `sameTanks` already use for the same arrays: cylinder 1 is cylinder 1. Which two fields
-   * those are is `TANK_PRESSURE_FIELDS` (domain/carryOver.ts), never a second copy of the
-   * pair here.
-   *
-   * A preset holding no cylinders at all leaves the block blank, pressures included: the
-   * repository allows such a row and §3's editor can make one, and there is no cylinder left
-   * for a pressure to belong to. `EMPTY_TANK` rather than `[]`, on `initialFormValues`'s own
-   * reasoning — this screen binds `tanks.0.*`, so an empty array would leave it SHOWING one
-   * cylinder while HOLDING none.
-   *
-   * The mirror of that: a preset holding SEVERAL cylinders applies all of them, and this
-   * form shows only the first, because "+ add cylinder" is not built yet (§6, and this
-   * group's own note above). They are held and saved rather than dropped — a bottom mix and
-   * a deco gas are what a multi-cylinder preset is FOR, and silently keeping only the first
-   * would lose gas the diver deliberately named. The dive-form UI catches up when that
-   * control lands; nothing here has to change for it.
-   *
-   * `shouldDirty` keeps the applied cylinders through a reseed, and unlike the two site
-   * writes above it needs nothing else: `useDives()`/`useUnitSystem()` can resolve
-   * after this tap, `tanks` is written whole through `setValue` rather than through the
-   * cylinder rows' own `Controller`s, and `resetOptions.keepDirtyValues` re-syncs every field
-   * react-hook-form has not recorded as dirty — a value that merely differs from the seed is
-   * not kept (`setPairedId` above). Drop the flag and *keeps applied preset cylinders when
-   * carry-over resolves again afterwards* goes red immediately, with no second write to mask
-   * it.
-   */
-  const applyPreset = useCallback(
-    (preset: GearPreset) => {
-      const current = getValues('tanks') ?? [];
-      const applied = preset.tanks.map((tank, index) => {
-        // The same `Record` shape `toStoredTank` itself uses to write a field list into a
-        // cylinder — a `Tank`'s fields have four different types, so a keyed write needs it.
-        const filled = { ...toDisplayTank(tank, units) } as Record<string, unknown>;
-        for (const field of TANK_PRESSURE_FIELDS) filled[field] = current[index]?.[field] ?? null;
-        return filled as TankFormInput;
-      });
-      // What the tap actually wrote — which for a preset holding no cylinders is one blank
-      // cylinder, not nothing. Named rather than inlined because the marks below have to be
-      // dropped for exactly this, and reading `applied` there instead was the defect: it is
-      // `[]` for a cylinderless preset, so the loop ran zero times over a block the same
-      // statement had just emptied.
-      const written = applied.length > 0 ? applied : [EMPTY_TANK];
-      setValue('tanks', written, { shouldDirty: true });
-
-      // §0.6: "overwriting is just typing, and drops the chip". A field the diver has just
-      // filled from a preset did not come from their last dive any more, and an `×` still
-      // offering to clear it would be offering to clear a value they chose — or, for the
-      // blanked block, a value that is no longer there at all.
-      //
-      // Every field the preset actually wrote: normally every cylinder field except the two
-      // pressures it preserved, and ALL of them for a cylinderless preset, which blanks the
-      // pressures too because there is no cylinder left for one to belong to. Read off
-      // `TANK_FIELDS`/`TANK_PRESSURE_FIELDS` rather than listed here, so a cylinder field
-      // added later is covered the day it exists.
-      //
-      // The second arm drops nothing today, and that is a fact about a rule rather than a
-      // coincidence: a carried pressure cannot exist, because `carryOverFrom` strips both
-      // through this same `withoutPressures` (§2.1 makes them fresh every dive), which
-      // `carryOver.test.ts`'s *carries the cylinder and its gas, but not its pressures* pins.
-      // It is written conditionally anyway because the rule here is "drop the mark from every
-      // field the tap WROTE", and for a blanked block that is all of them — a form of the
-      // sentence that stays true if carry-over's own rule ever moves.
-      const preserved: readonly string[] = applied.length > 0 ? TANK_PRESSURE_FIELDS : [];
-      written.forEach((_tank, index) => {
-        for (const field of TANK_FIELDS) {
-          if (!preserved.includes(field)) dropCarried(`tanks.${index}.${field}`);
-        }
-      });
-    },
-    [getValues, setValue, units, dropCarried],
-  );
-
-  /**
-   * Captures §2.1's other half: the cylinders already typed into this dive, stored as a named
-   * preset. Returns the sentence to show, or `null` when the write went through — see
-   * `PresetCapture`, which owns the reveal and shows the answer but decides none of it.
-   *
-   * **`units` is where the diver's figures stop being true of the data**, and this is the
-   * defect this task was most likely to ship. The form holds `3365` in a field labelled
-   * `psi`; §6 stores SI and nothing else, so a preset captured without the conversion is
-   * stored in psi — and then applied, wrongly, to every later dive, converting a second time
-   * on the way back in. `toStoredTanks` (diveFormSchema.ts) is the same owner `toNewDiveInput`
-   * uses for a dive's cylinders, and it takes `units` as a required argument for the reason
-   * that function's own docblock gives: a defaulted `'metric'` "would let a call site that
-   * forgot it write feet into a metres column with nothing failing anywhere".
-   *
-   * **The pressures are not stripped here.** A preset keeps none (§10), and
-   * `withoutPressures` (domain/carryOver.ts) owns that rule for the two callers that need it:
-   * `presetRefusal`, which must judge the cylinders as they will BE — a block holding nothing
-   * but a gauge reading looks full on screen and stores nothing at all — and
-   * `createGearPreset`, which stores them. A third call here changed nothing observable while
-   * its docblock claimed otherwise.
-   */
-  const savePreset = useCallback(
-    async (name: string): Promise<string | null> => {
-      const tanks = toStoredTanks(getValues('tanks'), units);
-      // `presetRefusal` (domain/presets.ts) decides WHAT is wrong; this decides where to say
-      // it. Asked of the live list this screen is already showing, so the answer is the one
-      // the diver is looking at, with no second read and no race against their own render.
-      const refusal = presetRefusal(presets, name, tanks);
-      // One `FieldNote` under one row, so one sentence — and the cylinders come first,
-      // deliberately: with nothing to store, what the preset is called is not the diver's
-      // problem yet. §3's editor has two slots and shows both; that difference is about where
-      // each screen can speak, not about what is wrong.
-      if (refusal.refused) return refusal.cylinders ?? refusal.name;
-      try {
-        await createGearPreset(db, { name: refusal.storedName, tanks });
-        return null;
-      } catch {
-        return presetSaveFailed();
-      }
-    },
-    [getValues, units, presets],
   );
 
   // Non-null only while a save attempt has failed and not yet been retried — cleared at
@@ -3534,9 +3157,9 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // does not state one, and the correction it made a render later ("Edit plan") is the visible
   // proof it had been guessing.
   //
-  // Silence rather than a fifth string, because `DiveDetailScreen` and `GearPresetScreen` both
-  // answer "no answer yet" exactly this way — the frame, the way out, and nothing said — and a
-  // third screen inventing a word for it would be three vocabularies for one fact (§4.1). A
+  // Silence rather than a fifth string, because `DiveDetailScreen` also
+  // answers "no answer yet" exactly this way — the frame, the way out, and nothing said — and a
+  // second word for it would be two vocabularies for one fact (§4.1). A
   // neutral "Edit" was the alternative and it fails on its own terms: `headingFor` exists to
   // make the heading say what the save will do, and this frame has no save. §0.6's way out is
   // rendered here exactly as it is on both of those screens, so the frame still reads as a
@@ -3749,9 +3372,6 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             sizeL is null; only 0 is contradictory) but not byte-identical to "no
             cylinders recorded" either. */}
         <FormGroup {...groupProps('gas')}>
-          {/* §2.1's presets, at the top of the group they fill — and absent entirely when
-              the diver has none, so a first-time diver sees nothing new. */}
-          <PresetChips presets={presets} onApply={applyPreset} scheme={scheme} />
           {/* §10's snapshot ruling, as the diver meets it: the dive keeps its own full copy of
               the spec, and the four fields that make it up are shown as one line until the
               diver wants to correct them on this dive. **Not one field fewer than before** —
@@ -3882,10 +3502,6 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             mono
             unit={unitLabel('pressure', units)}
           />
-          {/* And capturing one, at the END of the group — the position `Delete dive` occupies
-              on the detail screen, for the same reason it does there: a deliberate act, not
-              part of the flow down the fields. */}
-          <ControlledPresetCapture control={control} presets={presets} units={units} onSave={savePreset} scheme={scheme} />
         </FormGroup>
 
         {/* What the day was like, and nothing else (M1i, the owner's call — §2.2). *Entry*,
@@ -4219,8 +3835,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
  * dives read has not answered. §0.6's "a form with no visible way out was shipped once and only
  * found by using the app" binds hardest on the second of those — a screen showing nothing else
  * at all — and a second copy of this control is exactly how one of the two frames ends up
- * quietly losing it. `GearPresetScreen`'s own `BackControl` is the same shape one route over,
- * kept separate only because it leaves to a different destination (`backToSettings`).
+ * quietly losing it. 
  */
 function CancelControl({ styles }: { styles: Styles }) {
   return (

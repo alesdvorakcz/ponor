@@ -4,7 +4,6 @@ import { listDiveCenters, listDiveSites } from './catalogue';
 import { listCertifications } from './certifications';
 import { listDiveSamples } from './diveSamples';
 import { listDives } from './dives';
-import { listGearPresets } from './gearPresets';
 import { divesBeforeQuery, readDivesBefore } from './settings';
 import type { Db } from './types';
 
@@ -51,11 +50,10 @@ import type { Db } from './types';
  * (`softDeleteDive` tombstones both), so this needs no extra join to keep the two in step.
  */
 export async function readExportSource(db: Db, ownerId: string | null): Promise<ExportSource> {
-  const [dives, diveSamples, gearPresets, certifications, diveSites, diveCenters, divesBeforeRows] =
+  const [dives, diveSamples, certifications, diveSites, diveCenters, divesBeforeRows] =
     await Promise.all([
       listDives(db),
       listDiveSamples(db),
-      listGearPresets(db),
       listCertifications(db),
       listDiveSites(db),
       listDiveCenters(db),
@@ -64,7 +62,6 @@ export async function readExportSource(db: Db, ownerId: string | null): Promise<
   return {
     dives,
     diveSamples,
-    gearPresets,
     certifications,
     diveSites: diveSites.filter((site) => isOwnCatalogueRow(site, ownerId)),
     diveCenters: diveCenters.filter((center) => isOwnCatalogueRow(center, ownerId)),

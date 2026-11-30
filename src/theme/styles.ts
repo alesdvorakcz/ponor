@@ -474,8 +474,8 @@ function build(scheme: ColorScheme) {
     color: theme.actionFg,
   };
 
-  // A control that is a deliberate act rather than the screen's primary one: *Delete preset*
-  // and the dive form's own *Save as preset* (and *Delete dive* until issue #3 moved it into the
+  // A control that is a deliberate act rather than the screen's primary one: *Delete certification*
+  // (and *Delete dive* until issue #3 moved it into the
   // dive detail's record-actions sheet, `recordSheetAction`). §0.1 spends every hue on
   // depth, so there is nothing to make a destructive control look destructive — and a plain
   // muted label is exactly right for one you should not hit by accident (§10: "a destructive
@@ -484,10 +484,9 @@ function build(scheme: ColorScheme) {
   //
   // One definition rather than three literals, the same reasoning `backControl` above
   // records. It was three when it was written: the dive detail's old delete control,
-  // `presetDelete`, and `formPresetActionLabel`, whose own comment said it was the delete's
+  // the certification editor's, and a muted label whose own comment said it was the delete's
   // shape while being a byte-identical retyping of it. The call sites differ in how they are
-  // PLACED — a delete centred at the end of its screen's content, the preset control trailing
-  // inside a group of trailing-value rows — and that is set there.
+  // PLACED — a delete centred at the end of its screen's content — and that is set there.
   const mutedControl: ViewStyle = {
     minHeight: 48,
     alignItems: 'center',
@@ -913,7 +912,7 @@ function build(scheme: ColorScheme) {
   };
 
   // The same row label in **full ink**, for the two rows on Settings that are not settings:
-  // a cylinder preset's name, and §3's "account & sync". §0.6: "Ink versus muted ink is the
+  // a certification's name, and §3's "account & sync". §0.6: "Ink versus muted ink is the
   // only lever", which it already spends this way twice (`detailActionLabel` over
   // `detailBackLabel`, `tripTitleUpNext` over a trip's own title). "Units" and "Dives before
   // Ponor" are fixed words naming a setting and are muted; these two are not.
@@ -932,7 +931,7 @@ function build(scheme: ColorScheme) {
    * beside a name that had been squeezed to make room for it.
    *
    * **One definition, two callers** (M3b, when §3's certification wallet became the second
-   * list of the diver's own rows on this screen). It was `settingsPresetSummary`'s own object
+   * list of the diver's own rows on this screen). It was the cylinder summary's own object
    * literal; a second copy for the wallet would have been §4.1's defining defect in the one
    * place this file's own header warns about it.
    */
@@ -946,7 +945,7 @@ function build(scheme: ColorScheme) {
   /**
    * A sentence standing where a section's rows would be — "you have none yet", or "they could
    * not be read", which are different sentences and must not be confused (the `error` field on
-   * `useGearPresets`/`useCertifications` exists for exactly that).
+   * `useCertifications` exists for exactly that).
    *
    * `captionBlock`'s treatment — a sentence under a heading, leading, no box — without the top
    * padding it does not need here, since there is no row above it for it to clear.
@@ -2370,7 +2369,7 @@ function build(scheme: ColorScheme) {
       paddingTop: SCREEN_HEADING_TOP,
     },
     // A group of counters — §0.6's cluster label, the same treatment *Conditions* and *Gas &
-    // cylinders* wear on the form and the detail and *Cylinder presets* wears on Settings.
+    // cylinders* wear on the form and the detail and *Certifications* wears on Settings.
     // Identical to `settingsSectionTitle`, and its own key for the reason that one is: the
     // padding belongs to a block heading, and a shared key would assert that restyling one
     // screen's groups must move the other's.
@@ -3521,7 +3520,7 @@ function build(scheme: ColorScheme) {
     // edge, nothing the device puts at the bottom is in front of it, and 40 is what it has
     // always been — the gap between the last group and the footer's hairline. Reading the
     // safe area here would spend the tab bar's height a second time, in the one place it is
-    // already spent. `GearPresetScreen` has the identical arrangement and the same answer.
+    // already spent. The certification editor has the identical arrangement and the same answer.
     formScrollContent: { ...rowScrollContent, paddingBottom: 40 },
     // The core strip (§2.2, as M1i shrank it: "date, site and centre — what identifies the dive
     // rather than what measures it" — always visible, never behind a group).
@@ -4386,80 +4385,13 @@ function build(scheme: ColorScheme) {
       paddingHorizontal: CONTENT_INSET,
     },
     formBackLabel: backControlLabel,
-    // §2.1's cylinder presets, at the two ends of the Gas & cylinders group (M1e).
-    //
-    // **The chips are `formChip`/`formChipText` above, unchanged and unwrapped**, and there
-    // is deliberately no `formPresetChip` of any kind: §0.6's chip is one object with one
-    // treatment, and a second set of chip properties here is exactly the drift §4.1 is
-    // about. What the preset row does NOT borrow is `formChipSelected` — a preset is
-    // *applied*, not *selected*, so there is no chosen state for the invert to express, and
-    // a chip that could never invert would be the invert rule written down and then denied.
-    // See `PresetChips` (DiveFormScreen.tsx) for why the same reasoning keeps this out of
-    // `OptionChips`, which owns that invert and nothing else.
-    //
-    // The capture control is `mutedControl`, on the reasoning the dive detail's delete control
-    // gave for it before issue #3 moved that act behind ⋯: "a deliberate act on one dive should
-    // take a deliberate reach". Saving a preset is that
-    // kind of act — it is not part of the flow down the fields — so it sits at the END of
-    // the group, wears a muted label rather than a fill, and never competes with the one
-    // primary action on the screen (`action`/`actionLabel`, which stays the dive's save).
-    // Trailing (`flex-end`) rather than centred, unlike `presetDelete`: it sits inside a
-    // group of trailing-value rows rather than alone at the bottom of a screen, and a
-    // centred label in that column would read as a heading for the group below it.
-    formPresetActions: {
-      flexDirection: 'row',
-      justifyContent: 'flex-end',
-      alignItems: 'center',
-      gap: 8,
-      paddingHorizontal: CONTENT_INSET,
-      paddingTop: FIELD_EXTRA_CLEARANCE,
-    },
-    formPresetAction: {
-      minHeight: 48,
-      justifyContent: 'center',
-      // The 48 dp floor (§0.5) is the row's height; this is what gives a two-word label a
-      // target wider than the words themselves without a visible box around it.
-      paddingHorizontal: 8,
-    },
-    formPresetActionLabel: mutedControlLabel,
-    // ------------------------------------------------------------------------------------
-    // The cylinder-preset editor (DESIGN.md §3 and §10, M1e) — `GearPresetScreen`
-    // ------------------------------------------------------------------------------------
-    // Almost every style this screen needs is already the form's, and that is the point
-    // (§0.6: "the form is the dive detail you can type into", and §3's preset editor is that
-    // same grammar asking about a cylinder set). It takes `screen`, `formBack`/`formBackLabel`,
-    // `formScroll`/`formScrollContent`, `formFooter`, `action`/`actionLabel` and every
-    // `formField*` row through the shared components, unchanged. Only the three keys below
-    // are its own, and each is a thing the form has no equivalent of.
-    //
-    // The title: `screenHeading` plus the row inset, which is exactly the composition
-    // `settingsHeading` below makes — a block title with nothing on its line, so plain
-    // `screenHeading` rather than `headingTitle`'s `flex: 1`. Two keys from one definition
-    // rather than one key shared across two screens, on `detailBack`/`formBack`'s own
-    // precedent: the placement is per screen, the type is not.
-    presetHeading: {
-      ...screenHeading,
-      paddingHorizontal: CONTENT_INSET,
-    },
-    // Deleting a preset — `mutedControl` at the top of this function, the same object
-    // *Delete dive* is, at the end of the same kind of deliberate reach.
-    presetDelete: mutedControl,
-    presetDeleteLabel: mutedControlLabel,
-    // A failed save or a failed delete, said plainly (§10: "a local save failure is shown to
-    // the diver"). `noticeBanner`'s own shape, with its horizontal margin intact — unlike
-    // `detailDeleteError` above, which drops it because `detailContent` already pads its
-    // children; this screen's scroll content deliberately has no horizontal padding of its
-    // own (`formScrollContent`, so a row's hairline reaches the screen's edges), so the
-    // banner has to carry its own.
-    presetNotice: noticeBanner,
-    presetNoticeText: noticeBannerText,
     // ------------------------------------------------------------------------------------
     // The certification editor (DESIGN.md §3, §6, M3b) — `CertificationScreen`
     // ------------------------------------------------------------------------------------
-    // **Not one new shape**, exactly as the account screen and the preset editor before it:
+    // **Not one new shape**, exactly as the account screen before it:
     // this screen is the form's own grammar — `formBack` out of it, `FormField` and
     // `DateTimeField` rows, `FieldNote` for what it refuses, `action` in a fixed footer — and
-    // the four keys below are the same four definitions the preset editor takes, each under a
+    // the four keys below are the same four definitions the account screen takes, each under a
     // name that says which screen it is placed on (`detailBack`/`formBack`'s precedent: the
     // placement is per screen, the type is not).
     certificationHeading: {
@@ -4471,7 +4403,7 @@ function build(scheme: ColorScheme) {
     certificationNotice: noticeBanner,
     certificationNoticeText: noticeBannerText,
     // ------------------------------------------------------------------------------------
-    // Settings (DESIGN.md §3: units, `dives_before`, and the cylinder-preset list)
+    // Settings (DESIGN.md §3: units, `dives_before`, and the certification list)
     // ------------------------------------------------------------------------------------
     // The screen is a column of §0.6 rows, exactly as the form is — "a field is a row, label
     // leading, value trailing" — so it borrows the form's scroll shape and its row inset
@@ -4511,8 +4443,8 @@ function build(scheme: ColorScheme) {
     settingsAccountOffer: {
       paddingHorizontal: CONTENT_INSET,
     },
-    // A named group of rows on this screen — §3's cylinder presets, which is the first thing
-    // here that is a *list* rather than a setting and so needs saying what it is.
+    // A named group of rows on this screen — a *list* (the certification wallet) rather than a
+    // setting, which needs saying what it is.
     //
     // `clusterLabel` (this function's own top), the same treatment §0.6 gives *Conditions*
     // and *Gas & cylinders* on both the form and the detail: "A group header is a cluster
@@ -4525,23 +4457,9 @@ function build(scheme: ColorScheme) {
       paddingHorizontal: CONTENT_INSET,
       paddingBottom: 8,
     },
-    // A preset's name, leading its row exactly as `Units` leads its own — `rowLabel`, in full
-    // ink rather than muted.
-    //
-    // **Ink versus muted ink is the only lever** (§0.6, which uses it for exactly this
-    // twice: `detailActionLabel` over `detailBackLabel`, and `tripTitleUpNext` over a trip's
-    // own title). "Units" and "Dives before Ponor" are fixed words naming a setting, and
-    // muted is right for them. A preset's name is the diver's own data and the thing they
-    // scan this list for, so it takes `fg`; §0.1 rules out a hue and a different shape would
-    // be new vocabulary for one row.
-    //
-    // `flexShrink: 1` for the reason `formFieldLabel` records: §0.5's "Czech runs 20–30 %
-    // longer", and a long name must wrap rather than truncate.
-    settingsPresetName: settingsRowInk,
-    // §3's "account & sync" row, which takes the same ink for a related but distinct reason,
-    // and it is worth naming the difference rather than letting one key serve both. A
-    // preset's name is full ink because it is the diver's own data; this row is full ink
-    // because it is a **destination** — a row that opens another screen rather than holding a
+    // §3's "account & sync" row, which takes full ink for a stated reason, and it
+    // is worth naming the difference from a card's name, which is full ink because it is the
+    // diver's own data. This row is full ink because it is a **destination** — a row that opens another screen rather than holding a
     // value, and the only other one on this screen. §0.6 leaves exactly one lever for that
     // ("ink versus muted ink is the only lever"): §0.1 rules out a hue, and the chevron is
     // spoken for — it "marks in-place disclosure... and nothing else", with the explicit
@@ -4551,43 +4469,23 @@ function build(scheme: ColorScheme) {
     // shared and cannot drift, while each caller keeps a name that says what it is.
     settingsAccountLabel: settingsRowInk,
     // A card's name (`certificationLabel`, format/display.ts), leading its row — the same ink
-    // and the same reason as a preset's name: it is the diver's own data and the thing they
+    // and for the reason a name is: it is the diver's own data and the thing they
     // scan this list for.
     settingsCertificationName: settingsRowInk,
-    // §3's wallet has to be addable from here, unlike the preset list — a preset is captured
-    // in the dive form (§10) and a certification has nowhere else to come from. It is a
+    // §3's wallet has to be addable from here, a certification has nowhere else to come from but here. It is a
     // **destination** row, so it takes the same full ink `settingsAccountLabel` does and for
     // that key's stated reason, not the muted label a setting wears.
     settingsAddCertificationLabel: settingsRowInk,
-    // The cylinders under that name (`formatCylinders`, format/display.ts) — §0.6's row
-    // metadata, which is precisely what this is: "Plex Mono 11.5 · time · duration · rating,
-    // middot-separated". Mono because it is almost entirely figures (§0.6: "Figures in mono,
-    // names in sans"), which is also why it is not `settingsCaptionText` above — that is a
-    // sentence in Archivo explaining what a row does, and this is data about the row.
-    //
-    // Leading, under the name, in the slot §0.6 gives a field's second line — not trailing in
-    // the value column, where a two-cylinder summary would wrap into a two-word-wide ribbon
-    // beside a name that had been squeezed to make room for it.
-    settingsPresetSummary: settingsRowMeta,
     // A card's own second line — its number and what its dates say
-    // (`formatCertificationSummary`, format/display.ts). The SAME definition as the preset
-    // summary above, under a name that says which list it is on, which is this file's rule
-    // for a shared treatment (`detailBack`/`formBack`, `presetHeading`/`settingsHeading`).
+    // (`formatCertificationSummary`, format/display.ts). One definition shared with other
+    // row metadata, under a name that says which list it is on, which is this file's rule
+    // for a shared treatment (`detailBack`/`formBack`).
     // It is row metadata for the same reason: a number and two dates are figures, and §0.6
     // sets figures in mono.
     settingsCertificationSummary: settingsRowMeta,
-    // The line that stands where the preset rows would be: either "you have none yet" or
-    // "they could not be read", which are different sentences and must not be confused
-    // (db/useGearPresets.ts's `error` exists for exactly that). `settingsCaption`'s own
-    // treatment — a sentence under a heading, leading, no box — with the top padding it does
-    // not need here, since there is no row above it for it to clear.
-    settingsPresetEmpty: settingsSectionNote,
-    // The line that stands where a wallet's rows would be. One definition, two keys, as above.
-    // **There is only ONE sentence here where the presets have two**, and that is a decision
-    // rather than an omission: the preset section has no way in — a preset is captured in the
-    // dive form (§10) — so it must say where one comes from, while the wallet carries its own
-    // *Add* row, which says it better than a sentence could. What cannot be dropped is the
-    // read-failure line, because "couldn't read them" and "you have none" are the distinction
+    // The line that stands where a wallet's rows would be. **There is only ONE sentence here**, and that is a decision rather than an
+    // omission: the wallet carries its own *Add* row, which says where a card comes from better
+    // than a sentence could. What cannot be dropped is the read-failure line, because "couldn't read them" and "you have none" are the distinction
     // `useCertifications`' `error` exists for.
     settingsCertificationEmpty: settingsSectionNote,
     // Where the diver stands on §3's **location access** (M2m), trailing its row.
@@ -4616,7 +4514,7 @@ function build(scheme: ColorScheme) {
     // The trailing slot while the file is being prepared — "Preparing…", muted, and the SAME
     // definition the location row's own unread state takes (`rowValueSansMuted` above). One
     // definition, two keys, which is this file's rule for a shared treatment
-    // (`detailBack`/`formBack`, `presetHeading`/`settingsHeading`): both are a row's value
+    // (`detailBack`/`formBack`, `certificationHeading`/`settingsHeading`): both are a row's value
     // column saying it does not have an answer yet, and they must not drift apart.
     settingsExportBusy: rowValueSansMuted,
     // §9's import (M3o — Task 7), on `settingsExportLabel`'s own reasoning one key up: the row
@@ -4627,17 +4525,17 @@ function build(scheme: ColorScheme) {
     // §7.4's other two destructive acts (M3j) — *Start over* and *Delete account*, at the end
     // of the content where §0.6 puts a deliberate act, "where it takes a reach".
     //
-    // **`mutedControl`, exactly as *Delete preset* is (and *Delete dive* was, until issue #3
+    // **`mutedControl`, exactly as *Delete certification* is (and *Delete dive* was, until issue #3
     // moved it behind the detail's ⋯)**, and §10 is why
     // rather than taste: "a destructive confirmation is OS chrome; the app's own control stays
     // muted". §0.1 leaves no colour to make a control look dangerous, so the weight goes into
     // a dialog this app does not draw (`platform/confirmDestructive.ts`) and the control itself
     // stays the quietest thing on the screen — which is the right treatment for something you
     // should not hit by accident. Two keys from the one definition, named for where they are
-    // placed, on `presetDelete`'s own precedent.
+    // placed, on `certificationDelete`'s own precedent.
     //
     // **A row, not a centred control**, which is the one place these differ from *Delete dive*
-    // and *Delete preset*. Those sit at the end of a screen whose content is not a list; this
+    // and *Delete certification*. Those sit at the end of a screen whose content is not a list; this
     // screen is a column of §0.6 rows and §3 names this one as a row ("delete account", in the
     // same breath as the export it follows), so it is `formField` at the call site like every
     // other row here — hairline, inset and the 48 dp floor included — and only the ink is the
@@ -4737,7 +4635,7 @@ function build(scheme: ColorScheme) {
     },
     accountCaptionText: captionText,
     // A failed sign-out or a link that could not be used, said plainly (§10: "a local save
-    // failure is shown to the diver"). `noticeBanner`'s shape, exactly as `presetNotice` takes it.
+    // failure is shown to the diver"). `noticeBanner`'s shape, exactly as the other notices take it.
     accountNotice: noticeBanner,
     accountNoticeText: noticeBannerText,
     // *Forgot password?* — §0.6's quiet control, the bordered pill in tracked uppercase that
@@ -4862,7 +4760,7 @@ function build(scheme: ColorScheme) {
     // (`/centers`), M3c; `DiveSiteScreen` (`/site/[id]`) and `DiveSitesScreen` (`/sites`), M3f
     // ------------------------------------------------------------------------------------
     // **Not one new shape**, which is now the fifth screen pair in a row to be able to say so
-    // (the preset editor, the certification editor and the account screen before it). A catalogue
+    // (the certification editor and the account screen before it). A catalogue
     // row's page is a title, a muted summary line and a column of §0.6 rows over a list of
     // `DiveRow`s — every one of which already has a definition — and a directory is Settings' own
     // list shape with the search screen's dock under it. The keys below are placements, not types.
@@ -4881,7 +4779,7 @@ function build(scheme: ColorScheme) {
     // Liquid Glass.
     centerContent: rowScrollContent,
     // The centre's name, and the directory's own title. `screenHeading` plus the row inset —
-    // the composition `presetHeading`, `certificationHeading` and `settingsHeading` all make, and two keys rather than one shared across two screens on
+    // the composition `certificationHeading` and `settingsHeading` all make, and two keys rather than one shared across two screens on
     // `detailBack`/`formBack`'s precedent: the placement is per screen, the type is not.
     centerHeading: {
       ...screenHeading,
@@ -4917,11 +4815,10 @@ function build(scheme: ColorScheme) {
     // and §0.6 spends the chevron on in-place disclosure alone, "never on navigation".
     centerRowName: settingsRowInk,
     // The second line under it — `formatCenterRow`'s "Croatia · 3 dives". Row metadata in the
-    // §0.6 sense, and the same definition `settingsPresetSummary` and
-    // `settingsCertificationSummary` take, under a name that says which list it is on.
+    // §0.6 sense, and the same definition `settingsCertificationSummary` takes, under a name that says which list it is on.
     centerRowSummary: settingsRowMeta,
     // The sentence that stands where the rows would be: "you have no centres yet", "they could
-    // not be read", "nothing matches". `settingsPresetEmpty`'s own definition, and the reason
+    // not be read", "nothing matches". `settingsCertificationEmpty`'s own definition, and the reason
     // is that key's: those are different sentences and must never be confused.
     centerEmpty: settingsSectionNote,
     // What the catalogue knows that is not a figure — a country, a website, and since #31 an

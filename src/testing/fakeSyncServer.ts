@@ -36,8 +36,8 @@ import { readMigrations } from './migrationSql';
  * · **Every column is rendered, including the nulls**, because `to_jsonb(row)` does.
  * · **A column the schema defaults to `'[]'::jsonb` starts as `[]`, not null** (#31): a row
  *   written without one — by an admin, or before the column existed — holds the default.
- * · **`profiles` comes back too**, empty, because the real `pull_changes` returns seven keys
- *   and the device has tables for six of them.
+ * · **`profiles` comes back too**, empty, because the real `pull_changes` returns six keys
+ *   and the device has tables for five of them.
  *
  * What it does not model: RLS, transactions, the unknown-key refusal, PostGIS. Those are the
  * server's own correctness and are checked by reading the SQL (`src/db/syncRpcParity.test.ts`).
@@ -61,7 +61,6 @@ const GEOGRAPHIC_TABLES = new Set(['dive_sites', 'dive_centers']);
 /** Columns the server sets from `auth.uid()` and never reads from a payload (M2b). */
 const OWNER_COLUMNS: Record<string, string> = {
   dives: 'user_id',
-  gear_presets: 'user_id',
   certifications: 'user_id',
   dive_samples: 'user_id',
   dive_sites: 'created_by',
@@ -71,10 +70,9 @@ const OWNER_COLUMNS: Record<string, string> = {
 /** Columns §5 gives to the admin, which `push_changes` will not take from a device. */
 const ADMIN_COLUMNS = ['status', 'merged_into'];
 
-/** The seven tables both RPCs name. */
+/** The six tables both RPCs name. */
 export const SERVER_TABLES = [
   'dives',
-  'gear_presets',
   'certifications',
   'dive_samples',
   'profiles',
@@ -245,16 +243,16 @@ export class FakeSyncServer {
   /**
    * **`delete_account`, modelled as its foreign keys rather than as its body** — which is the
    * only honest way to model it, because the function itself is one `delete from auth.users`
-   * and *"what happens to the other seven tables is decided by their foreign keys in file 2,
+   * and *"what happens to the other six tables is decided by their foreign keys in file 2,
    * not by a list here"* (20260902090500_catalogue_rpcs.sql).
    *
    * So this is that table, executed:
    *
-   *     dives · gear_presets · certifications · dive_samples · profiles   on delete CASCADE
-   *                                                                       → the rows go
-   *     dive_sites · dive_centers                                        on delete SET NULL
-   *                                                                       → the rows stay,
-   *                                                                         `created_by` null
+   *     dives · certifications · dive_samples · profiles   on delete CASCADE
+   *                                                        → the rows go
+   *     dive_sites · dive_centers                          on delete SET NULL
+   *                                                        → the rows stay,
+   *                                                          `created_by` null
    *
    * **It answers with the two counts taken BEFORE the delete**, as the SQL does — they are the
    * sentence a departing diver reads, and counted afterwards they would both be whatever a
@@ -293,7 +291,7 @@ export class FakeSyncServer {
     const sitesKept = mine('dive_sites', 'created_by').length;
     const centersKept = mine('dive_centers', 'created_by').length;
 
-    for (const table of ['dives', 'gear_presets', 'certifications', 'dive_samples', 'profiles'] as const) {
+    for (const table of ['dives', 'certifications', 'dive_samples', 'profiles'] as const) {
       for (const row of mine(table, table === 'profiles' ? 'id' : 'user_id')) {
         this.table(table).delete(String(row.id));
       }

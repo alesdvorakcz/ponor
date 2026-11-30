@@ -38,7 +38,7 @@ import { readUnitSystem, unitSystemQuery } from './settings';
  * is a CONVENTION standing in for a preference nobody has expressed, so a caller has nothing to
  * do differently while it waits and no false sentence to say, and the screens a late answer
  * could mislabel already reseed on the value itself changing (`SeedState.units`,
- * DiveFormScreen.tsx; `PresetDraft.units`, GearPresetScreen.tsx). `useDivesBefore` looks like
+ * DiveFormScreen.tsx). `useDivesBefore` looks like
  * the same case and is not — its own `resolved` field says why, and the difference is that its
  * stand-in `0` displaces a number the DIVER entered rather than a convention.
  *

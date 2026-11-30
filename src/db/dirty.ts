@@ -5,7 +5,7 @@ import type { Db } from './types';
 
 /**
  * The dirty flag's mechanics, shared by every table that carries one — `db/dives.ts`,
- * `db/gearPresets.ts` and `db/catalogue.ts` are the owners that *use* it, exactly as they
+ * `db/certifications.ts` and `db/catalogue.ts` are the owners that *use* it, exactly as they
  * use `db/tombstone.ts`'s `liveRows`.
  *
  * DESIGN.md §7.1 is three clauses: "rows flagged dirty go up … the server stamps updated_at
@@ -75,7 +75,7 @@ const DIRTY_KEY = 'dirty' satisfies keyof PushableTable;
  * **A write that changes nothing must not call this.** §6 states that rule for `updated_at`
  * ("a device that did nothing must not win against one that did") and the flag inherits it
  * whole: a no-op write that flagged the row would push an unchanged row and let the server
- * restamp it, which is the same conflict lost by a slower route. `updateGearPreset` compares
+ * restamp it, which is the same conflict lost by a slower route. `updateCertification` compares
  * before it writes and `updateDive` returns early on an empty patch; both are tested.
  *
  * **It also announces the write** (`onLocalWrite`, below — §7.5's debounced trigger). That is
@@ -113,8 +113,8 @@ const localWriteListeners = new Set<LocalWriteListener>();
  * happened, and this is the only honest place to learn it.
  *
  * **Here rather than in the three repositories, for this file's whole reason.** `db/dives.ts`,
- * `db/gearPresets.ts` and `db/catalogue.ts` between them hold eight writes that flag a row, and
- * a ninth arrives with every feature; a notification bolted onto each of them is eight places
+ * `db/certifications.ts` and `db/catalogue.ts` between them hold many writes that flag a row,
+ * and another arrives with every feature; a notification bolted onto each of them is a place
  * to forget and one of them would be the one nobody looked at. `stampLocalWrite` is already
  * the single choke point — §4.1 and the docblock above make it so — and the fact it produces
  * *is* the fact §7.5 wants.
@@ -346,7 +346,7 @@ export function pendingRowsQuery(db: Db, table: PushableTable) {
  * Writes rows the server sent, **clean**, and only where they may safely replace what is here.
  *
  * Lifted out of `db/catalogue.ts` in M2g, unchanged in intent and with one condition added
- * (see 3 below): `dives` and `gear_presets` need exactly this and the copy that got it wrong
+ * (see 3 below): `dives` and `certifications` need exactly this and the copy that got it wrong
  * would be the one nobody looked at (§4.1). The three tables' owners keep the named wrappers.
  *
  * Three rules, all of them §7.2's ("the client upserts by comparing `updated_at`"), and every

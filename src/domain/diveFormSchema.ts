@@ -144,16 +144,16 @@ export function toFormNumber(raw: unknown): number | null {
  * that component's own docblock states why ("this component never has to hold or format a
  * `number | null` itself") and leaves the bridge to whoever wires it up.
  *
- * **Here, because there are two who wire it up.** The dive form's `Controller` render props
- * and §3's cylinder-preset editor both bridge a nullable form value to that string, and a
+ * **Here, because more than one screen wires it up.** The dive form's `Controller` render props
+ * and the other editors both bridge a nullable form value to that string, and a
  * second copy is free to disagree — `String(null)` is the text `"null"`, which is what a
  * field would then show a diver in place of an empty box. It sits beside `optionalNumber`
  * and `optionalText` above deliberately: those two turn `''` back into `null` at the write
  * boundary, so this is the same rule's other direction and the pair has to stay honest.
  *
  * `unknown` rather than a narrower type: react-hook-form's `field.value` is typed by path
- * and a preset editor holds raw `TankFormInput` fields, which may already be strings — both
- * arrive here, and neither needs a cast to do so.
+ * and raw `TankFormInput` fields may already be strings — both arrive here, and neither
+ * needs a cast to do so.
  */
 export function toInputString(value: unknown): string {
   if (value === null || value === undefined) return '';
@@ -419,9 +419,8 @@ const tankFormSchema = z.object({
  * that is added later without anyone remembering to come here. The cast is safe because
  * `TankFormFieldsMatchTank` (just below) already proves the two shapes are the same.
  *
- * **Exported for the dive form's preset row**, which needs the typed key list to build the
- * `tanks.<n>.<field>` paths it drops `carried` marks on after applying a preset — the same
- * "no hand-maintained second list" rule, one call site over. Typed as `(keyof Tank)[]` and
+ * **Exported so a caller that needs the typed key list can build `tanks.<n>.<field>` paths
+ * from it** — the same "no hand-maintained second list" rule. Typed as `(keyof Tank)[]` and
  * not `string[]`, which is what makes those paths a `FieldPath` without a cast.
  */
 export const TANK_FIELDS = Object.keys(tankFormSchema.shape).filter(
@@ -618,15 +617,14 @@ function toStoredTank(tank: Tank, stored: Tank | undefined, units: UnitSystem): 
 
 /**
  * The form's cylinders as the database stores them: parsed through this file's own coercion
- * contract, then converted to SI. What a **cylinder preset** saves (DESIGN.md §2.1, M1e).
+ * contract, then converted to SI.
  *
  * **This is the trap this task exists inside, and it is why there is no second conversion.**
  * The form holds what the diver reads — a working pressure of `3365` in a field labelled
  * `psi` — while §6 stores SI and nothing else. `toNewDiveInput` below records the same rule
  * for a whole dive ("`units` is what the diver typed in, and this is where it stops being
- * true of the data"), and an imperial diver's preset silently stored in psi would be that
- * failure with no dive attached to notice it by: it would then be applied to every later
- * dive, converting a psi number a second time on the way in.
+ * true of the data"), and a cylinder silently stored in psi would be that
+ * failure, converting a psi number a second time on the way in.
  *
  * `units` is required rather than defaulted, for exactly the reason `toNewDiveInput`'s own
  * docblock gives: a defaulted `'metric'` "would let a call site that forgot it write feet
@@ -634,21 +632,18 @@ function toStoredTank(tank: Tank, stored: Tank | undefined, units: UnitSystem): 
  *
  * Takes the form's RAW cylinders (`DiveFormInput['tanks']` — strings, as typed) rather than
  * parsed ones, because the only thing a screen can read out of react-hook-form mid-form is
- * the raw values; `toNewDiveInput` gets its parsed by `handleSubmit`, and saving a preset is
- * not a submit. Parsing here is `diveFormSchema`'s own `tanks` field, not a second schema,
+ * the raw values; `toNewDiveInput` gets its parsed by `handleSubmit`, and a caller outside a submit has no such parse. Parsing here is `diveFormSchema`'s own `tanks` field, not a second schema,
  * so `optionalNumber`'s "empty means null, never 0" contract holds identically. A value that
  * is not an array at all cannot be parsed into cylinders and comes back `[]` — which is what
  * the column already means by "no cylinders recorded", and which the form's own
  * empty-cylinder refusal then catches before anything is written.
  *
  * **`stored` is the cylinders these are being saved OVER, and omitting it is a real
- * instruction rather than a default nobody thought about.** Capturing a preset from the dive
- * form is a creation — there is nothing stored to preserve a figure against — so that caller
- * passes none and every recorded figure simply converts, exactly as `toNewDiveInput` does.
- * §3's preset editor is the other case: it seeds its fields from a preset that already
- * exists, so it passes that preset's own cylinders, and an imperial diver who merely opened
- * the editor gets their stored figure back byte-for-byte instead of the 232.00858… that
- * 3365 psi converts to. DESIGN.md §10 is explicit that this is not a nicety — "a display
+ * instruction rather than a default nobody thought about.** A creation has nothing stored to
+ * preserve a figure against, so that caller passes none and every recorded figure simply
+ * converts, exactly as `toNewDiveInput` does. An edit passes the stored cylinders, and an
+ * imperial diver who merely opened the form gets their stored figure back byte-for-byte
+ * instead of the 232.00858… that 3365 psi converts to. DESIGN.md §10 is explicit that this is not a nicety — "a display
  * rounding may never rewrite stored data", because the rewrite also advances `updated_at`,
  * and under §7's whole-row last-write-wins the device that changed nothing then beats the
  * device that changed something.
@@ -671,10 +666,10 @@ export function toStoredTanks(
  * One stored cylinder as the figures a diver working in `units` expects to find in the
  * fields — `toStoredTank`'s mirror, and the cylinder half of `toDisplayUnits` below.
  *
- * Extracted so that applying a **cylinder preset** to the form (DiveFormScreen.tsx) converts
- * through the same code the form's own seeding does. A preset holds SI, the form holds the
- * diver's own numbers, and the conversion between them is one rule: an imperial diver who
- * taps "twin 12 steel" must see `3365` in a field labelled `psi`, not `232`.
+ * Extracted so that anything putting a stored cylinder into the form converts through the
+ * same code the form's own seeding does. The database holds SI, the form holds the diver's
+ * own numbers, and the conversion between them is one rule: an imperial diver must see
+ * `3365` in a field labelled `psi`, not `232`.
  */
 export function toDisplayTank(tank: Tank, units: UnitSystem): TankFormInput {
   const converted = { ...tank } as Record<string, unknown>;
@@ -708,7 +703,7 @@ export function toDisplayUnits(values: DiveFormInput, units: UnitSystem): DiveFo
     if (key === 'tanks') continue;
     next[key] = displayFieldValue(diveFieldQuantity(key), next[key], units);
   }
-  // `toDisplayTank` above, not a private loop here: applying a cylinder preset converts the
+  // `toDisplayTank` above, not a private loop here: any other caller converts the
   // same direction for the same reason, and two copies of "which cylinder field is a
   // pressure" is precisely the drift §4.1 exists to stop. The cast is the same one that loop
   // already made — a raw `TankFormInput` may hold strings, which `displayFieldValue` passes
@@ -902,14 +897,10 @@ export function siteFactsFrom(name: string, values: DiveFormInput): NewSiteFacts
  * writes today for a form whose Gas & cylinders group was never opened). `toDivePatch`
  * therefore normalises BOTH sides with this before comparing them.
  *
- * **Exported for `presetRefusal`** (domain/presets.ts), which asks the same question of the
- * cylinders a preset is about to store — for the dive form's *Save as preset* and §3's editor
- * alike: a preset captured from an untouched cylinder block stores nothing useful, and a chip
- * that fills a dive with nothing is worse than no chip. That caller asks it of the cylinders
- * **after** the pressures are stripped (§10 — a preset keeps none), which is why the question
- * has to be "does this record anything" rather than "did
- * the diver type anything": a block holding nothing but a gauge reading is a full-looking
- * form and an empty preset.
+ * **Exported** because "does this cylinder record anything" is a question callers outside
+ * this file ask (it was `presetRefusal`'s, before #44 removed presets), and the question is
+ * "does this record anything" rather than "did the diver type anything": a block holding
+ * nothing but a gauge reading is a full-looking form and an empty cylinder.
  */
 export function isRecordedTank(tank: Tank): boolean {
   return TANK_FIELDS.some((field) => tank[field] !== null);
@@ -919,11 +910,10 @@ export function isRecordedTank(tank: Tank): boolean {
  * compare key ORDER and so report a stored blob and a freshly parsed cylinder as different
  * purely because the two were built in different orders.
  *
- * **Exported for `db/gearPresets.ts`**, which asks the identical question for the identical
- * reason: DESIGN.md §7's whole-row last-write-wins is keyed on `updated_at`, so a save that
- * changed no cylinder must not advance it, and "changed no cylinder" is this comparison. A
- * second copy over there would be free to reach for `JSON.stringify` again, which is the
- * exact failure this function's name is a warning about. */
+ * **Exported** for any repository that must not advance `updated_at` on a save that changed
+ * no cylinder (DESIGN.md §7's whole-row last-write-wins): "changed no cylinder" is this
+ * comparison, and a second copy would be free to reach for `JSON.stringify` again, which is
+ * the exact failure this function's name is a warning about. */
 export function sameTanks(before: readonly Tank[], after: readonly Tank[]): boolean {
   if (before.length !== after.length) return false;
   return before.every((tank, index) => {

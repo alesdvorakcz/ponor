@@ -290,7 +290,7 @@ describe('tankFieldQuantity', () => {
    * **And `sizeL` stays `null` now that a `gasVolume` pair exists** — the one line in that table
    * a later reader is most likely to "fix". A cylinder is described by its water capacity and a
    * cubic foot measures free gas at working pressure: `'gasVolume'` here would render an 11.1 l
-   * cylinder as `0.4 cu ft` on the form, the detail and every preset chip. The pair added in M3
+   * cylinder as `0.4 cu ft` on the form and the detail. The pair added in M3
    * is for what `domain/derived.ts` computes, which really is free gas.
    *
    * Asserted against the label rather than against `null` alone, because the failure being

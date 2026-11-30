@@ -6,7 +6,7 @@ import { type ColorScheme } from '../theme/tokens';
 /**
  * The line of text under a field that has something to say about its own value, or nothing
  * at all when it has not. Shared by every controlled field on the dive form and by §3's
- * cylinder-preset editor, rather than written out in each, so "a field speaks next to the
+ * certification editor, rather than written out in each, so "a field speaks next to the
  * control it belongs to" is one rule in one place.
  *
  * **It lives here rather than inside `DiveFormScreen.tsx` for the reason `OptionChips`
@@ -25,9 +25,8 @@ import { type ColorScheme } from '../theme/tokens';
  * date in an app that ships `cs`, tap Save, and nothing happened. Since M1d's pickers the
  * field can no longer *produce* an unreadable value, and it should never fire for anything a
  * diver does there; it stays because the schema is the domain's guarantee rather than one
- * form's, and carry-over prefills that form from rows M2 sync delivered. The preset editor's
- * own refusals — an empty name, a name another preset already has, cylinders emptied to
- * nothing — take the same slot, next to the row each is about.
+ * form's, and carry-over prefills that form from rows M2 sync delivered. The certification editor's
+ * own refusals — a card emptied to nothing — take the same slot, next to the row each is about.
  *
  * **A note.** The fixed-choice fields no longer refuse anything at all (DESIGN.md §10,
  * settled after M1d: "a value outside the expected range is saved and can be flagged; it is

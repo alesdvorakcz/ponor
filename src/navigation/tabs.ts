@@ -92,7 +92,7 @@ export const TAB_ROUTES: readonly TabRoute[] = [
   // #2**, as the canvas draws it; Material's `bar_chart` already was.
   { name: 'stats', titleKey: 'tabs.stats', glyph: { symbol: { ios: 'chart.bar.fill', android: 'bar_chart' } } },
   // **Sliders, not a gear** (issue #2, the canvas's note 11): Settings here is units, language
-  // and presets — values a diver sets — not machinery. The canvas's own two sliders, chosen by
+  // and the wallet — values a diver sets — not machinery. The canvas's own two sliders, chosen by
   // the owner over iOS's three-slider symbol, so it is Ponor's drawing like the mark.
   {
     name: 'settings',
@@ -131,7 +131,7 @@ export type JsTabIcon = { name: ReturnType<typeof symbolName> } | { image: Image
  *
  * This exists because of where the two layouts live. `src/app/` is swept by expo-router as
  * the route tree, so a test file in it ships to a diver's phone (this file's own suite
- * records that, and it is why `DivesScreen`, `DiveDetailScreen` and `GearPresetScreen` all
+ * records that, and it is why `DivesScreen`, and `DiveDetailScreen` all
  * live outside it). Nothing under `src/app/` can therefore be tested — which was fine while
  * the layouts only mapped over data, and was not fine at all for the one expression each of
  * them still computed:

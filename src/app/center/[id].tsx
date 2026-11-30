@@ -5,7 +5,7 @@ export { default } from '../../screens/DiveCenterScreen';
  * from a dive's own *Centre* row, from the centres directory, and from a mark on the Map tab's
  * centre layer.
  *
- * A bare re-export rather than a wrapper, unlike `certification/[id]` and `preset/[id]`: this
+ * A bare re-export rather than a wrapper, unlike `certification/[id]`: this
  * screen needs no prop expo-router cannot hand a route component — it reads the `id` param
  * itself, in the same `Array.isArray` shape every other `[id]` route in this tree reads it,
  * because `useLocalSearchParams` can hand back `string[]` for a repeated param.

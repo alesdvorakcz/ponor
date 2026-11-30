@@ -2,7 +2,7 @@ import type { DiveSample } from '../db/schema';
 import { setActiveLanguage } from '../i18n';
 import { csvExport, isOwnCatalogueRow, jsonExport, type ExportSource } from './dataExport';
 import { dive } from './diveFixture';
-import type { Certification, DiveCenter, DiveSite, GearPreset, Tank } from './types';
+import type { Certification, DiveCenter, DiveSite, Tank } from './types';
 
 /**
  * **Asserted against literal expected text, never against a reader of our own.**
@@ -41,7 +41,6 @@ const tank = (over: Partial<Tank> = {}): Tank => ({
 const source = (over: Partial<ExportSource> = {}): ExportSource => ({
   dives: [],
   diveSamples: [],
-  gearPresets: [],
   certifications: [],
   diveSites: [],
   diveCenters: [],
@@ -306,15 +305,6 @@ describe('jsonExport', () => {
     deletedAt: null,
     dirty: false,
   };
-  const preset: GearPreset = {
-    id: 'preset-1',
-    name: 'twin 12 steel',
-    tanks: [tank({ material: 'steel', configuration: 'twinset', sizeL: 12 })],
-    createdAt: '2026-08-01T00:00:00.000Z',
-    updatedAt: '2026-08-01T00:00:00.000Z',
-    deletedAt: null,
-    dirty: false,
-  };
   const card: Certification = {
     id: 'cert-1',
     agency: 'SSI',
@@ -334,7 +324,7 @@ describe('jsonExport', () => {
       text.startsWith(
         '{\n' +
           '  "format": "ponor-logbook-export",\n' +
-          '  "version": 1,\n' +
+          '  "version": 2,\n' +
           '  "exportedAt": "2026-09-06T08:30:00.000Z",\n' +
           '  "units": "si",\n' +
           '  "divesBefore": 100,\n',
@@ -357,13 +347,13 @@ describe('jsonExport', () => {
     const text = jsonExport(
       source({
         dives: [full],
-        gearPresets: [preset],
         certifications: [card],
         diveSites: [site],
         diveCenters: [],
       }),
     ).text;
-    expect(text).toContain('"twin 12 steel"');
+    // The cylinder presets are gone (#44), and so is their key: version 2 is the file without it.
+    expect(text).not.toContain('gearPresets');
     expect(text).toContain('"Open Water"');
     expect(text).toContain('"12345"');
     expect(text).toContain(`"name": "${CZECH_SITE}"`);
@@ -443,7 +433,7 @@ describe('jsonExport', () => {
 
   it('leaves out the sync flag, which is this phone’s and not the diver’s', () => {
     const text = jsonExport(
-      source({ dives: [full], gearPresets: [preset], certifications: [card], diveSites: [site] }),
+      source({ dives: [full], certifications: [card], diveSites: [site] }),
     ).text;
     expect(text).not.toContain('"dirty"');
   });

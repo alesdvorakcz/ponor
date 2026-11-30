@@ -2,7 +2,7 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 
 import { db } from '../db/client';
 import { pendingRowsQuery, type PushableTable } from '../db/dirty';
-import { certifications, diveCenters, diveSamples, diveSites, dives, gearPresets } from '../db/schema';
+import { certifications, diveCenters, diveSamples, diveSites, dives } from '../db/schema';
 
 /**
  * **How many rows this device still owes the server, live.**
@@ -54,7 +54,6 @@ import { certifications, diveCenters, diveSamples, diveSites, dives, gearPresets
  */
 export const PENDING_TABLES: readonly PushableTable[] = [
   dives,
-  gearPresets,
   certifications,
   diveSamples,
   diveSites,
@@ -65,7 +64,6 @@ export const PENDING_TABLES: readonly PushableTable[] = [
  * is also what a device that has not read yet reports — see the docblock. */
 export function usePendingChanges(): number {
   const pendingDives = useLiveQuery(pendingRowsQuery(db, dives));
-  const pendingPresets = useLiveQuery(pendingRowsQuery(db, gearPresets));
   const pendingCards = useLiveQuery(pendingRowsQuery(db, certifications));
   const pendingSamples = useLiveQuery(pendingRowsQuery(db, diveSamples));
   const pendingSites = useLiveQuery(pendingRowsQuery(db, diveSites));
@@ -73,7 +71,6 @@ export function usePendingChanges(): number {
 
   return (
     pendingDives.data.length +
-    pendingPresets.data.length +
     pendingCards.data.length +
     pendingSamples.data.length +
     pendingSites.data.length +

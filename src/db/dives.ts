@@ -93,7 +93,7 @@ export type Mutual = Assert<
  * **This name stays; the rule behind it has moved one file over.** It used to
  * read `isNull(dives.deletedAt)` and this docblock used to say the general
  * form would be "abstraction ahead of the second instance… extract it when the
- * gear-presets repository is written (M1e, §2.1) and there are two." There are
+ * second repository is written and there are two." There are
  * two, so `liveRows` (db/tombstone.ts) is the rule and this is the dives-shaped
  * name every call site below already reads by.
  */
@@ -710,7 +710,7 @@ export async function tombstoneAllDives(db: Db, stamp: LocalWriteStamp): Promise
  * **Nothing here checks whether those rows ever reached the server.** That gate is
  * `cloud/localLogbook.ts`'s, one layer up and stated once, because it is a fact about the
  * whole device rather than about this table: a wipe that ran per-table with a per-table check
- * would erase the dives of a diver whose *presets* had not gone up.
+ * would erase the dives of a diver whose *certifications* had not gone up.
  *
  * **`EVERY_ROW` is load-bearing and reads like a no-op — `db/wipe.ts` says why** (M2i). In
  * short: `db.delete(dives)` on its own is SQLite's truncate optimisation, which visits no row,

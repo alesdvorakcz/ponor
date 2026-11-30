@@ -5,7 +5,6 @@ import { adoptCertifications, wipeCertifications } from '../db/certifications';
 import { db } from '../db/client';
 import { adoptDiveSamples, wipeDiveSamples } from '../db/diveSamples';
 import { adoptDives, wipeDives } from '../db/dives';
-import { adoptGearPresets, wipeGearPresets } from '../db/gearPresets';
 import { forgetDivesBefore } from '../db/settings';
 import { forgetLastPulledAt } from '../db/syncState';
 import type { Db } from '../db/types';
@@ -37,7 +36,7 @@ import { syncEngine } from './syncEngine';
  * ## What this file is and is not allowed to do
  *
  * Both operations are writes to tables `src/db/` owns (§4.1: "`db/dives.ts` — every write to a
- * dive", "`db/gearPresets.ts` — every write to a preset", and `db/dirty.ts` owns the flag
+ * dive", "`db/catalogue.ts` — every write to a site or centre", and `db/dirty.ts` owns the flag
  * itself). So nothing here writes a row. Every line below is a call to the repository that
  * owns the table it names, in an order this module decides — which is the whole of what it
  * owns: **what an account arriving and an account leaving mean, as a sequence.**
@@ -68,7 +67,7 @@ import { syncEngine } from './syncEngine';
  *
  * (Owner's call, M2e; §7.4 is its home and this is a summary rather than a second copy of the
  * rule.) *Sign-out restores the device to its guest state: everything that came from an
- * account goes, everything the diver set on this device stays.* So `dives`, `gear_presets` and
+ * account goes, everything the diver set on this device stays.* So `dives` and
  * `certifications` go — a card is one person's and it syncs, and a signed-out phone still
  * holding somebody's certification numbers is precisely what that sentence is about;
  * `dive_samples` goes with it, because a profile is one dive's and has no life apart from it;
@@ -130,9 +129,9 @@ export type LocalLogbook =
        * Flags every local row for §7.1's push and resolves with **how many dives** were
        * flagged — deliberately a subset of what it flagged, not a total.
        *
-       * Presets, sites and centres are adopted too and are not counted. §7.4's sentence is
+       * Sites and centres are adopted too and are not counted. §7.4's sentence is
        * "4 dives from this phone were added to your logbook", and a diver counts dives: a
-       * number that quietly included two cylinder presets would make that sentence false
+       * number that quietly included two dive sites would make that sentence false
        * about the only thing it names. Do not "fix" this into a row total — the sentence is
        * what the number is for, and there is nowhere on screen that says anything else.
        *
@@ -218,7 +217,6 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
    */
   const eraseEverything = async (): Promise<void> => {
     await wipeDives(deps.db);
-    await wipeGearPresets(deps.db);
     await wipeCertifications(deps.db);
     await wipeDiveSamples(deps.db);
     await wipeDiveSites(deps.db);
@@ -272,13 +270,12 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
      * `db.transaction` taking an async callback would commit before the callback's awaits had
      * run — worse than none. What is left is ordering, and the ordering is chosen so that the
      * rows a failure could strand are the ones that matter least: dives are flagged before
-     * anything else can throw, and a preset or a site that misses adoption is a preset or a
+     * anything else can throw, and a certification or a site that misses adoption is a card or a
      * site, not a logbook. `auth.ts` turns any rejection here into `0`, which is the app
      * saying nothing (§7.4: the adoption is a statement, not a gate).
      */
     adopt: async () => {
       const dives = await adoptDives(deps.db);
-      await adoptGearPresets(deps.db);
       await adoptCertifications(deps.db);
       await adoptDiveSamples(deps.db);
       await adoptDiveSites(deps.db);

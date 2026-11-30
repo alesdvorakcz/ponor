@@ -256,7 +256,7 @@ $$;
 --
 -- WHAT IT DELIBERATELY DOES NOT DO: it does not decide whether a row really changed. §6 gives
 -- that rule to the client ("a write changing nothing must not advance updated_at") and
--- db/gearPresets.ts already owns it; a second opinion here would be §4.1's defect.
+-- db/dives.ts already owns it; a second opinion here would be §4.1's defect.
 -- It also returns no watermark: a client that stored one from a push would skip everything
 -- ELSE that changed in the same window. Watermarks come from pull_changes alone (§7.3).
 --
@@ -315,7 +315,7 @@ begin
   select string_agg(distinct keys.key, ', ' order by keys.key)
     into v_unknown
     from jsonb_object_keys(v_changes) as keys(key)
-   where keys.key not in ('dives', 'gear_presets', 'certifications', 'dive_samples', 'profiles', 'dive_sites', 'dive_centers');
+   where keys.key not in ('dives', 'certifications', 'dive_samples', 'profiles', 'dive_sites', 'dive_centers');
   if v_unknown is not null then
     raise exception 'push_changes: unknown table %', v_unknown using errcode = '42P01';
   end if;
@@ -370,28 +370,6 @@ begin
   )
   select coalesce(jsonb_agg(public.sync_row(to_jsonb(u))), '[]'::jsonb) into v_rows from upserted as u;
   v_out := v_out || jsonb_build_object('dives', v_rows);
-
-  -- ── gear_presets ───────────────────────────────────────────────────────────────────────
-  perform public.sync_reject_unknown_keys('gear_presets', v_changes->'gear_presets');
-
-  with incoming as (
-    select * from jsonb_populate_recordset(null::public.gear_presets, coalesce(v_changes->'gear_presets', '[]'::jsonb))
-  ),
-  upserted as (
-    insert into public.gear_presets as t (
-      id, user_id, name, tanks, created_at, updated_at, deleted_at
-    )
-    select
-      incoming.id, v_uid, incoming.name, coalesce(incoming.tanks, '[]'::jsonb),
-      coalesce(incoming.created_at, v_now), v_now, incoming.deleted_at
-    from incoming
-    on conflict (id) do update set
-      name = excluded.name, tanks = excluded.tanks,
-      updated_at = v_now, deleted_at = excluded.deleted_at
-    returning t.*
-  )
-  select coalesce(jsonb_agg(public.sync_row(to_jsonb(u))), '[]'::jsonb) into v_rows from upserted as u;
-  v_out := v_out || jsonb_build_object('gear_presets', v_rows);
 
   -- ── certifications ─────────────────────────────────────────────────────────────────────
   perform public.sync_reject_unknown_keys('certifications', v_changes->'certifications');
@@ -721,12 +699,6 @@ begin
    where d.user_id = v_uid
      and (last_pulled_at is null or d.updated_at > last_pulled_at);
   v_out := v_out || jsonb_build_object('dives', v_rows);
-
-  select coalesce(jsonb_agg(public.sync_row(to_jsonb(g))), '[]'::jsonb) into v_rows
-    from public.gear_presets as g
-   where g.user_id = v_uid
-     and (last_pulled_at is null or g.updated_at > last_pulled_at);
-  v_out := v_out || jsonb_build_object('gear_presets', v_rows);
 
   select coalesce(jsonb_agg(public.sync_row(to_jsonb(c))), '[]'::jsonb) into v_rows
     from public.certifications as c

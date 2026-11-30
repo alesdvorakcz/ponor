@@ -186,3 +186,32 @@ describe('upgrading a device whose dives carry their own GPS point (§6, #39)', 
     });
   });
 });
+
+describe('0010: the cylinder presets go (#44)', () => {
+  /**
+   * Presets were replaced by setups learned from dives, so the table goes. Asked on a device that
+   * holds a preset beside a dive: the drop must take the one and leave the other.
+   */
+  it('drops gear_presets and keeps every dive', () => {
+    const target = journal.entries.findIndex((entry) => sqlOf(entry).includes('DROP TABLE `gear_presets`'));
+    expect(target).toBeGreaterThan(0);
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-11-30T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dives (id, status, date, max_depth_m, created_at, updated_at, dirty)
+         values ('d1', 'logged', '2026-11-20', 28, '${stamp}', '${stamp}', 1)`,
+    );
+    sqlite.exec(
+      `insert into gear_presets (id, name, tanks, created_at, updated_at, dirty)
+         values ('p1', 'Twin 12s', '[]', '${stamp}', '${stamp}', 0)`,
+    );
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    const tables = sqlite.prepare(`select name from sqlite_master where type = 'table'`).all();
+    expect(tables).not.toContainEqual({ name: 'gear_presets' });
+    expect(sqlite.prepare('select id, max_depth_m from dives').get()).toEqual({ id: 'd1', max_depth_m: 28 });
+  });
+});

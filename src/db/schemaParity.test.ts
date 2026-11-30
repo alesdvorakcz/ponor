@@ -106,14 +106,13 @@ const localTable = (name: string) => {
  * device to land. What was a table-shaped difference is now the ordinary two column-shaped
  * ones every private synced table has — the server's `user_id` and the device's `dirty`.
  *
- * **`dive_samples` joined with the dive-import task**, the sixth table and the first one added
- * on both sides in the same task: unlike the five above, no Postgres-only or local-only phase
+ * **`dive_samples` joined with the dive-import task**, the fifth table and the first one added
+ * on both sides in the same task: unlike the four above, no Postgres-only or local-only phase
  * ever existed for it. It carries the same two column-shaped exceptions as `certifications` —
  * nothing about a depth profile needed a third kind of difference.
  */
 const SYNCED_TABLES = [
   'dives',
-  'gear_presets',
   'certifications',
   'dive_samples',
   'dive_sites',
@@ -162,7 +161,6 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
  */
 const ACCOUNT_DELETION: Record<string, { readonly action: 'cascade' | 'set null'; readonly why: string }> = {
   'dives.user_id': { action: 'cascade', why: "A diver's dives are theirs alone (§5) and go with the account." },
-  'gear_presets.user_id': { action: 'cascade', why: 'Private, as dives — one diver\'s named cylinder sets.' },
   'certifications.user_id': { action: 'cascade', why: 'Private, as dives — the §6 wallet is one person\'s cards.' },
   'dive_samples.user_id': {
     action: 'cascade',
@@ -195,9 +193,6 @@ const POSTGRES_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
       "diver's logbook, so ownership is the server's question alone — it is what RLS keys " +
       'on, and it arrives on a local row only at §7\'s guest-to-account migration, which ' +
       'writes it into the pushed payload rather than into SQLite.',
-  },
-  gear_presets: {
-    user_id: 'As dives.user_id — ownership is a server-side fact.',
   },
   certifications: {
     user_id:
@@ -232,7 +227,6 @@ const POSTGRES_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
  */
 const LOCAL_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
   dives: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
-  gear_presets: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
   certifications: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
   dive_samples: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
   dive_sites: {
@@ -534,7 +528,6 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       'dive_sites.site_types',
       'dives.equipment',
       'dives.tanks',
-      'gear_presets.tanks',
     ];
     const arrays = columnDefinitions.filter((column) => SETS.includes(`${column.table}.${column.name}`));
     expect(arrays.map((column) => `${column.table}.${column.name}`).sort()).toEqual(SETS);
@@ -599,7 +592,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // it, so created_by is nulled rather than cascaded — which is also why that column is
     // nullable while dives.user_id is not. M2c's `delete_account` is one `delete from
     // auth.users`, so THIS is the rule it fires: there is no second list of DELETE statements
-    // in the RPC, deliberately (§4.1), which makes these seven definitions load-bearing.
+    // in the RPC, deliberately (§4.1), which makes these six definitions load-bearing.
     //
     // Read exhaustively out of the schema rather than from a hand list of tables. The version
     // this replaced named five tables and missed `profiles.id` entirely — its cascade could

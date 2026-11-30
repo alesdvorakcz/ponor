@@ -17,7 +17,7 @@ export interface LiveQueryResult {
  * Whether a `useLiveQuery` has produced an answer yet — rows, or a failure.
  *
  * **One owner, because two hooks need the identical predicate.** `useDives` and
- * `useGearPresets` both have to tell "nothing to show" from "nothing read yet", and the two
+ * `useCertifications` both have to tell "nothing to show" from "nothing read yet", and the two
  * of them stating that rule separately is §4.1's defining defect with a fresh coat of paint:
  * one of them gets "simplified" later, the two screens that share a diver's afternoon start
  * disagreeing about what silence means, and nothing fails.
@@ -29,9 +29,9 @@ export interface LiveQueryResult {
  * (drizzle-orm/expo-sqlite/query.js), and both of this app's live reads are plain
  * `db.select().from(...)` builders rather than relational queries — so `data` is an EMPTY
  * ARRAY from the very first render, before any statement has been executed. Every consumer was
- * therefore told "there are no dives" and "there are no presets" before either had been looked
+ * therefore told "there are no dives" and "there are no cards" before either had been looked
  * up, could not tell that from the truth, and three screens said so out loud: "Dive not
- * found." over a dive that was there, "may have been deleted" over a preset that was not, and
+ * found." over a dive that was there, "may have been deleted" over a card that was not, and
  * a blank edit form over a real dive. The `?? []` both hooks carry never had anything to do
  * with it; `useLiveQuery`'s own initial state did.
  *

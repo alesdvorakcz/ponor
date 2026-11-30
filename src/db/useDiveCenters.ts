@@ -13,7 +13,7 @@ export interface DiveCenterListState {
   centers: DiveCenter[];
   /**
    * Whether the read has produced an answer yet — rows, or a failure (`isResolved`,
-   * db/liveQuery.ts). The same name and the same meaning as `useDives`', `useGearPresets`' and
+   * db/liveQuery.ts). The same name and the same meaning as `useDives`', `useCertifications`' and
    * `useDiveSites`' own `resolved`, which is the requirement rather than a coincidence.
    *
    * It matters here for `useDiveSites`' reason twice over: a centre reaches this table either
@@ -49,7 +49,7 @@ export interface DiveCenterListState {
  * reference is already stable until the query genuinely re-runs).
  *
  * **Its own hook rather than a field on `useDiveSites()`.** They are two tables and two
- * questions, and the direction that matters is the one `useGearPresets` records at length: a
+ * questions, and the direction that matters is the one `useCertifications` records at length: a
  * failed centres read must not take the diver's sites off the map, and a failed sites read must
  * not empty the centres directory.
  *

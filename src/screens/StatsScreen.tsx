@@ -162,7 +162,7 @@ function Counter({
 }
 
 /** A named group of counters — §0.6's cluster label over its rows, the same object *Conditions*
- * and *Cylinder presets* are on the three screens that already draw one. The first row's own
+ * and *Certifications* are on the screens that already draw one. The first row's own
  * top hairline is what separates the heading from it, which is why the heading carries only its
  * bottom padding (`statsSectionTitle`, theme/styles.ts). */
 function Group({ title, styles, children }: { title: string; styles: Styles; children: ReactNode }) {

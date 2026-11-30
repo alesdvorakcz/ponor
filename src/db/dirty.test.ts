@@ -55,19 +55,7 @@ import {
   updateDive,
   wipeDives,
 } from './dives';
-import * as presetsModule from './gearPresets';
-import {
-  adoptGearPresets,
-  applyPulledGearPresets,
-  clearGearPresetDirtyFlags,
-  createGearPreset,
-  pendingGearPresets,
-  softDeleteGearPreset,
-  tombstoneAllGearPresets,
-  updateGearPreset,
-  wipeGearPresets,
-} from './gearPresets';
-import { certifications, diveCenters, diveSamples, diveSites, dives, gearPresets } from './schema';
+import { certifications, diveCenters, diveSamples, diveSites, dives } from './schema';
 import { createTestDb, type TestDb } from './testDb';
 
 /**
@@ -168,11 +156,6 @@ const aDive = async (database: TestDb): Promise<Subject> => {
   return { table: dives, id: dive.id, updatedAt: dive.updatedAt };
 };
 
-const aPreset = async (database: TestDb): Promise<Subject> => {
-  const preset = await createGearPreset(database, { name: 'twin 12 steel' });
-  return { table: gearPresets, id: preset.id, updatedAt: preset.updatedAt };
-};
-
 const aSite = async (database: TestDb): Promise<Subject> => {
   const site = await createDiveSite(database, { name: 'Blue Hole' });
   return { table: diveSites, id: site.id, updatedAt: site.updatedAt };
@@ -204,13 +187,6 @@ function required(given: Subject | null): Subject {
  */
 async function pulledDive(database: TestDb, id: string) {
   const seed = await createDive(database, { date: '2026-08-16', maxDepthM: 18 });
-  const { dirty: _flag, ...row } = seed;
-  return { ...row, id, updatedAt: '2099-01-01T00:00:00.000Z' };
-}
-
-/** `pulledDive` for a preset. */
-async function pulledPreset(database: TestDb, id: string) {
-  const seed = await createGearPreset(database, { name: 'alu 80' });
   const { dirty: _flag, ...row } = seed;
   return { ...row, id, updatedAt: '2099-01-01T00:00:00.000Z' };
 }
@@ -324,83 +300,6 @@ const DIVES: Record<keyof typeof divesModule, WritePath> = {
   diveRowsQuery: { reads: 'A query builder for useLiveQuery.' },
   listDives: { reads: 'A read.' },
   pendingDives: { reads: 'The push set — reads the flag, never moves it.' },
-};
-
-const PRESETS: Record<keyof typeof presetsModule, WritePath> = {
-  createGearPreset: {
-    leaves: 'dirty',
-    when: async (database) => {
-      const preset = await createGearPreset(database, { name: 'alu 80' });
-      return { table: gearPresets, id: preset.id };
-    },
-  },
-  updateGearPreset: {
-    leaves: 'dirty',
-    given: aPreset,
-    when: async (database, given) => {
-      const subject = required(given);
-      await updateGearPreset(database, subject.id, { name: 'twin 12 steel, nitrox' });
-      return subject;
-    },
-  },
-  softDeleteGearPreset: {
-    leaves: 'dirty',
-    given: aPreset,
-    when: async (database, given) => {
-      const subject = required(given);
-      await softDeleteGearPreset(database, subject.id);
-      return subject;
-    },
-  },
-  clearGearPresetDirtyFlags: {
-    leaves: 'clean',
-    given: aPreset,
-    when: async (database, given) => {
-      const subject = required(given);
-      await clearGearPresetDirtyFlags(database, [
-        { id: subject.id, updatedAt: subject.updatedAt ?? '' },
-      ]);
-      return subject;
-    },
-  },
-  tombstoneAllGearPresets: {
-    // §7.4's start over, for presets — `tombstoneAllDives` above carries the reasoning.
-    leaves: 'dirty',
-    given: aPreset,
-    when: async (database, given) => {
-      const subject = required(given);
-      await tombstoneAllGearPresets(database, stampLocalWrite());
-      return subject;
-    },
-  },
-  adoptGearPresets: {
-    leaves: 'dirty',
-    given: aPreset,
-    when: async (database, given) => {
-      const subject = required(given);
-      await adoptGearPresets(database);
-      return subject;
-    },
-  },
-  applyPulledGearPresets: {
-    leaves: 'clean',
-    when: async (database) => {
-      await applyPulledGearPresets(database, [await pulledPreset(database, 'pulled-preset')]);
-      return { table: gearPresets, id: 'pulled-preset' };
-    },
-  },
-  wipeGearPresets: {
-    erases: '\u00a77.4\u2019s sign-out: the row goes, so there is no flag left to have a state.',
-    table: gearPresets,
-    seed: aPreset,
-    erase: (database) => wipeGearPresets(database),
-  },
-  getGearPreset: { reads: 'A read.' },
-  countPendingGearPresets: { reads: 'Counts the push set \u2014 reads the flag, never moves it.' },
-  gearPresetRowsQuery: { reads: 'A query builder for useLiveQuery.' },
-  toGearPresets: { reads: 'Rows to sorted domain presets — a mapper.' },
-  listGearPresets: { reads: 'A read.' },
-  pendingGearPresets: { reads: 'The push set — reads the flag, never moves it.' },
 };
 
 /** `pulledDive` for a certification. */
@@ -760,7 +659,6 @@ const CATALOGUE: Record<keyof typeof catalogueModule, WritePath> = {
 
 const OWNERS: Record<string, { module: Record<string, unknown>; paths: Record<string, WritePath> }> = {
   'db/dives.ts': { module: divesModule, paths: DIVES },
-  'db/gearPresets.ts': { module: presetsModule, paths: PRESETS },
   'db/certifications.ts': { module: certificationsModule, paths: CERTIFICATIONS },
   'db/diveSamples.ts': { module: diveSamplesModule, paths: DIVE_SAMPLES },
   'db/catalogue.ts': { module: catalogueModule, paths: CATALOGUE },
@@ -801,8 +699,6 @@ describe('every write path is classified, and the classification is exhaustive (
       // create · update · reorder · soft-delete · clear · adopt · apply-pulled · repoint ·
       // tombstone-all (M3j)
       'db/dives.ts': 9,
-      // create · update · soft-delete · clear · adopt · apply-pulled · tombstone-all
-      'db/gearPresets.ts': 7,
       // create · update · soft-delete · clear · adopt · apply-pulled (M3b) · tombstone-all
       'db/certifications.ts': 7,
       // put (create+update in one) · tombstone · clear · adopt · apply-pulled · tombstone-all ·
@@ -817,13 +713,13 @@ describe('every write path is classified, and the classification is exhaustive (
         `${owner}: ${floor}`,
       );
     }
-    expect(writePaths.length).toBe(38);
+    expect(writePaths.length).toBe(31);
 
     // §7.4's erases, counted the same way and for the same reason: one filed as a read would
     // never be run, and a sign-out that quietly left a table behind is a device holding one
     // person's logbook after they have gone.
-    // dives · presets · cards · series · sites · centres
-    expect(erasePaths.length).toBe(6);
+    // dives · cards · series · sites · centres
+    expect(erasePaths.length).toBe(5);
 
     // And a read is classified with a reason, not with an empty string.
     for (const { paths } of Object.values(OWNERS)) {
@@ -876,11 +772,11 @@ describe('the flag is a consequence of a write, never its subject (§4.1)', () =
     const dive = await createDive(db, forged);
     expect(await isDirty(dives, dive.id)).toBe(true);
 
-    const preset = await createGearPreset(db, {
-      name: 'alu 80',
+    const card = await createCertification(db, {
+      agency: 'PADI',
       dirty: false,
-    } as unknown as Parameters<typeof createGearPreset>[1]);
-    expect(await isDirty(gearPresets, preset.id)).toBe(true);
+    } as unknown as Parameters<typeof createCertification>[1]);
+    expect(await isDirty(certifications, card.id)).toBe(true);
   });
 
   it('treats a patch of nothing but a forged flag as the no-op it is', async () => {
@@ -940,23 +836,13 @@ describe('a write that changes nothing must not flag (§6, §7)', () => {
     expect(await isDirty(dives, dive.id)).toBe(false);
   });
 
-  it('updateGearPreset asked for what is already stored leaves the flag alone', async () => {
-    const preset = await createGearPreset(db, { name: 'twin 12 steel' });
-    await setFlag(gearPresets, preset.id, false);
-    await tick();
-
-    const unchanged = await updateGearPreset(db, preset.id, { name: 'twin 12 steel', tanks: [] });
-
-    expect(unchanged.updatedAt).toBe(preset.updatedAt);
-    expect(await isDirty(gearPresets, preset.id)).toBe(false);
-  });
 });
 
 describe('the announcement a write makes (§7.5’s save trigger)', () => {
   /**
    * §7.5's third trigger is "a debounced 10 s after any save", and `onLocalWrite` is how the
    * engine hears about one. It is subscribed here, at the one choke point, rather than at the
-   * eight sites across three repositories that flag a row — this file's whole reason.
+   * sites across the repositories that flag a row — this file's whole reason.
    *
    * Everything below fails silently if it goes: a listener that is never called is a logbook
    * that never syncs until the diver next foregrounds the app, and a listener that is called
@@ -972,16 +858,15 @@ describe('the announcement a write makes (§7.5’s save trigger)', () => {
     stop();
   });
 
-  it('tells it again for a preset, a card, a site and a centre — every table §7 pushes', async () => {
+  it('tells it again for a card, a site and a centre — every table §7 pushes', async () => {
     const heard: number[] = [];
     const stop = onLocalWrite(() => heard.push(1));
 
-    await createGearPreset(db, { name: 'twin 12 steel' });
     await createCertification(db, { agency: 'PADI' });
     await createDiveSite(db, { name: 'Blue Hole' });
     await createDiveCenter(db, { name: 'Dahab Divers' });
 
-    expect(heard.length).toBe(4);
+    expect(heard.length).toBe(3);
     stop();
   });
 
@@ -1125,26 +1010,14 @@ describe('the push set (§7.1)', () => {
     expect(pending.at(0)?.deletedAt).not.toBeNull();
   });
 
-  it('holds a deleted preset, for the same reason', async () => {
-    const preset = await createGearPreset(db, { name: 'alu 80' });
-    await clearGearPresetDirtyFlags(db, [{ id: preset.id, updatedAt: preset.updatedAt }]);
-    await tick();
-    await softDeleteGearPreset(db, preset.id);
-
-    expect((await pendingGearPresets(db)).map((row) => row.id)).toEqual([preset.id]);
-  });
-
   it('holds nothing once everything has gone up', async () => {
     const dive = await createDive(db, { date: '2026-08-16' });
-    const preset = await createGearPreset(db, { name: 'alu 80' });
     const site = await createDiveSite(db, { name: 'Blue Hole' });
 
     await clearDiveDirtyFlags(db, [{ id: dive.id, updatedAt: dive.updatedAt }]);
-    await clearGearPresetDirtyFlags(db, [{ id: preset.id, updatedAt: preset.updatedAt }]);
     await clearDiveSiteDirtyFlags(db, [{ id: site.id, updatedAt: site.updatedAt }]);
 
     expect(await pendingDives(db)).toEqual([]);
-    expect(await pendingGearPresets(db)).toEqual([]);
     expect(await pendingDiveSites(db)).toEqual([]);
   });
 });
@@ -1196,7 +1069,6 @@ describe('the owners are the only writers, and every write of theirs carries the
   const SRC = path.join(__dirname, '..');
   const OWNER_SOURCES = [
     'dives.ts',
-    'gearPresets.ts',
     'certifications.ts',
     'diveSamples.ts',
     'catalogue.ts',
@@ -1225,7 +1097,6 @@ describe('the owners are the only writers, and every write of theirs carries the
    */
   const WRITERS: Record<string, { readonly role: 'synced' | 'mechanism' | 'local'; readonly why: string }> = {
     'db/dives.ts': { role: 'synced', why: '§4.1: every write to a dive.' },
-    'db/gearPresets.ts': { role: 'synced', why: '§4.1: every write to a preset.' },
     'db/certifications.ts': { role: 'synced', why: "§4.1, M3b: every write to a diver's card." },
     'db/diveSamples.ts': {
       role: 'synced',
@@ -1248,8 +1119,7 @@ describe('the owners are the only writers, and every write of theirs carries the
   };
 
   it('lets only the repositories write to the database at all (§4.1)', () => {
-    // §4.1 gives every write to a dive to `db/dives.ts` and every write to a preset to
-    // `db/gearPresets.ts`; M2d adds the catalogue's to `db/catalogue.ts` and M3b the wallet's
+    // §4.1 gives every write to a dive to `db/dives.ts`; M2d adds the catalogue's to `db/catalogue.ts` and M3b the wallet's
     // to `db/certifications.ts`. That is what makes "every write sets the flag" checkable at
     // all: a screen or a hook issuing its own UPDATE would be outside every rule above, and
     // would fail nothing.
@@ -1331,13 +1201,11 @@ describe('the owners are the only writers, and every write of theirs carries the
     // NULL with **no Drizzle default**, so Drizzle's own insert type requires it. Every
     // `@ts-expect-error` below is an assertion that `npm run typecheck` still refuses the row
     // — delete the flag from `schema.ts`'s `dirtyFlag`, or give it a `.default()`, and these
-    // six lines stop erroring and the gate goes red.
+    // five lines stop erroring and the gate goes red.
     const stamps = { createdAt: '2026-08-16T00:00:00.000Z', updatedAt: '2026-08-16T00:00:00.000Z' };
 
     // @ts-expect-error — a dive insert with no flag
     const dive: typeof dives.$inferInsert = { id: 'a', date: '2026-08-16', ...stamps };
-    // @ts-expect-error — a preset insert with no flag
-    const preset: typeof gearPresets.$inferInsert = { id: 'b', name: 'alu 80', ...stamps };
     // @ts-expect-error — a certification insert with no flag
     const card: typeof certifications.$inferInsert = { id: 'e', ...stamps };
     // @ts-expect-error — a site insert with no flag
@@ -1347,10 +1215,9 @@ describe('the owners are the only writers, and every write of theirs carries the
     // @ts-expect-error — a series insert with no flag
     const series: typeof diveSamples.$inferInsert = { id: 'f', ...stamps };
 
-    // Used, so the six declarations are not dead code the linter would ask to delete.
-    expect([dive, preset, site, centre, card, series].map((row) => row.id)).toEqual([
+    // Used, so the five declarations are not dead code the linter would ask to delete.
+    expect([dive, site, centre, card, series].map((row) => row.id)).toEqual([
       'a',
-      'b',
       'c',
       'd',
       'e',

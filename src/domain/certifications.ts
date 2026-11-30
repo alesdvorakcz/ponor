@@ -6,8 +6,7 @@ import type { Certification } from './types';
  * The rules a certification card (DESIGN.md §3, §6) obeys that are not about storing one:
  * what order a wallet is read in, whether a card has run out, and what refuses a save.
  *
- * **Here rather than in `db/certifications.ts`**, on `domain/presets.ts`' own precedent one
- * object over: `db/` is the repository layer, and every rule below is asked by a *screen* —
+ * **Here rather than in `db/certifications.ts`**, on the same split `domain/logbook.ts` makes: `db/` is the repository layer, and every rule below is asked by a *screen* —
  * the wallet list orders itself, the editor decides whether to write. A screen reaching into
  * the database layer for a pure comparison inverts the dependency for functions that never
  * touch a row.
@@ -37,7 +36,7 @@ import type { Certification } from './types';
  * What a card with nothing in it is refused with.
  *
  * **§1 binds a dive, and a save this refuses is not a dive** — the same distinction
- * `presetRefusal` (domain/presets.ts) already draws, and `setDivesBefore` before it. Nothing
+ * `setDivesBefore` already draws. Nothing
  * here is on the path between a diver surfacing and their dive being logged; a wallet row is
  * written once, on dry land, from a plastic card in hand.
  *
@@ -72,7 +71,7 @@ export const CERTIFICATION_FIELDS = [
 /**
  * What the editor is allowed to write, and whether it may write at all.
  *
- * `presetRefusal`'s shape (domain/presets.ts): the verdict, the sentence, and the values as
+ * The shape of a refusal: the verdict, the sentence, and the values as
  * they would actually be stored — so the screen decides *where* to say it and nothing else.
  */
 export interface CertificationRefusal {
@@ -153,9 +152,8 @@ export function certificationExpiry(expiresOn: string | null, today: string): Ex
  *
  * Two rejected alternatives, recorded so they are not re-proposed:
  *
- * *Alphabetically by course*, which is what `comparePresets` does one module over and is
- * wrong here for the reason that one is right there. A preset's name is a label the diver
- * chose and scans by; a wallet is a sequence — Open Water, Advanced, Nitrox, Rescue — and
+ * *Alphabetically by course*, which suits a list of names a diver scans by and is wrong here:
+ * a wallet is a sequence — Open Water, Advanced, Nitrox, Rescue — and
  * alphabetical order scrambles a progression into "Advanced, Nitrox, Open Water, Rescue".
  *
  * *Creation order*, which is what the rows come back in and therefore what a missing

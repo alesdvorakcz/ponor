@@ -65,14 +65,10 @@ const SEARCHABLE_FIELDS: readonly (keyof Pick<
  * fold *here*, and both features got it in the same edit. Written twice, it would have
  * landed in one and quietly left the other behind.
  *
- * **Its deliberate near-duplicate is `presetNameKey` (domain/presets.ts)**, which was the same
- * expression until this line changed and must still not be merged with it (§4.1: "a deliberate
- * near-duplicate names its siblings"). That one is an *identity key* — whether two presets are
- * the same preset — and it must never move. This one is a *match fold*, and §10 had it moving
- * in M2. **They have now genuinely parted**, which is the whole reason the note was there:
- * folding preset names too would make `Zelezna` and `Železná` one preset, so a diver renaming
- * one would silently collide with a preset spelled differently. `presets.test.ts` holds that
- * apart by name.
+ * **This is a *match fold*, not an identity key**, and the two must not be merged: folding an
+ * identity would make `Zelezna` and `Železná` one thing, so a rename would silently collide
+ * with a record spelled differently. (`presetNameKey` was the identity key beside it until
+ * #44 removed presets.)
  */
 export function foldForMatching(text: string): string {
   return text
