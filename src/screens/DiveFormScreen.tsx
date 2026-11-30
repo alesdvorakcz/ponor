@@ -276,10 +276,10 @@ function carryOverSource(mode: 'create' | 'edit', dives: Dive[]): Dive | null {
  * `tanks` is taken from the spread as carried — `[]`, or a deco with no back gas, included —
  * and the back gas is put in front of it afterwards (`withBackGasSeeded`, in `seedStateFor`),
  * once the carried marks are known, so the marks stay on what was carried and the back gas put
- * first wears none. `[]` is a legitimate value on the previous dive — "an empty array already means no
- * cylinders recorded" (DESIGN.md §6) — but the gas group, which draws its rows from the back-gas
- * cylinder the form holds, would offer no gas, no cylinder and no pressures to fill in; two
- * divers who both left the group untouched would also see different forms purely because of
+ * first wears none. `[]` is a legitimate value on the previous dive — "an empty array already
+ * means no cylinders recorded" (DESIGN.md §6) — but the gas group, which draws its rows from the
+ * back-gas cylinder the form holds, would offer no gas, no cylinder and no pressures to fill in;
+ * two divers who both left the group untouched would also see different forms purely because of
  * what their previous dives happened to record. What the previous dive recorded is a fact about
  * that dive, not about this one.
  *
