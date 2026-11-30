@@ -154,6 +154,29 @@ describe('upgrading a device whose sites have no altitude yet (§6, #31)', () =>
   });
 });
 
+describe('upgrading a device whose dives have no features or course yet (§6, #63)', () => {
+  it('adds an empty features set and a null course, and leaves every stored dive as it was', () => {
+    const target = journal.entries.findIndex((entry) => sqlOf(entry).includes('`features`'));
+    expect(target).toBeGreaterThan(0);
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-11-30T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dives (id, date, status, max_depth_m, created_at, updated_at, dirty)
+         values ('d1', '2026-08-16', 'logged', 32, '${stamp}', '${stamp}', 0)`,
+    );
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(sqlite.prepare('select max_depth_m, features, course from dives').get()).toEqual({
+      max_depth_m: 32,
+      features: '[]',
+      course: null,
+    });
+  });
+});
+
 describe('upgrading a device whose dives carry their own GPS point (§6, #39)', () => {
   /**
    * A dive's place is its site since #39, and the pair went from `dives` — on the device by

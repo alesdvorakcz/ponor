@@ -117,6 +117,8 @@ function toDive(row: typeof dives.$inferSelect): Dive {
     ...row,
     tanks: normalizeTanks(row.tanks),
     equipment: Array.isArray(row.equipment) ? row.equipment : [],
+    // #63's set, guarded for the same reason.
+    features: Array.isArray(row.features) ? row.features : [],
   } as Dive;
 }
 

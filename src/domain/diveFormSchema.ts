@@ -32,9 +32,11 @@ import {
   type Dive,
   type DiveSite,
   type DiveStatus,
+  type DiveFeature,
   type Equipment,
   type Tank,
 } from './types';
+import { wordsOf } from './words';
 
 /**
  * A comma read as the decimal point it is on this form.
@@ -327,13 +329,15 @@ export function optionNote<T extends string | number>(options: readonly T[], val
  *
  * The array is **copied**, not passed through, so nothing downstream can mutate the value a
  * caller still holds — and so a `Object.is` comparison in `toDivePatch` can never
- * accidentally succeed by aliasing rather than by the sets actually matching. `sameEquipment`
+ * accidentally succeed by aliasing rather than by the sets actually matching. `sameTokenSet`
  * below is what compares them honestly.
  */
-const optionalTokenSet = z
-  .unknown()
-  .transform((raw) => (Array.isArray(raw) ? ([...raw] as Equipment[]) : []))
-  .default([]);
+function tokenSet<T extends string>() {
+  return z
+    .unknown()
+    .transform((raw) => (Array.isArray(raw) ? ([...raw] as T[]) : []))
+    .default([]);
+}
 
 /**
  * A picker-backed field restricted to a fixed option set (entry, salinity,
@@ -538,13 +542,17 @@ export const diveFormSchema = z.object({
   // a set. Thickness is a number rather than a token so a 5 mm suit is sayable.
   suit: optionalPicked(SUIT_VALUES),
   suitThicknessMm: optionalNumber,
-  equipment: optionalTokenSet,
+  equipment: tokenSet<Equipment>(),
   weightsKg: optionalNumber,
   weightsFeel: optionalPicked(WEIGHTS_FEEL_VALUES),
 
   // People.
   buddy: optionalText,
   guide: optionalText,
+
+  // On this dive (#63): what the dive included, and the course it was part of.
+  features: tokenSet<DiveFeature>(),
+  course: optionalText,
 
   // Notes & rating.
   title: optionalText,
@@ -991,7 +999,7 @@ export function sameTanks(before: readonly Tank[], after: readonly Tank[]): bool
  * `['hood', 'hood']` and `['hood', 'gloves']` the same size and then find every member of
  * the first present in the second.
  */
-export function sameEquipment(before: readonly Equipment[], after: readonly Equipment[]): boolean {
+export function sameTokenSet(before: readonly string[], after: readonly string[]): boolean {
   const first = new Set<string>(before);
   const second = new Set<string>(after);
   if (first.size !== second.size) return false;
@@ -999,6 +1007,25 @@ export function sameEquipment(before: readonly Equipment[], after: readonly Equi
     if (!second.has(token)) return false;
   }
   return true;
+}
+
+/**
+ * A course belongs to a training dive (#63): without `training` among the features it is
+ * `null`, so turning Training off clears the course instead of leaving a stale one behind. A
+ * member is the word it holds (`wordsOf`): a synced ` training` is Training. Applied where the
+ * form is saved, on both the create and the edit path.
+ *
+ * **An edit passes the `stored` dive, and clears only a course the form turned Training off
+ * over** (#63's review). Without Training the course row is not drawn, so the course stays what
+ * was stored: one another client saved without Training survives a save that changed the rating,
+ * and one typed while Training was on and then hidden is not saved.
+ */
+export function withCourseOnlyForTraining<
+  T extends { features: readonly string[]; course: string | null },
+>(values: T, stored?: { features: readonly string[]; course: string | null }): T {
+  if (wordsOf(values.features).includes('training')) return values;
+  if (stored !== undefined && !wordsOf(stored.features).includes('training')) return { ...values, course: stored.course };
+  return { ...values, course: null };
 }
 
 /**
@@ -1042,7 +1069,7 @@ export function toDivePatch(
   units: UnitSystem,
 ): Partial<Omit<Dive, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'manualOrder'>> {
   const patch: Record<string, unknown> = {};
-  const { tanks, equipment, ...rest } = values;
+  const { tanks, equipment, features, ...rest } = values;
   const before = original as unknown as Record<string, unknown>;
 
   for (const key of Object.keys(rest) as (keyof typeof rest)[]) {
@@ -1070,9 +1097,11 @@ export function toDivePatch(
   if (!sameTanks(currentTanks, nextTanks)) patch.tanks = nextTanks;
 
   // Lifted out of the loop above for the same reason `tanks` is: an array field compared
-  // with `Object.is` reports a change on every save for ever. `sameEquipment`'s own docblock
+  // with `Object.is` reports a change on every save for ever. `sameTokenSet`'s own docblock
   // has the §7 last-write-wins cost of getting that wrong.
-  if (!sameEquipment(original.equipment, equipment)) patch.equipment = equipment;
+  if (!sameTokenSet(original.equipment, equipment)) patch.equipment = equipment;
+  // The features set is compared the same way, for the same reason (#63).
+  if (!sameTokenSet(original.features, features)) patch.features = features;
 
   return patch;
 }

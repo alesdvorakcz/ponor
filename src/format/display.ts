@@ -2064,6 +2064,19 @@ export function formatEquipmentToken(token: string): string {
 }
 
 /**
+ * One "on this dive" feature as its word (#63): a site type through the site's own words, so the
+ * tile and the site page agree, *Night* and *Training* from `vocabulary.diveFeatures`.
+ *
+ * `null` for a token this build does not know — a newer client's feature is stored and flagged
+ * (§10), never drawn, so there is no capitalised guess to show.
+ */
+export function formatFeature(token: string): string | null {
+  if (known<string>(SITE_TYPE_VALUES, token)) return formatPlaceToken('siteTypes', token);
+  if (token === 'night' || token === 'training') return t(`vocabulary.diveFeatures.${token}` as TranslationKey);
+  return null;
+}
+
+/**
  * What a cylinder is made of, e.g. "Steel".
  *
  * The fifth member of the set above, and it arrives late because the rule was written

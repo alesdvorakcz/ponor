@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   Controller,
   useForm,
@@ -32,9 +32,8 @@ import { FieldNote } from '../components/FieldNote';
 import { CarriedMark, clearedAnnouncement, clearedTag } from '../components/CarriedMark';
 import { ClearFieldControl } from '../components/ClearFieldControl';
 import { DepthGlyph, drawnIcon } from '../components/ConditionIcon';
-import { FocusChainProvider, useFocusChainStep } from '../components/FocusChain';
+import { FocusChainProvider } from '../components/FocusChain';
 import { RevealingScrollView } from '../components/FormReveal';
-import { FormField, type OfferedSuggestion } from '../components/FormField';
 import { FormGroup } from '../components/FormGroup';
 import { OptionChips } from '../components/OptionChips';
 import { RatingDot, filledDotCount } from '../components/RatingDots';
@@ -51,6 +50,7 @@ import { useUnitSystem } from '../db/useUnitSystem';
 import { CARRIED_FIELDS, carryOverFrom, shiftTankPaths, type TankMove } from '../domain/carryOver';
 import { blankBackGas, withBackGas } from '../domain/cylinders';
 import { todayCalendarDate } from '../domain/datetime';
+import { siteWaysIn, waterFold } from '../domain/onThisDive';
 import { type PlaceKind } from '../domain/placePicker';
 import {
   diveFormSchema,
@@ -65,15 +65,11 @@ import {
   type DiveFormInput,
   type DiveFormValues,
   type TankFormInput,
+  withCourseOnlyForTraining,
 } from '../domain/diveFormSchema';
 import { isOcean, salinityFor, siteDefaultFills, type InheritedValues, type SiteDefaults } from '../domain/siteDefaults';
-import {
-  asInlineSuggestedField,
-  pairedIdField,
-  suggestFrom,
-  suggestionHistory,
-  type SuggestedField,
-} from '../domain/suggest';
+import { nightAt } from '../domain/sun';
+import { pairedIdField, type SuggestedField } from '../domain/suggest';
 import {
   CONDITION_SCALE_VALUES,
   ENTRY_VALUES,
@@ -98,8 +94,6 @@ import {
   formatEntry,
   formatEquipmentToken,
   formatSalinity,
-  formatSuggestionMeta,
-  formatSuggestionsTitle,
   formatSurge,
   formatSuit,
   formatVisibility,
@@ -119,6 +113,8 @@ import { resolveScheme } from '../theme/resolve';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { GasGroupBody, assumptionWrites, cylinderRowStartsOpen, tankFieldOrder } from './DiveFormGas';
+import { featuresHeld, OnThisDiveSection, withFeature } from './DiveFormOnThisDive';
+import { ControlledTextField } from './DiveFormTextField';
 
 /**
  * The cylinder an untouched form shows (#44): the back gas, on air, with nothing else said. Air
@@ -202,6 +198,8 @@ export function blankFormValues(): DiveFormInput {
     weightsFeel: null,
     buddy: null,
     guide: null,
+    features: [],
+    course: null,
     title: null,
     notes: null,
     rating: null,
@@ -870,14 +868,24 @@ export const FORM_GROUPS: Record<FormGroupId, FormGroupSpec> = {
 export const CORE_STRIP_FIELDS: readonly FieldPath<DiveFormInput>[] = ['date', 'siteName', 'centerName'];
 
 /**
- * **Every field on the form, top to bottom** — the core strip, then each group's fields in the
- * order `FORM_GROUP_IDS` renders the groups (2026-11-14). It is what the return key walks
+ * **#63's *On this dive* section**, under the core strip and outside it: what one dive included,
+ * always in view, and a training dive's course. Not a group — nothing in it ever folds away — and
+ * not in the strip, which says which dive this is rather than what it was. `guide` keeps *People*
+ * as its home here; while Training is held it is drawn beside the course as *Instructor*, and only
+ * there (`OnThisDiveSection`).
+ */
+export const ON_THIS_DIVE_FIELDS: readonly FieldPath<DiveFormInput>[] = ['features', 'course'];
+
+/**
+ * **Every field on the form, top to bottom** — the core strip, #63's *On this dive* under it, then
+ * each group's fields in the order `FORM_GROUP_IDS` renders the groups (2026-11-14). It is what the return key walks
  * (components/FocusChain.tsx): read off the two lists that already state the order rather than
  * written out a third time, so the walk cannot disagree with the screen. It names pickers and
  * chip rows too; only text fields on screen ever register, so those are stepped over.
  */
 export const FORM_FIELD_ORDER: readonly FieldPath<DiveFormInput>[] = [
   ...CORE_STRIP_FIELDS,
+  ...ON_THIS_DIVE_FIELDS,
   ...FORM_GROUP_IDS.flatMap((id) => FORM_GROUPS[id].fields),
 ];
 
@@ -940,6 +948,27 @@ function valueAtPath(values: DiveFormInput, path: string): unknown {
 }
 
 /**
+ * Whether a field is drawn in its group on this dive. Every one is except `guide` on a training dive
+ * (#63), which is drawn up beside the course as *Instructor* instead — so its value must not open
+ * *People* over a group that does not show it, the "group that opens for a value no row shows"
+ * this file's placement test is written against.
+ */
+function drawnInItsGroup(values: DiveFormInput, field: FieldPath<DiveFormInput>): boolean {
+  return field !== 'guide' || !hasTraining(values.features);
+}
+
+/** A token set as the form holds it — `unknown` until the schema has read it (`tokenSet`). */
+function asTokens(value: unknown): string[] {
+  return Array.isArray(value) ? (value as string[]) : [];
+}
+
+/** Whether a set holds Training — what moves the guide up and shows the course (#63). A member is
+ * the word it holds (`wordsOf`): a synced ` training` is Training. */
+function hasTraining(features: unknown): boolean {
+  return wordsOf(features).includes('training');
+}
+
+/**
  * Which of §2.2's groups should be open, before the diver touches anything: **"a group opens
  * when the diver opened it last time, or when this dive already has a value in it"** — and,
  * where they have said neither, when the group starts open (`FormGroupSpec.startsOpen`, M1i).
@@ -996,7 +1025,8 @@ export function defaultOpenGroups(
   const open = new Set<string>(Object.keys(remembered).filter((id) => remembered[id] === true));
   for (const id of FORM_GROUP_IDS) {
     if (remembered[id] === undefined && (logbookEmpty || FORM_GROUPS[id].startsOpen)) open.add(id);
-    if (FORM_GROUPS[id].fields.some((field) => holdsValue(valueAtPath(values, field), field))) open.add(id);
+    const shown = FORM_GROUPS[id].fields.filter((field) => drawnInItsGroup(values, field));
+    if (shown.some((field) => holdsValue(valueAtPath(values, field), field))) open.add(id);
   }
   return open;
 }
@@ -1066,184 +1096,6 @@ async function pairedSite(id: string): Promise<SiteDefaults | null> {
   } catch {
     return null;
   }
-}
-
-interface ControlledTextFieldProps {
-  control: FormControl;
-  name: FieldPath<DiveFormInput>;
-  label: string;
-  scheme: ColorScheme;
-  keyboardType?: 'default' | 'decimal-pad' | 'number-pad';
-  multiline?: boolean;
-  placeholder?: string;
-  /**
-   * **The keyboard's opinion about a word, switched off for the fields that hold names** (M3n).
-   *
-   * Forwarded straight to `FormField`, and set explicitly at the two call sites that need it
-   * rather than inferred from `history` — that prop says a field autocompletes, which is a
-   * different question, and `FormFieldProps.autoCapitalize` already records why these look
-   * joined and are not.
-   */
-  autoCapitalize?: 'none' | 'sentences' | 'words';
-  autoCorrect?: boolean;
-  spellCheck?: boolean;
-  /** §0.6's "figures in mono, names in sans" — set explicitly per field, never inferred.
-   * See `FormFieldProps.mono` for why `keyboardType` is not the same question. */
-  mono?: boolean;
-  /** The figure's unit, drawn as a muted suffix and as the empty field's placeholder (§0.6).
-   * See `FormFieldProps.unit` for why it is not `placeholder`. */
-  unit?: string;
-  /** DESIGN.md §0.6's carried treatment, as one prop — see `CarryOverControls`, and pass it
-   * at every call site rather than only the carried ones. */
-  carryOver?: CarryOverControls;
-  /**
-   * The dives DESIGN.md §2.3's autocomplete draws on — `useDives()`'s own list, minus the
-   * dive being edited (see the render body). Passed at `buddy` and `guide` and omitted
-   * everywhere else: §2.3's other two fields, site and centre, are `ControlledPlaceField`s and
-   * are chosen on a page of their own (issue #19).
-   *
-   * **Which column it draws from is decided by `name` alone**, through
-   * `asInlineSuggestedField` (domain/suggest.ts), never by a second prop spelling the field's
-   * name out again beside the `name` this row already has — the same reasoning
-   * `CarryOverControls` above records for its two callbacks. So a call site cannot ask for an
-   * inline list on a field §2.3 does not name, or on one chosen on its own page, and cannot
-   * wire a row to the wrong column.
-   *
-   * **A pick fills the text and nothing else.** Buddies and guides *"stay private text, not
-   * user accounts"* (§2.3), so a suggestion's id is always `null` here and there is no pair for
-   * this row to keep — §6's pair belongs to the two place rows.
-   */
-  history?: Dive[];
-  /** Forwarded to `FormField.leading`: a figure glyph before the label (issue #6). */
-  leading?: ReactNode;
-}
-
-/**
- * A free-text or numeric field, wired straight to `FormField` — `optionalNumber` and
- * `optionalText` (diveFormSchema.ts) both accept a bare string, so nothing here has to
- * pre-parse what the diver types.
- *
- * `fieldState.error` is read from the `Controller`'s own state rather than from
- * `formState.errors` at the call site, so a field that grows a blocking rule later is
- * covered without this screen keeping a second list of which fields can fail. Note this
- * does NOT change whether the schema accepts or rejects anything; it only makes an existing
- * rejection visible.
- */
-function ControlledTextField({
-  control,
-  name,
-  label,
-  scheme,
-  keyboardType,
-  multiline,
-  placeholder,
-  autoCapitalize,
-  autoCorrect,
-  spellCheck,
-  mono,
-  unit,
-  carryOver,
-  history,
-  leading,
-}: ControlledTextFieldProps) {
-  // Which of §2.3's inline-suggested fields this row is, if it is one at all — read off the
-  // `name` this row already carries. See `history` above for why it is not a prop.
-  const suggested = asInlineSuggestedField(name);
-
-  // This row's place in the form's return-key walk (2026-11-14; components/FocusChain.tsx).
-  // Every text field is a place the walk can land; notes takes no step of its own, because its
-  // return key writes a new line.
-  const step = useFocusChainStep(name, multiline !== true);
-
-  return (
-    <Controller
-      control={control}
-      name={name}
-      render={({ field, fieldState }) => {
-        const text = toInputString(field.value);
-        // §2.3's own history, ranked by `suggestFrom` — this row decides nothing about what
-        // a suggestion is or what order they come in, only that this field's current text is
-        // the query. Computed per render rather than memoised: it is a sort over the diver's
-        // own logbook (a few thousand dives at most, DESIGN.md §4.1's own figure), and a
-        // `Controller`'s render prop is a plain function call, so a hook here would be
-        // illegal rather than merely unnecessary.
-        //
-        // Each one is drawn with what the diver has done under it (2026-11-14, the design
-        // canvas's row): `suggestionHistory` counts the same dives the list is drawn from, the
-        // way the logbook counts, and `display.ts` owns the words. Only for the few rows the
-        // list actually shows, so it is a pass per row over the same few thousand dives. No
-        // trailing figure: the canvas draws one for a site alone, and a site is chosen on its
-        // own page.
-        const suggestions: OfferedSuggestion[] | undefined =
-          suggested !== null && history !== undefined
-            ? suggestFrom(history, suggested, text).map((suggestion) => ({
-                ...suggestion,
-                meta: formatSuggestionMeta(suggestionHistory(history, suggested, suggestion.value), suggested),
-              }))
-            : undefined;
-        return (
-          <>
-            <FormField
-              ref={field.ref}
-              label={label}
-              leading={leading}
-              value={text}
-              // Typing drops the mark immediately (§0.6: "overwriting is just typing, and
-              // drops the chip") — dropping first, then forwarding, so a field currently
-              // showing `carried` never renders even one frame of the new text beside a mark
-              // that no longer describes it.
-              onChange={(newText) => {
-                carryOver?.onDrop(name);
-                field.onChange(newText);
-              }}
-              onBlur={field.onBlur}
-              scheme={scheme}
-              keyboardType={keyboardType}
-              multiline={multiline}
-              placeholder={placeholder}
-              autoCapitalize={autoCapitalize}
-              autoCorrect={autoCorrect}
-              spellCheck={spellCheck}
-              mono={mono}
-              unit={unit}
-              carried={carryOver?.paths.has(name)}
-              cleared={carryOver?.cleared.has(name)}
-              // The ring: same forward, but through `onClear` rather than `onDrop` — the two
-              // gestures are told apart here and nowhere else, and §0.6's third state is what
-              // hangs on the difference (`SeedState.cleared`). The value is FormField's own
-              // `''` — never this field's current (possibly numeric-looking) value — so a
-              // cleared cylinder size reaches `field.onChange` (and from there
-              // `diveFormSchema.ts`'s coercion contract) as the same empty string
-              // `optionalNumber` turns into `null`, not a derived `0`.
-              onClear={(emptied) => {
-                carryOver?.onClear(name);
-                field.onChange(emptied);
-              }}
-              suggestions={suggestions}
-              suggestionsTitle={
-                suggested !== null && suggestions !== undefined && suggestions.length > 0
-                  ? formatSuggestionsTitle(suggested, suggestions.length)
-                  : undefined
-              }
-              returnKeyType={step?.returnKeyType}
-              onSubmitEditing={step?.onSubmitEditing}
-              // Picking is overwriting by another gesture, so it drops the mark exactly as
-              // typing does.
-              onPickSuggestion={
-                suggested === null
-                  ? undefined
-                  : (suggestion) => {
-                      carryOver?.onDrop(name);
-                      field.onChange(suggestion.value);
-                    }
-              }
-            />
-            <FieldNote message={fieldState.error?.message} scheme={scheme} />
-          </>
-        );
-      }}
-    />
-  );
 }
 
 /** What an empty place row reads — §0.6's call to action for a value that is *taken* rather than
@@ -1823,14 +1675,14 @@ function EquipmentTokenField({ label, worn, onChange, scheme }: EquipmentTokenFi
  * wrong: rebuilding the array from the five chips — `EQUIPMENT_VALUES.filter(isOn)` — reads
  * as the obvious implementation and would silently DELETE any token this build has no chip
  * for. §10's "kept, not refused" policy is what makes that reachable rather than
- * theoretical: `optionalTokenSet` (diveFormSchema.ts) deliberately preserves a token written
+ * theoretical: `tokenSet` (diveFormSchema.ts) deliberately preserves a token written
  * by a newer client, and this is the other half of that promise. A diver who toggles their
  * gloves on a dive synced from a future build must not lose whatever that build recorded.
  *
  * The known tokens come out in `EQUIPMENT_VALUES` order — the vocabulary's own order, which
  * `domain/types.ts` says is part of what the list declares — and anything unrecognised is
  * kept, in its own order, after them. Order is not a difference `toDivePatch` can see
- * (`sameEquipment` compares sets), so this is about what the value READS like, not about
+ * (`sameTokenSet` compares sets), so this is about what the value READS like, not about
  * what gets written.
  *
  * **A member is the accessory its word is** (`wordsOf`, PR #72's re-review): a stored ` hood`
@@ -2062,11 +1914,24 @@ function carriedFromLabel(sourceNumber: number | undefined): string {
  */
 export const CARRIED_WITHOUT_A_MARK: ReadonlySet<string> = new Set(['siteId', 'centerId', 'equipment']);
 
+/**
+ * The carried fields whose mark is drawn **only while the set holds Training** (#63): the set's
+ * own mark is Training's tile, and the course row is shown only beside it. `features` is never
+ * null, so every previous dive carries it — `[]` included — and counted as a plain path it would
+ * make the caption permanent, exactly as `equipment` would.
+ */
+const MARKED_WITH_TRAINING: ReadonlySet<string> = new Set(['features', 'course']);
+
 /** Whether any field on this form is currently wearing §0.6's return mark — which is the only
  * thing the caption above has to explain, and the only condition under which "clear any of
- * them" names anything a diver can act on. */
-function hasVisibleCarryOver(paths: ReadonlySet<string>): boolean {
-  for (const path of paths) if (!CARRIED_WITHOUT_A_MARK.has(path)) return true;
+ * them" names anything a diver can act on. `values` is what the form holds now, for the two
+ * marks Training decides (`MARKED_WITH_TRAINING`). */
+function hasVisibleCarryOver(paths: ReadonlySet<string>, values: { features: unknown }): boolean {
+  for (const path of paths) {
+    if (CARRIED_WITHOUT_A_MARK.has(path)) continue;
+    if (MARKED_WITH_TRAINING.has(path) && !hasTraining(values.features)) continue;
+    return true;
+  }
   return false;
 }
 
@@ -2466,12 +2331,61 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
     }
   }, [mode, heldSiteId, country, units, tankSizes, getValues, setValue]);
 
-  // The return key's walk, with the cylinders' own text fields where the group sits (#44): one
-  // set per cylinder, recounted only when a cylinder is added or taken away.
-  const tankCount = useWatch({ control, name: 'tanks', compute: (tanks) => (tanks ?? []).length });
-  const fieldOrder = FORM_FIELD_ORDER.flatMap((field) =>
-    field === 'tanks' ? tankFieldOrder(tankCount) : [field],
+  /**
+   * **Night, preset from sunset at the site** (#63). While the rule owns Night — a new dive, until
+   * the diver presses that tile either way — the set holds `night` exactly when the time in is after
+   * sunset or before sunrise at the held site on the dive's date, on the site's own clock (`nightAt`,
+   * domain/sun.ts). It follows the latest answer — a time changed, a site row arriving late, another
+   * site picked — and no answer (no time in, no site row, a site with no position) takes Night back
+   * off. A stored dive is never flipped: edit mode starts `decided`.
+   *
+   * The site row is read with the stale guard the country above uses. The write is `shouldDirty`,
+   * unlike the cylinder assumption's: a Night the rule chose is the dive's answer until the diver
+   * says otherwise, and `keepDirtyValues` keeps only what was recorded as changed, so a reseed
+   * landing afterwards must not take it away. The effect also re-runs on Night's own membership, so
+   * a reseed that did replace the set is answered again rather than left disagreeing with the rule.
+   */
+  const [nightRule, setNightRule] = useState<'auto' | 'decided'>(mode === 'create' ? 'auto' : 'decided');
+  const watchedTimeIn: unknown = useWatch({ control, name: 'timeIn' });
+  const watchedFeatures: unknown = useWatch({ control, name: 'features' });
+  const featuresNow = featuresHeld(watchedFeatures);
+  const siteHere = heldSite !== null && heldSite.id === heldSiteId ? heldSite : null;
+  const siteLatitude = siteHere?.latitude ?? null;
+  const siteLongitude = siteHere?.longitude ?? null;
+  const timeInNow = typeof watchedTimeIn === 'string' && watchedTimeIn.trim() !== '' ? watchedTimeIn : null;
+  const nightAnswer = useMemo(
+    () =>
+      nightRule === 'auto' && chosenDate !== null
+        ? nightAt({ latitude: siteLatitude, longitude: siteLongitude, date: chosenDate, timeIn: timeInNow })
+        : null,
+    [nightRule, chosenDate, siteLatitude, siteLongitude, timeInNow],
   );
+  const presetNight = nightAnswer?.night === true;
+  const nightHeld = featuresNow.includes('night');
+  useEffect(() => {
+    if (nightRule !== 'auto' || nightHeld === presetNight) return;
+    setValue('features', withFeature(asTokens(getValues('features')), 'night', presetNight), { shouldDirty: true });
+  }, [nightRule, presetNight, nightHeld, getValues, setValue]);
+  // Why Night is chosen, under the set, for as long as the rule is what chose it.
+  const nightCaption =
+    nightRule === 'auto' && nightHeld && nightAnswer?.night === true && nightAnswer.at !== null
+      ? t(nightAnswer.because === 'after_sunset' ? 'field.nightAfterSunset' : 'field.nightBeforeSunrise', {
+          time: nightAnswer.at,
+        })
+      : null;
+  // Training shows the course and moves the guide up beside it (#63).
+  const trainingHeld = hasTraining(featuresNow);
+
+  // The return key's walk, with the cylinders' own text fields where the group sits (#44): one
+  // set per cylinder, recounted only when a cylinder is added or taken away. The guide walks where
+  // it is drawn — after the course on a training dive (#63).
+  const tankCount = useWatch({ control, name: 'tanks', compute: (tanks) => (tanks ?? []).length });
+  const fieldOrder = FORM_FIELD_ORDER.flatMap((field): string[] => {
+    if (field === 'tanks') return tankFieldOrder(tankCount);
+    if (field === 'guide') return trainingHeld ? [] : [field];
+    if (field === 'course') return trainingHeld ? [field, 'guide'] : [field];
+    return [field];
+  });
 
   // §2.2's "groups remember themselves", in four layers that must be applied in this order.
   //
@@ -2513,6 +2427,56 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   const { remembered, resolved: rememberedResolved } = useOpenFormGroups();
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const openByRule = defaultOpenGroups(carried.values, remembered, resolved && dives.length === 0);
+  // **Groups a gesture opened for this form alone** (#63): turning Training off moves the guide
+  // back into *People*, and a carried guide must not land in a closed group, out of sight and
+  // still to be saved — §2.2's value rule, applied at the moment the value arrives rather than at
+  // seed time. And a value changed inside the open *Water & entry* keeps it open (`keepWaterOpen`).
+  // Never written to the remembered state: the diver did not choose to open the group. Under
+  // `toggled`, so a collapse of their own still wins, as an ordinary toggle — and over the fold.
+  const [openedForThisForm, setOpenedForThisForm] = useState<ReadonlySet<FormGroupId>>(new Set());
+  /**
+   * **A value changed inside the open *Water & entry*** (#63's review) is the diver working there:
+   * tapping Boat on a shore dive at a boat-only site makes the dive say what the site says, and
+   * the fold must not shut the group under their finger. Counted as their own opening for this
+   * form, never remembered. Only the rows inside the group call it; the several-way *Entry* row
+   * under the closed group is outside it and leaves it closed.
+   */
+  const keepWaterOpen = useCallback(
+    () => setOpenedForThisForm((open) => (open.has('water') ? open : new Set(open).add('water'))),
+    [],
+  );
+
+  /**
+   * **The site's water and way in as one line** (#63), while the dive says what the site says
+   * (`waterFold`): *Water & entry* is then closed over `Ocean · Boat` and *from the site* — with the
+   * site's salinity between them when its water would say another, *Lake · Salt · Shore* — and a
+   * site with several ways in asks its entry under the closed group instead. Computed from the
+   * LIVE values, so changing the water body in the opened group ends the fold; the group itself
+   * stays open through that, and through a change that starts the fold, because the toggle that
+   * opened it and a change made inside it (`keepWaterOpen`) both outrank the fold.
+   */
+  const watchedSalinity: unknown = useWatch({ control, name: 'salinity' });
+  const watchedEntry: unknown = useWatch({ control, name: 'entry' });
+  const asText = (value: unknown) => (typeof value === 'string' ? value : null);
+  const fold = waterFold(siteHere, {
+    waterBody: asText(waterBodyNow),
+    salinity: asText(watchedSalinity),
+    entry: asText(watchedEntry),
+  });
+  const waterLine =
+    fold === null
+      ? null
+      : {
+          hint: [
+            formatWaterBody(fold.waterBody),
+            fold.salinity !== null && formatSalinity(fold.salinity),
+            fold.entry !== null && formatEntry(fold.entry),
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          hintCaption: t('field.fromTheSite'),
+        };
+  const waysIn = siteWaysIn(siteHere);
 
   /**
    * A diver's press on a group header: shown at once, and written back so the next dive opens
@@ -2555,8 +2519,14 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   const groupProps = (id: FormGroupId) => ({
     title: t(FORM_GROUPS[id].titleKey),
     scheme,
-    expanded: toggled.get(id) ?? openByRule.has(id),
+    expanded:
+      toggled.get(id) ??
+      // The fold outranks the rules that would open *Water & entry* — the remembered state, a value
+      // in the group — and only the diver's own gestures outrank it: their toggle, and this form's
+      // own openings (a value changed inside the open group, `keepWaterOpen`).
+      (openedForThisForm.has(id) || (id === 'water' && waterLine !== null ? false : openByRule.has(id))),
     onToggle: (open: boolean) => toggleGroup(id, open),
+    ...(id === 'water' && waterLine !== null ? waterLine : {}),
   });
 
   // Shared by every field below rather than one closure per field, so there is exactly one
@@ -2628,6 +2598,26 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   const clearCarried = useCallback(
     (name: FieldPath<DiveFormInput>) => noteTouched(name, true),
     [noteTouched],
+  );
+
+  /**
+   * **A press in the *On this dive* set** (#63), told which members it moved. Only a press that
+   * moves Night stops the sunset rule, and only one that moves Training drops Training's carried
+   * mark: a press on Wreck is about the wreck, and leaves the rule running and the mark on. One
+   * that turns Training off over a guide opens *People*, where the guide goes back to
+   * (`openedForThisForm`).
+   */
+  const onFeaturesTouched = useCallback(
+    (previous: readonly string[], next: readonly string[]) => {
+      const moved = (token: string) => previous.includes(token) !== next.includes(token);
+      if (moved('night')) setNightRule('decided');
+      if (moved('training')) dropCarried('features');
+      // Training off sends the guide back to *People*: open it for this form if there is one.
+      if (previous.includes('training') && !next.includes('training') && toInputString(getValues('guide')).trim() !== '') {
+        setOpenedForThisForm((open) => (open.has('people') ? open : new Set(open).add('people')));
+      }
+    },
+    [dropCarried, getValues],
   );
 
   // §0.6's carried treatment, bundled once and handed to every field row — see
@@ -3022,10 +3012,10 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
         // produces no patch entry at all rather than a re-quantised one. See that
         // function's own docblock — this is the one call that would silently rewrite every
         // imperial diver's stored depths if the argument were dropped.
-        const patch = toDivePatch(target, values, units);
+        const patch = toDivePatch(target, withCourseOnlyForTraining(values, target), units);
         await updateDive(db, target.id, patch);
       } else {
-        await createDive(db, toNewDiveInput(oceanIsSalt(values), units));
+        await createDive(db, toNewDiveInput(withCourseOnlyForTraining(oceanIsSalt(values)), units));
       }
       // Lifted before leaving, and this is the whole of what M3m's discard guard needs from
       // the save: the form is at its dirtiest right now, and without this the guard would meet
@@ -3177,8 +3167,9 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             It is `hasVisibleCarryOver` rather than `paths.size > 0`, and that is not a
             refinement: `equipment` is non-nullable and an empty set counts as carried, so every
             previous dive that has ever existed puts a path in that set and the plain size
-            check would make this line permanent. See `CARRIED_WITHOUT_A_MARK`. */}
-        {hasVisibleCarryOver(carried.paths) && (
+            check would make this line permanent. See `CARRIED_WITHOUT_A_MARK`, and
+            `MARKED_WITH_TRAINING` for #63's set, which is never null either. */}
+        {hasVisibleCarryOver(carried.paths, { features: featuresNow }) && (
           <View style={styles.formCarriedNote}>
             {/* 12 rather than a field row's 16: the mark keeps the same relationship to the
                 line it sits on that it has beside a 15 px label — a shade larger than the
@@ -3235,6 +3226,23 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             pickerOpenRef={pickerOpenRef}
           />
         </View>
+
+        {/* #63's *On this dive*: what this one dive included, under the strip and out of it — the
+            strip says which dive this is, the set what it was — and never behind a group, since
+            it is asked of every dive. DiveFormOnThisDive.tsx; the Night rule and the carried mark
+            are worked out above. */}
+        <OnThisDiveSection
+          control={control}
+          scheme={scheme}
+          siteTypes={siteHere?.siteTypes ?? null}
+          hasSite={heldSiteId !== null}
+          seeded={asTokens(carried.values.features)}
+          nightCaption={nightCaption}
+          carriedTraining={carried.paths.has('features') && trainingHeld}
+          onFeaturesTouched={onFeaturesTouched}
+          carryOver={carryOver}
+          history={history}
+        />
 
         {/* §2.2's four measurements, in the order it names them — the two depths together, then
             how long and when. Open by default (`FORM_GROUPS.times.startsOpen`), so the diver who
@@ -3441,6 +3449,8 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             // not), so this call site does not repeat that judgement.
             layout="tiles"
             icon={drawnIcon('entry')}
+            // Each row in here keeps the open group open (#63's review).
+            onPicked={keepWaterOpen}
           />
           <ControlledOptionField
             control={control}
@@ -3452,7 +3462,10 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             scheme={scheme}
             layout="tiles"
             icon={drawnIcon('waterBody')}
-            onPicked={onWaterBodyPicked}
+            onPicked={(previous, chosen) => {
+              keepWaterOpen();
+              onWaterBodyPicked(previous, chosen);
+            }}
           />
           {/* **Salinity after the water body, and not at all for the ocean** (#53, the owner's
               call): the water body sets the salinity, so the answer sits under the question that
@@ -3470,10 +3483,32 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
               displayLabel={(option) => formatSalinity(option) ?? option}
               scheme={scheme}
               caption={carried.fromWaterBody.has('salinity') ? t('field.fromWaterBody') : undefined}
-              onPicked={pinSalinity}
+              onPicked={(previous, chosen) => {
+                keepWaterOpen();
+                pinSalinity(previous, chosen);
+              }}
             />
           )}
         </FormGroup>
+
+        {/* A several-way site asks its entry here, under the CLOSED group and only while it is
+            closed, so `entry` never has two `Controller`s mounted (see the core strip's note). */}
+        {fold !== null && waysIn !== null && !groupProps('water').expanded && (
+          <View style={styles.formGroupBody}>
+            <ControlledOptionField
+              control={control}
+              carryOver={carryOver}
+              name="entry"
+              label={t('field.entry')}
+              options={waysIn}
+              displayLabel={(option) => formatEntry(option) ?? option}
+              scheme={scheme}
+              layout="tiles"
+              icon={drawnIcon('entry')}
+              caption={t('field.siteWaysIn')}
+            />
+          </View>
+        )}
 
         <FormGroup {...groupProps('equipment')}>
           <ControlledOptionField
@@ -3548,17 +3583,21 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             autoCorrect={false}
             spellCheck={false}
           />
-          <ControlledTextField
-            control={control}
-            name="guide"
-            label={t('field.guide')}
-            scheme={scheme}
-            carryOver={carryOver}
-            history={history}
-            autoCapitalize="words"
-            autoCorrect={false}
-            spellCheck={false}
-          />
+          {/* On a training dive the guide is drawn beside the course as *Instructor* (#63), and so
+              not here: one value, one row on screen. */}
+          {!trainingHeld && (
+            <ControlledTextField
+              control={control}
+              name="guide"
+              label={t('field.guide')}
+              scheme={scheme}
+              carryOver={carryOver}
+              history={history}
+              autoCapitalize="words"
+              autoCorrect={false}
+              spellCheck={false}
+            />
+          )}
         </FormGroup>
 
         <FormGroup {...groupProps('notes')}>

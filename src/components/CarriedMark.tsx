@@ -42,6 +42,12 @@ export interface CarriedMarkProps {
    * for the same mark at its own scale rather than a second component being written for it.
    */
   size?: number;
+  /**
+   * The mark sits on a **chosen** tile's inverted ground rather than on a row (#63: a carried
+   * Training wears it in its tile's corner), so it takes that tile's own ink. A flag rather than
+   * a colour, so the sheet still decides the ink — see the component's docblock.
+   */
+  chosen?: boolean;
 }
 
 /**
@@ -51,20 +57,16 @@ export interface CarriedMarkProps {
  * from the drawn condition icons (`ConditionIcon`), and the difference is not arbitrary: those
  * sit *inside* a chip or tile, whose ink inverts with its selection, so only the chip knows what
  * colour they must be.
- * This never sits on an inverted ground — it marks a row, and a row's metadata is `fgMuted` in
- * both themes — so a `tintColor` prop would be a value every call site got a chance to get
- * wrong for no gain. `carriedMarkInk` (theme/styles.ts) is where the token meets the property,
- * per §4.1.
+ * A row's mark never sits on an inverted ground — a row's metadata is `fgMuted` in both themes —
+ * so a `tintColor` prop would be a value every call site got a chance to get wrong for no gain.
+ * `carriedMarkInk` (theme/styles.ts) is where the token meets the property, per §4.1. The one
+ * mark that does sit on an inverted ground is a carried tile's (#63), and only ever on a chosen
+ * one, so it is a second sheet style (`carriedMarkChosenInk`) chosen by `chosen`, not a colour.
  */
-export function CarriedMark({ scheme, size = 16 }: CarriedMarkProps) {
+export function CarriedMark({ scheme, size = 16, chosen = false }: CarriedMarkProps) {
   const styles = makeStyles(scheme);
-  return (
-    <SymbolView
-      name={symbolName(CARRIED_MARK_SYMBOL)}
-      size={size}
-      tintColor={styles.carriedMarkInk.color as ColorValue}
-    />
-  );
+  const ink = chosen ? styles.carriedMarkChosenInk : styles.carriedMarkInk;
+  return <SymbolView name={symbolName(CARRIED_MARK_SYMBOL)} size={size} tintColor={ink.color as ColorValue} />;
 }
 
 /**

@@ -2,13 +2,16 @@ import { calendarDateToUtcMs, todayCalendarDate } from './datetime';
 import { withoutAssumedSize } from './cylinders';
 import { diveFormSchema, type DiveFormValues } from './diveFormSchema';
 import type { Dive, Tank } from './types';
+import { wordsOf } from './words';
 
 /**
  * DESIGN.md §2.1, "Carried over from the last dive": the gear and location a
  * diver reuses trip to trip — dive center and site · entry · salinity and
  * water body · cylinders (material, configuration, size, working pressure) ·
  * gas mixture per cylinder (O₂/He %) · weights · suit and its thickness ·
- * the equipment set · buddy and guide.
+ * the equipment set · buddy and guide · and, for a training dive only, "Training" and its
+ * course (#63: a course runs over several dives, while a wreck or a night dive is one dive's
+ * own, and only `training` of the features set carries).
  *
  * `tanks` is named here, but carries only *most* of itself: `carryOverFrom`
  * still zeroes each cylinder's `startBar`/`endBar` (see `withoutPressures`).
@@ -42,6 +45,7 @@ export const CARRIED_FIELDS: readonly (keyof DiveFormValues)[] = [
   'tanks',
   'suit', 'suitThicknessMm', 'equipment', 'weightsKg',
   'buddy', 'guide',
+  'features', 'course',
 ];
 
 const CARRIED_FIELD_SET: ReadonlySet<string> = new Set(CARRIED_FIELDS);
@@ -198,6 +202,9 @@ function carryOverDate(previousDate: string, now: Date): string {
 function carriedValue(previous: Dive, field: keyof DiveFormValues): unknown {
   if (field === 'tanks') return previous.tanks.map(withoutPressures).map(withoutAssumedSize);
   if (field === 'equipment') return [...previous.equipment];
+  // Only Training carries (#63): the rest of the set describes the one dive it was ticked on. A
+  // member is the word it holds (`wordsOf`), so a synced ` training` carries, as `training`.
+  if (field === 'features') return wordsOf(previous.features).includes('training') ? ['training'] : [];
   return (previous as unknown as Record<string, unknown>)[field];
 }
 

@@ -1,10 +1,10 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Modal, Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { conditionIconFor, DepthGlyph, type IconField } from '../components/ConditionIcon';
+import { conditionIconFor, DepthGlyph, FigureGlyph, type IconField } from '../components/ConditionIcon';
 import { ConditionTiles, type ConditionTile } from '../components/ConditionTiles';
 import { RatingDots } from '../components/RatingDots';
 import { DepthProfile } from '../components/DepthProfile';
@@ -23,7 +23,9 @@ import { importerLabelFor } from '../domain/import/registry';
 import { focusTarget, type MapFocus } from '../domain/mapFocus';
 import { type MapPoint } from '../domain/mapSites';
 import { splitPlanned } from '../domain/trips';
-import { RATING_VALUES, type Dive, type DiveSite, type Tank } from '../domain/types';
+import { ALTITUDE_DIVING_FROM_M } from '../domain/onThisDive';
+import { DIVE_FEATURE_VALUES, RATING_VALUES, type Dive, type DiveSite, type Tank } from '../domain/types';
+import { wordsOf } from '../domain/words';
 import { backToDives } from '../navigation/leaveScreen';
 import { completeDiveHref, editDiveHref } from '../navigation/editDiveLink';
 import {
@@ -38,8 +40,10 @@ import {
   formatDiveDate,
   formatDiveStatus,
   formatDuration,
+  formatAltitude,
   formatEntry,
   formatEquipment,
+  formatFeature,
   formatGasMix,
   formatGasUsed,
   formatPercent,
@@ -715,6 +719,41 @@ export function conditionTiles(dive: Dive): ConditionTile[] {
 }
 
 /**
+ * **What this dive included** (#63) as tiles: the known features in the vocabulary's order, each its
+ * drawing and its word, no caption (the cluster's heading says what they are). A token this build
+ * does not know (`cavern`) is kept on the dive and never drawn. A member is the word it holds
+ * (`wordsOf`, as for equipment): a synced `wreck ` is the wreck. Exported for tests.
+ */
+export function featureTiles(dive: Dive): ConditionTile[] {
+  const held = new Set<string>(wordsOf(dive.features));
+  const tiles: ConditionTile[] = [];
+  for (const token of DIVE_FEATURE_VALUES) {
+    if (!held.has(token)) continue;
+    const value = formatFeature(token);
+    if (value !== null) tiles.push({ key: token, icon: conditionIconFor('feature', token), value });
+  }
+  return tiles;
+}
+
+/** Whether the dive was a training dive: a synced ` training` is Training (`wordsOf`). */
+function isTraining(dive: Dive): boolean {
+  return wordsOf(dive.features).includes('training');
+}
+
+/**
+ * The Course and Instructor rows of *On this dive*: only with `training` held, as the form saves
+ * them, so a course left on a dive that is no longer training is not shown. The guide is the
+ * instructor here and leaves *Equipment & people* (`equipmentFields`).
+ */
+function trainingFields(dive: Dive): Field[] {
+  if (!isTraining(dive)) return [];
+  const fields: Field[] = [];
+  if (dive.course !== null) fields.push({ label: t('field.course'), value: dive.course, mono: false });
+  if (dive.guide !== null) fields.push({ label: t('field.instructor'), value: dive.guide, mono: false });
+  return fields;
+}
+
+/**
  * DESIGN.md §6's "Equipment & people" fields.
  *
  * `hood`, `gloves` and `boots` were three `boolean | null` rows here until M1h, and the row
@@ -744,7 +783,10 @@ function equipmentFields(dive: Dive, units: UnitSystem): Field[] {
   const weightsFeel = formatWeightsFeel(dive.weightsFeel);
   if (weightsFeel !== null) fields.push({ label: t('field.weighting'), value: weightsFeel, mono: false });
   if (dive.buddy !== null) fields.push({ label: t('field.buddy'), value: dive.buddy, mono: false });
-  if (dive.guide !== null) fields.push({ label: t('field.guide'), value: dive.guide, mono: false });
+  // With training the guide is the instructor and sits in *On this dive* (`trainingFields`).
+  if (dive.guide !== null && !isTraining(dive)) {
+    fields.push({ label: t('field.guide'), value: dive.guide, mono: false });
+  }
   return fields;
 }
 
@@ -1095,6 +1137,23 @@ export default function DiveDetailScreen({
   const conditions = conditionsFields(dive, units);
   const tiles = conditionTiles(dive);
   const showConditions = tiles.length > 0 || conditions.length > 0;
+  const included = featureTiles(dive);
+  const training = trainingFields(dive);
+  const showOnThisDive = included.length > 0 || training.length > 0;
+  const altitudeM = site?.altitudeM;
+  const altitude =
+    typeof altitudeM === 'number' && altitudeM >= ALTITUDE_DIVING_FROM_M ? formatAltitude(altitudeM, units) : null;
+  const siteFirst = dive.siteName !== null;
+  const altitudeRow =
+    altitude === null ? null : (
+      <View style={styles.detailRow}>
+        <View style={styles.detailLabelLed}>
+          <FigureGlyph figure="altitude" scheme={scheme} />
+          <Text style={styles.detailLabel}>{t('field.altitude')}</Text>
+        </View>
+        <Text style={styles.detailValue}>{altitude}</Text>
+      </View>
+    );
   const equipment = equipmentFields(dive, units);
 
   // Both take `units` since M3, and this screen is the reason the fix could not stop at the
@@ -1211,8 +1270,17 @@ export default function DiveDetailScreen({
               draws them: the tiles straight under the map and profile cards, then the rows the
               tiles do not cover (the temperatures and the visibility distance). `first` on the
               same terms Date & time had it: flush under a card, not under the imported row. */}
+          {showOnThisDive && (
+            <Cluster title={t('group.onThisDive')} styles={styles} first={importedFrom === null}>
+              <ConditionTiles tiles={included} scheme={scheme} />
+              {training.map((f) => (
+                <Row key={f.label} {...f} styles={styles} />
+              ))}
+            </Cluster>
+          )}
+
           {showConditions && (
-            <Cluster title={t('group.conditions')} styles={styles} first={importedFrom === null}>
+            <Cluster title={t('group.conditions')} styles={styles} first={importedFrom === null && !showOnThisDive}>
               <ConditionTiles tiles={tiles} scheme={scheme} />
               {conditions.map((f) => (
                 <Row key={f.label} {...f} styles={styles} />
@@ -1225,7 +1293,7 @@ export default function DiveDetailScreen({
               conditions above it, and no `Imported from` row between, since a hero or a card
               closes on its own air, a row does not, and a label pressed against a row's foot
               reads as that row's caption. */}
-          <Cluster title={t('group.dateTime')} styles={styles} first={importedFrom === null && !showConditions}>
+          <Cluster title={t('group.dateTime')} styles={styles} first={importedFrom === null && !showOnThisDive && !showConditions}>
             <Row label={t('field.status')} value={formatDiveStatus(dive.status)} mono={false} styles={styles} />
             <Row label={t('field.date')} value={formatDiveDate(dive.date)} mono styles={styles} />
             {dive.timeIn !== null && <Row label={t('field.timeIn')} value={dive.timeIn} mono styles={styles} />}
@@ -1237,11 +1305,17 @@ export default function DiveDetailScreen({
             )}
           </Cluster>
 
-          {where.length > 0 && (
+          {(where.length > 0 || altitudeRow !== null) && (
             <Cluster title={t('group.siteCentre')} styles={styles}>
-              {where.map((f) => (
-                <Row key={f.label} {...f} styles={styles} />
+              {where.map((f, index) => (
+                <Fragment key={f.label}>
+                  <Row {...f} styles={styles} />
+                  {/* The site's altitude right after *Site*: a figure of the place, with its glyph and
+                      no band colour (§0.1), and not computed, so no `=`. */}
+                  {index === 0 && siteFirst && altitudeRow}
+                </Fragment>
               ))}
+              {!siteFirst && altitudeRow}
             </Cluster>
           )}
 

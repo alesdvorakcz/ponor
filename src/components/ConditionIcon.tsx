@@ -98,13 +98,14 @@ export function ConditionIcon({ name, ink, ground, size = 40 }: ConditionIconPro
  *
  * One owner of its size (`figureGlyph`, theme/styles.ts), its ink (the rows' label ink — never the
  * depth band's, which belongs to the figure it labels, §0.1) and its ground (the screen it sits on),
- * so the four depth rows cannot drift apart (PR #66 review).
+ * so the four depth rows cannot drift apart (PR #66 review). The dive detail's altitude row (#63)
+ * wears the same glyph, so it takes the same owner.
  */
-export function DepthGlyph({ depth, scheme }: { depth: 'max' | 'avg'; scheme: ColorScheme }) {
+export function FigureGlyph({ figure, scheme }: { figure: 'maxDepth' | 'avgDepth' | 'altitude'; scheme: ColorScheme }) {
   const styles = makeStyles(scheme);
   return (
     <ConditionIcon
-      name={depth === 'max' ? 'figure.maxDepth' : 'figure.avgDepth'}
+      name={`figure.${figure}`}
       ink={styles.figureGlyph.color as ColorValue}
       ground={styles.screen.backgroundColor as ColorValue}
       size={styles.figureGlyph.width}
@@ -112,7 +113,12 @@ export function DepthGlyph({ depth, scheme }: { depth: 'max' | 'avg'; scheme: Co
   );
 }
 
-export type IconField = 'entry' | 'waterBody' | 'weather' | 'waves' | 'visibility' | 'current' | 'surge' | 'configuration' | 'suit' | 'siteType';
+/** The two depth rows' glyph — `FigureGlyph` under the names the form and the detail already use. */
+export function DepthGlyph({ depth, scheme }: { depth: 'max' | 'avg'; scheme: ColorScheme }) {
+  return <FigureGlyph figure={depth === 'max' ? 'maxDepth' : 'avgDepth'} scheme={scheme} />;
+}
+
+export type IconField = 'entry' | 'waterBody' | 'weather' | 'waves' | 'visibility' | 'current' | 'surge' | 'configuration' | 'suit' | 'siteType' | 'feature';
 
 /**
  * The `icon` render prop a tile row hands `OptionChips` or `TokenChips`: each option's drawing in
@@ -151,6 +157,9 @@ export function conditionIconFor(field: IconField, value: string | number | null
     case 'configuration':
       return is(CONFIGURATION_VALUES) ? (`configuration.${value}` as ConditionIconName) : null;
     case 'siteType':
+      return is(SITE_TYPE_VALUES) ? (`siteType.${value}` as ConditionIconName) : null;
+    case 'feature':
+      if (value === 'night' || value === 'training') return value;
       return is(SITE_TYPE_VALUES) ? (`siteType.${value}` as ConditionIconName) : null;
     case 'waves':
       return is(CONDITION_SCALE_VALUES) ? (`waves.${value}` as ConditionIconName) : null;

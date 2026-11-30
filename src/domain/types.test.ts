@@ -2,6 +2,7 @@ import * as domain from './types';
 import {
   AGENCY_VALUES,
   CONFIGURATION_VALUES,
+  DIVE_FEATURE_VALUES,
   EQUIPMENT_VALUES,
   SALINITY_VALUES,
   SERVICE_VALUES,
@@ -113,6 +114,24 @@ describe('the vocabularies', () => {
     expect(WEIGHTS_FEEL_VALUES).toEqual(['under', 'good', 'over']);
   });
 
+  it('offers a dive the nine site types and night and training, in that order (#63)', () => {
+    // The site types come first and by spread, so the dive's chips and the site's chips can
+    // never drift apart; the two additions are what only a dive can be.
+    expect(DIVE_FEATURE_VALUES).toEqual([
+      'wreck',
+      'reef',
+      'wall',
+      'pinnacle',
+      'canyon',
+      'swim_through',
+      'muck',
+      'drift',
+      'blue_water',
+      'night',
+      'training',
+    ]);
+  });
+
   it('holds every accessory the equipment set can record', () => {
     expect(EQUIPMENT_VALUES).toEqual(['hood', 'gloves', 'boots', 'torch', 'camera']);
   });
@@ -156,7 +175,7 @@ describe('the vocabularies', () => {
     // hand-maintained list of the lists, which is §4.1's defect one level up and exactly what
     // this file exists to catch one level down. Every `*_VALUES` export is swept, so a
     // vocabulary added to `domain/types.ts` is covered on the commit that adds it.
-    expect(VOCABULARIES.map(([name]) => name)).toHaveLength(17);
+    expect(VOCABULARIES.map(([name]) => name)).toHaveLength(18);
     for (const [, vocabulary] of VOCABULARIES) {
       for (const member of vocabulary) {
         expect(member).toMatch(SNAKE_CASE);

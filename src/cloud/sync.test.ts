@@ -119,7 +119,7 @@ async function storedRow(table: PushableTable, id: string): Promise<Record<strin
  * the code by accident. These are the values §6 actually gives those columns.
  */
 const NOT_NULL_DEFAULTS: Record<string, WireRow> = {
-  dives: { status: 'logged', date: '2026-08-16', tanks: [], equipment: [] },
+  dives: { status: 'logged', date: '2026-08-16', tanks: [], equipment: [], features: [] },
   certifications: {},
   profiles: {},
   dive_sites: { status: 'active', entry: [], site_types: [], alt_names: [] },

@@ -343,10 +343,12 @@ function diveColumns(
     // page reads it (#69): a blank, a number or a `null` in a list another client's build wrote
     // is no word, and exported raw it left `hood  3 ` where the page shows *Hood*.
     { header: 'equipment', cell: (dive) => wordsOf(dive.equipment).join(' ') },
+    { header: 'features', cell: (dive) => wordsOf(dive.features).join(' ') },
     measure('weights', 'weight', system, (dive) => dive.weightsKg),
     { header: 'weights_feel', cell: (dive) => textCell(dive.weightsFeel) },
     { header: 'buddy', cell: (dive) => textCell(dive.buddy) },
     { header: 'guide', cell: (dive) => textCell(dive.guide) },
+    { header: 'course', cell: (dive) => textCell(dive.course) },
     { header: 'title', cell: (dive) => textCell(dive.title) },
     { header: 'notes', cell: (dive) => textCell(dive.notes) },
     { header: 'rating', cell: (dive) => numberCell(dive.rating) },

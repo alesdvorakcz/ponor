@@ -3779,6 +3779,11 @@ function build(scheme: ColorScheme) {
     carriedMarkInk: {
       color: theme.fgMuted,
     },
+    // **The same mark on a chosen tile** (#63: a carried Training wears it in its corner). That
+    // ground is the inverted `action` one, where muted ink all but vanishes in light, so the mark
+    // takes the chosen tile's own ink — the canvas's "in its ink" — and `formTileCarriedMark`
+    // quietens it. A sheet style still, for the reason the one above gives.
+    carriedMarkChosenInk: { ...selectedInk },
     // The `— cleared` tag (§0.6, M1h): what a field reads once the diver has thrown its
     // carried value away, so "nothing was carried here" and "I threw it away" stop looking
     // alike. Muted mono 11 — the same treatment a dive number wears in the §0.6 type table,
@@ -4245,8 +4250,21 @@ function build(scheme: ColorScheme) {
       fontSize: 11.5,
       lineHeight: 17,
       color: theme.fgMuted,
+      textAlign: 'right',
+    },
+    // The hint and its caption as one right-aligned pair before the chevron (#63): the hint's own
+    // 60% cap moves to the block, so a caption cannot push the title off the row.
+    formGroupHintBlock: {
       flexShrink: 1,
       maxWidth: '60%',
+      alignItems: 'flex-end',
+    },
+    formGroupHintCaption: {
+      fontFamily: fonts.mono,
+      fontSize: 11,
+      lineHeight: 15,
+      color: theme.fgMuted,
+      textAlign: 'right',
     },
     // §0.6: "**A collapsible group is marked by a chevron, not by the words 'Show'/'Hide'.**
     // **Drawn, not typed** — the same reason §0.6 already gives for rating marks: a glyph's
@@ -4455,6 +4473,35 @@ function build(scheme: ColorScheme) {
       borderWidth: 1,
       borderColor: 'transparent',
     },
+    // **A carried member's return mark, in its tile's top-right corner** (#63, the canvas's
+    // `carriedTileMark`): out of the tile's flow, so the icon and the word stay where every other
+    // tile has them, and at three quarters of the tile's ink so it reads quieter than the word.
+    formTileCarriedMark: {
+      position: 'absolute',
+      top: 5,
+      right: 4,
+      opacity: 0.75,
+    },
+    // **What the *On this dive* set says under its tiles** (#63). The caption is why Night is
+    // chosen, while the sunset rule is what chose it — muted mono 11.5, a closed group's hint's
+    // treatment, because it is the same kind of aside about what the app filled in.
+    formFeaturesCaption: {
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: theme.fgMuted,
+    },
+    // The site's other types, opened under the set: the line saying the site does not list them
+    // (the cleared tag's muted mono 11), then their tiles.
+    formFeaturesOthers: {
+      gap: 10,
+    },
+    formFeaturesNote: { ...rowTag },
+    // *+ Other features* (*+ Features* with no site): the outlined pill in its 48 dp box, the
+    // picker's *Near me* as the canvas draws it, on the column's leading edge.
+    formFeaturesMore: { ...outlinePillBox, alignSelf: 'flex-start' },
+    formFeaturesMorePill: outlinePill,
+    formFeaturesMoreLabel: outlinePillLabel,
     // M1h's chip marks had five styles here — a row that held N copies of one symbol, and the
     // visibility bars in three heights and two inks. They went out with the marks (M1i, §10):
     // the bars cost *Visibility low* a glyph that read as punctuation, and the repeated arrows

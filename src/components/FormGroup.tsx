@@ -18,6 +18,9 @@ export interface FormGroupProps {
    * closed — so a closed *Contact* says what is inside without being opened. Gone once open,
    * when the fields say it themselves. */
   hint?: string;
+  /** A second, smaller line under `hint`, drawn only while the group is closed — where the
+   * hint's words come from (*from the site*), so the line itself stays the values. */
+  hintCaption?: string;
 }
 
 /**
@@ -64,8 +67,12 @@ export interface FormGroupProps {
  * `accessibilityState.expanded` still carries the state as state — both unchanged, and both
  * are what a screen reader has always actually read here: "Show"/"Hide" was never part of
  * the announcement, so a diver using VoiceOver hears exactly what they heard before.
+ *
+ * **A folded summary is announced too.** The explicit label above replaces what a screen reader
+ * would otherwise read off the header's children, so the folded hint (and its caption) would
+ * be seen but never heard. While closed they are given as `accessibilityHint`, after the label.
  */
-export function FormGroup({ title, scheme, children, expanded, onToggle, hint }: FormGroupProps) {
+export function FormGroup({ title, scheme, children, expanded, onToggle, hint, hintCaption }: FormGroupProps) {
   const styles = makeStyles(scheme);
 
   return (
@@ -75,13 +82,23 @@ export function FormGroup({ title, scheme, children, expanded, onToggle, hint }:
         onPress={() => onToggle(!expanded)}
         accessibilityRole="button"
         accessibilityLabel={expanded ? t('field.collapse', { title }) : t('field.expand', { title })}
+        accessibilityHint={
+          !expanded && hint !== undefined ? (hintCaption !== undefined ? `${hint}, ${hintCaption}` : hint) : undefined
+        }
         accessibilityState={{ expanded }}
       >
         <Text style={styles.formGroupTitle}>{title}</Text>
         {!expanded && hint !== undefined && (
-          <Text style={styles.formGroupHint} numberOfLines={1}>
-            {hint}
-          </Text>
+          <View style={styles.formGroupHintBlock}>
+            <Text style={styles.formGroupHint} numberOfLines={1}>
+              {hint}
+            </Text>
+            {hintCaption !== undefined && (
+              <Text style={styles.formGroupHintCaption} numberOfLines={1}>
+                {hintCaption}
+              </Text>
+            )}
+          </View>
         )}
         {/* No `accessibilityLabel` and no role of its own: the whole 48 dp row is the
             control and already announces itself, and a mark that announced "chevron" beside

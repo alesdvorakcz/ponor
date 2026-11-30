@@ -5,9 +5,10 @@ import {
   siteFactsFrom,
   toDisplayUnits,
   toDivePatch,
+  withCourseOnlyForTraining,
   toInputString,
   toNewDiveInput,
-  sameEquipment,
+  sameTokenSet,
   sameTanks,
   toStoredTanks,
   unknownOptionNote,
@@ -803,16 +804,57 @@ describe('working in the diver’s own units', () => {
   });
 });
 
-describe('sameEquipment', () => {
+describe('features and course (#63)', () => {
+  it('keeps a feature this build has never heard of', () => {
+    expect(diveFormSchema.parse({ ...base, features: ['wreck', 'cavern'] }).features).toEqual(['wreck', 'cavern']);
+    expect(diveFormSchema.parse(base).features).toEqual([]);
+  });
+
+  it('writes no patch for an untouched pre-#63 dive, nor for a reordered set', () => {
+    expect(patchAfterEditing({ date: '2026-08-16', features: [], course: null })).toEqual({});
+    expect(patchAfterEditing({ features: ['night', 'wreck'] }, { features: ['wreck', 'night'] })).toEqual({});
+  });
+
+  it('patches a changed set, and a course cleared by turning Training off', () => {
+    expect(patchAfterEditing({ features: ['wreck'] }, { features: ['wreck', 'night'] })).toEqual({
+      features: ['wreck', 'night'],
+    });
+    const original = dive({ features: ['training'], course: 'AOW' });
+    const values = withCourseOnlyForTraining(diveFormSchema.parse({ ...toDisplayUnits(original, 'metric'), features: [] }));
+    expect(toDivePatch(original, values, 'metric')).toEqual({ features: [], course: null });
+  });
+
+  it('keeps the course only while Training is among the features', () => {
+    expect(withCourseOnlyForTraining({ features: ['wreck'], course: 'AOW' }).course).toBeNull();
+    expect(withCourseOnlyForTraining({ features: ['wreck', 'training'], course: 'AOW' }).course).toBe('AOW');
+    // A member is the word it holds (#69's rule): a synced ` training` is Training.
+    expect(withCourseOnlyForTraining({ features: [' training'], course: 'AOW' }).course).toBe('AOW');
+  });
+
+  // Review round 1: an edit clears only a course this form turned Training off over.
+  it('on an edit, keeps the stored course without Training unless the form turned Training off', () => {
+    const stored = { features: [], course: 'AOW' };
+    // Another client's course without Training survives, and is not this form's to change.
+    expect(withCourseOnlyForTraining({ features: [], course: 'AOW' }, stored).course).toBe('AOW');
+    expect(withCourseOnlyForTraining({ features: [], course: 'Typed, then hidden' }, stored).course).toBe('AOW');
+    expect(withCourseOnlyForTraining({ features: [], course: 'Typed' }, { features: [], course: null }).course).toBeNull();
+    // Turning Training off clears it.
+    expect(withCourseOnlyForTraining({ features: [], course: 'AOW' }, { features: ['training'], course: 'AOW' }).course).toBeNull();
+    // With Training, the form's course is saved.
+    expect(withCourseOnlyForTraining({ features: ['training'], course: 'OWD' }, stored).course).toBe('OWD');
+  });
+});
+
+describe('sameTokenSet', () => {
   it('is true for the same tokens in a different order', () => {
-    expect(sameEquipment(['hood', 'gloves'], ['gloves', 'hood'])).toBe(true);
-    expect(sameEquipment([], [])).toBe(true);
+    expect(sameTokenSet(['hood', 'gloves'], ['gloves', 'hood'])).toBe(true);
+    expect(sameTokenSet([], [])).toBe(true);
   });
 
   it('is false when one holds a token the other does not', () => {
-    expect(sameEquipment(['hood'], ['gloves'])).toBe(false);
-    expect(sameEquipment(['hood'], ['hood', 'gloves'])).toBe(false);
-    expect(sameEquipment([], ['hood'])).toBe(false);
+    expect(sameTokenSet(['hood'], ['gloves'])).toBe(false);
+    expect(sameTokenSet(['hood'], ['hood', 'gloves'])).toBe(false);
+    expect(sameTokenSet([], ['hood'])).toBe(false);
   });
 
   it('compares set sizes, not array lengths, so a repeated token cannot fake a match', () => {
@@ -820,9 +862,9 @@ describe('sameEquipment', () => {
     // `['hood', 'gloves']` are the same array LENGTH, and every member of the first is
     // present in the second — so a length-plus-membership check calls them equal. They are
     // not: one records a hood and the other records a hood and gloves.
-    expect(sameEquipment(['hood', 'hood'], ['hood', 'gloves'])).toBe(false);
+    expect(sameTokenSet(['hood', 'hood'], ['hood', 'gloves'])).toBe(false);
     // ...and a duplicate against the fact it duplicates is still the same fact.
-    expect(sameEquipment(['hood', 'hood'], ['hood'])).toBe(true);
+    expect(sameTokenSet(['hood', 'hood'], ['hood'])).toBe(true);
   });
 });
 

@@ -1616,7 +1616,7 @@ describe('data export', () => {
     // dives under it would pass any check that only looked at the file name.
     expect(String(body).slice(1).split('\r\n')[0]?.startsWith('computed_dive_number,status,date,')).toBe(true);
     expect(String(body).slice(1).split('\r\n')[1]).toBe(
-      '1,logged,2026-08-16,,,,,,,,24.6,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+      '1,logged,2026-08-16,,,,,,,,24.6,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
     );
   });
 

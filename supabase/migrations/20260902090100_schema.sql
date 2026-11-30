@@ -33,7 +33,7 @@ set search_path = public, extensions;
 -- EVERY COLUMN IS NULLABLE except the ones §6 exempts — a diver who surfaces knowing
 -- only that they dived today must still be able to save (§1). The exceptions are
 -- `id`, `user_id`, `date`, the two timestamps, and the columns whose empty value already
--- means "not recorded": `tanks` and `equipment` (`'[]'`, §6's stated one exception),
+-- means "not recorded": `tanks`, `equipment` and #63's `features` (`'[]'`, §6's stated one exception),
 -- `series`, and #31's catalogue sets `site_types`, `alt_names`, `services` and `agencies`
 -- (`'[]'` likewise), `dives.status` (`'logged'`), and the community
 -- `status` (`'active'`). Each of those mirrors a NOT NULL that `src/db/schema.ts` already
@@ -119,10 +119,12 @@ create table if not exists public.dives (
   suit text,
   suit_thickness_mm double precision,
   equipment jsonb not null default '[]'::jsonb,
+  features jsonb not null default '[]'::jsonb,
   weights_kg double precision,
   weights_feel text,
   buddy text,
   guide text,
+  course text,
   import_source text,
   import_id text,
   import_device text,

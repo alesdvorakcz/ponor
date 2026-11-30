@@ -527,6 +527,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       'dive_sites.entry',
       'dive_sites.site_types',
       'dives.equipment',
+      'dives.features',
       'dives.tanks',
     ];
     const arrays = columnDefinitions.filter((column) => SETS.includes(`${column.table}.${column.name}`));

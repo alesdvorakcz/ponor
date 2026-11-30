@@ -92,3 +92,16 @@ it('draws nothing at all for no conditions', async () => {
   const t = await render(<ConditionTiles tiles={[]} scheme="dark" />);
   expect(t.toJSON()).toBeNull();
 });
+
+// *On this dive* (#63): a feature tile is its drawing and its word, with no field name under it — the
+// cluster's heading says what they are — and is announced as the word alone.
+it('draws a tile without a label as its value alone, and announces the value alone', async () => {
+  const styles = makeStyles('dark');
+  const t = await render(
+    <ConditionTiles tiles={[{ key: 'wreck', icon: 'siteType.wreck', value: 'Wreck' }]} scheme="dark" />,
+  );
+  const [tile] = tilesOf(t);
+  expect(textIn(tile)).toEqual(['Wreck']);
+  expect(tile!.props.accessibilityLabel).toBe('Wreck');
+  expect(tile!.queryAll((n) => n.type === 'Text' && [n.props.style].flat(3).includes(styles.conditionTileLabel))).toHaveLength(0);
+});

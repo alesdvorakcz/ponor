@@ -290,3 +290,35 @@ it('says what a closed group holds, and stops once it is open', async () => {
   expect(hintsOf(open)).toEqual([]);
   expect(hintsOf(await renderGroup())).toEqual([]);
 });
+
+it('draws a caption under the hint, only while the group is closed', async () => {
+  const styles = makeStyles('light');
+  const captionsOf = (t: RenderResult) =>
+    (t.root ? t.root.queryAll((n) => n.type === 'Text' && [n.props.style].flat(3).includes(styles.formGroupHintCaption)) : []).flatMap(
+      (n) => n.children,
+    );
+  const group = (expanded: boolean, caption?: string) => (
+    <FormGroup title="Water" scheme="light" expanded={expanded} onToggle={() => {}} hint="Ocean · Boat" hintCaption={caption}>
+      <Text>{CHILD}</Text>
+    </FormGroup>
+  );
+  expect(captionsOf(await render(group(false, 'from the site')))).toEqual(['from the site']);
+  expect(captionsOf(await render(group(true, 'from the site')))).toEqual([]);
+  expect(captionsOf(await render(group(false)))).toEqual([]);
+});
+
+it('lets a screen reader hear the folded values, only while the group is closed', async () => {
+  // The header's explicit label ("Expand Water") replaces what VoiceOver would read from the
+  // children, so the folded hint and its caption are given as the accessibility hint.
+  const group = (expanded: boolean, caption?: string) => (
+    <FormGroup title="Water" scheme="light" expanded={expanded} onToggle={() => {}} hint="Ocean · Boat" hintCaption={caption}>
+      <Text>{CHILD}</Text>
+    </FormGroup>
+  );
+  const closed = await render(group(false, 'from the site'));
+  expect(headerOf(closed).props.accessibilityLabel).toBe('Expand Water');
+  expect(headerOf(closed).props.accessibilityHint).toBe('Ocean · Boat, from the site');
+  expect(headerOf(await render(group(false))).props.accessibilityHint).toBe('Ocean · Boat');
+  expect(headerOf(await render(group(true, 'from the site'))).props.accessibilityHint).toBeUndefined();
+  expect(headerOf(await renderGroup()).props.accessibilityHint).toBeUndefined();
+});

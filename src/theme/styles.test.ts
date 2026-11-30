@@ -1261,6 +1261,9 @@ describe('the app content column', () => {
     // ...and as the GPS altitude offer under *Altitude* (issue #31, round 4); its row,
     // `newPlaceAltitudeOffers`, is on the column.
     'newPlaceAltitudeOfferPill',
+    // ...and as the dive form's *+ Other features* (#63), inside the set's own field, which is on
+    // the column.
+    'formFeaturesMorePill',
     // The *New dive site* page's position card (issue #19): `detailMapCard`'s own frame, whose
     // padding is a distance inside the card and whose margin is the column.
     'newPlacePositionCard',
@@ -1674,6 +1677,16 @@ describe('the New dive site page', () => {
     expect(styles.newPlaceAltitudeOfferPill).toBe(styles.pickerNearMePill);
     expect(styles.newPlaceAltitudeOfferLabel).toBe(styles.pickerNearMeLabel);
     expect(styles.newPlaceAltitudeOffers).toMatchObject({ flexDirection: 'row', justifyContent: 'flex-end' });
+  });
+});
+
+// #63: *+ Other features* under the dive form's *On this dive* set is the same pill again.
+describe('the dive form’s On this dive set', () => {
+  it.each(['dark', 'light'] as const)('draws + Other features as the picker’s Near me pill (%s)', (scheme) => {
+    const styles = makeStyles(scheme);
+    expect(styles.formFeaturesMore).toMatchObject(styles.pickerNearMe);
+    expect(styles.formFeaturesMorePill).toBe(styles.pickerNearMePill);
+    expect(styles.formFeaturesMoreLabel).toBe(styles.pickerNearMeLabel);
   });
 });
 

@@ -4,6 +4,7 @@ import { Pressable, Text, View, type AccessibilityRole, type AccessibilityState,
 import { t } from '../i18n';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { CarriedMark } from './CarriedMark';
 import { tileRows } from './tileRows';
 
 /**
@@ -19,6 +20,12 @@ export interface ChoiceBehaviour {
   /** The option the app assumed rather than one anybody chose (#44): drawn with the dashed
    * `formChipAssumed` outline while it is not chosen. */
   assumed?: boolean;
+  /** A member carried from the last dive (#63): the return mark in the option's top-right corner,
+   * while it is chosen (`formTileCarriedMark`). */
+  carried?: boolean;
+  /** What a screen reader hears a press does, beyond the label and the state — a carried
+   * member's *Clear carried …*. */
+  hint?: string;
 }
 
 export interface ChoiceGridProps<T extends string | number> {
@@ -60,7 +67,7 @@ export function ChoiceGrid<T extends string | number>({
   const styles = makeStyles(scheme);
   const tiles = layout === 'tiles';
   const renderOption = (option: T) => {
-    const { on, onPress, role, state, assumed } = behaviour(option);
+    const { on, onPress, role, state, assumed, carried, hint } = behaviour(option);
     // The ink the option's own label is about to wear, read off the style rather than from the
     // theme directly — the same "take the colour from the style you are matching" move
     // `DateTimeField` makes for the native picker's `textColor`. It is handed to `icon` so a symbol
@@ -88,7 +95,13 @@ export function ChoiceGrid<T extends string | number>({
         accessibilityLabel={t('field.labelValue', { label, value: displayLabel(option) })}
         disabled={disabled}
         accessibilityState={state}
+        accessibilityHint={hint}
       >
+        {carried === true && on && (
+          <View style={styles.formTileCarriedMark}>
+            <CarriedMark scheme={scheme} size={12} chosen />
+          </View>
+        )}
         {icon?.(option, ink, ground)}
         <Text style={[text, on && textOn]}>{displayLabel(option)}</Text>
       </Pressable>
