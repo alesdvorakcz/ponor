@@ -1,4 +1,5 @@
 import { calendarDateToUtcMs, todayCalendarDate } from './datetime';
+import { withoutAssumedSize } from './cylinders';
 import { diveFormSchema, type DiveFormValues } from './diveFormSchema';
 import type { Dive, Tank } from './types';
 
@@ -195,7 +196,7 @@ function carryOverDate(previousDate: string, now: Date): string {
  * mutate, so a plain read is a copy already.
  */
 function carriedValue(previous: Dive, field: keyof DiveFormValues): unknown {
-  if (field === 'tanks') return previous.tanks.map(withoutPressures);
+  if (field === 'tanks') return previous.tanks.map(withoutPressures).map(withoutAssumedSize);
   if (field === 'equipment') return [...previous.equipment];
   return (previous as unknown as Record<string, unknown>)[field];
 }

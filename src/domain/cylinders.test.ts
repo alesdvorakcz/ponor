@@ -1,117 +1,121 @@
 import {
   ALU_RENTAL_COUNTRIES,
+  BACK_GAS_SIZES,
+  STAGE_SIZES,
   assumedCylinder,
   cylinderName,
+  finalizeTanks,
+  isAssumptionEligible,
+  isBackGas,
   namedCylinder,
   normalizeTanks,
   usesAssumedSize,
-} from "./cylinders";
-import { gasUsedLitres } from "./derived";
-import type { Tank } from "./types";
+  withAssumption,
+  withoutAssumedSize,
+} from './cylinders';
+import { isRecordedTank } from './diveFormSchema';
+import { gasUsedLitres } from './derived';
+import type { Tank } from './types';
 
-describe("namedCylinder", () => {
-  it("holds the spec table the spec fixes", () => {
-    expect(namedCylinder("12")).toEqual({
+describe('namedCylinder', () => {
+  it('holds the spec table the spec fixes', () => {
+    expect(namedCylinder('12')).toEqual({
       sizeL: 12,
-      material: "steel",
+      material: 'steel',
       workingBar: null,
     });
-    expect(namedCylinder("AL80")).toEqual({
+    expect(namedCylinder('AL80')).toEqual({
       sizeL: 11.1,
-      material: "alu",
+      material: 'alu',
       workingBar: 207,
     });
-    expect(namedCylinder("AL40")).toEqual({
+    expect(namedCylinder('AL40')).toEqual({
       sizeL: 5.7,
-      material: "alu",
+      material: 'alu',
       workingBar: 207,
     });
-    expect(namedCylinder("7")).toEqual({
+    expect(namedCylinder('7')).toEqual({
       sizeL: 7,
-      material: "steel",
+      material: 'steel',
       workingBar: null,
     });
   });
 });
 
-describe("cylinderName", () => {
+describe('cylinderName', () => {
   it.each([
-    [{ sizeL: 11.1, material: "alu" }, "AL80"],
-    [{ sizeL: 11.14, material: "alu" }, "AL80"],
-    [{ sizeL: 11.1, material: "steel" }, null],
-    [{ sizeL: 12, material: "steel" }, "12"],
-    [{ sizeL: 12, material: null }, "12"],
-    [{ sizeL: 12, material: "alu" }, null],
-    [{ sizeL: 5.7, material: "alu" }, "AL40"],
-    [{ sizeL: 11, material: "steel" }, null],
-    [{ sizeL: null, material: "steel" }, null],
-  ])("reads %o as %s", (tank, name) =>
-    expect(cylinderName(tank as never)).toBe(name),
-  );
+    [{ sizeL: 11.1, material: 'alu' }, 'AL80'],
+    [{ sizeL: 11.14, material: 'alu' }, 'AL80'],
+    [{ sizeL: 11.1, material: 'steel' }, null],
+    [{ sizeL: 12, material: 'steel' }, '12'],
+    [{ sizeL: 12, material: null }, '12'],
+    [{ sizeL: 12, material: 'alu' }, null],
+    [{ sizeL: 5.7, material: 'alu' }, 'AL40'],
+    [{ sizeL: 11, material: 'steel' }, null],
+    [{ sizeL: null, material: 'steel' }, null],
+  ])('reads %o as %s', (tank, name) => expect(cylinderName(tank as never)).toBe(name));
 });
 
-describe("assumedCylinder", () => {
+describe('assumedCylinder', () => {
   it.each([
-    ["EG", "AL80"],
-    ["eg", "AL80"],
-    ["MV", "AL80"],
-    ["US", "AL80"],
-    ["HR", "12"],
-    [null, "12"],
-    ["", "12"],
-  ])("%s assumes %s", (country, key) =>
-    expect(assumedCylinder(country)).toBe(key),
-  );
+    ['EG', 'AL80'],
+    ['eg', 'AL80'],
+    ['MV', 'AL80'],
+    ['US', 'AL80'],
+    ['HR', '12'],
+    [null, '12'],
+    ['', '12'],
+  ])('%s assumes %s', (country, key) => expect(assumedCylinder(country)).toBe(key));
 
-  it("holds the issue #44 list", () => {
+  it('holds the issue #44 list', () => {
     for (const c of [
-      "EG",
-      "SD",
-      "JO",
-      "SA",
-      "MX",
-      "BS",
-      "KY",
-      "BZ",
-      "HN",
-      "CU",
-      "DO",
-      "JM",
-      "BB",
-      "BQ",
-      "CW",
-      "AW",
-      "TC",
-      "VG",
-      "VI",
-      "PR",
-      "LC",
-      "GD",
-      "DM",
-      "AG",
-      "KN",
-      "VC",
-      "TT",
-      "MQ",
-      "GP",
-      "US",
-      "TH",
-      "ID",
-      "PH",
-      "MY",
-      "MV",
+      'EG',
+      'SD',
+      'JO',
+      'SA',
+      'MX',
+      'BS',
+      'KY',
+      'BZ',
+      'HN',
+      'CU',
+      'DO',
+      'JM',
+      'BB',
+      'BQ',
+      'CW',
+      'AW',
+      'TC',
+      'VG',
+      'VI',
+      'PR',
+      'LC',
+      'GD',
+      'DM',
+      'AG',
+      'KN',
+      'VC',
+      'TT',
+      'MQ',
+      'GP',
+      'US',
+      'TH',
+      'ID',
+      'PH',
+      'MY',
+      'MV',
     ])
       expect(ALU_RENTAL_COUNTRIES.has(c)).toBe(true);
     expect(ALU_RENTAL_COUNTRIES.size).toBe(35);
   });
 });
 
-describe("normalizeTanks", () => {
-  it("splits a legacy sidemount entry into left and right, pressures on both, so gas used is unchanged", () => {
+describe('normalizeTanks', () => {
+  it('splits a legacy sidemount entry into left and right, pressures on both, so gas used is unchanged', () => {
     const legacy = [
       {
-        material: "alu",
-        configuration: "sidemount",
+        material: 'alu',
+        configuration: 'sidemount',
         sizeL: 11.1,
         workingBar: 207,
         o2Pct: 32,
@@ -121,19 +125,17 @@ describe("normalizeTanks", () => {
       },
     ];
     const tanks = normalizeTanks(legacy);
-    expect(
-      tanks.map((t) => [t.role, t.configuration, t.startBar, t.endBar]),
-    ).toEqual([
-      ["left", "single", 200, 90],
-      ["right", "single", 200, 90],
+    expect(tanks.map((t) => [t.role, t.configuration, t.startBar, t.endBar])).toEqual([
+      ['left', 'single', 200, 90],
+      ['right', 'single', 200, 90],
     ]);
     expect(gasUsedLitres(tanks)).toBeCloseTo(2 * 11.1 * 110);
   });
 
-  it("fills missing keys with null and gives the first entry the back role", () => {
+  it('fills missing keys with null and gives the first entry the back role', () => {
     const [first, second] = normalizeTanks([{ sizeL: 12 }, { o2Pct: 50 }]);
     expect(first).toEqual({
-      role: "back",
+      role: 'back',
       material: null,
       configuration: null,
       sizeL: 12,
@@ -147,37 +149,149 @@ describe("normalizeTanks", () => {
     expect(second?.role).toBeNull();
   });
 
-  it("keeps a token this build does not know", () => {
-    const [t] = normalizeTanks([
-      { role: "sling", sizeBasis: "measured", sizeL: 12 },
-    ]);
-    expect(t?.role).toBe("sling");
-    expect(t?.sizeBasis).toBe("measured");
+  it('keeps a token this build does not know', () => {
+    const [t] = normalizeTanks([{ role: 'sling', sizeBasis: 'measured', sizeL: 12 }]);
+    expect(t?.role).toBe('sling');
+    expect(t?.sizeBasis).toBe('measured');
   });
 
-  it("reads a non-array as no cylinders, and drops entries that are not objects", () => {
+  it('reads a non-array as no cylinders, and drops entries that are not objects', () => {
     expect(normalizeTanks(null)).toEqual([]);
-    expect(normalizeTanks("x")).toEqual([]);
+    expect(normalizeTanks('x')).toEqual([]);
     expect(normalizeTanks([3, null, { sizeL: 12 }])).toHaveLength(1);
   });
 });
 
-describe("usesAssumedSize", () => {
-  it("is true only when an assumed cylinder contributed to gas used", () => {
+describe('usesAssumedSize', () => {
+  it('is true only when an assumed cylinder contributed to gas used', () => {
     const t = (over: Partial<Tank>): Tank => ({
       ...normalizeTanks([{}])[0]!,
       ...over,
     });
     expect(
-      usesAssumedSize([
-        t({ sizeBasis: "assumed", sizeL: 12, startBar: 210, endBar: 60 }),
-      ]),
+      usesAssumedSize([t({ sizeBasis: 'assumed', sizeL: 12, startBar: 210, endBar: 60 })]),
     ).toBe(true);
-    expect(usesAssumedSize([t({ sizeBasis: "assumed", sizeL: 12 })])).toBe(
-      false,
-    );
-    expect(usesAssumedSize([t({ sizeL: 12, startBar: 210, endBar: 60 })])).toBe(
-      false,
-    );
+    expect(usesAssumedSize([t({ sizeBasis: 'assumed', sizeL: 12 })])).toBe(false);
+    expect(usesAssumedSize([t({ sizeL: 12, startBar: 210, endBar: 60 })])).toBe(false);
+  });
+});
+
+/** Task 6's blank cylinder, built literally: only the defaults, nothing recorded. */
+const defaults: Tank = {
+  role: 'back',
+  material: null,
+  configuration: null,
+  sizeL: null,
+  workingBar: null,
+  o2Pct: 21,
+  hePct: null,
+  startBar: null,
+  endBar: null,
+  sizeBasis: null,
+};
+const assumed12: Tank = {
+  ...defaults,
+  sizeL: 12,
+  material: 'steel',
+  sizeBasis: 'assumed',
+};
+
+describe('isBackGas', () => {
+  it.each([
+    [null, 0, true],
+    [null, 1, false],
+    ['back', 2, true],
+    ['left', 2, true],
+    ['right', 2, true],
+    ['stage', 0, false],
+    ['deco', 0, false],
+    ['bailout', 0, false],
+  ])('reads role %s at index %s as %s', (role, index, expected) => {
+    expect(isBackGas({ ...defaults, role: role as Tank['role'] }, index)).toBe(expected);
+  });
+});
+
+describe('the named size lists', () => {
+  it('hold exactly what the spec offers', () => {
+    expect([...BACK_GAS_SIZES]).toEqual(['10', '12', '15', 'AL80']);
+    expect([...STAGE_SIZES]).toEqual(['AL40', 'AL80', '7']);
+  });
+});
+
+describe('normalizeTanks, unknown keys', () => {
+  it('keeps a key a newer build stored', () => {
+    const [t] = normalizeTanks([{ sizeL: 12, valve: 'din' }]);
+    expect((t as unknown as Record<string, unknown>).valve).toBe('din');
+    expect(t?.sizeL).toBe(12);
+  });
+});
+
+describe('isRecordedTank', () => {
+  it('does not count the defaults, or a role alone', () => {
+    expect(isRecordedTank(defaults)).toBe(false);
+    expect(isRecordedTank({ ...defaults, role: 'stage' })).toBe(false);
+    expect(isRecordedTank({ ...defaults, o2Pct: null })).toBe(false);
+  });
+  it('counts any recorded figure, and a gas other than air', () => {
+    expect(isRecordedTank({ ...defaults, startBar: 200 })).toBe(true);
+    expect(isRecordedTank({ ...defaults, o2Pct: 32 })).toBe(true);
+    expect(isRecordedTank({ ...defaults, hePct: 0 })).toBe(true);
+    expect(isRecordedTank({ ...defaults, sizeL: 12 })).toBe(true);
+  });
+});
+
+describe('withAssumption / withoutAssumedSize', () => {
+  it('writes the assumed named spec with the assumed basis', () => {
+    expect(withAssumption(defaults, 'EG')).toMatchObject({
+      sizeL: 11.1,
+      material: 'alu',
+      workingBar: 207,
+      sizeBasis: 'assumed',
+    });
+    expect(withAssumption(defaults, 'HR')).toMatchObject({ sizeL: 12, material: 'steel' });
+  });
+  it('takes the assumed size off again, and leaves any other tank alone', () => {
+    expect(withoutAssumedSize({ ...assumed12, startBar: 200 })).toMatchObject({
+      sizeL: null,
+      material: null,
+      workingBar: null,
+      sizeBasis: null,
+      startBar: 200,
+    });
+    const picked: Tank = { ...defaults, sizeL: 15, material: 'steel', sizeBasis: null };
+    expect(withoutAssumedSize(picked)).toBe(picked);
+  });
+});
+
+describe('isAssumptionEligible', () => {
+  it.each([
+    ['create, blank back gas', defaults, 0, 'create', true],
+    ['create, picked 12 l', { ...defaults, sizeL: 12, material: 'steel' }, 0, 'create', false],
+    ['create, not specified', { ...defaults, sizeBasis: 'not_specified' }, 0, 'create', false],
+    ['create, stage at index 1', { ...defaults, role: 'stage' }, 1, 'create', false],
+    ['create, assumed', assumed12, 0, 'create', true],
+    ['edit, null size and no basis', defaults, 0, 'edit', false],
+    ['edit, assumed', assumed12, 0, 'edit', true],
+    ['edit, assumed stage', { ...assumed12, role: 'stage' }, 1, 'edit', false],
+  ] as const)('%s', (_name, tank, index, mode, expected) => {
+    expect(isAssumptionEligible(tank as Tank, index, mode)).toBe(expected);
+  });
+});
+
+describe('finalizeTanks', () => {
+  it('keeps an assumption only on a cylinder with a pressure', () => {
+    const [kept] = finalizeTanks([{ ...assumed12, startBar: 210 }]);
+    expect(kept).toMatchObject({ sizeL: 12, sizeBasis: 'assumed', startBar: 210 });
+    const [stripped] = finalizeTanks([{ ...assumed12, o2Pct: 32 }]);
+    expect(stripped).toMatchObject({ sizeL: null, material: null, sizeBasis: null, o2Pct: 32 });
+  });
+  it('drops a cylinder holding only the defaults', () => {
+    expect(finalizeTanks([defaults])).toEqual([]);
+    expect(finalizeTanks([assumed12])).toEqual([]);
+  });
+  it('keeps not specified as an answer', () => {
+    expect(finalizeTanks([{ ...defaults, sizeBasis: 'not_specified', startBar: 200 }])).toEqual([
+      { ...defaults, sizeBasis: 'not_specified', startBar: 200 },
+    ]);
   });
 });

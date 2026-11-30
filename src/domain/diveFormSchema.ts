@@ -8,6 +8,7 @@ import {
   type UnitSystem,
 } from '../format/units';
 import { t } from '../i18n';
+import { finalizeTanks } from './cylinders';
 import { isCalendarDate } from './datetime';
 import {
   CONFIGURATION_VALUES,
@@ -768,7 +769,7 @@ export function toNewDiveInput(
   // figure simply converts.
   const input: Partial<Dive> & Pick<Dive, 'date'> = {
     date,
-    tanks: tanks.map((tank) => toStoredTank(tank, undefined, units)),
+    tanks: finalizeTanks(tanks).map((tank) => toStoredTank(tank, undefined, units)),
   };
   for (const [key, value] of Object.entries(rest) as [keyof typeof rest, (typeof rest)[keyof typeof rest]][]) {
     // **`!== null`, never a falsy test**, and this line is worth reading twice because the
@@ -898,12 +899,15 @@ export function siteFactsFrom(name: string, values: DiveFormInput): NewSiteFacts
  * therefore normalises BOTH sides with this before comparing them.
  *
  * **Exported** because "does this cylinder record anything" is a question callers outside
- * this file ask (it was `presetRefusal`'s, before #44 removed presets), and the question is
+ * this file ask (`finalizeTanks` in `cylinders.ts`, which decides what a save writes), and the question is
  * "does this record anything" rather than "did the diver type anything": a block holding
  * nothing but a gauge reading is a full-looking form and an empty cylinder.
  */
 export function isRecordedTank(tank: Tank): boolean {
-  return TANK_FIELDS.some((field) => tank[field] !== null);
+  // Air is the default, so `o2Pct: 21` alone records nothing; neither does a role.
+  return TANK_FIELDS.some((field) =>
+    field === 'o2Pct' ? tank.o2Pct !== null && tank.o2Pct !== 21 : tank[field] !== null,
+  );
 }
 
 /** Field-by-field equality over `TANK_FIELDS` — never `JSON.stringify`, which would also
@@ -1013,9 +1017,9 @@ export function toDivePatch(
   // against the filtered one below: `isRecordedTank` can drop a blank cylinder from either
   // side and shift the pairing, and the value being preserved belongs to a position in the
   // stored dive, not to a position in a filtered view of it.
-  const nextTanks = tanks
-    .map((tank, index) => toStoredTank(tank, original.tanks[index], units))
-    .filter(isRecordedTank);
+  const nextTanks = finalizeTanks(
+    tanks.map((tank, index) => toStoredTank(tank, original.tanks[index], units)),
+  );
   const currentTanks = original.tanks.filter(isRecordedTank);
   if (!sameTanks(currentTanks, nextTanks)) patch.tanks = nextTanks;
 

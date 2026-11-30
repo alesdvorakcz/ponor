@@ -270,3 +270,19 @@ describe('shape', () => {
     expect(() => diveFormSchema.parse(c)).not.toThrow();
   });
 });
+
+describe('carrying cylinder sizes', () => {
+  const cyl = (over: object) => dive({ tanks: [{ role: 'back', sizeBasis: null, material: null, configuration: null, sizeL: null, workingBar: null, o2Pct: 21, hePct: null, startBar: 200, endBar: 60, ...over }] });
+
+  it('carries an assumed cylinder without its assumed size, so the next dive assumes again', () => {
+    const t = carryOverFrom(cyl({ sizeL: 12, material: 'steel', sizeBasis: 'assumed' })).tanks?.[0];
+    expect(t).toMatchObject({ sizeL: null, material: null, workingBar: null, sizeBasis: null, role: 'back' });
+  });
+
+  it('carries a picked size and not specified as they are', () => {
+    const picked = carryOverFrom(cyl({ sizeL: 15, material: 'steel' })).tanks?.[0];
+    expect(picked).toMatchObject({ sizeL: 15, material: 'steel', sizeBasis: null });
+    const none = carryOverFrom(cyl({ sizeBasis: 'not_specified' })).tanks?.[0];
+    expect(none?.sizeBasis).toBe('not_specified');
+  });
+});

@@ -1867,10 +1867,9 @@ it('sends no zeros for fields the diver left empty, cylinders included', async (
   await pressSave(t);
   await waitFor(() => expect(mockCreate).toHaveBeenCalled());
   const input = mockCreate.mock.calls[0]?.[1] ?? {};
-  // The blank cylinder is actually in there to be checked — otherwise this walks a payload
-  // with no nested object in it and proves nothing about nesting.
-  expect(Array.isArray((input as { tanks?: unknown[] }).tanks)).toBe(true);
-  expect((input as { tanks: unknown[] }).tanks.length).toBeGreaterThan(0);
+  // An untouched gas group records nothing (#44), so no blank cylinder is written at all —
+  // there is no zero to find in it, which is the point.
+  expect((input as { tanks?: unknown[] }).tanks).toEqual([]);
   expect(zeroPaths(input)).toEqual([]);
 });
 
@@ -3158,7 +3157,7 @@ function writtenTanks(): WrittenTank[] | undefined {
   return (mockCreate.mock.calls[0]?.[1] as { tanks?: WrittenTank[] })?.tanks;
 }
 
-it('still holds its one blank cylinder when carrying over from a dive that logged none', async () => {
+it('writes no cylinder when carrying over from a dive that logged none and the gas group is untouched', async () => {
   mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
   stubDives({ dives: [dive({ date: '2026-08-10', tanks: [], buddy: 'Petr' })] });
   const t = await render(<DiveFormScreen mode="create" />);
@@ -3169,9 +3168,10 @@ it('still holds its one blank cylinder when carrying over from a dive that logge
   // Untouched on purpose: this is the shape the form was already showing, so it is the
   // shape the write has to carry. Typing into the cylinder first would hide the defect —
   // react-hook-form creates `tanks[0]` on the first keystroke either way.
-  expect(writtenTanks()).toHaveLength(1);
-  // And nothing was invented to get there: an empty cylinder is all-null, never 0 (§10 —
-  // a 0 size or count is *contradictory* and voids the dive's whole gas figure).
+  // The form holds one blank cylinder, but an untouched one records nothing (#44), so the
+  // write carries none — and nothing was invented: never a 0 (§10 — a 0 size or count is
+  // *contradictory* and voids the dive's whole gas figure).
+  expect(writtenTanks()).toEqual([]);
   expect(zeroPaths(mockCreate.mock.calls[0]?.[1] ?? {})).toEqual([]);
 });
 
@@ -3707,7 +3707,8 @@ it("saves the cylinder material a diver picked, which lives inside the dive's ta
   await pressSave(t);
   await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
   const cleared = (mockCreate.mock.calls[1]?.[1] as { tanks?: { material?: unknown }[] })?.tanks;
-  expect(cleared?.[0]?.material).toBeNull();
+  // The only recorded thing in the only cylinder was cleared, so no cylinder is written.
+  expect(cleared).toEqual([]);
 });
 
 it("saves the cylinder configuration a diver picked, which lives inside the dive's tanks too", async () => {
@@ -3730,7 +3731,8 @@ it("saves the cylinder configuration a diver picked, which lives inside the dive
   await pressSave(t);
   await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
   const cleared = (mockCreate.mock.calls[1]?.[1] as { tanks?: { configuration?: unknown }[] })?.tanks;
-  expect(cleared?.[0]?.configuration).toBeNull();
+  // The only recorded thing in the only cylinder was cleared, so no cylinder is written.
+  expect(cleared).toEqual([]);
 });
 
 // --- The rating, which is not a chip row (§0.6: "Rating marks are drawn, not typed") ---
@@ -3923,7 +3925,8 @@ it('saves the start pressure a diver typed, which reaches the write inside the d
   await pressSave(t);
   await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
   const cleared = (mockCreate.mock.calls[1]?.[1] as { tanks?: { startBar?: unknown }[] })?.tanks;
-  expect(cleared?.[0]?.startBar).toBeNull();
+  // The only recorded thing in the only cylinder was cleared, so no cylinder is written.
+  expect(cleared).toEqual([]);
 });
 
 it('saves the suit thickness a diver typed, and clears it when they empty the field', async () => {

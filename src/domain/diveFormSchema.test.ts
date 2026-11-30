@@ -8,6 +8,7 @@ import {
   toInputString,
   toNewDiveInput,
   sameEquipment,
+  sameTanks,
   toStoredTanks,
   unknownOptionNote,
   outOfScaleNote,
@@ -16,6 +17,7 @@ import {
   unknownOptionMessage,
 } from './diveFormSchema';
 import { type UnitSystem } from '../format/units';
+import { normalizeTanks } from './cylinders';
 import {
   CONDITION_SCALE_VALUES,
   ENTRY_VALUES,
@@ -935,5 +937,51 @@ describe('in Czech', () => {
     );
     // The figure travels through `figure`, so a fraction reads with a Czech decimal mark.
     expect(outOfScaleNote([0, 1, 2, 3], 1.5)).toContain('1,5 není');
+  });
+});
+
+describe('save rules for cylinders (#44)', () => {
+  // Task 6's blank cylinder, built literally.
+  const blankTank = {
+    role: 'back', o2Pct: 21, material: null, configuration: null, sizeL: null, workingBar: null,
+    hePct: null, startBar: null, endBar: null, sizeBasis: null,
+  };
+  const assumedTank = { ...blankTank, sizeL: 12, material: 'steel', sizeBasis: 'assumed' };
+
+  it('writes no cylinder for an untouched gas group', () => {
+    const input = toNewDiveInput(diveFormSchema.parse({ ...base, tanks: [blankTank] }), 'metric');
+    expect(input.tanks).toEqual([]);
+  });
+
+  it('stores the assumption with the pressures', () => {
+    const input = toNewDiveInput(
+      diveFormSchema.parse({ ...base, tanks: [{ ...assumedTank, startBar: 200, endBar: 50 }] }),
+      'metric',
+    );
+    expect(input.tanks).toEqual([
+      expect.objectContaining({ sizeL: 12, material: 'steel', sizeBasis: 'assumed', startBar: 200, endBar: 50 }),
+    ]);
+    const without = toNewDiveInput(diveFormSchema.parse({ ...base, tanks: [assumedTank] }), 'metric');
+    expect(without.tanks).toEqual([]);
+  });
+
+  it('leaves a stored assumed cylinder alone on an untouched edit', () => {
+    const stored = { ...assumedTank, startBar: 200, endBar: 50 } as never;
+    expect(patchAfterEditing({ tanks: [stored] })).toEqual({});
+  });
+
+  it('leaves a legacy sidemount dive alone on an untouched edit', () => {
+    const legacy = normalizeTanks([
+      { configuration: 'sidemount', sizeL: 11.1, workingBar: 207, o2Pct: 32, startBar: 200, endBar: 90 },
+    ]);
+    expect(legacy).toHaveLength(2);
+    expect(patchAfterEditing({ tanks: legacy })).toEqual({});
+  });
+
+  it('counts a role-only or size-basis-only change as a change', () => {
+    const a = normalizeTanks([{ sizeL: 12, startBar: 200 }]);
+    expect(sameTanks(a, [{ ...a[0]!, role: 'stage' }])).toBe(false);
+    expect(sameTanks(a, [{ ...a[0]!, sizeBasis: 'not_specified' }])).toBe(false);
+    expect(sameTanks(a, [{ ...a[0]! }])).toBe(true);
   });
 });
