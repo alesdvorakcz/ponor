@@ -105,3 +105,27 @@ describe('a sunset after midnight', () => {
     near(r?.at ?? undefined, '02:55');
   });
 });
+
+describe('zones whose clock date is ahead of the solar date', () => {
+  // Kiritimati is UTC+14: solar noon of UTC date D is 12:28 on the clock of D+1. The edges used
+  // for a dive dated D must still be D's own: sunrise 06:24, sunset 18:38.
+  const kiritimati = { latitude: 1.87, longitude: -157.4, date: '2026-06-21' };
+
+  it('gives Kiritimati its own day\'s sunrise and sunset', () => {
+    const t = sunTimes(kiritimati.latitude, kiritimati.longitude, kiritimati.date);
+    near(t?.sunrise, '06:24');
+    near(t?.sunset, '18:38');
+  });
+
+  it('is not night at 09:00 or 12:00 on Kiritimati, and is after sunset at 20:00', () => {
+    expect(nightAt({ ...kiritimati, timeIn: '09:00' })?.night).toBe(false);
+    expect(nightAt({ ...kiritimati, timeIn: '12:00' })?.night).toBe(false);
+    const r = nightAt({ ...kiritimati, timeIn: '20:00' });
+    expect(r?.because).toBe('after_sunset');
+    near(r?.at ?? undefined, '18:38');
+  });
+
+  it('is not night at noon in Samoa (UTC+13)', () => {
+    expect(nightAt({ latitude: -13.83, longitude: -171.76, date: '2026-06-21', timeIn: '12:00' })?.night).toBe(false);
+  });
+});

@@ -127,10 +127,23 @@ function localSunEdges(
   const dateUtcMs = calendarDateToUtcMs(date);
   const zone = zoneAt(latitude, longitude);
   if (dateUtcMs === null || zone === null) return null;
-  const edges = solarEdgesUtcMin(latitude, longitude, dateUtcMs);
+  let edges = solarEdgesUtcMin(latitude, longitude, dateUtcMs);
   if (edges === null) return null;
-  const sunrise = localEdge(zone, dateUtcMs + edges.sunrise * 60_000, dateUtcMs);
-  const sunset = localEdge(zone, dateUtcMs + edges.sunset * 60_000, dateUtcMs);
+  // The solar day of UTC date D is not always the one whose local noon is on wall-clock date D:
+  // at UTC+13/+14 its noon is already D+1 on the clock, and far west it can still be D-1. Read
+  // the wall-clock date of that noon and, if it is off, take the neighbouring solar day, so the
+  // edges used for a dive dated D are those of the day it is actually lived in.
+  const noon = localEdge(zone, dateUtcMs + ((edges.sunrise + edges.sunset) / 2) * 60_000, dateUtcMs);
+  if (noon === null) return null;
+  const shift = Math.floor(noon.minutes / 1440);
+  let solarDateMs = dateUtcMs;
+  if (shift !== 0) {
+    solarDateMs = dateUtcMs - shift * MS_PER_DAY;
+    edges = solarEdgesUtcMin(latitude, longitude, solarDateMs);
+    if (edges === null) return null;
+  }
+  const sunrise = localEdge(zone, solarDateMs + edges.sunrise * 60_000, dateUtcMs);
+  const sunset = localEdge(zone, solarDateMs + edges.sunset * 60_000, dateUtcMs);
   return sunrise === null || sunset === null ? null : { sunrise, sunset };
 }
 
