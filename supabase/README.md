@@ -216,7 +216,7 @@ paste changes nothing.
 ### Applying #63 to a project that already has files 1–7
 
 \#63 gives a dive two columns: `features`, a set of what the dive was (`jsonb`, NOT NULL, `'[]'`,
-as `equipment`), and `course`, free text. File 2 declares both beside `equipment` and `guide`, and
+as `equipment` then), and `course`, free text. File 2 declared both beside `equipment` and `guide`, and
 file 4's `push_changes` writes them. `create table if not exists` does not alter a table that
 exists, so a project that already has `dives` adds the columns by hand, in one paste with file 4:
 

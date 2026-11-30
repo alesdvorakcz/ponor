@@ -16,7 +16,7 @@ A free, offline-first dive log that *fills itself in*: after the first dive of a
 
 ## What it does
 
-- **Logs a dive in a few taps.** A new dive starts from the last one: site, centre, entry, water, cylinders and gas, weights, suit, equipment, buddy and guide carry over, each easy to clear. Only the date is required.
+- **Logs a dive in a few taps.** A new dive starts from the last one: site, centre, entry, water, cylinders and gas, weights, suit, the gear you took, buddy and guide carry over, each easy to clear. Only the date is required.
 - **Plans ahead.** Prepare a dive before you go and complete it afterwards.
 - **Groups itself into trips.** There is no trip to create: the list groups dives by centre and date, and numbers them for you, counting the dives you logged before Ponor.
 - **Shares sites and centres.** Pick a site from the ones you have dived, search the community catalogue, or find what is near you. A new site is checked against existing ones before it is saved.
