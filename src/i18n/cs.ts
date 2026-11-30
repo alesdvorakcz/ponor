@@ -576,6 +576,8 @@ export const cs = {
       workingPressure: 'Provozní tlak',
       startPressure: 'Počáteční tlak',
       endPressure: 'Konečný tlak',
+      startPressureOf: '{{cylinder}} – počáteční tlak',
+      endPressureOf: '{{cylinder}} – konečný tlak',
       /** *Spotřeba* is the bar used; *Spotřeba plynu* the litres. Same noun, two quantities,
        * exactly as English's *Used* and *Gas used* are. */
       used: 'Spotřeba',
@@ -692,6 +694,15 @@ export const cs = {
         'Tato hodnota pochází z novější verze Ponoru. Ukládá se tak, jak je — nahradíte ji výběrem některé z možností.',
       outOfScale:
         '{{value, figure}} není žádná z těchto možností. Ukládá se tak, jak je — nahradíte ji klepnutím na některou.',
+      gasKind: { air: 'Vzduch', nitrox: 'Nitrox', trimix: 'Trimix' },
+      /** *Láhev* is feminine, so the chip that stands for one says *Jiná*. */
+      sizeOther: 'Jiná',
+      /** The country table holds nominatives only, so the caption is worded to take one:
+       * *obvyklá v zemi Chorvatsko* rather than a locative (*v Chorvatsku*) for every country. */
+      usualIn: 'obvyklá v zemi {{country}}',
+      usualSize: 'obvyklý objem',
+      assumedHelp:
+        'Předpoklad: láhev, kterou tu půjčuje většina center. Ťukněte na tu, se kterou jste se potápěli — objem je vyražený na hrdle.',
     },
 
     detail: {

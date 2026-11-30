@@ -4000,6 +4000,71 @@ function build(scheme: ColorScheme) {
       textAlign: 'right',
       color: theme.fgMuted,
     },
+    // A read-back value's caption, under it at the row's trailing edge (#44): *usual in Croatia*
+    // under an assumed cylinder. Mono 11 over a 14 line, muted, right — `detailValueCaption`'s
+    // treatment, which is the same caption on the dive detail.
+    formValueCaption: {
+      fontFamily: fonts.mono,
+      fontSize: 11,
+      lineHeight: 14,
+      color: theme.fgMuted,
+      textAlign: 'right',
+    },
+    // The line under the size chips while the size is assumed (#44): a sentence, so sans 13 over
+    // 18 in muted ink, led by the `≈` in a 14 pt slot of its own — the slot `detailValueMark`
+    // gives `=` on the detail, so the mark stands in a column rather than inside the sentence.
+    formAssumedHelper: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      paddingBottom: FIELD_EXTRA_CLEARANCE,
+    },
+    formAssumedHelperMark: {
+      width: 14,
+      fontFamily: fonts.mono,
+      fontSize: 13,
+      lineHeight: 18,
+      color: theme.fgMuted,
+    },
+    formAssumedHelperText: {
+      flex: 1,
+      fontFamily: fonts.sans,
+      fontSize: 13,
+      lineHeight: 18,
+      color: theme.fgMuted,
+    },
+    // **A cylinder's two gauge readings as two slots on one row** (#44, the board): start → end,
+    // each its own input. A slot is a filled box — `surface`, radius 8, 62 × 36, the figure in
+    // mono 15 — because two bare inputs side by side give no edge to aim a thumb at. Focus draws
+    // a 1.5 ink border, worn transparent at rest so focusing moves nothing.
+    pressureSlot: {
+      width: 62,
+      height: 36,
+      padding: 0,
+      borderRadius: 8,
+      borderWidth: 1.5,
+      borderColor: 'transparent',
+      backgroundColor: theme.surface,
+      fontFamily: fonts.mono,
+      fontSize: 15,
+      fontVariant: ['tabular-nums'],
+      color: theme.fg,
+      textAlign: 'center',
+    },
+    pressureSlotFocused: {
+      borderColor: theme.fg,
+    },
+    // The 48 dp box around each slot (§0.5): the 36 tall slot is what a diver sees, this is what
+    // their thumb has to land in — a press anywhere in it focuses the slot.
+    pressureSlotBox: {
+      minHeight: 48,
+      justifyContent: 'center',
+    },
+    // The arrow between the two slots, mono 13 and muted: it says which reading is which.
+    pressureArrow: {
+      fontFamily: fonts.mono,
+      fontSize: 13,
+      color: theme.fgMuted,
+    },
     // Under a paired name — `on this phone only`, or the country's ISO code: a picker row's own
     // meta line (`pickerRowMeta`), because it is the same line about the same place.
     formFieldPlaceCaption: {
@@ -4276,6 +4341,15 @@ function build(scheme: ColorScheme) {
       color: theme.fg,
     },
     formChipTextSelected: selectedInk,
+    // The chip the app ASSUMED rather than one anybody chose (#44, the board's size chips): no
+    // fill and a dashed muted outline, so it reads as a suggestion standing in the row and never
+    // as a choice. Composed over `formChip`; the 1.5 stroke keeps the dash visible at chip scale.
+    formChipAssumed: {
+      backgroundColor: 'transparent',
+      borderStyle: 'dashed',
+      borderWidth: 1.5,
+      borderColor: theme.fgMuted,
+    },
     // The same choice laid out as tiles (issue #6): Ponor's drawn icon over the word, for the fields
     // whose values have a shape (§0.6's table). The chip's border, ground and invert, so a tile and a
     // chip are one control drawn two ways; rows of equal-width tiles, the last row padded with

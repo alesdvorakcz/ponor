@@ -16,6 +16,9 @@ export interface ChoiceBehaviour {
   onPress: () => void;
   role: AccessibilityRole;
   state: AccessibilityState;
+  /** The option the app assumed rather than one anybody chose (#44): drawn with the dashed
+   * `formChipAssumed` outline while it is not chosen. */
+  assumed?: boolean;
 }
 
 export interface ChoiceGridProps<T extends string | number> {
@@ -57,7 +60,7 @@ export function ChoiceGrid<T extends string | number>({
   const styles = makeStyles(scheme);
   const tiles = layout === 'tiles';
   const renderOption = (option: T) => {
-    const { on, onPress, role, state } = behaviour(option);
+    const { on, onPress, role, state, assumed } = behaviour(option);
     // The ink the option's own label is about to wear, read off the style rather than from the
     // theme directly — the same "take the colour from the style you are matching" move
     // `DateTimeField` makes for the native picker's `textColor`. It is handed to `icon` so a symbol
@@ -72,7 +75,12 @@ export function ChoiceGrid<T extends string | number>({
     return (
       <Pressable
         key={option}
-        style={[box, tiles && columns === 4 && styles.formTileShort, on && boxOn]}
+        style={[
+          box,
+          tiles && columns === 4 && styles.formTileShort,
+          assumed === true && !on && styles.formChipAssumed,
+          on && boxOn,
+        ]}
         onPress={onPress}
         accessibilityRole={role}
         // Unchanged by the icon, deliberately: §0.6 makes the icon a supplement to the label, so

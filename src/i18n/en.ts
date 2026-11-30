@@ -704,6 +704,10 @@ export const en = {
       workingPressure: 'Working pressure',
       startPressure: 'Start pressure',
       endPressure: 'End pressure',
+      /** One slot of a named cylinder's pressure pair, as a screen reader hears it (#44):
+       * *Left start pressure*. The back gas alone says plain *Start pressure*. */
+      startPressureOf: '{{cylinder}} start pressure',
+      endPressureOf: '{{cylinder}} end pressure',
       used: 'Used',
       mod: 'MOD',
       gasUsed: 'Gas used',
@@ -855,6 +859,16 @@ export const en = {
         'This value came from a newer version of Ponor. It is saved as it is — pick one of the options to replace it.',
       outOfScale:
         '{{value, figure}} is not one of these options. It is saved as it is — tap an option to replace it.',
+      /** The gas chips over a cylinder (#44). */
+      gasKind: { air: 'Air', nitrox: 'Nitrox', trimix: 'Trimix' },
+      /** The size chip that opens a cylinder's own figures (#44). */
+      sizeOther: 'Other',
+      /** The caption under an assumed cylinder: the paired site's country, or none (#44). */
+      usualIn: 'usual in {{country}}',
+      usualSize: 'the usual size',
+      /** The line under the size chips while the size is assumed (#44). */
+      assumedHelp:
+        'Assumed: the cylinder most centres here hand out. Tap the one you dived — its size is stamped on the neck.',
     },
 
     /** §3's dive detail — the screen's own chrome. Its rows are `field.*` and its clusters

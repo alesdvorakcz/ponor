@@ -4,7 +4,9 @@ import {
   STAGE_SIZES,
   assumedCylinder,
   cylinderName,
+  GAS_KINDS,
   finalizeTanks,
+  gasKind,
   isAssumptionEligible,
   isBackGas,
   namedCylinder,
@@ -293,5 +295,23 @@ describe('finalizeTanks', () => {
     expect(finalizeTanks([{ ...defaults, sizeBasis: 'not_specified', startBar: 200 }])).toEqual([
       { ...defaults, sizeBasis: 'not_specified', startBar: 200 },
     ]);
+  });
+});
+
+describe('gasKind', () => {
+  it('reads helium first, then air at 21 % with no helium, then any other oxygen as nitrox', () => {
+    expect(gasKind(21, null)).toBe('air');
+    expect(gasKind(21, 0)).toBe('air');
+    expect(gasKind(32, null)).toBe('nitrox');
+    expect(gasKind(100, null)).toBe('nitrox');
+    expect(gasKind(21, 35)).toBe('trimix');
+    expect(gasKind(null, 35)).toBe('trimix');
+  });
+  it('chooses nothing without an oxygen figure', () => {
+    expect(gasKind(null, null)).toBeNull();
+    expect(gasKind(null, 0)).toBeNull();
+  });
+  it('offers the three kinds the form draws, in order', () => {
+    expect(GAS_KINDS).toEqual(['air', 'nitrox', 'trimix']);
   });
 });

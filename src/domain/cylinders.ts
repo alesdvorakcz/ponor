@@ -90,6 +90,20 @@ export function assumedCylinder(country: string | null): NamedCylinderKey {
   return ALU_RENTAL_COUNTRIES.has(code) ? 'AL80' : '12';
 }
 
+/** The three kinds of gas the dive form offers as chips, in the order it draws them. */
+export const GAS_KINDS = ['air', 'nitrox', 'trimix'] as const;
+export type GasKind = (typeof GAS_KINDS)[number];
+
+/**
+ * Which gas chip a mix reads as (#44): helium above 0 is trimix, 21 % oxygen with no helium is
+ * air, any other oxygen figure is nitrox, and no oxygen figure chooses nothing.
+ */
+export function gasKind(o2Pct: number | null, hePct: number | null): GasKind | null {
+  if (hePct !== null && hePct > 0) return 'trimix';
+  if (o2Pct === null) return null;
+  return o2Pct === 21 ? 'air' : 'nitrox';
+}
+
 /** Back gas: role back, left or right, or no role on the first cylinder. */
 export function isBackGas(tank: Tank, index: number): boolean {
   if (tank.role === null) return index === 0;
