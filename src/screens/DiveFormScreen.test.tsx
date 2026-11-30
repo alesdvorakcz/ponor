@@ -1146,12 +1146,10 @@ describe('defaultOpenGroups', () => {
     );
   });
 
-  // The boundary M1i deliberately did NOT move (`defaultOpenGroups`' own docblock): where the
-  // memory and the value rule disagree, open still wins. Recorded as a test because it is a
-  // decision with a visible cost — cylinders carry over, so a collapse of *Gas & cylinders*
-  // will not survive to the next dive — and a silent flip of it should fail here.
   // #63: on a training dive the guide is drawn beside the course as *Instructor*, so its value is
   // not a value in *People* — opening that group for it would show a buddy row and nothing else.
+  // (Turning Training off brings the guide back, and the screen opens *People* then: 'opens People
+  // when Training is turned off over a carried guide', in the *On this dive* block.)
   it('does not open People for a guide the set draws as the instructor', () => {
     const training = { ...valuesWith('guide', 'Ana'), features: ['training'] } as Parameters<typeof defaultOpenGroups>[0];
     expect([...defaultOpenGroups(training, NOTHING_STARTS_OPEN, HAS_DIVES)]).toEqual([]);
@@ -1159,6 +1157,10 @@ describe('defaultOpenGroups', () => {
     expect([...defaultOpenGroups({ ...training, buddy: 'Petr' }, NOTHING_STARTS_OPEN, HAS_DIVES)]).toEqual(['people']);
   });
 
+  // The boundary M1i deliberately did NOT move (`defaultOpenGroups`' own docblock): where the
+  // memory and the value rule disagree, open still wins. Recorded as a test because it is a
+  // decision with a visible cost — cylinders carry over, so a collapse of *Gas & cylinders*
+  // will not survive to the next dive — and a silent flip of it should fail here.
   it('opens a collapsed group that this dive has a value in, which is the settled union', () => {
     expect([
       ...defaultOpenGroups(valuesWith('buddy', 'Petr'), { people: false, ...NOTHING_STARTS_OPEN }, HAS_DIVES),
@@ -8891,6 +8893,37 @@ describe('On this dive', () => {
       expect(findTextInput(t, 'Instructor')).toBeUndefined();
       expect(findTextInput(t, 'Course')).toBeUndefined();
       expect(findTextInput(t, 'Guide')?.props?.value).toBe('Ondra');
+    });
+
+    // The course has ended: the next dive turns Training off, and the carried instructor goes back to
+    // *People* as the guide. People started closed (the guide was drawn above it), so the press
+    // opens it — for this form only, written nowhere, since the diver did not choose it.
+    it('opens People when Training is turned off over a carried guide, and remembers nothing', async () => {
+      stubOpenGroups(COLLAPSE_DEFAULT_OPEN);
+      stubDives({ dives: [dive({ date: '2026-08-10', features: ['training'], course: 'AOW · Deep', guide: 'Ondra' })] });
+      const t = await render(<DiveFormScreen mode="create" />);
+      expect(expandedGroups(t)).not.toContain('People');
+
+      await pressFeature(t, 'Training');
+      expect(expandedGroups(t)).toContain('People');
+      expect(findTextInput(t, 'Guide')?.props?.value).toBe('Ondra');
+      expect(findClearCarried(t, 'Guide')).toBeDefined();
+      expect(mockSetOpenGroups).not.toHaveBeenCalled();
+
+      // The diver's own collapse is an ordinary toggle, and outranks it.
+      const header = findButton(t, 'Collapse People');
+      if (!header) throw new Error('no People header');
+      await fireEvent.press(header);
+      expect(expandedGroups(t)).not.toContain('People');
+      expect(lastRemembered()).toMatchObject({ people: false });
+    });
+
+    it('leaves People as it was when Training is turned off with no guide', async () => {
+      stubOpenGroups(COLLAPSE_DEFAULT_OPEN);
+      stubDives({ dives: [dive({ date: '2026-08-10', features: ['training'], course: 'AOW · Deep' })] });
+      const t = await render(<DiveFormScreen mode="create" />);
+      await pressFeature(t, 'Training');
+      expect(expandedGroups(t)).not.toContain('People');
     });
 
     it('marks a carried Training in its corner, and the carried course and instructor on their rows', async () => {

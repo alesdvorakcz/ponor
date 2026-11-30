@@ -2425,6 +2425,12 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   const { remembered, resolved: rememberedResolved } = useOpenFormGroups();
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const openByRule = defaultOpenGroups(carried.values, remembered, resolved && dives.length === 0);
+  // **Groups a gesture elsewhere opened for this form alone** (#63): turning Training off moves the
+  // guide back into *People*, and a carried guide must not land in a closed group, out of sight
+  // and still to be saved — §2.2's value rule, applied at the moment the value arrives rather than
+  // at seed time. Never written to the remembered state: the diver did not choose to open the
+  // group. Under `toggled`, so a collapse of their own still wins, as an ordinary toggle.
+  const [openedForThisForm, setOpenedForThisForm] = useState<ReadonlySet<FormGroupId>>(new Set());
 
   /**
    * A diver's press on a group header: shown at once, and written back so the next dive opens
@@ -2467,7 +2473,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   const groupProps = (id: FormGroupId) => ({
     title: t(FORM_GROUPS[id].titleKey),
     scheme,
-    expanded: toggled.get(id) ?? openByRule.has(id),
+    expanded: toggled.get(id) ?? (openedForThisForm.has(id) || openByRule.has(id)),
     onToggle: (open: boolean) => toggleGroup(id, open),
   });
 
@@ -2545,15 +2551,21 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   /**
    * **A press in the *On this dive* set** (#63), told which members it moved. Only a press that
    * moves Night stops the sunset rule, and only one that moves Training drops Training's carried
-   * mark: a press on Wreck is about the wreck, and leaves the rule running and the mark on.
+   * mark: a press on Wreck is about the wreck, and leaves the rule running and the mark on. One
+   * that turns Training off over a guide opens *People*, where the guide goes back to
+   * (`openedForThisForm`).
    */
   const onFeaturesTouched = useCallback(
     (previous: readonly string[], next: readonly string[]) => {
       const moved = (token: string) => previous.includes(token) !== next.includes(token);
       if (moved('night')) setNightRule('decided');
       if (moved('training')) dropCarried('features');
+      // Training off sends the guide back to *People*: open it for this form if there is one.
+      if (previous.includes('training') && !next.includes('training') && toInputString(getValues('guide')).trim() !== '') {
+        setOpenedForThisForm((open) => (open.has('people') ? open : new Set(open).add('people')));
+      }
     },
-    [dropCarried],
+    [dropCarried, getValues],
   );
 
   // §0.6's carried treatment, bundled once and handed to every field row — see
