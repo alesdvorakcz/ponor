@@ -9391,6 +9391,20 @@ describe('field explanations', () => {
     expect(findPickerField(t, 'Cylinder')?.props?.accessibilityState?.expanded).toBe(before);
   });
 
+  // Final review: the Cylinder row is one accessible button (it opens in place), and iOS hides
+  // what is inside an accessible element — the nested ⓘ included. The row offers the explanation
+  // as an action of its own, so a VoiceOver user reaches it with a swipe on the row.
+  it('lets a screen reader reach the cylinder’s explanation from the row itself', async () => {
+    const t = await render(<DiveFormScreen mode="create" />);
+    await openGroup(t, 'Gas & cylinders');
+    const row = findPickerField(t, 'Cylinder');
+    expect(row?.props?.accessibilityActions).toEqual([{ name: 'about', label: 'About Cylinder' }]);
+    await act(async () => {
+      fireEvent(row!, 'accessibilityAction', { nativeEvent: { actionName: 'about' } });
+    });
+    expect(t.getByText('Stamped on the neck of the cylinder. Or ask the centre.')).toBeTruthy();
+  });
+
   it('opens a scale’s sheet with the picked step inverted', async () => {
     const t = await render(<DiveFormScreen mode="create" />);
     await openGroup(t, 'Conditions');

@@ -12,6 +12,7 @@ import {
 
 import { CarriedMark } from '../components/CarriedMark';
 import { FieldLabel } from '../components/FieldLabel';
+import { fieldInfoTitle, useInfoSheet } from '../components/InfoSheet';
 import { OptionChips } from '../components/OptionChips';
 import {
   BACK_GAS_SIZES,
@@ -648,6 +649,7 @@ function CylinderSummaryRow({
 }) {
   const styles = makeStyles(scheme);
   const label = t('field.cylinder');
+  const sheet = useInfoSheet();
   return (
     <Pressable
       style={styles.formField}
@@ -656,6 +658,12 @@ function CylinderSummaryRow({
       accessibilityLabel={t('field.labelValue', { label, value })}
       accessibilityHint={caption ?? undefined}
       accessibilityState={{ expanded }}
+      // The row is one accessible button, and iOS hides what is inside it — the ⓘ included — so
+      // the explanation is offered as an action on the row itself (#46, final review).
+      accessibilityActions={[{ name: 'about', label: t('info.about', { label: fieldInfoTitle('cylinder') }) }]}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'about') sheet.open({ kind: 'field', key: 'cylinder' });
+      }}
     >
       <View style={styles.formFieldRow}>
         <FieldLabel label={label} scheme={scheme} info="cylinder" />

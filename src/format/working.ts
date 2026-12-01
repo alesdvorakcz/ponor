@@ -16,7 +16,7 @@ import {
   formatSurfaceInterval,
   formatTankRole,
 } from './display';
-import { figureText, type UnitSystem } from './units';
+import { displayFigure, figureText, type UnitSystem } from './units';
 
 /**
  * Issue #46: **a computed figure on the dive detail, worked out with that dive's own numbers.**
@@ -53,9 +53,16 @@ function withTail(metric: string, value: string, units: UnitSystem): string {
   return units === 'metric' ? metric : `${metric} ≈ ${value}`;
 }
 
-const bar = (value: number) => `${figureText(value)} bar`;
-const litres = (value: number) => `${figureText(value)} l`;
+// **Every figure at the precision the app shows it** (final review): a dive typed in psi and feet,
+// or imported with decimal pressures, is stored as unrounded SI, and a sum printed from the raw
+// floats read `172.36899999999997 bar`. Pressure and depth take their metric display specs; a
+// cylinder's size and a gas fraction keep one decimal (an AL80 is 11.1 l); minutes are whole.
+const bar = (value: number) => `${displayFigure('pressure', value, 'metric').value} bar`;
+const oneDecimal = (value: number) => figureText(Math.round(value * 10) / 10);
+const litres = (value: number) => `${oneDecimal(value)} l`;
 const wholeLitres = (value: number) => figureText(Math.round(value));
+const depthFigure = (metres: number) => displayFigure('depth', metres, 'metric').value;
+const wholeMinutes = (minutes: number) => figureText(Math.round(minutes));
 
 export function timeOutWorking(dive: Pick<Dive, 'timeIn' | 'durationMin'>): Working | null {
   const value = timeOut(dive.timeIn, dive.durationMin);
@@ -166,8 +173,8 @@ export function rmvWorking(
   const mark = assumed ? '≈' : '=';
 
   const ambient = figureText(dive.avgDepthM / 10 + 1, 2);
-  const avg = figureText(dive.avgDepthM);
-  const minutes = figureText(dive.durationMin);
+  const avg = depthFigure(dive.avgDepthM);
+  const minutes = wholeMinutes(dive.durationMin);
   const [only] = parts;
   const gasNote =
     parts.length === 1 && only !== undefined
@@ -207,7 +214,7 @@ export function modWorking(tank: Pick<Tank, 'o2Pct' | 'hePct'>, units: UnitSyste
     value,
     mark: '=',
     lines: [
-      { figure: `${figureText(tank.o2Pct)} %`, note: t('info.working.oxygenIn', { mix }) },
+      { figure: `${oneDecimal(tank.o2Pct)} %`, note: t('info.working.oxygenIn', { mix }) },
       {
         figure: `${ambient} bar`,
         note: t('info.working.reaches', { limit, fraction: figureText(fraction, 2) }),
@@ -227,10 +234,10 @@ export function n2Working(tank: Pick<Tank, 'o2Pct' | 'hePct'>): Working | null {
     value,
     mark: '=',
     lines: [
-      { figure: `${figureText(tank.o2Pct)} %`, note: t('info.working.oxygen') },
-      { figure: `${figureText(helium)} %`, note: t('info.working.helium') },
+      { figure: `${oneDecimal(tank.o2Pct)} %`, note: t('info.working.oxygen') },
+      { figure: `${oneDecimal(helium)} %`, note: t('info.working.helium') },
     ],
-    result: `100 − ${figureText(tank.o2Pct)} − ${figureText(helium)} = ${value}`,
+    result: `100 − ${oneDecimal(tank.o2Pct)} − ${oneDecimal(helium)} = ${value}`,
     notes: [],
   };
 }

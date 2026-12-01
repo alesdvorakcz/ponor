@@ -89,23 +89,38 @@ export function useInfoSheet(): InfoSheetApi {
 }
 
 export function InfoSheetProvider({ scheme, children }: { scheme: ColorScheme; children: ReactNode }) {
+  // **Whether it shows and what it says are two states** (final review): iOS keeps drawing a
+  // Modal's children while it fades out, so Close hides the sheet and leaves its words in place;
+  // the next `open` replaces them.
   const [content, setContent] = useState<InfoContent | null>(null);
+  const [visible, setVisible] = useState(false);
   const open = useCallback((next: InfoContent) => {
     Keyboard.dismiss();
     setContent(next);
+    setVisible(true);
   }, []);
   const api = useMemo(() => ({ open }), [open]);
   return (
     <InfoSheetContext.Provider value={api}>
       {children}
-      <InfoSheet scheme={scheme} content={content} onClose={() => setContent(null)} />
+      <InfoSheet scheme={scheme} content={content} visible={visible} onClose={() => setVisible(false)} />
     </InfoSheetContext.Provider>
   );
 }
 
 const isScale = (key: FieldInfoKey): key is ScaleKey => key in FIELD_INFO_STEPS;
 
-function InfoSheet({ scheme, content, onClose }: { scheme: ColorScheme; content: InfoContent | null; onClose: () => void }) {
+function InfoSheet({
+  scheme,
+  content,
+  visible,
+  onClose,
+}: {
+  scheme: ColorScheme;
+  content: InfoContent | null;
+  visible: boolean;
+  onClose: () => void;
+}) {
   const styles = makeStyles(scheme);
   const { height } = useWindowDimensions();
   const text = (value: string, extra?: object) => (
@@ -186,7 +201,7 @@ function InfoSheet({ scheme, content, onClose }: { scheme: ColorScheme; content:
   }
 
   return (
-    <Modal visible={content !== null} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible && content !== null} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable
         style={styles.recordSheetScrim}
         onPress={onClose}

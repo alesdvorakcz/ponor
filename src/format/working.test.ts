@@ -205,6 +205,43 @@ describe('n2Working', () => {
   });
 });
 
+// Final review, #46: a dive typed in psi and feet, or imported with decimal pressures, is stored as
+// unrounded SI — a sum must still print each figure at the precision the app shows it.
+describe('figures from unrounded storage', () => {
+  const PSI = 0.0689476;
+  const FOOT = 0.3048;
+  const imperialDive = gasDive({
+    tanks: [tank({ startBar: 3000 * PSI, endBar: 500 * PSI, sizeL: 11.1, o2Pct: 21 })],
+    avgDepthM: 47 * FOOT,
+    durationMin: 47.333333333333336,
+  });
+  const noisy = /\d[.,]\d{3,}/;
+
+  it('prints the used pressure, size, depth and minutes as the app shows them', () => {
+    const gas = gasUsedWorking(imperialDive.tanks, 'imperial', null);
+    expect(gas?.lines.map((line) => line.figure)).toEqual(['172 bar', '11.1 l']);
+    expect(gas?.result.startsWith('172 bar × 11.1 l = 1913 l')).toBe(true);
+    const perMinute = rmvWorking(imperialDive, 'imperial', null);
+    expect(perMinute?.lines[1]).toEqual({ figure: '2.43 bar', note: 'at 14.3 m · 14.3 ÷ 10 + 1' });
+    expect(perMinute?.result.startsWith('1913 ÷ 2.43 ÷ 47 = ')).toBe(true);
+  });
+
+  it('never prints a float’s noise anywhere in a sheet', () => {
+    const sheets = [
+      gasUsedWorking(imperialDive.tanks, 'imperial', null),
+      rmvWorking(imperialDive, 'imperial', null),
+      // The mix's name is the detail's own word for the gas (`formatGasMix`), so the sheet repeats
+      // it as the Gas row prints it; a half-percent mix keeps its decimal there and here.
+      modWorking(tank({ o2Pct: 32.5 }), 'imperial'),
+      n2Working(tank({ o2Pct: 32.000000000000004, hePct: 0.1 + 0.2 })),
+    ];
+    for (const sheet of sheets) {
+      const said = [...(sheet?.lines.flatMap((line) => [line.figure, line.note]) ?? []), sheet?.result ?? ''];
+      expect(said.filter((text) => noisy.test(text))).toEqual([]);
+    }
+  });
+});
+
 // The sheet must never tell a diver a different number from the row they pressed: every result
 // ends with exactly the value the detail prints for that row, in either unit system.
 describe('ends with the row’s own value', () => {
