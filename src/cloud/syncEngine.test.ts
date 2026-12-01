@@ -1,8 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { listDiveSites } from '../db/catalogue';
 import { createDive, listDives } from '../db/dives';
+import { getGuestCatalogueWatermark, getLastPulledAt } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
+import { createLocalLogbook } from './localLogbook';
 import {
   createSyncEngine,
   RETRY_CEILING_MS,
@@ -89,7 +92,7 @@ function cycles(): number {
   return calls().filter((rpc) => rpc === 'pull_changes').length;
 }
 
-describe('the two refusals in front of every cycle (§7.5)', () => {
+describe('what a cycle is, decided when it runs (§7.5, #28)', () => {
   it('does nothing at all on a build with no backend — no call, no error, no throw', async () => {
     await createDive(db, { date: '2026-08-16' });
 
@@ -101,29 +104,84 @@ describe('the two refusals in front of every cycle (§7.5)', () => {
   /**
    * **The one that matters on the commonest device there is.** Every local write sets the
    * dirty flag whether or not anybody is signed in (`db/dirty.ts` — the flag is about the row),
-   * so a guest's whole logbook is pending, and a trigger that did not ask this question would
-   * dial the server after every save a guest ever made. §1: the app runs offline and an account
-   * is only needed to back up.
+   * so a guest's whole logbook is pending — and none of it may go anywhere: there is nobody to
+   * push as. Since #28 a guest's cycle does one thing, and it is a download: the community
+   * catalogue, through `pull_catalogue`, and nothing of any account.
    */
-  it('does nothing when nobody is signed in, however much is waiting to go up', async () => {
+  it('downloads the catalogue when nobody is signed in, and sends nothing however much is waiting (#28)', async () => {
     await createDive(db, { date: '2026-08-16' });
+    server.seed('dive_sites', { id: 'shark-point', name: 'Shark Point' });
     const guest = fakeSupabaseClient(server, { session: null }) as unknown as SupabaseClient;
 
-    expect(await engineOver(guest).request()).toEqual({ kind: 'skipped' });
+    expect(await engineOver(guest).request()).toEqual({ kind: 'downloaded', pulled: 1 });
 
-    expect(server.calls).toEqual([]);
+    expect(calls()).toEqual(['pull_catalogue']);
+    expect((await listDiveSites(db)).map((row) => row.id)).toEqual(['shark-point']);
   });
 
   /** A keychain that will not answer reads as nobody being signed in — `useAuthSession.ts`'s
-   * own rule for the same read — and, being a refusal rather than a failure, arms no retry. */
-  it('treats an unreadable session as nobody, and arms no retry over it', async () => {
+   * own rule for the same read — so it gets a guest's download and never a push; a download
+   * that worked arms no retry. */
+  it('treats an unreadable session as a guest: a download, never a push, and no retry over it', async () => {
+    await createDive(db, { date: '2026-08-16' });
     const locked = fakeSupabaseClient(server, { session: 'unreadable' }) as unknown as SupabaseClient;
     const engine = engineOver(locked);
 
-    expect(await engine.request()).toEqual({ kind: 'skipped' });
+    expect((await engine.request()).kind).toBe('downloaded');
 
     await advance(RETRY_CEILING_MS * 4);
-    expect(server.calls).toEqual([]);
+    expect(calls()).toEqual(['pull_catalogue']);
+  });
+
+  /**
+   * Review Focus 2: a guest's first launch with no signal. The download fails like any cycle,
+   * the retry ladder arms, and the retry downloads the whole catalogue — the failure moved no
+   * watermark.
+   */
+  it('retries a guest download that failed, from nothing, until it lands (#28)', async () => {
+    server.seed('dive_sites', { id: 'shark-point', name: 'Shark Point' });
+    server.refusal = { message: 'offline', code: 'PGRST000' };
+    const guest = fakeSupabaseClient(server, { session: null }) as unknown as SupabaseClient;
+    const engine = engineOver(guest);
+
+    expect(await engine.request()).toEqual({ kind: 'failed' });
+    expect(await listDiveSites(db)).toEqual([]);
+
+    await advance(RETRY_FIRST_MS);
+
+    expect(server.calls.map((call) => [call.rpc, call.args])).toEqual([
+      ['pull_catalogue', { last_pulled_at: null }],
+      ['pull_catalogue', { last_pulled_at: null }],
+    ]);
+    expect((await listDiveSites(db)).map((row) => row.id)).toEqual(['shark-point']);
+  });
+
+  /**
+   * Spec §3.5: sign-out can happen with no signal — with nothing pending the push makes no call,
+   * and the gate counts rows. The erase then takes the catalogue and both watermarks, the guest
+   * download that follows fails, and the retry brings the catalogue back whole.
+   */
+  it('brings the catalogue back after a sign-out made with no signal (#28)', async () => {
+    server.seed('dive_sites', { id: 'shark-point', name: 'Shark Point' });
+    await engineOver(client).request();
+    expect((await listDiveSites(db)).map((row) => row.id)).toEqual(['shark-point']);
+    server.refusal = { message: 'offline', code: 'PGRST000' };
+
+    const logbook = createLocalLogbook({ db, client: () => client, exclusive: (work) => work() });
+    if (!logbook.wired) throw new Error('the seam under test is not wired');
+    expect(await logbook.wipe()).toEqual({ done: true });
+    expect(await listDiveSites(db)).toEqual([]);
+    expect(await getGuestCatalogueWatermark(db)).toBeNull();
+    expect(await getLastPulledAt(db)).toBeNull();
+
+    const guest = fakeSupabaseClient(server, { session: null }) as unknown as SupabaseClient;
+    const engine = engineOver(guest);
+    expect(await engine.request()).toEqual({ kind: 'failed' });
+    await advance(RETRY_FIRST_MS);
+
+    const downloads = server.calls.filter((call) => call.rpc === 'pull_catalogue');
+    expect(downloads.map((call) => call.args)).toEqual([{ last_pulled_at: null }, { last_pulled_at: null }]);
+    expect((await listDiveSites(db)).map((row) => row.id)).toEqual(['shark-point']);
   });
 
   /**
@@ -137,7 +195,7 @@ describe('the two refusals in front of every cycle (§7.5)', () => {
    * in front of it there is nothing for a cache to have cached, and the mutation survives —
    * which is exactly what happened the first time this was written.
    */
-  it('re-reads the session on every cycle, so one after a sign-out is refused', async () => {
+  it('re-reads the session on every cycle, so one after a sign-out only downloads the catalogue', async () => {
     let signedIn = true;
     const leaving = {
       rpc: (rpc: string, args: Record<string, unknown>) => server.call(rpc, args),
@@ -158,9 +216,12 @@ describe('the two refusals in front of every cycle (§7.5)', () => {
 
     await advance(SAVE_DEBOUNCE_MS);
 
-    expect(server.calls.length).toBe(whileSignedIn);
-    expect(await engine.request()).toEqual({ kind: 'skipped' });
-    expect(server.calls.length).toBe(whileSignedIn);
+    // The armed window's cycle ran as a guest: a catalogue download, and the dive made while
+    // signed in — still pending — did not go up (#28).
+    const afterSignOut = server.calls.slice(whileSignedIn).map((call) => call.rpc);
+    expect(afterSignOut).toEqual(['pull_catalogue']);
+    expect((await engine.request()).kind).toBe('downloaded');
+    expect(server.calls.slice(whileSignedIn).map((call) => call.rpc)).toEqual(['pull_catalogue', 'pull_catalogue']);
   });
 });
 

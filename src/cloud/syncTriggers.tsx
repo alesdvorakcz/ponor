@@ -36,19 +36,25 @@ import { useAuthSession } from './useAuthSession';
  * it is a native module, a rebuild, and the owner's call. `syncEngine.ts`'s retry ladder is
  * what stands in for it; see `RETRY_FIRST_MS` there for what that does and does not buy.
  *
- * **No guard of its own on being signed out.** Every trigger below fires whether or not
- * anybody is signed in, and the engine refuses the cycle. One owner: a guard here as well
- * would be a second copy of a rule, differing from the first exactly in the case that matters
- * — a timer armed while signed in and firing ten seconds after the diver signed out.
+ * **What a cycle is, signed out, is the engine's** (#28): a catalogue download, decided when the
+ * cycle runs. This file only chooses which moments are worth one for a guest — launch (once the
+ * session read has answered), the session ending, and the foreground — and leaves out a save: a
+ * guest's save has nothing to send, and a download ten seconds after every dive would be network
+ * use with no purpose. A window armed while signed in still fires after a sign-out, and the
+ * engine makes that cycle a guest's download, never a push — so this choice cannot be the one
+ * that sends an account's rows from a phone it has left.
  */
 export function useSyncTriggers(engine: SyncEngine): void {
-  const { session } = useAuthSession();
+  const { session, resolved } = useAuthSession();
   const userId = session?.user.id ?? null;
+  const signedIn = userId !== null;
 
   // §7.5: "a debounced 10 s after any save". `onLocalWrite` (db/dirty.ts) is the one place a
   // row becomes something the server has not seen, so this hears every save and — because a
-  // cycle's own writes take no stamp — none of sync's own.
-  useEffect(() => onLocalWrite(() => engine.requestAfterSave()), [engine]);
+  // cycle's own writes take no stamp — none of sync's own. **Only while signed in** (#28): a
+  // guest's save has nothing to send, and a guest's cycle is a catalogue download a save does not
+  // make any newer.
+  useEffect(() => (signedIn ? onLocalWrite(() => engine.requestAfterSave()) : undefined), [engine, signedIn]);
 
   // §7.5: "app foreground". **The transition, not the event** — iOS fires `change` for
   // `inactive` and `background` too, and returns through `inactive` on the way back, so a
@@ -64,14 +70,18 @@ export function useSyncTriggers(engine: SyncEngine): void {
   // The session, arriving or leaving. Signing out drops the save window and the retry ladder:
   // there is nothing left to send, the erase has already pushed what there was (§7.4), and a
   // timer left armed is the one thing that could pull an account's logbook back onto a device
-  // that has just left it.
+  // that has just left it. **Then it asks for a guest's download** (#28): the erase took the
+  // catalogue, and this brings it back. The same request is a guest's first download on a phone
+  // that has never had an account — asked once the session read has answered, because until then
+  // "no session" may be a diver whose keychain is still being read.
   useEffect(() => {
     if (userId === null) {
       engine.stop();
+      if (resolved) void engine.request();
       return;
     }
     void engine.request();
-  }, [engine, userId]);
+  }, [engine, userId, resolved]);
 
   // Nothing outlives the app. In practice this runs once, at teardown — the component below is
   // mounted at the root for the process's life — but a timer that outlived its subscriber
