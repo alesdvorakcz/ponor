@@ -1,5 +1,6 @@
 import { type Basic } from '../domain/unfinished';
 import { t } from '../i18n';
+import { METADATA_SEPARATOR } from './display';
 
 /**
  * The words for what a dive is missing (#40, DESIGN.md §2.4 as rewritten for #40). The rule
@@ -29,7 +30,8 @@ export function missingSentence(missing: readonly Basic[]): string {
   return t('unfinished.missing', { list: words(missing, 'short').join(', ') });
 }
 
-/** `site · max depth · pressures` — the dive page's card line. */
+/** `site · max depth · pressures` — the dive page's card line, joined with §0.6's one separator
+ * (`METADATA_SEPARATOR`, its one owner per §4.1) rather than a middot of its own. */
 export function missingLine(missing: readonly Basic[]): string {
-  return words(missing, 'long').join(' · ');
+  return words(missing, 'long').join(METADATA_SEPARATOR);
 }
