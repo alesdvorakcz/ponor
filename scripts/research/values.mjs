@@ -11,6 +11,11 @@ export const FIELDS = {
   text: ['history', 'highlight', 'hazard', 'difficulty_wording', 'region', 'alt_name', 'other'],
 };
 
+const RANGES = [
+  ['min_depth_m', 'max_depth_m'],
+  ['visibility_min_m', 'visibility_max_m'],
+  ['water_temp_min_c', 'water_temp_max_c'],
+];
 const CURRENT_ORDER = ['none', 'mild', 'moderate', 'variable', 'strong'];
 const KIND_RANK = ['official', 'wikipedia', 'wikivoyage', 'article', 'dive_centre', 'osm', 'other', 'directory'];
 
@@ -92,6 +97,13 @@ export function pickValues(allFacts, sourcesByN) {
         values: all.map((g) => ({ value: g.value, sources: [...g.sources].sort((a, b) => a - b) })),
       });
     }
+  }
+  // Each end is picked on its own, so they can cross (one source's minimum above another's maximum),
+  // and a range that runs backwards is no answer. The minimum gives way, as the maximum depth is the
+  // figure the compact catalogue leads with; one rule serves all three pairs, and the minimum's
+  // values still show among the variants.
+  for (const [min, max] of RANGES) {
+    if (values[min] !== null && values[max] !== null && values[min] > values[max]) values[min] = null;
   }
   for (const field of FIELDS.set) {
     values[field] = unionOf(field, facts.filter((f) => f.field === field));

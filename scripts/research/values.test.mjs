@@ -191,3 +191,39 @@ test('facts citing an unknown source are dropped before scope is chosen', () => 
   assert.equal(values.max_depth_m, 20);
   assert.deepEqual(values.site_types, ['reef']);
 });
+
+// ---- review of PR #101 ------------------------------------------------------------------------
+
+test('a minimum picked above its maximum is dropped; its values stay as variants', () => {
+  const { values, variants } = pickValues(
+    [
+      fact('a', 'min_depth_m', 5, 1),
+      fact('b', 'max_depth_m', 20, 1),
+      fact('c', 'min_depth_m', 25, 2),
+      fact('d', 'max_depth_m', 20, 3),
+      fact('e', 'visibility_min_m', 15, 1),
+      fact('f', 'visibility_max_m', 10, 2),
+      fact('g', 'water_temp_min_c', 20, 1),
+      fact('h', 'water_temp_max_c', 18, 2),
+    ],
+    sources,
+  );
+  assert.equal(values.max_depth_m, 20);
+  assert.equal(values.min_depth_m, null);
+  assert.equal(values.visibility_max_m, 10);
+  assert.equal(values.visibility_min_m, null);
+  assert.equal(values.water_temp_max_c, 18);
+  assert.equal(values.water_temp_min_c, null);
+  assert.deepEqual(variants.find((v) => v.field === 'min_depth_m').values.map((v) => v.value), [5, 25]);
+});
+
+test('a minimum equal to its maximum, or with no maximum, stays', () => {
+  const { values } = pickValues(
+    [fact('a', 'min_depth_m', 12, 1), fact('b', 'max_depth_m', 12, 1), fact('c', 'visibility_min_m', 15, 1)],
+    sources,
+  );
+  assert.equal(values.min_depth_m, 12);
+  assert.equal(values.max_depth_m, 12);
+  assert.equal(values.visibility_min_m, 15);
+  assert.equal(values.visibility_max_m, null);
+});
