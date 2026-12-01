@@ -813,6 +813,17 @@ export const cs = {
     },
 
     addProfile: {
+      title: 'Přidat profil',
+      sub: 'Ponor #{{number}} · {{date}} · ze {{device}}',
+      changes: 'Přepíše se',
+      fills: 'Doplní se',
+      yours: 'vaše: {{value}}',
+      becomes: 'Tím se z něj stane ponor #{{number}}.',
+      otherDay: 'Soubor je z {{file}}, ponor z {{dive}}. Zkontrolujte, že je to ten správný soubor.',
+      stays: 'Lokalita, parťák, poznámky, výstroj a ostatní zůstanou, jak jste je zapsali.',
+      already: 'Hodnoty z tohoto souboru už ponor má.',
+      save: 'Přidat profil',
+      saveFailed: 'Nepodařilo se uložit. Zkuste to znovu.',
       alreadyTitle: 'Tento profil už má ponor #{{number}}',
       alreadyBody: '{{date}} · {{site}}. Pokud je ten ponor duplikát, smažte ho a zkuste to znovu.',
       alreadyAdvice: 'Pokud je ten ponor duplikát, smažte ho a zkuste to znovu.',

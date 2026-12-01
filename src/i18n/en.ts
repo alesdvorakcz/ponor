@@ -984,8 +984,24 @@ export const en = {
      * A computer's profile for a dive logged by hand (#25) — the refusals, each an alert that
      * writes nothing (spec §1, §5). `alreadyAdvice` is `alreadyBody` without the dive's date and
      * site, for a holder the page's logbook has not read yet.
+     *
+     * Then the *Add profile* page (spec §2): its head, its two groups of measured values with the
+     * diver's own value under a changed one, the line naming the dive's new number when the file
+     * moves it, the other-day notice, and the lines that close the page. `profile.*` is the
+     * profile card's own readout, so none of this lives there.
      */
     addProfile: {
+      title: 'Add profile',
+      sub: 'Dive #{{number}} · {{date}} · from {{device}}',
+      changes: 'Will change',
+      fills: 'Will be filled in',
+      yours: 'yours: {{value}}',
+      becomes: 'This makes it dive #{{number}}.',
+      otherDay: 'This file is from {{file}}, the dive from {{dive}}. Check it is the right file.',
+      stays: 'Site, buddy, notes, gear and the rest stay as you wrote them.',
+      already: "This file's values are already on this dive.",
+      save: 'Add profile',
+      saveFailed: "Couldn't save. Try again.",
       alreadyTitle: 'This profile is already on dive #{{number}}',
       alreadyBody: '{{date}} · {{site}}. If that dive is a duplicate, delete it and try again.',
       alreadyAdvice: 'If that dive is a duplicate, delete it and try again.',

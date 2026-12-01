@@ -3624,6 +3624,66 @@ function build(scheme: ColorScheme) {
       color: theme.fg,
     },
     fillFullFormNote: monoAside,
+    // ── The *Add profile* page (#25, the spec's strip 2) ───────────────────────────────────
+    // The *Fill in* page's chrome over a page that only reads: `formBack`, `formHeadingRow`, the
+    // muted mono line naming the dive (`fillDiveLine`), the profile card, the cluster labels
+    // (`fillClusterHeader`), the form's rows on its hairline and the inverted save bar
+    // (`formFooter` / `action`). What it adds is below.
+    //
+    // A measured value in a row's trailing slot: the computer's figure in ink (`detailValue`)
+    // and, under a changed one, what the diver had (`changeValueYours`). A column, so the two
+    // read as one value and its footnote, trailing as every row's value does.
+    changeValue: {
+      flexShrink: 1,
+      alignItems: 'flex-end',
+      gap: 2,
+    },
+    // *yours: 25 m* — mono 11 muted under the value: the `rowTag` treatment, because it is the
+    // same kind of aside about a row, set flush with the value above it.
+    changeValueYours: {
+      ...rowTag,
+      textAlign: 'right',
+    },
+    // **The other-day notice** (strip 5): *This file is from 28 Nov 2026, the dive from …*. A
+    // `surface` card, radius 12, with an ink info glyph 20 leading the sentence — no border, no
+    // hue (§0.1): the one lever is the card and the ink. On the column from the outside; its
+    // padding is a distance inside the card.
+    profileNotice: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 10,
+      marginTop: 8,
+      marginHorizontal: CONTENT_INSET,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      borderRadius: 12,
+      backgroundColor: theme.surface,
+    },
+    profileNoticeText: {
+      flex: 1,
+      fontFamily: fonts.sans,
+      fontSize: 14,
+      lineHeight: 20,
+      color: theme.fg,
+    },
+    // The glyph's ink, read back as `.color` for `SymbolView`'s `tintColor` (§4.1's rule for a
+    // drawn mark, as `formFieldPickerInk` is).
+    profileNoticeInk: {
+      color: theme.fg,
+    },
+    // *This makes it dive #130.*, closing the group whose date or time moved the dive.
+    addProfileLine: {
+      ...monoAside,
+      paddingTop: 10,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    // *Site, buddy, notes, gear and the rest stay as you wrote them.* — and, for a file already on
+    // the dive, *This file's values are already on this dive.* — with a cluster's air above it.
+    addProfileAside: {
+      ...monoAside,
+      paddingTop: 22,
+      paddingHorizontal: CONTENT_INSET,
+    },
     // **A field is a row, not a box** (DESIGN.md §0.6, M1d design pass) — the root every
     // field on this form shares: FormField.tsx, DateTimeField.tsx, and `OptionChips` in
     // DiveFormScreen.tsx. It is `detailRow` one screen over, made
