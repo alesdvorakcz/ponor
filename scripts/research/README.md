@@ -39,11 +39,14 @@ In a Claude Code session in this repo, ask Claude to run the **`research-sites` 
 - `model` — a model for the research agents only (the writers and the session keep theirs).
 - `repo` — the research repo, when it is not the sibling folder.
 
-The batch runs under the session's permission mode and asks before what that mode does not allow;
-this repo changes no permission settings. Several batches may run at once: each site a batch takes
-is claimed for 6 hours. A batch stopped by a usage limit loses only the sites in flight, and the
-next batch after the claims run out resumes them — at the writing step when a checked draft is
-waiting.
+Batches run in a session the owner watches, under that session's permission mode, and ask before
+what that mode does not allow; this repo changes no permission settings. Unattended runs would want
+a local allow rule such as `Write(<repo>/work/**)`, with every other write left to ask, in a local
+settings file (`.claude/settings.local.json`), never in the committed one.
+
+Several batches may run at once: each site a batch takes is claimed for 6 hours. A batch stopped by
+a usage limit loses only the sites in flight, and the next batch after the claims run out resumes
+them — at the writing step when a checked draft is waiting.
 
 The workflow returns a table — per site its verdict, how many facts were found and published, how
 many pages were unreadable, and any failure — and how many finished sites wait to be committed.

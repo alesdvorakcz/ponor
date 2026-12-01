@@ -155,6 +155,9 @@ Number your sources `n` = 1, 2, 3 … and give each a `kind`:
   never published. The check knows the directories by domain (`scripts/research/domains.json`),
   and a listed domain is a directory whatever kind you wrote; label any other directory
   `directory` honestly too.
+- **Never copy a directory's entry field by field.** The EU database right protects a directory's
+  collection, even from repeated extraction of small parts. A directory is a lead to other sources:
+  find the name and the pages it points to, and record facts from those.
 - **dive-links.com is never a source.** The reader refuses it.
 - **Sources count by website.** Two pages of one website are one publisher, and a page is judged by
   the site the reader ended on after redirects.
@@ -217,6 +220,9 @@ line breaks, and nothing else, so:
   corrected, no number or unit changed. A quote may run on across a line break of the printed text
   when the words follow each other there.
 - **Choose the shortest run that states the value**: "The deck lies at 18 m" for `min_depth_m` 18.
+- **A quote for a figure names what the figure measures** — the depth, the visibility, the
+  temperature, the year a wreck sank: "The deck lies at 18 m", never a bare "18 m" or "1943". A
+  bare number on a page can be any of them.
 - **`is_dive_site` and `notice` need at least 5 words**: a whole statement, never a keyword.
 
 ### Verdict facts
