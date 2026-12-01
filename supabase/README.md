@@ -811,3 +811,8 @@ answers `["a", "1"]`. `has_function_privilege('anon', 'public.cap_text_set(jsonb
 'execute')` answered **true**: the project's default privileges grant `anon` EXECUTE by name, as
 #60 suspected, so `revoke … from public` does not take it away. That is the first answer to #60's
 check on the project itself.
+
+**The seventh run, 2026-12-01 (#58).** [Applying #58](#applying-58-to-a-project-that-already-has-files-17),
+pasted by the owner before its PR merged: the `gear_items` table, its index and policies, `dives.gear` in
+place of `dives.equipment`, and file 4. From here a build from before #58 does not sync; the build that has
+#58 follows the merge.
