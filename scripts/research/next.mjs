@@ -1,4 +1,5 @@
 // Run first by each batch: decides which sites it researches and at which stage each resumes.
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { researchRepo } from './paths.mjs';
@@ -30,7 +31,8 @@ function main(argv) {
   const now = new Date();
   const sites = pickNext(state, { count, now });
   claim(repo, sites, now);
-  console.log(JSON.stringify({ sites, uncommitted: uncommittedSites(repo) }, null, 2));
+  // Absolute, because the workflow hands it to agents that may run from another folder.
+  console.log(JSON.stringify({ repo: path.resolve(repo), sites, uncommitted: uncommittedSites(repo) }, null, 2));
   return 0;
 }
 

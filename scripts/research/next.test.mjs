@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -204,12 +204,31 @@ test('next.mjs prints the picks and the uncommitted count, and claims the picks'
     const result = run('next.mjs', ['--count', '2'], repo);
     assert.equal(result.code, 0, result.stderr);
     const out = JSON.parse(result.stdout);
+    assert.equal(out.repo, repo);
     assert.deepEqual(out.sites.map((s) => s.key), ['osm:node/1', 'osm:node/2']);
     assert.equal(out.sites[0].stage, 'research');
     assert.equal(out.uncommitted, null);
     assert.equal(existsSync(path.join(repo, 'work', 'osm_node_1.claim.json')), true);
     assert.equal(existsSync(path.join(repo, 'work', 'osm_node_2.claim.json')), true);
     assert.equal(existsSync(path.join(repo, 'work', 'osm_node_3.claim.json')), false);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+// The workflow hands this path to agents that may run from another folder, so it must be absolute.
+test('next.mjs prints the research repo as an absolute path, even when --repo is relative', () => {
+  const repo = tempRepo();
+  try {
+    writeQueue(repo, [entry(1)]);
+    const stdout = execFileSync(
+      'node',
+      [path.join(import.meta.dirname, 'next.mjs'), '--count', '1', '--repo', path.basename(repo)],
+      { cwd: path.dirname(repo), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    const out = JSON.parse(stdout);
+    assert.equal(path.isAbsolute(out.repo), true);
+    assert.equal(realpathSync(out.repo), realpathSync(repo));
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

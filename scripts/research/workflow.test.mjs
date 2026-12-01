@@ -1,0 +1,270 @@
+// The research-sites workflow runs only inside Claude Code's Workflow runtime. These tests read its
+// source for the rules that runtime enforces (a literal meta, no clock, no randomness, no files) and
+// run its body against stand-ins for agent() and pipeline(), so the prompts and the summary are
+// checked before a batch spends anything.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import vm from 'node:vm';
+
+import { FIELDS } from './values.mjs';
+
+const ROOT = path.join(import.meta.dirname, '..', '..');
+const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
+const WORKFLOW = '.claude/workflows/research-sites.js';
+const AGENTS = {
+  'site-researcher': ['Bash', 'Read', 'WebSearch', 'Write'],
+  'site-writer': ['Bash', 'Read', 'Write'],
+};
+
+const source = () => read(WORKFLOW);
+
+function metaLiteral(text) {
+  const m = /^export const meta = (\{[\s\S]*?\n\})\n/m.exec(text);
+  assert.ok(m, 'the workflow starts with `export const meta = {` and closes it on a line of its own');
+  return m[1];
+}
+
+// --- the runtime's rules ---------------------------------------------------------------------
+
+test('meta is a pure literal named research-sites with the phases Pick, Research and Write', () => {
+  const literal = metaLiteral(source());
+  assert.doesNotMatch(literal, /`|\$\{|\.\.\./, 'no template, interpolation or spread in meta');
+  // An empty context: a variable or a call to anything but a built-in throws here.
+  const meta = vm.runInNewContext(`(${literal})`, Object.create(null));
+  assert.equal(meta.name, 'research-sites');
+  assert.equal(typeof meta.description, 'string');
+  assert.ok(meta.description.length > 0);
+  assert.equal(typeof meta.whenToUse, 'string');
+  assert.deepEqual(Array.from(meta.phases, (p) => p.title), ['Pick', 'Research', 'Write']);
+});
+
+test('the script uses no clock, randomness, modules, process or files', () => {
+  const text = source();
+  assert.match(text, /^export const meta = \{/);
+  for (const banned of [/\bDate\b/, /Math\.random/, /\brequire\s*\(/, /\bimport\b/, /\bprocess\b/, /\b(readFile|writeFile)/]) {
+    assert.doesNotMatch(text, banned);
+  }
+  // Every phase the body names is one meta declares, or its agents land in a stray group.
+  const declared = new Set(['Pick', 'Research', 'Write']);
+  const used = [...text.matchAll(/phase(?:\(|:\s*)'([^']+)'/g)].map((m) => m[1]);
+  assert.ok(used.length >= 3);
+  for (const name of used) assert.ok(declared.has(name), `phase "${name}" is not in meta.phases`);
+});
+
+test('each agent file names itself, its tools and the brief, and has no model of its own', () => {
+  const text = source();
+  const types = new Set([...text.matchAll(/agentType:\s*'([^']+)'/g)].map((m) => m[1]));
+  assert.deepEqual([...types].sort(), Object.keys(AGENTS).sort());
+  for (const [name, tools] of Object.entries(AGENTS)) {
+    const file = `.claude/agents/${name}.md`;
+    assert.ok(existsSync(path.join(ROOT, file)), `${file} exists`);
+    const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(read(file));
+    assert.ok(m, `${file} has YAML frontmatter`);
+    const front = Object.fromEntries(
+      m[1].split('\n').map((line) => /^(\w+):\s*(.*)$/.exec(line)).filter(Boolean).map((x) => [x[1], x[2].trim()]),
+    );
+    assert.equal(front.name, name);
+    assert.ok(front.description?.length > 0);
+    assert.deepEqual(front.tools.split(',').map((t) => t.trim()).sort(), tools);
+    assert.equal(front.model, undefined, 'the agent inherits the session model');
+    assert.match(m[2], /scripts\/research\/brief\.md/);
+  }
+});
+
+test('the brief has the two parts the prompts send agents to, and names every fact field', () => {
+  const brief = read('scripts/research/brief.md');
+  assert.match(brief, /^## The researcher$/m);
+  assert.match(brief, /^## The writer$/m);
+  for (const field of Object.values(FIELDS).flat()) assert.ok(brief.includes(`\`${field}\``), `brief.md names ${field}`);
+  assert.match(source(), /The researcher/);
+  assert.match(source(), /The writer/);
+});
+
+// --- the body, run against stand-ins ---------------------------------------------------------
+
+const REPO = '/Users/someone/Sources/ponor-research';
+const site = (n, stage = 'research') => ({
+  key: `osm:node/${n}`,
+  file: `osm_node_${n}`,
+  stage,
+  name: `Site ${n}`,
+  lat: 45.5 + n,
+  lon: 13.25 + n,
+  tier: 1,
+  kind: 'site',
+});
+const checkSummary = (n, extra = {}) => ({
+  key: `osm:node/${n}`,
+  facts: 12,
+  found: 9,
+  not_found: 2,
+  unchecked: 1,
+  published: 8,
+  verdict: 'verified',
+  pages_unreadable: 3,
+  ...extra,
+});
+
+async function runWorkflow({ args, pick, research = () => null, write = () => null }) {
+  const calls = [];
+  const agent = async (prompt, opts = {}) => {
+    calls.push({ prompt, opts });
+    if (opts.label === 'pick') return typeof pick === 'function' ? pick(prompt) : pick;
+    const name = String(opts.label).replace(/^\w+: /, '');
+    if (opts.agentType === 'site-researcher') return research(name, prompt);
+    if (opts.agentType === 'site-writer') return write(name, prompt);
+    throw new Error(`unexpected agent ${JSON.stringify(opts)}`);
+  };
+  // As the runtime does: each item runs through every stage on its own, and a throw drops it to null.
+  const pipeline = (items, ...stages) =>
+    Promise.all(
+      items.map(async (item, i) => {
+        let prev = item;
+        for (const stage of stages) {
+          try {
+            prev = await stage(prev, item, i);
+          } catch {
+            return null;
+          }
+        }
+        return prev;
+      }),
+    );
+  const body = source().replace(/^export const meta =/m, 'const meta =');
+  const AsyncFunction = (async () => {}).constructor;
+  const run = new AsyncFunction('agent', 'pipeline', 'phase', 'log', 'args', body);
+  const result = await run(agent, pipeline, () => {}, () => {}, args);
+  return { result, calls };
+}
+
+const COMMIT = 'node scripts/research/commit.mjs';
+
+test('a batch researches, writes, and reports the most sites waiting to be committed', async () => {
+  const { result, calls } = await runWorkflow({
+    args: undefined,
+    pick: { repo: REPO, sites: [site(1), site(2, 'write')], uncommitted: 1 },
+    research: (name) => (name === 'Site 1' ? checkSummary(1) : null),
+    write: (name) =>
+      name === 'Site 1'
+        ? { key: 'osm:node/1', verdict: 'verified', published: 8, uncommitted: 2 }
+        : { key: 'osm:node/2', verdict: 'unclear', published: 4, uncommitted: 3 },
+  });
+  assert.match(calls[0].prompt, /node scripts\/research\/next\.mjs --count 4\b/);
+  assert.equal(calls.filter((c) => c.opts.agentType === 'site-researcher').length, 1, 'a write-stage site skips research');
+  assert.equal(calls.filter((c) => c.opts.agentType === 'site-writer').length, 2);
+  assert.equal(result.uncommitted, 3);
+  assert.equal(result.commit, `3 finished sites wait for \`${COMMIT}\``);
+  const [one, two] = result.sites;
+  assert.equal(one.name, 'Site 1');
+  assert.equal(one.verdict, 'verified');
+  assert.equal(one.found, 9);
+  assert.equal(one.published, 8);
+  assert.equal(one.pages_unreadable, 3);
+  assert.equal(one.failed, null);
+  assert.equal(two.verdict, 'unclear');
+  assert.equal(two.resumed, true);
+  assert.equal(two.failed, null);
+  assert.match(result.table, /Site 1/);
+  assert.match(result.table, /Site 2/);
+});
+
+test('the prompts name the key, file stem, absolute paths, name, position and the brief', async () => {
+  const { calls } = await runWorkflow({
+    pick: { repo: REPO, sites: [site(7)], uncommitted: 0 },
+    research: () => checkSummary(7),
+    write: () => ({ key: 'osm:node/7', verdict: 'verified', published: 8, uncommitted: 1 }),
+  });
+  const researcher = calls.find((c) => c.opts.agentType === 'site-researcher');
+  const writer = calls.find((c) => c.opts.agentType === 'site-writer');
+  for (const { prompt } of [researcher, writer]) {
+    assert.match(prompt, /Read scripts\/research\/brief\.md first/);
+    for (const part of ['osm:node/7', 'osm_node_7', 'Site 7', '52.5', '20.25', REPO, `${REPO}/work/osm_node_7.checked.json`]) {
+      assert.ok(prompt.includes(part), `prompt names ${part}`);
+    }
+  }
+  assert.ok(researcher.prompt.includes(`${REPO}/work/osm_node_7.draft.json`));
+  assert.ok(researcher.prompt.includes(`node scripts/research/check.mjs osm:node/7 --repo "${REPO}"`));
+  assert.ok(researcher.prompt.includes(`node scripts/research/page.mjs <url> --repo "${REPO}"`));
+  assert.ok(writer.prompt.includes(`${REPO}/work/osm_node_7.texts.json`));
+  assert.ok(writer.prompt.includes(`${REPO}/regions.json`));
+  assert.ok(writer.prompt.includes(`node scripts/research/finish.mjs osm:node/7 --repo "${REPO}"`));
+  assert.equal(researcher.opts.phase, 'Research');
+  assert.equal(writer.opts.phase, 'Write');
+});
+
+test('a failed or stopped research skips the writer, and the summary says why', async () => {
+  const { result, calls } = await runWorkflow({
+    pick: { repo: REPO, sites: [site(1), site(2)], uncommitted: 0 },
+    research: (name) => (name === 'Site 1' ? { key: 'osm:node/1', failed: 'no page about this place' } : null),
+  });
+  assert.equal(calls.filter((c) => c.opts.agentType === 'site-writer').length, 0);
+  assert.equal(result.sites[0].failed, 'no page about this place');
+  assert.match(result.sites[1].failed, /research agent stopped/);
+  assert.equal(result.done, 0);
+  assert.equal(result.commit, `0 finished sites wait for \`${COMMIT}\``);
+});
+
+test('a writer that gives up or stops is a failure; one finished site is singular', async () => {
+  const { result } = await runWorkflow({
+    pick: { repo: REPO, sites: [site(1), site(2), site(3)], uncommitted: null },
+    research: (name) => checkSummary(Number(name.slice(-1))),
+    write: (name) =>
+      name === 'Site 1'
+        ? { key: 'osm:node/1', failed: 'copy guard kept refusing the description' }
+        : name === 'Site 2'
+          ? null
+          : { key: 'osm:node/3', verdict: 'verified', published: 8, uncommitted: 1 },
+  });
+  assert.equal(result.sites[0].failed, 'copy guard kept refusing the description');
+  assert.match(result.sites[1].failed, /writer stopped/);
+  assert.equal(result.sites[2].failed, null);
+  assert.equal(result.done, 1);
+  assert.equal(result.commit, `1 finished site waits for \`${COMMIT}\``);
+});
+
+test('the pick carries the count and the repo; an empty pick runs nothing else', async () => {
+  const { result, calls } = await runWorkflow({
+    args: { count: 2, repo: '/tmp/research copy' },
+    pick: { repo: '/tmp/research copy', sites: [], uncommitted: 5 },
+  });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].prompt, /node scripts\/research\/next\.mjs --count 2 --repo "\/tmp\/research copy"/);
+  assert.equal(calls[0].opts.model, 'haiku');
+  assert.equal(result.done, 0);
+  assert.match(result.note, /Nothing to research/);
+  assert.equal(result.commit, `5 finished sites wait for \`${COMMIT}\``);
+});
+
+test('a count that is not a positive whole number runs no agent', async () => {
+  for (const count of [0, -1, 2.5, 'four', '3; echo hi']) {
+    const { result, calls } = await runWorkflow({ args: { count }, pick: null });
+    assert.equal(calls.length, 0, `count ${JSON.stringify(count)}`);
+    assert.equal(result.done, 0);
+    assert.match(result.note, /count/);
+  }
+});
+
+test('args.model goes to the researcher only; a bare number is the count', async () => {
+  const { calls } = await runWorkflow({
+    args: { model: 'sonnet' },
+    pick: { repo: REPO, sites: [site(1)], uncommitted: 0 },
+    research: () => checkSummary(1),
+    write: () => ({ key: 'osm:node/1', verdict: 'verified', published: 8, uncommitted: 1 }),
+  });
+  assert.equal(calls.find((c) => c.opts.agentType === 'site-researcher').opts.model, 'sonnet');
+  assert.equal(calls.find((c) => c.opts.agentType === 'site-writer').opts.model, undefined);
+
+  const bare = await runWorkflow({ args: 6, pick: { repo: REPO, sites: [], uncommitted: 0 } });
+  assert.match(bare.calls[0].prompt, /--count 6\b/);
+});
+
+test('a pick that reports an error ends the batch with that error', async () => {
+  const { result, calls } = await runWorkflow({
+    pick: { repo: '', sites: [], uncommitted: null, error: 'queue.jsonl is missing: run `node scripts/research/queue.mjs` first' },
+  });
+  assert.equal(calls.length, 1);
+  assert.match(result.note, /queue\.jsonl is missing/);
+  assert.equal(result.uncommitted, null);
+});
