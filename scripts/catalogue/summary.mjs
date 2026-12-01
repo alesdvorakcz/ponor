@@ -1,0 +1,68 @@
+// What the catalogue scripts print (#76 step 3): counts, then what a run declined and lists for the
+// owner — places by our id and their source key, never anything from the connection.
+
+const SHOWN = 20;
+
+const itemText = (item) =>
+  typeof item === 'string' ? item : [item.id, item.sourceId, item.field].filter((part) => part !== undefined).join(' ');
+
+/** One titled list: at most twenty lines, then how many more. Empty when there is nothing in it. */
+export const formatList = (title, items) => {
+  if (items.length === 0) return '';
+  const lines = items.slice(0, SHOWN).map((item) => `    ${itemText(item)}`);
+  if (items.length > SHOWN) lines.push(`    … and ${items.length - SHOWN} more`);
+  return [`  ${title} (${items.length}):`, ...lines].join('\n');
+};
+
+const LISTS = [
+  ['keptCorrections', 'kept corrections — changed since the last import, kept'],
+  ['bothChanged', 'both changed — ours kept; #54 will file the source’s value as a suggestion'],
+  ['osmUnderResearch', 'OSM changed under a value research set — kept; #54 will file it'],
+  ['hiddenByResearch', 'hidden — research found no dive site here'],
+  ['vanished', 'gone from OpenStreetMap — left as they are, for the admin'],
+  ['kindChanged', 'retagged between site and centre in OpenStreetMap — left as they are'],
+  ['missingPlace', 'provenance without its place — left as they are'],
+  ['skippedNo', 'not imported — research found no dive site here'],
+  ['skippedWreck', 'charted wrecks not imported — research has not verified them'],
+];
+
+const counts = (table, c) => `${table}: ${c.inserted} new, ${c.updated} updated, ${c.unchanged} unchanged`;
+
+/**
+ * The import's report. `built` is buildDesired's answer; `write` says whether the plan was written.
+ */
+export const formatSummary = ({ plan, regionPlan, built, researchFiles, osmAsOf, write }) => {
+  const sites = built.desired.filter((want) => want.table === 'dive_sites').length;
+  const centres = built.desired.length - sites;
+  const lines = [
+    `OpenStreetMap${osmAsOf ? ` (data as of ${osmAsOf})` : ''}: ${sites} sites and wreck candidates, ${centres} centres; left out ${built.skipped.unnamed} unnamed, ${built.skipped.noPosition} without a position`,
+    `Places without a country: ${built.noCountry} (in open water, or no border near)`,
+    `Research results read: ${researchFiles}${built.researchWithoutSite.length ? ` (${built.researchWithoutSite.length} with no OSM site to go to)` : ''}`,
+    counts('dive_sites', plan.counts.dive_sites),
+    counts('dive_centers', plan.counts.dive_centers),
+    `Research layers to write: ${plan.layers.length} sites · provenance rows: ${plan.provenance.length}`,
+    `Regions: ${regionPlan.upserts.length} to add or change, ${regionPlan.retire.length} to retire${
+      regionPlan.stillReferenced.length ? `, ${regionPlan.stillReferenced.length} gone from the file but still used` : ''
+    }`,
+  ];
+  const lists = [
+    ...LISTS.map(([key, title]) => formatList(title, plan.listed[key])),
+    formatList('research results with no OSM site', built.researchWithoutSite),
+    formatList('regions gone from regions.json but still used', regionPlan.stillReferenced),
+  ].filter(Boolean);
+  if (lists.length > 0) lines.push('Listed:', ...lists);
+  if (!write) lines.push('Dry run — nothing written. Run again with --write to apply.');
+  return lines.join('\n');
+};
+
+/**
+ * An error as one line that repeats nothing the connection was told. Before a connection exists, and
+ * for any authorisation error (SQLSTATE class 28), only the code: those messages name the user, and on
+ * Supabase the user carries the project's ref.
+ */
+export const describeError = (error, { connected }) => {
+  const code = error?.code ? ` (${error.code})` : '';
+  if (!connected) return `Could not connect to the database${code}.`;
+  if (typeof error?.code === 'string' && error.code.startsWith('28')) return `The database refused the scripts' role${code}.`;
+  return `The database stopped the run${code}: ${error?.message ?? error}`;
+};

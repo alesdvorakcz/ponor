@@ -1,0 +1,105 @@
+// Run with `node --test 'scripts/catalogue/*.test.mjs'`. The command end to end needs the throwaway
+// database (testing-db.mjs); the rest runs anywhere.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { buildDesired, checkOverpass } from './import.mjs';
+import { result } from './testing.mjs';
+import { DB, freshCatalogue, integration } from './testing-db.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const FIXTURE = path.join(here, 'fixtures', 'overpass-small.json');
+const elements = JSON.parse(readFileSync(FIXTURE, 'utf8')).elements;
+
+test('checkOverpass stops a partial or empty answer', () => {
+  assert.match(checkOverpass({ remark: 'runtime error: Query timed out in "query"', elements: [{}] }), /runtime error/);
+  assert.match(checkOverpass({ elements: [] }), /no elements/);
+  assert.match(checkOverpass({}), /no elements/);
+  assert.equal(checkOverpass({ elements: [{ type: 'node' }] }), null);
+});
+
+test('buildDesired: what goes in, what is left out, and research by key', () => {
+  const results = [result({ key: 'osm:node/1' }), result({ key: 'osm:node/4' }), result({ key: 'osm:node/99' }), result({ key: 'osm:way/3' })];
+  const built = buildDesired(elements, results, new Set());
+  assert.deepEqual(
+    built.desired.map((want) => [want.sourceId, want.table, want.kind, want.research !== null]),
+    [
+      ['node/1', 'dive_sites', 'site', true],
+      ['node/2', 'dive_sites', 'site', false],
+      ['way/3', 'dive_centers', 'centre', false],
+      ['node/4', 'dive_sites', 'wreck_candidate', true],
+      ['node/5', 'dive_sites', 'wreck_candidate', false],
+    ],
+  );
+  assert.equal(built.desired[1].osm.research, 'unclear');
+  assert.equal(built.skipped.unnamed, 1);
+  assert.deepEqual(built.researchWithoutSite.sort(), ['node/99', 'way/3']);
+  assert.equal(built.noCountry, 0);
+});
+
+const researchRepoWith = (results) => {
+  const repo = mkdtempSync(path.join(tmpdir(), 'catalogue-repo-'));
+  mkdirSync(path.join(repo, 'sites'));
+  writeFileSync(path.join(repo, 'regions.json'), '[]');
+  for (const r of results) writeFileSync(path.join(repo, 'sites', `${r.key.replace(/[:/]/g, '_')}.json`), JSON.stringify(r));
+  return repo;
+};
+
+const command = (args, env) =>
+  spawnSync(process.execPath, [path.join(here, 'import.mjs'), '--input', FIXTURE, ...args], { encoding: 'utf8', env });
+
+const withoutDatabase = () => {
+  const env = { ...process.env };
+  delete env.PONOR_DATABASE_URL;
+  delete env.PONOR_DATABASE_CA;
+  return env;
+};
+
+test('with no connection setting the command stops with one sentence and writes nothing', () => {
+  const run = command(['--repo', researchRepoWith([])], withoutDatabase());
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /PONOR_DATABASE_URL is not set/);
+});
+
+test('a broken research file stops the command and names the file', () => {
+  const repo = researchRepoWith([]);
+  writeFileSync(path.join(repo, 'sites', 'osm_node_1.json'), '{ "key": 1 }');
+  const run = command(['--repo', repo], withoutDatabase());
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /osm_node_1\.json/);
+});
+
+test('the command: a dry run writes nothing, --write loads, a second --write changes nothing', integration, async () => {
+  const client = await freshCatalogue();
+  const count = async () =>
+    Number((await client.query('select (select count(*) from public.dive_sites) + (select count(*) from public.dive_centers) as n')).rows[0].n);
+  try {
+    const repo = researchRepoWith([result({ key: 'osm:node/1' }), result({ key: 'osm:node/4' })]);
+    const env = { ...process.env, PONOR_DATABASE_URL: DB };
+    const dry = command(['--repo', repo], env);
+    assert.equal(dry.status, 0, dry.stderr);
+    assert.match(dry.stdout, /Dry run/);
+    assert.equal(await count(), 0);
+
+    const first = command(['--repo', repo, '--write'], env);
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(first.stdout, /dive_sites: 3 new/);
+    assert.match(first.stdout, /dive_centers: 1 new/);
+    assert.equal(await count(), 4);
+    assert.doesNotMatch(first.stdout + first.stderr, /throwaway@/);
+
+    const second = command(['--repo', repo, '--write'], env);
+    assert.equal(second.status, 0, second.stderr);
+    assert.match(second.stdout, /dive_sites: 0 new, 0 updated, 3 unchanged/);
+    assert.match(second.stdout, /dive_centers: 0 new, 0 updated, 1 unchanged/);
+    assert.match(second.stdout, /Nothing to write/);
+  } finally {
+    await client.end();
+  }
+});
+

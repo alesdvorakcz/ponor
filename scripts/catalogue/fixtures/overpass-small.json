@@ -1,0 +1,13 @@
+{
+  "version": 0.6,
+  "osm3s": { "timestamp_osm_base": "2026-12-01T00:00:00Z" },
+  "elements": [
+    { "type": "node", "id": 1, "lat": 35.9026619, "lon": 14.5155983, "tags": { "name": "Invented Reef", "sport": "scuba_diving", "scuba_diving:maxdepth": "30" } },
+    { "type": "node", "id": 2, "lat": 35.95, "lon": 14.42, "tags": { "name": "Invented Cove", "sport": "scuba_diving", "source": "dive-links.com" } },
+    { "type": "way", "id": 3, "center": { "lat": 35.91, "lon": 14.50 }, "tags": { "name": "Invented Divers", "amenity": "dive_centre", "website": "https://divers.example", "scuba_diving:rental": "yes" } },
+    { "type": "node", "id": 4, "lat": 35.93, "lon": 14.47, "tags": { "name": "SS Invented", "historic": "wreck", "depth": "20" } },
+    { "type": "node", "id": 5, "lat": 35.94, "lon": 14.46, "tags": { "name": "SS Unresearched", "historic": "wreck", "depth": "25" } },
+    { "type": "node", "id": 6, "lat": 35.92, "lon": 14.45, "tags": { "sport": "scuba_diving" } },
+    { "type": "node", "id": 7, "lat": 35.92, "lon": 14.45, "tags": { "name": "Springboard", "sport": "diving" } }
+  ]
+}
