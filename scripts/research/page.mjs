@@ -5,7 +5,7 @@
 // the quote check later matches against.
 import { createHash, randomBytes } from 'node:crypto';
 import dns from 'node:dns';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -39,6 +39,20 @@ class Refuse extends Error {
 }
 
 const sha1 = (s) => createHash('sha1').update(s).digest('hex');
+
+// Parallel researchers share the cache, and the check reads it while a reader may be writing, so a
+// file is written whole under a name no other process uses and renamed into place: nobody ever
+// reads half of one.
+function writeWhole(file, text) {
+  const temp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
+  try {
+    writeFileSync(temp, text);
+    renameSync(temp, file);
+  } catch (err) {
+    rmSync(temp, { force: true });
+    throw err;
+  }
+}
 
 // --- addresses ------------------------------------------------------------------------------
 
@@ -206,7 +220,7 @@ async function robotsFor(origin, ctx) {
   }
   if (txt === null) throw new Refuse('robots-unavailable');
   mkdirSync(ctx.cacheDir, { recursive: true });
-  writeFileSync(file, JSON.stringify({ fetchedAt: ctx.now().getTime(), txt }));
+  writeWhole(file, JSON.stringify({ fetchedAt: ctx.now().getTime(), txt }));
   return parseRobots(txt);
 }
 
@@ -345,7 +359,7 @@ export async function readPage(url, {
     page = { url, unreadable: err.reason };
   }
   mkdirSync(cacheDir, { recursive: true });
-  writeFileSync(path.join(cacheDir, `${sha1(url)}.json`), JSON.stringify({ cachedAt: now().getTime(), page }));
+  writeWhole(path.join(cacheDir, `${sha1(url)}.json`), JSON.stringify({ cachedAt: now().getTime(), page }));
   return page;
 }
 

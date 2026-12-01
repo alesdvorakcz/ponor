@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { linkSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -406,4 +407,44 @@ test('carrier-grade NAT (100.64.0.0/10, Tailscale among it) is a private address
     assert.equal(page.unreadable, 'private-address', target);
   }
   assert.equal(f.calls.length, 0, 'nothing was requested');
+});
+
+// ---- review of PR #101: parallel researchers share the cache ------------------------------------
+
+const sha1 = (s) => createHash('sha1').update(s).digest('hex');
+
+// A hard link stands for a reader that opened the old file: a write in place would change what it
+// reads mid-way, while a whole new file renamed into place leaves it the old one, complete.
+function holdAndRefresh(dir, name, stale) {
+  const file = path.join(dir, name);
+  writeFileSync(file, stale);
+  const held = path.join(dir, 'held.json');
+  linkSync(file, held);
+  return { file, held };
+}
+
+test('a page is cached by writing a whole new file and renaming it into place', async () => {
+  const dir = cacheDir();
+  const url = 'https://a.example/x';
+  const stale = JSON.stringify({ cachedAt: 0, page: { url, unreadable: 'http-404' } });
+  const { file, held } = holdAndRefresh(dir, `${sha1(url)}.json`, stale);
+  const page = await readPage(url, { ...base, cacheDir: dir, fetch: fakeFetch({ [url]: respond(html(para(900))) }), lookup: fakeLookup({ 'a.example': PUBLIC }) });
+  assert.equal(page.kind, 'html');
+  assert.equal(readFileSync(held, 'utf8'), stale, 'the old file was not written over');
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).page, page);
+  assert.deepEqual(readdirSync(dir).filter((n) => n.endsWith('.tmp')), []);
+});
+
+test('robots.txt is cached the same way', async () => {
+  const dir = cacheDir();
+  const stale = JSON.stringify({ fetchedAt: 0, txt: 'User-agent: *\nDisallow: /' });
+  const { file, held } = holdAndRefresh(dir, `robots-${sha1('https://a.example')}.json`, stale);
+  const page = await readPage('https://a.example/x', {
+    ...base, cacheDir: dir, lookup: fakeLookup({ 'a.example': PUBLIC }),
+    fetch: fakeFetch({ 'https://a.example/robots.txt': respond('User-agent: *\nAllow: /', 'text/plain'), 'https://a.example/x': respond(html(para(900))) }),
+  });
+  assert.equal(page.kind, 'html', 'the fresh robots.txt allows the page');
+  assert.equal(readFileSync(held, 'utf8'), stale, 'the old file was not written over');
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).txt, 'User-agent: *\nAllow: /');
+  assert.deepEqual(readdirSync(dir).filter((n) => n.endsWith('.tmp')), []);
 });
