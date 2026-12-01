@@ -132,6 +132,8 @@ export class FakeSyncServer {
   refusal: { readonly message: string; readonly code?: string } | null = null;
 
   private readonly stored = new Map<string, Map<string, WireRow>>();
+  /** `site_details`' documents, by site id (#91) — what file 9's `dive_site_details` renders. */
+  private readonly details = new Map<string, unknown>();
   private clock: number;
   private readonly uid = '11111111-1111-7111-8111-111111111111';
 
@@ -167,6 +169,11 @@ export class FakeSyncServer {
     return full;
   }
 
+  /** Puts a researched-detail document on the server, as the research import would (#91). */
+  putSiteDetails(siteId: string, document: unknown): void {
+    this.details.set(siteId, document);
+  }
+
   /** What the server holds, for an assertion about what a push actually stored. */
   rows(table: ServerTable): WireRow[] {
     return [...this.table(table).values()];
@@ -196,6 +203,8 @@ export class FakeSyncServer {
     }
     if (rpc === 'pull_changes') return { data: this.pull(args.last_pulled_at), error: null };
     if (rpc === 'delete_account') return this.deleteAccount(args);
+    // #91: one site's document, or null — to a guest as to a diver, as the real one is granted.
+    if (rpc === 'site_details') return { data: this.details.get(String(args.p_site_id)) ?? null, error: null };
     return { data: null, error: { message: `no function ${rpc}`, code: '42883' } };
   }
 
