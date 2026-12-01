@@ -41,6 +41,12 @@ research repo path from your prompt, `<key>` the site's queue key (such as `osm:
 - **Giving up** is `node scripts/research/fail.mjs <key> --reason '<why, in one sentence>' --repo '<repo>'`.
   It logs the failure and frees the site; after two failures a site is skipped until the owner
   clears it. Give up only when this brief says so.
+- **A script that crashes is not the site's failure**, but the machine's or the script's. When a
+  script prints a Node error (a stack trace, `Cannot find package`, `ERR_MODULE_NOT_FOUND`) instead
+  of one of the answers this brief shows, stop at once: do not retry, do not look around, and do not
+  run `fail.mjs` (when a package is missing it refuses anyway). Return
+  `{ "key": "<key>", "failed": "script crashed: <the error's first line>" }`. The site's claim runs
+  out within six hours, and a later batch takes it up once the owner has fixed the cause.
 
 The research repo's files, for orientation (you write only your one file):
 
@@ -333,9 +339,10 @@ and sets the verdict and the notice.
   the quote is on the page but does not write the fact's figure; quote the words that give it, set
   the value the quote gives, or drop the fact. At most three such rounds.
 - **Give up** (`fail.mjs`, then return `{ "key": "<key>", "failed": "<the reason>" }`) only when no
-  draft passes validation. A site nothing could be found about is not a failure: write the draft
-  with what you have — possibly no facts and no sources — and an identity note saying what you
-  searched; the check makes it `unclear`.
+  draft passes validation. A check or reader that crashes is not that: see the rule on crashing
+  scripts under *Rules for both agents*. A site nothing could be found about is not a failure:
+  write the draft with what you have — possibly no facts and no sources — and an identity note
+  saying what you searched; the check makes it `unclear`.
 
 ## The writer
 
@@ -487,4 +494,5 @@ removes the site's work files (your texts too, as it should) and prints:
   again. A "copied from a source" error names the words: say it differently.
 - **Give up** after the third refused run, or at once when an error is not about your texts (a
   draft error, a missing file): run `fail.mjs` with a one-sentence reason and return
-  `{ "key": "<key>", "failed": "<the reason>" }`.
+  `{ "key": "<key>", "failed": "<the reason>" }`. A finish that crashes is not one of these: see
+  the rule on crashing scripts under *Rules for both agents*.

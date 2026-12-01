@@ -3,6 +3,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { researchRepo } from './paths.mjs';
+import { preflight } from './preflight.mjs';
 import { claimNext, readState, uncommittedSites } from './state.mjs';
 
 const DEFAULT_COUNT = 4;
@@ -14,11 +15,17 @@ function parseCount(argv) {
   return value !== undefined && /^[1-9]\d*$/.test(value) ? Number(value) : null;
 }
 
-function main(argv) {
+async function main(argv) {
   const count = parseCount(argv);
   if (count === null) {
     console.error('usage: node scripts/research/next.mjs [--count N] [--repo DIR]  (N is a positive integer)');
     return 2;
+  }
+  // A batch on a broken checkout would claim its sites only for every agent to find its tools dead.
+  const blocked = await preflight();
+  if (blocked) {
+    console.error(`${blocked} Nothing was claimed.`);
+    return 1;
   }
   const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
   let state;
@@ -36,5 +43,5 @@ function main(argv) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 }
