@@ -94,7 +94,9 @@ test('an import is read back as it was planned, and planning again from the data
   const client = await freshCatalogue();
   try {
     const plan = planImport(desired(), await readState(client), uuidv7);
-    await applyImport(client, plan, noRegions);
+    const written = await applyImport(client, plan, noRegions);
+    assert.equal(written.inserted, 2);
+    assert.ok(Number.isFinite(written.ms) && written.ms >= 0 && written.ms < 30_000);
     const state = await readState(client);
     assert.equal(state.places.size, 2);
     assert.equal(state.provenance.size, 3);
@@ -134,6 +136,22 @@ test('an update stamps only the rows it writes', integration, async () => {
       assert.equal(moved, row.id === plan.updates[0].id, row.id);
     }
     assert.equal(after.get(plan.updates[0].id).altitude_m, 3);
+  } finally {
+    await client.end();
+  }
+});
+
+test('every row a write touches is stamped at its end, however long the upload before it took', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    // 600 sites travel in two statements, so rows of the first chunk were written before the second.
+    const many = Array.from({ length: 600 }, (_, i) => {
+      const { table, sourceId, values } = osmValues(el(1000 + i, { sport: 'scuba_diving' }, 35 + i / 1000), 'site');
+      return { table, sourceId, kind: 'site', osm: values, research: null, result: null };
+    });
+    await applyImport(client, planImport(many, await readState(client), uuidv7), noRegions);
+    const { rows } = await client.query('select min(updated_at) as first_stamp, max(created_at) as last_written from public.dive_sites');
+    assert.ok(rows[0].first_stamp >= rows[0].last_written, `${rows[0].first_stamp.toISOString()} < ${rows[0].last_written.toISOString()}`);
   } finally {
     await client.end();
   }

@@ -120,7 +120,7 @@ async function main(argv, env) {
       console.log(
         total === 0
           ? 'Nothing to write: the catalogue already says what the sources say.'
-          : `Written: ${written.inserted} new places, ${written.updated} updated, ${written.provenance} provenance rows, research layers for ${written.layers} sites, ${written.regions} regions.`,
+          : `Written in ${(written.ms / 1000).toFixed(1)} s: ${written.inserted} new places, ${written.updated} updated, ${written.provenance} provenance rows, research layers for ${written.layers} sites, ${written.regions} regions.`,
       );
     }
     return 0;

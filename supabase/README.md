@@ -697,6 +697,10 @@ file, a comment, a commit message or a report in this tree, not temporarily and 
 example. If one is ever committed, deleting the line does not fix it: git keeps it.
 Rotate the key in the dashboard.
 
+**The catalogue import and reset (#76) do use a connection string**, which the owner keeps in an
+env file outside this tree and hands to Node with `--env-file` (`scripts/catalogue/README.md`). The
+scripts never print it or anything in it.
+
 ## What file 4 assumes about the client
 
 `push_changes` and `pull_changes` are §7 in Postgres, and two of their rules are contracts on

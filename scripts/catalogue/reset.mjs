@@ -76,7 +76,9 @@ async function main(argv, env) {
       return 0;
     }
     const done = await applyReset(client, plan);
-    console.log(`Put back ${done.restored} places; cleared ${done.queueRows} queue rows and ${done.researchRows} research rows.`);
+    console.log(
+      `Written in ${(done.ms / 1000).toFixed(1)} s: put back ${done.restored} places; cleared ${done.queueRows} queue rows and ${done.researchRows} research rows.`,
+    );
     console.log("Run the import next: it reloads research's facts and notes.");
     return 0;
   } catch (error) {

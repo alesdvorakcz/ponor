@@ -11,10 +11,12 @@
 //
 // WRITING. Everything is read and decided before the transaction opens, and the transaction is a
 // handful of statements, each handing its rows over as one JSON parameter (`jsonb_to_recordset`) — no
-// parameter limit, no round trip per row. Every stamp is `clock_timestamp()`, the moment the statement
-// runs. A phone's pull reads up to a minute behind its own clock (file 4), so a stamp that only became
-// visible more than a minute after it was taken could be skipped for good: the transaction is rolled
-// back if more than 30 seconds pass between its first stamp and its commit.
+// parameter limit, no round trip per row. A phone's pull reads up to a minute behind its own clock
+// (file 4), so an `updated_at` that only became visible more than a minute after it was taken could be
+// skipped for good. A first load uploads megabytes, which a slow connection can take minutes over, so
+// the stamps phones read are taken last: once everything is written, one statement per pulled table
+// stamps every row the run wrote with `clock_timestamp()`, and the transaction is rolled back if more
+// than 30 seconds pass between that stamp and the commit.
 import { readFileSync } from 'node:fs';
 
 import { fieldsOf } from './fields.mjs';
@@ -222,25 +224,33 @@ export const isTestProject = async (client) => {
 // ---- writing -------------------------------------------------------------------------------------
 
 /**
- * Runs `write(run)` in one transaction, where `run(sql, rows)` sends `rows` (when given) as one JSON
- * parameter.
- * Commits only if the stamps it took are still under a minute old when they become visible.
+ * Runs `write(run, stamp)` in one transaction. `run(sql, rows)` sends `rows` (when given) as one JSON
+ * parameter; `stamp(table, ids)` sets `updated_at` on those rows of a pulled table, and is called last.
+ * Commits only if the first stamp is still under 30 seconds old, and returns what `write` returned
+ * with `ms`, how long the whole write took.
  */
 export const inTransaction = async (client, write) => {
+  const started = Date.now();
   let firstStamp = null;
-  const run = async (sql, param) => {
+  const run = (sql, param) => client.query(sql, param === undefined ? [] : [param]);
+  const stamp = async (table, ids) => {
+    if (ids.length === 0) return;
     if (firstStamp === null) firstStamp = Date.now();
-    return client.query(sql, param === undefined ? [] : [param]);
+    await run(
+      `update public.${table} set updated_at = clock_timestamp()
+        where id in (select value::uuid from jsonb_array_elements_text($1::jsonb))`,
+      JSON.stringify(ids),
+    );
   };
   await client.query('begin');
   try {
     await client.query("set local statement_timeout = '120s'");
-    const out = await write(run);
+    const out = await write(run, stamp);
     if (firstStamp !== null && Date.now() - firstStamp > MAX_WRITE_MS) {
-      throw new Error('the write took longer than 30 s, so nothing was written: run it again');
+      throw new Error('the final stamp took longer than 30 s to commit, so nothing was written: run it again');
     }
     await client.query('commit');
-    return out;
+    return { ...out, ms: Date.now() - started };
   } catch (error) {
     await client.query('rollback');
     throw error;
@@ -274,9 +284,9 @@ export const applyImport = async (client, plan, regionPlan) => {
   const nothing =
     plan.inserts.length + plan.updates.length + plan.provenance.length + plan.layers.length === 0 &&
     regionPlan.upserts.length + regionPlan.retire.length === 0;
-  if (nothing) return { inserted: 0, updated: 0, provenance: 0, layers: 0, regions: 0 };
+  if (nothing) return { inserted: 0, updated: 0, provenance: 0, layers: 0, regions: 0, ms: 0 };
 
-  return inTransaction(client, async (run) => {
+  return inTransaction(client, async (run, stamp) => {
     // Regions first: a site may point at a region this run brings.
     if (regionPlan.upserts.length > 0) {
       await run(
@@ -359,6 +369,12 @@ export const applyImport = async (client, plan, regionPlan) => {
       }
     }
 
+    // Last: the stamps phones pull by (see the header).
+    await stamp('dive_regions', [...regionPlan.upserts.map((region) => region.id), ...regionPlan.retire]);
+    for (const table of ['dive_sites', 'dive_centers']) {
+      await stamp(table, [...plan.inserts, ...plan.updates].filter((row) => row.table === table).map((row) => row.id));
+    }
+
     return {
       inserted: plan.inserts.length,
       updated: plan.updates.length,
@@ -395,7 +411,7 @@ export const countResetRows = async (client) => {
  * not marked. Divers' own places, dives, the rich detail and the regions are not touched.
  */
 export const applyReset = async (client, plan) =>
-  inTransaction(client, async (run) => {
+  inTransaction(client, async (run, stamp) => {
     if (!(await isTestProject(client))) throw new Error(NOT_A_TEST_PROJECT);
     for (const table of ['dive_sites', 'dive_centers']) {
       const rows = plan.restores.filter((row) => row.table === table).map((row) => placeRecord(row.id, row.values));
@@ -411,5 +427,8 @@ export const applyReset = async (client, plan) =>
     const researchRows =
       (await counted(`delete from public.dive_site_facts where site_id in (${IMPORTED_SITES})`)) +
       (await counted(`delete from public.dive_site_review_notes where site_id in (${IMPORTED_SITES})`));
+    for (const table of ['dive_sites', 'dive_centers']) {
+      await stamp(table, plan.restores.filter((row) => row.table === table).map((row) => row.id));
+    }
     return { restored: plan.restores.length, queueRows, researchRows };
   });
