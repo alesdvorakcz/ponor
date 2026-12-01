@@ -10,6 +10,7 @@ import {
   diveRowsQuery,
   getDive,
   listDives,
+  pendingDives,
   reorderDivesForDate,
   repointDivesToSurvivors,
   softDeleteDive,
@@ -1162,10 +1163,11 @@ describe('repointDivesToSurvivors (§5, M2r)', () => {
 // --- A row stored as planned (#40) ---
 //
 // Planned dives are gone from the app, but the `status` column stays (older builds still send
-// it, and sync pushes by column), so a legacy row can still be on the device or arrive from the
-// server. Nothing reads the column any more: such a row is an ordinary dive. The one trace the
-// app leaves is on the next edit, which writes `'logged'` so an older build stops showing it as
-// a plan. This is the only fixture in the app that names `'planned'`.
+// and read it), so a legacy row can still be on the device or arrive from the server. Nothing
+// reads the column any more: such a row is an ordinary dive. The one trace the app leaves is on
+// the next edit, which writes `'logged'`, and the push that carries it (`pendingDives`) — since
+// #91 the server keeps a column a push leaves out — so an older build stops showing it as a plan.
+// The round trip is `cloud/sync.test.ts`'s; these and its two are the app's only `'planned'`.
 describe('a row stored as planned reads as an ordinary dive', () => {
   const seedLegacyPlan = async (over: Partial<typeof dives.$inferInsert> = {}) => {
     const id = 'legacy-plan';
@@ -1206,6 +1208,16 @@ describe('a row stored as planned reads as an ordinary dive', () => {
     await updateDive(db, id, { title: 'Filled in' });
 
     expect(await storedStatus(id)).toBe('logged');
+  });
+
+  it('goes up with its stored status, so the push tells the server the edit ended the plan', async () => {
+    // Dirty, as a row an older build wrote and had not yet pushed: it goes up as it was stored.
+    const id = await seedLegacyPlan({ dirty: true });
+    expect((await pendingDives(db)).find((d) => d.id === id)?.status).toBe('planned');
+
+    await updateDive(db, id, { title: 'Filled in' });
+
+    expect((await pendingDives(db)).find((d) => d.id === id)?.status).toBe('logged');
   });
 
   it('is written as logged by a create', async () => {

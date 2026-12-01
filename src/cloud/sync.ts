@@ -315,6 +315,12 @@ function wireColumns(table: SQLiteTable): readonly (readonly [string, string])[]
  * read those. Sending *too few* is data loss — and a client-side list of "what the server will
  * read" would be a second copy of a rule the SQL owns (§4.1), wrong the day the server starts
  * reading one more.
+ *
+ * **"The whole row" is whatever the table's `pending` read hands over**, and a column missing
+ * from it is not sent as a null: it is `undefined` here, which the request body's JSON leaves
+ * out, and since #91 the server keeps its own value for a key a push leaves out. That is why
+ * `pendingDives` puts a dive's `status` back (#40) — the domain `Dive` has none, and without it
+ * an edited legacy `'planned'` row would stay a plan on the server.
  */
 export function toWireRow(table: PushableTable, row: object): Record<string, unknown> {
   const source = row as Record<string, unknown>;

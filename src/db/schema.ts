@@ -142,8 +142,10 @@ export const dives = sqliteTable('dives', {
   id: text('id').primaryKey(),
   // **`status` is a column and no longer a field** (#40): planned dives are gone, so nothing
   // reads it and `domain/types.ts` has no `status` on a `Dive`. The column stays because older
-  // builds still send it and sync pushes by column; the repository writes `'logged'` on every
-  // insert and update, so a legacy `'planned'` row stops being a plan on its next edit.
+  // builds still send and read it. The repository writes `'logged'` on every insert and update,
+  // and the push carries the stored value (`pendingDives`, db/dives.ts) — since #91 the server
+  // keeps a key a push leaves out — so a legacy `'planned'` row stops being a plan on its next
+  // edit, here, on the server and on every device.
   status: text('status').notNull().default('logged'),
 
   // Every one of these `$type<>` labels names a domain type rather than spelling the

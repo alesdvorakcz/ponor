@@ -310,6 +310,43 @@ describe('push (§7.1)', () => {
   });
 
   /**
+   * **An edited legacy plan ends as `logged`, on the server and here** (#40, in place of PR #97's
+   * "keeps a planned dive planned", whose premise #40 removed). Nothing in this build reads
+   * `status` and `updateDive` writes `'logged'`, but an older build on the diver's other phone
+   * still reads it. Since #91 the server lays a push over the row it holds, so a push that left
+   * the column out would keep `'planned'` there — and hand it back here in the canonical row, over
+   * the `'logged'` the edit wrote. So the push carries the stored column (`pendingDives`).
+   *
+   * A server whose clock is ahead, so that canonical row really is applied here (as in "takes the
+   * server's stamp" above), and a legacy row that arrives the way one does: pulled.
+   */
+  it('ends a legacy plan on the server and on the device when the dive is edited (#40)', async () => {
+    const ahead = new FakeSyncServer({ startAt: '2099-01-01T00:00:00.000Z' });
+    const aheadClient = fakeSupabaseClient(ahead) as unknown as SupabaseClient;
+    ahead.seed('dives', wireRow('dives', { id: 'legacy', status: 'planned', date: '2026-08-16' }));
+    await pullChanges(db, aheadClient);
+    expect((await storedRow(dives, 'legacy')).status).toBe('planned');
+
+    await updateDive(db, 'legacy', { notes: 'boat at 8' });
+    expect(await pushPendingRows(db, aheadClient)).toBe(1);
+
+    expect(ahead.row('dives', 'legacy')?.status).toBe('logged');
+    expect((await storedRow(dives, 'legacy')).status).toBe('logged');
+    expect((await storedRow(dives, 'legacy')).updatedAt).toBe(ahead.row('dives', 'legacy')?.updated_at);
+  });
+
+  /** The other half: a legacy plan nobody touched is not a pending row, so nothing rewrites it. */
+  it('leaves a legacy plan nobody edited as it is stored, on both sides (#40)', async () => {
+    server.seed('dives', wireRow('dives', { id: 'legacy', status: 'planned', date: '2026-08-16' }));
+    await pullChanges(db, client);
+
+    expect(await pushPendingRows(db, client)).toBe(0);
+    expect(server.calls.filter((call) => call.rpc === PUSH_RPC)).toEqual([]);
+    expect(server.row('dives', 'legacy')?.status).toBe('planned');
+    expect((await storedRow(dives, 'legacy')).status).toBe('planned');
+  });
+
+  /**
    * §2.5 orders same-day untimed dives by `created_at`, so a push that let it move would
    * silently reorder a diver's day — on the other device, days later.
    */

@@ -399,8 +399,9 @@ export async function updateDive(db: Db, id: string, patch: DivePatch): Promise<
 
   const rows = await db
     .update(dives)
-    // `status: 'logged'` on every edit: a legacy planned row stops being a plan, and an older
-    // build stops showing it as one (#40).
+    // `status: 'logged'` on every edit: a legacy planned row stops being a plan here, and the
+    // push carries the column (`pendingDives`), so it stops on the server too and an older build
+    // stops showing it as one (#40).
     .set({ ...safe, status: 'logged', ...stampLocalWrite() })
     .where(and(eq(dives.id, id), liveDives))
     .returning();
@@ -568,16 +569,30 @@ export async function softDeleteDive(db: Db, id: string): Promise<void> {
 }
 
 /**
+ * A dive as it goes up: the domain `Dive` **and the stored `status` column**, which the app no
+ * longer reads (#40) but the push still has to carry — see `pendingDives`. A type of its own so
+ * `Dive` stays free of the column and the wire row says what it really holds.
+ */
+export type PendingDive = Dive & Pick<typeof dives.$inferSelect, 'status'>;
+
+/**
  * Every dive still waiting to go up (§7.1) — **tombstoned ones included**, because a deletion
  * travels as a row and a push set filtered by `liveDives` would leave every deletion on the
  * phone. `pendingRows` (db/dirty.ts) is that condition and carries the reasoning.
  *
+ * **With `status`, read off the row** (#40). Every write in this build stores `'logged'`, so a
+ * legacy `'planned'` row ends as a plan on its next edit — but only here unless the push says
+ * so: since #91 the server lays a push over the row it holds (DESIGN.md §7), so a push that
+ * left the column out would keep `'planned'` on the server, for an older build to keep showing
+ * as a plan, and hand it back here in the canonical row. `toDive` drops the column, so it is put
+ * back for the push alone.
+ *
  * Unsorted, unlike `listDives`: §2.5's order is what a diver reads, and a push set is not
  * read by anybody.
  */
-export async function pendingDives(db: Db): Promise<Dive[]> {
+export async function pendingDives(db: Db): Promise<PendingDive[]> {
   const rows = await db.select().from(dives).where(pendingRows(dives));
-  return rows.map(toDive);
+  return rows.map((row) => ({ ...toDive(row), status: row.status }));
 }
 
 /**
