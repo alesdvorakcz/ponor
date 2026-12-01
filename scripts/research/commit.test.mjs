@@ -36,7 +36,7 @@ test('proposals fold spellings together, merge countries and rank by sites', () 
 });
 
 const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' });
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: 'pipe' });
 
 test('commit.mjs makes one commit, pushes it, and a second run has nothing to do', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'ponor-commit-'));
