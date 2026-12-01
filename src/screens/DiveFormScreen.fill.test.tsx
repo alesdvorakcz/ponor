@@ -529,6 +529,31 @@ it('opens the full form for a dive with nothing to ask', async () => {
   expect(findButton(t, 'Open the full form')).toBeUndefined();
 });
 
+// (f′) — the same stale link to a dive that lacks only an extra the diver usually adds: extras
+// accompany missing basics and never make a page of their own (the final review's ruling R5), so
+// a complete dive is never asked anything here — as it wears no tag and no card.
+it('opens the full form for a complete dive that lacks only a usual extra', async () => {
+  const complete = dive({
+    id: 'target',
+    date: '2026-11-28',
+    siteName: 'Blue Hole',
+    maxDepthM: 22,
+    durationMin: 48,
+    tanks: [tank()],
+    rating: null,
+  });
+  const history = habitOf({ durationMin: 45, tanks: [tank({ startBar: 210, endBar: 60 })], rating: 4 });
+  expect(missingBasics(complete, [complete, ...history], TODAY)).toEqual([]);
+
+  const t = await renderFill(complete, history);
+  const text = textIn(t);
+  expect(text).toContain('Edit dive');
+  expect(text).not.toContain('Fill in dive #12');
+  expect(text).not.toContain('You usually add');
+  for (const title of GROUP_TITLES) expect(findButton(t, title)).toBeDefined();
+  expect(findButton(t, 'Open the full form')).toBeUndefined();
+});
+
 // (g) — an id that names no dive: edit mode's own not-found state, never a write.
 it('shows the edit form’s not-found state for an id that names no dive', async () => {
   stubDives(recordsEverything());

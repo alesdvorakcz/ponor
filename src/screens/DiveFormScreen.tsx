@@ -1822,8 +1822,8 @@ interface FillAsk {
   readonly pressures: readonly number[];
 }
 
-/** Nothing to ask: the answer for an id that names no live dive, and for a dive with nothing
- * missing and nothing usual left empty — both of which open the full form instead. */
+/** Nothing to ask: the answer for an id that names no live dive. That and a dive missing no
+ * basic — whatever usual extras it lacks (`asksAnything`) — open the full form instead. */
 const NOTHING_TO_ASK: FillAsk = { basics: [], extras: [], pressures: [] };
 
 /**
@@ -1856,9 +1856,15 @@ function fillAskFor(target: Dive | null, dives: readonly Dive[]): FillAsk {
   return { basics, extras, pressures };
 }
 
-/** Whether the page has anything to ask at all; with nothing, it is the full form. */
+/**
+ * Whether the page has anything to ask at all; with nothing, it is the full form. **Only a missing
+ * basic is something to ask** (the final review's ruling R5): the usual extras ride along with the
+ * basics and never make a page of their own. A complete dive wears no tag and no card, so a link
+ * that reaches it is stale — and *You usually add* alone would be a control for a complete dive,
+ * which the spec rules out.
+ */
 function asksAnything(ask: FillAsk): boolean {
-  return ask.basics.length > 0 || ask.extras.length > 0;
+  return ask.basics.length > 0;
 }
 
 /**
