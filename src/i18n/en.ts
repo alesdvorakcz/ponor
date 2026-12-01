@@ -5,7 +5,6 @@ import type {
   SuitableFor,
   Configuration,
   ConditionLevel,
-  DiveStatus,
   Entry,
   GearType,
   Salinity,
@@ -175,7 +174,6 @@ export const en = {
         iantd: 'IANTD',
         other: 'Other',
       } satisfies Record<Agency, string>,
-      diveStatus: { logged: 'Logged', planned: 'Planned' } satisfies Record<DiveStatus, string>,
       unitSystem: { metric: 'Metric', imperial: 'Imperial' } satisfies Record<UnitSystem, string>,
       /** The three 0–3 condition scales. Three tables and not one: level 1 is a *Small* wave,
        * a *Light* current and *Some* surge (`format/display.ts`). */
@@ -419,6 +417,7 @@ export const en = {
      * Dives list's tag, the long ones on the dive page's card. */
     unfinished: {
       missing: 'Missing: {{list}}',
+      cardTitle: 'Fill in what’s missing',
       short: {
         site: 'site',
         maxDepth: 'depth',
@@ -443,7 +442,6 @@ export const en = {
       search: 'Search dives',
       logDive: 'Log a dive',
       diveNumber: 'Dive {{number}}',
-      completeDive: 'Complete dive',
       noMatches: 'No dives match your search.',
       selectPrompt: 'Select a dive to see its details.',
       dismiss: 'Dismiss message',
@@ -756,7 +754,6 @@ export const en = {
       siteDepth: 'Site depth',
       /** A site's height above sea level (#31) — not a depth, and so named apart from one. */
       altitude: 'Altitude',
-      status: 'Status',
       timeIn: 'Time in',
       timeOut: 'Time out',
       surfaceInterval: 'Surface interval',
@@ -956,8 +953,7 @@ export const en = {
     },
 
     /** §3's dive detail — the screen's own chrome. Its rows are `field.*` and its clusters
-     * `group.*`; its *Complete dive* control says `dives.completeDive`, the same words the
-     * list's own pill says. */
+     * `group.*`. */
     detail: {
       edit: 'Edit',
       notFound: 'Dive not found.',
@@ -967,7 +963,6 @@ export const en = {
       deleteFailed: "Couldn't delete this dive. Try again.",
       moreActions: 'More actions',
       recordTitle: 'Dive #{{number}}',
-      plannedDiveTitle: 'Planned dive',
       deleteCost: 'asks to confirm · cannot be undone',
       showOnMap: 'Show on map',
     },

@@ -5,7 +5,6 @@ import type {
   SuitableFor,
   Configuration,
   ConditionLevel,
-  DiveStatus,
   Entry,
   Salinity,
   GearType,
@@ -161,7 +160,6 @@ export const cs = {
         iantd: 'IANTD',
         other: 'Jiná',
       } satisfies Record<Agency, string>,
-      diveStatus: { logged: 'Zaznamenaný', planned: 'Plánovaný' } satisfies Record<DiveStatus, string>,
       unitSystem: { metric: 'Metrické', imperial: 'Imperiální' } satisfies Record<UnitSystem, string>,
       /** *Vlny* are feminine plural, *proud* masculine, *vlnobití* neuter — which is why the
        * three tables cannot share one set of adjectives even where English repeats a word. */
@@ -379,6 +377,7 @@ export const cs = {
      * ponorů, dlouhá na kartě v detailu. */
     unfinished: {
       missing: 'Chybí: {{list}}',
+      cardTitle: 'Doplnit, co chybí',
       short: {
         site: 'lokalita',
         maxDepth: 'hloubka',
@@ -404,7 +403,6 @@ export const cs = {
       /** §10 already wrote this one, in the entry about why a rule must never key on a display
        * string: *"the day it becomes `Další v pořadí`"*. */
       diveNumber: 'Ponor {{number}}',
-      completeDive: 'Dokončit ponor',
       noMatches: 'Hledání neodpovídá žádný ponor.',
       selectPrompt: 'Vyberte ponor a uvidíte podrobnosti.',
       dismiss: 'Zavřít zprávu',
@@ -632,7 +630,6 @@ export const cs = {
       altNames: 'Jiné názvy',
       siteDepth: 'Hloubka lokality',
       altitude: 'Nadmořská výška',
-      status: 'Stav',
       /** *Čas vstupu* / *Čas výstupu*, agreeing with `field.entry` above — the water is what a
        * diver goes into and comes out of, and *Začátek* / *Konec* would name the clock instead. */
       timeIn: 'Čas vstupu',
@@ -801,7 +798,6 @@ export const cs = {
       deleteFailed: 'Tento ponor se nepodařilo smazat. Zkuste to znovu.',
       moreActions: 'Další akce',
       recordTitle: 'Ponor #{{number}}',
-      plannedDiveTitle: 'Plánovaný ponor',
       deleteCost: 'zeptá se · nejde vzít zpět',
       showOnMap: 'Zobrazit na mapě',
     },

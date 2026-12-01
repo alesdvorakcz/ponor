@@ -56,7 +56,6 @@ import {
   formatDuration,
   formatDiveDate,
   isDisplayableDepth,
-  formatDiveStatus,
   formatUnitSystem,
   formatEntry,
   formatPlaceToken,
@@ -431,18 +430,6 @@ describe('formatTankMaterial', () => {
   });
   it('returns null for a cylinder whose material was never recorded', () => {
     expect(formatTankMaterial(null)).toBeNull();
-  });
-});
-
-// `status` is never null (domain/types.ts — the one exception alongside id and date), so
-// unlike the four formatters above this one has no null case to return: every dive has one
-// to show.
-describe('formatDiveStatus', () => {
-  it('capitalises a logged dive', () => {
-    expect(formatDiveStatus('logged')).toBe('Logged');
-  });
-  it('capitalises a planned dive', () => {
-    expect(formatDiveStatus('planned')).toBe('Planned');
   });
 });
 

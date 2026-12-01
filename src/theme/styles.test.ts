@@ -1205,8 +1205,6 @@ describe('the app content column', () => {
     'reorderArrows',
     'dayStripAction',
     'dayStripActionPill',
-    'detailComplete',
-    'detailCompletePill',
     'detailDeleteError',
     // The dive detail's chrome and cards since issue #3: *Edit*'s air inside its own 48 box, a
     // card's inner padding (its outer margin is the column, asserted below), and the
@@ -1304,7 +1302,6 @@ describe('the app content column', () => {
     'detailClusterHeader',
     'detailTankTitle',
     'detailNotes',
-    'detailCompleteRow',
     'formHeadingRow',
     'formCarriedNote',
     'formField',

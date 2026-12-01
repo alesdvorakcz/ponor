@@ -547,8 +547,7 @@ function build(scheme: ColorScheme) {
 
   // §0.6's quiet control: "a bordered pill in tracked uppercase, not plain text, so it
   // reads as a control rather than a label." Written once and used by the day strip's
-  // Reorder/Done, by the dive page's *Complete dive* (§2.4), and by the form's own
-  // Logged/Planned control — one definition for the same object, the same reasoning
+  // Reorder/Done, by the form's *Add cylinder* and by the map's sheet — one definition for the same object, the same reasoning
   // `noticeBanner` and `backControl` above record. Archivo, not mono: §0.2 splits the two
   // faces on content, and this is a UI control label, the same category as `actionLabel`,
   // never a data figure.
@@ -2926,6 +2925,12 @@ function build(scheme: ColorScheme) {
     detailMapCardText: placeCardText,
     detailMapCardTitle: placeCardTitle,
     detailMapCardMeta: placeCardMeta,
+    // *Fill in what's missing* (#40): `FillInCard`, the same card as *Show on map* above — the
+    // glyph, the words, and what is missing muted beneath them — so it shares `placeCard`'s frame.
+    detailFillCard: placeCard,
+    detailFillCardText: placeCardText,
+    detailFillCardTitle: placeCardTitle,
+    detailFillCardMeta: placeCardMeta,
     // DiveDetailScreen's scroll content (§3's clusters: date & time, site & centre, depth &
     // duration, conditions, gas & cylinders, equipment & people, notes). A plain ScrollView, not
     // a SectionList: this is one fixed dive's worth of content, not a long reflowing collection.
@@ -3407,32 +3412,6 @@ function build(scheme: ColorScheme) {
       borderRadius: 1.7,
       backgroundColor: theme.fg,
     },
-    // §2.4's *Complete dive*, for a planned dive, at the end of the content (M1d task 8): the
-    // ordinary next thing to do with a plan, at the end of a deliberate reach rather than in the
-    // top bar where the thumb already is. The treatment is `actionPill` — §0.6's bordered pill
-    // in tracked uppercase, the treatment the day strip's action wears.
-    //
-    // **On the column since issue #3, where it used to be centred.** It was centred to stack with
-    // *Delete dive* beneath it; Delete is behind ⋯ now, and alone at the foot of a left-aligned
-    // column a centred pill is §0.6's "a pill in a left-aligned card is left-aligned" all over
-    // again. The 22 above it is a cluster's own rhythm, so it reads as the next block rather than
-    // as a row of the one above. This wrapper is also what keeps the Pressable at the pill's own
-    // width rather than the screen's.
-    detailCompleteRow: {
-      alignItems: 'flex-start',
-      paddingTop: 22,
-      paddingHorizontal: CONTENT_INSET,
-    },
-    // §0.5's 48 dp floor on the Pressable around the visually smaller pill inside it — the
-    // "small visible control, generous hidden target" split `dayStripAction` already uses.
-    detailComplete: {
-      minHeight: 48,
-      minWidth: 48,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    detailCompletePill: actionPill,
-    detailCompleteLabel: actionPillLabel,
     // A delete that failed, said plainly (§10: "A local save failure is shown to the diver").
     // The `noticeBanner` every other screen's failure wears, standing on the column, at the top
     // of the content: the sheet that asked has closed by the time the write fails, and the end of

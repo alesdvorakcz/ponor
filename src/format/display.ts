@@ -43,7 +43,6 @@ import {
   type Dive,
   type DiveCenter,
   type DiveSite,
-  type DiveStatus,
   type Entry,
   type Salinity,
   type SuitableFor,
@@ -2164,20 +2163,6 @@ export function formatSetup(setup: Setup, _system: UnitSystem): string {
 export function formatTankRole(role: TankRole | string | null, index: number): string {
   if (role === null) return t('field.cylinderNumbered', { number: index + 1 });
   return known(TANK_ROLE_VALUES, role as TankRole) ? t(`vocabulary.tankRole.${role as TankRole}`) : capitalize(role);
-}
-
-/**
- * A dive's status, "Logged" or "Planned". Unlike the four formatters above, `status` is
- * never null (domain/types.ts: the one exception alongside `id` and `date`), so this takes
- * and returns a plain string rather than threading a null case that can't occur.
- */
-export function formatDiveStatus(status: DiveStatus): string {
-  // `DiveStatus` is a bare union with no value list in `domain/types.ts` to check against, so
-  // the two members are named here — the same `known` guard, spelled out because there is no
-  // list to point at. `splitPlanned` (domain/trips.ts) already treats anything that is not
-  // affirmatively `logged` as planned, which is how a strange status reaches this at all.
-  const spelled = status === 'logged' || status === 'planned';
-  return spelled ? t(`vocabulary.diveStatus.${status}`) : capitalize(status);
 }
 
 /**

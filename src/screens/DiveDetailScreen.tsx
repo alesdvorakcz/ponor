@@ -9,6 +9,7 @@ import { ConditionTiles, type ConditionTile } from '../components/ConditionTiles
 import { RatingDots } from '../components/RatingDots';
 import { DepthProfile } from '../components/DepthProfile';
 import { DepthValue } from '../components/DepthValue';
+import { FillInCard } from '../components/FillInCard';
 import { MapCard } from '../components/MapCard';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
 import { db } from '../db/client';
@@ -24,12 +25,13 @@ import { gearLabel, resolveGear } from '../domain/gear';
 import { importerLabelFor } from '../domain/import/registry';
 import { focusTarget, type MapFocus } from '../domain/mapFocus';
 import { type MapPoint } from '../domain/mapSites';
-import { splitPlanned } from '../domain/trips';
+import { todayCalendarDate } from '../domain/datetime';
+import { missingBasics } from '../domain/unfinished';
 import { ALTITUDE_DIVING_FROM_M } from '../domain/onThisDive';
 import { DIVE_FEATURE_VALUES, RATING_VALUES, type Dive, type DiveSite, type GearItem, type Tank } from '../domain/types';
 import { wordsOf } from '../domain/words';
 import { backToDives } from '../navigation/leaveScreen';
-import { completeDiveHref, editDiveHref } from '../navigation/editDiveLink';
+import { editDiveHref, fillDiveHref } from '../navigation/editDiveLink';
 import {
   diveSiteLabel,
   // The three 0–3 condition scales, in the words the form's chips offer (M1h).
@@ -40,7 +42,6 @@ import {
   N2_LABEL,
   formatDepth,
   formatDiveDate,
-  formatDiveStatus,
   formatDuration,
   formatAltitude,
   formatEntry,
@@ -166,15 +167,14 @@ import { type ColorScheme } from '../theme/tokens';
  * for. See BackButton's own docblock for the rest of the reasoning.
  *
  * The screen also owns the dive's write actions (M1d tasks 7 and 8), and each says one thing:
- * *Edit* at the trailing edge of the top bar, for **every** dive, opening `/dive/[id]/edit` on
- * the dive's own status; *Complete dive* (§2.4) at the end of the content for a **planned**
- * dive only, opening that same form with the Logged/Planned control already on Logged; and
- * *Delete*, behind ⋯ in the record's own sheet since issue #3, which confirms through platform
- * chrome (`platform/confirmDestructive.ts`: the OS `Alert` on a device, the browser's own dialog
- * on web) and then tombstones the dive (`softDeleteDive`). All three are described where they
- * are built (`EditButton`, `CompleteButton`, `RecordActionsSheet`, `runDelete`/`confirmDelete`
- * below). The two links are `editDiveHref` and
- * `completeDiveHref` respectively — one module owns both ends of each (editDiveLink.ts), and
+ * *Edit* at the trailing edge of the top bar, for **every** dive, opening `/dive/[id]/edit`;
+ * *Fill in what's missing* (#40, §2.4) as the first card of the content, for a dive whose
+ * basics are unfinished, opening `/dive/[id]/fill`; and *Delete*, behind ⋯ in the record's own
+ * sheet since issue #3, which confirms through platform chrome (`platform/confirmDestructive.ts`:
+ * the OS `Alert` on a device, the browser's own dialog on web) and then tombstones the dive
+ * (`softDeleteDive`). All three are described where they are built (`EditButton`,
+ * `FillInCard`, `RecordActionsSheet`, `runDelete`/`confirmDelete` below). The two links are
+ * `editDiveHref` and `fillDiveHref` — one module owns both ends of each (editDiveLink.ts), and
  * which control sends which is the single fact this area's tests exist to pin.
  *
  * **Three optional props, the first two added for M1b's wide (tablet) layout and the third
@@ -391,19 +391,10 @@ function deleteErrorMessage(): string {
  * control is the leading edge of the same row. Deleting does not sit beside it: it is behind ⋯,
  * in the record's own sheet (`RecordActionsSheet`, issue #3), two deliberate presses away.
  *
- * **It reads *Edit* for every dive, and sends `editDiveHref` for every dive** (M1d task 8).
- * There is no conditional here any more. It used to read *Complete dive* over
- * `completeDiveHref` for a planned dive, which left a planned dive with **no plain-edit
- * affordance at all**: a diver fixing a typo in a plan had to press "Complete dive" and then
- * flip the form's §2.4 control back to Planned. Reversible, and still the only button on the
- * screen saying something other than what they wanted. §2.4's *Complete dive* is now its own
- * control — `CompleteButton` below — so each label states one act and this one is honest for
- * a planned dive and a logged one alike.
- *
- * `editDiveHref` carries no `openAs`, which is exactly what "Edit" means: the form's
- * Logged/Planned control opens on whatever the dive already is, so editing a planned dive
- * leaves it planned. `editDiveLink.ts` owns both ends of that link — nothing here hand-builds
- * a route, and the form's own control is still the one place a status changes.
+ * **It reads *Edit* for every dive, and sends `editDiveHref` for every dive.** Finishing an
+ * unfinished dive is its own control, the card at the head of the content (`FillInCard`), so
+ * each label states one act. `editDiveLink.ts` owns both ends of the link — nothing here
+ * hand-builds a route.
  *
  * The route is a typed template plus params rather than an interpolated path, and that is
  * the point: expo-router's typed routes (app.config.ts) check it against the routes that
@@ -422,48 +413,6 @@ function EditButton({ dive, styles }: { dive: Dive; styles: Styles }) {
     >
       <Text style={styles.detailActionLabel}>{t('detail.edit')}</Text>
     </Pressable>
-  );
-}
-
-/**
- * §2.4's *Complete dive* — "After surfacing, Complete dive asks only for the missing
- * numbers" — for a planned dive and no other (M1d task 8). Rendered at the END of the
- * content: an act on the whole dive belongs at the end of a deliberate reach, not in the top bar
- * where the thumb already is (`detailCompleteRow`, theme/styles.ts). Completing
- * does not thereby become harder to reach — the prominent pill on an "Up next" row in
- * DivesScreen is untouched, and that is the on-the-boat path.
- *
- * **It sends `completeDiveHref`, and that is the difference that matters.** That href puts
- * the form's Logged/Planned control on Logged, so saving actually finishes the dive; the
- * *Edit* control above sends `editDiveHref`, which carries no `openAs` at all. Sending the
- * plain edit link from under a "Complete dive" label would complete nothing while saying it
- * did — twice-shipped, and the whole defect this pair exists to close (DESIGN.md §10).
- * `editDiveLink.ts` owns both ends of both links; neither is hand-built here, and neither is
- * a second write path — the form's own §2.4 control remains the one place a status changes.
- *
- * Whether it renders at all is keyed at the call site on the dive's own `status`, never on
- * any display string, for the reason DESIGN.md §10 records for `splitPlanned`: that text is
- * bound for i18next and a rule reading it would stop firing the day it becomes Czech.
- *
- * The label is plain *Complete dive*, where DivesScreen's own pill names the dive it belongs
- * to (`Complete dive: Blue Hole`): there, a screen reader moves down a queue of planned dives
- * and needs to tell one from the next; here there is exactly one dive on screen, and it is
- * the one the heading above already named.
- */
-function CompleteButton({ dive, styles }: { dive: Dive; styles: Styles }) {
-  return (
-    <View style={styles.detailCompleteRow}>
-      <Pressable
-        style={styles.detailComplete}
-        onPress={() => router.push(completeDiveHref(dive.id))}
-        accessibilityRole="button"
-        accessibilityLabel={t('dives.completeDive')}
-      >
-        <View style={styles.detailCompletePill}>
-          <Text style={styles.detailCompleteLabel}>{t('dives.completeDive')}</Text>
-        </View>
-      </Pressable>
-    </View>
   );
 }
 
@@ -893,18 +842,17 @@ function cylinderGroups(
 }
 
 /**
- * The chronologically previous LOGGED dive, for `surfaceIntervalMin` — or `undefined`
- * when there isn't one (the oldest dive in the logbook, or `dive` itself is planned and
- * so has no place in the logged sequence at all).
+ * The chronologically previous dive, for `surfaceIntervalMin` — or `undefined` when there
+ * isn't one (the oldest dive in the logbook). Every dive counts since issue #40: a dive written
+ * ahead is an ordinary dive with fewer fields, and one with no time or duration simply yields
+ * no interval.
  *
- * `useDives()` hands back every live dive newest-date-first (db/dives.ts's `toDives`);
- * `splitPlanned` — already the one place that separates planned dives from logged ones,
- * reused rather than re-filtering by `status` here — preserves that order across its
- * `logged` half. So the dive that happened immediately BEFORE `dive` sits at the NEXT
- * index, not the previous one: `logged[i + 1]`, not `logged[i - 1]`. Getting this
- * backwards would silently pair `dive` with the dive that came after it instead of
- * before it — the same reversed-order shape diveNumber.ts's docblock names as the
- * milestone's recurring mistake ("a logbook rendering dives numbered #2, #1, #3").
+ * `useDives()` hands back every live dive newest-date-first (db/dives.ts's `toDives`), so the
+ * dive that happened immediately BEFORE `dive` sits at the NEXT index, not the previous one:
+ * `dives[i + 1]`, not `dives[i - 1]`. Getting this backwards would silently pair `dive` with the
+ * dive that came after it instead of before it — the same reversed-order shape diveNumber.ts's
+ * docblock names as the milestone's recurring mistake ("a logbook rendering dives numbered #2,
+ * #1, #3").
  *
  * If the index direction above were ever wrong regardless, `surfaceIntervalMin`'s own
  * `interval >= 0` guard (derived.ts) is a second, independent line of defence: a reversed
@@ -918,14 +866,11 @@ function cylinderGroups(
  * the guard being right. `compareDiveOrder`'s date and time tiers tie in that case, which
  * means the two dives carry no recorded chronology for any index direction to get right or
  * wrong; the 0-minute interval `surfaceIntervalMin` then returns is the truthful reading of
- * that, not a mis-pairing let through. (An earlier version of this comment claimed the
- * guard rejects "on every date/time combination" — that overstated it; this tie is the one
- * combination it was never meant to reject.)
+ * that, not a mis-pairing let through.
  */
-function previousLoggedDive(dives: Dive[], dive: Dive): Dive | undefined {
-  const { logged } = splitPlanned(dives);
-  const index = logged.findIndex((d) => d.id === dive.id);
-  return index === -1 ? undefined : logged[index + 1];
+function previousDive(dives: Dive[], dive: Dive): Dive | undefined {
+  const index = dives.findIndex((d) => d.id === dive.id);
+  return index === -1 ? undefined : dives[index + 1];
 }
 
 /**
@@ -1114,17 +1059,19 @@ export default function DiveDetailScreen({
   };
 
   const timeOutValue = timeOut(dive.timeIn, dive.durationMin);
-  const previous = previousLoggedDive(dives, dive);
+  const previous = previousDive(dives, dive);
   const surfaceInterval = previous === undefined ? null : formatSurfaceInterval(surfaceIntervalMin(previous, dive));
 
   // Hero (§0.6, M1c task 5; issue #3). `number` comes from `useDives()`'s own map — the one
   // DiveRow.tsx reads — never recomputed here: a second numbering path is a second place the
-  // number shown here could disagree with the one the list showed for the same dive. A planned
-  // dive has none (§2.4), and then the hero has no number line and the sheet names it as a plan.
+  // number shown here could disagree with the one the list showed for the same dive. Every dive
+  // is numbered since #40; a dive the read has not numbered has no number line in the hero.
   const number = numbers.get(dive.id);
   const heroSub = heroSubline(dive);
-  const recordTitle =
-    number === undefined ? t('detail.plannedDiveTitle') : t('detail.recordTitle', { number });
+  const recordTitle = t('detail.recordTitle', { number: number ?? '—' });
+  // What the dive is still missing, for the card at the head of the content (#40); nothing when
+  // it is finished, outside the 30-day window, or the list has not answered.
+  const missing = missingBasics(dive, dives, todayCalendarDate());
   const recordMeta = [diveSiteLabel(dive), formatDiveDate(dive.date)].join(METADATA_SEPARATOR);
   // The map card's place and its two numbers — the site's (#39). See `mapCardTarget` for when the
   // card is drawn at all.
@@ -1246,6 +1193,17 @@ export default function DiveDetailScreen({
             </View>
           )}
 
+          {/* *Fill in what's missing* (#40), first in the content: the next thing to do with an
+              unfinished dive, above even *Show on map*. */}
+          {missing.length > 0 && (
+            <FillInCard
+              styles={styles}
+              scheme={scheme}
+              missing={missing}
+              onPress={() => router.push(fillDiveHref(dive.id))}
+            />
+          )}
+
           {/* "Show on map" (issue #3), directly under the hero where the canvas draws it. */}
           {mapTarget !== null && coordinates !== null && (
             <MapCard
@@ -1292,13 +1250,12 @@ export default function DiveDetailScreen({
             </Cluster>
           )}
 
-          {/* The one cluster that always renders (Status and Date are never null, §6). It is
+          {/* The one cluster that always renders (Date is never null, §6). It is
               `first` — flush under what is above it — when it is the topmost cluster: no
               conditions above it, and no `Imported from` row between, since a hero or a card
               closes on its own air, a row does not, and a label pressed against a row's foot
               reads as that row's caption. */}
           <Cluster title={t('group.dateTime')} styles={styles} first={importedFrom === null && !showOnThisDive && !showConditions}>
-            <Row label={t('field.status')} value={formatDiveStatus(dive.status)} mono={false} styles={styles} />
             <Row label={t('field.date')} value={formatDiveDate(dive.date)} mono styles={styles} />
             {dive.timeIn !== null && <Row label={t('field.timeIn')} value={dive.timeIn} mono styles={styles} />}
             {timeOutValue !== null && (
@@ -1395,11 +1352,6 @@ export default function DiveDetailScreen({
               {dive.notes !== null && <Text style={styles.detailNotes}>{dive.notes}</Text>}
             </Cluster>
           )}
-
-          {/* §2.4's *Complete dive*, for a planned dive only (M1d task 8) — see
-              CompleteButton above for why it sits here rather than in the top bar, and why
-              it sends `completeDiveHref` where the top bar's *Edit* sends `editDiveHref`. */}
-          {dive.status === 'planned' && <CompleteButton dive={dive} styles={styles} />}
         </View>
       </ScrollView>
       {sheetOpen && (
