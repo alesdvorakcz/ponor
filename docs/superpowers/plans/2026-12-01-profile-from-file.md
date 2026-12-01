@@ -40,7 +40,7 @@
 **Interfaces:**
 - Consumes: `Dive`, `Tank` (`src/domain/types.ts`); `ImportedDive` (`src/domain/import/types.ts`); `isBackGas`, `normalizeTanks` (`src/domain/cylinders.ts`).
 - Produces:
-  - `MEASURED_FIELDS = ['date', 'timeIn', 'durationMin', 'maxDepthM', 'avgDepthM', 'waterTempC'] as const`, `type MeasuredField`
+  - `MEASURED_FIELDS = ['date', 'timeIn', 'maxDepthM', 'durationMin', 'avgDepthM', 'waterTempC'] as const` (the board's row order), `type MeasuredField`
   - `interface MeasuredChange { field: MeasuredField; kind: 'change' | 'fill'; yours: string | number | null; computer: string | number }`
   - `measuredChanges(dive: Dive, file: ImportedDive['dive']): MeasuredChange[]` — one entry per field the file carries (non-null) whose value is not strictly equal to the dive's, in `MEASURED_FIELDS` order (date first); `kind: 'fill'` when the dive's is null. Display-precision equality is the screen's job (Task 7).
   - `type Pairing = { kind: 'cylinder'; index: number } | { kind: 'add' } | { kind: 'skip' }`
