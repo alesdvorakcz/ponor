@@ -259,6 +259,13 @@ export interface FormFieldProps {
    */
   editable?: boolean;
   /**
+   * The most the input takes, typed or pasted (#59): a community place's text has a cap on the
+   * server, and the create page passes it so the diver meets the limit instead of losing text to
+   * it. Counted in UTF-16 units by the platform, so it stops at or before the server's
+   * code-point cap. Omitted, there is no limit.
+   */
+  maxLength?: number;
+  /**
    * **One row of a card of rows** (issue #24) — the account screen holds its address and
    * password in one `surface` card, so this row draws no hairline over itself and no focus card
    * inside a card that is already the fill. Focus still shows, as the caret. Omitted everywhere
@@ -317,7 +324,7 @@ export interface FormFieldProps {
  * and typecheck gates.
  */
 export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function FormField(
-  { label, leading, value, onChange, onBlur, scheme, keyboardType, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, mono, unit, caption, carried, cleared, onClear, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, grouped },
+  { label, leading, value, onChange, onBlur, scheme, keyboardType, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, mono, unit, caption, carried, cleared, onClear, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, maxLength, grouped },
   ref,
 ) {
   const styles = makeStyles(scheme);
@@ -394,6 +401,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       autoComplete={autoComplete}
       importantForAutofill={importantForAutofill}
       editable={editable}
+      maxLength={maxLength}
       // Kept up through a press that moves focus to the next field, so the keyboard does not
       // drop and rise again between two rows. Only where a caller handles the press.
       submitBehavior={onSubmitEditing === undefined ? undefined : 'submit'}

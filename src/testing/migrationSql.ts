@@ -544,6 +544,9 @@ const IGNORED_FUNCTION_FILE_HEADS = [
   'drop index',
   // #31: a signature change is a drop and a create (supabase/README.md); catalogueRpcParity pins which.
   'drop function',
+  // #59: file 8's two triggers. Skipped as functions, kept in `statements`, where
+  // textCapsParity pins each one and schemaParity refuses any other.
+  'create or replace trigger',
 ];
 
 export interface ParsedFunctionSql {

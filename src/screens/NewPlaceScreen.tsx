@@ -19,6 +19,7 @@ import { useUnitSystem } from '../db/useUnitSystem';
 import { toFormNumber } from '../domain/diveFormSchema';
 import { type MapPoint } from '../domain/mapSites';
 import { type PlaceKind } from '../domain/placePicker';
+import { ALT_NAMES_MAX, capText, DESCRIPTION_CAP, ONE_LINE_CAP } from '../domain/catalogueCaps';
 import { cleanAltNames } from '../domain/search';
 import { isOcean, salinityFor, type InheritedValues } from '../domain/siteDefaults';
 import {
@@ -79,10 +80,11 @@ function entryCaption(value: readonly Entry[], dives: readonly Entry[] | undefin
   return t(handed ? 'newPlace.fromThisDive' : 'newPlace.anyThatApply');
 }
 
-/** A typed line as the row stores it: trimmed, and `null` once nothing is left (§1: a sparse row
- * is normal). */
-function textOrNull(text: string): string | null {
-  const kept = text.trim();
+/** A typed line as the row stores it: trimmed, held to its cap (#59), and `null` once nothing is
+ * left (§1: a sparse row is normal). */
+function textOrNull(text: string, cap: number): string | null {
+  // Trimmed again after the cut, which can land just after a space.
+  const kept = capText(text.trim(), cap).trimEnd();
   return kept === '' ? null : kept;
 }
 
@@ -212,7 +214,9 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
   const [request] = useState(() => placePickRequest(token));
   const dive = request?.dive ?? null;
 
-  const [name, setName] = useState(() => firstParam(params.name) ?? '');
+  // Held to the field's cap (#59): the picker's search takes any length, and `maxLength` cuts no
+  // value it is handed, only what is typed.
+  const [name, setName] = useState(() => capText(firstParam(params.name) ?? '', ONE_LINE_CAP));
   // Empty until the diver asks: a dive hands no position over since #39. Opened from a pin on the
   // picker's map (#30), it starts on that point — one the diver chose, never the phone's unasked.
   const [openedAt] = useState(() => pointFromParams(firstParam(params.latitude), firstParam(params.longitude)));
@@ -333,7 +337,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
   const country = latitude !== null ? pinCountry : (fromAddress?.country ?? null);
   const countryFromAddress = latitude === null && fromAddress?.country != null;
 
-  const trimmed = name.trim();
+  const trimmed = capText(name.trim(), ONE_LINE_CAP).trimEnd();
   const guest = resolved && session === null;
   const wreck = siteTypes.includes('wreck');
 
@@ -461,7 +465,12 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
     // The *Country* row's answer, about exactly `at` (the position cannot move while Save is out).
     const known = shown ?? undefined;
     // The other names as the row will hold them — and so as the question is asked about them.
-    const others = cleanAltNames(trimmed, altNames);
+    // Each cut first, then cleaned (#59): two names that differ only past the cap, or one that is
+    // the name itself once cut, are the same name to the server, so they are to this list too.
+    const others = cleanAltNames(
+      trimmed,
+      altNames.map((other) => capText(other.trim(), ONE_LINE_CAP)),
+    ).slice(0, ALT_NAMES_MAX);
     // An address answer still out for the very address on screen is waited for (the geocoder bounds it).
     let addressAnswer = fromAddress;
     if (kind === 'center' && addressAnswer === null && latitude === null && addressPending.current?.address === trimmedAddress) {
@@ -493,14 +502,14 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 entry,
                 salinity,
                 waterBody,
-                description: textOrNull(description),
+                description: textOrNull(description, DESCRIPTION_CAP),
                 siteTypes,
                 suitableFor,
                 // Typed in the diver's units, stored in metres (§6): an imperial diver's 100 is 30.48 m.
                 maxDepthM: storedValueFor('depth', toFormNumber(depth), null, units),
                 altitudeM: parseAltitudeMetres(altitude, units),
                 // Asked only while *Wreck* is a type, and so saved only then.
-                wreckName: wreck ? textOrNull(wreckName) : null,
+                wreckName: wreck ? textOrNull(wreckName, ONE_LINE_CAP) : null,
                 wreckSunkYear: wreck && wreckYear !== '' ? Number(wreckYear) : null,
                 altNames: others,
               },
@@ -511,12 +520,12 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 name: trimmed,
                 latitude: at?.latitude ?? null,
                 longitude: at?.longitude ?? null,
-                website: textOrNull(website),
-                address: textOrNull(address),
-                phone: textOrNull(phone),
-                email: textOrNull(email),
-                openingHours: textOrNull(openingHours),
-                description: textOrNull(description),
+                website: textOrNull(website, ONE_LINE_CAP),
+                address: textOrNull(address, ONE_LINE_CAP),
+                phone: textOrNull(phone, ONE_LINE_CAP),
+                email: textOrNull(email, ONE_LINE_CAP),
+                openingHours: textOrNull(openingHours, ONE_LINE_CAP),
+                description: textOrNull(description, DESCRIPTION_CAP),
                 services,
                 agencies,
               },
@@ -581,6 +590,9 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
           autoCorrect={false}
           spellCheck={false}
           editable={!saving}
+          // Each text field stops at the server's cap (#59, `catalogueCaps.ts`), so a diver meets the
+          // limit here instead of losing text when the server cuts it; Save holds to it as well.
+          maxLength={ONE_LINE_CAP}
         />
         {kind === 'center' && (
           // One free-text line, directly under the name as the canvas draws it. Never corrected: a
@@ -597,9 +609,10 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
             spellCheck={false}
             {...NOT_THE_DIVERS}
             editable={!saving}
+            maxLength={ONE_LINE_CAP}
           />
         )}
-        {/* Public, and said so: what a diver opens a place to learn. No cap on its length. */}
+        {/* Public, and said so: what a diver opens a place to learn. 2,000 characters at most (#59). */}
         <FormField
           label={t('field.description')}
           value={description}
@@ -610,6 +623,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
           placeholder={t('newPlace.optional')}
           autoCapitalize="sentences"
           editable={!saving}
+          maxLength={DESCRIPTION_CAP}
         />
         <View style={styles.newPlaceSectionHeader}>
           <Text style={styles.newPlaceSectionTitle}>{t('newPlace.position')}</Text>
@@ -776,6 +790,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                     autoCorrect={false}
                     spellCheck={false}
                     editable={!saving}
+                    maxLength={ONE_LINE_CAP}
                   />
                   <FormField
                     label={t('field.wreckSunkYear')}
@@ -804,22 +819,26 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                   autoCorrect={false}
                   spellCheck={false}
                   editable={!saving}
+                  maxLength={ONE_LINE_CAP}
                 />
               ))}
-              <View style={styles.newPlaceAddNames}>
-                <Pressable
-                  style={styles.newPlaceAddName}
-                  onPress={addAltName}
-                  disabled={saving}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('newPlace.addNameLabel')}
-                  accessibilityState={{ disabled: saving }}
-                >
-                  <View style={styles.newPlaceAddNamePill}>
-                    <Text style={styles.newPlaceAddNameLabel}>{t('newPlace.addName')}</Text>
-                  </View>
-                </Pressable>
-              </View>
+              {/* Ten other names at most (#59): the server keeps no more, so the tenth row is the last. */}
+              {altNames.length < ALT_NAMES_MAX && (
+                <View style={styles.newPlaceAddNames}>
+                  <Pressable
+                    style={styles.newPlaceAddName}
+                    onPress={addAltName}
+                    disabled={saving}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('newPlace.addNameLabel')}
+                    accessibilityState={{ disabled: saving }}
+                  >
+                    <View style={styles.newPlaceAddNamePill}>
+                      <Text style={styles.newPlaceAddNameLabel}>{t('newPlace.addName')}</Text>
+                    </View>
+                  </Pressable>
+                </View>
+              )}
             </FormGroup>
           </>
         ) : (
@@ -837,6 +856,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 autoCorrect={false}
                 spellCheck={false}
                 editable={!saving}
+                maxLength={ONE_LINE_CAP}
               />
               {/* The shop's number and email, not the diver's: both opt out of AutoFill, as the
                   address does (`NOT_THE_DIVERS`). */}
@@ -849,6 +869,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 keyboardType="phone-pad"
                 {...NOT_THE_DIVERS}
                 editable={!saving}
+                maxLength={ONE_LINE_CAP}
               />
               <FormField
                 label={t('field.email')}
@@ -862,6 +883,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 spellCheck={false}
                 {...NOT_THE_DIVERS}
                 editable={!saving}
+                maxLength={ONE_LINE_CAP}
               />
               <FormField
                 label={t('field.openingHours')}
@@ -870,6 +892,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 scheme={scheme}
                 placeholder={t('newPlace.optional')}
                 editable={!saving}
+                maxLength={ONE_LINE_CAP}
               />
             </FormGroup>
             <FormGroup title={t('place.services')} hint={t('newPlace.servicesHint')} {...groupProps('services')}>

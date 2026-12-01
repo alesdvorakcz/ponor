@@ -440,7 +440,14 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     expect(
       columnDefinitions.filter((column) => /generated\s+(always|by default)\s+as\s+identity/.test(column.definition)),
     ).toEqual([]);
-    expect(postgres.statements.filter((statement) => /^create (or replace )?trigger\b/i.test(statement))).toEqual([]);
+    // The only triggers are #59's two, which cut the community text to its caps and assign
+    // nothing else; textCapsParity.test.ts pins what they may touch, so ids and timestamps stay
+    // the client's and push_changes'. Any other trigger is refused here by name.
+    expect(
+      postgres.statements
+        .filter((statement) => /^create (or replace )?trigger\b/i.test(statement))
+        .map((statement) => /^create (?:or replace )?trigger (\S+)/i.exec(statement)?.[1]?.toLowerCase()),
+    ).toEqual(['dive_sites_text_caps', 'dive_centers_text_caps']);
   });
 
   it('lets a client-supplied created_at and updated_at stand (§2.5, §6)', () => {
