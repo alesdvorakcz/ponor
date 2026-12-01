@@ -114,7 +114,7 @@ export const researchValues = (result, regionIds) => {
       // §6's vocabulary is verified · unclear: a `no` is said by hiding the place, not by a third word.
       research: result.verdict === 'no' ? null : result.verdict,
       notice: result.notice,
-      region_id: result.region.id !== null && regionIds.has(result.region.id) ? result.region.id : null,
+      region_id: result.region.id !== null && regionIds.has(result.region.id.toLowerCase()) ? result.region.id.toLowerCase() : null,
       status: result.verdict === 'no' ? 'hidden' : 'active',
     },
   };

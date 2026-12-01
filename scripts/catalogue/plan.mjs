@@ -17,6 +17,12 @@ import { IDENTITY_FIELDS, fieldsOf, sameValue } from './fields.mjs';
 import { detailsDiffer, detailsRow, factRows, layersStale, noteRows } from './research.mjs';
 import { overlay } from './values.mjs';
 
+/**
+ * OSM's values for these are ours, not a mapper's claim about the place: `research` is our dive-links
+ * marker and `status` is always `active`. A change under research's value there is nothing to suggest.
+ */
+const OWN_MARKERS = ['research', 'status'];
+
 const isEmpty = (value) => value === null || value === undefined || (Array.isArray(value) && value.length === 0);
 
 /** Whether research's value decides field `f` when research said `values`. */
@@ -141,7 +147,7 @@ export const planImport = (desired, state, newId) => {
         plan.listed.bothChanged.push({ id, sourceId, field: f });
         held.add(f);
       }
-      if (researchWins(f, resLast) && researchWins(f, resInEffect) && !sameValue(osmNew[f], osmLast[f])) {
+      if (!OWN_MARKERS.includes(f) && researchWins(f, resLast) && researchWins(f, resInEffect) && !sameValue(osmNew[f], osmLast[f])) {
         plan.listed.osmUnderResearch.push({ id, sourceId, field: f });
         heldOsm.add(f);
       }

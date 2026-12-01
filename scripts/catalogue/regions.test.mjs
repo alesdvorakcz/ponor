@@ -13,16 +13,23 @@ const file = (content) => {
   return at;
 };
 
+const R1 = '019ad000-0000-7000-8000-0000000000a1';
+
 test('readRegions reads the list, and refuses what is not one', () => {
-  assert.deepEqual(readRegions(file('[{"id":"r1","name":"Malta","countries":["MT"]}]')), [
-    { id: 'r1', name: 'Malta', countries: ['MT'] },
+  assert.deepEqual(readRegions(file(`[{"id":"${R1}","name":"Malta","countries":["MT"]}]`)), [
+    { id: R1, name: 'Malta', countries: ['MT'] },
   ]);
   assert.throws(() => readRegions(file('{}')), /regions\.json/);
   assert.throws(() => readRegions(file('[{"name":"No id"}]')), /regions\.json/);
 });
 
-test('readRegions of a missing file is an empty list', () => {
-  assert.deepEqual(readRegions(path.join(tmpdir(), 'catalogue-no-such-76', 'regions.json')), []);
+test('readRegions refuses an id that is not a lower-case UUID, naming it', () => {
+  assert.throws(() => readRegions(file(`[{"id":"${R1.toUpperCase()}","name":"Malta","countries":[]}]`)), new RegExp(R1.toUpperCase()));
+  assert.throws(() => readRegions(file('[{"id":"malta","name":"Malta","countries":[]}]')), /malta/);
+});
+
+test('readRegions refuses a missing file: a research repo without one is the wrong folder', () => {
+  assert.throws(() => readRegions(path.join(tmpdir(), 'catalogue-no-such-76', 'regions.json')), /regions\.json/);
 });
 
 const stored = (entries) => new Map(entries.map(([id, name, countries, deleted_at = null]) => [id, { name, countries, deleted_at }]));

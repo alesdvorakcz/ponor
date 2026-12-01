@@ -86,7 +86,8 @@ node scripts/research/regions.mjs
 ```
 
 Curate them into `regions.json` as `{ "id", "name", "countries" }` entries — an English name, the
-two-letter codes of every country the region spans, and a UUIDv7 as the id. Until the admin area
+two-letter codes of every country the region spans, and a UUIDv7 in lower case as the id (the catalogue
+import refuses any other spelling; macOS `uuidgen` prints upper case, so lower it). Until the admin area
 (#56) exists this file is the master copy of the region list, and #76 step 3 loads it. Results
 already finished keep the proposal they were given.
 

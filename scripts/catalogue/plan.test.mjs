@@ -122,6 +122,15 @@ test('OSM changed under research: research’s value stays, the change is listed
   assert.deepEqual(plan.provenance, []);
 });
 
+test('a mapper dropping the dive-links source under research’s verdict lists nothing', () => {
+  const state = stateAfter(run([want(element(1, { source: 'dive-links.com' }), 'site', result())]));
+  assert.equal(state.places.get('id-1').values.research, 'verified');
+  const plan = run([want(element(1), 'site', result())], state);
+  assert.deepEqual(plan.listed.osmUnderResearch, []);
+  nothingPlanned({ ...plan, provenance: plan.provenance.filter((row) => row.source !== 'osm') });
+  assert.equal(plan.provenance.length, 1); // OSM's last value advances: research, not dive-links, now says what it is
+});
+
 test('verdict no: a new place is skipped; an imported one is hidden', () => {
   const no = result({ verdict: 'no' });
   const fresh = run([want(element(1), 'site', no)]);

@@ -7,6 +7,7 @@
 //   node --env-file=<file> scripts/catalogue/import.mjs [--input overpass.json] [--repo DIR] [--write]
 //
 // Without --write it prints what it would do and writes nothing.
+import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 import pg from 'pg';
@@ -83,7 +84,10 @@ async function main(argv, env) {
   let results;
   let regions;
   try {
-    const paths = repoPaths(researchRepo({ argv, env, cwd: process.cwd() }));
+    const repo = researchRepo({ argv, env, cwd: process.cwd() });
+    // Read as "no research", a wrong folder would insert places research rejected and retire every region.
+    if (!existsSync(repo)) throw new Error(`The research repo is not there (${repo}): name it with --repo or PONOR_RESEARCH_DIR`);
+    const paths = repoPaths(repo);
     results = readResults(paths.sites);
     regions = readRegions(paths.regions);
   } catch (error) {

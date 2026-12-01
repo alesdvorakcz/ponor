@@ -27,9 +27,15 @@ two commands.
      is IPv6-only on the free tier, and the transaction pooler (port 6543) is not supported.
    - The certificate comes from *Project Settings → Database → SSL Configuration → Download
      certificate*. The scripts verify the server against it and refuse a remote host without it.
+   - A password holding any of `@ # / ? % :` must be percent-encoded in the string (`%40` for `@`).
    - Keep the file outside this tree. `.env.*` is ignored here, but a file outside the tree cannot be
      committed at all. The scripts never print the connection string or anything in it.
+   - When a connection fails the scripts print only its code. `SELF_SIGNED_CERT_IN_CHAIN` or
+     `ERR_TLS_CERT_ALTNAME_INVALID` means the server's certificate did not match the CA file (the wrong
+     certificate, or not the pooler string); `28P01` means a wrong password.
 3. **`ponor-research` next to the main checkout** (`scripts/research/README.md`), or `--repo DIR`.
+   The import refuses to run when that folder, or its `regions.json`, is not there: read as "no
+   research", a wrong folder would insert places research rejected and retire every region.
 4. **For the reset only:** mark the project (`supabase/README.md`, *Marking a project as a test
    project*).
 
@@ -50,6 +56,9 @@ file.
 updated, unchanged), research layers, provenance rows, regions, and the lists below. With `--write` it
 does that in one transaction, and says how long it took. All reading and deciding happens before the
 transaction opens.
+
+**Two imports at once cannot both write.** A run that finds a source key already pointing at another
+place than it planned — another import wrote in between — is refused whole. Run it again.
 
 **The `updated_at` phones pull by is stamped last.** A phone's pull reads up to a minute behind its own
 clock (file 4), so a row that became visible more than a minute after its stamp could be skipped for
@@ -97,6 +106,7 @@ again.
   notes, and research notes the admin has closed, stay.
 - **A result deleted for re-research** leaves the last result in effect until the new one arrives.
 - **The region** is set only when the result names a region in `regions.json`. A proposal sets none.
+  Region ids are lower-case UUIDs; the import refuses a file with any other spelling.
   The import adds and updates the regions in the file, and retires (`deleted_at`) one that left the
   file once no place points at it.
 - A research batch may run while the import runs. The import reads the finished results in `sites/`,
@@ -108,7 +118,8 @@ Places are listed by our id and their source key (`node/123`), at most 20 per li
 
 - kept corrections;
 - both changed;
-- OSM changed under a research value;
+- OSM changed under a research value (not counting `research` and `status`, whose OSM values are our
+  own markers);
 - hidden by research;
 - gone from OpenStreetMap (left as they are; the admin decides);
 - retagged between site and centre (left as they are);

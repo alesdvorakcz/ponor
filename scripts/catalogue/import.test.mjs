@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,6 +64,17 @@ test('with no connection setting the command stops with one sentence and writes 
   const run = command(['--repo', researchRepoWith([])], withoutDatabase());
   assert.equal(run.status, 1);
   assert.match(run.stderr, /PONOR_DATABASE_URL is not set/);
+});
+
+test('a research repo that is not there stops the command before anything is read as "no research"', () => {
+  const missing = command(['--repo', path.join(tmpdir(), 'catalogue-no-such-repo-76')], withoutDatabase());
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /research repo/);
+  const repo = researchRepoWith([]);
+  rmSync(path.join(repo, 'regions.json'));
+  const noRegions = command(['--repo', repo], withoutDatabase());
+  assert.equal(noRegions.status, 1);
+  assert.match(noRegions.stderr, /regions\.json/);
 });
 
 test('a broken research file stops the command and names the file', () => {

@@ -100,6 +100,12 @@ test('research: description text, the verdict, a known region only, no → hidde
   assert.equal(no.values.research, null);
 });
 
+test('research: a region id is matched whatever its case, and kept in lower case', () => {
+  const id = '019ad000-0000-7000-8000-0000000000a1';
+  const { values } = researchValues(result({ region: { id: id.toUpperCase(), proposal: null } }), new Set([id]));
+  assert.equal(values.region_id, id);
+});
+
 test("overlay: research wins except identity; research's null or [] keeps OSM's", () => {
   const osm = { name: 'Reef', max_depth_m: 30, entry: ['shore'], site_types: [], description: 'osm', status: 'active' };
   const research = { name: 'Other', max_depth_m: 16, entry: [], site_types: ['wall'], description: null, status: 'hidden' };

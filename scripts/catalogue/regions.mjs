@@ -8,13 +8,22 @@ import { existsSync, readFileSync } from 'node:fs';
 
 import { sameValue } from './fields.mjs';
 
-/** The list in `file`, or none when there is no file yet. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * The list in `file`. A research repo always holds one (`[]` when nothing is curated yet), so a missing
+ * file means the wrong folder — and reading it as "no regions" would retire every region. Each id must
+ * be a lower-case UUID, the spelling Postgres hands back: an upper-case one (macOS `uuidgen` prints
+ * those) would never match what is stored, and every run would write the regions again.
+ */
 export const readRegions = (file) => {
-  if (!existsSync(file)) return [];
+  if (!existsSync(file)) throw new Error(`regions.json: not found in the research repo (${file})`);
   const list = JSON.parse(readFileSync(file, 'utf8'));
   if (!Array.isArray(list) || !list.every((region) => typeof region?.id === 'string' && region.id !== '')) {
     throw new Error('regions.json: expected a list of { id, name, countries }, each with an id');
   }
+  const bad = list.find((region) => !UUID.test(region.id));
+  if (bad !== undefined) throw new Error(`regions.json: the id ${bad.id} is not a lower-case UUID`);
   return list.map(({ id, name, countries }) => ({ id, name: name ?? null, countries: countries ?? [] }));
 };
 

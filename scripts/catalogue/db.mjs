@@ -39,11 +39,19 @@ export const connectionConfig = (env) => {
     throw new Error('PONOR_DATABASE_URL is not a postgres:// URL');
   }
   const host = url.hostname.replace(/^\[|\]$/g, '');
+  let user;
+  let password;
+  try {
+    user = decodeURIComponent(url.username);
+    password = decodeURIComponent(url.password);
+  } catch {
+    throw new Error('PONOR_DATABASE_URL has a malformed %-escape in its user name or password');
+  }
   const config = {
     host,
     port: url.port === '' ? 5432 : Number(url.port),
-    user: decodeURIComponent(url.username),
-    password: decodeURIComponent(url.password),
+    user,
+    password,
     database: url.pathname.replace(/^\//, '') || 'postgres',
   };
   if (LOCAL_HOSTS.has(host)) return { ...config, ssl: false };
@@ -313,16 +321,23 @@ export const applyImport = async (client, plan, regionPlan) => {
       for (const chunk of chunks(updates)) await run(...updatePlaces(table, JSON.stringify(chunk)));
     }
 
+    // A key never moves to another place. A row this run would point elsewhere means the catalogue
+    // changed after this run read it — another import, most likely — and the whole run is refused,
+    // rather than leaving a second copy of a place that no provenance row would ever name again.
     for (const chunk of chunks(plan.provenance)) {
-      await run(
+      const { rowCount } = await run(
         `insert into public.catalogue_provenance (source, source_id, place_table, place_id, last_values, created_at, updated_at)
          select r.source, r.source_id, r.place_table, r.place_id, r.last_values, clock_timestamp(), clock_timestamp()
            from ${recordset({ source: 'text', source_id: 'text', place_table: 'text', place_id: 'uuid', last_values: 'jsonb' })}
          on conflict (source, source_id) do update
-            set place_table = excluded.place_table, place_id = excluded.place_id,
-                last_values = excluded.last_values, updated_at = clock_timestamp()`,
+            set last_values = excluded.last_values, updated_at = clock_timestamp()
+          where catalogue_provenance.place_id = excluded.place_id
+            and catalogue_provenance.place_table = excluded.place_table`,
         JSON.stringify(chunk),
       );
+      if (rowCount !== chunk.length) {
+        throw new Error('the catalogue changed since this run read it (another import?), so nothing was written: run it again');
+      }
     }
 
     const details = plan.layers.filter((layer) => layer.details !== null).map((layer) => ({ site_id: layer.siteId, ...layer.details }));

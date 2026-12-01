@@ -54,6 +54,13 @@ test('connectionConfig: a remote host is verified against the CA file; sslmode i
   );
 });
 
+test('connectionConfig: a malformed %-escape is named, and not repeated', () => {
+  assert.throws(
+    () => connectionConfig({ PONOR_DATABASE_URL: 'postgres://postgres.someref:ab%zz@pooler.example.com:5432/postgres' }),
+    (error) => /PONOR_DATABASE_URL has a malformed %-escape/.test(error.message) && !/ab%zz|someref/.test(error.message),
+  );
+});
+
 test('connectionConfig: a local throwaway needs no TLS', () => {
   const config = connectionConfig({ PONOR_DATABASE_URL: 'postgres://postgres:throwaway@localhost:55476/fresh' });
   assert.equal(config.ssl, false);
@@ -152,6 +159,21 @@ test('every row a write touches is stamped at its end, however long the upload b
     await applyImport(client, planImport(many, await readState(client), uuidv7), noRegions);
     const { rows } = await client.query('select min(updated_at) as first_stamp, max(created_at) as last_written from public.dive_sites');
     assert.ok(rows[0].first_stamp >= rows[0].last_written, `${rows[0].first_stamp.toISOString()} < ${rows[0].last_written.toISOString()}`);
+  } finally {
+    await client.end();
+  }
+});
+
+test('two imports planned from the same read: the second is refused whole and nothing duplicates', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    const state = await readState(client);
+    const first = planImport(desired(), state, uuidv7);
+    const second = planImport(desired(), state, uuidv7);
+    await applyImport(client, first, noRegions);
+    await assert.rejects(applyImport(client, second, noRegions), /changed since this run read it/);
+    const { rows } = await client.query('select (select count(*) from public.dive_sites) + (select count(*) from public.dive_centers) as n');
+    assert.equal(Number(rows[0].n), 2);
   } finally {
     await client.end();
   }
