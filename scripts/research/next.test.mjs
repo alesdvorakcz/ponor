@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { claim, pickNext, readState, recordFailure, uncommittedSites } from './state.mjs';
+import { claim, claimNext, pickNext, readState, recordFailure, uncommittedSites } from './state.mjs';
 
 const NOW = new Date('2026-01-10T12:00:00Z');
 const hours = (n) => new Date(NOW.getTime() + n * 3600_000);
@@ -245,6 +245,55 @@ test('next.mjs prints the research repo as an absolute path, even when --repo is
     const out = JSON.parse(stdout);
     assert.equal(path.isAbsolute(out.repo), true);
     assert.equal(realpathSync(out.repo), realpathSync(repo));
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+// ---- review of PR #101: two batches started together never claim one site ------------------------
+
+const claimText = (repo, n) => readFileSync(path.join(repo, 'work', `osm_node_${n}.claim.json`), 'utf8');
+
+test('a claim is never written over while it is live', () => {
+  const repo = tempRepo();
+  try {
+    const pick = { key: 'osm:node/1', file: 'osm_node_1' };
+    assert.deepEqual(claim(repo, [pick], NOW), [pick]);
+    const first = claimText(repo, 1);
+    assert.deepEqual(claim(repo, [pick], hours(1)), []);
+    assert.equal(claimText(repo, 1), first);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('a site another batch claimed after this one read the state is skipped, and the next one taken instead', () => {
+  const repo = tempRepo();
+  try {
+    writeQueue(repo, [entry(1), entry(2), entry(3), entry(4)]);
+    const s = readState(repo);
+    // The other batch claims site 1 between this batch's read and its claim.
+    claim(repo, [{ key: 'osm:node/1', file: 'osm_node_1' }], hours(-1));
+    const theirs = claimText(repo, 1);
+    const picks = claimNext(repo, s, { count: 2, now: NOW });
+    assert.deepEqual(keys(picks), ['osm:node/2', 'osm:node/3']);
+    assert.equal(claimText(repo, 1), theirs, 'the other batch keeps its claim');
+    assert.equal(JSON.parse(claimText(repo, 2)).expires_at, hours(6).toISOString());
+    assert.equal(existsSync(path.join(repo, 'work', 'osm_node_4.claim.json')), false);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('an expired or unreadable claim is replaced', () => {
+  const repo = tempRepo();
+  try {
+    writeQueue(repo, [entry(1), entry(2)]);
+    claim(repo, [{ key: 'osm:node/1', file: 'osm_node_1' }], hours(-7));
+    writeFileSync(path.join(repo, 'work', 'osm_node_2.claim.json'), '{"key":"osm:node/2","exp');
+    const picks = claimNext(repo, readState(repo), { count: 2, now: NOW });
+    assert.deepEqual(keys(picks), ['osm:node/1', 'osm:node/2']);
+    for (const n of [1, 2]) assert.equal(JSON.parse(claimText(repo, n)).expires_at, hours(6).toISOString());
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

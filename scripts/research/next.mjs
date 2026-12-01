@@ -3,7 +3,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { researchRepo } from './paths.mjs';
-import { claim, pickNext, readState, uncommittedSites } from './state.mjs';
+import { claimNext, readState, uncommittedSites } from './state.mjs';
 
 const DEFAULT_COUNT = 4;
 
@@ -29,8 +29,7 @@ function main(argv) {
     return 1;
   }
   const now = new Date();
-  const sites = pickNext(state, { count, now });
-  claim(repo, sites, now);
+  const sites = claimNext(repo, state, { count, now });
   // Absolute, because the workflow hands it to agents that may run from another folder.
   console.log(JSON.stringify({ repo: path.resolve(repo), sites, uncommitted: uncommittedSites(repo) }, null, 2));
   return 0;

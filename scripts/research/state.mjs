@@ -2,7 +2,10 @@
 // that is still running, drafted, or have failed. It is all plain files in the research repo, so a
 // batch killed by a usage limit leaves nothing to clean up.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync, appendFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import {
+  appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 
 import { fileOf, repoPaths } from './paths.mjs';
@@ -100,14 +103,85 @@ export function pickNext(state, { count, now }) {
   return picks;
 }
 
+// A claim's file is created only where none exists ('wx'), so of two batches started together only
+// one gets a site: reading the state first and writing afterwards would let both through.
+function claimOne(work, pick, now, expires) {
+  const file = path.join(work, `${pick.file}.claim.json`);
+  const body = JSON.stringify({ key: pick.key, claimed_at: now.toISOString(), expires_at: expires.toISOString() }, null, 2) + '\n';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      writeFileSync(file, body, { flag: 'wx' });
+      return true;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+    }
+    if (attempt > 0 || !setAsideIfExpired(file, now)) return false;
+  }
+  return false;
+}
+
+// A claim that cannot be read counts as none, as in readState.
+function expired(text, now) {
+  try {
+    const expires = new Date(JSON.parse(text).expires_at).getTime();
+    return Number.isNaN(expires) || expires <= now.getTime();
+  } catch {
+    return true;
+  }
+}
+
+// Moves an expired claim out of the way, and says whether the name is free now. Two batches can find
+// one claim expired at the same moment: a rename moves a file once, and a batch that moved a claim
+// the other had just written in its place puts that claim back and skips the site.
+function setAsideIfExpired(file, now) {
+  let seen;
+  try {
+    seen = readFileSync(file, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return true;
+    throw err;
+  }
+  if (!expired(seen, now)) return false;
+  const aside = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.expired`;
+  try {
+    renameSync(file, aside);
+  } catch (err) {
+    if (err.code === 'ENOENT') return true;
+    throw err;
+  }
+  const moved = readFileSync(aside, 'utf8');
+  rmSync(aside, { force: true });
+  if (moved === seen) return true;
+  try {
+    writeFileSync(file, moved, { flag: 'wx' });
+  } catch (err) {
+    if (err.code !== 'EEXIST') throw err;
+  }
+  return false;
+}
+
+/** Claims each pick that no live claim holds; returns the picks this batch got. */
 export function claim(repo, picks, now) {
   const { work } = repoPaths(repo);
   mkdirSync(work, { recursive: true });
   const expires = new Date(now.getTime() + CLAIM_HOURS * HOUR_MS);
-  for (const pick of picks) {
-    const body = { key: pick.key, claimed_at: now.toISOString(), expires_at: expires.toISOString() };
-    writeFileSync(path.join(work, `${pick.file}.claim.json`), JSON.stringify(body, null, 2) + '\n');
+  return picks.filter((pick) => claimOne(work, pick, now, expires));
+}
+
+/**
+ * Picks and claims up to `count` sites in queue order. A site another batch claimed after `state`
+ * was read is skipped and the next one in the queue taken instead, so a batch still gets its count.
+ */
+export function claimNext(repo, state, { count, now }) {
+  const { work } = repoPaths(repo);
+  mkdirSync(work, { recursive: true });
+  const expires = new Date(now.getTime() + CLAIM_HOURS * HOUR_MS);
+  const claimed = [];
+  for (const pick of pickNext(state, { count: Infinity, now })) {
+    if (claimed.length >= count) break;
+    if (claimOne(work, pick, now, expires)) claimed.push(pick);
   }
+  return claimed;
 }
 
 export function recordFailure(repo, key, reason, now) {
