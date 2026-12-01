@@ -69,6 +69,13 @@ research a finished site again, delete its file in `sites/`; the next commit rec
 A site whose agent gives up gets a line in `state/failures.jsonl` (`{ key, at, reason }`). After two
 failures a batch skips it. To let batches try it again, delete its lines.
 
+A machine that cannot run the scripts is not a site's failure. When a package is missing (a pull
+added a dependency and `npm install` has not run since), the batch stops at its pick with *The
+research scripts cannot start* and claims nothing, and `fail.mjs` logs nothing. The message names
+the script that failed to load and its error. Run `npm install` and start the batch again; if it
+still fails, fix that script. A script that crashes on one site's draft is that site's failure (`script crashed: …`), so a
+draft that trips a bug is skipped after two tries; delete its lines once the bug is fixed.
+
 ## Regions
 
 The writer picks each site's region from `regions.json`, or proposes one. To see the proposals
@@ -98,10 +105,11 @@ already finished keep the proposal they were given.
 |---|---|
 | `page.mjs` | the page reader the researcher must use: robots.txt, refusals, HTML and PDF to text, a 30-day cache, `--part`, `--find` |
 | `queue.mjs` | builds `queue.jsonl` from Overpass and `scripts/osm/classify.mjs`, in tier order |
-| `next.mjs` | picks and claims the next sites for a batch, each with the stage it resumes at |
+| `next.mjs` | picks and claims the next sites for a batch, each with the stage it resumes at; claims nothing when the agents' scripts cannot start |
+| `preflight.mjs` | loads the scripts the agents run, so a checkout missing a package (`npm install` not run after a pull) stops the batch before it claims a site |
 | `check.mjs` | checks a draft's quotes on their pages, applies the publishing rules, derives values and the verdict |
 | `finish.mjs` | validates the writer's texts (caps, sources, copy guard, schema) and writes `sites/<file>.json` |
-| `fail.mjs` | records a site's failure and frees its claim |
+| `fail.mjs` | records a site's failure and frees its claim; records nothing when the agents' scripts cannot start, as that is the machine's failure |
 | `commit.mjs` | commits and pushes the waiting results in `ponor-research` |
 | `regions.mjs` | lists the region proposals across all results |
 | `brief.md` | the rules both agents follow, and the shapes of the draft and the texts |
