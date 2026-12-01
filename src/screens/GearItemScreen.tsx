@@ -10,6 +10,7 @@ import { db } from '../db/client';
 import { createGearItem, softDeleteGearItem, updateGearItem, type GearItemPatch } from '../db/gearItems';
 import { useGearItems, useGearUse } from '../db/useGearItems';
 import { localDateToCalendarDate } from '../domain/datetime';
+import { unknownOptionNote } from '../domain/diveFormSchema';
 import { gearRefusal, gearTypeOf } from '../domain/gear';
 import { GEAR_TYPE_VALUES, type GearItem } from '../domain/types';
 import { formatDiveDate } from '../format/display';
@@ -223,7 +224,10 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
           scheme={scheme}
         />
         {/* Nothing preselected on a new item; pressing the chosen tile again clears the type, which a
-            name-only item is allowed to be. */}
+            name-only item is allowed to be. A type a newer build wrote (ruling R7) selects no tile and
+            is flagged the way the dive form flags an option it does not know: a plain Save keeps it,
+            since `changes()` sends only a type that differs, and picking a tile replaces it. The
+            refusal needs a null type, so the two sentences never compete for the one note. */}
         <OptionChips
           label={t('gear.type')}
           value={draft.type}
@@ -237,7 +241,10 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
           layout="tiles"
           icon={gearTileIcon}
         />
-        <FieldNote message={refused ? t('gear.refusal') : undefined} scheme={scheme} />
+        <FieldNote
+          message={refused ? t('gear.refusal') : unknownOptionNote(GEAR_TYPE_VALUES, draft.type)}
+          scheme={scheme}
+        />
 
         {retiredOn !== null && (
           <Text style={styles.gearStateLine}>

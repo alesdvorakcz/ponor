@@ -213,6 +213,49 @@ describe('an item in use', () => {
     expect(mockUpdate.mock.calls[0][2]).toEqual({ type: 'camera' });
   });
 
+  // Ruling R7, settled by the owner: a type a newer build wrote is flagged the way the dive form
+  // flags an option it does not know — kept on save, replaced by picking a tile.
+  describe('with a type this build does not know', () => {
+    const NEWER = 'This value came from a newer version of Ponor. It is saved as it is — pick one of the options to replace it.';
+    const selectedTypes = (t: RenderResult) =>
+      buttonLabels(t).filter((l) => l.startsWith('Type: ') && control(t, l).props.accessibilityState?.selected);
+
+    it('chooses no tile and says the value came from a newer version', async () => {
+      const cave = item({ type: 'cavern' });
+      const t = await openEdit(cave, { [cave.id]: { dives: 3, holders: 3 } });
+
+      expect(selectedTypes(t)).toEqual([]);
+      expect(textIn(t)).toContain(NEWER);
+    });
+
+    it('keeps it on a plain Save: a rename does not send the type', async () => {
+      const cave = item({ type: 'cavern' });
+      const t = await openEdit(cave, { [cave.id]: { dives: 3, holders: 3 } });
+      await typeName(t, 'Cave reel');
+      await press(t, 'Save item');
+
+      expect(mockUpdate.mock.calls[0][2]).toEqual({ name: 'Cave reel' });
+    });
+
+    it('is replaced by a picked tile, which drops the note and is what Save sends', async () => {
+      const cave = item({ type: 'cavern' });
+      const t = await openEdit(cave, { [cave.id]: { dives: 3, holders: 3 } });
+      await press(t, 'Type: Torch');
+
+      expect(selectedTypes(t)).toEqual(['Type: Torch']);
+      expect(textIn(t)).not.toContain(NEWER);
+
+      await press(t, 'Save item');
+      expect(mockUpdate.mock.calls[0][2]).toEqual({ type: 'torch' });
+    });
+
+    it('says nothing for a type not recorded (null is not foreign)', async () => {
+      const plain = item({ type: null });
+      const t = await openEdit(plain, { [plain.id]: { dives: 3, holders: 3 } });
+      expect(textIn(t)).not.toContain(NEWER);
+    });
+  });
+
   it('refuses to rename the item away to nothing', async () => {
     const torch = item({ type: null });
     const t = await openEdit(torch, { [torch.id]: { dives: 3, holders: 3 } });
