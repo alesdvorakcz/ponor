@@ -1,7 +1,6 @@
 import {
   ALT_NAMES_MAX,
   capText,
-  capTextSet,
   DESCRIPTION_CAP,
   ONE_LINE_CAP,
   SET_CAPS,
@@ -45,13 +44,5 @@ describe('capText', () => {
   it('replaces a lone surrogate the keyboard or a paste left behind', () => {
     expect(capText('a\uD83Db', 10)).toBe('a�b');
     expect(capText('a\uDE00b', 10)).toBe('a�b');
-  });
-});
-
-describe('capTextSet', () => {
-  it('keeps the first items, in order, each cut to its cap', () => {
-    const twelve = Array.from({ length: 12 }, (_, index) => `n${index}`);
-    expect(capTextSet(twelve, 10, 255)).toEqual(twelve.slice(0, 10));
-    expect(capTextSet(['abc', 'de'], 20, 2)).toEqual(['ab', 'de']);
   });
 });

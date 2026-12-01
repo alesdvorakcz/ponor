@@ -108,8 +108,3 @@ export function capText(value: string, cap: number): string {
   }
   return changed ? out : value;
 }
-
-/** The first `items` values, each through `capText` at `each`. */
-export function capTextSet(values: readonly string[], items: number, each: number): string[] {
-  return values.slice(0, items).map((value) => capText(value, each));
-}

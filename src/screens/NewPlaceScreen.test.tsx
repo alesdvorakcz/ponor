@@ -1609,6 +1609,41 @@ it('cuts a centre’s address at 255 characters when it saves', async () => {
   expect(mockAddCenter.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ address: OVER_CAP.slice(0, 255) }));
 });
 
+// Cut first, then cleaned (#95's review): what the server would hold is what is compared.
+it('saves two other names that differ only past 255 characters once', async () => {
+  const t = await showSite();
+  await expand(t, 'Other names');
+  await typeOtherName(t, 0, `${'y'.repeat(255)}A`);
+  await press(t, 'Add another name');
+  await typeOtherName(t, 1, `${'y'.repeat(255)}B`);
+  await press(t, 'Save site');
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ altNames: ['y'.repeat(255)] }), undefined);
+});
+
+it('drops an other name that is the name itself once both are cut', async () => {
+  mockParams.mockReturnValue({ token: 'tok', name: 'n'.repeat(300) });
+  const t = await showSite();
+  await expand(t, 'Other names');
+  await typeOtherName(t, 0, `${'n'.repeat(255)} and more`);
+  await press(t, 'Save site');
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ name: 'n'.repeat(255), altNames: [] }), undefined);
+});
+
+it('never saves a value its cut leaves ending in a space', async () => {
+  const t = await showSite();
+  await type(t, 'Description', `${'d'.repeat(1999)} tail`);
+  await expand(t, 'The site');
+  await press(t, 'Site type: Wreck');
+  await type(t, 'Wreck name', `${'w'.repeat(254)} tail`);
+  await expand(t, 'Other names');
+  await typeOtherName(t, 0, `${'o'.repeat(254)} tail`);
+  await press(t, 'Save site');
+  expect(mockAddSite).toHaveBeenCalledWith(
+    expect.objectContaining({ description: 'd'.repeat(1999), wreckName: 'w'.repeat(254), altNames: ['o'.repeat(254)] }),
+    undefined,
+  );
+});
+
 it('offers another name until there are ten', async () => {
   const t = await showSite();
   await expand(t, 'Other names');

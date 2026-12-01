@@ -19,7 +19,7 @@ import { useUnitSystem } from '../db/useUnitSystem';
 import { toFormNumber } from '../domain/diveFormSchema';
 import { type MapPoint } from '../domain/mapSites';
 import { type PlaceKind } from '../domain/placePicker';
-import { ALT_NAMES_MAX, capText, capTextSet, DESCRIPTION_CAP, ONE_LINE_CAP } from '../domain/catalogueCaps';
+import { ALT_NAMES_MAX, capText, DESCRIPTION_CAP, ONE_LINE_CAP } from '../domain/catalogueCaps';
 import { cleanAltNames } from '../domain/search';
 import { isOcean, salinityFor, type InheritedValues } from '../domain/siteDefaults';
 import {
@@ -83,7 +83,8 @@ function entryCaption(value: readonly Entry[], dives: readonly Entry[] | undefin
 /** A typed line as the row stores it: trimmed, held to its cap (#59), and `null` once nothing is
  * left (§1: a sparse row is normal). */
 function textOrNull(text: string, cap: number): string | null {
-  const kept = capText(text.trim(), cap);
+  // Trimmed again after the cut, which can land just after a space.
+  const kept = capText(text.trim(), cap).trimEnd();
   return kept === '' ? null : kept;
 }
 
@@ -336,7 +337,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
   const country = latitude !== null ? pinCountry : (fromAddress?.country ?? null);
   const countryFromAddress = latitude === null && fromAddress?.country != null;
 
-  const trimmed = capText(name.trim(), ONE_LINE_CAP);
+  const trimmed = capText(name.trim(), ONE_LINE_CAP).trimEnd();
   const guest = resolved && session === null;
   const wreck = siteTypes.includes('wreck');
 
@@ -464,7 +465,12 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
     // The *Country* row's answer, about exactly `at` (the position cannot move while Save is out).
     const known = shown ?? undefined;
     // The other names as the row will hold them — and so as the question is asked about them.
-    const others = capTextSet(cleanAltNames(trimmed, altNames), ALT_NAMES_MAX, ONE_LINE_CAP);
+    // Each cut first, then cleaned (#59): two names that differ only past the cap, or one that is
+    // the name itself once cut, are the same name to the server, so they are to this list too.
+    const others = cleanAltNames(
+      trimmed,
+      altNames.map((other) => capText(other.trim(), ONE_LINE_CAP)),
+    ).slice(0, ALT_NAMES_MAX);
     // An address answer still out for the very address on screen is waited for (the geocoder bounds it).
     let addressAnswer = fromAddress;
     if (kind === 'center' && addressAnswer === null && latitude === null && addressPending.current?.address === trimmedAddress) {
