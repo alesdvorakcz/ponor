@@ -40,13 +40,15 @@
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 -- WHY EVERYTHING HERE IS `security invoker` EXCEPT ONE FUNCTION.
 --
--- `dive_sites` is a community table with RLS on it, and M2a took a deliberate decision about
--- who may read it: signed-in users, never `anon`, on the reasoning that opening it later is
--- two statements and closing it after a scrape is impossible. **A `security definer` function
--- over that table is how that decision quietly reverses**: the function would run as its
--- owner, RLS would not apply to it, and every row would be readable by anyone who could call
--- it. So the catalogue functions run as the caller, file 3's SELECT policy applies to every
--- statement in them, and the decision stays where M2a put it. `dive_centers` is the same
+-- `dive_sites` is a community table with RLS on it, and file 3 decides who may read it: every
+-- signed-in user, and since #28 a guest too (`anon`, SELECT only, through policies of its own).
+-- M2a had kept it from `anon` on the reasoning that opening it later is two statements and
+-- closing it after a scrape impossible; #28 is that opening, made in file 3, where it can be
+-- read. **A `security definer` function over that table is how such a decision quietly
+-- changes without being made there**: the function would run as its owner, RLS would not apply
+-- to it, and every row — a place in review included, once #54 has them — would be readable by
+-- anyone who could call it. So the catalogue functions run as the caller, file 3's SELECT
+-- policies apply to every statement in them, and the decision stays in file 3. `dive_centers` is the same
 -- table under a different name (file 2 gives it the same shape and file 3 the same policy),
 -- so `search_centers` inherits the decision rather than reopening it.
 --
@@ -64,8 +66,8 @@
 --
 -- Every function is `set search_path = ''` with `public.`, `auth.` and `extensions.` names
 -- spelled out; unqualified names are `pg_catalog` built-ins, which are searched implicitly
--- even then. Execute is revoked from PUBLIC (which is how `anon` loses it) and granted to
--- `authenticated` alone, matching file 3 and file 4.
+-- even then. Execute is revoked from PUBLIC and granted by name — to `authenticated`, and to
+-- `anon` for the catalogue reads and their helpers alone (#28), matching file 3 and file 4.
 --
 -- `volatile` on every function a client calls, as in file 4, and for the same reason:
 -- volatility decides which HTTP verbs PostgREST accepts, and supabase-js calls an RPC with
@@ -414,7 +416,6 @@ create or replace function public.search_sites(
   set search_path = ''
 as $$
 declare
-  v_uid uuid := (select auth.uid());
   -- Folded HERE, once, and compared against a folded name below — §4.1's "both sides go
   -- through it", which is the whole of what makes a fold a rule rather than a convenience.
   -- `name_fold` trims, so this one expression is also the empty-query test it used to need
@@ -425,12 +426,8 @@ declare
   v_limit integer := least(greatest(coalesce(p_limit, 20), 1), 50);
   v_rows jsonb;
 begin
-  -- §1 makes an account the condition for talking to this server at all, and file 3 names
-  -- `anon` in no policy. Refusing outright rather than returning an empty array means a
-  -- mis-granted EXECUTE shows up as an error instead of as an empty catalogue.
-  if v_uid is null then
-    raise exception 'search_sites: no authenticated user' using errcode = '28000';
-  end if;
+  -- No session is asked for (#28): a guest searches the catalogue too, and what comes back is
+  -- what file 3's SELECT policies let the caller read — the guest ones for `anon`.
 
   if p_latitude is not null and p_longitude is not null then
     -- ST_MakePoint takes (X, Y) = (LONGITUDE, LATITUDE), as in file 4. Backwards is the
@@ -549,16 +546,13 @@ create or replace function public.search_centers(
   set search_path = ''
 as $$
 declare
-  v_uid uuid := (select auth.uid());
   v_query text := nullif(public.name_fold(p_query), '');
   v_point extensions.geography;
   v_radius_m double precision := least(greatest(coalesce(p_radius_m, 50000), 0), 500000);
   v_limit integer := least(greatest(coalesce(p_limit, 20), 1), 50);
   v_rows jsonb;
 begin
-  if v_uid is null then
-    raise exception 'search_centers: no authenticated user' using errcode = '28000';
-  end if;
+  -- No session is asked for, as in `search_sites` (#28).
 
   if p_latitude is not null and p_longitude is not null then
     -- (LONGITUDE, LATITUDE), as everywhere else in these migrations. Backwards is silent.
@@ -686,7 +680,6 @@ create or replace function public.similar_sites(
   set search_path = ''
 as $$
 declare
-  v_uid uuid := (select auth.uid());
   -- Folded, as in `search_sites` — and it matters more here, because this is the check that
   -- stops a second `Divoká Šárka` being created as `Divoka Sarka` (§5). Unfolded, the two
   -- scored 0.333 and the dedupe warning a diver needs was one accent from never appearing.
@@ -700,9 +693,9 @@ declare
   v_limit integer := least(greatest(coalesce(p_limit, 5), 1), 25);
   v_rows jsonb;
 begin
-  if v_uid is null then
-    raise exception 'similar_sites: no authenticated user' using errcode = '28000';
-  end if;
+  -- No session is asked for (#28): a guest's *New dive site* gets the same *Did you mean …?* a
+  -- signed-in diver's does (the owner's comment on #28). `push_changes`' recheck still calls it
+  -- as the signed-in diver who pushed.
 
   if v_name is null then
     raise exception 'similar_sites: a name is required' using errcode = '22023';
@@ -982,11 +975,15 @@ $$;
 -- ─── privileges ──────────────────────────────────────────────────────────────────────────
 --
 -- A new function is executable by PUBLIC, which includes `anon` — the role the publishable key
--- inside a downloadable app authenticates as. Revoke first, then grant the one role §1 says can
--- talk to this server at all. It matters most for the two that are not read-only: an anonymous
--- caller who could reach `delete_account` would be reaching a `security definer` function, and
--- an anonymous caller who could reach `suggest_site_edit` would be an unauthenticated writer
--- into a queue a human reads.
+-- inside a downloadable app authenticates as. Revoke first, then grant by name: `authenticated`
+-- everything, and `anon` the three catalogue reads and the six helpers they call (#28) — a guest
+-- searches the catalogue and gets *Did you mean …?*, and file 3 decides what they read. Nothing
+-- else here is ever a guest's, and it matters most for the two that are not read-only: an
+-- anonymous caller who could reach `delete_account` would be reaching a `security definer`
+-- function, and one who could reach `suggest_site_edit` would be an unauthenticated writer into a
+-- queue a human reads. (On Supabase, `anon` also holds EXECUTE on every function here through the
+-- project's default privileges, which `revoke … from public` does not remove — #60 revokes those
+-- by name and leaves the nine below.)
 -- `name_fold` needs the same treatment as the rest, and for a reason worth stating: the
 -- functions that call it are `security invoker`, so it runs as the caller and the caller
 -- needs EXECUTE on it. Without the grant, every search would raise `permission denied for
@@ -1004,14 +1001,14 @@ revoke all on function public.similar_sites(text, jsonb, double precision, doubl
 revoke all on function public.suggest_site_edit(uuid, jsonb, text) from public;
 revoke all on function public.delete_account() from public;
 
-grant execute on function public.name_fold(text) to authenticated;
-grant execute on function public.name_match_floor() to authenticated;
-grant execute on function public.folded_names(jsonb) to authenticated;
-grant execute on function public.alt_names_fold(jsonb) to authenticated;
-grant execute on function public.alt_name_similarity(jsonb, text) to authenticated;
-grant execute on function public.best_alt_name(jsonb, text) to authenticated;
-grant execute on function public.search_sites(text, double precision, double precision, double precision, integer) to authenticated;
-grant execute on function public.search_centers(text, double precision, double precision, double precision, integer) to authenticated;
-grant execute on function public.similar_sites(text, jsonb, double precision, double precision, double precision, uuid, integer) to authenticated;
+grant execute on function public.name_fold(text) to anon, authenticated;
+grant execute on function public.name_match_floor() to anon, authenticated;
+grant execute on function public.folded_names(jsonb) to anon, authenticated;
+grant execute on function public.alt_names_fold(jsonb) to anon, authenticated;
+grant execute on function public.alt_name_similarity(jsonb, text) to anon, authenticated;
+grant execute on function public.best_alt_name(jsonb, text) to anon, authenticated;
+grant execute on function public.search_sites(text, double precision, double precision, double precision, integer) to anon, authenticated;
+grant execute on function public.search_centers(text, double precision, double precision, double precision, integer) to anon, authenticated;
+grant execute on function public.similar_sites(text, jsonb, double precision, double precision, double precision, uuid, integer) to anon, authenticated;
 grant execute on function public.suggest_site_edit(uuid, jsonb, text) to authenticated;
 grant execute on function public.delete_account() to authenticated;

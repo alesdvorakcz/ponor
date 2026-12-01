@@ -1144,12 +1144,13 @@ describe('who may call these, and as whom (DESIGN.md §5)', () => {
     expect(rpc.functions.length).toBeGreaterThan(4);
   });
 
-  it('revokes execute from PUBLIC and grants it to authenticated alone (§5)', () => {
+  it('revokes execute from PUBLIC, and grants anon exactly what a guest download needs (§5, #28)', () => {
     // A new function is executable by PUBLIC, which includes `anon` — the role the publishable
-    // key inside a downloadable app authenticates as. File 3 revokes `anon` on every table and
-    // names it in no policy; leaving EXECUTE open here would be that decision undone one level
-    // down. The signature is derived from the declaration, so a renamed argument type cannot
-    // leave a grant pointing at a function that no longer exists.
+    // key inside a downloadable app authenticates as. Since #28 a guest reads the catalogue, so
+    // `anon` is granted — by name, never through PUBLIC — `pull_catalogue` and the three
+    // renderers it calls as the invoker, and nothing else here: `push_changes` and `pull_changes`
+    // stay signed-in only. The signature is derived from the declaration, so a renamed argument
+    // type cannot leave a grant pointing at a function that no longer exists.
     const statements = rpc.statements.map((statement) => statement.toLowerCase());
 
     for (const declared of rpc.functions) {
@@ -1157,12 +1158,64 @@ describe('who may call these, and as whom (DESIGN.md §5)', () => {
         .map((arg) => arg.replace(/\s+default\s+.*$/i, '').trim().split(/\s+/).slice(1).join(' '))
         .join(', ');
       const signature = `${declared.name}(${types})`;
+      const to = GUEST_CALLABLE.includes(declared.name) ? 'anon, authenticated' : 'authenticated';
       expect(statements).toContain(`revoke all on function ${signature} from public`);
-      expect(statements).toContain(`grant execute on function ${signature} to authenticated`);
+      expect(statements).toContain(`grant execute on function ${signature} to ${to}`);
     }
 
     const grants = statements.filter((statement) => statement.startsWith('grant '));
     expect(grants.length).toBe(rpc.functions.length);
-    expect(grants.filter((statement) => /\banon\b/.test(statement))).toEqual([]);
+    expect(
+      grants.filter((statement) => /\banon\b/.test(statement)).map((statement) => /function (\S+)\(/.exec(statement)?.[1]),
+    ).toEqual(GUEST_CALLABLE);
+    expect(GUEST_CALLABLE.filter((name) => !rpc.functions.some((declared) => declared.name === name))).toEqual([]);
+  });
+});
+
+/**
+ * **What file 4 lets a guest call** (#28): the catalogue-only download and the three functions it
+ * renders rows with, which run as the invoker and so need EXECUTE of their own. In file order.
+ */
+const GUEST_CALLABLE = ['public.iso_z', 'public.sync_row', 'public.sync_site', 'public.pull_catalogue'];
+
+describe("pull_catalogue — a guest's catalogue download (#28)", () => {
+  // Read inside each test rather than at collection, so a missing function fails these tests
+  // rather than the whole file.
+  const catalogue = () => fn('public.pull_catalogue');
+  const catalogueReads = () => parseReads(catalogue().body);
+
+  it('runs as the caller, with no search path, so the guest policies decide what it returns', () => {
+    expect(catalogue().attributes).toContain('security invoker');
+    expect(catalogue().attributes).not.toContain('security definer');
+    expect(catalogue().attributes).toContain("set search_path = ''");
+    expect(catalogue().args).toBe('last_pulled_at timestamptz default null');
+  });
+
+  it('asks for no session, so a guest is answered rather than refused', () => {
+    expect(catalogue().body).not.toContain('auth.uid()');
+    expect(catalogue().body).not.toContain('28000');
+  });
+
+  it('reads the three catalogue tables and nothing else', () => {
+    expect(catalogueReads().map((read) => read.source)).toEqual(['dive_sites', 'dive_centers', 'dive_regions']);
+  });
+
+  it("renders and filters each table exactly as pull_changes does, so the two cannot drift", () => {
+    // The catalogue half is written twice rather than shared through a helper, so that
+    // `pull_changes`' body — and every parser above that reads it — stays as it was. This is what
+    // holds the two copies to one text.
+    for (const read of catalogueReads()) {
+      const signedIn = pullReads.find((candidate) => candidate.source === read.source);
+      expect(signedIn).toBeDefined();
+      expect(read).toEqual(signedIn);
+    }
+    expect(catalogueReads().length).toBe(3);
+  });
+
+  it('hands back the same early watermark and envelope as pull_changes (§7.3)', () => {
+    expect(catalogue().body).toContain("v_overlap constant interval := interval '1 minute'");
+    expect(catalogue().body).toContain("'last_pulled_at', public.iso_z(v_now - v_overlap)");
+    expect(catalogue().body).toContain("'server_time', public.iso_z(v_now)");
+    expect(catalogue().body).toContain("'changes', v_out");
   });
 });
