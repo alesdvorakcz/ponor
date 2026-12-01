@@ -1,7 +1,8 @@
-import { renderHook } from '@testing-library/react-native';
+import { act, renderHook } from '@testing-library/react-native';
 import { sql } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 
+import { setActiveLanguage } from '../i18n';
 import { db } from './client';
 import { createDive, softDeleteDive } from './dives';
 import { gearItemRowsQuery, gearUseRowsQuery } from './gearItems';
@@ -70,6 +71,24 @@ const ANSWERED = new Date('2026-12-01T09:15:00.000Z');
 
 beforeEach(() => {
   jest.clearAllMocks();
+});
+
+afterEach(() => {
+  setActiveLanguage('en');
+});
+
+it('re-sorts an unnamed item by its type word when the language changes', async () => {
+  // Same type, so the label decides: "Tiger" < "Torch" in English, but "Svítilna" < "Tiger" in Czech.
+  const named = row({ id: 'a', name: 'Tiger', type: 'torch' });
+  const unnamed = row({ id: 'b', name: null, type: 'torch' });
+  stubQuery({ data: [named, unnamed], updatedAt: ANSWERED });
+  const { result } = await renderHook(() => useGearItems());
+  expect(result.current.items.map((item) => item.id)).toEqual(['a', 'b']);
+
+  await act(async () => {
+    setActiveLanguage('cs');
+  });
+  expect(result.current.items.map((item) => item.id)).toEqual(['b', 'a']);
 });
 
 it('hands back the error the read failed with, rather than an empty gear list', async () => {

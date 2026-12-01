@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 
 import { countGearUse, type GearUse } from '../domain/gear';
 import { type GearItem } from '../domain/types';
+import { activeLanguage, useT } from '../i18n';
 import { db } from './client';
 import { gearItemRowsQuery, gearUseRowsQuery, toGearItems } from './gearItems';
 import { isResolved, useCurrentError } from './liveQuery';
@@ -37,7 +38,12 @@ export interface GearItemListState {
 export function useGearItems(): GearItemListState {
   const rows = useLiveQuery(gearItemRowsQuery(db));
   const rowData = rows.data;
-  const items = useMemo(() => toGearItems(rowData), [rowData]);
+  // `compareGear` sorts an unnamed item by its type's *translated* word, so the order is a function
+  // of the language too: `useT` subscribes to a switch, and the language is a dependency of the sort.
+  useT();
+  const language = activeLanguage();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `language` is read through `t()` inside the sort
+  const items = useMemo(() => toGearItems(rowData), [rowData, language]);
   // `useCurrentError`, not `rows.error`: `useLiveQuery` never clears its own.
   return { items, resolved: isResolved(rows), error: useCurrentError(rows) };
 }
