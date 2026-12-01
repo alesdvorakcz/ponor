@@ -38,3 +38,18 @@ export interface FillDiveHref {
 export function fillDiveHref(id: string): FillDiveHref {
   return { pathname: '/dive/[id]/fill', params: { id } };
 }
+
+/**
+ * The link to `/dive/[id]/profile` — the *Add profile* page (issue #25) that shows what a
+ * read dive-computer file would add to the dive. The file itself cannot travel in a URL, so
+ * `token` names the entry `profilePick.ts` holds for it.
+ */
+export interface AddProfileHref {
+  /** The route template, checked by typed routes against `src/app/dive/[id]/profile.tsx`. */
+  pathname: '/dive/[id]/profile';
+  params: { id: string; token: string };
+}
+
+export function addProfileHref(id: string, token: string): AddProfileHref {
+  return { pathname: '/dive/[id]/profile', params: { id, token } };
+}
