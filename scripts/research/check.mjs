@@ -60,16 +60,22 @@ const unitAfter = (rest) => UNITS.find(([, pattern]) => pattern.test(rest))?.[0]
 
 // Every figure the text writes in digits, rounded to 0.1 as values are, in the unit written after
 // it: a figure in feet or °F allows only its conversion, the one the brief tells the researcher to
-// make, a year before Christ only its negative, and one in metres, °C or no unit only itself. The ends of a range take the unit written
-// after the last ("9–30 m", "30–100 ft"). A decimal comma reads as a point (an OpenStreetMap value
-// lists with commas instead, `8,24`), and a minus sign before a figure allows it negative too.
+// make, a year before Christ only its negative, and one in metres, °C or no unit only itself. The
+// ends of a range take the unit written after the last ("9–30 m", "30–100 ft"). A comma before
+// exactly three digits groups thousands ("1,200 ft"); any other comma is a decimal point ("4,6 m"),
+// except in an OpenStreetMap value, which lists figures with it (`8,24`). A minus sign before a
+// figure allows it negative too.
+const THOUSANDS = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
+const numberOf = (s) => Number(THOUSANDS.test(s) ? s.replace(/,/g, '') : s.replace(',', '.'));
+
 export function quotedFigures(text, { listComma = false } = {}) {
-  const digits = listComma ? /\d+(?:\.\d+)?/g : /\d+(?:[.,]\d+)?/g;
+  const digits = listComma ? /\d+(?:\.\d+)?/g : /\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:[.,]\d+)?/g;
   const join = listComma ? LIST_JOIN : RANGE_JOIN;
   const found = [...text.matchAll(digits)].map((m) => ({
-    n: Number(m[0].replace(',', '.')),
-    // A hyphen right after a digit joins a range ("9-30"); elsewhere it may be a minus.
-    minus: text[m.index - 1] === '−' || (text[m.index - 1] === '-' && !/\d/.test(text[m.index - 2] ?? '')),
+    n: numberOf(m[0]),
+    // A hyphen or en dash right after a digit joins a range ("9-30", "9–30"); elsewhere it may be a
+    // minus ("–2 °C"), as the minus sign always is.
+    minus: text[m.index - 1] === '−' || (/[-–]/.test(text[m.index - 1] ?? '') && !/\d/.test(text[m.index - 2] ?? '')),
     start: m.index,
     end: m.index + m[0].length,
   }));

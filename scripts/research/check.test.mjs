@@ -604,3 +604,17 @@ test('feet written as ’, fsw, Fuß, Fuss, pied or pieds allow only their conve
   // A curly apostrophe before a letter is English's possessive or plural, not feet.
   assert.deepEqual(figures('sank in the 1940’s off the cape'), [1940]);
 });
+
+test('a comma before exactly three digits groups thousands; elsewhere it is a decimal comma, and in OSM a list', () => {
+  assert.deepEqual(figures('the wall reaches 1,200 ft'), [365.8]);
+  assert.deepEqual(figures('a drop-off of 6,000 feet'), [1828.8]);
+  assert.deepEqual(figures('Sicht 4,6 m'), [4.6]);
+  assert.deepEqual(figures('Sicht 4,60 m'), [4.6]);
+  assert.deepEqual(figures('Tiefe 1,2345 m'), [1.2]);
+  assert.deepEqual(figures('1,200', { listComma: true }), [1, 200]);
+});
+
+test('an en dash with no digit before it is a minus; between digits it joins a range', () => {
+  assert.deepEqual(figures('water at –2 °C in winter'), [-2, 2]);
+  assert.deepEqual(figures('depths of 9–30 m'), [9, 30]);
+});
