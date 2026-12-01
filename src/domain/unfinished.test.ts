@@ -195,8 +195,21 @@ describe('usualExtras', () => {
   });
 
   it('ignores the window', () => {
+    // A dive far older than the 30 days is still asked the extras its diver usually adds.
+    const history = novDates(4).map((date) => full(date, { rating: 4, notes: 'n' }));
     const old = dive({ date: '2025-01-01' });
-    expect(usualExtras(old, [old], TODAY)).toEqual([...USUAL_EXTRAS]);
+    expect(usualExtras(old, [...history, old], TODAY)).toEqual(['notes', 'rating']);
+  });
+
+  it('asks nothing with no history, unlike the basics (ruling R6)', () => {
+    // "You usually add" is untrue of a diver with no other dive, so an empty reference set makes
+    // no extra usual; the basics keep the spec's rule and all count.
+    const first = dive({ date: '2026-11-30' });
+    expect(usualExtras(first, [first], TODAY)).toEqual([]);
+    expect(missingBasics(first, [first], TODAY)).toEqual([...BASICS]);
+    // Only dives dated ahead beside it is no history either: they stay out of the reference set.
+    const ahead = full('2026-12-05', { rating: 4, notes: 'n' });
+    expect(usualExtras(first, [first, ahead], TODAY)).toEqual([]);
   });
 });
 

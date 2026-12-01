@@ -122,7 +122,8 @@ function referenceSet(recent: readonly UnfinishedDive[], judgedId: string): Unfi
   return recent.filter((d) => d.id !== judgedId).slice(0, REFERENCE_SIZE);
 }
 
-/** Usual: filled on at least half the reference set; an empty set counts as usual. */
+/** Usual: filled on at least half the reference set; an empty set counts as usual — the basics'
+ * rule. `usualExtras` answers an empty set itself, with nothing (ruling R6). */
 function isUsual(reference: readonly UnfinishedDive[], filled: (d: UnfinishedDive) => boolean): boolean {
   if (reference.length === 0) return true;
   return reference.filter(filled).length * 2 >= reference.length;
@@ -147,9 +148,15 @@ export function missingBasics(dive: UnfinishedDive, dives: readonly UnfinishedDi
 /**
  * Extras empty on the dive that the diver usually fills (*Fill in*'s second cluster), in
  * `USUAL_EXTRAS` order. Ignores the window: the page asks them only once it is opened.
+ *
+ * **No history, no usual extras** (the final review's ruling R6), unlike the basics, where an
+ * empty reference set counts every one (`isUsual`). The cluster is headed *You usually add*, which
+ * is untrue of a diver with no other dive dated today or earlier, and counting all fourteen would
+ * put about nineteen rows on a first dive's page. The full form is one tap away.
  */
 export function usualExtras(dive: UnfinishedDive, dives: readonly UnfinishedDive[], today: string): UsualExtra[] {
   const reference = referenceSet(recentFirst(dives, today), dive.id);
+  if (reference.length === 0) return [];
   return USUAL_EXTRAS.filter(
     (extra) => !isFilled(dive[extra]) && isUsual(reference, (d) => isFilled(d[extra])),
   );
