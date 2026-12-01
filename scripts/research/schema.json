@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ponor.app/research/result.schema.json",
+  "title": "One researched dive site (sites/<file>.json), mirroring #91's tables",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["key", "osm", "research_version", "researched_at", "verdict", "notice", "compact", "region", "details", "facts", "review_notes", "effort"],
+  "properties": {
+    "key": { "type": "string", "minLength": 1 },
+    "osm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "lat", "lon", "tags"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z]+/[0-9]+$" },
+        "name": { "type": ["string", "null"] },
+        "lat": { "type": "number" },
+        "lon": { "type": "number" },
+        "tags": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "research_version": { "type": "integer", "minimum": 1 },
+    "researched_at": { "type": "string", "minLength": 1 },
+    "verdict": { "enum": ["verified", "unclear", "no"] },
+    "notice": { "enum": ["sensitive", "prohibited", null] },
+    "compact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "alt_names", "min_depth_m", "max_depth_m", "site_types", "entry", "suitable_for", "suitable_for_basis", "water_body", "wreck_sunk_year"],
+      "properties": {
+        "description": { "anyOf": [{ "$ref": "#/$defs/text600" }, { "type": "null" }] },
+        "alt_names": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 255 } },
+        "min_depth_m": { "type": ["number", "null"] },
+        "max_depth_m": { "type": ["number", "null"] },
+        "site_types": { "type": "array", "items": { "enum": ["wreck", "reef", "wall", "pinnacle", "canyon", "swim_through", "muck", "drift", "blue_water"] } },
+        "entry": { "type": "array", "items": { "enum": ["shore", "boat", "other"] } },
+        "suitable_for": { "enum": ["open_water", "advanced", "experienced", "technical", null] },
+        "suitable_for_basis": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "water_body": { "enum": ["ocean", "lake", "river", "quarry", "cave", "pool", null] },
+        "wreck_sunk_year": { "type": ["number", "null"] }
+      }
+    },
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "proposal"],
+      "properties": {
+        "id": { "type": ["string", "null"], "minLength": 1 },
+        "proposal": {
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "countries"],
+              "properties": {
+                "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+                "countries": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[A-Z]{2}$" } }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "details": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["history", "highlights", "hazards", "visibility_min_m", "visibility_max_m", "current", "best_months", "water_temp_min_c", "water_temp_max_c", "variants", "source_level", "notice_text", "sources"],
+      "properties": {
+        "history": { "anyOf": [{ "$ref": "#/$defs/text600" }, { "type": "null" }] },
+        "highlights": { "type": "array", "maxItems": 6, "items": { "$ref": "#/$defs/text255" } },
+        "hazards": { "type": "array", "maxItems": 6, "items": { "$ref": "#/$defs/text255" } },
+        "visibility_min_m": { "type": ["number", "null"] },
+        "visibility_max_m": { "type": ["number", "null"] },
+        "current": { "enum": ["none", "mild", "moderate", "strong", "variable", null] },
+        "best_months": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 12 } },
+        "water_temp_min_c": { "type": ["number", "null"] },
+        "water_temp_max_c": { "type": ["number", "null"] },
+        "variants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["field", "values"],
+            "properties": {
+              "field": { "type": "string", "minLength": 1 },
+              "values": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["value", "sources"],
+                  "properties": {
+                    "value": { "type": ["number", "string"] },
+                    "sources": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 1 } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "source_level": { "anyOf": [{ "$ref": "#/$defs/text255" }, { "type": "null" }] },
+        "notice_text": { "anyOf": [{ "$ref": "#/$defs/text255" }, { "type": "null" }] },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["n", "kind", "url", "title", "publisher", "read_at"],
+            "properties": {
+              "n": { "type": "integer", "minimum": 1 },
+              "kind": { "$ref": "#/$defs/sourceKind" },
+              "url": { "type": "string", "pattern": "^https?://" },
+              "title": { "type": "string" },
+              "publisher": { "type": "string" },
+              "read_at": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "field", "value", "scope", "source", "evidence", "evidence_check", "published", "unpublished_because"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "field": { "type": "string", "minLength": 1 },
+          "value": { "type": ["number", "string"] },
+          "scope": { "enum": ["site", "area"] },
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["n", "kind", "url", "final_url", "title", "publisher", "read_at"],
+            "properties": {
+              "n": { "type": "integer", "minimum": 1 },
+              "kind": { "$ref": "#/$defs/sourceKind" },
+              "url": { "type": "string", "pattern": "^https?://" },
+              "final_url": { "type": ["string", "null"] },
+              "title": { "type": "string" },
+              "publisher": { "type": "string" },
+              "read_at": { "type": ["string", "null"] }
+            }
+          },
+          "evidence": { "type": "string", "minLength": 1 },
+          "evidence_check": { "enum": ["found", "not_found", "unchecked"] },
+          "published": { "type": "boolean" },
+          "unpublished_because": { "enum": ["blocked_source", "unchecked", "not_found", "single_directory", null] }
+        }
+      }
+    },
+    "review_notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "note"],
+        "properties": {
+          "kind": { "enum": ["identity", "position", "name", "conflict", "region"] },
+          "note": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "effort": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["searches", "pages_read", "pages_unreadable"],
+      "properties": {
+        "searches": { "type": "integer", "minimum": 0 },
+        "pages_read": { "type": "integer", "minimum": 0 },
+        "pages_unreadable": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "$defs": {
+    "sourceKind": { "enum": ["dive_centre", "wikipedia", "wikivoyage", "official", "article", "directory", "osm", "other"] },
+    "sourceNumbers": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "integer", "minimum": 1 } },
+    "text600": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "sources"],
+      "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 600 }, "sources": { "$ref": "#/$defs/sourceNumbers" } }
+    },
+    "text255": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "sources"],
+      "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 255 }, "sources": { "$ref": "#/$defs/sourceNumbers" } }
+    }
+  }
+}

@@ -1,0 +1,242 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { RESEARCH_VERSION, assemble, copyGuard, schemaErrors, validateTexts } from './finish.mjs';
+
+const entry = { key: 'osm:node/42', name: 'Test Wreck', lat: 1, lon: 2, kind: 'wreck', tier: 1, from_dive_links: false, tags: { name: 'Test Wreck' } };
+
+const source = (n, url, extra = {}) => ({ n, url, final_url: url, title: `T${n}`, publisher: `P${n}`, kind: 'article', read_at: '2026-11-30', ...extra });
+const fact = (id, field, value, n, published = true, extra = {}) => ({
+  id, field, value, scope: 'site', source: n, evidence: `evidence for ${id}`, evidence_check: published ? 'found' : 'not_found',
+  published, unpublished_because: published ? null : 'not_found', ...extra,
+});
+
+// Source 2 has no published fact; source 3 is the OSM one, renumbered to 2.
+function makeChecked() {
+  return {
+    key: entry.key,
+    entry,
+    identity_note: 'same place',
+    review_notes: [{ kind: 'identity', note: 'Sources agree on the place.' }],
+    effort: { searches: 2, pages_read: 3, pages_unreadable: 1 },
+    sources: [
+      source(1, 'https://a.example/x', { final_url: 'https://a.example/final' }),
+      source(2, 'https://b.example/y', { final_url: null, read_at: null }),
+      { n: 3, kind: 'osm', url: 'https://www.openstreetmap.org/node/42', title: 'Test Wreck', publisher: 'OpenStreetMap', read_at: '2026-12-01' },
+    ],
+    facts: [
+      fact('f1', 'max_depth_m', 30, 1),
+      fact('f2', 'max_depth_m', 35, 3),
+      fact('f3', 'alt_name', 'The Old Wreck', 1),
+      fact('f4', 'max_depth_m', 99, 2, false),
+      fact('osm1', 'site_types', 'wreck', 3),
+    ],
+    values: { max_depth_m: 30, min_depth_m: null, site_types: ['wreck'], entry: [], best_months: [3, 4] },
+    variants: [{ field: 'max_depth_m', values: [{ value: 30, sources: [1] }, { value: 35, sources: [3] }] }],
+    verdict: 'verified',
+    notice: null,
+  };
+}
+const goodTexts = () => ({
+  description: { text: 'A small wreck resting upright on sand.', sources: [1, 3] },
+  history: null,
+  highlights: [{ text: 'Schools of fish gather around the bow.', sources: [1] }],
+  hazards: [],
+  notice_text: null,
+  source_level: null,
+  suitable_for: 'advanced',
+  suitable_for_basis: ['f1'],
+  region: null,
+  alt_names: ['the old wreck'],
+});
+const regions = [{ id: 'r1', name: 'Test Coast', countries: ['HR'] }];
+
+test('a text citing a source with no published fact is refused', () => {
+  const texts = { ...goodTexts(), hazards: [{ text: 'Strong surge.', sources: [2] }] };
+  const errors = validateTexts(texts, makeChecked(), regions);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /hazards\[0\] cites source 2/);
+  assert.deepEqual(validateTexts(goodTexts(), makeChecked(), regions), []);
+  const uncited = { ...goodTexts(), description: { text: 'No source.', sources: [] } };
+  assert.match(validateTexts(uncited, makeChecked(), regions)[0], /at least one source/);
+});
+
+test('suitable_for needs a vocabulary word and a basis of published facts', () => {
+  const bad = { ...goodTexts(), suitable_for: 'expert', suitable_for_basis: ['f4'] };
+  const errors = validateTexts(bad, makeChecked(), regions);
+  assert.ok(errors.some((e) => e.includes('suitable_for must be one of')));
+  assert.ok(errors.some((e) => e.includes('"f4"')));
+  assert.ok(validateTexts({ ...goodTexts(), suitable_for_basis: [] }, makeChecked(), regions).some((e) => e.includes('needs suitable_for_basis')));
+});
+
+test('caps: a 601-character description and a seventh hazard are refused', () => {
+  const texts = {
+    ...goodTexts(),
+    description: { text: 'x'.repeat(601), sources: [1] },
+    hazards: Array.from({ length: 7 }, (_, i) => ({ text: `Hazard ${i}.`, sources: [1] })),
+  };
+  const errors = validateTexts(texts, makeChecked(), regions);
+  assert.ok(errors.some((e) => e.includes('601 characters')));
+  assert.ok(errors.some((e) => e.includes('hazards has 7 entries')));
+  const ok = { ...goodTexts(), description: { text: 'x'.repeat(600), sources: [1] } };
+  assert.deepEqual(validateTexts(ok, makeChecked(), regions), []);
+  const long = { ...goodTexts(), highlights: [{ text: 'y'.repeat(256), sources: [1] }] };
+  assert.ok(validateTexts(long, makeChecked(), regions).some((e) => e.includes('highlights[0]')));
+});
+
+test('an alt name no published fact gives is refused', () => {
+  const errors = validateTexts({ ...goodTexts(), alt_names: ['Something Else'] }, makeChecked(), regions);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /Something Else/);
+  assert.ok(validateTexts({ ...goodTexts(), alt_names: Array(11).fill('the old wreck') }, makeChecked(), regions).some((e) => e.includes('11 entries')));
+});
+
+test('a region id not in regions.json is refused; a proposal becomes a review note', () => {
+  assert.ok(validateTexts({ ...goodTexts(), region: { id: 'nope' } }, makeChecked(), regions).some((e) => e.includes('"nope"')));
+  assert.deepEqual(validateTexts({ ...goodTexts(), region: { id: 'r1' } }, makeChecked(), regions), []);
+  const bad = { ...goodTexts(), region: { proposal: { name: 'Coast', countries: ['hr'] } } };
+  assert.ok(validateTexts(bad, makeChecked(), regions).some((e) => e.includes('two-letter')));
+
+  const proposal = { name: 'North Coast', countries: ['HR', 'SI'] };
+  const texts = { ...goodTexts(), region: { proposal } };
+  assert.deepEqual(validateTexts(texts, makeChecked(), []), []);
+  const result = assemble(makeChecked(), texts, { researchedAt: '2026-12-01T10:00:00.000Z', version: RESEARCH_VERSION });
+  assert.deepEqual(result.region, { id: null, proposal });
+  assert.deepEqual(result.review_notes.at(-1), { kind: 'region', note: 'Proposed region: North Coast (HR, SI)' });
+  assert.deepEqual(schemaErrors(result), []);
+});
+
+const guardTexts = { description: null, history: null, highlights: [], hazards: [], notice_text: null, source_level: null };
+
+test('the copy guard finds an eight-word run from a page', () => {
+  assert.deepEqual(
+    copyGuard({ ...guardTexts, description: { text: 'Here the old wooden walkway begins at about seventeen metres and fades.', sources: [1] } }, [], ['an old wooden walkway begins at about seventeen metres deep']),
+    ['description: "old wooden walkway begins at about seventeen metres"'],
+  );
+  assert.deepEqual(
+    copyGuard({ ...guardTexts, hazards: [{ text: 'Mind the old wooden walkway begins at about seventeen metres.', sources: [1] }] }, ['old wooden walkway begins at about seventeen metres'], []),
+    ['hazards[0]: "old wooden walkway begins at about seventeen metres"'],
+  );
+});
+
+test('seven shared words pass the copy guard', () => {
+  const texts = { ...guardTexts, description: { text: 'The old wooden walkway begins at about seventeen deep.', sources: [1] } };
+  assert.deepEqual(copyGuard(texts, ['old wooden walkway begins at about seventeen metres'], ['old wooden walkway begins at about seventeen metres']), []);
+});
+
+test('assemble renumbers sources and the result matches schema.json', () => {
+  const texts = goodTexts();
+  const result = assemble(makeChecked(), texts, { researchedAt: '2026-12-01T10:00:00.000Z', version: RESEARCH_VERSION });
+  assert.deepEqual(schemaErrors(result), []);
+
+  // Source 2 has no published fact and goes; the OSM source (3) becomes 2.
+  assert.deepEqual(result.details.sources, [
+    { n: 1, kind: 'article', url: 'https://a.example/final', title: 'T1', publisher: 'P1', read_at: '2026-11-30' },
+    { n: 2, kind: 'osm', url: 'https://www.openstreetmap.org/node/42', title: 'Test Wreck', publisher: 'OpenStreetMap', read_at: '2026-12-01' },
+  ]);
+  assert.deepEqual(result.compact.description.sources, [1, 2]);
+  assert.deepEqual(result.details.variants[0].values.map((v) => v.sources), [[1], [2]]);
+  assert.deepEqual(result.compact.suitable_for_basis, ['f1']);
+  const f2 = result.facts.find((f) => f.id === 'f2');
+  assert.deepEqual(f2.source, { n: 2, kind: 'osm', url: 'https://www.openstreetmap.org/node/42', final_url: null, title: 'Test Wreck', publisher: 'OpenStreetMap', read_at: '2026-12-01' });
+  assert.equal(result.facts.find((f) => f.id === 'f1').source.final_url, 'https://a.example/final');
+  // An unpublished fact on a source that goes keeps the number the writer knows it by.
+  assert.equal(result.facts.find((f) => f.id === 'f4').source.n, 2);
+  assert.deepEqual(result.osm, { id: 'node/42', name: 'Test Wreck', lat: 1, lon: 2, tags: { name: 'Test Wreck' } });
+  assert.equal(result.compact.max_depth_m, 30);
+  assert.equal(result.compact.min_depth_m, null);
+  assert.deepEqual(result.details.best_months, [3, 4]);
+  assert.equal(result.research_version, 1);
+  assert.equal(result.researched_at, '2026-12-01T10:00:00.000Z');
+  assert.deepEqual(result.compact.alt_names, ['the old wreck']);
+
+  const broken = structuredClone(result);
+  broken.details.extra = 1;
+  assert.ok(schemaErrors(broken).length > 0);
+  const longHazards = structuredClone(result);
+  longHazards.details.highlights = Array(7).fill({ text: 'x', sources: [1] });
+  assert.ok(schemaErrors(longHazards).length > 0);
+});
+
+// ---- the CLI --------------------------------------------------------------------------------
+
+const script = fileURLToPath(new URL('./finish.mjs', import.meta.url));
+const sha1 = (s) => createHash('sha1').update(s).digest('hex');
+const PAGE_TEXT = 'The wreck of the Test lies at 30 metres on sand. Visitors report that schools of fish gather around the bow in summer and divers praise the calm water.';
+
+function tempRepo(texts) {
+  const repo = mkdtempSync(path.join(tmpdir(), 'finish-'));
+  const url = 'https://a.example/';
+  mkdirSync(path.join(repo, '.cache', 'pages'), { recursive: true });
+  mkdirSync(path.join(repo, 'work'), { recursive: true });
+  const page = { url, finalUrl: url, title: 't', readAt: '2026-11-30', kind: 'html', text: PAGE_TEXT };
+  writeFileSync(path.join(repo, '.cache', 'pages', `${sha1(url)}.json`), JSON.stringify({ cachedAt: 0, page }));
+  writeFileSync(path.join(repo, 'queue.jsonl'), JSON.stringify(entry) + '\n');
+  const draft = {
+    key: entry.key,
+    identity_note: 'same place',
+    review_notes: [],
+    sources: [{ n: 1, url, title: 'T1', publisher: 'P1', kind: 'article' }],
+    facts: [
+      { id: 'f1', field: 'max_depth_m', value: 30, scope: 'site', source: 1, evidence: 'lies at 30 metres on sand' },
+      { id: 'f2', field: 'max_depth_m', value: 40, scope: 'site', source: 1, evidence: 'lies at 40 metres on sand' },
+    ],
+    effort: { searches: 1, pages_read: 1, pages_unreadable: 0 },
+  };
+  const work = path.join(repo, 'work');
+  for (const ext of ['draft', 'checked', 'claim']) writeFileSync(path.join(work, `osm_node_42.${ext}.json`), ext === 'draft' ? JSON.stringify(draft) : '{}');
+  writeFileSync(path.join(work, 'osm_node_42.texts.json'), JSON.stringify(texts));
+  return repo;
+}
+const cli = (repo, args = [entry.key]) =>
+  spawnSync('node', [script, ...args], { encoding: 'utf8', env: { ...process.env, PONOR_RESEARCH_DIR: repo } });
+
+const cliTexts = (description) => ({
+  description: { text: description, sources: [1] },
+  history: null, highlights: [], hazards: [], notice_text: null, source_level: null,
+  suitable_for: null, suitable_for_basis: [], region: null, alt_names: [],
+});
+
+test('CLI writes the result, removes the work files and prints one line', () => {
+  const repo = tempRepo(cliTexts('A wreck on a sandy bed, popular in summer.'));
+  const r = cli(repo);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const line = JSON.parse(r.stdout);
+  assert.deepEqual({ ...line, uncommitted: null }, { key: entry.key, verdict: 'unclear', published: 1, uncommitted: null });
+  assert.equal(r.stdout.trim().split('\n').length, 1);
+
+  const text = readFileSync(path.join(repo, 'sites', 'osm_node_42.json'), 'utf8');
+  assert.ok(text.endsWith('}\n'));
+  const result = JSON.parse(text);
+  assert.deepEqual(schemaErrors(result), []);
+  assert.equal(result.compact.max_depth_m, 30);
+  assert.equal(result.facts.find((f) => f.id === 'f2').published, false);
+  assert.equal(result.details.sources.length, 1);
+  for (const ext of ['draft', 'checked', 'texts', 'claim']) assert.equal(existsSync(path.join(repo, 'work', `osm_node_42.${ext}.json`)), false);
+});
+
+test('CLI: the copy guard refuses, nothing is written and the work files stay', () => {
+  const repo = tempRepo(cliTexts('Visitors report that schools of fish gather around the bow in summer.'));
+  const r = cli(repo);
+  assert.equal(r.status, 1);
+  const { errors } = JSON.parse(r.stdout);
+  assert.ok(errors.some((e) => e.includes('copied from a source, description:')));
+  assert.equal(existsSync(path.join(repo, 'sites', 'osm_node_42.json')), false);
+  assert.equal(existsSync(path.join(repo, 'work', 'osm_node_42.texts.json')), true);
+  assert.equal(existsSync(path.join(repo, 'work', 'osm_node_42.draft.json')), true);
+});
+
+test('CLI: missing texts name the file; no key exits 2', () => {
+  const repo = tempRepo(cliTexts('Fine.'));
+  rmSync(path.join(repo, 'work', 'osm_node_42.texts.json'));
+  const r = cli(repo);
+  assert.equal(r.status, 1);
+  assert.ok(JSON.parse(r.stdout).errors[0].includes('osm_node_42.texts.json'));
+  assert.equal(cli(repo, []).status, 2);
+});
