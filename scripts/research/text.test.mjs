@@ -48,3 +48,20 @@ test('quotes survive pages that write letters and punctuation as named entities'
   assert.equal(quoteFound('Škoda "Lina"', page), 'exact');
   assert.equal(htmlToText('<p>&auml; &yuml; &bogus;</p>').text, 'ä ÿ &bogus;');
 });
+
+test('htmlToText stays fast on openers that never close', () => {
+  // Site-controlled input: a failed close must not restart the scan at every opener.
+  const cases = {
+    comment: '<!--'.repeat(40000),
+    title: '<title'.repeat(40000),
+    script: '<script>'.repeat(40000),
+    block: '<p '.repeat(40000),
+    bracket: '<'.repeat(40000),
+  };
+  for (const [name, html] of Object.entries(cases)) {
+    const start = process.hrtime.bigint();
+    htmlToText(html + 'tail');
+    const ms = Number(process.hrtime.bigint() - start) / 1e6;
+    assert.ok(ms < 1000, `${name}: ${ms.toFixed(0)} ms`);
+  }
+});

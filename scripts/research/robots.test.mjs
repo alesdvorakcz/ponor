@@ -98,3 +98,16 @@ test('an encoded slash stays distinct from a slash, and wildcards survive normal
   assert.equal(robotsVerdict(r, '/a%2fb').allowed, false);
   assert.equal(robotsVerdict(r, '/%C4%8Dx.pdf').allowed, false);
 });
+
+test('many wildcards do not backtrack, and still match when they should', () => {
+  const stars = '/' + '*-'.repeat(20) + 'x';
+  const r = parseRobots(`User-agent: *\nDisallow: ${stars}`);
+  const start = process.hrtime.bigint();
+  assert.equal(robotsVerdict(r, '/' + 'a-'.repeat(100)).allowed, true);
+  assert.ok(Number(process.hrtime.bigint() - start) / 1e6 < 500, 'no match, quickly');
+  assert.equal(robotsVerdict(r, '/' + 'a-'.repeat(30) + 'x').allowed, false);
+  const anchored = parseRobots('User-agent: *\nDisallow: /a*b*c$');
+  assert.equal(robotsVerdict(anchored, '/a1b2c').allowed, false);
+  assert.equal(robotsVerdict(anchored, '/a1b2c3').allowed, true);
+  assert.equal(robotsVerdict(anchored, '/a1c2b').allowed, true);
+});

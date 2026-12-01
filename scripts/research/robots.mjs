@@ -69,15 +69,25 @@ function canonicalPath(value) {
     .replace(/%[0-9a-f]{2}/gi, (esc) => esc.toUpperCase());
 }
 
+// A glob matcher, not a RegExp: both the pattern (robots.txt) and the path (a redirect target) are
+// site-controlled, and "*" as ".*" backtracks exponentially. Literal segments are found in order
+// with indexOf, so the work stays linear in the path.
 function patternMatches(path, rawPattern) {
   const pattern = canonicalPath(rawPattern);
   const anchored = pattern.endsWith('$');
-  const body = anchored ? pattern.slice(0, -1) : pattern;
-  const source = body
-    .split('*')
-    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-    .join('.*');
-  return new RegExp('^' + source + (anchored ? '$' : '')).test(path);
+  const parts = (anchored ? pattern.slice(0, -1) : pattern).split('*');
+  const first = parts[0];
+  if (!path.startsWith(first)) return false;
+  if (parts.length === 1) return !anchored || path === first;
+  let pos = first.length;
+  for (const part of parts.slice(1, -1)) {
+    const at = path.indexOf(part, pos);
+    if (at < 0) return false;
+    pos = at + part.length;
+  }
+  const last = parts[parts.length - 1];
+  if (anchored) return path.length - last.length >= pos && path.endsWith(last);
+  return path.indexOf(last, pos) >= 0;
 }
 
 // The longest matching rule decides; on a tie, allow wins. An empty path never matches.

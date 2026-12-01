@@ -73,20 +73,66 @@ function decodeEntities(s) {
   });
 }
 
-const DROPPED = 'script|style|noscript|svg|nav|header|footer|aside|form|template|iframe';
-const BLOCK = 'address|article|blockquote|body|br|dd|div|dl|dt|fieldset|figcaption|figure|h[1-6]|hr|html|li|main|ol|p|pre|section|table|tbody|td|tfoot|th|thead|tr|ul';
+const DROPPED = ['script', 'style', 'noscript', 'svg', 'nav', 'header', 'footer', 'aside', 'form', 'template', 'iframe'];
+const BLOCK_TAG = /^\/?(?:address|article|blockquote|body|br|dd|div|dl|dt|fieldset|figcaption|figure|h[1-6]|hr|html|li|main|ol|p|pre|section|table|tbody|td|tfoot|th|thead|tr|ul)(?:\s[^>]*)?\/?$/i;
+
+// The page is site-controlled, so every scan below moves forward only. A close that is not found
+// once cannot be found for a later opener either, so the scan stops instead of restarting at each
+// opener (lazy regexes over openers that never close are quadratic: hours at the reader's size cap).
+// Finds the first `opener ... closer` span at or after `from`: [start, endOfCloser, endOfOpenTag].
+function findBlock(s, openRe, closeRe, from) {
+  openRe.lastIndex = from;
+  const open = openRe.exec(s);
+  if (!open) return null;
+  const tagEnd = s.indexOf('>', open.index);
+  if (tagEnd < 0) return null;
+  closeRe.lastIndex = tagEnd + 1;
+  const close = closeRe.exec(s);
+  if (!close) return null;
+  return [open.index, close.index + close[0].length, tagEnd + 1, close.index];
+}
+
+function removeBlocks(s, openRe, closeRe) {
+  let out = '';
+  let pos = 0;
+  for (let block = findBlock(s, openRe, closeRe, pos); block; block = findBlock(s, openRe, closeRe, pos)) {
+    out += s.slice(pos, block[0]);
+    pos = block[1];
+  }
+  return out + s.slice(pos);
+}
+
+// Tags become a line break (block-level) or nothing. A "<" with no ">" after it is plain text.
+function stripTags(s) {
+  let out = '';
+  let pos = 0;
+  for (;;) {
+    const lt = s.indexOf('<', pos);
+    const gt = lt < 0 ? -1 : s.indexOf('>', lt);
+    if (gt < 0) return out + s.slice(pos);
+    if (gt === lt + 1) {
+      out += s.slice(pos, gt + 1);
+    } else {
+      out += s.slice(pos, lt) + (BLOCK_TAG.test(s.slice(lt + 1, gt)) ? '\n' : '');
+    }
+    pos = gt + 1;
+  }
+}
+
+const TITLE_OPEN = /<title(?=[\s>\/])/gi;
+const TITLE_CLOSE = /<\/title\s*>/gi;
 
 // <head> and <title> are not page content, so the title is returned apart and kept out of `text`.
 export function htmlToText(html) {
-  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-  const title = titleMatch ? decodeEntities(titleMatch[1]).replace(/\s+/g, ' ').trim() || null : null;
-  const body = html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<head[\s>][\s\S]*?<\/head>/gi, '')
-    .replace(/<title[^>]*>[\s\S]*?<\/title>/gi, '')
-    .replace(new RegExp(`<(${DROPPED})[\\s>][\\s\\S]*?<\\/\\1\\s*>`, 'gi'), '')
-    .replace(new RegExp(`<\\/?(?:${BLOCK})(?:\\s[^>]*)?\\/?>`, 'gi'), '\n')
-    .replace(/<[^>]+>/g, '');
+  const titleBlock = findBlock(html, TITLE_OPEN, TITLE_CLOSE, 0);
+  const title = titleBlock
+    ? decodeEntities(html.slice(titleBlock[2], titleBlock[3])).replace(/\s+/g, ' ').trim() || null
+    : null;
+  let rest = removeBlocks(html, /<!--/g, /-->/g);
+  rest = removeBlocks(rest, /<head(?=[\s>])/gi, /<\/head\s*>/gi);
+  rest = removeBlocks(rest, TITLE_OPEN, TITLE_CLOSE);
+  for (const tag of DROPPED) rest = removeBlocks(rest, new RegExp(`<${tag}(?=[\\s>])`, 'gi'), new RegExp(`<\\/${tag}\\s*>`, 'gi'));
+  const body = stripTags(rest);
   const text = decodeEntities(body)
     .split('\n')
     .map((line) => line.replace(/[\s ]+/g, ' ').trim())
