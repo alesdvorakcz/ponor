@@ -14,7 +14,7 @@
 -- the schema in file 2 (src/db/syncRpcParity.test.ts). Neither is a server.
 --
 -- ─────────────────────────────────────────────────────────────────────────────────────────
--- THE FOUR RULES THIS FILE EXISTS TO GET RIGHT. Every one of them fails SILENTLY — nothing
+-- THE FIVE RULES THIS FILE EXISTS TO GET RIGHT. Every one of them fails SILENTLY — nothing
 -- raises, a diver just quietly ends up with the wrong data on one of their devices.
 --
 -- 1. TIMESTAMPS GO OUT IN THE CLIENT'S OWN ISO-Z SPELLING. §7: "the client upserts by
@@ -41,6 +41,16 @@
 --    to be TOLD about, so no query in this file filters on `deleted_at`. A `where deleted_at
 --    is null` anywhere below would mean a delete on one device never reaches the other, and
 --    would look exactly like "there was nothing to send".
+--
+-- 5. A PUSHED ROW CHANGES ONLY THE COLUMNS IT CARRIES (#91). A build from before a column was
+--    added does not send it, and an upsert that sets every column it lists would store the
+--    missing key as null — every old phone blanking the new column on every edit. So each
+--    upsert's `incoming` set is the row the server HOLDS with the pushed keys laid over it
+--    (`held || pushed`): a missing key carries the held value into `excluded`, and `do update
+--    set col = excluded.col` writes it back unchanged. A key sent as `null` is still a key and
+--    still clears. `held` is read under the caller's RLS, so a row the caller cannot see is
+--    no row, and the upsert meets the same UPDATE policy it always did. The rest of each upsert
+--    — lists, casts, the clock — is untouched.
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 --
 -- ONE TRANSACTION, BY CONSTRUCTION. §7 says the push is one transactional call and has no
@@ -329,7 +339,10 @@ begin
   perform public.sync_reject_unknown_keys('dives', v_changes->'dives');
 
   with incoming as (
-    select * from jsonb_populate_recordset(null::public.dives, coalesce(v_changes->'dives', '[]'::jsonb))
+    select merged.*
+      from jsonb_array_elements(coalesce(v_changes->'dives', '[]'::jsonb)) as pushed(value)
+      left join public.dives as held on held.id = (pushed.value->>'id')::uuid
+      cross join lateral jsonb_populate_record(null::public.dives, coalesce(to_jsonb(held), '{}'::jsonb) || pushed.value) as merged
   ),
   upserted as (
     insert into public.dives as t (
@@ -382,7 +395,10 @@ begin
   perform public.sync_reject_unknown_keys('certifications', v_changes->'certifications');
 
   with incoming as (
-    select * from jsonb_populate_recordset(null::public.certifications, coalesce(v_changes->'certifications', '[]'::jsonb))
+    select merged.*
+      from jsonb_array_elements(coalesce(v_changes->'certifications', '[]'::jsonb)) as pushed(value)
+      left join public.certifications as held on held.id = (pushed.value->>'id')::uuid
+      cross join lateral jsonb_populate_record(null::public.certifications, coalesce(to_jsonb(held), '{}'::jsonb) || pushed.value) as merged
   ),
   upserted as (
     insert into public.certifications as t (
@@ -409,7 +425,10 @@ begin
   perform public.sync_reject_unknown_keys('gear_items', v_changes->'gear_items');
 
   with incoming as (
-    select * from jsonb_populate_recordset(null::public.gear_items, coalesce(v_changes->'gear_items', '[]'::jsonb))
+    select merged.*
+      from jsonb_array_elements(coalesce(v_changes->'gear_items', '[]'::jsonb)) as pushed(value)
+      left join public.gear_items as held on held.id = (pushed.value->>'id')::uuid
+      cross join lateral jsonb_populate_record(null::public.gear_items, coalesce(to_jsonb(held), '{}'::jsonb) || pushed.value) as merged
   ),
   upserted as (
     insert into public.gear_items as t (
@@ -435,7 +454,7 @@ begin
   -- fresh one, which is why this column carries no `gen_random_uuid()` fallback in file 2.
   --
   -- `series` is `jsonb` (file 2's own comment on the table records why, in full) so it needs no
-  -- special-casing here: `jsonb_populate_recordset` below folds the incoming JSON array straight
+  -- special-casing here: `jsonb_populate_record` below folds the incoming JSON array straight
   -- into the column, and `sync_row`'s generic `to_jsonb(row)` on the way back out hands it back
   -- as that same array — exactly the round trip `tanks`/`gear` already get above, and
   -- `coalesce(incoming.series, '[]'::jsonb)` matches their own null-guard rather than a bare
@@ -443,7 +462,10 @@ begin
   perform public.sync_reject_unknown_keys('dive_samples', v_changes->'dive_samples');
 
   with incoming as (
-    select * from jsonb_populate_recordset(null::public.dive_samples, coalesce(v_changes->'dive_samples', '[]'::jsonb))
+    select merged.*
+      from jsonb_array_elements(coalesce(v_changes->'dive_samples', '[]'::jsonb)) as pushed(value)
+      left join public.dive_samples as held on held.id = (pushed.value->>'id')::uuid
+      cross join lateral jsonb_populate_record(null::public.dive_samples, coalesce(to_jsonb(held), '{}'::jsonb) || pushed.value) as merged
   ),
   upserted as (
     insert into public.dive_samples as t (
@@ -467,7 +489,10 @@ begin
   perform public.sync_reject_unknown_keys('profiles', v_changes->'profiles');
 
   with incoming as (
-    select * from jsonb_populate_recordset(null::public.profiles, coalesce(v_changes->'profiles', '[]'::jsonb))
+    select merged.*
+      from jsonb_array_elements(coalesce(v_changes->'profiles', '[]'::jsonb)) as pushed(value)
+      left join public.profiles as held on held.id = v_uid
+      cross join lateral jsonb_populate_record(null::public.profiles, coalesce(to_jsonb(held), '{}'::jsonb) || pushed.value) as merged
   ),
   upserted as (
     insert into public.profiles as t (
@@ -486,9 +511,11 @@ begin
   v_out := v_out || jsonb_build_object('profiles', v_rows);
 
   -- ── dive_sites ─────────────────────────────────────────────────────────────────────────
-  -- The two community tables are read key by key out of the raw payload rather than through
-  -- `jsonb_populate_recordset`, because their point is one PostGIS `location` where SQLite
+  -- The two community tables are read key by key out of the payload rather than through
+  -- `jsonb_populate_record`, because their point is one PostGIS `location` where SQLite
   -- holds a latitude/longitude pair (§6) — there is no composite mapping that could do it.
+  -- The payload is rule 5's: the held row as `sync_site` renders it, pair included, with the
+  -- pushed keys laid over it, so a site pushed without a key keeps what the server held.
   --
   -- ST_MakePoint takes (X, Y) = (LONGITUDE, LATITUDE). Getting that pair backwards is the
   -- classic silent PostGIS bug — every dive site quietly lands in the wrong hemisphere and
@@ -517,7 +544,9 @@ begin
      and not exists (select 1 from public.dive_sites as held where held.id = pushed.id);
 
   with incoming as (
-    select value as payload from jsonb_array_elements(coalesce(v_changes->'dive_sites', '[]'::jsonb))
+    select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value as payload
+      from jsonb_array_elements(coalesce(v_changes->'dive_sites', '[]'::jsonb)) as pushed(value)
+      left join public.dive_sites as held on held.id = (pushed.value->>'id')::uuid
   ),
   upserted as (
     insert into public.dive_sites as t (
@@ -629,7 +658,9 @@ begin
   perform public.sync_reject_unknown_keys('dive_centers', v_changes->'dive_centers', array['latitude', 'longitude']);
 
   with incoming as (
-    select value as payload from jsonb_array_elements(coalesce(v_changes->'dive_centers', '[]'::jsonb))
+    select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value as payload
+      from jsonb_array_elements(coalesce(v_changes->'dive_centers', '[]'::jsonb)) as pushed(value)
+      left join public.dive_centers as held on held.id = (pushed.value->>'id')::uuid
   ),
   upserted as (
     insert into public.dive_centers as t (

@@ -647,6 +647,62 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
   });
 });
 
+describe('a pushed row changes only the columns it carries (#91)', () => {
+  /**
+   * Each upsert's `incoming` set, keyed by the payload table it reads. Read out of the body by its
+   * own parentheses rather than by a pattern for the whole CTE, so a set that changed shape is
+   * reported as the text it now has rather than as "no match".
+   */
+  const incomingSets = new Map<string, string>();
+  for (const match of push.body.matchAll(/with incoming as \(/g)) {
+    const open = match.index + match[0].length - 1;
+    const text = push.body.slice(open + 1, matchParen(push.body, open)).trim();
+    const table = /v_changes->'([a-z_]+)'/.exec(text)?.[1];
+    if (table === undefined) throw new Error(`an incoming set that reads no payload table: ${text}`);
+    incomingSets.set(table, text);
+  }
+
+  // `profiles` is the caller's own row: its id is `auth.uid()`, never the payload's (§6).
+  const heldJoin = (table: string) =>
+    table === 'profiles' ? 'held.id = v_uid' : "held.id = (pushed.value->>'id')::uuid";
+
+  /**
+   * **The rule, in one place per table.** An old build does not send a column it does not know,
+   * and the upsert sets every column it lists — so before #91 a missing key arrived as a null and
+   * blanked what the server held. Laying the pushed keys over the server's own copy of the row
+   * makes a missing key carry the held value into `excluded`, and the unchanged `do update set
+   * col = excluded.col` writes it back as it was. An explicit `null` is a key, and still clears.
+   *
+   * The held copy is rendered the way the client sees the row — `sync_site` for the two tables
+   * with a point, so a site's pair is there to lay over — and read under the caller's RLS, so a
+   * row the caller cannot see is no row at all, exactly as before.
+   */
+  it.each(PUSHED_TABLES)("%s reads its row as the server's copy with the pushed keys laid over it", (table) => {
+    const from =
+      `from jsonb_array_elements(coalesce(v_changes->'${table}', '[]'::jsonb)) as pushed(value) ` +
+      `left join public.${table} as held on ${heldJoin(table)}`;
+    const expected = schemaColumns(table).includes('location')
+      ? `select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value as payload ${from}`
+      : `select merged.* ${from} cross join lateral jsonb_populate_record(null::public.${table}, ` +
+        `coalesce(to_jsonb(held), '{}'::jsonb) || pushed.value) as merged`;
+    expect(incomingSets.get(table)).toBe(expected);
+  });
+
+  it('sets every column from excluded or the clock, so an absent key writes the held value back', () => {
+    // The overlay works only because the update copies `excluded` and nothing else. A `coalesce(
+    // excluded.x, t.x)` would make a pushed null unable to clear; an expression reading the payload
+    // would bypass the held copy altogether.
+    const stray: string[] = [];
+    for (const upsert of upserts) {
+      for (const [column, expression] of upsert.updated) {
+        if (expression !== `excluded.${column}` && expression !== 'v_now') stray.push(`${upsert.table}.${column} = ${expression}`);
+      }
+    }
+    expect(stray).toEqual([]);
+    expect(incomingSets.size).toBe(PUSHED_TABLES.length);
+  });
+});
+
 describe('the guarantees that fail without an error (DESIGN.md §6, §7)', () => {
   it('returns timestamps in the client\'s own toISOString() spelling (§7)', () => {
     // §7: "the client upserts by comparing updated_at", and that is a STRING comparison on a
