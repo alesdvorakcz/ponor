@@ -172,6 +172,19 @@ const CLOSED_TABLES: Record<string, string> = {
 };
 
 /**
+ * **The tables a guest reads** (#28, the owner's call of 2026-12-01: guests see community sites and
+ * centres, read-only). `anon` gets SELECT on these three and nothing else on any table, each through
+ * a policy of its own — separate from the signed-in one because #54 gives the two roles different
+ * rules (a place in review is its creator's alone). The reason is stated per table so the list
+ * cannot grow by accident.
+ */
+const GUEST_READ_TABLES: Record<string, string> = {
+  dive_sites: 'The community catalogue a guest picks from, maps and downloads (#28).',
+  dive_centers: 'The community catalogue a guest picks from, maps and downloads (#28).',
+  dive_regions: "The region list every site points into, pulled with the catalogue (#91, #28).",
+};
+
+/**
  * Every column that references `auth.users`, and what an account deletion does to the rows
  * that carry it. §8 makes in-app deletion a hard App Store requirement and §5 says community
  * rows are never hard-deleted, and **this list is where those two are reconciled**: M2c's
@@ -618,8 +631,10 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // an exact count over every `grant` in the tree would have turned red on a statement
     // that has nothing to do with hard-deleting a row. The DELETE sweep below stays over
     // ALL of them, because a `grant delete` anywhere is the thing being refused.
+    // One grant to `authenticated` per open table, plus one SELECT to `anon` per guest-read table
+    // (#28), each pinned below.
     expect(grants.filter((statement) => /\bon table\b/i.test(statement)).length).toBe(
-      allTables.length - Object.keys(CLOSED_TABLES).length,
+      allTables.length - Object.keys(CLOSED_TABLES).length + Object.keys(GUEST_READ_TABLES).length,
     );
     // …and the closed ones carry none, each for its stated reason (#91).
     for (const table of Object.keys(CLOSED_TABLES)) {
@@ -634,14 +649,38 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     expect(policies.filter((statement) => /\bfor delete\b/i.test(statement))).toEqual([]);
   });
 
-  it('names authenticated on every policy and anon on none (§5)', () => {
+  it('names authenticated on every policy but the three a guest reads through (§5, #28)', () => {
     // A policy with no `to` clause applies to PUBLIC, which includes `anon` — the role the
     // publishable key in a downloadable app authenticates as. Every policy says who it is
-    // for, out loud.
+    // for, out loud: `authenticated`, or — for the three tables a guest reads (#28) — `anon`
+    // alone, SELECT alone, through a policy of its own.
     const policies = postgres.statements.filter((statement) => /^create policy\b/i.test(statement));
     expect(policies.length).toBeGreaterThan(0);
-    expect(policies.filter((statement) => !/\bto authenticated\b/i.test(statement))).toEqual([]);
-    expect(policies.filter((statement) => /\banon\b/i.test(statement))).toEqual([]);
+    const guestPolicies = Object.keys(GUEST_READ_TABLES).map(
+      (table) => `create policy ${table}_select_guest on public.${table} for select to anon using (true)`,
+    );
+    for (const policy of guestPolicies) expect(policies).toContain(policy);
+    const others = policies.filter((statement) => !guestPolicies.includes(statement));
+    expect(others.filter((statement) => !/\bto authenticated\b/i.test(statement))).toEqual([]);
+    expect(others.filter((statement) => /\banon\b/i.test(statement))).toEqual([]);
+  });
+
+  it('grants anon SELECT on the three guest-read tables and nothing on any other (#28)', () => {
+    // Every statement that names `anon` on a table: the revoke every table opens with, and the
+    // three SELECTs below. Nothing else — no insert, no update, no other table.
+    const anonOnTables = postgres.statements.filter(
+      (statement) => /\banon\b/i.test(statement) && /\bon table\b/i.test(statement) && !/^revoke\b/i.test(statement),
+    );
+    expect(anonOnTables.sort()).toEqual(
+      Object.keys(GUEST_READ_TABLES)
+        .map((table) => `grant select on table public.${table} to anon`)
+        .sort(),
+    );
+    for (const table of Object.keys(GUEST_READ_TABLES)) {
+      expect(allTables).toContain(table);
+      expect(Object.keys(CLOSED_TABLES)).not.toContain(table);
+    }
+    expect(Object.values(GUEST_READ_TABLES).filter((reason) => reason.trim().length < 20)).toEqual([]);
   });
 
   it('decides for every table what an account deletion does to it (§5, §8)', () => {

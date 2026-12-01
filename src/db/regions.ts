@@ -47,8 +47,9 @@ export async function applyPulledRegions(db: Db, rows: readonly DiveRegion[]): P
 }
 
 /**
- * §7.4's sign-out erase, for the region list: it arrived by pull, so a guest never had it, and the
- * next account's first pull brings it back whole. **`EVERY_ROW` is not decoration** — db/wipe.ts
+ * §7.4's sign-out erase, for the region list: it goes with the catalogue, because a signed-out
+ * phone keeps nothing that came from the account (#28), and the next pull — a guest's download or
+ * an account's first pull — brings it back whole. **`EVERY_ROW` is not decoration** — db/wipe.ts
  * has why: without a WHERE, SQLite truncates without telling anything on screen.
  */
 export async function wipeDiveRegions(db: Db): Promise<void> {

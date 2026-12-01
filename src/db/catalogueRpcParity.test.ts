@@ -281,13 +281,16 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
     }
   });
 
-  it('revokes execute from PUBLIC and grants it to authenticated alone (§5)', () => {
+  it('revokes execute from PUBLIC, and grants anon the catalogue reads and nothing else (§5, #28)', () => {
     // A new function is executable by PUBLIC, which includes `anon` — the role the publishable
-    // key inside a downloadable app authenticates as. It matters twice over here: `anon`
-    // reaching `delete_account` would be an anonymous caller reaching a `security definer`
-    // function, and `anon` reaching `suggest_site_edit` would be an unauthenticated writer into
-    // a queue a human reads. The signature is derived from each declaration, so a renamed
-    // argument type cannot leave a grant pointing at a function that no longer exists.
+    // key inside a downloadable app authenticates as. Since #28 a guest searches the catalogue and
+    // gets *Did you mean …?*, so `anon` is granted — by name, never through PUBLIC — the three
+    // catalogue reads and the six helpers they call as the invoker. It matters twice over that it
+    // is granted nothing else: `anon` reaching `delete_account` would be an anonymous caller
+    // reaching a `security definer` function, and `anon` reaching `suggest_site_edit` would be an
+    // unauthenticated writer into a queue a human reads. The signature is derived from each
+    // declaration, so a renamed argument type cannot leave a grant pointing at a function that no
+    // longer exists.
     const statements = rpc.statements.map((statement) => statement.toLowerCase());
 
     for (const declared of rpc.functions) {
@@ -295,25 +298,53 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
         .map((arg) => arg.replace(/\s+default\s+.*$/i, '').trim().split(/\s+/).slice(1).join(' '))
         .join(', ');
       const signature = `${declared.name}(${types})`;
+      const to = GUEST_CALLABLE.includes(declared.name) ? 'anon, authenticated' : 'authenticated';
       expect(statements).toContain(`revoke all on function ${signature} from public`);
-      expect(statements).toContain(`grant execute on function ${signature} to authenticated`);
+      expect(statements).toContain(`grant execute on function ${signature} to ${to}`);
     }
 
     const grants = statements.filter((statement) => statement.startsWith('grant '));
     expect(grants.length).toBe(rpc.functions.length);
-    expect(grants.filter((statement) => /\banon\b/.test(statement))).toEqual([]);
+    expect(
+      grants
+        .filter((statement) => /\banon\b/.test(statement))
+        .map((statement) => /function (\S+)\(/.exec(statement)?.[1])
+        .sort(),
+    ).toEqual([...GUEST_CALLABLE].sort());
+    expect(GUEST_CALLABLE).not.toContain('public.suggest_site_edit');
+    expect(GUEST_CALLABLE).not.toContain('public.delete_account');
   });
 
-  it('will do nothing at all for a caller with no account (§1, §5)', () => {
-    // File 3 names `anon` in no policy, so a mis-granted EXECUTE would otherwise show up as an
-    // empty catalogue rather than as an error — and an empty catalogue is what a young
-    // community looks like, so nobody would notice.
-    for (const declared of [...CATALOGUE_READS, suggest, deleteAccount]) {
+  it('answers a guest from the three catalogue reads, and refuses one everywhere else (§1, §5, #28)', () => {
+    // A guest reads the catalogue (#28): the three reads ask for no session, and what they return
+    // is decided by file 3's policies — the guest ones as much as the signed-in ones.
+    for (const declared of CATALOGUE_READS) {
+      expect(`${declared.name}: ${declared.body}`).not.toContain('auth.uid()');
+      expect(`${declared.name}: ${declared.body}`).not.toContain('28000');
+    }
+    // A suggestion and an account deletion still need an account, and refuse loudly without one.
+    for (const declared of [suggest, deleteAccount]) {
       expect(`${declared.name}: ${declared.body}`).toMatch(/if v_uid is null then raise exception/);
       expect(declared.body).toMatch(/v_uid uuid := \(select auth\.uid\(\)\)/);
     }
   });
 });
+
+/**
+ * **What file 6 lets a guest call** (#28): the three catalogue reads and every helper they call as
+ * the invoker, which needs EXECUTE of its own.
+ */
+const GUEST_CALLABLE = [
+  'public.name_fold',
+  'public.folded_names',
+  'public.alt_names_fold',
+  'public.alt_name_similarity',
+  'public.best_alt_name',
+  'public.name_match_floor',
+  'public.search_sites',
+  'public.search_centers',
+  'public.similar_sites',
+];
 
 describe('delete_account — what goes, what stays (DESIGN.md §5, §8)', () => {
   it('names no account but the caller\'s own', () => {

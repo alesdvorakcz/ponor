@@ -98,6 +98,7 @@ async function appStateChange(next: AppStateStatus) {
 describe('§7.5’s save trigger', () => {
   it('asks for a debounced cycle when a row is stamped for the server', async () => {
     const engine = fakeEngine();
+    signedIn();
     await render(<Harness engine={engine} />);
 
     expect(engine.requestAfterSave).not.toHaveBeenCalled();
@@ -114,7 +115,10 @@ describe('§7.5’s save trigger', () => {
    */
   it('never asks for an immediate cycle on a save', async () => {
     const engine = fakeEngine();
+    signedIn();
     await render(<Harness engine={engine} />);
+    // The session arriving asked for one; the saves below may not.
+    engine.request.mockClear();
 
     await act(async () => {
       stampLocalWrite();
@@ -128,6 +132,7 @@ describe('§7.5’s save trigger', () => {
    * longer exists. */
   it('stops listening when it unmounts', async () => {
     const engine = fakeEngine();
+    signedIn();
     const tree = await render(<Harness engine={engine} />);
     await tree.unmount();
 
@@ -138,17 +143,36 @@ describe('§7.5’s save trigger', () => {
   });
 
   /**
-   * **It asks even when nobody is signed in**, and that is the design rather than a hole: the
-   * refusal has exactly one owner, and it is the engine, which re-reads the session at the
-   * moment the cycle would run. A second copy of the rule here would differ from the first in
-   * precisely the case that matters — a window armed while signed in, firing ten seconds after
-   * the diver signed out.
+   * **A guest's save arms nothing** (#28). Signed out, a cycle is a catalogue download and a save
+   * has nothing to send, so a window per save would be a download ten seconds after every dive for
+   * no reason. A window armed while signed in still fires after a sign-out, and the engine — which
+   * re-reads the session when the cycle runs — makes that cycle a guest's download, never a push.
    */
-  it('leaves the signed-out refusal to the engine rather than keeping a copy of it', async () => {
+  it('arms no save window while nobody is signed in (#28)', async () => {
     const engine = fakeEngine();
     signedOut();
     await render(<Harness engine={engine} />);
 
+    await act(async () => {
+      stampLocalWrite();
+    });
+    expect(engine.requestAfterSave).not.toHaveBeenCalled();
+  });
+
+  it('starts listening to saves when a session arrives, and stops when it ends (#28)', async () => {
+    const engine = fakeEngine();
+    signedOut();
+    const tree = await render(<Harness engine={engine} />);
+
+    signedIn();
+    await tree.rerender(<Harness engine={engine} />);
+    await act(async () => {
+      stampLocalWrite();
+    });
+    expect(engine.requestAfterSave).toHaveBeenCalledTimes(1);
+
+    signedOut();
+    await tree.rerender(<Harness engine={engine} />);
     await act(async () => {
       stampLocalWrite();
     });
@@ -212,9 +236,27 @@ describe('the trigger §7.5 does not name, and the app cannot work without', () 
   it('syncs when a session arrives', async () => {
     const engine = fakeEngine();
     const tree = await render(<Harness engine={engine} />);
-    expect(engine.request).not.toHaveBeenCalled();
+    // Signed out at mount: one guest download (#28).
+    expect(engine.request).toHaveBeenCalledTimes(1);
 
     signedIn();
+    await tree.rerender(<Harness engine={engine} />);
+    expect(engine.request).toHaveBeenCalledTimes(2);
+  });
+
+  /**
+   * **A guest's download is asked for once the session read has answered** (#28) — on a phone that
+   * has never had an account as much as after a sign-out. Not before: until `resolved`, "no
+   * session" may be a diver whose keychain is still being read, and the engine would decide that
+   * at run time anyway; asking twice is a cycle for nothing.
+   */
+  it('asks for the guest download once the session read has answered, and not before (#28)', async () => {
+    const engine = fakeEngine();
+    authSession.mockReturnValue({ session: null, resolved: false });
+    const tree = await render(<Harness engine={engine} />);
+    expect(engine.request).not.toHaveBeenCalled();
+
+    signedOut();
     await tree.rerender(<Harness engine={engine} />);
     expect(engine.request).toHaveBeenCalledTimes(1);
   });
@@ -247,11 +289,13 @@ describe('the trigger §7.5 does not name, and the app cannot work without', () 
   });
 
   /**
-   * **A session ending drops what was scheduled**, which is the one thing standing between a
-   * save window armed ten seconds ago and a cycle that pulls an account's whole logbook back
-   * onto the device that has just left it (§7.4).
+   * **A session ending drops what was scheduled**, and only then asks for the guest download
+   * that brings the catalogue back after §7.4's erase (#28). The order is the point: a save window
+   * armed ten seconds ago is dropped first, and the cycle asked for afterwards reads the session
+   * when it runs — gone — so it is a catalogue download and never a pull of the account's logbook
+   * onto the device that has just left it.
    */
-  it('stops the engine when the session ends, and asks for nothing', async () => {
+  it('stops the engine when the session ends, then asks for the guest download (#28)', async () => {
     const engine = fakeEngine();
     signedIn();
     const tree = await render(<Harness engine={engine} />);
@@ -261,8 +305,9 @@ describe('the trigger §7.5 does not name, and the app cannot work without', () 
     signedOut();
     await tree.rerender(<Harness engine={engine} />);
 
-    expect(engine.stop).toHaveBeenCalled();
-    expect(engine.request).not.toHaveBeenCalled();
+    expect(engine.stop).toHaveBeenCalledTimes(1);
+    expect(engine.request).toHaveBeenCalledTimes(1);
+    expect(engine.stop.mock.invocationCallOrder[0]).toBeLessThan(engine.request.mock.invocationCallOrder[0] ?? 0);
   });
 
   it('stops the engine when it unmounts', async () => {

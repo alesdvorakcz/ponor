@@ -7,6 +7,8 @@
 --                                  come back and the client clears its flags.
 --   pull_changes(last_pulled_at)   the user's changed rows plus the compact community
 --                                  catalogue, with the next watermark from the SERVER clock.
+--   pull_catalogue(last_pulled_at) the compact community catalogue alone, for a GUEST — a
+--                                  phone with no account (#28) — under the same rules.
 --
 -- **None of this has ever been run against Postgres.** Nobody working in this repository has
 -- credentials for the project and none will be added (supabase/README.md, "Keys"). What is
@@ -78,8 +80,12 @@
 -- caller and every policy in file 3 applies to every statement below. `security definer`
 -- would make ownership this file's problem instead of the database's — one missed `where
 -- user_id =` and a diver reads somebody else's logbook. Nothing here needs it. Execute is
--- revoked from PUBLIC (which is how `anon` loses it) and granted to `authenticated` alone,
--- matching file 3's stance that an account is the condition for talking to this server.
+-- revoked from PUBLIC and granted to `authenticated` — and, since #28, to `anon` by name for
+-- `pull_catalogue` and the three renderers it calls as the invoker (`iso_z`, `sync_row`,
+-- `sync_site`), because file 3 now lets a guest read the catalogue and nothing else. Push and the
+-- signed-in pull stay `authenticated` only. (On Supabase, `revoke … from public` does not take
+-- EXECUTE from `anon`, which the project's default privileges grant by name — #60. The grants
+-- below are therefore written out for what a guest NEEDS, so #60 can revoke the rest.)
 --
 -- `set search_path = ''` on every function, with `public.`, `auth.` and `extensions.` names
 -- spelled out. Unqualified names below are `pg_catalog` built-ins, which Postgres searches
@@ -818,13 +824,79 @@ end;
 $$;
 
 
+-- ─── pull_catalogue — a guest's download of the catalogue (#28) ──────────────────────────
+--
+-- Returns `{ server_time, last_pulled_at, changes: { dive_sites, dive_centers, dive_regions } }`:
+-- `pull_changes`' envelope with the caller's own tables left out, because a guest has none.
+--
+-- WHY IT EXISTS. A guest — a phone with no account — reads the community catalogue since #28 (the
+-- owner's call: an empty site picker is what a stranger would otherwise meet). `pull_changes`
+-- cannot serve it: it refuses a caller with no `auth.uid()`, and it reads five private tables
+-- `anon` has no privilege on. So this is the catalogue half on its own.
+--
+-- IT ASKS FOR NO SESSION, AND THAT IS THE POINT. There is no `auth.uid()` here and no `28000`.
+-- It runs as the caller (`security invoker`), so file 3's policies decide what it returns: the
+-- `*_select_guest` policies for `anon`, the signed-in ones for anybody else. When #54 hides a place
+-- in review from everyone but its creator, it does so in those policies and this function follows.
+--
+-- THE THREE READS ARE `pull_changes`' THREE, VERBATIM — the same tables, the same `where`, the
+-- same rendering through `sync_site` / `sync_row`, and so the same wire rows a signed-in phone
+-- gets. They are copied rather than shared through a helper so that `pull_changes`' body stays as
+-- it was; src/db/syncRpcParity.test.ts holds the two copies to one text, so they cannot drift.
+-- Tombstoned, `merged` and `hidden` rows come back for `pull_changes`' reason: a guest's dive that
+-- points at a merged site has to be told where to move.
+--
+-- THE WATERMARK IS `pull_changes`' TOO — the server's clock, one minute early, for the reason
+-- given there. A phone keeps it apart from its account's watermark (src/db/syncState.ts): the
+-- guest download must never move the watermark the account's first pull starts from, or that
+-- pull would skip every row of the account older than it.
+create or replace function public.pull_catalogue(last_pulled_at timestamptz default null)
+  returns jsonb
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+as $$
+declare
+  v_now timestamptz := now();
+  v_overlap constant interval := interval '1 minute';
+  v_out jsonb := '{}'::jsonb;
+  v_rows jsonb;
+begin
+  select coalesce(jsonb_agg(public.sync_site(to_jsonb(s), s.location)), '[]'::jsonb) into v_rows
+    from public.dive_sites as s
+   where last_pulled_at is null or s.updated_at > last_pulled_at;
+  v_out := v_out || jsonb_build_object('dive_sites', v_rows);
+
+  select coalesce(jsonb_agg(public.sync_site(to_jsonb(dc), dc.location)), '[]'::jsonb) into v_rows
+    from public.dive_centers as dc
+   where last_pulled_at is null or dc.updated_at > last_pulled_at;
+  v_out := v_out || jsonb_build_object('dive_centers', v_rows);
+
+  select coalesce(jsonb_agg(public.sync_row(to_jsonb(r))), '[]'::jsonb) into v_rows
+    from public.dive_regions as r
+   where last_pulled_at is null or r.updated_at > last_pulled_at;
+  v_out := v_out || jsonb_build_object('dive_regions', v_rows);
+
+  return jsonb_build_object(
+    'server_time', public.iso_z(v_now),
+    'last_pulled_at', public.iso_z(v_now - v_overlap),
+    'changes', v_out
+  );
+end;
+$$;
+
+
 -- ─── privileges ──────────────────────────────────────────────────────────────────────────
 --
 -- A new function is executable by PUBLIC in Postgres, which includes `anon` — the role the
--- publishable key inside a downloadable app authenticates as. File 3 revokes `anon` on every
--- table and names it in no policy; leaving it EXECUTE here would be that decision undone at a
--- different level. Revoke first, then grant the one role §1 says can talk to this server at
--- all. (Studio connects as the owner, which needs no grant.)
+-- publishable key inside a downloadable app authenticates as. Revoke first, then grant by name:
+-- `authenticated` everything, and `anon` exactly what a guest's catalogue download needs (#28) —
+-- `pull_catalogue` and the three functions it renders rows with, which run as the invoker and so
+-- need EXECUTE of their own. Push and the signed-in pull are never a guest's. (Studio connects as
+-- the owner, which needs no grant. On Supabase, `anon` also holds EXECUTE on every function here
+-- through the project's default privileges, which `revoke … from public` does not remove — #60
+-- revokes those by name and leaves the four below.)
 revoke all on function public.iso_z(timestamptz) from public;
 revoke all on function public.sync_row(jsonb) from public;
 revoke all on function public.sync_site(jsonb, extensions.geography) from public;
@@ -832,11 +904,13 @@ revoke all on function public.sync_json_array(jsonb) from public;
 revoke all on function public.sync_reject_unknown_keys(text, jsonb, text[]) from public;
 revoke all on function public.push_changes(jsonb) from public;
 revoke all on function public.pull_changes(timestamptz) from public;
+revoke all on function public.pull_catalogue(timestamptz) from public;
 
-grant execute on function public.iso_z(timestamptz) to authenticated;
-grant execute on function public.sync_row(jsonb) to authenticated;
-grant execute on function public.sync_site(jsonb, extensions.geography) to authenticated;
+grant execute on function public.iso_z(timestamptz) to anon, authenticated;
+grant execute on function public.sync_row(jsonb) to anon, authenticated;
+grant execute on function public.sync_site(jsonb, extensions.geography) to anon, authenticated;
 grant execute on function public.sync_json_array(jsonb) to authenticated;
 grant execute on function public.sync_reject_unknown_keys(text, jsonb, text[]) to authenticated;
 grant execute on function public.push_changes(jsonb) to authenticated;
 grant execute on function public.pull_changes(timestamptz) to authenticated;
+grant execute on function public.pull_catalogue(timestamptz) to anon, authenticated;

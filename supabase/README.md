@@ -16,7 +16,10 @@ on 2026-11-29, as one paste ([Applying #39](#applying-39-to-a-project-that-alrea
 [Applying #58](#applying-58-to-a-project-that-already-has-files-17).
 \#91 adds the research data structure — four columns on `dive_sites`, the `dive_regions` table, file 9,
 and a `push_changes` that changes only the columns a pushed row carries; what to paste is
-[Applying #91](#applying-91-to-a-project-that-already-has-files-18). **No one working in this repository has credentials for
+[Applying #91](#applying-91-to-a-project-that-already-has-files-18).
+\#28 lets a guest — a phone with no account — read the community catalogue: `anon` SELECT on the three
+catalogue tables, a new `pull_catalogue` in file 4, and file 6's searches answering without a session;
+what to paste is [Applying #28](#applying-28-to-a-project-that-already-has-files-19). **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
 the CLI is supported but not required, and nothing assumes a linked project.
@@ -30,7 +33,7 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 1 | `migrations/20260902090000_extensions.sql` | `postgis`, `pg_trgm` and `unaccent`, all into the `extensions` schema (§5) |
 | 2 | `migrations/20260902090100_schema.sql` | The eight tables of §6 (#91's `dive_regions` among them), plus the `updated_at` and GiST indexes §5 and §7 need |
 | 3 | `migrations/20260902090200_rls.sql` | Row-Level Security on every table, and every policy |
-| 4 | `migrations/20260902090300_sync_rpcs.sql` | `push_changes` and `pull_changes` — §7's whole protocol |
+| 4 | `migrations/20260902090300_sync_rpcs.sql` | `push_changes` and `pull_changes` — §7's whole protocol — and `pull_catalogue`, a guest's catalogue download (#28) |
 | 5 | `migrations/20260902090400_site_edits.sql` | The review queue §5 requires and §6 never listed, and its policies |
 | 6 | `migrations/20260902090500_catalogue_rpcs.sql` | `name_fold`, the four helpers that fold a site's other names (#31), `search_sites`, `search_centers`, `similar_sites`, `suggest_site_edit`, `delete_account`, and the three trigram indexes |
 | 7 | `migrations/20260902090600_site_duplicates.sql` | `site_duplicate_suspicions` — where §5's "flags likely duplicates" puts the flag — and its policies |
@@ -435,6 +438,86 @@ diver:
 `has_function_privilege('anon', 'public.site_details(uuid)', 'execute')` is meant to answer **true**:
 file 9 grants it by name, because guests read researched detail (#28).
 
+### Applying #28 to a project that already has files 1–9
+
+\#28 lets a guest — a phone with no account — read the community catalogue (DESIGN.md §5). On the
+project it is:
+
+- nine statements from file 3, three per table (`grant`, `drop policy if exists`, `create policy`):
+  `anon` gets SELECT on `dive_sites`, `dive_centers` and `dive_regions`, each through a policy of its
+  own, `<table>_select_guest`;
+- file 4 again: a new `pull_catalogue(last_pulled_at)`, the catalogue half of `pull_changes` for a caller
+  with no session, and EXECUTE for `anon` on it and the three renderers it calls (`iso_z`, `sync_row`,
+  `sync_site`);
+- file 6 again: `search_sites`, `search_centers` and `similar_sites` no longer refuse a caller with no
+  session, and `anon` gets EXECUTE on them and the six helpers they call.
+
+Nothing else changes for `anon`: no insert or update anywhere, no private table, no review queue, and
+`push_changes`, `pull_changes`, `suggest_site_edit` and `delete_account` stay signed-in only. One
+`begin … commit`:
+
+```sql
+begin;
+grant select on table public.dive_sites to anon;
+drop policy if exists dive_sites_select_guest on public.dive_sites;
+create policy dive_sites_select_guest on public.dive_sites
+  for select to anon
+  using (true);
+grant select on table public.dive_centers to anon;
+drop policy if exists dive_centers_select_guest on public.dive_centers;
+create policy dive_centers_select_guest on public.dive_centers
+  for select to anon
+  using (true);
+grant select on table public.dive_regions to anon;
+drop policy if exists dive_regions_select_guest on public.dive_regions;
+create policy dive_regions_select_guest on public.dive_regions
+  for select to anon
+  using (true);
+-- the whole of migrations/20260902090300_sync_rpcs.sql (file 4)
+-- the whole of migrations/20260902090500_catalogue_rpcs.sql (file 6)
+commit;
+```
+
+The nine statements are file 3's own, so pasting the whole of file 3 instead does the same. **Keep the
+`drop policy if exists` lines**: without them a second paste fails on a policy that already exists.
+**Then install the build that has #28 in it.** Order inside the paste does not matter — nothing in it reads what another
+part creates — but the build comes after: before the paste, its guest download finds no
+`pull_catalogue`, fails quietly and retries, which is today's behaviour and harmless.
+
+**Do not use an older build signed out once this is pasted.** A build from before #28 calls
+`search_sites` and `search_centers` whether or not anybody is signed in, and stores what they answer. After
+this paste they answer a guest, so that build's guest collects community places — and its sign-in then
+flags every one of them for its first push, because its adoption flags every catalogue row. `push_changes`
+is one transaction and RLS refuses an update to a place somebody else created, so every push from that
+phone fails from then on, and sign-out refuses while rows are unsent. The build with #28 does not flag
+them — but installing it over a wedged phone does not unwedge it, because the flags are already set. The way
+out is deleting the app and installing it again, and **that loses whatever never reached the server**, which on a
+wedged phone is everything since the sign-in: export the logbook first (Settings → export). A signed-in older
+build is unaffected: nothing it calls changed shape.
+
+Every statement can be pasted again: the grants and `create or replace` repeat, and each policy is dropped
+by name before it is created.
+
+**Proven on a throwaway Postgres 16 + PostGIS 3.4** (2026-12-01; #28's PR records the run), with
+Supabase's roles and schema grants reproduced but **not** its default privileges, so every privilege a
+guest uses is shown to come from these files' own grants: files 1–9 as a fresh project; and `main`'s files
+1–9 with a seeded site, centre, dive, region, a merged pair and a tombstone, then this block, then this
+block twice more. The upgraded schema came out identical to the fresh one (columns, defaults, policies,
+RLS, table grants, function privileges, indexes, triggers). On it:
+
+- As `anon`: `pull_catalogue` returns the three tables — merged and tombstoned rows included, sites
+  rendered by `sync_site`, an ISO-Z watermark — and nothing past a later watermark; the three tables
+  read directly; `search_sites` (by name and near a point), `search_centers` and `similar_sites` answer.
+- As `anon`, refused: an insert or update on any catalogue table; `pull_changes`, `push_changes`,
+  `suggest_site_edit`, `delete_account`, `sync_json_array`; a read of every other table.
+- As `authenticated`: `pull_changes` returns its eight keys and the diver's own dive as before, and its
+  catalogue half equals `pull_catalogue`'s; a pushed near twin still raises a duplicate suspicion.
+
+`has_function_privilege('anon', 'public.pull_catalogue(timestamptz)', 'execute')` is meant to answer
+**true**, as are the twelve other functions file 4 and file 6 grant `anon` by name. **#60** revokes the
+rest — the EXECUTE the project's default privileges give `anon` on every other function — and must leave
+these thirteen and `site_details` alone.
+
 <a id="applying-m2q-to-a-project-that-already-has-files-16"></a>
 **Applying M2q to a project that already has files 1–6 is file 7 and then file 4, in that
 order, and nothing else.** File 7 creates `site_duplicate_suspicions`, its two indexes and its
@@ -508,18 +591,16 @@ same commit, or the parity test below goes red, which is what it is for.
 Both are the owner's to overturn; they are recorded here because a default nobody chose is
 how a security model rots.
 
-**An anonymous reader sees nothing.** `anon` — the role the publishable key in the shipped
-app authenticates as — has every privilege revoked on all seven tables of file 2 and is named by no
-policy. §5 says sites and centers are "readable by everyone", and this reads that as every
-*user*: §1 makes an account the condition for syncing at all, the catalogue reaches a
-device through `pull_changes`, and an account-less device never talks to the server. The
-asymmetry decides it — opening this later is two statements, closing it after the
-catalogue and its `created_by` column have been scraped is not possible at all. To open it:
-
-```sql
-grant select on table public.dive_sites to anon;
-create policy dive_sites_select_anon on public.dive_sites for select to anon using (true);
-```
+**An anonymous reader sees the community catalogue and nothing else** (#28). `anon` — the role the
+publishable key in the shipped app authenticates as — has every privilege revoked on every table, and
+gets back SELECT on `dive_sites`, `dive_centers` and `dive_regions` alone, each through a policy of its
+own. M2a had kept the catalogue from `anon` too, reading §5's "readable by everyone" as every *user*, on
+the asymmetry that opening later is two statements while closing after a scrape is impossible. #28 made
+that opening (the owner's call, 2026-12-01): a guest trying the app sees the community's sites and
+centres rather than an empty picker, and the wall was thin anyway — sign-up is free. The accepted cost:
+anyone holding the publishable key reads those three tables through REST, `created_by` (an opaque account
+id per place) included, which is what any free account reads already. The guest policies are separate
+from the signed-in ones because #54 will give the two roles different rules.
 
 **The creator may edit their own site; nobody else may.** §5 verbatim — everyone else taps
 *suggest a correction*, which `suggest_site_edit` (file 6) routes into `site_edits` (file 5).
@@ -905,3 +986,10 @@ place of `dives.equipment`, and file 4. From here a build from before #58 does n
 pasted by the owner before its PR merged, as one script expanded from the block: file 2 (creating
 `dive_regions`), the four `dive_sites` columns, files 3, 9, 8 and 4. A build from before #91 keeps syncing
 after it; the build that has #91 follows the merge, and its first pull is a full one (device migration 0014).
+
+**The ninth run, 2026-12-02 (#28).** [Applying #28](#applying-28-to-a-project-that-already-has-files-19),
+pasted by the owner before its PR merged, as one script: file 3's nine guest statements, file 4 and file 6.
+Checked in the same editor: `has_function_privilege('anon', 'public.pull_catalogue(timestamptz)', 'execute')`
+**true**, `has_table_privilege('anon', 'public.dive_sites', 'select')` **true**, the same for `insert`
+**false**, and three `*_select_guest` policies. From here a build from before #28 must not be used signed out
+(see the section); the build that has #28 follows the merge.

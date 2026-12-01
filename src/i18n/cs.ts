@@ -902,8 +902,7 @@ export const cs = {
         'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
       noDiveSitePositions_other:
         'Žádný z vašich {{count, figure}} zaznamenaných ponorů zatím není na lokalitě s polohou. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
-      noSitesGuest: 'Zatím tu nejsou žádné komunitní lokality. Přijdou s účtem, při první synchronizaci.',
-      noSitesMember:
+      noSites:
         'Zatím tu nejsou žádné komunitní lokality. Lokality přibývají, jak je potápěči přidávají, a další synchronizace je stáhne.',
       noSitePositions_one:
         'Jediná potápěčská lokalita v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
@@ -913,8 +912,7 @@ export const cs = {
         'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
       noSitePositions_other:
         'Žádná z {{count, figure}} potápěčských lokalit v tomto telefonu zatím nemá polohu. Při vytváření nové klepněte na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',
-      noCentresGuest: 'Zatím tu nejsou žádná potápěčská centra. Přijdou s účtem, při první synchronizaci.',
-      noCentresMember:
+      noCentres:
         'Zatím tu nejsou žádná potápěčská centra. Centra přibývají, jak je potápěči přidávají, a další synchronizace je stáhne.',
       noCentrePositions_one:
         'Vaše jediné centrum zatím nemá polohu. Klepnutím na „Všechna centra“ je můžete procházet.',
@@ -952,9 +950,7 @@ export const cs = {
       prefillRows: '{{first}} a {{second}}',
       searchPlaceholder: 'Hledat lokality',
       close: 'Zavřít lokality',
-      noneGuest:
-        'Zatím žádné potápěčské lokality. Novou vytvoříte u ponoru: klepněte na „Lokalita“ a napište název. Zůstane v tomto telefonu, dokud se nepřihlásíte.',
-      noneMember:
+      none:
         'Zatím žádné potápěčské lokality. U ponoru klepněte na „Lokalita“ a napište název — lokalitu najdete, nebo vytvoříte novou. Další synchronizace stáhne ty komunitní.',
       noMatches: 'Hledání neodpovídá žádná lokalita.',
       useThisSite: 'Použít tuto lokalitu',
@@ -968,9 +964,7 @@ export const cs = {
       mail: 'Napsat na {{email}}',
       searchPlaceholder: 'Hledat centra',
       close: 'Zavřít centra',
-      noneGuest:
-        'Zatím žádná potápěčská centra. Nové vytvoříte u ponoru: klepněte na „Centrum“ a napište název. Zůstane v tomto telefonu, dokud se nepřihlásíte.',
-      noneMember:
+      none:
         'Zatím žádná potápěčská centra. U ponoru klepněte na „Centrum“ a napište název — centrum najdete, nebo vytvoříte nové. Další synchronizace stáhne ta komunitní.',
       noMatches: 'Hledání neodpovídá žádné centrum.',
     },

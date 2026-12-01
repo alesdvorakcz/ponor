@@ -340,27 +340,20 @@ it('reports a failed read rather than an empty directory', async () => {
 });
 
 /**
- * **Two sentences, because a guest is not waiting for the same thing a signed-in diver is** — the
- * split the Map's community layer already draws. Both name the way a centre is made since issue
- * #19 (the dive form's *Centre* row, then *Create*), which a guest may use too; only a signed-in
- * diver is promised a sync, because a pull needs an account (§5) and a guest's own centres stay on
- * the phone until they sign in.
+ * **One sentence for a guest and a signed-in diver alike** (#28) — the sites directory's reason:
+ * a guest's phone downloads the community's centres too, so both wait for the next sync.
  */
-it('says why it is empty, and says it differently to a guest', async () => {
+const EMPTY_CENTRES =
+  'No dive centres yet. On a dive, tap “Centre” and type a name to find or create one; your next sync brings the community’s.';
+
+it('says why it is empty, and says the same to a guest as to a signed-in diver (#28)', async () => {
   const guest = textIn(await show()).join(' ');
-  expect(guest).toContain('No dive centres yet');
-  expect(guest).toContain('tap “Centre”');
-  expect(guest).toContain('on this phone until you sign in');
-  expect(guest).not.toContain('sync');
-  expect(guest).not.toContain('“Add”');
+  expect(guest).toContain(EMPTY_CENTRES);
+  expect(guest).not.toContain('until you sign in');
 
   mockUseAuthSession.mockReturnValue({ session: { user: { id: 'u1' } } as never, resolved: true });
   const member = textIn(await show()).join(' ');
-  expect(member).toContain('No dive centres yet');
-  expect(member).toContain('tap “Centre”');
-  expect(member).not.toContain('on this phone');
-  expect(member).not.toContain('“Add”');
-  expect(member).toContain('sync');
+  expect(member).toContain(EMPTY_CENTRES);
 });
 
 // §0.1's sweep: nothing on this screen is painted from outside the sheet, and nothing here is a
@@ -384,19 +377,18 @@ describe('in Czech', () => {
     setActiveLanguage('en');
   });
 
+  it('says the same empty sentence to a guest in Czech (#28)', async () => {
+    expect(textIn(await show()).join(' ')).toContain(
+      'Zatím žádná potápěčská centra. U ponoru klepněte na „Centrum“ a napište název — centrum najdete, nebo vytvoříte nové. Další synchronizace stáhne ta komunitní.',
+    );
+  });
+
   it('heads the directory, counts it and prompts its search in Czech', async () => {
     mockUseDiveCenters.mockReturnValue(catalogueState([centre({ name: 'Ponorka' }), centre({ name: 'Kotelna' })]));
     const said = textIn(await show());
     expect(said).toContain('Potápěčská centra');
     expect(said).toContain('2 centra');
     expect(said).not.toContain('Dive centres');
-  });
-
-  it('says an empty catalogue differently to a guest, in Czech', async () => {
-    mockUseDiveCenters.mockReturnValue(catalogueState([]));
-    const said = textIn(await show()).join(' ');
-    expect(said).toContain('Zůstane v tomto telefonu, dokud se nepřihlásíte.');
-    expect(said).not.toContain('synchronizace');
   });
 
   /**

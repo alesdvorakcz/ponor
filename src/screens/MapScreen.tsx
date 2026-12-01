@@ -23,7 +23,6 @@ import {
   type MapMarkRef,
 } from '../components/DiveMap';
 import { DiveRow } from '../components/DiveRow';
-import { useAuthSession } from '../cloud/useAuthSession';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
@@ -410,7 +409,6 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   // (db/useDiveCenters.ts). Now that both are drawn at once, that split is what lets one of them
   // fail while the other keeps its marks.
   const centres = useDiveCenters();
-  const { session } = useAuthSession();
   /**
    * **What is switched on. Opens on the diver's own dives and nothing else** — which is exactly
    * what the tab did before it was a filter, so a diver who never touches the control sees no
@@ -748,12 +746,11 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     }
     if (shown.has('community') && catalogue.resolved && !catalogue.error) {
       if (catalogue.sites.length === 0) {
-        // **Two sentences, because a guest is not waiting for the same thing a signed-in diver
-        // is.** Community rows reach a device only through a pull (§5, §7), and §7.4 erases them
-        // on the way out precisely because "a guest never had them" — so a guest's table holds
-        // only the places they created (issue #19), and a guest who has none is told that sites
-        // arrive with an account rather than that their next sync will bring them.
-        reasons.push(t(session === null ? 'map.noSitesGuest' : 'map.noSitesMember'));
+        // **One sentence for a guest and a signed-in diver alike** (#28). Community rows reach a
+        // device through a download, a guest's included, so both are waiting for the same thing:
+        // the next sync. (Until #28 a guest read no community rows and was told sites arrive with
+        // an account.)
+        reasons.push(t('map.noSites'));
       } else {
         // **The device holds sites and none of them can be drawn, which is a different sentence
         // from "there are none"** — and it did not exist before M3e, though the state always
@@ -770,10 +767,8 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     }
     if (shown.has('centers') && centres.resolved && !centres.error) {
       if (centres.centers.length === 0) {
-        // **The same guest/member split**, and for the same reason: community centres reach this
-        // table only through a pull, which §5 puts behind an account; a guest's table holds only
-        // the centres they created (issue #19).
-        reasons.push(t(session === null ? 'map.noCentresGuest' : 'map.noCentresMember'));
+        // **The same one sentence**, for the same reason (#28).
+        reasons.push(t('map.noCentres'));
       } else {
         // §2.3 is why: *"a centre inherits its name alone — the form's pin is where the diver
         // entered the water, so writing it to a centre files a dive site as the shop's address"*.

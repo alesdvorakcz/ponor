@@ -35,7 +35,7 @@ import {
   gearItems,
   type DiveSample,
 } from '../db/schema';
-import { getLastPulledAt, recordPull } from '../db/syncState';
+import { getGuestCatalogueWatermark, getLastPulledAt, recordPull } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { groupDivesByPlace } from '../domain/mapSites';
 import {
@@ -46,11 +46,14 @@ import {
   type ServerTable,
   type WireRow,
 } from '../testing/fakeSyncServer';
+import { createLocalLogbook } from './localLogbook';
 import {
   countUnsyncedRows,
   fromWireRow,
+  PULL_CATALOGUE_RPC,
   PULL_RPC,
   PUSH_RPC,
+  pullCatalogue,
   pullChanges,
   PULLED_ONLY_TABLES,
   pushPendingRows,
@@ -1671,5 +1674,127 @@ describe('a dive deleted on another device, and its profile here (#9)', () => {
 
     expect(server.row('dive_samples', 'd1')?.deleted_at).not.toBeNull();
     expect(await countUnsyncedRows(db)).toBe(0);
+  });
+});
+
+/**
+ * **A guest's catalogue download (#28).** A phone with no account reads the community catalogue
+ * through `pull_catalogue`: the three catalogue tables and nothing else, under a watermark of its
+ * own that the account's first pull never sees.
+ */
+describe("pullCatalogue — a guest's download (#28)", () => {
+  let guest: SupabaseClient;
+
+  beforeEach(() => {
+    guest = fakeSupabaseClient(server, { session: null }) as unknown as SupabaseClient;
+  });
+
+  const catalogueCalls = () => server.calls.filter((call) => call.rpc === PULL_CATALOGUE_RPC);
+
+  it('downloads the community sites, centres and regions, clean, from nothing', async () => {
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'shark-point', name: 'Shark Point' }));
+    server.seed('dive_centers', wireRow('dive_centers', { id: 'emperor', name: 'Emperor' }));
+    server.seed('dive_regions', wireRow('dive_regions', { id: 'red-sea', name: 'Red Sea', countries: ['EG'] }));
+
+    const written = await pullCatalogue(db, guest);
+
+    expect(catalogueCalls().map((call) => call.args)).toEqual([{ last_pulled_at: null }]);
+    expect((await listDiveSites(db)).map((row) => row.id)).toEqual(['shark-point']);
+    expect((await listDiveCenters(db)).map((row) => row.id)).toEqual(['emperor']);
+    expect((await db.select().from(localSchema.diveRegions)).map((row) => row.id)).toEqual(['red-sea']);
+    expect(await isDirty(diveSites, 'shark-point')).toBe(false);
+    expect(await isDirty(diveCenters, 'emperor')).toBe(false);
+    expect(written).toBe(3);
+    // It asks for nothing a guest has not got, and moves nothing of the account's.
+    expect(server.calls.map((call) => call.rpc)).toEqual([PULL_CATALOGUE_RPC]);
+    expect(await getLastPulledAt(db)).toBeNull();
+  });
+
+  it('asks from its own watermark the next time, and never from the account’s', async () => {
+    await recordPull(db, '2099-01-01T00:00:00.000Z');
+    await pullCatalogue(db, guest);
+    const first = await getGuestCatalogueWatermark(db);
+    expect(first).not.toBeNull();
+
+    await pullCatalogue(db, guest);
+
+    expect(catalogueCalls().map((call) => call.args)).toEqual([{ last_pulled_at: null }, { last_pulled_at: first }]);
+    expect(await getLastPulledAt(db)).toBe('2099-01-01T00:00:00.000Z');
+  });
+
+  it('writes the catalogue tables alone, whatever else an answer carries', async () => {
+    const answering = {
+      rpc: async () => ({
+        data: {
+          server_time: '2026-09-02T09:01:00.000Z',
+          last_pulled_at: '2026-09-02T09:00:00.000Z',
+          changes: {
+            dives: [wireRow('dives', { id: 'not-mine', date: '2026-08-16' })],
+            dive_sites: [wireRow('dive_sites', { id: 'shark-point', name: 'Shark Point' })],
+          },
+        },
+        error: null,
+      }),
+      auth: { getSession: async () => ({ data: { session: null } }) },
+    } as unknown as SupabaseClient;
+
+    await pullCatalogue(db, answering);
+
+    expect(await listDives(db)).toEqual([]);
+    expect((await listDiveSites(db)).map((row) => row.id)).toEqual(['shark-point']);
+    expect(await getGuestCatalogueWatermark(db)).toBe('2026-09-02T09:00:00.000Z');
+  });
+
+  it('moves a guest’s dive onto the survivor of a merge it delivers (§5, M2r)', async () => {
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'folded', name: 'Blue Hole' }));
+    await pullCatalogue(db, guest);
+    const dive = await createDive(db, { date: '2026-08-16', siteId: 'folded', siteName: 'Blue Hole' });
+
+    server.tick(120_000);
+    server.seed(
+      'dive_sites',
+      wireRow('dive_sites', { id: 'folded', name: 'Blue Hole', status: 'merged', merged_into: 'survivor', updated_at: server.now() }),
+    );
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'survivor', name: 'Blue Hole (Gozo)', updated_at: server.now() }));
+    await pullCatalogue(db, guest);
+
+    expect((await getDive(db, dive.id))?.siteId).toBe('survivor');
+  });
+
+  it('leaves the rows and its watermark where they were when the server refuses', async () => {
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'shark-point', name: 'Shark Point' }));
+    server.refusal = { message: 'offline', code: 'PGRST000' };
+
+    await expect(pullCatalogue(db, guest)).rejects.toThrow();
+
+    expect(await listDiveSites(db)).toEqual([]);
+    expect(await getGuestCatalogueWatermark(db)).toBeNull();
+  });
+
+  /**
+   * Review Focus 1: a guest signs in while a download is still on its way. The download lands after
+   * the sign-in's adoption; the account's first pull must still start from nothing, and nothing
+   * either download wrote may go up as this diver's.
+   */
+  it('cannot reach the account’s first pull or push, even when it lands after the sign-in', async () => {
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'shark-point', name: 'Shark Point' }));
+    await pullCatalogue(db, guest);
+    const own = await createDiveSite(db, { name: 'Our Reef' });
+
+    const logbook = createLocalLogbook({ db, client: () => client, exclusive: (work) => work() });
+    if (!logbook.wired) throw new Error('the seam under test is not wired');
+    await logbook.adopt();
+    server.tick(120_000);
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'ras-mohammed', name: 'Ras Mohammed', updated_at: server.now() }));
+    await pullCatalogue(db, guest);
+    server.calls.length = 0;
+
+    await syncNow(db, client);
+
+    const pull = server.calls.find((call) => call.rpc === PULL_RPC);
+    expect(pull?.args).toEqual({ last_pulled_at: null });
+    const push = server.calls.find((call) => call.rpc === PUSH_RPC);
+    const pushed = ((push?.args.changes ?? {}) as Record<string, { id: string }[] | undefined>).dive_sites ?? [];
+    expect(pushed.map((row) => row.id)).toEqual([own.id]);
   });
 });

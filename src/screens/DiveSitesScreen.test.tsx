@@ -371,27 +371,22 @@ it('reports a failed read rather than an empty directory', async () => {
 });
 
 /**
- * **Two sentences, because a guest is not waiting for the same thing a signed-in diver is** — the
- * split the Map's community layer and the centres directory both draw. Both name the way a site is
- * made since issue #19 (the dive form's *Site* row, then *Create*), which a guest may use too; only
- * a signed-in diver is promised a sync, because a pull needs an account (§5) and a guest's own
- * sites stay on the phone until they sign in.
+ * **One sentence for a guest and a signed-in diver alike** (#28). Until #28 a guest could not read
+ * the catalogue and was told so; now a guest's phone downloads it too, so what an empty directory
+ * waits for is the same for both — the next sync. That a guest's *own* new site stays on the phone
+ * until they sign in is said where it is created, not here.
  */
-it('says why it is empty, and says it differently to a guest', async () => {
+const EMPTY_SITES =
+  'No dive sites yet. On a dive, tap “Site” and type a name to find or create one; your next sync brings the community’s.';
+
+it('says why it is empty, and says the same to a guest as to a signed-in diver (#28)', async () => {
   const guest = textIn(await show()).join(' ');
-  expect(guest).toContain('No dive sites yet');
-  expect(guest).toContain('tap “Site”');
-  expect(guest).toContain('on this phone until you sign in');
-  expect(guest).not.toContain('sync');
-  expect(guest).not.toContain('“Add”');
+  expect(guest).toContain(EMPTY_SITES);
+  expect(guest).not.toContain('until you sign in');
 
   mockUseAuthSession.mockReturnValue({ session: { user: { id: 'u1' } } as never, resolved: true });
   const member = textIn(await show()).join(' ');
-  expect(member).toContain('No dive sites yet');
-  expect(member).toContain('tap “Site”');
-  expect(member).not.toContain('on this phone');
-  expect(member).not.toContain('“Add”');
-  expect(member).toContain('sync');
+  expect(member).toContain(EMPTY_SITES);
 });
 
 // §0.1's sweep: nothing on this screen is painted from outside the sheet, and nothing here is a
@@ -416,19 +411,19 @@ describe('in Czech', () => {
     setActiveLanguage('en');
   });
 
+  it('says the same empty sentence to a guest in Czech (#28)', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([]));
+    expect(textIn(await show()).join(' ')).toContain(
+      'Zatím žádné potápěčské lokality. U ponoru klepněte na „Lokalita“ a napište název — lokalitu najdete, nebo vytvoříte novou. Další synchronizace stáhne ty komunitní.',
+    );
+  });
+
   it('heads the directory, counts it and prompts its search in Czech', async () => {
     mockUseDiveSites.mockReturnValue(catalogueState([rock({ name: 'Vis' }), rock({ name: 'Kotelna' })]));
     const said = textIn(await show());
     expect(said).toContain('Potápěčské lokality');
     expect(said).toContain('2 lokality');
     expect(said).not.toContain('Dive sites');
-  });
-
-  it('says an empty catalogue differently to a guest, in Czech', async () => {
-    mockUseDiveSites.mockReturnValue(catalogueState([]));
-    const said = textIn(await show()).join(' ');
-    expect(said).toContain('Zůstane v tomto telefonu, dokud se nepřihlásíte.');
-    expect(said).not.toContain('synchronizace');
   });
 
   /**

@@ -660,25 +660,24 @@ it('keeps the filter reachable when a kind it is showing has failed', async () =
 
 // --- The community sites ---
 
-// **What the community switch does when there is nothing behind it**, which is the state the
-// catalogue is in on every device today: `dive_sites` arrives only through a pull. Two
-// sentences, because a guest is not waiting for the same thing a signed-in diver is — §7.4
-// erases the catalogue on the way out precisely because "a guest never had them".
-it('says why there are no community sites, and says it differently to a guest', async () => {
+// **What the community switch does when there is nothing behind it**: `dive_sites` arrives
+// through a download, a guest's included since #28 — so a guest and a signed-in diver wait for the
+// same thing, and are told the same sentence.
+const NO_COMMUNITY_SITES =
+  'No community sites here yet. Sites appear as divers add them and your next sync brings them down.';
+
+it('says why there are no community sites, and says the same to a guest (#28)', async () => {
   mockUseDiveSites.mockReturnValue(catalogueState([]));
   const guest = await show();
   await press(guest, 'Show community sites');
   const guestText = textIn(guest).join(' ');
-  expect(guestText).toContain('No community sites here yet');
-  expect(guestText).toContain('an account');
+  expect(guestText).toContain(NO_COMMUNITY_SITES);
+  expect(guestText).not.toContain('an account');
 
   mockUseAuthSession.mockReturnValue({ session: { user: { id: 'u1' } } as never, resolved: true });
   const member = await show();
   await press(member, 'Show community sites');
-  const memberText = textIn(member).join(' ');
-  expect(memberText).toContain('No community sites here yet');
-  expect(memberText).not.toContain('an account');
-  expect(memberText).toContain('sync');
+  expect(textIn(member).join(' ')).toContain(NO_COMMUNITY_SITES);
 });
 
 /**
@@ -1083,18 +1082,17 @@ it('states nothing about a centres catalogue it has not read yet', async () => {
   expect(summaryLine(t)).toBe('0 dives');
 });
 
-// The same guest/member split the community sites draw, and for the same reason: §5 puts an
-// account behind both ways a centre reaches this table.
-it('says why there are no centres, and says it differently to a guest', async () => {
+// The same sentence for a guest as for a signed-in diver, for the community sites' reason (#28).
+const NO_CENTRES = 'No dive centres here yet. Centres appear as divers add them and your next sync brings them down.';
+
+it('says why there are no centres, and says the same to a guest (#28)', async () => {
   const guest = await withCentres();
-  expect(textIn(guest).join(' ')).toContain('No dive centres here yet');
-  expect(textIn(guest).join(' ')).toContain('an account');
+  expect(textIn(guest).join(' ')).toContain(NO_CENTRES);
+  expect(textIn(guest).join(' ')).not.toContain('an account');
 
   mockUseAuthSession.mockReturnValue({ session: { user: { id: 'u1' } } as never, resolved: true });
   const member = await withCentres();
-  expect(textIn(member).join(' ')).toContain('No dive centres here yet');
-  expect(textIn(member).join(' ')).not.toContain('an account');
-  expect(textIn(member).join(' ')).toContain('sync');
+  expect(textIn(member).join(' ')).toContain(NO_CENTRES);
 });
 
 /**
@@ -1851,6 +1849,15 @@ describe('in Czech', () => {
     const three = await show();
     expect(textIn(three).join(' ')).toContain('Žádný z vašich 3 zaznamenaných ponorů zatím není na lokalitě s polohou.');
     expect(textIn(three).join(' ')).not.toContain('None of your');
+  });
+
+  it('says the same no-community-sites sentence to a guest in Czech (#28)', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([]));
+    const t = await show();
+    await press(t, 'Zobrazit komunitní lokality');
+    expect(textIn(t).join(' ')).toContain(
+      'Zatím tu nejsou žádné komunitní lokality. Lokality přibývají, jak je potápěči přidávají, a další synchronizace je stáhne.',
+    );
   });
 
   it('declines the pinless-sites sentence the same way', async () => {

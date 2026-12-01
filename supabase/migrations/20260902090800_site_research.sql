@@ -20,8 +20,10 @@
 --
 -- 2. GUESTS READ IT (#28), AND NOBODY DOWNLOADS ALL OF IT. A SELECT policy for `anon` would let
 --    anyone holding the publishable key, which ships inside the app, read the whole table through
---    PostgREST in one request — the scrape §5 decided against for the catalogue. So the table is
---    closed to every client role, and `site_details` is the one door: one site per call, by id.
+--    PostgREST in one request. The compact catalogue is open to `anon` since #28 (file 3) because
+--    every phone, a guest's included, downloads it whole anyway; this layer is the opposite — the
+--    rich detail is fetched one site at a time, on demand — so it stays closed to every client role,
+--    and `site_details` is the one door: one site per call, by id.
 --    It runs as its owner, which makes it the second `security definer` function in this schema
 --    after `delete_account` (file 6), and it is written to be safe as one:
 --      · it takes ONE argument, the site, and reads ONE table, by that argument alone;

@@ -11,18 +11,25 @@
 --
 -- Three decisions are taken here rather than assumed, each with its reasoning:
 --
--- 1. AN ANONYMOUS READER SEES NOTHING. AT ALL. `anon` — the role the publishable key
---    authenticates as, and that key ships inside a downloadable app — has every privilege
---    revoked on every table and is named by no policy. §5's "readable by everyone" is
---    read as every *user* rather than every *stranger*, and the contrast it draws is with
---    "only by their owner" one clause earlier. Nothing in v1 needs otherwise: §1 makes an
---    account the condition for syncing at all, the catalogue reaches a device through §7's
---    `pull_changes`, and a device with no account never talks to the server. The asymmetry
---    that decides it is that loosening this later is one `grant` plus one `create policy`,
---    while tightening it after the catalogue and its `created_by` column have been
---    scraped is not a thing that can be done. If the owner wants an open catalogue, the
---    exact two statements are in supabase/README.md.
---
+-- 1. AN ANONYMOUS READER SEES THE CATALOGUE AND NOTHING ELSE (#28). `anon` — the role the
+--    publishable key authenticates as, and that key ships inside a downloadable app — has
+--    every privilege revoked on every table, and is granted back exactly one thing: SELECT on
+--    the community catalogue (`dive_sites`, `dive_centers`, `dive_regions`), each through a
+--    policy of its own, `<table>_select_guest`. Nothing else: no insert, no update, no private
+--    table, no review queue.
+--    M2a read §5's "readable by everyone" as every *user* rather than every *stranger*, and
+--    revoked `anon` everywhere on the asymmetry that opening later is two statements while
+--    closing after a scrape is impossible. #28 reversed it for the catalogue (the owner's
+--    call, 2026-12-01): a guest — someone trying the app without an account — sees the
+--    community's sites and centres, read-only, because an empty site picker is what a
+--    stranger would otherwise meet, and the wall was thin anyway: sign-up is free, and every
+--    signed-in diver already reads all of it. Accepted with it: anyone holding the publishable
+--    key reads these three tables directly through REST, `created_by` (an opaque account id
+--    per place) included — what any free account reads today.
+--    The guest policies are separate from the signed-in ones on purpose: #54 gives the two
+--    roles different rules (a place in review is its creator's alone, and a guest is nobody's
+--    creator), and one policy per role is where that difference will live.
+
 -- 2. A CREATOR MAY EDIT THE SITE THEY CREATED; NOBODY ELSE MAY. That is §5 verbatim —
 --    "the creator and the admin edit its facts, everyone else taps *suggest a
 --    correction*" — and `suggest_site_edit` (file 6) is what the everyone-else half routes
@@ -178,6 +185,17 @@ create policy dive_sites_select_signed_in on public.dive_sites
   for select to authenticated
   using (true);
 
+-- A guest reads it too (#28) — SELECT only, through a policy of its own (decision 1 above), and
+-- unfiltered for the reason above: a guest's download (`pull_catalogue`, file 4) has to deliver a
+-- merge and a deletion as much as a signed-in pull does, or a guest's dive would keep pointing at
+-- a duplicate an admin merged away.
+grant select on table public.dive_sites to anon;
+
+drop policy if exists dive_sites_select_guest on public.dive_sites;
+create policy dive_sites_select_guest on public.dive_sites
+  for select to anon
+  using (true);
+
 drop policy if exists dive_sites_insert_own on public.dive_sites;
 create policy dive_sites_insert_own on public.dive_sites
   for insert to authenticated
@@ -202,6 +220,14 @@ create policy dive_centers_select_signed_in on public.dive_centers
   for select to authenticated
   using (true);
 
+-- A guest reads it too (#28) — SELECT only, through a policy of its own (decision 1 above).
+grant select on table public.dive_centers to anon;
+
+drop policy if exists dive_centers_select_guest on public.dive_centers;
+create policy dive_centers_select_guest on public.dive_centers
+  for select to anon
+  using (true);
+
 drop policy if exists dive_centers_insert_own on public.dive_centers;
 create policy dive_centers_insert_own on public.dive_centers
   for insert to authenticated
@@ -217,8 +243,8 @@ create policy dive_centers_update_creator on public.dive_centers
 --
 -- Every signed-in diver reads the whole list, as they read the catalogue, through `pull_changes`.
 -- No client writes it — the research import and the admin do, as the owner — so `select` is the
--- only grant and there is no insert or update policy. `anon` sees nothing, as everywhere here:
--- #28 opens the catalogue to guests, and the regions with it.
+-- only grant and there is no insert or update policy. A guest reads it with the catalogue (#28),
+-- because a site's region is part of what a guest is shown.
 
 alter table public.dive_regions enable row level security;
 revoke all on table public.dive_regions from anon, authenticated;
@@ -227,4 +253,12 @@ grant select on table public.dive_regions to authenticated;
 drop policy if exists dive_regions_select_signed_in on public.dive_regions;
 create policy dive_regions_select_signed_in on public.dive_regions
   for select to authenticated
+  using (true);
+
+-- A guest reads it too (#28) — SELECT only, through a policy of its own (decision 1 above).
+grant select on table public.dive_regions to anon;
+
+drop policy if exists dive_regions_select_guest on public.dive_regions;
+create policy dive_regions_select_guest on public.dive_regions
+  for select to anon
   using (true);

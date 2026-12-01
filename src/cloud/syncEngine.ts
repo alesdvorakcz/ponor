@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { db } from '../db/client';
 import type { Db } from '../db/types';
-import { syncNow, type SyncReport } from './sync';
+import { pullCatalogue, syncNow, type SyncReport } from './sync';
 import { cloud } from './supabase';
 
 /**
@@ -12,7 +12,8 @@ import { cloud } from './supabase';
  * §7.5's triggers — and it owns the two rules that make four triggers into one engine rather
  * than a stampede:
  *
- * > **One cycle at a time**, and **never while signed out or on a build with no backend.**
+ * > **One cycle at a time**, **never on a build with no backend**, and **signed out, a cycle only
+ * > downloads the catalogue** (#28).
  *
  * The triggers themselves are in `cloud/syncTriggers.tsx`, because they are subscriptions with
  * a lifetime and this has none: this is a module constant with no React in it, exactly as
@@ -86,16 +87,20 @@ export const SAVE_DEBOUNCE_MS = 10_000;
  * decided to stop trying.
  *
  * The ladder resets on any cycle that ran, successfully or skipped, and the timer is dropped
- * by `stop()` — which `syncTriggers.tsx` calls the moment a session ends.
+ * by `stop()` — which `syncTriggers.tsx` calls the moment a session ends, before it asks for the
+ * guest download that follows a sign-out (#28). A guest's failed download climbs the same ladder,
+ * so a first launch with no signal fills the catalogue in once signal returns.
  */
 export const RETRY_FIRST_MS = 30_000;
 export const RETRY_CEILING_MS = 300_000;
 
-/** How a cycle ended. Three arms because *"it did not run"* is not a failure and must not be
- * reported as one — a guest device skipping is the ordinary, specified state of this app
- * (§1), not something that went wrong. */
+/** How a cycle ended. `skipped` is its own arm because *"it did not run"* is not a failure and
+ * must not be reported as one — a build with no backend, or a keychain that will not answer, is an
+ * ordinary, specified state of this app (§1). `downloaded` is a guest's cycle that ran (#28): the catalogue came down and nothing
+ * went up, which is everything a phone with no account has to do. */
 export type SyncOutcome =
   | { readonly kind: 'synced'; readonly report: SyncReport }
+  | { readonly kind: 'downloaded'; readonly pulled: number }
   | { readonly kind: 'failed' }
   | { readonly kind: 'skipped' };
 
@@ -179,20 +184,29 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   };
 
   /**
-   * One cycle, with §7.5's two refusals in front of it.
+   * One cycle — and which kind, decided at the moment it runs.
    *
-   * **No backend, or nobody signed in, and nothing happens at all** — no RPC, no error, no
-   * flag touched. `supabase.ts`'s contract is that a build with no credentials behaves exactly
-   * as it did before that file existed, and §1's is that a diver who never signs in has a
-   * complete offline logbook; a guest whose every save reached for the network would break
-   * both. The session is read **here**, at the moment the cycle runs, rather than remembered
-   * from whenever the trigger was armed: a save-window timer armed while signed in fires ten
-   * seconds later, and sign-out is one tap.
+   * **No backend, and nothing happens at all** — no RPC, no error, no flag touched.
+   * `supabase.ts`'s contract is that a build with no credentials behaves exactly as it did before
+   * that file existed.
    *
-   * A keychain that will not answer reads as *nobody is signed in*, which is the same rule
-   * `useAuthSession.ts` states for the same read: there is no diver-facing difference between
-   * "no session" and "no readable session", and treating it as a failure would arm a retry
-   * ladder against a device that has nothing to sync.
+   * **Nobody signed in, and the cycle is a catalogue download** (#28): `pullCatalogue`, which reads
+   * the community catalogue under a watermark of its own and sends nothing. §1's guest has a
+   * complete offline logbook and now the community's places with it; a guest's own rows are
+   * pending and stay so — there is nobody to push as until the first sign-in adopts them (§7.4).
+   *
+   * **Signed in, and it is §7's cycle**: push, then pull (`syncNow`).
+   *
+   * The session is read **here**, at the moment the cycle runs, rather than remembered from
+   * whenever the trigger was armed: a save-window timer armed while signed in fires ten seconds
+   * later, and sign-out is one tap — that cycle must be a guest's.
+   *
+   * **A keychain that will not answer skips the cycle** — no push, no download, and nothing armed.
+   * On screen it reads as *nobody is signed in*, `useAuthSession.ts`'s rule for the same read; but
+   * it is not a guest's download (#28, review of PR #105), because supabase-js reads the same
+   * keychain for every RPC's token (`_getSessionToken` → `auth.getSession()`): the download would
+   * fail too, and climb the retry ladder against a keychain nothing here can unlock. A skip
+   * settles the ladder, and the next trigger asks again.
    */
   const cycle = async (): Promise<SyncOutcome> => {
     const client = deps.client();
@@ -203,15 +217,15 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       const { data } = await client.auth.getSession();
       signedIn = data.session !== null;
     } catch {
-      signedIn = false;
+      return { kind: 'skipped' };
     }
-    if (!signedIn) return { kind: 'skipped' };
 
     try {
+      if (!signedIn) return { kind: 'downloaded', pulled: await pullCatalogue(deps.db, client) };
       return { kind: 'synced', report: await syncNow(deps.db, client) };
     } catch {
       // Swallowed here and nowhere else. §1: a sync failure costs the sync, never the logbook,
-      // and never a screen. The rows keep their flags, the watermark keeps its value, and the
+      // and never a screen. The rows keep their flags, the watermarks keep their values, and the
       // retry below is what tries again.
       return { kind: 'failed' };
     }
@@ -233,8 +247,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       armRetry();
       return outcome;
     }
-    // A cycle that ran — or that was correctly refused — settles the ladder. Refused counts,
-    // because a retry against a device with no session is a timer with nothing to do.
+    // A cycle that ran — or that was correctly skipped — settles the ladder. Skipped counts,
+    // because a retry on a build with no backend is a timer with nothing to do.
     clearRetryTimer();
     retryFailures = 0;
     return outcome;
