@@ -519,6 +519,127 @@ describe('the gases and cylinders', () => {
     ]);
   });
 
+  // Review ruling R8: two transmitters on a sidemount pair. The pair's settings are offered once, so
+  // one row per setting — and a refusal there holds for both sides.
+  it('offers a sidemount pair’s settings once when both sides had a transmitter', async () => {
+    const side = { sizeL: 11.1, material: 'alu', workingBar: 207 } as const;
+    const screen = await renderPage(
+      onDive([
+        cyl({ role: 'left', ...side, startBar: 200, endBar: 70 }),
+        cyl({ role: 'right', ...side, startBar: 200, endBar: 80 }),
+      ]),
+      {
+        pending: fileWith([
+          gasOnWatch({ sizeL: 12, workingBar: 200, startBar: 205, endBar: 75 }),
+          gasOnWatch({ sizeL: 12, workingBar: 200, startBar: 210, endBar: 90 }),
+        ]),
+      },
+    );
+    const lines = textIn(screen);
+    expect(group(lines, GAS())).toEqual([
+      'Gas 1 · Air',
+      'transmitter',
+      '→',
+      'Left · 11.1 l',
+      t('field.pressure'),
+      '205 → 75 bar',
+      'yours: 200 → 70 bar',
+      'Gas 2 · Air',
+      'transmitter',
+      '→',
+      'Right · 11.1 l',
+      t('field.pressure'),
+      '210 → 90 bar',
+      'yours: 200 → 80 bar',
+    ]);
+    expect(lines.filter((line) => line === 'Sidemount · size')).toHaveLength(1);
+    expect(lines.filter((line) => line === 'Sidemount · working pressure')).toHaveLength(1);
+
+    await press(screen, pillLabel('Sidemount · size', '11.1 l', 'yoursWord'));
+    const patch = await savedPatch(screen);
+    expect(patch.tanks[0]).toMatchObject({ role: 'left', sizeL: 11.1, workingBar: 200, startBar: 205, endBar: 75 });
+    expect(patch.tanks[1]).toMatchObject({ role: 'right', sizeL: 11.1, workingBar: 200, startBar: 210, endBar: 90 });
+  });
+
+  // Review ruling R7: two cylinders of one role are told apart by their mix, in the rows and in
+  // what a screen reader hears.
+  it('tells two cylinders of the same role apart by their mix', async () => {
+    const screen = await renderPage(
+      onDive([
+        cyl({ sizeL: 12 }),
+        cyl({ role: 'deco', sizeL: 7, o2Pct: 50 }),
+        cyl({ role: 'deco', sizeL: 7, o2Pct: 100 }),
+      ]),
+      {
+        pending: fileWith([
+          gasOnWatch({}),
+          gasOnWatch({ role: 'deco', o2Pct: 50, sizeL: 11.1 }),
+          gasOnWatch({ role: 'deco', o2Pct: 100, sizeL: 5.7 }),
+        ]),
+      },
+    );
+    const lines = textIn(screen);
+    expect(group(lines, GAS())).toEqual([
+      'Gas 1 · Air',
+      '→',
+      'Back gas · 12 l',
+      'Gas 2 · EAN50',
+      '→',
+      'Deco · EAN50 · 7 l',
+      'Gas 3 · O₂',
+      '→',
+      'Deco · O₂ · 7 l',
+    ]);
+    expect(group(lines, SETTINGS())).toEqual([
+      'The computer’s value is chosen. Tap yours to keep it.',
+      'Deco · EAN50 · size',
+      '11.1 l',
+      'computer',
+      '7 l',
+      'yours',
+      'Deco · O₂ · size',
+      '5.7 l',
+      'computer',
+      '7 l',
+      'yours',
+    ]);
+    expect(findControl(screen, pairingRow('Gas 2 · EAN50', 'Deco · EAN50 · 7 l'))).toBeDefined();
+    expect(findControl(screen, pillLabel('Deco · EAN50 · size', '7 l', 'yoursWord'))).toBeDefined();
+    expect(findControl(screen, pillLabel('Deco · O₂ · size', '7 l', 'yoursWord'))).toBeDefined();
+  });
+
+  it('falls back to the size, then to a number, when the mix does not tell them apart', async () => {
+    const bySize = await renderPage(
+      onDive([cyl({ sizeL: 12 }), cyl({ role: 'stage', sizeL: 7, o2Pct: 32 }), cyl({ role: 'stage', sizeL: 11.1, o2Pct: 32 })]),
+      { pending: fileWith([gasOnWatch({}), gasOnWatch({ role: 'stage', o2Pct: 32, sizeL: 10 })]) },
+    );
+    // The size already names the stage in its row; the setting's label needs it said.
+    expect(group(textIn(bySize), GAS())?.slice(3)).toEqual(['Gas 2 · EAN32', '→', 'Stage · 7 l']);
+    expect(group(textIn(bySize), SETTINGS())?.slice(1)).toEqual(['Stage · 7 l · size', '10 l', 'computer', '7 l', 'yours']);
+    await bySize.unmount();
+
+    const twins = cyl({ role: 'stage', sizeL: 7, o2Pct: 32 });
+    const byNumber = await renderPage(onDive([cyl({ sizeL: 12 }), twins, twins]), {
+      pending: fileWith([gasOnWatch({}), gasOnWatch({ role: 'stage', o2Pct: 32 }), gasOnWatch({ role: 'stage', o2Pct: 32 })]),
+    });
+    expect(group(textIn(byNumber), GAS())?.slice(3)).toEqual([
+      'Gas 2 · EAN32',
+      '→',
+      'Stage 1 · 7 l',
+      'Gas 3 · EAN32',
+      '→',
+      'Stage 2 · 7 l',
+    ]);
+    // The sheet's cards say role, size and mix, so only the number tells these two apart there too.
+    await press(byNumber, pairingRow('Gas 2 · EAN32', 'Stage 1 · 7 l'));
+    expect(sheetLines(byNumber)?.slice(4, 8)).toEqual([
+      'Stage 1 · 7 l · EAN32',
+      'gas 2 goes here',
+      'Stage 2 · 7 l · EAN32',
+      'gas 3 goes here',
+    ]);
+  });
+
   it('draws no gas group for a file that names no gas', async () => {
     const screen = await renderPage(onDive([cyl({ sizeL: 15 })]), { pending: fileWith([]) });
     const lines = textIn(screen);

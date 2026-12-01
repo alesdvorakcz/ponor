@@ -136,12 +136,25 @@ export interface MergeChoices {
 const differs = <T>(yours: T | null, computer: T): 'value' | 'empty' | null =>
   yours === null ? 'empty' : yours === computer ? null : 'value';
 
+/** The other side of the sidemount pair the cylinder at `index` belongs to, or -1 for none. */
+export function sidemountPartner(tanks: readonly Tank[], index: number): number {
+  const role = tanks[index]?.role;
+  const other = role === 'left' ? 'right' : role === 'right' ? 'left' : null;
+  return other === null ? -1 : tanks.findIndex((t, i) => i !== index && t.role === other);
+}
+
 /**
  * The settings of each file gas that are offered (#25 spec §3, §4), in gas order and then size,
  * working pressure, mix. A gas carries a setting when the file has a figure for it; a setting equal
  * to the cylinder's is not offered. An assumed cylinder is one unit (§10 #44): a single size offer
  * stands for size and working pressure together. A twinset is sized per cylinder, so a pair's size
  * from the file is never offered. An added cylinder has nothing, so every setting is an empty fill.
+ *
+ * **A sidemount pair's settings are offered once** (§6: the two sides share size, material and
+ * gas), by the gas on whichever side was paired first in gas order. A gas paired with the other
+ * side brings its measured pressures only: offered for it too, the page would draw the pair's rows
+ * twice, and since `mergedPatch` writes an accepted setting to both sides, its write would undo a
+ * refusal made on the first.
  */
 export function settingOffers(
   tanks: readonly Tank[],
@@ -154,6 +167,11 @@ export function settingOffers(
     if (!p || p.kind === 'skip') return;
     const tank = p.kind === 'cylinder' ? tanks[p.index] : undefined;
     if (p.kind === 'cylinder' && !tank) return;
+    if (p.kind === 'cylinder') {
+      const partner = sidemountPartner(tanks, p.index);
+      const partnerFirst = pairing.slice(0, g).some((q) => q.kind === 'cylinder' && q.index === partner);
+      if (partner !== -1 && partnerFirst) return;
+    }
     const add = (field: SettingField, yours: SettingOffer['yours'] | null): void => {
       if (yours !== null) offers.push({ gas: g, field, yours });
     };
@@ -225,9 +243,7 @@ export function mergedPatch(
       const paired = tanks[p.index];
       if (!paired) return;
       tanks[p.index] = pressures(settings(paired));
-      const partner =
-        paired.role === 'left' ? 'right' : paired.role === 'right' ? 'left' : null;
-      const at = partner === null ? -1 : tanks.findIndex((t, i) => i !== p.index && t.role === partner);
+      const at = sidemountPartner(tanks, p.index);
       const other = tanks[at];
       if (other) tanks[at] = settings(other);
       return;

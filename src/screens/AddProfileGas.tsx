@@ -9,6 +9,7 @@ import {
   offerKey,
   proposePairing,
   settingOffers,
+  sidemountPartner,
   type MergeChoices,
   type Pairing,
   type SettingField,
@@ -149,10 +150,55 @@ function gasTitle(gas: Tank | undefined, g: number): string {
   return joined([t('addProfile.gasN', { n: g + 1 }), gas === undefined ? null : formatGasMix(gas.o2Pct, gas.hePct)]);
 }
 
-/** A dive cylinder as the pairing row names it: role and size, *Back gas · 15 l*. */
-function cylinderLine(tank: Tank | undefined, index: number): string {
-  if (tank === undefined) return formatTankRole(null, index);
-  return joined([formatTankRole(tank.role, index), formatVolume(tank.sizeL)]);
+/** How the page names one cylinder (review ruling R7). */
+interface CylinderName {
+  /** Its role, numbered when nothing else tells two of that role apart: *Deco*, *Stage 2*. */
+  role: string;
+  /** What else tells it from the others of its role — their mixes, else their sizes; null when its
+   * role is its own. */
+  by: { kind: 'mix' | 'size'; text: string } | null;
+}
+
+/**
+ * **What each cylinder is called on the page** (review ruling R7). A role held once is the
+ * cylinder's name. A role several cylinders hold adds what tells them apart: their mixes, when
+ * every one has a mix and no two read alike; else their sizes on the same terms; else a number in
+ * order — so no two rows, labels or announcements read the same (*Deco · EAN50*, *Deco · O₂*).
+ *
+ * `stored` is each cylinder as the dive stores it (an added one: the file's gas), never what the
+ * pills would write, so a name does not change while the diver presses them.
+ */
+function cylinderNames(roles: readonly (string | null)[], stored: readonly (Tank | undefined)[]): CylinderName[] {
+  const words = roles.map((role, index) => formatTankRole(role, index));
+  const names: CylinderName[] = words.map((role) => ({ role, by: null }));
+  for (const role of new Set(words)) {
+    const members = words.flatMap((word, index) => (word === role ? [index] : []));
+    if (members.length < 2) continue;
+    const apart = (read: (tank: Tank) => string | null): string[] | null => {
+      const texts = members.map((index) => {
+        const tank = stored[index];
+        return tank === undefined ? null : read(tank);
+      });
+      return texts.every(present) && new Set(texts).size === texts.length ? texts : null;
+    };
+    const mixes = apart((tank) => formatGasMix(tank.o2Pct, tank.hePct));
+    const sizes = mixes === null ? apart((tank) => formatVolume(tank.sizeL)) : null;
+    members.forEach((index, k) => {
+      const mix = mixes?.[k];
+      const size = sizes?.[k];
+      if (mix !== undefined) names[index] = { role, by: { kind: 'mix', text: mix } };
+      else if (size !== undefined) names[index] = { role, by: { kind: 'size', text: size } };
+      else names[index] = { role: `${role} ${k + 1}`, by: null };
+    });
+  }
+  return names;
+}
+
+/** A dive cylinder as the pairing row names it: its name and size, *Back gas · 15 l*,
+ * *Deco · EAN50 · 7 l*. */
+function cylinderLine(name: CylinderName | undefined, tank: Tank | undefined, index: number): string {
+  if (tank === undefined || name === undefined) return formatTankRole(null, index);
+  return joined([name.role, name.by?.kind === 'mix' ? name.by.text : null, formatVolume(tank.sizeL)]);
 }
 
 /** Where each gas's cylinder stands in the merged list: its own index, or after the dive's for an
@@ -182,10 +228,7 @@ function keepsLine(
   index: number,
   units: UnitSystem,
 ): string | null {
-  const role = tanks[index]?.role;
-  const other = role === 'left' ? 'right' : role === 'right' ? 'left' : null;
-  if (other === null) return null;
-  const at = tanks.findIndex((tank, i) => i !== index && tank.role === other);
+  const at = sidemountPartner(tanks, index);
   const partner = tanks[at];
   if (partner === undefined) return null;
   if (pairing.some((p, g) => p.kind === 'cylinder' && p.index === at && transmitted(gases[g]))) return null;
@@ -208,15 +251,21 @@ function settingValue(field: SettingField, tank: Tank, units: UnitSystem, whole 
 
 /**
  * A setting's row label (spec §2 item 6): the setting's own word while the dive will have one
- * cylinder; with several, the cylinder's role first (*Deco · size*), and a sidemount pair named
- * for the pair (*Sidemount · size*), since an accepted setting goes to both sides.
+ * cylinder; with several, the cylinder's name first (*Deco · size*, *Deco · EAN50 · size*), and a
+ * sidemount pair named for the pair (*Sidemount · size*), since an accepted setting goes to both
+ * sides.
  */
-function settingLabel(field: SettingField, cylinder: Tank | undefined, index: number, several: boolean): string {
+function settingLabel(
+  field: SettingField,
+  cylinder: Tank | undefined,
+  name: CylinderName | undefined,
+  several: boolean,
+): string {
   const own = t(SETTING_LABEL[field]);
-  if (!several || cylinder === undefined) return own;
+  if (!several || cylinder === undefined || name === undefined) return own;
   const word = `${own.charAt(0).toLowerCase()}${own.slice(1)}`;
   if (cylinder.role === 'left' || cylinder.role === 'right') return t('addProfile.sidemount', { field: word });
-  return joined([formatTankRole(cylinder.role, index), word]);
+  return joined([name.role, name.by?.text ?? null, word]);
 }
 
 function otherPill(offer: SettingOffer, mine: Tank | undefined, units: UnitSystem): SettingRowView['other'] {
@@ -244,6 +293,12 @@ export function gasView(
 ): GasView | null {
   if (gases.length === 0) return null;
   const at = mergedIndexes(tanks, choices.pairing);
+  // Each merged cylinder as stored: the dive's own, and for an added one the gas that adds it.
+  const stored: (Tank | undefined)[] = merged.map((_, index) => tanks[index]);
+  at.forEach((index, g) => {
+    if (index !== null && index >= tanks.length) stored[index] = gases[g];
+  });
+  const names = cylinderNames(merged.map((tank) => tank.role), stored);
   const pairings = gases.map((gas, g): PairingRowView => {
     const p = choices.pairing[g] ?? SKIP;
     const index = at[g] ?? null;
@@ -255,7 +310,7 @@ export function gasView(
       transmitter,
       target:
         p.kind === 'cylinder'
-          ? cylinderLine(mine, p.index)
+          ? cylinderLine(names[p.index], mine, p.index)
           : t(p.kind === 'add' ? 'addProfile.addCylinder' : 'addProfile.dontUse'),
       pressure: transmitter && index !== null ? pressureRow(mine, merged[index], units) : null,
       keeps: transmitter && p.kind === 'cylinder' ? keepsLine(tanks, gases, choices.pairing, p.index, units) : null,
@@ -276,7 +331,7 @@ export function gasView(
     return [
       {
         key,
-        label: settingLabel(offer.field, merged[index], index, several),
+        label: settingLabel(offer.field, merged[index], names[index], several),
         computer,
         other,
         refused: choices.refused.has(key),
@@ -474,15 +529,18 @@ interface PairingOptionView {
   chosen: boolean;
 }
 
-/** What gas `gas` can go to (spec §4): each of the dive's cylinders, named with the gas already
- * there; a new cylinder; or nowhere. */
+/** What gas `gas` can go to (spec §4): each of the dive's cylinders — role, size and mix, the role
+ * numbered when even those are alike (R7) — named with the gas already there; a new cylinder; or
+ * nowhere. */
 function pairingOptions(tanks: readonly Tank[], pairing: readonly Pairing[], gas: number): PairingOptionView[] {
   const now = pairing[gas] ?? SKIP;
+  const names = cylinderNames(tanks.map((tank) => tank.role), tanks);
   const cylinders = tanks.map((tank, index): PairingOptionView => {
     const holder = pairing.findIndex((p) => p.kind === 'cylinder' && p.index === index);
+    const role = names[index]?.role ?? formatTankRole(tank.role, index);
     return {
       key: `cylinder-${index}`,
-      label: joined([formatTankRole(tank.role, index), formatVolume(tank.sizeL), formatGasMix(tank.o2Pct, tank.hePct)]),
+      label: joined([role, formatVolume(tank.sizeL), formatGasMix(tank.o2Pct, tank.hePct)]),
       meta: holder === -1 ? null : t('addProfile.gasHere', { n: holder + 1 }),
       to: { kind: 'cylinder', index },
       chosen: now.kind === 'cylinder' && now.index === index,

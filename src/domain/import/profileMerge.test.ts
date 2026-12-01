@@ -287,6 +287,41 @@ describe('mergedPatch', () => {
     expect(patch.tanks?.[1]).toMatchObject({ role: 'right', sizeL: 12, o2Pct: 32, startBar: 200, endBar: 80 });
   });
 
+  // Review ruling R8: a sidemount pair shares its settings, so they are offered once — by the gas
+  // on the side paired first — and the second gas brings its pressures only. Otherwise the page
+  // draws the pair's rows twice, and the second gas's write to its partner undoes a refusal.
+  it('offers a sidemount pair’s settings once, and keeps a refusal against both gases’ writes', () => {
+    const left = tank({ role: 'left', sizeL: 11.1, workingBar: 207, startBar: 200, endBar: 70 });
+    const right = tank({ role: 'right', sizeL: 11.1, workingBar: 207, startBar: 200, endBar: 80 });
+    const gases = [gas({ startBar: 205, endBar: 75 }), gas({ startBar: 210, endBar: 90 })];
+    const pairing = proposePairing([left, right], gases);
+    expect(pairing).toEqual([
+      { kind: 'cylinder', index: 0 },
+      { kind: 'cylinder', index: 1 },
+    ]);
+    expect(settingOffers([left, right], gases, pairing)).toEqual([
+      { gas: 0, field: 'size', yours: 'value' },
+      { gas: 0, field: 'workingBar', yours: 'value' },
+    ]);
+
+    const patch = mergedPatch(dive({ tanks: [left, right] }), file(gases), 's', {
+      pairing,
+      refused: none(['0:size']),
+    });
+    expect(patch.tanks?.[0]).toMatchObject({ role: 'left', sizeL: 11.1, workingBar: 200, startBar: 205, endBar: 75 });
+    expect(patch.tanks?.[1]).toMatchObject({ role: 'right', sizeL: 11.1, workingBar: 200, startBar: 210, endBar: 90 });
+  });
+
+  it('offers the pair’s settings through whichever side was paired first', () => {
+    const left = tank({ role: 'left', sizeL: 10 });
+    const right = tank({ role: 'right', sizeL: 10 });
+    const pairing: Pairing[] = [
+      { kind: 'cylinder', index: 1 },
+      { kind: 'cylinder', index: 0 },
+    ];
+    expect(settingOffers([left, right], [gas(), gas()], pairing).map((o) => o.gas)).toEqual([0, 0]);
+  });
+
   it('changes only the pressure the gas carries', () => {
     const d = dive({ tanks: [tank({ sizeL: 12, workingBar: 200, startBar: 190, endBar: 50 })] });
     const patch = mergedPatch(
