@@ -48,11 +48,26 @@ export function quoteFound(quote, pageNormalised) {
   return share >= LOOSE_SHARE ? 'loose' : null;
 }
 
-const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', laquo: '«', raquo: '»', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', copy: '©', shy: '­', deg: '°' };
+// HTML entity names are case-sensitive (szlig vs. Szlig, scaron vs. Scaron), so lookups are too.
+// Latin-1 is U+00A0..U+00FF in this order; the rest are the letters and marks pages commonly
+// write by name in Central European, Greek-adjacent and typographic text.
+const LATIN1 = 'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'.split(' ');
+const NAMED = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
+  ...Object.fromEntries(LATIN1.map((name, i) => [name, String.fromCharCode(0xa0 + i)])),
+  Scaron: '\u0160', scaron: '\u0161', Ccaron: '\u010c', ccaron: '\u010d', Rcaron: '\u0158', rcaron: '\u0159',
+  Zcaron: '\u017d', zcaron: '\u017e', Ecaron: '\u011a', ecaron: '\u011b', Ncaron: '\u0147', ncaron: '\u0148',
+  Dcaron: '\u010e', dcaron: '\u010f', Tcaron: '\u0164', tcaron: '\u0165', Uring: '\u016e', uring: '\u016f',
+  Lstrok: '\u0141', lstrok: '\u0142', OElig: '\u0152', oelig: '\u0153', Aogon: '\u0104', aogon: '\u0105',
+  Eogon: '\u0118', eogon: '\u0119', Nacute: '\u0143', nacute: '\u0144', Sacute: '\u015a', sacute: '\u015b',
+  Zacute: '\u0179', zacute: '\u017a', Zdot: '\u017b', zdot: '\u017c', Cacute: '\u0106', cacute: '\u0107', Yuml: '\u0178',
+  ndash: '\u2013', mdash: '\u2014', lsquo: '\u2018', rsquo: '\u2019', sbquo: '\u201a', ldquo: '\u201c',
+  rdquo: '\u201d', bdquo: '\u201e', hellip: '\u2026', euro: '\u20ac', trade: '\u2122', bull: '\u2022',
+};
 
 function decodeEntities(s) {
   return s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, (m, dec, hex, name) => {
-    if (name) return NAMED[name.toLowerCase()] ?? m;
+    if (name) return NAMED[name] ?? m;
     const cp = dec ? Number(dec) : parseInt(hex, 16);
     return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
   });

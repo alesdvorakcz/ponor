@@ -12,7 +12,7 @@ export function loadDomainLists() {
 }
 
 function hostOf(url) {
-  return new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+  return new URL(url).hostname.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
 }
 
 export function siteOf(url) {

@@ -41,3 +41,10 @@ test('wordRuns and countWords', () => {
   assert.equal(countWords('Hello,  wide world!'), 3);
   assert.equal(countWords(''), 0);
 });
+
+test('quotes survive pages that write letters and punctuation as named entities', () => {
+  const page = normalise(htmlToText('<p>Stra&szlig;e zum Ein&shy;stieg, &Scaron;koda &bdquo;Lina&ldquo;</p>').text);
+  assert.equal(quoteFound('Straße zum Einstieg', page), 'exact');
+  assert.equal(quoteFound('Škoda "Lina"', page), 'exact');
+  assert.equal(htmlToText('<p>&auml; &yuml; &bogus;</p>').text, 'ä ÿ &bogus;');
+});

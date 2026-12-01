@@ -19,3 +19,8 @@ test('a listed directory overrides the researcher’s label', () => {
 test('the shipped lists block dive-links.com', () => {
   assert.ok(loadDomainLists().blocked.includes('dive-links.com'));
 });
+
+test('a fully qualified hostname with a trailing dot is still the same site', () => {
+  assert.equal(isListed('https://dive-links.com./x', ['dive-links.com']), true);
+  assert.equal(siteOf('https://bbc.co.uk./x'), 'bbc.co.uk');
+});
