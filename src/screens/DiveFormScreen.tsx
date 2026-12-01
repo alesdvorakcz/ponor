@@ -1817,14 +1817,23 @@ interface FillAsk {
   /**
    * The back-gas cylinders whose pressure row the page shows, by **their place among the back
    * gas** rather than their index in `tanks` (`BackGasPressureRows`), so a sidemount split on the
-   * page's *Cylinder* row cannot point a row at another cylinder.
+   * page's *Cylinder* row cannot point a row at another cylinder. The page's starting list: a
+   * split there adds the new side's place to it (`pressurePositions`, in the screen).
    */
   readonly pressures: readonly number[];
+  /**
+   * Whether a back-gas cylinder the page **adds** — the new side of a sidemount split on its
+   * *Cylinder* row — is asked for its pressures (the PR review of #40): it is when the rule would
+   * call this dive's pressures missing were its back gas to lack them, i.e. when the diver usually
+   * records them. A new side starts with no gauge readings, so for that diver the dive would be
+   * missing them again, and a *Fill in* that never asked would save a dive still tagged.
+   */
+  readonly asksAddedBackGas: boolean;
 }
 
 /** Nothing to ask: the answer for an id that names no live dive. That and a dive missing no
  * basic — whatever usual extras it lacks (`asksAnything`) — open the full form instead. */
-const NOTHING_TO_ASK: FillAsk = { basics: [], extras: [], pressures: [] };
+const NOTHING_TO_ASK: FillAsk = { basics: [], extras: [], pressures: [], asksAddedBackGas: false };
 
 /**
  * The *Fill in* page's questions for `target` (`FillAsk`), with `today` read once.
@@ -1836,6 +1845,9 @@ const NOTHING_TO_ASK: FillAsk = { basics: [], extras: [], pressures: [] };
  * of a sidemount pair only the side without its end pressure, and the start beside an end already
  * there stays in its own slot. "Lacks" is the rule's own `isFilled`, so the page and the tag can
  * never disagree about which cylinder is short.
+ *
+ * Whether an added cylinder is asked (`asksAddedBackGas`) is the rule's answer too, put to the
+ * dive with its cylinders taken away — a back gas with no readings, which is what a new side is.
  */
 function fillAskFor(target: Dive | null, dives: readonly Dive[]): FillAsk {
   if (target === null) return NOTHING_TO_ASK;
@@ -1853,7 +1865,24 @@ function fillAskFor(target: Dive | null, dives: readonly Dive[]): FillAsk {
           return lacks ? [position] : [];
         })
       : [];
-  return { basics, extras, pressures };
+  const unread = missingBasics({ ...target, tanks: [] }, dives, today);
+  const asksAddedBackGas = unread.includes('startPressure') || unread.includes('endPressure');
+  return { basics, extras, pressures, asksAddedBackGas };
+}
+
+/**
+ * **The pressure rows after a cylinder joins the back gas on the *Fill in* page** — the new side
+ * of a sidemount split on its *Cylinder* row, at `position` among the back gas. Places at or after
+ * it move up one, so every row keeps following the cylinder it was asked for, and the new side's
+ * place is added when the dive asks one (`asksAddedBackGas`). **Nothing is ever taken out**:
+ * adding rows is allowed and removing them is not, and a place whose cylinder a merge took away
+ * simply names none and is not drawn (`BackGasPressureRows`) — it stays at or past the end of the
+ * back gas, since a merge leaves only the lead and each split adds one cylinder and moves it up
+ * one, so it can never come to name another cylinder.
+ */
+function withBackGasInserted(positions: readonly number[], position: number, asks: boolean): readonly number[] {
+  const moved = positions.map((at) => (at >= position ? at + 1 : at));
+  return asks ? [...moved, position].sort((a, b) => a - b) : moved;
 }
 
 /**
@@ -2124,6 +2153,20 @@ export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenPro
   const noteSiteRows = useCallback((rows: readonly SiteRow[]) => {
     setSiteRows((prev) => (rows.every((row) => prev.has(row)) ? prev : new Set([...prev, ...rows])));
   }, []);
+  /**
+   * **The page's pressure rows as the diver's rig gestures left them**: `null` until the back gas
+   * first gains a cylinder here — `ask.pressures` until then — and moved on by each split on the
+   * *Cylinder* row (`withBackGasInserted`), so the side it adds is asked as well. Only ever added to.
+   */
+  const [movedPressures, setMovedPressures] = useState<readonly number[] | null>(null);
+  const pressurePositions = movedPressures ?? ask?.pressures ?? [];
+  const noteBackGasInserted = useCallback(
+    (position: number) => {
+      if (ask === null) return;
+      setMovedPressures((prev) => withBackGasInserted(prev ?? ask.pressures, position, ask.asksAddedBackGas));
+    },
+    [ask],
+  );
 
   /**
    * The state above as the *last committed render* left it, for the one gesture that has to
@@ -3492,7 +3535,8 @@ export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenPro
    * *Fill in dive #N* and the muted line naming the dive (`fillDiveLine`); the cluster *Missing*,
    * holding the missing basics as the form's own rows — the site row, the rows a pick there changed
    * (`siteRows`, in `SITE_ROWS`' order, the *Cylinder* row among them), max depth, duration, and a
-   * pressure row per back-gas cylinder lacking one; the cluster *You usually add*, the usual
+   * pressure row per back-gas cylinder lacking one (`pressurePositions`, with a side a split there
+   * added); the cluster *You usually add*, the usual
    * extras in the form's own order, absent when there are none; and *Open the full form*. The
    * clusters are the detail's cluster labels (`fillClusterTitle`), each over its rows on the form's
    * hairline. The save is the footer's, the same `onValid` as an edit.
@@ -3526,6 +3570,7 @@ export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenPro
                     scheme={scheme}
                     carryOver={carryOver}
                     country={country}
+                    onBackGasInserted={noteBackGasInserted}
                   />
                 ) : (
                   rows[row]
@@ -3534,7 +3579,7 @@ export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenPro
             ))}
             {ask.basics.includes('maxDepth') && rows.maxDepthM}
             {ask.basics.includes('duration') && rows.durationMin}
-            <BackGasPressureRows control={control} units={units} scheme={scheme} positions={ask.pressures} />
+            <BackGasPressureRows control={control} units={units} scheme={scheme} positions={pressurePositions} />
           </>
         )}
         {ask.extras.length > 0 && (

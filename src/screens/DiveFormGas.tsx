@@ -398,15 +398,27 @@ function BackGas(props: BackGasProps) {
  * app assumed (#44), which that page then shows under its *Site* row. It owns what the group's
  * body owns for it: the field array's two gestures (a sidemount split or merge) and whether the
  * row is open, starting closed, since an assumed size is a summary worth reading as one.
+ *
+ * A split is also **told to the page** (`onBackGasInserted`, with the new cylinder's place among
+ * the back gas), because the side it adds has no pressures and the page's pressure rows were
+ * fixed before it existed (`BackGasPressureRows`); a merge is not, since rows are never removed.
  */
-export function BackGasCylinderRow(
-  props: Pick<GasGroupBodyProps, 'control' | 'setValue' | 'getValues' | 'units' | 'scheme' | 'carryOver' | 'country'>,
-) {
+export function BackGasCylinderRow({
+  onBackGasInserted,
+  ...props
+}: Pick<GasGroupBodyProps, 'control' | 'setValue' | 'getValues' | 'units' | 'scheme' | 'carryOver' | 'country'> & {
+  onBackGasInserted: (position: number) => void;
+}) {
   const { insert, remove } = useFieldArray({ control: props.control, name: 'tanks' });
   const tanks = (useWatch({ control: props.control, name: 'tanks' }) ?? []) as FormTank[];
   const [expanded, setExpanded] = useState(false);
   const back = backIndices(tanks);
   if (back[0] === undefined) return null;
+  const insertTold: typeof insert = (index, value, options) => {
+    insert(index, value, options);
+    // Its place among the back gas: every back-gas cylinder before it keeps its index.
+    onBackGasInserted(back.filter((at) => at < index).length);
+  };
   return (
     <BackGasCylinder
       {...props}
@@ -414,7 +426,7 @@ export function BackGasCylinderRow(
       back={back}
       expanded={expanded}
       onToggle={setExpanded}
-      insert={insert}
+      insert={insertTold}
       remove={remove}
     />
   );
@@ -422,9 +434,11 @@ export function BackGasCylinderRow(
 
 /**
  * **The *Fill in* page's pressure rows** (#40): one per back-gas cylinder it asks about, named by
- * its place among the back gas (`positions`, fixed when the page opened) rather than by its index
- * in the cylinders, so a sidemount split on the *Cylinder* row above cannot point a row at a
- * cylinder it was not opened for. Labelled as the group labels them (`pressureRowLabel`).
+ * its place among the back gas (`positions`: fixed when the page opened, then moved on and added
+ * to by a sidemount split on the *Cylinder* row above — `withBackGasInserted` in
+ * DiveFormScreen.tsx) rather than by its index in the cylinders, so a row cannot come to point at
+ * a cylinder it was not asked for. A place whose cylinder a merge took away names none and is
+ * skipped. Labelled as the group labels them (`pressureRowLabel`).
  */
 export function BackGasPressureRows({
   control,

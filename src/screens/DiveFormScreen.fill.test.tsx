@@ -508,6 +508,97 @@ describe('picking a site', () => {
     expect(site).toBeLessThan(cylinder!);
     expect(cylinder).toBeLessThan(usual!);
   });
+
+  /**
+   * **A sidemount split on the added *Cylinder* row** (the PR review's finding): the side it adds
+   * has no pressures, and when the diver records them the dive would be missing them again — so
+   * the page asks for the new side too, rather than saving a dive still tagged after a *Fill in*
+   * that never asked for that side.
+   */
+  describe('splitting the added cylinder into sidemount', () => {
+    /** No site and no pressures, on the rental cylinder assumed for nowhere in particular. */
+    const unpressured = () =>
+      dive({
+        id: 'target',
+        date: '2026-11-28',
+        maxDepthM: 18,
+        durationMin: 44,
+        tanks: [tank({ role: 'back', sizeBasis: 'assumed', startBar: null, endBar: null })],
+      });
+
+    /** Picks the Egyptian site, opens the *Cylinder* row it adds and presses a rig tile. */
+    async function pickAndRig(t: RenderResult, rig: 'Single' | 'Sidemount') {
+      if (findLabelled(t, 'Cylinder') === undefined) {
+        await pickSite(t, { id: 'site-eg', name: 'Ras Mohammed' });
+        await waitFor(() => expect(findLabelled(t, 'Cylinder')).toBeDefined());
+      }
+      const row = findLabelled(t, 'Cylinder');
+      if (row?.props?.accessibilityState?.expanded !== true) await fireEvent.press(row!);
+      const tile = findLabelled(t, 'Configuration')
+        ? buttonsOf(t).find((n) => n.props?.accessibilityLabel === `Configuration: ${rig}`)
+        : undefined;
+      if (!tile) throw new Error(`no ${rig} tile`);
+      await fireEvent.press(tile);
+    }
+
+    beforeEach(() => {
+      mockUseDiveSite.mockImplementation((id: string | null) =>
+        id === 'site-eg' ? catalogued('Ras Mohammed', 'site-eg', { country: 'EG' }) : null,
+      );
+    });
+
+    it('asks both sides for their pressures, and filling both clears the mark', async () => {
+      const target = unpressured();
+      const others = habitOf({ durationMin: 45, tanks: [tank()] });
+      mockUpdate.mockResolvedValue(target);
+      const t = await renderFill(target, others);
+      expect(findTextInput(t, 'Start pressure')).toBeDefined();
+
+      await pickAndRig(t, 'Sidemount');
+
+      expect(findTextInput(t, 'Left start pressure')).toBeDefined();
+      expect(findTextInput(t, 'Right start pressure')).toBeDefined();
+      await typeInto(t, 'Left start pressure', '200');
+      await typeInto(t, 'Left end pressure', '90');
+      await typeInto(t, 'Right start pressure', '210');
+      await typeInto(t, 'Right end pressure', '80');
+      await pressSave(t);
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+
+      const patch = mockUpdate.mock.calls[0]?.[2] as Partial<Dive>;
+      expect(patch.tanks).toEqual([
+        expect.objectContaining({ role: 'left', startBar: 200, endBar: 90 }),
+        expect.objectContaining({ role: 'right', startBar: 210, endBar: 80 }),
+      ]);
+      const saved = { ...target, ...patch };
+      expect(missingBasics(saved, [saved, ...others], TODAY)).toEqual([]);
+    });
+
+    it('stops drawing the side a merge takes away, and asks it again on the next split', async () => {
+      const t = await renderFill(unpressured(), habitOf({ durationMin: 45, tanks: [tank()] }));
+      await pickAndRig(t, 'Sidemount');
+      await pickAndRig(t, 'Single');
+
+      expect(findTextInput(t, 'Start pressure')).toBeDefined();
+      expect(findTextInput(t, 'Right start pressure')).toBeUndefined();
+      expect(findTextInput(t, 'Left start pressure')).toBeUndefined();
+
+      await pickAndRig(t, 'Sidemount');
+      expect(findTextInput(t, 'Left start pressure')).toBeDefined();
+      expect(findTextInput(t, 'Right start pressure')).toBeDefined();
+    });
+
+    it('asks nothing of the new side for a diver who does not record pressures', async () => {
+      // The pressures are not this diver's habit, so neither side is missing them (`missingBasics`).
+      const t = await renderFill(unpressured(), habitOf({ durationMin: 45 }));
+      expect(findTextInput(t, 'Start pressure')).toBeUndefined();
+
+      await pickAndRig(t, 'Sidemount');
+
+      expect(findTextInput(t, 'Left start pressure')).toBeUndefined();
+      expect(findTextInput(t, 'Right start pressure')).toBeUndefined();
+    });
+  });
 });
 
 // (f) — a stale link: nothing left to ask.
