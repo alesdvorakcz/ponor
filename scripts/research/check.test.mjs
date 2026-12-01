@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { checkDraft, validateDraft } from './check.mjs';
+import { checkDraft, quotedFigures, validateDraft } from './check.mjs';
 
 const lists = { blocked: ['blocked.example'], directory: ['dir1.example', 'dir2.example'] };
 const today = '2026-12-01';
@@ -524,4 +524,47 @@ test('an OSM figure out of its range is no fact', async () => {
   assert.equal(checked.facts.some((f) => f.field === 'wreck_sunk_year'), false);
   assert.equal(checked.values.wreck_sunk_year, null);
   assert.equal(checked.values.max_depth_m, 30);
+});
+
+// ---- review round 1 follow-ups: a figure's unit belongs to that figure --------------------------
+
+test('a figure in feet or °F allows only its conversion; a range shares the unit written after it', async () => {
+  const cases = [
+    ['max_depth_m', 100, 'The wreck lies in 100 feet of water', false],
+    ['max_depth_m', 30.5, 'The wreck lies in 100 feet of water', true],
+    ['max_depth_m', 100, 'The wreck lies in 100 feet (30 m) of water', false],
+    ['max_depth_m', 30.5, 'The wreck lies in 100 feet (30 m) of water', true],
+    ['max_depth_m', 30, 'The wreck lies in 100 feet (30 m) of water', true],
+    ['water_temp_max_c', 75, 'The water is around 75°F in summer', false],
+    ['water_temp_max_c', 23.9, 'The water is around 75°F in summer', true],
+    ['min_depth_m', 9.1, 'The reef runs from 30–100 ft', true],
+    ['max_depth_m', 30.5, 'The reef runs from 30–100 ft', true],
+    ['min_depth_m', 30, 'The reef runs from 30–100 ft', false],
+    ['max_depth_m', 100, 'The reef runs from 30–100 ft', false],
+    ['min_depth_m', 18.3, 'The wall drops from 60 to 100 feet', true],
+    ['min_depth_m', 60, 'The wall drops from 60 to 100 feet', false],
+    ['min_depth_m', 9, 'Depths range from 9–30 m', true],
+    ['max_depth_m', 30, 'Depths range from 9–30 m', true],
+    ['max_depth_m', 9, 'The deck lies at 9 m, the keel at 100 ft', true],
+    ['max_depth_m', 30.5, 'The deck lies at 9 m, the keel at 100 ft', true],
+    ['max_depth_m', 2.7, 'The deck lies at 9 m, the keel at 100 ft', false],
+    ['wreck_sunk_year', 1940, "The freighter sank in the 1940's", true],
+  ];
+  for (const [field, value, quote, published] of cases) {
+    const checked = await run(draftWith([fact('f1', field, value, 1, quote)]), { 'https://a.example/': `${quote}.` });
+    const f = byId(checked, 'f1');
+    assert.equal(f.evidence_check, 'found', quote);
+    assert.equal(f.published, published, `${field} ${value} from "${quote}"`);
+    if (!published) assert.equal(f.unpublished_because, 'value_not_in_quote', quote);
+  }
+});
+
+test('OSM tag values follow the same rule', () => {
+  const osm = (value) => [...quotedFigures(value, { listComma: true })].sort((a, b) => a - b);
+  assert.deepEqual(osm('100 ft'), [30.5]);
+  assert.deepEqual(osm("60'"), [18.3]);
+  assert.deepEqual(osm('30-100 ft'), [9.1, 30.5]);
+  assert.deepEqual(osm('5-30'), [5, 30]);
+  assert.deepEqual(osm('8,24'), [8, 24]);
+  assert.deepEqual(osm('12.5metres'), [12.5]);
 });

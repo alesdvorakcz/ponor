@@ -178,9 +178,11 @@ A fact is one **field**, one **value**, one **scope**, one **source** and one **
   5 / 9, to one decimal). Never round to a "typical" figure, never estimate, never fill in a value
   no quote gives.
 - **A figure's quote writes the figure in digits**: the value itself ("18 m" for 18, "4,6 m" for
-  4.6, "9–30 m" for 9 and for 30), or the figure in feet or °F with its unit written ("100 ft" for
-  30.5, "75 °F" for 23.9). The check compares them to one decimal. A figure the quote spells in
-  words ("eighteen metres") or does not give at all is not published (`value_not_in_quote`).
+  4.6, "9–30 m" for 9 and for 30), or the figure in feet or °F with its unit written right after it
+  ("100 ft" for 30.5, "30–100 ft" for 9.1 and 30.5, "75 °F" for 23.9). A figure in feet or °F gives
+  only its conversion, never itself: "100 ft" is never 100. The check compares them to one decimal.
+  A figure the quote spells in words ("eighteen metres") or does not give at all is not published
+  (`value_not_in_quote`).
 - **Scope** is `site` when the source speaks of this site, `area` when it speaks of the wider area
   (a coast, a lake, an island, a region: "visibility in the Red Sea is 20–30 m"). Area facts count
   only for fields no site fact covers.

@@ -35,29 +35,47 @@ const isCount = (v) => Number.isInteger(v) && v >= 0;
 // ---- the figures a quote writes -------------------------------------------------------------
 
 const FEET_TO_M = 0.3048;
-const FEET = /\d\s*(?:ft\b|feet\b|foot\b|′|')/i;
-// Upper case only, so "8 f." never reads as Fahrenheit; the word counts in any case.
-const FAHRENHEIT = /\d\s*(?:[°º]\s*)?F\b/;
+// The unit written right after a figure. An apostrophe followed by a letter is English's "1940's",
+// not feet; a bare F counts only in upper case, so "8 f." never reads as Fahrenheit.
+const UNITS = [
+  ['feet', /^\s*(?:(?:ft|feet|foot)\b|′|'(?![A-Za-z]))/i],
+  ['fahrenheit', /^\s*(?:[°º]\s*)?F\b/],
+  ['fahrenheit', /^\s*(?:degrees?\s+|[°º]\s*)?fahrenheit\b/i],
+];
+const CONVERT = {
+  feet: (n) => n * FEET_TO_M,
+  fahrenheit: (n) => ((n - 32) * 5) / 9,
+};
+// What joins the two ends of a range; an OpenStreetMap value also lists with `;` and `,`.
+const RANGE_JOIN = /^\s*(?:[-–—]|to|and)\s*$/i;
+const LIST_JOIN = /^\s*(?:[-–—;,]|to|and)\s*$/i;
 
-// Every figure the text writes in digits, rounded to 0.1 as values are: a range gives both ends, a
-// decimal comma reads as a point (an OpenStreetMap value lists with commas instead, `8,24`), and a
-// minus sign before a figure allows it negative too. When the text gives feet or °F, each figure
-// also allows its conversion, the one the brief tells the researcher to make.
+const unitAfter = (rest) => UNITS.find(([, pattern]) => pattern.test(rest))?.[0] ?? null;
+
+// Every figure the text writes in digits, rounded to 0.1 as values are, in the unit written after
+// it: a figure in feet or °F allows only its conversion, the one the brief tells the researcher to
+// make, and one in metres, °C or no unit only itself. The ends of a range take the unit written
+// after the last ("9–30 m", "30–100 ft"). A decimal comma reads as a point (an OpenStreetMap value
+// lists with commas instead, `8,24`), and a minus sign before a figure allows it negative too.
 export function quotedFigures(text, { listComma = false } = {}) {
   const digits = listComma ? /\d+(?:\.\d+)?/g : /\d+(?:[.,]\d+)?/g;
-  const raw = [];
-  for (const m of text.matchAll(digits)) {
-    const n = Number(m[0].replace(',', '.'));
-    raw.push(n);
-    if (/[-−]/.test(text[m.index - 1] ?? '')) raw.push(-n);
+  const join = listComma ? LIST_JOIN : RANGE_JOIN;
+  const found = [...text.matchAll(digits)].map((m) => ({
+    n: Number(m[0].replace(',', '.')),
+    // A hyphen right after a digit joins a range ("9-30"); elsewhere it may be a minus.
+    minus: text[m.index - 1] === '−' || (text[m.index - 1] === '-' && !/\d/.test(text[m.index - 2] ?? '')),
+    start: m.index,
+    end: m.index + m[0].length,
+  }));
+  for (let i = found.length - 1; i >= 0; i--) {
+    const f = found[i];
+    const next = found[i + 1];
+    f.unit = unitAfter(text.slice(f.end));
+    if (f.unit === null && next && join.test(text.slice(f.end, next.start))) f.unit = next.unit;
   }
-  const feet = FEET.test(text);
-  const fahrenheit = FAHRENHEIT.test(text) || /fahrenheit/i.test(text);
   const figures = new Set();
-  for (const n of raw) {
-    figures.add(round(n));
-    if (feet) figures.add(round(n * FEET_TO_M));
-    if (fahrenheit) figures.add(round(((n - 32) * 5) / 9));
+  for (const { n, minus, unit } of found) {
+    for (const signed of minus ? [n, -n] : [n]) figures.add(round(unit ? CONVERT[unit](signed) : signed));
   }
   return figures;
 }
