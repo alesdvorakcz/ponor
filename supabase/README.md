@@ -488,8 +488,10 @@ this paste they answer a guest, so that build's guest collects community places 
 flags every one of them for its first push, because its adoption flags every catalogue row. `push_changes`
 is one transaction and RLS refuses an update to a place somebody else created, so every push from that
 phone fails from then on, and sign-out refuses while rows are unsent. The build with #28 does not flag
-them. A phone that wedged this way is mended by deleting the app and installing it again (the server holds
-everything that was sent). A signed-in older build is unaffected: nothing it calls changed shape.
+them — but installing it over a wedged phone does not unwedge it, because the flags are already set. The way
+out is deleting the app and installing it again, and **that loses whatever never reached the server**, which on a
+wedged phone is everything since the sign-in: export the logbook first (Settings → export). A signed-in older
+build is unaffected: nothing it calls changed shape.
 
 Every statement can be pasted again: the grants and `create or replace` repeat, and each policy is dropped
 by name before it is created.

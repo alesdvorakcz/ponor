@@ -484,7 +484,8 @@ export const settings = sqliteTable('settings', {
 /**
  * Where §7's pull watermark lives (DESIGN.md §6, "Local only": `sync_state`).
  *
- * **One row with typed columns, not a second key/value table.** `settings` is key/value and
+ * **One row per watermark, with typed columns, not a second key/value table** (two rows since #28:
+ * the account's and a guest's catalogue download's, each read by its own key). `settings` is key/value and
  * §4.1 says of it that "a second key/value path is the defect this table exists to name" —
  * so this is deliberately the other shape. Three reasons it is the right one here. The value
  * is not a diver's preference but protocol state, and mixing the two would put the watermark
@@ -495,8 +496,8 @@ export const settings = sqliteTable('settings', {
  * WRITE side means a watermark that never advances and a device that re-pulls the world
  * forever; a column cannot be misspelled at runtime.
  *
- * `id` exists only to make the single row addressable, and `db/syncState.ts` is the one
- * writer that knows its value — see that module for what a missing or unreadable row must
+ * `id` exists only to make each row addressable, and `db/syncState.ts` is the one writer that
+ * knows the values — see that module for what a missing or unreadable row must
  * degrade to, which is the same question `db/settings.ts` answers for its own table.
  */
 export const syncState = sqliteTable('sync_state', {

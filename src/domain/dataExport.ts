@@ -164,9 +164,11 @@ export interface ExportFile {
  * diver deletes their account — so it is not claimed. That is the whole reason the two tiers
  * are separate conditions rather than one `createdBy === ownerId || createdBy === null`.
  *
- * `ownerId` is `null` for a device with nobody signed in, and then only the flag can answer.
- * That costs nothing in practice: §7.4 wipes both catalogue tables on sign-out and a guest
- * never pulls one, so a signed-out device has nothing here but its own unpushed rows.
+ * `ownerId` is `null` for a device with nobody signed in, and then only the flag can answer —
+ * which is the right answer. Since #28 a guest's phone holds the community's rows too
+ * (downloaded, searched, offered by *Did you mean*), all of them clean, beside the guest's own
+ * places, which are dirty until the first sign-in sends them (§7.4 erases the catalogue on
+ * sign-out, so nothing of an account's is left to confuse it).
  */
 export function isOwnCatalogueRow(
   row: Pick<DiveSite, 'createdBy' | 'dirty'>,
