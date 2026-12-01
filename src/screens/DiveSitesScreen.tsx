@@ -10,7 +10,6 @@ import { useDives } from '../db/useDives';
 import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { searchSites } from '../cloud/searchSites';
-import { useAuthSession } from '../cloud/useAuthSession';
 import { catalogueUnreadable } from '../domain/logbook';
 import { alsoCalled, browseCatalogue } from '../domain/search';
 import { isDiveAtSite } from '../domain/siteDives';
@@ -78,7 +77,6 @@ export default function DiveSitesScreen() {
   const units = useUnitSystem();
   const catalogue = useDiveSites();
   const { dives } = useDives();
-  const { session } = useAuthSession();
   const [query, setQuery] = useState('');
 
   /** §2.3's online supplement — `hooks/useCatalogueSupplement.ts` owns the pause, the cancellation
@@ -103,13 +101,11 @@ export default function DiveSitesScreen() {
     if (catalogue.error !== undefined) return catalogueUnreadable();
     if (!catalogue.resolved) return null;
     if (catalogue.sites.length === 0) {
-      // **Two sentences, because a guest is not waiting for the same thing a signed-in diver is**
-      // — the split `MapScreen`'s community layer draws and the centres directory repeats. A site
-      // reaches this table two ways: a pull, which §5 puts behind an account (a guest reads no
-      // community rows until #28), and the create page the dive form's *Site* row leads to, which
-      // since issue #19 a guest may use too — their site stays on the phone until they sign in. So
-      // both sentences name the create page, and only the signed-in diver's promises a sync.
-      return t(session === null ? 'site.noneGuest' : 'site.noneMember');
+      // **One sentence for a guest and a signed-in diver alike** (#28). A site reaches this table
+      // two ways: a download, a guest's included since #28, and the create page the dive form's
+      // *Site* row leads to (issue #19). So the sentence names the create page and the next sync,
+      // for both; that a guest's own new site stays on the phone is said where it is created.
+      return t('site.none');
     }
     if (shown.length === 0) return t('site.noMatches');
     return null;

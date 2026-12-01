@@ -1087,8 +1087,7 @@ export const en = {
         'Your only logged dive is at a site with no position yet. A new site gets one when you tap “Use current position” or “Choose on map” as you create it.',
       noDiveSitePositions_other:
         'None of your {{count, figure}} logged dives is at a site with a position yet. A new site gets one when you tap “Use current position” or “Choose on map” as you create it.',
-      noSitesGuest: 'No community sites here yet. They arrive with an account, on your first sync.',
-      noSitesMember:
+      noSites:
         'No community sites here yet. Sites appear as divers add them and your next sync brings them down.',
       /** The same shape as `noDiveSitePositions` above (M3i). *On this phone* rather than
        * *community* since issue #19: a guest's own sites are in this layer too, and are not the
@@ -1098,8 +1097,7 @@ export const en = {
         'The only dive site on this phone has no position yet. Tap “Use current position” or “Choose on map” as you create a new one.',
       noSitePositions_other:
         'None of the {{count, figure}} dive sites on this phone has a position yet. Tap “Use current position” or “Choose on map” as you create a new one.',
-      noCentresGuest: 'No dive centres here yet. They arrive with an account, on your first sync.',
-      noCentresMember:
+      noCentres:
         'No dive centres here yet. Centres appear as divers add them and your next sync brings them down.',
       /** This one DOES decline in English, because it was built from `formatCenterCount` rather
        * than from a bare number — so both forms are kept, and both are byte-identical to what
@@ -1136,12 +1134,11 @@ export const en = {
       prefillRows: '{{first}} and {{second}}',
       searchPlaceholder: 'Search sites',
       close: 'Close sites',
-      /** Both name the way a site is made since issue #19 — the dive form's *Site* row, then the
-       * picker's *Create* — and only the signed-in diver's promises a sync: a guest's sites stay on
-       * the phone, and a guest reads no community rows (#28). */
-      noneGuest:
-        'No dive sites yet. Create one from a dive: tap “Site” and type its name. It stays on this phone until you sign in.',
-      noneMember:
+      /** Names the way a site is made since issue #19 — the dive form's *Site* row, then the
+       * picker's *Create* — and promises a sync, to a guest as to a signed-in diver: a guest's phone
+       * downloads the community's sites too since #28. A guest's own new site staying on the phone
+       * until sign-in is said where it is created (`picker.createSiteGuest`, `newPlace.guestNote`). */
+      none:
         'No dive sites yet. On a dive, tap “Site” and type a name to find or create one; your next sync brings the community’s.',
       noMatches: 'No sites match your search.',
       /** The button on a site's page opened from a near-match on *New dive site*: picks this site
@@ -1159,9 +1156,7 @@ export const en = {
       mail: 'Write to {{email}}',
       searchPlaceholder: 'Search centres',
       close: 'Close centres',
-      noneGuest:
-        'No dive centres yet. Create one from a dive: tap “Centre” and type its name. It stays on this phone until you sign in.',
-      noneMember:
+      none:
         'No dive centres yet. On a dive, tap “Centre” and type a name to find or create one; your next sync brings the community’s.',
       noMatches: 'No centres match your search.',
     },
