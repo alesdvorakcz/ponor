@@ -222,14 +222,15 @@ export const isTestProject = async (client) => {
 // ---- writing -------------------------------------------------------------------------------------
 
 /**
- * Runs `write(run)` in one transaction, where `run(sql, rows)` sends `rows` as one JSON parameter.
+ * Runs `write(run)` in one transaction, where `run(sql, rows)` sends `rows` (when given) as one JSON
+ * parameter.
  * Commits only if the stamps it took are still under a minute old when they become visible.
  */
 export const inTransaction = async (client, write) => {
   let firstStamp = null;
   const run = async (sql, param) => {
     if (firstStamp === null) firstStamp = Date.now();
-    return client.query(sql, [param]);
+    return client.query(sql, param === undefined ? [] : [param]);
   };
   await client.query('begin');
   try {
@@ -368,3 +369,47 @@ export const applyImport = async (client, plan, regionPlan) => {
   });
 };
 
+
+// ---- the reset -----------------------------------------------------------------------------------
+
+export const NOT_A_TEST_PROJECT =
+  'This project is not marked as a test project, and the reset runs only on one that is. Nothing was changed.';
+
+const IMPORTED_SITES = "select place_id from public.catalogue_provenance where source = 'osm' and place_table = 'dive_sites'";
+
+/** The test state the reset clears on imported sites, counted (what a dry run reports). */
+export const countResetRows = async (client) => {
+  const { rows } = await client.query(`select
+      (select count(*) from public.site_edits where site_id in (${IMPORTED_SITES}))
+    + (select count(*) from public.site_duplicate_suspicions
+        where site_id in (${IMPORTED_SITES}) or candidate_id in (${IMPORTED_SITES})) as queue_rows,
+      (select count(*) from public.dive_site_facts where site_id in (${IMPORTED_SITES}))
+    + (select count(*) from public.dive_site_review_notes where site_id in (${IMPORTED_SITES})) as research_rows`);
+  return { queueRows: Number(rows[0].queue_rows), researchRows: Number(rows[0].research_rows) };
+};
+
+/**
+ * Writes a reset plan (reset.mjs): imported places back to their sources' last values, un-merged,
+ * un-deleted; the review queues' rows on imported sites and research's server-only rows of imported
+ * sites deleted (server-only, never on a phone). Refuses inside the transaction when the project is
+ * not marked. Divers' own places, dives, the rich detail and the regions are not touched.
+ */
+export const applyReset = async (client, plan) =>
+  inTransaction(client, async (run) => {
+    if (!(await isTestProject(client))) throw new Error(NOT_A_TEST_PROJECT);
+    for (const table of ['dive_sites', 'dive_centers']) {
+      const rows = plan.restores.filter((row) => row.table === table).map((row) => placeRecord(row.id, row.values));
+      for (const chunk of chunks(rows)) await run(...updatePlaces(table, JSON.stringify(chunk), ', merged_into = null, deleted_at = null'));
+    }
+    const counted = async (sql) => (await run(sql)).rowCount;
+    const queueRows =
+      (await counted(`delete from public.site_edits where site_id in (${IMPORTED_SITES})`)) +
+      (await counted(
+        `delete from public.site_duplicate_suspicions
+          where (site_id in (${IMPORTED_SITES}) or candidate_id in (${IMPORTED_SITES}))`,
+      ));
+    const researchRows =
+      (await counted(`delete from public.dive_site_facts where site_id in (${IMPORTED_SITES})`)) +
+      (await counted(`delete from public.dive_site_review_notes where site_id in (${IMPORTED_SITES})`));
+    return { restored: plan.restores.length, queueRows, researchRows };
+  });
