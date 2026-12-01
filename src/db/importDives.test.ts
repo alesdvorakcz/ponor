@@ -232,3 +232,37 @@ it('leaves a dive it already has untouched when the file holds no profile to com
   expect(samplesWrite).not.toHaveBeenCalled();
   expect(await diveSamplesModule.listDiveSamples(db)).toEqual([]);
 });
+
+// #25: a dive the diver attached a file to after deleting the imported duplicate leaves two rows
+// with one identity. The live one is the match, whichever row the database happens to return first.
+describe('a deleted and a live dive holding one identity', () => {
+  const identity = () => {
+    const bytes = fixtureBytes('suunto-d5');
+    const importer = registryModule.importerFor(bytes)!;
+    return { importSource: importer.source, importId: importer.parse(bytes)[0]!.importId };
+  };
+
+  it('completes the live dive’s profile instead of stopping at the deleted one', async () => {
+    const gone = await divesModule.createDive(db, { date: '2026-01-01', ...identity() });
+    await softDeleteDive(db, gone.id);
+    const live = await divesModule.createDive(db, { date: '2026-01-01', ...identity() });
+
+    const out = await importFiles(db, [file('a.json', fixtureBytes('suunto-d5'))]);
+
+    expect(out).toMatchObject({ imported: 1, alreadyThere: 0, failed: [] });
+    expect(await listDives(db)).toHaveLength(1);
+    expect(await getDiveSamples(db, live.id)).not.toBeNull();
+    expect(await getDiveSamples(db, gone.id)).toBeNull();
+  });
+
+  it('counts the live dive as already there once it holds a series', async () => {
+    const gone = await divesModule.createDive(db, { date: '2026-01-01', ...identity() });
+    await softDeleteDive(db, gone.id);
+    const live = await divesModule.createDive(db, { date: '2026-01-01', ...identity() });
+    await diveSamplesModule.putDiveSamples(db, live.id, [[0, 0, null, null]]);
+
+    const out = await importFiles(db, [file('a.json', fixtureBytes('suunto-d5'))]);
+
+    expect(out).toMatchObject({ imported: 0, alreadyThere: 1, failed: [] });
+  });
+});

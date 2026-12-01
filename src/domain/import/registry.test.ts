@@ -2,7 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { importerFor, importerLabelFor, importerLabels, IMPORTERS } from './registry';
+import { importerFor, importerLabelFor, importerLabels, IMPORTERS, readImportFile } from './registry';
+import { suuntoJsonImporter } from './suunto';
+import { type DiveImporter } from './types';
 
 const bytesOf = (text: string) => new TextEncoder().encode(text);
 
@@ -49,4 +51,56 @@ it('names nothing for a source no importer claims', async () => {
   // than a row naming a source word the diver has never seen.
   expect(importerLabelFor('no-such-importer')).toBeNull();
   expect(importerLabelFor('')).toBeNull();
+});
+
+describe('readImportFile', () => {
+  const fixture = () =>
+    new Uint8Array(readFileSync(join(__dirname, '__fixtures__', 'suunto-d5.json')));
+
+  it('reads a file with exactly one dive, naming its source and format', () => {
+    const bytes = fixture();
+
+    const read = readImportFile(bytes);
+
+    expect(read).toMatchObject({
+      kind: 'read',
+      source: 'suunto-app-json',
+      label: suuntoJsonImporter.label(),
+    });
+    if (read.kind !== 'read') throw new Error('unreachable');
+    expect(read.imported.importId).toBe(suuntoJsonImporter.parse(bytes)[0]?.importId);
+  });
+
+  it('says unrecognised for a file no importer claims', () => {
+    expect(readImportFile(bytesOf('{}'))).toEqual({ kind: 'unrecognised' });
+  });
+
+  it('says unreadable for a Suunto file that is cut short', () => {
+    const bytes = fixture();
+
+    expect(readImportFile(bytes.slice(0, Math.floor(bytes.length / 2)))).toEqual({
+      kind: 'unreadable',
+    });
+  });
+
+  it('says how many dives a well-formed file holds when it is not exactly one', () => {
+    const dive = { importId: 'x', series: null, dive: { date: '2026-01-01' } };
+    let dives = [dive, { ...dive, importId: 'y' }];
+    const stub: DiveImporter = {
+      source: 'stub',
+      label: () => 'Stub',
+      recognises: (f) => f.length === 3,
+      parse: () => dives,
+    };
+    (IMPORTERS as DiveImporter[]).push(stub);
+    try {
+      expect(readImportFile(new Uint8Array(3))).toEqual({ kind: 'notOne', count: 2 });
+      dives = [];
+      expect(readImportFile(new Uint8Array(3))).toEqual({ kind: 'notOne', count: 0 });
+      dives = [dive];
+      expect(readImportFile(new Uint8Array(3))).toMatchObject({ kind: 'read', source: 'stub' });
+    } finally {
+      (IMPORTERS as DiveImporter[]).pop();
+    }
+  });
 });

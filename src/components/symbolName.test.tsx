@@ -7,7 +7,9 @@ import { type ReactElement } from 'react';
 import * as ts from 'typescript';
 
 import { jsTabItems, nativeTabItems, TAB_ROUTES } from '../navigation/tabs';
-import { DELETE_DIVE_GLYPH } from '../screens/DiveDetailScreen';
+import { PAIRING_CHOSEN_GLYPH } from '../screens/AddProfileGas';
+import { PROFILE_NOTICE_GLYPH } from '../screens/AddProfileScreen';
+import { ADD_PROFILE_GLYPH, DELETE_DIVE_GLYPH } from '../screens/DiveDetailScreen';
 import { LOG_DIVE_GLYPH, SEARCH_GLYPH } from '../screens/DivesScreen';
 import { CLOSE_CENTERS_GLYPH } from '../screens/DiveCentersScreen';
 import { CLOSE_SITES_GLYPH } from '../screens/DiveSitesScreen';
@@ -230,6 +232,15 @@ const NAMED_GLYPHS = [
   ['account perk community', ACCOUNT_PERK_GLYPHS[2], 'map'],
   // Issue #3's record sheet, the dive detail's one destructive act. Shipped unpinned until #49.
   ['record sheet’s delete', DELETE_DIVE_GLYPH, 'delete'],
+  // Issue #25's *Add profile from a file*, above Delete: the built stand-in for the canvas's
+  // file-with-a-line glyph.
+  ['record sheet’s add profile', ADD_PROFILE_GLYPH, 'show_chart'],
+  // The *Add profile* page's other-day notice (#25, strip 5): an ink info circle beside the
+  // sentence. Missing, the notice would lose its glyph on Android and in a browser.
+  ['add profile notice’s info circle', PROFILE_NOTICE_GLYPH, 'info'],
+  // The *Add profile* page's pairing sheet (#25, strip 4): the check on the chosen card. Missing,
+  // nothing would say which cylinder a gas goes to on Android and in a browser.
+  ['pairing sheet’s chosen-card check', PAIRING_CHOSEN_GLYPH, 'check'],
 ] as const;
 
 it.each(NAMED_GLYPHS)('gives the %s an Android and a web name, not just an iOS one', (_label, symbol, material) => {

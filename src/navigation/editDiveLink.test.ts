@@ -1,4 +1,4 @@
-import { editDiveHref, fillDiveHref } from './editDiveLink';
+import { addProfileHref, editDiveHref, fillDiveHref } from './editDiveLink';
 
 /**
  * The links to the edit form and the fill-in page.
@@ -20,5 +20,11 @@ describe('opening the edit form', () => {
 describe('opening the fill-in page', () => {
   it('names the route template and the dive, like the edit link', () => {
     expect(fillDiveHref('d1')).toEqual({ pathname: '/dive/[id]/fill', params: { id: 'd1' } });
+  });
+});
+
+describe('opening the Add profile page', () => {
+  it('names the route template, the dive and the token of the read file', () => {
+    expect(addProfileHref('d1', 't1')).toEqual({ pathname: '/dive/[id]/profile', params: { id: 'd1', token: 't1' } });
   });
 });

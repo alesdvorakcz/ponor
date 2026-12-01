@@ -3426,9 +3426,10 @@ function build(scheme: ColorScheme) {
      * from three edges with the canvas's radius 22; each action is a `sheetItem` card 64 tall. The
      * destructive action is never coloured — its label is ink and the confirmation's red is the
      * platform's (`platform/confirmDestructive.ts`) — and sits last, under a hairline once there
-     * is anything above it to separate it from. Today there is not: the canvas's other two
-     * actions are *Duplicate as new dive* (cut in M1e, §10) and *Export this dive · UDDF*
-     * (§9's shelf), so Delete stands alone and the hairline waits for them.
+     * is anything above it to separate it from (`recordSheetDivider`). Since #25 there is, while
+     * a dive has no profile: *Add profile from a file*. The canvas's original two are still not
+     * drawn — *Duplicate as new dive* was cut in M1e (§10) and *Export this dive · UDDF* is on
+     * §9's shelf — so a dive that has a profile shows Delete alone, with no hairline.
      */
     recordSheetScrim: {
       flex: 1,
@@ -3486,6 +3487,16 @@ function build(scheme: ColorScheme) {
       fontFamily: fonts.mono,
       fontSize: 11.5,
       color: theme.fgMuted,
+    },
+    // The hairline above the destructive act, drawn only when an action stands above it. #25's
+    // board draws it 2 off the cards and 10 in from their ends, in `border`, the hairline
+    // every seam in the app is drawn in. The canvas spaces the sheet's parts 8 apart; the cards
+    // here have no gap of their own, so those 8 sit in this rule's vertical margin on either side.
+    recordSheetDivider: {
+      height: StyleSheet.hairlineWidth,
+      marginVertical: 8 + 2,
+      marginHorizontal: 10,
+      backgroundColor: theme.border,
     },
     // The way out of the sheet, in the app's one treatment for leaving (§0.6: mono, muted, small)
     // at the canvas's 52 — a full-width target under the actions, where the thumb already is.
@@ -3613,6 +3624,205 @@ function build(scheme: ColorScheme) {
       color: theme.fg,
     },
     fillFullFormNote: monoAside,
+    // ── The *Add profile* page (#25, the spec's strip 2) ───────────────────────────────────
+    // The *Fill in* page's chrome over a page that only reads: `formBack`, `formHeadingRow`, the
+    // muted mono line naming the dive (`fillDiveLine`), the profile card, the cluster labels
+    // (`fillClusterHeader`), the form's rows on its hairline and the inverted save bar
+    // (`formFooter` / `action`). What it adds is below.
+    //
+    // A measured value in a row's trailing slot: the computer's figure in ink (`detailValue`)
+    // and, under a changed one, what the diver had (`changeValueYours`). A column, so the two
+    // read as one value and its footnote, trailing as every row's value does.
+    changeValue: {
+      flexShrink: 1,
+      alignItems: 'flex-end',
+      gap: 2,
+    },
+    // *yours: 25 m* — mono 11 muted under the value: the `rowTag` treatment, because it is the
+    // same kind of aside about a row, set flush with the value above it.
+    changeValueYours: {
+      ...rowTag,
+      textAlign: 'right',
+    },
+    // **The other-day notice** (strip 5): *This file is from 28 Nov 2026, the dive from …*. A
+    // `surface` card, radius 12, with an ink info glyph 20 leading the sentence — no border, no
+    // hue (§0.1): the one lever is the card and the ink. On the column from the outside; its
+    // padding is a distance inside the card.
+    profileNotice: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 10,
+      marginTop: 8,
+      marginHorizontal: CONTENT_INSET,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      borderRadius: 12,
+      backgroundColor: theme.surface,
+    },
+    profileNoticeText: {
+      flex: 1,
+      fontFamily: fonts.sans,
+      fontSize: 14,
+      lineHeight: 20,
+      color: theme.fg,
+    },
+    // The glyph's ink, read back as `.color` for `SymbolView`'s `tintColor` (§4.1's rule for a
+    // drawn mark, as `formFieldPickerInk` is).
+    profileNoticeInk: {
+      color: theme.fg,
+    },
+    // *This makes it dive #130.*, closing the group whose date or time moved the dive.
+    addProfileLine: {
+      ...monoAside,
+      paddingTop: 10,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    // *Site, buddy, notes, gear and the rest stay as you wrote them.* — and, for a file already on
+    // the dive, *This file's values are already on this dive.* — with a cluster's air above it.
+    addProfileAside: {
+      ...monoAside,
+      paddingTop: 22,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    // **Gas & cylinders** (strip 4): one row per gas the file names — *Gas 1 · Air* over
+    // *transmitter* when the gas recorded pressures, and trailing it an arrow and the cylinder it
+    // goes to. A row on the form's hairline at the board's 56, since it holds two lines; a press
+    // opens the pairing sheet. **No chevron**, where the board draws one: §0.6 spends the chevron
+    // on in-place disclosure, and how a pressable row shows itself is #5's to decide.
+    pairingRow: {
+      ...hairlineRow,
+      minHeight: 56,
+      paddingVertical: 8,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    pairingGas: {
+      flexShrink: 1,
+      gap: 1,
+    },
+    pairingGasLabel: {
+      fontFamily: fonts['sans-medium'],
+      fontSize: 15,
+      color: theme.fg,
+    },
+    pairingTransmitter: {
+      ...rowTag,
+      lineHeight: 14,
+    },
+    pairingTarget: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      flexShrink: 1,
+    },
+    pairingArrow: {
+      fontFamily: fonts.mono,
+      fontSize: 13,
+      color: theme.fgMuted,
+    },
+    pairingTargetText: {
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      color: theme.fg,
+      flexShrink: 1,
+    },
+    // **The pairing sheet** (strip 4, frame 2): the record sheet's grammar — scrim, sheet, header,
+    // Cancel (`recordSheet*`) — with one card per choice, 8 apart. A card is the record sheet's
+    // `sheetItem` card at the board's 56 for a choice rather than an act: its words over a muted
+    // mono line (`recordSheetActionLabel` / `recordSheetActionMeta`), and the chosen one checked in
+    // ink at the trailing edge, in a box held empty on the others so their words do not shift.
+    pairingSheetOptions: {
+      gap: 8,
+    },
+    pairingOption: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      minHeight: 56,
+      paddingVertical: 10,
+      paddingHorizontal: 16,
+      borderRadius: 14,
+      backgroundColor: theme.sheetItem,
+    },
+    pairingOptionText: {
+      flex: 1,
+      gap: 2,
+    },
+    pairingOptionCheck: {
+      width: 18,
+      alignItems: 'center',
+    },
+    // The check's ink, read back as `.color` for `SymbolView`'s `tintColor`, as `profileNoticeInk` is.
+    pairingOptionInk: {
+      color: theme.fg,
+    },
+    // **From the computer's settings** (strip 3, the owner's pick A). The note tucked 4 up under
+    // the cluster label, as the board sets it, with 12 before the first row.
+    settingsNote: {
+      ...monoAside,
+      marginTop: -4,
+      paddingBottom: 12,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    // One offered setting on the form's hairline: its label, then its two pills on one line.
+    settingRow: {
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 10,
+      paddingBottom: 12,
+      gap: 8,
+    },
+    settingLabel: rowLabel,
+    // The pills' line. Each pill stands in §0.5's 48 (`valueTarget`), 6 more than the pill above
+    // and below it; this line hands those 6 back, so the row keeps the board's spacing and only
+    // the target is bigger than what is drawn.
+    settingValues: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      columnGap: 8,
+      marginVertical: -6,
+    },
+    valueTarget: {
+      minHeight: 48,
+      minWidth: 48,
+      justifyContent: 'center',
+    },
+    // **`valuePill`** (the board's token): 36 tall, fully round, `surface` at rest and inverted ink
+    // when chosen — the chips' pair (`selectedFill` / `selectedInk`, §0.6: the chosen thing is the
+    // inverted thing). A figure is mono with tabular figures, a word Archivo medium, both 14; the
+    // small mono word beside it says where the value comes from, at 0.7 of the pill's own ink.
+    // `minHeight`, so a large text size grows the pill rather than clipping it.
+    valuePill: {
+      minHeight: 36,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      paddingHorizontal: 14,
+      borderRadius: 999,
+      backgroundColor: theme.surface,
+    },
+    valuePillChosen: selectedFill,
+    valuePillWord: {
+      fontFamily: fonts['sans-medium'],
+      fontSize: 14,
+      color: theme.fg,
+    },
+    valuePillFigure: {
+      fontFamily: fonts['mono-medium'],
+      fontSize: 14,
+      fontVariant: ['tabular-nums'],
+      color: theme.fg,
+    },
+    valuePillSource: {
+      fontFamily: fonts.mono,
+      fontSize: 11,
+      color: theme.fg,
+      opacity: 0.7,
+    },
+    valuePillInkChosen: selectedInk,
     // **A field is a row, not a box** (DESIGN.md §0.6, M1d design pass) — the root every
     // field on this form shares: FormField.tsx, DateTimeField.tsx, and `OptionChips` in
     // DiveFormScreen.tsx. It is `detailRow` one screen over, made

@@ -1,7 +1,7 @@
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Modal, Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { conditionIconFor, DepthGlyph, FigureGlyph, gearIcon, type IconField } from '../components/ConditionIcon';
@@ -12,6 +12,7 @@ import { DepthValue } from '../components/DepthValue';
 import { FillInCard } from '../components/FillInCard';
 import { MapCard } from '../components/MapCard';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
+import { checkIdentity } from '../db/attachProfile';
 import { db } from '../db/client';
 import { softDeleteDive } from '../db/dives';
 import { useDives } from '../db/useDives';
@@ -22,7 +23,7 @@ import { useUnitSystem } from '../db/useUnitSystem';
 import { gasKind, isBackGas, usesAssumedSize } from '../domain/cylinders';
 import { gasUsedLitres, mod, nitrogenPct, rmv, surfaceIntervalMin, timeOut } from '../domain/derived';
 import { gearLabel, resolveGear } from '../domain/gear';
-import { importerLabelFor } from '../domain/import/registry';
+import { importerLabelFor, importerLabels, readImportFile } from '../domain/import/registry';
 import { focusTarget, type MapFocus } from '../domain/mapFocus';
 import { type MapPoint } from '../domain/mapSites';
 import { todayCalendarDate } from '../domain/datetime';
@@ -32,6 +33,7 @@ import { DIVE_FEATURE_VALUES, RATING_VALUES, type Dive, type DiveSite, type Gear
 import { wordsOf } from '../domain/words';
 import { backToDives } from '../navigation/leaveScreen';
 import { editDiveHref, fillDiveHref } from '../navigation/editDiveLink';
+import { openAddProfile } from '../navigation/profilePick';
 import {
   diveSiteLabel,
   // The three 0–3 condition scales, in the words the form's chips offer (M1h).
@@ -69,10 +71,13 @@ import {
 import { type UnitSystem } from '../format/units';
 import { t, useT } from '../i18n';
 import { confirmDestructive } from '../platform/confirmDestructive';
+import { notify } from '../platform/notify';
+import { pickImportFile } from '../platform/pickImportFiles';
 import { showOnMap } from '../platform/showOnMap';
 import { resolveScheme, themeFor } from '../theme/resolve';
 import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { notifyAttachRefusalIn } from './attachRefusal';
 
 /**
  * The dive detail screen (DESIGN.md §3) — rendered at route `/dive/[id]` via a thin
@@ -418,10 +423,12 @@ function EditButton({ dive, styles }: { dive: Dive; styles: Styles }) {
 /**
  * ⋯ — the way into the record's own actions (issue #3, the owner's design canvas), beside *Edit*
  * at the trailing edge of the top bar. *Edit* changes what the dive says; what sits behind this
- * acts on the record itself, and today that is deleting it (see `RecordActionsSheet`).
+ * acts on the record itself: deleting it, and while it has no profile, adding one from a
+ * dive-computer file (see `RecordActionsSheet`).
  *
- * Disabled while a delete is in flight, which is the one thing this can start: the sheet has
- * closed by then, and a second press would offer to delete a dive that is already going.
+ * Disabled while a delete is in flight: the sheet has closed by then, and a second press would
+ * offer to delete a dive that is already going. Adding a profile needs no such guard here — its
+ * own busy flag turns a second press away while a file is picked and read.
  */
 function MoreButton({ styles, onPress, disabled }: { styles: Styles; onPress: () => void; disabled: boolean }) {
   return (
@@ -449,39 +456,65 @@ function MoreButton({ styles, onPress, disabled }: { styles: Styles; onPress: ()
 export const DELETE_DIVE_GLYPH: PlatformSymbol = { ios: 'trash', android: 'delete' };
 
 /**
+ * The record sheet's *Add profile from a file* glyph (#25) — the built stand-in for the canvas's
+ * file-with-a-line glyph. Exported for `symbolName.test.tsx`'s census, as `DELETE_DIVE_GLYPH` is.
+ */
+export const ADD_PROFILE_GLYPH: PlatformSymbol = { ios: 'chart.xyaxis.line', android: 'show_chart' };
+
+/**
  * **The record's actions, in a sheet** (issue #3; `recordSheet` in theme/styles.ts has the canvas's
  * geometry and why the destructive act is never coloured).
  *
- * The canvas draws three actions here and v1 has one. *Duplicate as new dive* was cut in M1e
- * (§10 — carry-over already prefills the next dive from the last) and *Export this dive · UDDF*
- * is on §9's post-release shelf, so neither is drawn: a sheet offering an act the app cannot do
- * is worse than a short sheet. What is left is *Delete dive*, which used to be a muted label at
- * the end of the content — the canvas's reason for moving it is that the palette cannot warn you,
- * so the one act that removes something should take two deliberate presses and the platform's
- * confirmation rather than one press at the foot of a scroll.
+ * The canvas draws three actions here. *Duplicate as new dive* was cut in M1e (§10 — carry-over
+ * already prefills the next dive from the last) and *Export this dive · UDDF* is on §9's
+ * post-release shelf, so neither is drawn: a sheet offering an act the app cannot do is worse than
+ * a short sheet. *Delete dive* is always here, last; it used to be a muted label at the end of the
+ * content — the canvas's reason for moving it is that the palette cannot warn you, so the one act
+ * that removes something should take two deliberate presses and the platform's confirmation
+ * rather than one press at the foot of a scroll.
  *
- * The confirmation is raised OVER the sheet and the sheet closes only once it is answered yes:
- * backing out of the dialog leaves the diver where they were, one Cancel from the dive. A plain
- * React Native `Modal`, the app's first — it holds no gesture-handler gesture, which is the one
- * thing `_layout.tsx` notes a modal would need a second gesture root for.
+ * **Above it, *Add profile from a file*** (#25), while the dive has no profile — an absent
+ * `onAddProfile` draws nothing — with the hairline the canvas puts between the destructive act and
+ * whatever stands above it. Its meta line names the formats from the import registry, so a second
+ * importer names itself here as it does in Settings.
+ *
+ * The delete confirmation is raised OVER the sheet and the sheet closes only once it is answered
+ * yes: backing out of the dialog leaves the diver where they were, one Cancel from the dive. *Add
+ * profile* goes the other way: the sheet closes first and the picker opens only once it has gone
+ * (`onDismiss`; the screen's `closeSheetThen` says why). A plain React Native `Modal`, the app's
+ * first — it holds no gesture-handler gesture, which is the one thing `_layout.tsx` notes a modal
+ * would need a second gesture root for.
+ *
+ * Mounted for as long as the screen is, with `visible` saying whether it is up, rather than
+ * mounted only while open: iOS reports that a modal has finished leaving (`onDismiss`) only to one
+ * that is still mounted and was hidden through `visible`.
  */
 function RecordActionsSheet({
   styles,
   scheme,
+  visible,
   title,
   meta,
+  onAddProfile,
   onDelete,
   onClose,
+  onDismiss,
 }: {
   styles: Styles;
   scheme: ColorScheme;
+  visible: boolean;
   title: string;
   meta: string;
+  onAddProfile?: () => void;
   onDelete: () => void;
   onClose: () => void;
+  /** iOS only: the sheet has finished fading out. */
+  onDismiss: () => void;
 }) {
+  // Read aloud as Delete's cost is: what the action takes, said under its name.
+  const addProfileMeta = t('detail.addProfileMeta', { formats: importerLabels().join(', ') });
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={onDismiss}>
       {/* The scrim is the whole screen behind the sheet, and pressing it closes the sheet the way
           an iOS sheet closes — a wet thumb aiming for the dive behind it should not have to find
           Cancel first. It says so to a screen reader in the app's own word for closing. */}
@@ -498,6 +531,24 @@ function RecordActionsSheet({
             {meta}
           </Text>
         </View>
+        {onAddProfile !== undefined && (
+          <>
+            <Pressable
+              style={styles.recordSheetAction}
+              onPress={onAddProfile}
+              accessibilityRole="button"
+              accessibilityLabel={t('detail.addProfile')}
+              accessibilityHint={addProfileMeta}
+            >
+              <SymbolView name={symbolName(ADD_PROFILE_GLYPH)} size={20} tintColor={themeFor(scheme).fg} />
+              <View style={styles.recordSheetActionText}>
+                <Text style={styles.recordSheetActionLabel}>{t('detail.addProfile')}</Text>
+                <Text style={styles.recordSheetActionMeta}>{addProfileMeta}</Text>
+              </View>
+            </Pressable>
+            <View style={styles.recordSheetDivider} />
+          </>
+        )}
         <Pressable
           style={styles.recordSheetAction}
           onPress={onDelete}
@@ -962,7 +1013,10 @@ export default function DiveDetailScreen({
   // empty string covers the render where neither an `id` prop nor a route param has arrived:
   // no row can match it, so the read answers `samples: null` and the card draws nothing,
   // which is exactly what that render should show anyway.
-  const { samples } = useDiveSamples(id ?? '');
+  const { samples, resolved: samplesResolved, error: samplesError } = useDiveSamples(id ?? '');
+  // *Add profile from a file* is offered only once the read has said this dive has no profile:
+  // `samples: null` also means "not read yet" and "the read failed" (#25, spec §1).
+  const hasNoProfile = samplesResolved && samplesError === undefined && samples === null;
   // Both halves of DESIGN.md §10's in-flight guard, for the same reason DiveFormScreen's
   // save carries them: `deletingRef` is what actually turns a second confirmation away
   // (written and read synchronously), and `deleting` is only how that is SHOWN, a render
@@ -978,6 +1032,12 @@ export default function DiveDetailScreen({
   // Whether the record's actions are open (issue #3). Declared with the others above the
   // not-found return, for the same reason they are.
   const [sheetOpen, setSheetOpen] = useState(false);
+  // What to run once the sheet has finished leaving, on iOS (`closeSheetThen` below).
+  const afterSheetRef = useRef<(() => void) | null>(null);
+  // *Add profile from a file* in flight — picking, reading or checking (#25). A ref, written and
+  // read synchronously, for the reason `deletingRef` is one: a second press must be turned away
+  // before the first has rendered anything.
+  const addingRef = useRef(false);
 
   const dive = dives.find((d) => d.id === id);
   // The dive's site, read live for its *Show on map* card (see `mapCardTarget`): a dive's place is
@@ -1055,6 +1115,97 @@ export default function DiveDetailScreen({
         void runDelete();
       },
     });
+  };
+
+  // **Closes the sheet, and runs `next` only once it has gone.** On iOS the sheet is a presented
+  // view controller that fades out after `visible` turns false, and the system file picker is
+  // presented from whatever is on top: asked for during the fade, it is either presented on the
+  // sheet and dismissed with it, or refused outright, and in both cases the picker's promise never
+  // answers. So on iOS `next` waits for the Modal's `onDismiss`. Android and the browser report
+  // no such moment (React Native's `onDismiss` is iOS-only) and have no such conflict, so they go
+  // straight on.
+  const closeSheetThen = (next: () => void) => {
+    setSheetOpen(false);
+    if (Platform.OS === 'ios') afterSheetRef.current = next;
+    else next();
+  };
+  const sheetDismissed = () => {
+    const next = afterSheetRef.current;
+    afterSheetRef.current = null;
+    next?.();
+  };
+  // A sheet opened, or closed any way but `closeSheetThen`, cancels what a press of *Add profile*
+  // left waiting: reopened during that press's fade and then closed, the sheet's next `onDismiss`
+  // would otherwise open the picker nobody asked for.
+  const openSheet = () => {
+    afterSheetRef.current = null;
+    setSheetOpen(true);
+  };
+  const closeSheet = () => {
+    afterSheetRef.current = null;
+    setSheetOpen(false);
+  };
+
+  // **Add profile from a file** (#25, spec §1): one file, read and checked BEFORE anything opens,
+  // so every refusal is an alert over this dive that writes nothing. Backing out of the picker is
+  // no refusal and says nothing. A file whose bytes fail to arrive (`pickImportFile` rejects) is
+  // one this app could not read, and says so; the identity check reads only the local database,
+  // and its failure lands in the same sentence, which is still true — nothing was saved.
+  const formats = importerLabels().join(', ');
+  const couldNotRead = () =>
+    notify({ title: t('addProfile.unreadableTitle'), body: t('addProfile.unreadableBody'), okLabel: t('common.ok') });
+  const addProfileFromFile = async () => {
+    if (addingRef.current) return;
+    addingRef.current = true;
+    try {
+      const picked = await pickImportFile();
+      if (picked === 'cancelled') return;
+      if (picked === 'unavailable') {
+        notify({ title: t('detail.addProfile'), body: t('settings.importUnavailable'), okLabel: t('common.ok') });
+        return;
+      }
+      const read = readImportFile(picked.bytes);
+      if (read.kind === 'unrecognised') {
+        notify({ title: t('addProfile.notExportTitle'), body: t('addProfile.notExportBody', { formats }), okLabel: t('common.ok') });
+        return;
+      }
+      if (read.kind === 'unreadable') {
+        couldNotRead();
+        return;
+      }
+      // Read in full and well-formed, but not one dive: say so, never "damaged".
+      if (read.kind === 'notOne') {
+        notify(
+          read.count === 0
+            ? { title: t('addProfile.noDiveTitle'), body: t('addProfile.noDiveBody'), okLabel: t('common.ok') }
+            : {
+                title: t('addProfile.severalTitle', { count: read.count }),
+                body: t('addProfile.severalBody'),
+                okLabel: t('common.ok'),
+              },
+        );
+        return;
+      }
+      const check = await checkIdentity(db, dive.id, read.source, read.imported.importId);
+      if (!check.ok) {
+        // The dive already holding the file is named from this screen's own logbook
+        // (`attachRefusal.ts`, the one owner of how a refusal names and opens it).
+        notifyAttachRefusalIn(check.refusal, { dives, numbers });
+        return;
+      }
+      openAddProfile({
+        diveId: dive.id,
+        source: read.source,
+        label: read.label,
+        fileName: picked.name,
+        imported: read.imported,
+        same: check.same,
+      });
+    } catch {
+      couldNotRead();
+    } finally {
+      addingRef.current = false;
+    }
   };
 
   const timeOutValue = timeOut(dive.timeIn, dive.durationMin);
@@ -1165,7 +1316,7 @@ export default function DiveDetailScreen({
         {showBackButton && <BackButton styles={styles} />}
         <View style={styles.detailTopActions}>
           <EditButton dive={dive} styles={styles} />
-          <MoreButton styles={styles} onPress={() => setSheetOpen(true)} disabled={deleting} />
+          <MoreButton styles={styles} onPress={openSheet} disabled={deleting} />
         </View>
       </View>
       <ScrollView style={styles.detailScroll}>
@@ -1353,16 +1504,18 @@ export default function DiveDetailScreen({
           )}
         </View>
       </ScrollView>
-      {sheetOpen && (
-        <RecordActionsSheet
-          styles={styles}
-          scheme={scheme}
-          title={recordTitle}
-          meta={recordMeta}
-          onDelete={confirmDelete}
-          onClose={() => setSheetOpen(false)}
-        />
-      )}
+      <RecordActionsSheet
+        styles={styles}
+        scheme={scheme}
+        visible={sheetOpen}
+        title={recordTitle}
+        meta={recordMeta}
+        // Only while the dive has no profile (spec §1): replacing one is not in v1.
+        onAddProfile={hasNoProfile ? () => closeSheetThen(() => void addProfileFromFile()) : undefined}
+        onDelete={confirmDelete}
+        onClose={closeSheet}
+        onDismiss={sheetDismissed}
+      />
     </View>
   );
 }

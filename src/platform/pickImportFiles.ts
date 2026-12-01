@@ -51,10 +51,25 @@ export type PickImportFilesOutcome = ImportFile[] | 'cancelled' | 'unavailable';
  * outside this app's sandbox — iCloud Drive, a content provider on Android — may need the kind
  * of access this app never otherwise asks for.
  */
-export async function pickImportFiles(): Promise<PickImportFilesOutcome> {
+export function pickImportFiles(): Promise<PickImportFilesOutcome> {
+  return pick(true);
+}
+
+/**
+ * Opens the system file picker for **exactly one** file — what attaching a computer's profile
+ * to a dive logged by hand needs. Same options, sentinels and reject rule as `pickImportFiles`
+ * (see the docblocks above), with `multiple: false`.
+ */
+export async function pickImportFile(): Promise<ImportFile | 'cancelled' | 'unavailable'> {
+  const picked = await pick(false);
+  if (picked === 'cancelled' || picked === 'unavailable') return picked;
+  return picked[0] ?? 'cancelled';
+}
+
+async function pick(multiple: boolean): Promise<PickImportFilesOutcome> {
   let result: DocumentPicker.DocumentPickerResult;
   try {
-    result = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
+    result = await DocumentPicker.getDocumentAsync({ multiple, copyToCacheDirectory: true });
   } catch {
     return 'unavailable';
   }

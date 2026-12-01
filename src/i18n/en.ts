@@ -651,6 +651,8 @@ export const en = {
       delete: 'Delete',
       close: 'Close',
       open: 'Open {{name}}',
+      /** The one button of a notice that only tells (platform/notify.ts, #25). */
+      ok: 'OK',
     },
 
     /**
@@ -972,6 +974,78 @@ export const en = {
       recordTitle: 'Dive #{{number}}',
       deleteCost: 'asks to confirm · cannot be undone',
       showOnMap: 'Show on map',
+      /** The record sheet's way to a computer's profile for a dive logged by hand (#25); the meta
+       * names the formats from the import registry, so a second format names itself. */
+      addProfile: 'Add profile from a file',
+      addProfileMeta: 'a dive computer’s export · {{formats}} JSON',
+    },
+
+    /**
+     * A computer's profile for a dive logged by hand (#25) — the refusals, each an alert that
+     * writes nothing (spec §1, §5). `alreadyAdvice` is `alreadyBody` without the dive's date and
+     * site, for a holder the page's logbook has not read yet.
+     *
+     * Then the *Add profile* page (spec §2): its head, its two groups of measured values with the
+     * diver's own value under a changed one, the line naming the dive's new number when the file
+     * moves it, the other-day notice, and the lines that close the page. `profile.*` is the
+     * profile card's own readout, so none of this lives there.
+     */
+    addProfile: {
+      title: 'Add profile',
+      sub: 'Dive #{{number}} · {{date}} · from {{device}}',
+      changes: 'Will change',
+      fills: 'Will be filled in',
+      yours: 'yours: {{value}}',
+      becomes: 'This makes it dive #{{number}}.',
+      otherDay: 'This file is from {{file}}, the dive from {{dive}}. Check it is the right file.',
+      stays: 'Site, buddy, notes, gear and the rest stay as you wrote them.',
+      already: "This file's values are already on this dive.",
+      /** *Gas & cylinders* (spec §4, board strip 4): one row per gas the file names, the cylinder
+       * it goes to, and the sheet that changes it. */
+      gas: 'Gas & cylinders',
+      gasN: 'Gas {{n}}',
+      transmitter: 'transmitter',
+      dontUse: "Don't use",
+      addCylinder: 'Add as a new cylinder',
+      addCylinderMeta: 'a cylinder this dive did not list yet',
+      dontUseMeta: 'a mix set on the computer, not a cylinder you carried',
+      goesTo: 'goes to',
+      gasHere: 'gas {{n}} goes here',
+      /** The other side of a sidemount pair no transmitter went to; the reason is given only
+       * when the file has exactly one transmitter. */
+      keepsPressures: '{{cylinder}} keeps your pressures, {{range}}.',
+      keepsOneTransmitter: '{{cylinder}} keeps your pressures, {{range}}: the file has one transmitter.',
+      /** *From the computer's settings* (spec §3, strip 3): two pills per setting, each naming
+       * where its value comes from in a small word beside it. `field` in `sidemount` is the
+       * setting's own label, lower-cased by the page. */
+      settings: 'From the computer’s settings',
+      settingsNote: 'The computer’s value is chosen. Tap yours to keep it.',
+      computer: 'computer',
+      yoursWord: 'yours',
+      assumed: 'assumed',
+      leaveEmpty: 'Leave empty',
+      sidemount: 'Sidemount · {{field}}',
+      save: 'Add profile',
+      saveFailed: "Couldn't save. Try again.",
+      alreadyTitle: 'This profile is already on dive #{{number}}',
+      alreadyBody: '{{date}} · {{site}}. If that dive is a duplicate, delete it and try again.',
+      alreadyAdvice: 'If that dive is a duplicate, delete it and try again.',
+      showDive: 'Show dive #{{number}}',
+      notExportTitle: 'Not a dive computer export',
+      notExportBody: 'Ponor reads the JSON a {{formats}} app exports. Check you picked the right file.',
+      unreadableTitle: "Couldn't read this file",
+      unreadableBody: 'The file may be damaged. Nothing was saved.',
+      /** A well-formed file holding no dive, or several: not damaged, just not one dive's profile. */
+      noDiveTitle: 'This file holds no dive',
+      noDiveBody: 'Nothing was saved.',
+      severalTitle_one: 'This file holds {{count, figure}} dive',
+      severalTitle_other: 'This file holds {{count, figure}} dives',
+      severalBody:
+        'A file with several dives goes in through Settings › Data import, where each becomes a dive of its own. Nothing was saved.',
+      otherFileTitle: 'This dive came from another file',
+      otherFileBody: 'Only the file this dive was imported from can add its profile.',
+      goneTitle: 'This dive was deleted',
+      goneBody: 'Nothing was saved.',
     },
 
     /**

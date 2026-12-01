@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 
 import { importerFor } from '../domain/import/registry';
 import { putDiveSamples } from './diveSamples';
@@ -80,13 +80,21 @@ export async function importFiles(db: Db, files: readonly ImportFile[]): Promise
         // prevent (and would contradict the import spec's §6, "the file is immutable, the
         // diver's copy is not").
         //
+        // **Live rows come first**, so a live holder is the match when a deleted dive and a live one
+        // share an identity (#25: the diver deleted the imported duplicate, then attached the same
+        // file to a dive logged by hand). Without it the deleted row could win, and a live dive
+        // missing its profile would never be completed. Only when every holder is deleted does the
+        // rule above apply.
+        //
         // The same statement asks whether the dive has a series row, **in any state**: the join
         // is deliberately not `liveRows`-filtered (see the completion below).
         const [existing] = await db
           .select({ id: dives.id, deletedAt: dives.deletedAt, seriesId: diveSamples.id })
           .from(dives)
           .leftJoin(diveSamples, eq(diveSamples.id, dives.id))
-          .where(and(eq(dives.importSource, importer.source), eq(dives.importId, importId)));
+          .where(and(eq(dives.importSource, importer.source), eq(dives.importId, importId)))
+          .orderBy(sql`${dives.deletedAt} is not null`)
+          .limit(1);
         if (existing) {
           // **The one thing a re-import still writes: a profile that failed to save** (#9).
           // `createDive` and `putDiveSamples` below are two writes, not one transaction —

@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 
-import { pickImportFiles } from './pickImportFiles';
+import { pickImportFile, pickImportFiles } from './pickImportFiles';
 
 /**
  * **What comes back when a diver hands this app a file from outside it**, `shareFile.test.ts`'s
@@ -114,5 +114,53 @@ describe('pickImportFiles', () => {
     state.readError = new Error('disk full');
 
     await expect(pickImportFiles()).rejects.toThrow('disk full');
+  });
+});
+
+describe('pickImportFile', () => {
+  it('hands back the name and bytes of the one file the diver picked', async () => {
+    state.bytesByUri['file:///cache/a.json'] = new Uint8Array([1, 2, 3]);
+    mockGetDocumentAsync.mockResolvedValue({
+      canceled: false,
+      assets: [asset('a.json', 'file:///cache/a.json')],
+    });
+
+    await expect(pickImportFile()).resolves.toEqual({
+      name: 'a.json',
+      bytes: new Uint8Array([1, 2, 3]),
+    });
+  });
+
+  it('asks for exactly one file, copied into the cache, with no type filter', async () => {
+    mockGetDocumentAsync.mockResolvedValue({ canceled: true, assets: null });
+
+    await pickImportFile();
+
+    expect(mockGetDocumentAsync).toHaveBeenCalledWith({
+      multiple: false,
+      copyToCacheDirectory: true,
+    });
+  });
+
+  it('says the diver backed out', async () => {
+    mockGetDocumentAsync.mockResolvedValue({ canceled: true, assets: null });
+
+    await expect(pickImportFile()).resolves.toBe('cancelled');
+  });
+
+  it('says no picker is available when the attempt to show one fails', async () => {
+    mockGetDocumentAsync.mockRejectedValue(new Error('no activity found'));
+
+    await expect(pickImportFile()).resolves.toBe('unavailable');
+  });
+
+  it('still rejects when the chosen file cannot be read', async () => {
+    mockGetDocumentAsync.mockResolvedValue({
+      canceled: false,
+      assets: [asset('a.json', 'file:///cache/a.json')],
+    });
+    state.readError = new Error('disk full');
+
+    await expect(pickImportFile()).rejects.toThrow('disk full');
   });
 });
