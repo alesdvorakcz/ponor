@@ -133,3 +133,28 @@ test('commit.mjs keeps the commit and exits 1 when the push fails', () => {
   assert.notEqual(result.stderr.trim(), '');
   assert.equal(count(repo), '2');
 });
+
+test('a failed push says how to finish it, and the next run pushes what waits', () => {
+  const { repo, remote } = makeRepo();
+  const head = () => git(repo, 'rev-parse', 'HEAD').trim();
+  const pushed = () => git(remote, 'rev-parse', 'main').trim();
+  git(repo, 'remote', 'set-url', 'origin', path.join(path.dirname(remote), 'missing.git'));
+  writeFileSync(path.join(repo, 'sites', 'osm_node_1.json'), '{}');
+
+  const failed = run(repo);
+  assert.equal(failed.status, 1);
+  assert.ok(
+    failed.stderr.includes('Committed locally — run `node scripts/research/commit.mjs` again or `git push` in the research repo.'),
+    failed.stderr,
+  );
+  assert.equal(count(repo), '2');
+  assert.notEqual(pushed(), head());
+
+  git(repo, 'remote', 'set-url', 'origin', remote);
+  const rerun = run(repo);
+  assert.equal(rerun.status, 0, rerun.stderr);
+  assert.match(rerun.stdout, /Pushed\./);
+  assert.equal(count(repo), '2', 'nothing new is committed');
+  assert.equal(pushed(), head());
+  assert.match(run(repo).stdout, /^Nothing to commit\.$/m);
+});

@@ -58,8 +58,8 @@ node scripts/research/commit.mjs
 
 It commits everything new or changed in `sites/`, `state/`, `queue.jsonl` and `regions.json` in one
 commit (*Research: 23 sites (tier 1: 20, tier 2: 3)*) and pushes. Until then the results exist only
-on this machine. To research a finished site again, delete its file in `sites/`; the next commit
-records the removal.
+on this machine. When the push fails the commit stays; run it again and it pushes what waits. To
+research a finished site again, delete its file in `sites/`; the next commit records the removal.
 
 ## Failures
 
