@@ -104,39 +104,6 @@ it('announces itself as a button, with a label composed from number, site and de
   expect(t.root.props.accessibilityLabel).toBe('Dive 248, Blue Hole, 32.4 m, 16 Aug 2026');
 });
 
-// The number is omitted for a planned dive (§2.4: no number until completed) and depth is
-// omitted for a dive that never recorded one (§1 — no form-shaming) — the label degrades
-// the same way the row's own visible text does, rather than reading "Dive undefined" or
-// leaving a trailing ", " where the missing piece would have been. The date stays (dive()'s
-// own default, '2026-08-16' -> '16 Aug 2026') since a planned dive always carries one (§6).
-it("omits whichever label piece the row itself omits, for a planned dive with no depth", async () => {
-  const t = await render(
-    <DiveRow dive={dive({ siteName: 'Shore entry', status: 'planned' })} number={undefined} scheme="dark" units="metric" onPress={() => {}} />,
-  );
-  if (!t.root) throw new Error('DiveRow did not render a root element');
-  expect(t.root.props.accessibilityLabel).toBe('Shore entry, 16 Aug 2026');
-});
-
-// M1c closing fixes, Minor carried from task 3's review: the row shows a planned dive's date
-// visibly ("shows a planned dive its date..." below) but the label used to leave it out, so
-// two planned dives at the same site on different dates announced identically even though
-// the two rows read differently on screen — no depth to tell them apart either, since a
-// planned dive is set up before diving (§2.4: date, site, cylinder, starting pressure, no
-// depth yet). This is the bug itself, not just the label's composition in isolation: two
-// real DiveRow renders, same site, different dates, proven to diverge.
-it("includes a planned dive's date in the label, so two planned dives at the same site on different dates announce differently", async () => {
-  const soon = await render(
-    <DiveRow dive={dive({ status: 'planned', date: '2026-09-05', siteName: 'Silfra' })} number={undefined} scheme="dark" units="metric" onPress={() => {}} />,
-  );
-  const later = await render(
-    <DiveRow dive={dive({ status: 'planned', date: '2026-09-12', siteName: 'Silfra' })} number={undefined} scheme="dark" units="metric" onPress={() => {}} />,
-  );
-  if (!soon.root || !later.root) throw new Error('DiveRow did not render a root element');
-  expect(soon.root.props.accessibilityLabel).toBe('Silfra, 5 Sep 2026');
-  expect(later.root.props.accessibilityLabel).toBe('Silfra, 12 Sep 2026');
-  expect(soon.root.props.accessibilityLabel).not.toBe(later.root.props.accessibilityLabel);
-});
-
 // The row's own half of item 5's one rule (`diveSiteLabel`, format/display.ts). Untested
 // until now, on either side, which is how the row and the detail screen came to disagree:
 // the row named an unsited dive "Unnamed site" while its own detail page rendered no title
@@ -209,13 +176,6 @@ it('renders a dive with nothing but a date, without placeholders or a crash', as
   expect(text).not.toContain('null');
   expect(text).not.toContain('NaN');
   expect(text).not.toContain('undefined');
-});
-
-it('shows no dive number for a planned dive', async () => {
-  const t = await render(
-    <DiveRow dive={dive({ status: 'planned' })} number={undefined} scheme="dark" units="metric" onPress={() => {}} />,
-  );
-  expect(textIn(t).join(' ')).not.toMatch(/#\d/);
 });
 
 // Task 6 review, Finding 3: this used to state a global truth ("because no dive has a sample
@@ -405,17 +365,6 @@ it('lets a long site name wrap rather than truncate', async () => {
   const t = await render(<DiveRow dive={d} number={1} scheme="dark" units="metric" onPress={() => {}} />);
   const node = textNodesOf(t).find((n) => String(n.children[0] ?? '').includes('Šenkýřův'));
   expect(node?.props.numberOfLines).toBe(2);
-});
-
-// M1c task 3: DESIGN.md §3 now pins planned dives under "Up next" "with their date" — on
-// screen today that section showed a site name and nothing else, the one omission that
-// mattered for a section whose entire purpose is *when*.
-it('shows a planned dive its date, since "Up next" is about when', async () => {
-  const d = dive({ status: 'planned', date: '2026-09-05', siteName: 'Silfra' });
-  const t = await render(<DiveRow dive={d} number={undefined} scheme="dark" units="metric" onPress={() => {}} />);
-  const text = textIn(t).join(' ');
-  expect(text).toContain('5 Sep 2026');
-  expect(text).not.toMatch(/#\d/);
 });
 
 // The other half, and M3n moved which question it answers. It used to be "a logged dive shows
@@ -661,9 +610,12 @@ it('draws the same dive in the same band colour whichever system it is read in',
  */
 it('redraws its own words when the language changes, though its props did not', async () => {
   const onPress = () => {};
-  const planned = dive({ id: 'p', status: 'planned', date: '2026-08-16' });
-  const t = await render(<DiveRow dive={planned} number={undefined} scheme="dark" units="metric" onPress={onPress} />);
-  expect(textIn(t)).toContain('planned');
+  const unfinished = dive({ id: 'p', date: '2026-08-16' });
+  const missing = ['site'] as const;
+  const t = await render(
+    <DiveRow dive={unfinished} number={3} missing={missing} scheme="dark" units="metric" onPress={onPress} />,
+  );
+  expect(textIn(t)).toContain('Missing: site');
 
   // Rerendered with the SAME props object identities, exactly as `memo` would see them.
   // `act` is awaited: React 19's always returns a thenable, and an unawaited one leaves a
@@ -671,11 +623,13 @@ it('redraws its own words when the language changes, though its props did not', 
   await act(() => {
     setActiveLanguage('cs');
   });
-  await t.rerender(<DiveRow dive={planned} number={undefined} scheme="dark" units="metric" onPress={onPress} />);
+  await t.rerender(
+    <DiveRow dive={unfinished} number={3} missing={missing} scheme="dark" units="metric" onPress={onPress} />,
+  );
   try {
-    expect(textIn(t)).toContain('plánovaný');
+    expect(textIn(t)).toContain('Chybí: lokalita');
     expect(textIn(t)).toContain('16. 8. 2026');
-    expect(textIn(t)).not.toContain('planned');
+    expect(textIn(t)).not.toContain('Missing: site');
   } finally {
     await cleanup();
     setActiveLanguage('en');
@@ -696,4 +650,39 @@ it('speaks a dive number in Czech to a screen reader', async () => {
     await cleanup();
     setActiveLanguage('en');
   }
+});
+
+// --- #40: what a dive is missing, as a tag under its lines ---
+//
+// The tag belongs to the row, not to a button of its own: the row is still the one Pressable.
+describe('the missing tag (issue #40)', () => {
+  it('shows the tag, and says it in the label a screen reader announces', async () => {
+    const t = await render(
+      <DiveRow dive={dive({ siteName: 'Shore entry' })} number={7} missing={['maxDepth', 'duration']} scheme="dark" units="metric" onPress={() => {}} datedByContext />,
+    );
+    expect(textIn(t)).toContain('Missing: depth, duration');
+    if (!t.root) throw new Error('DiveRow did not render a root element');
+    expect(t.root.props.accessibilityLabel).toBe('Dive 7, Shore entry, Missing: depth, duration');
+  });
+
+  it('shows no tag without `missing`, or with an empty one', async () => {
+    const none = await render(<DiveRow dive={dive({ siteName: 'Shore entry' })} number={7} scheme="dark" units="metric" onPress={() => {}} />);
+    const empty = await render(<DiveRow dive={dive({ siteName: 'Shore entry' })} number={7} missing={[]} scheme="dark" units="metric" onPress={() => {}} />);
+    expect(textIn(none).join(' ')).not.toContain('Missing');
+    expect(textIn(empty).join(' ')).not.toContain('Missing');
+  });
+
+  it('still opens the dive from the whole row', async () => {
+    const onPress = jest.fn();
+    const d = dive({ id: 'x', siteName: 'Shore entry' });
+    const t = await render(<DiveRow dive={d} number={7} missing={['site']} scheme="dark" units="metric" onPress={onPress} />);
+    if (!t.root) throw new Error('DiveRow did not render a root element');
+    await fireEvent.press(t.root);
+    expect(onPress).toHaveBeenCalledWith('x');
+  });
+
+  it('shows no number label for a dive without a number, and no planned fallback', async () => {
+    const t = await render(<DiveRow dive={dive({ siteName: 'Shore entry' })} number={undefined} scheme="dark" units="metric" onPress={() => {}} />);
+    expect(textIn(t).join(' ')).not.toMatch(/#\d|planned/);
+  });
 });

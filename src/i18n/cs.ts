@@ -375,17 +375,36 @@ export const cs = {
       gear: 'Výbavu se nepodařilo načíst. Zkuste to znovu.',
     },
 
+    /** Co neúplnému ponoru chybí (#40, `domain/unfinished.ts`): krátká slova na štítku v seznamu
+     * ponorů, dlouhá na kartě v detailu. */
+    unfinished: {
+      missing: 'Chybí: {{list}}',
+      short: {
+        site: 'lokalita',
+        maxDepth: 'hloubka',
+        duration: 'doba',
+        startPressure: 'počáteční tlak',
+        endPressure: 'konečný tlak',
+        pressures: 'tlaky',
+      },
+      long: {
+        site: 'lokalita',
+        maxDepth: 'max. hloubka',
+        duration: 'doba',
+        startPressure: 'počáteční tlak',
+        endPressure: 'konečný tlak',
+        pressures: 'tlaky',
+      },
+    },
+
     dives: {
       title: 'Ponory',
       search: 'Hledat ponory',
       logDive: 'Zaznamenat ponor',
       /** §10 already wrote this one, in the entry about why a rule must never key on a display
        * string: *"the day it becomes `Další v pořadí`"*. */
-      upNext: 'Další v pořadí',
-      planned: 'plánovaný',
       diveNumber: 'Ponor {{number}}',
       completeDive: 'Dokončit ponor',
-      completeDiveFor: 'Dokončit ponor: {{site}}',
       noMatches: 'Hledání neodpovídá žádný ponor.',
       selectPrompt: 'Vyberte ponor a uvidíte podrobnosti.',
       dismiss: 'Zavřít zprávu',

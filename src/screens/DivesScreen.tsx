@@ -19,17 +19,16 @@ import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { logbookUnreadable } from '../domain/logbook';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { logbookStats } from '../domain/logbookStats';
-import { canReorder, groupIntoTrips, sameDateGroups, splitPlanned } from '../domain/trips';
+import { todayCalendarDate } from '../domain/datetime';
+import { canReorder, groupIntoTrips, sameDateGroups } from '../domain/trips';
 import { type Dive } from '../domain/types';
+import { missingBasicsById } from '../domain/unfinished';
 import {
-  diveSiteLabel,
-  formatDiveCount,
   formatLogbookSummary,
   formatPendingChanges,
 } from '../format/display';
 import { useWideLayout } from '../hooks/useWideLayout';
 import { t, useT } from '../i18n';
-import { completeDiveHref } from '../navigation/editDiveLink';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
 import DiveDetailScreen from './DiveDetailScreen';
@@ -103,7 +102,7 @@ function entryKey(entry: ListEntry): string {
  * The read is `useDives()` and nothing else: no `db.select()` here, and no
  * re-sorting of what it returns. Task 1 split the dive read into
  * `useDives()`/`composeDives()` specifically so that no screen would ever
- * need its own query or comparator; `groupIntoTrips`, `splitPlanned` and
+ * need its own query or comparator; `groupIntoTrips` and
  * `searchDives` below all operate on the order `useDives()` already hands
  * back rather than re-deriving it.
  *
@@ -334,16 +333,6 @@ export default function DivesScreen() {
   // door makes `/dive/<anything>` a valid href, so this catches a misspelt or moved SEGMENT
   // but not this file alone being renamed — that would silently resolve to the detail route.
   const logDive = () => router.push('/dive/new');
-  // §2.4's *Complete dive*: "After surfacing, Complete dive asks only for the missing
-  // numbers." It opens the SAME route the detail screen's own Edit control does — a planned
-  // dive is completed by editing it — with the form's Logged/Planned control already
-  // flipped to Logged, so that saving finishes the dive, which is exactly what this label
-  // promises. `completeDiveHref` (navigation/editDiveLink.ts) owns both ends of that link;
-  // this list writes nothing itself, because there is one place a dive's status changes and
-  // it is the form's own control (DESIGN.md §10). The href is the route TEMPLATE plus
-  // params rather than an interpolated string, which expo-router's typed routes check just
-  // as strictly — see that module and `logDive` above.
-  const completeDive = (id: string) => router.push(completeDiveHref(id));
   // `/search` (SearchScreen.tsx) is a thin route the same way `/dive/new` is, and absolute
   // for the same reason `logDive` above records: expo-router's typed routes check an
   // absolute path against the files that actually exist.
@@ -472,8 +461,8 @@ export default function DivesScreen() {
    * about to draw.
    *
    * **Neither the numbers nor the words are decided here.** `logbookStats`
-   * (domain/logbookStats.ts) owns the three figures — including that a planned dive is
-   * excluded from all of them (§2.4) and that the count is this logbook's, never
+   * (domain/logbookStats.ts) owns the three figures — including that every dive counts (§2.4,
+   * #40) and that the count is this logbook's, never
    * `dives_before` — and `formatLogbookSummary` (format/display.ts) owns the sentence and the
    * diver's units. M3's Stats screen renders the same three numbers and imports the same
    * function; a `useMemo` here would be the second computation §4.1's table exists to name.
@@ -564,48 +553,21 @@ export default function DivesScreen() {
     );
   }
 
-  const { planned, logged } = splitPlanned(dives);
-  // `planned` inherits useDives()'s one order (newest-date-first, via
-  // compareDiveOrder) unchanged — correct for the logged trips below, but
-  // backwards for a section titled "Up next": a future date sorts as
-  // "newest", so without this the furthest-out dive would render first.
-  // Reversed here, for display only, so the soonest planned dive is on top;
-  // splitPlanned, groupIntoTrips and compareDiveOrder stay the single owners
-  // of order everywhere else.
-  const upNext = [...planned].reverse();
-  // Hand-ordering is scoped to logged trips only, not "Up next": a planned
-  // dive has no number to reorder for (assignDiveNumbers only numbers
-  // `status: 'logged'` dives — diveNumber.ts), and `upNext`'s reversed
-  // display order runs the opposite direction from `toDives`'s newest-first
-  // order that ReorderControls/moveDown assume — mixing the two would need a
-  // second, differently-signed reversal here, exactly the kind of "which way
-  // does this go" mistake this milestone's review already flagged once.
-  const sections = [
-    ...(upNext.length
-      ? [
-          {
-            key: 'up-next',
-            title: t('dives.upNext'),
-            variant: 'upNext' as const,
-            // How many dives are queued — NOT a date range. A batch of planned dives has
-            // no single trip date range the way a logged trip does (each row states its
-            // own date, §3 — DiveRow.tsx's `plannedDate`), and this slot used to be left
-            // empty for that reason, which read as a trip whose date range failed to load
-            // rather than as a section that has none. The count is the fact this header
-            // actually has to add.
-            trailing: formatDiveCount(upNext.length),
-            data: upNext.map((dive): ListEntry => ({ kind: 'dive', dive })),
-          },
-        ]
-      : []),
-    ...groupIntoTrips(logged).map((trip) => ({
-      key: trip.key,
-      title: trip.title,
-      variant: 'trip' as const,
-      trailing: trip.dateRange,
-      data: toListEntries(trip.dives, activeReorderDate),
-    })),
-  ];
+  // **Every dive is in a trip, by date, with its number** (#40, §2.4): there is no "Up next"
+  // above them and no second kind of row. A dive that is missing its basics carries a tag on
+  // its own row (`missing` below) and sits exactly where its date puts it.
+  //
+  // **The rule is asked once per render of the list, for the whole list**, not once per row:
+  // `missingBasicsById` (domain/unfinished.ts, the one owner of what "unfinished" means) sorts
+  // the logbook newest-first a single time and answers for every dive from that. "Today" is the
+  // device's own calendar day (`todayCalendarDate`), the day the diver is living in.
+  const missingById = missingBasicsById(dives, todayCalendarDate());
+  const sections = groupIntoTrips(dives).map((trip) => ({
+    key: trip.key,
+    title: trip.title,
+    trailing: trip.dateRange,
+    data: toListEntries(trip.dives, activeReorderDate),
+  }));
 
   // Renders one row of the SectionList's flat `data`, dispatching on `ListEntry`'s own
   // discriminant — `toListEntries`'s own docblock explains what put each kind there.
@@ -653,12 +615,11 @@ export default function DivesScreen() {
             a date on each row would be that fact twice, two lines apart. `DiveRow` defaults to
             stating its date precisely because no other caller can say this: the map's site
             sheet, search, and the site and centre pages all render it with no header above it.
+            Every row on this screen sits under one now, so it is simply `datedByContext`.
 
-            Keyed on the dive's own status rather than on which section rendered it, the same
-            discipline the *Complete dive* control below already follows — and the two halves
-            are true for the same reason. A logged row sits under a trip header, which names a
-            day; a planned row sits under "Up next", whose trailing slot is a dive COUNT, so
-            nothing above it has said when. */}
+            **`missing` is this screen's too** (#40): the Dives list is the one place the rule is
+            drawn as a tag on a row; search, the map sheet and the site and centre pages show a
+            dive as a dive and pass nothing. */}
         <DiveRow
           dive={item.dive}
           number={numbers.get(item.dive.id)}
@@ -666,32 +627,9 @@ export default function DivesScreen() {
           scheme={scheme}
           units={units}
           onPress={openDive}
-          datedByContext={item.dive.status === 'logged'}
+          datedByContext
+          missing={missingById.get(item.dive.id)}
         />
-        {/* §2.4: a planned dive is one still to be dived, so it gets the one action a
-            logged dive has no use for. Keyed on the dive's own `status` — never on which
-            section it was rendered in, and never on the section's title, which is an
-            i18next label bound for Czech (DESIGN.md §10, the same reason `splitPlanned`
-            keys on status). A row of its own beneath the dive's row, not a control nested
-            inside `DiveRow`'s single Pressable: two tappable objects in one row make which
-            one a tap lands on a matter of pixels. */}
-        {item.dive.status === 'planned' && (
-          <View style={styles.plannedActions}>
-            <Pressable
-              style={styles.plannedAction}
-              onPress={() => completeDive(item.dive.id)}
-              accessibilityRole="button"
-              // Names the dive it belongs to, so a screen reader moving down a queue of
-              // planned dives can tell one "Complete dive" from the next — the same
-              // reasoning ReorderControls.tsx's own `rowLabel` records for its arrows.
-              accessibilityLabel={t('dives.completeDiveFor', { site: diveSiteLabel(item.dive) })}
-            >
-              <View style={styles.plannedActionPill}>
-                <Text style={styles.plannedActionLabel}>{t('dives.completeDive')}</Text>
-              </View>
-            </Pressable>
-          </View>
-        )}
       </View>
     );
   };
@@ -783,7 +721,7 @@ export default function DivesScreen() {
           </>
         ) : (
           // Order, grouping and filtering all already happened above
-          // (searchDives/splitPlanned/groupIntoTrips/toListEntries); renderListEntry above
+          // (searchDives/groupIntoTrips/toListEntries); renderListEntry above
           // just renders whatever ListEntry each section ended up with — a DayStrip, a
           // plain DiveRow (dimmed while another day is active), or a ReorderControls block
           // for the one active hand-orderable day.
@@ -795,7 +733,6 @@ export default function DivesScreen() {
               <TripHeader
                 title={section.title}
                 trailing={section.trailing}
-                variant={section.variant}
                 scheme={scheme}
               />
             )}

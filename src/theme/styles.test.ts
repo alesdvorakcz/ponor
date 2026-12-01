@@ -1205,8 +1205,6 @@ describe('the app content column', () => {
     'reorderArrows',
     'dayStripAction',
     'dayStripActionPill',
-    'plannedAction',
-    'plannedActionPill',
     'detailComplete',
     'detailCompletePill',
     'detailDeleteError',
@@ -1297,7 +1295,6 @@ describe('the app content column', () => {
     'tripHeader',
     'diveRow',
     'dayStrip',
-    'plannedActions',
     'emptyStateWrap',
     'detailHero',
     'detailBack',
@@ -1449,6 +1446,11 @@ describe('the app content column', () => {
   // one glyph box and one hairline. Both are derived from `actionCapsuleWidth`; neither is
   // typed. The test below asserts the membership; the two `it`s after it assert that each set
   // clears its own capsule.
+  //
+  // **`diveMissingTag` (#40) is on the list for a different reason**: it is a small chip inside a
+  // row, not a line of the column, and its 8 / 10 padding is deliberately lopsided (the pencil
+  // sits closer to the edge than the words' end), which a plain `paddingHorizontal` cannot say.
+  // It overrides no column's edge — it is not one — so it is named here rather than excused.
   it('lets only the two screens with a floating capsule override that column trailing edge', () => {
     for (const scheme of ['dark', 'light'] as const) {
       const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
@@ -1456,7 +1458,7 @@ describe('the app content column', () => {
         .filter(([, style]) => style?.paddingRight !== undefined || style?.paddingEnd !== undefined)
         .map(([name]) => name)
         .sort();
-      expect(overriding).toEqual(['divesPending', 'divesSummary', 'divesTitle', 'mapSummary', 'mapTitle']);
+      expect(overriding).toEqual(['diveMissingTag', 'divesPending', 'divesSummary', 'divesTitle', 'mapSummary', 'mapTitle']);
     }
   });
 

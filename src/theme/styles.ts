@@ -547,7 +547,7 @@ function build(scheme: ColorScheme) {
 
   // §0.6's quiet control: "a bordered pill in tracked uppercase, not plain text, so it
   // reads as a control rather than a label." Written once and used by the day strip's
-  // Reorder/Done, by an "Up next" row's *Complete dive* (§2.4), and by the form's own
+  // Reorder/Done, by the dive page's *Complete dive* (§2.4), and by the form's own
   // Logged/Planned control — one definition for the same object, the same reasoning
   // `noticeBanner` and `backControl` above record. Archivo, not mono: §0.2 splits the two
   // faces on content, and this is a UI control label, the same category as `actionLabel`,
@@ -568,7 +568,7 @@ function build(scheme: ColorScheme) {
   };
 
   // §0.5's 48 dp floor around one of those pills, on the Map tab — the "small visible control,
-  // generous hidden target" split `dayStripAction` and `plannedAction` already make, which is why
+  // generous hidden target" split `dayStripAction` already makes, which is why
   // the pill is nested inside the Pressable rather than being it. One definition for the three
   // places that box appears on that screen (the two directory pills and the sheet's way to a
   // site's page), because three copies of five properties is what §4.1 opens with.
@@ -936,7 +936,7 @@ function build(scheme: ColorScheme) {
   // The same row label in **full ink**, for the two rows on Settings that are not settings:
   // a certification's name, and §3's "account & sync". §0.6: "Ink versus muted ink is the
   // only lever", which it already spends this way twice (`detailActionLabel` over
-  // `detailBackLabel`, `tripTitleUpNext` over a trip's own title). "Units" and "Dives before
+  // `detailBackLabel`, the dive tag's ink over a trip's muted one). "Units" and "Dives before
   // Ponor" are fixed words naming a setting and are muted; these two are not.
   //
   // `flexShrink: 1` for the reason `formFieldLabel` records: §0.5's "Czech runs 20–30 %
@@ -1416,21 +1416,9 @@ function build(scheme: ColorScheme) {
       textTransform: 'uppercase',
       letterSpacing: 1.5,
     },
-    // "Up next" only (M1d), applied ON TOP of `tripTitle` above rather than replacing it:
-    // the size, case and tracking are the same header treatment, and only the ink changes.
-    // A trip is an archive heading — everything under it already happened — where "Up next"
-    // is a live queue of dives still to come (§2.4), and rendering the two identically said
-    // they were the same kind of object. Muted ink is what reads as filed away, so the queue
-    // takes full `fg`. Ink versus muted ink is the only lever available: §0.1 rules out a
-    // hue, and a new shape here would be new visual vocabulary for one header.
-    tripTitleUpNext: {
-      color: theme.fg,
-    },
     // The trailing half of the same §0.6 row: "date range in mono, trailing" — mono
     // because a date range is the "timestamps" §0.2 reserves the face for, 11px (down
-    // from 12) to sit closer to tripTitle's new, much smaller 11.5. Shared by both
-    // variants: "Up next" puts its dive count in this same slot, in this same face, so the
-    // header stops looking like a trip whose date range failed to load.
+    // from 12) to sit closer to tripTitle's new, much smaller 11.5.
     tripDateRange: {
       fontFamily: fonts.mono,
       fontSize: 11,
@@ -2315,11 +2303,11 @@ function build(scheme: ColorScheme) {
       paddingBottom: 8,
     },
     // §0.5's 48 dp floor on the Pressable, centred around a visually smaller pill — the "small
-    // visible control, generous hidden target" split `dayStripAction` and `plannedAction` already
-    // make, and the reason the pill is nested rather than being the Pressable itself.
+    // visible control, generous hidden target" split `dayStripAction` already
+    // makes, and the reason the pill is nested rather than being the Pressable itself.
     mapDirectoryAction: mapAction,
     // The pill and its label: `actionPill`/`actionPillLabel` at the top of this function, the
-    // same quiet bordered control §0.6 gives the day strip and an "Up next" row. One definition
+    // same quiet bordered control §0.6 gives the day strip. One definition
     // under a name that says where it is placed — a second set of pill properties for one screen
     // is the drift §4.1 is about.
     mapDirectoryActionPill: actionPill,
@@ -2549,6 +2537,30 @@ function build(scheme: ColorScheme) {
     diveRowBottom: {
       flexDirection: 'row',
       alignItems: 'center',
+    },
+    // What an unfinished dive is missing (#40), under the row's lines: a small `surface` chip
+    // with a pencil and the words, in ink. It says what is left to fill in, not what is wrong,
+    // so it takes no hue (§0.1 — colour encodes depth and nothing else) and no border; the
+    // row's own Pressable is the only control, the tag is not one. `marginTop` 3 on top of the
+    // row's gap, so it sits a little apart from the metadata line above.
+    diveMissingTag: {
+      flexDirection: 'row',
+      alignSelf: 'flex-start',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: theme.surface,
+      borderRadius: 6,
+      paddingTop: 5,
+      paddingRight: 10,
+      paddingBottom: 5,
+      paddingLeft: 8,
+      marginTop: 3,
+    },
+    diveMissingTagText: {
+      fontFamily: fonts['mono-medium'],
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: theme.fg,
     },
     // A label above the site name, not a headline (§0.6) — muted and small, so it
     // never competes with depthValue below for the row's one moment of emphasis.
@@ -2817,35 +2829,9 @@ function build(scheme: ColorScheme) {
     // Archivo, not mono: §0.2 draws the type split on content, not on volume — this is a
     // UI control label ("Reorder"/"Done"), the same category as `actionLabel`, not a data
     // figure. Small, muted and uppercase+tracked is what reads as "quiet control" rather
-    // than the plain, full-ink 14 px label this used to be. Shared with the "Up next" row's
-    // own action via `actionPillLabel` at the top of this function (M1d task 7).
+    // than the plain, full-ink 14 px label this used to be. Shared via `actionPillLabel` at
+    // the top of this function (M1d task 7).
     dayStripActionLabel: actionPillLabel,
-    // §2.4's *Complete dive*, on an "Up next" row (M1d task 7): "After surfacing, Complete
-    // dive asks only for the missing numbers." A row of its own beneath the dive's row
-    // rather than a control inside it — DiveRow is one Pressable that opens the dive, and a
-    // second tappable object nested in it would make which of the two a tap lands on a
-    // matter of pixels. Trailing-aligned, so a column of queued dives reads as one column
-    // of actions; the pill itself is `actionPill` above, the same quiet control the day
-    // strip uses, because it is the same kind of thing.
-    plannedActions: {
-      flexDirection: 'row',
-      justifyContent: 'flex-end',
-      paddingHorizontal: CONTENT_INSET,
-      paddingBottom: 6,
-    },
-    // The 48 dp floor (§0.5) sits on the Pressable, centred around the visually smaller
-    // pill inside it — the same "small visible control, generous hidden target" split
-    // `dayStripAction` above already uses, and the reason the pill is nested rather than
-    // being the Pressable itself.
-    plannedAction: {
-      minHeight: 48,
-      minWidth: 48,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: 4,
-    },
-    plannedActionPill: actionPill,
-    plannedActionLabel: actionPillLabel,
     // The banner DivesScreen shows when a reorder request could not fully
     // take effect (db/dives.ts's `applied: false` — see ReorderControls.tsx's
     // `applyReorder`). Pressable so a diver can dismiss it before the next
@@ -3424,7 +3410,7 @@ function build(scheme: ColorScheme) {
     // §2.4's *Complete dive*, for a planned dive, at the end of the content (M1d task 8): the
     // ordinary next thing to do with a plan, at the end of a deliberate reach rather than in the
     // top bar where the thumb already is. The treatment is `actionPill` — §0.6's bordered pill
-    // in tracked uppercase, the treatment this action already wears on an "Up next" row.
+    // in tracked uppercase, the treatment the day strip's action wears.
     //
     // **On the column since issue #3, where it used to be centred.** It was centred to stack with
     // *Delete dive* beneath it; Delete is behind ⋯ now, and alone at the foot of a left-aligned
@@ -3438,7 +3424,7 @@ function build(scheme: ColorScheme) {
       paddingHorizontal: CONTENT_INSET,
     },
     // §0.5's 48 dp floor on the Pressable around the visually smaller pill inside it — the
-    // "small visible control, generous hidden target" split `plannedAction` already uses.
+    // "small visible control, generous hidden target" split `dayStripAction` already uses.
     detailComplete: {
       minHeight: 48,
       minWidth: 48,

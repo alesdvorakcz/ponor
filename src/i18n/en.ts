@@ -415,16 +415,35 @@ export const en = {
       gear: "Couldn't load your gear. Try again.",
     },
 
+    /** What an unfinished dive is missing (#40, `domain/unfinished.ts`): the short words on the
+     * Dives list's tag, the long ones on the dive page's card. */
+    unfinished: {
+      missing: 'Missing: {{list}}',
+      short: {
+        site: 'site',
+        maxDepth: 'depth',
+        duration: 'duration',
+        startPressure: 'start pressure',
+        endPressure: 'end pressure',
+        pressures: 'pressures',
+      },
+      long: {
+        site: 'site',
+        maxDepth: 'max depth',
+        duration: 'duration',
+        startPressure: 'start pressure',
+        endPressure: 'end pressure',
+        pressures: 'pressures',
+      },
+    },
+
     /** §3's Dives screen — the app's front door. */
     dives: {
       title: 'Dives',
       search: 'Search dives',
       logDive: 'Log a dive',
-      upNext: 'Up next',
-      planned: 'planned',
       diveNumber: 'Dive {{number}}',
       completeDive: 'Complete dive',
-      completeDiveFor: 'Complete dive: {{site}}',
       noMatches: 'No dives match your search.',
       selectPrompt: 'Select a dive to see its details.',
       dismiss: 'Dismiss message',
