@@ -2341,4 +2341,25 @@ describe('the missing tag (issue #40)', () => {
     });
     expect(textIn(await render(<DivesScreen />)).filter((line) => line.startsWith('Missing'))).toEqual([]);
   });
+
+  // The PR review: a day open for hand-ordering draws its rows through `ReorderControls`, and the
+  // tag went missing there while the arrows were showing — the same dive, still unfinished.
+  it('keeps a dive’s tag while its day is open for reordering', async () => {
+    stubDives({
+      dives: [
+        dive({ id: 'y', date: '2026-11-29', siteName: 'Blue Hole', durationMin: 38 }),
+        finished('x', '2026-11-29'),
+      ],
+      numbers: new Map([['x', 1], ['y', 2]]),
+    });
+    const t = await render(<DivesScreen />);
+    expect(textIn(t).filter((line) => line.startsWith('Missing'))).toEqual(['Missing: depth']);
+
+    const [toggle] = findDayStripAction(t, 'Reorder');
+    if (!toggle) throw new Error('expected a Reorder strip for the untimed pair');
+    await fireEvent.press(toggle);
+
+    expect(findAllMoveButtons(t, 'down').length).toBeGreaterThan(0);
+    expect(textIn(t).filter((line) => line.startsWith('Missing'))).toEqual(['Missing: depth']);
+  });
 });

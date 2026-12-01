@@ -570,7 +570,8 @@ export default function DivesScreen() {
 
   // **Every dive is in a trip, by date, with its number** (#40, §2.4): there is no "Up next"
   // above them and no second kind of row. A dive that is missing its basics carries a tag on
-  // its own row (`missing` below, from `missingById` above) and sits exactly where its date puts
+  // its own row (`missing` below, from `missingById` above) — in a day open for reordering too,
+  // where `ReorderControls` draws the rows (the PR review) — and sits exactly where its date puts
   // it.
   const sections = groupIntoTrips(dives).map((trip) => ({
     key: trip.key,
@@ -602,6 +603,7 @@ export default function DivesScreen() {
           dives={item.dives}
           numbers={numbers}
           shapes={shapes}
+          missing={missingById}
           scheme={scheme}
           units={units}
           onPress={openDive}

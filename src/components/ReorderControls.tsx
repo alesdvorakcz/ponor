@@ -5,6 +5,7 @@ import { type ReorderOutcome } from '../db/dives';
 import { type Db } from '../db/types';
 import { type ProfilePoint } from '../domain/profile';
 import { type Dive } from '../domain/types';
+import { type Basic } from '../domain/unfinished';
 import { t } from '../i18n';
 import { type UnitSystem } from '../format/units';
 import { makeStyles } from '../theme/styles';
@@ -223,6 +224,13 @@ interface ReorderControlsProps {
    * before this prop existed.
    */
   shapes?: Map<string, ProfilePoint[]>;
+  /**
+   * What each dive is missing (#40, `missingBasicsById`), threaded to `DiveRow` as `numbers` is,
+   * so a tagged dive keeps its tag while its day is open for ordering (the PR review) — it is the
+   * same unfinished dive with arrows in its depth slot. The Dives list's own map, computed once
+   * for the whole list; optional, as only that screen draws the tag.
+   */
+  missing?: ReadonlyMap<string, readonly Basic[]>;
   scheme: ColorScheme;
   /**
    * The diver's unit system (§3), forwarded to `DiveRow` untouched.
@@ -312,6 +320,7 @@ export function ReorderControls({
   dives,
   numbers,
   shapes,
+  missing,
   scheme,
   units,
   onPress,
@@ -360,6 +369,7 @@ export function ReorderControls({
             dive={dive}
             number={numbers.get(dive.id)}
             points={shapes?.get(dive.id)}
+            missing={missing?.get(dive.id)}
             scheme={scheme}
             units={units}
             onPress={onPress}
