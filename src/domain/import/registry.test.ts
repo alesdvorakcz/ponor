@@ -83,7 +83,7 @@ describe('readImportFile', () => {
     });
   });
 
-  it('says unreadable when the file holds more than one dive, or none', () => {
+  it('says how many dives a well-formed file holds when it is not exactly one', () => {
     const dive = { importId: 'x', series: null, dive: { date: '2026-01-01' } };
     let dives = [dive, { ...dive, importId: 'y' }];
     const stub: DiveImporter = {
@@ -94,9 +94,9 @@ describe('readImportFile', () => {
     };
     (IMPORTERS as DiveImporter[]).push(stub);
     try {
-      expect(readImportFile(new Uint8Array(3))).toEqual({ kind: 'unreadable' });
+      expect(readImportFile(new Uint8Array(3))).toEqual({ kind: 'notOne', count: 2 });
       dives = [];
-      expect(readImportFile(new Uint8Array(3))).toEqual({ kind: 'unreadable' });
+      expect(readImportFile(new Uint8Array(3))).toEqual({ kind: 'notOne', count: 0 });
       dives = [dive];
       expect(readImportFile(new Uint8Array(3))).toMatchObject({ kind: 'read', source: 'stub' });
     } finally {

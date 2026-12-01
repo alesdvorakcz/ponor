@@ -49,6 +49,7 @@ const mockForget = forgetProfile as jest.Mock;
 const mockNotify = notify as jest.Mock;
 const mockBack = router.back as jest.Mock;
 const mockPush = router.push as jest.Mock;
+const mockReplace = router.replace as jest.Mock;
 
 /** The committed Suunto D5 export, through the real importer: 19 Feb 2026, 11:22, 24.33 m, 37 min. */
 const IMPORTED = fixtureImportedDive();
@@ -933,8 +934,16 @@ describe('Add profile', () => {
     expect(notice.title).toBe('This profile is already on dive #47');
     expect(notice.body).toBe(`${formatDiveDate('2026-01-28')} · Blue Hole. If that dive is a duplicate, delete it and try again.`);
     expect(mockBack).not.toHaveBeenCalled();
+    // *Show dive #47* replaces this page rather than stacking the holder over it: a page left
+    // mounted underneath would later pop the holder's page (its back) or alert from behind it.
     notice.action.onPress();
-    expect(mockPush).toHaveBeenCalledWith('/dive/d47');
+    expect(mockReplace).toHaveBeenCalledWith('/dive/d47');
+    expect(mockPush).not.toHaveBeenCalled();
+    // Once replaced the page has left: the dive deleted after that raises nothing and pops nothing.
+    stubDives([held], [['d47', 47]]);
+    await screen.rerender(<AddProfileScreen diveId="target" token={TOKEN} />);
+    expect(mockNotify).toHaveBeenCalledTimes(1);
+    expect(mockBack).not.toHaveBeenCalled();
   });
 });
 

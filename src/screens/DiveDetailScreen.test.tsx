@@ -2946,6 +2946,18 @@ describe('Add profile from a file', () => {
     expect(textIn(screen)).toContain('Delete dive');
   });
 
+  // `samples: null` also means "not read yet" and "the read failed": neither is "no profile".
+  it.each([
+    ['before the profile read has answered', { samples: null, resolved: false, error: undefined }],
+    ['when the profile read failed', { samples: null, resolved: true, error: new Error('read failed') }],
+  ])('does not offer it %s', async (_case, state) => {
+    mockUseDiveSamples.mockImplementation(() => ({ ...state }));
+    const screen = await renderHand();
+    await pressControl(screen, 'More actions');
+    expect(textIn(screen)).not.toContain(ADD);
+    expect(textIn(screen)).toContain('Delete dive');
+  });
+
   // The canvas: "destructive last, hairline above" — drawn once something stands above Delete.
   it('puts a hairline between it and Delete, and none when Delete stands alone', async () => {
     const styles = makeStyles('light');
@@ -3051,6 +3063,29 @@ describe('Add profile from a file', () => {
     expect(title).toBe("Couldn't read this file");
     expect(body).toBe('The file may be damaged. Nothing was saved.');
     expect(mockCheckIdentity).not.toHaveBeenCalled();
+    expect(mockOpenAddProfile).not.toHaveBeenCalled();
+  });
+
+  // A well-formed file that holds several dives is not damaged; it belongs to Settings import.
+  it('says a file holding several dives goes in through Settings, not that it is damaged', async () => {
+    mockReadImportFile.mockReturnValue({ kind: 'notOne', count: 3 });
+    const screen = await renderHand();
+    await addProfileFrom(screen);
+    const { title, body } = notice();
+    expect(title).toBe('This file holds 3 dives');
+    expect(body).toBe(
+      'A file with several dives goes in through Settings › Data import, where each becomes a dive of its own. Nothing was saved.',
+    );
+    expect(mockCheckIdentity).not.toHaveBeenCalled();
+    expect(mockOpenAddProfile).not.toHaveBeenCalled();
+  });
+
+  it('says a file holding no dive holds none', async () => {
+    mockReadImportFile.mockReturnValue({ kind: 'notOne', count: 0 });
+    const screen = await renderHand();
+    await addProfileFrom(screen);
+    const { title, body } = notice();
+    expect([title, body]).toEqual(['This file holds no dive', 'Nothing was saved.']);
     expect(mockOpenAddProfile).not.toHaveBeenCalled();
   });
 

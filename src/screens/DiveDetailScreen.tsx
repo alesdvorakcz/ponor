@@ -1013,7 +1013,10 @@ export default function DiveDetailScreen({
   // empty string covers the render where neither an `id` prop nor a route param has arrived:
   // no row can match it, so the read answers `samples: null` and the card draws nothing,
   // which is exactly what that render should show anyway.
-  const { samples } = useDiveSamples(id ?? '');
+  const { samples, resolved: samplesResolved, error: samplesError } = useDiveSamples(id ?? '');
+  // *Add profile from a file* is offered only once the read has said this dive has no profile:
+  // `samples: null` also means "not read yet" and "the read failed" (#25, spec §1).
+  const hasNoProfile = samplesResolved && samplesError === undefined && samples === null;
   // Both halves of DESIGN.md §10's in-flight guard, for the same reason DiveFormScreen's
   // save carries them: `deletingRef` is what actually turns a second confirmation away
   // (written and read synchronously), and `deleting` is only how that is SHOWN, a render
@@ -1168,6 +1171,19 @@ export default function DiveDetailScreen({
       }
       if (read.kind === 'unreadable') {
         couldNotRead();
+        return;
+      }
+      // Read in full and well-formed, but not one dive: say so, never "damaged".
+      if (read.kind === 'notOne') {
+        notify(
+          read.count === 0
+            ? { title: t('addProfile.noDiveTitle'), body: t('addProfile.noDiveBody'), okLabel: t('common.ok') }
+            : {
+                title: t('addProfile.severalTitle', { count: read.count }),
+                body: t('addProfile.severalBody'),
+                okLabel: t('common.ok'),
+              },
+        );
         return;
       }
       const check = await checkIdentity(db, dive.id, read.source, read.imported.importId);
@@ -1495,7 +1511,7 @@ export default function DiveDetailScreen({
         title={recordTitle}
         meta={recordMeta}
         // Only while the dive has no profile (spec §1): replacing one is not in v1.
-        onAddProfile={samples === null ? () => closeSheetThen(() => void addProfileFromFile()) : undefined}
+        onAddProfile={hasNoProfile ? () => closeSheetThen(() => void addProfileFromFile()) : undefined}
         onDelete={confirmDelete}
         onClose={closeSheet}
         onDismiss={sheetDismissed}

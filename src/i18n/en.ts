@@ -1035,6 +1035,13 @@ export const en = {
       notExportBody: 'Ponor reads the JSON a {{formats}} app exports. Check you picked the right file.',
       unreadableTitle: "Couldn't read this file",
       unreadableBody: 'The file may be damaged. Nothing was saved.',
+      /** A well-formed file holding no dive, or several: not damaged, just not one dive's profile. */
+      noDiveTitle: 'This file holds no dive',
+      noDiveBody: 'Nothing was saved.',
+      severalTitle_one: 'This file holds {{count, figure}} dive',
+      severalTitle_other: 'This file holds {{count, figure}} dives',
+      severalBody:
+        'A file with several dives goes in through Settings › Data import, where each becomes a dive of its own. Nothing was saved.',
       otherFileTitle: 'This dive came from another file',
       otherFileBody: 'Only the file this dive was imported from can add its profile.',
       goneTitle: 'This dive was deleted',

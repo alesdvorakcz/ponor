@@ -47,14 +47,16 @@ export function importerLabelFor(source: string): string | null {
 export type ReadOne =
   | { kind: 'read'; source: string; label: string; imported: ImportedDive }
   | { kind: 'unrecognised' }
-  | { kind: 'unreadable' };
+  | { kind: 'unreadable' }
+  | { kind: 'notOne'; count: number };
 
 /**
  * **Reads a file that must hold exactly one dive**, for attaching a computer's profile to a
  * dive already logged by hand. `unrecognised` is a wrong file; `unreadable` is a file an
- * importer owns but cannot read — it threw (`ImportRefusal` or anything else), or it holds
- * zero or several dives, which is not this path's business (a multi-dive file is the import
- * screen's).
+ * importer owns but cannot read — it threw (`ImportRefusal` or anything else). `notOne` is a
+ * file read in full that holds no dive or several: not damaged, just not this path's business (a
+ * multi-dive file goes in through Settings › Data import), so the screen says that rather than
+ * calling it unreadable. Suunto's JSON always holds one; the next importer (§9) may not.
  */
 export function readImportFile(bytes: Uint8Array): ReadOne {
   const importer = importerFor(bytes);
@@ -66,6 +68,6 @@ export function readImportFile(bytes: Uint8Array): ReadOne {
     return { kind: 'unreadable' };
   }
   const [imported] = dives;
-  if (dives.length !== 1 || imported === undefined) return { kind: 'unreadable' };
+  if (dives.length !== 1 || imported === undefined) return { kind: 'notOne', count: dives.length };
   return { kind: 'read', source: importer.source, label: importer.label(), imported };
 }

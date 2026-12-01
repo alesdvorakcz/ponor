@@ -37,12 +37,19 @@ export function attachHolderIn(logbook: AttachLogbook, diveId: string): AttachHo
 /**
  * **A refusal, raised by a screen that holds the logbook** — the dive detail before the *Add
  * profile* page opens, and the page at its save. The holder comes from that logbook
- * (`attachHolderIn`) and *Show dive #n* pushes that dive's page; both screens call this, so
- * neither words the holder or opens it its own way.
+ * (`attachHolderIn`), so neither screen words the holder its own way. *Show dive #n* pushes that
+ * dive's page by default, which suits the detail: the holder goes over a dive the diver can come
+ * back to. The *Add profile* page passes its own `onShowDive`, which leaves the page as it opens
+ * the holder — a page left mounted underneath would later pop the holder's page instead of
+ * itself, or alert from behind it (PR #104's review).
  */
-export function notifyAttachRefusalIn(refusal: AttachRefusal, logbook: AttachLogbook): void {
+export function notifyAttachRefusalIn(
+  refusal: AttachRefusal,
+  logbook: AttachLogbook,
+  onShowDive: (id: string) => void = (heldId) => router.push(`/dive/${heldId}`),
+): void {
   const holder = refusal.kind === 'heldBy' ? attachHolderIn(logbook, refusal.diveId) : null;
-  notifyAttachRefusal(refusal, holder, (heldId) => router.push(`/dive/${heldId}`));
+  notifyAttachRefusal(refusal, holder, onShowDive);
 }
 
 /**

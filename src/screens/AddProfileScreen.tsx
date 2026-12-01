@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -312,7 +313,12 @@ export default function AddProfileScreen({ diveId, token }: AddProfileScreenProp
       leaveFor(leftRef, entry.diveId);
       return;
     }
-    notifyAttachRefusalIn(result.refusal, { dives, numbers });
+    // *Show dive #n* leaves this page as it opens the holder (`replace`), so nothing of the page
+    // stays underneath to pop the holder's page later or alert from behind it.
+    notifyAttachRefusalIn(result.refusal, { dives, numbers }, (heldId) => {
+      leftRef.current = true;
+      router.replace(`/dive/${heldId}`);
+    });
     if (result.refusal.kind === 'gone') {
       leaveFor(leftRef, entry.diveId);
       return;
