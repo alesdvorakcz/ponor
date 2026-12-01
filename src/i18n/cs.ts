@@ -814,7 +814,8 @@ export const cs = {
 
     addProfile: {
       title: 'Přidat profil',
-      sub: 'Ponor #{{number}} · {{date}} · ze {{device}}',
+      // *z počítače*, not *ze*: a brand name does not decline, and *ze* fits only some of them.
+      sub: 'Ponor #{{number}} · {{date}} · z počítače {{device}}',
       changes: 'Přepíše se',
       fills: 'Doplní se',
       yours: 'vaše: {{value}}',
