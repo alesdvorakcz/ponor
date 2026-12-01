@@ -36,20 +36,36 @@ import { EVERY_ROW } from './wipe';
  * logbook. M2d wrote that as a sentence because there was no sign-out path to attach it to;
  * `forgetLastPulledAt` at the bottom of this file is that sentence with a caller
  * (`cloud/localLogbook.ts`) and a test.
+ *
+ * ── Two watermarks, and they never meet (#28) ─────────────────────────────────────────────
+ *
+ * Since #28 a guest — a phone with no account — downloads the community catalogue through
+ * `pull_catalogue`, and that download keeps **a watermark of its own**, in a second row. If it
+ * moved the account's, a guest who downloaded the catalogue at 10:00 and then signed in would ask
+ * `pull_changes` for "everything since 10:00", and every dive of that account older than that
+ * would be skipped on this device, for ever — the hole the paragraph above describes, reached
+ * from the other side. So each watermark is read and written by its own name, and the account's
+ * first pull after a sign-in is a full one whatever the guest's says. Sign-out forgets both.
  */
 
 /**
- * The single row's key. `sync_state` holds exactly one row, and this is what makes that true
- * at runtime: `recordPull` upserts on it, so a second pull updates rather than inserts, and
- * `readLastPulledAt` asks for it by name rather than taking whatever row comes first. A table
- * with an unconstrained id and a reader that took `rows.at(0)` would answer differently
- * depending on SQLite's storage order the moment a second row existed.
+ * Each row's key. `sync_state` holds **one row per watermark**, and these are what make that true
+ * at runtime: each writer upserts on its own key, so a second pull updates rather than inserts,
+ * and each reader asks for its row by name rather than taking whatever row comes first. A table
+ * with an unconstrained id and a reader that took `rows.at(0)` would answer differently depending
+ * on SQLite's storage order — and since #28 there IS a second row, so that reader would hand the
+ * account's pull the guest's watermark.
  */
 const SYNC_STATE_ROW = 'sync_state';
+const GUEST_CATALOGUE_ROW = 'guest_catalogue';
 
-/** The row as a builder, for `useLiveQuery` — the shape `db/settings.ts`'s readers take. */
+function watermarkQuery(db: Db, key: string) {
+  return db.select().from(syncState).where(eq(syncState.id, key));
+}
+
+/** The account's row as a builder, for `useLiveQuery` — the shape `db/settings.ts`'s readers take. */
 export function lastPulledAtQuery(db: Db) {
-  return db.select().from(syncState).where(eq(syncState.id, SYNC_STATE_ROW));
+  return watermarkQuery(db, SYNC_STATE_ROW);
 }
 
 /**
@@ -103,19 +119,42 @@ export async function getLastPulledAt(db: Db): Promise<string | null> {
  * seen, which the next pull then skips for ever.
  */
 export async function recordPull(db: Db, serverTimestamp: string): Promise<void> {
+  await writeWatermark(db, SYNC_STATE_ROW, 'recordPull', serverTimestamp);
+}
+
+/**
+ * The guest download's watermark (#28) — `getLastPulledAt`'s rules, its own row. Read only by
+ * `pullCatalogue` (`cloud/sync.ts`); nothing signed in ever asks for it.
+ */
+export async function getGuestCatalogueWatermark(db: Db): Promise<string | null> {
+  return readLastPulledAt(await watermarkQuery(db, GUEST_CATALOGUE_ROW));
+}
+
+/**
+ * Records the watermark a guest's `pull_catalogue` returned (#28) — `recordPull`'s rules, its own
+ * row, so it can never become the account's.
+ */
+export async function recordGuestCataloguePull(db: Db, serverTimestamp: string): Promise<void> {
+  await writeWatermark(db, GUEST_CATALOGUE_ROW, 'recordGuestCataloguePull', serverTimestamp);
+}
+
+/** One writer for both rows, so the two cannot come to disagree about what they refuse. */
+async function writeWatermark(db: Db, key: string, caller: string, serverTimestamp: string): Promise<void> {
   const value = serverTimestamp.trim();
   if (value === '') {
-    throw new Error('recordPull: the server returned no watermark; refusing to store an empty one');
+    throw new Error(`${caller}: the server returned no watermark; refusing to store an empty one`);
   }
   await db
     .insert(syncState)
-    .values({ id: SYNC_STATE_ROW, lastPulledAt: value })
+    .values({ id: key, lastPulledAt: value })
     .onConflictDoUpdate({ target: syncState.id, set: { lastPulledAt: value } });
 }
 
 /**
- * Forgets the watermark — §7.4's sign-out, and the obligation this module's docblock has
- * carried since M2d as a sentence with nothing to enforce it.
+ * Forgets **both** watermarks — §7.4's sign-out, and the obligation this module's docblock has
+ * carried since M2d as a sentence with nothing to enforce it. The guest one goes too (#28): a
+ * signed-out phone keeps nothing that came from the account, the erase takes the catalogue with
+ * it, and the next guest download must start from nothing to bring it back whole.
  *
  * "A watermark left behind belongs to the account that left, and the next account's first pull
  * would start from a moment it has never seen — so every row changed before it is skipped, on

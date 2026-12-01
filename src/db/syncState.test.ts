@@ -1,7 +1,15 @@
 import { sql } from 'drizzle-orm';
 
 import { syncState } from './schema';
-import { getLastPulledAt, lastPulledAtQuery, readLastPulledAt, recordPull } from './syncState';
+import {
+  forgetLastPulledAt,
+  getGuestCatalogueWatermark,
+  getLastPulledAt,
+  lastPulledAtQuery,
+  readLastPulledAt,
+  recordGuestCataloguePull,
+  recordPull,
+} from './syncState';
 import { createTestDb, type TestDb } from './testDb';
 
 /**
@@ -95,5 +103,50 @@ describe('what an unreadable row degrades to (db/settings.ts draws the same line
     expect(readLastPulledAt([{}])).toBeNull();
     expect(readLastPulledAt([{ lastPulledAt: 42 }])).toBeNull();
     expect(readLastPulledAt(undefined as unknown as unknown[])).toBeNull();
+  });
+});
+
+/**
+ * **A guest's catalogue download keeps a watermark of its own (#28)**, and the two never meet. If
+ * the guest's moved the account's, a guest who downloaded the catalogue at 10:00 and then signed in
+ * would ask `pull_changes` for "everything since 10:00" — and every dive of that account older than
+ * that would be skipped on this device, for ever.
+ */
+describe("the guest catalogue's watermark (#28)", () => {
+  it('is absent on a device that has never downloaded the catalogue', async () => {
+    expect(await getGuestCatalogueWatermark(db)).toBeNull();
+  });
+
+  it('comes back exactly as the server sent it, and leaves the account watermark alone', async () => {
+    await recordGuestCataloguePull(db, '2026-09-02T09:00:00.000Z');
+
+    expect(await getGuestCatalogueWatermark(db)).toBe('2026-09-02T09:00:00.000Z');
+    expect(await getLastPulledAt(db)).toBeNull();
+  });
+
+  it('is left alone by the account watermark, in the other direction too', async () => {
+    await recordGuestCataloguePull(db, '2026-09-02T09:00:00.000Z');
+    await recordPull(db, '2026-09-02T11:00:00.000Z');
+    await recordGuestCataloguePull(db, '2026-09-02T10:00:00.000Z');
+
+    expect(await getLastPulledAt(db)).toBe('2026-09-02T11:00:00.000Z');
+    expect(await getGuestCatalogueWatermark(db)).toBe('2026-09-02T10:00:00.000Z');
+    expect(await db.select().from(syncState)).toHaveLength(2);
+  });
+
+  it('refuses an empty watermark, as the account one does', async () => {
+    await expect(recordGuestCataloguePull(db, '   ')).rejects.toThrow(/refusing to store an empty one/);
+    expect(await getGuestCatalogueWatermark(db)).toBeNull();
+  });
+
+  it('goes with the account watermark at sign-out, so the next guest download starts from scratch', async () => {
+    await recordPull(db, '2026-09-02T11:00:00.000Z');
+    await recordGuestCataloguePull(db, '2026-09-02T10:00:00.000Z');
+
+    await forgetLastPulledAt(db);
+
+    expect(await getLastPulledAt(db)).toBeNull();
+    expect(await getGuestCatalogueWatermark(db)).toBeNull();
+    expect(await db.select().from(syncState)).toHaveLength(0);
   });
 });

@@ -52,7 +52,7 @@ import {
 } from '../db/gearItems';
 import { applyPulledRegions } from '../db/regions';
 import { certifications, diveCenters, diveRegions, diveSamples, diveSites, dives, gearItems } from '../db/schema';
-import { getLastPulledAt, recordPull } from '../db/syncState';
+import { getGuestCatalogueWatermark, getLastPulledAt, recordGuestCataloguePull, recordPull } from '../db/syncState';
 import type { Db } from '../db/types';
 import type { DiveRegion } from '../domain/types';
 
@@ -112,6 +112,8 @@ import type { DiveRegion } from '../domain/types';
 /** The two RPCs §5 lists, named once so a typo cannot reach two call sites differently. */
 export const PUSH_RPC = 'push_changes';
 export const PULL_RPC = 'pull_changes';
+/** A guest's catalogue download (#28) — `pullCatalogue` below. */
+export const PULL_CATALOGUE_RPC = 'pull_catalogue';
 
 /**
  * A table the protocol carries, and the four things a cycle does with it — read the push set,
@@ -639,6 +641,56 @@ export async function pullChanges(db: Db, client: SupabaseClient): Promise<numbe
     throw new Error(`${PULL_RPC}: the server returned no watermark`);
   }
   await recordPull(db, watermark);
+
+  return written;
+}
+
+/**
+ * The tables a guest's download may write (#28): the community catalogue and its region list.
+ * Nobody's rows — and nothing a guest's phone could hold of an account.
+ */
+const GUEST_CATALOGUE_TABLES: readonly string[] = [diveSites, diveCenters, diveRegions].map(wireTableName);
+
+/**
+ * **A guest's catalogue download (#28)** — `pullChanges` for a phone with no account.
+ *
+ * Since #28 a guest reads the community catalogue: their site picker, map and directories show the
+ * community's places, online and — after one download — offline. `pull_catalogue` is the server's
+ * half; this is the phone's, and it is `pullChanges` with three differences, each a rule:
+ *
+ *  · **Its own watermark** (`db/syncState.ts`). If it moved the account's, a guest who signed in
+ *    after a download would ask `pull_changes` for "everything since then", and every dive of the
+ *    account older than that would be skipped on this device, for ever.
+ *  · **The catalogue tables alone.** An answer that carried anything else — dives, a profile —
+ *    is not something a guest download may write, so it is dropped before it is read: a guest's
+ *    phone holds the community's rows and its own, and nothing of any account.
+ *  · **No push**, because there is nobody to push as. A guest's own places stay dirty on the phone
+ *    until the first sign-in sends them (§7.4).
+ *
+ * Everything else is `pullChanges`' and for its reasons: rows are written clean
+ * (`applyPulledRows`, so they never go back up as this diver's), before the watermark moves; a
+ * merge it delivers is followed (`followCatalogueMerges`) so a guest's dive at a merged site moves
+ * to the survivor; and it throws on failure, leaving rows and watermark where they were.
+ */
+export async function pullCatalogue(db: Db, client: SupabaseClient): Promise<number> {
+  const since = await getGuestCatalogueWatermark(db);
+  const envelope = await call(client, PULL_CATALOGUE_RPC, { last_pulled_at: since });
+
+  const changes = envelope.changes;
+  const catalogueOnly =
+    typeof changes === 'object' && changes !== null && !Array.isArray(changes)
+      ? Object.fromEntries(
+          Object.entries(changes).filter(([table]) => GUEST_CATALOGUE_TABLES.includes(table)),
+        )
+      : changes;
+  const written = await applyChanges(db, readChangeSet(catalogueOnly));
+  await followCatalogueMerges(db);
+
+  const watermark = envelope.last_pulled_at;
+  if (typeof watermark !== 'string') {
+    throw new Error(`${PULL_CATALOGUE_RPC}: the server returned no watermark`);
+  }
+  await recordGuestCataloguePull(db, watermark);
 
   return written;
 }

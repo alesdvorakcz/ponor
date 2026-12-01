@@ -108,6 +108,9 @@ const PULL_ONLY: readonly string[] = Object.keys(PULL_ONLY_TABLES);
 
 export type ServerTable = (typeof SERVER_TABLES)[number];
 
+/** What `pull_catalogue` returns (#28): the community catalogue and its region list, nobody's rows. */
+const CATALOGUE_TABLES: readonly ServerTable[] = ['dive_sites', 'dive_centers', 'dive_regions'];
+
 const schema = readMigrations();
 
 /**
@@ -224,6 +227,9 @@ export class FakeSyncServer {
       return { data: this.push(args.changes), error: null };
     }
     if (rpc === 'pull_changes') return { data: this.pull(args.last_pulled_at), error: null };
+    // #28: a guest's download — the catalogue tables alone, under the same watermark rule. The real
+    // function asks for no session, so neither does this.
+    if (rpc === 'pull_catalogue') return { data: this.pull(args.last_pulled_at, CATALOGUE_TABLES), error: null };
     if (rpc === 'delete_account') return this.deleteAccount(args);
     // #91: one site's document, or null — to a guest as to a diver, as the real one is granted.
     if (rpc === 'site_details') return { data: this.details.get(String(args.p_site_id)) ?? null, error: null };
@@ -358,12 +364,12 @@ export class FakeSyncServer {
     };
   }
 
-  private pull(lastPulledAt: unknown): unknown {
+  private pull(lastPulledAt: unknown, tables: readonly ServerTable[] = SERVER_TABLES): unknown {
     const now = this.now();
     const since = typeof lastPulledAt === 'string' ? lastPulledAt : null;
     const out: Record<string, WireRow[]> = {};
 
-    for (const table of SERVER_TABLES) {
+    for (const table of tables) {
       out[table] = this.rows(table)
         // §7.2's comparison, on the server's side of it: a plain string comparison in the
         // ISO-Z spelling, and nothing filtering `deleted_at`.
