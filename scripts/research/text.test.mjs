@@ -65,3 +65,12 @@ test('htmlToText stays fast on openers that never close', () => {
     assert.ok(ms < 1000, `${name}: ${ms.toFixed(0)} ms`);
   }
 });
+
+test('htmlToText removes each comment whole and keeps the text between comments', () => {
+  assert.equal(htmlToText('<p>keep1</p><!-- a --><p>KEEP2</p><!-- b --><p>keep3</p>').text, 'keep1\nKEEP2\nkeep3');
+  assert.equal(htmlToText('<p>one</p><!----><p>two</p>').text, 'one\ntwo');
+  assert.equal(htmlToText('<p>one</p><!-- a > b --><p>two</p>').text, 'one\ntwo');
+  const start = process.hrtime.bigint();
+  htmlToText('<p>text</p>' + '<!--'.repeat(40000));
+  assert.ok(Number(process.hrtime.bigint() - start) / 1e6 < 1000);
+});

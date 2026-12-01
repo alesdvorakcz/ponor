@@ -80,11 +80,12 @@ const BLOCK_TAG = /^\/?(?:address|article|blockquote|body|br|dd|div|dl|dt|fields
 // once cannot be found for a later opener either, so the scan stops instead of restarting at each
 // opener (lazy regexes over openers that never close are quadratic: hours at the reader's size cap).
 // Finds the first `opener ... closer` span at or after `from`: [start, endOfCloser, endOfOpenTag].
-function findBlock(s, openRe, closeRe, from) {
+function findBlock(s, openRe, closeRe, from, comment = false) {
   openRe.lastIndex = from;
   const open = openRe.exec(s);
   if (!open) return null;
-  const tagEnd = s.indexOf('>', open.index);
+  // A comment has no start tag: its own "-->" must not be skipped, and a ">" inside it is text.
+  const tagEnd = comment ? open.index + open[0].length - 1 : s.indexOf('>', open.index);
   if (tagEnd < 0) return null;
   closeRe.lastIndex = tagEnd + 1;
   const close = closeRe.exec(s);
@@ -92,10 +93,10 @@ function findBlock(s, openRe, closeRe, from) {
   return [open.index, close.index + close[0].length, tagEnd + 1, close.index];
 }
 
-function removeBlocks(s, openRe, closeRe) {
+function removeBlocks(s, openRe, closeRe, comment = false) {
   let out = '';
   let pos = 0;
-  for (let block = findBlock(s, openRe, closeRe, pos); block; block = findBlock(s, openRe, closeRe, pos)) {
+  for (let block = findBlock(s, openRe, closeRe, pos, comment); block; block = findBlock(s, openRe, closeRe, pos, comment)) {
     out += s.slice(pos, block[0]);
     pos = block[1];
   }
@@ -128,7 +129,7 @@ export function htmlToText(html) {
   const title = titleBlock
     ? decodeEntities(html.slice(titleBlock[2], titleBlock[3])).replace(/\s+/g, ' ').trim() || null
     : null;
-  let rest = removeBlocks(html, /<!--/g, /-->/g);
+  let rest = removeBlocks(html, /<!--/g, /-->/g, true);
   rest = removeBlocks(rest, /<head(?=[\s>])/gi, /<\/head\s*>/gi);
   rest = removeBlocks(rest, TITLE_OPEN, TITLE_CLOSE);
   for (const tag of DROPPED) rest = removeBlocks(rest, new RegExp(`<${tag}(?=[\\s>])`, 'gi'), new RegExp(`<\\/${tag}\\s*>`, 'gi'));
