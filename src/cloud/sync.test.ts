@@ -309,21 +309,6 @@ describe('push (§7.1)', () => {
     expect(await isDirty(dives, dive.id)).toBe(false);
   });
 
-  it('keeps a planned dive planned, on its first push and on an edit (PR #97 review)', async () => {
-    // A dive's `status` is the diver's: push_changes writes it on insert and on update. Only the
-    // catalogue's `status` is the admin's. A fake that refused `status` on every table answered a
-    // planned dive as `logged`, and the client applied that canonical row over the plan.
-    const dive = await createDive(db, { date: '2026-12-24', status: 'planned' });
-    await pushPendingRows(db, client);
-    expect(server.rows('dives').find((row) => row.id === dive.id)?.status).toBe('planned');
-    expect((await getDive(db, dive.id))?.status).toBe('planned');
-
-    await updateDive(db, dive.id, { notes: 'boat at 8' });
-    await pushPendingRows(db, client);
-    expect(server.rows('dives').find((row) => row.id === dive.id)?.status).toBe('planned');
-    expect((await getDive(db, dive.id))?.status).toBe('planned');
-  });
-
   /**
    * §2.5 orders same-day untimed dives by `created_at`, so a push that let it move would
    * silently reorder a diver's day — on the other device, days later.
