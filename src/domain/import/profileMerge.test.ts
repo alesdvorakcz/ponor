@@ -1,10 +1,15 @@
 import { dive } from '../diveFixture';
+import { withAssumption } from '../cylinders';
 import { type Tank } from '../types';
+import { type ImportedDive } from './types';
 import {
   MEASURED_FIELDS,
   measuredChanges,
+  mergedPatch,
   movePairing,
+  offerKey,
   proposePairing,
+  settingOffers,
   type Pairing,
 } from './profileMerge';
 
@@ -138,5 +143,185 @@ describe('movePairing', () => {
       { kind: 'cylinder', index: 0 },
       { kind: 'add' },
     ]);
+  });
+});
+
+const gas = (over: Partial<Tank> = {}): Tank =>
+  tank({ sizeL: 12, workingBar: 200, startBar: 200, endBar: 60, ...over });
+
+const file = (
+  tanks: Tank[],
+  over: Partial<ImportedDive['dive']> = {},
+): ImportedDive => ({
+  importId: 'file-1',
+  dive: {
+    date: '2026-08-16',
+    timeIn: '10:32',
+    maxDepthM: 24.3,
+    importDevice: 'Suunto D5',
+    tanks,
+    ...over,
+  },
+  series: null,
+});
+
+const cyl = (index: number): Pairing[] => [{ kind: 'cylinder', index }];
+const none = (refused: string[] = []) => new Set(refused);
+
+describe('settingOffers', () => {
+  it('offers a size and a missing working pressure, but not an equal mix', () => {
+    const offers = settingOffers([tank({ sizeL: 15 })], [gas()], cyl(0));
+    expect(offers).toEqual([
+      { gas: 0, field: 'size', yours: 'value' },
+      { gas: 0, field: 'workingBar', yours: 'empty' },
+    ]);
+  });
+
+  it('offers an assumed cylinder one size row and no working pressure', () => {
+    const assumed = withAssumption(tank(), 'EG');
+    expect(settingOffers([assumed], [gas()], cyl(0))).toEqual([
+      { gas: 0, field: 'size', yours: 'assumed' },
+    ]);
+  });
+
+  it('offers a twinset no size or working pressure, but still a differing mix', () => {
+    const twin = tank({ configuration: 'twinset', sizeL: 12, workingBar: 232 });
+    expect(settingOffers([twin], [gas({ o2Pct: 32 })], cyl(0))).toEqual([
+      { gas: 0, field: 'mix', yours: 'value' },
+    ]);
+  });
+
+  it('treats a size marked not specified as empty', () => {
+    const t = tank({ sizeBasis: 'not_specified', workingBar: 200 });
+    expect(settingOffers([t], [gas()], cyl(0))).toEqual([{ gas: 0, field: 'size', yours: 'empty' }]);
+  });
+
+  it('offers every setting the gas carries as empty for an added cylinder', () => {
+    expect(settingOffers([], [gas({ o2Pct: 32 })], [{ kind: 'add' }]).map((o) => [o.field, o.yours])).toEqual([
+      ['size', 'empty'],
+      ['workingBar', 'empty'],
+      ['mix', 'empty'],
+    ]);
+    expect(settingOffers([], [gas({ sizeL: null })], [{ kind: 'add' }]).map((o) => o.field)).toEqual([
+      'workingBar',
+      'mix',
+    ]);
+  });
+
+  it('offers nothing for a skipped gas', () => {
+    expect(settingOffers([air], [gas()], [{ kind: 'skip' }])).toEqual([]);
+  });
+
+  it('keys an offer by gas and field', () => {
+    expect(offerKey({ gas: 1, field: 'size' })).toBe('1:size');
+  });
+});
+
+describe('mergedPatch', () => {
+  it('writes what the file measured and sets, and nothing else of the dive', () => {
+    const d = dive({ timeIn: '10:30', maxDepthM: 25, siteName: 'Reef', buddy: 'Eva', notes: 'hi', tanks: [tank({ sizeL: 15 })] });
+    const patch = mergedPatch(d, file([gas()]), 'suunto', { pairing: cyl(0), refused: none() });
+    expect(patch).toEqual({
+      date: '2026-08-16',
+      timeIn: '10:32',
+      maxDepthM: 24.3,
+      tanks: [
+        tank({ sizeL: 12, workingBar: 200, startBar: 200, endBar: 60, sizeBasis: null }),
+      ],
+      importSource: 'suunto',
+      importId: 'file-1',
+      importDevice: 'Suunto D5',
+    });
+    for (const key of ['siteName', 'buddy', 'notes', 'gear']) expect(key in patch).toBe(false);
+  });
+
+  it('keeps the diver size when it is refused', () => {
+    const d = dive({ tanks: [tank({ sizeL: 15 })] });
+    const patch = mergedPatch(d, file([gas()]), 's', { pairing: cyl(0), refused: none(['0:size']) });
+    expect(patch.tanks?.[0]?.sizeL).toBe(15);
+    expect(patch.tanks?.[0]?.workingBar).toBe(200);
+  });
+
+  it('keeps an assumed cylinder whole when its size is refused', () => {
+    const assumed = withAssumption(tank(), 'EG');
+    const d = dive({ tanks: [assumed] });
+    const kept = mergedPatch(d, file([gas({ sizeL: 10, workingBar: 232 })]), 's', {
+      pairing: cyl(0),
+      refused: none(['0:size']),
+    }).tanks?.[0];
+    expect(kept).toMatchObject({
+      sizeL: assumed.sizeL,
+      material: assumed.material,
+      workingBar: assumed.workingBar,
+      sizeBasis: 'assumed',
+      startBar: 200,
+    });
+  });
+
+  it('drops the whole assumption when the computer size is taken', () => {
+    const d = dive({ tanks: [withAssumption(tank(), 'EG')] });
+    const taken = mergedPatch(d, file([gas({ sizeL: 10, workingBar: 232 })]), 's', {
+      pairing: cyl(0),
+      refused: none(),
+    }).tanks?.[0];
+    expect(taken).toMatchObject({ sizeL: 10, workingBar: 232, material: null, sizeBasis: null });
+  });
+
+  it('leaves a twinset size and working pressure alone', () => {
+    const twin = tank({ configuration: 'twinset', sizeL: 12, workingBar: 232 });
+    const patch = mergedPatch(dive({ tanks: [twin] }), file([gas({ sizeL: 24, workingBar: 200 })]), 's', {
+      pairing: cyl(0),
+      refused: none(),
+    });
+    expect(patch.tanks?.[0]).toMatchObject({ sizeL: 12, workingBar: 232, startBar: 200, endBar: 60 });
+  });
+
+  it('writes accepted settings to both sidemount sides and pressures to the paired one', () => {
+    const left = tank({ role: 'left', sizeL: 10, startBar: 200, endBar: 80 });
+    const right = tank({ role: 'right', sizeL: 10, startBar: 200, endBar: 80 });
+    const patch = mergedPatch(dive({ tanks: [left, right] }), file([gas({ o2Pct: 32 })]), 's', {
+      pairing: cyl(0),
+      refused: none(),
+    });
+    expect(patch.tanks?.[0]).toMatchObject({ role: 'left', sizeL: 12, o2Pct: 32, endBar: 60 });
+    expect(patch.tanks?.[1]).toMatchObject({ role: 'right', sizeL: 12, o2Pct: 32, startBar: 200, endBar: 80 });
+  });
+
+  it('changes only the pressure the gas carries', () => {
+    const d = dive({ tanks: [tank({ sizeL: 12, workingBar: 200, startBar: 190, endBar: 50 })] });
+    const patch = mergedPatch(
+      d,
+      file([tank({ o2Pct: 21, startBar: 210 })]),
+      's',
+      { pairing: cyl(0), refused: none() },
+    );
+    expect(patch.tanks?.[0]).toMatchObject({ startBar: 210, endBar: 50, sizeL: 12 });
+  });
+
+  it('adds a back cylinder to a dive without cylinders, and honours a refused size', () => {
+    const d = dive({ tanks: [] });
+    const added = mergedPatch(d, file([gas()]), 's', { pairing: [{ kind: 'add' }], refused: none() }).tanks;
+    expect(added).toEqual([
+      { ...gas(), role: 'back', sizeBasis: null, material: null, configuration: null, hePct: null },
+    ]);
+    const bare = mergedPatch(d, file([gas()]), 's', { pairing: [{ kind: 'add' }], refused: none(['0:size']) }).tanks;
+    expect(bare?.[0]).toMatchObject({ sizeL: null, workingBar: 200, startBar: 200 });
+    const noMix = mergedPatch(d, file([gas({ o2Pct: 32, hePct: 10 })]), 's', {
+      pairing: [{ kind: 'add' }],
+      refused: none(['0:mix']),
+    }).tanks;
+    expect(noMix?.[0]).toMatchObject({ o2Pct: null, hePct: null });
+  });
+
+  it('adds a deco cylinder when the dive has a back gas, and skips leave tanks alone', () => {
+    const d = dive({ tanks: [tank({ sizeL: 12 })] });
+    const added = mergedPatch(d, file([gas(), gas({ o2Pct: 50 })]), 's', {
+      pairing: [{ kind: 'cylinder', index: 0 }, { kind: 'add' }],
+      refused: none(),
+    }).tanks;
+    expect(added).toHaveLength(2);
+    expect(added?.[1]).toMatchObject({ role: 'deco', o2Pct: 50, sizeBasis: null });
+    const skipped = mergedPatch(d, file([gas()]), 's', { pairing: [{ kind: 'skip' }], refused: none() });
+    expect(skipped.tanks).toEqual(d.tanks);
   });
 });

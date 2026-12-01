@@ -1,4 +1,5 @@
-import { isBackGas } from '../cylinders';
+import type { DivePatch } from '../../db/dives';
+import { isBackGas, withoutAssumedSize } from '../cylinders';
 import { type Dive, type Tank } from '../types';
 import { type ImportedDive } from './types';
 
@@ -106,4 +107,150 @@ export function movePairing(pairing: readonly Pairing[], gas: number, to: Pairin
     }
     return p;
   });
+}
+
+export type SettingField = 'size' | 'workingBar' | 'mix';
+
+/**
+ * One setting the computer holds that the diver may take or refuse (#25 spec §3): gas `gas` of the
+ * file, offered against the paired cylinder. `yours` says what the other pill is: the diver's own
+ * value, the app's assumption, or *Leave empty*.
+ */
+export interface SettingOffer {
+  gas: number;
+  field: SettingField;
+  yours: 'value' | 'assumed' | 'empty';
+}
+
+/** The key a refusal is remembered under. */
+export const offerKey = (offer: Pick<SettingOffer, 'gas' | 'field'>): string =>
+  `${offer.gas}:${offer.field}`;
+
+/** What the diver chose: the pairing, and the offers set to *yours* / *Leave empty*. */
+export interface MergeChoices {
+  pairing: Pairing[];
+  /** Offer keys the diver refused; every other offer takes the computer's (spec §3). */
+  refused: ReadonlySet<string>;
+}
+
+const differs = <T>(yours: T | null, computer: T): 'value' | 'empty' | null =>
+  yours === null ? 'empty' : yours === computer ? null : 'value';
+
+/**
+ * The settings of each file gas that are offered (#25 spec §3, §4), in gas order and then size,
+ * working pressure, mix. A gas carries a setting when the file has a figure for it; a setting equal
+ * to the cylinder's is not offered. An assumed cylinder is one unit (§10 #44): a single size offer
+ * stands for size and working pressure together. A twinset is sized per cylinder, so a pair's size
+ * from the file is never offered. An added cylinder has nothing, so every setting is an empty fill.
+ */
+export function settingOffers(
+  tanks: readonly Tank[],
+  gases: readonly Tank[],
+  pairing: readonly Pairing[],
+): SettingOffer[] {
+  const offers: SettingOffer[] = [];
+  gases.forEach((gas, g) => {
+    const p = pairing[g];
+    if (!p || p.kind === 'skip') return;
+    const tank = p.kind === 'cylinder' ? tanks[p.index] : undefined;
+    if (p.kind === 'cylinder' && !tank) return;
+    const add = (field: SettingField, yours: SettingOffer['yours'] | null): void => {
+      if (yours !== null) offers.push({ gas: g, field, yours });
+    };
+    const sized = tank?.configuration !== 'twinset';
+    const assumed = tank?.sizeBasis === 'assumed';
+    if (sized && gas.sizeL !== null) {
+      if (!tank) add('size', 'empty');
+      else if (assumed) add('size', 'assumed');
+      else if (tank.sizeBasis === 'not_specified') add('size', 'empty');
+      else add('size', differs(tank.sizeL, gas.sizeL));
+    }
+    if (sized && !assumed && gas.workingBar !== null) {
+      add('workingBar', tank ? differs(tank.workingBar, gas.workingBar) : 'empty');
+    }
+    if (gas.o2Pct !== null) {
+      if (!tank || tank.o2Pct === null) add('mix', 'empty');
+      else add('mix', sameMix(tank, gas) ? null : 'value');
+    }
+  });
+  return offers;
+}
+
+/**
+ * The patch that attaches the file's dive to the one the diver logged (#25 spec §3, §4): the
+ * measured fields the file carries, the full `tanks` array, and the import identity — nothing
+ * else, so the site, buddy, notes and gear stay as they are. A setting is written only where it
+ * was offered and not refused. Pressures the gas carries replace the paired cylinder's; a
+ * sidemount's accepted settings go to both sides, its pressures to the paired one.
+ */
+export function mergedPatch(
+  dive: Dive,
+  imported: ImportedDive,
+  source: string,
+  choices: MergeChoices,
+): DivePatch {
+  const gases = imported.dive.tanks ?? [];
+  const offered = settingOffers(dive.tanks, gases, choices.pairing);
+  const patch: Record<string, unknown> = {};
+  for (const field of MEASURED_FIELDS) {
+    const value = imported.dive[field];
+    if (value !== null && value !== undefined) patch[field] = value;
+  }
+
+  const tanks = dive.tanks.map((t) => ({ ...t }));
+  gases.forEach((gas, g) => {
+    const p = choices.pairing[g];
+    if (!p || p.kind === 'skip') return;
+    const accepted = (field: SettingField): boolean =>
+      offered.some((o) => o.gas === g && o.field === field) &&
+      !choices.refused.has(offerKey({ gas: g, field }));
+    const settings = (t: Tank): Tank => {
+      let out = t;
+      if (accepted('size')) {
+        const wasAssumed = out.sizeBasis === 'assumed';
+        out = { ...withoutAssumedSize(out), sizeL: gas.sizeL, sizeBasis: null };
+        if (wasAssumed) out.workingBar = gas.workingBar;
+      }
+      if (accepted('workingBar')) out = { ...out, workingBar: gas.workingBar };
+      if (accepted('mix')) out = { ...out, o2Pct: gas.o2Pct, hePct: gas.hePct };
+      return out;
+    };
+    const pressures = (t: Tank): Tank => ({
+      ...t,
+      startBar: gas.startBar ?? t.startBar,
+      endBar: gas.endBar ?? t.endBar,
+    });
+
+    if (p.kind === 'cylinder') {
+      const paired = tanks[p.index];
+      if (!paired) return;
+      tanks[p.index] = pressures(settings(paired));
+      const partner =
+        paired.role === 'left' ? 'right' : paired.role === 'right' ? 'left' : null;
+      const at = partner === null ? -1 : tanks.findIndex((t, i) => i !== p.index && t.role === partner);
+      const other = tanks[at];
+      if (other) tanks[at] = settings(other);
+      return;
+    }
+    const role = tanks.some((t, i) => isBackGas(t, i)) ? 'deco' : 'back';
+    const blank: Tank = {
+      role,
+      material: null,
+      configuration: null,
+      sizeL: null,
+      workingBar: null,
+      o2Pct: null,
+      hePct: null,
+      startBar: null,
+      endBar: null,
+      sizeBasis: null,
+    };
+    tanks.push(pressures(settings(blank)));
+  });
+
+  patch.tanks = tanks;
+  patch.importSource = source;
+  patch.importId = imported.importId;
+  patch.importDevice = imported.dive.importDevice ?? null;
+  return patch as DivePatch;
 }
