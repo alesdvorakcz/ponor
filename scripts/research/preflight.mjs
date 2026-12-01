@@ -16,12 +16,11 @@ export async function preflight({ load = (script) => import(script) } = {}) {
       await load(script);
     } catch (error) {
       const first = String(error?.message ?? error).split('\n')[0];
-      // Only a missing package is mended by npm install; a script that fails to parse, or whose
-      // schema Ajv refuses at load, needs the script fixed.
-      const todo = /^Cannot find package /.test(first)
-        ? `Run \`npm install\` in ${ROOT}`
-        : 'Fix the script';
-      return `The research scripts cannot start: ${path.basename(script)} fails to load (${first}). ${todo}, then start the batch again.`;
+      const name = path.basename(script);
+      // npm install first for any load error: a package bumped by a pull fails with other words than
+      // a missing one (an export it no longer has, a new subpath). What it does not mend, a script
+      // that fails to parse or a schema Ajv refuses, is the named script's to fix.
+      return `The research scripts cannot start: ${name} fails to load (${first}). Run \`npm install\` in ${ROOT}; if it still fails, fix ${name}. Then start the batch again.`;
     }
   }
   return null;

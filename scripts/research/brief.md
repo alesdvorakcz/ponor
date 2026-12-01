@@ -44,7 +44,9 @@ research repo path from your prompt, `<key>` the site's queue key (such as `osm:
 - **A script that crashes ends your part at once.** When a script prints a Node error (a stack
   trace, `Cannot find package`, `ERR_MODULE_NOT_FOUND`) instead of one of the answers this brief
   shows, do not retry and do not look around. Give up with the reason `script crashed: ` followed by
-  the error's first line, its quote characters left out, and return that reason as `failed`. When
+  the error's message line, its quote characters left out, and return that reason as `failed`. The
+  message line is the first that starts with an error name, such as `TypeError:` or
+  `Error [ERR_MODULE_NOT_FOUND]:`; the lines above it only say where it happened. When
   the machine is the cause (a package missing), `fail.mjs` refuses and logs nothing, so the site
   loses no try. A crash this site's own draft causes does count, so that it cannot hold a batch's
   place forever.

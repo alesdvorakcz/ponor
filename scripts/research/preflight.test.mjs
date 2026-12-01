@@ -91,15 +91,14 @@ test('a missing package names the script and says to run npm install', async () 
   assert.match(line, /npm install/);
 });
 
-// npm install mends only a missing package. A script that fails to parse, or a schema.json that Ajv
-// refuses when finish.mjs loads, needs the script fixed.
-test('any other load error names the script and says to fix it, not to run npm install', async () => {
+// A bumped package fails with other words than a missing one (an export it no longer has is a
+// SyntaxError, a new subpath "Cannot find module"), so npm install comes first for every load error,
+// and the script named is what to fix when it still fails: a parse error, or a schema Ajv refuses.
+test('any other load error says npm install first, then to fix the script it names', async () => {
   const load = async (script) => {
-    if (script === './finish.mjs') throw new SyntaxError("Unexpected token '}'");
+    if (script === './finish.mjs') throw new SyntaxError("The requested module 'ajv' does not provide an export named 'Ajv2020'");
   };
   const line = await preflight({ load });
-  assert.match(line, /finish\.mjs/);
-  assert.match(line, /Unexpected token/);
-  assert.match(line, /fix the script/i);
-  assert.doesNotMatch(line, /npm install/);
+  assert.match(line, /does not provide an export named/);
+  assert.match(line, /npm install.*if it still fails, fix finish\.mjs/);
 });
