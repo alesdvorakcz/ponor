@@ -28,28 +28,43 @@ function fn(name: string): ParsedFunction {
   return found;
 }
 
-/** Every `new.<column> := <expression>` in a trigger body, read into the two forms file 8 may use. */
-function assignments(table: CatalogueTable) {
-  const body = fn(TRIGGER_FUNCTION[table]).body;
+/**
+ * **Every statement of a trigger body**, sorted into the two forms file 8 may use, the one
+ * `return new` it must end on, and everything else.
+ *
+ * Read statement by statement rather than by searching for `new.x :=`, so that nothing else can
+ * hide in the body: PL/pgSQL also assigns with `=`, and with `select … into new.x`, and an early
+ * `return null` in a BEFORE trigger silently drops the write. Each of those lands in `other`.
+ */
+function statementsOf(table: CatalogueTable) {
+  const body = fn(TRIGGER_FUNCTION[table]).body.trim();
+  const inner = /^begin\s+([\s\S]*?)\s*end;?$/i.exec(body)?.[1];
+  if (inner === undefined) throw new Error(`${TRIGGER_FUNCTION[table]} is not one begin … end block`);
   const text: Record<string, number> = {};
   const sets: Record<string, { items: number; each: number }> = {};
+  const returns: string[] = [];
   const other: string[] = [];
-  for (const [, column, expression] of body.matchAll(/new\.([a-z_]+)\s*:=\s*([^;]+);/gi)) {
-    if (column === undefined || expression === undefined) continue;
-    const cut = new RegExp(`^left\\(new\\.${column},\\s*(\\d+)\\)$`, 'i').exec(expression.trim());
-    const set = new RegExp(`^public\\.cap_text_set\\(new\\.${column},\\s*(\\d+),\\s*(\\d+)\\)$`, 'i').exec(expression.trim());
-    if (cut?.[1] !== undefined) text[column] = Number(cut[1]);
-    else if (set?.[1] !== undefined && set[2] !== undefined) sets[column] = { items: Number(set[1]), each: Number(set[2]) };
-    else other.push(`new.${column} := ${expression.trim()}`);
+  for (const statement of inner.split(';').map((part) => part.trim()).filter((part) => part !== '')) {
+    const assigned = /^new\.([a-z_]+)\s*:=\s*(.+)$/i.exec(statement);
+    const column = assigned?.[1];
+    const expression = assigned?.[2];
+    const cut = column === undefined ? null : new RegExp(`^left\\(new\\.${column},\\s*(\\d+)\\)$`, 'i').exec(expression ?? '');
+    const set =
+      column === undefined ? null : new RegExp(`^public\\.cap_text_set\\(new\\.${column},\\s*(\\d+),\\s*(\\d+)\\)$`, 'i').exec(expression ?? '');
+    if (column !== undefined && cut?.[1] !== undefined) text[column] = Number(cut[1]);
+    else if (column !== undefined && set?.[1] !== undefined && set[2] !== undefined) sets[column] = { items: Number(set[1]), each: Number(set[2]) };
+    else if (/^return\b/i.test(statement)) returns.push(statement.toLowerCase());
+    else other.push(statement);
   }
-  return { text, sets, other };
+  return { text, sets, returns, other };
 }
 
 describe('file 8 cuts the community text to the app\'s caps (#59)', () => {
   it.each(TABLES)('cuts exactly the capped columns of %s, at exactly the module\'s numbers', (table) => {
-    const found = assignments(table);
-    // Anything but the two forms is refused by name: an assignment to `updated_at`, an id or a
-    // status would make the trigger a second owner of a rule push_changes or the admin owns.
+    const found = statementsOf(table);
+    // Any statement but the two forms and the closing `return new` is refused by name: an
+    // assignment to `updated_at`, an id or a status, however it is spelled, would make the trigger
+    // a second owner of a rule push_changes or the admin owns.
     expect(found.other).toEqual([]);
     expect(found.text).toEqual(TEXT_CAPS[table]);
     expect(found.sets).toEqual(SET_CAPS[table]);
@@ -69,15 +84,36 @@ describe('file 8 cuts the community text to the app\'s caps (#59)', () => {
     expect([...Object.keys(TEXT_CAPS[table]), ...Object.keys(SET_CAPS[table])].filter((name) => !columns.includes(name))).toEqual([]);
   });
 
-  it.each(TABLES)('returns the row it cut, from a trigger on %s', (table) => {
+  it.each(TABLES)('returns the row it cut, from a trigger on %s, and returns nowhere else', (table) => {
     const declared = fn(TRIGGER_FUNCTION[table]);
     expect(declared.attributes).toMatch(/^returns trigger\b/);
     expect(declared.body).toMatch(/\breturn new;\s*end;?$/i);
+    // An earlier `return null` in a BEFORE trigger skips the write, and push_changes' `returning`
+    // would then not carry the row at all.
+    expect(statementsOf(table).returns).toEqual(['return new']);
   });
 
   it.each(TABLES)('fires before every insert and update of a row of %s', (table) => {
     expect(statements).toContain(
       `create or replace trigger ${table}_text_caps before insert or update on public.${table} for each row execute function ${TRIGGER_FUNCTION[table]}()`,
+    );
+  });
+
+  // What every phone folds and draws is a list of strings in the order it was written, so each of
+  // these clauses is a promise about a downloaded catalogue. They were proven on a throwaway
+  // Postgres (#59's PR); this pins the text that was proven.
+  it('keeps the first items of a set in order, as strings, without its nulls', () => {
+    const set = fn('public.cap_text_set');
+    // A non-array is `[]`, as push's own `sync_json_array` makes it; and not `strict`, which would
+    // answer a SQL null with null in a NOT NULL column.
+    expect(set.body).toContain("when jsonb_typeof(p_value) is distinct from 'array' then '[]'::jsonb");
+    expect(set.attributes).toContain('immutable');
+    expect(set.attributes).not.toMatch(/\bstrict\b/);
+    // A JSON null is dropped before the count, so it never takes one of the kept places.
+    expect(set.body).toContain("where jsonb_typeof(items.item) <> 'null' order by items.ordinal limit p_items");
+    // A string keeps its own text; anything else becomes its JSON text; each is cut.
+    expect(set.body).toContain(
+      "to_jsonb(left(case when jsonb_typeof(kept.item) = 'string' then kept.item #>> '{}' else kept.item::text end, p_each)) order by kept.ordinal)",
     );
   });
 
