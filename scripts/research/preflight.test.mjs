@@ -49,7 +49,8 @@ test('next.mjs claims nothing when the research scripts cannot start, and says t
     const result = run(root, 'next.mjs', ['--count', '2', '--repo', repo]);
     assert.equal(result.code, 1, result.stdout);
     assert.equal(result.stdout, '', 'no pick for the workflow to act on');
-    assert.match(result.stderr, /pdfjs-dist/);
+    // Whichever package the scripts load first: not one by name.
+    assert.match(result.stderr, /Cannot find package/);
     assert.match(result.stderr, /npm install/);
     assert.match(result.stderr, /nothing was claimed/i);
     assert.equal(existsSync(path.join(repo, 'work')), false, 'no claim file was written');
@@ -80,4 +81,25 @@ test('fail.mjs records no failure when the research scripts cannot start, and ke
 
 test('preflight passes in this checkout, where the packages are installed', async () => {
   assert.equal(await preflight(), null);
+});
+
+test('a missing package names the script and says to run npm install', async () => {
+  const missing = Object.assign(new Error("Cannot find package 'left-pad' imported from /x/page.mjs"), { code: 'ERR_MODULE_NOT_FOUND' });
+  const line = await preflight({ load: async () => { throw missing; } });
+  assert.match(line, /page\.mjs/);
+  assert.match(line, /Cannot find package 'left-pad'/);
+  assert.match(line, /npm install/);
+});
+
+// npm install mends only a missing package. A script that fails to parse, or a schema.json that Ajv
+// refuses when finish.mjs loads, needs the script fixed.
+test('any other load error names the script and says to fix it, not to run npm install', async () => {
+  const load = async (script) => {
+    if (script === './finish.mjs') throw new SyntaxError("Unexpected token '}'");
+  };
+  const line = await preflight({ load });
+  assert.match(line, /finish\.mjs/);
+  assert.match(line, /Unexpected token/);
+  assert.match(line, /fix the script/i);
+  assert.doesNotMatch(line, /npm install/);
 });

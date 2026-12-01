@@ -28,7 +28,7 @@ async function main(argv) {
   }
   const blocked = await preflight();
   if (blocked) {
-    console.error(`${blocked} That is this machine, not the site: no failure was recorded, and the claim runs out within 6 hours.`);
+    console.error(`${blocked} That is not the site's failure: nothing was recorded, and the claim runs out within 6 hours.`);
     return 1;
   }
   const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });

@@ -72,7 +72,9 @@ failures a batch skips it. To let batches try it again, delete its lines.
 A machine that cannot run the scripts is not a site's failure. When a package is missing (a pull
 added a dependency and `npm install` has not run since), the batch stops at its pick with *The
 research scripts cannot start* and claims nothing, and `fail.mjs` logs nothing. Run `npm install`
-and start the batch again.
+and start the batch again. The same message names any other script that fails to load; fix that
+script. A script that crashes on one site's draft is that site's failure (`script crashed: …`), so a
+draft that trips a bug is skipped after two tries; delete its lines once the bug is fixed.
 
 ## Regions
 
