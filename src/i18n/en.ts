@@ -692,6 +692,43 @@ export const en = {
     } satisfies Record<InlineSuggestedField, string>,
 
     /**
+     * Issue #46's explanations: the sheet a field's ⓘ opens, and the working a computed figure on
+     * the dive detail shows with the dive's own numbers. The figures are built in
+     * `format/working.ts`; only the words around them live here.
+     */
+    info: {
+      working: {
+        timeIn: 'time in',
+        duration: 'duration',
+        surfaced: 'dive #{{number}} surfaced · {{timeIn}} + {{duration}}',
+        surfacedOn: 'dive #{{number}} surfaced {{date}} · {{timeIn}} + {{duration}}',
+        surfacedPrevious: 'the previous dive surfaced · {{timeIn}} + {{duration}}',
+        surfacedPreviousOn: 'the previous dive surfaced {{date}} · {{timeIn}} + {{duration}}',
+        wentIn: 'this dive went in',
+        size: 'the cylinder’s size',
+        gasUsedOne: 'gas used · {{working}}',
+        gasUsedAll: 'gas used · all cylinders',
+        ambient: 'at {{depth}} · {{avg}} ÷ 10 + 1',
+        oxygenIn: 'oxygen · {{mix}}',
+        reaches: 'where it reaches {{limit}} · {{limit}} ÷ {{fraction}}',
+        oxygen: 'oxygen',
+        helium: 'helium',
+      },
+      computed: {
+        surfaceInterval: {
+          note: 'It needs the time in of both dives.',
+        },
+        gasUsed: {
+          twinset: 'A twinset counts both cylinders: × 2.',
+        },
+        rmv: {
+          ambientNote: '{{pressure}} is the pressure at your average depth: 1 bar of air, and 1 bar for every 10 m of water.',
+        },
+      },
+      assumed: 'The size is assumed: {{size}}, {{source}}. Pick the cylinder you dived in Edit and the figure is exact.',
+    },
+
+    /**
      * **§4.1's one deliberate exception, discharged.** That table has said since M1e that
      * *"roughly twenty-five field labels are duplicated as literals across the form and the dive
      * detail… they are not unified yet on purpose: translation has to key every one of them, and

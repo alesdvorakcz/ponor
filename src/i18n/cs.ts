@@ -583,6 +583,39 @@ export const cs = {
       guide: 'Vaši průvodci',
     } satisfies Record<InlineSuggestedField, string>,
 
+    /** Vysvětlivky z issue #46 — viz `en.ts`. */
+    info: {
+      working: {
+        timeIn: 'čas vstupu',
+        duration: 'doba ponoru',
+        surfaced: 'ponor #{{number}} skončil · {{timeIn}} + {{duration}}',
+        surfacedOn: 'ponor #{{number}} skončil {{date}} · {{timeIn}} + {{duration}}',
+        surfacedPrevious: 'předchozí ponor skončil · {{timeIn}} + {{duration}}',
+        surfacedPreviousOn: 'předchozí ponor skončil {{date}} · {{timeIn}} + {{duration}}',
+        wentIn: 'tento ponor začal',
+        size: 'objem láhve',
+        gasUsedOne: 'spotřeba plynu · {{working}}',
+        gasUsedAll: 'spotřeba plynu · všechny láhve',
+        ambient: 'v průměrné hloubce {{depth}} · {{avg}} ÷ 10 + 1',
+        oxygenIn: 'kyslík · {{mix}}',
+        reaches: 'kde dosáhne {{limit}} · {{limit}} ÷ {{fraction}}',
+        oxygen: 'kyslík',
+        helium: 'helium',
+      },
+      computed: {
+        surfaceInterval: {
+          note: 'Potřebuje čas vstupu u obou ponorů.',
+        },
+        gasUsed: {
+          twinset: 'Dvojče počítá obě láhve: × 2.',
+        },
+        rmv: {
+          ambientNote: '{{pressure}} je tlak ve vaší průměrné hloubce: 1 bar vzduchu a 1 bar na každých 10 m vody.',
+        },
+      },
+      assumed: 'Objem je předpoklad: {{size}}, {{source}}. Vyberte v Upravit láhev, se kterou jste se potápěli, a číslo bude přesné.',
+    },
+
     /**
      * **A field name interpolated into a sentence stays in the nominative**, and that is a
      * deliberate compromise rather than an oversight. *Vymazat Max. hloubka* wants the
