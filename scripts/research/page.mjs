@@ -17,7 +17,7 @@ import { parseRobots, robotsVerdict } from './robots.mjs';
 import { htmlToText, normalise } from './text.mjs';
 
 export const USER_AGENT = 'PonorSiteResearch/1.0 (+https://ponor.app)';
-export const PART_CHARS = 30000;
+export const PART_CHARS = 20000;
 export const MAX_BYTES = 20 * 1024 * 1024;
 export const TIMEOUT_MS = 20000;
 export const MIN_TEXT_CHARS = 500;
