@@ -1,0 +1,421 @@
+// The check: the heart of "only facts found on a page". A researcher writes a draft of facts, each
+// with a source and a verbatim quote; this decides, without any model, which facts are published.
+// A fact whose quote is not on its page is dropped, and a value only one directory repeats is too.
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { osmFacts } from '../osm/map.mjs';
+import { isListed, kindOf, loadDomainLists, publisherOf } from './domains.mjs';
+import { cachedPage, readPage } from './page.mjs';
+import { fileOf, repoPaths, researchRepo } from './paths.mjs';
+import { countWords, normalise, quoteFound } from './text.mjs';
+import { FIELDS, NUMBER_BOUNDS, pickValues, round } from './values.mjs';
+
+const VOCAB = {
+  current: ['none', 'mild', 'moderate', 'strong', 'variable'],
+  water_body: ['ocean', 'lake', 'river', 'quarry', 'cave', 'pool'],
+  site_types: ['wreck', 'reef', 'wall', 'pinnacle', 'canyon', 'swim_through', 'muck', 'drift', 'blue_water'],
+  entry: ['shore', 'boat', 'other'],
+  is_dive_site: ['yes', 'no'],
+  notice: ['sensitive', 'prohibited'],
+};
+const SOURCE_KINDS = ['dive_centre', 'wikipedia', 'wikivoyage', 'official', 'article', 'directory', 'other'];
+const REVIEW_KINDS = ['identity', 'position', 'name', 'conflict'];
+const SCOPES = ['site', 'area'];
+const MAX_TEXT = 255;
+const MAX_EVIDENCE_WORDS = 25;
+// A verdict rests on one sentence, not a keyword: "diving" alone proves nothing either way.
+const VERDICT_FIELDS = ['is_dive_site', 'notice'];
+const MIN_VERDICT_WORDS = 5;
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isCount = (v) => Number.isInteger(v) && v >= 0;
+
+// ---- the figures a quote writes -------------------------------------------------------------
+
+const FEET_TO_M = 0.3048;
+// The unit written right after a figure. Feet come as ft, fsw (feet of sea water), German Fuß or
+// Fuss, French pied, or a straight or curly apostrophe (US pages write "100’"); an apostrophe
+// followed by a letter is English's "1940's", not feet. `\b` cannot end a word in ß, so a letter
+// test does. A bare F counts only in upper case, so "8 f." never reads as Fahrenheit.
+const UNITS = [
+  ['feet', /^\s*(?:(?:ft|feet|foot|fsw|fu(?:ß|ss)|pieds?)(?!\p{L})|′|['’](?![A-Za-z]))/iu],
+  ['fahrenheit', /^\s*(?:[°º]\s*)?F\b/],
+  ['fahrenheit', /^\s*(?:degrees?\s+|[°º]\s*)?fahrenheit\b/i],
+  // Before Christ in English and the languages of the coasts research reads most (German, French,
+  // Italian and Spanish, Croatian, Czech, Greek), after an optional ordinal dot: "80. pr. Kr.".
+  ['bc', /^\.?\s*(?:B\.?\s?C\.?(?:\s?E\.?)?(?![A-Za-z])|v\.\s?Chr\.|av\.\s?J\.?-?C\.|a\.\s?C\.|pr\.\s?Kr\.|př\.\s?(?:n\.\s?l\.|Kr\.)|π\.\s?Χ\.)/],
+];
+const CONVERT = {
+  feet: (n) => n * FEET_TO_M,
+  fahrenheit: (n) => ((n - 32) * 5) / 9,
+  bc: (n) => -Math.abs(n),
+};
+// What joins the two ends of a range; an OpenStreetMap value also lists with `;` and `,`.
+const RANGE_JOIN = /^\s*(?:[-–—]|to|and)\s*$/i;
+const LIST_JOIN = /^\s*(?:[-–—;,]|to|and)\s*$/i;
+
+const unitAfter = (rest) => UNITS.find(([, pattern]) => pattern.test(rest))?.[0] ?? null;
+
+// Every figure the text writes in digits, rounded to 0.1 as values are, in the unit written after
+// it: a figure in feet or °F allows only its conversion, the one the brief tells the researcher to
+// make, a year before Christ only its negative, and one in metres, °C or no unit only itself. The
+// ends of a range take the unit written after the last ("9–30 m", "30–100 ft"). A comma before
+// exactly three digits groups thousands ("1,200 ft"); any other comma is a decimal point ("4,6 m"),
+// except in an OpenStreetMap value, which lists figures with it (`8,24`). A minus sign before a
+// figure allows it negative too.
+const THOUSANDS = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
+const numberOf = (s) => Number(THOUSANDS.test(s) ? s.replace(/,/g, '') : s.replace(',', '.'));
+
+export function quotedFigures(text, { listComma = false } = {}) {
+  const digits = listComma ? /\d+(?:\.\d+)?/g : /\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:[.,]\d+)?/g;
+  const join = listComma ? LIST_JOIN : RANGE_JOIN;
+  const found = [...text.matchAll(digits)].map((m) => ({
+    n: numberOf(m[0]),
+    // A hyphen or en dash right after a digit joins a range ("9-30", "9–30"); elsewhere it may be a
+    // minus ("–2 °C"), as the minus sign always is.
+    minus: text[m.index - 1] === '−' || (/[-–]/.test(text[m.index - 1] ?? '') && !/\d/.test(text[m.index - 2] ?? '')),
+    start: m.index,
+    end: m.index + m[0].length,
+  }));
+  for (let i = found.length - 1; i >= 0; i--) {
+    const f = found[i];
+    const next = found[i + 1];
+    f.unit = unitAfter(text.slice(f.end));
+    if (f.unit === null && next && join.test(text.slice(f.end, next.start))) f.unit = next.unit;
+  }
+  const figures = new Set();
+  for (const { n, minus, unit } of found) {
+    for (const signed of minus ? [n, -n] : [n]) figures.add(round(unit ? CONVERT[unit](signed) : signed));
+  }
+  return figures;
+}
+
+// A found quote proves only that its sentence is on the page, not that the value is the one the
+// sentence gives: "lies at 30 metres" must not publish 45. Other fields have no figure to compare.
+const valueStated = (f, text, opts) => !FIELDS.number.includes(f.field) || quotedFigures(text, opts).has(round(f.value));
+
+function numberError(field, value) {
+  if (!Number.isFinite(value)) return 'must be a finite number';
+  const { min, max, integer } = NUMBER_BOUNDS[field];
+  const inRange = value >= min && (max === undefined || value <= max) && (!integer || Number.isInteger(value));
+  if (inRange) return null;
+  return `must be ${integer ? 'a whole number ' : ''}${max === undefined ? `${min} or more` : `from ${min} to ${max}`}`;
+}
+
+function valueError(field, value) {
+  if (FIELDS.number.includes(field)) return numberError(field, value);
+  if (field === 'best_months') return Number.isInteger(value) && value >= 1 && value <= 12 ? null : 'must be a month 1-12';
+  if (VOCAB[field]) return VOCAB[field].includes(value) ? null : `must be one of ${VOCAB[field].join('/')}`;
+  if (FIELDS.text.includes(field)) {
+    if (typeof value !== 'string' || value.trim() === '') return 'must be a non-empty string';
+    return value.length <= MAX_TEXT ? null : `must be at most ${MAX_TEXT} characters`;
+  }
+  return 'has no value rule';
+}
+
+export function validateDraft(draft, entry) {
+  if (!isObject(draft)) return ['the draft is not a JSON object'];
+  const errors = [];
+  if (draft.key !== entry.key) errors.push(`key "${draft.key}" does not match the queue entry "${entry.key}"`);
+  if (typeof draft.identity_note !== 'string') errors.push('identity_note must be a string');
+
+  if (!Array.isArray(draft.review_notes)) errors.push('review_notes must be an array');
+  else {
+    draft.review_notes.forEach((note, i) => {
+      if (!isObject(note) || !REVIEW_KINDS.includes(note.kind)) errors.push(`review_notes[${i}].kind must be one of ${REVIEW_KINDS.join('/')}`);
+      else if (typeof note.note !== 'string' || note.note.trim() === '') errors.push(`review_notes[${i}].note must be a non-empty string`);
+    });
+  }
+
+  const effort = draft.effort;
+  if (!isObject(effort) || !['searches', 'pages_read', 'pages_unreadable'].every((k) => isCount(effort[k]))) {
+    errors.push('effort needs non-negative integers searches, pages_read, pages_unreadable');
+  }
+
+  const sourceNs = new Set();
+  if (!Array.isArray(draft.sources)) errors.push('sources must be an array');
+  else {
+    draft.sources.forEach((s, i) => {
+      const at = `sources[${i}]`;
+      if (!isObject(s)) return errors.push(`${at} must be an object`);
+      if (!Number.isInteger(s.n) || s.n < 1) errors.push(`${at}.n must be a positive integer`);
+      else if (sourceNs.has(s.n)) errors.push(`${at}.n ${s.n} is used twice`);
+      else sourceNs.add(s.n);
+      if (typeof s.url !== 'string' || !/^https?:\/\/[^\s/]+/i.test(s.url)) errors.push(`${at}.url must be an http(s) URL`);
+      else {
+        // The pattern lets through what URL refuses (a port past 65535), and the check parses every URL.
+        try {
+          new URL(s.url);
+        } catch {
+          errors.push(`${at}.url is not a valid URL`);
+        }
+      }
+      if (typeof s.title !== 'string') errors.push(`${at}.title must be a string`);
+      if (typeof s.publisher !== 'string') errors.push(`${at}.publisher must be a string`);
+      if (!SOURCE_KINDS.includes(s.kind)) errors.push(`${at}.kind must be one of ${SOURCE_KINDS.join('/')}`);
+    });
+  }
+
+  if (!Array.isArray(draft.facts)) errors.push('facts must be an array');
+  else {
+    const ids = new Set();
+    draft.facts.forEach((f, i) => {
+      const at = `facts[${i}]`;
+      if (!isObject(f)) return errors.push(`${at} must be an object`);
+      if (typeof f.id !== 'string' || f.id === '') errors.push(`${at}.id must be a non-empty string`);
+      else if (f.id.startsWith('osm')) errors.push(`${at}.id "${f.id}" must not start with "osm"`);
+      else if (ids.has(f.id)) errors.push(`${at}.id "${f.id}" is used twice`);
+      else ids.add(f.id);
+      const known = Object.values(FIELDS).some((list) => list.includes(f.field));
+      if (!known) errors.push(`${at}.field "${f.field}" is not a known field`);
+      else {
+        const problem = valueError(f.field, f.value);
+        if (problem) errors.push(`${at}.value for ${f.field} ${problem}`);
+      }
+      if (!SCOPES.includes(f.scope)) errors.push(`${at}.scope must be site or area`);
+      if (!sourceNs.has(f.source)) errors.push(`${at}.source ${f.source} is not one of the sources`);
+      if (typeof f.evidence !== 'string' || f.evidence.trim() === '') errors.push(`${at}.evidence must be a non-empty string`);
+      else if (countWords(f.evidence) > MAX_EVIDENCE_WORDS) errors.push(`${at}.evidence is longer than ${MAX_EVIDENCE_WORDS} words`);
+      else if (VERDICT_FIELDS.includes(f.field) && countWords(f.evidence) < MIN_VERDICT_WORDS) {
+        errors.push(`${at}.evidence for ${f.field} needs at least ${MIN_VERDICT_WORDS} words`);
+      }
+    });
+  }
+  return errors;
+}
+
+// The OSM facts of a queue row become facts of their own, checked against the tags we hold.
+function osmPart(entry, nextN, today) {
+  if (entry.from_dive_links) return { source: null, facts: [] };
+  const m = /^osm:([a-z]+)\/(\d+)$/.exec(entry.key);
+  if (!m) return { source: null, facts: [] };
+  const tags = entry.tags ?? {};
+  const source = {
+    n: nextN,
+    kind: 'osm',
+    url: `https://www.openstreetmap.org/${m[1]}/${m[2]}`,
+    title: entry.name,
+    publisher: 'OpenStreetMap',
+    read_at: today,
+  };
+  // A tag holds what anyone typed (a year of 2206, say); a value the draft could not give is no fact.
+  const facts = osmFacts(tags).filter((f) => valueError(f.field, f.value) === null).map((f, i) => {
+    const eq = f.evidence.indexOf('=');
+    const found = eq > 0 && tags[f.evidence.slice(0, eq)] === f.evidence.slice(eq + 1);
+    return {
+      id: `osm${i + 1}`,
+      field: f.field,
+      value: f.value,
+      scope: 'site',
+      source: nextN,
+      evidence: f.evidence,
+      evidence_check: found ? 'found' : 'not_found',
+      // The tag's value is the quote; OSM lists with commas, as its own mapping reads them.
+      stated: valueStated(f, eq > 0 ? f.evidence.slice(eq + 1) : '', { listComma: true }),
+    };
+  });
+  return { source, facts };
+}
+
+async function checkSources(draft, pageOf, lists) {
+  const pages = new Map();
+  const readOnce = (url) => {
+    if (!pages.has(url)) pages.set(url, pageOf(url));
+    return pages.get(url);
+  };
+  const out = new Map();
+  for (const s of draft.sources) {
+    if (isListed(s.url, lists.blocked)) {
+      out.set(s.n, { source: { ...s, kind: kindOf(s.url, s.kind, lists), final_url: null, read_at: null }, blocked: true, text: null });
+      continue;
+    }
+    const page = await readOnce(s.url);
+    const readable = page && !page.unreadable;
+    // The reader follows redirects, so the page may belong to another site than the URL says.
+    const finalUrl = readable ? page.finalUrl ?? s.url : null;
+    const kind = kindOf(finalUrl ?? s.url, kindOf(s.url, s.kind, lists), lists);
+    const blocked = finalUrl !== null && isListed(finalUrl, lists.blocked);
+    out.set(s.n, {
+      source: { ...s, kind, final_url: finalUrl, read_at: readable ? page.readAt : null },
+      blocked,
+      text: readable && !blocked ? normalise(page.text) : null,
+    });
+  }
+  return out;
+}
+
+const groupKey = (f) => `${f.field}\u0000${JSON.stringify(typeof f.value === 'number' ? round(f.value) : f.value)}`;
+
+export async function checkDraft({ draft, entry, pageOf, lists, today }) {
+  const checkedSources = await checkSources(draft, pageOf, lists);
+  const osm = osmPart(entry, Math.max(0, ...draft.sources.map((s) => s.n)) + 1, today);
+
+  const facts = draft.facts.map((f) => {
+    const info = checkedSources.get(f.source);
+    let evidence_check = 'unchecked';
+    // Only an exact match counts: a near match can be a changed number or a dropped "not", which
+    // would publish what the page does not say.
+    if (!info.blocked && info.text !== null) evidence_check = quoteFound(f.evidence, info.text) === 'exact' ? 'found' : 'not_found';
+    return { ...f, evidence_check, blocked: info.blocked, stated: valueStated(f, f.evidence) };
+  });
+  const sources = [...checkedSources.values()].map((i) => i.source);
+  if (osm.source) sources.push(osm.source);
+  const sourceOf = new Map(sources.map((s) => [s.n, s]));
+  const all = [...facts, ...osm.facts.map((f) => ({ ...f, blocked: false }))];
+
+  // Publishers and kinds of the found facts, per (field, value). A value its quote does not give
+  // backs nothing, not even another directory's.
+  const support = new Map();
+  for (const f of all) {
+    if (f.evidence_check !== 'found' || !f.stated) continue;
+    const source = sourceOf.get(f.source);
+    const key = groupKey(f);
+    if (!support.has(key)) support.set(key, new Map());
+    const kinds = support.get(key);
+    const publisher = publisherOf(source);
+    // A website that runs a listed directory stays one, so the rule cannot hang on fact order.
+    if (kinds.get(publisher) !== 'directory') kinds.set(publisher, source.kind);
+  }
+
+  const decided = all.map(({ blocked, stated, ...f }) => {
+    let unpublished_because = null;
+    if (blocked) unpublished_because = 'blocked_source';
+    else if (f.evidence_check === 'unchecked') unpublished_because = 'unchecked';
+    else if (f.evidence_check === 'not_found') unpublished_because = 'not_found';
+    else if (!stated) unpublished_because = 'value_not_in_quote';
+    else {
+      const publishers = support.get(groupKey(f));
+      const direct = [...publishers.values()].some((kind) => kind !== 'directory');
+      const ok = FIELDS.text.includes(f.field)
+        ? sourceOf.get(f.source).kind !== 'directory'
+        : direct || publishers.size >= 2;
+      if (!ok) unpublished_because = 'single_directory';
+    }
+    return { ...f, published: unpublished_because === null, unpublished_because };
+  });
+
+  const published = decided.filter((f) => f.published);
+  const { values, variants } = pickValues(published, sourceOf);
+  const has = (field, value) => published.some((f) => f.field === field && f.value === value);
+  const review_notes = [...draft.review_notes];
+
+  let verdict = 'unclear';
+  const yes = has('is_dive_site', 'yes');
+  const no = has('is_dive_site', 'no');
+  if (yes && no) {
+    review_notes.push({ kind: 'conflict', note: 'Published sources both say this is and is not a dive site.' });
+  } else if (yes || no) {
+    // A pin or a name the sources dispute leaves the place unclear, whichever way they lean.
+    const disputed = review_notes.some((n) => n.kind === 'position' || n.kind === 'name');
+    verdict = disputed ? 'unclear' : yes ? 'verified' : 'no';
+  }
+  const notice = has('notice', 'prohibited') ? 'prohibited' : has('notice', 'sensitive') ? 'sensitive' : null;
+
+  return {
+    key: draft.key,
+    entry,
+    identity_note: draft.identity_note,
+    review_notes,
+    effort: draft.effort,
+    sources,
+    facts: decided,
+    values,
+    variants,
+    verdict,
+    notice,
+  };
+}
+
+// ---- CLI ------------------------------------------------------------------------------------
+
+const USAGE = 'usage: node scripts/research/check.mjs <key> [--repo DIR]';
+
+function readJson(file) {
+  try {
+    return { data: JSON.parse(readFileSync(file, 'utf8')) };
+  } catch (err) {
+    return { error: err.code === 'ENOENT' ? `file not found: ${file}` : `cannot read ${file}: ${err.message}` };
+  }
+}
+
+async function main(argv) {
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--repo') i++;
+    else rest.push(argv[i]);
+  }
+  const key = rest.find((arg) => !arg.startsWith('--'));
+  if (!key) {
+    console.error(USAGE);
+    return 2;
+  }
+  const fail = (errors) => {
+    console.log(JSON.stringify({ key, errors }));
+    return 1;
+  };
+  // The researcher reads one JSON line whatever happens; a stack trace would leave it guessing.
+  try {
+    return await checkSite(key, argv, fail);
+  } catch (err) {
+    return fail([`check failed: ${err.message}`]);
+  }
+}
+
+async function checkSite(key, argv, fail) {
+  const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
+  const paths = repoPaths(repo);
+
+  let entry = null;
+  let queueText;
+  try {
+    queueText = readFileSync(paths.queue, 'utf8');
+  } catch {
+    return fail([`file not found: ${paths.queue}`]);
+  }
+  for (const line of queueText.split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      const e = JSON.parse(line);
+      if (e.key === key) {
+        entry = e;
+        break;
+      }
+    } catch { /* a damaged line is skipped */ }
+  }
+  if (!entry) return fail([`${key} is not in ${paths.queue}`]);
+
+  const draftFile = path.join(paths.work, `${fileOf(key)}.draft.json`);
+  const draft = readJson(draftFile);
+  if (draft.error) return fail([draft.error]);
+  const errors = validateDraft(draft.data, entry);
+  if (errors.length) return fail(errors);
+
+  const pageOf = async (url) => cachedPage(url, paths.cache) ?? readPage(url, { cacheDir: paths.cache });
+  const today = new Date().toISOString().slice(0, 10);
+  const checked = await checkDraft({ draft: draft.data, entry, pageOf, lists: loadDomainLists(), today });
+
+  mkdirSync(paths.work, { recursive: true });
+  const out = path.join(paths.work, `${fileOf(key)}.checked.json`);
+  const temp = `${out}.${process.pid}.tmp`;
+  writeFileSync(temp, JSON.stringify(checked, null, 2) + '\n');
+  renameSync(temp, out);
+
+  const count = (check) => checked.facts.filter((f) => f.evidence_check === check).length;
+  console.log(JSON.stringify({
+    key,
+    facts: checked.facts.length,
+    found: count('found'),
+    not_found: count('not_found'),
+    unchecked: count('unchecked'),
+    published: checked.facts.filter((f) => f.published).length,
+    verdict: checked.verdict,
+    pages_unreadable: draft.data.effort.pages_unreadable,
+  }));
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exitCode = await main(process.argv.slice(2));
+}

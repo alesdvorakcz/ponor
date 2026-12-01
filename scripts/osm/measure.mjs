@@ -10,47 +10,11 @@
 // filled only where the OSM tag is copied as is; everything else is null or []. Researched
 // descriptions add about 2 MB (DESIGN.md §5).
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
 import { classifyOsmTags, displayName } from './classify.mjs';
-
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
-const USER_AGENT = 'ponor-osm-measure/1.0';
-const TIMEOUT_MS = 600_000;
-
-const fail = (message) => {
-  console.error(`Overpass: ${message}`);
-  process.exit(1);
-};
-
-const loadResponse = async () => {
-  const inputAt = process.argv.indexOf('--input');
-  if (inputAt !== -1) {
-    const file = process.argv[inputAt + 1];
-    if (file === undefined) {
-      console.error('--input needs a file: node scripts/osm/measure.mjs --input saved.json');
-      process.exit(1);
-    }
-    return JSON.parse(readFileSync(file, 'utf8'));
-  }
-  const query = readFileSync(new URL('./dive-features.overpassql', import.meta.url), 'utf8');
-  const response = await fetch(OVERPASS_URL, {
-    method: 'POST',
-    headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ data: query }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  }).catch((error) => fail(`request failed: ${error.message}`));
-  if (!response.ok) fail(`answered HTTP ${response.status}`);
-  return response.json();
-};
-
-const position = (element) =>
-  element.lat !== undefined
-    ? { latitude: element.lat, longitude: element.lon }
-    : element.center
-      ? { latitude: element.center.lat, longitude: element.center.lon }
-      : null;
+import { altNames } from './map.mjs';
+import { fail, loadOverpass, position, runtimeError } from './overpass.mjs';
 
 const syncColumns = () => ({
   id: randomUUID(),
@@ -77,16 +41,6 @@ const centreRow = (tags, where) => ({
   ...syncColumns(),
 });
 
-// The other names the README's mapping takes, split on `;`, without the name itself or repeats.
-const ALT_NAME_KEYS = ['alt_name', 'name:en', 'loc_name', 'int_name', 'short_name', 'old_name', 'official_name'];
-const altNames = (tags) => {
-  const own = (displayName(tags) ?? '').trim().toLowerCase();
-  const seen = new Set([own]);
-  return ALT_NAME_KEYS.flatMap((key) => (tags[key] ?? '').split(';'))
-    .map((name) => name.trim())
-    .filter((name) => name !== '' && !seen.has(name.toLowerCase()) && seen.add(name.toLowerCase()));
-};
-
 const siteRow = (tags, where) => ({
   name: displayName(tags),
   country: 'XX',
@@ -108,8 +62,9 @@ const siteRow = (tags, where) => ({
 const megabytes = (bytes) => (bytes / 1e6).toFixed(2);
 
 const main = async () => {
-  const data = await loadResponse();
-  if (typeof data.remark === 'string' && data.remark.includes('runtime error')) fail(data.remark);
+  const data = await loadOverpass(process.argv);
+  const stopped = runtimeError(data);
+  if (stopped) fail(stopped);
   const elements = data.elements;
   // Nowhere on Earth has no dive places: an empty answer is a failed query, not a measurement.
   if (!Array.isArray(elements) || elements.length === 0) fail('returned no elements');

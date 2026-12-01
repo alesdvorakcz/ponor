@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { commitMessage } from './commit.mjs';
+import { proposals } from './regions.mjs';
+
+const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'commit.mjs');
+
+test('commitMessage counts sites per tier, ascending', () => {
+  const tiers = [...Array(3).fill(2), ...Array(20).fill(1)].map((tier) => ({ tier }));
+  assert.equal(commitMessage(tiers), 'Research: 23 sites (tier 1: 20, tier 2: 3)');
+  assert.equal(commitMessage([{ tier: 1 }]), 'Research: 1 site (tier 1: 1)');
+  assert.equal(commitMessage([{ tier: '?' }, { tier: 3 }]), 'Research: 2 sites (tier 3: 1, tier ?: 1)');
+  assert.equal(commitMessage([{ tier: 1 }, { tier: 1 }, { tier: 1 }], 1), 'Research: 3 sites (tier 1: 3); 1 removed');
+  assert.equal(commitMessage([], 2), 'Research: 2 removed');
+});
+
+const result = (key, name, countries) => ({ key, region: { id: null, proposal: { name, countries } } });
+
+test('proposals fold spellings together, merge countries and rank by sites', () => {
+  const list = proposals([
+    result('osm:node/1', 'Red Sea', ['EG']),
+    result('osm:node/2', 'Bali', ['ID']),
+    result('osm:node/3', 'red sea', ['SA']),
+    result('osm:node/4', 'Red  Sea', ['EG']),
+    result('osm:node/5', 'Red Sea', ['EG']),
+    { key: 'osm:node/6', region: { id: 'x', proposal: null } },
+  ]);
+  assert.deepEqual(list, [
+    { name: 'Red Sea', countries: ['EG', 'SA'], sites: 4, examples: ['osm:node/1', 'osm:node/3', 'osm:node/4'] },
+    { name: 'Bali', countries: ['ID'], sites: 1, examples: ['osm:node/2'] },
+  ]);
+});
+
+const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: 'pipe' });
+
+function makeRepo({ withRemote = true } = {}) {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'ponor-commit-'));
+  const remote = path.join(root, 'remote.git');
+  const repo = path.join(root, 'repo');
+  mkdirSync(repo);
+  git(repo, 'init', '-b', 'main');
+  writeFileSync(path.join(repo, 'queue.jsonl'), JSON.stringify({ key: 'osm:node/1', tier: 1 }) + '\n' + JSON.stringify({ key: 'osm:node/2', tier: 2 }) + '\n');
+  writeFileSync(path.join(repo, '.gitignore'), 'work/\n.cache/\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'init');
+  if (withRemote) {
+    git(root, 'init', '--bare', '-b', 'main', remote);
+    git(repo, 'remote', 'add', 'origin', remote);
+    git(repo, 'push', '-u', 'origin', 'main');
+  }
+  mkdirSync(path.join(repo, 'sites'));
+  return { repo, remote };
+}
+
+const run = (repo) => spawnSync('node', [script, '--repo', repo], { env, encoding: 'utf8' });
+const count = (repo) => git(repo, 'rev-list', '--count', 'HEAD').trim();
+
+test('commit.mjs makes one commit, pushes it, and a second run has nothing to do', () => {
+  const { repo, remote } = makeRepo();
+  mkdirSync(path.join(repo, 'work'));
+  writeFileSync(path.join(repo, 'sites', 'osm_node_1.json'), '{}');
+  writeFileSync(path.join(repo, 'sites', 'osm_node_2.json'), '{}');
+  writeFileSync(path.join(repo, 'work', 'osm_node_3.draft.json'), '{}');
+
+  const first = run(repo);
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /Research: 2 sites \(tier 1: 1, tier 2: 1\)/);
+  assert.equal(count(repo), '2');
+  assert.equal(git(remote, 'rev-parse', 'main').trim(), git(repo, 'rev-parse', 'HEAD').trim());
+  assert.equal(git(repo, 'ls-files', 'work').trim(), '');
+
+  const second = run(repo);
+  assert.equal(second.status, 0);
+  assert.match(second.stdout, /Nothing to commit\./);
+  assert.equal(count(repo), '2');
+});
+
+test('commit.mjs leaves changes staged outside the research paths alone', () => {
+  const { repo } = makeRepo();
+  writeFileSync(path.join(repo, 'other.txt'), 'x');
+  git(repo, 'add', 'other.txt');
+  writeFileSync(path.join(repo, 'sites', 'osm_node_1.json'), '{}');
+
+  const result = run(repo);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(git(repo, 'show', '--name-only', '--format=', 'HEAD').trim(), 'sites/osm_node_1.json');
+  assert.equal(git(repo, 'diff', '--cached', '--name-only').trim(), 'other.txt');
+
+  // Only an unrelated staged file: still nothing for research to commit.
+  assert.match(run(repo).stdout, /Nothing to commit\./);
+});
+
+test('commit.mjs commits and reports removed site files', () => {
+  const { repo } = makeRepo();
+  writeFileSync(path.join(repo, 'sites', 'osm_node_1.json'), '{}');
+  writeFileSync(path.join(repo, 'sites', 'osm_node_2.json'), '{}');
+  assert.equal(run(repo).status, 0);
+
+  rmSync(path.join(repo, 'sites', 'osm_node_2.json'));
+  const removed = run(repo);
+  assert.equal(removed.status, 0, removed.stderr);
+  assert.match(removed.stdout, /^Research: 1 removed$/m);
+  assert.match(removed.stdout, /osm_node_2/);
+  assert.equal(git(repo, 'ls-files', 'sites').trim(), 'sites/osm_node_1.json');
+
+  writeFileSync(path.join(repo, 'sites', 'osm_node_3.json'), '{}');
+  rmSync(path.join(repo, 'sites', 'osm_node_1.json'));
+  const both = run(repo);
+  assert.match(both.stdout, /Research: 1 site \(tier \?: 1\); 1 removed/);
+});
+
+test('commit.mjs commits a state-only change as an update', () => {
+  const { repo } = makeRepo();
+  mkdirSync(path.join(repo, 'state'));
+  writeFileSync(path.join(repo, 'state', 'failures.jsonl'), '{}\n');
+  const result = run(repo);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Research: update state/);
+});
+
+test('commit.mjs keeps the commit and exits 1 when the push fails', () => {
+  const { repo } = makeRepo({ withRemote: false });
+  writeFileSync(path.join(repo, 'sites', 'osm_node_1.json'), '{}');
+  const result = run(repo);
+  assert.equal(result.status, 1);
+  assert.notEqual(result.stderr.trim(), '');
+  assert.equal(count(repo), '2');
+});
+
+test('a failed push says how to finish it, and the next run pushes what waits', () => {
+  const { repo, remote } = makeRepo();
+  const head = () => git(repo, 'rev-parse', 'HEAD').trim();
+  const pushed = () => git(remote, 'rev-parse', 'main').trim();
+  git(repo, 'remote', 'set-url', 'origin', path.join(path.dirname(remote), 'missing.git'));
+  writeFileSync(path.join(repo, 'sites', 'osm_node_1.json'), '{}');
+
+  const failed = run(repo);
+  assert.equal(failed.status, 1);
+  assert.ok(
+    failed.stderr.includes('Committed locally — run `node scripts/research/commit.mjs` again or `git push` in the research repo.'),
+    failed.stderr,
+  );
+  assert.equal(count(repo), '2');
+  assert.notEqual(pushed(), head());
+
+  git(repo, 'remote', 'set-url', 'origin', remote);
+  const rerun = run(repo);
+  assert.equal(rerun.status, 0, rerun.stderr);
+  assert.match(rerun.stdout, /Pushed\./);
+  assert.equal(count(repo), '2', 'nothing new is committed');
+  assert.equal(pushed(), head());
+  assert.match(run(repo).stdout, /^Nothing to commit\.$/m);
+});
