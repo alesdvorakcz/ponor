@@ -84,6 +84,22 @@ export const SYNC_SIDE_EFFECT_TABLES: Record<string, string> = {
 };
 
 /**
+ * Tables §7 **pulls and never pushes**, with the reason each (#91).
+ *
+ * Both parity checks need it and would disagree if each held a copy: `schemaParity` exempts these
+ * from the dirty flag every pushed table carries, and `syncRpcParity` holds `pull_changes` to every
+ * synced table and `push_changes` to every synced table but these. A table here is on both sides,
+ * column for column, and carries §6's three timestamps like any synced table; what it lacks is a
+ * writer on the phone.
+ */
+export const PULL_ONLY_TABLES: Record<string, string> = {
+  dive_regions:
+    "#91's curated list of dive regions, which every phone reads for the *country · region* line " +
+    'and the region filter. The import and the admin write it; no phone does, so it has no dirty ' +
+    'flag and `push_changes` refuses it as an unknown table.',
+};
+
+/**
  * The other direction: what exists **only on the device** and must therefore never be named by
  * §7's RPCs, with the reason each. `UNSYNCED_TABLES` above is a table Postgres has that the
  * protocol skips; these are things Postgres does not have at all.
@@ -104,6 +120,10 @@ export const DEVICE_ONLY_TABLES: Record<string, string> = {
     '§6, "Local only", and M2d built it: where §7.3\'s pull watermark lives. It is the ' +
     "SERVER's timestamp kept on the device, so a copy of it on the server would be the " +
     'server storing what it already knows, per device, for no reader.',
+  site_details_cache:
+    "#91: the last copy of a site's researched detail this phone fetched through `site_details`, " +
+    "kept as the RPC's JSON document so a page opened once works offline. The server's own table " +
+    '(`dive_site_details`) has another shape and is never synced; this is a cache, not a mirror.',
 };
 
 /**

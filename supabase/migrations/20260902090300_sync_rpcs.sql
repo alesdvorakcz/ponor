@@ -235,6 +235,11 @@ $$;
 --     the payload cannot do anything, because the payload's is never read.
 --   · updated_at — always `v_now` (rule 3 above).
 --   · created_at — the payload's on insert, untouchable afterwards (rule 2).
+--   · dive_sites.region_id / research / notice (#91) — the research import and the admin set a
+--     place's region, verdict and notice. The rule below (a column changes only when the row
+--     carries its key) protects a column from a build that does not know it, not from one that
+--     does: a diver's unsent edit of their own site holds the null the phone had before research
+--     ran, and would overwrite what research set. So push leaves all three alone, as `status`.
 --   · dive_sites.status / merged_into and the same pair on dive_centers — §5 makes the merge
 --     queue the ADMIN's, worked in Studio: "an admin setting status to merged with
 --     merged_into pointing at the survivor". A device holding a stale catalogue copy must not
@@ -518,7 +523,7 @@ begin
     insert into public.dive_sites as t (
       id, name, country, location, salinity, water_body, entry, max_depth_m,
       altitude_m, site_types, suitable_for, alt_names, description, wreck_name, wreck_sunk_year,
-      created_by, created_at, updated_at, deleted_at
+      min_depth_m, created_by, created_at, updated_at, deleted_at
     )
     select
       (incoming.payload->>'id')::uuid, incoming.payload->>'name', incoming.payload->>'country',
@@ -534,6 +539,7 @@ begin
       public.sync_json_array(incoming.payload->'site_types'), incoming.payload->>'suitable_for',
       public.sync_json_array(incoming.payload->'alt_names'), incoming.payload->>'description',
       incoming.payload->>'wreck_name', (incoming.payload->>'wreck_sunk_year')::integer,
+      (incoming.payload->>'min_depth_m')::double precision,
       v_uid, coalesce((incoming.payload->>'created_at')::timestamptz, v_now), v_now,
       (incoming.payload->>'deleted_at')::timestamptz
     from incoming
@@ -544,6 +550,7 @@ begin
       site_types = excluded.site_types, suitable_for = excluded.suitable_for,
       alt_names = excluded.alt_names, description = excluded.description,
       wreck_name = excluded.wreck_name, wreck_sunk_year = excluded.wreck_sunk_year,
+      min_depth_m = excluded.min_depth_m,
       updated_at = v_now, deleted_at = excluded.deleted_at
     returning t.*
   )
@@ -760,6 +767,13 @@ begin
     from public.dive_centers as dc
    where last_pulled_at is null or dc.updated_at > last_pulled_at;
   v_out := v_out || jsonb_build_object('dive_centers', v_rows);
+
+  -- The curated region list (#91), whole, as the catalogue is: nobody's rows, read by every phone.
+  -- A pulled table only: `push_changes` names it nowhere, so no phone can write it.
+  select coalesce(jsonb_agg(public.sync_row(to_jsonb(r))), '[]'::jsonb) into v_rows
+    from public.dive_regions as r
+   where last_pulled_at is null or r.updated_at > last_pulled_at;
+  v_out := v_out || jsonb_build_object('dive_regions', v_rows);
 
   return jsonb_build_object(
     'server_time', public.iso_z(v_now),

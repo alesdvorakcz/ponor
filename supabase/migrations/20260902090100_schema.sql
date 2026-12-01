@@ -134,6 +134,26 @@ create table if not exists public.dives (
   deleted_at timestamptz
 );
 
+-- The curated list of dive regions (#91): *Bali*, *Red Sea*, *Istria*. Every phone pulls all of
+-- it, for the *country · region* line on a place and the region filter, so it sits beside the
+-- catalogue it describes and before `dive_sites`, whose `region_id` references it.
+--
+-- `name` is English, as the researched text is; `countries` are the codes `dive_sites.country`
+-- holds, every country the region spans (a set, `'[]'` when unrecorded, as the catalogue's
+-- sets are). The import and the admin write it and no phone does: `push_changes` does not take
+-- it at all. **So nothing stamps `updated_at` here but its writer**: an edit made in Studio sets
+-- `updated_at = now()` in the same update, or no phone ever pulls it (§6 gives the stamp to its
+-- writer, never to a trigger). A region is retired with `deleted_at`, never deleted, once no place
+-- points at it.
+create table if not exists public.dive_regions (
+  id uuid primary key default gen_random_uuid(),
+  name text,
+  countries jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz
+);
+
 -- Community dive sites. Server-authoritative, and the one place a dive site's position lives:
 -- the PostGIS `location` §6 gives it (since #39 a dive keeps no pair of its own).
 --
@@ -144,6 +164,13 @@ create table if not exists public.dives (
 -- `entry` is a set — every way in the site offers, shore and boat both — where a dive's `entry`
 -- is the one way it used and stays `text` (#31, §6). It keeps its singular name so every reader
 -- and `suggest_site_edit`'s list keep their key (§10).
+--
+-- #91's four research columns (DESIGN.md §6): `region_id` (the curated region), `min_depth_m`
+-- (the shallowest depth, pairing with `max_depth_m`), `research` (verified · unclear · null, not
+-- researched yet) and `notice` (sensitive · prohibited · null). All nullable, words stored and never
+-- checked (§10). **`region_id`, `research` and `notice` are written by the research import and the
+-- admin, never by a phone**: `push_changes` leaves them out as it leaves out `status`, and whoever
+-- writes one stamps `updated_at = now()` in the same update so every phone pulls it.
 --
 -- `created_by` is this table's ownership column — it is what RLS keys on, and what makes
 -- "the creator edits its facts, everyone else suggests a correction" (§5) enforceable. It
@@ -166,6 +193,10 @@ create table if not exists public.dive_sites (
   description text,
   wreck_name text,
   wreck_sunk_year integer,
+  region_id uuid references public.dive_regions (id),
+  min_depth_m double precision,
+  research text,
+  notice text,
   created_by uuid default auth.uid() references auth.users (id) on delete set null,
   status text not null default 'active',
   merged_into uuid references public.dive_sites (id),
@@ -308,6 +339,7 @@ create index if not exists dive_samples_user_id_updated_at_idx on public.dive_sa
 
 create index if not exists dive_sites_updated_at_idx on public.dive_sites (updated_at);
 create index if not exists dive_centers_updated_at_idx on public.dive_centers (updated_at);
+create index if not exists dive_regions_updated_at_idx on public.dive_regions (updated_at);
 
 -- **The two trigram indexes are in file 6, not here, and that is a consequence of M2j
 -- rather than a filing accident.** They index `public.name_fold(name)` — the accent fold

@@ -29,7 +29,8 @@ import { readMigrations } from './migrationSql';
  *   insert, untouchable afterwards.
  * · **The owner columns are the server's.** `user_id` / `created_by` come from `auth.uid()`
  *   and the payload's are never read, which is why the device has no such column at all.
- * · **`status` / `merged_into` are refused from a client** (§5's merge queue is the admin's).
+ * · **`status` / `merged_into` are refused from a client** (§5's merge queue is the admin's), and
+ *   so are #91's `region_id`, `research` and `notice` (research's and the admin's).
  * · **The watermark is deliberately a minute early** (§7.3, M2b), and `server_time` is the
  *   un-shifted clock beside it.
  * · **Tombstones travel as rows.** Nothing filters `deleted_at`.
@@ -68,8 +69,11 @@ const OWNER_COLUMNS: Record<string, string> = {
   dive_centers: 'created_by',
 };
 
-/** Columns §5 gives to the admin, which `push_changes` will not take from a device. */
-const ADMIN_COLUMNS = ['status', 'merged_into'];
+/**
+ * Columns the server writes and `push_changes` never takes from a device: §5's merge pair, and
+ * #91's research columns. A new row gets the column default (`active`, or null), as in the SQL.
+ */
+const SERVER_OWNED_COLUMNS = ['status', 'merged_into', 'region_id', 'research', 'notice'];
 
 /** The seven tables both RPCs name. */
 export const SERVER_TABLES = [
@@ -202,7 +206,12 @@ export class FakeSyncServer {
       ),
     );
     for (const column of wireColumnsOf(table)) {
-      row[column] = defined.get(column)?.includes("default '[]'::jsonb") === true ? [] : null;
+      const definition = defined.get(column) ?? '';
+      // A set's `'[]'`, and a text default such as `status`' `'active'` — which a new row now gets
+      // from here rather than from the payload, as it does from the column default in Postgres.
+      row[column] = definition.includes("default '[]'::jsonb")
+        ? []
+        : (/\bdefault '([^']*)'(?:\s|$)/.exec(definition)?.[1] ?? null);
     }
     return row;
   }
@@ -223,7 +232,7 @@ export class FakeSyncServer {
           for (const [key, value] of Object.entries(raw)) {
             // What a client does not get to decide (M2b), each refused here as the SQL does.
             if (key === 'created_at' || key === 'updated_at' || key === 'id') continue;
-            if (ADMIN_COLUMNS.includes(key) && existing !== undefined) continue;
+            if (SERVER_OWNED_COLUMNS.includes(key)) continue;
             if (!(key in stored)) continue;
             stored[key] = value;
           }

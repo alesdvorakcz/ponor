@@ -212,3 +212,19 @@ create policy dive_centers_update_creator on public.dive_centers
   for update to authenticated
   using (created_by = (select auth.uid()))
   with check (created_by = (select auth.uid()));
+
+-- ─── dive_regions — community, read-only to every client (#91) ───────────────────────
+--
+-- Every signed-in diver reads the whole list, as they read the catalogue, through `pull_changes`.
+-- No client writes it — the research import and the admin do, as the owner — so `select` is the
+-- only grant and there is no insert or update policy. `anon` sees nothing, as everywhere here:
+-- #28 opens the catalogue to guests, and the regions with it.
+
+alter table public.dive_regions enable row level security;
+revoke all on table public.dive_regions from anon, authenticated;
+grant select on table public.dive_regions to authenticated;
+
+drop policy if exists dive_regions_select_signed_in on public.dive_regions;
+create policy dive_regions_select_signed_in on public.dive_regions
+  for select to authenticated
+  using (true);

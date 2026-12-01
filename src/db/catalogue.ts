@@ -106,9 +106,24 @@ function newLocalRow() {
  *                              those two columns, and read back different from what was sent.
  *   · `createdBy`              the server sets it from `auth.uid()`; the payload's is never
  *                              read (M2b). A locally invented one is fiction.
+ *   · `regionId` / `research` / `notice`
+ *                              #91: research and the admin write them, and `push_changes`
+ *                              leaves them alone, as it leaves `status`.
  *   · id / the stamps / dirty  as everywhere else: consequences of a write, never its subject.
  */
-const SERVER_AUTHORED = ['id', 'createdAt', 'updatedAt', 'deletedAt', 'dirty', 'status', 'mergedInto', 'createdBy'] as const;
+const SERVER_AUTHORED = [
+  'id',
+  'createdAt',
+  'updatedAt',
+  'deletedAt',
+  'dirty',
+  'status',
+  'mergedInto',
+  'createdBy',
+  'regionId',
+  'research',
+  'notice',
+] as const;
 type ServerAuthored = (typeof SERVER_AUTHORED)[number];
 
 function withoutServerAuthored<T extends object>(input: T): Omit<T, ServerAuthored> {

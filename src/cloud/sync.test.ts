@@ -1495,7 +1495,7 @@ describe('a merge arriving in a pull (§5, M2r)', () => {
         id: 'folded', name: 'Blue Hole', country: null, latitude: null, longitude: null,
         salinity: null, waterBody: null, entry: [], maxDepthM: null,
         siteTypes: [], suitableFor: null, altNames: [], description: null, wreckName: null,
-        wreckSunkYear: null, altitudeM: null, createdBy: null,
+        wreckSunkYear: null, regionId: null, minDepthM: null, research: null, notice: null, altitudeM: null, createdBy: null,
         status: 'merged', mergedInto: 'survivor',
         createdAt: '2026-09-02T09:00:00.000Z', updatedAt: '2026-09-02T09:00:00.000Z',
         deletedAt: null,

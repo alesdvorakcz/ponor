@@ -6,6 +6,7 @@ import {
   DEVICE_ONLY_TABLES,
   MIGRATIONS_DIR,
   parseMigrationSql,
+  PULL_ONLY_TABLES,
   readMigrations,
   UNSYNCED_TABLES,
   type ParsedTable,
@@ -122,6 +123,7 @@ const SYNCED_TABLES = [
   'dive_samples',
   'dive_sites',
   'dive_centers',
+  'dive_regions',
 ] as const;
 
 type SyncedTable = (typeof SYNCED_TABLES)[number];
@@ -223,6 +225,9 @@ const POSTGRES_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
   dive_centers: {
     location: 'As dive_sites.location — the point is the server\'s, the pair is the device\'s.',
   },
+  // #91: the region list is the same table on both sides. Nobody's account owns it and it has no
+  // point, so neither of the two differences above applies.
+  dive_regions: {},
 };
 
 /**
@@ -251,6 +256,9 @@ const LOCAL_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
     longitude: 'As dive_sites.longitude.',
     dirty: DEVICE_ONLY_COLUMNS.dirty ?? '',
   },
+  // No dirty flag: the phone never writes a region, so there is nothing for it to owe the server
+  // (PULL_ONLY_TABLES).
+  dive_regions: {},
 };
 
 // ──────────────────────────────────────────────────────────────────────────────────────
@@ -388,7 +396,10 @@ describe('the migrations and src/db/schema.ts describe the same schema (DESIGN.m
       .filter((table) => table.columns.some((column) => column.name in DEVICE_ONLY_COLUMNS))
       .map((table) => table.name)
       .sort();
-    expect(flagged).toEqual([...SYNCED_TABLES].sort());
+    // Every synced table but the ones §7 only pulls (#91): a table no phone writes has nothing to
+    // owe the server, and a flag there would be a third state nothing ever sets.
+    expect(flagged).toEqual([...SYNCED_TABLES].filter((table) => !(table in PULL_ONLY_TABLES)).sort());
+    expect(Object.keys(PULL_ONLY_TABLES).filter((table) => !(SYNCED_TABLES as readonly string[]).includes(table))).toEqual([]);
     // And the list's key is the name `schema.ts` actually declares the column by, rather than
     // a second spelling of it typed into a test.
     expect(Object.keys(DEVICE_ONLY_COLUMNS)).toContain(localSchema.DIRTY_COLUMN);
@@ -540,6 +551,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     const SETS = [
       'dive_centers.agencies',
       'dive_centers.services',
+      'dive_regions.countries',
       'dive_samples.series',
       'dive_sites.alt_names',
       'dive_sites.entry',

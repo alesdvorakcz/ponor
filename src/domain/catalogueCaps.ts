@@ -41,6 +41,10 @@ export const TEXT_CAPS: Record<CatalogueTable, Readonly<Record<string, number>>>
     suitable_for: VOCABULARY_CAP,
     description: DESCRIPTION_CAP,
     wreck_name: ONE_LINE_CAP,
+    // #91: research's verdict and notice. No phone writes them, but the import does, and every
+    // phone downloads what it writes.
+    research: VOCABULARY_CAP,
+    notice: VOCABULARY_CAP,
   },
   dive_centers: {
     name: ONE_LINE_CAP,
