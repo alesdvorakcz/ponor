@@ -586,11 +586,8 @@ never run.
 pastes an *Applying* block after its PR merges, when no PR is open to record it, so a line saying
 "not on the project yet" turns false the day it is pasted and nobody is there to change it. A run
 is logged here when a later change to this directory learns of it from the owner. Every *Applying*
-block is safe to paste twice, so when in doubt whether one went up, paste it again.
-
-**The fourth and fifth runs, 2026-11-30 (#44) and 2026-12-01 (#63).** [Applying #44](#applying-44-to-a-project-that-already-has-files-17)
-and [Applying #63](#applying-63-to-a-project-that-already-has-files-17), each pasted by the owner
-after its PR merged.
+block is safe to paste twice, so when in doubt whether one went up, paste it again. The runs
+follow in the order they happened, oldest first.
 
 **All seven, in two runs.** Files 1–6 went up 2026-09-02 to 09-04; M2q's `push_changes`, the
 whole of file 7, `dive_samples` and `dives.import_device` followed on 2026-09-11 (M3o and M3p).
@@ -721,3 +718,7 @@ What a throwaway cannot settle, and still stands:
 - **That the project behaves as the throwaway did.** Anything that is Supabase's rather than
   Postgres's — its own `auth` schema and roles, settings made on the project — is proven only by
   applying the files there.
+
+**The fourth and fifth runs, 2026-11-30 (#44) and 2026-12-01 (#63).** [Applying #44](#applying-44-to-a-project-that-already-has-files-17)
+and [Applying #63](#applying-63-to-a-project-that-already-has-files-17), each pasted by the owner
+after its PR merged.
