@@ -37,9 +37,10 @@ import { type Cloud } from './supabase';
  *
  *  · **The rows arrive clean.** `applyPulledRows` writes the flag itself and the pulled types have
  *    nowhere to carry one, so a searched row is never pushed back as this device's creation
- *    (§7.1). §7.4's adoption at sign-in is the one way that could go wrong — and it cannot,
- *    because these calls need an authenticated session (the SQL raises `28000` without one) and a
- *    guest therefore has nothing cached to adopt.
+ *    (§7.1). §7.4's adoption at sign-in was the one way that could go wrong once a guest could
+ *    search (#28) — a guest's phone now holds rows found here — and it cannot, because adoption
+ *    no longer visits the catalogue: a guest's own places are already the dirty ones, and these
+ *    rows are clean (`db/catalogue.ts`).
  *  · **The watermark is not touched.** Both functions return a filtered subset, and the migration
  *    is explicit that advancing `last_pulled_at` on the strength of one would step it past
  *    everything the filter excluded. Nothing here writes `sync_state`.
@@ -51,9 +52,10 @@ import { type Cloud } from './supabase';
  * ── Nothing here throws, and that is the contract ─────────────────────────────────────────
  *
  * §1: the app runs offline. Browsing the catalogue is a read of the device's own copy and must
- * work with no backend in the build, nobody signed in, no signal, or a server that refused —
- * every one of which answers the same empty list, and the device's own rows are what the diver
- * sees. **The swallow is specified rather than silent**, on `similarSites`' reasoning: there is
+ * work with no backend in the build, no signal, or a server that refused — every one of which
+ * answers the same empty list, and the device's own rows are what the diver sees. (Nobody signed
+ * in is not among them since #28: the server answers a guest's search as it does a diver's.)
+ * **The swallow is specified rather than silent**, on `similarSites`' reasoning: there is
  * nothing the diver could do with the sentence, and a notice under a search field that fired on
  * every keystroke made out of signal is the dead control §0.6 objects to, wearing text.
  *

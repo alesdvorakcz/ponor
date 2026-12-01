@@ -31,8 +31,9 @@ import { fromWireRow } from './sync';
  * §1: *"the whole app runs offline from on-device SQLite"*, and §5's own offline-dedupe
  * paragraph exists because a site created on a boat is the ordinary case. So the check needs
  * the network and **creating a site does not**: every way of failing to ask — no backend in
- * this build, nobody signed in, no signal, a server that refused — answers the same empty
- * list, and the site the diver asked for is created.
+ * this build, no signal, a server that refused — answers the same empty list, and the site the
+ * diver asked for is created. (A guest is answered since #28, as a signed-in diver is: the server
+ * no longer asks `similar_sites`' caller for a session.)
  *
  * **The swallow is specified rather than silent.** What a failure costs is exactly the check
  * and nothing else, and the diver is told nothing, for two reasons that both come from §0.6.
