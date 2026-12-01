@@ -36,7 +36,7 @@ import { type Dive, type DiveSite } from './types';
  *
  * `diveBelongsToCatalogueRow` (domain/catalogueDives.ts) is the rule and carries all of it: the
  * paired id decides on its own in both directions, an unpaired dive belongs by its folded name,
- * and §2.4's plans are excluded inside the filter so a page's summary and its rows are one
+ * and every dive counts (#40), so a page's summary and its rows are one
  * population. **This module owns only the pair of columns** — §6's `site_id`/`site_name` — which
  * is the half that may not be shared: a field selector at the call site is one typo away from
  * listing a centre's dives under a site.

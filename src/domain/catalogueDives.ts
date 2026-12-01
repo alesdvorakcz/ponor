@@ -46,7 +46,7 @@ import { foldForMatching } from './search';
  * **The rule is shared** because it is genuinely one rule: `dive_sites` and `dive_centers` are
  * the same table under two names (file 2 of the migrations gives them the same shape, §5 covers
  * them in one sentence), and "does this dive belong to that row" has the same two tiers, the same
- * fold and the same §2.4 filter for both. Written out twice it would be the same eight lines in
+ * fold and the same lack of any filter on the dive for both. Written out twice it would be the same eight lines in
  * two files, which is the defect §4.1 opens with — and the shape of that defect here is a silent
  * one, since a tier added to a centre's copy and not to a site's fails no gate. `withPoints`
  * (domain/mapSites.ts) records the identical argument for the identical pair of tables.

@@ -671,16 +671,16 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * A **failed** read is deliberately also `null` here rather than `0`: it is reported by the
    * notice below instead, because `0 sites` over a failure is a figure the screen does not have.
    *
-   * The dives figure counts LOGGED dives at drawn places against the whole logbook, which is what
-   * the badges add up to; §2.4's plans are excluded by `logbookStats` and by `groupDivesByPlace`
-   * alike, so the two cannot disagree. **It waits for the sites read as well** (#39): a dive is
+   * The dives figure counts every dive at a drawn place against every dive in the logbook (#40), which is what
+   * the badges add up to; `logbookStats` and `groupDivesByPlace` both count every dive,
+   * so the two cannot disagree. **It waits for the sites read as well** (#39): a dive is
    * drawn at its site's position, so until the sites are read the figure on the map is not known.
    */
   const divesOnMap = places.reduce((count, place) => count + place.dives.length, 0);
-  const logged = logbookStats(dives).dives;
+  const allDives = logbookStats(dives).dives;
   const sitesAnswered = catalogue.resolved && catalogue.error === undefined;
   const summary = formatMapSummary(
-    shown.has('mine') && resolved && error === undefined && sitesAnswered ? { onMap: divesOnMap, known: logged } : null,
+    shown.has('mine') && resolved && error === undefined && sitesAnswered ? { onMap: divesOnMap, known: allDives } : null,
     shown.has('community') && catalogue.resolved && catalogue.error === undefined
       ? { onMap: communitySites.length, known: catalogue.sites.length }
       : null,
@@ -731,7 +731,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     if (marks.length > 0) return [];
     const reasons: string[] = [];
     if (shown.has('mine') && resolved && !error) {
-      if (logged === 0) {
+      if (allDives === 0) {
         reasons.push(t('map.noDives'));
       } else if (sitesAnswered) {
         // **A different sentence from the one above it, and not a fault.** A dive is drawn at its
@@ -743,7 +743,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
         // interpolating a phrase built elsewhere: Czech puts the noun in the genitive after
         // *z vašich* and a nominative count phrase dropped in here would read wrong and pass
         // every test (§4.1's Czech case-government note, `cs.ts`).
-        reasons.push(t('map.noDiveSitePositions', { count: logged }));
+        reasons.push(t('map.noDiveSitePositions', { count: allDives }));
       }
     }
     if (shown.has('community') && catalogue.resolved && !catalogue.error) {
