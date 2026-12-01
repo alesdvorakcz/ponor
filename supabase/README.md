@@ -2,8 +2,7 @@
 
 DESIGN.md §5, §6 and §7 in SQL. Eight files, applied in order, on the project the owner owns.
 
-Files 1–7 have been run, by the owner, on his own project — see [Applied](#applied) below.
-M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
+The owner runs them on his own project, and [Applied](#applied) below logs each run. M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
 is [below](#applying-m2q-to-a-project-that-already-has-files-16). #31's and #39's upgrade went up
 on 2026-11-29, as one paste ([Applying #39](#applying-39-to-a-project-that-already-has-files-17)).
@@ -583,11 +582,15 @@ never run.
 <a id="applied"></a>
 ### Applied
 
-**#63's columns are not on the project yet** — [Applying #63](#applying-63-to-a-project-that-already-has-files-17)
-is written and has not been pasted; this section is updated when the owner does.
+**This section is a log of runs that happened, never a list of what is still to paste.** The owner
+pastes an *Applying* block after its PR merges, when no PR is open to record it, so a line saying
+"not on the project yet" turns false the day it is pasted and nobody is there to change it. A run
+is logged here when a later change to this directory learns of it from the owner. Every *Applying*
+block is safe to paste twice, so when in doubt whether one went up, paste it again.
 
-**File 8 (#59) is not on the project yet** — [Applying #59](#applying-59-to-a-project-that-already-has-files-17)
-is written and has not been pasted.
+**The fourth and fifth runs, 2026-11-30 (#44) and 2026-12-01 (#63).** [Applying #44](#applying-44-to-a-project-that-already-has-files-17)
+and [Applying #63](#applying-63-to-a-project-that-already-has-files-17), each pasted by the owner
+after its PR merged.
 
 **All seven, in two runs.** Files 1–6 went up 2026-09-02 to 09-04; M2q's `push_changes`, the
 whole of file 7, `dive_samples` and `dives.import_device` followed on 2026-09-11 (M3o and M3p).
