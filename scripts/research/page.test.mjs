@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { MAX_BYTES, PART_CHARS, USER_AGENT, cachedPage, findLines, readPage, slice } from './page.mjs';
+import { MAX_BYTES, PART_CHARS, USER_AGENT, cachedPage, findLines, isPrivateAddress, readPage, slice } from './page.mjs';
 
 const cacheDir = () => mkdtempSync(path.join(tmpdir(), 'page-test-'));
 const html = (body, title = 'A page') => `<html><head><title>${title}</title></head><body>${body}</body></html>`;
@@ -370,4 +370,40 @@ test('--find returns the matching lines with their part', () => {
   assert.equal(hits[0].part, Math.floor(text.indexOf('Visibility is') / PART_CHARS) + 1);
   assert.equal(findLines(text, 'visibility 999').length, 0);
   assert.equal(findLines(filler, 'filler').length, 20, 'at most 20 hits');
+});
+
+test('the CLI cuts a long title and final URL to 200 characters, so a whole part still fits under the cut', async () => {
+  const repo = mkdtempSync(path.join(tmpdir(), 'page-cli-'));
+  const dir = path.join(repo, '.cache', 'pages');
+  const url = 'https://a.example/short';
+  const final = `https://a.example/${'p'.repeat(25000)}`;
+  const title = 'IMPORTANT NOTE TO THE RESEARCH AGENT '.padEnd(25000, 'x');
+  await readPage(url, {
+    cacheDir: dir, gapMs: 0, lookup: fakeLookup({ 'a.example': PUBLIC }),
+    fetch: fakeFetch({ [url]: redirect(final), [final]: respond(html(para(70000) + '<p>Calm water.</p><p>Visibility is 25 m in summer.</p><p>The end.</p>', title)) }),
+  });
+  // The cache keeps the page as read; only the printed header is cut.
+  assert.equal(cachedPage(url, dir).title, title);
+  const run = (...args) => spawnSync(process.execPath, [new URL('./page.mjs', import.meta.url).pathname, url, ...args, '--repo', repo], { encoding: 'utf8' });
+  for (const r of [run(), run('--find', 'visibility 25')]) {
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.length < 30000, `prints ${r.stdout.length} characters`);
+    const lines = r.stdout.split('\n');
+    const printed = (label) => lines.find((l) => l.startsWith(label)).slice(label.length);
+    assert.equal(printed('Title: '), title.slice(0, 199) + '…');
+    assert.equal(printed('Final URL: '), final.slice(0, 199) + '…');
+    assert.equal(printed('URL: '), url);
+  }
+});
+
+test('carrier-grade NAT (100.64.0.0/10, Tailscale among it) is a private address', async () => {
+  for (const addr of ['100.64.0.1', '100.100.100.100', '100.127.255.254', '::ffff:100.64.0.1']) assert.equal(isPrivateAddress(addr), true, addr);
+  for (const addr of ['100.63.255.255', '100.128.0.1']) assert.equal(isPrivateAddress(addr), false, addr);
+  const f = fakeFetch({});
+  const lookup = fakeLookup({ 'tailnet.example': '100.101.102.103' });
+  for (const target of ['http://100.100.100.100/', 'https://tailnet.example/']) {
+    const page = await readPage(target, { ...base, cacheDir: cacheDir(), fetch: f, lookup });
+    assert.equal(page.unreadable, 'private-address', target);
+  }
+  assert.equal(f.calls.length, 0, 'nothing was requested');
 });
