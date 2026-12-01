@@ -3426,9 +3426,10 @@ function build(scheme: ColorScheme) {
      * from three edges with the canvas's radius 22; each action is a `sheetItem` card 64 tall. The
      * destructive action is never coloured — its label is ink and the confirmation's red is the
      * platform's (`platform/confirmDestructive.ts`) — and sits last, under a hairline once there
-     * is anything above it to separate it from. Today there is not: the canvas's other two
-     * actions are *Duplicate as new dive* (cut in M1e, §10) and *Export this dive · UDDF*
-     * (§9's shelf), so Delete stands alone and the hairline waits for them.
+     * is anything above it to separate it from (`recordSheetDivider`). Since #25 there is, while
+     * a dive has no profile: *Add profile from a file*. The canvas's original two are still not
+     * drawn — *Duplicate as new dive* was cut in M1e (§10) and *Export this dive · UDDF* is on
+     * §9's shelf — so a dive that has a profile shows Delete alone, with no hairline.
      */
     recordSheetScrim: {
       flex: 1,
@@ -3486,6 +3487,16 @@ function build(scheme: ColorScheme) {
       fontFamily: fonts.mono,
       fontSize: 11.5,
       color: theme.fgMuted,
+    },
+    // The hairline above the destructive act, drawn only when an action stands above it. #25's
+    // board draws it 2 off the cards and 10 in from their ends, in `border`, the hairline
+    // every seam in the app is drawn in. The canvas spaces the sheet's parts 8 apart; the cards
+    // here have no gap of their own, so those 8 sit in this rule's vertical margin on either side.
+    recordSheetDivider: {
+      height: StyleSheet.hairlineWidth,
+      marginVertical: 8 + 2,
+      marginHorizontal: 10,
+      backgroundColor: theme.border,
     },
     // The way out of the sheet, in the app's one treatment for leaving (§0.6: mono, muted, small)
     // at the canvas's 52 — a full-width target under the actions, where the thumb already is.

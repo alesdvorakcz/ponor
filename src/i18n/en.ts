@@ -651,6 +651,8 @@ export const en = {
       delete: 'Delete',
       close: 'Close',
       open: 'Open {{name}}',
+      /** The one button of a notice that only tells (platform/notify.ts, #25). */
+      ok: 'OK',
     },
 
     /**
@@ -972,6 +974,30 @@ export const en = {
       recordTitle: 'Dive #{{number}}',
       deleteCost: 'asks to confirm · cannot be undone',
       showOnMap: 'Show on map',
+      /** The record sheet's way to a computer's profile for a dive logged by hand (#25); the meta
+       * names the formats from the import registry, so a second format names itself. */
+      addProfile: 'Add profile from a file',
+      addProfileMeta: 'a dive computer’s export · {{formats}} JSON',
+    },
+
+    /**
+     * A computer's profile for a dive logged by hand (#25) — the refusals, each an alert that
+     * writes nothing (spec §1, §5). `alreadyAdvice` is `alreadyBody` without the dive's date and
+     * site, for a holder the page's logbook has not read yet.
+     */
+    addProfile: {
+      alreadyTitle: 'This profile is already on dive #{{number}}',
+      alreadyBody: '{{date}} · {{site}}. If that dive is a duplicate, delete it and try again.',
+      alreadyAdvice: 'If that dive is a duplicate, delete it and try again.',
+      showDive: 'Show dive #{{number}}',
+      notExportTitle: 'Not a dive computer export',
+      notExportBody: 'Ponor reads the JSON a {{formats}} app exports. Check you picked the right file.',
+      unreadableTitle: "Couldn't read this file",
+      unreadableBody: 'The file may be damaged. Nothing was saved.',
+      otherFileTitle: 'This dive came from another file',
+      otherFileBody: 'Only the file this dive was imported from can add its profile.',
+      goneTitle: 'This dive was deleted',
+      goneBody: 'Nothing was saved.',
     },
 
     /**

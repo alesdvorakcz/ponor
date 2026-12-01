@@ -564,6 +564,7 @@ export const cs = {
       delete: 'Smazat',
       close: 'Zavřít',
       open: 'Otevřít {{name}}',
+      ok: 'OK',
     },
 
     /** **A way out names a destination only when the screen has exactly one way in** (M3k) — see
@@ -807,6 +808,23 @@ export const cs = {
       recordTitle: 'Ponor #{{number}}',
       deleteCost: 'zeptá se · nejde vzít zpět',
       showOnMap: 'Zobrazit na mapě',
+      addProfile: 'Přidat profil ze souboru',
+      addProfileMeta: 'export z počítače · {{formats}} JSON',
+    },
+
+    addProfile: {
+      alreadyTitle: 'Tento profil už má ponor #{{number}}',
+      alreadyBody: '{{date}} · {{site}}. Pokud je ten ponor duplikát, smažte ho a zkuste to znovu.',
+      alreadyAdvice: 'Pokud je ten ponor duplikát, smažte ho a zkuste to znovu.',
+      showDive: 'Zobrazit ponor #{{number}}',
+      notExportTitle: 'Tohle není export z počítače',
+      notExportBody: 'Ponor čte JSON, který exportuje aplikace {{formats}}. Zkontrolujte, že jste vybrali správný soubor.',
+      unreadableTitle: 'Tento soubor se nepodařilo přečíst',
+      unreadableBody: 'Soubor je možná poškozený. Nic se neuložilo.',
+      otherFileTitle: 'Tento ponor pochází z jiného souboru',
+      otherFileBody: 'Profil k němu může přidat jen soubor, ze kterého byl importován.',
+      goneTitle: 'Tento ponor byl smazán',
+      goneBody: 'Nic se neuložilo.',
     },
 
     /**

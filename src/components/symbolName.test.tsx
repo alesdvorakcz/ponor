@@ -7,7 +7,7 @@ import { type ReactElement } from 'react';
 import * as ts from 'typescript';
 
 import { jsTabItems, nativeTabItems, TAB_ROUTES } from '../navigation/tabs';
-import { DELETE_DIVE_GLYPH } from '../screens/DiveDetailScreen';
+import { ADD_PROFILE_GLYPH, DELETE_DIVE_GLYPH } from '../screens/DiveDetailScreen';
 import { LOG_DIVE_GLYPH, SEARCH_GLYPH } from '../screens/DivesScreen';
 import { CLOSE_CENTERS_GLYPH } from '../screens/DiveCentersScreen';
 import { CLOSE_SITES_GLYPH } from '../screens/DiveSitesScreen';
@@ -230,6 +230,9 @@ const NAMED_GLYPHS = [
   ['account perk community', ACCOUNT_PERK_GLYPHS[2], 'map'],
   // Issue #3's record sheet, the dive detail's one destructive act. Shipped unpinned until #49.
   ['record sheet’s delete', DELETE_DIVE_GLYPH, 'delete'],
+  // Issue #25's *Add profile from a file*, above Delete: the built stand-in for the canvas's
+  // file-with-a-line glyph.
+  ['record sheet’s add profile', ADD_PROFILE_GLYPH, 'show_chart'],
 ] as const;
 
 it.each(NAMED_GLYPHS)('gives the %s an Android and a web name, not just an iOS one', (_label, symbol, material) => {

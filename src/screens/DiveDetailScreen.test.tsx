@@ -22,6 +22,8 @@ import {
   formatWaves,
   N2_LABEL,
 } from '../format/display';
+import { checkIdentity } from '../db/attachProfile';
+import { db } from '../db/client';
 import { softDeleteDive } from '../db/dives';
 import { type DiveSample } from '../db/schema';
 import { useDives, type DiveListState } from '../db/useDives';
@@ -29,7 +31,12 @@ import { useDiveSamples } from '../db/useDiveSamples';
 import { useDiveSite } from '../db/useDiveSite';
 import { useGearItems } from '../db/useGearItems';
 import { useUnitSystem } from '../db/useUnitSystem';
+import { readImportFile } from '../domain/import/registry';
 import { suuntoJsonImporter } from '../domain/import/suunto';
+import { type ImportedDive } from '../domain/import/types';
+import { openAddProfile } from '../navigation/profilePick';
+import { notify } from '../platform/notify';
+import { pickImportFile } from '../platform/pickImportFiles';
 import { renderInGestureRoot as render } from '../testing/gestureRoot';
 import { fixtureSeries } from '../testing/suuntoFixture';
 // Namespace import, not the usual named one: the completeness test below (`marks every
@@ -100,6 +107,44 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: jest.fn(),
   router: { back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn(), push: jest.fn() },
 }));
+// *Add profile from a file* (#25): the picker, the read, the identity check, the hand-over to the
+// *Add profile* page and the notice are each their own module with their own tests, so here each is
+// a fake a test sets the answer of. The registry stays real but for `readImportFile`: the sheet's
+// meta line and the *Imported from* row read its labels.
+jest.mock('../platform/pickImportFiles', () => ({ pickImportFile: jest.fn() }));
+jest.mock('../domain/import/registry', () => ({
+  ...jest.requireActual('../domain/import/registry'),
+  readImportFile: jest.fn(),
+}));
+jest.mock('../db/attachProfile', () => ({ checkIdentity: jest.fn() }));
+jest.mock('../navigation/profilePick', () => ({ openAddProfile: jest.fn() }));
+jest.mock('../platform/notify', () => ({ notify: jest.fn() }));
+/**
+ * **The record sheet's `Modal`, as iOS runs it** (#25). The preset's mock drops a modal the moment
+ * `visible` turns false; on a device iOS fades it out first and only then calls `onDismiss`, and
+ * the file picker must not be presented before that (a view controller still leaving cannot
+ * present one). So this mock keeps the same render — nothing while hidden, a host `Modal` while
+ * shown — and holds each `onDismiss` back until a test says the fade is over
+ * (`finishSheetDismissal` below), which is what lets a test see that the picker waits for it.
+ */
+jest.mock('react-native/Libraries/Modal/Modal', () => {
+  const { createElement, useEffect, useRef } = jest.requireActual('react');
+  const pending: (() => void)[] = [];
+  function Modal(props: { visible?: boolean; onDismiss?: () => void; children?: unknown }) {
+    const shown = useRef(props.visible !== false);
+    useEffect(() => {
+      if (shown.current && props.visible === false && props.onDismiss) pending.push(props.onDismiss);
+      shown.current = props.visible !== false;
+    });
+    return props.visible === false ? null : createElement('Modal', props, props.children);
+  }
+  return {
+    __esModule: true,
+    default: Modal,
+    finishDismissals: () => pending.splice(0).forEach((onDismiss) => onDismiss()),
+    forgetDismissals: () => pending.splice(0),
+  };
+});
 
 // Adapted from the brief's react-test-renderer-shaped example to the API the installed
 // @testing-library/react-native@14 actually exposes — the same adaptation DivesScreen.test.tsx,
@@ -233,6 +278,11 @@ const mockSoftDelete = softDeleteDive as jest.Mock;
 const mockUseUnitSystem = useUnitSystem as jest.Mock;
 const mockUseDiveSamples = useDiveSamples as jest.Mock;
 const mockUseGearItems = useGearItems as jest.Mock;
+const mockPickImportFile = pickImportFile as jest.Mock;
+const mockReadImportFile = readImportFile as jest.Mock;
+const mockCheckIdentity = checkIdentity as jest.Mock;
+const mockOpenAddProfile = openAddProfile as jest.Mock;
+const mockNotify = notify as jest.Mock;
 
 /** What the diver's own gear holds (#58); a fresh array per call, as the real hook's memo may rebuild it. */
 function stubGear(items: GearItem[] = [], resolved = true, error?: Error) {
@@ -294,6 +344,13 @@ afterEach(() => {
   mockReplace.mockReset();
   mockPush.mockReset();
   mockSoftDelete.mockReset();
+  mockPickImportFile.mockReset();
+  mockReadImportFile.mockReset();
+  mockCheckIdentity.mockReset();
+  mockOpenAddProfile.mockReset();
+  mockNotify.mockReset();
+  // A sheet closed by a test that never finished its fade must not finish in the next test.
+  jest.requireMock('react-native/Libraries/Modal/Modal').forgetDismissals();
 });
 
 /** The screen's one back control, wherever it sits in the tree (both the found and the
@@ -2821,5 +2878,212 @@ describe('the conditions as tiles', () => {
     expect(dots).toHaveLength(5);
     expect(dots.filter((n) => [n.props.style].flat(3).includes(styles.ratingDotFilled))).toHaveLength(4);
     expect(textIn(t)).not.toContain('4 / 5');
+  });
+});
+
+// --- Issue #25: a computer's profile for a dive logged by hand, the way in ---
+//
+// ⋯ offers *Add profile from a file* above *Delete dive* while the dive has no profile. It picks one
+// file, reads it, checks the file's identity, and only then opens the *Add profile* page — every
+// refusal is an alert that writes nothing (spec §1, §5).
+describe('Add profile from a file', () => {
+  const HAND = dive({ id: 'target', date: '2026-11-29', timeIn: '10:30', siteName: 'Blue Hole' });
+  const HELD = dive({ id: 'd47', date: '2026-11-28', siteName: 'Vrak Teti — jižní ostroh' });
+  const IMPORTED = { importId: 'EA1234:2026-11-29T10:30:00', dive: { date: '2026-11-29' } } as unknown as ImportedDive;
+  const FILE = { name: 'Suunto-2026-11-29.json', bytes: new Uint8Array([123, 125]) };
+  const ADD = 'Add profile from a file';
+
+  beforeEach(() => {
+    mockPickImportFile.mockResolvedValue(FILE);
+    mockReadImportFile.mockReturnValue({ kind: 'read', source: 'suunto-app-json', label: 'Suunto', imported: IMPORTED });
+    mockCheckIdentity.mockResolvedValue({ ok: true, same: false });
+  });
+
+  async function renderHand(): Promise<RenderResult> {
+    stubDives({ dives: [HELD, HAND], numbers: new Map([['d47', 47], ['target', 131]]), error: undefined });
+    mockUseLocalSearchParams.mockReturnValue({ id: 'target' });
+    return render(<DiveDetailScreen />);
+  }
+
+  /** iOS has finished fading the sheet out (see the `Modal` mock at the top of this file). */
+  async function finishSheetDismissal() {
+    await act(async () => {
+      jest.requireMock('react-native/Libraries/Modal/Modal').finishDismissals();
+    });
+  }
+
+  /** ⋯, then the action, then the sheet's fade ends — the whole way to the picker and past it. */
+  async function addProfileFrom(screen: RenderResult) {
+    await pressControl(screen, 'More actions');
+    await pressControl(screen, ADD);
+    await finishSheetDismissal();
+  }
+
+  /** The one notice raised, as `notify` was handed it. */
+  function notice(): { title: string; body: string; okLabel: string; action?: { label: string; onPress: () => void } } {
+    expect(mockNotify).toHaveBeenCalledTimes(1);
+    return mockNotify.mock.calls[0][0];
+  }
+
+  it('offers it above Delete dive on a dive with no profile, naming the formats it reads', async () => {
+    const screen = await renderHand();
+    expect(textIn(screen)).not.toContain(ADD);
+    await pressControl(screen, 'More actions');
+    const lines = textIn(screen);
+    expect(lines).toContain(ADD);
+    expect(lines).toContain('a dive computer’s export · Suunto JSON');
+    expect(lines.indexOf(ADD)).toBeLessThan(lines.indexOf('Delete dive'));
+    expect(colorOf(textNode(screen, ADD))).toBe(themeFor('light').fg);
+  });
+
+  it('does not offer it on a dive that already has a profile', async () => {
+    stubSamples(FIXTURE);
+    const screen = await renderHand();
+    await pressControl(screen, 'More actions');
+    expect(textIn(screen)).not.toContain(ADD);
+    expect(textIn(screen)).toContain('Delete dive');
+  });
+
+  // The canvas: "destructive last, hairline above" — drawn once something stands above Delete.
+  it('puts a hairline between it and Delete, and none when Delete stands alone', async () => {
+    const styles = makeStyles('light');
+    const hairlines = (screen: RenderResult) =>
+      screen.root?.queryAll((n) => n.type === 'View' && [n.props.style].flat(3).includes(styles.recordSheetDivider)) ?? [];
+    const screen = await renderHand();
+    await pressControl(screen, 'More actions');
+    expect(hairlines(screen)).toHaveLength(1);
+    expect(styles.recordSheetDivider.backgroundColor).toBe(themeFor('light').border);
+
+    await cleanup();
+    stubSamples(FIXTURE);
+    const withProfile = await renderHand();
+    await pressControl(withProfile, 'More actions');
+    expect(hairlines(withProfile)).toHaveLength(0);
+  });
+
+  it('closes the sheet and waits for it to leave before opening the picker', async () => {
+    const screen = await renderHand();
+    await pressControl(screen, 'More actions');
+    await pressControl(screen, ADD);
+    expect(textIn(screen)).not.toContain(ADD);
+    expect(mockPickImportFile).not.toHaveBeenCalled();
+    await finishSheetDismissal();
+    expect(mockPickImportFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the picked file, checks its identity on this dive, and opens the Add profile page', async () => {
+    const screen = await renderHand();
+    await addProfileFrom(screen);
+    expect(mockReadImportFile).toHaveBeenCalledWith(FILE.bytes);
+    expect(mockCheckIdentity).toHaveBeenCalledWith(db, 'target', 'suunto-app-json', IMPORTED.importId);
+    expect(mockOpenAddProfile).toHaveBeenCalledWith({
+      diveId: 'target',
+      source: 'suunto-app-json',
+      label: 'Suunto',
+      fileName: FILE.name,
+      imported: IMPORTED,
+      same: false,
+    });
+    expect(mockNotify).not.toHaveBeenCalled();
+  });
+
+  // §5: a file whose identity is this dive's own only completes its profile; the page needs to know.
+  it('tells the page when the file is the one this dive already came from', async () => {
+    mockCheckIdentity.mockResolvedValue({ ok: true, same: true });
+    const screen = await renderHand();
+    await addProfileFrom(screen);
+    expect(mockOpenAddProfile).toHaveBeenCalledWith(expect.objectContaining({ same: true }));
+  });
+
+  it('does nothing when the picker is backed out of', async () => {
+    mockPickImportFile.mockResolvedValue('cancelled');
+    const screen = await renderHand();
+    await addProfileFrom(screen);
+    expect(mockReadImportFile).not.toHaveBeenCalled();
+    expect(mockNotify).not.toHaveBeenCalled();
+    expect(mockOpenAddProfile).not.toHaveBeenCalled();
+  });
+
+  it('says so when the device has no file picker', async () => {
+    mockPickImportFile.mockResolvedValue('unavailable');
+    const screen = await renderHand();
+    await addProfileFrom(screen);
+    const { title, body, okLabel, action } = notice();
+    expect([title, body, okLabel]).toEqual([ADD, 'No file picker is available on this device.', 'OK']);
+    expect(action).toBeUndefined();
+    expect(mockOpenAddProfile).not.toHaveBeenCalled();
+  });
+
+  it('refuses a file that is not a dive computer export', async () => {
+    mockReadImportFile.mockReturnValue({ kind: 'unrecognised' });
+    const screen = await renderHand();
+    await addProfileFrom(screen);
+    const { title, body } = notice();
+    expect(title).toBe('Not a dive computer export');
+    expect(body).toBe('Ponor reads the JSON a Suunto app exports. Check you picked the right file.');
+    expect(mockCheckIdentity).not.toHaveBeenCalled();
+    expect(mockOpenAddProfile).not.toHaveBeenCalled();
+  });
+
+  it('refuses an export it cannot read', async () => {
+    mockReadImportFile.mockReturnValue({ kind: 'unreadable' });
+    const screen = await renderHand();
+    await addProfileFrom(screen);
+    const { title, body } = notice();
+    expect(title).toBe("Couldn't read this file");
+    expect(body).toBe('The file may be damaged. Nothing was saved.');
+    expect(mockCheckIdentity).not.toHaveBeenCalled();
+    expect(mockOpenAddProfile).not.toHaveBeenCalled();
+  });
+
+  // `pickImportFile` rejects when the chosen file's bytes fail to read (platform/pickImportFiles.ts).
+  it('says it could not read the file when its bytes do not arrive, and stays usable', async () => {
+    mockPickImportFile.mockRejectedValueOnce(new Error('read failed'));
+    const screen = await renderHand();
+    await addProfileFrom(screen);
+    expect(notice().title).toBe("Couldn't read this file");
+    await addProfileFrom(screen);
+    expect(mockPickImportFile).toHaveBeenCalledTimes(2);
+    expect(mockOpenAddProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a file already on dive #47, naming its date and site, with a way to open it', async () => {
+    mockCheckIdentity.mockResolvedValue({ ok: false, refusal: { kind: 'heldBy', diveId: 'd47' } });
+    const screen = await renderHand();
+    await addProfileFrom(screen);
+    const { title, body, action } = notice();
+    expect(title).toBe('This profile is already on dive #47');
+    expect(body).toBe('28 Nov 2026 · Vrak Teti — jižní ostroh. If that dive is a duplicate, delete it and try again.');
+    expect(action?.label).toBe('Show dive #47');
+    expect(mockOpenAddProfile).not.toHaveBeenCalled();
+    action?.onPress();
+    expect(mockPush).toHaveBeenCalledWith('/dive/d47');
+  });
+
+  it('refuses a file other than the one this dive was imported from', async () => {
+    mockCheckIdentity.mockResolvedValue({ ok: false, refusal: { kind: 'otherFile' } });
+    const screen = await renderHand();
+    await addProfileFrom(screen);
+    expect(notice().title).toBe('This dive came from another file');
+    expect(mockOpenAddProfile).not.toHaveBeenCalled();
+  });
+
+  it('opens nothing for a dive deleted meanwhile', async () => {
+    mockCheckIdentity.mockResolvedValue({ ok: false, refusal: { kind: 'gone' } });
+    const screen = await renderHand();
+    await addProfileFrom(screen);
+    expect(notice().title).toBe('This dive was deleted');
+    expect(mockOpenAddProfile).not.toHaveBeenCalled();
+  });
+
+  it('refuses a second press while a file is being picked', async () => {
+    let answer: (picked: typeof FILE) => void = () => {};
+    mockPickImportFile.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const screen = await renderHand();
+    await addProfileFrom(screen);
+    await addProfileFrom(screen);
+    expect(mockPickImportFile).toHaveBeenCalledTimes(1);
+    await act(async () => answer(FILE));
+    expect(mockOpenAddProfile).toHaveBeenCalledTimes(1);
   });
 });
