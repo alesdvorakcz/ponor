@@ -133,9 +133,15 @@ create or replace trigger dive_centers_text_caps
 --
 -- A trigger fires as whoever wrote the row: the diver, because push_changes is `security
 -- invoker`. Firing a trigger needs no EXECUTE on its function, and Postgres refuses to call a
--- trigger function any other way, so those two stay revoked from everyone. `cap_text_set` is
--- called from inside them as the diver, so `authenticated` gets it back, as every function in
--- files 4 and 6 is granted. The owner (imports, Studio) holds EXECUTE as owner.
+-- trigger function any other way, so those two need no grant at all. `cap_text_set` is called
+-- from inside them as the diver, so `authenticated` gets it back, as every function in files 4
+-- and 6 is granted. The owner (imports, Studio) holds EXECUTE as owner.
+--
+-- `revoke … from public` DOES NOT TAKE EXECUTE FROM `anon` ON SUPABASE. The project's default
+-- privileges grant it to `anon` by name, and the owner's check after pasting this file (2026-12-01)
+-- found `anon` still holding EXECUTE on `cap_text_set`. Harmless here — it is a pure function of its
+-- arguments, and a trigger function cannot be called outside a trigger — and it is the same for
+-- every function in files 4, 6 and 7: #60 revokes from `anon` by name across all of them.
 revoke all on function public.cap_text_set(jsonb, integer, integer) from public;
 revoke all on function public.cap_site_text() from public;
 revoke all on function public.cap_center_text() from public;

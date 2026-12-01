@@ -722,3 +722,11 @@ What a throwaway cannot settle, and still stands:
 **The fourth and fifth runs, 2026-11-30 (#44) and 2026-12-01 (#63).** [Applying #44](#applying-44-to-a-project-that-already-has-files-17)
 and [Applying #63](#applying-63-to-a-project-that-already-has-files-17), each pasted by the owner
 after its PR merged.
+
+**The sixth run, 2026-12-01 (#59).** [Applying #59](#applying-59-to-a-project-that-already-has-files-17),
+pasted by the owner before its PR merged, then checked in the same editor: both triggers
+(`dive_sites_text_caps`, `dive_centers_text_caps`) exist, and `cap_text_set('["ab", 12, null]', 10, 1)`
+answers `["a", "1"]`. `has_function_privilege('anon', 'public.cap_text_set(jsonb,integer,integer)',
+'execute')` answered **true**: the project's default privileges grant `anon` EXECUTE by name, as
+#60 suspected, so `revoke … from public` does not take it away. That is the first answer to #60's
+check on the project itself.
