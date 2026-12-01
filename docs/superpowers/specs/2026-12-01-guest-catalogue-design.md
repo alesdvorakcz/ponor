@@ -3,7 +3,8 @@
 > Agreed with the owner in chat, 2026-12-01. Issue #28 is the brief; this records what was decided
 > on top of it and what is left to the builder. Branch `issue-28-guest-catalogue`.
 >
-> Status: pending the owner's OK.
+> Status: the owner picked approach A, sign-out (a) and the size split (§3.8); the whole document
+> pending the owner's OK.
 
 ---
 
@@ -193,7 +194,7 @@ i18n sweeps (no "online", no "connect") still pass.
   `cloud/similarSites.ts`, `db/catalogue.ts`, `cloud/syncEngine.ts`, the i18n notes, the SQL headers
   of files 3, 4, 6) are corrected in the same change.
 
-### 3.8 The catalogue at #76's size — OPEN, the owner's call
+### 3.8 The catalogue at #76's size — left to #76 step 3 (owner's call, 2026-12-01)
 
 Today's catalogue is small, and everything above works at that size. At #76's ≈ 8,000 places three
 limits bite — **on the signed-in full pull as much as on the guest download** (builder check):
@@ -210,10 +211,10 @@ limits bite — **on the signed-in full pull as much as on the guest download** 
    whole catalogue in one go blocks the screen, on a guest's first launch as on a signed-in diver's
    first sync.
 
-**Recommendation: leave all three to #76 step 3** (the import onto a staging project), with a
-comment on #76 listing them. That step puts the 8,000 rows where they can be measured, and both
-pulls need the same fix. Alternative: take the client half (2 and 3: apply in batches, yielding
-between them) into #28 now, and leave the server half (1) to #76.
+**Decided: all three belong to #76 step 3** (the import onto a staging project), and a comment on
+#76 lists them. That step puts the 8,000 rows where they can be measured, and both pulls need the
+same fix. #28 is built and tested at today's size and changes none of the three. (Rejected: taking
+the client half — applying in batches, yielding between them — into #28 now.)
 
 ## 4. Approaches considered (server)
 
