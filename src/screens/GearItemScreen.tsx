@@ -127,17 +127,22 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
   const deletable = item !== null && counted && holders === 0;
   const retirable = item !== null && !retired && !(counted && holders === 0);
 
-  /** What the diver changed, as a patch; undefined when the draft says the item would hold nothing. */
+  /**
+   * What the diver changed, as a patch; undefined when the draft says the item would hold nothing.
+   * **Only an edit to the name or the type can be refused**: an item that arrived by sync with
+   * neither (`gearLabel` has a word for it) can still be retired and put back in use.
+   */
   const changes = (): GearItemPatch | undefined => {
     const name = draft.name.trim() === '' ? null : draft.name.trim();
-    if (gearRefusal({ name, type: draft.type })) {
+    const patch: GearItemPatch = {};
+    if (item === null || draft.name.trim() !== (item.name?.trim() ?? '')) patch.name = name;
+    if (item === null || draft.type !== item.type) patch.type = draft.type;
+    const edited = 'name' in patch || 'type' in patch;
+    if (edited && gearRefusal({ name, type: draft.type })) {
       setRefused(true);
       return undefined;
     }
     setRefused(false);
-    const patch: GearItemPatch = {};
-    if (item === null || draft.name.trim() !== (item.name?.trim() ?? '')) patch.name = name;
-    if (item === null || draft.type !== item.type) patch.type = draft.type;
     return patch;
   };
 

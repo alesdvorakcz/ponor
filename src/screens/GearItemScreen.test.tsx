@@ -269,6 +269,26 @@ describe('an item in use', () => {
   });
 });
 
+describe('an item that arrived with neither a name nor a type', () => {
+  it('can be retired with nothing refused', async () => {
+    const bare = item({ name: null, type: null });
+    const t = await openEdit(bare, { [bare.id]: { dives: 3, holders: 3 } });
+    await press(t, 'Retire item');
+    expect(textIn(t)).not.toContain('Give it a name or a type.');
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(Object.keys(mockUpdate.mock.calls[0][2])).toEqual(['retiredAt']);
+  });
+
+  it('can be put back in use with nothing refused', async () => {
+    const gone = item({ name: null, type: null, retiredAt: '2026-11-20T12:00:00.000Z' });
+    const u = await openEdit(gone, { [gone.id]: { dives: 3, holders: 3 } });
+    await press(u, 'Put back in use');
+    expect(textIn(u)).not.toContain('Give it a name or a type.');
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate.mock.calls[0][2]).toEqual({ retiredAt: null });
+  });
+});
+
 describe('a retired item', () => {
   const retired = () => item({ retiredAt: '2026-11-20T12:00:00.000Z' });
 
