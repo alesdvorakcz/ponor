@@ -1204,7 +1204,7 @@ describe('the owners are the only writers, and every write of theirs carries the
    * unexercised while both halves of this file stayed green. `synced` below is the tie: an
    * owner named here and missing from `OWNERS` fails, and vice versa.
    */
-  const WRITERS: Record<string, { readonly role: 'synced' | 'mechanism' | 'local'; readonly why: string }> = {
+  const WRITERS: Record<string, { readonly role: 'synced' | 'mechanism' | 'local' | 'pulled'; readonly why: string }> = {
     'db/dives.ts': { role: 'synced', why: '§4.1: every write to a dive.' },
     'db/certifications.ts': { role: 'synced', why: "§4.1, M3b: every write to a diver's card." },
     'db/gearItems.ts': { role: 'synced', why: "§4.1, #58: every write to one of the diver's own gear items." },
@@ -1225,6 +1225,11 @@ describe('the owners are the only writers, and every write of theirs carries the
     'db/syncState.ts': {
       role: 'local',
       why: "§6's local-only watermark (§7.3). Not synced, so there is no flag to set.",
+    },
+    'db/regions.ts': {
+      role: 'pulled',
+      why: "#91's curated region list: written by a pull and by the sign-out wipe, never by the " +
+        'diver, so it has no flag to set — `push_changes` refuses the table outright.',
     },
   };
 

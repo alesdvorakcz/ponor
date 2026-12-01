@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getTableColumns, getTableName } from 'drizzle-orm';
+import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 
 import {
   applyPulledDiveCenters,
@@ -49,9 +50,11 @@ import {
   pendingGearItems,
   tombstoneAllGearItems,
 } from '../db/gearItems';
-import { certifications, diveCenters, diveSamples, diveSites, dives, gearItems } from '../db/schema';
+import { applyPulledRegions } from '../db/regions';
+import { certifications, diveCenters, diveRegions, diveSamples, diveSites, dives, gearItems } from '../db/schema';
 import { getLastPulledAt, recordPull } from '../db/syncState';
 import type { Db } from '../db/types';
+import type { DiveRegion } from '../domain/types';
 
 /**
  * **DESIGN.md §7's protocol, on the client: one push, then one pull.**
@@ -251,6 +254,27 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
 ];
 
 /**
+ * **The tables §7 pulls and never pushes** (#91): the curated region list, which the research
+ * import and the admin write on the server and every phone reads. Read and applied with the
+ * synced tables, in the same pull, through the same `fromWireRow`; absent from everything a push
+ * builds, counts or clears — there is no flag on them for a push to look at, and `push_changes`
+ * refuses the table outright. Kept apart from `SYNCED_TABLES` so that no loop over that list can
+ * meet a table it would have to special-case.
+ */
+interface PulledOnlyTable {
+  readonly table: SQLiteTable;
+  readonly apply: (db: Db, rows: readonly Record<string, unknown>[]) => Promise<string[]>;
+}
+
+export const PULLED_ONLY_TABLES: readonly PulledOnlyTable[] = [
+  // `fromWireRow` built each row out of the table's own columns, so this is a region in shape.
+  { table: diveRegions, apply: (db, rows) => applyPulledRegions(db, rows as unknown as readonly DiveRegion[]) },
+];
+
+/** Every table a pull writes into: the pushed ones, then the pulled-only ones. */
+const PULLED_TABLES: readonly PulledOnlyTable[] = [...SYNCED_TABLES, ...PULLED_ONLY_TABLES];
+
+/**
  * The flag's property name, which is also the one column that must never appear in a payload.
  *
  * `push_changes` refuses an unrecognised key outright (`sync_reject_unknown_keys`), so sending
@@ -261,7 +285,7 @@ const DIRTY_KEY = 'dirty' satisfies keyof PushableTable;
 
 /** The wire name of a table — `dives`, `dive_sites`, … — read off the schema rather than
  * written down again, so the key in a payload cannot drift from the table it came from. */
-export function wireTableName(table: PushableTable): string {
+export function wireTableName(table: SQLiteTable): string {
   return getTableName(table);
 }
 
@@ -274,7 +298,7 @@ export function wireTableName(table: PushableTable): string {
  * one edit away from a column that is stored on the device, shown on screen, and silently
  * never sent; nothing about that fails a gate, and the diver finds out on their second phone.
  */
-function wireColumns(table: PushableTable): readonly (readonly [string, string])[] {
+function wireColumns(table: SQLiteTable): readonly (readonly [string, string])[] {
   return Object.entries(getTableColumns(table))
     .filter(([property]) => property !== DIRTY_KEY)
     .map(([property, column]) => [property, column.name] as const);
@@ -321,7 +345,7 @@ export function toWireRow(table: PushableTable, row: object): Record<string, unk
  * matching direction of the same asymmetry: a field this build cannot store is a feature it
  * does not have, and the server still holds it.
  */
-export function fromWireRow(table: PushableTable, payload: unknown): Record<string, unknown> {
+export function fromWireRow(table: SQLiteTable, payload: unknown): Record<string, unknown> {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
     throw new Error(`${wireTableName(table)}: a row in the response is not an object`);
   }
@@ -361,7 +385,7 @@ function readChangeSet(payload: unknown): Map<string, Record<string, unknown>[]>
   const changes = payload as Record<string, unknown>;
   const byTable = new Map<string, Record<string, unknown>[]>();
 
-  for (const synced of SYNCED_TABLES) {
+  for (const synced of PULLED_TABLES) {
     const name = wireTableName(synced.table);
     const rows = changes[name];
     if (rows === undefined) continue;
@@ -419,7 +443,7 @@ async function call(
  */
 async function applyChanges(db: Db, changes: Map<string, Record<string, unknown>[]>): Promise<number> {
   let written = 0;
-  for (const synced of SYNCED_TABLES) {
+  for (const synced of PULLED_TABLES) {
     const rows = changes.get(wireTableName(synced.table));
     if (rows === undefined || rows.length === 0) continue;
     written += (await synced.apply(db, rows)).length;

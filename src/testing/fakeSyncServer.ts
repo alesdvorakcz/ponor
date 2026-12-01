@@ -75,7 +75,7 @@ const OWNER_COLUMNS: Record<string, string> = {
  */
 const SERVER_OWNED_COLUMNS = ['status', 'merged_into', 'region_id', 'research', 'notice'];
 
-/** The seven tables both RPCs name. */
+/** The tables `pull_changes` returns: the seven `push_changes` also takes, and #91's region list. */
 export const SERVER_TABLES = [
   'dives',
   'certifications',
@@ -84,7 +84,11 @@ export const SERVER_TABLES = [
   'profiles',
   'dive_sites',
   'dive_centers',
+  'dive_regions',
 ] as const;
+
+/** Pulled and never pushed (#91): `push_changes` refuses these as an unknown table, as the SQL does. */
+const PULL_ONLY: readonly string[] = ['dive_regions'];
 
 export type ServerTable = (typeof SERVER_TABLES)[number];
 
@@ -183,7 +187,13 @@ export class FakeSyncServer {
       return { data: null, error };
     }
     this.tick();
-    if (rpc === 'push_changes') return { data: this.push(args.changes), error: null };
+    if (rpc === 'push_changes') {
+      const refused = Object.keys((args.changes ?? {}) as object).filter((table) => PULL_ONLY.includes(table));
+      if (refused.length > 0) {
+        return { data: null, error: { message: `push_changes: unknown table ${refused.join(', ')}`, code: '42P01' } };
+      }
+      return { data: this.push(args.changes), error: null };
+    }
     if (rpc === 'pull_changes') return { data: this.pull(args.last_pulled_at), error: null };
     if (rpc === 'delete_account') return this.deleteAccount(args);
     return { data: null, error: { message: `no function ${rpc}`, code: '42883' } };
@@ -221,7 +231,7 @@ export class FakeSyncServer {
     const incoming = (changes ?? {}) as Record<string, unknown>;
     const out: Record<string, WireRow[]> = {};
 
-    for (const table of SERVER_TABLES) {
+    for (const table of SERVER_TABLES.filter((name) => !PULL_ONLY.includes(name))) {
       const rows = incoming[table];
       const taken: WireRow[] = [];
       if (Array.isArray(rows)) {

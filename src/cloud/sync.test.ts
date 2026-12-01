@@ -134,6 +134,7 @@ const NOT_NULL_DEFAULTS: Record<string, WireRow> = {
   profiles: {},
   dive_sites: { status: 'active', entry: [], site_types: [], alt_names: [] },
   dive_centers: { status: 'active', services: [], agencies: [] },
+  dive_regions: { countries: [] },
 };
 
 /** A whole wire row for a table, every column present, built from the Postgres column list. */
@@ -513,6 +514,21 @@ describe('pull (§7.2, §7.3)', () => {
     expect(await pullChanges(db, client)).toBe(4);
     expect((await listCertifications(db)).map((card) => card.course)).toEqual(['Rescue Diver']);
     expect((await listDiveSites(db)).map((site) => site.name)).toEqual(['Blue Hole']);
+  });
+
+  it('stores the regions a pull delivers, and never pushes one (#91)', async () => {
+    server.seed('dive_regions', wireRow('dive_regions', { id: 'r1', name: 'Red Sea', countries: ['EG'] }));
+    expect(await pullChanges(db, client)).toBe(1);
+    expect((await db.select().from(localSchema.diveRegions)).map((row) => [row.name, row.countries])).toEqual([
+      ['Red Sea', ['EG']],
+    ]);
+
+    // A site created here goes up; the region list, which no phone writes, never does.
+    await createDiveSite(db, { name: 'Blue Hole' });
+    expect(await pushPendingRows(db, client)).toBe(1);
+    const sent = server.calls.filter((call) => call.rpc === PUSH_RPC).flatMap((call) => Object.keys(call.args.changes as object));
+    expect(sent).toContain('dive_sites');
+    expect(sent).not.toContain('dive_regions');
   });
 
   it('preserves created_at as the server sent it (§2.5)', async () => {
