@@ -283,10 +283,11 @@ async function fetchPage(startUrl, ctx) {
       let text;
       if (kind === 'pdf') {
         try {
-          text = await deadline.race(pdfToText(bytes));
+          // The deadline's signal stops the parse too, or it would run on after the answer.
+          text = await deadline.race(ctx.readPdf(bytes, { signal: deadline.signal }));
         } catch (err) {
           if (err instanceof Refuse) throw err;
-          throw new Refuse('no-text');
+          throw new Refuse(deadline.fired ? 'timeout' : 'no-text');
         }
       } else if (kind === 'html') {
         ({ title, text } = htmlToText(decode(bytes, contentType, true)));
@@ -332,8 +333,9 @@ export async function readPage(url, {
   lists = loadDomainLists(),
   gapMs = HOST_GAP_MS,
   timeoutMs = TIMEOUT_MS,
+  readPdf = pdfToText,
 }) {
-  const ctx = { cacheDir, fetch, lookup, now, lists, gapMs, timeoutMs };
+  const ctx = { cacheDir, fetch, lookup, now, lists, gapMs, timeoutMs, readPdf };
   let parsed;
   try {
     parsed = new URL(url);

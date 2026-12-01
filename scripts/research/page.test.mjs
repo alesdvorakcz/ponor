@@ -448,3 +448,15 @@ test('robots.txt is cached the same way', async () => {
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).txt, 'User-agent: *\nAllow: /');
   assert.deepEqual(readdirSync(dir).filter((n) => n.endsWith('.tmp')), []);
 });
+
+test('a PDF that outlasts the deadline is a timeout, and its parse is told to stop', async () => {
+  let stopped = false;
+  const readPdf = (bytes, { signal }) =>
+    new Promise((_, reject) => signal.addEventListener('abort', () => { stopped = true; reject(signal.reason); }));
+  const page = await readPage('https://a.example/slow.pdf', {
+    ...base, timeoutMs: 50, cacheDir: cacheDir(), lookup: fakeLookup({ 'a.example': PUBLIC }), readPdf,
+    fetch: fakeFetch({ 'https://a.example/slow.pdf': respond(Buffer.from('%PDF-1.4\n'), 'application/pdf') }),
+  });
+  assert.equal(page.unreadable, 'timeout');
+  assert.equal(stopped, true);
+});

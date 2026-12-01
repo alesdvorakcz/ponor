@@ -12,21 +12,33 @@ const STANDARD_FONTS = path.join(
   'standard_fonts',
 ) + path.sep;
 
-export async function pdfToText(bytes) {
+// `signal` is the reader's deadline. pdfjs parses on after the reader has stopped waiting (up to
+// MAX_PDF_PAGES pages), and the reader's process would outlive its own "timeout" answer, so an abort
+// rejects whatever this waits on at once and the loading task is destroyed, also when pdfjs refuses
+// the file. `load` stands in for getDocument in tests.
+export async function pdfToText(bytes, { signal, load = getDocument } = {}) {
+  signal?.throwIfAborted();
   // pdfjs refuses a Buffer; a copy also stops it from detaching the caller's memory.
-  const task = getDocument({
+  const task = load({
     data: new Uint8Array(bytes),
     isEvalSupported: false,
     standardFontDataUrl: STANDARD_FONTS,
     verbosity: 0,
   });
-  const doc = await task.promise;
+  let stop = () => {};
+  const stopped = new Promise((_, reject) => {
+    stop = () => reject(signal.reason);
+  });
+  stopped.catch(() => {});
+  signal?.addEventListener('abort', stop, { once: true });
+  const until = (p) => (signal ? Promise.race([p, stopped]) : p);
   try {
+    const doc = await until(task.promise);
     const lines = [];
     const pages = Math.min(doc.numPages, MAX_PDF_PAGES);
     for (let n = 1; n <= pages; n++) {
-      const page = await doc.getPage(n);
-      const content = await page.getTextContent();
+      const page = await until(doc.getPage(n));
+      const content = await until(page.getTextContent());
       let line = '';
       for (const item of content.items) {
         if (typeof item.str !== 'string') continue;
@@ -41,6 +53,7 @@ export async function pdfToText(bytes) {
     }
     return joinHyphenated(lines);
   } finally {
+    signal?.removeEventListener('abort', stop);
     await task.destroy();
   }
 }
