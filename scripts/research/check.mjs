@@ -1,0 +1,314 @@
+// The check: the heart of "only facts found on a page". A researcher writes a draft of facts, each
+// with a source and a verbatim quote; this decides, without any model, which facts are published.
+// A fact whose quote is not on its page is dropped, and a value only one directory repeats is too.
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { osmFacts } from '../osm/map.mjs';
+import { isListed, kindOf, loadDomainLists, siteOf } from './domains.mjs';
+import { cachedPage, readPage } from './page.mjs';
+import { fileOf, repoPaths, researchRepo } from './paths.mjs';
+import { countWords, normalise, quoteFound } from './text.mjs';
+import { FIELDS, pickValues } from './values.mjs';
+
+const VOCAB = {
+  current: ['none', 'mild', 'moderate', 'strong', 'variable'],
+  water_body: ['ocean', 'lake', 'river', 'quarry', 'cave', 'pool'],
+  site_types: ['wreck', 'reef', 'wall', 'pinnacle', 'canyon', 'swim_through', 'muck', 'drift', 'blue_water'],
+  entry: ['shore', 'boat', 'other'],
+  is_dive_site: ['yes', 'no'],
+  notice: ['sensitive', 'prohibited'],
+};
+const SOURCE_KINDS = ['dive_centre', 'wikipedia', 'wikivoyage', 'official', 'article', 'directory', 'other'];
+const REVIEW_KINDS = ['identity', 'position', 'name', 'conflict'];
+const SCOPES = ['site', 'area'];
+const MAX_TEXT = 255;
+const MAX_EVIDENCE_WORDS = 25;
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isCount = (v) => Number.isInteger(v) && v >= 0;
+const round = (v) => Math.round(v * 10) / 10;
+
+function valueError(field, value) {
+  if (FIELDS.number.includes(field)) return Number.isFinite(value) ? null : 'must be a finite number';
+  if (field === 'best_months') return Number.isInteger(value) && value >= 1 && value <= 12 ? null : 'must be a month 1-12';
+  if (VOCAB[field]) return VOCAB[field].includes(value) ? null : `must be one of ${VOCAB[field].join('/')}`;
+  if (FIELDS.text.includes(field)) {
+    if (typeof value !== 'string' || value.trim() === '') return 'must be a non-empty string';
+    return value.length <= MAX_TEXT ? null : `must be at most ${MAX_TEXT} characters`;
+  }
+  return 'has no value rule';
+}
+
+export function validateDraft(draft, entry) {
+  if (!isObject(draft)) return ['the draft is not a JSON object'];
+  const errors = [];
+  if (draft.key !== entry.key) errors.push(`key "${draft.key}" does not match the queue entry "${entry.key}"`);
+  if (typeof draft.identity_note !== 'string') errors.push('identity_note must be a string');
+
+  if (!Array.isArray(draft.review_notes)) errors.push('review_notes must be an array');
+  else {
+    draft.review_notes.forEach((note, i) => {
+      if (!isObject(note) || !REVIEW_KINDS.includes(note.kind)) errors.push(`review_notes[${i}].kind must be one of ${REVIEW_KINDS.join('/')}`);
+      else if (typeof note.note !== 'string' || note.note.trim() === '') errors.push(`review_notes[${i}].note must be a non-empty string`);
+    });
+  }
+
+  const effort = draft.effort;
+  if (!isObject(effort) || !['searches', 'pages_read', 'pages_unreadable'].every((k) => isCount(effort[k]))) {
+    errors.push('effort needs non-negative integers searches, pages_read, pages_unreadable');
+  }
+
+  const sourceNs = new Set();
+  if (!Array.isArray(draft.sources)) errors.push('sources must be an array');
+  else {
+    draft.sources.forEach((s, i) => {
+      const at = `sources[${i}]`;
+      if (!isObject(s)) return errors.push(`${at} must be an object`);
+      if (!Number.isInteger(s.n) || s.n < 1) errors.push(`${at}.n must be a positive integer`);
+      else if (sourceNs.has(s.n)) errors.push(`${at}.n ${s.n} is used twice`);
+      else sourceNs.add(s.n);
+      if (typeof s.url !== 'string' || !/^https?:\/\/[^\s/]+/i.test(s.url)) errors.push(`${at}.url must be an http(s) URL`);
+      if (typeof s.title !== 'string') errors.push(`${at}.title must be a string`);
+      if (typeof s.publisher !== 'string') errors.push(`${at}.publisher must be a string`);
+      if (!SOURCE_KINDS.includes(s.kind)) errors.push(`${at}.kind must be one of ${SOURCE_KINDS.join('/')}`);
+    });
+  }
+
+  if (!Array.isArray(draft.facts)) errors.push('facts must be an array');
+  else {
+    const ids = new Set();
+    draft.facts.forEach((f, i) => {
+      const at = `facts[${i}]`;
+      if (!isObject(f)) return errors.push(`${at} must be an object`);
+      if (typeof f.id !== 'string' || f.id === '') errors.push(`${at}.id must be a non-empty string`);
+      else if (f.id.startsWith('osm')) errors.push(`${at}.id "${f.id}" must not start with "osm"`);
+      else if (ids.has(f.id)) errors.push(`${at}.id "${f.id}" is used twice`);
+      else ids.add(f.id);
+      const known = Object.values(FIELDS).some((list) => list.includes(f.field));
+      if (!known) errors.push(`${at}.field "${f.field}" is not a known field`);
+      else {
+        const problem = valueError(f.field, f.value);
+        if (problem) errors.push(`${at}.value for ${f.field} ${problem}`);
+      }
+      if (!SCOPES.includes(f.scope)) errors.push(`${at}.scope must be site or area`);
+      if (!sourceNs.has(f.source)) errors.push(`${at}.source ${f.source} is not one of the sources`);
+      if (typeof f.evidence !== 'string' || f.evidence.trim() === '') errors.push(`${at}.evidence must be a non-empty string`);
+      else if (countWords(f.evidence) > MAX_EVIDENCE_WORDS) errors.push(`${at}.evidence is longer than ${MAX_EVIDENCE_WORDS} words`);
+    });
+  }
+  return errors;
+}
+
+// The OSM facts of a queue row become facts of their own, checked against the tags we hold.
+function osmPart(entry, nextN, today) {
+  if (entry.from_dive_links) return { source: null, facts: [] };
+  const m = /^osm:([a-z]+)\/(\d+)$/.exec(entry.key);
+  if (!m) return { source: null, facts: [] };
+  const tags = entry.tags ?? {};
+  const source = {
+    n: nextN,
+    kind: 'osm',
+    url: `https://www.openstreetmap.org/${m[1]}/${m[2]}`,
+    title: entry.name,
+    publisher: 'OpenStreetMap',
+    read_at: today,
+  };
+  const facts = osmFacts(tags).map((f, i) => {
+    const eq = f.evidence.indexOf('=');
+    const found = eq > 0 && tags[f.evidence.slice(0, eq)] === f.evidence.slice(eq + 1);
+    return {
+      id: `osm${i + 1}`,
+      field: f.field,
+      value: f.value,
+      scope: 'site',
+      source: nextN,
+      evidence: f.evidence,
+      evidence_check: found ? 'found' : 'not_found',
+    };
+  });
+  return { source, facts };
+}
+
+async function checkSources(draft, pageOf, lists) {
+  const pages = new Map();
+  const readOnce = (url) => {
+    if (!pages.has(url)) pages.set(url, pageOf(url));
+    return pages.get(url);
+  };
+  const out = new Map();
+  for (const s of draft.sources) {
+    const kind = kindOf(s.url, s.kind, lists);
+    if (isListed(s.url, lists.blocked)) {
+      out.set(s.n, { source: { ...s, kind, read_at: null }, blocked: true, text: null });
+      continue;
+    }
+    const page = await readOnce(s.url);
+    const readable = page && !page.unreadable;
+    out.set(s.n, {
+      source: { ...s, kind, read_at: readable ? page.readAt : null },
+      blocked: false,
+      text: readable ? normalise(page.text) : null,
+    });
+  }
+  return out;
+}
+
+const publisherOf = (source) => (source.kind === 'osm' ? 'openstreetmap.org' : siteOf(source.url));
+const groupKey = (f) => `${f.field}\u0000${JSON.stringify(typeof f.value === 'number' ? round(f.value) : f.value)}`;
+
+export async function checkDraft({ draft, entry, pageOf, lists, today }) {
+  const checkedSources = await checkSources(draft, pageOf, lists);
+  const osm = osmPart(entry, Math.max(0, ...draft.sources.map((s) => s.n)) + 1, today);
+
+  const facts = draft.facts.map((f) => {
+    const info = checkedSources.get(f.source);
+    let evidence_check = 'unchecked';
+    if (!info.blocked && info.text !== null) evidence_check = quoteFound(f.evidence, info.text) ? 'found' : 'not_found';
+    return { ...f, evidence_check, blocked: info.blocked };
+  });
+  const sources = [...checkedSources.values()].map((i) => i.source);
+  if (osm.source) sources.push(osm.source);
+  const sourceOf = new Map(sources.map((s) => [s.n, s]));
+  const all = [...facts, ...osm.facts.map((f) => ({ ...f, blocked: false }))];
+
+  // Publishers and kinds of the found facts, per (field, value).
+  const support = new Map();
+  for (const f of all) {
+    if (f.evidence_check !== 'found') continue;
+    const source = sourceOf.get(f.source);
+    const key = groupKey(f);
+    if (!support.has(key)) support.set(key, new Map());
+    support.get(key).set(publisherOf(source), source.kind);
+  }
+
+  const decided = all.map(({ blocked, ...f }) => {
+    let unpublished_because = null;
+    if (blocked) unpublished_because = 'blocked_source';
+    else if (f.evidence_check === 'unchecked') unpublished_because = 'unchecked';
+    else if (f.evidence_check === 'not_found') unpublished_because = 'not_found';
+    else {
+      const publishers = support.get(groupKey(f));
+      const direct = [...publishers.values()].some((kind) => kind !== 'directory');
+      const ok = FIELDS.text.includes(f.field)
+        ? sourceOf.get(f.source).kind !== 'directory'
+        : direct || publishers.size >= 2;
+      if (!ok) unpublished_because = 'single_directory';
+    }
+    return { ...f, published: unpublished_because === null, unpublished_because };
+  });
+
+  const published = decided.filter((f) => f.published);
+  const { values, variants } = pickValues(published, sourceOf);
+  const has = (field, value) => published.some((f) => f.field === field && f.value === value);
+  const review_notes = [...draft.review_notes];
+
+  let verdict = 'unclear';
+  const yes = has('is_dive_site', 'yes');
+  const no = has('is_dive_site', 'no');
+  if (yes && no) {
+    review_notes.push({ kind: 'conflict', note: 'Published sources both say this is and is not a dive site.' });
+  } else if (no) verdict = 'no';
+  else if (yes) {
+    verdict = review_notes.some((n) => n.kind === 'position' || n.kind === 'name') ? 'unclear' : 'verified';
+  }
+  const notice = has('notice', 'prohibited') ? 'prohibited' : has('notice', 'sensitive') ? 'sensitive' : null;
+
+  return {
+    key: draft.key,
+    entry,
+    identity_note: draft.identity_note,
+    review_notes,
+    effort: draft.effort,
+    sources,
+    facts: decided,
+    values,
+    variants,
+    verdict,
+    notice,
+  };
+}
+
+// ---- CLI ------------------------------------------------------------------------------------
+
+const USAGE = 'usage: node scripts/research/check.mjs <key> [--repo DIR]';
+
+function readJson(file) {
+  try {
+    return { data: JSON.parse(readFileSync(file, 'utf8')) };
+  } catch (err) {
+    return { error: err.code === 'ENOENT' ? `file not found: ${file}` : `cannot read ${file}: ${err.message}` };
+  }
+}
+
+async function main(argv) {
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--repo') i++;
+    else rest.push(argv[i]);
+  }
+  const key = rest.find((arg) => !arg.startsWith('--'));
+  if (!key) {
+    console.error(USAGE);
+    return 2;
+  }
+  const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
+  const paths = repoPaths(repo);
+  const fail = (errors) => {
+    console.log(JSON.stringify({ key, errors }));
+    return 1;
+  };
+
+  let entry = null;
+  let queueText;
+  try {
+    queueText = readFileSync(paths.queue, 'utf8');
+  } catch {
+    return fail([`file not found: ${paths.queue}`]);
+  }
+  for (const line of queueText.split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      const e = JSON.parse(line);
+      if (e.key === key) {
+        entry = e;
+        break;
+      }
+    } catch { /* a damaged line is skipped */ }
+  }
+  if (!entry) return fail([`${key} is not in ${paths.queue}`]);
+
+  const draftFile = path.join(paths.work, `${fileOf(key)}.draft.json`);
+  const draft = readJson(draftFile);
+  if (draft.error) return fail([draft.error]);
+  const errors = validateDraft(draft.data, entry);
+  if (errors.length) return fail(errors);
+
+  const pageOf = async (url) => cachedPage(url, paths.cache) ?? readPage(url, { cacheDir: paths.cache });
+  const today = new Date().toISOString().slice(0, 10);
+  const checked = await checkDraft({ draft: draft.data, entry, pageOf, lists: loadDomainLists(), today });
+
+  mkdirSync(paths.work, { recursive: true });
+  const out = path.join(paths.work, `${fileOf(key)}.checked.json`);
+  const temp = `${out}.${process.pid}.tmp`;
+  writeFileSync(temp, JSON.stringify(checked, null, 2) + '\n');
+  renameSync(temp, out);
+
+  const count = (check) => checked.facts.filter((f) => f.evidence_check === check).length;
+  console.log(JSON.stringify({
+    key,
+    facts: checked.facts.length,
+    found: count('found'),
+    not_found: count('not_found'),
+    unchecked: count('unchecked'),
+    published: checked.facts.filter((f) => f.published).length,
+    verdict: checked.verdict,
+    pages_unreadable: draft.data.effort.pages_unreadable,
+  }));
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exitCode = await main(process.argv.slice(2));
+}

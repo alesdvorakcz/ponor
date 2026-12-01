@@ -1,0 +1,295 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { checkDraft, validateDraft } from './check.mjs';
+
+const lists = { blocked: ['blocked.example'], directory: ['dir1.example', 'dir2.example'] };
+const today = '2026-12-01';
+const entry = { key: 'osm:node/42', name: 'Test Wreck', lat: 1, lon: 2, kind: 'wreck', tier: 1, from_dive_links: false, tags: {} };
+
+const src = (n, url, kind = 'article') => ({ n, url, title: `T${n}`, publisher: `P${n}`, kind });
+const fact = (id, field, value, source, evidence, scope = 'site') => ({ id, field, value, scope, source, evidence });
+const draftWith = (facts, sources = [src(1, 'https://a.example/')], extra = {}) => ({
+  key: entry.key,
+  identity_note: '',
+  review_notes: [],
+  sources,
+  facts,
+  effort: { searches: 1, pages_read: 1, pages_unreadable: 0 },
+  ...extra,
+});
+const pages = (map) => async (url) =>
+  url in map ? { url, finalUrl: url, title: 't', readAt: '2026-11-30', kind: 'html', text: map[url] } : { url, unreadable: 'fetch-failed' };
+const byId = (checked, id) => checked.facts.find((f) => f.id === id);
+const run = (draft, pageMap, e = entry) => checkDraft({ draft, entry: e, pageOf: pages(pageMap), lists, today });
+
+test('a fact whose quote is not on its page is dropped', async () => {
+  const checked = await run(
+    draftWith([
+      fact('f1', 'max_depth_m', 30, 1, 'the wreck lies at 30 metres'),
+      fact('f2', 'max_depth_m', 40, 1, 'the wreck lies at 40 metres'),
+    ]),
+    { 'https://a.example/': 'Divers say the wreck lies at 30 metres on sand.' },
+  );
+  assert.equal(byId(checked, 'f1').evidence_check, 'found');
+  assert.equal(byId(checked, 'f1').published, true);
+  assert.equal(byId(checked, 'f2').evidence_check, 'not_found');
+  assert.equal(byId(checked, 'f2').published, false);
+  assert.equal(byId(checked, 'f2').unpublished_because, 'not_found');
+  assert.equal(checked.values.max_depth_m, 30);
+  assert.equal(checked.sources[0].read_at, '2026-11-30');
+});
+
+test('a page the researcher never read is read now; unreadable leaves the fact unchecked', async () => {
+  const calls = [];
+  const pageOf = async (url) => {
+    calls.push(url);
+    return url === 'https://late.example/'
+      ? { url, finalUrl: url, title: 't', readAt: '2026-12-01', kind: 'html', text: 'The reef drops to 18 metres here.' }
+      : { url, unreadable: 'fetch-failed' };
+  };
+  const draft = draftWith(
+    [
+      fact('f1', 'max_depth_m', 18, 1, 'drops to 18 metres'),
+      fact('f2', 'max_depth_m', 18, 2, 'drops to 18 metres'),
+      fact('f3', 'min_depth_m', 3, 2, 'from 3 metres'),
+    ],
+    [src(1, 'https://late.example/'), src(2, 'https://gone.example/'), src(3, 'https://late.example/')],
+  );
+  const checked = await checkDraft({ draft, entry, pageOf, lists, today });
+  assert.equal(byId(checked, 'f1').evidence_check, 'found');
+  assert.equal(byId(checked, 'f2').evidence_check, 'unchecked');
+  assert.equal(byId(checked, 'f2').unpublished_because, 'unchecked');
+  assert.equal(checked.sources[1].read_at, null);
+  assert.deepEqual(calls.sort(), ['https://gone.example/', 'https://late.example/']);
+});
+
+test('a blocked-domain source is never fetched and is unchecked as blocked_source', async () => {
+  const calls = [];
+  const draft = draftWith([fact('f1', 'max_depth_m', 9, 1, 'nine metres deep')], [src(1, 'https://www.blocked.example/x')]);
+  const checked = await checkDraft({ draft, entry, pageOf: async (u) => (calls.push(u), { url: u, unreadable: 'x' }), lists, today });
+  assert.deepEqual(calls, []);
+  assert.equal(byId(checked, 'f1').evidence_check, 'unchecked');
+  assert.equal(byId(checked, 'f1').unpublished_because, 'blocked_source');
+});
+
+test('a single directory does not publish; two directories do', async () => {
+  const text = 'Max depth is 25 metres.';
+  const one = await run(
+    draftWith([fact('f1', 'max_depth_m', 25, 1, 'max depth is 25 metres')], [src(1, 'https://dir1.example/a', 'other')]),
+    { 'https://dir1.example/a': text },
+  );
+  assert.equal(byId(one, 'f1').published, false);
+  assert.equal(byId(one, 'f1').unpublished_because, 'single_directory');
+  assert.equal(one.sources[0].kind, 'directory');
+  assert.equal(one.values.max_depth_m, null);
+
+  const two = await run(
+    draftWith(
+      [fact('f1', 'max_depth_m', 25, 1, 'max depth is 25 metres'), fact('f2', 'max_depth_m', 25.04, 2, 'max depth is 25 metres')],
+      [src(1, 'https://dir1.example/a'), src(2, 'https://www.dir2.example/b')],
+    ),
+    { 'https://dir1.example/a': text, 'https://www.dir2.example/b': text },
+  );
+  assert.equal(byId(two, 'f1').published, true);
+  assert.equal(byId(two, 'f2').published, true);
+
+  const sameSite = await run(
+    draftWith(
+      [fact('f1', 'max_depth_m', 25, 1, 'max depth is 25 metres'), fact('f2', 'max_depth_m', 25, 2, 'max depth is 25 metres')],
+      [src(1, 'https://dir1.example/a'), src(2, 'https://dir1.example/b')],
+    ),
+    { 'https://dir1.example/a': text, 'https://dir1.example/b': text },
+  );
+  assert.equal(byId(sameSite, 'f1').published, false);
+
+  const mixed = await run(
+    draftWith(
+      [fact('f1', 'max_depth_m', 25, 1, 'max depth is 25 metres'), fact('f2', 'max_depth_m', 25, 2, 'max depth is 25 metres')],
+      [src(1, 'https://dir1.example/a'), src(2, 'https://a.example/b')],
+    ),
+    { 'https://dir1.example/a': text, 'https://a.example/b': text },
+  );
+  assert.equal(byId(mixed, 'f1').published, true);
+});
+
+test('a directory text fact is never published', async () => {
+  const text = 'A lovely reef with turtles everywhere.';
+  const draft = draftWith(
+    [
+      fact('f1', 'highlight', 'Turtles', 1, 'reef with turtles everywhere'),
+      fact('f2', 'highlight', 'Turtles', 2, 'reef with turtles everywhere'),
+      fact('f3', 'highlight', 'Turtles', 3, 'reef with turtles everywhere'),
+    ],
+    [src(1, 'https://dir1.example/'), src(2, 'https://dir2.example/'), src(3, 'https://a.example/')],
+  );
+  const checked = await run(draft, { 'https://dir1.example/': text, 'https://dir2.example/': text, 'https://a.example/': text });
+  assert.equal(byId(checked, 'f1').unpublished_because, 'single_directory');
+  assert.equal(byId(checked, 'f2').unpublished_because, 'single_directory');
+  assert.equal(byId(checked, 'f3').published, true);
+});
+
+test('OSM tags join as a source, except on dive-links rows', async () => {
+  const withTags = { ...entry, tags: { 'seamark:wreck:category': 'x', 'wreck:date_sunk': '1944', alt_name: 'Old Wreck;Other' } };
+  const checked = await run(draftWith([], [src(1, 'https://a.example/')]), {}, withTags);
+  const osmSource = checked.sources.find((s) => s.kind === 'osm');
+  assert.deepEqual(osmSource, {
+    n: 2, kind: 'osm', url: 'https://www.openstreetmap.org/node/42', title: 'Test Wreck', publisher: 'OpenStreetMap', read_at: today,
+  });
+  const osmFacts = checked.facts.filter((f) => f.id.startsWith('osm'));
+  assert.ok(osmFacts.length >= 2);
+  assert.deepEqual(osmFacts.map((f) => f.id), osmFacts.map((_, i) => `osm${i + 1}`));
+  assert.ok(osmFacts.every((f) => f.scope === 'site' && f.source === 2 && f.evidence_check === 'found' && f.published));
+  assert.equal(checked.values.wreck_sunk_year, 1944);
+
+  const fromLinks = await run(draftWith([]), {}, { ...withTags, from_dive_links: true });
+  assert.equal(fromLinks.sources.some((s) => s.kind === 'osm'), false);
+  assert.equal(fromLinks.facts.length, 0);
+});
+
+test('an OSM evidence that is not a tag of the entry is not found', async () => {
+  // The first = splits key from value, so a value may itself contain =.
+  const tags = { alt_name: 'A=B' };
+  const checked = await run(draftWith([]), {}, { ...entry, tags });
+  const alt = checked.facts.find((f) => f.field === 'alt_name');
+  assert.equal(alt.evidence_check, 'found');
+  assert.equal(alt.evidence, 'alt_name=A=B');
+});
+
+test('a listed directory overrides the researcher’s kind', async () => {
+  const checked = await run(
+    draftWith([fact('f1', 'current', 'mild', 1, 'mild current')], [src(1, 'https://dir2.example/x', 'official')]),
+    { 'https://dir2.example/x': 'Usually a mild current here.' },
+  );
+  assert.equal(checked.sources[0].kind, 'directory');
+  assert.equal(byId(checked, 'f1').published, false);
+});
+
+test('verdicts: yes → verified, no → no, both → unclear with a note, a position note → unclear', async () => {
+  const text = 'This is a dive site. Others say it is not a dive site.';
+  const sources = [src(1, 'https://a.example/'), src(2, 'https://b.example/')];
+  const yes = fact('y', 'is_dive_site', 'yes', 1, 'this is a dive site');
+  const no = fact('n', 'is_dive_site', 'no', 2, 'it is not a dive site');
+  const pageMap = { 'https://a.example/': text, 'https://b.example/': text };
+
+  assert.equal((await run(draftWith([yes], sources), pageMap)).verdict, 'verified');
+  assert.equal((await run(draftWith([no], sources), pageMap)).verdict, 'no');
+  assert.equal((await run(draftWith([], sources), pageMap)).verdict, 'unclear');
+
+  const both = await run(draftWith([yes, no], sources), pageMap);
+  assert.equal(both.verdict, 'unclear');
+  assert.deepEqual(both.review_notes.map((n) => n.kind), ['conflict']);
+
+  const moved = await run(draftWith([yes], sources, { review_notes: [{ kind: 'position', note: 'pin is 2 km off' }] }), pageMap);
+  assert.equal(moved.verdict, 'unclear');
+  const identity = await run(draftWith([yes], sources, { review_notes: [{ kind: 'identity', note: 'ok' }] }), pageMap);
+  assert.equal(identity.verdict, 'verified');
+  // The unpublished no does not count.
+  const dropped = await run(draftWith([yes, fact('n', 'is_dive_site', 'no', 2, 'never said this')], sources), pageMap);
+  assert.equal(dropped.verdict, 'verified');
+});
+
+test('notice: prohibited beats sensitive', async () => {
+  const sources = [src(1, 'https://a.example/')];
+  const text = 'Access is sensitive. Diving is prohibited.';
+  const s = fact('s', 'notice', 'sensitive', 1, 'access is sensitive');
+  const p = fact('p', 'notice', 'prohibited', 1, 'diving is prohibited');
+  const pageMap = { 'https://a.example/': text };
+  assert.equal((await run(draftWith([s], sources), pageMap)).notice, 'sensitive');
+  assert.equal((await run(draftWith([s, p], sources), pageMap)).notice, 'prohibited');
+  assert.equal((await run(draftWith([], sources), pageMap)).notice, null);
+});
+
+test('validateDraft names every broken rule', () => {
+  assert.deepEqual(validateDraft(draftWith([fact('f1', 'max_depth_m', 30, 1, 'q')]), entry), []);
+  const broken = {
+    key: 'other',
+    identity_note: 5,
+    review_notes: [{ kind: 'bogus', note: 'x' }, { kind: 'name', note: '' }],
+    sources: [
+      src(1, 'ftp://a.example/'),
+      { ...src(1, 'https://b.example/'), kind: 'osm' },
+      { n: 0, url: 'https://c.example/', title: 1, publisher: 2, kind: 'article' },
+    ],
+    facts: [
+      fact('f1', 'nope', 1, 1, 'q'),
+      fact('f1', 'max_depth_m', 'deep', 1, 'q'),
+      fact('osm9', 'max_depth_m', 1, 1, 'q'),
+      fact('f4', 'current', 'raging', 1, 'q'),
+      fact('f5', 'best_months', 13, 1, 'q'),
+      fact('f6', 'notice', 'maybe', 1, 'q'),
+      fact('f7', 'history', 'x'.repeat(256), 1, 'q'),
+      fact('f8', 'history', '', 1, 'q'),
+      { ...fact('f9', 'hazard', 'ok', 99, ' '), scope: 'galaxy' },
+      fact('f10', 'hazard', 'ok', 1, Array(26).fill('word').join(' ')),
+      fact('f11', 'max_depth_m', Infinity, 1, 'q'),
+    ],
+    effort: { searches: -1, pages_read: 1.5 },
+  };
+  const errors = validateDraft(broken, entry);
+  for (const part of [
+    'key "other"', 'identity_note', 'review_notes[0].kind', 'review_notes[1].note', 'sources[0].url', 'is used twice',
+    'sources[1].kind', 'sources[2].n', 'sources[2].title', 'sources[2].publisher', 'facts[0].field', 'facts[1].id', 'facts[1].value',
+    'facts[2].id', 'facts[3].value', 'facts[4].value', 'facts[5].value', 'facts[6].value', 'facts[7].value', 'facts[8].scope',
+    'facts[8].source', 'facts[8].evidence', 'facts[9].evidence', 'facts[10].value', 'effort',
+  ]) {
+    assert.ok(errors.some((e) => e.includes(part)), `no error mentioning ${part}:\n${errors.join('\n')}`);
+  }
+  assert.deepEqual(validateDraft(null, entry), ['the draft is not a JSON object']);
+});
+
+// ---- the CLI --------------------------------------------------------------------------------
+
+const script = fileURLToPath(new URL('./check.mjs', import.meta.url));
+const sha1 = (s) => createHash('sha1').update(s).digest('hex');
+
+function tempRepo(draft) {
+  const repo = mkdtempSync(path.join(tmpdir(), 'check-'));
+  const url = 'https://a.example/';
+  mkdirSync(path.join(repo, '.cache', 'pages'), { recursive: true });
+  mkdirSync(path.join(repo, 'work'), { recursive: true });
+  const page = { url, finalUrl: url, title: 't', readAt: '2026-11-30', kind: 'html', text: 'The wreck lies at 30 metres on sand.' };
+  writeFileSync(path.join(repo, '.cache', 'pages', `${sha1(url)}.json`), JSON.stringify({ cachedAt: 0, page }));
+  writeFileSync(path.join(repo, 'queue.jsonl'), JSON.stringify(entry) + '\n');
+  if (draft) writeFileSync(path.join(repo, 'work', 'osm_node_42.draft.json'), JSON.stringify(draft));
+  return repo;
+}
+const cli = (repo, args = [entry.key]) =>
+  spawnSync('node', [script, ...args], { encoding: 'utf8', env: { ...process.env, PONOR_RESEARCH_DIR: repo } });
+
+test('CLI writes the checked file and prints one line of counts', () => {
+  const repo = tempRepo(draftWith([
+    fact('f1', 'max_depth_m', 30, 1, 'wreck lies at 30 metres'),
+    fact('f2', 'max_depth_m', 40, 1, 'wreck lies at 40 metres'),
+  ]));
+  const out = execFileSync('node', [script, entry.key], { encoding: 'utf8', env: { ...process.env, PONOR_RESEARCH_DIR: repo } });
+  assert.deepEqual(JSON.parse(out), {
+    key: entry.key, facts: 2, found: 1, not_found: 1, unchecked: 0, published: 1, verdict: 'unclear', pages_unreadable: 0,
+  });
+  const checked = JSON.parse(readFileSync(path.join(repo, 'work', 'osm_node_42.checked.json'), 'utf8'));
+  assert.equal(checked.values.max_depth_m, 30);
+});
+
+test('CLI: invalid draft exits 1 with errors and writes nothing; missing draft names the path; no key exits 2', () => {
+  const bad = tempRepo(draftWith([fact('f1', 'nope', 1, 1, 'q')]));
+  const r = cli(bad);
+  assert.equal(r.status, 1);
+  assert.ok(JSON.parse(r.stdout).errors.some((e) => e.includes('facts[0].field')));
+  assert.equal(existsSync(path.join(bad, 'work', 'osm_node_42.checked.json')), false);
+
+  const missing = cli(tempRepo(null));
+  assert.equal(missing.status, 1);
+  assert.ok(JSON.parse(missing.stdout).errors[0].includes('osm_node_42.draft.json'));
+
+  const unknown = cli(tempRepo(draftWith([])), ['osm:node/7']);
+  assert.equal(unknown.status, 1);
+  assert.ok(JSON.parse(unknown.stdout).errors[0].includes('osm:node/7'));
+
+  assert.equal(cli(bad, []).status, 2);
+});
