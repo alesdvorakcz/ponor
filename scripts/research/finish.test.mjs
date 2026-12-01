@@ -146,8 +146,8 @@ test('assemble renumbers sources and the result matches schema.json', () => {
   const f2 = result.facts.find((f) => f.id === 'f2');
   assert.deepEqual(f2.source, { n: 2, kind: 'osm', url: 'https://www.openstreetmap.org/node/42', final_url: null, title: 'Test Wreck', publisher: 'OpenStreetMap', read_at: '2026-12-01' });
   assert.equal(result.facts.find((f) => f.id === 'f1').source.final_url, 'https://a.example/final');
-  // An unpublished fact on a source that goes keeps the number the writer knows it by.
-  assert.equal(result.facts.find((f) => f.id === 'f4').source.n, 2);
+  // Source 2 is only cited by an unpublished fact: it is numbered after the kept ones, so no number repeats.
+  assert.equal(result.facts.find((f) => f.id === 'f4').source.n, 3);
   assert.deepEqual(result.osm, { id: 'node/42', name: 'Test Wreck', lat: 1, lon: 2, tags: { name: 'Test Wreck' } });
   assert.equal(result.compact.max_depth_m, 30);
   assert.equal(result.compact.min_depth_m, null);
@@ -162,6 +162,17 @@ test('assemble renumbers sources and the result matches schema.json', () => {
   const longHazards = structuredClone(result);
   longHazards.details.highlights = Array(7).fill({ text: 'x', sources: [1] });
   assert.ok(schemaErrors(longHazards).length > 0);
+});
+
+test('sources with no published fact are numbered after the published ones, uniquely', () => {
+  const checked = makeChecked();
+  checked.sources = [source(1, 'https://a.example/'), source(2, 'https://b.example/'), source(3, 'https://c.example/')];
+  checked.facts = [fact('u1', 'max_depth_m', 5, 1, false), fact('p', 'max_depth_m', 30, 2), fact('u3', 'max_depth_m', 6, 3, false)];
+  checked.variants = [];
+  const result = assemble(checked, { ...guardTexts, suitable_for: null }, { researchedAt: 'x', version: 1 });
+  assert.deepEqual(result.details.sources.map((s) => s.n), [1]);
+  assert.equal(result.details.sources[0].url, 'https://b.example/');
+  assert.deepEqual(result.facts.map((f) => f.source.n), [2, 1, 3]);
 });
 
 // ---- the CLI --------------------------------------------------------------------------------

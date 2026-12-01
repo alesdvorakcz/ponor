@@ -133,6 +133,8 @@ export function assemble(checked, texts, { researchedAt, version }) {
   const publishedNs = new Set(publishedFacts.map((f) => f.source));
   const kept = checked.sources.filter((s) => publishedNs.has(s.n));
   const renumber = new Map(kept.map((s, i) => [s.n, i + 1]));
+  // Every number in a result is unique: sources only unpublished facts cite come after the kept ones.
+  checked.sources.filter((s) => !publishedNs.has(s.n)).forEach((s, i) => renumber.set(s.n, kept.length + i + 1));
   const sourceOf = new Map(checked.sources.map((s) => [s.n, s]));
   const nOf = (n) => renumber.get(n) ?? n;
 
