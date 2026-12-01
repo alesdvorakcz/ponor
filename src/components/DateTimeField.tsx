@@ -13,6 +13,8 @@ import { formatDiveDate } from '../format/display';
 import { t } from '../i18n';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { FieldLabel } from './FieldLabel';
+import { type FieldInfoKey } from './InfoSheet';
 // The one control that empties a form row (§4.1). This file used to draw its own chip and its
 // own mono `×`, held to §0.5's floor by a `hitSlop` constant shared with the carried chip —
 // two copies of one control, with the shared half being the only part that had been unified.
@@ -24,6 +26,8 @@ import { ClearFieldControl } from './ClearFieldControl';
 export interface DateTimeFieldProps {
   /** Wraps rather than truncates, same as `FormField`'s (DESIGN.md §0.5, Czech). */
   label: string;
+  /** The field this row explains (#46): an ⓘ after the label. */
+  info?: FieldInfoKey;
   /**
    * The **stored string**, never a `Date`: `YYYY-MM-DD` for `mode="date"`, `HH:MM` for
    * `mode="time"`, and `''`/null for a field the diver has not recorded. DESIGN.md §10 is
@@ -96,7 +100,7 @@ export interface DateTimeFieldProps {
  * paper logbooks, so it is routinely far in the past. A clamp to "today" would make
  * planning a dive impossible; there is no range to enforce here.
  */
-export function DateTimeField({ label, value, onChange, mode, scheme, placeholder, onClear, day }: DateTimeFieldProps) {
+export function DateTimeField({ label, info, value, onChange, mode, scheme, placeholder, onClear, day }: DateTimeFieldProps) {
   const styles = makeStyles(scheme);
   const [open, setOpen] = useState(false);
 
@@ -169,7 +173,7 @@ export function DateTimeField({ label, value, onChange, mode, scheme, placeholde
     // suggestions sit below its card — rather than the form having two ways of saying it.
     <View style={[styles.formField, open && styles.formFieldFocused]}>
       <View style={[styles.formFieldRow, styles.formFieldCard, open && styles.formFieldCardFocused]}>
-        <Text style={styles.formFieldLabel}>{label}</Text>
+        <FieldLabel label={label} scheme={scheme} info={info} />
         <Pressable
           style={styles.formFieldPicker}
           onPress={() =>

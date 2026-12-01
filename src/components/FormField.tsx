@@ -8,6 +8,8 @@ import { type ColorScheme } from '../theme/tokens';
 import { CarriedMark, clearedAnnouncement, clearedTag } from './CarriedMark';
 import { ClearFieldControl } from './ClearFieldControl';
 import { useKeepInView } from './FormReveal';
+import { FieldLabel } from './FieldLabel';
+import { type FieldInfoKey } from './InfoSheet';
 
 /**
  * A suggestion as the list draws it (2026-11-14, the design canvas): the suggestion itself, and
@@ -30,6 +32,8 @@ export interface FormFieldProps {
    * (§0.6). It supplements the label and is not announced; the input still announces `label`.
    */
   leading?: ReactNode;
+  /** The field this row explains (#46): an ⓘ after the label. */
+  info?: FieldInfoKey;
   /**
    * Always a string. `diveFormSchema.ts`'s coercion contract already owns turning an
    * empty string into `null` at the write boundary (`optionalNumber`/`optionalText`), so
@@ -324,7 +328,7 @@ export interface FormFieldProps {
  * and typecheck gates.
  */
 export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function FormField(
-  { label, leading, value, onChange, onBlur, scheme, keyboardType, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, mono, unit, caption, carried, cleared, onClear, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, maxLength, grouped },
+  { label, leading, info, value, onChange, onBlur, scheme, keyboardType, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, mono, unit, caption, carried, cleared, onClear, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, maxLength, grouped },
   ref,
 ) {
   const styles = makeStyles(scheme);
@@ -468,14 +472,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
         accessible={false}
       >
         <View style={styles.formFieldRow}>
-          {leading !== undefined ? (
-            <View style={styles.formFieldLabelLed}>
-              {leading}
-              <Text style={styles.formFieldLabel}>{label}</Text>
-            </View>
-          ) : (
-            <Text style={styles.formFieldLabel}>{label}</Text>
-          )}
+          <FieldLabel label={label} scheme={scheme} info={info} leading={leading} />
           {!stacked ? (
             <View style={styles.formFieldValue}>
               {input}

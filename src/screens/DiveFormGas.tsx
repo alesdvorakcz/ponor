@@ -11,6 +11,7 @@ import {
 } from 'react-hook-form';
 
 import { CarriedMark } from '../components/CarriedMark';
+import { FieldLabel } from '../components/FieldLabel';
 import { OptionChips } from '../components/OptionChips';
 import {
   BACK_GAS_SIZES,
@@ -364,6 +365,7 @@ function BackGas(props: BackGasProps) {
         control={control}
         index={lead}
         scheme={scheme}
+        info
         onKind={onKind}
         onTyped={(key, text) => {
           drop(['o2Pct', 'hePct']);
@@ -386,6 +388,7 @@ function BackGas(props: BackGasProps) {
           {...pressureRowLabel(tanks, back, index)}
           units={units}
           scheme={scheme}
+          info={position === 0}
         />
       ))}
     </>
@@ -466,6 +469,7 @@ export function BackGasPressureRows({
             {...pressureRowLabel(tanks, back, index)}
             units={units}
             scheme={scheme}
+            info={position === 0}
           />
         );
       })}
@@ -654,7 +658,7 @@ function CylinderSummaryRow({
       accessibilityState={{ expanded }}
     >
       <View style={styles.formFieldRow}>
-        <Text style={styles.formFieldLabel}>{label}</Text>
+        <FieldLabel label={label} scheme={scheme} info="cylinder" />
         {carried && <CarriedMark scheme={scheme} />}
         <View style={styles.formFieldPlace}>
           <Text style={muted ? styles.formCylinderValueMuted : styles.formCylinderValue}>{value}</Text>

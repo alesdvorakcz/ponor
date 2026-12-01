@@ -7,6 +7,8 @@ import { type ColorScheme } from '../theme/tokens';
 import { CarriedMark, clearedAnnouncement, clearedTag } from './CarriedMark';
 import { ChoiceGrid, type ChoiceBehaviour } from './ChoiceGrid';
 import { ClearFieldControl } from './ClearFieldControl';
+import { FieldLabel } from './FieldLabel';
+import { type FieldInfoKey } from './InfoSheet';
 
 /**
  * What a chip's value may be: a member of a closed vocabulary (`Entry`, `Suit`, …) or **a
@@ -136,6 +138,8 @@ export interface OptionChipsProps<T extends string | number> {
    * is on show without reading as the answer. Pressing it chooses it like any other option.
    */
   assumed?: T;
+  /** The field this chip group explains (#46): an ⓘ after the label, whose sheet inverts the picked option. */
+  info?: FieldInfoKey;
 }
 
 /**
@@ -158,7 +162,7 @@ export interface OptionChipsProps<T extends string | number> {
  * react-hook-form's `handleSubmit` would refuse to call `onValid` for the WHOLE form —
  * exactly the "never block a save" (§1) failure that screen exists to avoid.
  */
-export function OptionChips<T extends string | number>({ label, value, options, displayLabel, onChange, scheme, icon, layout = 'chips', columns = 3, carried, cleared, onClear, caption, disabled, assumed }: OptionChipsProps<T>) {
+export function OptionChips<T extends string | number>({ label, value, options, displayLabel, onChange, scheme, icon, layout = 'chips', columns = 3, carried, cleared, onClear, caption, disabled, assumed, info }: OptionChipsProps<T>) {
   const styles = makeStyles(scheme);
   // The same guard `FormField` applies to its own tag, for the same reason and against the
   // same lie: `cleared` is a claim about a gesture, `— cleared` is a claim about what the row
@@ -196,7 +200,7 @@ export function OptionChips<T extends string | number>({ label, value, options, 
     // comment one file over says the opposite.)
     <View style={styles.formField}>
       <View style={styles.formFieldRow}>
-        <Text style={styles.formFieldLabel}>{label}</Text>
+        <FieldLabel label={label} scheme={scheme} info={info} chosen={pickedIndex(options, value)} />
         {/* The tag stands in `formFieldValue`, the same slot a text row puts it in — this row's
             options live on the line below, so the slot is free and the two components say the
             third state in the same place. Absent entirely for a field that carried nothing, so
@@ -243,4 +247,10 @@ export function OptionChips<T extends string | number>({ label, value, options, 
       />
     </View>
   );
+}
+
+/** The picked option's position, for its explanation sheet (#46); null when none of them is picked. */
+function pickedIndex<T extends string | number>(options: readonly T[], value: T | '' | null | undefined): number | null {
+  const index = options.findIndex((option) => option === value);
+  return index === -1 ? null : index;
 }

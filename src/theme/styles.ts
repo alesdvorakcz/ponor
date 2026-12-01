@@ -4204,6 +4204,25 @@ function build(scheme: ColorScheme) {
       gap: 10,
       flexShrink: 1,
     },
+    // A label and the ⓘ after it (issue #46), shrinking together. The 4 pt trailing margin plus
+    // the row's 12 pt gap keep 16 pt clear after the mark, more than its 48 pt target reaches past
+    // the 17 pt drawing (15.5), so a press meant for the value never opens the sheet.
+    formFieldLabelInfo: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      flexShrink: 1,
+      marginRight: 4,
+    },
+    // The mark's own 48 pt box (§0.5), its negative margins giving the row the drawing's footprint.
+    infoMarkTarget: {
+      width: 48,
+      height: 48,
+      marginHorizontal: -15.5,
+      marginVertical: -15.5,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     // A row's trailing half: the input, and the unit that follows it. `flex: 1` (basis 0) so
     // it takes whatever the label leaves and the value lands hard against the row's trailing
     // edge, the same place `detailValue`'s own `textAlign: 'right'` puts it one screen over.

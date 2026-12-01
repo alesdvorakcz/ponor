@@ -29,6 +29,7 @@ import { useKeyboardShown } from '../hooks/useKeyboardShown';
 
 import { DateTimeField } from '../components/DateTimeField';
 import { FieldNote } from '../components/FieldNote';
+import { InfoSheetProvider } from '../components/InfoSheet';
 import { CarriedMark, clearedAnnouncement, clearedTag } from '../components/CarriedMark';
 import { ClearFieldControl } from '../components/ClearFieldControl';
 import { DepthGlyph, drawnIcon } from '../components/ConditionIcon';
@@ -2032,7 +2033,20 @@ function missingDiveMessage(): string {
  * clusters of the form's own rows (`FillAsk`), until *Open the full form* switches the same form
  * to the full layout in place.
  */
-export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenProps) {
+/**
+ * The form, and the one explanation sheet its fields' ⓘ marks open (#46) — the same screen, so
+ * the *Fill in* page carries the marks of the rows it asks for too.
+ */
+export default function DiveFormScreen(props: DiveFormScreenProps) {
+  const scheme = resolveScheme(useColorScheme());
+  return (
+    <InfoSheetProvider scheme={scheme}>
+      <DiveFormScreenBody {...props} />
+    </InfoSheetProvider>
+  );
+}
+
+function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
   // The *Fill in* page is an edit of a stored dive with a layout of its own: every rule below that
   // asks the mode asks this, and only the layout asks `page`.
   const mode: 'create' | 'edit' = page === 'create' ? 'create' : 'edit';
