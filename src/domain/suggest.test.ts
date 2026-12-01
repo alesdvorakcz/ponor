@@ -578,9 +578,12 @@ describe('twinRelation', () => {
 // What the diver has done with a suggestion (2026-11-14, the design canvas's suggestion row)
 // ---------------------------------------------------------------------------------------
 
+/** Today, for the history below: a calendar date, as `todayCalendarDate()` hands it over. */
+const TODAY = '2026-12-01';
+
 // The canvas draws each suggestion with its history under it — "4 dives · last 18 kvě 2026" —
 // and a site's deepest trailing. Every figure is the logbook's own population rule
-// (`logbookStats`): every dive, so a dive written before diving is counted like any other (#40).
+// (`logbookStats`), over the dives that have happened (`hasHappened`, #40's review).
 it('counts the dives under a name, and finds the last and the deepest of them', () => {
   const dives = [
     dive({ date: '2026-05-12', siteName: 'Vrak Teti', maxDepthM: 28.4 }),
@@ -589,7 +592,7 @@ it('counts the dives under a name, and finds the last and the deepest of them', 
     dive({ date: '2026-06-01', siteName: 'Vrak Teti', maxDepthM: 40 }),
     dive({ date: '2026-05-20', siteName: 'Stiniva', maxDepthM: 41 }),
   ];
-  expect(suggestionHistory(dives, 'siteName', 'Vrak Teti')).toEqual({
+  expect(suggestionHistory(dives, 'siteName', 'Vrak Teti', TODAY)).toEqual({
     dives: 4,
     lastDate: '2026-06-01',
     deepestM: 40,
@@ -605,7 +608,7 @@ it('counts the places a centre was dived at', () => {
     dive({ date: '2026-05-13', centerName: 'Nautica Vis', siteName: 'Stiniva' }),
     dive({ date: '2026-05-14', centerName: 'Nautica Vis', siteName: 'Stiniva' }),
   ];
-  expect(suggestionHistory(dives, 'centerName', 'Nautica Vis').sites).toBe(2);
+  expect(suggestionHistory(dives, 'centerName', 'Nautica Vis', TODAY).sites).toBe(2);
 });
 
 // The recipe on its own, as the picker hands it a row's paired dives: no name to match, the same
@@ -616,12 +619,37 @@ it('counts a set of dives the logbook’s way, whoever chose them', () => {
     dive({ date: '2026-05-18', siteName: 'Stiniva', maxDepthM: 34.6 }),
     dive({ date: '2026-06-01', siteName: 'Vrak Teti', maxDepthM: 40 }),
   ];
-  expect(historyOf(dives)).toEqual({ dives: 3, lastDate: '2026-06-01', deepestM: 40, sites: 2 });
-  expect(historyOf([])).toEqual({ dives: 0, lastDate: null, deepestM: null, sites: 0 });
+  expect(historyOf(dives, TODAY)).toEqual({ dives: 3, lastDate: '2026-06-01', deepestM: 40, sites: 2 });
+  expect(historyOf([], TODAY)).toEqual({ dives: 0, lastDate: null, deepestM: null, sites: 0 });
+});
+
+// The PR review of #40: "2 dives · last <tomorrow>" said the diver had been somewhere they have
+// not been yet. A dive written ahead becomes history once its day comes, as Stats' sites visited
+// and currency already count it (`hasHappened`); today itself has happened.
+it('leaves out a dive dated after today, and counts one dated today', () => {
+  const dives = [
+    dive({ date: '2026-11-20', siteName: 'Vrak Teti', maxDepthM: 28 }),
+    dive({ date: TODAY, siteName: 'Vrak Teti', maxDepthM: 30 }),
+    dive({ date: '2026-12-02', siteName: 'Vrak Teti', maxDepthM: 45 }),
+    dive({ date: '2027-01-15', siteName: 'Stiniva', maxDepthM: 50 }),
+  ];
+  expect(suggestionHistory(dives, 'siteName', 'Vrak Teti', TODAY)).toEqual({
+    dives: 2,
+    lastDate: TODAY,
+    deepestM: 30,
+    sites: 1,
+  });
+  expect(historyOf(dives, '2026-11-30')).toEqual({ dives: 1, lastDate: '2026-11-20', deepestM: 28, sites: 1 });
+  expect(suggestionHistory(dives, 'siteName', 'Stiniva', TODAY)).toEqual({
+    dives: 0,
+    lastDate: null,
+    deepestM: null,
+    sites: 0,
+  });
 });
 
 // A name nothing carries has no history, and its row must not invent one.
 it('says nothing was done under a name no dive carries', () => {
   const dives = [dive({ date: '2026-06-01', buddy: 'Marta' })];
-  expect(suggestionHistory(dives, 'buddy', 'Petr')).toEqual({ dives: 0, lastDate: null, deepestM: null, sites: 0 });
+  expect(suggestionHistory(dives, 'buddy', 'Petr', TODAY)).toEqual({ dives: 0, lastDate: null, deepestM: null, sites: 0 });
 });

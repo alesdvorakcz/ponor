@@ -26,7 +26,7 @@ import { type Dive, type DiveSite } from './types';
  * because they are one subject and the same population rule runs through all of them: **every
  * dive counts** (#40 — a dive written before diving is an ordinary dive), and the figures
  * about *where the diver has been* and *how recently* alone skip a dive dated after today
- * (`hasHappened` below).
+ * (`hasHappened` below — also what a suggestion's history and *Dived here* read).
  *
  * `format/display.ts` turns these into the sentences a diver reads (`formatLogbookSummary`,
  * `formatRmvTrend`, `formatDaysSince`), and `format/units.ts` decides what a metre reads as.
@@ -138,8 +138,12 @@ export function logbookStats(dives: readonly DiveStats[]): LogbookStats {
  * "after today", so the dive stays in: these figures are counters, and refusing a dive over a
  * date it cannot parse would shrink a count for a fact that is not a future date. Both are
  * calendar dates, so the comparison is `daysBetweenCalendarDates`, not `Date`.
+ *
+ * **The one reading of "has this dive happened"** (§4.1): exported for the history under a
+ * suggestion and on the place picker's *Dived here* rows (`historyOf` and `placePicker.ts`, the
+ * PR review of #40), which say where the diver has been and when last, as these figures do.
  */
-function hasHappened(date: unknown, today: string): boolean {
+export function hasHappened(date: unknown, today: string): boolean {
   const gap = daysBetweenCalendarDates(date, today);
   return gap === null || gap >= 0;
 }

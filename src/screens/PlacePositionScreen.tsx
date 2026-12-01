@@ -11,6 +11,7 @@ import { useAuthSession } from '../cloud/useAuthSession';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
 import { useDiveSites } from '../db/useDiveSites';
+import { todayCalendarDate } from '../domain/datetime';
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
 import { movedFrom, pickerMapOpening, preciseEnough, zoomTowards } from '../domain/pickerMap';
 import { pickerMapPlaces, type PickerPlace, type PlaceKind } from '../domain/placePicker';
@@ -86,6 +87,8 @@ function PlacingPage({
   const { session } = useAuthSession();
   const signedIn = session !== null;
   const userId = session?.user.id ?? null;
+  // The marks' cards read as the picker's rows, *Dived here* counting dives that have happened.
+  const today = todayCalendarDate();
   const mapped = useMemo(
     () =>
       pickerMapPlaces({
@@ -97,8 +100,9 @@ function PlacingPage({
         near: null,
         nearSite: null,
         viewer: { signedIn, userId },
+        today,
       }),
-    [kind, places, dives, signedIn, userId],
+    [kind, places, dives, signedIn, userId, today],
   );
 
   // **The first way off wins** (the picker's rule): `‹ Cancel` and *Use this position* each claim

@@ -387,8 +387,9 @@ export function formatSiteSummary(
  * and the order.
  *
  * **Null for a history of no dives** — "0 dives" under a name the list is offering would read as
- * a contradiction rather than as a fact. Every dive counts since #40, so a name a dive carries
- * always has one. The date is `formatDiveDate`'s, the dive row's own.
+ * a contradiction rather than as a fact. Since #40's review a history holds only dives that have
+ * happened, so a name only dives written ahead carry has none, and no line. The date is
+ * `formatDiveDate`'s, the dive row's own.
  */
 export function formatSuggestionMeta(history: SuggestionHistory, field: SuggestedField): string | null {
   if (history.dives === 0) return null;

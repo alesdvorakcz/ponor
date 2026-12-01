@@ -30,6 +30,7 @@ import { useDives } from '../db/useDives';
 import { useDiveSite } from '../db/useDiveSite';
 import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
+import { todayCalendarDate } from '../domain/datetime';
 import { catalogueUnreadable } from '../domain/logbook';
 import { pointOf, regionFor, type MapPoint } from '../domain/mapSites';
 import { pickerMapOpening } from '../domain/pickerMap';
@@ -262,6 +263,9 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
   const signedIn = session !== null;
   const userId = session?.user.id ?? null;
   const selectedId = request?.selected?.id ?? null;
+  // *Dived here* counts only dives that have happened (`hasHappened`, #40's review); read per
+  // render as the Stats tab reads it, and a string, so the memo below moves only when the day does.
+  const today = todayCalendarDate();
   const groups = useMemo(
     () =>
       pickerGroups({
@@ -273,8 +277,9 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
         near: fix,
         nearSite,
         viewer: { signedIn, userId },
+        today,
       }),
-    [kind, places, history, query, selectedId, fix, nearSite, signedIn, userId],
+    [kind, places, history, query, selectedId, fix, nearSite, signedIn, userId, today],
   );
 
   // What the map draws: every place the search finds that has a position, as the list's own rows
@@ -290,8 +295,9 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite }: Pic
         near: fix,
         nearSite,
         viewer: { signedIn, userId },
+        today,
       }),
-    [kind, places, history, selectedId, fix, nearSite, signedIn, userId],
+    [kind, places, history, selectedId, fix, nearSite, signedIn, userId, today],
   );
   const mapPlaces = useMemo(() => (mapOn ? mapPlacesFor(query) : []), [mapOn, mapPlacesFor, query]);
 

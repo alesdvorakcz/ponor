@@ -2,6 +2,7 @@ import { divesOfRow, type CatalogueDiveLookup } from './catalogueDives';
 import { centerDiveLookup } from './centerDives';
 import { compareDiveOrder } from './diveNumber';
 import { distanceKm } from './geo';
+import { hasHappened } from './logbookStats';
 import { pointOf, type MapPoint } from './mapSites';
 import { alsoCalled, browseCatalogue, foldForMatching } from './search';
 import { siteDiveLookup } from './siteDives';
@@ -39,6 +40,11 @@ import { type Dive, type DiveSite } from './types';
  * `historyOf`'s (domain/suggest.ts), the recipe the form's buddy and guide suggestions count with
  * too: `logbookStats` for the number and the deepest, the latest date, `distinctSites` for
  * the distinct places.
+ *
+ * **Only dives that have happened pair** (`hasHappened`, domain/logbookStats.ts; the PR review of
+ * #40): *Dived here* means dived, so a dive written ahead for a trip neither counts on a row, nor
+ * puts a place in the group on its own, nor ranks it above one dived more recently — the reading
+ * Stats' sites visited gives the same dive.
  *
  * Nothing here throws on a malformed row. The picker is built during render over whatever the
  * database handed back, and the stance everywhere in `domain/` is that a row it cannot read
@@ -115,6 +121,9 @@ export interface PickerInput {
   /** Centre picker only: the position of the site the dive is paired to. */
   nearSite: MapPoint | null;
   viewer: { signedIn: boolean; userId: string | null };
+  /** Today's calendar date (`todayCalendarDate()`), which a dive must not be dated after to
+   * count as dived here. A parameter, so this stays pure and its tests need no clock. */
+  today: string;
 }
 
 /**
@@ -170,10 +179,16 @@ function lookupFor(kind: PlaceKind, dives: readonly Dive[]): CatalogueDiveLookup
   return built;
 }
 
-/** The counts a dived row shows, or null when no dive is paired to it. */
-function divedOf(paired: readonly Dive[]): PickerRow['dived'] {
-  const history = historyOf(paired);
+/** The counts a dived row shows, or null when no dive that has happened is paired to it. */
+function divedOf(paired: readonly Dive[], today: string): PickerRow['dived'] {
+  const history = historyOf(paired, today);
   return history.dives === 0 ? null : history;
+}
+
+/** The dives paired to a row that have happened — the only ones *Dived here* speaks of. Filtered
+ * after the lookup, which files every dive, so its cache holds whatever day it is. */
+function divedAt(lookup: CatalogueDiveLookup<Dive>, place: PickerPlace, today: string): Dive[] {
+  return divesOfRow(lookup, place).filter((d) => hasHappened(d.date, today));
 }
 
 /**
@@ -190,11 +205,12 @@ function latestOf(paired: readonly Dive[]): Dive | null {
   return latest;
 }
 
-/** What every row of one answer shares: the field's value, the viewer, and the typed text. */
+/** What every row of one answer shares: the field's value, the viewer, the typed text and today. */
 interface RowContext {
   selectedId: string | null;
   viewer: PickerInput['viewer'];
   text: string;
+  today: string;
 }
 
 /**
@@ -207,7 +223,7 @@ function rowOf(place: PickerPlace, paired: readonly Dive[], distance: number | n
     name: typeof place.name === 'string' ? place.name : null,
     country: typeof place.country === 'string' ? place.country : null,
     provenance: provenanceOf(place, context.viewer),
-    dived: divedOf(paired),
+    dived: divedOf(paired, context.today),
     distanceKm: distance,
     selected: context.selectedId !== null && place.id === context.selectedId,
     alsoCalled: alsoCalled(place, context.text),
@@ -216,7 +232,8 @@ function rowOf(place: PickerPlace, paired: readonly Dive[], distance: number | n
 
 /**
  * The part of an answer the list and the map share: the readable places the query matches, the
- * logbook's pairing lookup, the Near me fix as a usable point, and the rows' context.
+ * dives each has seen happen (`divedAt`, over the logbook's pairing lookup), the Near me fix as a
+ * usable point, and the rows' context.
  */
 function prepare(input: PickerInput) {
   const places = Array.isArray(input.places) ? input.places.filter(isReadable) : [];
@@ -224,8 +241,9 @@ function prepare(input: PickerInput) {
   const lookup = lookupFor(input.kind, Array.isArray(input.dives) ? input.dives : NO_DIVES);
   const text = typeof input.query === 'string' ? input.query : '';
   const near = input.near ? pointOf(input.near) : null;
-  const rowContext: RowContext = { selectedId: input.selectedId, viewer: input.viewer, text };
-  return { matching: browseCatalogue(places, text), lookup, text, near, rowContext };
+  const rowContext: RowContext = { selectedId: input.selectedId, viewer: input.viewer, text, today: input.today };
+  const dived = (place: PickerPlace) => divedAt(lookup, place, input.today);
+  return { matching: browseCatalogue(places, text), dived, text, near, rowContext };
 }
 
 /**
@@ -253,7 +271,7 @@ function prepare(input: PickerInput) {
  */
 export function pickerGroups(input: PickerInput): PickerGroup[] {
   const { kind } = input;
-  const { matching, lookup, text, near, rowContext } = prepare(input);
+  const { matching, dived: divedAtPlace, text, near, rowContext } = prepare(input);
   const needle = foldForMatching(text);
   const typed = needle !== '';
   const nearSite = input.nearSite ? pointOf(input.nearSite) : null;
@@ -263,7 +281,7 @@ export function pickerGroups(input: PickerInput): PickerGroup[] {
 
   const pairedOf = new Map<string, Dive[]>();
   for (const place of matching)
-    pairedOf.set(place.id, divesOfRow(lookup, place));
+    pairedOf.set(place.id, divedAtPlace(place));
 
   const distanceTo = (from: MapPoint, place: PickerPlace): number | null => {
     const at = pointOf(place);
@@ -359,13 +377,13 @@ export interface PickerMapPlace {
  * own order, then the rest in the catalogue's.
  */
 export function pickerMapPlaces(input: PickerInput): PickerMapPlace[] {
-  const { matching, lookup, near, rowContext } = prepare(input);
+  const { matching, dived: divedAtPlace, near, rowContext } = prepare(input);
   const dived: { place: PickerMapPlace; latest: Dive; index: number }[] = [];
   const rest: PickerMapPlace[] = [];
   matching.forEach((place, index) => {
     const point = pointOf(place);
     if (point === null) return;
-    const paired = divesOfRow(lookup, place);
+    const paired = divedAtPlace(place);
     const row = rowOf(place, paired, near === null ? null : distanceKm(near, point), rowContext);
     const latest = latestOf(paired);
     if (near !== null) rest.push({ row, group: 'near', point });
