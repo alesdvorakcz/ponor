@@ -181,14 +181,14 @@ const script = fileURLToPath(new URL('./finish.mjs', import.meta.url));
 const sha1 = (s) => createHash('sha1').update(s).digest('hex');
 const PAGE_TEXT = 'The wreck of the Test lies at 30 metres on sand. Visitors report that schools of fish gather around the bow in summer and divers praise the calm water.';
 
-function tempRepo(texts) {
+function tempRepo(texts, queueEntry = entry) {
   const repo = mkdtempSync(path.join(tmpdir(), 'finish-'));
   const url = 'https://a.example/';
   mkdirSync(path.join(repo, '.cache', 'pages'), { recursive: true });
   mkdirSync(path.join(repo, 'work'), { recursive: true });
   const page = { url, finalUrl: url, title: 't', readAt: '2026-11-30', kind: 'html', text: PAGE_TEXT };
   writeFileSync(path.join(repo, '.cache', 'pages', `${sha1(url)}.json`), JSON.stringify({ cachedAt: 0, page }));
-  writeFileSync(path.join(repo, 'queue.jsonl'), JSON.stringify(entry) + '\n');
+  writeFileSync(path.join(repo, 'queue.jsonl'), JSON.stringify(queueEntry) + '\n');
   const draft = {
     key: entry.key,
     identity_note: 'same place',
@@ -282,4 +282,20 @@ test('CLI: a malformed list gives one JSON line, never a crash', () => {
   assert.equal(r.stdout.trim().split('\n').length, 1);
   assert.equal(r.stderr, '');
   assert.ok(JSON.parse(r.stdout).errors.some((e) => e.includes('highlights must be an array')));
+});
+
+test('CLI: words copied from an OSM tag are refused too', () => {
+  // The writer sees the queue entry's tags in the checked file, and an OSM description is often
+  // copied from somewhere else.
+  const description = 'A steep wall covered in red gorgonians drops from the lighthouse to the sandy plain.';
+  const tagged = { ...entry, tags: { ...entry.tags, description } };
+  const copied = tempRepo(cliTexts('Here a steep wall covered in red gorgonians drops from the lighthouse.'), tagged);
+  const r = cli(copied);
+  assert.equal(r.status, 1, r.stdout);
+  const { errors } = JSON.parse(r.stdout);
+  assert.ok(errors.some((e) => e.startsWith('copied from a source, description:') && e.includes('red gorgonians')), errors.join('\n'));
+  assert.equal(existsSync(path.join(copied, 'sites', 'osm_node_42.json')), false);
+
+  const ownWords = tempRepo(cliTexts('A wall with red sea fans runs down from below the lighthouse.'), tagged);
+  assert.equal(cli(ownWords).status, 0);
 });

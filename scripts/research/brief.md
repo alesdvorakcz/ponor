@@ -415,8 +415,8 @@ Its shape, abridged (most sources and facts left out):
   "typical" conditions, no praise the sources do not give, nothing about dive centres as
   businesses.
 - **Your own words.** No sentence and no distinctive phrase from a quote. The finish refuses a text
-  holding **8 words in a row** (ignoring case and punctuation) that appear in any evidence quote or
-  on any page the draft cites, so restate, do not lightly reword.
+  holding **8 words in a row** (ignoring case and punctuation) that appear in any evidence quote,
+  on any page the draft cites or in any OSM tag of the `entry`, so restate, do not lightly reword.
 - When the verdict is `no`, describe what the sources say the place is, if they say it.
 
 ### `suitable_for`

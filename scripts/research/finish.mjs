@@ -321,6 +321,8 @@ async function main(argv) {
     const errors = validateTexts(texts.data, checked, regions);
     const quotes = checked.facts.map((f) => f.evidence);
     const pages = draft.data.sources.map((s) => cachedPage(s.url, paths.cache)?.text).filter((t) => typeof t === 'string');
+    // The writer reads OSM's tags in the checked file too, and a tag's text is often copied from a page.
+    pages.push(...Object.values(checked.entry.tags ?? {}).filter((t) => typeof t === 'string'));
     if (isObject(texts.data)) {
       for (const hit of copyGuard(texts.data, quotes, pages)) errors.push(`copied from a source, ${hit}`);
     }
