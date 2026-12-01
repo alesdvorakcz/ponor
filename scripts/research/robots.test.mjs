@@ -79,3 +79,22 @@ test('regex characters in a rule are literal', () => {
 test('the honoured list is the agreed one', () => {
   assert.deepEqual(HONOURED_AGENTS, ['*', 'ponorsiteresearch', 'claudebot', 'claude-user', 'claude-searchbot', 'anthropic-ai']);
 });
+
+test('a raw UTF-8 rule refuses the percent-encoded request path', () => {
+  const r = parseRobots('User-agent: *\nDisallow: /články/');
+  assert.equal(robotsVerdict(r, '/%C4%8Dl%C3%A1nky/x').allowed, false);
+});
+test('a lower-case-hex rule refuses an upper-case-hex path', () => {
+  const r = parseRobots('User-agent: *\nDisallow: /%c4%8dl');
+  assert.equal(robotsVerdict(r, '/%C4%8Dlanky').allowed, false);
+});
+test('an encoded rule refuses a raw UTF-8 request path', () => {
+  const r = parseRobots('User-agent: *\nDisallow: /%C4%8Dl%C3%A1nky/');
+  assert.equal(robotsVerdict(r, '/články/x').allowed, false);
+});
+test('an encoded slash stays distinct from a slash, and wildcards survive normalisation', () => {
+  const r = parseRobots('User-agent: *\nDisallow: /a%2Fb\nDisallow: /č*.pdf$');
+  assert.equal(robotsVerdict(r, '/a/b').allowed, true);
+  assert.equal(robotsVerdict(r, '/a%2fb').allowed, false);
+  assert.equal(robotsVerdict(r, '/%C4%8Dx.pdf').allowed, false);
+});

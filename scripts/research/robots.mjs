@@ -54,7 +54,23 @@ export function parseRobots(txt) {
   return { groups, signals };
 }
 
-function patternMatches(path, pattern) {
+// RFC 9309 compares in canonical percent-encoded form: non-ASCII becomes UTF-8 octets and escape
+// hex is upper-case, so a raw "/články/" rule meets the "/%C4%8D..." path a URL carries. Existing
+// escapes (even %2F) stay encoded, and "*" and "$" are plain ASCII so rules keep their meaning.
+function canonicalPath(value) {
+  return value
+    .replace(/[^\x00-\x7f]/gu, (ch) => {
+      try {
+        return encodeURIComponent(ch);
+      } catch {
+        return ch; // a lone surrogate has no UTF-8 form
+      }
+    })
+    .replace(/%[0-9a-f]{2}/gi, (esc) => esc.toUpperCase());
+}
+
+function patternMatches(path, rawPattern) {
+  const pattern = canonicalPath(rawPattern);
   const anchored = pattern.endsWith('$');
   const body = anchored ? pattern.slice(0, -1) : pattern;
   const source = body
@@ -68,7 +84,7 @@ function patternMatches(path, pattern) {
 function refusingRule(rules, path) {
   let best = null;
   for (const rule of rules) {
-    if (!rule.path || !patternMatches(path, rule.path)) continue;
+    if (!rule.path || !patternMatches(canonicalPath(path), rule.path)) continue;
     if (!best || rule.path.length > best.path.length || (rule.path.length === best.path.length && rule.allow)) {
       best = rule;
     }
