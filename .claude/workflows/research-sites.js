@@ -22,6 +22,7 @@ const STOPPED = 'stopped before the end; its claim runs out within 6 hours and a
 
 const COUNT = { type: 'integer', minimum: 0 }
 const VERDICT = { type: 'string', enum: ['verified', 'unclear', 'no'] }
+const ERRORS = { type: 'array', items: { type: 'string' } }
 const KEY = '^osm:(node|way|relation)/[0-9]+$'
 const KINDS = ['site', 'wreck_candidate']
 
@@ -55,12 +56,14 @@ const PICK_SCHEMA = {
   required: ['repo', 'sites', 'uncommitted'],
 }
 
-// check.mjs's summary, or { key, failed } when the researcher gave up.
+// check.mjs's summary, its { key, errors } when no draft passed, or { key, failed } when the
+// researcher gave up.
 const RESEARCH_SCHEMA = {
   type: 'object',
   properties: {
     key: { type: 'string' },
     failed: { type: 'string' },
+    errors: ERRORS,
     facts: COUNT,
     found: COUNT,
     not_found: COUNT,
@@ -72,12 +75,13 @@ const RESEARCH_SCHEMA = {
   required: ['key'],
 }
 
-// finish.mjs's output, or { key, failed } when the writer gave up.
+// finish.mjs's output, its { key, errors } when it refused, or { key, failed } when the writer gave up.
 const WRITE_SCHEMA = {
   type: 'object',
   properties: {
     key: { type: 'string' },
     failed: { type: 'string' },
+    errors: ERRORS,
     verdict: VERDICT,
     published: COUNT,
     uncommitted: { type: ['integer', 'null'] },
@@ -172,6 +176,27 @@ function commitLine(n) {
 }
 
 const cell = (v) => (v === null || v === undefined ? '-' : String(v).replace(/\|/g, '/'))
+const listed = (errors) => (Array.isArray(errors) && errors.length ? `: ${errors.join('; ')}` : '')
+
+// Why a research result must not go on to the writer, or null when it may. Only a check that passed
+// prints a verdict, and only then is there a checked file for the writer to read; an agent can hand
+// back the check's errors line, which the schema accepts. A resumed site passed in an earlier batch.
+function researchProblem(research, site) {
+  if (site.stage === 'write') return null
+  if (!research) return `research agent ${STOPPED}`
+  if (research.failed) return research.failed
+  if (Array.isArray(research.errors) && research.errors.length) return `research did not pass the check${listed(research.errors)}`
+  if (typeof research.verdict !== 'string') return 'research returned no verdict, so the check never passed'
+  return null
+}
+
+// A site is finished only when the finish printed its verdict.
+function writeProblem(write) {
+  if (!write) return `writer ${STOPPED}`
+  if (write.failed) return write.failed
+  if (typeof write.verdict !== 'string') return `writer returned no verdict, so the finish never passed${listed(write.errors)}`
+  return null
+}
 
 function summary(picked, results) {
   const sites = picked.sites.map((site, i) => {
@@ -182,8 +207,7 @@ function summary(picked, results) {
     let failed = null
     if (!r) failed = `the pipeline dropped this site; ${STOPPED}`
     else if (r.failed) failed = r.failed
-    else if (!write) failed = `writer ${STOPPED}`
-    else if (write.failed) failed = write.failed
+    else failed = writeProblem(write)
     return {
       name: site.name,
       key: site.key,
@@ -287,14 +311,15 @@ const results = await pipeline(
           schema: RESEARCH_SCHEMA,
           ...(opts.model ? { model: opts.model } : {}),
         }),
-  (research, site) =>
-    research && !research.failed
-      ? agent(writePrompt(site, repo), {
-          agentType: 'site-writer',
-          phase: 'Write',
-          label: `write: ${site.name}`,
-          schema: WRITE_SCHEMA,
-        }).then((write) => ({ research, write }))
-      : { research, write: null, failed: research?.failed ?? `research agent ${STOPPED}` },
+  (research, site) => {
+    const problem = researchProblem(research, site)
+    if (problem) return { research, write: null, failed: problem }
+    return agent(writePrompt(site, repo), {
+      agentType: 'site-writer',
+      phase: 'Write',
+      label: `write: ${site.name}`,
+      schema: WRITE_SCHEMA,
+    }).then((write) => ({ research, write }))
+  },
 )
 return summary({ ...picked, sites }, results)

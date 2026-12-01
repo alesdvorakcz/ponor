@@ -358,3 +358,38 @@ test('a kind outside the queue\'s two is dropped, and a repo that is not one abs
     assert.match(result.note, /repo/);
   }
 });
+
+// --- review of PR #101: only a passed check starts the writer, only a verdict finishes a site -----
+
+test('a research that returns the check\'s errors starts no writer and is reported as a research failure', async () => {
+  const { result, calls } = await runWorkflow({
+    pick: { repo: REPO, sites: [site(1), site(2)], uncommitted: 0 },
+    research: (name) =>
+      name === 'Site 1'
+        ? { key: 'osm:node/1', errors: ['facts[0].field "nope" is not a known field', 'effort needs non-negative integers'] }
+        : { key: 'osm:node/2' },
+    write: () => ({ key: 'osm:node/1', verdict: 'verified', published: 8, uncommitted: 1 }),
+  });
+  assert.equal(agentsFor(calls, 'site-writer').length, 0);
+  const [one, two] = result.sites;
+  assert.match(one.failed, /^research did not pass the check: /);
+  assert.ok(one.failed.includes('facts[0].field "nope" is not a known field'), one.failed);
+  assert.ok(one.failed.includes('effort needs non-negative integers'), one.failed);
+  assert.match(two.failed, /^research returned no verdict/);
+  assert.equal(result.done, 0);
+});
+
+test('a write without a verdict is a failure, whatever else it returns', async () => {
+  const { result } = await runWorkflow({
+    pick: { repo: REPO, sites: [site(1), site(2)], uncommitted: 0 },
+    research: (name) => checkSummary(Number(name.slice(-1))),
+    write: (name) =>
+      name === 'Site 1'
+        ? { key: 'osm:node/1', errors: ['description: copied from a source'] }
+        : { key: 'osm:node/2', verdict: 'unclear', published: 3, uncommitted: 1 },
+  });
+  assert.match(result.sites[0].failed, /^writer returned no verdict/);
+  assert.ok(result.sites[0].failed.includes('description: copied from a source'), result.sites[0].failed);
+  assert.equal(result.sites[1].failed, null);
+  assert.equal(result.done, 1);
+});
