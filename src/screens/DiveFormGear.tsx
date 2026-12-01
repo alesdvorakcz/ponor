@@ -37,11 +37,12 @@ export interface GearSectionProps {
    * to add gear the diver may own would make a second copy of it. The dive's list is left as stored.
    */
   error: Error | undefined;
-  /** The carried ids still chosen: each wears #63's return mark, and its press is how it is cleared. */
+  /** The carried ids still chosen and not yet pressed: each wears #63's return mark, and its press is
+   * how it is cleared. */
   markedIds: ReadonlySet<string>;
-  /** Told after every press, with the list it left — the screen drops the carried path once no
-   * carried item is still chosen. */
-  onGearTouched: (next: readonly string[]) => void;
+  /** Told after every press, with the list before it and the list it left — the screen takes the
+   * pressed tile's mark for good, and drops the carried path once no carried tile is still marked. */
+  onGearTouched: (previous: readonly string[], next: readonly string[]) => void;
   /** *Add item* and *+ Add your gear*: the screen opens the item page and adds the new id. */
   onAddItem: () => void;
 }
@@ -130,7 +131,7 @@ export function GearSection({
             displayLabel={labelOf}
             onChange={(next) => {
               field.onChange(next);
-              onGearTouched(next);
+              onGearTouched(held, next);
             }}
             scheme={scheme}
             layout="tiles"

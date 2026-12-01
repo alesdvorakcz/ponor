@@ -559,6 +559,19 @@ interface SeedState {
    * this a newer dive landing (or the unit preference arriving) swapped it for the new seed's.
    */
   salinityPin: string | null | undefined;
+  /**
+   * **The *My gear* tiles the diver has pressed on this form, either way** (#58) — the per-tile
+   * half of what `typed` is for a row, and like it **permanent and carried through every reseed**.
+   *
+   * A pressed tile never wears the return mark again on this form, even chosen again
+   * (`carriedGearMarks`): the owner's call on ruling R8 (2026-12-01), so a carried tile behaves as
+   * #63's Training does and as every carried row does once the diver touches it. `gear` is one
+   * field with a mark per member, so `typed` — which takes a whole field's mark — cannot hold this
+   * without dropping every other carried tile's mark too. Ids, not paths; an id the seed did not
+   * carry is recorded as well, so a newer seed that carries it later cannot mark a tile the diver
+   * already chose themselves.
+   */
+  pressedGear: ReadonlySet<string>;
 }
 
 /**
@@ -616,8 +629,9 @@ function placeColumns(values: DiveFormInput): InheritedValues {
  * sees the flipped control and still has to save — which is precisely why it is a starting
  * value here rather than a rule inside `onValid` about where the diver came from.
  *
- * `typed`, `cleared` and `fromSite` are carried in and back out untouched, and two of the three
- * are subtracted from the marks on the way: see `SeedState.typed` for the race that closes,
+ * `typed`, `cleared`, `fromSite` and `pressedGear` (#58) are carried in and back out untouched;
+ * `typed` and `fromSite` are subtracted from the marks on the way, and `pressedGear` from the gear
+ * tiles' marks at render (`carriedGearMarks`): see `SeedState.typed` for the race that closes,
  * `SeedState.cleared` for why the third state has to outlive a reseed too, and
  * `SeedState.fromSite` for the row the catalogue is answering for. A reseed re-derives
  * everything the SEED decides and nothing the DIVER or the SITE decided. `fromWaterBody` is
@@ -643,6 +657,7 @@ function seedStateFor(
   pairedNames: ReadonlyMap<SuggestedField, string> = new Map<SuggestedField, string>(),
   fromWaterBody: ReadonlySet<string> = new Set<string>(),
   salinityPin: string | null | undefined = undefined,
+  pressedGear: ReadonlySet<string> = new Set<string>(),
 ): SeedState {
   const sourceId = seed?.id ?? null;
   const offeredKey = offeredKeyOf(mode, offeredGear);
@@ -688,6 +703,7 @@ function seedStateFor(
       inherited: placeColumns(seed === null ? blankFormValues() : diveToFormValues(seed)),
       fromWaterBody,
       salinityPin,
+      pressedGear,
     };
   }
   const carried = seedValues(initialFormValues(seed, offeredGear));
@@ -742,6 +758,7 @@ function seedStateFor(
     inherited: placeColumns(seeded),
     fromWaterBody: waterAnswered,
     salinityPin,
+    pressedGear,
   };
 }
 
@@ -1828,15 +1845,17 @@ const MARKED_WITH_TRAINING: ReadonlySet<string> = new Set(['features', 'course']
 
 /**
  * **The *My gear* tiles that wear the return mark** (#58): the items the last dive carried that are
- * still chosen, while the `gear` path stands. A tile tapped off loses its mark with its place in the
- * list; one the diver puts on was never carried, so it wears none; and the path drops once no
- * carried item is still chosen (`onGearTouched`), so putting one back after that is the diver's own.
- * Always empty in edit mode, whose `paths` is.
+ * still chosen and **that the diver has not pressed** (`SeedState.pressedGear`), while the `gear`
+ * path stands. A press either way takes the tile's mark for the rest of the form, so a carried tile
+ * tapped off and on again is the diver's own — #63's Training rule, and every carried row's (the
+ * owner's call on ruling R8). One the diver puts on was never carried, so it wears none; and the
+ * path drops once no carried tile is still marked (`onGearTouched`). Always empty in edit mode,
+ * whose `paths` is.
  */
 function carriedGearMarks(seed: SeedState, held: unknown): ReadonlySet<string> {
   if (!seed.paths.has('gear')) return new Set<string>();
   const now = new Set(asTokens(held));
-  return new Set(asTokens(seed.values.gear).filter((id) => now.has(id)));
+  return new Set(asTokens(seed.values.gear).filter((id) => now.has(id) && !seed.pressedGear.has(id)));
 }
 
 /** Whether any field on this form is currently wearing §0.6's return mark — which is the only
@@ -2011,7 +2030,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // VALUES and the marks, and the diver's own history of having touched or emptied a field
   // outlives any of them — see `SeedState.typed` and `SeedState.cleared`. `carried.fromSite`
   // and `carried.pairedNames` go back in for the same reason, one for the site and one for
-  // §6's pair.
+  // §6's pair, and `carried.pressedGear` for the gear tiles the diver pressed (#58).
   //
   // **The gate still compares scalars only and must go on doing so** (§10): `sourceId` is a
   // string or null, and `units` and `offeredKey` (#58, the offered gear spelled as one string)
@@ -2027,6 +2046,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
       seedStateFor(
         mode, seedDive, units, offeredGear, initialStatus,
         carried.typed, carried.cleared, carried.fromSite, carried.pairedNames, carried.fromWaterBody, carried.salinityPin,
+        carried.pressedGear,
       ),
     );
   }
@@ -2557,15 +2577,24 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   );
 
   /**
-   * **A press on a *My gear* tile** (#58). Taking a carried item off is how it is cleared, and its
-   * mark goes with its place in the list (`carriedGearMarks`); the other carried tiles keep theirs.
-   * Once no carried item is still chosen the `gear` path drops — the diver has dealt with what the
-   * last dive brought, so the caption stops counting it and an item put back is their own. Read from
-   * the latest seed (`carriedRef`): a press lands after the commit that drew the tile.
+   * **A press on a *My gear* tile** (#58), told the list before and after it. The tile it moved is
+   * recorded in `pressedGear`, and its mark is gone for the rest of the form, whichever way it went
+   * and even if it is chosen again (`carriedGearMarks`) — as #63's Training drops its mark once
+   * pressed; the other carried tiles keep theirs. Once no carried tile is still marked the `gear`
+   * path drops — the diver has dealt with what the last dive brought, so the caption stops counting
+   * it. Read from the latest seed (`carriedRef`): a press lands after the commit that drew the tile.
    */
   const onGearTouched = useCallback(
-    (next: readonly string[]) => {
-      if (!asTokens(carriedRef.current.values.gear).some((id) => next.includes(id))) dropCarried('gear');
+    (previous: readonly string[], next: readonly string[]) => {
+      const moved = [...previous.filter((id) => !next.includes(id)), ...next.filter((id) => !previous.includes(id))];
+      const pressed = new Set([...carriedRef.current.pressedGear, ...moved]);
+      setCarried((prev) =>
+        moved.every((id) => prev.pressedGear.has(id))
+          ? prev
+          : { ...prev, pressedGear: new Set([...prev.pressedGear, ...moved]) },
+      );
+      const stillMarked = asTokens(carriedRef.current.values.gear).some((id) => next.includes(id) && !pressed.has(id));
+      if (!stillMarked) dropCarried('gear');
     },
     [dropCarried],
   );

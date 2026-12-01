@@ -5033,7 +5033,7 @@ describe('the My gear tiles (#58)', () => {
       expect(writtenInput(0).gear).toEqual(['gear-reg', 'gear-computer', 'gear-torch']);
     });
 
-    it('counts carried gear for the Carried from caption, until the last carried tile is off', async () => {
+    it('counts carried gear for the Carried from caption, until the last carried mark goes', async () => {
       // A last dive that carried its gear and nothing else: the marks are on the tiles, so the
       // caption explains them — and leaves with the last one.
       stubDives({ dives: [dive({ date: '2026-08-16', gear: ['gear-reg', 'gear-computer'] })] });
@@ -5050,6 +5050,62 @@ describe('the My gear tiles (#58)', () => {
       await pressGear(t, 'Perdix');
       expect(gearMarked(t, 'Perdix')).toBe(false);
       expect(captionIn(t)).toBeUndefined();
+    });
+
+    // The owner's call on ruling R8 (2026-12-01): a carried tile behaves as #63's Training and every
+    // carried row do — once the diver has pressed it, either way, its mark is gone for this form.
+    it('a carried tile pressed off and on again stays unmarked, the others keeping theirs', async () => {
+      stubDives({ dives: [lastDive()] });
+      stubGear(owned);
+      mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openGroup(t, 'Equipment');
+
+      await pressGear(t, 'Apeks XTX50');
+      await pressGear(t, 'Apeks XTX50');
+      expect(checkedGear(t)).toEqual(['Apeks XTX50', 'Perdix']);
+      expect(gearMarked(t, 'Apeks XTX50')).toBe(false);
+      expect(gearTile(t, 'Apeks XTX50').props.accessibilityHint).not.toBe('Clear carried Apeks XTX50');
+      expect(gearMarked(t, 'Perdix')).toBe(true);
+      expect(captionIn(t)).toBeDefined();
+      await pressSave(t);
+      await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+      expect(writtenInput(0).gear).toEqual(['gear-reg', 'gear-computer']);
+    });
+
+    it('drops the Carried from caption once every carried tile was pressed, though all are chosen again', async () => {
+      stubDives({ dives: [dive({ date: '2026-08-16', gear: ['gear-reg', 'gear-computer'] })] });
+      stubGear(owned);
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openGroup(t, 'Equipment');
+
+      await pressGear(t, 'Apeks XTX50');
+      await pressGear(t, 'Apeks XTX50');
+      expect(captionIn(t)).toBeDefined();
+      await pressGear(t, 'Perdix');
+      await pressGear(t, 'Perdix');
+      expect(checkedGear(t)).toEqual(['Apeks XTX50', 'Perdix']);
+      expect(gearMarked(t, 'Apeks XTX50')).toBe(false);
+      expect(gearMarked(t, 'Perdix')).toBe(false);
+      expect(captionIn(t)).toBeUndefined();
+    });
+
+    it('keeps a pressed carried tile unmarked across the re-seed a changed gear list brings', async () => {
+      stubDives({ dives: [lastDive()] });
+      stubGear(owned);
+      const t = await render(<DiveFormScreen mode="create" />);
+      await openGroup(t, 'Equipment');
+      await pressGear(t, 'Apeks XTX50');
+      await pressGear(t, 'Apeks XTX50');
+
+      // A new item changes what the form offers, which re-seeds it (`SeedState.offeredKey`).
+      stubGear([...owned, gearItem('gear-smb', { type: 'other', name: 'SMB' })]);
+      await t.rerender(<DiveFormScreen mode="create" />);
+      expect(gearWords(t)).toContain('SMB');
+      expect(checkedGear(t)).toEqual(['Apeks XTX50', 'Perdix']);
+      expect(gearMarked(t, 'Apeks XTX50')).toBe(false);
+      expect(gearMarked(t, 'Perdix')).toBe(true);
+      expect(captionIn(t)).toBeDefined();
     });
 
     it('says nothing about carry-over for a gear list that carried no item', async () => {
