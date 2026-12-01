@@ -1633,10 +1633,6 @@ it('opens the edit form for the dive on screen', async () => {
   // The dive's OWN id — a control that always opened the first dive in the list, or the
   // route's own param, would be indistinguishable from this one on a one-dive logbook.
   expect(mockPush).toHaveBeenCalledWith(editDiveHref('target'));
-  // ...and it opens the form on the dive's own status, which is what "Edit" means. A plain
-  // edit that carried `openAs` would flip the form's §2.4 control for a diver who only
-  // asked to change a note.
-  expect(mockPush.mock.calls[0]?.[0]?.params?.openAs).toBeUndefined();
 });
 
 // --- #40: the dive's page offers *Fill in what's missing*, not *Complete dive* ---

@@ -177,7 +177,7 @@ function divedOf(paired: readonly Dive[]): PickerRow['dived'] {
 }
 
 /**
- * A row's latest logged dive in the logbook's own order — `compareDiveOrder`, §2.5's one owner:
+ * A row's latest dive in the logbook's own order — `compareDiveOrder`, §2.5's one owner:
  * date, then time in, then hand order, then the order they were logged. What *most recently
  * dived* sorts on, so two sites dived on one boat day stand in the order the dive numbers put
  * them rather than in the alphabet's.

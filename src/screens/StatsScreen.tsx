@@ -57,7 +57,7 @@ import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../t
  * dive and this fills itself in". Every dive counts (#40), so there is one way to have nothing:
  * no dives at all.
  *
- * Neither names the `+`, deliberately: it is on the Dives tab and this screen has no capsule of
+ * It does not name the `+`, deliberately: it is on the Dives tab and this screen has no capsule of
  * its own (see the screen's own docblock), so a sentence pointing at a control that is not on
  * screen would be worse than one that simply says what is missing.
  */

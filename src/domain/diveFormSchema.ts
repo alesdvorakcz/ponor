@@ -996,8 +996,9 @@ export function withCourseOnlyForTraining<
  *
  * **`status` is not a form field.** A dive has no Logged/Planned control any more (issue #40:
  * every dive is a dive, and what is still missing from one is read off its fields, never a
- * stored state), so neither the new-dive input nor this patch ever names it. A new row takes
- * the db's `'logged'` default; the patch leaves a stored status alone.
+ * stored state), so neither the new-dive input nor this patch ever names it. The repository
+ * writes `'logged'` on every insert and update itself (`createDive`, `updateDive`), so a legacy
+ * `'planned'` row stops being a plan on its next save, whatever the patch holds.
  *
  * **`units` converts each figure back to SI *before* it is compared, and the order is the
  * whole point.** The form holds what the diver read — `81 ft` over a dive stored as

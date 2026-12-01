@@ -50,7 +50,7 @@ export function DayStrip({ date, count, active, scheme, onToggle }: DayStripProp
   return (
     <View style={[styles.dayStrip, active && styles.dayStripActive]}>
       {/* The count phrase comes from `formatDiveCount` (format/display.ts), not from an
-          inline singular/plural choice here: the "Up next" header needs the same phrase, and
+          inline singular/plural choice here: the summaries say the same phrase, and
           Czech does not pluralise on `=== 1` — it has four forms, and `count.dives` in the
           resource files is where they live. The sentence around it is its own key, because a
           Czech translator has to be able to move the clause; interpolating a count phrase

@@ -51,9 +51,9 @@ export interface DiveListState {
    * recorded here because §10's convention is that a rejected option is named, not because it
    * was close. It **substitutes one false statement for another**: `numbers.get(id)` returning
    * `undefined` already means something specific in this app — a dive with no number — and
-   * that is what a PLANNED dive is (§2.4, `assignDiveNumbers` numbers only logged dives).
-   * `DiveRow`, `ReorderControls` and the detail hero all read it that way, so withholding the
-   * map would render every logged dive as though it were a plan for those renders. Telling the
+   * that was what a PLANNED dive was until #40 made every live dive numbered. `DiveRow`,
+   * `ReorderControls` and the detail hero all read it that way, so withholding the map would
+   * render every dive as though it had no number for those renders. Telling the
    * screens apart would need a third rendering for "number not known yet", distinct from
    * "number known to be wrong" (which is `settingsError`, and already has one) and from "no
    * number" — three vocabularies on one hook, to replace a number that corrects itself by a

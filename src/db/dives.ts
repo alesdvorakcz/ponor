@@ -217,8 +217,8 @@ export function toDives(rows: unknown[]): Dive[] {
 
 /**
  * Every live dive, newest date first — the exact reverse of the order
- * assignDiveNumbers numbers them in. Planned dives are included; the list
- * pins them itself.
+ * assignDiveNumbers numbers them in. Every live dive is a dive (#40), a row
+ * stored as `planned` included.
  *
  * Sorted with compareDiveOrder (reversed), not a SQL ORDER BY: this function
  * and assignDiveNumbers both need "every live dive, in DESIGN.md §2.5's
@@ -430,11 +430,9 @@ export async function updateDive(db: Db, id: string, patch: DivePatch): Promise<
  * caller bug. All three throw rather than writing something partly right.
  *
  * **A dive written ahead is a dive on its day** (#40): every dive is in its trip, numbered
- * and part of the day's group `DivesScreen` hands the strip, so the order must name it too.
- * This used to count only `status = 'logged'` dives because `splitPlanned` lifted planned
- * ones into "Up next" before the group was built; that section is gone, and a filter left in
- * place would make a day holding one such dive impossible to reorder ("Couldn't reorder that
- * day").
+ * and part of the day's group `DivesScreen` hands the strip, so the order must name it too —
+ * and so must a row stored as `planned`, which is an ordinary dive. A filter on `status` here
+ * would make a day holding one impossible to reorder ("Couldn't reorder that day").
  *
  * One statement, not a transaction: the whole renumber is a single UPDATE with
  * a CASE over the ids, so it is atomic on both drivers by construction, needs

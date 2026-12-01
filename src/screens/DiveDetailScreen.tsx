@@ -91,9 +91,8 @@ import { type ColorScheme } from '../theme/tokens';
  * carrying only a date is a normal, expected case (§1 — no form-shaming), not a broken
  * one: a field that is `null` is omitted outright, and a cluster whose every field is
  * `null` is omitted entirely, rather than either rendering as a placeholder dash or a
- * heading with nothing under it. `status` is shown unconditionally for the same reason
- * `date` is — there is always a real value to show, so there is nothing to omit — and is
- * what tells a planned dive's otherwise-sparse fields apart from a logged dive's.
+ * heading with nothing under it. `date` is shown unconditionally — there is always a real
+ * value to show, so there is nothing to omit. (A *Status* row stood beside it until #40.)
  *
  * The six values `src/domain/derived.ts` computes (used pressure, gas used, RMV, MOD,
  * time out, surface interval) are never recomputed here — each is read from that module
@@ -125,7 +124,7 @@ import { type ColorScheme } from '../theme/tokens';
  * differs dive to dive — read at detail scale, and since issue #3 drawn as the owner's design
  * canvas draws it: the number on a line of its own, the site name, a `date · time · centre`
  * mono sub-line (`heroSubline` below), and `<DepthValue variant="hero" />`. Every piece of
- * it is independently nullable (no site name, no assigned number for a planned dive, no time,
+ * it is independently nullable (no site name, no number if the numbering holds none, no time,
  * no centre) except the date, which DESIGN.md §6 never allows to be null — so the sub-line
  * always has at least the date to show, and the screen never opens on a truly empty hero.
  *

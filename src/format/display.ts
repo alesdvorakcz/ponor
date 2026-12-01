@@ -386,9 +386,9 @@ export function formatSiteSummary(
  * `historyOf`'s (domain/suggest.ts), which counts the way the logbook counts; this owns the words
  * and the order.
  *
- * **Null for a name no logged dive carries** — a name only planned dives use is still offered,
- * and "0 dives" under a name the list is offering would read as a contradiction rather than as
- * a fact. The date is `formatDiveDate`'s, the dive row's own.
+ * **Null for a history of no dives** — "0 dives" under a name the list is offering would read as
+ * a contradiction rather than as a fact. Every dive counts since #40, so a name a dive carries
+ * always has one. The date is `formatDiveDate`'s, the dive row's own.
  */
 export function formatSuggestionMeta(history: SuggestionHistory, field: SuggestedField): string | null {
   if (history.dives === 0) return null;
@@ -1274,8 +1274,8 @@ export function formatDaysSince(days: number | null): string | null {
  * **The count is always present**, including `0 dives`. On the empty logbook that line is not
  * decoration: it is the whole of what tells "the logbook has been read and holds nothing"
  * apart from "the logbook has not answered yet" (§10, M1h), so it may never be the figure that
- * drops out. It also states something true and easy to miss on a logbook holding nothing but
- * plans — `0 dives` over an "Up next" section, because §2.4 says a plan is not one yet.
+ * drops out. Every live dive counts since #40, a dive written ahead included, so `0 dives` means
+ * exactly an empty logbook.
  *
  * The depth takes **no band colour**, and the caller's style is where that is enforced (§0.6's
  * `divesSummary`). §0.1 makes colour encode depth and §0.6 makes a dive's depth the anchor of
@@ -1461,9 +1461,9 @@ export function formatCertificationSummary(
 
 /**
  * How many dives, as a phrase: "1 dive", "3 dives". The single owner of that singular/plural
- * choice, because there are two callers for it — the "Up next" header's trailing slot
- * (TripHeader.tsx) and a day strip's own sentence (DayStrip.tsx, "18 Aug 2026 · 2 dives, no
- * times") — and the strip previously carried an inline copy. English needs one comparison;
+ * choice, because many lines say it — the summaries and meta lines in this file, and a day
+ * strip's own sentence (DayStrip.tsx, "18 Aug 2026 · 2 dives, no times"), which once carried an
+ * inline copy. English needs one comparison;
  * Czech needs **four** forms and does not split on `=== 1`, so a second copy would have been a
  * second place to find and fix. i18next picks the form (`count.dives`, src/i18n); nothing here
  * compares a count with anything.

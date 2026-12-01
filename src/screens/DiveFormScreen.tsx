@@ -3123,9 +3123,9 @@ export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenPro
         // stay untouched, and a field the diver emptied must be cleared — two different
         // instructions the repository tells apart by `undefined` versus `null`.
         //
-        // **`status` is not in that diff.** It is not a form field (issue #40), so an edit
-        // leaves a stored status alone — including the `'planned'` an older build wrote, which
-        // is still just a dive to this form.
+        // **`status` is not in that diff.** It is not a form field (issue #40); `updateDive`
+        // writes `'logged'` on every edit itself, so the `'planned'` an older build wrote ends
+        // there — to this form it was only ever a dive.
         // `units` is what the figures in front of the diver mean; `toDivePatch` converts
         // each back to SI before diffing it against the stored dive, so an untouched field
         // produces no patch entry at all rather than a re-quantised one. See that

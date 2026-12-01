@@ -5464,16 +5464,16 @@ it('carries from the newest past dive even when a future-dated one sorts first',
   expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Petra');
 });
 
-it("leaves a planned dive's stored status alone when the diver only fixes its site", async () => {
-  const planned = dive({ id: 'p1', date: '2026-09-05', siteName: 'Sifra' });
-  stubLogbookFor(planned);
-  mockUpdate.mockResolvedValue(planned);
+it('never names status in an edit patch, which carries only what the diver changed', async () => {
+  const fixed = dive({ id: 'p1', date: '2026-09-05', siteName: 'Sifra' });
+  stubLogbookFor(fixed);
+  mockUpdate.mockResolvedValue(fixed);
   const t = await render(<DiveFormScreen mode="edit" diveId="p1" />);
   await pickPlace(t, 'Site', { id: 'site-silfra', name: 'Silfra' });
   await pressSave(t);
   await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
 
-  // An edit names only what changed, and status is not a form field.
+  // Status is not a form field; `updateDive` writes `'logged'` itself (db/dives.test.ts).
   expect(writtenPatch()).not.toHaveProperty('status');
   expect(writtenPatch().siteName).toBe('Silfra');
 });

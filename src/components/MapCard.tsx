@@ -21,9 +21,9 @@ export const SHOW_ON_MAP_GLYPH: PlatformSymbol = { ios: 'map', android: 'map' };
  * page, which is where the canvas draws it too. It was the dive detail's own function until a
  * second page wanted it, which is the point at which a shape becomes a rule (§4.1).
  *
- * The card does not decide where it goes — each page hands it `onPress` (`platform/showOnMap.ts`
- * for Ponor's map, `platform/mapsLink.ts` for a planned dive with no site, which has no mark on it), because the
- * destination depends on what the place is and the card only knows that it has a position.
+ * The card does not decide where it goes — each page hands it `onPress` (`platform/showOnMap.ts`,
+ * Ponor's map focused on the place), because the destination depends on what the place is and the
+ * card only knows that it has a position.
  *
  * A page draws it only for a position `pointOf` accepts (domain/mapSites.ts) — the Map's own test
  * of whether a pair is a place at all — so the card never offers to show a point no map can draw.

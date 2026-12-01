@@ -9,7 +9,7 @@ import type { Dive } from './types';
  * Dives list's tag, the dive page's card and the *Fill in* page all ask here, so the three can
  * never disagree about whether a dive is unfinished. It is pure — dives and today's date in,
  * answers out — and never reads `status`: a dive is unfinished by what it holds, not by a flag
- * (planned dives are being removed).
+ * (planned dives are gone).
  *
  * **The basics**, in the order the screens list them: where, how deep, how long, and the two
  * pressures. Site and max depth are *always* asked — a log without where and how deep is close

@@ -878,20 +878,25 @@ describe('reorderDivesForDate', () => {
     ).rejects.toThrow(/not a live dive on that date/i);
   });
 
-  // --- A written-ahead dive sharing the date (#40) ---
+  // --- A row stored as planned sharing the date (#40) ---
   //
   // Every dive is in its trip and in the day's group the screen hands the strip, whatever its
-  // `status`; the old rule (planned dives lifted into "Up next", so left out of the order)
-  // would make a day with one such dive unreorderable. The order must name all three.
+  // stored `status`; the old rule (`status = 'logged'` only, planned dives lifted into "Up next")
+  // would make a day holding a legacy plan unreorderable. The order must name all three.
 
-  const twoUntimedPlusAPlan = async (): Promise<[string, string, string]> => [
-    (await createDive(db, { date: '2026-08-16', title: 'one' })).id,
-    (await createDive(db, { date: '2026-08-16', title: 'two' })).id,
-    (await createDive(db, { date: '2026-08-16', title: 'plan' })).id,
-  ];
+  const twoUntimedPlusALegacyPlan = async (): Promise<[string, string, string]> => {
+    const one = (await createDive(db, { date: '2026-08-16', title: 'one' })).id;
+    const two = (await createDive(db, { date: '2026-08-16', title: 'two' })).id;
+    const stamp = '2026-08-16T12:00:00.000Z';
+    await db.insert(dives).values({
+      id: 'legacy-plan', status: 'planned', date: '2026-08-16', title: 'plan',
+      createdAt: stamp, updatedAt: stamp, dirty: false,
+    });
+    return [one, two, 'legacy-plan'];
+  };
 
-  it('reorders a day that also holds a planned dive, naming all three', async () => {
-    const [one, two, plan] = await twoUntimedPlusAPlan();
+  it('reorders a day that also holds a row stored as planned, naming all three', async () => {
+    const [one, two, plan] = await twoUntimedPlusALegacyPlan();
 
     const outcome = await reorderDivesForDate(db, '2026-08-16', [plan, two, one]);
     expect(outcome.applied).toBe(true);
@@ -901,8 +906,8 @@ describe('reorderDivesForDate', () => {
     expect((await mustGet(one)).manualOrder).toBe(3);
   });
 
-  it('refuses an order that leaves the planned dive out, like any other omission', async () => {
-    const [one, two] = await twoUntimedPlusAPlan();
+  it('refuses an order that leaves the stored plan out, like any other omission', async () => {
+    const [one, two] = await twoUntimedPlusALegacyPlan();
     await expect(reorderDivesForDate(db, '2026-08-16', [two, one])).rejects.toThrow(/every live dive/i);
     expect((await mustGet(one)).manualOrder).toBeNull();
   });
@@ -1124,14 +1129,18 @@ describe('repointDivesToSurvivors (§5, M2r)', () => {
     expect((await getDive(db, elsewhere.id))?.siteId).toBe('somewhere-else');
   });
 
-  it('repoints a planned dive as readily as a logged one', async () => {
-    // A plan becomes a dive. Skipping it would leave the one dive in the logbook that is
-    // still going to be edited pointing at a row nothing shows.
-    const planned = await createDive(db, { date: '2026-09-30', siteId: 'folded' });
+  it('repoints a row stored as planned as readily as any other dive', async () => {
+    // An older build's plan is an ordinary dive since #40 (`status` is read by nothing). Skipping
+    // it would leave a dive pointing at a row nothing shows.
+    const stamp = '2026-09-01T00:00:00.000Z';
+    await db.insert(dives).values({
+      id: 'legacy-plan', status: 'planned', date: '2026-09-30', siteId: 'folded',
+      createdAt: stamp, updatedAt: stamp, dirty: false,
+    });
 
     await repointDivesToSurvivors(db, survivors({ sites: { folded: 'survivor' } }));
 
-    expect((await getDive(db, planned.id))?.siteId).toBe('survivor');
+    expect((await getDive(db, 'legacy-plan'))?.siteId).toBe('survivor');
   });
 
   it('skips a tombstoned dive rather than pushing a whole row to say nothing', async () => {
@@ -1167,7 +1176,8 @@ describe('repointDivesToSurvivors (§5, M2r)', () => {
 // reads the column any more: such a row is an ordinary dive. The one trace the app leaves is on
 // the next edit, which writes `'logged'`, and the push that carries it (`pendingDives`) — since
 // #91 the server keeps a column a push leaves out — so an older build stops showing it as a plan.
-// The round trip is `cloud/sync.test.ts`'s; these and its two are the app's only `'planned'`.
+// The round trip is `cloud/sync.test.ts`'s; the reorder and repoint cases above hold such a row
+// on a day and at a folded site.
 describe('a row stored as planned reads as an ordinary dive', () => {
   const seedLegacyPlan = async (over: Partial<typeof dives.$inferInsert> = {}) => {
     const id = 'legacy-plan';

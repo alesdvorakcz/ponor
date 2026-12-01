@@ -1863,10 +1863,10 @@ function build(scheme: ColorScheme) {
     // indicator that is *quiet*, §0.1 rules out a hue for it, and §0.6 already has exactly one
     // vocabulary for a muted mono line of figures hanging under the title — inventing a second
     // size, weight or ink for one line would be new vocabulary for one control, which is the
-    // argument §0.6 makes about the "Up next" header and about the `+` in the capsule. Ink
-    // versus muted ink is the only lever there is, and this line is on the muted side of it,
-    // below a summary that is already there: it can be read without being looked at, which is
-    // what quiet means here.
+    // argument §0.6 made about the "Up next" header (gone since #40) and makes about the `+` in
+    // the capsule. Ink versus muted ink is the only lever there is, and this line is on the muted
+    // side of it, below a summary that is already there: it can be read without being looked at,
+    // which is what quiet means here.
     //
     // **Same trailing cap, same column** (`DIVES_HEADER_TRAILING_INSET`, M1m). The cap is on
     // the header's column rather than on one line of it, and this is a line of that column; a
@@ -2571,8 +2571,8 @@ function build(scheme: ColorScheme) {
       color: theme.fg,
       lineHeight: 20,
     },
-    // Shared by the time-range chip, the duration chip, and — DiveRow.tsx's `plannedDate` —
-    // a planned dive's leading date chip.
+    // Shared by the time-range chip and the duration chip (a planned dive's leading date chip
+    // wore it too, until #40).
     diveChip: {
       fontFamily: fonts.mono,
       fontSize: 11.5,
@@ -2887,8 +2887,8 @@ function build(scheme: ColorScheme) {
     },
     // The number, the site and the sub-line stacked, `flex: 1` so the column takes the hero's
     // width apart from what the depth needs — the role `diveRowMain` plays in a row. The canvas's
-    // 5 between the three lines is a `gap` rather than three margins, so a planned dive, which
-    // has no number line, loses the line and its gap together.
+    // 5 between the three lines is a `gap` rather than three margins, so a hero with no number
+    // line loses the line and its gap together.
     detailHeroMain: {
       flex: 1,
       gap: 5,
