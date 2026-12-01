@@ -587,14 +587,9 @@ function RecordActionsSheet({
  * never published has no mark anywhere), a row this device does not hold, or a row with no
  * position.
  *
- * - **A logged dive** opens the map focused on itself (`platform/showOnMap.ts`): its site's mark,
- *   selected, with the place's sheet up. The map is pushed over this dive's own page, so a link
- *   back to it from the map goes back.
- * - **A planned dive is not drawn** — §2.4 keeps a plan off the map — **so it points the map at its
- *   SITE** (the owner's call on #21's PR), exactly as the site's own page would: the community dot,
- *   or the diver's own mark and sheet if they have dived there before. Pushed over the plan, not
- *   over the site's page. Until #39 a plan whose site the map could not show opened the device's
- *   maps at the plan's own pin; a plan has no pin now, so it has no card either.
+ * **A dive opens the map focused on itself** (`platform/showOnMap.ts`): its site's mark,
+ * selected, with the place's sheet up. The map is pushed over this dive's own page, so a link
+ * back to it from the map goes back. Every dive is drawn (#40), so there is no other case.
  *
  * **"Can the map show it" is asked of the map's own rule** (`focusTarget`, domain/mapFocus.ts),
  * with the same logbook and the site's own row, so the card and the map cannot disagree (#27's
@@ -611,8 +606,7 @@ function mapCardTarget(
   site: DiveSite | null,
 ): { focus: MapFocus; point: MapPoint } | null {
   if (site === null) return null;
-  const focus: MapFocus =
-    dive.status === 'planned' ? { kind: 'site', id: site.id } : { kind: 'dive', id: dive.id, overItsPage: true };
+  const focus: MapFocus = { kind: 'dive', id: dive.id, overItsPage: true };
   const target = focusTarget(focus, { dives: logbook, sites: [site], centers: [] });
   if (target === null || target === 'pending') return null;
   return { focus, point: target.point };

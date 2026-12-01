@@ -89,9 +89,9 @@ describe('recentSetups', () => {
     expect(recentSetups(dives, [], 2)).toHaveLength(2);
   });
 
-  it('reads planned dives as no evidence', () => {
-    const planned = dive([al80()], { status: 'planned' });
-    expect(recentSetups([planned], [])).toEqual([]);
+  it('reads a dive written before diving as evidence, like any other', () => {
+    const ahead = dive([al80()], { date: '2099-01-01' });
+    expect(recentSetups([ahead], []).map((setup) => setup.key)).toEqual([setupOf([al80()])?.key]);
   });
 });
 

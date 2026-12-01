@@ -62,8 +62,8 @@ import { type Dive, type DiveSite } from './types';
 /** The catalogue row's half of the question — §6's `dive_sites` identity and its name. */
 export type SiteIdentity = Pick<DiveSite, 'id' | 'name'>;
 
-/** The dive's half: §6's `site_id` + `site_name` pair, and the status §2.4 filters on. */
-export type DiveSitePair = Pick<Dive, 'siteId' | 'siteName' | 'status'>;
+/** The dive's half: §6's `site_id` + `site_name` pair. */
+export type DiveSitePair = Pick<Dive, 'siteId' | 'siteName'>;
 
 /**
  * Whether one dive was at one site — `diveBelongsToCatalogueRow` asked of §6's site pair.
@@ -78,7 +78,7 @@ export function isDiveAtSite(dive: DiveSitePair | null | undefined, site: SiteId
 
 /** §6's site pair, read off a dive — the one place this module names the columns. */
 function sitePairingOf(dive: DiveSitePair): DiveCataloguePairing {
-  return { pairedId: dive.siteId, snapshot: dive.siteName, status: dive.status };
+  return { pairedId: dive.siteId, snapshot: dive.siteName };
 }
 
 /**
@@ -91,7 +91,7 @@ export function siteDiveLookup<T extends DiveSitePair>(dives: readonly T[]): Cat
 }
 
 /**
- * Every logged dive in `dives` that was at `site`, in the order it was handed over —
+ * Every dive in `dives` that was at `site`, in the order it was handed over —
  * `useDives()`' newest-first, exactly as `groupDivesByPlace` preserves it, so a site's page lists
  * dives in the same order the logbook does.
  */

@@ -428,17 +428,17 @@ it('draws one mark per site, badged with the dives there', async () => {
 
 // The line under the title, which is the only thing that says how much of the logbook is on the
 // map. `formatMapSummary` owns the words; what is pinned here is that the screen counts the
-// right populations — dives at drawn places, and LOGGED dives, planned excluded (§2.4).
+// right populations — dives at drawn places, and every dive (#40).
 it('says how much of the logbook is on the map', async () => {
   mockUseDives.mockReturnValue(
     divesState([
       pinned(),
       pinned(),
       dive(),
-      dive({ status: 'planned' }),
+      dive({ date: '2099-01-01' }),
     ]),
   );
-  expect(summaryLine(await show())).toBe('2 of 3 dives');
+  expect(summaryLine(await show())).toBe('2 of 4 dives');
 });
 
 // --- The site sheet (§3: "tapping a site shows your dives there with a depth/temp summary") ---

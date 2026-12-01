@@ -2609,14 +2609,13 @@ describe('brought to the design canvas', () => {
       return screen;
     }
 
-    // §2.4 keeps a plan off the map, so a plan points the map at its SITE (the owner's call on
-    // #21's PR) — the same map the site's own page opens. Pushed over the PLAN, so it does not
-    // claim to be over the site's page (#27's second review): no `over`.
-    it('opens Ponor’s map on a planned dive’s site, since the plan itself is not drawn', async () => {
+    // #40: a dive written before diving is an ordinary dive, so the map is focused on the dive
+    // itself, pushed over its own page — there is no "planned → its site" case left.
+    it('opens Ponor’s map pointed at a planned dive, like any other dive', async () => {
       const screen = await renderPlan(blueRow());
       expect(useDiveSite).toHaveBeenLastCalledWith('blue');
       await pressControl(screen, t('detail.showOnMap'));
-      expect(router.push).toHaveBeenCalledWith({ pathname: '/site/[id]/map', params: { id: 'blue' } });
+      expect(router.push).toHaveBeenCalledWith({ pathname: '/dive/[id]/map', params: { id: 'placed', over: 'page' } });
       expect(openURL).not.toHaveBeenCalled();
     });
 

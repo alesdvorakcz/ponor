@@ -1213,12 +1213,10 @@ it('puts the logbook figures under the title, inside the scroll the title lives 
   expect(texts.indexOf(summary)).toBeGreaterThan(texts.findIndex((n) => n.children.includes('Dives')));
 });
 
-// **The exclusion §2.4 states, on the screen that renders both kinds of dive at once.** A
-// planned dive is "excluded from stats and dive numbering", and this is the assertion that
-// three ordinary logged dives could never make: the plan is on screen, in its own "Up next"
-// section, carrying a duration and a depth that would beat the logged ones on both figures —
-// and the line above it says two dives, not three.
-it('leaves the planned dive out of the figures while drawing it in the list', async () => {
+// **#40: every dive counts.** A dive written before diving is an ordinary dive, so the line
+// above the list counts it — its duration and depth are in the figures too. (Task 3 of #40
+// removes the "Up next" queue this still draws it in.)
+it('counts the planned dive in the figures as well as drawing it in the list', async () => {
   const plan = dive({ status: 'planned', date: '2026-09-20', siteName: 'Silfra', durationMin: 90, maxDepthM: 45 });
   const a = dive({ date: '2026-08-18', siteName: 'Blue Hole', durationMin: 44, maxDepthM: 12.2 });
   const b = dive({ date: '2026-08-17', siteName: 'Shark Bay', durationMin: 41, maxDepthM: 31.4 });
@@ -1227,22 +1225,19 @@ it('leaves the planned dive out of the figures while drawing it in the list', as
 
   expect(textIn(t).join(' ')).toContain('Up next');
   expect(textIn(t).join(' ')).toContain('Silfra');
-  expect(textIn(t)).toContain('2 dives · 1 h 25 min · deepest 31.4 m');
+  expect(textIn(t)).toContain('3 dives · 2 h 55 min · deepest 45.0 m');
 });
 
-// ...and the case that separates "no dives" from "an empty logbook": a diver who set up
-// tomorrow's dives on the boat and has logged none yet. The screen is on its list branch —
-// there is a section, and a row — and the line still says nothing has been dived.
-it('says a logbook holding only plans holds no dives', async () => {
+// ...and a logbook of one dive written before diving is a logbook of one dive (#40).
+it('says a logbook holding only a planned dive holds that one dive', async () => {
   const plan = dive({ status: 'planned', date: '2026-09-20', siteName: 'Silfra', durationMin: 90, maxDepthM: 45 });
-  stubDives({ dives: [plan], numbers: new Map(), error: undefined });
+  stubDives({ dives: [plan], numbers: assignDiveNumbers([plan], 0), error: undefined });
   const t = await render(<DivesScreen />);
 
   expect(textIn(t).join(' ')).toContain('Silfra');
-  expect(textIn(t)).toContain(formatDiveCount(0));
-  // And only that: the plan's own 90 minutes and 45 m belong to a dive that has not happened.
+  expect(textIn(t)).toContain(formatDiveCount(1));
   const [summary] = findSummary(t);
-  expect(summary && words(textOf(summary))).toBe('0 dives');
+  expect(summary && words(textOf(summary))).toBe('1 dive · 1 h 30 min · deepest 45.0 m');
 });
 
 // **The count is this logbook's, never the diver's dive number** (§2.5). A diver with 100
@@ -2075,7 +2070,7 @@ function rowLabelFor(t: RenderResult, site: string): string {
   return String(row.props?.accessibilityLabel ?? '');
 }
 
-it('puts a new plan in "Up next" with no number, leaving every logged dive numbered as before', async () => {
+it('puts a new plan in "Up next", numbered after the dives before it, leaving every logged dive numbered as before', async () => {
   const logged = [dive({ id: 'a', date: '2026-08-16', siteName: 'Blue Hole' }), dive({ id: 'b', date: '2026-08-17', siteName: 'Canyon' })];
   const before = assignDiveNumbers(logged, 0);
   expect([before.get('a'), before.get('b')]).toEqual([1, 2]);
@@ -2090,13 +2085,10 @@ it('puts a new plan in "Up next" with no number, leaving every logged dive numbe
   expect(text).toContain('Up next');
   expect(text.indexOf('Up next')).toBeLessThan(text.indexOf('Blue Hole'));
   expect(text.indexOf('Silfra')).toBeLessThan(text.indexOf('Blue Hole'));
-  // ...carrying no number of its own — a plan has none until it is completed (§2.4). Read
-  // off the row's own announced label, which lists "Dive N" first when there is one, so
-  // this is about THIS row rather than about a `#3` happening to be absent from the screen.
-  expect(rowLabelFor(t, 'Silfra')).not.toContain('Dive ');
-  expect(text).not.toContain('#3');
-  // ...and it shifted nothing: the two logged dives are still #1 and #2, which is the half
-  // that would fail if a planned dive were numbered and merely hidden from this section.
+  // ...numbered like any other dive (#40), by its own date, after the two before it. Read off
+  // the row's own announced label, which lists "Dive N" first when there is one.
+  expect(rowLabelFor(t, 'Silfra')).toContain('Dive 3');
+  // ...and it shifted nothing: the two earlier dives are still #1 and #2.
   expect(rowLabelFor(t, 'Blue Hole')).toContain('Dive 1');
   expect(rowLabelFor(t, 'Canyon')).toContain('Dive 2');
 });

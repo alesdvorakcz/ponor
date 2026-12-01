@@ -4,7 +4,7 @@ import type { Dive } from './types';
 /** The only fields numbering depends on. */
 export type DiveOrdering = Pick<
   Dive,
-  'id' | 'status' | 'date' | 'timeIn' | 'manualOrder' | 'createdAt'
+  'id' | 'date' | 'timeIn' | 'manualOrder' | 'createdAt'
 >;
 
 /**
@@ -108,7 +108,7 @@ export function isDiveCount(value: unknown): value is number {
  * after the fact; a dive the diver has placed by hand sorts before one they
  * haven't, on the same reasoning, one tier further down.
  *
- * Planned dives are absent from the result: they have no number until completed.
+ * Every dive is numbered (#40): a dive written before diving is an ordinary dive.
  *
  * Called during render, so nothing here may throw, and the result must be the
  * same regardless of input array order or which device computed it:
@@ -217,7 +217,7 @@ export function assignDiveNumbers(
   if (!Array.isArray(dives)) return new Map();
   const offset = isDiveCount(divesBefore) ? divesBefore : 0;
 
-  const logged = dives.filter((d) => d && d.status === 'logged').sort(compareDiveOrder);
+  const ordered = dives.filter((d) => d).sort(compareDiveOrder);
 
   // A repeated id is a data-integrity bug — id is the primary key — but it IS
   // reachable from here: a paginated dive list that concatenates overlapping
@@ -228,7 +228,7 @@ export function assignDiveNumbers(
   // instead, so the result matches what numbering the same dives without the
   // repeat would produce.
   const seenIds = new Set<string>();
-  const deduped = logged.filter((d) => {
+  const deduped = ordered.filter((d) => {
     if (seenIds.has(d.id)) return false;
     seenIds.add(d.id);
     return true;

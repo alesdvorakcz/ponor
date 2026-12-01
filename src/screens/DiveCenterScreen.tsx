@@ -54,9 +54,7 @@ import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../t
  * `divesWithCenter` (domain/centerDives.ts) owns it, and its docblock carries the whole rule and
  * why it is not `siteIdentityOf`. Two consequences are visible here: a dive that carries a
  * `center_id` is decided by that id alone, so this page never claims another centre's dives; and
- * §2.4's planned dives are excluded, so a page opened from a *plan* with this centre reads
- * `0 dives` — which is the same answer the Map's site sheet gives a planned dive, for the same
- * reason, rather than an inconsistency introduced here.
+ * every dive with this centre counts (#40), one written before diving included.
  *
  * ── The three states, kept apart ──────────────────────────────────────────────────────────
  *

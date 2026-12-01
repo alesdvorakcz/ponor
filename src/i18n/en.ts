@@ -305,8 +305,6 @@ export const en = {
       refusal: 'Give it a name or a type.',
       usedOn_one: 'Used on {{count, figure}} dive',
       usedOn_other: 'Used on {{count, figure}} dives',
-      plannedToo_one: 'on {{count, figure}} planned dive',
-      plannedToo_other: 'on {{count, figure}} planned dives',
       retire: 'Retire item',
       retireNote_one: 'It leaves the dive form, and stays on the {{count, figure}} dive it went on.',
       retireNote_other: 'It leaves the dive form, and stays on the {{count, figure}} dives it went on.',
@@ -314,7 +312,7 @@ export const en = {
       retiredSince: 'Retired {{date}}',
       retiredOn_one: 'Retired {{date}} · on {{count, figure}} dive',
       retiredOn_other: 'Retired {{date}} · on {{count, figure}} dives',
-      /** The retired line: its figures (`retiredOn`, then `plannedToo` when plans hold it too), then why it is gone. */
+      /** The retired line: its figures (`retiredOn`), then why it is gone. */
       retiredLine: '{{figures}} — the dive form no longer offers it.',
       unretire: 'Put back in use',
       delete: 'Delete item',
@@ -388,8 +386,6 @@ export const en = {
       trend: 'Trend',
       lastDive: 'Last dive',
       nothingLogged: 'Nothing to count yet. Log a dive and this fills itself in.',
-      onlyPlanned:
-        'Nothing to count yet. A planned dive isn’t one you’ve done — complete it after surfacing and it lands here.',
       /**
        * **What would fill this counter, said as an instruction rather than as a diagnosis**
        * (M3n). It read "None of your dives names one that knows its country yet", which is

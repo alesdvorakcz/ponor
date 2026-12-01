@@ -1,4 +1,5 @@
 import { dive } from './diveFixture';
+import { assignDiveNumbers } from './diveNumber';
 import {
   countriesVisited,
   currency,
@@ -9,46 +10,32 @@ import {
 } from './logbookStats';
 import { type Dive, type Tank } from './types';
 
+/** A fixed "today" for the figures that skip a dive dated after it (#40). */
+const TODAY = '2026-09-04';
+
 /**
  * §3's three Stats figures, computed once for both callers — the summary line under the Dives
  * title (M1l) and M3's Stats screen. What these tests are about is the three ways this figure
- * set can be wrong while looking perfectly plausible: a planned dive counted, a missing reading
+ * set can be wrong while looking perfectly plausible: a dive left out of the count, a missing reading
  * treated as a zero, and a corrupt value poisoning the whole total.
  */
 
 describe('logbookStats', () => {
-  // **The rule most likely to ship missing** (§2.4: a planned dive is "excluded from stats and
-  // dive numbering"). A test that seeds three ordinary logged dives passes whether or not the
-  // exclusion exists, so every assertion here has a plan in the input.
-  //
-  // All three figures, not just the count: a plan set up on the boat carries a site and often a
-  // cylinder, and nothing stops it carrying a depth — §1 never blocks a save — so a plan that
-  // slipped into the population would drag the deepest figure as readily as the count.
-  it('leaves planned dives out of all three figures', () => {
+  // **#40: every dive counts.** A dive written before diving is an ordinary dive, so the title
+  // line counts it, adds its time and lets its depth stand as the deepest — even one dated after
+  // today, which only the "where have you been / how recently" figures below skip.
+  it('counts every dive in all three figures, one dated ahead included', () => {
     const stats = logbookStats([
-      dive({ status: 'logged', durationMin: 40, maxDepthM: 18 }),
-      dive({ status: 'planned', durationMin: 60, maxDepthM: 45 }),
+      dive({ durationMin: 40, maxDepthM: 18, date: '2026-08-31' }),
+      dive({ durationMin: 60, maxDepthM: 45, date: '2099-01-01' }),
     ]);
-    expect(stats).toEqual({ dives: 1, minutes: 40, deepestM: 18 });
+    expect(stats).toEqual({ dives: 2, minutes: 100, deepestM: 45 });
   });
 
-  // A logbook holding nothing but plans is not an empty one — it has been used — and it has no
-  // logged dive to report. `0 dives` over an "Up next" section is the true reading, and it is
-  // the case the screen actually renders (DivesScreen.test.tsx has the other half).
-  it('reports a logbook of plans as holding no dives at all', () => {
-    expect(logbookStats([dive({ status: 'planned', durationMin: 55, maxDepthM: 30 })])).toEqual({
-      dives: 0,
-      minutes: null,
-      deepestM: null,
-    });
-  });
-
-  // Exact-match on `'logged'`, the convention `assignDiveNumbers` and `splitPlanned` already
-  // follow: a status this build has never heard of (an older client, M2 sync) is not
-  // affirmatively logged, so it is not counted rather than being counted by default.
-  it('counts only what is affirmatively logged', () => {
-    const odd = { ...dive({ durationMin: 30 }), status: 'archived' } as unknown as ReturnType<typeof dive>;
-    expect(logbookStats([odd]).dives).toBe(0);
+  // A dive written before diving usually has no time and no depth yet: it is counted and adds
+  // nothing to the two figures it has no reading for.
+  it('counts a dive that records nothing without inventing a reading', () => {
+    expect(logbookStats([dive({ date: '2099-01-01' })])).toEqual({ dives: 1, minutes: null, deepestM: null });
   });
 
   it('adds up the durations and takes the deepest depth', () => {
@@ -188,6 +175,43 @@ const gasDive = (litresPerMin: number, over: Partial<Dive> = {}): Dive => {
 /** The two catalogue columns a country count reads (§6), and nothing else. */
 const site = (id: string, country: string | null): SiteCountry => ({ id, country });
 
+// #40: the test that ties the figures together — a dive dated after today is a dive in the title
+// line and the numbering, and not yet a visit, a day since, or a breath of gas.
+describe('a dive dated after today', () => {
+  it('is numbered and counted in the title figures but not in days-since, sites or countries visited, or RMV', () => {
+    const ahead = gasDive(30, {
+      id: 'ahead',
+      date: '2026-09-20',
+      durationMin: 50,
+      maxDepthM: 40,
+      siteId: 'site-eg',
+      siteName: 'Blue Hole',
+    });
+    const done = gasDive(10, {
+      id: 'done',
+      date: '2026-08-31',
+      maxDepthM: 18,
+      siteId: 'site-hr',
+      siteName: 'Kotelna',
+    });
+    const logbook = [ahead, done];
+    const catalogue = [site('site-hr', 'HR'), site('site-eg', 'EG')];
+
+    expect(assignDiveNumbers(logbook, 0)).toEqual(
+      new Map([
+        ['done', 1],
+        ['ahead', 2],
+      ]),
+    );
+    expect(logbookStats(logbook)).toEqual({ dives: 2, minutes: 100, deepestM: 40 });
+
+    expect(currency(logbook, TODAY)).toEqual({ lastDate: '2026-08-31', days: 4, refresher: false });
+    expect(sitesVisited(logbook, TODAY)).toBe(1);
+    expect(countriesVisited(logbook, catalogue, TODAY)).toBe(1);
+    expect(rmvTrend(logbook, TODAY)).toEqual({ recent: 10, recentValues: [10], previous: null });
+  });
+});
+
 /**
  * §3's *"sites visited"*. Identity itself is `siteIdentityOf`'s and is pinned in
  * `siteIdentity.test.ts`; what is asserted here is that this figure reads it, applies the same
@@ -196,44 +220,50 @@ const site = (id: string, country: string | null): SiteCountry => ({ id, country
 describe('sitesVisited', () => {
   it('counts each place once however many dives are at it', () => {
     expect(
-      sitesVisited([
-        dive({ siteName: 'Kotelna' }),
-        dive({ siteName: 'Kotelna' }),
-        dive({ siteName: 'Divoká Šárka' }),
-      ]),
+      sitesVisited(
+        [dive({ siteName: 'Kotelna' }), dive({ siteName: 'Kotelna' }), dive({ siteName: 'Divoká Šárka' })],
+        TODAY,
+      ),
     ).toBe(2);
   });
 
   // The fold (§2.3) reaches this figure because it reads `siteIdentityOf` rather than the raw
   // snapshot. Without it a diver who typed `kotelna` once has been to one more place.
   it('reads two spellings of one name as one site', () => {
-    expect(sitesVisited([dive({ siteName: 'Kotelna' }), dive({ siteName: 'kotelna' })])).toBe(1);
+    expect(sitesVisited([dive({ siteName: 'Kotelna' }), dive({ siteName: 'kotelna' })], TODAY)).toBe(1);
   });
 
-  // **The rule most likely to ship missing**, and it is the one figure on this screen that is a
-  // claim about the diver's life rather than about their arithmetic: a site you are going to
-  // dive next week is not a site visited. Seeded with a plan at a place no logged dive names,
-  // so the exclusion is what the number depends on.
-  it('leaves planned dives out', () => {
+  // **The one figure on this screen that is a claim about the diver's life** rather than about
+  // their arithmetic: a site you are going to dive next week is not a site visited. Seeded with
+  // a dive dated ahead at a place no earlier dive names, so the date rule is what the number
+  // depends on.
+  it('leaves a dive dated after today out', () => {
     expect(
-      sitesVisited([
-        dive({ status: 'logged', siteName: 'Kotelna' }),
-        dive({ status: 'planned', siteName: 'Blue Hole' }),
-      ]),
+      sitesVisited(
+        [
+          dive({ date: '2026-08-31', siteName: 'Kotelna' }),
+          dive({ date: '2026-09-05', siteName: 'Blue Hole' }),
+        ],
+        TODAY,
+      ),
     ).toBe(1);
+  });
+
+  it('counts a dive dated today', () => {
+    expect(sitesVisited([dive({ date: TODAY, siteName: 'Kotelna' })], TODAY)).toBe(1);
   });
 
   // A dive that names no place is nowhere, and — the half a sentinel key would get wrong —
   // several of them are not one place either.
   it('counts no site for dives that name none', () => {
-    expect(sitesVisited([dive(), dive(), dive()])).toBe(0);
-    expect(sitesVisited([dive({ siteName: 'Kotelna' }), dive(), dive()])).toBe(1);
+    expect(sitesVisited([dive(), dive(), dive()], TODAY)).toBe(0);
+    expect(sitesVisited([dive({ siteName: 'Kotelna' }), dive(), dive()], TODAY)).toBe(1);
   });
 
   it('has nothing to count in an empty logbook, and survives a corrupt read', () => {
-    expect(sitesVisited([])).toBe(0);
-    expect(sitesVisited(null as unknown as [])).toBe(0);
-    expect(sitesVisited([dive({ siteName: 'Kotelna' }), null, undefined] as unknown as Dive[])).toBe(1);
+    expect(sitesVisited([], TODAY)).toBe(0);
+    expect(sitesVisited(null as unknown as [], TODAY)).toBe(0);
+    expect(sitesVisited([dive({ siteName: 'Kotelna' }), null, undefined] as unknown as Dive[], TODAY)).toBe(1);
   });
 });
 
@@ -249,6 +279,7 @@ describe('countriesVisited', () => {
       countriesVisited(
         [dive({ siteId: 'site-hr' }), dive({ siteId: 'site-hr2' }), dive({ siteId: 'site-eg' })],
         sites,
+        TODAY,
       ),
     ).toBe(2);
   });
@@ -258,7 +289,7 @@ describe('countriesVisited', () => {
   // typed — see `countriesVisited`'s own docblock.
   it('reads one country code spelled two ways as one country', () => {
     expect(
-      countriesVisited([dive({ siteId: 'a' }), dive({ siteId: 'b' })], [site('a', 'hr'), site('b', ' HR ')]),
+      countriesVisited([dive({ siteId: 'a' }), dive({ siteId: 'b' })], [site('a', 'hr'), site('b', ' HR ')], TODAY),
     ).toBe(1);
   });
 
@@ -267,7 +298,7 @@ describe('countriesVisited', () => {
   // A site with no country is not a country; the screen turns the nought into a dash and says
   // where countries come from.
   it('learns no country from a site that does not know its own', () => {
-    expect(countriesVisited([dive({ siteId: 'a' }), dive({ siteId: 'b' })], [site('a', null), site('b', '')])).toBe(0);
+    expect(countriesVisited([dive({ siteId: 'a' }), dive({ siteId: 'b' })], [site('a', null), site('b', '')], TODAY)).toBe(0);
   });
 
   // A dive with only a name — every dive in a logbook that has never synced — reaches no
@@ -275,35 +306,37 @@ describe('countriesVisited', () => {
   // pin: a name is not a place on the earth, and `platform/geocode.ts` owns turning a pin into
   // a country (§4.1).
   it('infers nothing from a dive that names no catalogue site', () => {
-    expect(countriesVisited([dive({ siteName: 'Kotelna' }), dive({ centerName: 'Nautica' })], sites)).toBe(0);
+    expect(countriesVisited([dive({ siteName: 'Kotelna' }), dive({ centerName: 'Nautica' })], sites, TODAY)).toBe(0);
   });
 
   // A dive pointing at a site this device has not pulled yet is not an error and not a country:
   // the app simply does not know that site.
   it('counts nothing for a site the device does not hold', () => {
-    expect(countriesVisited([dive({ siteId: 'site-unknown' })], sites)).toBe(0);
+    expect(countriesVisited([dive({ siteId: 'site-unknown' })], sites, TODAY)).toBe(0);
   });
 
-  // §2.4 again, and here it would be the app claiming the diver has been to a country they have
+  // #40 again, and here it would be the app claiming the diver has been to a country they have
   // only booked a trip to.
-  it('leaves planned dives out', () => {
+  it('leaves a dive dated after today out', () => {
     expect(
       countriesVisited(
-        [dive({ status: 'logged', siteId: 'site-hr' }), dive({ status: 'planned', siteId: 'site-eg' })],
+        [dive({ date: '2026-08-31', siteId: 'site-hr' }), dive({ date: '2026-09-05', siteId: 'site-eg' })],
         sites,
+        TODAY,
       ),
     ).toBe(1);
   });
 
   it('survives an empty or corrupt read of either side', () => {
-    expect(countriesVisited([], sites)).toBe(0);
-    expect(countriesVisited([dive({ siteId: 'site-hr' })], [])).toBe(0);
-    expect(countriesVisited(null as unknown as [], sites)).toBe(0);
-    expect(countriesVisited([dive({ siteId: 'site-hr' })], null as unknown as [])).toBe(0);
+    expect(countriesVisited([], sites, TODAY)).toBe(0);
+    expect(countriesVisited([dive({ siteId: 'site-hr' })], [], TODAY)).toBe(0);
+    expect(countriesVisited(null as unknown as [], sites, TODAY)).toBe(0);
+    expect(countriesVisited([dive({ siteId: 'site-hr' })], null as unknown as [], TODAY)).toBe(0);
     expect(
       countriesVisited(
         [dive({ siteId: 'site-hr' }), null] as unknown as Dive[],
         [site('site-hr', 'HR'), null] as unknown as SiteCountry[],
+        TODAY,
       ),
     ).toBe(1);
   });
@@ -311,7 +344,7 @@ describe('countriesVisited', () => {
 
 /**
  * §3's *"RMV trend"*, read as §3's own *"counters first"*: a recent mean and the mean before it.
- * The three ways this goes wrong quietly are a plan in the population, a dive with no gas
+ * The three ways this goes wrong quietly are a dive that has not happened in the window, a dive with no gas
  * counted as a zero, and — the one no other figure in this module can have — the answer
  * depending on the order the caller happened to hand the dives in.
  */
@@ -322,7 +355,7 @@ describe('rmvTrend', () => {
   );
 
   it('averages the recent window and the window before it', () => {
-    expect(rmvTrend(improving)).toEqual({ recent: 10, recentValues: [10, 10, 10, 10, 10], previous: 20 });
+    expect(rmvTrend(improving, TODAY)).toEqual({ recent: 10, recentValues: [10, 10, 10, 10, 10], previous: 20 });
   });
 
   // **The window's own dives, oldest first** (M3d). The figure is a mean and a mean survives a
@@ -334,7 +367,7 @@ describe('rmvTrend', () => {
     const trip = [18, 17, 15, 14, 12].map((value, index) =>
       gasDive(value, { date: `2026-08-${String(index + 1).padStart(2, '0')}` }),
     );
-    expect(rmvTrend([...trip].reverse())?.recentValues).toEqual([18, 17, 15, 14, 12]);
+    expect(rmvTrend([...trip].reverse(), TODAY)?.recentValues).toEqual([18, 17, 15, 14, 12]);
   });
 
   // **The guard the rest of this block rests on.** Every other figure in this module is
@@ -343,9 +376,9 @@ describe('rmvTrend', () => {
   // hands one site's dives, so a function reading the ends of the array would report the trend
   // backwards on one caller and correctly on the other.
   it('gives the same answer whatever order the dives arrive in', () => {
-    const answer = rmvTrend(improving);
-    expect(rmvTrend([...improving].reverse())).toEqual(answer);
-    expect(rmvTrend([improving[3]!, improving[9]!, improving[0]!, ...improving.slice(4, 9), improving[1]!, improving[2]!])).toEqual(
+    const answer = rmvTrend(improving, TODAY);
+    expect(rmvTrend([...improving].reverse(), TODAY)).toEqual(answer);
+    expect(rmvTrend([improving[3]!, improving[9]!, improving[0]!, ...improving.slice(4, 9), improving[1]!, improving[2]!], TODAY)).toEqual(
       answer,
     );
   });
@@ -356,7 +389,7 @@ describe('rmvTrend', () => {
     const many = Array.from({ length: 30 }, (_, index) =>
       gasDive(index < 25 ? 20 : 10, { date: `2026-08-${String(index + 1).padStart(2, '0')}` }),
     );
-    expect(rmvTrend(many)).toEqual({ recent: 10, recentValues: [10, 10, 10, 10, 10], previous: 20 });
+    expect(rmvTrend(many, TODAY)).toEqual({ recent: 10, recentValues: [10, 10, 10, 10, 10], previous: 20 });
   });
 
   // **A dive with no gas recorded is skipped, never counted as zero** — RMV needs an average
@@ -369,35 +402,32 @@ describe('rmvTrend', () => {
       dive({ date: '2026-08-02' }),
       dive({ date: '2026-08-03', durationMin: 40, maxDepthM: 18 }),
     ];
-    expect(rmvTrend(dives)).toEqual({ recent: 10, recentValues: [10], previous: null });
+    expect(rmvTrend(dives, TODAY)).toEqual({ recent: 10, recentValues: [10], previous: null });
   });
 
   // No earlier window means no trend — a direction stated from one figure is a direction made
   // up. The caller draws the recent figure and nothing beside it.
   it('reports no previous window when nothing precedes the recent one', () => {
-    expect(rmvTrend([gasDive(14, { date: '2026-08-01' })])).toEqual({
+    expect(rmvTrend([gasDive(14, { date: '2026-08-01' })], TODAY)).toEqual({
       recent: 14,
       recentValues: [14],
       previous: null,
     });
   });
 
-  // §2.4, on the figure where a plan can carry a full cylinder spec: a dive set up on the boat
-  // has a starting pressure and no ending one, but nothing stops it carrying both.
-  it('leaves planned dives out', () => {
+  // #40, on the figure where a dive written before diving can carry a full cylinder spec: a
+  // trend is about gas the diver has breathed, so a dive dated after today is not in the window.
+  it('leaves a dive dated after today out', () => {
     expect(
-      rmvTrend([
-        gasDive(10, { date: '2026-08-01', status: 'logged' }),
-        gasDive(20, { date: '2026-08-02', status: 'planned' }),
-      ]),
+      rmvTrend([gasDive(10, { date: '2026-08-01' }), gasDive(20, { date: '2026-09-05' })], TODAY),
     ).toEqual({ recent: 10, recentValues: [10], previous: null });
   });
 
   it('has nothing to say about a logbook with no gas in it, and survives a corrupt read', () => {
-    expect(rmvTrend([])).toBeNull();
-    expect(rmvTrend([dive(), dive({ durationMin: 40 })])).toBeNull();
-    expect(rmvTrend(null as unknown as [])).toBeNull();
-    expect(rmvTrend([gasDive(12), null, undefined] as unknown as Dive[])).toEqual({
+    expect(rmvTrend([], TODAY)).toBeNull();
+    expect(rmvTrend([dive(), dive({ durationMin: 40 })], TODAY)).toBeNull();
+    expect(rmvTrend(null as unknown as [], TODAY)).toBeNull();
+    expect(rmvTrend([gasDive(12), null, undefined] as unknown as Dive[], TODAY)).toEqual({
       recent: 12,
       recentValues: [12],
       previous: null,
@@ -407,7 +437,7 @@ describe('rmvTrend', () => {
 
 /**
  * §3's *currency* — *"days since your last dive, refresher nudge after 6 months"*. The failure
- * this block exists for is the one the brief names: a plan for next week's trip answering "when
+ * this block exists for is the one the brief names: a dive written for next week's trip answering "when
  * did you last dive", which is the difference between "you dived yesterday" and "you have a
  * dive booked".
  */
@@ -423,23 +453,20 @@ describe('currency', () => {
     expect(currency([dive({ date: today })], today)?.days).toBe(0);
   });
 
-  // **§2.4, and the figure it matters most on.** A plan dated today over a logged dive from
-  // last winter would tell a diver they are current when they have not been wet in months —
-  // which is exactly the reading a refresher nudge exists to prevent.
+  // **The figure a dive written before diving matters most on** (#40). One dated after today over
+  // a dive from last winter would tell a diver they are current when they have not been wet in
+  // months — which is exactly the reading a refresher nudge exists to prevent.
   it('answers from the last dive that happened, not from the next one booked', () => {
-    const since = currency(
-      [dive({ status: 'planned', date: today }), dive({ status: 'logged', date: '2026-01-15' })],
-      today,
-    );
+    const since = currency([dive({ date: '2026-09-10' }), dive({ date: '2026-01-15' })], today);
     expect(since?.lastDate).toBe('2026-01-15');
     expect(since?.days).toBe(232);
   });
 
   // §10's own ruling for carry-over, applied to the question it was written about: a dive that
-  // has not happened yet is not recent. A logged dive dated ahead of today is a typo or a plan
-  // filed under the wrong status, and either way it cannot say how long since the diver was in
-  // the water — so it is passed over rather than producing a negative count.
-  it('ignores a logged dive dated ahead of today', () => {
+  // has not happened yet is not recent. A dive dated ahead of today is a typo or a dive written
+  // before diving, and either way it cannot say how long since the diver was in the water — so
+  // it is passed over rather than producing a negative count.
+  it('ignores a dive dated ahead of today', () => {
     const since = currency([dive({ date: '2026-09-20' }), dive({ date: '2026-08-31' })], today);
     expect(since).toEqual({ lastDate: '2026-08-31', days: 4, refresher: false });
   });
@@ -456,11 +483,9 @@ describe('currency', () => {
     expect(currency([dive({ date: last })], today)).toEqual({ lastDate: last, days, refresher: true === expected });
   });
 
-  // A logbook of plans has been used and still has no currency to report — the same near-empty
-  // state `logbookStats` reports as `0 dives`, said in this figure's own terms.
+  // A logbook of dives all dated ahead has been used and still has no currency to report.
   it('has no answer for a logbook holding nothing that has happened', () => {
     expect(currency([], today)).toBeNull();
-    expect(currency([dive({ status: 'planned', date: today })], today)).toBeNull();
     expect(currency([dive({ date: '2026-09-20' })], today)).toBeNull();
   });
 

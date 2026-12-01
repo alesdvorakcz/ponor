@@ -48,21 +48,14 @@ import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../t
  * caller — see its docblock there for why a screen stopped being the right home for it. */
 
 /**
- * **What this screen says when the logbook has no dives in it** — and there are two answers,
- * because there are two ways to have none.
+ * **What this screen says when the logbook has no dives in it.**
  *
  * §0.6 takes the first-run screen seriously enough to make the empty logbook the one place the
  * depth palette is taught, and §1 forbids blocking; this screen is the second thing a new diver
  * meets and it has nothing to count. It could draw its whole inventory as dashes, and that was
  * rejected: eight dashes is a reproach, and the honest thing to say is not "nothing" but "log a
- * dive and this fills itself in".
- *
- * **The second sentence is §2.4 made visible**, and it is the near-empty case the rest of this
- * screen is built to get right. A logbook holding nothing but a plan has been *used* — the
- * diver set up tomorrow's dive on the boat — and telling them "log a dive" would be telling
- * them to do the thing they just did. What is true is that a plan is not a dive yet, which is
- * the same rule that keeps it out of every figure here (`logbookStats`, §2.4), said once in
- * words where a diver can see it rather than only enforced in arithmetic.
+ * dive and this fills itself in". Every dive counts (#40), so there is one way to have nothing:
+ * no dives at all.
  *
  * Neither names the `+`, deliberately: it is on the Dives tab and this screen has no capsule of
  * its own (see the screen's own docblock), so a sentence pointing at a control that is not on
@@ -70,9 +63,6 @@ import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../t
  */
 export function nothingLoggedMessage(): string {
   return t('stats.nothingLogged');
-}
-export function onlyPlannedMessage(): string {
-  return t('stats.onlyPlanned');
 }
 
 /**
@@ -306,31 +296,29 @@ export default function StatsScreen() {
 
   const stats = logbookStats(dives);
 
-  // **Nothing to count, and two ways to have nothing** — see `nothingLoggedMessage`. Keyed on
-  // `stats.dives`, the logged count, rather than on `dives.length`: §2.4 keeps a plan out of
-  // every figure on this screen, so a logbook of plans has nothing to show here even though it
-  // is not empty. `dives.length` is then what tells the two sentences apart, and it is the only
-  // thing on this screen that reads the raw list.
+  // **Nothing to count** — see `nothingLoggedMessage`. Every dive counts (#40), so this is the
+  // empty logbook.
   if (stats.dives === 0) {
     return (
       <View style={root}>
         {title}
         <View style={styles.centerFill}>
           <Text style={styles.messageText}>
-            {dives.length === 0 ? nothingLoggedMessage() : onlyPlannedMessage()}
+            {nothingLoggedMessage()}
           </Text>
         </View>
       </View>
     );
   }
 
-  const countries = countriesVisited(dives, catalogue.sites);
-  const trend = rmvTrend(dives);
+  const today = todayCalendarDate();
+  const countries = countriesVisited(dives, catalogue.sites, today);
+  const trend = rmvTrend(dives, today);
   // `todayCalendarDate()` reads the device's LOCAL calendar day (domain/datetime.ts, §4.1's
   // owner) — never `toISOString().slice(0, 10)`, which is the UTC day and told a diver in
   // Prague logging a night dive at 00:30 that it was yesterday. Passed in rather than read
   // inside `currency`, so that function stays a pure function of two values.
-  const since = currency(dives, todayCalendarDate());
+  const since = currency(dives, today);
 
   return (
     <View style={root}>
@@ -357,7 +345,7 @@ export default function StatsScreen() {
           {/* A count, so `0` is a figure rather than an absence — the rule `formatDiveCount`
               states for the same reason ("the count is always present, including `0 dives`"): a
               logbook whose dives name no place has been read, and nought is what it says. */}
-          <Counter label={t('stats.sites')} value={String(sitesVisited(dives))} styles={styles} />
+          <Counter label={t('stats.sites')} value={String(sitesVisited(dives, today))} styles={styles} />
           {/* **And this one is the opposite, which is why the two sit side by side.** `0`
               countries would read as "you have dived in no countries", which is false of anyone
               with a dive; what the figure actually reports is how many the app KNOWS, and today

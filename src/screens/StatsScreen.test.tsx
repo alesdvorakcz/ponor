@@ -24,7 +24,6 @@ import { logbookUnreadable } from '../domain/logbook';
 import StatsScreen, {
   countriesUnknownNote,
   nothingLoggedMessage,
-  onlyPlannedMessage,
   refresherMessage,
 } from './StatsScreen';
 
@@ -275,7 +274,6 @@ it('states nothing at all until the read has answered', async () => {
   const t = await show();
   expect(counters(t)).toEqual({});
   expect(textIn(t)).not.toContain(nothingLoggedMessage());
-  expect(textIn(t)).not.toContain(onlyPlannedMessage());
   expect(textIn(t).join(' ')).not.toContain('Couldn’t open');
 });
 
@@ -285,22 +283,28 @@ it('tells a first-run diver what would fill this screen', async () => {
   mockUseDives.mockReturnValue(divesState([]));
   const t = await show();
   expect(textIn(t)).toContain(nothingLoggedMessage());
-  expect(textIn(t)).not.toContain(onlyPlannedMessage());
   expect(counters(t)).toEqual({});
 });
 
-// **§2.4 made visible, and the near-empty case the rest of this screen is built around.** A
-// logbook holding nothing but a plan has been USED — the diver set tomorrow's dive up on the
-// boat — so "log a dive" would be telling them to do the thing they just did. What is true is
-// that a plan is not a dive yet, which is the same rule that keeps it out of every figure here.
-it('tells a diver whose logbook holds only plans that a plan is not a dive yet', async () => {
+// **#40: a dive written before diving is a dive.** A logbook holding nothing but one dated ahead
+// is not empty and says so — the title figures count it — while the figures that are about where
+// the diver has been, and how recently, have nothing to report yet and stay dashes.
+it('counts a lone dive dated ahead in the title figures and leaves the visit figures empty', async () => {
   mockUseDives.mockReturnValue(
-    divesState([dive({ status: 'planned', date: daysAgo(-2), siteName: 'Vis', maxDepthM: 30 })]),
+    divesState([dive({ date: daysAgo(-2), siteName: 'Vis', maxDepthM: 30 })]),
   );
   const t = await show();
-  expect(textIn(t)).toContain(onlyPlannedMessage());
   expect(textIn(t)).not.toContain(nothingLoggedMessage());
-  expect(counters(t)).toEqual({});
+  expect(counters(t)).toEqual({
+    Dives: '1',
+    Underwater: NO_FIGURE,
+    Deepest: '30.0 m',
+    Sites: '0',
+    Countries: NO_FIGURE,
+    RMV: NO_FIGURE,
+    Trend: NO_FIGURE,
+    'Last dive': NO_FIGURE,
+  });
 });
 
 /**
@@ -353,15 +357,15 @@ it('renders §3’s three figures, and the Dives header states the same three', 
   expect(rows).toMatchObject({ Dives: '8', Underwater: '5 h 37 min', Deepest: '41.2 m' });
 });
 
-// §2.4 on the screen rather than in the domain: a plan carries a site, often a cylinder, and
-// nothing stops it carrying a depth — so one that slipped into the population would drag every
-// figure here at once. Seeded deeper, longer and somewhere new than anything logged.
-it('leaves a planned dive out of every figure on the screen', async () => {
+// #40 on the screen rather than in the domain: a dive dated ahead is a dive — it is in the count,
+// the time and the deepest — but not yet a place visited, a country, a breath of gas or a day
+// since. Seeded deeper, longer and somewhere new than anything done, so each figure that should
+// ignore it would visibly move if it did not.
+it('counts a dive dated ahead in the title figures and in none of the visit figures', async () => {
   mockUseDives.mockReturnValue(
     divesState([
       ...logbook(),
       gasDive(20, {
-        status: 'planned',
         date: daysAgo(-3),
         siteId: 'site-mt',
         siteName: 'Blue Hole II',
@@ -371,14 +375,10 @@ it('leaves a planned dive out of every figure on the screen', async () => {
     ]),
   );
   mockUseDiveSites.mockReturnValue(catalogueState([site({ id: 'site-mt', country: 'MT' })]));
-  // The same eight figures the logged-only logbook produces, written out rather than compared
-  // against a second render: every one of them would move if the plan were counted — a ninth
-  // dive, ninety more minutes, a deeper deepest, a sixth site, a first country, an RMV out of
-  // nowhere, and "Today" instead of two days ago.
   expect(counters(await show())).toEqual({
-    Dives: '8',
-    Underwater: '5 h 37 min',
-    Deepest: '41.2 m',
+    Dives: '9',
+    Underwater: '7 h 7 min',
+    Deepest: '60.0 m',
     Sites: '5',
     Countries: NO_FIGURE,
     RMV: NO_FIGURE,
@@ -588,9 +588,9 @@ it('counts the days since the last dive that actually happened', async () => {
   mockUseDives.mockReturnValue(
     divesState([
       dive({ date: daysAgo(12) }),
-      // A plan for next week must not answer "when did you last dive" — §2.4, and the
+      // A dive written for next week must not answer "when did you last dive" — #40, and the
       // difference between "you dived yesterday" and "you have a dive booked".
-      dive({ status: 'planned', date: daysAgo(-7) }),
+      dive({ date: daysAgo(-7) }),
     ]),
   );
   expect(counters(await show())['Last dive']).toBe('12 days ago');
@@ -695,16 +695,11 @@ describe('in Czech', () => {
     expect(said).not.toContain('Deepest');
   });
 
-  /** The three sentences this screen says when it has nothing, or nothing but a reason. */
+  /** The sentence this screen says when it has nothing to count. */
   it('says what it cannot count, in Czech', async () => {
     mockUseDives.mockReturnValue(divesState([]));
     const empty = await show();
     expect(textIn(empty).join(' ')).toContain('Zatím není co počítat.');
-    await cleanup();
-
-    mockUseDives.mockReturnValue(divesState([dive({ id: 'p', status: 'planned' })]));
-    const planned = await show();
-    expect(textIn(planned).join(' ')).toContain('Plánovaný ponor není ponor, který jste odpotápěli');
   });
 
   /** The countries note, which is the one sentence on this screen explaining a structural dash. */

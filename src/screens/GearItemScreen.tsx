@@ -21,8 +21,6 @@ import { confirmDestructive } from '../platform/confirmDestructive';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
 
-const METADATA_SEPARATOR = ' · ';
-
 /** One tile's drawing in the ink and on the ground the tile wears (`OptionChips`' `icon` prop). */
 function gearTileIcon(option: string | number, ink: ColorValue, ground: ColorValue): ReactNode {
   return <ConditionIcon name={gearIcon(String(option))} ink={ink} ground={ground} />;
@@ -65,7 +63,7 @@ export interface GearItemScreenProps {
  * the only read, no second query; a draft rather than react-hook-form for two fields).
  *
  * **What it offers follows the counts** (`useGearUse`): *Retire* for an item dives hold, *Delete* only
- * for one **no dive of any status holds**. Delete is offered only when the count has *answered*
+ * for one **no dive holds**. Delete is offered only when the count has *answered*
  * (`resolved && error === undefined`): a failed read resolves with an empty map, which reads as
  * "nobody holds it", and "could not count" is not "never used".
  *
@@ -121,11 +119,10 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
 
   const counted = useResolved && useError === undefined;
   const dives = (item !== null && use.get(item.id)?.dives) || 0;
-  const holders = (item !== null && use.get(item.id)?.holders) || 0;
   const retired = item?.retiredAt != null;
   // Ruling R5: Delete needs a count that answered AND said nobody holds the item.
-  const deletable = item !== null && counted && holders === 0;
-  const retirable = item !== null && !retired && !(counted && holders === 0);
+  const deletable = item !== null && counted && dives === 0;
+  const retirable = item !== null && !retired && !(counted && dives === 0);
 
   /**
    * What the diver changed, as a patch; undefined when the draft says the item would hold nothing.
@@ -201,14 +198,9 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
     });
   };
 
-  // Dives only plans hold, said after the logged figure on both lines: they are why an item on
-  // *0 dives* still offers no Delete.
-  const plannedOnly = holders - dives;
-  const planned = plannedOnly > 0 ? [t('gear.plannedToo', { count: plannedOnly })] : [];
-  const usedLine = [t('gear.usedOn', { count: dives }), ...planned].join(METADATA_SEPARATOR);
+  const usedLine = t('gear.usedOn', { count: dives });
   const retiredOn = item?.retiredAt == null ? null : retiredDate(item.retiredAt);
-  const retiredFigures = (date: string) =>
-    [t('gear.retiredOn', { date, count: dives }), ...planned].join(METADATA_SEPARATOR);
+  const retiredFigures = (date: string) => t('gear.retiredOn', { date, count: dives });
 
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
@@ -258,7 +250,7 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
               : t('gear.retiredSince', { date: retiredOn })}
           </Text>
         )}
-        {item !== null && !retired && counted && holders > 0 && <Text style={styles.gearStateLine}>{usedLine}</Text>}
+        {item !== null && !retired && counted && dives > 0 && <Text style={styles.gearStateLine}>{usedLine}</Text>}
 
         {retired && (
           <ActionRow

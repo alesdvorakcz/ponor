@@ -395,7 +395,7 @@ it('draws the note in its own muted mono', async () => {
 /**
  * `divesAtSite` owns the rule and states it; what this screen has to get right is that it asks
  * that question rather than a looser one. A dive at another site with the same name, a dive whose
- * CENTRE is called Kotelna, and a planned dive here are the three a looser rule would let through.
+ * CENTRE is called Kotelna are the two a looser rule would let through.
  */
 it('lists the dives that were at this site and no others', async () => {
   mockUseDives.mockReturnValue(
@@ -404,7 +404,6 @@ it('lists the dives that were at this site and no others', async () => {
       dive({ siteId: 's2', siteName: 'Kotelna', maxDepthM: 30.5 }),
       dive({ siteName: 'Divoká Šárka', maxDepthM: 22.4 }),
       dive({ centerName: 'Kotelna', maxDepthM: 27.7 }),
-      dive({ status: 'planned', siteId: 's1', siteName: 'Kotelna', maxDepthM: 11.1 }),
     ]),
   );
   const text = textIn(await show());
@@ -414,6 +413,14 @@ it('lists the dives that were at this site and no others', async () => {
   expect(text).not.toContain('22.4');
   expect(text).not.toContain('27.7');
   expect(text).not.toContain('11.1');
+});
+
+// #40: a dive written before diving is an ordinary dive, so the page counts it.
+it('counts a dive here dated ahead, like any other', async () => {
+  mockUseDives.mockReturnValue(
+    divesState([atKotelna({ maxDepthM: 18.2 }), atKotelna({ date: '2099-01-01', maxDepthM: 31.1 })]),
+  );
+  expect(textIn(await show())).toContain('2 dives · deepest 31.1 m · 12 °C');
 });
 
 /**

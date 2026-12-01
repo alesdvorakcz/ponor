@@ -36,10 +36,9 @@ export interface MapFocus {
    * page, the centre's page — said by the page that pushed it (#27's second review).
    *
    * Only then is "this record's page" the page beneath the map, so only then may a link to it go
-   * back instead of pushing a copy (`MapScreen`'s `openPage`). A planned dive's map is pointed at
-   * the plan's SITE but pushed over the plan, and a link into a running app is pushed over
-   * whatever was showing: going back from either would land on the wrong page, so neither sets
-   * it. Absent means no — a link from outside the app never claims it.
+   * back instead of pushing a copy (`MapScreen`'s `openPage`). A link into a running app is
+   * pushed over whatever was showing: going back from it would land on the wrong page, so it
+   * does not set it. Absent means no — a link from outside the app never claims it.
    */
   overItsPage?: boolean;
 }
@@ -86,9 +85,8 @@ export interface FocusSources {
  *   because a `MapView` reads its region once (M3l) and a map opened on the wrong place could not
  *   be moved to the right one without a visible jump.
  * - `null` — the record is gone (deleted, or merged away by a pull), has no position a map can
- *   draw (`pointOf`; for a dive, its site's), or is not drawn at all: **a planned dive is never on
- *   the map** (§2.4), and `groupDivesByPlace` is the owner of that rule, so it is asked rather than
- *   restated here. The screen then opens the way the Map tab does, framing everything.
+ *   draw (`pointOf`; for a dive, its site's), or is on no mark (`groupDivesByPlace` is the owner of
+ *   that rule, so it is asked rather than restated here). The screen then opens the way the Map tab does, framing everything.
  * - a `FocusTarget` — found.
  *
  * **A site waits for the logbook as well as for the catalogue**, because whether its mark is the
@@ -96,7 +94,7 @@ export interface FocusSources {
  * select the dot for one frame and then a mark that replaced it. **A dive waits for both too**
  * (#39): its mark stands on its site's position, which only the catalogue holds.
  *
- * **Independent of the filter, on purpose.** It reads every logged dive rather than the places the
+ * **Independent of the filter, on purpose.** It reads every dive rather than the places the
  * filter currently draws, so switching *your dives* off does not make a focus disappear — the
  * Directions pill is about the place, not about what is switched on.
  */
@@ -107,7 +105,7 @@ export function focusTarget(focus: MapFocus, sources: FocusSources): FocusTarget
       const dive = sources.dives.find((row) => row?.id === focus.id);
       if (dive === undefined) return null;
       // **A dive is focused as its site's mark** (#39): the place `groupDivesByPlace` puts it in,
-      // which a dive with no site, a site with no position and a plan are in none of — so each of
+      // which a dive with no site and a site with no position are in none of — so each of
       // those is not focusable, and the dive's page shows no card to open it from.
       const place = groupDivesByPlace(sources.dives, sources.sites).find((group) =>
         group.dives.some((member) => member.id === dive.id),

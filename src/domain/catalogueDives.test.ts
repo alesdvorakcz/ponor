@@ -18,7 +18,6 @@ import {
 const pairing = (over: Partial<DiveCataloguePairing> = {}): DiveCataloguePairing => ({
   pairedId: null,
   snapshot: 'Kotelna',
-  status: 'logged',
   ...over,
 });
 
@@ -95,13 +94,13 @@ it('matches nothing for a row with no id', () => {
 });
 
 /**
- * §2.4: a plan is excluded from stats and numbering, and `groupDivesByPlace` already keeps one off
- * the map for the same reason. **The filter is inside this rule rather than at the call site** so
- * that a page's summary line and the rows beneath it cannot be computed from two different lists.
+ * #40: every dive belongs, whatever it records — a dive written before diving is an ordinary dive,
+ * and the rule asks nothing of the dive but its pair, so a page's summary line and the rows beneath
+ * it cannot be computed from two different lists.
  */
-it('excludes a planned dive by either tier', () => {
-  expect(diveBelongsToCatalogueRow(pairing({ status: 'planned', pairedId: 'r1' }), row())).toBe(false);
-  expect(diveBelongsToCatalogueRow(pairing({ status: 'planned', snapshot: 'Kotelna' }), row())).toBe(false);
+it('asks nothing of a dive but its pair, by either tier', () => {
+  expect(diveBelongsToCatalogueRow(pairing({ pairedId: 'r1', snapshot: null }), row())).toBe(true);
+  expect(diveBelongsToCatalogueRow(pairing({ snapshot: 'Kotelna' }), row())).toBe(true);
 });
 
 // Runs during render over rows a bad join can put holes in, so it never dereferences what it was
@@ -110,7 +109,7 @@ it('survives a row it cannot read', () => {
   expect(diveBelongsToCatalogueRow(null, row())).toBe(false);
   expect(diveBelongsToCatalogueRow(undefined, row())).toBe(false);
   expect(
-    diveBelongsToCatalogueRow({ pairedId: 7, snapshot: 12, status: 'logged' } as unknown as DiveCataloguePairing, row()),
+    diveBelongsToCatalogueRow({ pairedId: 7, snapshot: 12 } as unknown as DiveCataloguePairing, row()),
   ).toBe(false);
   expect(
     diveBelongsToCatalogueRow(pairing({ snapshot: 'Kotelna' }), { id: 9, name: 4 } as unknown as { id: string; name: null }),
@@ -129,7 +128,7 @@ describe('catalogueDiveLookup', () => {
   type Entry = { label: string; pairing: unknown } | null | undefined;
   const entry = (label: string, over: Partial<Record<keyof DiveCataloguePairing, unknown>>): Entry => ({
     label,
-    pairing: { pairedId: null, snapshot: null, status: 'logged', ...over },
+    pairing: { pairedId: null, snapshot: null, ...over },
   });
   const logbook: Entry[] = [
     // Found by name and logged before the paired dives, so a row's two runs must be merged by
@@ -148,9 +147,6 @@ describe('catalogueDiveLookup', () => {
     entry('empty id, named', { pairedId: '', snapshot: 'Kotelna' }),
     entry('numeric id, named', { pairedId: 7, snapshot: 'Kotelna' }),
     entry('numeric name', { snapshot: 42 }),
-    entry('a plan paired to r1', { pairedId: 'r1', status: 'planned' }),
-    entry('a plan by name', { snapshot: 'Železná', status: 'planned' }),
-    entry('no status', { snapshot: 'Kotelna', status: undefined }),
     null,
     undefined,
     { label: 'no pairing at all', pairing: null },

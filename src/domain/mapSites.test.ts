@@ -185,24 +185,23 @@ describe('groupDivesByPlace', () => {
     expect(places.map((place) => place.key)).toEqual(['site:s1', 'site:s2']);
   });
 
-  // §2.4: a plan is somewhere you intend to go. Keeping it would badge a mark 2 over a sheet
-  // whose depth summary — `logbookStats`, which excludes plans — describes 1.
-  it('leaves planned dives off the map entirely, badge and sheet alike', () => {
+  // #40: a dive written before diving is an ordinary dive, so it is on the map, in the badge and
+  // in the sheet — the badge and `logbookStats`' count describe the same dives.
+  it('puts a dive dated ahead on the map, badge and sheet alike', () => {
     const places = groupDivesByPlace(
       [
-        dive({ status: 'planned', siteId: 's1', siteName: 'Blue Hole' }),
-        dive({ status: 'logged', siteId: 's1', siteName: 'Blue Hole' }),
+        dive({ date: '2099-01-01', siteId: 's1', siteName: 'Blue Hole' }),
+        dive({ siteId: 's1', siteName: 'Blue Hole' }),
       ],
       [s1],
     );
-    expect(places[0]?.dives).toHaveLength(1);
-    expect(places[0]?.dives[0]?.status).toBe('logged');
+    expect(places[0]?.dives).toHaveLength(2);
   });
 
-  // ...and a site whose ONLY dive is planned is not a place of the diver's at all, which is the
-  // half a filter applied after grouping would get wrong.
-  it('draws no mark for a site holding nothing but a plan', () => {
-    expect(groupDivesByPlace([dive({ status: 'planned', siteId: 's1', siteName: 'Blue Hole' })], [s1])).toEqual([]);
+  // ...and a site whose ONLY dive is one written before diving is a place of the diver's.
+  it('draws a mark for a site holding nothing but a dive dated ahead', () => {
+    const places = groupDivesByPlace([dive({ date: '2099-01-01', siteId: 's1', siteName: 'Blue Hole' })], [s1]);
+    expect(places.map((place) => place.key)).toEqual(['site:s1']);
   });
 
   // The order the caller hands in is the order back out — groups by their first dive, and each
@@ -377,11 +376,11 @@ describe('waterTempRange', () => {
     ).toEqual({ coldestC: 20, warmestC: 20 });
   });
 
-  // §2.4 again: a plan carries no temperature, and if a diver typed one it is a forecast.
-  it('excludes planned dives, exactly as the badge and the depth summary do', () => {
-    expect(waterTempRange([dive({ status: 'planned', waterTempC: 30 }), dive({ waterTempC: 12 })])).toEqual({
+  // #40: every dive counts, exactly as the badge and the depth summary do.
+  it('includes a dive dated ahead, exactly as the badge and the depth summary do', () => {
+    expect(waterTempRange([dive({ date: '2099-01-01', waterTempC: 30 }), dive({ waterTempC: 12 })])).toEqual({
       coldestC: 12,
-      warmestC: 12,
+      warmestC: 30,
     });
   });
 });

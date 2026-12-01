@@ -429,7 +429,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   /**
    * **The place this map is pointed at, once the reads have found it** (issue #21) — or `'pending'`
    * while one it needs has not answered, or `null` when there is nothing to point at (no focus, a
-   * record that is gone or has no position, a planned dive). `domain/mapFocus.ts` owns which mark
+   * record that is gone or has no position). `domain/mapFocus.ts` owns which mark
    * a record is; this only says which reads have answered.
    */
   const target =
@@ -462,9 +462,8 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * site → map → site → map, and Back would walk the repeats.
    *
    * **Only when the map says it was pushed over that page** (`overItsPage`), never inferred from
-   * the focus alone: a planned dive's map is focused on the plan's SITE but sits over the plan, and
-   * a link into a running app sits over whatever was showing — going back from either would land
-   * on the wrong page and leave the site's own page unreachable from its map. Every other page is
+   * the focus alone: a link into a running app sits over whatever was showing — going back from
+   * it would land on the wrong page and leave the record's own page unreachable from its map. Every other page is
    * pushed as on the Map tab.
    */
   const openPage = (kind: MapFocusKind, id: string, href: Href) => {

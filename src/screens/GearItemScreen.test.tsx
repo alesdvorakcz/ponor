@@ -179,7 +179,7 @@ describe('a new item', () => {
 describe('an item in use', () => {
   it('shows the count and Retire, and Retire writes retiredAt with a typed rename, then leaves', async () => {
     const torch = item();
-    const t = await openEdit(torch, { [torch.id]: { dives: 27, holders: 27 } });
+    const t = await openEdit(torch, { [torch.id]: { dives: 27 } });
 
     expect(textIn(t)).toContain('Used on 27 dives');
     expect(textIn(t)).toContain('It leaves the dive form, and stays on the 27 dives it went on.');
@@ -199,7 +199,7 @@ describe('an item in use', () => {
 
   it('a plain Save sends only what changed, never retiredAt (the server returns it as +00:00)', async () => {
     const torch = item({ retiredAt: '2026-11-20T10:00:00+00:00' });
-    const t = await openEdit(torch, { [torch.id]: { dives: 3, holders: 3 } });
+    const t = await openEdit(torch, { [torch.id]: { dives: 3 } });
     await typeName(t, 'Torch 2');
     await press(t, 'Save item');
 
@@ -208,7 +208,7 @@ describe('an item in use', () => {
 
   it('a plain Save with a changed type sends only the type', async () => {
     const torch = item();
-    const t = await openEdit(torch, { [torch.id]: { dives: 3, holders: 3 } });
+    const t = await openEdit(torch, { [torch.id]: { dives: 3 } });
     await press(t, 'Type: Camera');
     await press(t, 'Save item');
 
@@ -224,7 +224,7 @@ describe('an item in use', () => {
 
     it('chooses no tile and says the value came from a newer version', async () => {
       const cave = item({ type: 'cavern' });
-      const t = await openEdit(cave, { [cave.id]: { dives: 3, holders: 3 } });
+      const t = await openEdit(cave, { [cave.id]: { dives: 3 } });
 
       expect(selectedTypes(t)).toEqual([]);
       expect(textIn(t)).toContain(NEWER);
@@ -232,7 +232,7 @@ describe('an item in use', () => {
 
     it('keeps it on a plain Save: a rename does not send the type', async () => {
       const cave = item({ type: 'cavern' });
-      const t = await openEdit(cave, { [cave.id]: { dives: 3, holders: 3 } });
+      const t = await openEdit(cave, { [cave.id]: { dives: 3 } });
       await typeName(t, 'Cave reel');
       await press(t, 'Save item');
 
@@ -241,7 +241,7 @@ describe('an item in use', () => {
 
     it('is replaced by a picked tile, which drops the note and is what Save sends', async () => {
       const cave = item({ type: 'cavern' });
-      const t = await openEdit(cave, { [cave.id]: { dives: 3, holders: 3 } });
+      const t = await openEdit(cave, { [cave.id]: { dives: 3 } });
       await press(t, 'Type: Torch');
 
       expect(selectedTypes(t)).toEqual(['Type: Torch']);
@@ -253,14 +253,14 @@ describe('an item in use', () => {
 
     it('says nothing for a type not recorded (null is not foreign)', async () => {
       const plain = item({ type: null });
-      const t = await openEdit(plain, { [plain.id]: { dives: 3, holders: 3 } });
+      const t = await openEdit(plain, { [plain.id]: { dives: 3 } });
       expect(textIn(t)).not.toContain(NEWER);
     });
   });
 
   it('refuses to rename the item away to nothing', async () => {
     const torch = item({ type: null });
-    const t = await openEdit(torch, { [torch.id]: { dives: 3, holders: 3 } });
+    const t = await openEdit(torch, { [torch.id]: { dives: 3 } });
     await typeName(t, '   ');
     await press(t, 'Save item');
 
@@ -272,7 +272,7 @@ describe('an item in use', () => {
 describe('an item that arrived with neither a name nor a type', () => {
   it('can be retired with nothing refused', async () => {
     const bare = item({ name: null, type: null });
-    const t = await openEdit(bare, { [bare.id]: { dives: 3, holders: 3 } });
+    const t = await openEdit(bare, { [bare.id]: { dives: 3 } });
     await press(t, 'Retire item');
     expect(textIn(t)).not.toContain('Give it a name or a type.');
     expect(mockUpdate).toHaveBeenCalledTimes(1);
@@ -281,7 +281,7 @@ describe('an item that arrived with neither a name nor a type', () => {
 
   it('can be put back in use with nothing refused', async () => {
     const gone = item({ name: null, type: null, retiredAt: '2026-11-20T12:00:00.000Z' });
-    const u = await openEdit(gone, { [gone.id]: { dives: 3, holders: 3 } });
+    const u = await openEdit(gone, { [gone.id]: { dives: 3 } });
     await press(u, 'Put back in use');
     expect(textIn(u)).not.toContain('Give it a name or a type.');
     expect(mockUpdate).toHaveBeenCalledTimes(1);
@@ -294,7 +294,7 @@ describe('a retired item', () => {
 
   it('says when, offers Put back in use, and that clears retiredAt', async () => {
     const torch = retired();
-    const t = await openEdit(torch, { [torch.id]: { dives: 4, holders: 4 } });
+    const t = await openEdit(torch, { [torch.id]: { dives: 4 } });
 
     expect(textIn(t).some((l) => /^Retired 20 Nov 2026 · on 4 dives — the dive form no longer offers it\.$/.test(l))).toBe(true);
     expect(buttonLabels(t)).not.toContain('Retire item');
@@ -306,20 +306,16 @@ describe('a retired item', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
-  // A retired item only plans hold is not deletable, and the line has to say why: without the
-  // planned suffix it read "on 0 dives" with no Delete beside it, which looks like a bug.
-  it('names the planned dives that hold it, before the dash, the way an unretired item does', async () => {
+  // A retired item on dives is not deletable, and the line says how many it went on — the
+  // count a dive written before diving is part of (#40), with no second figure beside it.
+  it('says how many dives hold it, before the dash, the way an unretired item does', async () => {
     const torch = retired();
-    const one = await openEdit(torch, { [torch.id]: { dives: 0, holders: 1 } });
-    expect(textIn(one)).toContain(
-      'Retired 20 Nov 2026 · on 0 dives · on 1 planned dive — the dive form no longer offers it.',
-    );
+    const one = await openEdit(torch, { [torch.id]: { dives: 1 } });
+    expect(textIn(one)).toContain('Retired 20 Nov 2026 · on 1 dive — the dive form no longer offers it.');
     expect(buttonLabels(one)).not.toContain('Delete item');
 
-    const both = await openEdit(torch, { [torch.id]: { dives: 4, holders: 6 } });
-    expect(textIn(both)).toContain(
-      'Retired 20 Nov 2026 · on 4 dives · on 2 planned dives — the dive form no longer offers it.',
-    );
+    const both = await openEdit(torch, { [torch.id]: { dives: 4 } });
+    expect(textIn(both)).toContain('Retired 20 Nov 2026 · on 4 dives — the dive form no longer offers it.');
   });
 
   it('an unused retired item shows both Put back and Delete', async () => {
@@ -349,11 +345,12 @@ describe('deleting', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
-  it('is not offered when only a planned dive holds it, which also says so', async () => {
+  it('is not offered while a single dive holds it, which also says so', async () => {
     const torch = item();
-    const t = await openEdit(torch, { [torch.id]: { dives: 0, holders: 1 } });
+    const t = await openEdit(torch, { [torch.id]: { dives: 1 } });
 
-    expect(textIn(t)).toContain('Used on 0 dives · on 1 planned dive');
+    expect(textIn(t)).toContain('Used on 1 dive');
+    expect(textIn(t).join(' ')).not.toContain('planned');
     expect(buttonLabels(t)).toContain('Retire item');
     expect(buttonLabels(t)).not.toContain('Delete item');
   });
@@ -403,9 +400,9 @@ describe('the actions, as the canvas draws them', () => {
   }
 
   it.each([
-    ['Retire item', { dives: 27, holders: 27 }, null, 'It leaves the dive form, and stays on the 27 dives it went on.'],
-    ['Put back in use', { dives: 4, holders: 4 }, '2026-11-20T12:00:00.000Z', null],
-    ['Delete item', { dives: 0, holders: 0 }, null, 'No dive has it, so it can go entirely.'],
+    ['Retire item', { dives: 27 }, null, 'It leaves the dive form, and stays on the 27 dives it went on.'],
+    ['Put back in use', { dives: 4 }, '2026-11-20T12:00:00.000Z', null],
+    ['Delete item', { dives: 0 }, null, 'No dive has it, so it can go entirely.'],
   ] as const)('draws %s as an ink row on the hairline, its note inside it', async (label, figures, retiredAt, note) => {
     const target = item({ retiredAt });
     const t = await openEdit(target, { [target.id]: figures });
@@ -434,7 +431,7 @@ describe('the actions, as the canvas draws them', () => {
 
   it('keeps the figures line above the actions in muted mono, on the column', async () => {
     const torch = item();
-    const t = await openEdit(torch, { [torch.id]: { dives: 27, holders: 27 } });
+    const t = await openEdit(torch, { [torch.id]: { dives: 27 } });
     const [line] = t.root?.queryAll((n) => n.type === 'Text' && n.children.includes('Used on 27 dives')) ?? [];
     expect(flat(line?.props.style)).toMatchObject({
       fontSize: 12,

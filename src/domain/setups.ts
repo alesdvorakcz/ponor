@@ -74,13 +74,11 @@ export function setupOf(tanks: readonly Tank[]): Setup | null {
   return { key: made.map(tankKey).join(';'), tanks: made };
 }
 
-type SetupDive = Pick<Dive, 'status' | 'tanks'> & DiveOrdering;
+type SetupDive = Pick<Dive, 'tanks'> & DiveOrdering;
 
 /**
- * The setups of the diver's logged dives, most used first (ties go to the one used most
- * recently), at most `limit`, without the setup `current` already makes. Planned dives are no
- * evidence of what was dived.
- */
+ * The setups of the diver's dives, most used first (ties go to the one used most
+ * recently), at most `limit`, without the setup `current` already makes. */
 export function recentSetups(
   dives: readonly SetupDive[],
   current: readonly Tank[],
@@ -90,13 +88,12 @@ export function recentSetups(
 }
 
 /**
- * Every setup of the diver's logged dives, in `recentSetups`' order — the part that reads every
+ * Every setup of the diver's dives, in `recentSetups`' order — the part that reads every
  * dive, so the form can memoise it on the dive list rather than redo it on every keystroke.
  */
 export function rankSetups(dives: readonly SetupDive[]): Setup[] {
   const seen = new Map<string, { setup: Setup; count: number; latest: SetupDive }>();
   for (const dive of dives) {
-    if (dive.status !== 'logged') continue;
     const setup = setupOf(dive.tanks);
     if (setup === null) continue;
     const entry = seen.get(setup.key);

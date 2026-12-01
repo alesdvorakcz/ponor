@@ -52,11 +52,11 @@ describe('isDiveAtSite', () => {
     expect(isDiveAtSite(dive({ siteName: 'Kotelna', centerName: 'Ponorka' }), rock())).toBe(true);
   });
 
-  // §2.4: a plan is somewhere you intend to go. `groupDivesByPlace` already keeps one off the map
-  // for the same reason, so a page opened from a plan reads `0 dives`.
-  it('excludes a planned dive', () => {
-    expect(isDiveAtSite(dive({ status: 'planned', siteId: 's1' }), rock())).toBe(false);
-    expect(isDiveAtSite(dive({ status: 'planned', siteName: 'Kotelna' }), rock())).toBe(false);
+  // #40: a dive written before diving is an ordinary dive, whatever its date, so a site's page
+  // counts it like any other.
+  it('counts a dive dated ahead, the one written before diving', () => {
+    expect(isDiveAtSite(dive({ date: '2099-01-01', siteId: 's1' }), rock())).toBe(true);
+    expect(isDiveAtSite(dive({ date: '2099-01-01', siteName: 'Kotelna' }), rock())).toBe(true);
   });
 
   it('survives a row it cannot read', () => {
@@ -70,8 +70,8 @@ describe('divesAtSite', () => {
     const paired = dive({ siteId: 's1', siteName: 'Kotelna' });
     const named = dive({ siteName: 'kotelna' });
     const other = dive({ siteName: 'Divoká Šárka' });
-    const plan = dive({ status: 'planned', siteId: 's1' });
-    expect(divesAtSite([paired, other, named, plan], rock())).toEqual([paired, named]);
+    const ahead = dive({ date: '2099-01-01', siteId: 's1' });
+    expect(divesAtSite([paired, other, named, ahead], rock())).toEqual([paired, named, ahead]);
   });
 
   it('has nothing to say about an empty logbook', () => {
@@ -86,7 +86,7 @@ describe('siteDiveLookup', () => {
       dive({ siteId: 's1', siteName: 'Kotelna' }),
       dive({ siteName: 'Divoká Šárka' }),
       dive({ siteName: 'kotelna' }),
-      dive({ status: 'planned', siteId: 's1' }),
+      dive({ date: '2099-01-01', siteId: 's1' }),
       dive({ centerName: 'Kotelna', siteName: null }),
       dive({ centerId: 's1', siteId: null, siteName: null }),
       dive({ siteName: 'Kotelna', centerName: 'Ponorka' }),

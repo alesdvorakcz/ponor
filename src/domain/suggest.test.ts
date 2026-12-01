@@ -580,19 +580,19 @@ describe('twinRelation', () => {
 
 // The canvas draws each suggestion with its history under it — "4 dives · last 18 kvě 2026" —
 // and a site's deepest trailing. Every figure is the logbook's own population rule
-// (`logbookStats`): logged dives only, so a planned dive at a place is not a dive done there.
-it('counts the logged dives under a name, and finds the last and the deepest of them', () => {
+// (`logbookStats`): every dive, so a dive written before diving is counted like any other (#40).
+it('counts the dives under a name, and finds the last and the deepest of them', () => {
   const dives = [
     dive({ date: '2026-05-12', siteName: 'Vrak Teti', maxDepthM: 28.4 }),
     dive({ date: '2026-05-18', siteName: 'Vrak Teti', maxDepthM: 34.6 }),
     dive({ date: '2026-05-14', siteName: 'vrak teti ', maxDepthM: 22 }),
-    dive({ date: '2026-06-01', siteName: 'Vrak Teti', maxDepthM: 40, status: 'planned' }),
+    dive({ date: '2026-06-01', siteName: 'Vrak Teti', maxDepthM: 40 }),
     dive({ date: '2026-05-20', siteName: 'Stiniva', maxDepthM: 41 }),
   ];
   expect(suggestionHistory(dives, 'siteName', 'Vrak Teti')).toEqual({
-    dives: 3,
-    lastDate: '2026-05-18',
-    deepestM: 34.6,
+    dives: 4,
+    lastDate: '2026-06-01',
+    deepestM: 40,
     sites: 1,
   });
 });
@@ -614,15 +614,14 @@ it('counts a set of dives the logbook’s way, whoever chose them', () => {
   const dives = [
     dive({ date: '2026-05-12', siteName: 'Vrak Teti', maxDepthM: 28.4 }),
     dive({ date: '2026-05-18', siteName: 'Stiniva', maxDepthM: 34.6 }),
-    dive({ date: '2026-06-01', siteName: 'Vrak Teti', maxDepthM: 40, status: 'planned' }),
+    dive({ date: '2026-06-01', siteName: 'Vrak Teti', maxDepthM: 40 }),
   ];
-  expect(historyOf(dives)).toEqual({ dives: 2, lastDate: '2026-05-18', deepestM: 34.6, sites: 2 });
+  expect(historyOf(dives)).toEqual({ dives: 3, lastDate: '2026-06-01', deepestM: 40, sites: 2 });
   expect(historyOf([])).toEqual({ dives: 0, lastDate: null, deepestM: null, sites: 0 });
 });
 
-// A name used only on planned dives has history in the form's sense — it is offered — but no
-// dive done under it, and its row must not invent one.
-it('says nothing was done under a name that only planned dives carry', () => {
-  const dives = [dive({ date: '2026-06-01', buddy: 'Petr', status: 'planned' })];
+// A name nothing carries has no history, and its row must not invent one.
+it('says nothing was done under a name no dive carries', () => {
+  const dives = [dive({ date: '2026-06-01', buddy: 'Marta' })];
   expect(suggestionHistory(dives, 'buddy', 'Petr')).toEqual({ dives: 0, lastDate: null, deepestM: null, sites: 0 });
 });

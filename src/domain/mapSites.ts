@@ -47,7 +47,7 @@ export interface MapPoint {
  * A site the diver has dived, with a position: one marker on the map, and one sheet when it is
  * tapped.
  *
- * `dives` is **every logged dive at that site** — §3 says tapping a site shows *"your dives
+ * `dives` is **every dive at that site** — §3 says tapping a site shows *"your dives
  * there"* — and the badge counts them.
  */
 export interface MapSite {
@@ -60,7 +60,7 @@ export interface MapSite {
   label: string;
   /** Where the marker goes: the site's own position, from its catalogue row (#39). */
   point: MapPoint;
-  /** Every logged dive at this place, in the order it arrived (newest first, from `useDives`). */
+  /** Every dive at this place, in the order it arrived (newest first, from `useDives`). */
   dives: Dive[];
 }
 
@@ -166,11 +166,10 @@ export function pointOf(source: { latitude: number | null; longitude: number | n
  * this screen exactly what it is called in a dive row and on the dive detail — after a rename or a
  * merge, the newest dive's own recorded spelling.
  *
- * **Planned dives never reach the map** (§2.4: *"excluded from stats and dive numbering"*). A
- * plan is somewhere you intend to go; a map of where you have dived that counted them would put
- * a badge of 4 over a sheet whose depth summary describes 3 — the two-populations-in-one-line
- * defect §0.6 names for the header. It also keeps the badge and the sheet's `logbookStats` count
- * equal by construction rather than by two filters that happen to agree.
+ * **Every dive reaches the map** (#40: a dive written before diving is an ordinary dive), so the
+ * badge and the sheet's `logbookStats` count are equal by construction rather than by two
+ * filters that happen to agree — the two-populations-in-one-line defect §0.6 names for the
+ * header.
  *
  * **Order in, order out.** Groups come back in the order their first dive appeared and each
  * group holds its dives in that order too, exactly as `groupIntoTrips` operates on the order
@@ -190,7 +189,7 @@ export function groupDivesByPlace<T extends { id: string; latitude: number | nul
 
   const groups = new Map<string, Dive[]>();
   for (const dive of dives) {
-    if (!dive || dive.status !== 'logged') continue;
+    if (!dive) continue;
     const key = catalogueSiteIdentity(dive.siteId);
     // No site: not on the map (see above). A site with no position is dropped below, as a group.
     if (key === null) continue;
@@ -313,7 +312,7 @@ export function waterTempRange(dives: readonly Dive[]): WaterTempRange | null {
   let coldestC: number | null = null;
   let warmestC: number | null = null;
   for (const dive of dives) {
-    if (!dive || dive.status !== 'logged') continue;
+    if (!dive) continue;
     const value = dive.waterTempC;
     if (value === null || !Number.isFinite(value)) continue;
     if (coldestC === null || value < coldestC) coldestC = value;

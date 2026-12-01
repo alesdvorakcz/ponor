@@ -130,11 +130,14 @@ describe('focusTarget — a dive', () => {
     expect(focusTarget({ kind: 'dive', id: 'gone' }, answered({ dives: [dive({ siteId: 'blue' })], sites: [blueSite] }))).toBeNull();
   });
 
-  // §2.4: a plan is never on the map, so there is no mark to select. The dive detail points a
-  // plan's map at its SITE instead (a site focus).
-  it('finds nothing for a planned dive, which the map does not draw', () => {
-    const plan = dive({ id: 'plan', status: 'planned', siteId: 'blue', siteName: 'Blue Hole' });
-    expect(focusTarget({ kind: 'dive', id: 'plan' }, answered({ dives: [plan], sites: [blueSite] }))).toBeNull();
+  // #40: a dive written before diving is an ordinary dive, so it is on the map and has a mark to
+  // select.
+  it('finds the mark of a dive dated ahead', () => {
+    const ahead = dive({ id: 'ahead', date: '2099-01-01', siteId: 'blue', siteName: 'Blue Hole' });
+    expect(focusTarget({ kind: 'dive', id: 'ahead' }, answered({ dives: [ahead], sites: [blueSite] }))).toMatchObject({
+      kind: 'dive',
+      mark: { kind: 'mine', key: 'site:blue' },
+    });
   });
 });
 
@@ -171,13 +174,13 @@ describe('focusTarget — a site', () => {
   // The witness: the dot is dropped by `sitesWithoutYourMark`, and the focus has to land on the
   // diver's mark in exactly the cases where it is. Three dives, three answers — paired by id
   // (absorbed), typed by the same name with no id (NOT absorbed: §3 never matches by folded name),
-  // and paired but planned (not drawn, so not absorbed).
+  // and paired but dated ahead (drawn like any other, so absorbed).
   it('selects the diver’s mark exactly when the map has taken the dot away', () => {
     const row = site({ id: 'blue', name: 'Blue Hole', ...BLUE_HOLE });
     for (const been of [
       dive({ siteId: 'blue', siteName: 'Blue Hole' }),
       dive({ siteId: null, siteName: 'Blue Hole' }),
-      dive({ status: 'planned', siteId: 'blue', siteName: 'Blue Hole' }),
+      dive({ date: '2099-01-01', siteId: 'blue', siteName: 'Blue Hole' }),
     ]) {
       const dotDrawn = sitesWithoutYourMark([{ row, point: BLUE_HOLE }], groupDivesByPlace([been], [row])).length === 1;
       const target = focusTarget({ kind: 'site', id: 'blue' }, answered({ dives: [been], sites: [row] }));

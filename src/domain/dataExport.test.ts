@@ -225,12 +225,12 @@ describe('csvExport — the computed dive number', () => {
     expect(records(text)[1]?.startsWith('1,logged,')).toBe(true);
   });
 
-  it('leaves a planned dive’s number empty and says planned', () => {
-    // §2.4: a planned dive has no dive number until it is completed. An empty cell, not a 0.
-    const planned = dive({ date: '2026-08-18', status: 'planned' });
-    const text = csvExport(source({ dives: [almostEmpty, planned] }), 'metric').text;
+  it('numbers a dive dated ahead like any other', () => {
+    // #40: a dive written before diving is an ordinary dive, so its number is not an empty cell.
+    const ahead = dive({ date: '2099-08-18' });
+    const text = csvExport(source({ dives: [almostEmpty, ahead] }), 'metric').text;
     expect(records(text)[1]?.startsWith('1,logged,2026-08-16,')).toBe(true);
-    expect(records(text)[2]?.startsWith(',planned,2026-08-18,')).toBe(true);
+    expect(records(text)[2]?.startsWith('2,logged,2099-08-18,')).toBe(true);
   });
 });
 

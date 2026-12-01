@@ -6,7 +6,7 @@ import {
 } from './diveNumber';
 
 const dive = (over: Partial<DiveOrdering> & { id: string }): DiveOrdering => ({
-  status: 'logged', date: '2026-08-16', timeIn: null, manualOrder: null,
+  date: '2026-08-16', timeIn: null, manualOrder: null,
   createdAt: '2026-08-16T10:00:00.000Z', ...over,
 });
 
@@ -120,34 +120,15 @@ describe('assignDiveNumbers', () => {
     expect(numbers.get('later-date-low-order')).toBe(2);
   });
 
-  it('excludes planned dives entirely', () => {
+  // #40: a dive written before diving is an ordinary dive — numbered like any other, in date
+  // order, so a trip planned ahead takes its place after the dives already done.
+  it('numbers every dive, one dated after the others included', () => {
     const numbers = assignDiveNumbers(
-      [dive({ id: 'planned', status: 'planned', date: '2026-08-18' }), dive({ id: 'logged' })],
+      [dive({ id: 'ahead', date: '2099-08-18' }), dive({ id: 'done' })],
       0,
     );
-    expect(numbers.get('logged')).toBe(1);
-    expect(numbers.has('planned')).toBe(false);
-  });
-
-  it('renumbers the dives around one that changes status, in both directions', () => {
-    // §2.5's "computed, never stored" is what makes §2.4's control safe to give a diver:
-    // planning an already-logged dive, or completing a planned one, renumbers its
-    // neighbours by itself, with nothing to migrate and no stored number to go stale.
-    const trip = (middleStatus: 'logged' | 'planned') => [
-      dive({ id: 'a', date: '2026-08-16' }),
-      dive({ id: 'b', date: '2026-08-17', status: middleStatus }),
-      dive({ id: 'c', date: '2026-08-18' }),
-    ];
-
-    const allLogged = assignDiveNumbers(trip('logged'), 0);
-    expect([allLogged.get('a'), allLogged.get('b'), allLogged.get('c')]).toEqual([1, 2, 3]);
-
-    // The middle dive turns back into a plan: it loses its number outright, and the dive
-    // after it moves up rather than leaving a gap where 2 used to be. A hole at 2 — or a
-    // `c` still numbered 3 — would be the stored-number behaviour this design rejects.
-    const middlePlanned = assignDiveNumbers(trip('planned'), 0);
-    expect(middlePlanned.has('b')).toBe(false);
-    expect([middlePlanned.get('a'), middlePlanned.get('c')]).toEqual([1, 2]);
+    expect(numbers.get('done')).toBe(1);
+    expect(numbers.get('ahead')).toBe(2);
   });
 
   it('renumbers everything after a backfilled dive', () => {
@@ -190,8 +171,7 @@ describe('compareDiveOrder', () => {
         for (const createdAt of ['2026-08-16T01:00:00.000Z', '2026-08-16T02:00:00.000Z']) {
           for (const id of ['a', 'b']) {
             grid.push({
-              status: 'logged',
-              date,
+                      date,
               timeIn,
               manualOrder,
               createdAt,
@@ -269,7 +249,7 @@ describe('compareDiveOrder', () => {
   it('actually ties the pairs it is meant to tie, so the laws above are not vacuous', () => {
     // If nothing in the grid ever tied, reflexivity would be the only law with
     // any content. These are the specific normalisation ties.
-    const base = { status: 'logged' as const, createdAt: '2026-08-16T01:00:00.000Z', id: 'a' };
+    const base = { createdAt: '2026-08-16T01:00:00.000Z', id: 'a' };
     const tie = (x: Partial<DiveOrdering>, y: Partial<DiveOrdering>) =>
       compareDiveOrder(
         { ...base, date: '2026-08-16', timeIn: null, manualOrder: null, ...x } as DiveOrdering,
@@ -376,10 +356,9 @@ describe('assignDiveNumbers against malformed input and non-determinism', () => 
     expect(numbers.get('a')).toBe(1);
   });
 
-  it('excludes an entry with no recognizable status instead of throwing', () => {
+  it('does not throw on an entry with none of its fields', () => {
     const malformed = {} as unknown as DiveOrdering;
     expect(() => assignDiveNumbers([malformed], 0)).not.toThrow();
-    expect(assignDiveNumbers([malformed], 0).size).toBe(0);
   });
 
   it('falls back to a zero offset for a divesBefore that is not a real non-negative integer', () => {
@@ -405,7 +384,7 @@ describe('assignDiveNumbers against malformed input and non-determinism', () => 
     // NaN), so the tiebreak's chosen sign depended on which of (a,b)/(b,a) the
     // sort happened to compare — the exact "two devices disagree" failure this
     // function exists to prevent.
-    const noCreatedAt = { id: 'a', status: 'logged', date: '2026-08-16', timeIn: null } as unknown as DiveOrdering;
+    const noCreatedAt = { id: 'a', date: '2026-08-16', timeIn: null } as unknown as DiveOrdering;
     const real = dive({ id: 'b' });
     const forward = assignDiveNumbers([noCreatedAt, real], 0);
     const backward = assignDiveNumbers([real, noCreatedAt], 0);
@@ -413,7 +392,7 @@ describe('assignDiveNumbers against malformed input and non-determinism', () => 
     expect(forward.get('b')).toBe(backward.get('b'));
 
     const noDate = {
-      id: 'c', status: 'logged', timeIn: null, createdAt: '2026-08-16T10:00:00.000Z',
+      id: 'c', timeIn: null, createdAt: '2026-08-16T10:00:00.000Z',
     } as unknown as DiveOrdering;
     const real2 = dive({ id: 'd' });
     const forward2 = assignDiveNumbers([noDate, real2], 0);
@@ -428,7 +407,7 @@ describe('assignDiveNumbers against malformed input and non-determinism', () => 
     // string via `<` converts both operands toward Number, the same
     // false-in-both-directions failure that broke createdAt and date.
     const numericTimeIn = {
-      id: 'p', status: 'logged', date: '2026-08-16', timeIn: 99,
+      id: 'p', date: '2026-08-16', timeIn: 99,
       createdAt: '2026-08-16T10:00:00.000Z',
     } as unknown as DiveOrdering;
     const realTime = dive({ id: 'q', timeIn: '09:15' });
@@ -443,7 +422,7 @@ describe('assignDiveNumbers against malformed input and non-determinism', () => 
     // object can't be fed into a numeric `<` the way a number can, so it
     // must be treated as "not set" rather than compared directly.
     const objectOrder = {
-      id: 'p', status: 'logged', date: '2026-08-16', timeIn: null,
+      id: 'p', date: '2026-08-16', timeIn: null,
       manualOrder: {}, createdAt: '2026-08-16T10:00:00.000Z',
     } as unknown as DiveOrdering;
     const realOrder = dive({ id: 'q', manualOrder: 4 });
@@ -464,7 +443,7 @@ describe('assignDiveNumbers against malformed input and non-determinism', () => 
     // (a, b)/(b, a) the sort happened to compare, the exact "two devices
     // disagree" failure this file exists to prevent.
     const nanA = {
-      id: 'nan-a', status: 'logged', date: '2026-08-16', timeIn: null,
+      id: 'nan-a', date: '2026-08-16', timeIn: null,
       manualOrder: NaN, createdAt: '2026-08-16T10:00:00.000Z',
     } as unknown as DiveOrdering;
     const nanB = { ...nanA, id: 'nan-b' } as unknown as DiveOrdering;
@@ -485,7 +464,7 @@ describe('assignDiveNumbers against malformed input and non-determinism', () => 
     // alongside one real value. Sampling a handful of orderings is exactly
     // how this file's past order-dependence bugs escaped review.
     const base = {
-      status: 'logged' as const, date: '2026-08-16', timeIn: null,
+      date: '2026-08-16', timeIn: null,
       createdAt: '2026-08-16T10:00:00.000Z',
     };
     // 'zz-num' is deliberately the alphabetically LAST id, so a tier that
@@ -533,7 +512,7 @@ describe('assignDiveNumbers against malformed input and non-determinism', () => 
     // the raw ids) got this exact case right via numeric `<`, making a
     // regression here easy to miss.
     const one = {
-      id: 1, status: 'logged', date: '2026-08-16', timeIn: null,
+      id: 1, date: '2026-08-16', timeIn: null,
       createdAt: '2026-08-16T10:00:00.000Z',
     } as unknown as DiveOrdering;
     const two = { ...one, id: 2 } as unknown as DiveOrdering;
@@ -545,7 +524,7 @@ describe('assignDiveNumbers against malformed input and non-determinism', () => 
 
   it('does not throw for a Symbol id, and orders it deterministically regardless of input order', () => {
     const symA = {
-      id: Symbol('a'), status: 'logged', date: '2026-08-16', timeIn: null,
+      id: Symbol('a'), date: '2026-08-16', timeIn: null,
       createdAt: '2026-08-16T10:00:00.000Z',
     } as unknown as DiveOrdering;
     const symB = { ...symA, id: Symbol('b') } as unknown as DiveOrdering;
@@ -566,7 +545,7 @@ describe('assignDiveNumbers against malformed input and non-determinism', () => 
       0,
     );
     const undefinedTimeIn = {
-      id: 'untimed', status: 'logged', date: '2026-08-16',
+      id: 'untimed', date: '2026-08-16',
       createdAt: '2026-08-16T10:00:00.000Z',
     } as unknown as DiveOrdering; // timeIn omitted entirely -> undefined
     const withUndefined = assignDiveNumbers(
@@ -618,7 +597,7 @@ describe('assignDiveNumbers against malformed input and non-determinism', () => 
 
   it('skips a repeated id instead of letting it consume a dive number and shift everything after it', () => {
     const shared = {
-      id: 'dup', status: 'logged' as const, date: '2026-08-16',
+      id: 'dup', date: '2026-08-16',
       timeIn: null, manualOrder: null, createdAt: '2026-08-16T10:00:00.000Z',
     };
     expect(() => assignDiveNumbers([{ ...shared }, { ...shared }], 0)).not.toThrow();

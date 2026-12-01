@@ -1,5 +1,5 @@
 import { compareDiveOrder } from './diveNumber';
-import { logbookStats, sitesVisited } from './logbookStats';
+import { logbookStats, distinctSites } from './logbookStats';
 import { altNamesIn, foldForMatching } from './search';
 import { type Dive, type DiveSite } from './types';
 
@@ -300,20 +300,18 @@ export interface SuggestionHistory {
  * *Dived here* rows (`domain/placePicker.ts`: the dives paired to a catalogue row). Each caller
  * decides which dives; this decides what is said about them, so the two cannot drift.
  *
- * `logbookStats` and `sitesVisited` (domain/logbookStats.ts) own the population rule — logged
- * dives only — and the deepest figure, so a row cannot say "3 dives" about a place the Dives
- * header and the Stats tab would count differently. `lastDate` is the newest logged dive's own
- * date; a planned dive at a place is not a dive done there, so a set only planned dives make up
- * reads as nothing done rather than as a date in the future.
+ * `logbookStats` and `distinctSites` (domain/logbookStats.ts) own the population rule — every
+ * dive — and the deepest figure, so a row cannot say "3 dives" about a place the Dives header
+ * and the Stats tab would count differently. `lastDate` is the newest dive's own date.
  */
 export function historyOf(dives: readonly Dive[]): SuggestionHistory {
   const stats = logbookStats(dives);
   let lastDate: string | null = null;
   for (const d of dives) {
-    if (d.status !== 'logged' || typeof d.date !== 'string') continue;
+    if (typeof d.date !== 'string') continue;
     if (lastDate === null || d.date > lastDate) lastDate = d.date;
   }
-  return { dives: stats.dives, lastDate, deepestM: stats.deepestM, sites: sitesVisited(dives) };
+  return { dives: stats.dives, lastDate, deepestM: stats.deepestM, sites: distinctSites(dives) };
 }
 
 export function suggestionHistory(dives: readonly Dive[], field: SuggestedField, value: string): SuggestionHistory {

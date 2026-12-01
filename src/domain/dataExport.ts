@@ -73,8 +73,8 @@ import { wordsOf } from './words';
  * what a spreadsheet is for, and every one of them in a cell would be a derived figure sitting
  * in a row of recorded ones with nothing to say so.
  *
- * A **planned** dive has no dive number (§2.4) and its cell is therefore empty, not a zero and
- * not a guess — §0.4's instinct, and the `status` column is what says why.
+ * Every dive has a dive number (#40) — a dive written before diving is an ordinary dive — so
+ * the cell is never empty for a dive the app holds.
  *
  * ── What is exported at all ───────────────────────────────────────────────────────────────
  *
@@ -381,9 +381,8 @@ function diveColumns(
  * newest-first, because a logbook is read forward and a spreadsheet is sorted by its first
  * column by reflex.
  *
- * **Planned dives are included, at their own date** (§2.4). They are the diver's data; §2.4
- * keeps them out of stats and numbering, not out of existence, and the `status` column plus an
- * empty dive number is what tells a reader which is which.
+ * **A dive dated ahead is included, at its own date** (#40): it is the diver's data like any
+ * other, and it is numbered and counted like one.
  */
 function orderedDives(dives: readonly Dive[]): Dive[] {
   return [...dives].sort(compareDiveOrder);

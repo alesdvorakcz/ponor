@@ -281,10 +281,6 @@ export const cs = {
       usedOn_few: 'Použito na {{count, figure}} ponorech',
       usedOn_many: 'Použito na {{count, figure}} ponoru',
       usedOn_other: 'Použito na {{count, figure}} ponorech',
-      plannedToo_one: 'na {{count, figure}} plánovaném ponoru',
-      plannedToo_few: 'na {{count, figure}} plánovaných ponorech',
-      plannedToo_many: 'na {{count, figure}} plánovaného ponoru',
-      plannedToo_other: 'na {{count, figure}} plánovaných ponorech',
       retire: 'Vyřadit kus',
       retireNote_one: 'Zmizí z formuláře ponoru a zůstane u {{count, figure}} ponoru, kde byl s vámi.',
       retireNote_few: 'Zmizí z formuláře ponoru a zůstane u {{count, figure}} ponorů, kde byl s vámi.',
@@ -366,8 +362,6 @@ export const cs = {
       trend: 'Trend',
       lastDive: 'Poslední ponor',
       nothingLogged: 'Zatím není co počítat. Zaznamenejte ponor a tohle se vyplní samo.',
-      onlyPlanned:
-        'Zatím není co počítat. Plánovaný ponor není ponor, který jste odpotápěli — dokončete ho po vynoření a objeví se tady.',
       countriesUnknown:
         'Země pocházejí z lokalit ve sdíleném katalogu. Vyberte nebo přidejte lokalitu u ponoru a její země se sem započítá.',
       refresher: 'Od posledního ponoru uplynulo přes půl roku. Před dalším se vyplatí objednat opakovací kurz.',
