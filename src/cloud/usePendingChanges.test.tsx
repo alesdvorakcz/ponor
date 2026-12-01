@@ -4,6 +4,7 @@ import { getTableName } from 'drizzle-orm';
 
 import { createDiveCenter, createDiveSite } from '../db/catalogue';
 import { createCertification } from '../db/certifications';
+import { createGearItem } from '../db/gearItems';
 import { putDiveSamples } from '../db/diveSamples';
 import { createDive, softDeleteDive } from '../db/dives';
 import { createTestDb, type TestDb } from '../db/testDb';
@@ -99,11 +100,14 @@ describe('the count', () => {
     for (const course of ['Open Water', 'Advanced', 'Rescue', 'Nitrox', 'EFR']) {
       await createCertification(mockDb, { agency: 'PADI', course });
     }
+    for (const name of ['Regulator', 'BCD', 'Mask', 'Fins', 'Torch', 'Hood', 'Gloves']) {
+      await createGearItem(mockDb, { name });
+    }
     for (const diveId of ['s1', 's2', 's3', 's4', 's5', 's6']) {
       await putDiveSamples(mockDb, diveId, [[0, 1, null, null]]);
     }
 
-    expect(await count()).toBe(19);
+    expect(await count()).toBe(26);
   });
 
   /**
@@ -147,11 +151,12 @@ describe('the tie to §7’s own list of synced tables', () => {
   });
 
   /** Floored, because two empty lists are equal. */
-  it('is five tables, not an empty agreement', () => {
-    expect(PENDING_TABLES.length).toBe(5);
+  it('is six tables, not an empty agreement', () => {
+    expect(PENDING_TABLES.length).toBe(6);
     expect(PENDING_TABLES.map(getTableName)).toEqual([
       'dives',
       'certifications',
+      'gear_items',
       'dive_samples',
       'dive_sites',
       'dive_centers',

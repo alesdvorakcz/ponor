@@ -825,6 +825,28 @@ function build(scheme: ColorScheme) {
     fontSize: 11,
     color: theme.fgMuted,
   };
+  // **A row on the form's hairline** — §0.5's 48 floor, the column's inset and the rule on the
+  // row's top edge (`formField` below records why the top edge, and why no vertical padding).
+  // Hoisted for the item page's actions (#58), which the board draws on the same line as the
+  // field rows above them, so the two cannot drift into two hairlines. `satisfies` rather than a
+  // `ViewStyle` annotation keeps the literal shape `formField` had, which unexpectedGraphics.test
+  // hands to an `Image` as an ordinary style.
+  const hairlineRow = {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: CONTENT_INSET,
+    borderTopWidth: 1,
+    borderTopColor: theme.border,
+  } satisfies ViewStyle;
+  // **A muted mono aside of a line or two** — mono 11.5 on a 16 line: what the app says about a
+  // value it filled in (the *On this dive* set's Night caption, #63) and what an action on the
+  // item page does (#58). One definition, two keys.
+  const monoAside: TextStyle = {
+    fontFamily: fonts.mono,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: theme.fgMuted,
+  };
   /**
    * **The dive detail's cards** — "Show on map" (issue #3) and §0.4's profile — share one frame:
    * a `surface` fill, radius 12, standing on the app's column with 14 beneath it before the next
@@ -958,6 +980,12 @@ function build(scheme: ColorScheme) {
     ...rowLabel,
     color: theme.fg,
     flexShrink: 1,
+  };
+  // The same words in the muted ink, for what on a Settings list is there but not in use: the
+  // *Retired · n* fold and the retired items it opens onto (#58). One definition, two keys.
+  const settingsRowMuted: TextStyle = {
+    ...settingsRowInk,
+    color: theme.fgMuted,
   };
 
   // A row's trailing half, in the two faces §0.2 splits on content — "Figures in mono, names
@@ -3133,7 +3161,7 @@ function build(scheme: ColorScheme) {
      * the row's own padding.
      *
      * `center` because a row is now taller than its line, and a line left at the top of a box
-     * reads as a row that failed to render. A value that wraps (a long equipment list, a name in
+     * reads as a row that failed to render. A value that wraps (a long course name, a name in
      * Czech) grows the row past 48 and is centred against its label, which is how a settings list
      * reads one too.
      *
@@ -3629,8 +3657,8 @@ function build(scheme: ColorScheme) {
     formStatusLabel: actionPillLabel,
     formStatusLabelOn: selectedInk,
     // **A field is a row, not a box** (DESIGN.md §0.6, M1d design pass) — the root every
-    // field on this form shares: FormField.tsx, DateTimeField.tsx, and `OptionChips` /
-    // `EquipmentTokenField` in DiveFormScreen.tsx. It is `detailRow` one screen over, made
+    // field on this form shares: FormField.tsx, DateTimeField.tsx, and `OptionChips` in
+    // DiveFormScreen.tsx. It is `detailRow` one screen over, made
     // typeable: a label leading, the value trailing, and a hairline on the row's TOP edge,
     // "the same rule dive rows follow" (`diveRow` above records at length why the edge is
     // not interchangeable — a top edge draws the line under whatever PRECEDES the row, so a
@@ -3656,12 +3684,8 @@ function build(scheme: ColorScheme) {
     // Padding here would leave the row at the floor while the thing a diver actually taps sat
     // short of it — the shape `da2769f` found in four controls at once.
     formField: {
-      minHeight: 48,
-      justifyContent: 'center',
+      ...hairlineRow,
       gap: 10,
-      paddingHorizontal: CONTENT_INSET,
-      borderTopWidth: 1,
-      borderTopColor: theme.border,
     },
     // §0.6: "**Focus is what draws the affordance.**" Since the 2026-11-14 design pass the
     // affordance is a card (`formFieldCard` / `formFieldCardFocused` below) rather than a
@@ -3724,11 +3748,10 @@ function build(scheme: ColorScheme) {
     // there, notes puts its own box there, and §2.3's autocomplete list now sits there too
     // (`formSuggestions` below) — §0.6: "The list belongs directly under the focused row."
     //
-    // `justifyContent: 'space-between'` is what makes "the value trailing" (§0.6) true for
-    // the one field whose value has no `formFieldValue` slot to grow into: each accessory in
-    // the equipment set puts a `formChip` straight in the row, and without this it sat flush
-    // against the end of the word "Hood" in the middle of an otherwise empty row. It is a no-op for every other
-    // field, whose value slot already carries `flex: 1`.
+    // `justifyContent: 'space-between'` is what makes "the value trailing" (§0.6) true for a
+    // field whose value has no `formFieldValue` slot to grow into: a control put straight in the
+    // row would otherwise sit flush against the end of its label in the middle of an otherwise
+    // empty row. It is a no-op for every field whose value slot carries `flex: 1`.
     //
     // **`minHeight: 48` is §0.5's floor, on the row rather than on one of its children, and
     // it is what puts a label in the same place in every field.** `formField` above states
@@ -3749,19 +3772,6 @@ function build(scheme: ColorScheme) {
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 12,
-    },
-    // A field whose value is a CONTROL rather than text — one accessory's Yes/No chip in the
-    // equipment set, and nothing else today. Composed onto `formField` above at that one call
-    // site.
-    //
-    // `formChip` carries §0.5's 48 dp floor as a real box, and a 48 dp box inside a 48 dp row
-    // puts its border exactly on the row's hairlines, top and bottom — three of them in a
-    // column read as chips spilling out of their rows. This row can afford the padding
-    // `formField` deliberately withholds precisely because it holds no `TextInput`: the rule
-    // there exists so an input's own floor cannot end up shorter than the row it fills, and
-    // there is no input here to fall short.
-    formFieldChoice: {
-      paddingVertical: 6,
     },
     // §0.6's carried treatment, as M1h's design sheet redrew it — **a drawn return mark and
     // a clear control, where a `carried ×` chip used to sit**. Three styles replace four, and
@@ -4482,15 +4492,51 @@ function build(scheme: ColorScheme) {
       right: 4,
       opacity: 0.75,
     },
+    // **A word under a tile's own** (#58: *retired* on an item the dive already holds), the board's
+    // caption: mono 10 in capitals, in the tile's ink at 70 % — so a chosen tile's note inverts with
+    // its word (`formTileTextSelected` over it) and still reads quieter than the word.
+    formTileNote: {
+      fontFamily: fonts.mono,
+      fontSize: 10,
+      lineHeight: 12,
+      letterSpacing: 0.8,
+      textTransform: 'uppercase',
+      textAlign: 'center',
+      color: theme.fg,
+      opacity: 0.7,
+    },
+    // **The tile that adds an option rather than being one** (#58: the gear grid's *Add item*),
+    // composed over `formTile`: a dashed hairline in `border` and no fill, so it reads as a place for
+    // a tile rather than a tile anybody could choose — `formChipAssumed`'s dash, at the tile's own
+    // weight. The + and the word are in muted ink (`formTileAddText`, over `formTileText`).
+    formTileAdd: {
+      backgroundColor: 'transparent',
+      borderStyle: 'dashed',
+      borderColor: theme.border,
+    },
+    formTileAddText: {
+      color: theme.fgMuted,
+    },
+    // **The *My gear* section with nothing to tick** (#58): one muted sentence saying what the tiles
+    // would be, then *+ Add your gear* as the outlined pill in its 48 dp box — the board's empty state,
+    // and the same pill as *+ Other features* above it on the form. The 6 under the box makes the
+    // pill's clearance to the next row the tile grid's own (`FIELD_EXTRA_CLEARANCE`).
+    formGearEmpty: {
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      lineHeight: 21,
+      color: theme.fgMuted,
+    },
+    formGearAddFirst: { ...outlinePillBox, alignSelf: 'flex-start', marginBottom: FIELD_EXTRA_CLEARANCE - 6 },
+    formGearAddFirstPill: outlinePill,
+    formGearAddFirstLabel: outlinePillLabel,
+    // ...and when the gear could not be read: Settings' read-failure line (`settingsCaptionText`,
+    // `captionText`), under the section's label, in place of the tiles or the sentence and pill.
+    formGearUnreadable: captionText,
     // **What the *On this dive* set says under its tiles** (#63). The caption is why Night is
     // chosen, while the sunset rule is what chose it — muted mono 11.5, a closed group's hint's
     // treatment, because it is the same kind of aside about what the app filled in.
-    formFeaturesCaption: {
-      fontFamily: fonts.mono,
-      fontSize: 11.5,
-      lineHeight: 16,
-      color: theme.fgMuted,
-    },
+    formFeaturesCaption: monoAside,
     // The site's other types, opened under the set: the line saying the site does not list them
     // (the cleared tag's muted mono 11), then their tiles.
     formFeaturesOthers: {
@@ -4595,6 +4641,75 @@ function build(scheme: ColorScheme) {
     certificationDeleteLabel: mutedControlLabel,
     certificationNotice: noticeBanner,
     certificationNoticeText: noticeBannerText,
+    // ------------------------------------------------------------------------------------
+    // My gear (#58): the item page, `certificationHeading`'s shape one list over
+    // ------------------------------------------------------------------------------------
+    gearHeading: {
+      ...screenHeading,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    // What the diver's own figures say about the item (*Used on 27 dives*, the *Retired …* line): row
+    // metadata, so mono — at 12 on the column, 4 above and 14 below, as the board draws it.
+    gearStateLine: {
+      ...settingsRowMeta,
+      fontSize: 12,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 4,
+      paddingBottom: 14,
+    },
+    // **Retire, Put back and Delete are rows** (the board *My gear*, strip 4, the owner's call of
+    // 2026-12-01): a block on the field rows' hairline, a 48 row whose label is a row's label in
+    // ink at the leading edge, and what the action does under it inside the same block. Not
+    // `mutedControl`'s centred muted text, which stays the certification editor's delete.
+    gearAction: hairlineRow,
+    gearActionRow: {
+      minHeight: 48,
+      justifyContent: 'center',
+    },
+    gearActionLabel: {
+      ...rowLabel,
+      color: theme.fg,
+    },
+    gearActionNote: {
+      ...monoAside,
+      paddingBottom: 14,
+    },
+    gearNotice: noticeBanner,
+    gearNoticeText: noticeBannerText,
+    // A gear row on Settings: the type's drawing at 28 pt, then the name over its meta line. The drawing
+    // wears the ink of the name beside it, so it never reads louder than the word: `fg` on a live item,
+    // `fgMuted` on a retired one (`settingsGearIconRetired`), as the board *My gear* draws them (§0.6).
+    settingsGearRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      minHeight: 56,
+      paddingHorizontal: CONTENT_INSET,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    settingsGearIcon: {
+      width: 28,
+      height: 28,
+      color: theme.fg,
+    },
+    settingsGearIconRetired: {
+      width: 28,
+      height: 28,
+      color: theme.fgMuted,
+    },
+    settingsGearText: {
+      flex: 1,
+      flexShrink: 1,
+    },
+    settingsGearName: settingsRowInk,
+    // A retired item's name: muted, as the spec's fold lists them, the ink its drawing
+    // (`settingsGearIconRetired`) and its second line wear, so the whole row steps back.
+    settingsGearNameRetired: settingsRowMuted,
+    settingsGearMeta: settingsRowMeta,
+    // The *Retired · n* fold's label, before its `disclosureChevron`: muted, so it reads as part of
+    // the list it opens rather than as an action like *Add an item* (`settingsAddCertificationLabel`).
+    settingsGearRetiredLabel: settingsRowMuted,
     // ------------------------------------------------------------------------------------
     // Settings (DESIGN.md §3: units, `dives_before`, and the certification list)
     // ------------------------------------------------------------------------------------

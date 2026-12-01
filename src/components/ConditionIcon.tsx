@@ -2,6 +2,7 @@ import { type ReactNode } from 'react';
 import { type ColorValue } from 'react-native';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 
+import { gearTypeOf } from '../domain/gear';
 import {
   CONDITION_SCALE_VALUES,
   CONFIGURATION_VALUES,
@@ -118,6 +119,24 @@ export function DepthGlyph({ depth, scheme }: { depth: 'max' | 'avg'; scheme: Co
   return <FigureGlyph figure={depth === 'max' ? 'maxDepth' : 'avgDepth'} scheme={scheme} />;
 }
 
+/**
+ * A gear item's drawing at the row size (`settingsGearIcon`, or `settingsGearIconRetired` for a retired
+ * item, theme/styles.ts), for Settings' *My gear* list: `FigureGlyph`'s shape, so one owner decides its
+ * size, its ink and its ground.
+ */
+export function GearGlyph({ type, scheme, retired = false }: { type: string | null; scheme: ColorScheme; retired?: boolean }) {
+  const styles = makeStyles(scheme);
+  const icon = retired ? styles.settingsGearIconRetired : styles.settingsGearIcon;
+  return (
+    <ConditionIcon
+      name={gearIcon(type)}
+      ink={icon.color as ColorValue}
+      ground={styles.screen.backgroundColor as ColorValue}
+      size={icon.width}
+    />
+  );
+}
+
 export type IconField = 'entry' | 'waterBody' | 'weather' | 'waves' | 'visibility' | 'current' | 'surge' | 'configuration' | 'suit' | 'siteType' | 'feature';
 
 /**
@@ -170,4 +189,9 @@ export function conditionIconFor(field: IconField, value: string | number | null
       if (!is(CONDITION_SCALE_VALUES)) return null;
       return value === 0 ? `${field}.none` : field;
   }
+}
+
+/** The drawing for a piece of gear: its type's, and `gear.other` for a type this build does not know (#58). */
+export function gearIcon(type: string | null): ConditionIconName {
+  return `gear.${gearTypeOf({ type })}`;
 }

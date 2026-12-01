@@ -12,9 +12,9 @@
  *
  * **The one guard for every stored list a diver reads**: a place's sets (`formatPlaceTokens`), the
  * site page's tiles, the prefill's ways in (`siteDefaultValue`, so the page and the prefill count
- * the same set), a dive's equipment on its page (`formatEquipment`) and in the CSV export, and a
- * place's other names (`altNamesIn`). There were four copies, and they had drifted: #68 taught
- * the equipment's to skip blanks and the places' two did not learn it. It lives in `domain/`, not
+ * the same set), a dive's features on its page and in the CSV export, and a place's other names
+ * (`altNamesIn`). There were four copies, and they had drifted: #68 taught M1h's accessory list
+ * to skip blanks and the places' two did not learn it. It lives in `domain/`, not
  * `format/`, so a reader that is not a screen reaches it without importing the display layer.
  */
 export function wordsOf(list: unknown): string[] {

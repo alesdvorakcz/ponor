@@ -4,7 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { Modal, Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { conditionIconFor, DepthGlyph, FigureGlyph, type IconField } from '../components/ConditionIcon';
+import { conditionIconFor, DepthGlyph, FigureGlyph, gearIcon, type IconField } from '../components/ConditionIcon';
 import { ConditionTiles, type ConditionTile } from '../components/ConditionTiles';
 import { RatingDots } from '../components/RatingDots';
 import { DepthProfile } from '../components/DepthProfile';
@@ -16,15 +16,17 @@ import { softDeleteDive } from '../db/dives';
 import { useDives } from '../db/useDives';
 import { useDiveSamples } from '../db/useDiveSamples';
 import { useDiveSite } from '../db/useDiveSite';
+import { useGearItems } from '../db/useGearItems';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { gasKind, isBackGas, usesAssumedSize } from '../domain/cylinders';
 import { gasUsedLitres, mod, nitrogenPct, rmv, surfaceIntervalMin, timeOut } from '../domain/derived';
+import { gearLabel, resolveGear } from '../domain/gear';
 import { importerLabelFor } from '../domain/import/registry';
 import { focusTarget, type MapFocus } from '../domain/mapFocus';
 import { type MapPoint } from '../domain/mapSites';
 import { splitPlanned } from '../domain/trips';
 import { ALTITUDE_DIVING_FROM_M } from '../domain/onThisDive';
-import { DIVE_FEATURE_VALUES, RATING_VALUES, type Dive, type DiveSite, type Tank } from '../domain/types';
+import { DIVE_FEATURE_VALUES, RATING_VALUES, type Dive, type DiveSite, type GearItem, type Tank } from '../domain/types';
 import { wordsOf } from '../domain/words';
 import { backToDives } from '../navigation/leaveScreen';
 import { completeDiveHref, editDiveHref } from '../navigation/editDiveLink';
@@ -42,7 +44,6 @@ import {
   formatDuration,
   formatAltitude,
   formatEntry,
-  formatEquipment,
   formatFeature,
   formatGasMix,
   formatGasUsed,
@@ -722,7 +723,7 @@ export function conditionTiles(dive: Dive): ConditionTile[] {
  * **What this dive included** (#63) as tiles: the known features in the vocabulary's order, each its
  * drawing and its word, no caption (the cluster's heading says what they are). A token this build
  * does not know (`cavern`) is kept on the dive and never drawn. A member is the word it holds
- * (`wordsOf`, as for equipment): a synced `wreck ` is the wreck. Exported for tests.
+ * (`wordsOf`, as for a place's sets): a synced `wreck ` is the wreck. Exported for tests.
  */
 export function featureTiles(dive: Dive): ConditionTile[] {
   const held = new Set<string>(wordsOf(dive.features));
@@ -754,15 +755,21 @@ function trainingFields(dive: Dive): Field[] {
 }
 
 /**
- * DESIGN.md §6's "Equipment & people" fields.
+ * **The gear the dive took** (#58) as tiles: each of the diver's own items the dive's `gear` names,
+ * in `compareGear`'s order, its type's drawing and its name, no caption (the cluster's heading says
+ * what they are). `resolveGear` is the reader that skips what the dive may hold from another client
+ * (a number, a blank, an unknown or deleted id) and keeps a retired item, which was real on the day.
+ * Exported for tests.
+ */
+export function gearTiles(dive: Dive, items: readonly GearItem[]): ConditionTile[] {
+  return resolveGear(dive.gear, items).map((item) => ({ key: item.id, icon: gearIcon(item.type), value: gearLabel(item) }));
+}
+
+/**
+ * DESIGN.md §6's "Equipment & people" fields: the rows under the gear tiles that lead the cluster.
  *
- * `hood`, `gloves` and `boots` were three `boolean | null` rows here until M1h, and the row
- * this file used to argue about — a recorded `false` ("no hood worn") had to render as "No"
- * rather than be swallowed the way `dive.hood && ...` swallows it. §10 replaced all three
- * with the `equipment` token set, which cannot make that mistake because it cannot express
- * that answer: a token is present or it is not. The three-way distinction genuinely went
- * (see `Dive.equipment`, domain/types.ts, where the trade is recorded), so an empty set is
- * simply an absent row here, exactly as an unrecorded suit is.
+ * No row lists the dive's gear: M1h's accessory row went with its word set when #58 replaced
+ * that set with the diver's own items, drawn as `gearTiles`.
  *
  * The weighting is two rows, not one — the kilos and the judgement — for the reason §10
  * gives: "6 kg" means nothing on its own, and "6 kg, and I was over" is the fact a diver
@@ -776,8 +783,6 @@ function equipmentFields(dive: Dive, units: UnitSystem): Field[] {
   if (thickness !== null && formatSuit(dive.suit) === null) {
     fields.push({ label: t('field.suitThickness'), value: thickness, mono: true });
   }
-  const equipment = formatEquipment(dive.equipment);
-  if (equipment !== null) fields.push({ label: t('field.equipment'), value: equipment, mono: false });
   const weights = formatWeight(dive.weightsKg, units);
   if (weights !== null) fields.push({ label: t('field.weights'), value: weights, mono: true });
   const weightsFeel = formatWeightsFeel(dive.weightsFeel);
@@ -1002,6 +1007,10 @@ export default function DiveDetailScreen({
   // `resolved` is read alongside the list because `dives` alone cannot say whether it has been
   // read yet — see the not-found branch below, and `DiveListState.resolved` for the mechanism.
   const { dives, numbers, resolved } = useDives();
+  // The diver's own gear, which the dive's gear ids resolve against (#58). Only `items` is used: a
+  // read that has not answered, or failed, is `[]` and draws no tiles, with the rows beside them
+  // unchanged — the detail never says "none" for a field that was not recorded.
+  const { items: gearItems } = useGearItems();
   // The diver's units (§3), read here rather than taken as a prop even on the wide layout,
   // where DivesScreen renders this component directly: it is a preference, not something
   // the embedding screen decides, and a prop would be a second place that could disagree
@@ -1154,6 +1163,7 @@ export default function DiveDetailScreen({
         <Text style={styles.detailValue}>{altitude}</Text>
       </View>
     );
+  const gear = gearTiles(dive, gearItems);
   const equipment = equipmentFields(dive, units);
 
   // Both take `units` since M3, and this screen is the reason the fix could not stop at the
@@ -1360,8 +1370,10 @@ export default function DiveDetailScreen({
             </Cluster>
           )}
 
-          {equipment.length > 0 && (
+          {/* The gear leads the cluster as tiles (#58), then the rows; it shows with either. */}
+          {(gear.length > 0 || equipment.length > 0) && (
             <Cluster title={t('group.equipmentPeople')} styles={styles}>
+              <ConditionTiles tiles={gear} scheme={scheme} />
               {equipment.map((f) => (
                 <Row key={f.label} {...f} styles={styles} />
               ))}

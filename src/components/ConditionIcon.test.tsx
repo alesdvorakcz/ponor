@@ -5,6 +5,7 @@ import {
   CONFIGURATION_VALUES,
   DIVE_FEATURE_VALUES,
   ENTRY_VALUES,
+  GEAR_TYPE_VALUES,
   SITE_TYPE_VALUES,
   SUIT_VALUES,
   VISIBILITY_VALUES,
@@ -13,7 +14,7 @@ import {
 } from '../domain/types';
 import { paint, paintOf } from '../testing/svgPaint';
 import { makeStyles } from '../theme/styles';
-import { ConditionIcon, conditionIconFor, DepthGlyph, FigureGlyph, type IconField } from './ConditionIcon';
+import { ConditionIcon, conditionIconFor, DepthGlyph, FigureGlyph, gearIcon, type IconField } from './ConditionIcon';
 import { CONDITION_ICONS } from './icons/conditionIconData';
 
 // react-native-svg's elements reach the test tree under their native names (see
@@ -146,4 +147,16 @@ it('renders at the requested size on the 40-unit grid', async () => {
   expect(svg.props.height).toBe(24);
   expect(svg.props.vbWidth).toBe(40);
   expect(svg.props.vbHeight).toBe(40);
+});
+
+describe('gearIcon', () => {
+  it.each(GEAR_TYPE_VALUES)('has a drawing for %s', (type) => {
+    expect(gearIcon(type)).toBe(`gear.${type}`);
+    expect(CONDITION_ICONS[`gear.${type}`].length).toBeGreaterThan(0);
+  });
+
+  it('draws an unknown or missing type as other', () => {
+    expect(gearIcon('cavern')).toBe('gear.other');
+    expect(gearIcon(null)).toBe('gear.other');
+  });
 });

@@ -18,7 +18,16 @@ import {
 } from './certifications';
 import { applyPulledDiveSamples, putDiveSamples, wipeDiveSamples } from './diveSamples';
 import { createDive, softDeleteDive, wipeDives } from './dives';
-import { certifications, diveCenters, diveSamples, diveSites, dives, syncState } from './schema';
+import { createGearItem, softDeleteGearItem, wipeGearItems } from './gearItems';
+import {
+  certifications,
+  diveCenters,
+  diveSamples,
+  diveSites,
+  dives,
+  gearItems,
+  syncState,
+} from './schema';
 import { forgetLastPulledAt, recordPull } from './syncState';
 import { createTestDb, type TestDb } from './testDb';
 
@@ -170,6 +179,17 @@ const SITES: Record<string, WipeSite> = {
     tombstones: (database) => tombstonesIn(database, certifications),
     wipe: (database) => wipeCertifications(database),
   },
+  'db/gearItems.ts wipeGearItems': {
+    table: gearItems,
+    seeded: 2,
+    seed: async (database) => {
+      await createGearItem(database, { name: 'Apeks MTX', type: 'regulator' });
+      const gone = await createGearItem(database, { name: 'Old mask', type: 'mask' });
+      await softDeleteGearItem(database, gone.id);
+    },
+    tombstones: (database) => tombstonesIn(database, gearItems),
+    wipe: (database) => wipeGearItems(database),
+  },
   'db/diveSamples.ts wipeDiveSamples': {
     table: diveSamples,
     seeded: 2,
@@ -237,12 +257,12 @@ function opcodesOf(statement: string): string[] {
 }
 
 describe('§7.4’s wipe emits a statement that visits every row (M2i)', () => {
-  it('covers every bare-delete site there is, so a seventh cannot be added unnoticed', () => {
+  it('covers every bare-delete site there is, so an eighth cannot be added unnoticed', () => {
     // The floor `dirty.test.ts` puts under its own census, for the same reason: a table below
     // that quietly stopped being listed would be a wipe nobody checked, and the failure is a
     // screen drawing a logbook that has been erased. Six since the dive-import task's depth
     // profiles — "start over" silently leaving a diver's profiles behind is exactly this.
-    expect(sites.length).toBe(6);
+    expect(sites.length).toBe(7);
   });
 
   it.each(sites)('%s', async (_name, site) => {

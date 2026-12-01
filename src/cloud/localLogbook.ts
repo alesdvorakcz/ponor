@@ -5,6 +5,7 @@ import { adoptCertifications, wipeCertifications } from '../db/certifications';
 import { db } from '../db/client';
 import { adoptDiveSamples, wipeDiveSamples } from '../db/diveSamples';
 import { adoptDives, wipeDives } from '../db/dives';
+import { adoptGearItems, wipeGearItems } from '../db/gearItems';
 import { forgetDivesBefore } from '../db/settings';
 import { forgetLastPulledAt } from '../db/syncState';
 import type { Db } from '../db/types';
@@ -68,7 +69,7 @@ import { syncEngine } from './syncEngine';
  * (Owner's call, M2e; §7.4 is its home and this is a summary rather than a second copy of the
  * rule.) *Sign-out restores the device to its guest state: everything that came from an
  * account goes, everything the diver set on this device stays.* So `dives` and
- * `certifications` go — a card is one person's and it syncs, and a signed-out phone still
+ * `certifications` and `gear_items` go — a card is one person's and it syncs, and a signed-out phone still
  * holding somebody's certification numbers is precisely what that sentence is about;
  * `dive_samples` goes with it, because a profile is one dive's and has no life apart from it;
  * `sync_state` goes, because a stale watermark makes the next account's first pull skip
@@ -218,6 +219,7 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
   const eraseEverything = async (): Promise<void> => {
     await wipeDives(deps.db);
     await wipeCertifications(deps.db);
+    await wipeGearItems(deps.db);
     await wipeDiveSamples(deps.db);
     await wipeDiveSites(deps.db);
     await wipeDiveCenters(deps.db);
@@ -270,13 +272,14 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
      * `db.transaction` taking an async callback would commit before the callback's awaits had
      * run — worse than none. What is left is ordering, and the ordering is chosen so that the
      * rows a failure could strand are the ones that matter least: dives are flagged before
-     * anything else can throw, and a certification or a site that misses adoption is a card or a
-     * site, not a logbook. `auth.ts` turns any rejection here into `0`, which is the app
+     * anything else can throw, and a certification, a gear item or a site that misses adoption is a card, a
+     * piece of kit or a site, not a logbook. `auth.ts` turns any rejection here into `0`, which is the app
      * saying nothing (§7.4: the adoption is a statement, not a gate).
      */
     adopt: async () => {
       const dives = await adoptDives(deps.db);
       await adoptCertifications(deps.db);
+      await adoptGearItems(deps.db);
       await adoptDiveSamples(deps.db);
       await adoptDiveSites(deps.db);
       await adoptDiveCenters(deps.db);

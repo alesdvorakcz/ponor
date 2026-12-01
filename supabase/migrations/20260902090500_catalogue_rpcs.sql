@@ -59,7 +59,7 @@
 --     add one. A count with a missing `where` would report the whole catalogue back to the
 --     caller; a DELETE with one missing would be somebody else's logbook.
 --   · it contains exactly one statement that writes anything, and that statement names
---     `auth.users`. What happens to the other six tables is decided by their foreign keys
+--     `auth.users`. What happens to the other seven tables is decided by their foreign keys
 --     in file 2, not by a list here — see the block above the function.
 --
 -- Every function is `set search_path = ''` with `public.`, `auth.` and `extensions.` names
@@ -876,10 +876,11 @@ $$;
 -- rows are "never hard-deleted". **Those two pull in opposite directions and resolving them is
 -- what this function is.**
 --
--- WHAT GOES: everything that is the diver's own. Their dives, their
--- certifications, their profile — and the `auth.users` row itself, which is where §8's "PII is
--- an email address, nothing more" actually lives. Deleting the personal rows but leaving the
--- account would leave the only PII in the system behind and would not be account deletion at all.
+-- WHAT GOES: everything that is the diver's own. Their dives and depth profiles, their
+-- certifications, their gear, their profile — and the `auth.users` row itself, which is where
+-- §8's "PII is an email address, nothing more" actually lives. Deleting the personal rows but
+-- leaving the account would leave the only PII in the system behind and would not be account
+-- deletion at all.
 --
 -- WHAT STAYS: the sites and centres they contributed. Those are not theirs. Other divers' dives
 -- carry `site_id` references to them, and §6's name snapshot softens that without removing it — a
@@ -891,6 +892,8 @@ $$;
 --
 --     dives.user_id            references auth.users on delete CASCADE    → goes
 --     certifications.user_id   references auth.users on delete CASCADE    → goes
+--     gear_items.user_id       references auth.users on delete CASCADE    → goes
+--     dive_samples.user_id     references auth.users on delete CASCADE    → goes
 --     profiles.id              references auth.users on delete CASCADE    → goes
 --     dive_sites.created_by    references auth.users on delete SET NULL   → stays, unowned
 --     dive_centers.created_by  references auth.users on delete SET NULL   → stays, unowned
@@ -898,7 +901,7 @@ $$;
 --
 -- A list of DELETE statements here would be a second copy of that policy (§4.1), and the copy
 -- that got it wrong would be this one — running as its owner, with no RLS underneath to catch a
--- missing `where`. src/db/schemaParity.test.ts requires every one of those six columns to be
+-- missing `where`. src/db/schemaParity.test.ts requires every one of those eight columns to be
 -- classified deliberately as cascade or set-null, so a table added in a later migration whose
 -- rows are personal cannot silently survive an account deletion.
 --

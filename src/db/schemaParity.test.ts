@@ -110,10 +110,15 @@ const localTable = (name: string) => {
  * on both sides in the same task: unlike the four above, no Postgres-only or local-only phase
  * ever existed for it. It carries the same two column-shaped exceptions as `certifications` —
  * nothing about a depth profile needed a third kind of difference.
+ *
+ * **`gear_items` joined with #58**, the diver's own gear, on both sides at once as
+ * `dive_samples` did, and with `certifications`' two column-shaped exceptions and no others: it
+ * is that table's shape with three fields of its own.
  */
 const SYNCED_TABLES = [
   'dives',
   'certifications',
+  'gear_items',
   'dive_samples',
   'dive_sites',
   'dive_centers',
@@ -162,6 +167,7 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
 const ACCOUNT_DELETION: Record<string, { readonly action: 'cascade' | 'set null'; readonly why: string }> = {
   'dives.user_id': { action: 'cascade', why: "A diver's dives are theirs alone (§5) and go with the account." },
   'certifications.user_id': { action: 'cascade', why: 'Private, as dives — the §6 wallet is one person\'s cards.' },
+  'gear_items.user_id': { action: 'cascade', why: 'Private, as dives — one diver\'s own gear (#58).' },
   'dive_samples.user_id': {
     action: 'cascade',
     why: 'Private, as dives — a depth profile has no life apart from the dive it belongs to, ' +
@@ -199,6 +205,10 @@ const POSTGRES_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
       'As dives.user_id — ownership is a server-side fact, and §5 cascades this one so a ' +
       "departed diver's cards go with the account.",
   },
+  gear_items: {
+    user_id: 'As dives.user_id — ownership is a server-side fact, and §5 cascades this one so a ' +
+      "departed diver's gear goes with the account.",
+  },
   dive_samples: {
     user_id: 'As dives.user_id — ownership is a server-side fact, and §5 cascades this one so ' +
       "a departed diver's depth profiles go with the account, and with the dives they belong to.",
@@ -228,6 +238,7 @@ const POSTGRES_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
 const LOCAL_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
   dives: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
   certifications: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
+  gear_items: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
   dive_samples: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
   dive_sites: {
     latitude: '§6: the pair the device holds in place of the server\'s PostGIS point; it is on ' +
@@ -520,7 +531,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
 
   it('keeps every JSON-array column NOT NULL with an empty-array default (§6)', () => {
     // `series` (dive_samples) joined this list with the dive-import task: it is the same
-    // JSON-array-on-a-row shape as `tanks`/`equipment`, and for the same reason needs the same
+    // JSON-array-on-a-row shape as `tanks`/`gear`, and for the same reason needs the same
     // type — `jsonb`, not `text` — or `sync_row`'s `to_jsonb(row)` would round-trip the array
     // as a quoted string instead of an array (schema.sql's own comment on the table carries
     // the full trace of what that breaks). #31's four catalogue sets joined it too, and then a
@@ -533,8 +544,8 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       'dive_sites.alt_names',
       'dive_sites.entry',
       'dive_sites.site_types',
-      'dives.equipment',
       'dives.features',
+      'dives.gear',
       'dives.tanks',
     ];
     const arrays = columnDefinitions.filter((column) => SETS.includes(`${column.table}.${column.name}`));
@@ -600,7 +611,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // it, so created_by is nulled rather than cascaded — which is also why that column is
     // nullable while dives.user_id is not. M2c's `delete_account` is one `delete from
     // auth.users`, so THIS is the rule it fires: there is no second list of DELETE statements
-    // in the RPC, deliberately (§4.1), which makes these six definitions load-bearing.
+    // in the RPC, deliberately (§4.1), which makes these eight definitions load-bearing.
     //
     // Read exhaustively out of the schema rather than from a hand list of tables. The version
     // this replaced named five tables and missed `profiles.id` entirely — its cascade could

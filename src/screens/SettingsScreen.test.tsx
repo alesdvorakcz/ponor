@@ -33,6 +33,7 @@ import { readExportSource } from '../db/exportSource';
 import { importFiles, type ImportOutcome } from '../db/importDives';
 import { setDivesBefore, setLanguage, setUnitSystem } from '../db/settings';
 import { useCertifications } from '../db/useCertifications';
+import { useGearItems, useGearUse } from '../db/useGearItems';
 import { useDivesBefore } from '../db/useDivesBefore';
 import { useLanguagePreference } from '../db/useLanguage';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -40,9 +41,10 @@ import { type ExportSource } from '../domain/dataExport';
 import { todayCalendarDate } from '../domain/datetime';
 import { dive } from '../domain/diveFixture';
 import { importerLabels } from '../domain/import/registry';
-import { type Certification } from '../domain/types';
+import { type Certification, type GearItem } from '../domain/types';
+import { type GearUse } from '../domain/gear';
 import { UNIT_SYSTEMS } from '../format/units';
-import { LANGUAGE_PREFERENCES, setActiveLanguage, type LanguagePreference } from '../i18n';
+import { LANGUAGE_PREFERENCES, setActiveLanguage, t as t0, type LanguagePreference } from '../i18n';
 import {
   LOCATION_PERMISSION_STATES,
   locationPermission,
@@ -51,6 +53,7 @@ import {
 } from '../platform/locationPermission';
 import { pickImportFiles } from '../platform/pickImportFiles';
 import { shareTextFile } from '../platform/shareFile';
+import { paint, paintOf } from '../testing/svgPaint';
 import { themeFor } from '../theme/resolve';
 import { makeStyles, screenBottomInset } from '../theme/styles';
 import SettingsScreen, {
@@ -81,6 +84,8 @@ jest.mock('../db/useLanguage', () => ({ useLanguagePreference: jest.fn() }));
 // the three above are — it is a database read, and this screen must render against any wallet,
 // and against a read that failed, without one.
 jest.mock('../db/useCertifications', () => ({ useCertifications: jest.fn() }));
+// The gear list and its counts (#58): two live reads, stubbed per case by `stubSettings`.
+jest.mock('../db/useGearItems', () => ({ useGearItems: jest.fn(), useGearUse: jest.fn() }));
 // **What day it is, faked so a wallet row can be judged against a known one** (M3b). §4.1 gives
 // that question to `domain/datetime.ts`, and this screen asks it once per render and hands the
 // answer down — so faking the OWNER is what proves the screen asks it, where a fixed date in a
@@ -167,6 +172,8 @@ const mockUseUnitSystem = useUnitSystem as jest.Mock;
 const mockUseDivesBefore = useDivesBefore as jest.Mock;
 const mockUseLanguagePreference = useLanguagePreference as jest.Mock;
 const mockUseCertifications = useCertifications as jest.Mock;
+const mockUseGearItems = useGearItems as jest.Mock;
+const mockUseGearUse = useGearUse as jest.Mock;
 const mockSetUnitSystem = setUnitSystem as jest.Mock;
 const mockSetDivesBefore = setDivesBefore as jest.Mock;
 const mockSetLanguage = setLanguage as jest.Mock;
@@ -269,6 +276,11 @@ function stubSettings({
   divesBeforeResolved = true,
   permission = 'granted',
   language = 'system',
+  gear = [],
+  gearUse = {},
+  gearError,
+  gearResolved = true,
+  gearUseError,
 }: {
   units?: string;
   divesBefore?: number | null;
@@ -278,6 +290,11 @@ function stubSettings({
   divesBeforeResolved?: boolean;
   permission?: LocationPermissionState;
   language?: LanguagePreference;
+  gear?: GearItem[];
+  gearUse?: Record<string, GearUse>;
+  gearError?: Error;
+  gearResolved?: boolean;
+  gearUseError?: Error;
 } = {}) {
   // A fresh promise per call, never one resolved object handed back for ever: this screen
   // reads the permission again every time the app returns to the foreground, and a stub that
@@ -300,6 +317,12 @@ function stubSettings({
     certifications: [...certifications],
     error: certificationsError,
     resolved: certificationsResolved,
+  }));
+  mockUseGearItems.mockImplementation(() => ({ items: [...gear], error: gearError, resolved: gearResolved }));
+  mockUseGearUse.mockImplementation(() => ({
+    use: new Map(Object.entries(gearUse)),
+    error: gearUseError,
+    resolved: true,
   }));
 }
 
@@ -361,6 +384,8 @@ afterEach(() => {
   mockUseDivesBefore.mockReset();
   mockUseLanguagePreference.mockReset();
   mockUseCertifications.mockReset();
+  mockUseGearItems.mockReset();
+  mockUseGearUse.mockReset();
   mockSetUnitSystem.mockReset();
   mockSetDivesBefore.mockReset();
   mockSetLanguage.mockReset();
@@ -391,6 +416,7 @@ function exportSource(over: Partial<ExportSource> = {}): ExportSource {
     dives: [],
     diveSamples: [],
     certifications: [],
+    gearItems: [],
     diveSites: [],
     diveCenters: [],
     divesBefore: 0,
@@ -754,6 +780,7 @@ it('carries no delete of its own, so the list stays a list', async () => {
       'Location access: Allowed',
       'Edit certification PADI Rescue Diver',
       'Add a certification',
+      'Add an item',
       'Open account & sync',
       'Export as CSV',
       'Export as JSON',
@@ -939,6 +966,205 @@ it('says nothing about the wallet before the read has answered, nor when it is s
 });
 
 // ---------------------------------------------------------------------------------------
+// My gear (#58)
+// ---------------------------------------------------------------------------------------
+
+let gearSeq = 0;
+const gearItem = (over: Partial<GearItem> = {}): GearItem => ({
+  id: `gear-${String(gearSeq++).padStart(4, '0')}`,
+  name: 'Big torch',
+  type: 'torch',
+  retiredAt: null,
+  createdAt: '2026-08-16T00:00:00.000Z',
+  updatedAt: '2026-08-16T00:00:00.000Z',
+  dirty: false,
+  deletedAt: null,
+  ...over,
+});
+
+function gearButton(t: RenderResult, label: string) {
+  const [node] = t.root ? t.root.queryAll((n) => n.props?.accessibilityLabel === label) : [];
+  if (!node) throw new Error(`SettingsScreen rendered no control labelled "${label}"`);
+  return node;
+}
+
+it('lists the diver\'s gear in the item order, each with its type and how many dives it has been on', async () => {
+  const torch = gearItem({ name: 'Big torch', type: 'torch' });
+  const mask = gearItem({ name: 'My mask', type: 'mask' });
+  const reg = gearItem({ name: null, type: 'regulator' });
+  stubSettings({ gear: [reg, mask, torch], gearUse: { [torch.id]: { dives: 27, holders: 28 }, [mask.id]: { dives: 1, holders: 1 } } });
+  const t = await render(<SettingsScreen />);
+  const lines = textIn(t);
+
+  expect(lines).toContain('My gear');
+  expect(lines).toContain('Torch · 27 dives');
+  expect(lines).toContain('Mask · 1 dive');
+  expect(lines).toContain('Regulator · 0 dives');
+  const [section = -1, regulator = -1, maskLine = -1, torchLine = -1] = ['My gear', 'Regulator · 0 dives', 'Mask · 1 dive', 'Torch · 27 dives'].map((n) => lines.indexOf(n));
+  expect(regulator).toBeGreaterThan(section);
+  expect(maskLine).toBeGreaterThan(regulator);
+  expect(torchLine).toBeGreaterThan(maskLine);
+});
+
+it('says no count rather than a made-up zero when the dives could not be counted', async () => {
+  stubSettings({ gear: [gearItem()], gearUseError: new Error('no db') });
+  const t = await render(<SettingsScreen />);
+  expect(textIn(t)).toContain('Torch');
+  expect(textIn(t).join(' ')).not.toContain('Torch ·');
+});
+
+it('opens the item page from a row, and a new one from Add an item', async () => {
+  const torch = gearItem();
+  stubSettings({ gear: [torch] });
+  const t = await render(<SettingsScreen />);
+
+  await act(async () => {
+    fireEvent.press(gearButton(t, 'Edit Big torch'));
+  });
+  expect(mockPush).toHaveBeenCalledWith(`/gear/${torch.id}`);
+
+  await act(async () => {
+    fireEvent.press(gearButton(t, 'Add an item'));
+  });
+  expect(mockPush).toHaveBeenCalledWith('/gear/new');
+});
+
+it('lists retired items behind Retired · N, and only when there are some', async () => {
+  const old = gearItem({ name: 'Old mask', type: 'mask', retiredAt: '2026-01-01T00:00:00.000Z' });
+  const older = gearItem({ name: 'Older fins', type: 'fins', retiredAt: '2025-01-01T00:00:00.000Z' });
+  stubSettings({ gear: [gearItem(), old, older] });
+  const t = await render(<SettingsScreen />);
+
+  expect(textIn(t)).toContain('Retired · 2');
+  expect(textIn(t)).not.toContain('Old mask');
+
+  await act(async () => {
+    fireEvent.press(gearButton(t, 'Retired · 2'));
+  });
+  expect(textIn(t)).toContain('Old mask');
+  expect(textIn(t)).toContain('Older fins');
+  await act(async () => {
+    fireEvent.press(gearButton(t, 'Edit Old mask'));
+  });
+  expect(mockPush).toHaveBeenCalledWith(`/gear/${old.id}`);
+
+  stubSettings({ gear: [gearItem()] });
+  expect(textIn(await render(<SettingsScreen />)).join(' ')).not.toContain('Retired ·');
+});
+
+// The spec's Settings bullet: "*Retired · n* with a chevron. It folds on tap … Open, it lists the
+// retired items in muted ink." The fold discloses rows in place, which is what §0.6 spends the
+// drawn chevron on (FormGroup's mark, down when closed and up when open); its label is muted so it
+// does not read as *Add an item*'s full-ink action one row up.
+it('marks the Retired fold with the disclosure chevron, which turns when it opens, under a muted label', async () => {
+  stubSettings({ gear: [gearItem({ name: 'Old mask', type: 'mask', retiredAt: '2026-01-01T00:00:00.000Z' })] });
+  const t = await render(<SettingsScreen />);
+  const styles = makeStyles('light');
+  const fold = () => gearButton(t, 'Retired · 1');
+  const chevronsIn = () => fold().queryAll((n) => [n.props?.style].flat(5).includes(styles.disclosureChevron));
+
+  expect(chevronsIn()).toHaveLength(1);
+  expect(chevronsIn()[0]?.type).toBe('View');
+  expect([chevronsIn()[0]?.props?.style].flat(5)).not.toContain(styles.disclosureChevronExpanded);
+  const [label] = fold().queryAll((n) => n.type === 'Text' && n.children.includes('Retired · 1'));
+  expect(label?.props.style).toBe(styles.settingsGearRetiredLabel);
+  expect(styles.settingsGearRetiredLabel.color).toBe(themeFor('light').fgMuted);
+
+  await act(async () => {
+    fireEvent.press(fold());
+  });
+  expect(fold().props.accessibilityState).toEqual({ expanded: true });
+  expect([chevronsIn()[0]?.props?.style].flat(5)).toContain(styles.disclosureChevronExpanded);
+
+  await act(async () => {
+    fireEvent.press(fold());
+  });
+  expect(fold().props.accessibilityState).toEqual({ expanded: false });
+  expect([chevronsIn()[0]?.props?.style].flat(5)).not.toContain(styles.disclosureChevronExpanded);
+});
+
+// "Open, it lists the retired items in muted ink": the name drops to the muted ink the drawing
+// and the second line already wear, where a live item's name is in full ink. Asserted against a
+// live row on the same screen, because the difference is the claim.
+it('draws a retired item’s name and drawing in muted ink, and a live item’s name in full ink', async () => {
+  stubSettings({
+    gear: [
+      gearItem({ name: 'New fins', type: 'fins' }),
+      gearItem({ name: 'Old mask', type: 'mask', retiredAt: '2026-01-01T00:00:00.000Z' }),
+    ],
+  });
+  const t = await render(<SettingsScreen />);
+  const styles = makeStyles('light');
+  const theme = themeFor('light');
+  await act(async () => {
+    fireEvent.press(gearButton(t, 'Retired · 1'));
+  });
+
+  const nameOf = (label: string) => {
+    const [text] = gearButton(t, `Edit ${label}`).queryAll((n) => n.type === 'Text' && n.children.includes(label));
+    if (!text) throw new Error(`no name text in the ${label} row`);
+    return text.props.style;
+  };
+  const strokesOf = (label: string) =>
+    gearButton(t, `Edit ${label}`)
+      .queryAll((n) => n.type === 'RNSVGPath' && paintOf(n, 'stroke') !== undefined)
+      .map((n) => paintOf(n, 'stroke'));
+
+  expect(nameOf('Old mask')).toBe(styles.settingsGearNameRetired);
+  expect(styles.settingsGearNameRetired.color).toBe(theme.fgMuted);
+  expect(nameOf('New fins')).toBe(styles.settingsGearName);
+  expect(styles.settingsGearName.color).toBe(theme.fg);
+
+  expect(strokesOf('Old mask').length).toBeGreaterThan(0);
+  for (const stroke of strokesOf('Old mask')) expect(stroke).toEqual(paint(theme.fgMuted));
+  // A live item's drawing is in the name's own ink, not the muted one.
+  expect(strokesOf('New fins').length).toBeGreaterThan(0);
+  for (const stroke of strokesOf('New fins')) expect(stroke).toEqual(paint(theme.fg));
+  // The meta line is unchanged: the same muted mono on both rows.
+  const metaOf = (label: string, meta: string) =>
+    gearButton(t, `Edit ${label}`).queryAll((n) => n.type === 'Text' && n.children.includes(meta))[0]?.props.style;
+  expect(metaOf('Old mask', 'Mask · 0 dives')).toBe(styles.settingsGearMeta);
+  expect(metaOf('New fins', 'Fins · 0 dives')).toBe(styles.settingsGearMeta);
+});
+
+it('says the gear could not be read, and nothing before there is an answer', async () => {
+  stubSettings({ gearError: new Error('no database') });
+  expect(textIn(await render(<SettingsScreen />))).toContain("Couldn't load your gear. Try again.");
+
+  stubSettings({ gearError: new Error('x'), gearResolved: false });
+  expect(textIn(await render(<SettingsScreen />))).not.toContain("Couldn't load your gear. Try again.");
+});
+
+it('offers no Add an item while the gear list could not be read, and the wallet is untouched', async () => {
+  stubSettings({ gearError: new Error('no database') });
+  const unread = await render(<SettingsScreen />);
+  expect(unread.queryByLabelText('Add an item')).toBeNull();
+  expect(unread.queryByLabelText('Add a certification')).not.toBeNull();
+});
+
+it('offers Add an item once the gear list has been read', async () => {
+  stubSettings();
+  expect((await render(<SettingsScreen />)).queryByLabelText('Add an item')).not.toBeNull();
+});
+
+it('names gear in the three sentences that list what the logbook holds', () => {
+  expect(t0('settings.exportContents')).toBe('Your dives, certifications, gear, and the sites and centres you added.');
+  expect(t0('settings.startOverBody')).toContain('Every dive, certification and item of gear is deleted');
+  expect(t0('settings.deleteAccountBody')).toContain('dives, certifications, gear');
+});
+
+// Review Focus 5: the four Czech forms, through the real catalogue.
+it('counts dives in Czech with the right form', () => {
+  setActiveLanguage('cs');
+  try {
+    const word = (count: number) => t0('settings.gearDives', { type: 'Svítilna', count }).replace('Svítilna · ', '');
+    expect([0, 1, 2, 5].map(word)).toEqual(['0 ponorů', '1 ponor', '2 ponory', '5 ponorů']);
+  } finally {
+    setActiveLanguage('en');
+  }
+});
+
+// ---------------------------------------------------------------------------------------
 // Scope and grammar
 // ---------------------------------------------------------------------------------------
 
@@ -980,7 +1206,7 @@ it('carries §3’s four labelled settings and no more', async () => {
 // "The form is the dive detail you can type into", and Settings is that same grammar asking
 // about the app. Both rows must be the form's own `formField` row — a screen that drew its
 // own boxes would look right in a screenshot and be a third vocabulary in the code.
-// Ten rows with one card: Units, §3's language, Dives before Ponor, §3's location access, the card's own, *Add a certification*, §3's account &
+// Eleven rows with one card: Units, §3's language, Dives before Ponor, §3's location access, the card's own, *Add a certification*, *Add an item* (#58), §3's account &
 // sync, M3i's two export rows and Task 7's *Import dives* — every one of them the same
 // `formField` row, so a card, a report, an action and a destination are rows of this
 // screen rather than new kinds of object drawn beside them.
@@ -990,7 +1216,7 @@ it('uses the form’s own row grammar rather than inventing a third one', async 
   });
   const t = await render(<SettingsScreen />);
   const rows = t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').formField)) : [];
-  expect(rows).toHaveLength(10);
+  expect(rows).toHaveLength(11);
 });
 
 // §0.6: "Figures in mono, names in sans." A dive count is a figure, and the keypad it asks

@@ -7,7 +7,7 @@ import type {
   ConditionLevel,
   DiveStatus,
   Entry,
-  Equipment,
+  GearType,
   Salinity,
   Suit,
   TankMaterial,
@@ -109,6 +109,21 @@ export const en = {
         foggy: 'Foggy',
       } satisfies Record<Weather, string>,
       visibility: { high: 'High', average: 'Average', low: 'Low' } satisfies Record<Visibility, string>,
+      /** The twelve kinds of gear a diver can own (#58); the drawings are `gear.*` in `conditionIconData.ts`. */
+      gearType: {
+        regulator: 'Regulator',
+        bcd: 'BCD / wing',
+        computer: 'Computer',
+        mask: 'Mask',
+        fins: 'Fins',
+        suit: 'Suit',
+        hood: 'Hood',
+        gloves: 'Gloves',
+        boots: 'Boots',
+        torch: 'Torch',
+        camera: 'Camera',
+        other: 'Other',
+      } satisfies Record<GearType, string>,
       suit: {
         none: 'None',
         shorty: 'Shorty',
@@ -117,13 +132,6 @@ export const en = {
         dry: 'Dry',
       } satisfies Record<Suit, string>,
       weightsFeel: { under: 'Under', good: 'Good', over: 'Over' } satisfies Record<WeightsFeel, string>,
-      equipment: {
-        hood: 'Hood',
-        gloves: 'Gloves',
-        boots: 'Boots',
-        torch: 'Torch',
-        camera: 'Camera',
-      } satisfies Record<Equipment, string>,
       /** A dive site's kind, what it suits (read after *Suitable for*), and a centre's services
        * and agencies — the token sets of #31. Agency names are the agencies' own, in both languages. */
       siteTypes: {
@@ -215,11 +223,11 @@ export const en = {
        *
        * **So the two languages hang the noun on different numbers**, and that is why this one
        * template takes four values for two figures. English says *7 of 24 dives* — the noun on
-       * the total, as it always has. Czech says *7 ponorů z 24* (`{{onMapCount}} z {{count}}`):
+       * the total, as it always has. Czech says *7 ponorů z 24* (`{{onMapCount}} z {{count, figure}}`):
        * the noun rides the FIRST number, in the nominative phrase `count.dives` already owns,
        * and the preposition is left governing a bare numeral, which has no case to get wrong.
        *
-       * `{{count}}` is the total, and it is here for Czech's sake alone — `z` vocalises to *ze*
+       * `{{count, figure}}` is the total, and it is here for Czech's sake alone — `z` vocalises to *ze*
        * before 2, 3 and 4, which is exactly i18next's `few`. English holds one form and no
        * suffix; i18next falls back from a missing `_one`/`_other` to the bare key, which is
        * what keeps this sentence byte-identical to the one that shipped.
@@ -283,6 +291,39 @@ export const en = {
       /** A centre's two groups of facts (#31): on the create page, and on its own page. */
       contact: 'Contact',
       services: 'Services',
+    },
+
+    /** The diver's own gear (#58): what an item with neither name nor known type is called. */
+    gear: {
+      untitled: 'Item',
+      newHeading: 'New item',
+      editHeading: 'Edit item',
+      name: 'Name',
+      type: 'Type',
+      add: 'Add item',
+      save: 'Save item',
+      refusal: 'Give it a name or a type.',
+      usedOn_one: 'Used on {{count, figure}} dive',
+      usedOn_other: 'Used on {{count, figure}} dives',
+      plannedToo_one: 'on {{count, figure}} planned dive',
+      plannedToo_other: 'on {{count, figure}} planned dives',
+      retire: 'Retire item',
+      retireNote_one: 'It leaves the dive form, and stays on the {{count, figure}} dive it went on.',
+      retireNote_other: 'It leaves the dive form, and stays on the {{count, figure}} dives it went on.',
+      /** The retired line when the dives could not be counted: the date alone, never a made-up zero. */
+      retiredSince: 'Retired {{date}}',
+      retiredOn_one: 'Retired {{date}} · on {{count, figure}} dive',
+      retiredOn_other: 'Retired {{date}} · on {{count, figure}} dives',
+      /** The retired line: its figures (`retiredOn`, then `plannedToo` when plans hold it too), then why it is gone. */
+      retiredLine: '{{figures}} — the dive form no longer offers it.',
+      unretire: 'Put back in use',
+      delete: 'Delete item',
+      deleteNote: 'No dive has it, so it can go entirely.',
+      deleteTitle: 'Delete this item?',
+      deleteBody: "It will be removed from your gear. This can't be undone.",
+      saveFailed: "Couldn't save that item. Try again.",
+      deleteFailed: "Couldn't delete that item. Try again.",
+      notFound: "Couldn't find that item — it may have been deleted.",
     },
 
     /** §3's certification wallet — the card's own summary line, and the editor that writes it. */
@@ -375,6 +416,7 @@ export const en = {
       logbook: "Couldn't open your logbook. Try closing and reopening the app.",
       catalogue: "Couldn't read the community catalogue. Try closing and reopening the app.",
       certifications: "Couldn't load your certifications. Try again.",
+      gear: "Couldn't load your gear. Try again.",
     },
 
     /** §3's Dives screen — the app's front door. */
@@ -472,6 +514,13 @@ export const en = {
       accountSection: 'Account',
       addCertification: 'Add a certification',
       editCertification: 'Edit certification {{name}}',
+      gearSection: 'My gear',
+      addGear: 'Add an item',
+      gearRetired: 'Retired · {{count, figure}}',
+      /** An item's second line: its type, then how many logged dives it has been on. */
+      gearDives_one: '{{type}} · {{count, figure}} dive',
+      gearDives_other: '{{type}} · {{count, figure}} dives',
+      editGear: 'Edit {{name}}',
       account: 'Account & sync',
       openAccount: 'Open account & sync',
       /**
@@ -487,7 +536,7 @@ export const en = {
       exportCsv: 'Export as CSV',
       exportJson: 'Export as JSON',
       exportContents:
-        'Your dives, certifications, and the sites and centres you added.',
+        'Your dives, certifications, gear, and the sites and centres you added.',
       exportFiles:
         'CSV is one row per dive for a spreadsheet, in your units. JSON is everything, exactly as stored.',
       exportBusy: 'Preparing…',
@@ -554,12 +603,12 @@ export const en = {
       startOver: 'Start over',
       startOverTitle: 'Start over?',
       startOverBody:
-        'Every dive and certification is deleted — here, in your account, and on your other devices. Your account stays, and so do the dive sites and centres you added. This can’t be undone.',
+        'Every dive, certification and item of gear is deleted — here, in your account, and on your other devices. Your account stays, and so do the dive sites and centres you added. This can’t be undone.',
       startOverDone: 'Your logbook is empty, here and in your account.',
       deleteAccount: 'Delete account',
       deleteAccountTitle: 'Delete your account?',
       deleteAccountBody:
-        'Your account and everything in it — dives, certifications — is deleted for good, on every device. The dive sites and centres you added stay in the community catalogue, and nobody can edit them again, including you if you sign up afresh. This can’t be undone.',
+        'Your account and everything in it — dives, certifications, gear — is deleted for good, on every device. The dive sites and centres you added stay in the community catalogue, and nobody can edit them again, including you if you sign up afresh. This can’t be undone.',
       /** Said afterwards, to someone who no longer has an account — §7.4's adoption sentence's
        * own shape: a statement about what already happened, with nothing to dismiss. */
       accountDeleted: 'Your account is deleted, and its logbook with it.',
@@ -647,10 +696,6 @@ export const en = {
       clearedSpoken: 'cleared',
       expand: 'Expand {{title}}',
       collapse: 'Collapse {{title}}',
-      /** The two answers an accessory chip gives. Not a vocabulary of `domain/types.ts` — the
-       * stored value is the token's presence in a set, and these are the control's own words. */
-      yes: 'Yes',
-      no: 'No',
       date: 'Date',
       site: 'Site',
       centre: 'Centre',
@@ -735,7 +780,14 @@ export const en = {
       surge: 'Surge',
       suit: 'Suit',
       suitThickness: 'Suit thickness',
-      equipment: 'Equipment',
+      /** The dive form's *My gear* section (#58): its label and the note beside it, the last tile, the
+       * caption on a retired item the dive already holds, and what a diver with no items is told. */
+      gear: 'My gear',
+      gearNote: 'what you dived with',
+      gearAdd: 'Add item',
+      gearRetired: 'retired',
+      gearEmpty: 'Your own regulator, computer, torch … Add them once, then tick what went on each dive.',
+      gearAddFirst: '+ Add your gear',
       weights: 'Weights',
       weighting: 'Weighting',
       buddy: 'Buddy',
@@ -766,8 +818,8 @@ export const en = {
      * *Times & depth* where a detail clusters *Depth & duration* — and each is named for the
      * screen that has it rather than forced into a shared shape.
      *
-     * `equipment` and `notes` here are the *group* names; `field.equipment` and `field.notes`
-     * are the rows inside them (an accessory set, a free-text note). Same word, two objects.
+     * `notes` here is the *group* name; `field.notes` is the row inside it (a free-text note).
+     * Same word, two objects.
      */
     group: {
       dateTime: 'Date & time',

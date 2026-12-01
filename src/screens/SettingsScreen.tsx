@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AccountOfferCard } from '../components/AccountOfferCard';
+import { GearGlyph } from '../components/ConditionIcon';
 import { FormField } from '../components/FormField';
 import { OptionChips } from '../components/OptionChips';
 import {
@@ -23,6 +24,7 @@ import { readExportSource } from '../db/exportSource';
 import { importFiles, type ImportOutcome } from '../db/importDives';
 import { parseDiveCount, setDivesBefore, setLanguage, setUnitSystem } from '../db/settings';
 import { useCertifications } from '../db/useCertifications';
+import { useGearItems, useGearUse } from '../db/useGearItems';
 import { useDivesBefore } from '../db/useDivesBefore';
 import { useLanguagePreference } from '../db/useLanguage';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -31,7 +33,8 @@ import { csvExport, jsonExport, type ExportFile, type ExportSource } from '../do
 import { todayCalendarDate } from '../domain/datetime';
 import { isDiveCount } from '../domain/diveNumber';
 import { importerLabels } from '../domain/import/registry';
-import { type Certification } from '../domain/types';
+import { gearLabel, gearTypeOf, offeredGear, type GearUse } from '../domain/gear';
+import { type Certification, type GearItem } from '../domain/types';
 import {
   certificationLabel,
   formatCertificationSummary,
@@ -54,6 +57,7 @@ import { shareTextFile } from '../platform/shareFile';
 import { certificationsUnreadable } from './CertificationScreen';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { type ColorScheme } from '../theme/tokens';
 
 /** Shown when a settings write rejects. §1's "never block a save" cuts both ways, and this
  * is the other one: a diver who changes a setting and is not told the change failed is
@@ -325,6 +329,49 @@ function CertificationRow({
 }
 
 /**
+ * One item of the diver's gear (#58): its type's drawing, its name, and its type with how many logged
+ * dives it has been on. `CertificationRow`'s grammar — the whole row opens the page, which holds
+ * every action — with the drawing leading.
+ *
+ * **`use` is null when the dives could not be counted**, and the second line is then the
+ * type alone: a zero would claim the item has never been used, which nobody has checked.
+ *
+ * **A retired item's name is in muted ink** (the spec's *Retired · n* fold: "it lists the retired
+ * items in muted ink"), the ink its drawing wears with it (a live item's drawing is in the
+ * name's full ink), so the row reads as one quiet line under the live ones. Ink is the only lever §0.6 leaves: no hue (§0.1), no new mark.
+ */
+function GearRow({
+  item,
+  use,
+  scheme,
+  styles,
+}: {
+  item: GearItem;
+  use: GearUse | null;
+  scheme: ColorScheme;
+  styles: Styles;
+}) {
+  const type = t(`vocabulary.gearType.${gearTypeOf(item)}`);
+  const meta = use === null ? type : t('settings.gearDives', { type, count: use.dives });
+  return (
+    <Pressable
+      style={styles.settingsGearRow}
+      onPress={() => router.push(`/gear/${item.id}`)}
+      accessibilityRole="button"
+      accessibilityLabel={t('settings.editGear', { name: gearLabel(item) })}
+    >
+      <GearGlyph type={item.type} scheme={scheme} retired={item.retiredAt !== null} />
+      <View style={styles.settingsGearText}>
+        <Text style={item.retiredAt === null ? styles.settingsGearName : styles.settingsGearNameRetired}>
+          {gearLabel(item)}
+        </Text>
+        <Text style={styles.settingsGearMeta}>{meta}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/**
  * The Settings screen (DESIGN.md §3), at route `/settings` via a thin re-export in
  * `src/app/(tabs)/settings.tsx` — this file lives outside expo-router's swept `src/app/`
  * tree for the reason `DivesScreen.tsx` records: a test colocated with a route would be
@@ -426,6 +473,19 @@ export default function SettingsScreen() {
    * rule), so a test can put the clock wherever it needs it without mocking a module.
    */
   const today = todayCalendarDate();
+
+  // The diver's own gear (#58), the wallet's two-hook shape for its reason: a failed read of the
+  // list, or of the dives counted against it, blanks nothing else here. Retired items sit behind
+  // their own row, closed until asked for.
+  const { items: gearItems, error: gearError, resolved: gearResolved } = useGearItems();
+  const { use: gearUse, resolved: gearUseResolved, error: gearUseError } = useGearUse();
+  const gearCounted = gearUseResolved && gearUseError === undefined;
+  /** An item's figures for its row, or null when the dives could not be counted (`GearRow`). */
+  const gearUseOf = (item: GearItem): GearUse | null =>
+    gearCounted ? (gearUse.get(item.id) ?? { dives: 0, holders: 0 }) : null;
+  const [retiredGearShown, setRetiredGearShown] = useState(false);
+  const liveGear = offeredGear(gearItems);
+  const retiredGear = gearItems.filter((item) => item.retiredAt !== null);
 
   const [unitsError, setUnitsError] = useState<string | null>(null);
   const [languageError, setLanguageError] = useState<string | null>(null);
@@ -1066,6 +1126,61 @@ export default function SettingsScreen() {
           {certificationsResolved && certificationsError !== undefined && (
             <View style={styles.settingsCertificationEmpty}>
               <Text style={styles.settingsCaptionText}>{certificationsUnreadable()}</Text>
+            </View>
+          )}
+        </View>
+
+        {/* The diver's own **gear** (#58), after the wallet and in the same grammar: a cluster-label
+            heading, a row per item (the drawing, the name, its type and how many dives), *Add an item*,
+            and the read-failure sentence standing where the rows would be. The gear is in `compareGear`'s order
+            from the hook. **Retired items are behind *Retired · N*, shown only when there are some**: they are
+            not offered on the dive form, so they are not the list a diver is looking for here. A count that
+            could not be read leaves the type alone on the second line (`GearRow`). */}
+        <View>
+          <Text style={styles.settingsSectionTitle}>{t('settings.gearSection')}</Text>
+          {liveGear.map((item) => (
+            <GearRow key={item.id} item={item} use={gearUseOf(item)} scheme={scheme} styles={styles} />
+          ))}
+          {/* No *Add an item* while the list could not be read: an invite to add gear the diver may already
+              own would make a second copy (`DiveFormGear` hides its add tile in the same state). */}
+          {!(gearResolved && gearError !== undefined) && (
+            <Pressable
+              style={styles.formField}
+              onPress={() => router.push('/gear/new')}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.addGear')}
+            >
+              <View style={styles.formFieldRow}>
+                <Text style={styles.settingsAddCertificationLabel}>{t('settings.addGear')}</Text>
+              </View>
+            </Pressable>
+          )}
+          {/* The fold discloses rows in place, so it carries §0.6's drawn chevron — `FormGroup`'s mark,
+              down while closed and turned up while open — and its label is in muted ink, where *Add an
+              item* above it is a full-ink action. */}
+          {retiredGear.length > 0 && (
+            <Pressable
+              style={styles.formField}
+              onPress={() => setRetiredGearShown((shown) => !shown)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: retiredGearShown }}
+              accessibilityLabel={t('settings.gearRetired', { count: retiredGear.length })}
+            >
+              <View style={styles.formFieldRow}>
+                <Text style={styles.settingsGearRetiredLabel}>
+                  {t('settings.gearRetired', { count: retiredGear.length })}
+                </Text>
+                <View style={[styles.disclosureChevron, retiredGearShown && styles.disclosureChevronExpanded]} />
+              </View>
+            </Pressable>
+          )}
+          {retiredGearShown &&
+            retiredGear.map((item) => (
+              <GearRow key={item.id} item={item} use={gearUseOf(item)} scheme={scheme} styles={styles} />
+            ))}
+          {gearResolved && gearError !== undefined && (
+            <View style={styles.settingsCertificationEmpty}>
+              <Text style={styles.settingsCaptionText}>{t('unreadable.gear')}</Text>
             </View>
           )}
         </View>

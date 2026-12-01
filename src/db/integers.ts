@@ -14,7 +14,7 @@ import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
  * written down.** Drizzle gives `integer(..., { mode: 'boolean' })` its own `columnType` —
  * `SQLiteBoolean`, not `SQLiteInteger` — even though it is INTEGER in SQL, so it never reaches
  * the rounding below, which would be nonsense for it. `hood`, `gloves` and `boots` relied on
- * that until M1h replaced them with the `equipment` token set (§10), and every table's `dirty`
+ * that until M1h replaced them with a token set (§10), and every table's `dirty`
  * flag relies on it now.
  */
 export function integerColumns(table: SQLiteTable): readonly string[] {

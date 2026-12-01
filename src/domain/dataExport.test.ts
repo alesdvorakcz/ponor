@@ -2,7 +2,7 @@ import type { DiveSample } from '../db/schema';
 import { setActiveLanguage } from '../i18n';
 import { csvExport, isOwnCatalogueRow, jsonExport, type ExportSource } from './dataExport';
 import { dive } from './diveFixture';
-import type { Certification, DiveCenter, DiveSite, Tank } from './types';
+import type { Certification, DiveCenter, DiveSite, GearItem, Tank } from './types';
 
 /**
  * **Asserted against literal expected text, never against a reader of our own.**
@@ -42,6 +42,7 @@ const source = (over: Partial<ExportSource> = {}): ExportSource => ({
   dives: [],
   diveSamples: [],
   certifications: [],
+  gearItems: [],
   diveSites: [],
   diveCenters: [],
   divesBefore: 0,
@@ -61,7 +62,7 @@ const source = (over: Partial<ExportSource> = {}): ExportSource => ({
 const METRIC_HEADER =
   'computed_dive_number,status,date,time_in,duration_min,site,center,entry,salinity,water_body,' +
   'max_depth_m,avg_depth_m,water_temp_c,air_temp_c,visibility,visibility_m,' +
-  'waves,current,surge,weather,suit,suit_thickness_mm,equipment,features,weights_kg,weights_feel,buddy,' +
+  'waves,current,surge,weather,suit,suit_thickness_mm,gear,features,weights_kg,weights_feel,buddy,' +
   'guide,course,title,notes,rating,cylinder_1_role,cylinder_1_material,cylinder_1_configuration,' +
   'cylinder_1_size_l,cylinder_1_size_basis,cylinder_1_working_pressure_bar,cylinder_1_o2_pct,cylinder_1_he_pct,' +
   'cylinder_1_start_pressure_bar,cylinder_1_end_pressure_bar';
@@ -71,7 +72,7 @@ const METRIC_HEADER =
 const IMPERIAL_HEADER =
   'computed_dive_number,status,date,time_in,duration_min,site,center,entry,salinity,water_body,' +
   'max_depth_ft,avg_depth_ft,water_temp_f,air_temp_f,visibility,visibility_ft,' +
-  'waves,current,surge,weather,suit,suit_thickness_mm,equipment,features,weights_lb,weights_feel,buddy,' +
+  'waves,current,surge,weather,suit,suit_thickness_mm,gear,features,weights_lb,weights_feel,buddy,' +
   'guide,course,title,notes,rating,cylinder_1_role,cylinder_1_material,cylinder_1_configuration,' +
   'cylinder_1_size_l,cylinder_1_size_basis,cylinder_1_working_pressure_psi,cylinder_1_o2_pct,cylinder_1_he_pct,' +
   'cylinder_1_start_pressure_psi,cylinder_1_end_pressure_psi';
@@ -90,6 +91,25 @@ const CZECH_SITE = 'Divoká Šárka';
 
 const almostEmpty = dive({ date: '2026-08-16' });
 
+/** One of the diver's own items (#58), as the gear list holds it. */
+const item = (id: string, name: string | null, type: string | null, over: Partial<GearItem> = {}): GearItem => ({
+  id,
+  name,
+  type,
+  retiredAt: null,
+  createdAt: '2026-08-01T00:00:00.000Z',
+  updatedAt: '2026-08-01T00:00:00.000Z',
+  deletedAt: null,
+  dirty: true,
+  ...over,
+});
+/** A torch and a regulator, listed torch first so the cell's regulator-first order is the
+ * comparator's and not the list's; and an item deleted on another device. */
+const BIG_TORCH = item('gear-torch', 'Big torch', 'torch');
+const REGULATOR = item('gear-reg', 'Apeks XTX50', 'regulator', { retiredAt: '2026-08-10T00:00:00.000Z' });
+const LOST_FINS = item('gear-fins', 'Lost fins', 'fins', { deletedAt: '2026-08-12T00:00:00.000Z' });
+const GEAR = [BIG_TORCH, REGULATOR, LOST_FINS];
+
 const full = dive({
   date: '2026-08-17',
   timeIn: '09:15',
@@ -97,7 +117,7 @@ const full = dive({
   siteName: CZECH_SITE,
   maxDepthM: 24.6,
   waterTempC: 12,
-  equipment: ['hood', 'torch'],
+  gear: [BIG_TORCH.id, REGULATOR.id],
   features: ['wreck', 'night'],
   course: 'AOW · Deep',
   weightsKg: 6.5,
@@ -133,19 +153,23 @@ describe('csvExport — the header row', () => {
   });
 });
 
-// PR #72's review, finding 6: the equipment cell reads the list through `wordsOf`, the guard the
-// dive's page reads it through, so a list another client's build wrote with a blank, a number or
-// a null exports the words the diver sees, not `hood  3 `.
-it('exports only the words of an equipment list that holds a blank, a number or a null', () => {
-  const odd = dive({ date: '2026-08-18', equipment: ['hood', '', ' torch', 3, null] as never });
-  const [header, row] = records(csvExport(source({ dives: [odd] }), 'metric').text);
-  expect(row!.split(',')[header!.split(',').indexOf('equipment')]).toBe('hood torch');
+// #58, and #65's rule: the gear cell names the items the list resolves to, in `compareGear`'s
+// order, and skips every member that is not the id of a live item — a number, a null, a blank,
+// an id this device has never seen, and an item deleted on another device. A retired item is
+// still the diver's gear on that dive, so it is named.
+it('names the gear a dive holds, skipping every member that names no live item', () => {
+  const odd = dive({
+    date: '2026-08-18',
+    gear: [3, null, '', '<unknown id>', BIG_TORCH.id, REGULATOR.id, LOST_FINS.id] as never,
+  });
+  const [header, row] = records(csvExport(source({ dives: [odd], gearItems: GEAR }), 'metric').text);
+  expect(row!.split(',')[header!.split(',').indexOf('gear')]).toBe('Apeks XTX50; Big torch');
 });
 
 describe('csvExport — a whole file, written out', () => {
   it('is exactly this, for a metric diver with 100 dives before Ponor', () => {
     const text = csvExport(
-      source({ dives: [full, almostEmpty], divesBefore: 100 }),
+      source({ dives: [full, almostEmpty], gearItems: GEAR, divesBefore: 100 }),
       'metric',
     ).text;
     expect(text.slice(1)).toBe(
@@ -156,8 +180,8 @@ describe('csvExport — a whole file, written out', () => {
         // as a value.
         '101,logged,2026-08-16,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
         // The full one. The note is quoted and its quote doubled; the Czech site name is
-        // untouched; the equipment set is one space-separated cell.
-        '102,logged,2026-08-17,09:15,47,Divoká Šárka,,,,,24.6,,12,,,,,,,,,,hood torch,wreck night,6.5,,,,AOW · Deep,,' +
+        // untouched; the gear is one cell of the items' names.
+        '102,logged,2026-08-17,09:15,47,Divoká Šárka,,,,,24.6,,12,,,,,,,,,,Apeks XTX50; Big torch,wreck night,6.5,,,,AOW · Deep,,' +
           '"said "",\nthen left",4,back,steel,single,12,,232,32,,210,60',
         '',
       ].join('\r\n'),
@@ -165,12 +189,12 @@ describe('csvExport — a whole file, written out', () => {
   });
 
   it('converts the figures and leaves the text alone, for an imperial diver', () => {
-    const text = csvExport(source({ dives: [full], divesBefore: 0 }), 'imperial').text;
+    const text = csvExport(source({ dives: [full], gearItems: GEAR, divesBefore: 0 }), 'imperial').text;
     expect(records(text)[1]).toBe(
       // 24.6 m is 81 ft, 12 °C is 54 °F, 6.5 kg is 14 lb, and 232/210/60 bar are
       // 3365/3046/870 psi. The cylinder's 12 L stays 12 L: a cubic foot measures free gas
       // rather than water capacity, so §3's four pairs do not include one (format/units.ts).
-      '1,logged,2026-08-17,09:15,47,Divoká Šárka,,,,,81,,54,,,,,,,,,,hood torch,wreck night,14,,,,AOW · Deep,,' +
+      '1,logged,2026-08-17,09:15,47,Divoká Šárka,,,,,81,,54,,,,,,,,,,Apeks XTX50; Big torch,wreck night,14,,,,AOW · Deep,,' +
         '"said "",\nthen left",4,back,steel,single,12,,3365,32,,3046,870',
     );
   });
@@ -340,7 +364,7 @@ describe('jsonExport', () => {
       text.startsWith(
         '{\n' +
           '  "format": "ponor-logbook-export",\n' +
-          '  "version": 2,\n' +
+          '  "version": 3,\n' +
           '  "exportedAt": "2026-09-06T08:30:00.000Z",\n' +
           '  "units": "si",\n' +
           '  "divesBefore": 100,\n',
@@ -368,8 +392,9 @@ describe('jsonExport', () => {
         diveCenters: [],
       }),
     ).text;
-    // The cylinder presets are gone (#44), and so is their key: version 2 is the file without it.
+    // The cylinder presets are gone (#44), and so is their key; version 3 adds the gear (#58).
     expect(text).not.toContain('gearPresets');
+    expect(text).toContain('"gearItems": []');
     expect(text).toContain('"Open Water"');
     expect(text).toContain('"12345"');
     expect(text).toContain(`"name": "${CZECH_SITE}"`);
@@ -413,6 +438,38 @@ describe('jsonExport', () => {
     expect(parsed.diveCenters[0]?.services).toEqual(['air']);
   });
 
+  it('carries the diver’s gear items, retired ones included, without the sync flag (#58)', () => {
+    // A dive's `gear` holds ids, so the file that could rebuild the logbook has to hold what they
+    // name. Every live item goes, a retired one too: it still names the gear on the dives that
+    // used it.
+    const parsed = JSON.parse(jsonExport(source({ dives: [full], gearItems: [BIG_TORCH, REGULATOR] })).text) as {
+      dives: { gear: unknown }[];
+      gearItems: unknown[];
+    };
+
+    expect(parsed.dives[0]?.gear).toEqual([BIG_TORCH.id, REGULATOR.id]);
+    expect(parsed.gearItems).toEqual([
+      {
+        id: 'gear-torch',
+        name: 'Big torch',
+        type: 'torch',
+        retiredAt: null,
+        createdAt: '2026-08-01T00:00:00.000Z',
+        updatedAt: '2026-08-01T00:00:00.000Z',
+        deletedAt: null,
+      },
+      {
+        id: 'gear-reg',
+        name: 'Apeks XTX50',
+        type: 'regulator',
+        retiredAt: '2026-08-10T00:00:00.000Z',
+        createdAt: '2026-08-01T00:00:00.000Z',
+        updatedAt: '2026-08-01T00:00:00.000Z',
+        deletedAt: null,
+      },
+    ]);
+  });
+
   it('includes a dive’s profile, keyed by the dive’s own id — the CSV has no shape for one', () => {
     // DESIGN.md §8 calls the JSON "the file that could rebuild the logbook"; a profile left
     // out of it would make that sentence false the moment a diver imported dives and then
@@ -449,7 +506,7 @@ describe('jsonExport', () => {
 
   it('leaves out the sync flag, which is this phone’s and not the diver’s', () => {
     const text = jsonExport(
-      source({ dives: [full], certifications: [card], diveSites: [site] }),
+      source({ dives: [full], certifications: [card], gearItems: GEAR, diveSites: [site] }),
     ).text;
     expect(text).not.toContain('"dirty"');
   });

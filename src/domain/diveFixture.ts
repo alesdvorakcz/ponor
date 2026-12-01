@@ -33,7 +33,7 @@ export const dive = (over: Partial<Dive> = {}): Dive => {
     maxDepthM: null, avgDepthM: null, waterTempC: null, airTempC: null,
     visibility: null, visibilityM: null, waves: null, current: null, surge: null,
     weather: null, tanks: [],
-    suit: null, suitThicknessMm: null, equipment: [], features: [], course: null, weightsKg: null, weightsFeel: null,
+    suit: null, suitThicknessMm: null, gear: [], features: [], course: null, weightsKg: null, weightsFeel: null,
     buddy: null, guide: null, importSource: null, importId: null, importDevice: null,
     createdAt: '2026-08-16T00:00:00.000Z', updatedAt: '2026-08-16T00:00:00.000Z',
     deletedAt: null,

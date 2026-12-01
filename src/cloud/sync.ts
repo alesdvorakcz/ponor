@@ -42,7 +42,14 @@ import {
   repointDivesToSurvivors,
   tombstoneAllDives,
 } from '../db/dives';
-import { certifications, diveCenters, diveSamples, diveSites, dives } from '../db/schema';
+import {
+  applyPulledGearItems,
+  clearGearItemDirtyFlags,
+  countPendingGearItems,
+  pendingGearItems,
+  tombstoneAllGearItems,
+} from '../db/gearItems';
+import { certifications, diveCenters, diveSamples, diveSites, dives, gearItems } from '../db/schema';
 import { getLastPulledAt, recordPull } from '../db/syncState';
 import type { Db } from '../db/types';
 
@@ -125,7 +132,7 @@ interface SyncedTable {
    * §7.4: *"Community rows are not included in either start-over or deletion: a site or centre
    * the diver contributed belongs to everyone who has dived it, and §5 has never allowed
    * hard-deleting one."* That exclusion is **required rather than optional** on this interface
-   * on purpose, so a sixth synced table cannot join the protocol without somebody deciding
+   * on purpose, so a seventh synced table cannot join the protocol without somebody deciding
    * which of the two it is — §4.1's "derive, or tie at compile time", in the form
    * `schemaParity.test.ts` already uses for the server's own cascade/set-null classification.
    * Left optional, a personal table added later would silently survive a start over.
@@ -169,9 +176,9 @@ function synced<Pending extends object, Pulled extends object>(spec: {
 }
 
 /**
- * The five tables §7.1 pushes and §7.2 pulls: "dives and any sites or centers
- * created offline", §6's certification wallet, the import spec's depth profiles, plus the
- * community catalogue coming the other way.
+ * The six tables §7.1 pushes and §7.2 pulls: "dives and any sites or centers
+ * created offline", §6's certification wallet, the diver's gear (#58), the import spec's depth
+ * profiles, plus the community catalogue coming the other way.
  *
  * **`certifications` joined in M3b**, when the device got a table to put one in. `push_changes`
  * has upserted it since M2a and `pull_changes` has returned it since M2b, so the gap was on
@@ -199,6 +206,16 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
     apply: applyPulledCertifications,
     countPending: countPendingCertifications,
     tombstoneAll: tombstoneAllCertifications,
+  }),
+  // `gear_items` (#58) is private like a card: one diver's, pushed and pulled whole-row, and swept by
+  // start over.
+  synced({
+    table: gearItems,
+    pending: pendingGearItems,
+    clear: clearGearItemDirtyFlags,
+    apply: applyPulledGearItems,
+    countPending: countPendingGearItems,
+    tombstoneAll: tombstoneAllGearItems,
   }),
   // **The fifth table, and it needed no protocol change** — a series is one row keyed by its
   // dive's id, so §7's whole-row LWW carries it exactly as it carries a dive. It is also

@@ -3,7 +3,6 @@ import {
   AGENCY_VALUES,
   CONFIGURATION_VALUES,
   DIVE_FEATURE_VALUES,
-  EQUIPMENT_VALUES,
   SALINITY_VALUES,
   SERVICE_VALUES,
   SITE_TYPE_VALUES,
@@ -130,10 +129,6 @@ describe('the vocabularies', () => {
       'night',
       'training',
     ]);
-  });
-
-  it('holds every accessory the equipment set can record', () => {
-    expect(EQUIPMENT_VALUES).toEqual(['hood', 'gloves', 'boots', 'torch', 'camera']);
   });
 
   it('offers the site types, suitable-for levels, services and agencies #31 names, in that order', () => {

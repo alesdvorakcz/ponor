@@ -2,7 +2,7 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 
 import { db } from '../db/client';
 import { pendingRowsQuery, type PushableTable } from '../db/dirty';
-import { certifications, diveCenters, diveSamples, diveSites, dives } from '../db/schema';
+import { certifications, diveCenters, diveSamples, diveSites, dives, gearItems } from '../db/schema';
 
 /**
  * **How many rows this device still owes the server, live.**
@@ -17,7 +17,7 @@ import { certifications, diveCenters, diveSamples, diveSites, dives } from '../d
  *
  * `useLiveQuery` subscribes to exactly one table — it reads `query.config.table` and re-runs
  * only when `addDatabaseChangeListener` names that table
- * (drizzle-orm/expo-sqlite/query.js) — so five synced tables is five hooks. They are spelled
+ * (drizzle-orm/expo-sqlite/query.js) — so six synced tables is six hooks. They are spelled
  * out rather than mapped over `SYNCED_TABLES` because a hook inside a loop is a hook whose
  * call order depends on a list, and React's rule is not negotiable for a list that "cannot"
  * change. What keeps this list honest instead is `usePendingChanges.test.tsx`, which compares
@@ -55,6 +55,7 @@ import { certifications, diveCenters, diveSamples, diveSites, dives } from '../d
 export const PENDING_TABLES: readonly PushableTable[] = [
   dives,
   certifications,
+  gearItems,
   diveSamples,
   diveSites,
   diveCenters,
@@ -65,6 +66,7 @@ export const PENDING_TABLES: readonly PushableTable[] = [
 export function usePendingChanges(): number {
   const pendingDives = useLiveQuery(pendingRowsQuery(db, dives));
   const pendingCards = useLiveQuery(pendingRowsQuery(db, certifications));
+  const pendingGear = useLiveQuery(pendingRowsQuery(db, gearItems));
   const pendingSamples = useLiveQuery(pendingRowsQuery(db, diveSamples));
   const pendingSites = useLiveQuery(pendingRowsQuery(db, diveSites));
   const pendingCenters = useLiveQuery(pendingRowsQuery(db, diveCenters));
@@ -72,6 +74,7 @@ export function usePendingChanges(): number {
   return (
     pendingDives.data.length +
     pendingCards.data.length +
+    pendingGear.data.length +
     pendingSamples.data.length +
     pendingSites.data.length +
     pendingCenters.data.length

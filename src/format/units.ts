@@ -510,7 +510,7 @@ const DIVE_FIELD_QUANTITY: { readonly [K in keyof Dive]: Quantity | null } = {
   // fourth quantity with no pair rather than as an omission. A `'depth'` here would put a
   // 5 mm suit on the m/ft pair and render it as 0.02 ft.
   suitThicknessMm: null,
-  equipment: null,
+  gear: null,
   features: null,
   weightsKg: 'weight',
   weightsFeel: null,

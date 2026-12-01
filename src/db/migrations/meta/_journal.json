@@ -85,6 +85,20 @@
       "when": 1796045824037,
       "tag": "0011_dive_features_course",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796065166755,
+      "tag": "0012_gear_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796066298907,
+      "tag": "0013_dive_gear",
+      "breakpoints": true
     }
   ]
 }

@@ -517,9 +517,9 @@ describe('the picker map (#30)', () => {
   });
 });
 
-// Every field on the dive form (FormField.tsx, DateTimeField.tsx, OptionChips /
-// EquipmentTokenField in DiveFormScreen.tsx) is one CONTROL row: §0.6's clear control, a
-// picker field's `×`, one accessory's Yes/No chip and the field's own input all land in it. The
+// Every field on the dive form (FormField.tsx, DateTimeField.tsx, OptionChips in
+// DiveFormScreen.tsx) is one CONTROL row: §0.6's clear control, a picker field's `×` and the
+// field's own input all land in it (M1h's accessory chips did too, until #58). The
 // two `×` controls reached §0.5's floor through `hitSlop` when this was written and are one real
 // 48 dp box now (`ClearFieldControl`, whose callers' tests assert it carries no slop at all) —
 // either way the row has to be at least as tall as the tallest thing that sits in it, and it was
@@ -1264,6 +1264,8 @@ describe('the app content column', () => {
     // ...and as the dive form's *+ Other features* (#63), inside the set's own field, which is on
     // the column.
     'formFeaturesMorePill',
+    // ...and as *+ Add your gear* (#58), inside the *My gear* field, which is on the column.
+    'formGearAddFirstPill',
     // The *New dive site* page's position card (issue #19): `detailMapCard`'s own frame, whose
     // padding is a distance inside the card and whose margin is the column.
     'newPlacePositionCard',

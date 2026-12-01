@@ -301,7 +301,7 @@ export function openFormGroupsQuery(db: Db) {
  * be read as containing one.
  *
  * **Unrecognised ids are kept, not dropped**, and that is the same "kept, not refused" policy
- * §10 records for option values and equipment tokens. A build that has never heard of a group
+ * §10 records for option values and list members. A build that has never heard of a group
  * must not delete a newer build's memory of it merely by opening a form; this returns whatever
  * ids it finds and the form writes them back untouched. What it drops is anything that cannot be
  * a decision at all — a key whose value is not a boolean, an array member that is not a string —
