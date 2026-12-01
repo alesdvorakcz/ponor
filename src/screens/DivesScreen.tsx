@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, SectionList, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -486,6 +486,21 @@ export default function DivesScreen() {
     </>
   );
 
+  /**
+   * **What each dive is missing, asked once for the whole list** (#40, §2.4), not once per row:
+   * `missingBasicsById` (domain/unfinished.ts, the one owner of what "unfinished" means) sorts
+   * the logbook newest-first a single time and answers for every dive from that. "Today" is the
+   * device's own calendar day (`todayCalendarDate`), the day the diver is living in.
+   *
+   * **Memoised on the logbook and the day**, so a render for anything else — the pending line
+   * moving, a day's reorder opening — neither sorts the logbook again nor hands every tagged row
+   * a new `missing` array, which would defeat `DiveRow`'s memo. `today` is a string, so the memo
+   * holds through a calendar day and lets go on the first render after midnight. Above the
+   * branches below, as every hook here is.
+   */
+  const today = todayCalendarDate();
+  const missingById = useMemo(() => missingBasicsById(dives, today), [dives, today]);
+
   if (error) {
     return (
       <View style={root}>
@@ -555,13 +570,8 @@ export default function DivesScreen() {
 
   // **Every dive is in a trip, by date, with its number** (#40, §2.4): there is no "Up next"
   // above them and no second kind of row. A dive that is missing its basics carries a tag on
-  // its own row (`missing` below) and sits exactly where its date puts it.
-  //
-  // **The rule is asked once per render of the list, for the whole list**, not once per row:
-  // `missingBasicsById` (domain/unfinished.ts, the one owner of what "unfinished" means) sorts
-  // the logbook newest-first a single time and answers for every dive from that. "Today" is the
-  // device's own calendar day (`todayCalendarDate`), the day the diver is living in.
-  const missingById = missingBasicsById(dives, todayCalendarDate());
+  // its own row (`missing` below, from `missingById` above) and sits exactly where its date puts
+  // it.
   const sections = groupIntoTrips(dives).map((trip) => ({
     key: trip.key,
     title: trip.title,

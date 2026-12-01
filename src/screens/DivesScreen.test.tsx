@@ -38,6 +38,7 @@ import { depthBandColor } from '../theme/depth';
 import { themeFor } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
 import { logbookUnreadable } from '../domain/logbook';
+import { missingBasicsById } from '../domain/unfinished';
 import DivesScreen, { syncFailedMessage } from './DivesScreen';
 
 // Jest hoists jest.mock() calls above the imports above at transform time regardless of
@@ -104,6 +105,12 @@ jest.mock('../db/dives', () => ({ reorderDivesForDate: jest.fn(), softDeleteDive
 // of which mentions wide layouts, is unaffected and keeps exercising the narrow layout.
 // Only the wide-layout tests near the bottom of this file set this to true.
 jest.mock('../hooks/useWideLayout', () => ({ useWideLayout: jest.fn() }));
+// The rule itself, untouched and watched: the missing tag's memo is a claim about how often the
+// screen asks it (#40's final review), which only a count of the calls can check.
+jest.mock('../domain/unfinished', () => {
+  const actual = jest.requireActual<typeof import('../domain/unfinished')>('../domain/unfinished');
+  return { ...actual, missingBasicsById: jest.fn(actual.missingBasicsById) };
+});
 // Needed once this screen can embed DiveDetailScreen.tsx (the wide layout, below): that
 // component imports both of these names from expo-router itself (see its own test file),
 // and Jest mocks a module once per test FILE regardless of which file under test does the
@@ -2287,6 +2294,28 @@ describe('the missing tag (issue #40)', () => {
     expect(text).toContain('#3');
     expect(text.filter((line) => line.startsWith('Missing:'))).toHaveLength(1);
     expect(text.indexOf('Missing: site')).toBeGreaterThan(text.indexOf('#3'));
+  });
+
+  it('asks the rule once while the logbook stays the same, so a row keeps its missing list', async () => {
+    // The same array on every render, as `useDives` hands it back while its rows have not changed
+    // (`composeDives` is memoised on them, db/useDives.ts). A fresh map per render would sort the
+    // logbook again and hand every tagged row a new `missing` array, defeating `DiveRow`'s memo.
+    const mockMissing = missingBasicsById as jest.Mock;
+    const logbook = [dive({ id: 'new', date: '2026-12-01', maxDepthM: 18, durationMin: 40 }), finished('a', '2026-11-29')];
+    mockUseDives.mockImplementation(() => ({ resolved: true, dives: logbook, numbers: new Map([['a', 1], ['new', 2]]) }));
+    const t = await render(<DivesScreen />);
+    const asked = mockMissing.mock.calls.length;
+    expect(asked).toBeGreaterThan(0);
+
+    mockPendingChanges.mockReturnValue(2);
+    await t.rerender(<DivesScreen />);
+    expect(mockMissing.mock.calls.length).toBe(asked);
+    expect(textIn(t)).toContain('Missing: site');
+
+    // A logbook that changed is asked again.
+    mockUseDives.mockImplementation(() => ({ resolved: true, dives: [...logbook], numbers: new Map([['a', 1], ['new', 2]]) }));
+    await t.rerender(<DivesScreen />);
+    expect(mockMissing.mock.calls.length).toBeGreaterThan(asked);
   });
 
   it('opens the dive when the tag is pressed: the whole row is the button', async () => {
