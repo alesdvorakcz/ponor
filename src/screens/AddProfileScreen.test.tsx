@@ -91,12 +91,16 @@ function entry(over: Partial<PendingProfile> = {}): PendingProfile {
 }
 
 /** What `useDives()` holds — a fresh array and map per call, as the real hook hands back. */
-function stubDives(dives: Dive[], numbers: [string, number][]) {
+function stubDives(
+  dives: Dive[],
+  numbers: [string, number][],
+  { resolved = true, error }: { resolved?: boolean; error?: Error } = {},
+) {
   mockUseDives.mockImplementation(() => ({
     dives: [...dives],
     numbers: new Map(numbers),
-    resolved: true,
-    error: undefined,
+    resolved,
+    error,
     settingsError: undefined,
   }));
 }
@@ -561,6 +565,30 @@ describe('the gases and cylinders', () => {
     expect(patch.tanks[1]).toMatchObject({ role: 'right', sizeL: 11.1, workingBar: 200, startBar: 210, endBar: 90 });
   });
 
+  // The line gives its reason only when the file bears it out: with two transmitters, the other
+  // side keeps the diver's pressures because the diver moved its gas away, not because the file
+  // has one transmitter.
+  it('says the other side keeps the diver’s pressures without a reason the file does not bear out', async () => {
+    const side = { sizeL: 11.1, material: 'alu', workingBar: 207 } as const;
+    const screen = await renderPage(
+      onDive([
+        cyl({ role: 'left', ...side, startBar: 200, endBar: 70 }),
+        cyl({ role: 'right', ...side, startBar: 200, endBar: 80 }),
+      ]),
+      {
+        pending: fileWith([
+          gasOnWatch({ sizeL: 12, workingBar: 200, startBar: 205, endBar: 75 }),
+          gasOnWatch({ sizeL: 12, workingBar: 200, startBar: 210, endBar: 90 }),
+        ]),
+      },
+    );
+    await press(screen, pairingRow('Gas 2 · Air', 'Right · 11.1 l'));
+    await press(screen, "Don't use");
+    const lines = group(textIn(screen), GAS());
+    expect(lines).toContain('Right keeps your pressures, 200 → 80 bar.');
+    expect(lines?.some((line) => line.includes('one transmitter'))).toBe(false);
+  });
+
   // Review ruling R7: two cylinders of one role are told apart by their mix, in the rows and in
   // what a screen reader hears.
   it('tells two cylinders of the same role apart by their mix', async () => {
@@ -758,6 +786,29 @@ describe('the computer’s settings', () => {
     expect(patch.tanks[1]).toMatchObject({ role: 'deco', sizeL: 12, o2Pct: 21 });
   });
 
+  // Review ruling R12: a new cylinder that would hold nothing is not added — and its rows stay,
+  // named as they were, so the diver can take a setting back.
+  it('adds no cylinder whose every setting is left empty, and keeps its rows to take one back', async () => {
+    const screen = await renderPage(onDive([cyl({ sizeL: 15, startBar: 200, endBar: 50 })]), {
+      pending: fileWith([gasOnWatch({ sizeL: 12 }), gasOnWatch({ role: 'deco', o2Pct: 50, sizeL: 7 })]),
+    });
+    await press(screen, pairingRow('Gas 2 · EAN50', "Don't use"));
+    await press(screen, 'Add as a new cylinder');
+    await press(screen, pillLabel('Deco · size', 'Leave empty'));
+    await press(screen, pillLabel('Deco · gas', 'Leave empty'));
+
+    expect(isSelected(screen, pillLabel('Back gas · size', '12 l', 'computer'))).toBe(true);
+    expect(isSelected(screen, pillLabel('Deco · size', 'Leave empty'))).toBe(true);
+    expect(isSelected(screen, pillLabel('Deco · gas', 'Leave empty'))).toBe(true);
+    expect(group(textIn(screen), GAS())?.slice(-3)).toEqual(['Gas 2 · EAN50', '→', 'Add as a new cylinder']);
+    await press(screen, pillLabel('Deco · size', '7 l', 'computer'));
+    await press(screen, pillLabel('Deco · size', 'Leave empty'));
+
+    const patch = await savedPatch(screen);
+    expect(patch.tanks).toHaveLength(1);
+    expect(patch.tanks[0]).toMatchObject({ role: 'back', sizeL: 12, startBar: 200, endBar: 50 });
+  });
+
   // Controller ruling R6: a sync pull that changes the dive's cylinders under the page would leave
   // each gas pointing at an index that is now another cylinder.
   it('proposes the pairing again, and forgets the refusals, when the dive’s cylinders change under the page', async () => {
@@ -836,6 +887,32 @@ describe('Add profile', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
+  // Review ruling R10: the dive is written before its samples, so a samples write that fails
+  // leaves the file's identity on the dive. The page then reads as the same file again — the
+  // writer only completes the profile from there, and pills it would ignore must not be offered.
+  it('reads as the same file again once a failed write has left the file on the dive', async () => {
+    mockAttach.mockRejectedValueOnce(new Error('disk full'));
+    const screen = await renderPage(target);
+    await press(screen, SAVE());
+    const written = mockAttach.mock.calls[0][2].patch;
+    stubDives([{ ...target, ...written }], [['target', 131]]);
+    await screen.rerender(<AddProfileScreen diveId="target" token={TOKEN} />);
+
+    const lines = textIn(screen);
+    expect(lines).toContain(t('group.profile'));
+    expect(lines).toContain(t('addProfile.already'));
+    expect(lines).not.toContain(t('addProfile.stays'));
+    for (const title of [CHANGES(), FILLS(), GAS(), SETTINGS()]) expect(group(lines, title)).toBeNull();
+
+    await press(screen, SAVE());
+    expect(mockAttach).toHaveBeenLastCalledWith(db, 'target', {
+      source: SOURCE,
+      importId: IMPORTED.importId,
+      patch: null,
+      series: IMPORTED.series,
+    });
+  });
+
   // Review Focus 3.
   it('says so and goes back when the dive was deleted meanwhile', async () => {
     mockAttach.mockResolvedValue({ written: false, refusal: { kind: 'gone' } });
@@ -910,6 +987,85 @@ describe('the way out', () => {
     await act(async () => write.resolve(answer));
     expect(mockBack).not.toHaveBeenCalled();
     expect(mockNotify).not.toHaveBeenCalled();
+  });
+
+  // Review ruling R11: a dive deleted on another device while the page is open. The page has
+  // nothing left to show, so it says why and leaves, as a save that found the dive gone does.
+  describe('when the dive is deleted under the page', () => {
+    const target = dive({ id: 'target', date: AS_FILE.date, maxDepthM: 25 });
+    const GONE = { title: 'This dive was deleted', body: 'Nothing was saved.' };
+
+    async function deleteUnder(screen: RenderResult) {
+      stubDives([], []);
+      await screen.rerender(<AddProfileScreen diveId="target" token={TOKEN} />);
+    }
+
+    it('says so once and leaves', async () => {
+      const screen = await renderPage(target);
+      await deleteUnder(screen);
+      expect(mockNotify).toHaveBeenCalledTimes(1);
+      expect(mockNotify.mock.calls[0][0]).toMatchObject(GONE);
+      expect(mockBack).toHaveBeenCalledTimes(1);
+      await deleteUnder(screen);
+      expect(mockNotify).toHaveBeenCalledTimes(1);
+      expect(mockBack).toHaveBeenCalledTimes(1);
+      expect(mockAttach).not.toHaveBeenCalled();
+    });
+
+    it('waits for the dives read to answer before deciding the dive is gone', async () => {
+      stubDives([], [], { resolved: false });
+      mockPending.mockReturnValue(entry());
+      await render(<AddProfileScreen diveId="target" token={TOKEN} />);
+      expect(mockNotify).not.toHaveBeenCalled();
+      expect(mockBack).not.toHaveBeenCalled();
+    });
+
+    // `resolved` is also true for a read that failed, whose empty list says nothing about the dive.
+    it('does not call a failed dives read a deletion', async () => {
+      stubDives([], [], { error: new Error('database is locked') });
+      mockPending.mockReturnValue(entry());
+      await render(<AddProfileScreen diveId="target" token={TOKEN} />);
+      expect(mockNotify).not.toHaveBeenCalled();
+      expect(mockBack).not.toHaveBeenCalled();
+    });
+
+    it('says nothing once the page has been left', async () => {
+      const screen = await renderPage(target);
+      await press(screen, t('back.cancelLabel'));
+      await deleteUnder(screen);
+      expect(mockNotify).not.toHaveBeenCalled();
+      expect(mockBack).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves it to the save while one is out', async () => {
+      const write = deferred<unknown>();
+      mockAttach.mockReturnValue(write.promise);
+      const screen = await renderPage(target);
+      await press(screen, SAVE());
+      await deleteUnder(screen);
+      expect(mockNotify).not.toHaveBeenCalled();
+      expect(mockBack).not.toHaveBeenCalled();
+
+      await act(async () => write.resolve({ written: false, refusal: { kind: 'gone' } }));
+      expect(mockNotify).toHaveBeenCalledTimes(1);
+      expect(mockNotify.mock.calls[0][0]).toMatchObject(GONE);
+      expect(mockBack).toHaveBeenCalledTimes(1);
+      await deleteUnder(screen);
+      expect(mockNotify).toHaveBeenCalledTimes(1);
+      expect(mockBack).toHaveBeenCalledTimes(1);
+    });
+
+    it('says so when a save that failed hands the page back with the dive gone', async () => {
+      const write = deferred<unknown>();
+      mockAttach.mockReturnValue(write.promise);
+      const screen = await renderPage(target);
+      await press(screen, SAVE());
+      await deleteUnder(screen);
+      await act(async () => write.reject(new Error('disk full')));
+      expect(mockNotify).toHaveBeenCalledTimes(1);
+      expect(mockNotify.mock.calls[0][0]).toMatchObject(GONE);
+      expect(mockBack).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('forgets the file when the page closes', async () => {

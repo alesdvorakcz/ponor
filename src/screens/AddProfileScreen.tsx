@@ -115,6 +115,9 @@ function numberOnceAttached(logbook: Dive[], numbers: ReadonlyMap<string, number
 /** Everything the page shows that is read from the live dive and logbook. */
 interface PageView {
   sub: string;
+  /** The dive already carries this file: the page shows the profile, says so, and writes the
+   * samples only. */
+  same: boolean;
   /** The dive as it will be, which the profile card scales its axis and gas trace from. */
   preview: Dive;
   /** What *Add profile* writes; null for a file already on the dive, which writes its samples only. */
@@ -141,8 +144,14 @@ function pageView(
   const device = imported.dive.importDevice?.trim() || entry.label;
   const sub = t('addProfile.sub', { number: numbers.get(dive.id) ?? '—', date: formatDiveDate(dive.date), device });
   // Spec §5: the dive already carries this file, so the merge happened before. Running it again
-  // would offer back what the diver refused, preselected.
-  if (entry.same) return { sub, preview: dive, patch: null, changes: [], fills: [], becomes: null, otherDay: null, gas: null };
+  // would offer back what the diver refused, preselected. Read from the live dive as well as from
+  // the detail's check (review ruling R10): a save whose samples write failed has already written
+  // the dive, the file's identity with it, and so has another device that attached this file
+  // meanwhile. The writer then only completes the profile, so nothing else may be offered.
+  const same = entry.same || (dive.importSource === source && dive.importId === imported.importId);
+  if (same) {
+    return { sub, same, preview: dive, patch: null, changes: [], fills: [], becomes: null, otherDay: null, gas: null };
+  }
 
   const patch = mergedPatch(dive, imported, source, choices);
   const preview = { ...dive, ...patch } as Dive;
@@ -156,18 +165,21 @@ function pageView(
       : t('addProfile.otherDay', { file: formatDiveDate(imported.dive.date), dive: formatDiveDate(dive.date) });
   return {
     sub,
+    same,
     preview,
     patch,
     changes: rows.filter((row) => row.kind === 'change'),
     fills: rows.filter((row) => row.kind === 'fill'),
     becomes: next === null || mover === undefined ? null : { number: next, in: mover.kind },
     otherDay,
-    gas: gasView(dive.tanks, imported.dive.tanks ?? [], choices, preview.tanks, units),
+    gas: gasView(dive.tanks, imported.dive.tanks ?? [], choices, units),
   };
 }
 
-/** Leaving the page, to the dive it sits on — the detail below it, or that dive on a cold link. */
-function leaveFor(diveId: string | undefined): void {
+/** Leaving the page, to the dive it sits on — the detail below it, or that dive on a cold link —
+ * and marking it left (`left`), so nothing that answers afterwards leaves it a second time. */
+function leaveFor(left: { current: boolean }, diveId: string | undefined): void {
+  left.current = true;
   leaveTo(diveId === undefined ? '/' : `/dive/${diveId}`);
 }
 
@@ -191,7 +203,8 @@ export interface AddProfileScreenProps {
  * pressures it measured there; *From the computer's settings* — two pills per setting; the line
  * saying everything else stays; *Add profile* in the inverted bar. A group with nothing in it is
  * not drawn. A file already on the dive (`same`) shows the profile, a line saying so, and the
- * button, which writes its samples only.
+ * button, which writes its samples only — whether the detail's check found it there or the live
+ * dive has carried it since (a save whose samples write failed, or another device's attach).
  *
  * **The patch is built from `choices`** (the merge's pairing and refused settings), which start at
  * the merge's own proposal and change only through the gas groups and the pairing sheet
@@ -202,6 +215,8 @@ export interface AddProfileScreenProps {
  * it while it leaves does not empty its lists. Written → back to the dive. A refusal is said by
  * `notifyAttachRefusalIn`, the one owner of those sentences; a deleted dive also closes the page,
  * the others leave it standing. A failed write says *Couldn't save* and stays to be tried again.
+ * A dive deleted under the open page (another device's delete, pulled in) is said in the same
+ * words and closes the page the same way, once — not while a save is out, which finds it itself.
  *
  * **The first way off the page wins** (`PlacePickerScreen`'s rule). Once a save has started,
  * *‹ Cancel* stands down — the press is already on its way out, and a Cancel landing before the
@@ -217,7 +232,7 @@ export default function AddProfileScreen({ diveId, token }: AddProfileScreenProp
   const scheme: ColorScheme = resolveScheme(useColorScheme());
   const styles = makeStyles(scheme);
   const insets = useSafeAreaInsets();
-  const { dives, numbers } = useDives();
+  const { dives, numbers, resolved, error } = useDives();
   const units = useUnitSystem();
   // Read once, as the place picker reads its request: the entry is the file the diver picked for
   // THIS dive, and one registered for another is no answer here.
@@ -233,6 +248,8 @@ export default function AddProfileScreen({ diveId, token }: AddProfileScreenProp
   const savingRef = useRef(false);
   // Whether the page is still up when the write answers.
   const aliveRef = useRef(true);
+  // Whether the page has already been left, by whichever way out (`leaveFor`): it is left once.
+  const leftRef = useRef(false);
   useEffect(() => {
     aliveRef.current = true;
     return () => {
@@ -240,7 +257,7 @@ export default function AddProfileScreen({ diveId, token }: AddProfileScreenProp
     };
   }, []);
   useEffect(() => {
-    if (entry === null) leaveFor(diveId);
+    if (entry === null) leaveFor(leftRef, diveId);
   }, [entry, diveId]);
   useEffect(
     () => () => {
@@ -249,8 +266,22 @@ export default function AddProfileScreen({ diveId, token }: AddProfileScreenProp
     [token],
   );
 
+  const saving = confirmed !== null;
+  const dive = entry === null ? undefined : dives.find((d) => d.id === entry.diveId);
+  // **The dive deleted under the open page** (review ruling R11) — on another device, through a
+  // sync pull. The page has nothing left to show, so it says why, in the refusal's own words, and
+  // leaves as a save that found the dive gone does. Only once the dives read has answered with
+  // dives (an empty list before it, or after a failed read, is no answer about this one); never
+  // while a save is out, which finds it gone itself and says so; and never once the page is left.
+  const goneUnder = entry !== null && resolved && error === undefined && dive === undefined;
+  useEffect(() => {
+    if (!goneUnder || saving || leftRef.current) return;
+    notifyAttachRefusalIn({ kind: 'gone' }, { dives, numbers });
+    leaveFor(leftRef, entry?.diveId);
+  }, [goneUnder, saving, entry, dives, numbers]);
+
   const cancel = () => {
-    if (!savingRef.current) leaveFor(diveId);
+    if (!savingRef.current) leaveFor(leftRef, diveId);
   };
 
   const save = async (view: PageView) => {
@@ -278,19 +309,17 @@ export default function AddProfileScreen({ diveId, token }: AddProfileScreenProp
     }
     if (!aliveRef.current) return;
     if (result.written) {
-      leaveFor(entry.diveId);
+      leaveFor(leftRef, entry.diveId);
       return;
     }
     notifyAttachRefusalIn(result.refusal, { dives, numbers });
     if (result.refusal.kind === 'gone') {
-      leaveFor(entry.diveId);
+      leaveFor(leftRef, entry.diveId);
       return;
     }
     release();
   };
 
-  const saving = confirmed !== null;
-  const dive = entry === null ? undefined : dives.find((d) => d.id === entry.diveId);
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
       {/* Writes nothing; drawn on every frame, the dive's arrival included (§0.6). */}
@@ -388,7 +417,7 @@ function AddProfileBody({
           {view.gas !== null && view.gas.settings.length > 0 && (
             <SettingsGroup rows={view.gas.settings} styles={styles} disabled={saving} onChoose={choose} />
           )}
-          <Text style={styles.addProfileAside}>{t(entry.same ? 'addProfile.already' : 'addProfile.stays')}</Text>
+          <Text style={styles.addProfileAside}>{t(view.same ? 'addProfile.already' : 'addProfile.stays')}</Text>
         </View>
       </ScrollView>
       {sheetGas !== null && !saving && (

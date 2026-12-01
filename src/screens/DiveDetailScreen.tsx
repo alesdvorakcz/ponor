@@ -426,8 +426,9 @@ function EditButton({ dive, styles }: { dive: Dive; styles: Styles }) {
  * acts on the record itself: deleting it, and while it has no profile, adding one from a
  * dive-computer file (see `RecordActionsSheet`).
  *
- * Disabled while a delete is in flight, which is the one thing this can start: the sheet has
- * closed by then, and a second press would offer to delete a dive that is already going.
+ * Disabled while a delete is in flight: the sheet has closed by then, and a second press would
+ * offer to delete a dive that is already going. Adding a profile needs no such guard here — its
+ * own busy flag turns a second press away while a file is picked and read.
  */
 function MoreButton({ styles, onPress, disabled }: { styles: Styles; onPress: () => void; disabled: boolean }) {
   return (
@@ -510,6 +511,8 @@ function RecordActionsSheet({
   /** iOS only: the sheet has finished fading out. */
   onDismiss: () => void;
 }) {
+  // Read aloud as Delete's cost is: what the action takes, said under its name.
+  const addProfileMeta = t('detail.addProfileMeta', { formats: importerLabels().join(', ') });
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={onDismiss}>
       {/* The scrim is the whole screen behind the sheet, and pressing it closes the sheet the way
@@ -535,13 +538,12 @@ function RecordActionsSheet({
               onPress={onAddProfile}
               accessibilityRole="button"
               accessibilityLabel={t('detail.addProfile')}
+              accessibilityHint={addProfileMeta}
             >
               <SymbolView name={symbolName(ADD_PROFILE_GLYPH)} size={20} tintColor={themeFor(scheme).fg} />
               <View style={styles.recordSheetActionText}>
                 <Text style={styles.recordSheetActionLabel}>{t('detail.addProfile')}</Text>
-                <Text style={styles.recordSheetActionMeta}>
-                  {t('detail.addProfileMeta', { formats: importerLabels().join(', ') })}
-                </Text>
+                <Text style={styles.recordSheetActionMeta}>{addProfileMeta}</Text>
               </View>
             </Pressable>
             <View style={styles.recordSheetDivider} />
@@ -1129,6 +1131,17 @@ export default function DiveDetailScreen({
     afterSheetRef.current = null;
     next?.();
   };
+  // A sheet opened, or closed any way but `closeSheetThen`, cancels what a press of *Add profile*
+  // left waiting: reopened during that press's fade and then closed, the sheet's next `onDismiss`
+  // would otherwise open the picker nobody asked for.
+  const openSheet = () => {
+    afterSheetRef.current = null;
+    setSheetOpen(true);
+  };
+  const closeSheet = () => {
+    afterSheetRef.current = null;
+    setSheetOpen(false);
+  };
 
   // **Add profile from a file** (#25, spec §1): one file, read and checked BEFORE anything opens,
   // so every refusal is an alert over this dive that writes nothing. Backing out of the picker is
@@ -1287,7 +1300,7 @@ export default function DiveDetailScreen({
         {showBackButton && <BackButton styles={styles} />}
         <View style={styles.detailTopActions}>
           <EditButton dive={dive} styles={styles} />
-          <MoreButton styles={styles} onPress={() => setSheetOpen(true)} disabled={deleting} />
+          <MoreButton styles={styles} onPress={openSheet} disabled={deleting} />
         </View>
       </View>
       <ScrollView style={styles.detailScroll}>
@@ -1484,7 +1497,7 @@ export default function DiveDetailScreen({
         // Only while the dive has no profile (spec §1): replacing one is not in v1.
         onAddProfile={samples === null ? () => closeSheetThen(() => void addProfileFromFile()) : undefined}
         onDelete={confirmDelete}
-        onClose={() => setSheetOpen(false)}
+        onClose={closeSheet}
         onDismiss={sheetDismissed}
       />
     </View>

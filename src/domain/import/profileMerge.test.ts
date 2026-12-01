@@ -5,6 +5,7 @@ import { type ImportedDive } from './types';
 import {
   MEASURED_FIELDS,
   measuredChanges,
+  mergedCylinders,
   mergedPatch,
   movePairing,
   offerKey,
@@ -358,5 +359,58 @@ describe('mergedPatch', () => {
     expect(added?.[1]).toMatchObject({ role: 'deco', o2Pct: 50, sizeBasis: null });
     const skipped = mergedPatch(d, file([gas()]), 's', { pairing: [{ kind: 'skip' }], refused: none() });
     expect(skipped.tanks).toEqual(d.tanks);
+  });
+
+  // Review ruling R12: a new cylinder is added only when it would hold something — a pressure the
+  // gas measured, or a setting the diver took.
+  describe('an added cylinder that would carry nothing', () => {
+    const quiet = (over: Partial<Tank> = {}) => gas({ startBar: null, endBar: null, ...over });
+    const refusingAll = (g: number) => [`${g}:size`, `${g}:workingBar`, `${g}:mix`];
+    const add: Pairing = { kind: 'add' };
+
+    it('is not added when every setting is left empty', () => {
+      const d = dive({ tanks: [tank({ sizeL: 15 })] });
+      const patch = mergedPatch(d, file([gas(), quiet({ o2Pct: 50 })]), 's', {
+        pairing: [{ kind: 'cylinder', index: 0 }, add],
+        refused: none(refusingAll(1)),
+      });
+      expect(patch.tanks).toHaveLength(1);
+      expect(patch.tanks?.[0]).toMatchObject({ role: 'back', sizeL: 12 });
+    });
+
+    it('is not added for a gas with nothing to offer', () => {
+      const bare = tank({ o2Pct: null });
+      expect(mergedPatch(dive({ tanks: [] }), file([bare]), 's', { pairing: [add], refused: none() }).tanks).toEqual([]);
+    });
+
+    it('is added for its measured pressures alone', () => {
+      const tanks = mergedPatch(dive({ tanks: [] }), file([gas()]), 's', {
+        pairing: [add],
+        refused: none(refusingAll(0)),
+      }).tanks;
+      expect(tanks).toEqual([
+        tank({ role: 'back', o2Pct: null, startBar: 200, endBar: 60 }),
+      ]);
+    });
+
+    it('leaves the back gas to the next addition while the dive has none', () => {
+      const tanks = mergedPatch(dive({ tanks: [] }), file([quiet(), quiet({ o2Pct: 50 })]), 's', {
+        pairing: [add, add],
+        refused: none(refusingAll(0)),
+      }).tanks;
+      expect(tanks).toEqual([expect.objectContaining({ role: 'back', o2Pct: 50, sizeL: 12 })]);
+    });
+
+    it('takes no place among the merged cylinders, and the next addition stands where it would have', () => {
+      const merged = mergedCylinders([tank({ sizeL: 15 })], [gas(), quiet({ o2Pct: 50 }), quiet({ o2Pct: 80 })], {
+        pairing: [{ kind: 'cylinder', index: 0 }, add, add],
+        refused: none(refusingAll(1)),
+      });
+      expect(merged.at).toEqual([0, null, 1]);
+      expect(merged.tanks.map((t) => [t.role, t.o2Pct])).toEqual([
+        ['back', 21],
+        ['deco', 80],
+      ]);
+    });
   });
 });

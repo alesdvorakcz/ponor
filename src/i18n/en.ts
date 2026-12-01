@@ -1011,7 +1011,10 @@ export const en = {
       dontUseMeta: 'a mix set on the computer, not a cylinder you carried',
       goesTo: 'goes to',
       gasHere: 'gas {{n}} goes here',
-      keepsPressures: '{{cylinder}} keeps your pressures, {{range}}: the file has one transmitter.',
+      /** The other side of a sidemount pair no transmitter went to; the reason is given only
+       * when the file has exactly one transmitter. */
+      keepsPressures: '{{cylinder}} keeps your pressures, {{range}}.',
+      keepsOneTransmitter: '{{cylinder}} keeps your pressures, {{range}}: the file has one transmitter.',
       /** *From the computer's settings* (spec §3, strip 3): two pills per setting, each naming
        * where its value comes from in a small word beside it. `field` in `sidemount` is the
        * setting's own label, lower-cased by the page. */

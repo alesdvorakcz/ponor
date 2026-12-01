@@ -195,30 +195,52 @@ export function settingOffers(
 }
 
 /**
- * The patch that attaches the file's dive to the one the diver logged (#25 spec §3, §4): the
- * measured fields the file carries, the full `tanks` array, and the import identity — nothing
- * else, so the site, buddy, notes and gear stay as they are. A setting is written only where it
- * was offered and not refused. Pressures the gas carries replace the paired cylinder's; a
- * sidemount's accepted settings go to both sides, its pressures to the paired one.
+ * The role a cylinder added after `tanks` takes: the back gas while they hold none, else deco —
+ * so attaching a file never leaves a dive without a back gas. Any added gas, not only gas 1: gas 1
+ * may have been moved onto a cylinder of its own, or left out.
  */
-export function mergedPatch(
-  dive: Dive,
-  imported: ImportedDive,
-  source: string,
-  choices: MergeChoices,
-): DivePatch {
-  const gases = imported.dive.tanks ?? [];
-  const offered = settingOffers(dive.tanks, gases, choices.pairing);
-  const patch: Record<string, unknown> = {};
-  for (const field of MEASURED_FIELDS) {
-    const value = imported.dive[field];
-    if (value !== null && value !== undefined) patch[field] = value;
-  }
+export function addedRole(tanks: readonly Pick<Tank, 'role'>[]): 'back' | 'deco' {
+  return tanks.some((t, i) => isBackGas(t, i)) ? 'deco' : 'back';
+}
 
-  const tanks = dive.tanks.map((t) => ({ ...t }));
-  gases.forEach((gas, g) => {
+/** A cylinder that holds nothing: no size, working pressure, mix or pressure. An added one is
+ * never given a material or a rig, so these are all it could hold. */
+const holdsNothing = (t: Tank): boolean =>
+  t.sizeL === null &&
+  t.workingBar === null &&
+  t.o2Pct === null &&
+  t.hePct === null &&
+  t.startBar === null &&
+  t.endBar === null;
+
+/** The cylinders once the file is on the dive, and where each gas's cylinder stands among them. */
+export interface MergedCylinders {
+  /** The dive's own cylinders, each with what its gas brings, then the added ones in gas order. */
+  tanks: Tank[];
+  /** Gas by gas, the index of its cylinder in `tanks`: null for a gas left out, and for an
+   * addition that would hold nothing, which is not added. */
+  at: (number | null)[];
+}
+
+/**
+ * **The dive's cylinders with the file on them** (#25 spec §3, §4) — `mergedPatch`'s `tanks`, and
+ * the one place that says where each gas's cylinder lands, so the page never re-counts it. A
+ * setting is written only where it was offered and not refused. Pressures the gas carries replace
+ * the paired cylinder's; a sidemount's accepted settings go to both sides, its pressures to the
+ * paired one. A gas set to *Add as a new cylinder* is appended, in gas order, with `addedRole` —
+ * **unless it would hold nothing** (review ruling R12): no pressure measured and every setting
+ * refused or absent, which would store a blank cylinder the diver had said nothing about.
+ */
+export function mergedCylinders(
+  tanks: readonly Tank[],
+  gases: readonly Tank[],
+  choices: MergeChoices,
+): MergedCylinders {
+  const offered = settingOffers(tanks, gases, choices.pairing);
+  const merged = tanks.map((t) => ({ ...t }));
+  const at = gases.map((gas, g): number | null => {
     const p = choices.pairing[g];
-    if (!p || p.kind === 'skip') return;
+    if (!p || p.kind === 'skip') return null;
     const accepted = (field: SettingField): boolean =>
       offered.some((o) => o.gas === g && o.field === field) &&
       !choices.refused.has(offerKey({ gas: g, field }));
@@ -240,17 +262,16 @@ export function mergedPatch(
     });
 
     if (p.kind === 'cylinder') {
-      const paired = tanks[p.index];
-      if (!paired) return;
-      tanks[p.index] = pressures(settings(paired));
-      const at = sidemountPartner(tanks, p.index);
-      const other = tanks[at];
-      if (other) tanks[at] = settings(other);
-      return;
+      const paired = merged[p.index];
+      if (!paired) return null;
+      merged[p.index] = pressures(settings(paired));
+      const partner = sidemountPartner(merged, p.index);
+      const other = merged[partner];
+      if (other) merged[partner] = settings(other);
+      return p.index;
     }
-    const role = tanks.some((t, i) => isBackGas(t, i)) ? 'deco' : 'back';
     const blank: Tank = {
-      role,
+      role: addedRole(merged),
       material: null,
       configuration: null,
       sizeL: null,
@@ -261,10 +282,30 @@ export function mergedPatch(
       endBar: null,
       sizeBasis: null,
     };
-    tanks.push(pressures(settings(blank)));
+    const added = pressures(settings(blank));
+    if (holdsNothing(added)) return null;
+    return merged.push(added) - 1;
   });
+  return { tanks: merged, at };
+}
 
-  patch.tanks = tanks;
+/**
+ * The patch that attaches the file's dive to the one the diver logged (#25 spec §3, §4): the
+ * measured fields the file carries, the full `tanks` array (`mergedCylinders`), and the import
+ * identity — nothing else, so the site, buddy, notes and gear stay as they are.
+ */
+export function mergedPatch(
+  dive: Dive,
+  imported: ImportedDive,
+  source: string,
+  choices: MergeChoices,
+): DivePatch {
+  const patch: Record<string, unknown> = {};
+  for (const field of MEASURED_FIELDS) {
+    const value = imported.dive[field];
+    if (value !== null && value !== undefined) patch[field] = value;
+  }
+  patch.tanks = mergedCylinders(dive.tanks, imported.dive.tanks ?? [], choices).tanks;
   patch.importSource = source;
   patch.importId = imported.importId;
   patch.importDevice = imported.dive.importDevice ?? null;

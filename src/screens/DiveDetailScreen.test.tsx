@@ -2934,6 +2934,8 @@ describe('Add profile from a file', () => {
     expect(lines).toContain('a dive computer’s export · Suunto JSON');
     expect(lines.indexOf(ADD)).toBeLessThan(lines.indexOf('Delete dive'));
     expect(colorOf(textNode(screen, ADD))).toBe(themeFor('light').fg);
+    // A screen reader hears what it reads, as it hears what Delete costs.
+    expect(findControl(screen, ADD)?.props.accessibilityHint).toBe('a dive computer’s export · Suunto JSON');
   });
 
   it('does not offer it on a dive that already has a profile', async () => {
@@ -2968,6 +2970,22 @@ describe('Add profile from a file', () => {
     expect(textIn(screen)).not.toContain(ADD);
     expect(mockPickImportFile).not.toHaveBeenCalled();
     await finishSheetDismissal();
+    expect(mockPickImportFile).toHaveBeenCalledTimes(1);
+  });
+
+  // A press of Add leaves the picker waiting for the sheet's fade. Reopened before the fade ends
+  // and then closed some other way, the sheet must not open the picker when that close ends.
+  it('opens no picker when the sheet is reopened during its fade and then cancelled', async () => {
+    const screen = await renderHand();
+    await pressControl(screen, 'More actions');
+    await pressControl(screen, ADD);
+    await pressControl(screen, 'More actions');
+    await pressControl(screen, 'Cancel');
+    await finishSheetDismissal();
+    expect(mockPickImportFile).not.toHaveBeenCalled();
+
+    // And the action itself still works afterwards.
+    await addProfileFrom(screen);
     expect(mockPickImportFile).toHaveBeenCalledTimes(1);
   });
 

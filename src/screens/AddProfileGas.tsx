@@ -5,6 +5,8 @@ import { Modal, Pressable, Text, View } from 'react-native';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
 import { sameTanks } from '../domain/diveFormSchema';
 import {
+  addedRole,
+  mergedCylinders,
   movePairing,
   offerKey,
   proposePairing,
@@ -201,13 +203,6 @@ function cylinderLine(name: CylinderName | undefined, tank: Tank | undefined, in
   return joined([name.role, name.by?.kind === 'mix' ? name.by.text : null, formatVolume(tank.sizeL)]);
 }
 
-/** Where each gas's cylinder stands in the merged list: its own index, or after the dive's for an
- * added one (`mergedPatch` appends them in gas order); null for a gas left out. */
-function mergedIndexes(tanks: readonly Tank[], pairing: readonly Pairing[]): (number | null)[] {
-  let added = tanks.length;
-  return pairing.map((p) => (p.kind === 'cylinder' ? p.index : p.kind === 'add' ? added++ : null));
-}
-
 /** A cylinder's measured pressures once the file is on it, unless they read as the diver's. */
 function pressureRow(mine: Tank | undefined, merged: Tank | undefined, units: UnitSystem): PairingRowView['pressure'] {
   if (merged === undefined) return null;
@@ -219,7 +214,9 @@ function pressureRow(mine: Tank | undefined, merged: Tank | undefined, units: Un
 
 /**
  * Board strip 4, frame 3: one transmitter on a sidemount rig. The pair's other side keeps the
- * diver's pressures when no gas with a transmitter goes to it — said only when it has some.
+ * diver's pressures when no gas with a transmitter goes to it — said only when it has some. The
+ * board's reason, *the file has one transmitter*, is given only when the file has exactly one:
+ * with two, the other side keeps them because the diver moved its gas away.
  */
 function keepsLine(
   tanks: readonly Tank[],
@@ -233,7 +230,11 @@ function keepsLine(
   if (partner === undefined) return null;
   if (pairing.some((p, g) => p.kind === 'cylinder' && p.index === at && transmitted(gases[g]))) return null;
   const range = formatPressureRange(partner.startBar, partner.endBar, units);
-  return range === null ? null : t('addProfile.keepsPressures', { cylinder: formatTankRole(partner.role, at), range });
+  if (range === null) return null;
+  const said = { cylinder: formatTankRole(partner.role, at), range };
+  return gases.filter(transmitted).length === 1
+    ? t('addProfile.keepsOneTransmitter', said)
+    : t('addProfile.keepsPressures', said);
 }
 
 /** A setting's value in the diver's units. `whole` reads an assumed cylinder's offer, which writes
@@ -278,27 +279,39 @@ function otherPill(offer: SettingOffer, mine: Tank | undefined, units: UnitSyste
 
 /**
  * **The gas groups in words** (spec §2 items 5–6), or null for a file that names no gas.
- * `tanks` is the dive's cylinders and `merged` the patch's — what they will be.
+ * `tanks` is the dive's cylinders; what they will be, and where each gas's cylinder lands among
+ * them, is the merge's own answer (`mergedCylinders`), so the page reads the patch it will write.
  *
  * A setting whose two values read alike in the diver's units is not drawn — the computer's precise
  * figure is still written, as for a measured value (§3). Only a `'value'` offer is ever dropped:
  * taking the computer's over an assumption or into an empty field still changes what is stored.
+ *
+ * **An addition that would hold nothing is not added** (review ruling R12), so it has no place
+ * among the merged cylinders — but its rows stay, its *Leave empty* pills chosen, so the diver can
+ * take a setting back. It is named after the cylinders that will be there, with the role
+ * `mergedCylinders` would give it, and counted in `several`: the other rows' labels do not change
+ * as its last pill is pressed, and no two rows read the same.
  */
 export function gasView(
   tanks: readonly Tank[],
   gases: readonly Tank[],
   choices: MergeChoices,
-  merged: readonly Tank[],
   units: UnitSystem,
 ): GasView | null {
   if (gases.length === 0) return null;
-  const at = mergedIndexes(tanks, choices.pairing);
-  // Each merged cylinder as stored: the dive's own, and for an added one the gas that adds it.
+  const { tanks: merged, at } = mergedCylinders(tanks, gases, choices);
+  // Every cylinder the page names: the merged ones, then each addition that will not be made.
+  const named: Tank[] = [...merged];
+  // Each named cylinder as stored: the dive's own, and for an added one the gas that adds it.
   const stored: (Tank | undefined)[] = merged.map((_, index) => tanks[index]);
-  at.forEach((index, g) => {
-    if (index !== null && index >= tanks.length) stored[index] = gases[g];
+  const nameAt = at.map((index, g) => {
+    const gas = gases[g];
+    if (choices.pairing[g]?.kind !== 'add' || gas === undefined) return index;
+    const place = index ?? named.push({ ...gas, role: addedRole(named) }) - 1;
+    stored[place] = gas;
+    return place;
   });
-  const names = cylinderNames(merged.map((tank) => tank.role), stored);
+  const names = cylinderNames(named.map((tank) => tank.role), stored);
   const pairings = gases.map((gas, g): PairingRowView => {
     const p = choices.pairing[g] ?? SKIP;
     const index = at[g] ?? null;
@@ -317,11 +330,11 @@ export function gasView(
     };
   });
 
-  const several = merged.length > 1;
+  const several = named.length > 1;
   const settings = settingOffers(tanks, gases, choices.pairing).flatMap((offer): SettingRowView[] => {
     const gas = gases[offer.gas];
     const p = choices.pairing[offer.gas];
-    const index = at[offer.gas] ?? null;
+    const index = nameAt[offer.gas] ?? null;
     if (gas === undefined || p === undefined || index === null) return [];
     const mine = p.kind === 'cylinder' ? tanks[p.index] : undefined;
     const computer = settingValue(offer.field, gas, units, offer.yours === 'assumed');
@@ -331,7 +344,7 @@ export function gasView(
     return [
       {
         key,
-        label: settingLabel(offer.field, merged[index], names[index], several),
+        label: settingLabel(offer.field, named[index], names[index], several),
         computer,
         other,
         refused: choices.refused.has(key),

@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { importerFor } from '../domain/import/registry';
+import { mergedPatch, proposePairing } from '../domain/import/profileMerge';
+import { importerFor, readImportFile } from '../domain/import/registry';
 import { attachProfile, checkIdentity } from './attachProfile';
 import * as diveSamplesModule from './diveSamples';
 import { getDiveSamples } from './diveSamples';
@@ -125,6 +126,60 @@ it('throws on a caller bug: no patch for a dive that does not hold the identity'
   await expect(attachProfile(db, dive.id, { source, importId, patch: null, series })).rejects.toThrow(
     /patch/,
   );
+});
+
+// The page hands the writer `mergedPatch`'s answer, which is built as a record and cast to a
+// patch: a key that names no column would make `updateDive` refuse every save while every test
+// with a hand-built patch stayed green. So once, the whole way: the committed file, read as the
+// dive detail reads it, merged onto a dive logged by hand as the page proposes, and written.
+it('writes a real merged patch: the file’s values, its gas on the diver’s cylinder, and its identity', async () => {
+  const read = readImportFile(bytes);
+  if (read.kind !== 'read') throw new Error(`the fixture read as ${read.kind}`);
+  const { imported } = read;
+  const logged = await hand({
+    date: imported.dive.date,
+    maxDepthM: 25,
+    tanks: [
+      {
+        role: 'back', material: 'steel', configuration: 'single', sizeL: 15, workingBar: 232,
+        o2Pct: 21, hePct: null, startBar: 200, endBar: 50, sizeBasis: null,
+      },
+    ],
+  });
+  const patch = mergedPatch(logged, imported, read.source, {
+    pairing: proposePairing(logged.tanks, imported.dive.tanks ?? []),
+    refused: new Set(),
+  });
+
+  const out = await attachProfile(db, logged.id, {
+    source: read.source,
+    importId: imported.importId,
+    patch,
+    series: imported.series,
+  });
+
+  expect(out).toEqual({ written: true });
+  const after = await getDive(db, logged.id);
+  const [gas] = imported.dive.tanks ?? [];
+  expect(after).toMatchObject({
+    id: logged.id,
+    date: imported.dive.date,
+    timeIn: imported.dive.timeIn,
+    maxDepthM: imported.dive.maxDepthM,
+    durationMin: imported.dive.durationMin,
+    avgDepthM: imported.dive.avgDepthM,
+    waterTempC: imported.dive.waterTempC,
+    importSource: read.source,
+    importId: imported.importId,
+    importDevice: imported.dive.importDevice,
+  });
+  expect(after?.tanks).toEqual([
+    {
+      role: 'back', material: 'steel', configuration: 'single', sizeL: gas?.sizeL, workingBar: gas?.workingBar,
+      o2Pct: 21, hePct: null, startBar: gas?.startBar, endBar: gas?.endBar, sizeBasis: null,
+    },
+  ]);
+  expect(await getDiveSamples(db, logged.id)).toEqual(imported.series);
 });
 
 it('writes the dive first: a failed samples write leaves the identity, and Settings import completes it', async () => {
