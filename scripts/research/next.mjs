@@ -1,0 +1,39 @@
+// Run first by each batch: decides which sites it researches and at which stage each resumes.
+import { pathToFileURL } from 'node:url';
+
+import { researchRepo } from './paths.mjs';
+import { claim, pickNext, readState, uncommittedSites } from './state.mjs';
+
+const DEFAULT_COUNT = 4;
+
+function parseCount(argv) {
+  const i = argv.indexOf('--count');
+  if (i < 0) return DEFAULT_COUNT;
+  const value = argv[i + 1];
+  return value !== undefined && /^[1-9]\d*$/.test(value) ? Number(value) : null;
+}
+
+function main(argv) {
+  const count = parseCount(argv);
+  if (count === null) {
+    console.error('usage: node scripts/research/next.mjs [--count N] [--repo DIR]  (N is a positive integer)');
+    return 2;
+  }
+  const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
+  let state;
+  try {
+    state = readState(repo);
+  } catch (error) {
+    console.error(error.message);
+    return 1;
+  }
+  const now = new Date();
+  const sites = pickNext(state, { count, now });
+  claim(repo, sites, now);
+  console.log(JSON.stringify({ sites, uncommitted: uncommittedSites(repo) }, null, 2));
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exitCode = main(process.argv.slice(2));
+}
