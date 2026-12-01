@@ -172,8 +172,8 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
   const facts = draft.facts.map((f) => {
     const info = checkedSources.get(f.source);
     let evidence_check = 'unchecked';
-// Only an exact match counts: a near match can be a changed number or a dropped "not", which
-// would publish what the page does not say.
+    // Only an exact match counts: a near match can be a changed number or a dropped "not", which
+    // would publish what the page does not say.
     if (!info.blocked && info.text !== null) evidence_check = quoteFound(f.evidence, info.text) === 'exact' ? 'found' : 'not_found';
     return { ...f, evidence_check, blocked: info.blocked };
   });
