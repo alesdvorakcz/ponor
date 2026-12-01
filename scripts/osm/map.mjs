@@ -1,0 +1,161 @@
+// The OpenStreetMap tag → field mapping of README.md ("Tag → field mapping", sites), as code:
+// research reads OSM's values as one of its sources, and the import (#76 step 3) writes the same
+// values into rows. The README is the authority for each rule. A field with no clean mapping is
+// null or empty, never guessed. No network and no state.
+import { displayName } from './classify.mjs';
+
+const FEET_TO_M = 0.3048;
+
+/** Splits a tag value, trims, drops blanks. */
+const tokens = (value, separator) =>
+  (value ?? '')
+    .split(separator)
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean);
+
+const present = (tags, key) => typeof tags[key] === 'string' && tags[key].trim() !== '';
+
+// ---- other names ----------------------------------------------------------------------------
+
+const ALT_NAME_KEYS = ['alt_name', 'name:en', 'loc_name', 'int_name', 'short_name', 'old_name', 'official_name'];
+
+/** The other names with the tag each came from: split on `;`, without the name itself or repeats. */
+const altNameEntries = (tags) => {
+  const seen = new Set([(displayName(tags) ?? '').trim().toLowerCase()]);
+  return ALT_NAME_KEYS.flatMap((key) =>
+    (tags[key] ?? '').split(';').map((name) => ({ name: name.trim(), tag: `${key}=${tags[key]}` })),
+  ).filter(({ name }) => name !== '' && !seen.has(name.toLowerCase()) && seen.add(name.toLowerCase()));
+};
+
+export const altNames = (tags) => altNameEntries(tags).map(({ name }) => name);
+
+// ---- depth ----------------------------------------------------------------------------------
+
+const NUMBER = String.raw`\d+(?:\.\d+)?`;
+// One number or a range (`5-30`, `8,24`, `15;30`), then an optional unit. A leading `>`, a sign
+// or any other text does not match, so such a value is empty rather than a guess.
+const DEPTH = new RegExp(String.raw`^(${NUMBER}(?:\s*[-–;,]\s*${NUMBER})*)\s*(m|metre|metres|meter|meters|ft|feet|')?$`);
+
+const parseDepthM = (raw) => {
+  const match = DEPTH.exec(raw.trim().toLowerCase());
+  if (match === null) return null;
+  const larger = Math.max(...match[1].match(new RegExp(NUMBER, 'g')).map(Number));
+  const feet = ['ft', 'feet', "'"].includes(match[2]);
+  return feet ? Math.round(larger * FEET_TO_M * 10) / 10 : larger;
+};
+
+const isWreck = (tags) => tags.historic === 'wreck' || tags['seamark:type'] === 'wreck';
+
+/** The first depth tag that is present decides; a wreck also reads `depth`. */
+export const maxDepthM = (tags) => {
+  const keys = ['scuba_diving:maxdepth', 'scuba_diving:depth', ...(isWreck(tags) ? ['depth'] : [])];
+  const key = keys.find((candidate) => present(tags, candidate));
+  if (key === undefined) return null;
+  const value = parseDepthM(tags[key]);
+  return value === null ? null : { value, tag: `${key}=${tags[key]}` };
+};
+
+// ---- entry ----------------------------------------------------------------------------------
+
+const ENTRY = new Map([
+  ['boat', 'boat'],
+  ...['shore', 'stair', 'stairs', 'steps', 'pier', 'ladder', 'stone', 'stones'].map((word) => [word, 'shore']),
+]);
+
+/** Distinct values in order of appearance, each with the tag that first gave it. */
+const collect = (found) => {
+  const value = [];
+  const tags = [];
+  for (const [member, tag] of found) {
+    if (member !== undefined && !value.includes(member)) {
+      value.push(member);
+      tags.push(tag);
+    }
+  }
+  return { value, tags };
+};
+
+/** The `x` of every `<prefix>x=yes` tag. */
+const yesKeys = (tags, prefix) =>
+  Object.keys(tags)
+    .filter((key) => key.startsWith(prefix) && tags[key] === 'yes')
+    .map((key) => [key.slice(prefix.length), `${key}=yes`]);
+
+export const entryOf = (tags) =>
+  collect([
+    ...tokens(tags['scuba_diving:entry'], /[;,]|\bor\b/i).map((word) => [ENTRY.get(word), `scuba_diving:entry=${tags['scuba_diving:entry']}`]),
+    ...yesKeys(tags, 'scuba_diving:entry:').map(([word, tag]) => [ENTRY.get(word.toLowerCase()), tag]),
+  ]);
+
+// ---- site types and water body --------------------------------------------------------------
+
+/** Every diving type word with its tag, before it is mapped to a vocabulary value. */
+const typeWords = (tags) => [
+  ...tokens(tags['scuba_diving:type'], /[;,]/).map((word) => [word, `scuba_diving:type=${tags['scuba_diving:type']}`]),
+  ...yesKeys(tags, 'scuba_diving:type:').map(([word, tag]) => [word.toLowerCase(), tag]),
+];
+
+const SITE_TYPE = new Map([
+  ['wreck', 'wreck'],
+  ['reef', 'reef'],
+  ['reef:sand', 'reef'],
+  ['artificial_reef', 'reef'],
+  ['wall', 'wall'],
+  ['drift', 'drift'],
+]);
+
+export const siteTypesOf = (tags) =>
+  collect([
+    ...typeWords(tags).map(([word, tag]) => [SITE_TYPE.get(word), tag]),
+    tags.historic === 'wreck' ? ['wreck', 'historic=wreck'] : [],
+    tags['seamark:type'] === 'wreck' ? ['wreck', 'seamark:type=wreck'] : [],
+    tags.natural === 'reef' ? ['reef', 'natural=reef'] : [],
+  ]);
+
+const WATER = new Map([
+  ['lake', 'lake'],
+  ['pond', 'lake'],
+  ['reservoir', 'lake'],
+  ['basin', 'lake'],
+  ['river', 'river'],
+  ['quarry', 'quarry'],
+]);
+
+export const waterBodyOf = (tags) => {
+  const water = WATER.get(tags.water);
+  if (water !== undefined) return { value: water, tag: `water=${tags.water}` };
+  if (tags.landuse === 'quarry') return { value: 'quarry', tag: 'landuse=quarry' };
+  const quarry = typeWords(tags).find(([word]) => word === 'quarry');
+  if (quarry) return { value: 'quarry', tag: quarry[1] };
+  if (tags.natural === 'cave_entrance') return { value: 'cave', tag: 'natural=cave_entrance' };
+  if (tags.natural === 'reef') return { value: 'ocean', tag: 'natural=reef' };
+  return null;
+};
+
+// ---- wreck year -----------------------------------------------------------------------------
+
+/** The four-digit year in `wreck:date_sunk` (`1942`, `2006-08-12`, `9 June 1940`). */
+export const wreckSunkYear = (tags) => {
+  const year = /(?<!\d)(\d{4})(?!\d)/.exec(tags['wreck:date_sunk'] ?? '');
+  return year === null ? null : { value: Number(year[1]), tag: `wreck:date_sunk=${tags['wreck:date_sunk']}` };
+};
+
+// ---- all of it ------------------------------------------------------------------------------
+
+/** One fact per mapped value, for research's quote check: `{ field, value, evidence }`. */
+export const osmFacts = (tags) => {
+  const facts = [];
+  const add = (field, value, evidence) => facts.push({ field, value, evidence });
+  const depth = maxDepthM(tags);
+  if (depth) add('max_depth_m', depth.value, depth.tag);
+  const entry = entryOf(tags);
+  entry.value.forEach((value, i) => add('entry', value, entry.tags[i]));
+  const types = siteTypesOf(tags);
+  types.value.forEach((value, i) => add('site_types', value, types.tags[i]));
+  const water = waterBodyOf(tags);
+  if (water) add('water_body', water.value, water.tag);
+  const year = wreckSunkYear(tags);
+  if (year) add('wreck_sunk_year', year.value, year.tag);
+  for (const { name, tag } of altNameEntries(tags)) add('alt_name', name, tag);
+  return facts;
+};
