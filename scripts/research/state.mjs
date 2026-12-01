@@ -92,6 +92,9 @@ export function pickNext(state, { count, now }) {
       lon: entry.lon,
       tier: entry.tier,
       kind: entry.kind,
+      // The researcher starts from the whole entry; the workflow can only pass on what it is handed.
+      from_dive_links: entry.from_dive_links === true,
+      tags: entry.tags ?? {},
     });
   }
   return picks;

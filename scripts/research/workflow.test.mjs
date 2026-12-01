@@ -43,7 +43,8 @@ test('meta is a pure literal named research-sites with the phases Pick, Research
 test('the script uses no clock, randomness, modules, process or files', () => {
   const text = source();
   assert.match(text, /^export const meta = \{/);
-  for (const banned of [/\bDate\b/, /Math\.random/, /\brequire\s*\(/, /\bimport\b/, /\bprocess\b/, /\b(readFile|writeFile)/]) {
+  // grep too: the researcher gets its queue entry in the prompt and runs nothing but our scripts.
+  for (const banned of [/\bDate\b/, /Math\.random/, /\brequire\s*\(/, /\bimport\b/, /\bprocess\b/, /\b(readFile|writeFile)/, /\bgrep\b/]) {
     assert.doesNotMatch(text, banned);
   }
   // Every phase the body names is one meta declares, or its agents land in a stray group.
@@ -94,6 +95,8 @@ const site = (n, stage = 'research') => ({
   lon: 13.25 + n,
   tier: 1,
   kind: 'site',
+  from_dive_links: false,
+  tags: { name: `Site ${n}`, 'scuba_diving:maxdepth': '30' },
 });
 const checkSummary = (n, extra = {}) => ({
   key: `osm:node/${n}`,
@@ -185,6 +188,11 @@ test('the prompts name the key, file stem, absolute paths, name, position and th
     }
   }
   assert.ok(researcher.prompt.includes(`${REPO}/work/osm_node_7.draft.json`));
+  const s7 = site(7);
+  const entry = { key: s7.key, name: s7.name, lat: s7.lat, lon: s7.lon, kind: s7.kind, tier: s7.tier, from_dive_links: s7.from_dive_links, tags: s7.tags };
+  assert.ok(researcher.prompt.includes(JSON.stringify(entry)), 'the researcher gets its whole queue entry as JSON');
+  assert.match(researcher.prompt, /"from_dive_links":false/);
+  assert.match(researcher.prompt, /"scuba_diving:maxdepth":"30"/);
   assert.ok(researcher.prompt.includes(`node scripts/research/check.mjs osm:node/7 --repo "${REPO}"`));
   assert.ok(researcher.prompt.includes(`node scripts/research/page.mjs <url> --repo "${REPO}"`));
   assert.ok(writer.prompt.includes(`${REPO}/work/osm_node_7.texts.json`));

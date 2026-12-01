@@ -200,13 +200,29 @@ test('next.mjs rejects a count that is not a positive integer', () => {
 test('next.mjs prints the picks and the uncommitted count, and claims the picks', () => {
   const repo = tempRepo();
   try {
-    writeQueue(repo, [entry(1), entry(2), entry(3)]);
+    const tags = { name: 'Site 1', 'scuba_diving:maxdepth': '30', source: 'dive-links.com' };
+    writeQueue(repo, [{ ...entry(1), from_dive_links: true, tags }, entry(2), entry(3)]);
     const result = run('next.mjs', ['--count', '2'], repo);
     assert.equal(result.code, 0, result.stderr);
     const out = JSON.parse(result.stdout);
     assert.equal(out.repo, repo);
     assert.deepEqual(out.sites.map((s) => s.key), ['osm:node/1', 'osm:node/2']);
     assert.equal(out.sites[0].stage, 'research');
+    // The researcher starts from the whole queue entry, so the pick carries it.
+    assert.deepEqual(out.sites[0], {
+      key: 'osm:node/1',
+      file: 'osm_node_1',
+      stage: 'research',
+      name: 'Site 1',
+      lat: 1,
+      lon: 2,
+      tier: 1,
+      kind: 'site',
+      from_dive_links: true,
+      tags,
+    });
+    assert.equal(out.sites[1].from_dive_links, false);
+    assert.deepEqual(out.sites[1].tags, {});
     assert.equal(out.uncommitted, null);
     assert.equal(existsSync(path.join(repo, 'work', 'osm_node_1.claim.json')), true);
     assert.equal(existsSync(path.join(repo, 'work', 'osm_node_2.claim.json')), true);

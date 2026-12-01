@@ -5,7 +5,9 @@ const expoConfig = require("eslint-config-expo/flat");
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ["dist/*"],
+    // A Workflow script (.claude/workflows/) is a body Claude Code's Workflow runtime wraps in a
+    // function: its top-level `return` is valid only there, and is a parse error to ESLint.
+    ignores: ["dist/*", ".claude/workflows/**"],
   },
   {
     // Plain-Node build scripts, not app code: they run under `node`, not Metro,
