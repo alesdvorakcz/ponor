@@ -72,7 +72,9 @@ test('factRows keep the fact id and whether it is published', () => {
 });
 
 test('noteRows say which research wrote them', () => {
-  assert.deepEqual(noteRows(result()), [{ kind: 'identity', note: 'The sources describe this place.', research_version: 1 }]);
+  assert.deepEqual(noteRows(result()), [
+    { kind: 'identity', note: 'The sources describe this place.', research_version: 1, researched_at: '2026-12-01T12:00:00.000Z' },
+  ]);
 });
 
 test('layersStale: nothing stored, the same stamps, a newer research', () => {

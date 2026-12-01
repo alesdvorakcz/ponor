@@ -92,13 +92,22 @@ export const factRows = (result) =>
     researched_at: result.researched_at,
   }));
 
-/** `dive_site_review_notes`' rows for one result; `research_version` marks them as research's. */
+/**
+ * `dive_site_review_notes`' rows for one result. The two stamps mark them as research's (a note the
+ * admin writes has neither) and say which pass wrote them, as a fact's do.
+ */
 export const noteRows = (result) =>
-  result.review_notes.map((note) => ({ kind: note.kind, note: note.note, research_version: result.research_version }));
+  result.review_notes.map((note) => ({
+    kind: note.kind,
+    note: note.note,
+    research_version: result.research_version,
+    researched_at: result.researched_at,
+  }));
 
 /**
  * Whether a site's facts and research notes must be reloaded: nothing is stored (a first import, or
- * the reset cleared them), or the stored ones come from another research pass.
+ * the reset cleared them), or the stored ones come from another research pass. `storedMeta` is the
+ * stamps of what is stored, read from the facts, or from research's notes when there are no facts.
  */
 export const layersStale = (storedMeta, result) =>
   storedMeta === undefined ||

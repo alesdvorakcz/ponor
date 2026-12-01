@@ -1,0 +1,194 @@
+// Run with `node --test 'scripts/catalogue/*.test.mjs'`. The import's decisions, run twice and three
+// times against an in-memory catalogue (testing.mjs `stateAfter`): no Postgres here.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { planImport } from './plan.mjs';
+import { emptyState, result, stateAfter } from './testing.mjs';
+import { osmValues, researchValues } from './values.mjs';
+
+const element = (id, tags = {}, kind = 'site') => ({
+  type: 'node',
+  id,
+  lat: 35.9026619,
+  lon: 14.5155983,
+  tags: { name: `Place ${id}`, ...(kind === 'centre' ? { amenity: 'dive_centre' } : { sport: 'scuba_diving' }), ...tags },
+});
+
+/** One desired entry, as buildDesired (import.mjs) makes it. */
+const want = (el, kind = 'site', res = null) => {
+  const { table, sourceId, values } = osmValues(el, kind);
+  return { table, sourceId, kind, osm: values, research: res ? researchValues(res, new Set()).values : null, result: res };
+};
+
+const ids = () => {
+  let n = 0;
+  return () => `id-${++n}`;
+};
+
+const run = (desired, state = emptyState()) => planImport(desired, state, ids());
+
+const nothingPlanned = (plan) => {
+  assert.deepEqual(plan.inserts, []);
+  assert.deepEqual(plan.updates, []);
+  assert.deepEqual(plan.provenance, []);
+  assert.deepEqual(plan.layers, []);
+};
+
+const depthSite = (depth, extra = {}) => element(1, { 'scuba_diving:maxdepth': String(depth), ...extra });
+
+test('first run: a place with research is inserted, with both provenance rows and its layers', () => {
+  const plan = run([want(element(1), 'site', result())]);
+  assert.equal(plan.inserts.length, 1);
+  const [insert] = plan.inserts;
+  assert.equal(insert.id, 'id-1');
+  assert.equal(insert.table, 'dive_sites');
+  assert.equal(insert.values.max_depth_m, 16);
+  assert.equal(insert.values.research, 'verified');
+  assert.deepEqual(
+    plan.provenance.map((row) => [row.source, row.source_id, row.place_table, row.place_id]),
+    [
+      ['osm', 'node/1', 'dive_sites', 'id-1'],
+      ['research', 'node/1', 'dive_sites', 'id-1'],
+    ],
+  );
+  assert.equal(plan.layers.length, 1);
+  assert.equal(plan.layers[0].siteId, 'id-1');
+  assert.ok(plan.layers[0].details && plan.layers[0].facts.length === 1 && plan.layers[0].notes.length === 1);
+  assert.deepEqual(plan.counts.dive_sites, { inserted: 1, updated: 0, unchanged: 0 });
+});
+
+test('a second run with the same inputs plans nothing, over a re-read point and a cut list', () => {
+  const twelve = Array.from({ length: 12 }, (_, i) => `Other ${i}`).join(';');
+  const desired = [want(element(1, { alt_name: twelve }), 'site', result()), want(element(2, {}, 'centre'), 'centre')];
+  const first = run(desired);
+  assert.equal(first.inserts[0].values.alt_names.length, 10);
+  const state = stateAfter(first);
+  state.places.get('id-1').values.location.latitude += 1e-12; // PostGIS hands back a double
+  const second = run(desired, state);
+  nothingPlanned(second);
+  assert.deepEqual(second.counts.dive_sites, { inserted: 0, updated: 0, unchanged: 1 });
+  assert.deepEqual(second.counts.dive_centers, { inserted: 0, updated: 0, unchanged: 1 });
+});
+
+test('an untouched field takes the source’s new value, and its last value advances', () => {
+  const state = stateAfter(run([want(depthSite(30))]));
+  const plan = run([want(depthSite(35))], state);
+  assert.equal(plan.updates.length, 1);
+  assert.equal(plan.updates[0].values.max_depth_m, 35);
+  assert.equal(plan.provenance[0].last_values.max_depth_m, 35);
+  assert.deepEqual(plan.listed.keptCorrections, []);
+});
+
+test('a corrected field is kept and listed while the source is unchanged', () => {
+  const state = stateAfter(run([want(depthSite(30))]));
+  state.places.get('id-1').values.max_depth_m = 32;
+  const plan = run([want(depthSite(30))], state);
+  nothingPlanned(plan);
+  assert.deepEqual(plan.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+});
+
+test('both changed: ours is kept and listed, and the source’s last value is held so a later run lists it again', () => {
+  const state = stateAfter(run([want(depthSite(30, { description: 'old' }))]));
+  state.places.get('id-1').values.max_depth_m = 32;
+  const plan = run([want(depthSite(35, { description: 'new' }))], state);
+  assert.deepEqual(plan.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  assert.equal(plan.updates[0].values.max_depth_m, 32);
+  assert.equal(plan.updates[0].values.description, 'new');
+  const osm = plan.provenance.find((row) => row.source === 'osm');
+  assert.equal(osm.last_values.max_depth_m, 30);
+  assert.equal(osm.last_values.description, 'new');
+  const third = run([want(depthSite(35, { description: 'new' }))], stateAfter(plan, state));
+  assert.deepEqual(third.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  nothingPlanned(third);
+});
+
+test('when the source comes round to our correction, nothing is listed and the last value advances', () => {
+  const state = stateAfter(run([want(depthSite(30))]));
+  state.places.get('id-1').values.max_depth_m = 32;
+  const plan = run([want(depthSite(32))], state);
+  assert.deepEqual(plan.updates, []);
+  assert.deepEqual(plan.listed.keptCorrections, []);
+  assert.deepEqual(plan.listed.bothChanged, []);
+  assert.equal(plan.provenance[0].last_values.max_depth_m, 32);
+});
+
+test('OSM changed under research: research’s value stays, the change is listed, OSM’s last value is held', () => {
+  const state = stateAfter(run([want(depthSite(30), 'site', result())]));
+  assert.equal(state.places.get('id-1').values.max_depth_m, 16);
+  const plan = run([want(depthSite(35), 'site', result())], state);
+  assert.deepEqual(plan.updates, []);
+  assert.deepEqual(plan.listed.osmUnderResearch, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  assert.deepEqual(plan.provenance, []);
+});
+
+test('verdict no: a new place is skipped; an imported one is hidden', () => {
+  const no = result({ verdict: 'no' });
+  const fresh = run([want(element(1), 'site', no)]);
+  nothingPlanned(fresh);
+  assert.deepEqual(fresh.listed.skippedNo, ['node/1']);
+
+  const state = stateAfter(run([want(element(1), 'site', result())]));
+  const plan = run([want(element(1), 'site', no)], state);
+  assert.equal(plan.updates[0].values.status, 'hidden');
+  assert.deepEqual(plan.listed.hiddenByResearch, ['id-1']);
+});
+
+test('a verdict that flips from no back to verified unhides the place', () => {
+  let state = stateAfter(run([want(element(1), 'site', result())]));
+  state = stateAfter(run([want(element(1), 'site', result({ verdict: 'no', researched_at: '2026-12-02T00:00:00.000Z' }))], state), state);
+  assert.equal(state.places.get('id-1').values.status, 'hidden');
+  const plan = run([want(element(1), 'site', result({ researched_at: '2026-12-03T00:00:00.000Z' }))], state);
+  assert.equal(plan.updates[0].values.status, 'active');
+});
+
+test('a place the admin merged keeps its status, and the import lists it', () => {
+  const state = stateAfter(run([want(element(1))]));
+  const place = state.places.get('id-1');
+  place.values.status = 'merged';
+  place.merged_into = 'id-9';
+  const plan = run([want(element(1))], state);
+  nothingPlanned(plan);
+  assert.deepEqual(plan.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'status' }]);
+});
+
+test('vanished and changed-kind places are listed and nothing is written for them', () => {
+  const state = stateAfter(run([want(element(1)), want(element(99))]));
+  const plan = run([want(element(1, {}, 'centre'), 'centre')], state);
+  nothingPlanned(plan);
+  assert.deepEqual(plan.listed.kindChanged, [{ id: 'id-1', sourceId: 'node/1' }]);
+  assert.deepEqual(plan.listed.vanished, [{ id: 'id-2', sourceId: 'node/99' }]);
+});
+
+test('a charted wreck goes in only when research verified it', () => {
+  const wreck = element(5, { sport: undefined, name: 'SS Wreck', historic: 'wreck', depth: '20' });
+  delete wreck.tags.sport;
+  assert.deepEqual(run([want(wreck, 'wreck_candidate')]).listed.skippedWreck, ['node/5']);
+  assert.deepEqual(run([want(wreck, 'wreck_candidate', result({ verdict: 'unclear' }))]).listed.skippedWreck, ['node/5']);
+  assert.equal(run([want(wreck, 'wreck_candidate', result())]).inserts.length, 1);
+});
+
+test('layers: the same research leaves facts and notes alone; none stored reloads them', () => {
+  const desired = [want(element(1), 'site', result())];
+  const state = stateAfter(run(desired));
+  nothingPlanned(run(desired, state));
+  state.layersMeta.delete('id-1'); // the reset cleared the facts and notes
+  const plan = run(desired, state);
+  assert.equal(plan.layers.length, 1);
+  assert.equal(plan.layers[0].details, null);
+  assert.equal(plan.layers[0].facts.length, 1);
+  assert.equal(plan.layers[0].notes.length, 1);
+});
+
+test('a result with no facts and no notes reloads nothing on a second run', () => {
+  const bare = result({ facts: [], review_notes: [] });
+  const state = stateAfter(run([want(element(1), 'site', bare)]));
+  nothingPlanned(run([want(element(1), 'site', bare)], state));
+});
+
+test('a result that is gone (being researched again) keeps research’s values in effect', () => {
+  const state = stateAfter(run([want(depthSite(30), 'site', result())]));
+  const plan = run([want(depthSite(30))], state);
+  nothingPlanned(plan);
+  assert.deepEqual(plan.listed.keptCorrections, []);
+});

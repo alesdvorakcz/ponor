@@ -63,3 +63,44 @@ export const result = (over = {}) => ({
   effort: { searches: 1, pages_read: 1, pages_unreadable: 0 },
   ...over,
 });
+
+/** An empty catalogue, in the shape `readState` (db.mjs) returns. */
+export const emptyState = () => ({
+  provenance: new Map(),
+  places: new Map(),
+  layersMeta: new Map(),
+  details: new Map(),
+  regions: new Map(),
+  regionRefs: new Set(),
+});
+
+/**
+ * The state a database would hold after `plan` (planImport's) is written over `before` — a small
+ * in-memory stand-in, so a test can run the import twice without Postgres.
+ */
+export const stateAfter = (plan, before = emptyState()) => {
+  const state = {
+    provenance: new Map(before.provenance),
+    places: new Map([...before.places].map(([id, place]) => [id, structuredClone(place)])),
+    layersMeta: new Map(before.layersMeta),
+    details: new Map(before.details),
+    regions: new Map(before.regions),
+    regionRefs: new Set(before.regionRefs),
+  };
+  for (const { table, id, values } of plan.inserts) {
+    state.places.set(id, { table, values: structuredClone(values), merged_into: null, deleted_at: null });
+  }
+  for (const { id, values } of plan.updates) {
+    Object.assign(state.places.get(id).values, structuredClone(values));
+  }
+  for (const row of plan.provenance) state.provenance.set(`${row.source}:${row.source_id}`, structuredClone(row));
+  for (const { siteId, details, facts, notes } of plan.layers) {
+    if (details !== null) state.details.set(siteId, structuredClone(details));
+    if (facts !== null) {
+      const stamped = [...facts, ...notes][0];
+      if (stamped === undefined) state.layersMeta.delete(siteId);
+      else state.layersMeta.set(siteId, { researched_at: stamped.researched_at, research_version: stamped.research_version });
+    }
+  }
+  return state;
+};
