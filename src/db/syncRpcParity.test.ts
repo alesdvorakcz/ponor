@@ -320,7 +320,14 @@ describe('the RPC reader', () => {
   });
 
   it('throws on a statement it has not been taught rather than skipping it', () => {
-    expect(() => parseFunctionSql('create table t (a int);')).toThrow(/has not been taught/);
+    expect(() => parseFunctionSql('create view v as select 1;')).toThrow(/has not been taught/);
+    // #91 taught it file 9's tables: skipped as functions, kept as statements, never parsed here.
+    const tables = parseFunctionSql(
+      'create table t (a int); alter table t enable row level security; ' +
+        'create or replace function public.f() returns int language sql as $$ select 1 $$;',
+    );
+    expect(tables.functions.map((declared) => declared.name)).toEqual(['public.f']);
+    expect(tables.statements).toHaveLength(3);
     expect(() => parseFunctionSql('alter function public.f(jsonb) owner to postgres;')).toThrow(
       /has not been taught/,
     );

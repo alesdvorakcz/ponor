@@ -151,6 +151,24 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
     'suspected of several and because the row IS the three states (absent · open · ' +
     'resolved). Server-only: a merge writes community columns no client may push, so a ' +
     'device copy could only display it. See UNSYNCED_TABLES.',
+  dive_site_details:
+    "#91's rich row per researched site, served one site at a time by `site_details` and cached " +
+    'on the phone as that JSON document, never as these columns. See UNSYNCED_TABLES.',
+  catalogue_provenance: "#91, for #76's import: where each imported place came from. See UNSYNCED_TABLES.",
+  dive_site_facts: "#91: research's facts and evidence, for the admin. See UNSYNCED_TABLES.",
+  dive_site_review_notes: "#91: research's doubts, for the admin's queue. See UNSYNCED_TABLES.",
+};
+
+/**
+ * Tables **no client role may reach at all** (#91): RLS on, everything revoked, no policy and no
+ * grant. Every other table carries exactly one table grant, and this is the list that says which
+ * ones carry none and why — so a table cannot lose its grant by accident and read as closed.
+ */
+const CLOSED_TABLES: Record<string, string> = {
+  dive_site_details: 'Read only through `site_details` (file 9), which runs as its owner, one site per call.',
+  catalogue_provenance: "The import's and the admin's, as the owner; no client has a reason to read it.",
+  dive_site_facts: "The admin's (#56), as the owner. Its quotes are evidence, never content.",
+  dive_site_review_notes: "The admin's queue, as the owner.",
 };
 
 /**
@@ -600,7 +618,15 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // an exact count over every `grant` in the tree would have turned red on a statement
     // that has nothing to do with hard-deleting a row. The DELETE sweep below stays over
     // ALL of them, because a `grant delete` anywhere is the thing being refused.
-    expect(grants.filter((statement) => /\bon table\b/i.test(statement)).length).toBe(allTables.length);
+    expect(grants.filter((statement) => /\bon table\b/i.test(statement)).length).toBe(
+      allTables.length - Object.keys(CLOSED_TABLES).length,
+    );
+    // …and the closed ones carry none, each for its stated reason (#91).
+    for (const table of Object.keys(CLOSED_TABLES)) {
+      expect(allTables).toContain(table);
+      expect(grants.filter((statement) => statement.includes(`public.${table} `))).toEqual([]);
+    }
+    expect(Object.values(CLOSED_TABLES).filter((reason) => reason.trim().length < 20)).toEqual([]);
     expect(grants.filter((statement) => /\bdelete\b/i.test(statement))).toEqual([]);
     expect(grants.filter((statement) => /\ball\b/i.test(statement))).toEqual([]);
 
