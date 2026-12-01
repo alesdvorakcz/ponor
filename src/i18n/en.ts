@@ -697,6 +697,84 @@ export const en = {
      * `format/working.ts`; only the words around them live here.
      */
     info: {
+      close: 'Close',
+      where: 'Where to find it',
+      ponor: 'What Ponor does with it',
+      thisDive: 'This dive',
+      why: 'Why it matters',
+      about: 'About {{label}}',
+      howWorkedOut: 'Shows how it is worked out',
+      field: {
+        timeIn: {
+          lead: 'When you went under.',
+          where: 'Your computer’s log of the dive, or your watch.',
+          ponor: 'Orders the day’s dives, and gives the time out and the surface interval since your previous dive.',
+        },
+        avgDepth: {
+          lead: 'Your depth averaged over the whole dive — not half the maximum.',
+          where: 'Your computer’s log of the dive. A depth gauge can’t tell you.',
+          ponor: 'With the gas you used and the duration, it gives your RMV.',
+        },
+        pressure: {
+          lead: 'How full the cylinder was when you went in, and when you came out.',
+          where: 'Your pressure gauge, or your computer’s transmitter — in bar.',
+          ponor: 'With the cylinder’s size it gives the gas you used in litres; with the average depth and the duration, your RMV.',
+        },
+        cylinder: {
+          lead: 'Its size is how much water it would hold: 12 l, 15 l — or AL80, the usual aluminium one, about 11 l.',
+          where: 'Stamped on the neck of the cylinder. Or ask the centre.',
+          ponor: 'Turns bar into litres. <i>Not specified</i> is a fine answer: Ponor then shows no litres and no RMV. Left alone on a new dive, Ponor assumes the size centres there usually hand out, and marks it ≈.',
+        },
+        gas: {
+          lead: 'What you breathed. Air is 21 % oxygen; nitrox has more.',
+          where: 'The label from the analyser, which you sign when you take the cylinder.',
+          ponor: 'From the oxygen it works out the mix’s MOD — the deepest you should take it — and its nitrogen.',
+        },
+        visibility: {
+          lead: 'How far you could see. If you know the metres, put them in <i>Visibility distance</i> too.',
+          steps: {
+            high: 'About 20 m or more.',
+            average: 'About 10 to 20 m.',
+            low: 'Under 10 m — you kept close to your buddy.',
+          },
+        },
+        waves: {
+          lead: 'The surface, where you went in and came out.',
+          steps: {
+            '0': 'A mirror, or ripples.',
+            '1': 'Up to about half a metre; an easy entry.',
+            '2': 'Half a metre to a metre and a half; the boat rocks.',
+            '3': 'Over a metre and a half; getting back aboard is hard.',
+          },
+        },
+        current: {
+          lead: 'Water moving one way, under the surface.',
+          steps: {
+            '0': 'Still water.',
+            '1': 'You could swim against it easily.',
+            '2': 'You had to kick to hold your place.',
+            '3': 'You couldn’t swim against it — you drifted, or held on.',
+          },
+        },
+        surge: {
+          lead: 'Waves swinging you back and forth, in the shallows.',
+          steps: {
+            '0': 'Nothing moved you.',
+            '1': 'You swayed a little.',
+            '2': 'It moved you a metre or so each way.',
+            '3': 'Hard to keep off the rocks or the reef.',
+          },
+        },
+        weighting: {
+          lead: 'How your weights felt at the safety stop, near the end.',
+          ponor: 'Your weights carry over to the next dive; this tells you whether to change them.',
+          steps: {
+            under: 'You had to work to stay down.',
+            good: 'Level at the stop, little air in the BCD.',
+            over: 'You needed a lot of air in the BCD.',
+          },
+        },
+      },
       working: {
         timeIn: 'time in',
         duration: 'duration',
@@ -715,14 +793,27 @@ export const en = {
         helium: 'helium',
       },
       computed: {
+        timeOut: {
+          lead: 'When you surfaced: the time in plus the duration.',
+        },
         surfaceInterval: {
+          lead: 'How long you were on the surface since your previous dive.',
+          why: 'Nitrogen from the previous dive is still leaving your body; the shorter the interval, the more of it this dive started with.',
           note: 'It needs the time in of both dives.',
         },
         gasUsed: {
+          lead: 'How much gas you breathed, in litres as it would be at the surface.',
           twinset: 'A twinset counts both cylinders: × 2.',
         },
         rmv: {
+          lead: 'How much you breathe in a minute, brought to the surface — so dives at different depths compare, and you can plan the gas for the next one.',
           ambientNote: '{{pressure}} is the pressure at your average depth: 1 bar of air, and 1 bar for every 10 m of water.',
+        },
+        mod: {
+          lead: 'The deepest you should take this mix: deeper, its oxygen passes 1.4 bar, the limit most agencies teach.',
+        },
+        n2: {
+          lead: 'The nitrogen in the mix — what your no-stop time depends on.',
         },
       },
       assumed: 'The size is assumed: {{size}}, {{source}}. Pick the cylinder you dived in Edit and the figure is exact.',

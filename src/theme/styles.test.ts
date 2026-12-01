@@ -1216,6 +1216,14 @@ describe('the app content column', () => {
     'recordSheet',
     'recordSheetHeader',
     'recordSheetAction',
+    // Issue #46's explanation sheet: the same sheet, padded 12 in from its own edge like the
+    // record-actions header, its working card 14 in from the card's edge.
+    'infoHead',
+    'infoLead',
+    'infoPart',
+    'infoSteps',
+    'infoCard',
+    'infoNote',
     'formChip',
     // A tile is the same control drawn as a tile (issue #6): its padding is inside the tile.
     'formTile',

@@ -585,6 +585,84 @@ export const cs = {
 
     /** Vysvětlivky z issue #46 — viz `en.ts`. */
     info: {
+      close: 'Zavřít',
+      where: 'Kde to najdete',
+      ponor: 'Co s tím Ponor udělá',
+      thisDive: 'Tento ponor',
+      why: 'Proč na tom záleží',
+      about: 'Vysvětlení: {{label}}',
+      howWorkedOut: 'Ukáže, jak se počítá',
+      field: {
+        timeIn: {
+          lead: 'Kdy jste šli pod vodu.',
+          where: 'Log ponoru v počítači, nebo hodinky.',
+          ponor: 'Seřadí podle něj ponory jednoho dne a spočítá čas výstupu a povrchový interval od předchozího ponoru.',
+        },
+        avgDepth: {
+          lead: 'Průměr vaší hloubky za celý ponor — ne polovina té maximální.',
+          where: 'Log ponoru v počítači. Hloubkoměr ji neukáže.',
+          ponor: 'Se spotřebou plynu a dobou ponoru z ní vyjde vaše RMV.',
+        },
+        pressure: {
+          lead: 'Jak plná byla láhev, když jste šli do vody, a když jste vylezli.',
+          where: 'Manometr, nebo sonda počítače — v barech.',
+          ponor: 'S objemem láhve z něj vyjde spotřeba plynu v litrech, s průměrnou hloubkou a dobou ponoru i RMV.',
+        },
+        cylinder: {
+          lead: 'Objem láhve je, kolik vody by se do ní vešlo: 12 l, 15 l — nebo AL80, běžná hliníková, asi 11 l.',
+          where: 'Je vyražený na hrdle láhve. Nebo se zeptejte v centru.',
+          ponor: 'Převádí bary na litry. <i>Neuvedeno</i> je v pořádku: Ponor pak neukáže litry ani RMV. Když ho u nového ponoru necháte být, Ponor předpokládá objem, jaký tam centra obvykle půjčují, a označí ho ≈.',
+        },
+        gas: {
+          lead: 'Co jste dýchali. Vzduch má 21 % kyslíku, nitrox víc.',
+          where: 'Štítek z analyzátoru, který podepisujete při převzetí láhve.',
+          ponor: 'Z podílu kyslíku spočítá MOD směsi — nejhlubší místo, kam ji smíte vzít — a podíl dusíku.',
+        },
+        visibility: {
+          lead: 'Jak daleko jste viděli. Pokud znáte metry, zapište je i do <i>Dohlednosti</i>.',
+          steps: {
+            high: 'Asi 20 m a víc.',
+            average: 'Asi 10 až 20 m.',
+            low: 'Pod 10 m — drželi jste se u parťáka.',
+          },
+        },
+        waves: {
+          lead: 'Hladina tam, kde jste vstupovali a vystupovali.',
+          steps: {
+            '0': 'Zrcadlo, nebo jen čeření.',
+            '1': 'Asi do půl metru, snadný vstup.',
+            '2': 'Půl metru až metr a půl, loď se houpe.',
+            '3': 'Přes metr a půl, návrat na loď je těžký.',
+          },
+        },
+        current: {
+          lead: 'Voda tekoucí jedním směrem, pod hladinou.',
+          steps: {
+            '0': 'Stojatá voda.',
+            '1': 'Proti němu se dalo snadno plavat.',
+            '2': 'Museli jste kopat, abyste zůstali na místě.',
+            '3': 'Proti němu se plavat nedalo — nechali jste se unášet, nebo jste se drželi.',
+          },
+        },
+        surge: {
+          lead: 'Vlny, které vás na mělčině houpou sem a tam.',
+          steps: {
+            '0': 'Nic s vámi nehýbalo.',
+            '1': 'Trochu vás to kolébalo.',
+            '2': 'Posouvalo vás to asi o metr sem a tam.',
+            '3': 'Těžko se dalo držet dál od skal nebo útesu.',
+          },
+        },
+        weighting: {
+          lead: 'Jak vám seděla zátěž na bezpečnostní zastávce, ke konci ponoru.',
+          ponor: 'Zátěž se převezme do dalšího ponoru; tohle vám řekne, jestli ji změnit.',
+          steps: {
+            under: 'Museli jste se snažit zůstat dole.',
+            good: 'Na zastávce jste se vznášeli s trochou vzduchu v žaketu.',
+            over: 'Potřebovali jste v žaketu hodně vzduchu.',
+          },
+        },
+      },
       working: {
         timeIn: 'čas vstupu',
         duration: 'doba ponoru',
@@ -603,14 +681,27 @@ export const cs = {
         helium: 'helium',
       },
       computed: {
+        timeOut: {
+          lead: 'Kdy jste vylezli: čas vstupu plus doba ponoru.',
+        },
         surfaceInterval: {
+          lead: 'Jak dlouho jste byli na povrchu od předchozího ponoru.',
+          why: 'Dusík z předchozího ponoru z vás ještě odchází; čím kratší interval, tím víc ho tento ponor měl na startu.',
           note: 'Potřebuje čas vstupu u obou ponorů.',
         },
         gasUsed: {
+          lead: 'Kolik plynu jste vydýchali, v litrech, jak by byl na hladině.',
           twinset: 'Dvojče počítá obě láhve: × 2.',
         },
         rmv: {
+          lead: 'Kolik vydýcháte za minutu, přepočteno na hladinu — aby šly porovnat ponory v různých hloubkách a naplánovat plyn na další.',
           ambientNote: '{{pressure}} je tlak ve vaší průměrné hloubce: 1 bar vzduchu a 1 bar na každých 10 m vody.',
+        },
+        mod: {
+          lead: 'Nejhlubší místo, kam tuto směs smíte vzít: hlouběji překročí kyslík 1,4 bar, limit, který učí většina agentur.',
+        },
+        n2: {
+          lead: 'Podíl dusíku ve směsi — na něm závisí, jak dlouho smíte zůstat bez dekompresních zastávek.',
         },
       },
       assumed: 'Objem je předpoklad: {{size}}, {{source}}. Vyberte v Upravit láhev, se kterou jste se potápěli, a číslo bude přesné.',

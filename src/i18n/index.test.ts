@@ -1,3 +1,4 @@
+import { FIELD_INFO_STEPS } from '../components/InfoSheet';
 import { formatDaysSince, formatDiveCount, formatPendingChanges } from '../format/display';
 import { cs } from './cs';
 import { en } from './en';
@@ -400,4 +401,19 @@ describe('closed-group hints', () => {
       expect(newPlace[key]?.length).toBeLessThanOrEqual(28);
     }
   });
+});
+
+// Issue #46: every field that carries an ⓘ has a sentence in both languages, and a scale has one
+// per step it stores — keyed by the option values, so a step the chips offer cannot go unexplained.
+it.each([
+  ['en', en],
+  ['cs', cs],
+] as const)('gives every explained field and every scale step a sentence (%s)', (_name, resource) => {
+  const fields = ['timeIn', 'avgDepth', 'gas', 'cylinder', 'pressure', 'visibility', 'waves', 'current', 'surge', 'weighting'];
+  const info = resource.translation.info.field as Record<string, { lead: string; steps?: Record<string, string> }>;
+  expect(Object.keys(info).sort()).toEqual([...fields].sort());
+  for (const field of fields) expect(info[field]?.lead.length).toBeGreaterThan(0);
+  for (const [scale, steps] of Object.entries(FIELD_INFO_STEPS)) {
+    expect(Object.keys(info[scale]?.steps ?? {}).sort()).toEqual([...steps].sort());
+  }
 });
