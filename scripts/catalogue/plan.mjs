@@ -82,6 +82,7 @@ export const planImport = (desired, state, newId) => {
 
   for (const want of desired) {
     const { table, sourceId, kind, osm, research, result } = want;
+    if (osm === null || osm === undefined || typeof osm !== 'object') throw new Error(`${sourceId}: no OSM values`);
     const osmProv = state.provenance.get(`osm:${sourceId}`);
     const osmNew = capValues(table, osm);
     const resNew = research === null ? null : capValues(table, research);

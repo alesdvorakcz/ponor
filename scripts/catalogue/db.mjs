@@ -1,0 +1,370 @@
+// The catalogue scripts' one door to the database (#76 step 3): how they connect, what they read,
+// and how a plan is written.
+//
+// CONNECTING. The connection string is the owner's and never in this repository: `PONOR_DATABASE_URL`,
+// from an env file outside it (scripts/catalogue/README.md). Supabase's direct host is IPv6-only on the
+// free tier, so it is the dashboard's *Session pooler* string. A remote host is reached over TLS
+// verified against the project's CA certificate (`PONOR_DATABASE_CA`), so a network in between cannot
+// pose as the database; the URL is taken apart rather than handed to `pg` whole, because `pg` lets an
+// `sslmode` in the URL override the TLS settings given beside it. No message here repeats the URL or
+// anything in it.
+//
+// WRITING. Everything is read and decided before the transaction opens, and the transaction is a
+// handful of statements, each handing its rows over as one JSON parameter (`jsonb_to_recordset`) — no
+// parameter limit, no round trip per row. Every stamp is `clock_timestamp()`, the moment the statement
+// runs. A phone's pull reads up to a minute behind its own clock (file 4), so a stamp that only became
+// visible more than a minute after it was taken could be skipped for good: the transaction is rolled
+// back if more than 30 seconds pass between its first stamp and its commit.
+import { readFileSync } from 'node:fs';
+
+import { fieldsOf } from './fields.mjs';
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+export const MAX_WRITE_MS = 30_000;
+const CHUNK = 500;
+
+/** `pg`'s client settings from the environment. Throws a sentence that names the variable, never its value. */
+export const connectionConfig = (env) => {
+  const raw = env.PONOR_DATABASE_URL;
+  if (raw === undefined || raw.trim() === '') throw new Error('PONOR_DATABASE_URL is not set');
+  let url;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    throw new Error('PONOR_DATABASE_URL is not a postgres:// URL');
+  }
+  if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') {
+    throw new Error('PONOR_DATABASE_URL is not a postgres:// URL');
+  }
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  const config = {
+    host,
+    port: url.port === '' ? 5432 : Number(url.port),
+    user: decodeURIComponent(url.username),
+    password: decodeURIComponent(url.password),
+    database: url.pathname.replace(/^\//, '') || 'postgres',
+  };
+  if (LOCAL_HOSTS.has(host)) return { ...config, ssl: false };
+  if (env.PONOR_DATABASE_CA === undefined || env.PONOR_DATABASE_CA.trim() === '') {
+    throw new Error(
+      "PONOR_DATABASE_CA is not set: download the project's CA certificate (Database settings → SSL) and name the file there",
+    );
+  }
+  let ca;
+  try {
+    ca = readFileSync(env.PONOR_DATABASE_CA.trim(), 'utf8');
+  } catch {
+    throw new Error('PONOR_DATABASE_CA names no readable file');
+  }
+  return { ...config, ssl: { rejectUnauthorized: true, ca } };
+};
+
+// ---- the column types each table's rows travel in ------------------------------------------------
+
+const SITE_TYPES = {
+  name: 'text',
+  country: 'text',
+  description: 'text',
+  alt_names: 'jsonb',
+  min_depth_m: 'double precision',
+  max_depth_m: 'double precision',
+  entry: 'jsonb',
+  site_types: 'jsonb',
+  suitable_for: 'text',
+  water_body: 'text',
+  altitude_m: 'double precision',
+  wreck_name: 'text',
+  wreck_sunk_year: 'integer',
+  research: 'text',
+  notice: 'text',
+  region_id: 'uuid',
+  status: 'text',
+};
+
+const CENTRE_TYPES = {
+  name: 'text',
+  country: 'text',
+  description: 'text',
+  website: 'text',
+  phone: 'text',
+  email: 'text',
+  address: 'text',
+  opening_hours: 'text',
+  services: 'jsonb',
+  agencies: 'jsonb',
+  status: 'text',
+};
+
+const TYPES = { dive_sites: SITE_TYPES, dive_centers: CENTRE_TYPES };
+
+const DETAIL_TYPES = {
+  history: 'jsonb',
+  highlights: 'jsonb',
+  hazards: 'jsonb',
+  visibility_min_m: 'double precision',
+  visibility_max_m: 'double precision',
+  current: 'text',
+  best_months: 'jsonb',
+  water_temp_min_c: 'double precision',
+  water_temp_max_c: 'double precision',
+  variants: 'jsonb',
+  source_level: 'jsonb',
+  notice_text: 'jsonb',
+  sources: 'jsonb',
+  researched_at: 'timestamptz',
+  research_version: 'integer',
+};
+
+const FACT_TYPES = {
+  site_id: 'uuid',
+  field: 'text',
+  value: 'jsonb',
+  source: 'jsonb',
+  evidence: 'text',
+  evidence_check: 'text',
+  research_version: 'integer',
+  researched_at: 'timestamptz',
+  fact_key: 'text',
+  scope: 'text',
+  published: 'jsonb',
+  unpublished_because: 'text',
+};
+
+const NOTE_TYPES = { site_id: 'uuid', kind: 'text', note: 'text', research_version: 'integer', researched_at: 'timestamptz' };
+
+const recordset = (types) =>
+  `jsonb_to_recordset($1::jsonb) as r(${Object.entries(types)
+    .map(([column, type]) => `${column} ${type}`)
+    .join(', ')})`;
+
+const POINT = `case when r.lat is null then null
+  else extensions.st_setsrid(extensions.st_makepoint(r.lon, r.lat), 4326)::extensions.geography end`;
+
+/** A place's import-owned values as one JSON record: the point travels as `lat`/`lon`. */
+const placeRecord = (id, values) => {
+  const { location, ...rest } = values;
+  return { id, ...rest, lat: location?.latitude ?? null, lon: location?.longitude ?? null };
+};
+
+const chunks = (rows) => {
+  const out = [];
+  for (let i = 0; i < rows.length; i += CHUNK) out.push(rows.slice(i, i + CHUNK));
+  return out;
+};
+
+// ---- reading -------------------------------------------------------------------------------------
+
+/**
+ * What the import and the reset decide from: provenance, every imported place, the research stamps and
+ * details of imported sites, the regions and which of them places point at.
+ */
+export const readState = async (client) => {
+  const provenance = new Map(
+    (await client.query('select source, source_id, place_table, place_id, last_values from public.catalogue_provenance')).rows.map(
+      (row) => [`${row.source}:${row.source_id}`, row],
+    ),
+  );
+
+  const places = new Map();
+  for (const table of ['dive_sites', 'dive_centers']) {
+    const columns = Object.keys(TYPES[table]);
+    const { rows } = await client.query(
+      `select id, ${columns.join(', ')},
+              extensions.st_y(location::extensions.geometry) as lat,
+              extensions.st_x(location::extensions.geometry) as lon,
+              merged_into, deleted_at
+         from public.${table}
+        where id in (select place_id from public.catalogue_provenance where place_table = $1)`,
+      [table],
+    );
+    for (const row of rows) {
+      const values = Object.fromEntries(fieldsOf(table).filter((f) => f !== 'location').map((f) => [f, row[f]]));
+      values.location = row.lat === null ? null : { latitude: row.lat, longitude: row.lon };
+      places.set(row.id, { table, values, merged_into: row.merged_into, deleted_at: row.deleted_at });
+    }
+  }
+
+  const layersMeta = new Map(
+    (
+      await client.query(`select site_id, max(researched_at) as researched_at, max(research_version) as research_version
+        from (select site_id, researched_at, research_version from public.dive_site_facts
+              union all
+              select site_id, researched_at, research_version from public.dive_site_review_notes
+               where research_version is not null) as stamped
+       group by site_id`)
+    ).rows.map((row) => [row.site_id, { researched_at: row.researched_at, research_version: row.research_version }]),
+  );
+
+  const details = new Map(
+    (await client.query(`select site_id, ${Object.keys(DETAIL_TYPES).join(', ')} from public.dive_site_details`)).rows.map(
+      ({ site_id: siteId, ...row }) => [siteId, row],
+    ),
+  );
+
+  const regions = new Map(
+    (await client.query('select id, name, countries, deleted_at from public.dive_regions')).rows.map(({ id, ...row }) => [id, row]),
+  );
+  const regionRefs = new Set(
+    (await client.query('select distinct region_id from public.dive_sites where region_id is not null')).rows.map((row) => row.region_id),
+  );
+
+  return { provenance, places, layersMeta, details, regions, regionRefs };
+};
+
+/** Whether the project says it is a test project (supabase/README.md, *Marking a project as a test project*). */
+export const isTestProject = async (client) => {
+  const { rows } = await client.query("select to_regclass('public.ponor_test_project') is not null as marked");
+  if (!rows[0].marked) return false;
+  const { rows: marks } = await client.query('select exists (select 1 from public.ponor_test_project) as marked');
+  return marks[0].marked;
+};
+
+// ---- writing -------------------------------------------------------------------------------------
+
+/**
+ * Runs `write(run)` in one transaction, where `run(sql, rows)` sends `rows` as one JSON parameter.
+ * Commits only if the stamps it took are still under a minute old when they become visible.
+ */
+export const inTransaction = async (client, write) => {
+  let firstStamp = null;
+  const run = async (sql, param) => {
+    if (firstStamp === null) firstStamp = Date.now();
+    return client.query(sql, [param]);
+  };
+  await client.query('begin');
+  try {
+    await client.query("set local statement_timeout = '120s'");
+    const out = await write(run);
+    if (firstStamp !== null && Date.now() - firstStamp > MAX_WRITE_MS) {
+      throw new Error('the write took longer than 30 s, so nothing was written: run it again');
+    }
+    await client.query('commit');
+    return out;
+  } catch (error) {
+    await client.query('rollback');
+    throw error;
+  }
+};
+
+const insertPlaces = (table, rows) => {
+  const columns = Object.keys(TYPES[table]);
+  return [
+    `insert into public.${table} (id, location, ${columns.join(', ')}, created_by, created_at, updated_at)
+     select r.id, ${POINT}, ${columns.map((c) => `r.${c}`).join(', ')}, null, clock_timestamp(), clock_timestamp()
+       from ${recordset({ id: 'uuid', lat: 'double precision', lon: 'double precision', ...TYPES[table] })}`,
+    rows,
+  ];
+};
+
+/** An UPDATE writing whole import-owned rows; `extra` adds `, column = …` assignments (the reset's). */
+export const updatePlaces = (table, rows, extra = '') => {
+  const columns = Object.keys(TYPES[table]);
+  return [
+    `update public.${table} as t
+        set location = ${POINT}, ${columns.map((c) => `${c} = r.${c}`).join(', ')}${extra}, updated_at = clock_timestamp()
+       from ${recordset({ id: 'uuid', lat: 'double precision', lon: 'double precision', ...TYPES[table] })}
+      where t.id = r.id`,
+    rows,
+  ];
+};
+
+/** Writes an import plan (plan.mjs) and a region plan (regions.mjs). Returns what it wrote. */
+export const applyImport = async (client, plan, regionPlan) => {
+  const nothing =
+    plan.inserts.length + plan.updates.length + plan.provenance.length + plan.layers.length === 0 &&
+    regionPlan.upserts.length + regionPlan.retire.length === 0;
+  if (nothing) return { inserted: 0, updated: 0, provenance: 0, layers: 0, regions: 0 };
+
+  return inTransaction(client, async (run) => {
+    // Regions first: a site may point at a region this run brings.
+    if (regionPlan.upserts.length > 0) {
+      await run(
+        `insert into public.dive_regions (id, name, countries, created_at, updated_at)
+         select r.id, r.name, r.countries, clock_timestamp(), clock_timestamp()
+           from ${recordset({ id: 'uuid', name: 'text', countries: 'jsonb' })}
+         on conflict (id) do update
+            set name = excluded.name, countries = excluded.countries, deleted_at = null, updated_at = clock_timestamp()`,
+        JSON.stringify(regionPlan.upserts),
+      );
+    }
+    if (regionPlan.retire.length > 0) {
+      await run(
+        `update public.dive_regions set deleted_at = clock_timestamp(), updated_at = clock_timestamp()
+          where id in (select value::uuid from jsonb_array_elements_text($1::jsonb))`,
+        JSON.stringify(regionPlan.retire),
+      );
+    }
+
+    for (const table of ['dive_sites', 'dive_centers']) {
+      const inserts = plan.inserts.filter((row) => row.table === table).map((row) => placeRecord(row.id, row.values));
+      for (const chunk of chunks(inserts)) await run(...insertPlaces(table, JSON.stringify(chunk)));
+      const updates = plan.updates.filter((row) => row.table === table).map((row) => placeRecord(row.id, row.values));
+      for (const chunk of chunks(updates)) await run(...updatePlaces(table, JSON.stringify(chunk)));
+    }
+
+    for (const chunk of chunks(plan.provenance)) {
+      await run(
+        `insert into public.catalogue_provenance (source, source_id, place_table, place_id, last_values, created_at, updated_at)
+         select r.source, r.source_id, r.place_table, r.place_id, r.last_values, clock_timestamp(), clock_timestamp()
+           from ${recordset({ source: 'text', source_id: 'text', place_table: 'text', place_id: 'uuid', last_values: 'jsonb' })}
+         on conflict (source, source_id) do update
+            set place_table = excluded.place_table, place_id = excluded.place_id,
+                last_values = excluded.last_values, updated_at = clock_timestamp()`,
+        JSON.stringify(chunk),
+      );
+    }
+
+    const details = plan.layers.filter((layer) => layer.details !== null).map((layer) => ({ site_id: layer.siteId, ...layer.details }));
+    const detailColumns = Object.keys(DETAIL_TYPES);
+    for (const chunk of chunks(details)) {
+      await run(
+        `insert into public.dive_site_details (site_id, ${detailColumns.join(', ')}, created_at, updated_at)
+         select r.site_id, ${detailColumns.map((c) => `r.${c}`).join(', ')}, clock_timestamp(), clock_timestamp()
+           from ${recordset({ site_id: 'uuid', ...DETAIL_TYPES })}
+         on conflict (site_id) do update
+            set ${detailColumns.map((c) => `${c} = excluded.${c}`).join(', ')}, updated_at = clock_timestamp()`,
+        JSON.stringify(chunk),
+      );
+    }
+
+    const reloaded = plan.layers.filter((layer) => layer.facts !== null);
+    if (reloaded.length > 0) {
+      const sites = JSON.stringify(reloaded.map((layer) => layer.siteId));
+      await run('delete from public.dive_site_facts where site_id in (select value::uuid from jsonb_array_elements_text($1::jsonb))', sites);
+      // Research's own notes that are still open; the admin's notes and every closed one stay.
+      await run(
+        `delete from public.dive_site_review_notes
+          where site_id in (select value::uuid from jsonb_array_elements_text($1::jsonb))
+            and research_version is not null and status = 'open'`,
+        sites,
+      );
+      const facts = reloaded.flatMap((layer) => layer.facts.map((fact) => ({ site_id: layer.siteId, ...fact })));
+      for (const chunk of chunks(facts)) {
+        await run(
+          `insert into public.dive_site_facts (${Object.keys(FACT_TYPES).join(', ')}, created_at, updated_at)
+           select ${Object.keys(FACT_TYPES).map((c) => `r.${c}`).join(', ')}, clock_timestamp(), clock_timestamp()
+             from ${recordset(FACT_TYPES)}`,
+          JSON.stringify(chunk),
+        );
+      }
+      const notes = reloaded.flatMap((layer) => layer.notes.map((note) => ({ site_id: layer.siteId, ...note })));
+      for (const chunk of chunks(notes)) {
+        await run(
+          `insert into public.dive_site_review_notes (${Object.keys(NOTE_TYPES).join(', ')}, created_at, updated_at)
+           select ${Object.keys(NOTE_TYPES).map((c) => `r.${c}`).join(', ')}, clock_timestamp(), clock_timestamp()
+             from ${recordset(NOTE_TYPES)}`,
+          JSON.stringify(chunk),
+        );
+      }
+    }
+
+    return {
+      inserted: plan.inserts.length,
+      updated: plan.updates.length,
+      provenance: plan.provenance.length,
+      layers: plan.layers.length,
+      regions: regionPlan.upserts.length + regionPlan.retire.length,
+    };
+  });
+};
+

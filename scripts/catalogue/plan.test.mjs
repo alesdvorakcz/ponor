@@ -192,3 +192,8 @@ test('a result that is gone (being researched again) keeps research’s values i
   nothingPlanned(plan);
   assert.deepEqual(plan.listed.keptCorrections, []);
 });
+
+test('a desired entry without OSM values is a bug, not an empty place', () => {
+  const { table, sourceId, values } = osmValues(element(1), 'site');
+  assert.throws(() => run([{ table, sourceId, kind: 'site', values, research: null, result: null }]), /node\/1: no OSM values/);
+});
