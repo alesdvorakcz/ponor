@@ -105,7 +105,7 @@ export function pickNext(state, { count, now }) {
 
 // A claim's file is created only where none exists ('wx'), so of two batches started together only
 // one gets a site: reading the state first and writing afterwards would let both through.
-function claimOne(work, pick, now, expires) {
+function claimOne(work, pick, now, expires, hooks) {
   const file = path.join(work, `${pick.file}.claim.json`);
   const body = JSON.stringify({ key: pick.key, claimed_at: now.toISOString(), expires_at: expires.toISOString() }, null, 2) + '\n';
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -115,7 +115,7 @@ function claimOne(work, pick, now, expires) {
     } catch (err) {
       if (err.code !== 'EEXIST') throw err;
     }
-    if (attempt > 0 || !setAsideIfExpired(file, now)) return false;
+    if (attempt > 0 || !setAsideIfExpired(file, now, hooks)) return false;
   }
   return false;
 }
@@ -132,8 +132,9 @@ function expired(text, now) {
 
 // Moves an expired claim out of the way, and says whether the name is free now. Two batches can find
 // one claim expired at the same moment: a rename moves a file once, and a batch that moved a claim
-// the other had just written in its place puts that claim back and skips the site.
-function setAsideIfExpired(file, now) {
+// the other had just written in its place puts that claim back and skips the site. `beforeMove` lets
+// a test act as that other batch between the read and the move.
+function setAsideIfExpired(file, now, { beforeMove = () => {} } = {}) {
   let seen;
   try {
     seen = readFileSync(file, 'utf8');
@@ -142,6 +143,7 @@ function setAsideIfExpired(file, now) {
     throw err;
   }
   if (!expired(seen, now)) return false;
+  beforeMove();
   const aside = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.expired`;
   try {
     renameSync(file, aside);
@@ -161,11 +163,11 @@ function setAsideIfExpired(file, now) {
 }
 
 /** Claims each pick that no live claim holds; returns the picks this batch got. */
-export function claim(repo, picks, now) {
+export function claim(repo, picks, now, hooks = {}) {
   const { work } = repoPaths(repo);
   mkdirSync(work, { recursive: true });
   const expires = new Date(now.getTime() + CLAIM_HOURS * HOUR_MS);
-  return picks.filter((pick) => claimOne(work, pick, now, expires));
+  return picks.filter((pick) => claimOne(work, pick, now, expires, hooks));
 }
 
 /**
@@ -179,7 +181,7 @@ export function claimNext(repo, state, { count, now }) {
   const claimed = [];
   for (const pick of pickNext(state, { count: Infinity, now })) {
     if (claimed.length >= count) break;
-    if (claimOne(work, pick, now, expires)) claimed.push(pick);
+    if (claimOne(work, pick, now, expires, {})) claimed.push(pick);
   }
   return claimed;
 }

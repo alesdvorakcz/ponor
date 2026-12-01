@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -294,6 +294,30 @@ test('an expired or unreadable claim is replaced', () => {
     const picks = claimNext(repo, readState(repo), { count: 2, now: NOW });
     assert.deepEqual(keys(picks), ['osm:node/1', 'osm:node/2']);
     for (const n of [1, 2]) assert.equal(JSON.parse(claimText(repo, n)).expires_at, hours(6).toISOString());
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('a fresh claim another batch writes while this one sets the expired claim aside is put back, and the site skipped', () => {
+  const repo = tempRepo();
+  try {
+    const pick = { key: 'osm:node/1', file: 'osm_node_1' };
+    const file = path.join(repo, 'work', 'osm_node_1.claim.json');
+    claim(repo, [pick], hours(-7));
+    let fresh = null;
+    // The other batch, between this batch's read of the expired claim and its move: it moves the
+    // expired claim aside itself and writes its own.
+    const beforeMove = () => {
+      renameSync(file, `${file}.other.expired`);
+      rmSync(`${file}.other.expired`);
+      assert.equal(claim(repo, [pick], hours(1)).length, 1);
+      fresh = readFileSync(file, 'utf8');
+    };
+    assert.deepEqual(claim(repo, [pick], NOW, { beforeMove }), [], 'this batch skips the site');
+    assert.ok(fresh, 'the other batch claimed it');
+    assert.equal(readFileSync(file, 'utf8'), fresh, 'the other batch keeps its claim');
+    assert.deepEqual(readdirSync(path.join(repo, 'work')), ['osm_node_1.claim.json'], 'nothing is left aside');
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
