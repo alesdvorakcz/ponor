@@ -900,3 +900,8 @@ check on the project itself.
 pasted by the owner before its PR merged: the `gear_items` table, its index and policies, `dives.gear` in
 place of `dives.equipment`, and file 4. From here a build from before #58 does not sync; the build that has
 #58 follows the merge.
+
+**The eighth run, 2026-12-01 (#91).** [Applying #91](#applying-91-to-a-project-that-already-has-files-18),
+pasted by the owner before its PR merged, as one script expanded from the block: file 2 (creating
+`dive_regions`), the four `dive_sites` columns, files 3, 9, 8 and 4. A build from before #91 keeps syncing
+after it; the build that has #91 follows the merge, and its first pull is a full one (device migration 0014).
