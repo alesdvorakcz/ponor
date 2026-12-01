@@ -12,6 +12,13 @@ export const fail = (message) => {
 };
 
 /**
+ * The remark of a query Overpass stopped (a timeout, out of memory), or null. Such an answer still
+ * holds what was found so far, so the remark is the only sign that it is partial.
+ */
+export const runtimeError = (data) =>
+  typeof data?.remark === 'string' && data.remark.includes('runtime error') ? data.remark : null;
+
+/**
  * `--input <file>` in `argv` reads a saved response; otherwise `dive-features.overpassql` is
  * posted to Overpass (takes 2–3 minutes).
  */

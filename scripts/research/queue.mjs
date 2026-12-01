@@ -7,7 +7,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { classifyOsmTags, displayName } from '../osm/classify.mjs';
-import { loadOverpass, position } from '../osm/overpass.mjs';
+import { loadOverpass, position, runtimeError } from '../osm/overpass.mjs';
 import { repoPaths, researchRepo } from './paths.mjs';
 
 const has = (tags, key) => typeof tags[key] === 'string' && tags[key].trim() !== '';
@@ -58,6 +58,12 @@ export const buildQueue = (elements) => {
 
 async function main(argv) {
   const data = await loadOverpass(argv);
+  // A partial answer would drop the rest of the world's sites from the queue.
+  const stopped = runtimeError(data);
+  if (stopped) {
+    console.error(`Overpass: ${stopped}`);
+    return 1;
+  }
   if (!Array.isArray(data.elements) || data.elements.length === 0) {
     console.error('Overpass: returned no elements');
     return 1;

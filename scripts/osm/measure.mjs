@@ -14,7 +14,7 @@ import { gzipSync } from 'node:zlib';
 
 import { classifyOsmTags, displayName } from './classify.mjs';
 import { altNames } from './map.mjs';
-import { fail, loadOverpass, position } from './overpass.mjs';
+import { fail, loadOverpass, position, runtimeError } from './overpass.mjs';
 
 const syncColumns = () => ({
   id: randomUUID(),
@@ -63,7 +63,8 @@ const megabytes = (bytes) => (bytes / 1e6).toFixed(2);
 
 const main = async () => {
   const data = await loadOverpass(process.argv);
-  if (typeof data.remark === 'string' && data.remark.includes('runtime error')) fail(data.remark);
+  const stopped = runtimeError(data);
+  if (stopped) fail(stopped);
   const elements = data.elements;
   // Nowhere on Earth has no dive places: an empty answer is a failed query, not a measurement.
   if (!Array.isArray(elements) || elements.length === 0) fail('returned no elements');

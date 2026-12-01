@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { buildQueue, tierOf } from './queue.mjs';
 
@@ -55,4 +60,26 @@ test('buildQueue keeps named sites and wreck candidates with a position, ordered
   assert.equal(queue[1].lat, 5);
   assert.equal(queue[3].from_dive_links, true);
   assert.equal(queue[5].kind, 'wreck_candidate');
+});
+
+const script = fileURLToPath(new URL('./queue.mjs', import.meta.url));
+
+function runOn(response) {
+  const repo = mkdtempSync(path.join(tmpdir(), 'queue-'));
+  const input = path.join(repo, 'overpass.json');
+  writeFileSync(input, JSON.stringify(response));
+  return { repo, run: spawnSync(process.execPath, [script, '--input', input, '--repo', repo], { encoding: 'utf8' }) };
+}
+
+test('an Overpass runtime error writes no queue, even with elements', () => {
+  // A timed-out query still returns what it found so far, so the remark is the only sign.
+  const elements = [node(1, { ...spot, name: 'Partial' })];
+  const failed = runOn({ elements, remark: 'runtime error: Query timed out in "query" at line 3' });
+  assert.equal(failed.run.status, 1);
+  assert.match(failed.run.stderr, /Overpass: runtime error/);
+  assert.equal(existsSync(path.join(failed.repo, 'queue.jsonl')), false);
+
+  const ok = runOn({ elements });
+  assert.equal(ok.run.status, 0, ok.run.stderr);
+  assert.equal(JSON.parse(readFileSync(path.join(ok.repo, 'queue.jsonl'), 'utf8')).key, 'osm:node/1');
 });
