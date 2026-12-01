@@ -228,8 +228,11 @@ export default function DivesScreen() {
    * sets the dirty flag whether or not there is an account (`db/dirty.ts` — the flag is about
    * the row, not the diver), so a guest with 128 dives has 128 pending rows, for ever, and
    * would read "128 changes waiting to sync" under a title on a phone with nothing to sync
-   * *to*. And pull-to-refresh on a signed-out device is a gesture whose only possible outcome
-   * is the engine refusing it, which is a control that does nothing.
+   * *to*. And pull-to-refresh is the Dives list's control, and a guest's list holds nothing a
+   * cycle can bring: since #28 a signed-out cycle does run, but all it does is download the
+   * community catalogue, which this screen does not show — so the gesture would spin and change
+   * nothing in front of the diver. (Whether a guest should get some way to retry the catalogue
+   * download — after an offline sign-out, say — is a design question, not this gate's.)
    *
    * `resolved` is deliberately not read: while the session read is still out, `session` is
    * null and both of these are simply absent, which is what they are on the far more likely

@@ -364,19 +364,20 @@ export async function countPendingDiveCenters(db: Db): Promise<number> {
 // ──────────────────────────────────────────────────────────────────────────────────────
 // What an account arriving and an account leaving do to this table (§7.4)
 // ──────────────────────────────────────────────────────────────────────────────────────
-
-/**
- * **§7.4's adoption does not visit this table** (#28), and that is a rule, not an omission.
- *
- * Adoption flags a guest's rows for the first push. Here the guest's own rows are already exactly
- * the dirty ones: a place created on the phone is written dirty (`createDiveSite`), and nothing
- * clears that flag but a push, which needs an account. Every *clean* row came from the server — a
- * guest's catalogue download, a live search, a *Did you mean* answer — and is somebody else's.
- * Flagging it would push the whole community catalogue as this diver's creation, and `push_changes`
- * refuses an update to a place somebody else created; being one transaction, it would refuse the
- * diver's every sync after that. Until #28 there were no clean rows on a guest's phone, so
- * `flagAllRows` over the table was harmless; since a guest reads the catalogue, it is the bug.
- */
+//
+// **An account arriving does nothing here: §7.4's adoption does not visit this table** (#28), and
+// that is a rule, not an omission — which is why it has no function to sit on.
+//
+// Adoption flags a guest's rows for the first push. Here the guest's own rows are already exactly
+// the dirty ones: a place created on the phone is written dirty (`createDiveSite`), and nothing
+// clears that flag but a push, which needs an account. Every *clean* row came from the server — a
+// guest's catalogue download, a live search, a *Did you mean* answer — and is somebody else's.
+// Flagging it would push the whole community catalogue as this diver's creation, and `push_changes`
+// refuses an update to a place somebody else created; being one transaction, it would refuse the
+// diver's every sync after that. Until #28 there were no clean rows on a guest's phone, so
+// `flagAllRows` over the table was harmless; since a guest reads the catalogue, it is the bug.
+//
+// An account leaving is the erase below.
 
 /**
  * §7.4's sign-out erase, for the catalogue — and the least obvious of the four tables it

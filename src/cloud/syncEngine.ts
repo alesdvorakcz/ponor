@@ -95,8 +95,8 @@ export const RETRY_FIRST_MS = 30_000;
 export const RETRY_CEILING_MS = 300_000;
 
 /** How a cycle ended. `skipped` is its own arm because *"it did not run"* is not a failure and
- * must not be reported as one — a build with no backend is an ordinary, specified state of this
- * app (§1). `downloaded` is a guest's cycle that ran (#28): the catalogue came down and nothing
+ * must not be reported as one — a build with no backend, or a keychain that will not answer, is an
+ * ordinary, specified state of this app (§1). `downloaded` is a guest's cycle that ran (#28): the catalogue came down and nothing
  * went up, which is everything a phone with no account has to do. */
 export type SyncOutcome =
   | { readonly kind: 'synced'; readonly report: SyncReport }
@@ -201,9 +201,12 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
    * whenever the trigger was armed: a save-window timer armed while signed in fires ten seconds
    * later, and sign-out is one tap — that cycle must be a guest's.
    *
-   * A keychain that will not answer reads as *nobody is signed in*, which is the same rule
-   * `useAuthSession.ts` states for the same read: there is no diver-facing difference between
-   * "no session" and "no readable session". It therefore gets a guest's download, never a push.
+   * **A keychain that will not answer skips the cycle** — no push, no download, and nothing armed.
+   * On screen it reads as *nobody is signed in*, `useAuthSession.ts`'s rule for the same read; but
+   * it is not a guest's download (#28, review of PR #105), because supabase-js reads the same
+   * keychain for every RPC's token (`_getSessionToken` → `auth.getSession()`): the download would
+   * fail too, and climb the retry ladder against a keychain nothing here can unlock. A skip
+   * settles the ladder, and the next trigger asks again.
    */
   const cycle = async (): Promise<SyncOutcome> => {
     const client = deps.client();
@@ -214,7 +217,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       const { data } = await client.auth.getSession();
       signedIn = data.session !== null;
     } catch {
-      signedIn = false;
+      return { kind: 'skipped' };
     }
 
     try {

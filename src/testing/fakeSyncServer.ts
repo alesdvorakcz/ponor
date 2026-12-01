@@ -410,7 +410,13 @@ export function fakeSupabaseClient(
   // which is a test asserting the opposite of what it says.
   const session = 'session' in options ? options.session : 'signedIn';
   return {
-    rpc: (rpc: string, args: Record<string, unknown>) => server.call(rpc, args),
+    // supabase-js reads the keychain for every RPC's token (`_getSessionToken` →
+    // `auth.getSession()`), so a keychain that will not answer fails the call too — reaching the
+    // server here regardless is how a test once passed that a real phone would fail (PR #105).
+    rpc: async (rpc: string, args: Record<string, unknown>) => {
+      if (session === 'unreadable') throw new Error('fakeSyncServer: the keychain refused');
+      return server.call(rpc, args);
+    },
     auth: {
       getSession: async () => {
         if (session === 'unreadable') throw new Error('fakeSyncServer: the keychain refused');

@@ -119,18 +119,22 @@ describe('what a cycle is, decided when it runs (§7.5, #28)', () => {
     expect((await listDiveSites(db)).map((row) => row.id)).toEqual(['shark-point']);
   });
 
-  /** A keychain that will not answer reads as nobody being signed in — `useAuthSession.ts`'s
-   * own rule for the same read — so it gets a guest's download and never a push; a download
-   * that worked arms no retry. */
-  it('treats an unreadable session as a guest: a download, never a push, and no retry over it', async () => {
+  /**
+   * **A keychain that will not answer skips the cycle** — no push, no download, and no retry over
+   * it. Not a guest's download (#28, review of PR #105): supabase-js reads the same keychain for
+   * every RPC's token (`_getSessionToken` → `auth.getSession()`), so on a real phone the download
+   * would fail too and climb the retry ladder against a keychain nothing here can unlock. The next
+   * trigger — a return to the foreground — asks again.
+   */
+  it('skips the cycle when the session cannot be read: no push, no download, no retry (#28)', async () => {
     await createDive(db, { date: '2026-08-16' });
     const locked = fakeSupabaseClient(server, { session: 'unreadable' }) as unknown as SupabaseClient;
     const engine = engineOver(locked);
 
-    expect((await engine.request()).kind).toBe('downloaded');
+    expect(await engine.request()).toEqual({ kind: 'skipped' });
 
     await advance(RETRY_CEILING_MS * 4);
-    expect(calls()).toEqual(['pull_catalogue']);
+    expect(calls()).toEqual([]);
   });
 
   /**

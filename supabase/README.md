@@ -443,8 +443,9 @@ file 9 grants it by name, because guests read researched detail (#28).
 \#28 lets a guest — a phone with no account — read the community catalogue (DESIGN.md §5). On the
 project it is:
 
-- three statement pairs from file 3: `anon` gets SELECT on `dive_sites`, `dive_centers` and
-  `dive_regions`, each through a policy of its own, `<table>_select_guest`;
+- nine statements from file 3, three per table (`grant`, `drop policy if exists`, `create policy`):
+  `anon` gets SELECT on `dive_sites`, `dive_centers` and `dive_regions`, each through a policy of its
+  own, `<table>_select_guest`;
 - file 4 again: a new `pull_catalogue(last_pulled_at)`, the catalogue half of `pull_changes` for a caller
   with no session, and EXECUTE for `anon` on it and the three renderers it calls (`iso_z`, `sync_row`,
   `sync_site`);
@@ -477,8 +478,9 @@ create policy dive_regions_select_guest on public.dive_regions
 commit;
 ```
 
-The six statements are file 3's own, so pasting the whole of file 3 instead does the same. **Then install
-the build that has #28 in it.** Order inside the paste does not matter — nothing in it reads what another
+The nine statements are file 3's own, so pasting the whole of file 3 instead does the same. **Keep the
+`drop policy if exists` lines**: without them a second paste fails on a policy that already exists.
+**Then install the build that has #28 in it.** Order inside the paste does not matter — nothing in it reads what another
 part creates — but the build comes after: before the paste, its guest download finds no
 `pull_catalogue`, fails quietly and retries, which is today's behaviour and harmless.
 
@@ -986,7 +988,7 @@ pasted by the owner before its PR merged, as one script expanded from the block:
 after it; the build that has #91 follows the merge, and its first pull is a full one (device migration 0014).
 
 **The ninth run, 2026-12-02 (#28).** [Applying #28](#applying-28-to-a-project-that-already-has-files-19),
-pasted by the owner before its PR merged, as one script: file 3's six guest statements, file 4 and file 6.
+pasted by the owner before its PR merged, as one script: file 3's nine guest statements, file 4 and file 6.
 Checked in the same editor: `has_function_privilege('anon', 'public.pull_catalogue(timestamptz)', 'execute')`
 **true**, `has_table_privilege('anon', 'public.dive_sites', 'select')` **true**, the same for `insert`
 **false**, and three `*_select_guest` policies. From here a build from before #28 must not be used signed out
