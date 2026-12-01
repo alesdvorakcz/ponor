@@ -1141,16 +1141,20 @@ export default function SettingsScreen() {
           {liveGear.map((item) => (
             <GearRow key={item.id} item={item} use={gearUseOf(item)} scheme={scheme} styles={styles} />
           ))}
-          <Pressable
-            style={styles.formField}
-            onPress={() => router.push('/gear/new')}
-            accessibilityRole="button"
-            accessibilityLabel={t('settings.addGear')}
-          >
-            <View style={styles.formFieldRow}>
-              <Text style={styles.settingsAddCertificationLabel}>{t('settings.addGear')}</Text>
-            </View>
-          </Pressable>
+          {/* No *Add an item* while the list could not be read: an invite to add gear the diver may already
+              own would make a second copy (`DiveFormGear` hides its add tile in the same state). */}
+          {!(gearResolved && gearError !== undefined) && (
+            <Pressable
+              style={styles.formField}
+              onPress={() => router.push('/gear/new')}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.addGear')}
+            >
+              <View style={styles.formFieldRow}>
+                <Text style={styles.settingsAddCertificationLabel}>{t('settings.addGear')}</Text>
+              </View>
+            </Pressable>
+          )}
           {/* The fold discloses rows in place, so it carries §0.6's drawn chevron — `FormGroup`'s mark,
               down while closed and turned up while open — and its label is in muted ink, where *Add an
               item* above it is a full-ink action. */}

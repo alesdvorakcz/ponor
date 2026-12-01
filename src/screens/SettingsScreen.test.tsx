@@ -1135,6 +1135,18 @@ it('says the gear could not be read, and nothing before there is an answer', asy
   expect(textIn(await render(<SettingsScreen />))).not.toContain("Couldn't load your gear. Try again.");
 });
 
+it('offers no Add an item while the gear list could not be read, and the wallet is untouched', async () => {
+  stubSettings({ gearError: new Error('no database') });
+  const unread = await render(<SettingsScreen />);
+  expect(unread.queryByLabelText('Add an item')).toBeNull();
+  expect(unread.queryByLabelText('Add a certification')).not.toBeNull();
+});
+
+it('offers Add an item once the gear list has been read', async () => {
+  stubSettings();
+  expect((await render(<SettingsScreen />)).queryByLabelText('Add an item')).not.toBeNull();
+});
+
 it('names gear in the three sentences that list what the logbook holds', () => {
   expect(t0('settings.exportContents')).toBe('Your dives, certifications, gear, and the sites and centres you added.');
   expect(t0('settings.startOverBody')).toContain('Every dive, certification and item of gear is deleted');
