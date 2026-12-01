@@ -825,6 +825,28 @@ function build(scheme: ColorScheme) {
     fontSize: 11,
     color: theme.fgMuted,
   };
+  // **A row on the form's hairline** — §0.5's 48 floor, the column's inset and the rule on the
+  // row's top edge (`formField` below records why the top edge, and why no vertical padding).
+  // Hoisted for the item page's actions (#58), which the board draws on the same line as the
+  // field rows above them, so the two cannot drift into two hairlines. `satisfies` rather than a
+  // `ViewStyle` annotation keeps the literal shape `formField` had, which unexpectedGraphics.test
+  // hands to an `Image` as an ordinary style.
+  const hairlineRow = {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: CONTENT_INSET,
+    borderTopWidth: 1,
+    borderTopColor: theme.border,
+  } satisfies ViewStyle;
+  // **A muted mono aside of a line or two** — mono 11.5 on a 16 line: what the app says about a
+  // value it filled in (the *On this dive* set's Night caption, #63) and what an action on the
+  // item page does (#58). One definition, two keys.
+  const monoAside: TextStyle = {
+    fontFamily: fonts.mono,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: theme.fgMuted,
+  };
   /**
    * **The dive detail's cards** — "Show on map" (issue #3) and §0.4's profile — share one frame:
    * a `surface` fill, radius 12, standing on the app's column with 14 beneath it before the next
@@ -3662,12 +3684,8 @@ function build(scheme: ColorScheme) {
     // Padding here would leave the row at the floor while the thing a diver actually taps sat
     // short of it — the shape `da2769f` found in four controls at once.
     formField: {
-      minHeight: 48,
-      justifyContent: 'center',
+      ...hairlineRow,
       gap: 10,
-      paddingHorizontal: CONTENT_INSET,
-      borderTopWidth: 1,
-      borderTopColor: theme.border,
     },
     // §0.6: "**Focus is what draws the affordance.**" Since the 2026-11-14 design pass the
     // affordance is a card (`formFieldCard` / `formFieldCardFocused` below) rather than a
@@ -4518,12 +4536,7 @@ function build(scheme: ColorScheme) {
     // **What the *On this dive* set says under its tiles** (#63). The caption is why Night is
     // chosen, while the sunset rule is what chose it — muted mono 11.5, a closed group's hint's
     // treatment, because it is the same kind of aside about what the app filled in.
-    formFeaturesCaption: {
-      fontFamily: fonts.mono,
-      fontSize: 11.5,
-      lineHeight: 16,
-      color: theme.fgMuted,
-    },
+    formFeaturesCaption: monoAside,
     // The site's other types, opened under the set: the line saying the site does not list them
     // (the cleared tag's muted mono 11), then their tiles.
     formFeaturesOthers: {
@@ -4635,18 +4648,32 @@ function build(scheme: ColorScheme) {
       ...screenHeading,
       paddingHorizontal: CONTENT_INSET,
     },
-    // What the diver's own figures say about the item (*Used on 27 dives*): row metadata, so mono.
+    // What the diver's own figures say about the item (*Used on 27 dives*, the *Retired …* line): row
+    // metadata, so mono — at 12 on the column, 4 above and 14 below, as the board draws it.
     gearStateLine: {
       ...settingsRowMeta,
+      fontSize: 12,
       paddingHorizontal: CONTENT_INSET,
-      paddingTop: 14,
+      paddingTop: 4,
+      paddingBottom: 14,
     },
-    // The sentence under an action saying what it does: `captionBlock`'s treatment.
-    gearNote: captionBlock,
-    gearNoteText: captionText,
-    // Retire, Put back and Delete are text actions, the shape *Delete certification* has.
-    gearAction: mutedControl,
-    gearActionLabel: mutedControlLabel,
+    // **Retire, Put back and Delete are rows** (the board *My gear*, strip 4, the owner's call of
+    // 2026-12-01): a block on the field rows' hairline, a 48 row whose label is a row's label in
+    // ink at the leading edge, and what the action does under it inside the same block. Not
+    // `mutedControl`'s centred muted text, which stays the certification editor's delete.
+    gearAction: hairlineRow,
+    gearActionRow: {
+      minHeight: 48,
+      justifyContent: 'center',
+    },
+    gearActionLabel: {
+      ...rowLabel,
+      color: theme.fg,
+    },
+    gearActionNote: {
+      ...monoAside,
+      paddingBottom: 14,
+    },
     gearNotice: noticeBanner,
     gearNoticeText: noticeBannerText,
     // A gear row on Settings: the type's drawing at 28 pt, then the name over its meta line. The drawing

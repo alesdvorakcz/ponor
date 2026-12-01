@@ -256,35 +256,21 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
         {item !== null && !retired && counted && holders > 0 && <Text style={styles.gearStateLine}>{usedLine}</Text>}
 
         {retired && (
-          <Pressable
-            style={styles.gearAction}
+          <ActionRow
+            styles={styles}
+            label={t('gear.unretire')}
             onPress={() => void save({ retiredAt: null })}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel={t('gear.unretire')}
-            accessibilityState={{ disabled: busy }}
-          >
-            <Text style={styles.gearActionLabel}>{t('gear.unretire')}</Text>
-          </Pressable>
+            busy={busy}
+          />
         )}
         {retirable && (
-          <>
-            <Pressable
-              style={styles.gearAction}
-              onPress={() => void save({ retiredAt: new Date().toISOString() })}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel={t('gear.retire')}
-              accessibilityState={{ disabled: busy }}
-            >
-              <Text style={styles.gearActionLabel}>{t('gear.retire')}</Text>
-            </Pressable>
-            {counted && dives > 0 && (
-              <View style={styles.gearNote}>
-                <Text style={styles.gearNoteText}>{t('gear.retireNote', { count: dives })}</Text>
-              </View>
-            )}
-          </>
+          <ActionRow
+            styles={styles}
+            label={t('gear.retire')}
+            note={counted && dives > 0 ? t('gear.retireNote', { count: dives }) : undefined}
+            onPress={() => void save({ retiredAt: new Date().toISOString() })}
+            busy={busy}
+          />
         )}
         {deletable && (
           <>
@@ -293,19 +279,13 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
                 <Text style={styles.gearNoticeText}>{deleteError}</Text>
               </View>
             )}
-            <Pressable
-              style={styles.gearAction}
+            <ActionRow
+              styles={styles}
+              label={t('gear.delete')}
+              note={t('gear.deleteNote')}
               onPress={confirmDelete}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel={t('gear.delete')}
-              accessibilityState={{ disabled: busy }}
-            >
-              <Text style={styles.gearActionLabel}>{t('gear.delete')}</Text>
-            </Pressable>
-            <View style={styles.gearNote}>
-              <Text style={styles.gearNoteText}>{t('gear.deleteNote')}</Text>
-            </View>
+              busy={busy}
+            />
           </>
         )}
       </ScrollView>
@@ -328,6 +308,36 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
           <Text style={styles.actionLabel}>{t(item === null ? 'gear.add' : 'gear.save')}</Text>
         </Pressable>
       </View>
+    </View>
+  );
+}
+
+/**
+ * One of the page's actions as the board *My gear* draws it (strip 4): a block on the field rows'
+ * hairline, the label in ink at the leading edge of a 48 row, and what the action does under it.
+ * The note stands outside the press, so a screen reader still reads it after the control rather
+ * than losing it under the control's label.
+ */
+function ActionRow({ styles, label, note, onPress, busy }: {
+  styles: Styles;
+  label: string;
+  note?: string;
+  onPress: () => void;
+  busy: boolean;
+}) {
+  return (
+    <View style={styles.gearAction}>
+      <Pressable
+        style={styles.gearActionRow}
+        onPress={onPress}
+        disabled={busy}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled: busy }}
+      >
+        <Text style={styles.gearActionLabel}>{label}</Text>
+      </Pressable>
+      {note !== undefined && <Text style={styles.gearActionNote}>{note}</Text>}
     </View>
   );
 }

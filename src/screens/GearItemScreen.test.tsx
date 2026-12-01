@@ -4,6 +4,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { StyleSheet } from 'react-native';
 
 import { createGearItem, softDeleteGearItem, updateGearItem } from '../db/gearItems';
 import { useGearItems, useGearUse } from '../db/useGearItems';
@@ -12,6 +13,7 @@ import { type GearItem } from '../domain/types';
 import { openNewGearItem } from '../navigation/gearPick';
 import { confirmDestructive, type DestructiveConfirmation } from '../platform/confirmDestructive';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
+import { themeFor } from '../theme/resolve';
 import GearItemScreen from './GearItemScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -357,6 +359,70 @@ describe('deleting', () => {
     });
     expect(textIn(t)).toContain("Couldn't delete that item. Try again.");
     expect(mockBack).not.toHaveBeenCalled();
+  });
+});
+
+// The approved board (*My gear*, strip 4) draws Retire, Put back and Delete as rows on the form's
+// hairline, the label in ink at the leading edge and its note under it in the same block — not the
+// centred muted text the certification editor's delete is.
+describe('the actions, as the canvas draws them', () => {
+  const theme = themeFor('light');
+  const flat = (style: unknown) => StyleSheet.flatten(style as never) ?? {};
+
+  /** The block an action sits in: the nearest node up from its control drawing a top hairline. */
+  function actionRow(t: RenderResult, label: string) {
+    let node: ReturnType<typeof control> | null = control(t, label);
+    while (node !== null && flat(node.props?.style).borderTopWidth !== 1) node = node.parent;
+    if (node === null) throw new Error(`no hairline row around "${label}"`);
+    return node;
+  }
+  function labelText(t: RenderResult, label: string) {
+    const [text] = control(t, label).queryAll((n) => n.type === 'Text' && n.children.includes(label));
+    if (!text) throw new Error(`no label text in "${label}"`);
+    return text;
+  }
+
+  it.each([
+    ['Retire item', { dives: 27, holders: 27 }, null, 'It leaves the dive form, and stays on the 27 dives it went on.'],
+    ['Put back in use', { dives: 4, holders: 4 }, '2026-11-20T12:00:00.000Z', null],
+    ['Delete item', { dives: 0, holders: 0 }, null, 'No dive has it, so it can go entirely.'],
+  ] as const)('draws %s as an ink row on the hairline, its note inside it', async (label, figures, retiredAt, note) => {
+    const target = item({ retiredAt });
+    const t = await openEdit(target, { [target.id]: figures });
+
+    const words = flat(labelText(t, label).props.style);
+    expect(words.color).toBe(theme.fg);
+    expect(words.color).not.toBe(theme.fgMuted);
+    expect(words.fontSize).toBe(15);
+    expect(words.textAlign).not.toBe('center');
+    expect(flat(control(t, label).props.style).alignItems).not.toBe('center');
+    expect(flat(control(t, label).props.style).minHeight).toBe(48);
+
+    const row = actionRow(t, label);
+    expect(flat(row.props.style)).toMatchObject({ borderTopColor: theme.border, paddingHorizontal: 16 });
+    if (note !== null) {
+      const [said] = row.queryAll((n) => n.type === 'Text' && n.children.includes(note));
+      expect(said).toBeDefined();
+      expect(flat(said?.props.style)).toMatchObject({
+        fontSize: 11.5,
+        lineHeight: 16,
+        color: theme.fgMuted,
+        paddingBottom: 14,
+      });
+    }
+  });
+
+  it('keeps the figures line above the actions in muted mono, on the column', async () => {
+    const torch = item();
+    const t = await openEdit(torch, { [torch.id]: { dives: 27, holders: 27 } });
+    const [line] = t.root?.queryAll((n) => n.type === 'Text' && n.children.includes('Used on 27 dives')) ?? [];
+    expect(flat(line?.props.style)).toMatchObject({
+      fontSize: 12,
+      color: theme.fgMuted,
+      paddingTop: 4,
+      paddingBottom: 14,
+      paddingHorizontal: 16,
+    });
   });
 });
 
