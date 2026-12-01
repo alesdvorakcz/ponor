@@ -1,7 +1,7 @@
 // One value per field for the compact catalogue, every disputed value kept for the site page.
 // Sources disagree on most numbers; the value most independent publishers agree on is the safest
 // single answer, and the rest stay visible as variants instead of being silently dropped.
-import { siteOf } from './domains.mjs';
+import { publisherOf } from './domains.mjs';
 
 export const FIELDS = {
   number: ['min_depth_m', 'max_depth_m', 'visibility_min_m', 'visibility_max_m', 'water_temp_min_c', 'water_temp_max_c', 'wreck_sunk_year'],
@@ -14,8 +14,7 @@ export const FIELDS = {
 const CURRENT_ORDER = ['none', 'mild', 'moderate', 'variable', 'strong'];
 const KIND_RANK = ['official', 'wikipedia', 'wikivoyage', 'article', 'dive_centre', 'osm', 'other', 'directory'];
 
-const publisherOf = (source) => (source.kind === 'osm' ? 'openstreetmap.org' : siteOf(source.url));
-const round = (v) => Math.round(v * 10) / 10;
+export const round = (v) => Math.round(v * 10) / 10;
 const kindRank = (kind) => {
   const i = KIND_RANK.indexOf(kind);
   return i === -1 ? KIND_RANK.length : i;

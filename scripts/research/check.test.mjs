@@ -293,3 +293,75 @@ test('CLI: invalid draft exits 1 with errors and writes nothing; missing draft n
 
   assert.equal(cli(bad, []).status, 2);
 });
+
+// ---- review fixes: exact matches only, and the page actually read -----------------------------
+
+test('only an exact quote is found: a changed number, stitched runs or a dropped "not" are not', async () => {
+  const long = 'we dived the old wreck near the harbour wall and found it lies at 30 metres on a sandy bottom with plenty of fish';
+  const q1 = 'we dived the old wreck near the harbour wall and found it lies at 40 metres on a sandy bottom with plenty of fish';
+  const checked = await run(
+    draftWith([
+      fact('a', 'max_depth_m', 40, 1, q1),
+      fact('b', 'max_depth_m', 40, 1, 'the wreck lies at 40 metres on good days'),
+      fact('c', 'is_dive_site', 'yes', 1, 'Diving is allowed at the old harbour pier any more'),
+    ]),
+    { 'https://a.example/': `${long}. The wreck lies at 30 metres. Visibility reaches 40 metres on good days. Diving is not allowed at the old harbour pier any more.` },
+  );
+  for (const id of ['a', 'b', 'c']) {
+    assert.equal(byId(checked, id).evidence_check, 'not_found', id);
+    assert.equal(byId(checked, id).published, false, id);
+  }
+  assert.equal(checked.values.max_depth_m, null);
+});
+
+test('validateDraft: is_dive_site and notice evidence needs at least 5 words', () => {
+  const errors = validateDraft(
+    draftWith([fact('f1', 'is_dive_site', 'yes', 1, 'dive site here'), fact('f2', 'notice', 'sensitive', 1, 'diving'), fact('f3', 'is_dive_site', 'yes', 1, 'it is a dive site')]),
+    entry,
+  );
+  assert.ok(errors.some((e) => e.includes('facts[0].evidence')));
+  assert.ok(errors.some((e) => e.includes('facts[1].evidence')));
+  assert.equal(errors.some((e) => e.includes('facts[2]')), false);
+});
+
+const redirecting = (map) => async (url) => {
+  const hit = map[url];
+  return hit ? { url, finalUrl: hit.finalUrl, title: 't', readAt: '2026-11-30', kind: 'html', text: hit.text } : { url, unreadable: 'x' };
+};
+
+test('a source that redirects to a listed directory counts as a directory', async () => {
+  const draft = draftWith([fact('f1', 'max_depth_m', 25, 1, 'max depth is 25 metres')], [src(1, 'https://short.example/x')]);
+  const checked = await checkDraft({
+    draft, entry, lists, today,
+    pageOf: redirecting({ 'https://short.example/x': { finalUrl: 'https://dir1.example/a', text: 'Max depth is 25 metres.' } }),
+  });
+  assert.equal(checked.sources[0].kind, 'directory');
+  assert.equal(checked.sources[0].final_url, 'https://dir1.example/a');
+  assert.equal(byId(checked, 'f1').unpublished_because, 'single_directory');
+});
+
+test('a redirect to a blocked domain leaves the fact unchecked as blocked_source', async () => {
+  const draft = draftWith([fact('f1', 'max_depth_m', 25, 1, 'max depth is 25 metres')], [src(1, 'https://short.example/x')]);
+  const checked = await checkDraft({
+    draft, entry, lists, today,
+    pageOf: redirecting({ 'https://short.example/x': { finalUrl: 'https://blocked.example/a', text: 'Max depth is 25 metres.' } }),
+  });
+  assert.equal(byId(checked, 'f1').unpublished_because, 'blocked_source');
+});
+
+test('the same page cited directly and via a redirecting old domain is one publisher', async () => {
+  const text = 'Max depth is 25 metres.';
+  const draft = draftWith(
+    [fact('f1', 'max_depth_m', 25, 1, 'max depth is 25 metres'), fact('f2', 'max_depth_m', 25, 2, 'max depth is 25 metres')],
+    [src(1, 'https://dir1.example/a'), src(2, 'https://old.example/a')],
+  );
+  const checked = await checkDraft({
+    draft, entry, lists, today,
+    pageOf: redirecting({
+      'https://dir1.example/a': { finalUrl: 'https://dir1.example/a', text },
+      'https://old.example/a': { finalUrl: 'https://dir1.example/a', text },
+    }),
+  });
+  assert.equal(byId(checked, 'f1').published, false);
+  assert.equal(byId(checked, 'f2').published, false);
+});

@@ -6,11 +6,11 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { osmFacts } from '../osm/map.mjs';
-import { isListed, kindOf, loadDomainLists, siteOf } from './domains.mjs';
+import { isListed, kindOf, loadDomainLists, publisherOf } from './domains.mjs';
 import { cachedPage, readPage } from './page.mjs';
 import { fileOf, repoPaths, researchRepo } from './paths.mjs';
 import { countWords, normalise, quoteFound } from './text.mjs';
-import { FIELDS, pickValues } from './values.mjs';
+import { FIELDS, pickValues, round } from './values.mjs';
 
 const VOCAB = {
   current: ['none', 'mild', 'moderate', 'strong', 'variable'],
@@ -25,10 +25,12 @@ const REVIEW_KINDS = ['identity', 'position', 'name', 'conflict'];
 const SCOPES = ['site', 'area'];
 const MAX_TEXT = 255;
 const MAX_EVIDENCE_WORDS = 25;
+// A verdict rests on one sentence, not a keyword: "diving" alone proves nothing either way.
+const VERDICT_FIELDS = ['is_dive_site', 'notice'];
+const MIN_VERDICT_WORDS = 5;
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isCount = (v) => Number.isInteger(v) && v >= 0;
-const round = (v) => Math.round(v * 10) / 10;
 
 function valueError(field, value) {
   if (FIELDS.number.includes(field)) return Number.isFinite(value) ? null : 'must be a finite number';
@@ -96,6 +98,9 @@ export function validateDraft(draft, entry) {
       if (!sourceNs.has(f.source)) errors.push(`${at}.source ${f.source} is not one of the sources`);
       if (typeof f.evidence !== 'string' || f.evidence.trim() === '') errors.push(`${at}.evidence must be a non-empty string`);
       else if (countWords(f.evidence) > MAX_EVIDENCE_WORDS) errors.push(`${at}.evidence is longer than ${MAX_EVIDENCE_WORDS} words`);
+      else if (VERDICT_FIELDS.includes(f.field) && countWords(f.evidence) < MIN_VERDICT_WORDS) {
+        errors.push(`${at}.evidence for ${f.field} needs at least ${MIN_VERDICT_WORDS} words`);
+      }
     });
   }
   return errors;
@@ -139,23 +144,25 @@ async function checkSources(draft, pageOf, lists) {
   };
   const out = new Map();
   for (const s of draft.sources) {
-    const kind = kindOf(s.url, s.kind, lists);
     if (isListed(s.url, lists.blocked)) {
-      out.set(s.n, { source: { ...s, kind, read_at: null }, blocked: true, text: null });
+      out.set(s.n, { source: { ...s, kind: kindOf(s.url, s.kind, lists), final_url: null, read_at: null }, blocked: true, text: null });
       continue;
     }
     const page = await readOnce(s.url);
     const readable = page && !page.unreadable;
+    // The reader follows redirects, so the page may belong to another site than the URL says.
+    const finalUrl = readable ? page.finalUrl ?? s.url : null;
+    const kind = kindOf(finalUrl ?? s.url, kindOf(s.url, s.kind, lists), lists);
+    const blocked = finalUrl !== null && isListed(finalUrl, lists.blocked);
     out.set(s.n, {
-      source: { ...s, kind, read_at: readable ? page.readAt : null },
-      blocked: false,
-      text: readable ? normalise(page.text) : null,
+      source: { ...s, kind, final_url: finalUrl, read_at: readable ? page.readAt : null },
+      blocked,
+      text: readable && !blocked ? normalise(page.text) : null,
     });
   }
   return out;
 }
 
-const publisherOf = (source) => (source.kind === 'osm' ? 'openstreetmap.org' : siteOf(source.url));
 const groupKey = (f) => `${f.field}\u0000${JSON.stringify(typeof f.value === 'number' ? round(f.value) : f.value)}`;
 
 export async function checkDraft({ draft, entry, pageOf, lists, today }) {
@@ -165,7 +172,9 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
   const facts = draft.facts.map((f) => {
     const info = checkedSources.get(f.source);
     let evidence_check = 'unchecked';
-    if (!info.blocked && info.text !== null) evidence_check = quoteFound(f.evidence, info.text) ? 'found' : 'not_found';
+// Only an exact match counts: a near match can be a changed number or a dropped "not", which
+// would publish what the page does not say.
+    if (!info.blocked && info.text !== null) evidence_check = quoteFound(f.evidence, info.text) === 'exact' ? 'found' : 'not_found';
     return { ...f, evidence_check, blocked: info.blocked };
   });
   const sources = [...checkedSources.values()].map((i) => i.source);

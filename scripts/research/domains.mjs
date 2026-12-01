@@ -31,3 +31,9 @@ export function isListed(url, domains) {
 export function kindOf(url, declared, lists) {
   return isListed(url, lists.directory) ? 'directory' : declared;
 }
+
+// Who stands behind a checked source: the site the reader actually ended on (a redirect can lead
+// anywhere), so the publishing rule and the value picker count the same publishers.
+export function publisherOf(source) {
+  return source.kind === 'osm' ? 'openstreetmap.org' : siteOf(source.final_url ?? source.url);
+}
