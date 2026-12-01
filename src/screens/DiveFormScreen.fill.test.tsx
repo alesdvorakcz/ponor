@@ -655,3 +655,25 @@ it('shows the edit form’s not-found state for an id that names no dive', async
   await waitFor(() => expect(textIn(t).join(' ')).toContain("Couldn't find that dive"));
   expect(mockUpdate).not.toHaveBeenCalled();
 });
+
+// (h) — issue #46: the page is the form's own rows, so the rows it asks for keep their ⓘ — the
+// page that asks for what is missing is where a diver most often wonders what a field is.
+describe('field explanations on Fill in', () => {
+  const marksIn = (t: RenderResult) =>
+    buttonsOf(t)
+      .map((n) => String(n.props?.accessibilityLabel ?? ''))
+      .filter((label) => label.startsWith('About '));
+
+  it('marks the usual avg depth, and nothing the page does not ask', async () => {
+    const t = await renderFill(
+      dive({ id: 'target', date: '2026-11-28', centerName: 'Aqua', maxDepthM: 18 }),
+      habitOf({ avgDepthM: 12, rating: 4 }),
+    );
+    expect(marksIn(t)).toEqual(['About Avg depth']);
+  });
+
+  it('marks the pressure row it asks for', async () => {
+    const t = await renderFill(startedOnly(), recordsEverything());
+    expect(marksIn(t)).toContain('About Pressure');
+  });
+});

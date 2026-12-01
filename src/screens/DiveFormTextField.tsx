@@ -4,6 +4,7 @@ import { Controller, type FieldPath } from 'react-hook-form';
 import { FieldNote } from '../components/FieldNote';
 import { useFocusChainStep } from '../components/FocusChain';
 import { FormField, type OfferedSuggestion } from '../components/FormField';
+import { type FieldInfoKey } from '../components/InfoSheet';
 import { todayCalendarDate } from '../domain/datetime';
 import { toInputString, type DiveFormInput } from '../domain/diveFormSchema';
 import { asInlineSuggestedField, suggestFrom, suggestionHistory } from '../domain/suggest';
@@ -67,6 +68,8 @@ export interface ControlledTextFieldProps {
   history?: Dive[];
   /** Forwarded to `FormField.leading`: a figure glyph before the label (issue #6). */
   leading?: ReactNode;
+  /** Forwarded to `FormField.info`: the field this row explains (#46). */
+  info?: FieldInfoKey;
 }
 
 /**
@@ -96,6 +99,7 @@ export function ControlledTextField({
   carryOver,
   history,
   leading,
+  info,
 }: ControlledTextFieldProps) {
   // Which of §2.3's inline-suggested fields this row is, if it is one at all — read off the
   // `name` this row already carries. See `history` above for why it is not a prop.
@@ -138,6 +142,7 @@ export function ControlledTextField({
         return (
           <>
             <FormField
+              info={info}
               ref={field.ref}
               label={label}
               leading={leading}
