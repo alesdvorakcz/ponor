@@ -191,7 +191,6 @@ it('leaves importSource and importId for the writer to stamp, not for this impor
   const { dive } = only('suunto-d5');
   expect(Object.keys(dive)).not.toContain('importSource');
   expect(Object.keys(dive)).not.toContain('importId');
-  expect(dive.status).toBe('logged');
 });
 
 it('records which computer wrote the file, so the dive can say where it came from', () => {

@@ -247,8 +247,8 @@ it('shows a website that is not an address as plain text, with nothing to press'
 
 /**
  * `divesWithCenter` owns the rule and states it; what this screen has to get right is that it
- * asks that question rather than a looser one. A dive at another centre with the same name, and
- * a planned dive with this one, are the two that a looser rule would let through.
+ * asks that question rather than a looser one. A dive at another centre with the same name is
+ * the one a looser rule would let through.
  */
 it('lists the dives that were with this centre and no others', async () => {
   mockUseDives.mockReturnValue(
@@ -256,7 +256,6 @@ it('lists the dives that were with this centre and no others', async () => {
       withPonorka({ maxDepthM: 18.2 }),
       dive({ centerId: 'c2', centerName: 'Ponorka', maxDepthM: 30.5 }),
       dive({ centerName: 'Aqua Split', maxDepthM: 22.4 }),
-      dive({ status: 'planned', centerId: 'c1', centerName: 'Ponorka', maxDepthM: 11.1 }),
     ]),
   );
   const text = textIn(await show());
@@ -265,6 +264,14 @@ it('lists the dives that were with this centre and no others', async () => {
   expect(text).not.toContain('30.5');
   expect(text).not.toContain('22.4');
   expect(text).not.toContain('11.1');
+});
+
+// #40: a dive written before diving is an ordinary dive, so the page counts it.
+it('counts a dive with this centre dated ahead, like any other', async () => {
+  mockUseDives.mockReturnValue(
+    divesState([withPonorka({ maxDepthM: 18.2 }), withPonorka({ date: '2099-01-01', maxDepthM: 31.1 })]),
+  );
+  expect(textIn(await show())).toContain('2 dives · deepest 31.1 m · 21 °C');
 });
 
 // An unpaired dive belongs by its folded name, which is every dive logged before M2o (§2.3).

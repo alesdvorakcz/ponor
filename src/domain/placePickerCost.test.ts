@@ -54,6 +54,7 @@ const base = (kind: PlaceKind, dives: readonly Dive[]): PickerInput => ({
   near: null,
   nearSite: null,
   viewer: { signedIn: false, userId: null },
+  today: '2026-12-01',
 });
 
 it.each(['site', 'center'] as const)('reads each dive’s pairing once per logbook, not once per %s row', (kind) => {

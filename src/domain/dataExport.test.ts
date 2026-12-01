@@ -166,6 +166,25 @@ it('names the gear a dive holds, skipping every member that names no live item',
   expect(row!.split(',')[header!.split(',').indexOf('gear')]).toBe('Apeks XTX50; Big torch');
 });
 
+// #40: the `status` column stays for a stable file format, and its cell is always `logged` —
+// even for a legacy row still stored as planned, which is an ordinary dive now.
+it('writes logged in the status cell, whatever a legacy row stores', () => {
+  const legacy = { ...dive({ date: '2026-08-18' }), status: 'planned' } as never;
+  const [header, row] = records(csvExport(source({ dives: [legacy] }), 'metric').text);
+  expect(row!.split(',')[header!.split(',').indexOf('status')]).toBe('logged');
+});
+
+// The JSON's half of the same promise: a stray `status` on what it is handed cannot override the
+// `logged` it writes, and the key keeps its place after `id`, where the column always stood.
+it('writes logged as a JSON dive’s status, after its id, whatever a legacy row stores', () => {
+  const legacy = { ...dive({ id: 'legacy', date: '2026-08-18' }), status: 'planned' } as never;
+  const parsed = JSON.parse(jsonExport(source({ dives: [legacy] })).text) as {
+    dives: Record<string, unknown>[];
+  };
+  expect(parsed.dives[0]?.status).toBe('logged');
+  expect(Object.keys(parsed.dives[0] ?? {}).slice(0, 2)).toEqual(['id', 'status']);
+});
+
 describe('csvExport — a whole file, written out', () => {
   it('is exactly this, for a metric diver with 100 dives before Ponor', () => {
     const text = csvExport(
@@ -225,12 +244,12 @@ describe('csvExport — the computed dive number', () => {
     expect(records(text)[1]?.startsWith('1,logged,')).toBe(true);
   });
 
-  it('leaves a planned dive’s number empty and says planned', () => {
-    // §2.4: a planned dive has no dive number until it is completed. An empty cell, not a 0.
-    const planned = dive({ date: '2026-08-18', status: 'planned' });
-    const text = csvExport(source({ dives: [almostEmpty, planned] }), 'metric').text;
+  it('numbers a dive dated ahead like any other', () => {
+    // #40: a dive written before diving is an ordinary dive, so its number is not an empty cell.
+    const ahead = dive({ date: '2099-08-18' });
+    const text = csvExport(source({ dives: [almostEmpty, ahead] }), 'metric').text;
     expect(records(text)[1]?.startsWith('1,logged,2026-08-16,')).toBe(true);
-    expect(records(text)[2]?.startsWith(',planned,2026-08-18,')).toBe(true);
+    expect(records(text)[2]?.startsWith('2,logged,2099-08-18,')).toBe(true);
   });
 });
 

@@ -34,11 +34,18 @@ import { PULL_ONLY_TABLES, readMigrations } from './migrationSql';
  * · **The watermark is deliberately a minute early** (§7.3, M2b), and `server_time` is the
  *   un-shifted clock beside it.
  * · **Tombstones travel as rows.** Nothing filters `deleted_at`.
+ * · **A push is laid over the row the server holds** (#91): a key it carries replaces the held
+ *   value, an explicit null included, and a key it leaves out keeps the held one. The request
+ *   body is JSON, so `call` sends its arguments through JSON first: a key the client holds as
+ *   `undefined` is a key left out, as it is on the wire.
  * · **Every column is rendered, including the nulls**, because `to_jsonb(row)` does.
  * · **A column the schema defaults to `'[]'::jsonb` starts as `[]`, not null** (#31): a row
  *   written without one — by an admin, or before the column existed — holds the default.
  * · **`profiles` comes back too**, empty, because the real `pull_changes` returns six keys
  *   and the device has tables for five of them.
+ *
+ * It also does not model `coalesce(incoming.status, 'logged')` for an explicit null `status`,
+ * because this build never sends one.
  *
  * What it does not model: RLS, transactions, the unknown-key refusal, PostGIS. Those are the
  * server's own correctness and are checked by reading the SQL (`src/db/syncRpcParity.test.ts`).
@@ -73,7 +80,9 @@ const OWNER_COLUMNS: Record<string, string> = {
  * Columns the server writes and `push_changes` never takes from a device, **by table**: §5's merge
  * pair on the two community tables, and #91's research columns on a site. A new row gets the column
  * default (`active`, or null), as in the SQL. By table because `status` is also a DIVE's column, and
- * that one is the diver's: push writes it on insert and on update (`dives.status`, logged · planned).
+ * that one push takes from the device, on insert and on update, laid over the held row like any
+ * other key. Nothing on the phone reads it since #40; every write there stores `'logged'` and the
+ * push carries it (`pendingDives`), so an edited legacy `'planned'` row ends as `'logged'` here too.
  */
 const SERVER_OWNED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   dive_sites: ['status', 'merged_into', 'region_id', 'research', 'notice'],
@@ -192,9 +201,15 @@ export class FakeSyncServer {
 
   /** The RPC surface, shaped like `supabase-js`'s `.rpc()` answer. `args` defaults to `{}`
    * because that is what the client sends for a function that takes none — `delete_account`
-   * is called as `rpc('delete_account')` and PostgREST receives an empty body. */
-  async call(rpc: string, args: Record<string, unknown> = {}): Promise<RpcResult> {
-    this.calls.push({ rpc, args: { ...args } });
+   * is called as `rpc('delete_account')` and PostgREST receives an empty body.
+   *
+   * **`args` goes through JSON first, as the request body does** (#40's final review). A key the
+   * client holds as `undefined` is not sent at all, so the server's overlay keeps the value it
+   * holds for it (#91, `push`); taken as it was handed over, the fake stored `undefined` there —
+   * what neither the SQL before #91 (a null) nor after it (the held value) would. */
+  async call(rpc: string, sent: Record<string, unknown> = {}): Promise<RpcResult> {
+    const args = JSON.parse(JSON.stringify(sent)) as Record<string, unknown>;
+    this.calls.push({ rpc, args });
     if (this.refusal !== null) {
       const error = this.refusal;
       this.refusal = null;

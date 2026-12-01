@@ -158,8 +158,7 @@ export function toDiveSamples(rows: unknown[]): DiveSample[] | null {
  * (domain/profile.ts) would refuse to draw — too short for `sparklinePoints` to produce
  * anything from (a single sample, say), or two points that still share one timestamp — all
  * get no entry, so `.get(id)` reads `undefined` — the spelling `useDives()`'s own `numbers`
- * map already uses for "this dive has
- * no number" (a planned dive), and the one `DiveRow`'s `points` prop is typed against.
+ * map uses for "this dive has no number", and the one `DiveRow`'s `points` prop is typed against.
  * Emitting an empty-array entry instead would reach that row as "draw nothing HERE" rather
  * than "there is nothing to draw", exactly the distinction `toDiveSamples`'s own docblock
  * draws — and, one step further than that function ever had to worry about, would reserve an

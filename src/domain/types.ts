@@ -1,5 +1,3 @@
-export type DiveStatus = 'logged' | 'planned';
-
 /**
  * The closed vocabularies a dive form offers as a fixed list of chips, as **values**
  * — and each one's type derived from its own list rather than written beside it.
@@ -301,7 +299,7 @@ export interface Tank {
 
 /**
  * A dive as the app sees it. Mirrors the `dives` table; SI units throughout.
- * Everything is nullable except id, date and status — see DESIGN.md §6.
+ * Everything is nullable except id and date — see DESIGN.md §6.
  *
  * `tanks`, `gear` and `features` are the further exceptions, and deliberately so:
  * an empty array already means "nothing recorded", so a nullable field would
@@ -315,7 +313,6 @@ export interface Tank {
  */
 export interface Dive {
   id: string;
-  status: DiveStatus;
   /** ISO date, `YYYY-MM-DD`. Local calendar date of the dive, not a timestamp. */
   date: string;
   /** Local wall-clock `HH:MM`, or null when unknown. */

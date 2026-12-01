@@ -283,14 +283,62 @@ function AddCylinderControl({ scheme, onAdd }: { scheme: ColorScheme; onAdd: () 
   );
 }
 
-interface BackGasProps extends GasGroupBodyProps {
+/** The back gas's own cylinders and the field array's two structural gestures — what both halves
+ * of the back gas (`BackGas`, `BackGasCylinder`) are drawn from. */
+interface BackGasCylindersProps
+  extends Pick<GasGroupBodyProps, 'control' | 'setValue' | 'getValues' | 'units' | 'scheme' | 'carryOver' | 'country'> {
   tanks: FormTank[];
   back: number[];
-  ids: string[];
   expanded: boolean;
   onToggle: (expanded: boolean) => void;
   insert: UseFieldArrayInsert<DiveFormInput, 'tanks'>;
   remove: UseFieldArrayRemove;
+}
+
+interface BackGasProps extends GasGroupBodyProps, BackGasCylindersProps {
+  ids: string[];
+}
+
+/**
+ * **How a gesture on the back gas is written**: to every back-gas cylinder, because a sidemount
+ * pair shares one gas and one size (§10), with the carried marks read and dropped off the lead's
+ * paths. One definition for the gas chips (`BackGas`) and the cylinder row (`BackGasCylinder`),
+ * which sit apart since the *Fill in* page (#40) draws the second without the first.
+ */
+function backGasWriting(back: readonly number[], setValue: UseFormSetValue<DiveFormInput>, carryOver: CarryOverControls) {
+  const lead = back[0] as number;
+  const path = (key: keyof FormTank, index = lead) => `tanks.${index}.${key}` as FieldPath<DiveFormInput>;
+  return {
+    lead,
+    path,
+    /** A diver's gesture, written to every back-gas cylinder. */
+    write: (patch: Partial<FormTank>) => {
+      for (const index of back) {
+        for (const [key, value] of Object.entries(patch)) {
+          setValue(path(key as keyof FormTank, index), value as never, { shouldDirty: true });
+        }
+      }
+    },
+    /** Mirror what was just typed on the bound cylinder onto the rest of the back gas. */
+    mirror: (key: keyof FormTank, text: string) => {
+      for (const index of back.slice(1)) setValue(path(key, index), text as never, { shouldDirty: true });
+    },
+    drop: (keys: readonly (keyof FormTank)[]) => keys.forEach((key) => carryOver.onDrop(path(key))),
+    markOf: (keys: readonly (keyof FormTank)[]) => ({
+      carried: keys.some((key) => carryOver.paths.has(path(key))),
+      cleared: keys.some((key) => carryOver.cleared.has(path(key))),
+    }),
+  };
+}
+
+/**
+ * What a back-gas cylinder's pressure row is called: *Pressure* for the one back cylinder (a
+ * twinset is one), and its side — said to a screen reader too — for each of a sidemount pair.
+ */
+function pressureRowLabel(tanks: readonly (FormTank | undefined)[], back: readonly number[], index: number) {
+  const role = (tanks[index]?.role ?? null) as string | null;
+  const side = back.length > 1 ? formatTankRole(role, index) : null;
+  return { label: side ?? t('field.pressure'), spokenAs: side ?? undefined };
 }
 
 /**
@@ -299,9 +347,141 @@ interface BackGasProps extends GasGroupBodyProps {
  * writes both sides; only the pressures are each side's own.
  */
 function BackGas(props: BackGasProps) {
-  const { control, setValue, getValues, units, scheme, carryOver, country, tanks, back, ids } = props;
+  const { control, setValue, units, scheme, carryOver, tanks, back, ids } = props;
+  const { lead, path, write, mirror, drop, markOf } = backGasWriting(back, setValue, carryOver);
+
+  const onKind = (kind: GasKind) => {
+    drop(['o2Pct', 'hePct']);
+    if (kind === 'air') write({ o2Pct: 21, hePct: null });
+    else if (kind === 'nitrox') write({ o2Pct: null, hePct: null });
+    else write({ hePct: null });
+  };
+  const gas = markOf(['o2Pct', 'hePct']);
+
+  return (
+    <>
+      <GasMixField
+        control={control}
+        index={lead}
+        scheme={scheme}
+        onKind={onKind}
+        onTyped={(key, text) => {
+          drop(['o2Pct', 'hePct']);
+          mirror(key, text);
+        }}
+        carried={gas.carried}
+        cleared={gas.cleared}
+        onClear={() => {
+          carryOver.onClear(path('o2Pct'));
+          carryOver.onClear(path('hePct'));
+          write({ o2Pct: null, hePct: null });
+        }}
+      />
+      <BackGasCylinder {...props} />
+      {back.map((index, position) => (
+        <PressurePairRow
+          key={ids[position]}
+          control={control}
+          index={index}
+          {...pressureRowLabel(tanks, back, index)}
+          units={units}
+          scheme={scheme}
+        />
+      ))}
+    </>
+  );
+}
+
+/**
+ * **The back gas's *Cylinder* row on the *Fill in* page** (#40): the same row the group draws —
+ * the summary, and opened, its rig and size — for a dive whose site pick changed the size the
+ * app assumed (#44), which that page then shows under its *Site* row. It owns what the group's
+ * body owns for it: the field array's two gestures (a sidemount split or merge) and whether the
+ * row is open, starting closed, since an assumed size is a summary worth reading as one.
+ *
+ * A split is also **told to the page** (`onBackGasInserted`, with the new cylinder's place among
+ * the back gas), because the side it adds has no pressures and the page's pressure rows were
+ * fixed before it existed (`BackGasPressureRows`); a merge is not, since rows are never removed.
+ */
+export function BackGasCylinderRow({
+  onBackGasInserted,
+  ...props
+}: Pick<GasGroupBodyProps, 'control' | 'setValue' | 'getValues' | 'units' | 'scheme' | 'carryOver' | 'country'> & {
+  onBackGasInserted: (position: number) => void;
+}) {
+  const { insert, remove } = useFieldArray({ control: props.control, name: 'tanks' });
+  const tanks = (useWatch({ control: props.control, name: 'tanks' }) ?? []) as FormTank[];
+  const [expanded, setExpanded] = useState(false);
+  const back = backIndices(tanks);
+  if (back[0] === undefined) return null;
+  const insertTold: typeof insert = (index, value, options) => {
+    insert(index, value, options);
+    // Its place among the back gas: every back-gas cylinder before it keeps its index.
+    onBackGasInserted(back.filter((at) => at < index).length);
+  };
+  return (
+    <BackGasCylinder
+      {...props}
+      tanks={tanks}
+      back={back}
+      expanded={expanded}
+      onToggle={setExpanded}
+      insert={insertTold}
+      remove={remove}
+    />
+  );
+}
+
+/**
+ * **The *Fill in* page's pressure rows** (#40): one per back-gas cylinder it asks about, named by
+ * its place among the back gas (`positions`: fixed when the page opened, then moved on and added
+ * to by a sidemount split on the *Cylinder* row above — `withBackGasInserted` in
+ * DiveFormScreen.tsx) rather than by its index in the cylinders, so a row cannot come to point at
+ * a cylinder it was not asked for. A place whose cylinder a merge took away names none and is
+ * skipped. Labelled as the group labels them (`pressureRowLabel`).
+ */
+export function BackGasPressureRows({
+  control,
+  units,
+  scheme,
+  positions,
+}: {
+  control: FormControl;
+  units: UnitSystem;
+  scheme: ColorScheme;
+  positions: readonly number[];
+}) {
+  const tanks = (useWatch({ control, name: 'tanks' }) ?? []) as FormTank[];
+  const back = backIndices(tanks);
+  return (
+    <>
+      {positions.map((position) => {
+        const index = back[position];
+        if (index === undefined) return null;
+        return (
+          <PressurePairRow
+            key={position}
+            control={control}
+            index={index}
+            {...pressureRowLabel(tanks, back, index)}
+            units={units}
+            scheme={scheme}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * The back gas's cylinder row — `formatRig`'s summary with its chevron — and, opened, its rig
+ * tiles, its size chips and *Other*'s rows. Drawn by `BackGas` in the group, and on its own by the
+ * *Fill in* page (`BackGasCylinderRow`).
+ */
+function BackGasCylinder(props: BackGasCylindersProps) {
+  const { control, setValue, getValues, units, scheme, carryOver, country, tanks, back } = props;
   const styles = makeStyles(scheme);
-  const lead = back[0] as number;
+  const { lead, path, write, mirror, drop, markOf } = backGasWriting(back, setValue, carryOver);
   const tank = tanks[lead] as FormTank;
   const sides = back.map((index) => tanks[index]?.role);
   const sidemount = back.length >= 2 && sides.every((role) => role === 'left' || role === 'right');
@@ -310,32 +490,6 @@ function BackGas(props: BackGasProps) {
   // steel) does not close them under the diver's thumb.
   const [otherOpen, setOtherOpen] = useState(() => isOtherSize(tank, BACK_GAS_SIZES));
   if (!otherOpen && isOtherSize(tank, BACK_GAS_SIZES)) setOtherOpen(true);
-
-  const path = (key: keyof FormTank, index = lead) => `tanks.${index}.${key}` as FieldPath<DiveFormInput>;
-  /** A diver's gesture, written to every back-gas cylinder. */
-  const write = (patch: Partial<FormTank>) => {
-    for (const index of back) {
-      for (const [key, value] of Object.entries(patch)) {
-        setValue(path(key as keyof FormTank, index), value as never, { shouldDirty: true });
-      }
-    }
-  };
-  /** Mirror what was just typed on the bound cylinder onto the rest of the back gas. */
-  const mirror = (key: keyof FormTank, text: string) => {
-    for (const index of back.slice(1)) setValue(path(key, index), text as never, { shouldDirty: true });
-  };
-  const drop = (keys: readonly (keyof FormTank)[]) => keys.forEach((key) => carryOver.onDrop(path(key)));
-  const markOf = (keys: readonly (keyof FormTank)[]) => ({
-    carried: keys.some((key) => carryOver.paths.has(path(key))),
-    cleared: keys.some((key) => carryOver.cleared.has(path(key))),
-  });
-
-  const onKind = (kind: GasKind) => {
-    drop(['o2Pct', 'hePct']);
-    if (kind === 'air') write({ o2Pct: 21, hePct: null });
-    else if (kind === 'nitrox') write({ o2Pct: null, hePct: null });
-    else write({ hePct: null });
-  };
 
   const pickSize = (choice: SizeChoice) => {
     drop(SPEC_KEYS);
@@ -383,29 +537,11 @@ function BackGas(props: BackGasProps) {
   const usual = named === null ? t('form.usualSize') : t('form.usualIn', { country: named });
   const caption = assumedHere ? usual : null;
   const assumedKey = tank.sizeBasis === 'assumed' ? nameOf(tank) : null;
-  const gas = markOf(['o2Pct', 'hePct']);
   const spec = markOf(SPEC_KEYS);
   const rigMark = markOf(['configuration']);
 
   return (
     <>
-      <GasMixField
-        control={control}
-        index={lead}
-        scheme={scheme}
-        onKind={onKind}
-        onTyped={(key, text) => {
-          drop(['o2Pct', 'hePct']);
-          mirror(key, text);
-        }}
-        carried={gas.carried}
-        cleared={gas.cleared}
-        onClear={() => {
-          carryOver.onClear(path('o2Pct'));
-          carryOver.onClear(path('hePct'));
-          write({ o2Pct: null, hePct: null });
-        }}
-      />
       <CylinderSummaryRow
         value={rig === null ? t('field.notSpecified') : assumedHere ? `≈ ${rig}` : rig}
         muted={rig === null || assumedHere}
@@ -476,21 +612,6 @@ function BackGas(props: BackGasProps) {
           )}
         </>
       )}
-      {back.map((index, position) => {
-        const role = (tanks[index]?.role ?? null) as string | null;
-        const side = back.length > 1 ? formatTankRole(role, index) : null;
-        return (
-          <PressurePairRow
-            key={ids[position]}
-            control={control}
-            index={index}
-            label={side ?? t('field.pressure')}
-            spokenAs={side ?? undefined}
-            units={units}
-            scheme={scheme}
-          />
-        );
-      })}
     </>
   );
 }

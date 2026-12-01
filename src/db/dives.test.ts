@@ -1,14 +1,16 @@
 import { eq, sql } from 'drizzle-orm';
 import { assignDiveNumbers } from '../domain/diveNumber';
+import { groupIntoTrips } from '../domain/trips';
+import { missingBasicsById } from '../domain/unfinished';
 // The exact three functions DivesScreen puts between `useDives()` and this repository —
 // imported rather than restated, so the seam test below builds the ids the way the screen
 // really does instead of the way this file imagines it does.
-import { canReorder, sameDateGroups, splitPlanned } from '../domain/trips';
 import {
   createDive,
   diveRowsQuery,
   getDive,
   listDives,
+  pendingDives,
   reorderDivesForDate,
   repointDivesToSurvivors,
   softDeleteDive,
@@ -37,7 +39,6 @@ describe('createDive', () => {
     const dive = await createDive(db, { date: '2026-08-16' });
     expect(dive.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(dive.date).toBe('2026-08-16');
-    expect(dive.status).toBe('logged');
     expect(dive.maxDepthM).toBeNull();
     expect(dive.tanks).toEqual([]);
     // The second non-nullable array column (§6), and its default has to be the same `[]`
@@ -256,9 +257,9 @@ describe('listDives', () => {
     expect((await listDives(db)).map((d) => d.date)).toEqual(['2026-08-18', '2026-08-17', '2026-08-16']);
   });
 
-  it('includes planned dives — the list pins them on top itself', async () => {
+  it('includes a dive dated ahead — it is a dive like any other', async () => {
     await createDive(db, { date: '2026-08-16' });
-    await createDive(db, { date: '2026-08-20', status: 'planned' });
+    await createDive(db, { date: '2026-08-20' });
     expect(await listDives(db)).toHaveLength(2);
   });
 
@@ -276,13 +277,13 @@ describe('listDives', () => {
     // test exists to catch, since the two used to be two separate,
     // independently hand-written tier lists — would show up here.
     const rows: (typeof dives.$inferInsert)[] = [
-      { id: 'd-timed-early', status: 'logged', date: '2026-08-16', timeIn: '08:00', manualOrder: null, createdAt: '2026-08-16T04:00:00.000Z', updatedAt: '2026-08-16T04:00:00.000Z', dirty: false },
-      { id: 'e-timed-late', status: 'logged', date: '2026-08-16', timeIn: '15:00', manualOrder: null, createdAt: '2026-08-16T05:00:00.000Z', updatedAt: '2026-08-16T05:00:00.000Z', dirty: false },
-      { id: 'c-hand-1', status: 'logged', date: '2026-08-16', timeIn: null, manualOrder: 1, createdAt: '2026-08-16T03:00:00.000Z', updatedAt: '2026-08-16T03:00:00.000Z', dirty: false },
-      { id: 'b-hand-2', status: 'logged', date: '2026-08-16', timeIn: null, manualOrder: 2, createdAt: '2026-08-16T02:00:00.000Z', updatedAt: '2026-08-16T02:00:00.000Z', dirty: false },
-      { id: 'a-untimed-tie', status: 'logged', date: '2026-08-16', timeIn: null, manualOrder: null, createdAt: '2026-08-16T01:00:00.000Z', updatedAt: '2026-08-16T01:00:00.000Z', dirty: false },
-      { id: 'z-untimed-tie', status: 'logged', date: '2026-08-16', timeIn: null, manualOrder: null, createdAt: '2026-08-16T01:00:00.000Z', updatedAt: '2026-08-16T01:00:00.000Z', dirty: false },
-      { id: 'f-other-date', status: 'logged', date: '2026-08-17', timeIn: null, manualOrder: null, createdAt: '2026-08-17T00:00:00.000Z', updatedAt: '2026-08-17T00:00:00.000Z', dirty: false },
+      { id: 'd-timed-early', date: '2026-08-16', timeIn: '08:00', manualOrder: null, createdAt: '2026-08-16T04:00:00.000Z', updatedAt: '2026-08-16T04:00:00.000Z', dirty: false },
+      { id: 'e-timed-late', date: '2026-08-16', timeIn: '15:00', manualOrder: null, createdAt: '2026-08-16T05:00:00.000Z', updatedAt: '2026-08-16T05:00:00.000Z', dirty: false },
+      { id: 'c-hand-1', date: '2026-08-16', timeIn: null, manualOrder: 1, createdAt: '2026-08-16T03:00:00.000Z', updatedAt: '2026-08-16T03:00:00.000Z', dirty: false },
+      { id: 'b-hand-2', date: '2026-08-16', timeIn: null, manualOrder: 2, createdAt: '2026-08-16T02:00:00.000Z', updatedAt: '2026-08-16T02:00:00.000Z', dirty: false },
+      { id: 'a-untimed-tie', date: '2026-08-16', timeIn: null, manualOrder: null, createdAt: '2026-08-16T01:00:00.000Z', updatedAt: '2026-08-16T01:00:00.000Z', dirty: false },
+      { id: 'z-untimed-tie', date: '2026-08-16', timeIn: null, manualOrder: null, createdAt: '2026-08-16T01:00:00.000Z', updatedAt: '2026-08-16T01:00:00.000Z', dirty: false },
+      { id: 'f-other-date', date: '2026-08-17', timeIn: null, manualOrder: null, createdAt: '2026-08-17T00:00:00.000Z', updatedAt: '2026-08-17T00:00:00.000Z', dirty: false },
     ];
     for (const row of rows) await db.insert(dives).values(row);
 
@@ -859,108 +860,56 @@ describe('reorderDivesForDate', () => {
   it('refuses a partial order rather than leaving stale hand orders behind', async () => {
     const [one, , three] = await threeUntimed();
     await expect(reorderDivesForDate(db, '2026-08-16', [three, one])).rejects.toThrow(
-      /every live logged dive/i,
+      /every live dive/i,
     );
     // and nothing was written
     expect((await getDive(db, three))?.manualOrder).toBeNull();
   });
 
-  it('refuses an id that is not a live logged dive on that date', async () => {
+  it('refuses an id that is not a live dive on that date', async () => {
     const [one, two, three] = await threeUntimed();
     await expect(
       reorderDivesForDate(db, '2026-08-16', [one, two, three, 'nope']),
-    ).rejects.toThrow(/not a logged dive on that date/i);
+    ).rejects.toThrow(/not a live dive on that date/i);
 
     const elsewhere = await createDive(db, { date: '2026-08-17' });
     await expect(
       reorderDivesForDate(db, '2026-08-16', [one, two, three, elsewhere.id]),
-    ).rejects.toThrow(/not a logged dive on that date/i);
+    ).rejects.toThrow(/not a live dive on that date/i);
   });
 
-  // --- A planned dive sharing the date (found on a device) ---
+  // --- A row stored as planned sharing the date (#40) ---
   //
-  // §2.4 plans are lifted into "Up next" by `splitPlanned` before DivesScreen ever builds a
-  // day's group, so the ids that screen can hand this function are the day's LOGGED dives and
-  // nothing else. Counting the planned one as part of the day therefore did not make the
-  // check stricter, it made the day unreorderable: two untimed logged dives plus one plan on
-  // the same date threw "must name every live dive", the screen caught it, and the diver got
-  // "Couldn't reorder that day" with no way to succeed.
+  // Every dive is in its trip and in the day's group the screen hands the strip, whatever its
+  // stored `status`; the old rule (`status = 'logged'` only, planned dives lifted into "Up next")
+  // would make a day holding a legacy plan unreorderable. The order must name all three.
 
-  const twoUntimedPlusAPlan = async (): Promise<[string, string, string]> => [
-    (await createDive(db, { date: '2026-08-16', title: 'one' })).id,
-    (await createDive(db, { date: '2026-08-16', title: 'two' })).id,
-    (await createDive(db, { date: '2026-08-16', status: 'planned', title: 'plan' })).id,
-  ];
-
-  it('reorders a day that also holds a planned dive, which is not part of the day’s order', async () => {
-    const [one, two, plan] = await twoUntimedPlusAPlan();
-
-    const outcome = await reorderDivesForDate(db, '2026-08-16', [two, one]);
-    expect(outcome.applied).toBe(true);
-    expect(outcome.effectiveOrder).toEqual([two, one]);
-    expect((await mustGet(two)).manualOrder).toBe(1);
-    expect((await mustGet(one)).manualOrder).toBe(2);
-    // The plan was neither renumbered nor stamped: it is not in this order, and `indexOf`
-    // would have given it `0` — a hand order nothing asked for, sorting it ahead of both.
-    expect((await mustGet(plan)).manualOrder).toBeNull();
-  });
-
-  it('still refuses a partial order on such a day — the check is scoped, not switched off', async () => {
-    // The point of the scoping is which dives it counts, not that it stopped counting. Omit
-    // a LOGGED dive on the same day and it must still throw, or S1's fix would have traded
-    // one silent half-write for another.
-    const [one] = await twoUntimedPlusAPlan();
-    await expect(reorderDivesForDate(db, '2026-08-16', [one])).rejects.toThrow(
-      /every live logged dive/i,
-    );
-    expect((await mustGet(one)).manualOrder).toBeNull();
-  });
-
-  it('refuses an order that names the planned dive, which has no place in it', async () => {
-    const [one, two, plan] = await twoUntimedPlusAPlan();
-    await expect(reorderDivesForDate(db, '2026-08-16', [two, one, plan])).rejects.toThrow(
-      /not a logged dive on that date/i,
-    );
-    expect((await mustGet(one)).manualOrder).toBeNull();
-  });
-
-  it('accepts exactly the ids DivesScreen is able to hand it for such a day', async () => {
-    // The seam itself, built from the screen's own three steps rather than from a
-    // hand-written id list: `splitPlanned` lifts the plan into "Up next", `sameDateGroups`
-    // takes what is left of the day, `canReorder` decides whether a strip is offered at all
-    // — and the ids that reach here are that group's, reversed into chronological order the
-    // way `moveDown` (ReorderControls.tsx) does. There is no step in that chain where the
-    // planned dive's id could have come from, which is why demanding it made the day
-    // unreorderable rather than making the write safer.
-    await createDive(db, { date: '2026-08-16', title: 'one', siteName: 'Blue Hole' });
-    await createDive(db, { date: '2026-08-16', title: 'two', siteName: 'Blue Hole' });
-    await createDive(db, { date: '2026-08-16', status: 'planned', siteName: 'Blue Hole' });
-
-    const { logged } = splitPlanned(await listDives(db));
-    const [group] = sameDateGroups(logged);
-    if (group === undefined) throw new Error('the day produced no same-date group');
-    expect(canReorder(group)).toBe(true);
-    // The screen can only ever name these two, and it has to be allowed to.
-    expect(group).toHaveLength(2);
-
-    const chronological = [...group].reverse().map((d) => d.id);
-    const outcome = await reorderDivesForDate(db, '2026-08-16', chronological);
-    expect(outcome.applied).toBe(true);
-    expect(outcome.effectiveOrder).toEqual(chronological);
-  });
-
-  it('reorders a day whose only other dive is planned, leaving the plan alone', async () => {
-    // The narrow case the fix must not overshoot: a plan on the date is invisible to the
-    // ordering, so a day of two untimed logged dives behaves exactly as a day of two does.
+  const twoUntimedPlusALegacyPlan = async (): Promise<[string, string, string]> => {
     const one = (await createDive(db, { date: '2026-08-16', title: 'one' })).id;
     const two = (await createDive(db, { date: '2026-08-16', title: 'two' })).id;
-    const plan = (await createDive(db, { date: '2026-08-16', status: 'planned', title: 'plan' })).id;
-    await reorderDivesForDate(db, '2026-08-16', [two, one]);
+    const stamp = '2026-08-16T12:00:00.000Z';
+    await db.insert(dives).values({
+      id: 'legacy-plan', status: 'planned', date: '2026-08-16', title: 'plan',
+      createdAt: stamp, updatedAt: stamp, dirty: false,
+    });
+    return [one, two, 'legacy-plan'];
+  };
 
-    // `chronological()` reads every live dive through the real comparator, planned included,
-    // so this is the day as the app actually orders it.
-    expect((await mustGet(two)).manualOrder).toBe(1);
-    expect((await mustGet(plan)).manualOrder).toBeNull();
+  it('reorders a day that also holds a row stored as planned, naming all three', async () => {
+    const [one, two, plan] = await twoUntimedPlusALegacyPlan();
+
+    const outcome = await reorderDivesForDate(db, '2026-08-16', [plan, two, one]);
+    expect(outcome.applied).toBe(true);
+    expect(outcome.effectiveOrder).toEqual([plan, two, one]);
+    expect((await mustGet(plan)).manualOrder).toBe(1);
+    expect((await mustGet(two)).manualOrder).toBe(2);
+    expect((await mustGet(one)).manualOrder).toBe(3);
+  });
+
+  it('refuses an order that leaves the stored plan out, like any other omission', async () => {
+    const [one, two] = await twoUntimedPlusALegacyPlan();
+    await expect(reorderDivesForDate(db, '2026-08-16', [two, one])).rejects.toThrow(/every live dive/i);
+    expect((await mustGet(one)).manualOrder).toBeNull();
   });
 
   it('refuses a duplicated id', async () => {
@@ -1180,14 +1129,18 @@ describe('repointDivesToSurvivors (§5, M2r)', () => {
     expect((await getDive(db, elsewhere.id))?.siteId).toBe('somewhere-else');
   });
 
-  it('repoints a planned dive as readily as a logged one', async () => {
-    // A plan becomes a dive. Skipping it would leave the one dive in the logbook that is
-    // still going to be edited pointing at a row nothing shows.
-    const planned = await createDive(db, { date: '2026-09-30', status: 'planned', siteId: 'folded' });
+  it('repoints a row stored as planned as readily as any other dive', async () => {
+    // An older build's plan is an ordinary dive since #40 (`status` is read by nothing). Skipping
+    // it would leave a dive pointing at a row nothing shows.
+    const stamp = '2026-09-01T00:00:00.000Z';
+    await db.insert(dives).values({
+      id: 'legacy-plan', status: 'planned', date: '2026-09-30', siteId: 'folded',
+      createdAt: stamp, updatedAt: stamp, dirty: false,
+    });
 
     await repointDivesToSurvivors(db, survivors({ sites: { folded: 'survivor' } }));
 
-    expect((await getDive(db, planned.id))?.siteId).toBe('survivor');
+    expect((await getDive(db, 'legacy-plan'))?.siteId).toBe('survivor');
   });
 
   it('skips a tombstoned dive rather than pushing a whole row to say nothing', async () => {
@@ -1213,5 +1166,72 @@ describe('repointDivesToSurvivors (§5, M2r)', () => {
       [],
     );
     expect((await stored(dive.id))?.dirty).toBe(false);
+  });
+});
+
+// --- A row stored as planned (#40) ---
+//
+// Planned dives are gone from the app, but the `status` column stays (older builds still send
+// and read it), so a legacy row can still be on the device or arrive from the server. Nothing
+// reads the column any more: such a row is an ordinary dive. The one trace the app leaves is on
+// the next edit, which writes `'logged'`, and the push that carries it (`pendingDives`) — since
+// #91 the server keeps a column a push leaves out — so an older build stops showing it as a plan.
+// The round trip is `cloud/sync.test.ts`'s; the reorder and repoint cases above hold such a row
+// on a day and at a folded site.
+describe('a row stored as planned reads as an ordinary dive', () => {
+  const seedLegacyPlan = async (over: Partial<typeof dives.$inferInsert> = {}) => {
+    const id = 'legacy-plan';
+    const stamp = '2026-08-16T00:00:00.000Z';
+    await db.insert(dives).values({
+      id,
+      status: 'planned',
+      date: '2026-08-16',
+      createdAt: stamp,
+      updatedAt: stamp,
+      dirty: false,
+      ...over,
+    });
+    return id;
+  };
+  const storedStatus = async (id: string) =>
+    (await db.select({ status: dives.status }).from(dives).where(eq(dives.id, id)))[0]?.status;
+
+  it('is listed, numbered, in its trip and tagged as missing a site', async () => {
+    const id = await seedLegacyPlan({ maxDepthM: 18, durationMin: 40 });
+    const earlier = await createDive(db, { date: '2026-08-15', siteName: 'Blue Hole' });
+
+    const read = toDives(await diveRowsQuery(db));
+    expect(read.map((d) => d.id)).toEqual([id, earlier.id]);
+
+    expect(assignDiveNumbers(read, 0).get(id)).toBe(2);
+
+    const trips = groupIntoTrips(read);
+    expect(trips.flatMap((trip) => trip.dives.map((d) => d.id)).sort()).toEqual([earlier.id, id].sort());
+
+    expect(missingBasicsById(read, '2026-08-20').get(id)).toContain('site');
+  });
+
+  it('is written back as logged by an update', async () => {
+    const id = await seedLegacyPlan();
+    expect(await storedStatus(id)).toBe('planned');
+
+    await updateDive(db, id, { title: 'Filled in' });
+
+    expect(await storedStatus(id)).toBe('logged');
+  });
+
+  it('goes up with its stored status, so the push tells the server the edit ended the plan', async () => {
+    // Dirty, as a row an older build wrote and had not yet pushed: it goes up as it was stored.
+    const id = await seedLegacyPlan({ dirty: true });
+    expect((await pendingDives(db)).find((d) => d.id === id)?.status).toBe('planned');
+
+    await updateDive(db, id, { title: 'Filled in' });
+
+    expect((await pendingDives(db)).find((d) => d.id === id)?.status).toBe('logged');
+  });
+
+  it('is written as logged by a create', async () => {
+    const made = await createDive(db, { date: '2026-08-17' });
+    expect(await storedStatus(made.id)).toBe('logged');
   });
 });

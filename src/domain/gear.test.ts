@@ -115,13 +115,9 @@ it('resolves only members naming a live item, retired ones included, once, in ge
   expect(resolveGear('oops', [a])).toEqual([]);
 });
 
-it('counts dives and holders, skipping malformed lists and repeats', () => {
-  const use = countGearUse([
-    { status: 'logged', gear: ['idA', 'idA'] },
-    { status: 'planned', gear: ['idA'] },
-    { status: 'logged', gear: 'oops' },
-  ]);
-  expect(use.get('idA')).toEqual({ dives: 1, holders: 2 });
+it('counts the dives that hold an item, skipping malformed lists and repeats', () => {
+  const use = countGearUse([{ gear: ['idA', 'idA'] }, { gear: ['idA'] }, { gear: 'oops' }]);
+  expect(use.get('idA')).toEqual({ dives: 2 });
   expect(use.size).toBe(1);
 });
 

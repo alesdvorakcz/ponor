@@ -6,7 +6,8 @@ import { db } from './client';
 
 /**
  * **One catalogue site, live, by id** — for a screen that needs a single row rather than the
- * catalogue (#27's second review: a planned dive's *Show on map*).
+ * catalogue (#27's second review, then for a planned dive's *Show on map*; since #39 every dive's
+ * card reads its site here).
  *
  * Live rather than read at the press, so the decision a press makes is already in hand when it
  * happens: a press that awaited a read left a window in which the diver could go back and the map
@@ -19,12 +20,12 @@ import { db } from './client';
  * the catalogue's own `pickable` filter), a read that has not answered yet — and **a row that
  * answers a different id** (#27's third review). `useLiveQuery` keeps its last `data` when its deps
  * change and replaces it only once the new query returns (drizzle-orm/expo-sqlite/query.js), so for
- * a moment after a plan's site is edited it still holds the *old* site's row; handing that over
- * would point the map at the place the plan no longer goes. A row is this id's answer only if it
+ * a moment after a dive's site is edited it still holds the *old* site's row; handing that over
+ * would point the map at the place the dive no longer names. A row is this id's answer only if it
  * says so.
  *
  * No `resolved` beside it, unlike the other live reads: every caller treats "not read yet" and
- * "not there" alike — the dive detail (the device's maps), and since #36 the dive form's *Site* row
+ * "not there" alike — the dive detail (its *Show on map* card), and since #36 the dive form's *Site* row
  * (no caption) and the centre picker (no *Near [site]*) — and keeping such a flag true after an id
  * change would need bookkeeping of its own: `updatedAt` is just as stale as `data` until the new
  * query returns, and an empty answer carries no id to check.

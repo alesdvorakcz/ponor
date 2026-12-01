@@ -15,7 +15,7 @@ import { type Dive, type DiveSite } from './types';
  * 96 h 12 min · deepest 41.2 m`), and M3's Stats screen, which renders the same three numbers
  * on a screen of its own. §4.1's defining defect is one rule written in two places and then
  * drifting; two independent counts of "how many dives have I done" that disagree by the
- * planned dive a diver set up on the boat is exactly the shape that table exists to name.
+ * dive a diver wrote up before diving is exactly the shape that table exists to name.
  *
  * **The rest of §3's bullet joined it in M3a** — *"countries and sites visited; RMV trend;
  * currency"* — as siblings rather than as fields on `LogbookStats`, and the split is
@@ -23,9 +23,10 @@ import { type Dive, type DiveSite } from './types';
  * shape both of that line's owners already agree on; the four functions below each need
  * something the header does not have (a second table, an order, or today's date) and would
  * have made every caller pay for a figure only one screen draws. One module either way,
- * because they are one subject and the same population rule runs through all of them: **a
- * planned dive is not a dive that happened** (§2.4), tested by `status === 'logged'` in every
- * one of them.
+ * because they are one subject and the same population rule runs through all of them: **every
+ * dive counts** (#40 — a dive written before diving is an ordinary dive), and the figures
+ * about *where the diver has been* and *how recently* alone skip a dive dated after today
+ * (`hasHappened` below — also what a suggestion's history and *Dived here* read).
  *
  * `format/display.ts` turns these into the sentences a diver reads (`formatLogbookSummary`,
  * `formatRmvTrend`, `formatDaysSince`), and `format/units.ts` decides what a metre reads as.
@@ -37,7 +38,7 @@ import { type Dive, type DiveSite } from './types';
  * (domain/diveNumber.ts) uses, and for the same reason: a caller holding whole `Dive` rows
  * satisfies it structurally, while the type states exactly what this rule reads.
  */
-export type DiveStats = Pick<Dive, 'status' | 'durationMin' | 'maxDepthM'>;
+export type DiveStats = Pick<Dive, 'durationMin' | 'maxDepthM'>;
 
 /**
  * What a logbook adds up to. Every figure is SI or a plain count; the two nullable ones are
@@ -47,7 +48,7 @@ export type DiveStats = Pick<Dive, 'status' | 'durationMin' | 'maxDepthM'>;
  */
 export interface LogbookStats {
   /**
-   * How many **logged** dives. Not `dives_before` (§2.5), and that is the deliberate half:
+   * How many dives, future-dated ones included (#40). Not `dives_before` (§2.5), and that is the deliberate half:
    * a diver with 100 pre-Ponor dives and 28 in the app has a top row reading `#128` above a
    * list of 28, so a header claiming `128 dives` would be describing one population in the
    * numbers and a different one in the list directly beneath it. The dive NUMBER answers
@@ -60,9 +61,9 @@ export interface LogbookStats {
    * or a depth — so one line would silently mix two populations.
    */
   dives: number;
-  /** Total recorded bottom time, in minutes, or `null` when no logged dive records one. */
+  /** Total recorded bottom time, in minutes, or `null` when no dive records one. */
   minutes: number | null;
-  /** The deepest recorded max depth, in metres, or `null` when no logged dive records one. */
+  /** The deepest recorded max depth, in metres, or `null` when no dive records one. */
   deepestM: number | null;
 }
 
@@ -86,13 +87,11 @@ function isUsableDuration(value: unknown): value is number {
 /**
  * The three figures for a list of dives.
  *
- * **Planned dives are excluded** (§2.4: a planned dive is *"excluded from stats and dive
- * numbering"*). That is the rule most likely to be lost, and it is not a rounding
- * consideration: a plan has no duration and usually no depth, so including it would leave the
- * count describing a bigger population than the two figures beside it — `129 dives` over the
- * same 96 hours, one dive that has not happened yet. `status === 'logged'` specifically, the
- * exact-match convention `assignDiveNumbers` and `splitPlanned` already use, so a status
- * neither `Dive` nor this build knows about is treated as not-logged rather than counted.
+ * **Every dive counts, one dated after today included** (#40): a dive written before diving
+ * is an ordinary dive, numbered by `assignDiveNumbers` and counted here, so the title line and
+ * the numbers in the list beneath it describe one population. A dive with no duration or depth
+ * yet simply contributes nothing to those two figures. The *"where have you been / how
+ * recently"* figures below are the ones that look at today's date; these three do not.
  *
  * Called during render (`DivesScreen`), so — exactly as `assignDiveNumbers` records — nothing
  * here may throw and the answer may not depend on the array's order:
@@ -123,7 +122,7 @@ export function logbookStats(dives: readonly DiveStats[]): LogbookStats {
   let deepestM: number | null = null;
 
   for (const d of dives) {
-    if (!d || d.status !== 'logged') continue;
+    if (!d) continue;
     count += 1;
     if (isUsableDuration(d.durationMin)) minutes = (minutes ?? 0) + d.durationMin;
     if (isDisplayableDepth(d.maxDepthM) && (deepestM === null || d.maxDepthM > deepestM)) {
@@ -134,8 +133,23 @@ export function logbookStats(dives: readonly DiveStats[]): LogbookStats {
   return { dives: count, minutes, deepestM };
 }
 
+/**
+ * True unless the dive is dated after `today` (#40). A date this build cannot read is not
+ * "after today", so the dive stays in: these figures are counters, and refusing a dive over a
+ * date it cannot parse would shrink a count for a fact that is not a future date. Both are
+ * calendar dates, so the comparison is `daysBetweenCalendarDates`, not `Date`.
+ *
+ * **The one reading of "has this dive happened"** (§4.1): exported for the history under a
+ * suggestion and on the place picker's *Dived here* rows (`historyOf` and `placePicker.ts`, the
+ * PR review of #40), which say where the diver has been and when last, as these figures do.
+ */
+export function hasHappened(date: unknown, today: string): boolean {
+  const gap = daysBetweenCalendarDates(date, today);
+  return gap === null || gap >= 0;
+}
+
 /** The fields "sites visited" depends on: the population rule, and §6's snapshot/id pair. */
-export type DiveSitesVisited = Pick<Dive, 'status' | 'siteId' | 'siteName'>;
+export type DiveSitesVisited = Pick<Dive, 'date' | 'siteId' | 'siteName'>;
 
 /**
  * **§3's *"sites visited"*** — how many distinct places this logbook has dives at.
@@ -151,16 +165,28 @@ export type DiveSitesVisited = Pick<Dive, 'status' | 'siteId' | 'siteName'>;
  * several of them as one would invent a shared place out of a shared absence. The map draws no
  * mark for them either (#39).
  *
- * **Planned dives are excluded** (§2.4), like every figure in this module: a site you intend to
- * dive is not a site visited, and a count that included them would say a diver had been
+ * **A dive dated after `today` is not a visit yet** (#40): a site written up for next week's
+ * trip is not a site visited, and a count that included it would say a diver had been
  * somewhere they have not been — a stronger claim than any of the other figures make, since it
- * is about the diver's life rather than about their arithmetic.
+ * is about the diver's life rather than about their arithmetic. `today` is a parameter for the
+ * reason `currency`'s is: the function stays pure and its tests need no clock.
  */
-export function sitesVisited(dives: readonly DiveSitesVisited[]): number {
+export function sitesVisited(dives: readonly DiveSitesVisited[], today: string): number {
+  if (!Array.isArray(dives)) return 0;
+  return distinctSites(dives.filter((d) => d && hasHappened(d.date, today)));
+}
+
+/**
+ * How many distinct places `dives` are at, every dive taken as given — `sitesVisited` without
+ * its date rule, for a caller that has already chosen which dives it means (`historyOf`,
+ * domain/suggest.ts: the dives under one typed name or one catalogue row). Same identity rule,
+ * same refusal to invent a place out of a missing name.
+ */
+export function distinctSites(dives: readonly Pick<Dive, 'siteId' | 'siteName'>[]): number {
   if (!Array.isArray(dives)) return 0;
   const places = new Set<string>();
   for (const d of dives) {
-    if (!d || d.status !== 'logged') continue;
+    if (!d) continue;
     const identity = siteIdentityOf(d);
     if (identity !== null) places.add(identity);
   }
@@ -168,7 +194,7 @@ export function sitesVisited(dives: readonly DiveSitesVisited[]): number {
 }
 
 /** A dive, as far as its country is knowable: the population rule and the one link to a site. */
-export type DiveCountry = Pick<Dive, 'status' | 'siteId'>;
+export type DiveCountry = Pick<Dive, 'date' | 'siteId'>;
 /** The catalogue side of that link — §6's `dive_sites`, of which only two columns matter here. */
 export type SiteCountry = Pick<DiveSite, 'id' | 'country'>;
 
@@ -198,17 +224,19 @@ export type SiteCountry = Pick<DiveSite, 'id' | 'country'>;
  * `sites` is whatever the device holds; `db/catalogue.ts` has already filtered it to live,
  * `status = 'active'` rows, so a duplicate an admin merged away cannot be counted beside the
  * row it was merged into. A dive pointing at a site the device has not pulled contributes
- * nothing, which is correct: the app does not know that site's country yet.
+ * nothing, which is correct: the app does not know that site's country yet. A dive dated
+ * after `today` contributes nothing either (#40), as in `sitesVisited`.
  */
 export function countriesVisited(
   dives: readonly DiveCountry[],
   sites: readonly SiteCountry[],
+  today: string,
 ): number {
   if (!Array.isArray(dives) || !Array.isArray(sites)) return 0;
 
   const visited = new Set<string>();
   for (const d of dives) {
-    if (!d || d.status !== 'logged') continue;
+    if (!d || !hasHappened(d.date, today)) continue;
     if (typeof d.siteId === 'string' && d.siteId !== '') visited.add(d.siteId);
   }
   if (visited.size === 0) return 0;
@@ -293,15 +321,18 @@ export type DiveRmv = DiveOrdering & Pick<Dive, 'tanks' | 'avgDepthM' | 'duratio
  * well as averaged: a mean survives a reversed array and a sparkline does not, so the direction
  * is part of what this returns rather than a detail of how it slices.
  *
- * `null` when no logged dive has an RMV at all, which is an ordinary logbook rather than an
+ * A dive dated after `today` is not in the window (#40): a trend is about gas the diver has
+ * actually breathed.
+ *
+ * `null` when no dive has an RMV at all, which is an ordinary logbook rather than an
  * error: nothing to say, and the caller says nothing.
  */
-export function rmvTrend(dives: readonly DiveRmv[]): RmvTrend | null {
+export function rmvTrend(dives: readonly DiveRmv[], today: string): RmvTrend | null {
   if (!Array.isArray(dives)) return null;
 
-  const logged = dives.filter((d): d is DiveRmv => Boolean(d) && d.status === 'logged');
+  const happened = dives.filter((d): d is DiveRmv => Boolean(d) && hasHappened(d.date, today));
   const values: number[] = [];
-  for (const d of [...logged].sort(compareDiveOrder)) {
+  for (const d of [...happened].sort(compareDiveOrder)) {
     const value = rmv(d);
     if (value !== null) values.push(value);
   }
@@ -330,7 +361,7 @@ function mean(values: readonly number[]): number {
  * due.
  */
 export interface Currency {
-  /** The date of the most recent logged dive that has actually happened, as it is stored. */
+  /** The date of the most recent dive that has actually happened, as it is stored. */
   lastDate: string;
   /** Whole days from that date to today — `0` is today, `1` is yesterday. Never negative. */
   days: number;
@@ -339,7 +370,7 @@ export interface Currency {
 }
 
 /** The two fields currency reads: the population rule, and when the dive was. */
-export type DiveCurrency = Pick<Dive, 'status' | 'date'>;
+export type DiveCurrency = Pick<Dive, 'date'>;
 
 /**
  * Six months, as days.
@@ -355,16 +386,15 @@ const REFRESHER_AFTER_DAYS = 180;
 /**
  * **§3's *currency*** — *"days since your last dive, refresher nudge after 6 months"*.
  *
- * **A planned dive is not a dive** (§2.4), and this is the figure where getting that wrong is
- * worst: a plan set up for next week's trip would make the app say "you dived yesterday" to a
- * diver who has not been wet in a year — the difference between currency and a booking. So the
- * population is `status === 'logged'`, the same exact-match every figure in this module uses.
+ * **A dive written up for next week's trip must not count**, and this is the figure where
+ * getting that wrong is worst: it would make the app say "you dived yesterday" to a diver who
+ * has not been wet in a year — the difference between currency and a booking.
  *
- * **And a logged dive dated ahead of today does not count either.** §10 has already ruled on
+ * **So a dive dated ahead of today does not count.** §10 has already ruled on
  * this shape for carry-over — *"a dive that has not happened yet is not recent"* — and currency
- * is that sentence's own question. A logged dive dated tomorrow is a typo or a plan filed under
- * the wrong status, and either way it cannot answer "how long since you were in the water", so
- * this reads the most recent logged dive **on or before `today`** rather than the maximum date
+ * is that sentence's own question. A dive dated tomorrow is a typo or a dive written up before diving,
+ * and either way it cannot answer "how long since you were in the water", so
+ * this reads the most recent dive **on or before `today`** rather than the maximum date
  * outright. Without that the figure would be negative, and a diver would be told they had
  * dived in the future.
  *
@@ -374,8 +404,8 @@ const REFRESHER_AFTER_DAYS = 180;
  *
  * A date this build cannot read is skipped rather than guessed at (`daysBetweenCalendarDates`
  * refuses `'2026-02-30'`, which `Date.parse` would silently accept two days late), and `null`
- * comes back when no logged dive is left — a logbook of plans only, which is a real state and
- * not an error.
+ * comes back when no dive is left — every dive dated ahead, which is a real state and not an
+ * error.
  */
 export function currency(dives: readonly DiveCurrency[], today: string): Currency | null {
   if (!Array.isArray(dives)) return null;
@@ -383,7 +413,7 @@ export function currency(dives: readonly DiveCurrency[], today: string): Currenc
   let lastDate: string | null = null;
   let days = 0;
   for (const d of dives) {
-    if (!d || d.status !== 'logged') continue;
+    if (!d) continue;
     const gap = daysBetweenCalendarDates(d.date, today);
     if (gap === null || gap < 0) continue;
     if (lastDate === null || gap < days) {

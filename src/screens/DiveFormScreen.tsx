@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   Controller,
   useForm,
@@ -50,7 +50,7 @@ import { useOpenFormGroups } from '../db/useOpenFormGroups';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { CARRIED_FIELDS, carryOverFrom, shiftTankPaths, type TankMove } from '../domain/carryOver';
 import { blankBackGas, withBackGas } from '../domain/cylinders';
-import { todayCalendarDate } from '../domain/datetime';
+import { daysBetweenCalendarDates, todayCalendarDate } from '../domain/datetime';
 import { offeredGearIds, resolveGear } from '../domain/gear';
 import { siteWaysIn, waterFold } from '../domain/onThisDive';
 import { type PlaceKind } from '../domain/placePicker';
@@ -69,9 +69,10 @@ import {
   type TankFormInput,
   withCourseOnlyForTraining,
 } from '../domain/diveFormSchema';
-import { isOcean, salinityFor, siteDefaultFills, type InheritedValues, type SiteDefaults } from '../domain/siteDefaults';
+import { isOcean, salinityFor, siteDefaultFills, stated, type InheritedValues, type SiteDefaults } from '../domain/siteDefaults';
 import { nightAt } from '../domain/sun';
 import { pairedIdField, type SuggestedField } from '../domain/suggest';
+import { isFilled, missingBasics, usualExtras, type Basic, type UsualExtra } from '../domain/unfinished';
 import {
   CONDITION_SCALE_VALUES,
   ENTRY_VALUES,
@@ -84,14 +85,15 @@ import {
   WEATHER_VALUES,
   WEIGHTS_FEEL_VALUES,
   type Dive,
-  type DiveStatus,
   type GearItem,
   type Tank,
 } from '../domain/types';
 import { wordsOf } from '../domain/words';
 import {
+  METADATA_SEPARATOR,
   formatCurrent,
-  formatDiveStatus,
+  formatDepth,
+  formatDiveDate,
   formatEntry,
   formatSalinity,
   formatSurge,
@@ -113,7 +115,15 @@ import { confirmDestructive } from '../platform/confirmDestructive';
 import { resolveScheme } from '../theme/resolve';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
-import { GasGroupBody, assumptionWrites, cylinderRowStartsOpen, tankFieldOrder } from './DiveFormGas';
+import {
+  BackGasCylinderRow,
+  BackGasPressureRows,
+  GasGroupBody,
+  assumptionWrites,
+  backIndices,
+  cylinderRowStartsOpen,
+  tankFieldOrder,
+} from './DiveFormGas';
 import { GearSection } from './DiveFormGear';
 import { featuresHeld, OnThisDiveSection, withFeature } from './DiveFormOnThisDive';
 import { ControlledTextField } from './DiveFormTextField';
@@ -159,17 +169,11 @@ function withBackGasSeeded(values: DiveFormInput, mode: 'create' | 'edit'): Dive
  * the rule under test is precisely "is there anything in this group", so a baseline that
  * disagreed with the screen's would sweep a different form than the one that ships.
  *
- * `status` is `'logged'`, and this is the one place that decides so. **Always**, and never
- * inferred: not from the date (a dive dated next week is a perfectly ordinary backfill
- * mistake to make and an awful thing to silently reclassify), not remembered from the last
- * session, and not carried over from the previous dive — `carryOverFrom` deliberately
- * names neither `status` nor `date`, so this default survives the merge in
- * `initialFormValues` below. A diver who plans one dive on a boat does not want every
- * later entry defaulting to planned; §2.4 is the exception, not a mode.
+ * There is no `status` here: the form has no Logged/Planned control any more (issue #40), so
+ * a save never names one and a new row takes the db's `'logged'` default.
  */
 export function blankFormValues(): DiveFormInput {
   return {
-    status: 'logged',
     date: todayCalendarDate(),
     siteId: null,
     siteName: null,
@@ -236,7 +240,7 @@ const FORM_FIELDS = Object.keys(diveFormSchema.shape) as (keyof DiveFormValues)[
  * `tanks` always holds a back gas, because the gas group draws its rows from it
  * (DiveFormGas.tsx) and with none it would offer nothing to fill in. A dive that recorded **no
  * cylinders** gets `blankFormValues()`'s blank on Air, as a new dive does (R14): air alone records
- * nothing, so an untouched save still writes none, and completing a planned dive keeps Air as the
+ * nothing, so an untouched save still writes none, and filling in an unfinished dive keeps Air as the
  * default. A dive whose cylinders hold **no back gas** — only a deco — gets one put first that
  * says nothing, not even air (`withBackGasSeeded`, R13): air there would be kept beside the deco
  * (`finalizeTanks`) and turn an untouched save into a write. `toDivePatch` (diveFormSchema.ts)
@@ -258,13 +262,19 @@ function diveToFormValues(dive: Dive): DiveFormInput {
  * The one dive this form carries values forward from, or `null` when there is none.
  *
  * `dives` is `useDives()`'s own list — "the one read every screen uses" (useDives.ts's own
- * docblock) — passed in rather than read here, so this stays a plain function; finding the
- * most recent LOGGED dive is nothing more than the first `status: 'logged'` entry in it,
- * because `useDives()` already hands back every live dive newest-first (db/dives.ts's
- * `toDives`) and a planned (future-dated) dive would otherwise sort ahead of a real logged
- * one in that same order. No second sort: reusing the one order `useDives()` already
- * establishes is the whole point (this screen's own "Consumes" line, and the brief's own
- * "do not add a second read path").
+ * docblock) — passed in rather than read here, so this stays a plain function. The source is
+ * the first dive in it dated **on or before today**: `useDives()` already hands back every live
+ * dive newest-first (db/dives.ts's `toDives`), and a dive dated ahead of today — a date typed
+ * wrongly, or a plan an older build stored — sorts ahead of every real one in that order, so
+ * the first entry alone would carry values from a dive that has not happened. No second sort:
+ * reusing the one order `useDives()` already establishes is the whole point (this screen's own
+ * "Consumes" line, and the brief's own "do not add a second read path").
+ *
+ * "On or before" is `daysBetweenCalendarDates` (domain/datetime.ts), never a comparison of the
+ * raw strings: that function is the one reader of a `YYYY-MM-DD` value (§4.1), it counts whole
+ * days in a fixed frame, and it answers `null` for a date it cannot read — which is not a
+ * source either, rather than a guess about which side of today it falls on. `today` is
+ * `todayCalendarDate()`, the same owner `blankFormValues` asks for the new dive's own date.
  *
  * `null` in `mode="edit"`, which shows a dive's OWN stored data (Task 7) and never
  * carry-over — so "edit mode carries nothing" is decided here, once, rather than re-checked
@@ -272,7 +282,13 @@ function diveToFormValues(dive: Dive): DiveFormInput {
  */
 function carryOverSource(mode: 'create' | 'edit', dives: Dive[]): Dive | null {
   if (mode !== 'create') return null;
-  return dives.find((d) => d.status === 'logged') ?? null;
+  const today = todayCalendarDate();
+  return (
+    dives.find((d) => {
+      const daysAgo = daysBetweenCalendarDates(d.date, today);
+      return daysAgo !== null && daysAgo >= 0;
+    }) ?? null
+  );
 }
 
 /**
@@ -623,12 +639,6 @@ function placeColumns(values: DiveFormInput): InheritedValues {
  * that is not re-decided here is which dive create mode carries from, which stays
  * `carryOverSource`'s alone.
  *
- * `openAs` is §2.4's *Complete dive* arriving through the route (`editDiveLink.ts`): the
- * state the Logged/Planned control should OPEN on, overriding the dive's own stored status
- * for the control alone. It writes nothing and means nothing on its own — the diver still
- * sees the flipped control and still has to save — which is precisely why it is a starting
- * value here rather than a rule inside `onValid` about where the diver came from.
- *
  * `typed`, `cleared`, `fromSite` and `pressedGear` (#58) are carried in and back out untouched;
  * `typed` and `fromSite` are subtracted from the marks on the way, and `pressedGear` from the gear
  * tiles' marks at render (`carriedGearMarks`): see `SeedState.typed` for the race that closes,
@@ -650,7 +660,6 @@ function seedStateFor(
   seed: Dive | null,
   units: UnitSystem,
   offeredGear: ReadonlySet<string>,
-  openAs?: DiveStatus,
   typed: ReadonlySet<string> = new Set<string>(),
   cleared: ReadonlySet<string> = new Set<string>(),
   fromSite: ReadonlySet<string> = new Set<string>(),
@@ -663,12 +672,10 @@ function seedStateFor(
   const offeredKey = offeredKeyOf(mode, offeredGear);
   // Every seed goes through `toDisplayUnits` (diveFormSchema.ts) on its way in, and only
   // here: from this point down the form holds the figures the diver reads and types, and
-  // SI reappears on the far side in `toNewDiveInput`/`toDivePatch`. Wrapped around
-  // `openAs` rather than applied at the two call sites below, so neither branch can
-  // forget it — a create-mode form seeded in metres under `ft` labels and an edit-mode one
-  // are the same bug.
-  const seedValues = (values: DiveFormInput): DiveFormInput =>
-    toDisplayUnits(openAs === undefined ? values : { ...values, status: openAs }, units);
+  // SI reappears on the far side in `toNewDiveInput`/`toDivePatch`. One function applied at
+  // the two call sites below, so neither branch can forget it — a create-mode form seeded in
+  // metres under `ft` labels and an edit-mode one are the same bug.
+  const seedValues = (values: DiveFormInput): DiveFormInput => toDisplayUnits(values, units);
   if (mode === 'edit') {
     return {
       sourceId,
@@ -940,9 +947,7 @@ export const FORM_FIELD_ORDER: readonly FieldPath<DiveFormInput>[] = [
  * The fields this form holds but does not put in a row of its own, named so that "every field
  * is somewhere" stays a checkable claim rather than one with a silent exception.
  *
- * `status` is §2.4's Logged/Planned control, which sits beside the heading and is emphatically
- * not a slot in the core strip — that strip identifies the dive, and a status is not one of the
- * things that says which dive this is. `siteId` and `centerId` are §6's half of the site
+ * `siteId` and `centerId` are §6's half of the site
  * snapshot, written by the pick the *Site* and *Centre* rows hand back (`setPairedId`) and
  * shown as the name on those rows, so there is nothing for a diver to open.
  *
@@ -950,7 +955,7 @@ export const FORM_FIELD_ORDER: readonly FieldPath<DiveFormInput>[] = [
  * until #39 took the pair off the dive altogether: a dive's place is its site, and the position is
  * the site's.
  */
-export const OFF_FORM_FIELDS: readonly FieldPath<DiveFormInput>[] = ['status', 'siteId', 'centerId'];
+export const OFF_FORM_FIELDS: readonly FieldPath<DiveFormInput>[] = ['siteId', 'centerId'];
 
 /**
  * Whether a field holds something a diver would expect to find behind a closed group.
@@ -1677,98 +1682,16 @@ function ControlledRatingField({ control, scheme }: { control: FormControl; sche
 }
 
 /**
- * DESIGN.md §2.4's Logged/Planned control — the producer half of prepare-ahead planned
- * dives, and the app's **only** way for a dive's status to change. Everything downstream
- * of it was built first: the "Up next" section, exclusion from numbering and stats, the
- * *Complete dive* pill. Nothing could reach `status: 'planned'` until this existed.
+ * What this form says it is, given the mode: *New dive* or *Edit dive*, and nothing more. There
+ * is no Logged/Planned control to say otherwise any more (issue #40) — every dive is a dive, and
+ * what one is still missing is read off its fields — so the heading depends on the mode alone.
  *
- * **Quiet, on the owner's own words** — "most of the dives will not be created as planned
- * so this feature should not scream too much." So it is §0.6's existing chip vocabulary
- * (`actionPill`: small, uppercase, tracked, muted, bordered so it reads as a control
- * rather than a label) sitting beside the heading, not a segmented control and not a new
- * visual idiom, and emphatically not a fourth slot in §2.2's core strip — that strip says which
- * dive this is, and whether it has happened yet is not one of the things that say so.
- *
- * A toggle, in the `accessibilityRole="switch"` idiom, because this is that shape of question:
- * one control, two states, the current one written on its face. Only the unusual state fills
- * (`formStatusPillOn`) — §0.1's inverted ink, never a hue, since colour is spoken for.
- *
- * It carries no rule about what saving does. It is a plain form field
- * (`optionalStatus`, diveFormSchema.ts), so `toDivePatch` diffs it like every other
- * field: the patch names `status` when this differs from what the dive is stored with and
- * at no other time. Editing a planned dive leaves it planned; flipping this to Logged
- * *is* completing it.
+ * The caller still draws no heading while the dives read has not answered (the waiting frame
+ * below), because "Edit dive" over a dive nobody has read yet would be a claim made from
+ * nothing.
  */
-function StatusControl({ control, scheme }: { control: FormControl; scheme: ColorScheme }) {
-  const styles = makeStyles(scheme);
-  return (
-    <Controller
-      control={control}
-      name="status"
-      render={({ field }) => {
-        const planned = field.value === 'planned';
-        return (
-          <Pressable
-            style={styles.formStatus}
-            onPress={() => field.onChange(planned ? 'logged' : 'planned')}
-            accessibilityRole="switch"
-            // Names the QUESTION, not the current answer, which `accessibilityState`
-            // below carries instead — so a screen reader announces "Planned dive, switch,
-            // off" rather than a label that changes out from under the state it describes.
-            // Deliberately free of the word "Save", so it can never be mistaken — by a
-            // screen reader or by a test query — for the save control it changes the
-            // wording of.
-            accessibilityLabel={t('form.plannedDive')}
-            accessibilityState={{ checked: planned }}
-          >
-            <View style={[styles.formStatusPill, planned && styles.formStatusPillOn]}>
-              {/* The word is the STORED value's, read through §4.1's owner of that
-                  conversion (`formatDiveStatus`, format/display.ts) rather than spelled here —
-                  the same two words the dive detail's Status row reads back. */}
-              <Text style={[styles.formStatusLabel, planned && styles.formStatusLabelOn]}>
-                {formatDiveStatus(planned ? 'planned' : 'logged')}
-              </Text>
-            </View>
-          </Pressable>
-        );
-      }}
-    />
-  );
-}
-
-/**
- * What this form says it is, given the mode, the dive's stored status and the state the
- * control is currently on — and it must never say more than the save will actually do.
- *
- * That is not a stylistic point. The heading used to read "Complete dive" for any planned
- * dive under edit, which was true only because the screen quietly logged it on save no
- * matter what the diver came here for. With that rule gone (see `onValid`), "Complete
- * dive" is a claim about this particular save, and it is true exactly when the control is
- * on Logged over a dive stored as planned — which is what arriving through §2.4's
- * *Complete dive* pill sets up (`editDiveLink.ts`), and what flipping the control by hand
- * sets up too. The heading, the control and the save's own label are three views of one
- * value, so they cannot disagree.
- *
- * **`stored` is never "not read yet", and the caller keeps it that way.** This function cannot
- * answer without it — `null` already means create mode, or an edit of a dive that genuinely is
- * not in the logbook — so a screen that called it while the dives read was still outstanding
- * would be told "logged" and would say "Edit dive" over what may be a plan. That is what the
- * waiting frame did until M1g. It now draws no heading at all rather than asking a question this
- * function has no answer to, which is why nothing here has a case for it.
- */
-function headingFor(mode: 'create' | 'edit', stored: DiveStatus | null, chosen: DiveStatus): string {
-  if (mode === 'create') return t(chosen === 'planned' ? 'form.headingNewPlan' : 'form.headingNewDive');
-  // The same words the dive detail's own *Complete dive* control says, from one key: it is the
-  // same act on the same object, arrived at from the other end.
-  if (stored === 'planned' && chosen === 'logged') return t('dives.completeDive');
-  return t(chosen === 'planned' ? 'form.headingEditPlan' : 'form.headingEditDive');
-}
-
-/** What the save control says it will do — "the diver should never have to remember which
- * mode they are in to know what the button does." Both the visible label and the
- * accessibility one, from this one function, so the two cannot drift. */
-function saveLabelFor(chosen: DiveStatus): string {
-  return t(chosen === 'planned' ? 'form.savePlan' : 'form.saveDive');
+function headingFor(mode: 'create' | 'edit'): string {
+  return t(mode === 'create' ? 'form.headingNewDive' : 'form.headingEditDive');
 }
 
 /**
@@ -1801,7 +1724,7 @@ function saveLabelFor(chosen: DiveStatus): string {
  * two after a cold start the map can be empty — and `#undefined` on a form is worse than not
  * naming the dive at all, while dropping the whole line for those renders would flicker the
  * legend out from under the marks it explains. The fallback names the dive the only other way
- * this app can: it is `carryOverSource`'s most recent logged dive, which is what "your last
+ * this app can: it is `carryOverSource`'s newest dive dated today or earlier, which is what "your last
  * dive" means here.
  */
 function carriedFromLabel(sourceNumber: number | undefined): string {
@@ -1877,24 +1800,172 @@ function hasVisibleCarryOver(
   return false;
 }
 
-export interface DiveFormScreenProps {
-  mode: 'create' | 'edit';
-  /** Which dive `mode="edit"` is for — found inside `useDives()`'s own list (Task 7), never
-   * fetched with a second query, exactly as DiveDetailScreen.tsx finds the dive it shows. */
-  diveId?: string;
+/**
+ * **What the *Fill in* page asks** (#40, the spec's "Fill in (strip 3)"): the basics the dive is
+ * missing, the extras the diver usually adds and this dive lacks, and which back-gas cylinders'
+ * pressure rows stand for the missing pressures.
+ *
+ * **Fixed once, when the dives read has answered, and held for the page's life** — never
+ * recomputed — so a row stays while it is being filled: a max depth typed into the page would
+ * otherwise complete the basic and take its own row away under the diver's thumb. The two lists
+ * are `domain/unfinished.ts`'s answer, the one owner of what an unfinished dive lacks, so the
+ * page asks exactly what the Dives list's tag and the dive page's card say is missing.
+ */
+interface FillAsk {
+  readonly basics: readonly Basic[];
+  readonly extras: readonly UsualExtra[];
   /**
-   * Which state §2.4's Logged/Planned control OPENS on, overriding the dive's own stored
-   * status — `openAsStatus` (navigation/editDiveLink.ts) reading what the *Complete dive*
-   * pill put in the route. Nothing else about the form changes, and nothing is written:
-   * the diver sees a flipped control, fills in the missing numbers, and saving is still
-   * the one deliberate act that logs the dive.
-   *
-   * A prop rather than a second rule inside this screen, deliberately. "If the dive is
-   * planned, log it on save" is what this milestone deleted — it turned every edit of a
-   * planned dive into a completion, including the one where the diver only came back to
-   * fix a typo in the site name.
+   * The back-gas cylinders whose pressure row the page shows, by **their place among the back
+   * gas** rather than their index in `tanks` (`BackGasPressureRows`), so a sidemount split on the
+   * page's *Cylinder* row cannot point a row at another cylinder. The page's starting list: a
+   * split there adds the new side's place to it (`pressurePositions`, in the screen).
    */
-  initialStatus?: DiveStatus;
+  readonly pressures: readonly number[];
+  /**
+   * Whether a back-gas cylinder the page **adds** — the new side of a sidemount split on its
+   * *Cylinder* row — is asked for its pressures (the PR review of #40): it is when the rule would
+   * call this dive's pressures missing were its back gas to lack them, i.e. when the diver usually
+   * records them. A new side starts with no gauge readings, so for that diver the dive would be
+   * missing them again, and a *Fill in* that never asked would save a dive still tagged.
+   */
+  readonly asksAddedBackGas: boolean;
+}
+
+/** Nothing to ask: the answer for an id that names no live dive. That and a dive missing no
+ * basic — whatever usual extras it lacks (`asksAnything`) — open the full form instead. */
+const NOTHING_TO_ASK: FillAsk = { basics: [], extras: [], pressures: [], asksAddedBackGas: false };
+
+/**
+ * The *Fill in* page's questions for `target` (`FillAsk`), with `today` read once.
+ *
+ * The pressure rows are read off the **form's** cylinders (`diveToFormValues`) rather than the
+ * stored ones, because the two can differ: a dive with no cylinders, or with only a deco, opens
+ * with a back gas put first (R13, R14), and that back gas is the one the rule says lacks its
+ * pressures. A back-gas cylinder is asked for when it lacks a pressure the dive is missing — so
+ * of a sidemount pair only the side without its end pressure, and the start beside an end already
+ * there stays in its own slot. "Lacks" is the rule's own `isFilled`, so the page and the tag can
+ * never disagree about which cylinder is short.
+ *
+ * Whether an added cylinder is asked (`asksAddedBackGas`) is the rule's answer too, put to the
+ * dive with its cylinders taken away — a back gas with no readings, which is what a new side is.
+ */
+function fillAskFor(target: Dive | null, dives: readonly Dive[]): FillAsk {
+  if (target === null) return NOTHING_TO_ASK;
+  const today = todayCalendarDate();
+  const basics = missingBasics(target, dives, today);
+  const extras = usualExtras(target, dives, today);
+  const asksStart = basics.includes('startPressure');
+  const asksEnd = basics.includes('endPressure');
+  const tanks = diveToFormValues(target).tanks ?? [];
+  const pressures =
+    asksStart || asksEnd
+      ? backIndices(tanks).flatMap((index, position) => {
+          const tank = tanks[index];
+          const lacks = (asksStart && !isFilled(tank?.startBar)) || (asksEnd && !isFilled(tank?.endBar));
+          return lacks ? [position] : [];
+        })
+      : [];
+  const unread = missingBasics({ ...target, tanks: [] }, dives, today);
+  const asksAddedBackGas = unread.includes('startPressure') || unread.includes('endPressure');
+  return { basics, extras, pressures, asksAddedBackGas };
+}
+
+/**
+ * **The pressure rows after a cylinder joins the back gas on the *Fill in* page** — the new side
+ * of a sidemount split on its *Cylinder* row, at `position` among the back gas. Places at or after
+ * it move up one, so every row keeps following the cylinder it was asked for, and the new side's
+ * place is added when the dive asks one (`asksAddedBackGas`). **Nothing is ever taken out**:
+ * adding rows is allowed and removing them is not, and a place whose cylinder a merge took away
+ * simply names none and is not drawn (`BackGasPressureRows`) — it stays at or past the end of the
+ * back gas, since a merge leaves only the lead and each split adds one cylinder and moves it up
+ * one, so it can never come to name another cylinder.
+ */
+function withBackGasInserted(positions: readonly number[], position: number, asks: boolean): readonly number[] {
+  const moved = positions.map((at) => (at >= position ? at + 1 : at));
+  return asks ? [...moved, position].sort((a, b) => a - b) : moved;
+}
+
+/**
+ * Whether the page has anything to ask at all; with nothing, it is the full form. **Only a missing
+ * basic is something to ask** (the final review's ruling R5): the usual extras ride along with the
+ * basics and never make a page of their own. A complete dive wears no tag and no card, so a link
+ * that reaches it is stale — and *You usually add* alone would be a control for a complete dive,
+ * which the spec rules out.
+ */
+function asksAnything(ask: FillAsk): boolean {
+  return ask.basics.length > 0;
+}
+
+/**
+ * **The rows a site pick changed** (#40, the builder check's Q2), which the *Fill in* page adds
+ * under its *Site* row in this order: #53's three — the water body, the salinity that follows it,
+ * and a single way in — and #44's assumed back-gas size, drawn as the *Cylinder* row. A pick there
+ * runs the form's own site rules exactly as the full form would, so the two pages never save
+ * different dives; these rows are how the page shows what the pick did.
+ */
+type SiteRow = 'waterBody' | 'salinity' | 'entry' | 'cylinder';
+
+const SITE_ROWS: readonly SiteRow[] = ['waterBody', 'salinity', 'entry', 'cylinder'];
+
+/** The form field each of the page's rows writes — what *Open the full form* reads to know which
+ * groups hold a row the page was showing. The pressures and the *Cylinder* row are `tanks`. */
+const BASIC_FIELDS: Record<Basic, FieldPath<DiveFormInput>> = {
+  site: 'siteName',
+  maxDepth: 'maxDepthM',
+  duration: 'durationMin',
+  startPressure: 'tanks',
+  endPressure: 'tanks',
+};
+const SITE_ROW_FIELDS: Record<SiteRow, FieldPath<DiveFormInput>> = {
+  waterBody: 'waterBody',
+  salinity: 'salinity',
+  entry: 'entry',
+  cylinder: 'tanks',
+};
+
+/** Every row the *Fill in* page can draw that is one of the form's own field rows — the rows the
+ * two layouts share (`rows`, in the render body), one element each. */
+type SharedRow = UsualExtra | 'siteName' | 'maxDepthM' | 'durationMin' | 'entry' | 'waterBody' | 'salinity';
+
+/**
+ * Each cylinder's role and the four keys that say its size, as one string — what the *Fill in*
+ * page compares to see #44's assumption change the back gas after a site pick (`specAtPick`). A
+ * string, so `useWatch` compares it by value and re-renders the screen only when one of those
+ * moves: a keystroke in a pressure moves none of them, one in a size field does. It is still
+ * computed on every change to the cylinders, which is why it is watched on that page alone.
+ */
+function cylinderSpecs(tanks: readonly (TankFormInput | undefined)[] | undefined): string {
+  return (tanks ?? [])
+    .map((tank) => [tank?.role, tank?.sizeL, tank?.material, tank?.workingBar, tank?.sizeBasis].map(String).join(':'))
+    .join('|');
+}
+
+/**
+ * **The muted line under *Fill in dive #N***: which dive this is — its date, time in and centre,
+ * then its site where it has one (by the rule's own test: an id or a name; *Unnamed site* for an
+ * id with no name), else its max depth where it has that. A part the dive does not hold is left
+ * out, never an empty segment. Read off the stored dive rather than the form, so it names the dive
+ * the page was opened for and does not change as the diver fills the page in.
+ */
+function fillDiveLine(dive: Dive, units: UnitSystem): string {
+  const hasSite = isFilled(dive.siteId) || isFilled(dive.siteName);
+  const where = hasSite ? (stated(dive.siteName) ?? unnamedSite()) : formatDepth(dive.maxDepthM, units);
+  return [formatDiveDate(dive.date), stated(dive.timeIn), stated(dive.centerName), where]
+    .filter((part): part is string => part !== null)
+    .join(METADATA_SEPARATOR);
+}
+
+export interface DiveFormScreenProps {
+  /**
+   * Which page this is: a new dive, an edit of a stored one, or **the *Fill in* page** (#40),
+   * `/dive/[id]/fill` — an edit in every way that touches the dive (the seed, no carry-over, the
+   * save, the not-found state and the way out), which shows only what the dive is missing and
+   * what the diver usually adds until the diver opens the full form.
+   */
+  mode: 'create' | 'edit' | 'fill';
+  /** Which dive `mode="edit"` (and `"fill"`) is for — found inside `useDives()`'s own list (Task
+   * 7), never fetched with a second query, exactly as DiveDetailScreen.tsx finds the dive it shows. */
+  diveId?: string;
 }
 
 /** Shown when `createDive`'s or `updateDive`'s write rejects (`onValid` below) — see
@@ -1942,7 +2013,7 @@ function missingDiveMessage(): string {
  * the two taps of a double-tap can both land before any state update has rendered.
  *
  * Creating a dive (`createDive`, `useDives()`, `carryOverFrom` applied to the diver's own
- * most recent LOGGED dive, and returning to the list on success — Task 6) is wired below
+ * newest dive dated today or earlier, and returning to the list on success — Task 6) is wired below
  * for `mode="create"`.
  *
  * **`mode="edit"`** (Task 7) is the same form seeded from one stored dive
@@ -1951,16 +2022,20 @@ function missingDiveMessage(): string {
  * see that function for why the distinction between "left alone" and "cleared" is the
  * entire point.
  *
- * **Planned dives (§2.4) are the `StatusControl` above and nothing else.** Creating one is
- * this form with the control on Planned; completing one is this form with the control
- * moved to Logged, at which point the dive gains a number and renumbers its neighbours,
- * because numbering is computed (§2.5) rather than stored. Both are the ordinary save
- * path: the control is a form field, so the patch names `status` exactly when the diver
- * moved it. What is deliberately absent is any rule keyed on the stored status or on the
- * entry point — this screen used to log any planned dive it was handed, so editing one to
- * fix a typo silently completed it.
+ * **There is no Logged/Planned control** (issue #40): every save is a dive being logged, a new
+ * row takes the db's `'logged'` default and an edit's patch never names `status`. What a dive
+ * is still missing is read off its fields (`domain/unfinished.ts`), not stored.
+ *
+ * **`mode="fill"` is the *Fill in* page** (#40): an edit, and nothing else about the dive — so it
+ * is `mode` `'edit'` below for every rule that reads the mode (the seed, carry-over, the site
+ * rules, the save, the discard question). What differs is the layout alone: the page's two
+ * clusters of the form's own rows (`FillAsk`), until *Open the full form* switches the same form
+ * to the full layout in place.
  */
-export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveFormScreenProps) {
+export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenProps) {
+  // The *Fill in* page is an edit of a stored dive with a layout of its own: every rule below that
+  // asks the mode asks this, and only the layout asks `page`.
+  const mode: 'create' | 'edit' = page === 'create' ? 'create' : 'edit';
   // The subscription that repaints this screen when the diver changes the language (src/i18n) —
   // a screen root, so nothing above it re-renders on its own.
   useT();
@@ -2009,7 +2084,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // compare equal to what the previous render produced. A dive id is a string: it
   // compares by value, so it
   // settles the moment the underlying dive does, no matter how many objects were rebuilt
-  // around it. `null` covers "no logged dive to carry from" and "the edited dive has not
+  // around it. `null` covers "no past dive to carry from" and "the edited dive has not
   // arrived yet" alike.
   const sourceId = seedDive?.id ?? null;
 
@@ -2039,17 +2114,59 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // rewritten to stop being — a fresh `Set` every render, never equal to the last, and "Too many
   // re-renders." on mount.
   const [carried, setCarried] = useState<SeedState>(() =>
-    seedStateFor(mode, seedDive, units, offeredGear, initialStatus),
+    seedStateFor(mode, seedDive, units, offeredGear),
   );
   if (carried.sourceId !== sourceId || carried.units !== units || carried.offeredKey !== offeredKey) {
     setCarried(
       seedStateFor(
-        mode, seedDive, units, offeredGear, initialStatus,
+        mode, seedDive, units, offeredGear,
         carried.typed, carried.cleared, carried.fromSite, carried.pairedNames, carried.fromWaterBody, carried.salinityPin,
         carried.pressedGear,
       ),
     );
   }
+
+  /**
+   * **What the *Fill in* page asks, decided once** (`FillAsk`): `null` until the dives read has
+   * answered, then set on that render and never again, so a row stays while it is being filled.
+   * The render-phase form of "set once", the same pattern `carried` above is adjusted with, and
+   * closed by its own `null` check — an effect that set it would be the shape this repo's
+   * `react-hooks/set-state-in-effect` rule refuses. An id that names no live dive asks nothing
+   * (`fillAskFor`), which opens the full form and with it edit mode's own not-found state.
+   */
+  const [ask, setAsk] = useState<FillAsk | null>(null);
+  if (page === 'fill' && ask === null && resolved) setAsk(fillAskFor(target, dives));
+  /**
+   * The page's layout: the *Fill in* clusters, or — once *Open the full form* is pressed — the
+   * full form over the same form state. One way only: the full form has no way back, since the
+   * clusters were fixed for the dive as it was when the page opened.
+   */
+  const [layout, setLayout] = useState<'fill' | 'full'>('fill');
+  const filling = page === 'fill' && layout === 'fill' && ask !== null && asksAnything(ask);
+  /**
+   * **The rows a site pick on this page changed** (`SiteRow`): filled where the pick's site rules
+   * write — `applySiteDefaults` for #53's three, and for #44's size the render that sees the live
+   * assumption land (`specAtPick`) — and never emptied, so a row the diver has seen added stays:
+   * adding rows is allowed, removing them is not.
+   */
+  const [siteRows, setSiteRows] = useState<ReadonlySet<SiteRow>>(new Set());
+  const noteSiteRows = useCallback((rows: readonly SiteRow[]) => {
+    setSiteRows((prev) => (rows.every((row) => prev.has(row)) ? prev : new Set([...prev, ...rows])));
+  }, []);
+  /**
+   * **The page's pressure rows as the diver's rig gestures left them**: `null` until the back gas
+   * first gains a cylinder here — `ask.pressures` until then — and moved on by each split on the
+   * *Cylinder* row (`withBackGasInserted`), so the side it adds is asked as well. Only ever added to.
+   */
+  const [movedPressures, setMovedPressures] = useState<readonly number[] | null>(null);
+  const pressurePositions = movedPressures ?? ask?.pressures ?? [];
+  const noteBackGasInserted = useCallback(
+    (position: number) => {
+      if (ask === null) return;
+      setMovedPressures((prev) => withBackGasInserted(prev ?? ask.pressures, position, ask.asksAddedBackGas));
+    },
+    [ask],
+  );
 
   /**
    * The state above as the *last committed render* left it, for the one gesture that has to
@@ -2096,10 +2213,10 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // rewritten is the wrong one to ask how a name is spelled. In create mode nothing is
   // excluded — the dive carry-over came from is exactly the history a diver reuses.
   //
-  // **Planned dives count**, and deliberately: §2.4's whole point is setting up the coming
-  // dives on the boat, so the site a diver queued up an hour ago is the site they are most
-  // likely to type next. This is the opposite call from `carryOverSource` above, which takes
-  // the most recent LOGGED dive — but that is one dive's values being copied wholesale,
+  // **Dives dated ahead of today count**, and deliberately: the site a diver typed an hour ago
+  // for the coming dive is the site they are most likely to type next. This is the opposite call
+  // from `carryOverSource` above, which takes the newest dive dated today or earlier — but that
+  // is one dive's values being copied wholesale,
   // where this is a name the diver typed themselves and may want again. Tombstoned dives are
   // already absent: `useDives()` never hands one back.
   const history = target === null ? dives : dives.filter((d) => d.id !== target.id);
@@ -2220,17 +2337,10 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
     navigation.setOptions({ gestureEnabled: !canDiscard });
   }, [navigation, canDiscard]);
 
-  // The live value of §2.4's control, which the heading and the save's own label are the
-  // other two views of. `useWatch` rather than `formState`/`getValues`: it subscribes this
-  // component to that one field, so moving the control re-renders the heading and the
-  // button with it — reading `getValues('status')` during render would produce the right
-  // string once and then never change, which is the "says one thing, does another" defect
-  // this whole control exists to end, reintroduced one layer down.
   /** The water body as the form holds it now — whether the Salinity row is drawn (#53). */
   const waterBodyNow = useWatch({ control, name: 'waterBody' });
-  const chosenStatus: DiveStatus = useWatch({ control, name: 'status' }) === 'planned' ? 'planned' : 'logged';
 
-  // The date the form currently holds, watched for the same reason `chosenStatus` above is:
+  // The date the form currently holds, watched through `useWatch` for this reason:
   // the entry-time picker is seeded onto THIS dive's day (`DateTimeField`'s `day` prop), so
   // a diver who corrects the date before setting the time must get a picker that already
   // knows it. Read through `useWatch` rather than `getValues`, which would produce the right
@@ -2283,6 +2393,28 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
       setValue(path, value as never, { shouldDirty: false });
     }
   }, [mode, heldSiteId, country, units, tankSizes, getValues, setValue]);
+
+  /**
+   * **The assumption above landing on the *Fill in* page** (#40): the site the diver picked there
+   * changed the size the app had assumed for the back gas, so the page shows the *Cylinder* row
+   * under its *Site* row from now on (`siteRows`).
+   *
+   * Read off the cylinders rather than recorded by the effect that writes them, because an effect
+   * may not set state here (`react-hooks/set-state-in-effect`, see `carried` above). It is the same
+   * fact: `specAtPick` is the back gas's size as it stood at the pick (`setPairedId`), and on this
+   * page the diver cannot move a cylinder's size until the *Cylinder* row is on it — its other rows
+   * are the site, the figures, the pressures and the extras. A reseed can (the dive changed by a
+   * sync while the page is open), and then the row is added as well: adding rows is allowed, and
+   * it is the row for what changed. Adjusted during render, closed by the row being in the set.
+   *
+   * **Watched on the *Fill in* page alone** (`disabled` elsewhere): the new-dive and edit forms
+   * never read it, and an enabled watch would re-render them on every size keystroke.
+   */
+  const [specAtPick, setSpecAtPick] = useState<string | null>(null);
+  const cylinderSpec = useWatch({ control, name: 'tanks', compute: cylinderSpecs, disabled: page !== 'fill' });
+  if (page === 'fill' && specAtPick !== null && cylinderSpec !== specAtPick && !siteRows.has('cylinder')) {
+    setSiteRows(new Set([...siteRows, 'cylinder']));
+  }
 
   /**
    * **Night, preset from sunset at the site** (#63). While the rule owns Night — a new dive, until
@@ -2342,6 +2474,21 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
     if (field === 'course') return trainingHeld ? [field, 'guide'] : [field];
     return [field];
   });
+  // The *Fill in* page's walk (#40), its rows top to bottom: the site and the rows a pick there
+  // changed — the *Cylinder* row's *Other* figures among them — then max depth, duration, the
+  // pressure slots, and the usual extras in the form's own order. As above, only a text field on
+  // screen ever registers, so the pickers and chip rows named here are stepped over.
+  const perTank = (keys: readonly string[]) =>
+    Array.from({ length: tankCount }, (_, index) => keys.map((key) => `tanks.${index}.${key}`)).flat();
+  const fillOrder = [
+    'siteName',
+    ...SITE_ROWS.filter((row) => row !== 'cylinder'),
+    ...perTank(['sizeL', 'workingBar']),
+    'maxDepthM',
+    'durationMin',
+    ...perTank(['startBar', 'endBar']),
+    ...(ask?.extras ?? []),
+  ];
 
   // §2.2's "groups remember themselves", in four layers that must be applied in this order.
   //
@@ -2484,6 +2631,28 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
     onToggle: (open: boolean) => toggleGroup(id, open),
     ...(id === 'water' && waterLine !== null ? waterLine : {}),
   });
+
+  /**
+   * ***Open the full form*** on the *Fill in* page (#40): the same form, in the full layout, in
+   * place — every value the page took stays where it is, because the form state never moves.
+   *
+   * **Each group holding a row the page was showing opens for this form** (`openedForThisForm`,
+   * never remembered), so what the diver was just filling in is still in view on the other side:
+   * a depth typed on the page must not land in a *Times & depth* the diver collapsed on their
+   * last dive. A gesture of theirs, like the guide's *People* above, and under `toggled` likewise.
+   */
+  const openFullForm = () => {
+    if (ask !== null) {
+      const shown = new Set<string>([
+        ...ask.basics.map((basic) => BASIC_FIELDS[basic]),
+        ...[...siteRows].map((row) => SITE_ROW_FIELDS[row]),
+        ...ask.extras,
+      ]);
+      const groups = FORM_GROUP_IDS.filter((id) => FORM_GROUPS[id].fields.some((field) => shown.has(field)));
+      setOpenedForThisForm((open) => new Set([...open, ...groups]));
+    }
+    setLayout('full');
+  };
 
   // Shared by every field below rather than one closure per field, so there is exactly one
   // place that can get a field's own state transition wrong. Reads the LATEST state through a
@@ -2871,6 +3040,13 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
         waterBody: getValues('waterBody'),
       };
       const { fills, released } = siteDefaultFills(site, inherited, typed, current, touchedSincePickRef.current);
+      // The rows this pick changed, for the *Fill in* page to add under its *Site* row (`siteRows`):
+      // a write of the value a row already held changed nothing, and adds nothing.
+      if (page === 'fill') {
+        noteSiteRows(
+          fills.filter((fill) => stated(fill.value) !== stated(current[fill.field])).map((fill) => fill.field),
+        );
+      }
       // `shouldDirty`, the same declaration `setPairedId` makes: this write is
       // the gesture's, not the seed's, so `resetOptions.keepDirtyValues` must keep it when
       // `useDives()` or `useUnitSystem()` resolves underneath it.
@@ -2915,7 +3091,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
         return { ...prev, paths, fromSite, fromWaterBody, typed: typedNow, cleared, salinityPin };
       });
     },
-    [mode, getValues, setValue],
+    [page, mode, getValues, setValue, noteSiteRows],
   );
 
   const setPairedId = useCallback(
@@ -2953,10 +3129,12 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
         // The dive moved to another site in this session, which is what lets edit mode
         // re-assume a cylinder that was only ever an assumption (#44, the effect above).
         siteChangedRef.current = true;
+        // What the *Fill in* page compares the back gas against, to see the assumption land.
+        if (page === 'fill') setSpecAtPick(cylinderSpecs(getValues('tanks')));
         void applySiteDefaults(id);
       }
     },
-    [getValues, setValue, dropCarried, applySiteDefaults],
+    [page, getValues, setValue, dropCarried, applySiteDefaults],
   );
 
   // Non-null only while a save attempt has failed and not yet been retried — cleared at
@@ -2994,13 +3172,9 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
         // stay untouched, and a field the diver emptied must be cleared — two different
         // instructions the repository tells apart by `undefined` versus `null`.
         //
-        // **`status` is in that diff and gets no special case here.** This is where
-        // `if (target.status === 'planned') patch.status = 'logged'` used to sit, and it
-        // was wrong in the plainest way: found by using the app, a planned dive whose site
-        // name the diver came back to correct was silently logged by the save. §2.4's
-        // control is a form field now, so the patch names `status` exactly when the diver
-        // moved that control and never otherwise — completing a dive is a deliberate act,
-        // not a side effect of opening its form.
+        // **`status` is not in that diff.** It is not a form field (issue #40); `updateDive`
+        // writes `'logged'` on every edit itself, so the `'planned'` an older build wrote ends
+        // there — to this form it was only ever a dive.
         // `units` is what the figures in front of the diver mean; `toDivePatch` converts
         // each back to SI before diffing it against the stored dive, so an untouched field
         // produces no patch entry at all rather than a re-quantised one. See that
@@ -3034,8 +3208,8 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   };
 
   // What this form is, from the one owner of that string (`headingFor`). Not read by the waiting
-  // frame below, which has nothing to ask it with — see that branch.
-  const heading = headingFor(mode, target?.status ?? null, chosenStatus);
+  // frame below, which draws no heading — see that branch.
+  const heading = headingFor(mode);
 
   // **Edit mode draws no fields until the dives read has answered** (M1f). Until it does,
   // `target` is `null` — and `null` meant "no such dive" and "not read yet" at once, so edit
@@ -3061,34 +3235,376 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // today's blank form and `missingDiveMessage` on save, which is the direction that must
   // never loosen.
   //
-  // **The heading is withheld too, and it was the last claim this branch made** (M1g). It read
-  // "Edit dive" over a dive that might be a plan: `headingFor` answers from the dive's STORED
-  // status, which is the very thing that has not been read yet, so with `target` still `null` it
-  // was told "logged" and said so. Not a regression — it read the same before this frame existed
-  // — but it is the one sentence left inside the code that exists so a screen with no answer
-  // does not state one, and the correction it made a render later ("Edit plan") is the visible
-  // proof it had been guessing.
-  //
-  // Silence rather than a fifth string, because `DiveDetailScreen` also
-  // answers "no answer yet" exactly this way — the frame, the way out, and nothing said — and a
-  // second word for it would be two vocabularies for one fact (§4.1). A
-  // neutral "Edit" was the alternative and it fails on its own terms: `headingFor` exists to
-  // make the heading say what the save will do, and this frame has no save. §0.6's way out is
-  // rendered here exactly as it is on both of those screens, so the frame still reads as a
-  // screen and not as a failure.
+  // **The heading is withheld too.** "Edit dive" over a dive nobody has read yet would be a
+  // sentence said before there is anything to say it about, and `DiveDetailScreen` also answers
+  // "no answer yet" exactly this way — the frame, the way out, and nothing said — so a second
+  // word for it would be two vocabularies for one fact (§4.1). §0.6's way out is rendered here
+  // exactly as it is on that screen, so the frame still reads as a screen and not as a failure.
   if (mode === 'edit' && !resolved) {
     return (
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
         <CancelControl styles={styles} />
         {/* Empty, and still here: it is the same scroll the fields mount into, so nothing that
-            is on screen moves when they do. No `formHeadingRow` inside it — that row exists to
-            carry the heading and §2.4's `StatusControl`, and neither can be shown from a dive
-            nobody has read: the control would be sitting on a status read off nothing, and a
-            diver who moved it in that moment would be moving a guess. */}
+            is on screen moves when they do. No `formHeadingRow` inside it — that row carries the
+            heading, which is withheld until there is a dive to be the heading of. */}
         <ScrollView style={styles.formScroll} contentContainerStyle={styles.formScrollContent} />
       </View>
     );
   }
+
+  /**
+   * On *Fill in*, a row a site pick there filled says so (#40): the form's *from the site*, the
+   * words the closed *Water & entry* group already says the same thing with (`waterLine`). The
+   * full layout passes nothing, as it always has — its rows sit inside that group.
+   */
+  const fromTheSite = (field: 'entry' | 'waterBody' | 'salinity') =>
+    filling && carried.fromSite.has(field) ? t('field.fromTheSite') : undefined;
+
+  /**
+   * **The form's own rows, one element each, for the two layouts that draw them** (#40): the full
+   * form below, and the *Fill in* page's clusters, which ask for the same fields with the same
+   * controls — the site row that opens the picker, the figures with their units, the chips, tiles
+   * and rating dots — so the two pages can never draw one field two ways. Only one layout is
+   * mounted at a time, so a field still has one `Controller` on screen (the core strip's note).
+   */
+  const rows: Record<SharedRow, ReactNode> = {
+    siteName: (
+      <ControlledPlaceField
+        control={control}
+        name="siteName"
+        label={t('field.site')}
+        scheme={scheme}
+        carryOver={carryOver}
+        onPairedId={setPairedId}
+        diveContext={diveContext}
+        signedIn={signedIn}
+        pickerOpenRef={pickerOpenRef}
+      />
+    ),
+    maxDepthM: (
+      <ControlledTextField
+        control={control}
+        carryOver={carryOver}
+        name="maxDepthM"
+        label={t('field.maxDepth')}
+        scheme={scheme}
+        keyboardType="decimal-pad"
+        mono
+        unit={unitLabel('depth', units)}
+        // Issue #6's figure glyphs: the two depths say which depth they are with a drawing as
+        // well as a word, in the label's own muted ink (§0.6). Neither is ever a curve (§0.4).
+        leading={<DepthGlyph depth="max" scheme={scheme} />}
+      />
+    ),
+    avgDepthM: (
+      <ControlledTextField
+        control={control}
+        carryOver={carryOver}
+        name="avgDepthM"
+        label={t('field.avgDepth')}
+        scheme={scheme}
+        keyboardType="decimal-pad"
+        mono
+        unit={unitLabel('depth', units)}
+        leading={<DepthGlyph depth="avg" scheme={scheme} />}
+      />
+    ),
+    durationMin: (
+      <ControlledTextField
+        control={control}
+        carryOver={carryOver}
+        name="durationMin"
+        label={t('field.duration')}
+        scheme={scheme}
+        keyboardType="decimal-pad"
+        mono
+        // A literal, where every unit-bearing field beside it reads `unitLabel(...)`:
+        // duration has no pair (§3 lists four, format/units.ts says why), and a dive is
+        // 47 minutes long wherever it is dived.
+        unit="min"
+      />
+    ),
+    // A picker rather than a text field, for a quieter version of the defect the date carries
+    // (§10, M1d): a typo in a typed `HH:MM` never blocked a save, it silently dropped the dive out
+    // of §2.5's time-ordering and voided its surface interval. `optional`, because `timeIn` stays
+    // `optionalText` — a diver who did not note an entry time saves without one.
+    //
+    // **It is the ENTRY time**, which the name has been asked about: `timeOut` is computed from
+    // this plus duration (derived.ts) and gets no control at all, and §2.1's surface interval runs
+    // from one dive's end to the next one's start. §0.6 marks both as computed rather than asking
+    // for them.
+    timeIn: (
+      <ControlledDateTimeField control={control} name="timeIn" label={t('field.timeIn')} mode="time" scheme={scheme} optional day={chosenDate} />
+    ),
+    // **Weather leads** *Conditions* (M1i): it is the first thing anyone notices about a dive day,
+    // and it was the last row of that group.
+    weather: (
+      <ControlledOptionField
+        control={control}
+        carryOver={carryOver}
+        name="weather"
+        label={t('field.weather')}
+        options={WEATHER_VALUES}
+        displayLabel={(option) => formatWeather(option) ?? option}
+        scheme={scheme}
+        layout="tiles"
+        icon={drawnIcon('weather')}
+      />
+    ),
+    waterTempC: (
+      <ControlledTextField
+        control={control}
+        carryOver={carryOver}
+        name="waterTempC"
+        label={t('field.waterTemp')}
+        scheme={scheme}
+        keyboardType="decimal-pad"
+        mono
+        unit={unitLabel('temperature', units)}
+      />
+    ),
+    airTempC: (
+      <ControlledTextField control={control} carryOver={carryOver} name="airTempC" label={t('field.airTemp')} scheme={scheme} keyboardType="decimal-pad" mono unit={unitLabel('temperature', units)} />
+    ),
+    // Two visibility fields, deliberately (§10): nobody measures visibility, so the scale is the
+    // primary and the distance is an optional refinement for divers who estimate one. They carry
+    // two different labels because two rows both reading "Visibility" would be unreadable in a
+    // column and identical to a screen reader — the same pair of labels `DiveDetailScreen`'s
+    // `conditionsFields` uses, so one subject reads the same way on both screens.
+    //
+    // **`Visibility distance` was re-examined in M1h and kept**, which is worth recording because
+    // it reads as clumsy and the clumsiness is the point. It is the only wording available that
+    // survives being read ALONE: a row labelled `Distance` means what it means only because a
+    // Visibility row happens to sit above it, which is the same "half a phrase" objection that
+    // moved `partly` out of `WEATHER_VALUES` this milestone, and a screen reader reaches this row
+    // without the one above it. Nothing shorter is honest, and the label lives on two screens, so
+    // a change costs a matched edit for a word that would still say less. `Weights`/`Weighting` is
+    // the same pair one group down and reads no better.
+    visibility: (
+      <ControlledOptionField
+        control={control}
+        carryOver={carryOver}
+        name="visibility"
+        label={t('field.visibility')}
+        options={VISIBILITY_VALUES}
+        displayLabel={(option) => formatVisibility(option) ?? option}
+        scheme={scheme}
+      />
+    ),
+    visibilityM: (
+      <ControlledTextField
+        control={control}
+        carryOver={carryOver}
+        name="visibilityM"
+        label={t('field.visibilityDistance')}
+        scheme={scheme}
+        keyboardType="decimal-pad"
+        mono
+        unit={unitLabel('depth', units)}
+      />
+    ),
+    // The three 0–3 scales, as chips rather than as `0-3` text boxes (M1h, the owner: "No one will
+    // write numbers there, we should provide chips to choose from"). The vocabulary is
+    // `CONDITION_SCALE_VALUES` — one list for all three, since the levels are one fact — and the
+    // words are display.ts's, since level 0 is *Flat* water but *no* current.
+    //
+    // **None of the three carries a mark, and neither does Visibility or Weather** (M1i, the
+    // owner's call, §10). They did: counted arrows, counting bars, SF Symbols' own skies, and they
+    // satisfied §0.6's no-legend test rather than waiving it. Two measured costs took them out
+    // anyway — *Current* and *Surge* wrapped to a second line because of them, and one bar beside
+    // *Visibility low* read as punctuation. §9's shelf carries what replaces them: a set drawn for
+    // this app, with `Entry`'s shore and boat as the standard it has to beat. This is not a row
+    // waiting to be finished one glyph at a time.
+    waves: (
+      <ControlledOptionField
+        control={control}
+        carryOver={carryOver}
+        name="waves"
+        label={t('field.waves')}
+        options={CONDITION_SCALE_VALUES}
+        displayLabel={(level) => formatWaves(level) ?? String(level)}
+        scheme={scheme}
+        layout="tiles"
+        columns={4}
+        icon={drawnIcon('waves')}
+      />
+    ),
+    current: (
+      <ControlledOptionField
+        control={control}
+        carryOver={carryOver}
+        name="current"
+        label={t('field.current')}
+        options={CONDITION_SCALE_VALUES}
+        displayLabel={(level) => formatCurrent(level) ?? String(level)}
+        scheme={scheme}
+      />
+    ),
+    surge: (
+      <ControlledOptionField
+        control={control}
+        carryOver={carryOver}
+        name="surge"
+        label={t('field.surge')}
+        options={CONDITION_SCALE_VALUES}
+        displayLabel={(level) => formatSurge(level) ?? String(level)}
+        scheme={scheme}
+      />
+    ),
+    entry: (
+      <ControlledOptionField
+        control={control}
+        carryOver={carryOver}
+        name="entry"
+        label={t('field.entry')}
+        options={ENTRY_VALUES}
+        displayLabel={(option) => formatEntry(option) ?? option}
+        scheme={scheme}
+        // A tile row since issue #6, with Ponor's own drawings in place of the SF Symbols
+        // `EntryIcon` used to fetch. `drawnIcon` owns which values have one (*other* does
+        // not), so this call site does not repeat that judgement.
+        layout="tiles"
+        icon={drawnIcon('entry')}
+        caption={fromTheSite('entry')}
+        // Each row in *Water & entry* keeps the open group open (#63's review).
+        onPicked={keepWaterOpen}
+      />
+    ),
+    waterBody: (
+      <ControlledOptionField
+        control={control}
+        carryOver={carryOver}
+        name="waterBody"
+        label={t('field.waterBody')}
+        options={WATER_BODY_VALUES}
+        displayLabel={(option) => formatWaterBody(option) ?? option}
+        scheme={scheme}
+        layout="tiles"
+        icon={drawnIcon('waterBody')}
+        caption={fromTheSite('waterBody')}
+        onPicked={(previous, chosen) => {
+          keepWaterOpen();
+          onWaterBodyPicked(previous, chosen);
+        }}
+      />
+    ),
+    // **Salinity after the water body, and not at all for the ocean** (#53, the owner's call): the
+    // water body sets the salinity, so the answer sits under the question that decides it. The
+    // ocean's is salt and nothing to ask — the value is still the form's, written by
+    // `onWaterBodyPicked` or the seed, and a new dive is saved salt whatever it holds
+    // (`oceanIsSalt`). Any other water body shows the row, with *from the water body* at its end
+    // while the rule is what chose it.
+    salinity: isOcean(waterBodyNow) ? null : (
+      <ControlledOptionField
+        control={control}
+        carryOver={carryOver}
+        name="salinity"
+        label={t('field.salinity')}
+        options={SALINITY_VALUES}
+        displayLabel={(option) => formatSalinity(option) ?? option}
+        scheme={scheme}
+        caption={carried.fromWaterBody.has('salinity') ? t('field.fromWaterBody') : fromTheSite('salinity')}
+        onPicked={(previous, chosen) => {
+          keepWaterOpen();
+          pinSalinity(previous, chosen);
+        }}
+      />
+    ),
+    // The judgement beside the number, and §10's sharper example of why both: "6 kg" means
+    // nothing on its own, and "6 kg, and I was over" is what a diver uses to dial in the next dive.
+    // Fresh every dive, unlike the kilos beside it — a weighting that felt right in a 7 mm suit in
+    // fresh water is the most misleading thing this form could prefill (carryOver.ts).
+    weightsFeel: (
+      <ControlledOptionField
+        control={control}
+        carryOver={carryOver}
+        name="weightsFeel"
+        label={t('field.weighting')}
+        options={WEIGHTS_FEEL_VALUES}
+        displayLabel={(option) => formatWeightsFeel(option) ?? option}
+        scheme={scheme}
+      />
+    ),
+    title: <ControlledTextField control={control} carryOver={carryOver} name="title" label={t('field.title')} scheme={scheme} />,
+    notes: <ControlledTextField control={control} carryOver={carryOver} name="notes" label={t('field.notes')} scheme={scheme} multiline />,
+    rating: <ControlledRatingField control={control} scheme={scheme} />,
+  };
+
+  /**
+   * **The *Fill in* page** (#40, the spec's strip 3), while it has something to ask (`filling`):
+   * *Fill in dive #N* and the muted line naming the dive (`fillDiveLine`); the cluster *Missing*,
+   * holding the missing basics as the form's own rows — the site row, the rows a pick there changed
+   * (`siteRows`, in `SITE_ROWS`' order, the *Cylinder* row among them), max depth, duration, and a
+   * pressure row per back-gas cylinder lacking one (`pressurePositions`, with a side a split there
+   * added); the cluster *You usually add*, the usual
+   * extras in the form's own order, absent when there are none; and *Open the full form*. The
+   * clusters are the detail's cluster labels (`fillClusterTitle`), each over its rows on the form's
+   * hairline. The save is the footer's, the same `onValid` as an edit.
+   *
+   * **One block in the scroll**, so the board's spacing (`fillDiveLine`, `fillClusterHeader`,
+   * `fillFullForm`) is the page's rather than `formScrollContent`'s gap between every child.
+   */
+  const fillPage =
+    !filling || ask === null ? null : (
+      <View>
+        <View style={styles.formHeadingRow}>
+          <Text style={styles.formHeading}>
+            {t('unfinished.fillHeading', { number: (target === null ? undefined : numbers.get(target.id)) ?? '—' })}
+          </Text>
+        </View>
+        {target !== null && <Text style={styles.fillDiveLine}>{fillDiveLine(target, units)}</Text>}
+        {ask.basics.length > 0 && (
+          <>
+            <View style={styles.fillClusterHeader}>
+              <Text style={styles.fillClusterTitle}>{t('unfinished.clusterMissing')}</Text>
+            </View>
+            {ask.basics.includes('site') && rows.siteName}
+            {SITE_ROWS.filter((row) => siteRows.has(row)).map((row) => (
+              <Fragment key={row}>
+                {row === 'cylinder' ? (
+                  <BackGasCylinderRow
+                    control={control}
+                    setValue={setValue}
+                    getValues={getValues}
+                    units={units}
+                    scheme={scheme}
+                    carryOver={carryOver}
+                    country={country}
+                    onBackGasInserted={noteBackGasInserted}
+                  />
+                ) : (
+                  rows[row]
+                )}
+              </Fragment>
+            ))}
+            {ask.basics.includes('maxDepth') && rows.maxDepthM}
+            {ask.basics.includes('duration') && rows.durationMin}
+            <BackGasPressureRows control={control} units={units} scheme={scheme} positions={pressurePositions} />
+          </>
+        )}
+        {ask.extras.length > 0 && (
+          <>
+            <View style={styles.fillClusterHeader}>
+              <Text style={styles.fillClusterTitle}>{t('unfinished.clusterUsual')}</Text>
+            </View>
+            {ask.extras.map((extra) => (
+              <Fragment key={extra}>{rows[extra]}</Fragment>
+            ))}
+          </>
+        )}
+        {/* A text row on the form's hairline, not a card: it changes the page in place rather than
+            going anywhere, and the words say so. Announced as one sentence, title then note. */}
+        <Pressable
+          style={styles.fillFullForm}
+          onPress={openFullForm}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('unfinished.fullForm')}, ${t('unfinished.fullFormNote')}`}
+        >
+          <Text style={styles.fillFullFormTitle}>{t('unfinished.fullForm')}</Text>
+          <Text style={styles.fillFullFormNote}>{t('unfinished.fullFormNote')}</Text>
+        </Pressable>
+      </View>
+    );
 
   return (
     // The top clearance is the device's (`screenTopInset`, theme/styles.ts), the same owner
@@ -3129,19 +3645,17 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
           `setFocus`; past the last text field on screen it puts the keyboard away. And the
           scroll keeps whichever field is focused — its suggestion list included — in the part
           of the form the keyboard leaves visible (2026-11-14, both found on a phone; see
-          components/FocusChain.tsx and components/FormReveal.tsx). */}
-      <FocusChainProvider order={fieldOrder} focus={(name) => setFocus(name as FieldPath<DiveFormInput>)} onEnd={Keyboard.dismiss}>
+          components/FocusChain.tsx and components/FormReveal.tsx). The *Fill in* page walks its
+          own rows top to bottom (`fillOrder`). */}
+      <FocusChainProvider order={filling ? fillOrder : fieldOrder} focus={(name) => setFocus(name as FieldPath<DiveFormInput>)} onEnd={Keyboard.dismiss}>
       <RevealingScrollView style={styles.formScroll} contentContainerStyle={styles.formScrollContent} keyboardShouldPersistTaps="handled">
-        {/* The header row (§2.4): what this form is, and the control that decides it. The
-            heading is `headingFor`'s alone — it reads what the SAVE will do, from the
-            control's live value and the dive's stored status together, so it can no longer
-            promise to complete a dive the save is going to leave planned. Reached only once the
-            dives read has answered (the branch above), so a `null` stored status here means
-            create mode or a dive that genuinely is not in the logbook — never "not looked
-            yet". */}
+        {/* The *Fill in* page while it has something to ask (`fillPage`); otherwise, and once
+            *Open the full form* is pressed, the full form over the same form state. */}
+        {fillPage ?? (
+        <>
+        {/* The header row: what this form is — `headingFor`'s alone, from the mode. */}
         <View style={styles.formHeadingRow}>
           <Text style={styles.formHeading}>{heading}</Text>
-          <StatusControl control={control} scheme={scheme} />
         </View>
 
         {/* §0.6's carried caption — see `carriedFromLabel` for why it exists, why it is not a
@@ -3197,17 +3711,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
           {/* Chosen on a page of their own rather than typed (issue #19): each row opens *Choose
               a site* / *Choose a centre*, and the pick comes back through `setPairedId`, the one
               path that sets §6's pair and §2.1's site defaults. */}
-          <ControlledPlaceField
-            control={control}
-            name="siteName"
-            label={t('field.site')}
-            scheme={scheme}
-            carryOver={carryOver}
-            onPairedId={setPairedId}
-            diveContext={diveContext}
-            signedIn={signedIn}
-            pickerOpenRef={pickerOpenRef}
-          />
+          {rows.siteName}
           <ControlledPlaceField
             control={control}
             name="centerName"
@@ -3243,54 +3747,10 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             fills them on every dive fills them without a gesture, and collapsible for the diver
             who does not. */}
         <FormGroup {...groupProps('times')}>
-          <ControlledTextField
-            control={control}
-            carryOver={carryOver}
-            name="maxDepthM"
-            label={t('field.maxDepth')}
-            scheme={scheme}
-            keyboardType="decimal-pad"
-            mono
-            unit={unitLabel('depth', units)}
-            // Issue #6's figure glyphs: the two depths say which depth they are with a drawing as
-            // well as a word, in the label's own muted ink (§0.6). Neither is ever a curve (§0.4).
-            leading={<DepthGlyph depth="max" scheme={scheme} />}
-          />
-          <ControlledTextField
-            control={control}
-            carryOver={carryOver}
-            name="avgDepthM"
-            label={t('field.avgDepth')}
-            scheme={scheme}
-            keyboardType="decimal-pad"
-            mono
-            unit={unitLabel('depth', units)}
-            leading={<DepthGlyph depth="avg" scheme={scheme} />}
-          />
-          <ControlledTextField
-            control={control}
-            carryOver={carryOver}
-            name="durationMin"
-            label={t('field.duration')}
-            scheme={scheme}
-            keyboardType="decimal-pad"
-            mono
-            // A literal, where every unit-bearing field beside it reads `unitLabel(...)`:
-            // duration has no pair (§3 lists four, format/units.ts says why), and a dive is
-            // 47 minutes long wherever it is dived.
-            unit="min"
-          />
-          {/* A picker rather than a text field, for a quieter version of the defect the date
-              carries (§10, M1d): a typo in a typed `HH:MM` never blocked a save, it silently
-              dropped the dive out of §2.5's time-ordering and voided its surface interval.
-              `optional`, because `timeIn` stays `optionalText` — a diver who did not note an
-              entry time saves without one.
-
-              **It is the ENTRY time**, which the name has been asked about: `timeOut` is
-              computed from this plus duration (derived.ts) and gets no control at all, and
-              §2.1's surface interval runs from one dive's end to the next one's start. §0.6
-              marks both as computed rather than asking for them. */}
-          <ControlledDateTimeField control={control} name="timeIn" label={t('field.timeIn')} mode="time" scheme={scheme} optional day={chosenDate} />
+          {rows.maxDepthM}
+          {rows.avgDepthM}
+          {rows.durationMin}
+          {rows.timeIn}
         </FormGroup>
 
         {/* *Gas & cylinders* (#44): the gas, one row for the back gas's cylinder, and its
@@ -3315,109 +3775,14 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             *salinity* and *water body* sat in here and are not conditions; they are below, in
             a group of their own. */}
         <FormGroup {...groupProps('conditions')}>
-          {/* **Weather leads** (M1i): it is the first thing anyone notices about a dive day,
-              and it was the last row of this group. */}
-          <ControlledOptionField
-            control={control}
-            carryOver={carryOver}
-            name="weather"
-            label={t('field.weather')}
-            options={WEATHER_VALUES}
-            displayLabel={(option) => formatWeather(option) ?? option}
-            scheme={scheme}
-            layout="tiles"
-            icon={drawnIcon('weather')}
-          />
-          <ControlledTextField
-            control={control}
-            carryOver={carryOver}
-            name="waterTempC"
-            label={t('field.waterTemp')}
-            scheme={scheme}
-            keyboardType="decimal-pad"
-            mono
-            unit={unitLabel('temperature', units)}
-          />
-          <ControlledTextField control={control} carryOver={carryOver} name="airTempC" label={t('field.airTemp')} scheme={scheme} keyboardType="decimal-pad" mono unit={unitLabel('temperature', units)} />
-          {/* Two visibility fields, deliberately (§10): nobody measures visibility, so the
-              scale is the primary and the distance is an optional refinement for divers who
-              estimate one. They carry two different labels because two rows both reading
-              "Visibility" would be unreadable in a column and identical to a screen reader —
-              the same pair of labels `DiveDetailScreen`'s `conditionsFields` uses, so one
-              subject reads the same way on both screens.
-
-              **`Visibility distance` was re-examined in M1h and kept**, which is worth
-              recording because it reads as clumsy and the clumsiness is the point. It is the
-              only wording available that survives being read ALONE: a row labelled `Distance`
-              means what it means only because a Visibility row happens to sit above it, which
-              is the same "half a phrase" objection that moved `partly` out of `WEATHER_VALUES`
-              this milestone, and a screen reader reaches this row without the one above it.
-              Nothing shorter is honest, and the label lives on two screens, so a change costs a
-              matched edit for a word that would still say less. `Weights`/`Weighting` is the
-              same pair one group down and reads no better. */}
-          <ControlledOptionField
-            control={control}
-            carryOver={carryOver}
-            name="visibility"
-            label={t('field.visibility')}
-            options={VISIBILITY_VALUES}
-            displayLabel={(option) => formatVisibility(option) ?? option}
-            scheme={scheme}
-          />
-          <ControlledTextField
-            control={control}
-            carryOver={carryOver}
-            name="visibilityM"
-            label={t('field.visibilityDistance')}
-            scheme={scheme}
-            keyboardType="decimal-pad"
-            mono
-            unit={unitLabel('depth', units)}
-          />
-          {/* The three 0–3 scales, as chips rather than as `0-3` text boxes (M1h, the owner:
-              "No one will write numbers there, we should provide chips to choose from"). The
-              vocabulary is `CONDITION_SCALE_VALUES` — one list for all three, since the levels
-              are one fact — and the words are display.ts's, since level 0 is *Flat* water but
-              *no* current.
-
-              **None of the three carries a mark, and neither does Visibility or Weather**
-              (M1i, the owner's call, §10). They did: counted arrows, counting bars, SF
-              Symbols' own skies, and they satisfied §0.6's no-legend test rather than waiving
-              it. Two measured costs took them out anyway — *Current* and *Surge* wrapped to a
-              second line because of them, and one bar beside *Visibility low* read as
-              punctuation. §9's shelf carries what replaces them: a set drawn for this app,
-              with `Entry`'s shore and boat as the standard it has to beat. This is not a row
-              waiting to be finished one glyph at a time. */}
-          <ControlledOptionField
-            control={control}
-            carryOver={carryOver}
-            name="waves"
-            label={t('field.waves')}
-            options={CONDITION_SCALE_VALUES}
-            displayLabel={(level) => formatWaves(level) ?? String(level)}
-            scheme={scheme}
-            layout="tiles"
-            columns={4}
-            icon={drawnIcon('waves')}
-          />
-          <ControlledOptionField
-            control={control}
-            carryOver={carryOver}
-            name="current"
-            label={t('field.current')}
-            options={CONDITION_SCALE_VALUES}
-            displayLabel={(level) => formatCurrent(level) ?? String(level)}
-            scheme={scheme}
-          />
-          <ControlledOptionField
-            control={control}
-            carryOver={carryOver}
-            name="surge"
-            label={t('field.surge')}
-            options={CONDITION_SCALE_VALUES}
-            displayLabel={(level) => formatSurge(level) ?? String(level)}
-            scheme={scheme}
-          />
+          {rows.weather}
+          {rows.waterTempC}
+          {rows.airTempC}
+          {rows.visibility}
+          {rows.visibilityM}
+          {rows.waves}
+          {rows.current}
+          {rows.surge}
         </FormGroup>
 
         {/* §2.2's *Water & entry* (M1i, the owner's call): where you are, which *Conditions*
@@ -3430,59 +3795,9 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             dive's place is its site and the site carries the position (the owner's call of
             2026-11-16). */}
         <FormGroup {...groupProps('water')}>
-          <ControlledOptionField
-            control={control}
-            carryOver={carryOver}
-            name="entry"
-            label={t('field.entry')}
-            options={ENTRY_VALUES}
-            displayLabel={(option) => formatEntry(option) ?? option}
-            scheme={scheme}
-            // A tile row since issue #6, with Ponor's own drawings in place of the SF Symbols
-            // `EntryIcon` used to fetch. `drawnIcon` owns which values have one (*other* does
-            // not), so this call site does not repeat that judgement.
-            layout="tiles"
-            icon={drawnIcon('entry')}
-            // Each row in here keeps the open group open (#63's review).
-            onPicked={keepWaterOpen}
-          />
-          <ControlledOptionField
-            control={control}
-            carryOver={carryOver}
-            name="waterBody"
-            label={t('field.waterBody')}
-            options={WATER_BODY_VALUES}
-            displayLabel={(option) => formatWaterBody(option) ?? option}
-            scheme={scheme}
-            layout="tiles"
-            icon={drawnIcon('waterBody')}
-            onPicked={(previous, chosen) => {
-              keepWaterOpen();
-              onWaterBodyPicked(previous, chosen);
-            }}
-          />
-          {/* **Salinity after the water body, and not at all for the ocean** (#53, the owner's
-              call): the water body sets the salinity, so the answer sits under the question that
-              decides it. The ocean's is salt and nothing to ask — the value is still the form's,
-              written by `onWaterBodyPicked` or the seed, and a new dive is saved salt whatever it
-              holds (`oceanIsSalt`). Any other water body shows the
-              row, with *from the water body* at its end while the rule is what chose it. */}
-          {!isOcean(waterBodyNow) && (
-            <ControlledOptionField
-              control={control}
-              carryOver={carryOver}
-              name="salinity"
-              label={t('field.salinity')}
-              options={SALINITY_VALUES}
-              displayLabel={(option) => formatSalinity(option) ?? option}
-              scheme={scheme}
-              caption={carried.fromWaterBody.has('salinity') ? t('field.fromWaterBody') : undefined}
-              onPicked={(previous, chosen) => {
-                keepWaterOpen();
-                pinSalinity(previous, chosen);
-              }}
-            />
-          )}
+          {rows.entry}
+          {rows.waterBody}
+          {rows.salinity}
         </FormGroup>
 
         {/* A several-way site asks its entry here, under the CLOSED group and only while it is
@@ -3553,20 +3868,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
             mono
             unit={unitLabel('weight', units)}
           />
-          {/* The judgement beside the number, and §10's sharper example of why both: "6 kg"
-              means nothing on its own, and "6 kg, and I was over" is what a diver uses to dial
-              in the next dive. Fresh every dive, unlike the kilos beside it — a weighting that
-              felt right in a 7 mm suit in fresh water is the most misleading thing this form
-              could prefill (carryOver.ts). */}
-          <ControlledOptionField
-            control={control}
-            carryOver={carryOver}
-            name="weightsFeel"
-            label={t('field.weighting')}
-            options={WEIGHTS_FEEL_VALUES}
-            displayLabel={(option) => formatWeightsFeel(option) ?? option}
-            scheme={scheme}
-          />
+          {rows.weightsFeel}
         </FormGroup>
 
         <FormGroup {...groupProps('people')}>
@@ -3603,10 +3905,12 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
         </FormGroup>
 
         <FormGroup {...groupProps('notes')}>
-          <ControlledTextField control={control} carryOver={carryOver} name="title" label={t('field.title')} scheme={scheme} />
-          <ControlledTextField control={control} carryOver={carryOver} name="notes" label={t('field.notes')} scheme={scheme} multiline />
-          <ControlledRatingField control={control} scheme={scheme} />
+          {rows.title}
+          {rows.notes}
+          {rows.rating}
         </FormGroup>
+        </>
+        )}
       </RevealingScrollView>
       </FocusChainProvider>
 
@@ -3653,14 +3957,11 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
           onPress={() => handleSubmit(onValid)()}
           disabled={saving}
           accessibilityRole="button"
-          // "Save dive" or "Save plan", from the one place that decides (`saveLabelFor`) —
-          // the button says what it will do, so the diver never has to remember which state
-          // the control above is in to know what pressing this means. The visible label and
-          // the announced one are the same string for the same reason.
-          accessibilityLabel={saveLabelFor(chosenStatus)}
+          // The visible label and the announced one are the same string, from one key.
+          accessibilityLabel={t('form.saveDive')}
           accessibilityState={{ disabled: saving }}
         >
-          <Text style={styles.actionLabel}>{saveLabelFor(chosenStatus)}</Text>
+          <Text style={styles.actionLabel}>{t('form.saveDive')}</Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>

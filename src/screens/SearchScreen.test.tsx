@@ -429,8 +429,8 @@ it('stops clearing the home indicator once the keyboard is covering it', async (
 it('dates each result, since nothing on this screen says when a dive was', async () => {
   stubDives({
     dives: [
-      dive({ id: 'a', status: 'logged', date: '2026-06-12', siteName: 'Marsa Shona', timeIn: '09:15' }),
-      dive({ id: 'b', status: 'logged', date: '2026-08-20', siteName: 'Marsa Shona', timeIn: '13:40' }),
+      dive({ id: 'a', date: '2026-06-12', siteName: 'Marsa Shona', timeIn: '09:15' }),
+      dive({ id: 'b', date: '2026-08-20', siteName: 'Marsa Shona', timeIn: '13:40' }),
     ],
     numbers: new Map([
       ['a', 7],

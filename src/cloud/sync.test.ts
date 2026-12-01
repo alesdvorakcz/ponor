@@ -113,7 +113,7 @@ function eqId(table: PushableTable, id: string) {
   return eq(table.id, id);
 }
 
-/** The stored row, whole, past the tombstone and status filters every read applies. */
+/** The stored row, whole, past the tombstone filter every read applies. */
 async function storedRow(table: PushableTable, id: string): Promise<Record<string, unknown>> {
   const rows = await db.select().from(table).where(eqId(table, id));
   const row = rows.at(0);
@@ -309,19 +309,41 @@ describe('push (§7.1)', () => {
     expect(await isDirty(dives, dive.id)).toBe(false);
   });
 
-  it('keeps a planned dive planned, on its first push and on an edit (PR #97 review)', async () => {
-    // A dive's `status` is the diver's: push_changes writes it on insert and on update. Only the
-    // catalogue's `status` is the admin's. A fake that refused `status` on every table answered a
-    // planned dive as `logged`, and the client applied that canonical row over the plan.
-    const dive = await createDive(db, { date: '2026-12-24', status: 'planned' });
-    await pushPendingRows(db, client);
-    expect(server.rows('dives').find((row) => row.id === dive.id)?.status).toBe('planned');
-    expect((await getDive(db, dive.id))?.status).toBe('planned');
+  /**
+   * **An edited legacy plan ends as `logged`, on the server and here** (#40, in place of PR #97's
+   * "keeps a planned dive planned", whose premise #40 removed). Nothing in this build reads
+   * `status` and `updateDive` writes `'logged'`, but an older build on the diver's other phone
+   * still reads it. Since #91 the server lays a push over the row it holds, so a push that left
+   * the column out would keep `'planned'` there — and hand it back here in the canonical row, over
+   * the `'logged'` the edit wrote. So the push carries the stored column (`pendingDives`).
+   *
+   * A server whose clock is ahead, so that canonical row really is applied here (as in "takes the
+   * server's stamp" above), and a legacy row that arrives the way one does: pulled.
+   */
+  it('ends a legacy plan on the server and on the device when the dive is edited (#40)', async () => {
+    const ahead = new FakeSyncServer({ startAt: '2099-01-01T00:00:00.000Z' });
+    const aheadClient = fakeSupabaseClient(ahead) as unknown as SupabaseClient;
+    ahead.seed('dives', wireRow('dives', { id: 'legacy', status: 'planned', date: '2026-08-16' }));
+    await pullChanges(db, aheadClient);
+    expect((await storedRow(dives, 'legacy')).status).toBe('planned');
 
-    await updateDive(db, dive.id, { notes: 'boat at 8' });
-    await pushPendingRows(db, client);
-    expect(server.rows('dives').find((row) => row.id === dive.id)?.status).toBe('planned');
-    expect((await getDive(db, dive.id))?.status).toBe('planned');
+    await updateDive(db, 'legacy', { notes: 'boat at 8' });
+    expect(await pushPendingRows(db, aheadClient)).toBe(1);
+
+    expect(ahead.row('dives', 'legacy')?.status).toBe('logged');
+    expect((await storedRow(dives, 'legacy')).status).toBe('logged');
+    expect((await storedRow(dives, 'legacy')).updatedAt).toBe(ahead.row('dives', 'legacy')?.updated_at);
+  });
+
+  /** The other half: a legacy plan nobody touched is not a pending row, so nothing rewrites it. */
+  it('leaves a legacy plan nobody edited as it is stored, on both sides (#40)', async () => {
+    server.seed('dives', wireRow('dives', { id: 'legacy', status: 'planned', date: '2026-08-16' }));
+    await pullChanges(db, client);
+
+    expect(await pushPendingRows(db, client)).toBe(0);
+    expect(server.calls.filter((call) => call.rpc === PUSH_RPC)).toEqual([]);
+    expect(server.row('dives', 'legacy')?.status).toBe('planned');
+    expect((await storedRow(dives, 'legacy')).status).toBe('planned');
   });
 
   /**

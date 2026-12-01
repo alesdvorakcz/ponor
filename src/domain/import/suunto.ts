@@ -159,7 +159,6 @@ export const suuntoJsonImporter: DiveImporter = {
         avgDepthM: num(header?.Depth?.Avg),
         waterTempC: celsius(deepest?.Temperature),
         tanks,
-        status: 'logged',
         importDevice,
       },
     };

@@ -1,5 +1,5 @@
 import { compareDiveOrder } from './diveNumber';
-import { logbookStats, sitesVisited } from './logbookStats';
+import { logbookStats, distinctSites, hasHappened } from './logbookStats';
 import { altNamesIn, foldForMatching } from './search';
 import { type Dive, type DiveSite } from './types';
 
@@ -300,30 +300,39 @@ export interface SuggestionHistory {
  * *Dived here* rows (`domain/placePicker.ts`: the dives paired to a catalogue row). Each caller
  * decides which dives; this decides what is said about them, so the two cannot drift.
  *
- * `logbookStats` and `sitesVisited` (domain/logbookStats.ts) own the population rule — logged
- * dives only — and the deepest figure, so a row cannot say "3 dives" about a place the Dives
- * header and the Stats tab would count differently. `lastDate` is the newest logged dive's own
- * date; a planned dive at a place is not a dive done there, so a set only planned dives make up
- * reads as nothing done rather than as a date in the future.
+ * `logbookStats` and `distinctSites` (domain/logbookStats.ts) own the population rule — every
+ * dive — and the deepest figure, so a row cannot say "3 dives" about a place the Dives header
+ * and the Stats tab would count differently. `lastDate` is the newest dive's own date.
+ *
+ * **Only dives that have happened** (`hasHappened`, the PR review of #40): a history says where
+ * the diver has been and when last, as Stats' sites visited and *days since* do, so a dive
+ * written ahead for a trip neither counts nor reads as *last <tomorrow>* until its day comes.
+ * `today` is a parameter, as theirs is, so this stays pure and its tests need no clock.
  */
-export function historyOf(dives: readonly Dive[]): SuggestionHistory {
-  const stats = logbookStats(dives);
+export function historyOf(dives: readonly Dive[], today: string): SuggestionHistory {
+  const happened = dives.filter((d) => d && hasHappened(d.date, today));
+  const stats = logbookStats(happened);
   let lastDate: string | null = null;
-  for (const d of dives) {
-    if (d.status !== 'logged' || typeof d.date !== 'string') continue;
+  for (const d of happened) {
+    if (typeof d.date !== 'string') continue;
     if (lastDate === null || d.date > lastDate) lastDate = d.date;
   }
-  return { dives: stats.dives, lastDate, deepestM: stats.deepestM, sites: sitesVisited(dives) };
+  return { dives: stats.dives, lastDate, deepestM: stats.deepestM, sites: distinctSites(happened) };
 }
 
-export function suggestionHistory(dives: readonly Dive[], field: SuggestedField, value: string): SuggestionHistory {
+export function suggestionHistory(
+  dives: readonly Dive[],
+  field: SuggestedField,
+  value: string,
+  today: string,
+): SuggestionHistory {
   const wanted = foldForMatching(value.trim());
   const under = dives.filter((d) => {
     if (d === null || d === undefined) return false;
     const raw = d[field];
     return typeof raw === 'string' && foldForMatching(raw.trim()) === wanted;
   });
-  return historyOf(under);
+  return historyOf(under, today);
 }
 
 /**

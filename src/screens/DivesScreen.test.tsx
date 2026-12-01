@@ -34,11 +34,11 @@ import { useWideLayout } from '../hooks/useWideLayout';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { formatDiveCount, formatPendingChanges, NON_BREAKING_SPACE } from '../format/display';
 import { setActiveLanguage } from '../i18n';
-import { completeDiveHref } from '../navigation/editDiveLink';
 import { depthBandColor } from '../theme/depth';
 import { themeFor } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
 import { logbookUnreadable } from '../domain/logbook';
+import { missingBasicsById } from '../domain/unfinished';
 import DivesScreen, { syncFailedMessage } from './DivesScreen';
 
 // Jest hoists jest.mock() calls above the imports above at transform time regardless of
@@ -62,7 +62,7 @@ jest.mock('../db/useDiveSampleShapes', () => ({
 jest.mock('../db/useDiveSamples', () => ({
   useDiveSamples: jest.fn(() => ({ samples: null, resolved: true, error: undefined })),
 }));
-// The embedded detail's other live read — a planned dive's one site (#27's second review) — for the
+// The embedded detail's other live read — a dive's one site (#27's second review) — for the
 // same reason: no `useLiveQuery` under Jest. No site, which is what a logged dive reads anyway.
 jest.mock('../db/useDiveSite', () => ({ useDiveSite: jest.fn(() => null) }));
 // The embedded detail resolves a dive's gear against the diver's own (#58); this diver owns none.
@@ -105,6 +105,12 @@ jest.mock('../db/dives', () => ({ reorderDivesForDate: jest.fn(), softDeleteDive
 // of which mentions wide layouts, is unaffected and keeps exercising the narrow layout.
 // Only the wide-layout tests near the bottom of this file set this to true.
 jest.mock('../hooks/useWideLayout', () => ({ useWideLayout: jest.fn() }));
+// The rule itself, untouched and watched: the missing tag's memo is a claim about how often the
+// screen asks it (#40's final review), which only a count of the calls can check.
+jest.mock('../domain/unfinished', () => {
+  const actual = jest.requireActual<typeof import('../domain/unfinished')>('../domain/unfinished');
+  return { ...actual, missingBasicsById: jest.fn(actual.missingBasicsById) };
+});
 // Needed once this screen can embed DiveDetailScreen.tsx (the wide layout, below): that
 // component imports both of these names from expo-router itself (see its own test file),
 // and Jest mocks a module once per test FILE regardless of which file under test does the
@@ -486,78 +492,6 @@ it("announces the empty state's primary action as a button", async () => {
   const t = await render(<DivesScreen />);
   const buttons = t.root ? t.root.queryAll((n) => n.props?.accessibilityRole === 'button') : [];
   expect(buttons).toHaveLength(1);
-});
-
-it('pins planned dives above logged ones under "Up next"', async () => {
-  stubDives({
-    dives: [dive({ id: 'p', date: '2026-09-01', status: 'planned' }), dive({ id: 'l', date: '2026-08-16' })],
-    numbers: new Map([['l', 12]]),
-    error: undefined,
-  });
-  const text = textIn(await render(<DivesScreen />)).join(' ');
-  expect(text).toContain('Up next');
-  expect(text.indexOf('Up next')).toBeLessThan(text.indexOf('12'));
-});
-
-// TripHeader.test.tsx already pins what each variant looks like; this is the proof that
-// THIS screen hands "Up next" the upNext variant and its own count, rather than dressing a
-// forward-looking queue as one more logged trip. Two planned dives and a logged one, so the
-// count is a number the section actually had to work out (not `dives.length`, and not a
-// constant that would read right for one dive).
-it('heads "Up next" with its dive count in full ink, not as another trip', async () => {
-  stubDives({
-    dives: [
-      dive({ id: 'p1', date: '2026-09-05', status: 'planned' }),
-      dive({ id: 'p2', date: '2026-09-01', status: 'planned' }),
-      dive({ id: 'l', date: '2026-08-16', siteName: 'Blue Hole' }),
-    ],
-    numbers: new Map([['l', 12]]),
-    error: undefined,
-  });
-  const t = await render(<DivesScreen />);
-  const styles = makeStyles('light'); // the scheme useColorScheme() reports under Jest
-  const texts = t.root ? t.root.queryAll((n) => n.type === 'Text') : [];
-
-  const upNext = texts.find((n) => n.children[0] === 'Up next');
-  const trip = texts.find((n) => n.children[0] === 'Blue Hole');
-  if (!upNext || !trip) throw new Error('expected both an "Up next" and a trip header');
-  const inkOf = (n: typeof upNext) =>
-    [n.props.style].flat(3).filter(Boolean).reduce((a: unknown, s: any) => s?.color ?? a, undefined);
-  expect(inkOf(upNext)).toBe(themeFor('light').fg);
-  expect(inkOf(trip)).toBe(themeFor('light').fgMuted);
-
-  // The count sits in the same trailing slot, and same style, a trip's date range uses.
-  const count = texts.find((n) => n.children[0] === '2 dives');
-  if (!count) throw new Error('"Up next" did not state how many dives are queued');
-  expect([count.props.style].flat(3).filter(Boolean)).toContain(styles.tripDateRange);
-});
-
-// useDives() hands back one order, newest-date-first (compareDiveOrder,
-// reversed) — correct for logged trips, but backwards within "Up next":
-// a planned dive further in the future sorts as "newest", so the mock
-// below is deliberately furthest-future-first, exactly what the real hook
-// would return. Three dives, not two, so a partial or coincidentally-right
-// reorder can't pass this by luck — only a genuine full reversal puts all
-// three in soonest-first order.
-it('orders "Up next" soonest-first, not newest-date-first', async () => {
-  stubDives({
-    dives: [
-      dive({ id: 'far', date: '2026-12-25', status: 'planned', siteName: 'Far Reef' }),
-      dive({ id: 'mid', date: '2026-10-10', status: 'planned', siteName: 'Mid Wall' }),
-      dive({ id: 'soon', date: '2026-09-05', status: 'planned', siteName: 'Soon Cave' }),
-    ],
-    numbers: new Map(),
-    error: undefined,
-  });
-  const text = textIn(await render(<DivesScreen />)).join(' ');
-  const soonIndex = text.indexOf('Soon Cave');
-  const midIndex = text.indexOf('Mid Wall');
-  const farIndex = text.indexOf('Far Reef');
-  expect(soonIndex).toBeGreaterThan(-1);
-  expect(midIndex).toBeGreaterThan(-1);
-  expect(farIndex).toBeGreaterThan(-1);
-  expect(soonIndex).toBeLessThan(midIndex);
-  expect(midIndex).toBeLessThan(farIndex);
 });
 
 it('surfaces a read error instead of rendering an empty logbook', async () => {
@@ -1213,36 +1147,30 @@ it('puts the logbook figures under the title, inside the scroll the title lives 
   expect(texts.indexOf(summary)).toBeGreaterThan(texts.findIndex((n) => n.children.includes('Dives')));
 });
 
-// **The exclusion §2.4 states, on the screen that renders both kinds of dive at once.** A
-// planned dive is "excluded from stats and dive numbering", and this is the assertion that
-// three ordinary logged dives could never make: the plan is on screen, in its own "Up next"
-// section, carrying a duration and a depth that would beat the logged ones on both figures —
-// and the line above it says two dives, not three.
-it('leaves the planned dive out of the figures while drawing it in the list', async () => {
-  const plan = dive({ status: 'planned', date: '2026-09-20', siteName: 'Silfra', durationMin: 90, maxDepthM: 45 });
+// **#40: every dive counts.** A dive written before diving is an ordinary dive, so the line
+// above the list counts it — its duration and depth are in the figures too, and the dive sits
+// in its trip like any other.
+it('counts a dive dated ahead in the figures as well as drawing it in the list', async () => {
+  const plan = dive({ date: '2026-09-20', siteName: 'Silfra', durationMin: 90, maxDepthM: 45 });
   const a = dive({ date: '2026-08-18', siteName: 'Blue Hole', durationMin: 44, maxDepthM: 12.2 });
   const b = dive({ date: '2026-08-17', siteName: 'Shark Bay', durationMin: 41, maxDepthM: 31.4 });
   stubDives({ dives: [plan, a, b], numbers: assignDiveNumbers([plan, a, b], 0), error: undefined });
   const t = await render(<DivesScreen />);
 
-  expect(textIn(t).join(' ')).toContain('Up next');
+  expect(textIn(t).join(' ')).not.toContain('Up next');
   expect(textIn(t).join(' ')).toContain('Silfra');
-  expect(textIn(t)).toContain('2 dives · 1 h 25 min · deepest 31.4 m');
+  expect(textIn(t)).toContain('3 dives · 2 h 55 min · deepest 45.0 m');
 });
 
-// ...and the case that separates "no dives" from "an empty logbook": a diver who set up
-// tomorrow's dives on the boat and has logged none yet. The screen is on its list branch —
-// there is a section, and a row — and the line still says nothing has been dived.
-it('says a logbook holding only plans holds no dives', async () => {
-  const plan = dive({ status: 'planned', date: '2026-09-20', siteName: 'Silfra', durationMin: 90, maxDepthM: 45 });
-  stubDives({ dives: [plan], numbers: new Map(), error: undefined });
+// ...and a logbook of one dive written before diving is a logbook of one dive (#40).
+it('says a logbook holding only a dive dated ahead holds that one dive', async () => {
+  const plan = dive({ date: '2026-09-20', siteName: 'Silfra', durationMin: 90, maxDepthM: 45 });
+  stubDives({ dives: [plan], numbers: assignDiveNumbers([plan], 0), error: undefined });
   const t = await render(<DivesScreen />);
 
   expect(textIn(t).join(' ')).toContain('Silfra');
-  expect(textIn(t)).toContain(formatDiveCount(0));
-  // And only that: the plan's own 90 minutes and 45 m belong to a dive that has not happened.
   const [summary] = findSummary(t);
-  expect(summary && words(textOf(summary))).toBe('0 dives');
+  expect(summary && words(textOf(summary))).toBe('1 dive · 1 h 30 min · deepest 45.0 m');
 });
 
 // **The count is this logbook's, never the diver's dive number** (§2.5). A diver with 100
@@ -1529,45 +1457,41 @@ it('offers move controls for an untimed same-day pair, once its strip is switche
   });
 });
 
-// S1, the screen's own half: a planned dive sharing the date. `splitPlanned` has already
-// lifted it into "Up next" by the time this group is built, so the ids this screen can hand
-// `reorderDivesForDate` are the day's LOGGED dives and nothing else — which is why the
-// repository's completeness check had to be scoped to those (db/dives.ts). Found on a
-// device: two untimed logged dives plus one plan on the same day could not be reordered at
-// all, and the diver got "Couldn't reorder that day".
-it('hand-orders a day that also holds a planned dive, naming only the logged ones', async () => {
+// #40: a dive written ahead is a dive on its day, in its trip and in the day's group, so a day
+// of two untimed dives plus one such plan is reordered with all three named (the repository
+// refuses anything less than the whole day, db/dives.ts).
+it('hand-orders a day that also holds a dive dated ahead, naming all three', async () => {
   stubDives({
     dives: [
-      dive({ id: 'p', date: '2026-08-16', status: 'planned', siteName: 'Blue Hole' }),
+      dive({ id: 'p', date: '2026-08-16', siteName: 'Blue Hole' }),
       dive({ id: 'x', date: '2026-08-16', siteName: 'Blue Hole' }),
       dive({ id: 'y', date: '2026-08-16', siteName: 'Blue Hole' }),
     ],
     numbers: new Map([
-      ['x', 2],
       ['y', 1],
+      ['x', 2],
+      ['p', 3],
     ]),
     error: undefined,
   });
-  mockReorderDivesForDate.mockResolvedValue({ applied: true, effectiveOrder: ['y', 'x'], overriddenIds: [] });
+  mockReorderDivesForDate.mockResolvedValue({ applied: true, effectiveOrder: ['y', 'x', 'p'], overriddenIds: [] });
 
   const t = await render(<DivesScreen />);
-  // The strip still appears, and it counts the LOGGED dives — "2 dives, no times". A strip
-  // that counted the plan would both say the wrong number and describe a day this screen
-  // cannot actually produce an order for.
   const [toggle] = findDayStripAction(t, 'Reorder');
-  if (!toggle) throw new Error('expected a Reorder strip for the untimed pair');
-  expect(textIn(t).join(' ')).toContain('2 dives');
+  if (!toggle) throw new Error('expected a Reorder strip for the untimed trio');
+  expect(textIn(t).join(' ')).toContain('3 dives');
   await fireEvent.press(toggle);
 
   const [firstDown] = findAllMoveButtons(t, 'down');
   if (!firstDown) throw new Error('expected a move-down control once the strip is active');
   await fireEvent.press(firstDown);
 
-  // Two ids, and the planned dive's is not one of them — the whole point, and what the
-  // repository has to accept.
   await waitFor(() => {
-    expect(mockReorderDivesForDate).toHaveBeenCalledWith(expect.anything(), '2026-08-16', ['x', 'y']);
+    expect(mockReorderDivesForDate).toHaveBeenCalledTimes(1);
   });
+  const [, date, ids] = mockReorderDivesForDate.mock.calls[0] as [unknown, string, string[]];
+  expect(date).toBe('2026-08-16');
+  expect([...ids].sort()).toEqual(['p', 'x', 'y']);
   expect(textIn(t).join(' ').toLowerCase()).not.toContain("couldn't reorder");
 });
 
@@ -1954,183 +1878,10 @@ it('clears the tablet detail pane when the dive in it is deleted, rather than st
   expect(mockRouterReplace).not.toHaveBeenCalled();
 });
 
-// --- M1d task 7: §2.4's *Complete dive*, on an "Up next" row ---
-//
-// "After surfacing, Complete dive asks only for the missing numbers." It is the one action
-// a planned dive has and a logged one does not, and it opens the same `/dive/[id]/edit`
-// form the detail screen's Edit control does — with the form's Logged/Planned control
-// already flipped to Logged, which is the whole difference between the two links. This
-// list still writes nothing itself: a dive's status changes in one place, the form's own
-// control (DESIGN.md §10), and this only decides what that control opens on.
-
-/** One control by its exact accessibilityLabel — `undefined` when the screen renders none,
- * which the logged-row test below asserts directly. */
+/** One control by its exact accessibilityLabel — `undefined` when the screen renders none. */
 function findControl(t: RenderResult, label: string) {
   return (t.root ? t.root.queryAll((n) => n.props?.accessibilityRole === 'button' && n.props?.accessibilityLabel === label) : [])[0];
 }
-
-it('offers Complete dive on an "Up next" row, and opens that dive\'s own form', async () => {
-  stubDives({
-    dives: [
-      dive({ id: 'p', date: '2026-09-01', status: 'planned', siteName: 'Silfra' }),
-      dive({ id: 'l', date: '2026-08-16', siteName: 'Blue Hole' }),
-    ],
-    numbers: new Map([['l', 12]]),
-    error: undefined,
-  });
-  const t = await render(<DivesScreen />);
-
-  // Named after the dive it belongs to, so a queue of planned dives does not announce as a
-  // column of identical "Complete dive" buttons.
-  const complete = findControl(t, 'Complete dive: Silfra');
-  if (!complete) throw new Error('DivesScreen offered no Complete dive control');
-  await fireEvent.press(complete);
-  expect(mockRouterPush).toHaveBeenCalledWith(completeDiveHref('p'));
-  // Nothing was written on the way. The pill is navigation, not a second path that changes
-  // a status behind the diver's back — that decision belongs to the form's own control, and
-  // to the save the diver then presses. `reorderDivesForDate` is this screen's ONLY write,
-  // so an untouched mock is the whole of "this list wrote nothing".
-  expect(mockReorderDivesForDate).not.toHaveBeenCalled();
-});
-
-it("opens that form with the status control on Logged, so the pill's label stays true", async () => {
-  stubDives({
-    dives: [dive({ id: 'p', date: '2026-09-01', status: 'planned', siteName: 'Silfra' })],
-    numbers: new Map(),
-    error: undefined,
-  });
-  const t = await render(<DivesScreen />);
-  const complete = findControl(t, 'Complete dive: Silfra');
-  if (!complete) throw new Error('DivesScreen offered no Complete dive control');
-  await fireEvent.press(complete);
-
-  // The one param that separates this from a plain edit — and the whole reason the pill
-  // still completes anything. The form no longer logs a planned dive just because it was
-  // handed one (that rule silently completed a dive whose site name a diver came back to
-  // fix), so a pill sending the plain edit link would open the control on Planned and
-  // complete nothing while saying it does. Read as the literal value the route will carry,
-  // not re-derived from the same helper the screen calls.
-  const href = mockRouterPush.mock.calls[0]?.[0] as { pathname?: string; params?: { id?: string; openAs?: string } };
-  expect(href?.pathname).toBe('/dive/[id]/edit');
-  expect(href?.params?.id).toBe('p');
-  expect(href?.params?.openAs).toBe('logged');
-});
-
-// The pill's own name comes from `diveSiteLabel` (format/display.ts), whose site-over-centre
-// precedence was pinned only in that module's own test. No fixture on this screen ever set
-// both fields, so this call site accepted a centre-first inline copy — every planned dive
-// booked through a shop would have announced as "Complete dive: Aqua", and a queue of them
-// as a column of identical labels, which is precisely what naming the dive exists to prevent.
-it('names the planned dive by its site, not by its centre, when it records both', async () => {
-  stubDives({
-    dives: [
-      dive({ id: 'p1', date: '2026-09-01', status: 'planned', siteName: 'Silfra', centerName: 'Aqua' }),
-      dive({ id: 'p2', date: '2026-09-02', status: 'planned', siteName: 'Kleifarvatn', centerName: 'Aqua' }),
-    ],
-    numbers: new Map(),
-    error: undefined,
-  });
-  const t = await render(<DivesScreen />);
-
-  expect(findControl(t, 'Complete dive: Silfra')).toBeDefined();
-  expect(findControl(t, 'Complete dive: Kleifarvatn')).toBeDefined();
-  expect(findControl(t, 'Complete dive: Aqua')).toBeUndefined();
-});
-
-it('offers no Complete dive on a logged row', async () => {
-  stubDives({
-    dives: [dive({ id: 'l', date: '2026-08-16', siteName: 'Blue Hole' })],
-    numbers: new Map([['l', 12]]),
-    error: undefined,
-  });
-  const t = await render(<DivesScreen />);
-
-  // A logged dive is already dived; the control would either do nothing or silently
-  // re-log it. Keyed on `status`, so this cannot be satisfied by "the first section only".
-  expect(findControl(t, 'Complete dive: Blue Hole')).toBeUndefined();
-  expect(textIn(t).join(' ')).not.toContain('Complete dive');
-  // ...and the row itself still opens the dive, so the absence above is not the whole row
-  // having gone missing.
-  await fireEvent.press(findRow(t, 12));
-  expect(mockRouterPush).toHaveBeenCalledWith('/dive/l');
-});
-
-// --- M1d: what a newly created planned dive actually looks like in the list ---
-//
-// §2.4's producer arrived last: until this milestone no diver could create a planned dive
-// at all, so everything below was only ever exercised against seed data. The numbers here
-// come from the real `assignDiveNumbers` rather than a hand-written Map — a stub would let
-// this test agree with whatever the screen happened to render, which is the opposite of
-// what it is for. §2.5's numbers are computed and never stored, so this is the whole of
-// what "a planned dive is excluded from numbering" means in practice.
-
-/** One row's announced label, by the site name in it — `DiveRow`'s own
- * `accessibilityLabel`, which leads with "Dive N" only when the dive has a number, and so
- * is the one place a row states whether it has one at all. */
-function rowLabelFor(t: RenderResult, site: string): string {
-  const row = (t.root ? t.root.queryAll((n) => n.props?.accessibilityRole === 'button') : []).find((n) =>
-    String(n.props?.accessibilityLabel ?? '').includes(site),
-  );
-  if (!row) throw new Error(`DivesScreen rendered no row for ${site}`);
-  return String(row.props?.accessibilityLabel ?? '');
-}
-
-it('puts a new plan in "Up next" with no number, leaving every logged dive numbered as before', async () => {
-  const logged = [dive({ id: 'a', date: '2026-08-16', siteName: 'Blue Hole' }), dive({ id: 'b', date: '2026-08-17', siteName: 'Canyon' })];
-  const before = assignDiveNumbers(logged, 0);
-  expect([before.get('a'), before.get('b')]).toEqual([1, 2]);
-
-  // The same logbook, plus one dive the diver just planned for next month.
-  const withPlan = [dive({ id: 'p', date: '2026-09-05', status: 'planned', siteName: 'Silfra' }), ...logged];
-  stubDives({ dives: withPlan, numbers: assignDiveNumbers(withPlan, 0), error: undefined });
-  const t = await render(<DivesScreen />);
-  const text = textIn(t).join(' ');
-
-  // It landed in the queue, above the trips...
-  expect(text).toContain('Up next');
-  expect(text.indexOf('Up next')).toBeLessThan(text.indexOf('Blue Hole'));
-  expect(text.indexOf('Silfra')).toBeLessThan(text.indexOf('Blue Hole'));
-  // ...carrying no number of its own — a plan has none until it is completed (§2.4). Read
-  // off the row's own announced label, which lists "Dive N" first when there is one, so
-  // this is about THIS row rather than about a `#3` happening to be absent from the screen.
-  expect(rowLabelFor(t, 'Silfra')).not.toContain('Dive ');
-  expect(text).not.toContain('#3');
-  // ...and it shifted nothing: the two logged dives are still #1 and #2, which is the half
-  // that would fail if a planned dive were numbered and merely hidden from this section.
-  expect(rowLabelFor(t, 'Blue Hole')).toContain('Dive 1');
-  expect(rowLabelFor(t, 'Canyon')).toContain('Dive 2');
-});
-
-it('gives a completed plan its number back, and renumbers the dives above it', async () => {
-  // The other end of the same journey: the diver surfaces, opens the plan through *Complete
-  // dive*, moves the control to Logged and saves. Nothing migrates — the numbers are
-  // recomputed from the rows, so the dive slots into its own date and the later dive moves
-  // up. This is the list-level statement of what `diveNumber.test.ts` proves about the map.
-  const planned = dive({ id: 'p', date: '2026-08-17', status: 'planned', siteName: 'Silfra' });
-  const around = [dive({ id: 'later', date: '2026-08-18', siteName: 'Canyon' }), dive({ id: 'earlier', date: '2026-08-16', siteName: 'Blue Hole' })];
-
-  const queued = [planned, ...around];
-  stubDives({ dives: queued, numbers: assignDiveNumbers(queued, 0), error: undefined });
-  const before = await render(<DivesScreen />);
-  // Two logged dives, so the later one is #2 while the plan sits between them undated by
-  // any number at all.
-  expect(before.root ? before.root.queryAll((n) => n.type === 'Text' && n.children.includes('#2')) : []).toHaveLength(1);
-  expect(textIn(before).join(' ')).toContain('Up next');
-
-  const completed = [{ ...planned, status: 'logged' as const }, ...around];
-  stubDives({ dives: completed, numbers: assignDiveNumbers(completed, 0), error: undefined });
-  const after = await render(<DivesScreen />);
-  const text = textIn(after).join(' ');
-
-  // The queue is empty and gone, the completed dive took #2 by its own date, and the dive
-  // that used to be #2 is now #3 — the renumbering §2.5 promises, for free.
-  expect(text).not.toContain('Up next');
-  expect(text).toContain('#3');
-  expect(rowLabelFor(after, 'Blue Hole')).toContain('Dive 1');
-  expect(rowLabelFor(after, 'Silfra')).toContain('Dive 2');
-  expect(rowLabelFor(after, 'Canyon')).toContain('Dive 3');
-});
-
 
 // ------------------------------------------------------------------------------------------
 // **DESIGN.md §7.5 on this screen** (M2h): the quiet indicator, and pull-to-refresh.
@@ -2414,14 +2165,19 @@ describe('in Czech', () => {
     expect(textIn(t)).not.toContain('Dives');
   });
 
-  /** §10 wrote this label two milestones before it existed: *"the day it becomes `Další v
-   * pořadí`"*, in the entry about why a rule must never key on a display string. */
-  it('heads the planned queue with §10’s own Czech words, and counts them', async () => {
-    stubDives({ dives: [dive({ id: 'p1', status: 'planned', date: '2026-09-01' }), dive({ id: 'p2', status: 'planned', date: '2026-09-02' })] });
-    const t = await render(<DivesScreen />);
-    expect(textIn(t)).toContain('Další v pořadí');
-    expect(textIn(t)).toContain('2 ponory');
-    expect(textIn(t)).toContain('Dokončit ponor');
+  /** #40's tag, in the words §2.4 pins for Czech. The clock is pinned so the dive is inside the
+   * rule's 30 days whenever this runs. */
+  it('says what a dive is missing in Czech', async () => {
+    jest.useFakeTimers({
+      now: new Date(2026, 11, 1, 12, 0),
+      doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'hrtime'],
+    });
+    try {
+      stubDives({ dives: [dive({ id: 'a', date: '2026-12-01', maxDepthM: 18, durationMin: 40 })] });
+      expect(textIn(await render(<DivesScreen />))).toContain('Chybí: lokalita, tlaky');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   /** §7.5's quiet indicator, whose Czech declines the verb as well as the noun. */
@@ -2471,8 +2227,8 @@ describe('in Czech', () => {
 it('does not repeat the trip header’s day on the rows beneath it', async () => {
   stubDives({
     dives: [
-      dive({ id: 'a', status: 'logged', date: '2026-08-20', siteName: 'Plavnik', centerName: 'Krk', timeIn: '10:30' }),
-      dive({ id: 'b', status: 'logged', date: '2026-08-20', siteName: 'Tunolovac', centerName: 'Krk', timeIn: '13:30' }),
+      dive({ id: 'a', date: '2026-08-20', siteName: 'Plavnik', centerName: 'Krk', timeIn: '10:30' }),
+      dive({ id: 'b', date: '2026-08-20', siteName: 'Tunolovac', centerName: 'Krk', timeIn: '13:30' }),
     ],
     numbers: new Map([
       ['a', 1],
@@ -2487,16 +2243,123 @@ it('does not repeat the trip header’s day on the rows beneath it', async () =>
   expect(text.match(/20 Aug 2026/g) ?? []).toHaveLength(1);
 });
 
-/** The planned queue is the exception on this same screen, and it is not an exception to the
- * rule: "Up next" heads its section with a dive COUNT, never a date (TripHeader's `trailing`),
- * so nothing above a planned row states the day and the row states it itself. §3 asks for
- * exactly that — planned dives pinned on top "with their date". */
-it('still dates a planned dive, whose section header counts dives rather than naming a day', async () => {
-  stubDives({
-    dives: [dive({ id: 'p', status: 'planned', date: '2026-09-12', siteName: 'Kotelna' })],
-    numbers: new Map(),
-    error: undefined,
+// --- #40: unfinished dives carry a tag in the list; there is no Up next ---
+//
+// A dive missing its basics is told apart by a tag on its own row, in its own trip, with its
+// own number (DESIGN.md §2.4 as rewritten for #40) — never lifted into a section of its own.
+// The clock is pinned (Date only, so React's scheduling keeps running) because the rule is
+// about the 30 days before TODAY, and a fixed date in the fixtures would age out of it.
+describe('the missing tag (issue #40)', () => {
+  const CLOCK_ONLY = [
+    'hrtime', 'nextTick', 'performance', 'queueMicrotask',
+    'requestAnimationFrame', 'cancelAnimationFrame',
+    'requestIdleCallback', 'cancelIdleCallback',
+    'setImmediate', 'clearImmediate',
+    'setInterval', 'clearInterval',
+    'setTimeout', 'clearTimeout',
+  ] as const;
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 1, 12, 0), doNotFake: [...CLOCK_ONLY] });
   });
-  const t = await render(<DivesScreen />);
-  expect(textIn(t).join(' ')).toContain('12 Sep 2026');
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  /** A finished dive: where, how deep, how long. */
+  const finished = (id: string, date: string) =>
+    dive({ id, date, siteName: 'Blue Hole', maxDepthM: 18, durationMin: 40 });
+
+  it('has no Up next section, whatever a dive’s status says', async () => {
+    stubDives({
+      dives: [dive({ id: 'p', date: '2026-12-10', siteName: 'Silfra' }), finished('l', '2026-11-28')],
+      numbers: new Map([['l', 1]]),
+    });
+    const text = textIn(await render(<DivesScreen />)).join(' ');
+    expect(text).not.toContain('Up next');
+    expect(text).toContain('Silfra');
+  });
+
+  it('tags a dive with no site, inside its trip and with its number', async () => {
+    stubDives({
+      dives: [
+        dive({ id: 'new', date: '2026-12-01', maxDepthM: 18, durationMin: 40 }),
+        finished('b', '2026-11-30'),
+        finished('a', '2026-11-29'),
+      ],
+      numbers: new Map([['a', 1], ['b', 2], ['new', 3]]),
+    });
+    const text = textIn(await render(<DivesScreen />));
+    expect(text).toContain('Missing: site');
+    expect(text).toContain('#3');
+    expect(text.filter((line) => line.startsWith('Missing:'))).toHaveLength(1);
+    expect(text.indexOf('Missing: site')).toBeGreaterThan(text.indexOf('#3'));
+  });
+
+  it('asks the rule once while the logbook stays the same, so a row keeps its missing list', async () => {
+    // The same array on every render, as `useDives` hands it back while its rows have not changed
+    // (`composeDives` is memoised on them, db/useDives.ts). A fresh map per render would sort the
+    // logbook again and hand every tagged row a new `missing` array, defeating `DiveRow`'s memo.
+    const mockMissing = missingBasicsById as jest.Mock;
+    const logbook = [dive({ id: 'new', date: '2026-12-01', maxDepthM: 18, durationMin: 40 }), finished('a', '2026-11-29')];
+    mockUseDives.mockImplementation(() => ({ resolved: true, dives: logbook, numbers: new Map([['a', 1], ['new', 2]]) }));
+    const t = await render(<DivesScreen />);
+    const asked = mockMissing.mock.calls.length;
+    expect(asked).toBeGreaterThan(0);
+
+    mockPendingChanges.mockReturnValue(2);
+    await t.rerender(<DivesScreen />);
+    expect(mockMissing.mock.calls.length).toBe(asked);
+    expect(textIn(t)).toContain('Missing: site');
+
+    // A logbook that changed is asked again.
+    mockUseDives.mockImplementation(() => ({ resolved: true, dives: [...logbook], numbers: new Map([['a', 1], ['new', 2]]) }));
+    await t.rerender(<DivesScreen />);
+    expect(mockMissing.mock.calls.length).toBeGreaterThan(asked);
+  });
+
+  it('opens the dive when the tag is pressed: the whole row is the button', async () => {
+    stubDives({
+      dives: [dive({ id: 'new', date: '2026-12-01', maxDepthM: 18, durationMin: 40 }), finished('a', '2026-11-29')],
+      numbers: new Map([['a', 1], ['new', 2]]),
+    });
+    const t = await render(<DivesScreen />);
+    const [tag] = t.root!.queryAll((n) => n.type === 'Text' && n.children.includes('Missing: site'));
+    await fireEvent.press(tag!);
+    expect(JSON.stringify(mockRouterPush.mock.calls)).toContain('new');
+  });
+
+  it('tags nothing on a finished dive, an old dive or a pressure the diver never records', async () => {
+    stubDives({
+      dives: [
+        finished('c', '2026-11-30'),
+        dive({ id: 'old', date: '2026-10-01' }),
+        finished('b', '2026-11-29'),
+        finished('a', '2026-11-28'),
+      ],
+      numbers: new Map([['a', 1], ['b', 2], ['old', 0], ['c', 3]]),
+    });
+    expect(textIn(await render(<DivesScreen />)).filter((line) => line.startsWith('Missing'))).toEqual([]);
+  });
+
+  // The PR review: a day open for hand-ordering draws its rows through `ReorderControls`, and the
+  // tag went missing there while the arrows were showing — the same dive, still unfinished.
+  it('keeps a dive’s tag while its day is open for reordering', async () => {
+    stubDives({
+      dives: [
+        dive({ id: 'y', date: '2026-11-29', siteName: 'Blue Hole', durationMin: 38 }),
+        finished('x', '2026-11-29'),
+      ],
+      numbers: new Map([['x', 1], ['y', 2]]),
+    });
+    const t = await render(<DivesScreen />);
+    expect(textIn(t).filter((line) => line.startsWith('Missing'))).toEqual(['Missing: depth']);
+
+    const [toggle] = findDayStripAction(t, 'Reorder');
+    if (!toggle) throw new Error('expected a Reorder strip for the untimed pair');
+    await fireEvent.press(toggle);
+
+    expect(findAllMoveButtons(t, 'down').length).toBeGreaterThan(0);
+    expect(textIn(t).filter((line) => line.startsWith('Missing'))).toEqual(['Missing: depth']);
+  });
 });

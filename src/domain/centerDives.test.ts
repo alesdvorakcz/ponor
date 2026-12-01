@@ -69,11 +69,10 @@ describe('isDiveWithCenter', () => {
     expect(isDiveWithCenter(dive({ centerName: 'Ponorka', siteName: 'Kotelna' }), centre())).toBe(true);
   });
 
-  // §2.4: a plan is excluded from stats and numbering, and `groupDivesByPlace` already keeps one
-  // off the map for the same reason.
-  it('excludes a planned dive', () => {
-    expect(isDiveWithCenter(dive({ status: 'planned', centerId: 'c1' }), centre())).toBe(false);
-    expect(isDiveWithCenter(dive({ status: 'planned', centerName: 'Ponorka' }), centre())).toBe(false);
+  // #40: a dive written before diving is an ordinary dive, whatever its date.
+  it('counts a dive dated ahead, the one written before diving', () => {
+    expect(isDiveWithCenter(dive({ date: '2099-01-01', centerId: 'c1' }), centre())).toBe(true);
+    expect(isDiveWithCenter(dive({ date: '2099-01-01', centerName: 'Ponorka' }), centre())).toBe(true);
   });
 
   // Runs during render over rows a bad join can put holes in.
@@ -88,8 +87,8 @@ describe('divesWithCenter', () => {
     const paired = dive({ centerId: 'c1', centerName: 'Ponorka' });
     const named = dive({ centerName: 'ponorka' });
     const other = dive({ centerName: 'Aqua Split' });
-    const plan = dive({ status: 'planned', centerId: 'c1' });
-    expect(divesWithCenter([paired, other, named, plan], centre())).toEqual([paired, named]);
+    const ahead = dive({ date: '2099-01-01', centerId: 'c1' });
+    expect(divesWithCenter([paired, other, named, ahead], centre())).toEqual([paired, named, ahead]);
   });
 
   /**
@@ -125,7 +124,7 @@ describe('centerDiveLookup', () => {
       dive({ centerId: 'c1', centerName: 'Ponorka' }),
       dive({ centerName: 'Aqua Split' }),
       dive({ centerName: 'ponorka' }),
-      dive({ status: 'planned', centerId: 'c1' }),
+      dive({ date: '2099-01-01', centerId: 'c1' }),
       dive({ siteName: 'Ponorka', centerName: null }),
       dive({ siteId: 'c1', centerId: null, centerName: null }),
       dive({ centerId: 'c2', centerName: 'Ponorka' }),

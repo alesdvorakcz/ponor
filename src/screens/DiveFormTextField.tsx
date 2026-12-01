@@ -4,6 +4,7 @@ import { Controller, type FieldPath } from 'react-hook-form';
 import { FieldNote } from '../components/FieldNote';
 import { useFocusChainStep } from '../components/FocusChain';
 import { FormField, type OfferedSuggestion } from '../components/FormField';
+import { todayCalendarDate } from '../domain/datetime';
 import { toInputString, type DiveFormInput } from '../domain/diveFormSchema';
 import { asInlineSuggestedField, suggestFrom, suggestionHistory } from '../domain/suggest';
 import { type Dive } from '../domain/types';
@@ -104,6 +105,9 @@ export function ControlledTextField({
   // Every text field is a place the walk can land; notes takes no step of its own, because its
   // return key writes a new line.
   const step = useFocusChainStep(name, multiline !== true);
+  // What a suggestion's history counts back from: dives dated after today are not history yet
+  // (`historyOf`, #40's review). Read here, once per render, rather than per suggestion row.
+  const today = todayCalendarDate();
 
   return (
     <Controller
@@ -128,7 +132,7 @@ export function ControlledTextField({
           suggested !== null && history !== undefined
             ? suggestFrom(history, suggested, text).map((suggestion) => ({
                 ...suggestion,
-                meta: formatSuggestionMeta(suggestionHistory(history, suggested, suggestion.value), suggested),
+                meta: formatSuggestionMeta(suggestionHistory(history, suggested, suggestion.value, today), suggested),
               }))
             : undefined;
         return (

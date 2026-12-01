@@ -475,7 +475,6 @@ export function displayValueFor(
  */
 const DIVE_FIELD_QUANTITY: { readonly [K in keyof Dive]: Quantity | null } = {
   id: null,
-  status: null,
   date: null,
   timeIn: null,
   manualOrder: null,

@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { GEAR_TYPE_VALUES, type DiveStatus, type GearItem, type GearType } from './types';
+import { GEAR_TYPE_VALUES, type GearItem, type GearType } from './types';
 
 /**
  * The rules about the diver's own gear (#58) that are not about storing it: what an item is
@@ -78,20 +78,18 @@ export function offeredGearIds(items: readonly GearItem[]): ReadonlySet<string> 
   return new Set(offeredGear(items).map((item) => item.id));
 }
 
-/** How often an item is used: `dives` counts logged dives, `holders` dives of any status. */
+/** How often an item is used: the number of dives that hold it. */
 export interface GearUse {
   dives: number;
-  holders: number;
 }
 
 /** Use per item id over the live dives given. A string repeated within one dive counts once. */
-export function countGearUse(rows: readonly { status: DiveStatus; gear: unknown }[]): Map<string, GearUse> {
+export function countGearUse(rows: readonly { gear: unknown }[]): Map<string, GearUse> {
   const use = new Map<string, GearUse>();
   for (const row of rows) {
     for (const id of idsIn(row.gear)) {
-      const entry = use.get(id) ?? { dives: 0, holders: 0 };
-      entry.holders += 1;
-      if (row.status === 'logged') entry.dives += 1;
+      const entry = use.get(id) ?? { dives: 0 };
+      entry.dives += 1;
       use.set(id, entry);
     }
   }

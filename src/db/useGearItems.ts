@@ -51,7 +51,7 @@ export function useGearItems(): GearItemListState {
 export interface GearUseState {
   /**
    * How often each item id is used over the live dives (`countGearUse`, domain/gear.ts): `dives`
-   * counts logged dives, `holders` dives of any status. An id no dive holds has no entry, so a
+   * counts the dives that hold it. An id no dive holds has no entry, so a
    * caller reads `use.get(id)?.dives ?? 0`. Keyed by every string a dive's list holds, so an id
    * whose item is gone may be a key here too; nothing looks it up.
    */

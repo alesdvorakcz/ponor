@@ -2,6 +2,7 @@ import { divesOfRow, type CatalogueDiveLookup } from './catalogueDives';
 import { centerDiveLookup } from './centerDives';
 import { compareDiveOrder } from './diveNumber';
 import { distanceKm } from './geo';
+import { hasHappened } from './logbookStats';
 import { pointOf, type MapPoint } from './mapSites';
 import { alsoCalled, browseCatalogue, foldForMatching } from './search';
 import { siteDiveLookup } from './siteDives';
@@ -31,15 +32,19 @@ import { type Dive, type DiveSite } from './types';
  * ── Which dives count, and why this does not match ids itself ─────────────────────────────
  *
  * A row is *dived* when the rule `divesAtSite` / `divesWithCenter` apply pairs at least one
- * **logged** dive to it — read through `siteDiveLookup` / `centerDiveLookup` (#36), which sort the
+ * dive to it — read through `siteDiveLookup` / `centerDiveLookup` (#36), which sort the
  * logbook once rather than walking it per row. That rule is the one the site and centre pages
- * use — an id decides on its own, a dive without an id belongs by its folded name, a plan is not a
- * visit, and a merge's repointed dives already point at the survivor — so the picker shows a diver
+ * use — an id decides on its own, a dive without an id belongs by its folded name, and a merge's repointed dives already point at the survivor — so the picker shows a diver
  * the same history the row's own page would. A hand-rolled `siteId === id` here would list a site
  * the diver has dived forty times, from before the catalogue, as never visited. The counts are
  * `historyOf`'s (domain/suggest.ts), the recipe the form's buddy and guide suggestions count with
- * too: `logbookStats` for the number and the deepest, the latest logged date, `sitesVisited` for
+ * too: `logbookStats` for the number and the deepest, the latest date, `distinctSites` for
  * the distinct places.
+ *
+ * **Only dives that have happened pair** (`hasHappened`, domain/logbookStats.ts; the PR review of
+ * #40): *Dived here* means dived, so a dive written ahead for a trip neither counts on a row, nor
+ * puts a place in the group on its own, nor ranks it above one dived more recently — the reading
+ * Stats' sites visited gives the same dive.
  *
  * Nothing here throws on a malformed row. The picker is built during render over whatever the
  * database handed back, and the stance everywhere in `domain/` is that a row it cannot read
@@ -80,7 +85,7 @@ export interface PickerRow {
   name: string | null;
   country: string | null;
   provenance: Provenance;
-  /** What the logged dives paired to this row add up to (`historyOf`); null when there are none. */
+  /** What the dives paired to this row add up to (`historyOf`); null when there are none. */
   dived: SuggestionHistory | null;
   /** Only in the `'near'` and `'nearSite'` groups. */
   distanceKm: number | null;
@@ -116,6 +121,9 @@ export interface PickerInput {
   /** Centre picker only: the position of the site the dive is paired to. */
   nearSite: MapPoint | null;
   viewer: { signedIn: boolean; userId: string | null };
+  /** Today's calendar date (`todayCalendarDate()`), which a dive must not be dated after to
+   * count as dived here. A parameter, so this stays pure and its tests need no clock. */
+  today: string;
 }
 
 /**
@@ -171,14 +179,20 @@ function lookupFor(kind: PlaceKind, dives: readonly Dive[]): CatalogueDiveLookup
   return built;
 }
 
-/** The counts a dived row shows, or null when no logged dive is paired to it. */
-function divedOf(paired: readonly Dive[]): PickerRow['dived'] {
-  const history = historyOf(paired);
+/** The counts a dived row shows, or null when no dive that has happened is paired to it. */
+function divedOf(paired: readonly Dive[], today: string): PickerRow['dived'] {
+  const history = historyOf(paired, today);
   return history.dives === 0 ? null : history;
 }
 
+/** The dives paired to a row that have happened — the only ones *Dived here* speaks of. Filtered
+ * after the lookup, which files every dive, so its cache holds whatever day it is. */
+function divedAt(lookup: CatalogueDiveLookup<Dive>, place: PickerPlace, today: string): Dive[] {
+  return divesOfRow(lookup, place).filter((d) => hasHappened(d.date, today));
+}
+
 /**
- * A row's latest logged dive in the logbook's own order — `compareDiveOrder`, §2.5's one owner:
+ * A row's latest dive in the logbook's own order — `compareDiveOrder`, §2.5's one owner:
  * date, then time in, then hand order, then the order they were logged. What *most recently
  * dived* sorts on, so two sites dived on one boat day stand in the order the dive numbers put
  * them rather than in the alphabet's.
@@ -191,11 +205,12 @@ function latestOf(paired: readonly Dive[]): Dive | null {
   return latest;
 }
 
-/** What every row of one answer shares: the field's value, the viewer, and the typed text. */
+/** What every row of one answer shares: the field's value, the viewer, the typed text and today. */
 interface RowContext {
   selectedId: string | null;
   viewer: PickerInput['viewer'];
   text: string;
+  today: string;
 }
 
 /**
@@ -208,7 +223,7 @@ function rowOf(place: PickerPlace, paired: readonly Dive[], distance: number | n
     name: typeof place.name === 'string' ? place.name : null,
     country: typeof place.country === 'string' ? place.country : null,
     provenance: provenanceOf(place, context.viewer),
-    dived: divedOf(paired),
+    dived: divedOf(paired, context.today),
     distanceKm: distance,
     selected: context.selectedId !== null && place.id === context.selectedId,
     alsoCalled: alsoCalled(place, context.text),
@@ -217,16 +232,18 @@ function rowOf(place: PickerPlace, paired: readonly Dive[], distance: number | n
 
 /**
  * The part of an answer the list and the map share: the readable places the query matches, the
- * logbook's pairing lookup, the Near me fix as a usable point, and the rows' context.
+ * dives each has seen happen (`divedAt`, over the logbook's pairing lookup), the Near me fix as a
+ * usable point, and the rows' context.
  */
 function prepare(input: PickerInput) {
   const places = Array.isArray(input.places) ? input.places.filter(isReadable) : [];
-  // The lookup files only logged dives, so plans need no filter of their own here.
+  // The lookup files every dive, so there is no filter of its own here.
   const lookup = lookupFor(input.kind, Array.isArray(input.dives) ? input.dives : NO_DIVES);
   const text = typeof input.query === 'string' ? input.query : '';
   const near = input.near ? pointOf(input.near) : null;
-  const rowContext: RowContext = { selectedId: input.selectedId, viewer: input.viewer, text };
-  return { matching: browseCatalogue(places, text), lookup, text, near, rowContext };
+  const rowContext: RowContext = { selectedId: input.selectedId, viewer: input.viewer, text, today: input.today };
+  const dived = (place: PickerPlace) => divedAt(lookup, place, input.today);
+  return { matching: browseCatalogue(places, text), dived, text, near, rowContext };
 }
 
 /**
@@ -254,7 +271,7 @@ function prepare(input: PickerInput) {
  */
 export function pickerGroups(input: PickerInput): PickerGroup[] {
   const { kind } = input;
-  const { matching, lookup, text, near, rowContext } = prepare(input);
+  const { matching, dived: divedAtPlace, text, near, rowContext } = prepare(input);
   const needle = foldForMatching(text);
   const typed = needle !== '';
   const nearSite = input.nearSite ? pointOf(input.nearSite) : null;
@@ -264,7 +281,7 @@ export function pickerGroups(input: PickerInput): PickerGroup[] {
 
   const pairedOf = new Map<string, Dive[]>();
   for (const place of matching)
-    pairedOf.set(place.id, divesOfRow(lookup, place));
+    pairedOf.set(place.id, divedAtPlace(place));
 
   const distanceTo = (from: MapPoint, place: PickerPlace): number | null => {
     const at = pointOf(place);
@@ -355,18 +372,18 @@ export interface PickerMapPlace {
  * The list shows the diver's history until something is typed; the map shows every place it can
  * draw, so a place can be found by where it is. `group` is the list's word for each one —
  * `'near'` (with its distance) while *Near me* is on, at any distance, since the map frames what
- * it shows; else `'dived'` for a place with a logged dive; else `'other'` — so its card reads
+ * it shows; else `'dived'` for a place with a dive; else `'other'` — so its card reads
  * exactly as that place's list row (`formatPickerMeta`). Dived places come first, in the list's
  * own order, then the rest in the catalogue's.
  */
 export function pickerMapPlaces(input: PickerInput): PickerMapPlace[] {
-  const { matching, lookup, near, rowContext } = prepare(input);
+  const { matching, dived: divedAtPlace, near, rowContext } = prepare(input);
   const dived: { place: PickerMapPlace; latest: Dive; index: number }[] = [];
   const rest: PickerMapPlace[] = [];
   matching.forEach((place, index) => {
     const point = pointOf(place);
     if (point === null) return;
-    const paired = divesOfRow(lookup, place);
+    const paired = divedAtPlace(place);
     const row = rowOf(place, paired, near === null ? null : distanceKm(near, point), rowContext);
     const latest = latestOf(paired);
     if (near !== null) rest.push({ row, group: 'near', point });

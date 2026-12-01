@@ -402,33 +402,12 @@ describe('toFormNumber', () => {
   });
 });
 
-describe('the status control (§2.4)', () => {
-  it('logs a dive the form never said anything about', () => {
-    // A plan is the exception, not a mode: a form carrying no status at all is logging a
-    // dive. Asserted as the literal `'logged'` rather than "not planned", so a schema that
-    // let the key go missing entirely — leaving `createDive`'s own `?? 'logged'` to guess —
-    // fails here instead of passing on someone else's fallback.
-    expect(diveFormSchema.parse(base).status).toBe('logged');
-  });
-
-  it('keeps a plan a plan', () => {
-    expect(diveFormSchema.parse({ ...base, status: 'planned' }).status).toBe('planned');
-  });
-
-  it('reads an absent, empty or null control as logged rather than as nothing', () => {
-    // `status` is one of the three columns §6 makes non-nullable, so unlike every other
-    // optional field on this form there is no `null` for it to land on. M2 sync and
-    // carry-over both hand this schema objects it did not build.
-    expect(diveFormSchema.parse({ ...base, status: null }).status).toBe('logged');
-    expect(diveFormSchema.parse({ ...base, status: undefined }).status).toBe('logged');
-  });
-
-  it('refuses a status that is not one, because no diver could have typed it', () => {
-    // The same line `optionalPicked` draws for entry/salinity/suit: these are taps on a
-    // fixed control, so an out-of-range value is a bug upstream rather than a diver to be
-    // argued with (§1). Silently coercing it to 'logged' would hide an M2 sync writing a
-    // status this client has never heard of.
-    expect(() => diveFormSchema.parse({ ...base, status: 'draft' })).toThrow();
+describe('a dive has no status of its own (#40)', () => {
+  it('parses to values that carry no status, whatever the input says', () => {
+    // The Logged/Planned control is gone, so the form's values must not name `status` at all:
+    // a stale `status: 'planned'` from an old carry-over or seed is dropped, not kept.
+    expect(diveFormSchema.parse(base)).not.toHaveProperty('status');
+    expect(diveFormSchema.parse({ ...base })).not.toHaveProperty('status');
   });
 });
 
@@ -488,15 +467,6 @@ describe('toNewDiveInput', () => {
       expect(input[field]).toBe(level);
     }
   });
-
-  it('carries the status the control was on, either way', () => {
-    // The producer half of §2.4, and the reason this task existed at all: nothing in the app
-    // could reach `status: 'planned'` before, because the form had no field for it and the
-    // form is `createDive`'s only caller. Both states asserted — an input that always said
-    // 'logged' would pass the second line alone, which is exactly the state it was in.
-    expect(toNewDiveInput(diveFormSchema.parse({ ...base, status: 'planned' }), 'metric').status).toBe('planned');
-    expect(toNewDiveInput(diveFormSchema.parse(base), 'metric').status).toBe('logged');
-  });
 });
 
 describe('toDivePatch', () => {
@@ -540,23 +510,10 @@ describe('toDivePatch', () => {
     expect(patchAfterEditing({ tanks: [tank({ sizeL: 11.1 })] }, { tanks: [{ ...tank({ sizeL: 11.1 }), sizeL: '11,1' }] })).toEqual({});
   });
 
-  it('never sends status for a dive whose status the diver did not touch', () => {
-    // The bug this replaced lived one layer up: `DiveFormScreen` ran
-    // `if (target.status === 'planned') patch.status = 'logged'` on every save, so editing a
-    // planned dive to fix a typo silently completed it. `status` is a form field now, so it
-    // is diffed like everything else — unchanged means absent, for a plan exactly as for a
-    // logged dive, and both are checked because a rule keyed on either value would pass
-    // whichever half it agreed with.
-    expect(patchAfterEditing({ status: 'planned' })).not.toHaveProperty('status');
-    expect(patchAfterEditing({ status: 'logged' })).not.toHaveProperty('status');
-  });
-
-  it('sends status when the diver moved the control, and nothing else with it', () => {
-    // §2.4's completion, and its opposite. Both directions, because a diff that always sent
-    // `'logged'` would satisfy the first line and fail the second — and that is precisely
-    // the shape of the rule this replaced.
-    expect(patchAfterEditing({ status: 'planned' }, { status: 'logged' })).toEqual({ status: 'logged' });
-    expect(patchAfterEditing({ status: 'logged' }, { status: 'planned' })).toEqual({ status: 'planned' });
+  it('never names status', () => {
+    // There is no control to move, and a dive has no status at all (#40): the repository writes
+    // the column, the form's patch never mentions it.
+    expect(patchAfterEditing({})).not.toHaveProperty('status');
   });
 
   const tank = (over: Partial<Tank> = {}): Tank => ({
@@ -949,7 +906,6 @@ describe('siteFactsFrom', () => {
       notes: 'Arch at 30 m',
       rating: '5',
       centerName: 'Emperor',
-      status: 'planned',
     });
     expect(Object.keys(facts).sort()).toEqual(
       ['entry', 'name', 'salinity', 'waterBody'].sort(),

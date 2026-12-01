@@ -5,7 +5,6 @@ import type {
   SuitableFor,
   Configuration,
   ConditionLevel,
-  DiveStatus,
   Entry,
   Salinity,
   GearType,
@@ -161,7 +160,6 @@ export const cs = {
         iantd: 'IANTD',
         other: 'Jiná',
       } satisfies Record<Agency, string>,
-      diveStatus: { logged: 'Zaznamenaný', planned: 'Plánovaný' } satisfies Record<DiveStatus, string>,
       unitSystem: { metric: 'Metrické', imperial: 'Imperiální' } satisfies Record<UnitSystem, string>,
       /** *Vlny* are feminine plural, *proud* masculine, *vlnobití* neuter — which is why the
        * three tables cannot share one set of adjectives even where English repeats a word. */
@@ -281,10 +279,6 @@ export const cs = {
       usedOn_few: 'Použito na {{count, figure}} ponorech',
       usedOn_many: 'Použito na {{count, figure}} ponoru',
       usedOn_other: 'Použito na {{count, figure}} ponorech',
-      plannedToo_one: 'na {{count, figure}} plánovaném ponoru',
-      plannedToo_few: 'na {{count, figure}} plánovaných ponorech',
-      plannedToo_many: 'na {{count, figure}} plánovaného ponoru',
-      plannedToo_other: 'na {{count, figure}} plánovaných ponorech',
       retire: 'Vyřadit kus',
       retireNote_one: 'Zmizí z formuláře ponoru a zůstane u {{count, figure}} ponoru, kde byl s vámi.',
       retireNote_few: 'Zmizí z formuláře ponoru a zůstane u {{count, figure}} ponorů, kde byl s vámi.',
@@ -366,8 +360,6 @@ export const cs = {
       trend: 'Trend',
       lastDive: 'Poslední ponor',
       nothingLogged: 'Zatím není co počítat. Zaznamenejte ponor a tohle se vyplní samo.',
-      onlyPlanned:
-        'Zatím není co počítat. Plánovaný ponor není ponor, který jste odpotápěli — dokončete ho po vynoření a objeví se tady.',
       countriesUnknown:
         'Země pocházejí z lokalit ve sdíleném katalogu. Vyberte nebo přidejte lokalitu u ponoru a její země se sem započítá.',
       refresher: 'Od posledního ponoru uplynulo přes půl roku. Před dalším se vyplatí objednat opakovací kurz.',
@@ -381,17 +373,43 @@ export const cs = {
       gear: 'Výbavu se nepodařilo načíst. Zkuste to znovu.',
     },
 
+    /** Co neúplnému ponoru chybí (#40, `domain/unfinished.ts`): krátká slova na štítku v seznamu
+     * ponorů, dlouhá na kartě v detailu. */
+    unfinished: {
+      missing: 'Chybí: {{list}}',
+      cardTitle: 'Doplnit, co chybí',
+      /** Stránka *Doplnit* (`DiveFormScreen`, `mode="fill"`): nadpis, dva shluky a řádek, který ji
+       * přepne na celý formulář. */
+      fillHeading: 'Doplnit ponor #{{number}}',
+      clusterMissing: 'Chybí',
+      clusterUsual: 'Obvykle vyplňujete',
+      fullForm: 'Otevřít celý formulář',
+      fullFormNote: 'všechna pole tohoto ponoru',
+      short: {
+        site: 'lokalita',
+        maxDepth: 'hloubka',
+        duration: 'doba',
+        startPressure: 'počáteční tlak',
+        endPressure: 'konečný tlak',
+        pressures: 'tlaky',
+      },
+      long: {
+        site: 'lokalita',
+        maxDepth: 'max. hloubka',
+        duration: 'doba',
+        startPressure: 'počáteční tlak',
+        endPressure: 'konečný tlak',
+        pressures: 'tlaky',
+      },
+    },
+
     dives: {
       title: 'Ponory',
       search: 'Hledat ponory',
       logDive: 'Zaznamenat ponor',
       /** §10 already wrote this one, in the entry about why a rule must never key on a display
        * string: *"the day it becomes `Další v pořadí`"*. */
-      upNext: 'Další v pořadí',
-      planned: 'plánovaný',
       diveNumber: 'Ponor {{number}}',
-      completeDive: 'Dokončit ponor',
-      completeDiveFor: 'Dokončit ponor: {{site}}',
       noMatches: 'Hledání neodpovídá žádný ponor.',
       selectPrompt: 'Vyberte ponor a uvidíte podrobnosti.',
       dismiss: 'Zavřít zprávu',
@@ -619,7 +637,6 @@ export const cs = {
       altNames: 'Jiné názvy',
       siteDepth: 'Hloubka lokality',
       altitude: 'Nadmořská výška',
-      status: 'Stav',
       /** *Čas vstupu* / *Čas výstupu*, agreeing with `field.entry` above — the water is what a
        * diver goes into and comes out of, and *Začátek* / *Konec* would name the clock instead. */
       timeIn: 'Čas vstupu',
@@ -722,11 +739,8 @@ export const cs = {
 
     form: {
       headingNewDive: 'Nový ponor',
-      headingNewPlan: 'Nový plán',
       headingEditDive: 'Upravit ponor',
-      headingEditPlan: 'Upravit plán',
       saveDive: 'Uložit ponor',
-      savePlan: 'Uložit plán',
       /** M3m. *Zahodit* rather than *Smazat*: nothing is being removed from the logbook — this
        * dive was never in it — and the delete dialogs one namespace over say *Smazat* about
        * rows that really are. The cancel slot says *Pokračovat v úpravách* rather than
@@ -738,7 +752,6 @@ export const cs = {
       discardEditBody: 'Ponor zůstane tak, jak byl.',
       discardConfirm: 'Zahodit',
       discardCancel: 'Pokračovat v úpravách',
-      plannedDive: 'Plánovaný ponor',
       /** `{{from}}` is either `#6` or `form.lastDive` below, and both stand in the genitive
        * after *z* — which is why the fallback is written *posledního ponoru* rather than as a
        * nominative phrase this sentence would then govern wrongly. */
@@ -792,7 +805,6 @@ export const cs = {
       deleteFailed: 'Tento ponor se nepodařilo smazat. Zkuste to znovu.',
       moreActions: 'Další akce',
       recordTitle: 'Ponor #{{number}}',
-      plannedDiveTitle: 'Plánovaný ponor',
       deleteCost: 'zeptá se · nejde vzít zpět',
       showOnMap: 'Zobrazit na mapě',
     },

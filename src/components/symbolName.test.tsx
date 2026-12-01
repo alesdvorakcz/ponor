@@ -21,6 +21,7 @@ import { CENTERS_GLYPH, DiveMap, EXPLORE_GLYPH, MY_DIVES_GLYPH } from './DiveMap
 import { CARRIED_MARK_SYMBOL, CarriedMark } from './CarriedMark';
 import { CLEAR_FIELD_SYMBOL, ClearFieldControl } from './ClearFieldControl';
 import { MapCard, SHOW_ON_MAP_GLYPH } from './MapCard';
+import { FILL_IN_GLYPH, MissingTag } from './MissingTag';
 import { SEARCH_CAPSULE_GLYPH, SearchCapsule } from './SearchCapsule';
 import { symbolName, type PlatformSymbol } from './symbolName';
 
@@ -154,6 +155,8 @@ const RENDERED_GLYPHS: readonly (readonly [
     'map',
     () => <MapCard styles={makeStyles('dark')} scheme="dark" coordinates="43.0000, 16.0000" onPress={() => {}} />,
   ],
+  // #40's pencil on the Dives list's missing tag (and, from the dive page's card, the same glyph).
+  ['missing tag’s pencil', FILL_IN_GLYPH, 'edit', () => <MissingTag missing={['site']} scheme="dark" />],
 ];
 
 it.each(RENDERED_GLYPHS)(

@@ -459,8 +459,7 @@ function build(scheme: ColorScheme) {
   };
 
   // "This one is chosen", wherever a control shows which of a fixed set is on: the form's
-  // option chips (entry, salinity, suit, cylinder material) and its Logged/Planned control
-  // (§2.4). §0.1 leaves exactly one lever for that — inverted ink, the same `action` /
+  // option chips (entry, salinity, suit, cylinder material), which §0.1 leaves exactly one lever for that — inverted ink, the same `action` /
   // `action-fg` pair the app's single button treatment uses — because a hue here would
   // land in or beside a depth band and make a diver decide whether a coloured object is
   // data or chrome. One definition rather than two identical literals, the same reasoning
@@ -547,8 +546,7 @@ function build(scheme: ColorScheme) {
 
   // §0.6's quiet control: "a bordered pill in tracked uppercase, not plain text, so it
   // reads as a control rather than a label." Written once and used by the day strip's
-  // Reorder/Done, by an "Up next" row's *Complete dive* (§2.4), and by the form's own
-  // Logged/Planned control — one definition for the same object, the same reasoning
+  // Reorder/Done, by the form's *Add cylinder* and by the map's sheet — one definition for the same object, the same reasoning
   // `noticeBanner` and `backControl` above record. Archivo, not mono: §0.2 splits the two
   // faces on content, and this is a UI control label, the same category as `actionLabel`,
   // never a data figure.
@@ -568,7 +566,7 @@ function build(scheme: ColorScheme) {
   };
 
   // §0.5's 48 dp floor around one of those pills, on the Map tab — the "small visible control,
-  // generous hidden target" split `dayStripAction` and `plannedAction` already make, which is why
+  // generous hidden target" split `dayStripAction` already makes, which is why
   // the pill is nested inside the Pressable rather than being it. One definition for the three
   // places that box appears on that screen (the two directory pills and the sheet's way to a
   // site's page), because three copies of five properties is what §4.1 opens with.
@@ -782,27 +780,21 @@ function build(scheme: ColorScheme) {
   const MAP_HEADER_TRAILING_INSET =
     CONTENT_INSET + actionCapsuleWidth(MAP_CAPSULE_GLYPHS) + CAPSULE_CLEARANCE;
 
-  // The row that title sits in on the one screen where something shares its line: §2.4's
-  // Logged/Planned control on the dive form. The Dives list used to be the second — the
-  // search/`+` capsule sat at this row's trailing edge — until the capsule stopped being IN
-  // that line: it floats over the list beside the title now (`capsuleFloat`/`divesTitle`
-  // below), which is a different arrangement from sharing a flex row with it and needs none
-  // of this. Kept as its own definition rather than folded into
-  // `formHeadingRow`, because `headingTitle` beneath it is the half that matters: a title
-  // sharing its line with a control has to be told to wrap, and a title that has the line to
-  // itself must not be.
+  // The row the dive form's heading sits in: the heading alone. The form used to share this
+  // line with a Logged/Planned control and the Dives list with its search/`+` capsule; the
+  // control went with planned dives (#40) and the capsule floats over the list beside
+  // `divesTitle` now (`capsuleFloat`), so this row has no trailing control to space apart.
   const headingRow: ViewStyle = {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
   };
-  // The title inside that row. `flex: 1` so a longer heading wraps rather than squeezing the
-  // control beside it off the row — §0.5's "Czech runs 20–30 % longer than English", the
-  // same requirement `tripTitle` and `formFieldLabel` already answer the same way. A title
-  // with nothing beside it (`divesTitle`, `settingsHeading`) takes plain `screenHeading`
-  // instead: there is nothing on its line to be squeezed, and `flex: 1` on a block child
-  // would be a claim about a row it is not in.
+  // A title that shares its line with a control (the map sheet's name beside its close
+  // control). `flex: 1` so a longer heading wraps rather than squeezing the control off the
+  // row — §0.5's "Czech runs 20–30 % longer than English", the same requirement `tripTitle`
+  // and `formFieldLabel` answer the same way. A title with nothing beside it (`divesTitle`,
+  // `settingsHeading`, `formHeading`) takes plain `screenHeading` instead: there is nothing
+  // on its line to be squeezed, and `flex: 1` on a block child would be a claim about a row
+  // it is not in.
   const headingTitle: TextStyle = {
     ...screenHeading,
     flex: 1,
@@ -936,7 +928,7 @@ function build(scheme: ColorScheme) {
   // The same row label in **full ink**, for the two rows on Settings that are not settings:
   // a certification's name, and §3's "account & sync". §0.6: "Ink versus muted ink is the
   // only lever", which it already spends this way twice (`detailActionLabel` over
-  // `detailBackLabel`, `tripTitleUpNext` over a trip's own title). "Units" and "Dives before
+  // `detailBackLabel`, the dive tag's ink over a trip's muted one). "Units" and "Dives before
   // Ponor" are fixed words naming a setting and are muted; these two are not.
   //
   // `flexShrink: 1` for the reason `formFieldLabel` records: §0.5's "Czech runs 20–30 %
@@ -1265,8 +1257,7 @@ function build(scheme: ColorScheme) {
     // **What a glyph that reports a state is drawn in** (M3e). The Map tab's capsule stopped
     // being a row of triggers when §3's layers became a filter: each glyph is now a switch, and
     // §0.1 leaves exactly one lever for "this one is chosen" — `selectedFill`'s inverted ink,
-    // the same pair the form's option chips, the Logged/Planned control and **the map's own
-    // selected mark** already use. That last one is why it is inversion here rather than a
+    // the same pair the form's option chips and **the map's own selected mark** already use. That last one is why it is inversion here rather than a
     // muted/full ink pair: the capsule is this map's legend, and a switched-on glyph and a
     // selected mark being drawn the same way is the point rather than a coincidence.
     //
@@ -1416,21 +1407,9 @@ function build(scheme: ColorScheme) {
       textTransform: 'uppercase',
       letterSpacing: 1.5,
     },
-    // "Up next" only (M1d), applied ON TOP of `tripTitle` above rather than replacing it:
-    // the size, case and tracking are the same header treatment, and only the ink changes.
-    // A trip is an archive heading — everything under it already happened — where "Up next"
-    // is a live queue of dives still to come (§2.4), and rendering the two identically said
-    // they were the same kind of object. Muted ink is what reads as filed away, so the queue
-    // takes full `fg`. Ink versus muted ink is the only lever available: §0.1 rules out a
-    // hue, and a new shape here would be new visual vocabulary for one header.
-    tripTitleUpNext: {
-      color: theme.fg,
-    },
     // The trailing half of the same §0.6 row: "date range in mono, trailing" — mono
     // because a date range is the "timestamps" §0.2 reserves the face for, 11px (down
-    // from 12) to sit closer to tripTitle's new, much smaller 11.5. Shared by both
-    // variants: "Up next" puts its dive count in this same slot, in this same face, so the
-    // header stops looking like a trip whose date range failed to load.
+    // from 12) to sit closer to tripTitle's new, much smaller 11.5.
     tripDateRange: {
       fontFamily: fonts.mono,
       fontSize: 11,
@@ -1876,10 +1855,10 @@ function build(scheme: ColorScheme) {
     // indicator that is *quiet*, §0.1 rules out a hue for it, and §0.6 already has exactly one
     // vocabulary for a muted mono line of figures hanging under the title — inventing a second
     // size, weight or ink for one line would be new vocabulary for one control, which is the
-    // argument §0.6 makes about the "Up next" header and about the `+` in the capsule. Ink
-    // versus muted ink is the only lever there is, and this line is on the muted side of it,
-    // below a summary that is already there: it can be read without being looked at, which is
-    // what quiet means here.
+    // argument §0.6 made about the "Up next" header (gone since #40) and makes about the `+` in
+    // the capsule. Ink versus muted ink is the only lever there is, and this line is on the muted
+    // side of it, below a summary that is already there: it can be read without being looked at,
+    // which is what quiet means here.
     //
     // **Same trailing cap, same column** (`DIVES_HEADER_TRAILING_INSET`, M1m). The cap is on
     // the header's column rather than on one line of it, and this is a line of that column; a
@@ -2259,7 +2238,7 @@ function build(scheme: ColorScheme) {
     },
     // The site's name. `headingTitle` rather than `screenHeading`: it shares its line with the
     // close control, so it has to be free to wrap rather than squeeze that control off the row
-    // — §0.5's "Czech runs 20–30 % longer", the same answer `formHeadingRow`'s title gives.
+    // — §0.5's "Czech runs 20–30 % longer", the same answer `tripTitle` gives.
     mapSheetTitle: headingTitle,
     // **The way out of the sheet, in the app's one treatment for a way out** (§0.6: "Leaving a
     // screen has one treatment everywhere" — mono, muted, small, and it must never compete with
@@ -2315,11 +2294,11 @@ function build(scheme: ColorScheme) {
       paddingBottom: 8,
     },
     // §0.5's 48 dp floor on the Pressable, centred around a visually smaller pill — the "small
-    // visible control, generous hidden target" split `dayStripAction` and `plannedAction` already
-    // make, and the reason the pill is nested rather than being the Pressable itself.
+    // visible control, generous hidden target" split `dayStripAction` already
+    // makes, and the reason the pill is nested rather than being the Pressable itself.
     mapDirectoryAction: mapAction,
     // The pill and its label: `actionPill`/`actionPillLabel` at the top of this function, the
-    // same quiet bordered control §0.6 gives the day strip and an "Up next" row. One definition
+    // same quiet bordered control §0.6 gives the day strip. One definition
     // under a name that says where it is placed — a second set of pill properties for one screen
     // is the drift §4.1 is about.
     mapDirectoryActionPill: actionPill,
@@ -2550,6 +2529,30 @@ function build(scheme: ColorScheme) {
       flexDirection: 'row',
       alignItems: 'center',
     },
+    // What an unfinished dive is missing (#40), under the row's lines: a small `surface` chip
+    // with a pencil and the words, in ink. It says what is left to fill in, not what is wrong,
+    // so it takes no hue (§0.1 — colour encodes depth and nothing else) and no border; the
+    // row's own Pressable is the only control, the tag is not one. `marginTop` 3 on top of the
+    // row's gap, so it sits a little apart from the metadata line above.
+    diveMissingTag: {
+      flexDirection: 'row',
+      alignSelf: 'flex-start',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: theme.surface,
+      borderRadius: 6,
+      paddingTop: 5,
+      paddingRight: 10,
+      paddingBottom: 5,
+      paddingLeft: 8,
+      marginTop: 3,
+    },
+    diveMissingTagText: {
+      fontFamily: fonts['mono-medium'],
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: theme.fg,
+    },
     // A label above the site name, not a headline (§0.6) — muted and small, so it
     // never competes with depthValue below for the row's one moment of emphasis.
     diveNumber: diveNumberLabel,
@@ -2560,8 +2563,8 @@ function build(scheme: ColorScheme) {
       color: theme.fg,
       lineHeight: 20,
     },
-    // Shared by the time-range chip, the duration chip, and — DiveRow.tsx's `plannedDate` —
-    // a planned dive's leading date chip.
+    // Shared by the time-range chip and the duration chip (a planned dive's leading date chip
+    // wore it too, until #40).
     diveChip: {
       fontFamily: fonts.mono,
       fontSize: 11.5,
@@ -2817,35 +2820,9 @@ function build(scheme: ColorScheme) {
     // Archivo, not mono: §0.2 draws the type split on content, not on volume — this is a
     // UI control label ("Reorder"/"Done"), the same category as `actionLabel`, not a data
     // figure. Small, muted and uppercase+tracked is what reads as "quiet control" rather
-    // than the plain, full-ink 14 px label this used to be. Shared with the "Up next" row's
-    // own action via `actionPillLabel` at the top of this function (M1d task 7).
+    // than the plain, full-ink 14 px label this used to be. Shared via `actionPillLabel` at
+    // the top of this function (M1d task 7).
     dayStripActionLabel: actionPillLabel,
-    // §2.4's *Complete dive*, on an "Up next" row (M1d task 7): "After surfacing, Complete
-    // dive asks only for the missing numbers." A row of its own beneath the dive's row
-    // rather than a control inside it — DiveRow is one Pressable that opens the dive, and a
-    // second tappable object nested in it would make which of the two a tap lands on a
-    // matter of pixels. Trailing-aligned, so a column of queued dives reads as one column
-    // of actions; the pill itself is `actionPill` above, the same quiet control the day
-    // strip uses, because it is the same kind of thing.
-    plannedActions: {
-      flexDirection: 'row',
-      justifyContent: 'flex-end',
-      paddingHorizontal: CONTENT_INSET,
-      paddingBottom: 6,
-    },
-    // The 48 dp floor (§0.5) sits on the Pressable, centred around the visually smaller
-    // pill inside it — the same "small visible control, generous hidden target" split
-    // `dayStripAction` above already uses, and the reason the pill is nested rather than
-    // being the Pressable itself.
-    plannedAction: {
-      minHeight: 48,
-      minWidth: 48,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: 4,
-    },
-    plannedActionPill: actionPill,
-    plannedActionLabel: actionPillLabel,
     // The banner DivesScreen shows when a reorder request could not fully
     // take effect (db/dives.ts's `applied: false` — see ReorderControls.tsx's
     // `applyReorder`). Pressable so a diver can dismiss it before the next
@@ -2902,8 +2879,8 @@ function build(scheme: ColorScheme) {
     },
     // The number, the site and the sub-line stacked, `flex: 1` so the column takes the hero's
     // width apart from what the depth needs — the role `diveRowMain` plays in a row. The canvas's
-    // 5 between the three lines is a `gap` rather than three margins, so a planned dive, which
-    // has no number line, loses the line and its gap together.
+    // 5 between the three lines is a `gap` rather than three margins, so a hero with no number
+    // line loses the line and its gap together.
     detailHeroMain: {
       flex: 1,
       gap: 5,
@@ -2940,6 +2917,12 @@ function build(scheme: ColorScheme) {
     detailMapCardText: placeCardText,
     detailMapCardTitle: placeCardTitle,
     detailMapCardMeta: placeCardMeta,
+    // *Fill in what's missing* (#40): `FillInCard`, the same card as *Show on map* above — the
+    // glyph, the words, and what is missing muted beneath them — so it shares `placeCard`'s frame.
+    detailFillCard: placeCard,
+    detailFillCardText: placeCardText,
+    detailFillCardTitle: placeCardTitle,
+    detailFillCardMeta: placeCardMeta,
     // DiveDetailScreen's scroll content (§3's clusters: date & time, site & centre, depth &
     // duration, conditions, gas & cylinders, equipment & people, notes). A plain ScrollView, not
     // a SectionList: this is one fixed dive's worth of content, not a long reflowing collection.
@@ -3421,32 +3404,6 @@ function build(scheme: ColorScheme) {
       borderRadius: 1.7,
       backgroundColor: theme.fg,
     },
-    // §2.4's *Complete dive*, for a planned dive, at the end of the content (M1d task 8): the
-    // ordinary next thing to do with a plan, at the end of a deliberate reach rather than in the
-    // top bar where the thumb already is. The treatment is `actionPill` — §0.6's bordered pill
-    // in tracked uppercase, the treatment this action already wears on an "Up next" row.
-    //
-    // **On the column since issue #3, where it used to be centred.** It was centred to stack with
-    // *Delete dive* beneath it; Delete is behind ⋯ now, and alone at the foot of a left-aligned
-    // column a centred pill is §0.6's "a pill in a left-aligned card is left-aligned" all over
-    // again. The 22 above it is a cluster's own rhythm, so it reads as the next block rather than
-    // as a row of the one above. This wrapper is also what keeps the Pressable at the pill's own
-    // width rather than the screen's.
-    detailCompleteRow: {
-      alignItems: 'flex-start',
-      paddingTop: 22,
-      paddingHorizontal: CONTENT_INSET,
-    },
-    // §0.5's 48 dp floor on the Pressable around the visually smaller pill inside it — the
-    // "small visible control, generous hidden target" split `plannedAction` already uses.
-    detailComplete: {
-      minHeight: 48,
-      minWidth: 48,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    detailCompletePill: actionPill,
-    detailCompleteLabel: actionPillLabel,
     // A delete that failed, said plainly (§10: "A local save failure is shown to the diver").
     // The `noticeBanner` every other screen's failure wears, standing on the column, at the top
     // of the content: the sheet that asked has closed by the time the write fails, and the end of
@@ -3574,24 +3531,19 @@ function build(scheme: ColorScheme) {
     // three rows separate themselves, each with its own top hairline and its own 48 dp height
     // (§0.6), exactly as the dive list's rows do — a `gap` here would push each hairline off
     // the row it belongs to and leave it floating in whitespace. The wrapper stays because
-    // §2.2 names this strip as a thing, and because DiveFormScreen.test.tsx pins §2.4's
-    // status control OUT of it, and every measurement with it.
+    // §2.2 names this strip as a thing, and because DiveFormScreen.test.tsx pins the
+    // heading row OUT of it, and every measurement with it.
     formCoreStrip: {},
-    // The form's header row: the heading, and §2.4's Logged/Planned control beside it.
-    // The control belongs HERE and not in `formCoreStrip` above, which §2.2 fixes as date,
-    // site and centre — that strip says which dive this is, and whether the dive has happened
-    // yet is not one of the things that say so.
+    // The form's header row: the heading alone. It is not part of `formCoreStrip` above, which
+    // §2.2 fixes as date, site and centre — that strip says which dive this is.
     //
-    // `headingRow` at the top of this function is the shape, and this is now its one caller:
-    // the Dives screen's title had the identical row until its capsule left the line
-    // altogether (`headingRow`'s own comment, and `capsuleFloat`).
+    // `headingRow` at the top of this function is the shape, and this is its one caller.
     formHeadingRow: {
       ...headingRow,
       paddingHorizontal: CONTENT_INSET,
     },
-    // `headingTitle`, the same definition `divesHeading` reads — see it for why the title
-    // takes `flex: 1`.
-    formHeading: headingTitle,
+    // `screenHeading`: nothing shares the line, so no `flex: 1` (see `headingTitle`).
+    formHeading: screenHeading,
     // **The line that says what the return marks below it mean** (§0.6, M1h): the drawn mark
     // itself, then `Carried from #127 — clear any of them`.
     //
@@ -3622,40 +3574,45 @@ function build(scheme: ColorScheme) {
       color: theme.fgMuted,
       flexShrink: 1,
     },
-    // §2.4's Logged/Planned control (M1d). Quiet by construction, on the owner's own brief
-    // — "most of the dives will not be created as planned, so this feature should not
-    // scream too much" — so it borrows §0.6's existing chip vocabulary (`actionPill`, small
-    // and uppercase and tracked and muted) rather than inventing a segmented control this
-    // app has nowhere else. It reads as metadata about the form, which is what it is.
+    // ── The *Fill in* page (#40, the spec's strip 3) ────────────────────────────────────────
+    // `DiveFormScreen` with `mode="fill"`: the form's own rows, in two clusters. Only the three
+    // things the page adds to the form need a style; every row in it is the form's, and the heading
+    // is the form's own (`formHeadingRow` / `formHeading`). The page is one block in the scroll, so
+    // the spacing below is the board's (*Unfinished dives*, strip 3) rather than the scroll's `gap`.
     //
-    // §0.5's 48 dp floor sits on the Pressable, centred around the visually smaller pill
-    // inside it — the same "small visible control, generous hidden target" split
-    // `dayStripAction` and `plannedAction` above already use, and the reason the pill is
-    // nested rather than being the Pressable itself.
-    //
-    // **No negative margin.** This carried `marginVertical: -8`, said to "claw back the
-    // slack that floor leaves... so the tap target stays 48 dp while the header row keeps
-    // the height its heading actually needs" — and that is not what a negative margin
-    // does. It shrinks the box the PARENT lays out to 32 dp while leaving this view's own
-    // bounds at 48, so the control overhangs `formHeadingRow` by 8 dp top and bottom, and
-    // a touch is only ever delivered to a view whose every ancestor also contains the
-    // point. The overhanging 16 dp were dead on both platforms: the real target was 32 dp,
-    // under the floor the comment claimed it was keeping. The row is simply 48 dp tall now.
-    formStatus: {
-      minHeight: 48,
-      minWidth: 48,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: 4,
+    // The line naming the dive — date · time in · centre · site or depth — 6 under the heading and
+    // 6 over what follows, in the muted mono the dive's own page gives the same facts under its hero
+    // (`detailHeroSub`'s 11.5, where both boards draw 12.5), on the column every label starts in.
+    fillDiveLine: {
+      ...monoAside,
+      paddingTop: 6,
+      paddingBottom: 6,
+      paddingHorizontal: CONTENT_INSET,
     },
-    formStatusPill: actionPill,
-    // Only the chosen-and-unusual state fills: a form on Logged is the ordinary case and
-    // stays a quiet outline, while Planned — which the diver had to ask for, and which
-    // changes what the save does — is visible at a glance. Same `selectedFill`/`selectedInk`
-    // pair as the option chips below, so this is not a second way of saying "on".
-    formStatusPillOn: selectedFill,
-    formStatusLabel: actionPillLabel,
-    formStatusLabelOn: selectedInk,
+    // A cluster's label — *Missing*, *You usually add* — over its rows: §0.6's cluster label, the
+    // dive detail's (`detailClusterTitle`), with the detail's 22 of air above it and the board's 10
+    // between it and its first row's hairline.
+    fillClusterHeader: {
+      paddingTop: 22,
+      paddingBottom: 10,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    fillClusterTitle: clusterLabel,
+    // *Open the full form*, and muted under it *every field of this dive*: a text row on the form's
+    // hairline, 22 below the last cluster, since it changes this page in place rather than going
+    // anywhere. The grammar of *My gear*'s action rows (`gearAction`, #58) — a row's label in ink,
+    // what it does under it in the muted aside — at the board's 12 / 16 with 2 between the lines.
+    fillFullForm: {
+      ...hairlineRow,
+      marginTop: 22,
+      paddingVertical: 12,
+      gap: 2,
+    },
+    fillFullFormTitle: {
+      ...rowLabel,
+      color: theme.fg,
+    },
+    fillFullFormNote: monoAside,
     // **A field is a row, not a box** (DESIGN.md §0.6, M1d design pass) — the root every
     // field on this form shares: FormField.tsx, DateTimeField.tsx, and `OptionChips` in
     // DiveFormScreen.tsx. It is `detailRow` one screen over, made
@@ -4394,9 +4351,8 @@ function build(scheme: ColorScheme) {
     // unfilled chip on the app's `bg` reads as an outline drawn on nothing, which is the
     // opposite failure from the one the removal was fixing.
     //
-    // The at-rest/chosen pair is still exactly `actionPill`/`selectedFill`'s, the one §2.4's
-    // Logged/Planned control one row up already wears, rather than a second way of saying
-    // the same thing; only the at-rest ground is new.
+    // The at-rest/chosen pair is still exactly `actionPill`/`selectedFill`'s, the one the form's
+    // other chosen-state controls wear, rather than a second way of saying the same thing; only the at-rest ground is new.
     // `flexDirection: 'row'` and the 6 dp gap are what let §0.6's icon stand BESIDE the
     // label rather than over it — "it supplements the label rather than replacing it, never
     // an icon alone." A chip with no icon — every chip on the form but `Entry`'s shore and

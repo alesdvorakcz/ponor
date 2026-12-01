@@ -5,7 +5,6 @@ import type {
   SuitableFor,
   Configuration,
   ConditionLevel,
-  DiveStatus,
   Entry,
   GearType,
   Salinity,
@@ -175,7 +174,6 @@ export const en = {
         iantd: 'IANTD',
         other: 'Other',
       } satisfies Record<Agency, string>,
-      diveStatus: { logged: 'Logged', planned: 'Planned' } satisfies Record<DiveStatus, string>,
       unitSystem: { metric: 'Metric', imperial: 'Imperial' } satisfies Record<UnitSystem, string>,
       /** The three 0–3 condition scales. Three tables and not one: level 1 is a *Small* wave,
        * a *Light* current and *Some* surge (`format/display.ts`). */
@@ -305,8 +303,6 @@ export const en = {
       refusal: 'Give it a name or a type.',
       usedOn_one: 'Used on {{count, figure}} dive',
       usedOn_other: 'Used on {{count, figure}} dives',
-      plannedToo_one: 'on {{count, figure}} planned dive',
-      plannedToo_other: 'on {{count, figure}} planned dives',
       retire: 'Retire item',
       retireNote_one: 'It leaves the dive form, and stays on the {{count, figure}} dive it went on.',
       retireNote_other: 'It leaves the dive form, and stays on the {{count, figure}} dives it went on.',
@@ -314,7 +310,7 @@ export const en = {
       retiredSince: 'Retired {{date}}',
       retiredOn_one: 'Retired {{date}} · on {{count, figure}} dive',
       retiredOn_other: 'Retired {{date}} · on {{count, figure}} dives',
-      /** The retired line: its figures (`retiredOn`, then `plannedToo` when plans hold it too), then why it is gone. */
+      /** The retired line: its figures (`retiredOn`), then why it is gone. */
       retiredLine: '{{figures}} — the dive form no longer offers it.',
       unretire: 'Put back in use',
       delete: 'Delete item',
@@ -388,8 +384,6 @@ export const en = {
       trend: 'Trend',
       lastDive: 'Last dive',
       nothingLogged: 'Nothing to count yet. Log a dive and this fills itself in.',
-      onlyPlanned:
-        'Nothing to count yet. A planned dive isn’t one you’ve done — complete it after surfacing and it lands here.',
       /**
        * **What would fill this counter, said as an instruction rather than as a diagnosis**
        * (M3n). It read "None of your dives names one that knows its country yet", which is
@@ -419,16 +413,42 @@ export const en = {
       gear: "Couldn't load your gear. Try again.",
     },
 
+    /** What an unfinished dive is missing (#40, `domain/unfinished.ts`): the short words on the
+     * Dives list's tag, the long ones on the dive page's card. */
+    unfinished: {
+      missing: 'Missing: {{list}}',
+      cardTitle: 'Fill in what’s missing',
+      /** The *Fill in* page (`DiveFormScreen`, `mode="fill"`): its heading, its two clusters, and
+       * the row that switches it to the full form. */
+      fillHeading: 'Fill in dive #{{number}}',
+      clusterMissing: 'Missing',
+      clusterUsual: 'You usually add',
+      fullForm: 'Open the full form',
+      fullFormNote: 'every field of this dive',
+      short: {
+        site: 'site',
+        maxDepth: 'depth',
+        duration: 'duration',
+        startPressure: 'start pressure',
+        endPressure: 'end pressure',
+        pressures: 'pressures',
+      },
+      long: {
+        site: 'site',
+        maxDepth: 'max depth',
+        duration: 'duration',
+        startPressure: 'start pressure',
+        endPressure: 'end pressure',
+        pressures: 'pressures',
+      },
+    },
+
     /** §3's Dives screen — the app's front door. */
     dives: {
       title: 'Dives',
       search: 'Search dives',
       logDive: 'Log a dive',
-      upNext: 'Up next',
-      planned: 'planned',
       diveNumber: 'Dive {{number}}',
-      completeDive: 'Complete dive',
-      completeDiveFor: 'Complete dive: {{site}}',
       noMatches: 'No dives match your search.',
       selectPrompt: 'Select a dive to see its details.',
       dismiss: 'Dismiss message',
@@ -741,7 +761,6 @@ export const en = {
       siteDepth: 'Site depth',
       /** A site's height above sea level (#31) — not a depth, and so named apart from one. */
       altitude: 'Altitude',
-      status: 'Status',
       timeIn: 'Time in',
       timeOut: 'Time out',
       surfaceInterval: 'Surface interval',
@@ -870,11 +889,8 @@ export const en = {
      * on. */
     form: {
       headingNewDive: 'New dive',
-      headingNewPlan: 'New plan',
       headingEditDive: 'Edit dive',
-      headingEditPlan: 'Edit plan',
       saveDive: 'Save dive',
-      savePlan: 'Save plan',
       /**
        * M3m's discard confirmation, in the shape every other destructive dialog in this app
        * uses (`detail.deleteTitle`/`deleteBody`, `certification.*`): the question
@@ -896,8 +912,6 @@ export const en = {
       discardEditBody: 'This dive will stay as it was.',
       discardConfirm: 'Discard',
       discardCancel: 'Keep editing',
-      /** §2.4's control names the QUESTION, and `accessibilityState` carries the answer. */
-      plannedDive: 'Planned dive',
       carriedFrom: 'Carried from {{from}} — clear any of them',
       lastDive: 'your last dive',
       notSet: 'Not set',
@@ -946,8 +960,7 @@ export const en = {
     },
 
     /** §3's dive detail — the screen's own chrome. Its rows are `field.*` and its clusters
-     * `group.*`; its *Complete dive* control says `dives.completeDive`, the same words the
-     * list's own pill says. */
+     * `group.*`. */
     detail: {
       edit: 'Edit',
       notFound: 'Dive not found.',
@@ -957,7 +970,6 @@ export const en = {
       deleteFailed: "Couldn't delete this dive. Try again.",
       moreActions: 'More actions',
       recordTitle: 'Dive #{{number}}',
-      plannedDiveTitle: 'Planned dive',
       deleteCost: 'asks to confirm · cannot be undone',
       showOnMap: 'Show on map',
     },

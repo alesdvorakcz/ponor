@@ -201,12 +201,13 @@ it('reads through the shared query, against the app’s own database', async () 
 });
 
 /**
- * **How often each item is used (#58)**, counted over the live dives: *Dives* are logged dives
- * holding the id, *Holders* dives of any status, so a plan's item is never offered for deleting.
+ * **How often each item is used (#58)**, counted over the live dives: *Dives* are the dives
+ * holding the id, whatever their date (#40), so an item on a dive written before diving is never
+ * offered for deleting.
  *
  * The rows are the real query's over a real database rather than a fixture — the stub stands in
  * for `useLiveQuery`'s reactivity alone — so a query that let a deleted dive through, or one
- * that dropped the planned ones, shows up here as a wrong number.
+ * that dropped a dive dated ahead, shows up here as a wrong number.
  */
 describe('useGearUse', () => {
   const REG = '0192aaaa-0000-7000-8000-0000000000a1';
@@ -219,10 +220,10 @@ describe('useGearUse', () => {
     return realUseRowsQuery(testDb);
   }
 
-  it('counts a logged dive in both numbers, a planned one in holders only, and a deleted one in neither', async () => {
+  it('counts every live dive that holds an item, one dated ahead included, and a deleted one not at all', async () => {
     const rows = await rowsAfter(async (testDb) => {
       await createDive(testDb, { date: '2026-11-20', gear: [REG, TORCH] });
-      await createDive(testDb, { date: '2026-12-24', status: 'planned', gear: [REG] });
+      await createDive(testDb, { date: '2099-12-24', gear: [REG] });
       const gone = await createDive(testDb, { date: '2026-11-21', gear: [REG, TORCH] });
       await softDeleteDive(testDb, gone.id);
     });
@@ -230,8 +231,8 @@ describe('useGearUse', () => {
 
     const { result } = await renderHook(() => useGearUse());
 
-    expect(result.current.use.get(REG)).toEqual({ dives: 1, holders: 2 });
-    expect(result.current.use.get(TORCH)).toEqual({ dives: 1, holders: 1 });
+    expect(result.current.use.get(REG)).toEqual({ dives: 2 });
+    expect(result.current.use.get(TORCH)).toEqual({ dives: 1 });
     expect(result.current.resolved).toBe(true);
     expect(result.current.error).toBeUndefined();
   });
@@ -246,7 +247,7 @@ describe('useGearUse', () => {
 
     const { result } = await renderHook(() => useGearUse());
 
-    expect([...result.current.use.entries()]).toEqual([[REG, { dives: 1, holders: 1 }]]);
+    expect([...result.current.use.entries()]).toEqual([[REG, { dives: 1 }]]);
   });
 
   it('is unresolved and empty before the query has answered', async () => {
@@ -259,7 +260,7 @@ describe('useGearUse', () => {
 
   it('says the read failed, rather than handing back a map that reads as nothing used', async () => {
     // A failure resolves the read (`isResolved`), and its map is empty — every item would read
-    // Holders 0, and the item page would offer *Delete item* for gear that is in use. `error`
+    // no dives, and the item page would offer *Delete item* for gear that is in use. `error`
     // is what tells "could not count" from "never used".
     const failed = new Error('disk full');
     stubQuery({ error: failed });
@@ -276,11 +277,11 @@ describe('useGearUse', () => {
     const { result, rerender } = await renderHook(() => useGearUse());
     expect(result.current.error).toBe(failed);
 
-    stubQuery({ data: [{ status: 'logged', gear: [REG] }], error: failed, updatedAt: ANSWERED });
+    stubQuery({ data: [{ gear: [REG] }], error: failed, updatedAt: ANSWERED });
     await rerender(undefined);
 
     expect(result.current.error).toBeUndefined();
-    expect(result.current.use.get(REG)).toEqual({ dives: 1, holders: 1 });
+    expect(result.current.use.get(REG)).toEqual({ dives: 1 });
   });
 
   it('reads through its query, against the app’s own database', async () => {

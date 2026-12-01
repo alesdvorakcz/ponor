@@ -482,7 +482,7 @@ export default function SettingsScreen() {
   const gearCounted = gearUseResolved && gearUseError === undefined;
   /** An item's figures for its row, or null when the dives could not be counted (`GearRow`). */
   const gearUseOf = (item: GearItem): GearUse | null =>
-    gearCounted ? (gearUse.get(item.id) ?? { dives: 0, holders: 0 }) : null;
+    gearCounted ? (gearUse.get(item.id) ?? { dives: 0 }) : null;
   const [retiredGearShown, setRetiredGearShown] = useState(false);
   const liveGear = offeredGear(gearItems);
   const retiredGear = gearItems.filter((item) => item.retiredAt !== null);

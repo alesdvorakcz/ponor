@@ -1,5 +1,4 @@
 import { foldForMatching } from './search';
-import { type Dive } from './types';
 
 /**
  * **Does this dive belong to that catalogue row?** — one rule, asked by a dive centre's page and
@@ -47,7 +46,7 @@ import { type Dive } from './types';
  * **The rule is shared** because it is genuinely one rule: `dive_sites` and `dive_centers` are
  * the same table under two names (file 2 of the migrations gives them the same shape, §5 covers
  * them in one sentence), and "does this dive belong to that row" has the same two tiers, the same
- * fold and the same §2.4 filter for both. Written out twice it would be the same eight lines in
+ * fold and the same lack of any filter on the dive for both. Written out twice it would be the same eight lines in
  * two files, which is the defect §4.1 opens with — and the shape of that defect here is a silent
  * one, since a tier added to a centre's copy and not to a site's fails no gate. `withPoints`
  * (domain/mapSites.ts) records the identical argument for the identical pair of tables.
@@ -91,24 +90,21 @@ export interface DiveCataloguePairing {
   readonly pairedId: string | null;
   /** §6's `*_name` snapshot — tier 2, and what nearly every real dive has. */
   readonly snapshot: string | null;
-  /** §2.4's status: a plan is not a visit. */
-  readonly status: Dive['status'];
 }
 
 /**
  * Whether one dive belongs to one catalogue row — the rule above, for a single pair.
  *
- * **Planned dives are excluded here rather than at the call site**, so that a page's summary line
- * and the rows underneath it cannot be computed from two different lists — the
- * two-populations-in-one-block defect §0.6 names for the Dives header. §2.4 excludes a plan from
- * stats and numbering, and `groupDivesByPlace` (domain/mapSites.ts) already keeps one off the map
- * for the same reason.
+ * **Every dive belongs, whatever it records** (#40: a dive written before diving is an ordinary
+ * dive), so a page's summary line and the rows underneath it are computed from one list — the
+ * two-populations-in-one-block defect §0.6 names for the Dives header — and agree with
+ * `groupDivesByPlace` (domain/mapSites.ts), which puts the same dives on the map.
  */
 export function diveBelongsToCatalogueRow(
   pairing: DiveCataloguePairing | null | undefined,
   row: CatalogueRowIdentity,
 ): boolean {
-  if (!pairing || pairing.status !== 'logged') return false;
+  if (!pairing) return false;
 
   // A catalogue row always has an id; one that somehow does not is not something a dive can be
   // paired to, and falling through to the name alone would put dives under a row with no page.
@@ -175,7 +171,7 @@ export function catalogueDiveLookup<T>(
   dives.forEach((dive, position) => {
     if (!dive) return;
     const pairing = pairingOf(dive);
-    if (!pairing || pairing.status !== 'logged') return;
+    if (!pairing) return;
     const paired = typeof pairing.pairedId === 'string' ? pairing.pairedId : '';
     if (paired !== '') {
       file(byId, paired, position);

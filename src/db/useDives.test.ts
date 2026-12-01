@@ -10,17 +10,17 @@ beforeEach(() => {
 });
 
 describe('composeDives', () => {
-  it('numbers logged dives from the offset and leaves planned dives unnumbered', async () => {
+  it('numbers every dive from the offset, one dated ahead included', async () => {
     const first = await createDive(db, { date: '2026-08-16' });
     const second = await createDive(db, { date: '2026-08-17' });
-    const planned = await createDive(db, { date: '2026-08-20', status: 'planned' });
+    const ahead = await createDive(db, { date: '2099-08-20' });
 
     const { dives, numbers } = composeDives(await diveRowsQuery(db), 247);
 
-    expect(dives.map((d) => d.id)).toEqual([planned.id, second.id, first.id]);
+    expect(dives.map((d) => d.id)).toEqual([ahead.id, second.id, first.id]);
     expect(numbers.get(first.id)).toBe(248);
     expect(numbers.get(second.id)).toBe(249);
-    expect(numbers.has(planned.id)).toBe(false);
+    expect(numbers.get(ahead.id)).toBe(250);
   });
 
   // Review task 7, Minor #1 / cannot-fail #5: composeDives used to re-check

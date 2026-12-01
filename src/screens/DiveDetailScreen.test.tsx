@@ -13,6 +13,7 @@ import { act, cleanup, fireEvent, waitFor, type RenderResult } from '@testing-li
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, Linking, StyleSheet } from 'react-native';
 
+import { todayCalendarDate } from '../domain/datetime';
 import { dive } from '../domain/diveFixture';
 import {
   formatCurrent,
@@ -37,7 +38,7 @@ import { fixtureSeries } from '../testing/suuntoFixture';
 // test's own comment for why.
 import * as derived from '../domain/derived';
 import { type Dive, type DiveSite, type GearItem, type Tank } from '../domain/types';
-import { completeDiveHref, editDiveHref } from '../navigation/editDiveLink';
+import { editDiveHref, fillDiveHref } from '../navigation/editDiveLink';
 import { setActiveLanguage, t } from '../i18n';
 import { depthColor } from '../theme/depth';
 import { fonts } from '../theme/fonts';
@@ -1115,24 +1116,12 @@ it('omits a cluster heading entirely when every field in it is absent, not just 
   expect(text).not.toContain('Notes');
 });
 
-// Status now renders unconditionally (Minor #5 below), so a dive with only a date recorded
-// shows the date AND the status — never nothing else, since status is never null.
-it('shows nothing but the date and status for a dive with only a date', async () => {
+// A dive with only a date recorded shows the date and nothing else, since `date` is never null.
+it('shows nothing but the date for a dive with only a date', async () => {
   const text = (await renderDetail(dive({ date: '2026-08-16' }))).join(' ');
   expect(text).toContain('16 Aug 2026');
-  expect(text).toContain('Logged');
-  expect(text).not.toContain('null');
-});
-
-// Review task 7, Minor #5: a planned dive was indistinguishable from a logged one on this
-// screen — nothing showed `status` at all, so an otherwise-sparse planned dive (only date,
-// maybe a site) looked identical to a logged dive missing most of its fields. Quiet and
-// monochrome on purpose (§0.1: colour is depth and nothing else) — this is a plain Row like
-// any other, not a badge.
-it("shows a planned dive's status, distinctly from a logged one", async () => {
-  const text = (await renderDetail(dive({ date: '2026-09-01', status: 'planned' }))).join(' ');
-  expect(text).toContain('Planned');
   expect(text).not.toContain('Logged');
+  expect(text).not.toContain('null');
 });
 
 // §0.6's hairline rule, as the canvas draws it (issue #3): every ROW carries the line on its top
@@ -1157,9 +1146,9 @@ it('rules every row on its top edge, and no cluster, so a group ends on its last
   const ruled = t.root.queryAll(
     (n) => typeof n.type === 'string' && [n.props?.style].flat(3).filter(Boolean).some((st: any) => (st?.borderTopWidth ?? 0) > 0),
   );
-  // Status, Date, Site, Max depth, Duration, Water temp — six rows, six rules, and nothing else
+  // Date, Site, Max depth, Duration, Water temp — five rows, five rules, and nothing else
   // on the screen draws one.
-  expect(ruled).toHaveLength(6);
+  expect(ruled).toHaveLength(5);
   for (const node of ruled) expect([node.props.style].flat(3)).toContain(styles.detailRow);
 });
 
@@ -1328,21 +1317,18 @@ it('says the dive is gone rather than crashing when the id is unknown', async ()
 // presence-of-a-label. Getting the index direction backwards would either omit this row
 // entirely or pair `target` with the wrong dive.
 //
-// Review task 7, cannot-fail #4: the LOGGED in this test's own name used to be untested — both
-// fixtures were logged (dive()'s own default), so mutating previousLoggedDive to search the
-// WHOLE list instead of splitPlanned's logged half survived every test in the suite. `between`
-// is a PLANNED dive sitting between target and earlier in raw list order (09:30, between
-// target's 10:38 and earlier's 08:12): if the logged-only filter were ever dropped, `between`
-// would be `earlier`'s neighbour instead, pairing target with a 09:30/44 min dive and reading
-// "24 min" — a different, wrong, but equally plausible-looking number — rather than 102.
-it('computes surface interval from the previous LOGGED dive, in list order newest-first', async () => {
+// Every dive counts since issue #40: `between` is a dive sitting between target and earlier in
+// list order (09:30, between target's 10:38 and earlier's 08:12), written ahead or not, so it is
+// target's neighbour and the interval reads from it (09:30 + 44 min -> 10:14 -> "24 min"), not
+// from `earlier` ("1 h 42 min").
+it('computes surface interval from the previous dive, in list order newest-first', async () => {
   const earlier = dive({ id: 'earlier', date: '2026-08-16', timeIn: '08:12', durationMin: 44 });
-  const between = dive({ id: 'between', date: '2026-08-16', timeIn: '09:30', durationMin: 44, status: 'planned' });
+  const between = dive({ id: 'between', date: '2026-08-16', timeIn: '09:30', durationMin: 44 });
   const target = dive({ id: 'target', date: '2026-08-16', timeIn: '10:38' });
   // newest-first: target (10:38), then the planned dive (09:30), then earlier (08:12).
   const text = (await renderDetailIn([target, between, earlier], target)).join(' ');
-  expect(text).toContain('1 h 42 min');
-  expect(text).not.toContain('24 min');
+  expect(text).toContain('24 min');
+  expect(text).not.toContain('1 h 42 min');
 });
 
 // Not in the brief's sample, but the same class of bug this milestone has hit repeatedly
@@ -1647,162 +1633,71 @@ it('opens the edit form for the dive on screen', async () => {
   // The dive's OWN id — a control that always opened the first dive in the list, or the
   // route's own param, would be indistinguishable from this one on a one-dive logbook.
   expect(mockPush).toHaveBeenCalledWith(editDiveHref('target'));
-  // ...and it opens the form on the dive's own status, which is what "Edit" means. A plain
-  // edit that carried `openAs` would flip the form's §2.4 control for a diver who only
-  // asked to change a note.
-  expect(mockPush.mock.calls[0]?.[0]?.params?.openAs).toBeUndefined();
 });
 
-// --- M1d task 8: the top-right action is always *Edit*; *Complete dive* is its own control ---
+// --- #40: the dive's page offers *Fill in what's missing*, not *Complete dive* ---
 //
-// It used to be one control wearing two labels: *Edit* over `editDiveHref` for a logged dive,
-// *Complete dive* over `completeDiveHref` for a planned one. That left a planned dive with no
-// plain-edit affordance at all — fixing a typo in a plan meant pressing "Complete dive" and
-// then flipping the form's §2.4 control back to Planned. The two acts are now two controls:
-// *Edit* at the trailing edge of the top bar for EVERY dive, and, for a planned dive only,
-// *Complete dive* at the end of the content, where a deliberate act on the whole dive takes a
-// deliberate reach (`detailCompleteRow`, theme/styles.ts).
+// *Edit* is the top bar's one action for every dive. What an unfinished dive is still missing is
+// a card at the head of the content (`FillInCard`), above *Show on map*, which leads to the Fill
+// in page; *Complete dive* and the *Status* row went with the planned/logged split.
 //
-// Every test below asserts WHICH HREF a named control sends, not merely that some link was
-// pushed: this pair's whole history is a label and a link disagreeing (§10 — "Complete dive"
-// wired to the plain edit link completes nothing while saying it did), and an assertion on
-// labels alone, or on `mockPush` having been called, survives the two hrefs being swapped.
-it('keeps Edit when the back control is hidden — the tablet pane still edits its dive', async () => {
-  // `EditButton` is rendered OUTSIDE the `showBackButton` guard, with a comment saying so,
-  // and nothing checked it: pulled inside, a tablet would have no edit control at all, and
-  // every other test in this file — all of which leave `showBackButton` at its default —
-  // would still pass. DivesScreen.test.tsx pins the same pairing from the other side.
-  stubDives({ dives: [dive({ id: 'target', siteName: 'Blue Hole' })], numbers: new Map(), error: undefined });
-  mockUseLocalSearchParams.mockReturnValue({});
-  const t = await render(<DiveDetailScreen id="target" showBackButton={false} />);
+// The fixtures are dated today, because the rule only asks about the last 30 days
+// (`domain/unfinished.ts`) and a fixed date would age out of it.
+describe('Fill in what’s missing', () => {
+  const today = todayCalendarDate();
+  const CARD = 'Fill in what’s missing';
 
-  // The flag really took effect, so the line below is not passing because nothing was hidden.
-  expect(t.root?.queryAll((n) => n.props?.accessibilityLabel === 'Go back')).toHaveLength(0);
-  expect(findControl(t, 'Edit')).toBeDefined();
+  it('shows the card with the long words for a dive with no site', async () => {
+    const t = await renderDetailTree(dive({ id: 'a', date: today, maxDepthM: 20, durationMin: 40 }));
+    expect(textIn(t)).toContain(CARD);
+    expect(textIn(t)).toContain('site · pressures');
+    expect(textIn(t)).not.toContain('Show on map');
+  });
 
-  await pressControl(t, 'Edit');
-  expect(mockPush).toHaveBeenCalledWith(editDiveHref('target'));
-});
+  it('puts the card above Show on map, and reads both lines in its label', async () => {
+    (useDiveSite as jest.Mock).mockReturnValue({ id: 'blue', name: 'Blue Hole', latitude: 43.0378, longitude: 16.1489 } as DiveSite);
+    const t = await renderDetailTree(dive({ id: 'a', date: today, siteId: 'blue', siteName: 'Blue Hole' }));
+    (useDiveSite as jest.Mock).mockReturnValue(null);
+    const texts = textIn(t);
+    expect(texts.indexOf(CARD)).toBeGreaterThanOrEqual(0);
+    expect(texts.indexOf(CARD)).toBeLessThan(texts.indexOf('Show on map'));
+    // No other dives, so the habit rule counts every basic as usual.
+    expect(findControl(t, `${CARD}, max depth · duration · pressures`)).toBeDefined();
+  });
 
-it('offers Edit for a planned dive too, not only Complete dive', async () => {
-  const t = await renderDetailTree(dive({ id: 'p1', status: 'planned' }));
-  expect(findControl(t, 'Edit')).toBeDefined();
+  it('pushes the Fill in page for the dive on screen', async () => {
+    const t = await renderDetailTree(dive({ id: 'target', date: today, siteName: 'Blue Hole', maxDepthM: 20 }));
+    await pressControl(t, `${CARD}, duration · pressures`);
+    expect(mockPush).toHaveBeenCalledWith(fillDiveHref('target'));
+  });
 
-  await pressControl(t, 'Edit');
-  // The plain edit link, from the plain edit label. A planned dive edited to fix a typo must
-  // still be planned when the form opens — `openAs` absent is what leaves the §2.4 control
-  // on the dive's own status.
-  expect(mockPush).toHaveBeenCalledWith(editDiveHref('p1'));
-  expect(mockPush.mock.calls[0]?.[0]?.params?.openAs).toBeUndefined();
-});
+  it('draws no card for a dive with nothing missing', async () => {
+    const t = await renderDetailTree(
+      dive({ id: 'a', date: today, siteName: 'Blue Hole', maxDepthM: 20, durationMin: 40, tanks: [tank({ startBar: 200, endBar: 60 })] }),
+    );
+    expect(textIn(t)).not.toContain(CARD);
+  });
 
-it('also offers Complete dive for a planned dive, opening the same form on Logged', async () => {
-  const t = await renderDetailTree(dive({ id: 'p1', status: 'planned' }));
-  expect(findControl(t, 'Complete dive')).toBeDefined();
+  it('draws no card for a dive older than the window', async () => {
+    const t = await renderDetailTree(dive({ id: 'a', date: '2020-01-01' }));
+    expect(textIn(t)).not.toContain(CARD);
+  });
 
-  await pressControl(t, 'Complete dive');
-  expect(mockPush).toHaveBeenCalledWith(completeDiveHref('p1'));
-  // `completeDiveHref('p1')` and `editDiveHref('p1')` differ ONLY in this param, so read it
-  // as the literal value the route will see rather than trusting the object comparison above
-  // to have distinguished them: a control quietly reverted to the plain edit link would still
-  // open the right dive's form, and would then leave the §2.4 control on Planned.
-  expect(mockPush.mock.calls[0]?.[0]?.params?.openAs).toBe('logged');
-});
+  it('has no Complete dive and no Status row', async () => {
+    const t = await renderDetailTree(dive({ id: 'a', date: today }));
+    expect(textIn(t)).not.toContain('Complete dive');
+    expect(textIn(t)).not.toContain('Status');
+    expect(textIn(t)).not.toContain('Logged');
+  });
 
-// The discriminating test, and the one the brief names: BOTH controls pressed in ONE render,
-// each asserted against its OWN href. Swapping the two hrefs in DiveDetailScreen.tsx leaves
-// every label, every control's presence, and `mockPush.toHaveBeenCalled()` untouched — this
-// is what reddens.
-it('sends each control its own link, never the other’s', async () => {
-  const t = await renderDetailTree(dive({ id: 'p1', status: 'planned' }));
-
-  await pressControl(t, 'Edit');
-  await pressControl(t, 'Complete dive');
-
-  expect(mockPush).toHaveBeenCalledTimes(2);
-  expect(mockPush.mock.calls[0]?.[0]).toEqual(editDiveHref('p1'));
-  expect(mockPush.mock.calls[1]?.[0]).toEqual(completeDiveHref('p1'));
-  // Spelled out param by param as well, because the two hrefs share a pathname and an id: an
-  // `toEqual` pair that had both sides wrong in the same way would still be two distinct
-  // objects, and this says which is which in the terms the route reads.
-  expect(mockPush.mock.calls[0]?.[0]?.params?.openAs).toBeUndefined();
-  expect(mockPush.mock.calls[1]?.[0]?.params?.openAs).toBe('logged');
-});
-
-it('offers no Complete dive anywhere for a logged dive, only Edit', async () => {
-  const t = await renderDetailTree(dive({ id: 'target', status: 'logged', siteName: 'Blue Hole' }));
-  expect(findControl(t, 'Edit')).toBeDefined();
-  expect(findControl(t, 'Complete dive')).toBeUndefined();
-  // Not just "no control with that accessibility label" — the words themselves are absent, so
-  // a Complete control rendered without a label (or as a plain, unpressable line of text)
-  // can't slip past. §2.4 gives this action to a planned dive and to nothing else.
-  expect(textIn(t)).not.toContain('Complete dive');
-});
-
-// Where each control sits is half of the decision, and neither label nor href can see it.
-// `textIn` walks the tree in render order, so "before the first cluster" and "between the last
-// cluster and Delete" are readable directly from that order: *Edit* is top-bar chrome above
-// the hero, *Complete dive* is the end of the scrolled content, immediately above *Delete
-// dive* — the two whole-dive acts grouped where a deliberate act takes a deliberate reach.
-it('puts Edit and ⋯ above the hero and Complete dive at the end of the content', async () => {
-  const d = dive({ id: 'p1', status: 'planned', siteName: 'Blue Hole', date: '2026-09-01', durationMin: 40 });
-  stubDives({ dives: [d], numbers: new Map(), error: undefined });
-  mockUseLocalSearchParams.mockReturnValue({ id: d.id });
-  const t = await render(<DiveDetailScreen id={d.id} />);
-  const texts = textIn(t);
-
-  const edit = texts.indexOf('Edit');
-  const site = texts.indexOf('Blue Hole'); // the hero heading
-  const last = texts.indexOf('Duration'); // the last cluster's last label
-  const complete = texts.indexOf('Complete dive');
-
-  expect(edit).toBeGreaterThanOrEqual(0);
-  expect(complete).toBeGreaterThanOrEqual(0);
-  // Edit is chrome above the hero, and ⋯ is beside it...
-  expect(edit).toBeLessThan(site);
-  expect(findControl(t, 'More actions')).toBeDefined();
-  // ...and Complete dive is past every cluster, the last thing on the page.
-  expect(complete).toBeGreaterThan(last);
-  expect(complete).toBe(texts.length - 1);
-});
-
-// §0.1: colour encodes depth and nothing else, so this control gets no hue — and it is not
-// destructive, so it must not read as *Delete dive* either. §0.6's existing quiet-control
-// vocabulary is what separates them: "a bordered pill in tracked uppercase, not plain text,
-// so it reads as a control rather than a label" — the same `actionPill` this exact action
-// already wears on an "Up next" row, versus Delete's deliberately plain muted label.
-it('gives Complete dive the bordered-pill control treatment, in no hue', async () => {
-  const t = await renderDetailTree(dive({ id: 'p1', status: 'planned' }));
-  if (!t.root) throw new Error('DiveDetailScreen did not render a root element');
-  // 'light' is the scheme useColorScheme() reports under Jest — the same note every other
-  // style assertion in this file carries.
-  const styles = makeStyles('light');
-  const theme = themeFor('light');
-
-  const complete = textNode(t, 'Complete dive');
-  expect(complete).toBeDefined();
-
-  // A bordered pill wraps the label — a shape the app already owns rather than new vocabulary,
-  // and the one this action wears on an "Up next" row.
-  const pills = t.root.queryAll((n) => [n.props?.style].flat(3).filter(Boolean).includes(styles.detailCompletePill));
-  expect(pills).toHaveLength(1);
-  expect(pills[0]!.props.style.borderWidth).toBeGreaterThan(0);
-  expect(pills[0]!.props.style.borderColor).toBe(theme.border);
-
-  // Monochrome: whatever ink it carries, it may not be a hue.
-  expect([theme.fg, theme.fgMuted]).toContain(colorOf(complete));
-});
-
-// §0.5's floor, on the Pressable rather than on the visually smaller pill inside it — the
-// same "small visible control, generous hidden target" split `plannedAction`/`dayStripAction`
-// already use, and the reason the pill is nested rather than being the Pressable itself.
-it('gives Complete dive a 48 dp tap target, not just a pill-sized one', async () => {
-  const t = await renderDetailTree(dive({ id: 'p1', status: 'planned' }));
-  const control = findControl(t, 'Complete dive');
-  expect(control).toBeDefined();
-  const minHeight = [control!.props.style].flat(3).filter(Boolean)
-    .reduce((a: unknown, s: any) => (typeof s?.minHeight === 'number' ? s.minHeight : a), undefined);
-  expect(minHeight).toBeGreaterThanOrEqual(48);
+  it('names the ⋯ sheet Dive #N for every dive', async () => {
+    const d = dive({ id: 'a', date: today });
+    stubDives({ dives: [d], numbers: new Map([['a', 3]]), error: undefined });
+    mockUseLocalSearchParams.mockReturnValue({ id: 'a' });
+    const t = await render(<DiveDetailScreen />);
+    await pressControl(t, 'More actions');
+    expect(textIn(t)).toContain('Dive #3');
+  });
 });
 
 it('asks before deleting, and deletes nothing until the diver confirms', async () => {
@@ -2307,7 +2202,6 @@ describe('in Czech', () => {
     expect(said).toContain('Poznámky');
 
     // The rows — the set §4.1 named as duplicated across this screen and the form.
-    expect(said).toContain('Stav');
     expect(said).toContain('Datum');
     expect(said).toContain('Čas vstupu');
     expect(said).toContain('Čas výstupu');
@@ -2362,14 +2256,13 @@ describe('in Czech', () => {
   /** The screen's own chrome: the way out, the actions, and the record's sheet behind ⋯. */
   it('names its way out and its actions in Czech, the sheet behind ⋯ included', async () => {
     (useDiveSite as jest.Mock).mockReturnValue({ id: 'blue', name: 'Blue Hole', latitude: 43.0378, longitude: 16.1489 } as DiveSite);
-    const t = await renderDetailTree(dive({ status: 'planned', siteId: 'blue' }));
+    const t = await renderDetailTree(dive({ date: todayCalendarDate(), siteId: 'blue' }));
     (useDiveSite as jest.Mock).mockReturnValue(null);
     expect(textIn(t)).toContain('‹ Zpět');
     expect(textIn(t)).toContain('Upravit');
-    expect(textIn(t)).toContain('Dokončit ponor');
+    expect(textIn(t)).toContain('Doplnit, co chybí');
     expect(textIn(t)).toContain('Zobrazit na mapě');
     await pressControl(t, 'Další akce');
-    expect(textIn(t)).toContain('Plánovaný ponor');
     expect(textIn(t)).toContain('Smazat ponor');
     expect(textIn(t)).toContain('zeptá se · nejde vzít zpět');
     expect(textIn(t)).toContain('Zrušit');
@@ -2473,7 +2366,7 @@ describe('brought to the design canvas', () => {
     });
 
     it('draws no number line for a dive that has no number', async () => {
-      const lines = textIn(await renderNumbered(dive({ ...placed, status: 'planned' })));
+      const lines = textIn(await renderNumbered(placed));
       expect(lines.filter((line) => line.startsWith('#'))).toEqual([]);
     });
 
@@ -2509,7 +2402,7 @@ describe('brought to the design canvas', () => {
       const screen = await renderNumbered(full);
       const styles = makeStyles('light');
       const column = styles.diveRow.paddingHorizontal;
-      for (const label of ['Status', 'Date', 'Time out', 'Max depth', 'Duration', 'Water temp', 'Gas used', 'Buddy']) {
+      for (const label of ['Date', 'Time out', 'Max depth', 'Duration', 'Water temp', 'Gas used', 'Buddy']) {
         const row = worn(rowOf(screen, label));
         expect([label, row.minHeight]).toEqual([label, 48]);
         expect([label, row.borderTopWidth]).toEqual([label, 1]);
@@ -2598,7 +2491,7 @@ describe('brought to the design canvas', () => {
       expect(openURL).not.toHaveBeenCalled();
     });
 
-    const plan = dive({ ...placed, status: 'planned' });
+    const plan = dive({ ...placed });
 
     async function renderPlan(site: DiveSite | null, logbook: Dive[] = [plan]): Promise<RenderResult> {
       (useDiveSite as jest.Mock).mockReturnValue(site);
@@ -2609,14 +2502,13 @@ describe('brought to the design canvas', () => {
       return screen;
     }
 
-    // §2.4 keeps a plan off the map, so a plan points the map at its SITE (the owner's call on
-    // #21's PR) — the same map the site's own page opens. Pushed over the PLAN, so it does not
-    // claim to be over the site's page (#27's second review): no `over`.
-    it('opens Ponor’s map on a planned dive’s site, since the plan itself is not drawn', async () => {
+    // #40: a dive written before diving is an ordinary dive, so the map is focused on the dive
+    // itself, pushed over its own page — there is no separate "plan → its site" case left.
+    it('opens Ponor’s map pointed at a dive dated ahead, like any other dive', async () => {
       const screen = await renderPlan(blueRow());
       expect(useDiveSite).toHaveBeenLastCalledWith('blue');
       await pressControl(screen, t('detail.showOnMap'));
-      expect(router.push).toHaveBeenCalledWith({ pathname: '/site/[id]/map', params: { id: 'blue' } });
+      expect(router.push).toHaveBeenCalledWith({ pathname: '/dive/[id]/map', params: { id: 'placed', over: 'page' } });
       expect(openURL).not.toHaveBeenCalled();
     });
 
@@ -2647,7 +2539,7 @@ describe('brought to the design canvas', () => {
     });
 
     // A plan at a place typed by hand has no mark anywhere, and no position of its own since #39.
-    it('draws no card for a planned dive with no site', async () => {
+    it('draws no card for a dive dated ahead with no site', async () => {
       const screen = await renderPlan(null, [{ ...plan, siteId: null }]);
       expect(useDiveSite).toHaveBeenLastCalledWith(null);
       expect(textIn(screen)).not.toContain(t('detail.showOnMap'));
@@ -2679,12 +2571,6 @@ describe('brought to the design canvas', () => {
       expect(lines).toContain(t('detail.deleteLabel'));
       expect(lines).toContain(t('detail.deleteCost'));
       expect(findControl(screen, t('common.cancel'))).toBeDefined();
-    });
-
-    it('names a planned dive’s sheet without a number it does not have', async () => {
-      const screen = await renderNumbered(dive({ ...placed, status: 'planned' }));
-      await pressControl(screen, t('detail.moreActions'));
-      expect(textIn(screen)).toContain(t('detail.plannedDiveTitle'));
     });
 
     it('closes on Cancel without asking anything', async () => {

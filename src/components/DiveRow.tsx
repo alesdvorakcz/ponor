@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { isSparkDrawable, type ProfilePoint } from '../domain/profile';
 import { type Dive } from '../domain/types';
+import { type Basic } from '../domain/unfinished';
 import { t, useT } from '../i18n';
 import {
   diveSiteLabel,
@@ -12,10 +13,12 @@ import {
   formatTimeRange,
   METADATA_SEPARATOR,
 } from '../format/display';
+import { missingSentence } from '../format/unfinished';
 import { type UnitSystem } from '../format/units';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { DepthValue } from './DepthValue';
+import { MissingTag } from './MissingTag';
 // The drawn rating (§0.6), which this row used to own outright. It moved to its own module
 // in M1h when the dive form grew an editable rating: the form needs each dot inside its own
 // 48 dp target, so it cannot render this row's `RatingDots` — but a second `●●●○○` written
@@ -30,7 +33,7 @@ import { ProfileSparkline } from './ProfileSparkline';
 
 interface DiveRowProps {
   dive: Dive;
-  /** Chronological dive number, or `undefined` for a planned dive (§2.4: no number until completed). */
+  /** Chronological dive number (§2.5, computed — never stored), or `undefined` when none was handed in. */
   number: number | undefined;
   scheme: ColorScheme;
   /**
@@ -95,6 +98,15 @@ interface DiveRowProps {
    * those pre-existing renders into a type error for a prop they have nothing to pass.
    */
   points?: ProfilePoint[];
+  /**
+   * **What this dive is missing** (#40, `domain/unfinished.ts`): when non-empty the row draws a
+   * `MissingTag` under its lines and says the same sentence at the end of its accessibility
+   * label. Only the Dives list passes it — search, the map's sheet and the site and centre
+   * pages show a dive as a dive, not as a task — so it is optional, absent meaning "nothing to
+   * say". The row decides nothing about WHETHER a dive is unfinished; the screen asks the rule
+   * once for the whole list (`missingBasicsById`) and hands each row its answer.
+   */
+  missing?: readonly Basic[];
 }
 
 /**
@@ -102,26 +114,27 @@ interface DiveRowProps {
  * as disconnected fragments unless something ties them into one sentence — `Pressable`
  * does not supply `accessibilityRole` on its own, and this row's number/site/depth sit in
  * three separate `Text` nodes. Composed from the same pieces the row renders, in the same
- * order, omitting whichever one the row itself omits: no number for a planned dive (§2.4),
- * no depth for a dive that never recorded one (§1 — no form-shaming), no planned date for a
- * logged dive (its trip header already states the day — see `plannedDate` below). Time,
- * duration and rating are left out on purpose — they're the row's secondary chips, not what
- * a diver needs to pick the right dive out of a list.
- *
- * `plannedDate` (M1c closing fixes, Minor carried from task 3's review): task 3 put a
- * planned dive's date on screen ("Up next" pins planned dives "with their date", §3) but
- * never added it here, so two planned dives at the same site on different dates announced
- * identically to a screen reader even though the two rows read differently. Placed last,
- * after depth — matching where it sits on screen, the metadata line's own leading chip,
- * below the number/site/depth line the first three pieces come from.
+ * order, omitting whichever one the row itself omits: no number when none was handed in, no
+ * depth for a dive that never recorded one (§1 — no form-shaming), no date when the trip
+ * header above already states the day. Time, duration and rating are left out on purpose —
+ * they're the row's secondary chips, not what a diver needs to pick the right dive out of a
+ * list. What the dive is missing (#40) closes the label, where the tag sits on screen, so a
+ * screen reader hears the same fact a sighted diver sees.
  */
 function accessibilityLabelFor(
   number: number | undefined,
   site: string,
   depth: string | null,
   dateChip: string | null,
+  missing: readonly Basic[] | undefined,
 ): string {
-  return [number !== undefined ? t('dives.diveNumber', { number }) : null, site, depth, dateChip]
+  return [
+    number !== undefined ? t('dives.diveNumber', { number }) : null,
+    site,
+    depth,
+    dateChip,
+    missing !== undefined && missing.length > 0 ? missingSentence(missing) : null,
+  ]
     .filter((part): part is string => part !== null)
     .join(', ');
 }
@@ -131,9 +144,9 @@ function accessibilityLabelFor(
  *
  * Every field but `dive.date` may be null, and a dive with nothing else set is
  * legitimate (§6) — every optional piece below is omitted outright rather than
- * rendered as a placeholder, so a logged row degrades to just a number and a
- * site, and a planned one to `planned`, a site, and its date (§3 — see
- * `plannedDate` below).
+ * rendered as a placeholder, so a row degrades to just a number and a site. A dive
+ * missing its basics (#40) gets one extra line, the `MissingTag`, and nothing else
+ * changes about it.
  *
  * **A sparkline, beside the metadata, for the one case §0.4 always meant to allow**: a dive
  * that carries a real recorded sample series (`points`, Task 6) gets a small monochrome shape
@@ -155,6 +168,7 @@ function DiveRowComponent({
   depthSlot,
   datedByContext = false,
   points,
+  missing,
 }: DiveRowProps) {
   // **This component is `memo`'d, which is why the subscription matters here more than
   // anywhere else** (src/i18n). Its words come from `format/display.ts` and from `t` below,
@@ -175,12 +189,10 @@ function DiveRowComponent({
   // **When a dive happened, shown unless something above the row already said so** (M3n —
   // see `datedByContext`, which is the whole of that condition).
   //
-  // This used to read `dive.status === 'planned'`, and the status was standing in for a fact
-  // about the SCREEN: §3 pins planned dives under "Up next" "with their date", while a logged
-  // dive sat under a trip header that stated the day. Both halves were true on `DivesScreen`
-  // and the second was false everywhere else this row is rendered, so four screens showed a
-  // dive with no date at all — most visibly search, where two results at one site are told
-  // apart by nothing else.
+  // This used to key on the dive's status, which was standing in for a fact about the SCREEN:
+  // a dive under a trip header had its day stated, one under none did not. The fact is the
+  // caller's, and four screens that render this row with no header showed a dive with no date
+  // at all — most visibly search, where two results at one site are told apart by nothing else.
   //
   // `dive.date` is required (never null, §6), so this is never itself the reason a row renders
   // with no metadata line at all.
@@ -189,8 +201,7 @@ function DiveRowComponent({
   // · rating, middot-separated" — the same joined form `heroSubline` (DiveDetailScreen.tsx)
   // already uses for its own number/date/centre sub-line — but the row used to space its
   // chips with a bare flex `gap` and render no middot at all. `metaText` is every text-only
-  // chip this row can carry (plannedDate, timeRange, duration — mutually exclusive per the
-  // comment above, but joined generically regardless) filtered and joined the same way
+  // chip this row can carry (the date when no header states it, timeRange, duration) filtered and joined the same way
   // `heroSubline`/`accessibilityLabelFor` already do, so the separator can never appear
   // beside a chip that isn't actually there. `dive.rating` stays out of this join: §0.6
   // draws rating as circles, not text (task 7's `RatingDots`), so it is added as a fourth,
@@ -224,16 +235,13 @@ function DiveRowComponent({
       style={styles.diveRow}
       onPress={() => onPress(dive.id)}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabelFor(number, site, depth, dateChip)}
+      accessibilityLabel={accessibilityLabelFor(number, site, depth, dateChip, missing)}
     >
       <View style={styles.diveRowTop}>
         <View style={styles.diveRowMain}>
-          {/* Always rendered, never conditioned on `number !== undefined` alone: a planned
-              dive has no number to show, but the label slot above the site name should say
-              so rather than sit empty (§2.4 — no number until completed). */}
-          <Text style={styles.diveNumber}>
-            {number !== undefined ? `#${number}` : t('dives.planned')}
-          </Text>
+          {/* Only with a number: every dive has one now (§2.5), and a row handed none has
+              nothing true to put in this slot. */}
+          {number !== undefined && <Text style={styles.diveNumber}>{`#${number}`}</Text>}
           <Text style={styles.diveSite} numberOfLines={2}>
             {site}
           </Text>
@@ -263,6 +271,7 @@ function DiveRowComponent({
           <ProfileSparkline points={points ?? null} scheme={scheme} />
         </View>
       )}
+      {missing !== undefined && missing.length > 0 && <MissingTag missing={missing} scheme={scheme} />}
     </Pressable>
   );
 }

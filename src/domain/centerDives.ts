@@ -49,8 +49,8 @@ import { type Dive, type DiveCenter } from './types';
 /** The catalogue row's half of the question — §6's `dive_centers` identity and its name. */
 export type CenterIdentity = Pick<DiveCenter, 'id' | 'name'>;
 
-/** The dive's half: §6's `center_id` + `center_name` pair, and the status §2.4 filters on. */
-export type DiveCenterPair = Pick<Dive, 'centerId' | 'centerName' | 'status'>;
+/** The dive's half: §6's `center_id` + `center_name` pair. */
+export type DiveCenterPair = Pick<Dive, 'centerId' | 'centerName'>;
 
 /**
  * Whether one dive was with one centre — `diveBelongsToCatalogueRow` asked of §6's centre pair.
@@ -65,7 +65,7 @@ export function isDiveWithCenter(dive: DiveCenterPair | null | undefined, center
 
 /** §6's centre pair, read off a dive — the one place this module names the columns. */
 function centerPairingOf(dive: DiveCenterPair): DiveCataloguePairing {
-  return { pairedId: dive.centerId, snapshot: dive.centerName, status: dive.status };
+  return { pairedId: dive.centerId, snapshot: dive.centerName };
 }
 
 /**
@@ -78,7 +78,7 @@ export function centerDiveLookup<T extends DiveCenterPair>(dives: readonly T[]):
 }
 
 /**
- * Every logged dive in `dives` that was with `center`, in the order it was handed over —
+ * Every dive in `dives` that was with `center`, in the order it was handed over —
  * `useDives()`' newest-first, exactly as `groupDivesByPlace` preserves it, so a centre's page
  * lists dives in the same order the logbook does.
  */

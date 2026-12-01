@@ -5,7 +5,6 @@ import {
   type Agency,
   type CatalogueStatus,
   type DiveFeature,
-  type DiveStatus,
   type Entry,
   type ResearchVerdict,
   type Salinity,
@@ -132,7 +131,7 @@ const dirtyFlag = () => integer(DIRTY_COLUMN, { mode: 'boolean' }).notNull();
 /**
  * One row per dive. SI units throughout (DESIGN.md §6): metres, bar, °C, kg, litres.
  *
- * Everything is nullable except id, status, date and the timestamps — a diver who
+ * Everything is nullable except id, date and the timestamps — a diver who
  * surfaces knowing only that they dived today must still be able to save.
  *
  * There is deliberately no dive_number column: numbers are computed from
@@ -141,15 +140,21 @@ const dirtyFlag = () => integer(DIRTY_COLUMN, { mode: 'boolean' }).notNull();
  */
 export const dives = sqliteTable('dives', {
   id: text('id').primaryKey(),
+  // **`status` is a column and no longer a field** (#40): planned dives are gone, so nothing
+  // reads it and `domain/types.ts` has no `status` on a `Dive`. The column stays because older
+  // builds still send and read it. The repository writes `'logged'` on every insert and update,
+  // and the push carries the stored value (`pendingDives`, db/dives.ts) — since #91 the server
+  // keeps a key a push leaves out — so a legacy `'planned'` row stops being a plan on its next
+  // edit, here, on the server and on every device.
+  status: text('status').notNull().default('logged'),
+
   // Every one of these `$type<>` labels names a domain type rather than spelling the
-  // union out again. `suit` always did; `status`, `entry`, `salinity` and `water_body`
+  // union out again. `suit` always did; `entry`, `salinity` and `water_body`
   // each carried their own copy, which made `domain/types.ts` the fourth place a closed
   // vocabulary was written down. `Mutual` (db/dives.ts) did catch a divergence, but as a
   // wall of Drizzle overload text about an insert, pointing nowhere near the list that had
   // gone stale — and a compile error nobody can read is one step from a compile error
   // somebody loosens. There is one list per vocabulary now, in domain/types.ts.
-  status: text('status').$type<DiveStatus>().notNull().default('logged'),
-
   date: text('date').notNull(),
   timeIn: text('time_in'),
   /**

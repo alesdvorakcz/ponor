@@ -63,7 +63,7 @@ describe('the 48 dp floor a style claims is a floor it keeps', () => {
   /**
    * **Every control drawn as a small pill inside a bigger target keeps the target** (M3c).
    *
-   * §0.6's day strip, §2.4's *Complete dive*, the form's Logged/Planned control and the Map's
+   * §0.6's day strip, §2.4's *Complete dive*, the Map's
    * *All centres* all use one shape: `actionPill` nested inside a `Pressable` whose own box is
    * §0.5's 48 dp floor — "small visible control, generous hidden target". The pill itself is
    * 11 pt of label and ~26 dp tall, so **the floor is the only thing making any of them
@@ -648,13 +648,14 @@ describe('a screen title', () => {
   });
 
   // A title with nothing on its line must not carry the `flex: 1` that lets one wrap beside a
-  // control (§0.5's Czech): the form's heading shares its line with §2.4's Logged/Planned
-  // control and needs it, Settings' and the Dives list's have the line to themselves and
-  // would be claiming membership of a row they are not in. Written as the contrast rather
-  // than as two separate assertions, since it is the difference that is the rule.
+  // control (§0.5's Czech): the map sheet's name shares its line with the close control and
+  // needs it, while the form's, Settings' and the Dives list's titles have the line to
+  // themselves and would be claiming membership of a row they are not in. Written as the
+  // contrast rather than as separate assertions, since it is the difference that is the rule.
   it('takes the wrapping flex only where something shares its line', () => {
     const styles = makeStyles('dark');
-    expect((styles.formHeading as Record<string, unknown>).flex).toBe(1);
+    expect((styles.mapSheetTitle as Record<string, unknown>).flex).toBe(1);
+    expect((styles.formHeading as Record<string, unknown>).flex).toBeUndefined();
     expect((styles.divesTitle as Record<string, unknown>).flex).toBeUndefined();
     expect((styles.settingsHeading as Record<string, unknown>).flex).toBeUndefined();
     expect((styles.accountTitle as Record<string, unknown>).flex).toBeUndefined();
@@ -1205,10 +1206,6 @@ describe('the app content column', () => {
     'reorderArrows',
     'dayStripAction',
     'dayStripActionPill',
-    'plannedAction',
-    'plannedActionPill',
-    'detailComplete',
-    'detailCompletePill',
     'detailDeleteError',
     // The dive detail's chrome and cards since issue #3: *Edit*'s air inside its own 48 box, a
     // card's inner padding (its outer margin is the column, asserted below), and the
@@ -1219,8 +1216,6 @@ describe('the app content column', () => {
     'recordSheet',
     'recordSheetHeader',
     'recordSheetAction',
-    'formStatus',
-    'formStatusPill',
     'formChip',
     // A tile is the same control drawn as a tile (issue #6): its padding is inside the tile.
     'formTile',
@@ -1299,7 +1294,6 @@ describe('the app content column', () => {
     'tripHeader',
     'diveRow',
     'dayStrip',
-    'plannedActions',
     'emptyStateWrap',
     'detailHero',
     'detailBack',
@@ -1309,7 +1303,6 @@ describe('the app content column', () => {
     'detailClusterHeader',
     'detailTankTitle',
     'detailNotes',
-    'detailCompleteRow',
     'formHeadingRow',
     'formCarriedNote',
     'formField',
@@ -1451,6 +1444,11 @@ describe('the app content column', () => {
   // one glyph box and one hairline. Both are derived from `actionCapsuleWidth`; neither is
   // typed. The test below asserts the membership; the two `it`s after it assert that each set
   // clears its own capsule.
+  //
+  // **`diveMissingTag` (#40) is on the list for a different reason**: it is a small chip inside a
+  // row, not a line of the column, and its 8 / 10 padding is deliberately lopsided (the pencil
+  // sits closer to the edge than the words' end), which a plain `paddingHorizontal` cannot say.
+  // It overrides no column's edge — it is not one — so it is named here rather than excused.
   it('lets only the two screens with a floating capsule override that column trailing edge', () => {
     for (const scheme of ['dark', 'light'] as const) {
       const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
@@ -1458,7 +1456,7 @@ describe('the app content column', () => {
         .filter(([, style]) => style?.paddingRight !== undefined || style?.paddingEnd !== undefined)
         .map(([name]) => name)
         .sort();
-      expect(overriding).toEqual(['divesPending', 'divesSummary', 'divesTitle', 'mapSummary', 'mapTitle']);
+      expect(overriding).toEqual(['diveMissingTag', 'divesPending', 'divesSummary', 'divesTitle', 'mapSummary', 'mapTitle']);
     }
   });
 

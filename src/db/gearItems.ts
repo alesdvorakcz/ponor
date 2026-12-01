@@ -149,9 +149,9 @@ export async function listGearItems(db: Db): Promise<GearItem[]> {
 }
 
 /**
- * What `countGearUse` (domain/gear.ts) counts an item's use over: each live dive's status and
- * its `gear` list, and nothing else — every dive, so a planned one is a holder (the *Delete
- * item* rule) and a logged one a use (*Used on N dives*). A builder rather than a Promise for
+ * What `countGearUse` (domain/gear.ts) counts an item's use over: each live dive's `gear`
+ * list, and nothing else — every dive, so one holder is one use (*Used on N dives*, and the
+ * *Delete item* rule). A builder rather than a Promise for
  * `gearItemRowsQuery`'s reason: `useGearUse` hands it to `useLiveQuery`.
  *
  * **Here rather than in `db/dives.ts`**, though it reads `dives`: it is a read about gear, its
@@ -160,7 +160,7 @@ export async function listGearItems(db: Db): Promise<GearItem[]> {
  * `jsonArray` decoder, so a corrupt blob arrives as `[]` and counts nothing.
  */
 export function gearUseRowsQuery(db: Db) {
-  return db.select({ status: dives.status, gear: dives.gear }).from(dives).where(liveDives);
+  return db.select({ gear: dives.gear }).from(dives).where(liveDives);
 }
 
 /**

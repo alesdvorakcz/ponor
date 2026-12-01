@@ -992,7 +992,7 @@ it('lists the diver\'s gear in the item order, each with its type and how many d
   const torch = gearItem({ name: 'Big torch', type: 'torch' });
   const mask = gearItem({ name: 'My mask', type: 'mask' });
   const reg = gearItem({ name: null, type: 'regulator' });
-  stubSettings({ gear: [reg, mask, torch], gearUse: { [torch.id]: { dives: 27, holders: 28 }, [mask.id]: { dives: 1, holders: 1 } } });
+  stubSettings({ gear: [reg, mask, torch], gearUse: { [torch.id]: { dives: 27 }, [mask.id]: { dives: 1 } } });
   const t = await render(<SettingsScreen />);
   const lines = textIn(t);
 

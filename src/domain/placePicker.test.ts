@@ -23,19 +23,19 @@ const input = (over: Partial<PickerInput> = {}): PickerInput => ({
   near: null,
   nearSite: null,
   viewer: me,
+  today: '2026-12-01',
   ...over,
 });
 
 const ids = (group: { rows: { id: string }[] } | undefined) => group?.rows.map((r) => r.id);
 
 describe('pickerGroups', () => {
-  it('with nothing typed, lists only places with a logged dive, most recently dived first', () => {
-    const places = [place({ id: 'a' }), place({ id: 'b' }), place({ id: 'c' }), place({ id: 'planned' })];
+  it('with nothing typed, lists only places with a dive, most recently dived first', () => {
+    const places = [place({ id: 'a' }), place({ id: 'b' }), place({ id: 'c' }), place({ id: 'undived' })];
     const dives = [
       dive({ siteId: 'a', date: '2026-01-10' }),
       dive({ siteId: 'b', date: '2026-05-18' }),
       dive({ siteId: 'c', date: '2026-03-01' }),
-      dive({ siteId: 'planned', status: 'planned', date: '2026-09-01' }),
     ];
     const groups = pickerGroups(input({ places, dives }));
     expect(groups.map((g) => g.key)).toEqual(['dived']);
@@ -89,10 +89,38 @@ describe('pickerGroups', () => {
       dive({ siteId: 's', date: '2026-05-18', maxDepthM: 34.6 }),
       dive({ siteId: 's', date: '2026-04-01', maxDepthM: 12 }),
       dive({ siteId: 's', date: '2026-03-01', maxDepthM: null }),
-      dive({ siteId: 's', status: 'planned', date: '2026-12-01', maxDepthM: 80 }),
+      dive({ siteId: 's', date: '2026-12-01', maxDepthM: 80 }),
     ];
     const [group] = pickerGroups(input({ places: [place({ id: 's' })], dives }));
-    expect(group?.rows[0]?.dived).toEqual({ dives: 4, lastDate: '2026-05-18', deepestM: 34.6, sites: 1 });
+    expect(group?.rows[0]?.dived).toEqual({ dives: 5, lastDate: '2026-12-01', deepestM: 80, sites: 1 });
+  });
+
+  // The PR review of #40: *Dived here* means dived. A dive written ahead for a trip is not a visit
+  // yet (`hasHappened`, as Stats' sites visited reads it), so it neither counts on a row, nor puts
+  // a place under *Dived here* on its own, nor ranks one above a place dived more recently.
+  it('leaves dives dated after today out of Dived here, its counts and its order', () => {
+    const places = [place({ id: 'past' }), place({ id: 'both' }), place({ id: 'ahead' })];
+    const dives = [
+      dive({ siteId: 'past', date: '2026-11-28', maxDepthM: 18 }),
+      dive({ siteId: 'both', date: '2026-11-02', maxDepthM: 22 }),
+      dive({ siteId: 'both', date: '2026-12-05', maxDepthM: 40 }),
+      dive({ siteId: 'ahead', date: '2026-12-02' }),
+    ];
+    const groups = pickerGroups(input({ places, dives }));
+    expect(groups.map((g) => g.key)).toEqual(['dived']);
+    expect(ids(groups[0])).toEqual(['past', 'both']);
+    expect(groups[0]?.rows[1]?.dived).toEqual({ dives: 1, lastDate: '2026-11-02', deepestM: 22, sites: 1 });
+
+    const typed = pickerGroups(input({ places, dives, query: 'ahead' }));
+    expect(typed.map((g) => g.key)).toEqual(['other']);
+    const mapped = pickerMapPlaces(
+      input({ places: places.map((p) => ({ ...p, latitude: 43, longitude: 16 })), dives }),
+    );
+    expect(mapped.map((m) => [m.row.id, m.group])).toEqual([
+      ['past', 'dived'],
+      ['both', 'dived'],
+      ['ahead', 'other'],
+    ]);
   });
 
   it('a centre row counts the distinct sites dived with it', () => {
@@ -105,8 +133,8 @@ describe('pickerGroups', () => {
     expect(group?.rows[0]?.dived).toMatchObject({ dives: 3, sites: 2 });
   });
 
-  it('a row only planned dives point at is not dived', () => {
-    const dives = [dive({ siteId: 'p', status: 'planned' })];
+  it('a row no dive points at is not dived', () => {
+    const dives = [dive({ siteId: 'other' })];
     expect(pickerGroups(input({ places: [place({ id: 'p' })], dives }))).toEqual([]);
     const typed = pickerGroups(input({ places: [place({ id: 'p' })], dives, query: 'p' }));
     expect(typed.map((g) => g.key)).toEqual(['other']);

@@ -305,8 +305,7 @@ it('opens with Dived here, most recently dived first, and the search focused', a
     divesState([
       dive({ siteId: 's-a', date: '2026-01-10' }),
       dive({ siteId: 's-b', date: '2026-05-18' }),
-      // A plan is not a visit: Charlie is in the catalogue and never dived.
-      dive({ siteId: 's-c', date: '2026-09-01', status: 'planned' }),
+      // Charlie is in the catalogue and never dived.
     ]),
   );
   const t = await showSite();

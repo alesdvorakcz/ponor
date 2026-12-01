@@ -263,11 +263,11 @@ it('wears the detail screen’s own cluster label, not a heading of its own', as
   // It was `sans-medium` 15 in full `fg` — a heading — so the two things that actually
   // changed are pinned against something else in the app rather than left implicit. The
   // comparison used to be against the header's own "Show"/"Hide" label; that word is gone
-  // (§0.6's chevron), so it is made against `formStatusLabel` — the same object that label
-  // WAS, and still the app's one quiet-control face. The claim is unchanged: a group's name
+  // (§0.6's chevron), so it is made against `formAddCylinderLabel` — the app's quiet-control
+  // face (`actionPillLabel`), which that label was. The claim is unchanged: a group's name
   // is a structural label in mono, not a UI control's label in Archivo.
   expect(worn.color).toBe(styles.formFieldLabel.color);
-  expect(worn.fontFamily).not.toBe(styles.formStatusLabel.fontFamily);
+  expect(worn.fontFamily).not.toBe(styles.formAddCylinderLabel.fontFamily);
 });
 
 it('says what a closed group holds, and stops once it is open', async () => {

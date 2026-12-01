@@ -73,11 +73,15 @@ export type DivePatch = Partial<Omit<NewDiveInput, 'manualOrder'>>;
  * same shape, so toDive's cast below has a contract to lean on rather than being
  * a bare escape hatch. If this stops compiling, the schema and domain/types.ts
  * have drifted apart — fix the drift, don't loosen this assertion.
+ *
+ * **Except `status`** (#40): the column stays and the domain type has no such field, so the row
+ * is compared with that one column set aside. `toDive` leaves it out of what it returns.
  */
 type Assert<T extends true> = T;
+type DiveRow = Omit<typeof dives.$inferSelect, 'status'>;
 export type Mutual = Assert<
-  (typeof dives.$inferSelect extends Dive ? true : false) extends true
-    ? (Dive extends typeof dives.$inferSelect ? true : false)
+  (DiveRow extends Dive ? true : false) extends true
+    ? (Dive extends DiveRow ? true : false)
     : false
 >;
 
@@ -114,8 +118,12 @@ function toDive(row: typeof dives.$inferSelect): Dive {
   // non-array reaching a caller is the same either way: every reader of a dive
   // spreads or maps it without asking. Only the list is checked, never its
   // members: readers skip what they cannot resolve (domain/gear.ts).
+  //
+  // `status` is read by nothing (#40): the column stays for older builds and sync, and is left
+  // out of the `Dive` the app sees, so a legacy `'planned'` row is an ordinary dive.
+  const { status: _status, ...rest } = row;
   return {
-    ...row,
+    ...rest,
     tanks: normalizeTanks(row.tanks),
     gear: Array.isArray(row.gear) ? row.gear : [],
     // #63's set, guarded for the same reason.
@@ -131,7 +139,8 @@ export async function createDive(db: Db, input: NewDiveInput): Promise<Dive> {
   const row = {
     ...withNormalisedFields(withoutUndefinedFields(withoutImmutableFields(input))),
     id,
-    status: input.status ?? 'logged',
+    // The column stays for older builds and for sync (schema.ts); nothing here reads it.
+    status: 'logged',
     tanks: input.tanks ?? [],
     createdAt: stamp.updatedAt,
     ...stamp,
@@ -208,8 +217,8 @@ export function toDives(rows: unknown[]): Dive[] {
 
 /**
  * Every live dive, newest date first — the exact reverse of the order
- * assignDiveNumbers numbers them in. Planned dives are included; the list
- * pins them itself.
+ * assignDiveNumbers numbers them in. Every live dive is a dive (#40), a row
+ * stored as `planned` included.
  *
  * Sorted with compareDiveOrder (reversed), not a SQL ORDER BY: this function
  * and assignDiveNumbers both need "every live dive, in DESIGN.md §2.5's
@@ -325,6 +334,14 @@ function withNormalisedFields<T extends object>(input: T): T {
  * this function's own write was valid at the moment it ran. RETURNING is
  * part of the same atomic statement as the write, so there is no gap left
  * for anything else to land in between the write and reading its result.
+ *
+ * **Any write to a dive ends a stored plan** (#40; DESIGN.md §10, the PR review). Plans no
+ * longer exist, so every update stores `status: 'logged'` whoever asked for it — not only the
+ * diver's own edit but a write the diver never saw, such as `repointDivesToSurvivors` moving a
+ * legacy planned dive onto an admin merge's surviving site. That row is then logged on the
+ * server too, and an older build stops showing it under *Up next*. Accepted rather than guarded:
+ * there is no plan left for this build to keep, and keeping the column's old value for a
+ * background write would mean reading `status` again, which nothing does since #40.
  */
 export async function updateDive(db: Db, id: string, patch: DivePatch): Promise<Dive> {
   const named = withoutImmutableFields(patch) as Record<string, unknown>;
@@ -390,7 +407,10 @@ export async function updateDive(db: Db, id: string, patch: DivePatch): Promise<
 
   const rows = await db
     .update(dives)
-    .set({ ...safe, ...stampLocalWrite() })
+    // `status: 'logged'` on every write, the diver's or not (the docblock above): a legacy planned
+    // row stops being a plan here, and the push carries the column (`pendingDives`), so it stops
+    // on the server too and an older build stops showing it as one (#40).
+    .set({ ...safe, status: 'logged', ...stampLocalWrite() })
     .where(and(eq(dives.id, id), liveDives))
     .returning();
   const row = rows.at(0);
@@ -412,20 +432,15 @@ export async function updateDive(db: Db, id: string, patch: DivePatch): Promise<
  * produce a plausible, wrong logbook. Renumbering the whole date is the write
  * that is actually correct, so it is the one the repository offers.
  *
- * `orderedIds` must name exactly the live **logged** dives on that date, once
- * each. A subset would leave stale orders on the dives it omitted, which is the
+ * `orderedIds` must name exactly the live dives on that date, once each, whatever
+ * anything else about them. A subset would leave stale orders on the dives it omitted, which is the
  * same half-applied-ordering bug one tier down; an unknown or duplicated id is a
  * caller bug. All three throw rather than writing something partly right.
  *
- * **Planned dives on the date take no part in it, and naming them is refused.**
- * They are not in the trip, they are not numbered (§2.5), and `splitPlanned`
- * has already lifted them into "Up next" by the time the list builds a day's
- * group — so `DivesScreen` structurally cannot name them, and a completeness
- * check counting them made a day with one planned dive and two untimed logged
- * ones impossible to reorder at all ("Couldn't reorder that day", found on a
- * device). Requiring ids the only caller cannot supply is not strictness, it is
- * a rule about a different set of dives. The check stays strict for logged
- * dives, which is what it exists for.
+ * **A dive written ahead is a dive on its day** (#40): every dive is in its trip, numbered
+ * and part of the day's group `DivesScreen` hands the strip, so the order must name it too —
+ * and so must a row stored as `planned`, which is an ordinary dive. A filter on `status` here
+ * would make a day holding one impossible to reorder ("Couldn't reorder that day").
  *
  * One statement, not a transaction: the whole renumber is a single UPDATE with
  * a CASE over the ids, so it is atomic on both drivers by construction, needs
@@ -481,7 +496,6 @@ export async function reorderDivesForDate(
   const live = await db
     .select({
       id: dives.id,
-      status: dives.status,
       date: dives.date,
       timeIn: dives.timeIn,
       manualOrder: dives.manualOrder,
@@ -489,19 +503,17 @@ export async function reorderDivesForDate(
     })
     .from(dives)
     .where(and(eq(dives.date, day), liveDives));
-  // The day's ordering is the LOGGED dives' ordering, and nothing else — see this
-  // function's own docblock. Filtered here rather than in the query so the
-  // `status` column is read once for both this and `effectiveOrder` below.
-  const orderable = live.filter((row) => row.status === 'logged');
+  // The day's ordering is every live dive's — see this function's own docblock.
+  const orderable = live;
   const orderableIds = new Set(orderable.map((row) => row.id));
 
   const missing = orderable.filter((row) => !unique.has(row.id)).map((row) => row.id);
   const unknown = orderedIds.filter((id) => !orderableIds.has(id));
   if (missing.length > 0 || unknown.length > 0) {
     throw new Error(
-      `reorderDivesForDate: the order must name every live logged dive on ${day}, once each` +
+      `reorderDivesForDate: the order must name every live dive on ${day}, once each` +
         (missing.length > 0 ? ` — missing: ${missing.join(', ')}` : '') +
-        (unknown.length > 0 ? ` — not a logged dive on that date: ${unknown.join(', ')}` : ''),
+        (unknown.length > 0 ? ` — not a live dive on that date: ${unknown.join(', ')}` : ''),
     );
   }
   if (orderedIds.length === 0) {
@@ -522,10 +534,6 @@ export async function reorderDivesForDate(
   // and assignDiveNumbers use. Deriving it rather than re-stating "timeIn wins
   // over manualOrder" here is the point: a second copy of the tier rules is
   // precisely the drift this milestone spent itself closing.
-  // `orderable`, not `live`: a planned dive is not in this order, so `indexOf`
-  // would give it `0` — a hand order the write never made and a slot ahead of
-  // every real one — and it does not belong in `effectiveOrder` either, which
-  // describes the day the LIST shows.
   const reordered = orderable.map((row) => ({
     ...row,
     manualOrder: orderedIds.indexOf(row.id) + 1,
@@ -567,16 +575,30 @@ export async function softDeleteDive(db: Db, id: string): Promise<void> {
 }
 
 /**
+ * A dive as it goes up: the domain `Dive` **and the stored `status` column**, which the app no
+ * longer reads (#40) but the push still has to carry — see `pendingDives`. A type of its own so
+ * `Dive` stays free of the column and the wire row says what it really holds.
+ */
+export type PendingDive = Dive & Pick<typeof dives.$inferSelect, 'status'>;
+
+/**
  * Every dive still waiting to go up (§7.1) — **tombstoned ones included**, because a deletion
  * travels as a row and a push set filtered by `liveDives` would leave every deletion on the
  * phone. `pendingRows` (db/dirty.ts) is that condition and carries the reasoning.
  *
+ * **With `status`, read off the row** (#40). Every insert and every edit in this build stores `'logged'`, so a
+ * legacy `'planned'` row ends as a plan on its next edit — but only here unless the push says
+ * so: since #91 the server lays a push over the row it holds (DESIGN.md §7), so a push that
+ * left the column out would keep `'planned'` on the server, for an older build to keep showing
+ * as a plan, and hand it back here in the canonical row. `toDive` drops the column, so it is put
+ * back for the push alone.
+ *
  * Unsorted, unlike `listDives`: §2.5's order is what a diver reads, and a push set is not
  * read by anybody.
  */
-export async function pendingDives(db: Db): Promise<Dive[]> {
+export async function pendingDives(db: Db): Promise<PendingDive[]> {
   const rows = await db.select().from(dives).where(pendingRows(dives));
-  return rows.map(toDive);
+  return rows.map((row) => ({ ...toDive(row), status: row.status }));
 }
 
 /**
