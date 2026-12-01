@@ -8,7 +8,6 @@ import {
   applyPulledRows,
   clearDirtyFlags,
   countPendingRows,
-  flagAllRows,
   pendingRows,
   stampLocalWrite,
   type PushableTable,
@@ -367,31 +366,29 @@ export async function countPendingDiveCenters(db: Db): Promise<number> {
 // ──────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * §7.4's adoption, for the catalogue — `flagAllRows` (db/dirty.ts) is the rule.
+ * **§7.4's adoption does not visit this table** (#28), and that is a rule, not an omission.
  *
- * Sites and centres are adopted along with everything else and are **not counted**: §7.4's
- * sentence is about dives, and `cloud/localLogbook.ts`'s `adopt` says why the number is
- * deliberately a subset. What is being adopted here is a site the diver created on the boat,
- * which is the only kind of catalogue row a device that has never pulled can hold — see
- * `wipeDiveSites` for why that stays true.
+ * Adoption flags a guest's rows for the first push. Here the guest's own rows are already exactly
+ * the dirty ones: a place created on the phone is written dirty (`createDiveSite`), and nothing
+ * clears that flag but a push, which needs an account. Every *clean* row came from the server — a
+ * guest's catalogue download, a live search, a *Did you mean* answer — and is somebody else's.
+ * Flagging it would push the whole community catalogue as this diver's creation, and `push_changes`
+ * refuses an update to a place somebody else created; being one transaction, it would refuse the
+ * diver's every sync after that. Until #28 there were no clean rows on a guest's phone, so
+ * `flagAllRows` over the table was harmless; since a guest reads the catalogue, it is the bug.
  */
-export async function adoptDiveSites(db: Db): Promise<void> {
-  await flagAllRows(db, diveSites);
-}
-
-export async function adoptDiveCenters(db: Db): Promise<void> {
-  await flagAllRows(db, diveCenters);
-}
 
 /**
  * §7.4's sign-out erase, for the catalogue — and the least obvious of the four tables it
  * names, so the reason is worth repeating here rather than only in DESIGN.md.
  *
- * "The catalogue tables go too… they arrive by pull, so a guest never had them, and keeping
- * them would leave a site created offline sitting in the next account's dirty set to be pushed
- * as **their** creation." That second half is what makes this a correctness rule rather than a
- * tidy-up: `adoptDiveSites` above flags every row in this table, so a row left behind by one
- * diver is a row the next diver's first push claims authorship of.
+ * The catalogue tables go too, every row, and since #28 for one reason: **a signed-out phone keeps
+ * nothing that came from the account** (the owner's call, 2026-12-01). Keeping the community's rows
+ * would save one download, but once #54 lands the account's rows include the diver's own places in
+ * review, which nobody else may see — and a rule with an exception list is the one that fails. The
+ * next guest cycle downloads the catalogue again from scratch (both watermarks go with
+ * `sync_state`, `db/syncState.ts`). Before #28 the erase also guarded adoption, which flagged
+ * every row here; adoption no longer visits this table (above).
  *
  * A hard `delete`, not a tombstone: §6's `deleted_at` exists so a deletion can *propagate*,
  * and nothing about this device forgetting the community catalogue is news for the server. A

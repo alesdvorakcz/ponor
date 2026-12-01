@@ -3,7 +3,16 @@ import { eq, getTableName } from 'drizzle-orm';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { createDiveCenter, createDiveSite, listDiveCenters, listDiveSites } from '../db/catalogue';
+import {
+  applyPulledDiveSites,
+  createDiveCenter,
+  createDiveSite,
+  listDiveCenters,
+  listDiveSites,
+  pendingDiveCenters,
+  pendingDiveSites,
+  type PulledSite,
+} from '../db/catalogue';
 import type { PushableTable } from '../db/dirty';
 import { createCertification, listCertifications } from '../db/certifications';
 import { createDive, listDives, softDeleteDive } from '../db/dives';
@@ -33,7 +42,7 @@ import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
 import { deleteAccount, deleteAccountFailed } from './auth';
 import { createLocalLogbook, localLogbook, type LocalLogbook } from './localLogbook';
-import { countUnsyncedRows, pullChanges, pushPendingRows } from './sync';
+import { countUnsyncedRows, fromWireRow, pullChanges, pushPendingRows } from './sync';
 
 /**
  * **§7.4's two effects of an account on a device: the adoption, and the erase that is "the one
@@ -131,7 +140,7 @@ async function aSyncedLogbook() {
 const SYNCED = [dives, certifications, gearItems, diveSites, diveCenters];
 
 describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () => {
-  it('flags every row on the device, across every synced table', async () => {
+  it('flags every personal row on the device, and leaves the catalogue as it found it (#28)', async () => {
     await aSyncedLogbook();
     // Every row is put into the OPPOSITE state first, by hand, past every rule under test —
     // so "it ended up dirty" can only be the adoption and never the create that set it up.
@@ -142,14 +151,52 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
 
     await wired(seam()).adopt();
 
+    // A catalogue row that is clean came from the server (#28): a guest's own places are written
+    // dirty and stay dirty until a push, so adoption has nothing to add to them and must not
+    // claim anybody else's.
     for (const table of SYNCED) {
+      const catalogue = table === diveSites || table === diveCenters;
       expect(`${getTableName(table)}: ${JSON.stringify(await flags(table))}`).toBe(
-        `${getTableName(table)}: [true]`,
+        `${getTableName(table)}: [${catalogue ? 'false' : 'true'}]`,
       );
     }
     // Floored, so a `SYNCED` that lost its members could not make the loop above pass by
     // having nothing to iterate.
     expect(SYNCED.length).toBe(5);
+  });
+
+  /**
+   * **#28's failing-first test.** A guest's phone now holds the community catalogue — downloaded,
+   * found by a live search, or offered by *Did you mean* — beside the places the guest created. The
+   * first sign-in must send the guest's own places and nothing else: a community place pushed back
+   * would be this diver claiming it, and `push_changes` (one transaction) refuses an update to a
+   * place somebody else created, so every sync after it would fail.
+   */
+  it('leaves the community catalogue clean, so a sign-in pushes only the guest\'s own places (#28)', async () => {
+    // Two community places reach the phone the two ways the server sends them: a pull…
+    server.seed('dive_sites', { id: '0193f0a0-0000-7000-8000-00000000c001', name: 'Shark Point' });
+    server.seed('dive_centers', { id: '0193f0a0-0000-7000-8000-00000000c002', name: 'Emperor' });
+    await pullChanges(db, client);
+    // …and a search answer (`cloud/searchCatalogue.ts` writes these through the same reader).
+    const searched = server.seed('dive_sites', { id: '0193f0a0-0000-7000-8000-00000000c003', name: 'Ras Mohammed' });
+    await applyPulledDiveSites(db, [fromWireRow(diveSites, searched) as unknown as PulledSite]);
+    // The guest's own two, created on the phone.
+    const ownSite = await createDiveSite(db, { name: 'Our Reef' });
+    const ownCentre = await createDiveCenter(db, { name: 'Our Shop' });
+    expect((await listDiveSites(db)).length).toBe(3);
+
+    await wired(seam()).adopt();
+
+    expect((await pendingDiveSites(db)).map((row) => row.id)).toEqual([ownSite.id]);
+    expect((await pendingDiveCenters(db)).map((row) => row.id)).toEqual([ownCentre.id]);
+
+    // And what actually goes up at the first sync is exactly those two.
+    server.calls.length = 0;
+    await pushPendingRows(db, client);
+    const push = server.calls.find((call) => call.rpc === 'push_changes');
+    const changes = (push?.args.changes ?? {}) as Record<string, { id: string }[] | undefined>;
+    expect((changes.dive_sites ?? []).map((row) => row.id)).toEqual([ownSite.id]);
+    expect((changes.dive_centers ?? []).map((row) => row.id)).toEqual([ownCentre.id]);
   });
 
   /**

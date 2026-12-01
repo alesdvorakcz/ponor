@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { adoptDiveCenters, adoptDiveSites, wipeDiveCenters, wipeDiveSites } from '../db/catalogue';
+import { wipeDiveCenters, wipeDiveSites } from '../db/catalogue';
 import { wipeDiveRegions } from '../db/regions';
 import { adoptCertifications, wipeCertifications } from '../db/certifications';
 import { db } from '../db/client';
@@ -131,10 +131,11 @@ export type LocalLogbook =
        * Flags every local row for §7.1's push and resolves with **how many dives** were
        * flagged — deliberately a subset of what it flagged, not a total.
        *
-       * Sites and centres are adopted too and are not counted. §7.4's sentence is
-       * "4 dives from this phone were added to your logbook", and a diver counts dives: a
-       * number that quietly included two dive sites would make that sentence false
-       * about the only thing it names. Do not "fix" this into a row total — the sentence is
+       * Cards, gear and profiles are adopted too and are not counted; sites and centres are not
+       * adopted at all (#28 — a guest's own are already flagged, and the rest are the
+       * community's). §7.4's sentence is "4 dives from this phone were added to your logbook",
+       * and a diver counts dives: a number that quietly included a card or a dive site would make
+       * that sentence false about the only thing it names. Do not "fix" this into a row total — the sentence is
        * what the number is for, and there is nowhere on screen that says anything else.
        *
        * Resolving with `0` is an ordinary answer, not a failure: a diver who signs in on a
@@ -274,8 +275,8 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
      * `db.transaction` taking an async callback would commit before the callback's awaits had
      * run — worse than none. What is left is ordering, and the ordering is chosen so that the
      * rows a failure could strand are the ones that matter least: dives are flagged before
-     * anything else can throw, and a certification, a gear item or a site that misses adoption is a card, a
-     * piece of kit or a site, not a logbook. `auth.ts` turns any rejection here into `0`, which is the app
+     * anything else can throw, and a certification or a gear item that misses adoption is a card or a
+     * piece of kit, not a logbook. `auth.ts` turns any rejection here into `0`, which is the app
      * saying nothing (§7.4: the adoption is a statement, not a gate).
      */
     adopt: async () => {
@@ -283,8 +284,8 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
       await adoptCertifications(deps.db);
       await adoptGearItems(deps.db);
       await adoptDiveSamples(deps.db);
-      await adoptDiveSites(deps.db);
-      await adoptDiveCenters(deps.db);
+      // Not the catalogue (#28): a guest's own places are already the dirty ones, and every clean
+      // row there is the community's — `db/catalogue.ts` has the whole of why.
       return dives;
     },
 

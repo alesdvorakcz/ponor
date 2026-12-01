@@ -16,8 +16,6 @@ import {
   wipeCertifications,
 } from './certifications';
 import {
-  adoptDiveCenters,
-  adoptDiveSites,
   applyPulledDiveCenters,
   applyPulledDiveSites,
   clearDiveCenterDirtyFlags,
@@ -690,24 +688,6 @@ const CATALOGUE: Record<keyof typeof catalogueModule, WritePath> = {
       return { table: diveCenters, id: 'pulled-center' };
     },
   },
-  adoptDiveSites: {
-    leaves: 'dirty',
-    given: aSite,
-    when: async (database, given) => {
-      const subject = required(given);
-      await adoptDiveSites(database);
-      return subject;
-    },
-  },
-  adoptDiveCenters: {
-    leaves: 'dirty',
-    given: aCenter,
-    when: async (database, given) => {
-      const subject = required(given);
-      await adoptDiveCenters(database);
-      return subject;
-    },
-  },
   wipeDiveSites: {
     erases: '\u00a77.4\u2019s sign-out: the row goes, so there is no flag left to have a state.',
     table: diveSites,
@@ -812,8 +792,10 @@ describe('every write path is classified, and the classification is exhaustive (
       // put (create+update in one) · tombstone · clear · adopt · apply-pulled · tombstone-all ·
       // tombstone the profiles of deleted dives (#9)
       'db/diveSamples.ts': 7,
-      // create ×2 · apply-pulled ×2 · clear ×2 · adopt ×2
-      'db/catalogue.ts': 8,
+      // create ×2 · apply-pulled ×2 · clear ×2 — no adopt since #28: adoption no longer visits the
+      // catalogue (a guest's own places are already dirty; the rest are the community's). A
+      // deliberate decrease, not a lost write path.
+      'db/catalogue.ts': 6,
     };
     expect(Object.keys(FLOORS).sort()).toEqual(Object.keys(OWNERS).sort());
     for (const [owner, floor] of Object.entries(FLOORS)) {
@@ -821,7 +803,8 @@ describe('every write path is classified, and the classification is exhaustive (
         `${owner}: ${floor}`,
       );
     }
-    expect(writePaths.length).toBe(38);
+    // 38 until #28 took the catalogue's two adopt paths away.
+    expect(writePaths.length).toBe(36);
 
     // §7.4's erases, counted the same way and for the same reason: one filed as a read would
     // never be run, and a sign-out that quietly left a table behind is a device holding one
