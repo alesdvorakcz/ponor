@@ -11,6 +11,19 @@ export const FIELDS = {
   text: ['history', 'highlight', 'hazard', 'difficulty_wording', 'region', 'alt_name', 'other'],
 };
 
+// The range each figure can take, so a slip (a lost minus, a year with a decimal) is refused, not
+// published: depths and visibility are never negative, the water a diver is in lies between -5 and
+// 40 °C, and a wreck's year is a whole year from 1500 to 2100. schema.json holds the same bounds.
+export const NUMBER_BOUNDS = {
+  min_depth_m: { min: 0 },
+  max_depth_m: { min: 0 },
+  visibility_min_m: { min: 0 },
+  visibility_max_m: { min: 0 },
+  water_temp_min_c: { min: -5, max: 40 },
+  water_temp_max_c: { min: -5, max: 40 },
+  wreck_sunk_year: { min: 1500, max: 2100, integer: true },
+};
+
 const RANGES = [
   ['min_depth_m', 'max_depth_m'],
   ['visibility_min_m', 'visibility_max_m'],

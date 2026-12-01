@@ -10,7 +10,7 @@ import { isListed, kindOf, loadDomainLists, publisherOf } from './domains.mjs';
 import { cachedPage, readPage } from './page.mjs';
 import { fileOf, repoPaths, researchRepo } from './paths.mjs';
 import { countWords, normalise, quoteFound } from './text.mjs';
-import { FIELDS, pickValues, round } from './values.mjs';
+import { FIELDS, NUMBER_BOUNDS, pickValues, round } from './values.mjs';
 
 const VOCAB = {
   current: ['none', 'mild', 'moderate', 'strong', 'variable'],
@@ -66,8 +66,16 @@ export function quotedFigures(text, { listComma = false } = {}) {
 // sentence gives: "lies at 30 metres" must not publish 45. Other fields have no figure to compare.
 const valueStated = (f, text, opts) => !FIELDS.number.includes(f.field) || quotedFigures(text, opts).has(round(f.value));
 
+function numberError(field, value) {
+  if (!Number.isFinite(value)) return 'must be a finite number';
+  const { min, max, integer } = NUMBER_BOUNDS[field];
+  const inRange = value >= min && (max === undefined || value <= max) && (!integer || Number.isInteger(value));
+  if (inRange) return null;
+  return `must be ${integer ? 'a whole number ' : ''}${max === undefined ? `${min} or more` : `from ${min} to ${max}`}`;
+}
+
 function valueError(field, value) {
-  if (FIELDS.number.includes(field)) return Number.isFinite(value) ? null : 'must be a finite number';
+  if (FIELDS.number.includes(field)) return numberError(field, value);
   if (field === 'best_months') return Number.isInteger(value) && value >= 1 && value <= 12 ? null : 'must be a month 1-12';
   if (VOCAB[field]) return VOCAB[field].includes(value) ? null : `must be one of ${VOCAB[field].join('/')}`;
   if (FIELDS.text.includes(field)) {
@@ -162,7 +170,8 @@ function osmPart(entry, nextN, today) {
     publisher: 'OpenStreetMap',
     read_at: today,
   };
-  const facts = osmFacts(tags).map((f, i) => {
+  // A tag holds what anyone typed (a year of 1203, say); a value the draft could not give is no fact.
+  const facts = osmFacts(tags).filter((f) => valueError(f.field, f.value) === null).map((f, i) => {
     const eq = f.evidence.indexOf('=');
     const found = eq > 0 && tags[f.evidence.slice(0, eq)] === f.evidence.slice(eq + 1);
     return {

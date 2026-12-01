@@ -187,11 +187,11 @@ A fact is one **field**, one **value**, one **scope**, one **source** and one **
 
 | Field | Value | What it records |
 |---|---|---|
-| `min_depth_m` | number, metres | the shallowest depth of the dive (a reef's top, a wreck's deck) |
-| `max_depth_m` | number, metres | the deepest depth of the dive or the site |
-| `visibility_min_m`, `visibility_max_m` | number, metres | the visibility the source gives: a range gives both, "up to 30 m" the max, "over 10 m" the min, "about 15 m" both |
-| `water_temp_min_c`, `water_temp_max_c` | number, °C | the water temperature, by the same rule |
-| `wreck_sunk_year` | whole year, e.g. `1943` | the year a wreck sank or was scuttled |
+| `min_depth_m` | number, metres, 0 or more | the shallowest depth of the dive (a reef's top, a wreck's deck) |
+| `max_depth_m` | number, metres, 0 or more | the deepest depth of the dive or the site |
+| `visibility_min_m`, `visibility_max_m` | number, metres, 0 or more | the visibility the source gives: a range gives both, "up to 30 m" the max, "over 10 m" the min, "about 15 m" both |
+| `water_temp_min_c`, `water_temp_max_c` | number, °C, −5 to 40 | the water temperature, by the same rule |
+| `wreck_sunk_year` | whole year from 1500 to 2100, e.g. `1943` | the year a wreck sank or was scuttled |
 | `current` | `none` · `mild` · `moderate` · `strong` · `variable` | the current as the source describes it ("varies with the tide" is `variable`) |
 | `water_body` | `ocean` · `lake` · `river` · `quarry` · `cave` · `pool` | the water the site is in; any sea is `ocean` |
 | `site_types` | `wreck` · `reef` · `wall` · `pinnacle` · `canyon` · `swim_through` · `muck` · `drift` · `blue_water` | what kind of dive it is; one fact per type (`reef` is coral or rock, `muck` a silty bottom known for small life, `drift` dived with the current, `blue_water` open water away from the bottom) |

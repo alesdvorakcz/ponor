@@ -500,3 +500,28 @@ test('CLI: any error while checking still prints one JSON line', () => {
   assert.equal(out.errors.length, 1);
   assert.match(out.errors[0], /^check failed: /);
 });
+
+test('figures stay in their range: depths and visibility not negative, a year 1500-2100, water -5 to 40 °C', () => {
+  const ok = [
+    ['min_depth_m', 0], ['max_depth_m', 120], ['visibility_min_m', 0], ['visibility_max_m', 40],
+    ['wreck_sunk_year', 1500], ['wreck_sunk_year', 2100], ['water_temp_min_c', -5], ['water_temp_max_c', 40],
+  ];
+  const bad = [
+    ['min_depth_m', -1], ['max_depth_m', -0.5], ['visibility_min_m', -2], ['visibility_max_m', -1],
+    ['wreck_sunk_year', 1499], ['wreck_sunk_year', 2101], ['wreck_sunk_year', 1942.5],
+    ['water_temp_min_c', -5.1], ['water_temp_max_c', 40.5],
+  ];
+  const facts = (list) => list.map(([field, value], i) => fact(`f${i + 1}`, field, value, 1, 'q'));
+  assert.deepEqual(validateDraft(draftWith(facts(ok)), entry), []);
+  const errors = validateDraft(draftWith(facts(bad)), entry);
+  bad.forEach(([field, value], i) => {
+    assert.ok(errors.some((e) => e.startsWith(`facts[${i}].value for ${field}`)), `${field} ${value}:\n${errors.join('\n')}`);
+  });
+});
+
+test('an OSM figure out of its range is no fact', async () => {
+  const checked = await run(draftWith([]), {}, { ...entry, tags: { 'wreck:date_sunk': '1203', 'scuba_diving:maxdepth': '30' } });
+  assert.equal(checked.facts.some((f) => f.field === 'wreck_sunk_year'), false);
+  assert.equal(checked.values.wreck_sunk_year, null);
+  assert.equal(checked.values.max_depth_m, 30);
+});

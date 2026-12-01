@@ -30,14 +30,14 @@
       "properties": {
         "description": { "anyOf": [{ "$ref": "#/$defs/text600" }, { "type": "null" }] },
         "alt_names": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 255 } },
-        "min_depth_m": { "type": ["number", "null"] },
-        "max_depth_m": { "type": ["number", "null"] },
+        "min_depth_m": { "type": ["number", "null"], "minimum": 0 },
+        "max_depth_m": { "type": ["number", "null"], "minimum": 0 },
         "site_types": { "type": "array", "items": { "enum": ["wreck", "reef", "wall", "pinnacle", "canyon", "swim_through", "muck", "drift", "blue_water"] } },
         "entry": { "type": "array", "items": { "enum": ["shore", "boat", "other"] } },
         "suitable_for": { "enum": ["open_water", "advanced", "experienced", "technical", null] },
         "suitable_for_basis": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "water_body": { "enum": ["ocean", "lake", "river", "quarry", "cave", "pool", null] },
-        "wreck_sunk_year": { "type": ["number", "null"] }
+        "wreck_sunk_year": { "type": ["integer", "null"], "minimum": 1500, "maximum": 2100 }
       }
     },
     "region": {
@@ -71,12 +71,12 @@
         "history": { "anyOf": [{ "$ref": "#/$defs/text600" }, { "type": "null" }] },
         "highlights": { "type": "array", "maxItems": 6, "items": { "$ref": "#/$defs/text255" } },
         "hazards": { "type": "array", "maxItems": 6, "items": { "$ref": "#/$defs/text255" } },
-        "visibility_min_m": { "type": ["number", "null"] },
-        "visibility_max_m": { "type": ["number", "null"] },
+        "visibility_min_m": { "type": ["number", "null"], "minimum": 0 },
+        "visibility_max_m": { "type": ["number", "null"], "minimum": 0 },
         "current": { "enum": ["none", "mild", "moderate", "strong", "variable", null] },
         "best_months": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 12 } },
-        "water_temp_min_c": { "type": ["number", "null"] },
-        "water_temp_max_c": { "type": ["number", "null"] },
+        "water_temp_min_c": { "type": ["number", "null"], "minimum": -5, "maximum": 40 },
+        "water_temp_max_c": { "type": ["number", "null"], "minimum": -5, "maximum": 40 },
         "variants": {
           "type": "array",
           "items": {

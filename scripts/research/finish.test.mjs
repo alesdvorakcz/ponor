@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { RESEARCH_VERSION, assemble, copyGuard, schemaErrors, validateTexts } from './finish.mjs';
+import { NUMBER_BOUNDS } from './values.mjs';
 
 const entry = { key: 'osm:node/42', name: 'Test Wreck', lat: 1, lon: 2, kind: 'wreck', tier: 1, from_dive_links: false, tags: { name: 'Test Wreck' } };
 
@@ -307,4 +308,35 @@ test('the schema knows value_not_in_quote', () => {
   checked.facts.push(fact('f5', 'max_depth_m', 45, 1, false, { evidence_check: 'found', unpublished_because: 'value_not_in_quote' }));
   const result = assemble(checked, goodTexts(), { researchedAt: 'x', version: 1 });
   assert.deepEqual(schemaErrors(result), []);
+});
+
+test('the schema holds the figures to the ranges the check does', () => {
+  const ok = assemble(makeChecked(), goodTexts(), { researchedAt: 'x', version: 1 });
+  for (const [part, field, value] of [
+    ['compact', 'min_depth_m', 0], ['compact', 'wreck_sunk_year', 1500], ['compact', 'wreck_sunk_year', 2100],
+    ['details', 'visibility_min_m', 0], ['details', 'water_temp_min_c', -5], ['details', 'water_temp_max_c', 40],
+  ]) {
+    const result = structuredClone(ok);
+    result[part][field] = value;
+    assert.deepEqual(schemaErrors(result), [], `${field} ${value}`);
+  }
+  for (const [part, field, value] of [
+    ['compact', 'min_depth_m', -1], ['compact', 'max_depth_m', -0.5], ['compact', 'wreck_sunk_year', 1499],
+    ['compact', 'wreck_sunk_year', 2101], ['compact', 'wreck_sunk_year', 1942.5], ['details', 'visibility_min_m', -1],
+    ['details', 'visibility_max_m', -1], ['details', 'water_temp_min_c', -6], ['details', 'water_temp_max_c', 41],
+  ]) {
+    const result = structuredClone(ok);
+    result[part][field] = value;
+    assert.ok(schemaErrors(result).some((e) => e.includes(`/${part}/${field}`)), `${field} ${value}`);
+  }
+});
+
+test('schema.json and the check share one set of bounds', () => {
+  const schema = JSON.parse(readFileSync(new URL('./schema.json', import.meta.url), 'utf8'));
+  const props = { ...schema.properties.compact.properties, ...schema.properties.details.properties };
+  for (const [field, { min, max, integer }] of Object.entries(NUMBER_BOUNDS)) {
+    assert.equal(props[field].minimum, min, field);
+    assert.equal(props[field].maximum, max, field);
+    assert.deepEqual(props[field].type, [integer ? 'integer' : 'number', 'null'], field);
+  }
 });
