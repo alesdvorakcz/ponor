@@ -222,8 +222,8 @@ line breaks, and nothing else, so:
 ### Verdict facts
 
 The check gives each site a verdict from published facts only: `verified` needs a published
-`is_dive_site` `yes` (and no `position` or `name` note); `no` needs a published `is_dive_site`
-`no`; anything else, sources that say both included, is `unclear`.
+`is_dive_site` `yes` and `no` a published `is_dive_site` `no`, each with no `position` or `name`
+note; anything else, sources that say both included, is `unclear`.
 
 - `is_dive_site` `yes`: a page says people dive at this place — a dive centre that takes divers
   there, a guide describing the dive, an article on diving it.

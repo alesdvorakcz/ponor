@@ -189,7 +189,10 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
     const source = sourceOf.get(f.source);
     const key = groupKey(f);
     if (!support.has(key)) support.set(key, new Map());
-    support.get(key).set(publisherOf(source), source.kind);
+    const kinds = support.get(key);
+    const publisher = publisherOf(source);
+    // A website that runs a listed directory stays one, so the rule cannot hang on fact order.
+    if (kinds.get(publisher) !== 'directory') kinds.set(publisher, source.kind);
   }
 
   const decided = all.map(({ blocked, ...f }) => {
@@ -218,9 +221,10 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
   const no = has('is_dive_site', 'no');
   if (yes && no) {
     review_notes.push({ kind: 'conflict', note: 'Published sources both say this is and is not a dive site.' });
-  } else if (no) verdict = 'no';
-  else if (yes) {
-    verdict = review_notes.some((n) => n.kind === 'position' || n.kind === 'name') ? 'unclear' : 'verified';
+  } else if (yes || no) {
+    // A pin or a name the sources dispute leaves the place unclear, whichever way they lean.
+    const disputed = review_notes.some((n) => n.kind === 'position' || n.kind === 'name');
+    verdict = disputed ? 'unclear' : yes ? 'verified' : 'no';
   }
   const notice = has('notice', 'prohibited') ? 'prohibited' : has('notice', 'sensitive') ? 'sensitive' : null;
 

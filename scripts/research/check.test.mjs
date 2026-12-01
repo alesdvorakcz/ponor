@@ -365,3 +365,35 @@ test('the same page cited directly and via a redirecting old domain is one publi
   assert.equal(byId(checked, 'f1').published, false);
   assert.equal(byId(checked, 'f2').published, false);
 });
+
+// ---- final review: the rules do not depend on fact order, and a "no" heeds the notes -----------
+
+test('a website with a listed directory part stays a directory, whatever order its facts come in', async () => {
+  // travel.shop.example is a listed directory; www.shop.example is the same website's own page.
+  const own = { blocked: [], directory: ['travel.shop.example'] };
+  const text = 'The wreck lies at a depth of 30 metres on sand.';
+  const sources = [src(1, 'https://travel.shop.example/site/x', 'other'), src(2, 'https://www.shop.example/dive/y', 'dive_centre')];
+  const a = fact('a', 'max_depth_m', 30, 1, 'the wreck lies at a depth of 30 metres');
+  const b = fact('b', 'max_depth_m', 30, 2, 'the wreck lies at a depth of 30 metres');
+  const pageMap = { 'https://travel.shop.example/site/x': text, 'https://www.shop.example/dive/y': text };
+  for (const facts of [[a, b], [b, a]]) {
+    const checked = await checkDraft({ draft: draftWith(facts, sources), entry, pageOf: pages(pageMap), lists: own, today });
+    const order = facts.map((f) => f.id).join(',');
+    assert.equal(byId(checked, 'a').unpublished_because, 'single_directory', order);
+    assert.equal(byId(checked, 'b').unpublished_because, 'single_directory', order);
+    assert.equal(checked.values.max_depth_m, null, order);
+  }
+});
+
+test('a published "not a dive site" with a position or name note is unclear', async () => {
+  const text = 'The Blue Hole dive shop is on the main street of the town.';
+  const no = fact('n', 'is_dive_site', 'no', 1, 'The Blue Hole dive shop is on the main street');
+  const pageMap = { 'https://a.example/': text };
+  for (const kind of ['position', 'name']) {
+    const checked = await run(draftWith([no], undefined, { review_notes: [{ kind, note: 'The page describes a shop about 2 km inland.' }] }), pageMap);
+    assert.equal(byId(checked, 'n').published, true, kind);
+    assert.equal(checked.verdict, 'unclear', kind);
+  }
+  const identity = await run(draftWith([no], undefined, { review_notes: [{ kind: 'identity', note: 'ok' }] }), pageMap);
+  assert.equal(identity.verdict, 'no');
+});
