@@ -334,6 +334,14 @@ function withNormalisedFields<T extends object>(input: T): T {
  * this function's own write was valid at the moment it ran. RETURNING is
  * part of the same atomic statement as the write, so there is no gap left
  * for anything else to land in between the write and reading its result.
+ *
+ * **Any write to a dive ends a stored plan** (#40; DESIGN.md §10, the PR review). Plans no
+ * longer exist, so every update stores `status: 'logged'` whoever asked for it — not only the
+ * diver's own edit but a write the diver never saw, such as `repointDivesToSurvivors` moving a
+ * legacy planned dive onto an admin merge's surviving site. That row is then logged on the
+ * server too, and an older build stops showing it under *Up next*. Accepted rather than guarded:
+ * there is no plan left for this build to keep, and keeping the column's old value for a
+ * background write would mean reading `status` again, which nothing does since #40.
  */
 export async function updateDive(db: Db, id: string, patch: DivePatch): Promise<Dive> {
   const named = withoutImmutableFields(patch) as Record<string, unknown>;
@@ -399,9 +407,9 @@ export async function updateDive(db: Db, id: string, patch: DivePatch): Promise<
 
   const rows = await db
     .update(dives)
-    // `status: 'logged'` on every edit: a legacy planned row stops being a plan here, and the
-    // push carries the column (`pendingDives`), so it stops on the server too and an older build
-    // stops showing it as one (#40).
+    // `status: 'logged'` on every write, the diver's or not (the docblock above): a legacy planned
+    // row stops being a plan here, and the push carries the column (`pendingDives`), so it stops
+    // on the server too and an older build stops showing it as one (#40).
     .set({ ...safe, status: 'logged', ...stampLocalWrite() })
     .where(and(eq(dives.id, id), liveDives))
     .returning();
