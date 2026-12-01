@@ -32,6 +32,40 @@ const MIN_VERDICT_WORDS = 5;
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isCount = (v) => Number.isInteger(v) && v >= 0;
 
+// ---- the figures a quote writes -------------------------------------------------------------
+
+const FEET_TO_M = 0.3048;
+const FEET = /\d\s*(?:ft\b|feet\b|foot\b|′|')/i;
+// Upper case only, so "8 f." never reads as Fahrenheit; the word counts in any case.
+const FAHRENHEIT = /\d\s*(?:[°º]\s*)?F\b/;
+
+// Every figure the text writes in digits, rounded to 0.1 as values are: a range gives both ends, a
+// decimal comma reads as a point (an OpenStreetMap value lists with commas instead, `8,24`), and a
+// minus sign before a figure allows it negative too. When the text gives feet or °F, each figure
+// also allows its conversion, the one the brief tells the researcher to make.
+export function quotedFigures(text, { listComma = false } = {}) {
+  const digits = listComma ? /\d+(?:\.\d+)?/g : /\d+(?:[.,]\d+)?/g;
+  const raw = [];
+  for (const m of text.matchAll(digits)) {
+    const n = Number(m[0].replace(',', '.'));
+    raw.push(n);
+    if (/[-−]/.test(text[m.index - 1] ?? '')) raw.push(-n);
+  }
+  const feet = FEET.test(text);
+  const fahrenheit = FAHRENHEIT.test(text) || /fahrenheit/i.test(text);
+  const figures = new Set();
+  for (const n of raw) {
+    figures.add(round(n));
+    if (feet) figures.add(round(n * FEET_TO_M));
+    if (fahrenheit) figures.add(round(((n - 32) * 5) / 9));
+  }
+  return figures;
+}
+
+// A found quote proves only that its sentence is on the page, not that the value is the one the
+// sentence gives: "lies at 30 metres" must not publish 45. Other fields have no figure to compare.
+const valueStated = (f, text, opts) => !FIELDS.number.includes(f.field) || quotedFigures(text, opts).has(round(f.value));
+
 function valueError(field, value) {
   if (FIELDS.number.includes(field)) return Number.isFinite(value) ? null : 'must be a finite number';
   if (field === 'best_months') return Number.isInteger(value) && value >= 1 && value <= 12 ? null : 'must be a month 1-12';
@@ -131,6 +165,8 @@ function osmPart(entry, nextN, today) {
       source: nextN,
       evidence: f.evidence,
       evidence_check: found ? 'found' : 'not_found',
+      // The tag's value is the quote; OSM lists with commas, as its own mapping reads them.
+      stated: valueStated(f, eq > 0 ? f.evidence.slice(eq + 1) : '', { listComma: true }),
     };
   });
   return { source, facts };
@@ -175,17 +211,18 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
     // Only an exact match counts: a near match can be a changed number or a dropped "not", which
     // would publish what the page does not say.
     if (!info.blocked && info.text !== null) evidence_check = quoteFound(f.evidence, info.text) === 'exact' ? 'found' : 'not_found';
-    return { ...f, evidence_check, blocked: info.blocked };
+    return { ...f, evidence_check, blocked: info.blocked, stated: valueStated(f, f.evidence) };
   });
   const sources = [...checkedSources.values()].map((i) => i.source);
   if (osm.source) sources.push(osm.source);
   const sourceOf = new Map(sources.map((s) => [s.n, s]));
   const all = [...facts, ...osm.facts.map((f) => ({ ...f, blocked: false }))];
 
-  // Publishers and kinds of the found facts, per (field, value).
+  // Publishers and kinds of the found facts, per (field, value). A value its quote does not give
+  // backs nothing, not even another directory's.
   const support = new Map();
   for (const f of all) {
-    if (f.evidence_check !== 'found') continue;
+    if (f.evidence_check !== 'found' || !f.stated) continue;
     const source = sourceOf.get(f.source);
     const key = groupKey(f);
     if (!support.has(key)) support.set(key, new Map());
@@ -195,11 +232,12 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
     if (kinds.get(publisher) !== 'directory') kinds.set(publisher, source.kind);
   }
 
-  const decided = all.map(({ blocked, ...f }) => {
+  const decided = all.map(({ blocked, stated, ...f }) => {
     let unpublished_because = null;
     if (blocked) unpublished_because = 'blocked_source';
     else if (f.evidence_check === 'unchecked') unpublished_because = 'unchecked';
     else if (f.evidence_check === 'not_found') unpublished_because = 'not_found';
+    else if (!stated) unpublished_because = 'value_not_in_quote';
     else {
       const publishers = support.get(groupKey(f));
       const direct = [...publishers.values()].some((kind) => kind !== 'directory');

@@ -299,3 +299,12 @@ test('CLI: words copied from an OSM tag are refused too', () => {
   const ownWords = tempRepo(cliTexts('A wall with red sea fans runs down from below the lighthouse.'), tagged);
   assert.equal(cli(ownWords).status, 0);
 });
+
+// ---- review of PR #101 ------------------------------------------------------------------------
+
+test('the schema knows value_not_in_quote', () => {
+  const checked = makeChecked();
+  checked.facts.push(fact('f5', 'max_depth_m', 45, 1, false, { evidence_check: 'found', unpublished_because: 'value_not_in_quote' }));
+  const result = assemble(checked, goodTexts(), { researchedAt: 'x', version: 1 });
+  assert.deepEqual(schemaErrors(result), []);
+});

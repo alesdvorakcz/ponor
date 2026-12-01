@@ -149,7 +149,7 @@
           "evidence": { "type": "string", "minLength": 1 },
           "evidence_check": { "enum": ["found", "not_found", "unchecked"] },
           "published": { "type": "boolean" },
-          "unpublished_because": { "enum": ["blocked_source", "unchecked", "not_found", "single_directory", null] }
+          "unpublished_because": { "enum": ["blocked_source", "unchecked", "not_found", "value_not_in_quote", "single_directory", null] }
         }
       }
     },

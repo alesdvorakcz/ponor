@@ -397,3 +397,80 @@ test('a published "not a dive site" with a position or name note is unclear', as
   const identity = await run(draftWith([no], undefined, { review_notes: [{ kind: 'identity', note: 'ok' }] }), pageMap);
   assert.equal(identity.verdict, 'no');
 });
+
+// ---- review of PR #101: a number fact's value has to be written in its own quote ---------------
+
+test('a number whose value the quote does not write is found but not published', async () => {
+  const quote = 'The wreck lies at 30 metres';
+  const checked = await run(
+    draftWith([
+      fact('deep', 'max_depth_m', 45, 1, quote),
+      fact('shallow', 'min_depth_m', 40, 1, quote),
+      fact('right', 'max_depth_m', 30, 1, quote),
+    ]),
+    { 'https://a.example/': 'Divers say the wreck lies at 30 metres on sand.' },
+  );
+  for (const id of ['deep', 'shallow']) {
+    assert.equal(byId(checked, id).evidence_check, 'found', id);
+    assert.equal(byId(checked, id).published, false, id);
+    assert.equal(byId(checked, id).unpublished_because, 'value_not_in_quote', id);
+  }
+  assert.equal(byId(checked, 'right').published, true);
+  assert.equal(checked.values.max_depth_m, 30);
+  assert.equal(checked.values.min_depth_m, null);
+  assert.deepEqual(checked.variants, []);
+});
+
+test('the quote\'s figures: a decimal comma, a range, feet, °F, a year', async () => {
+  const cases = [
+    ['visibility_min_m', 4.6, 'Die Sicht beträgt meist 4,6 m', true],
+    ['visibility_min_m', 6, 'Die Sicht beträgt meist 4,6 m', false],
+    ['min_depth_m', 9, 'Depths range from 9–30 m', true],
+    ['max_depth_m', 30, 'Depths range from 9–30 m', true],
+    ['min_depth_m', 9, 'Depths range from 9-30 m', true],
+    ['max_depth_m', 30, 'Depths range from 9-30 m', true],
+    ['max_depth_m', 30.5, 'The wreck lies in 100 feet of water', true],
+    ['max_depth_m', 30.48, 'The wreck lies in 100 feet of water', true],
+    ['max_depth_m', 30.5, 'The wreck lies in 100 feet (30 m) of water', true],
+    ['max_depth_m', 30, 'The wreck lies in 100 feet (30 m) of water', true],
+    ['max_depth_m', 18.3, "The reef wall drops to 60' here", true],
+    ['max_depth_m', 30.5, 'The wreck lies at 100 metres', false],
+    ['water_temp_max_c', 23.9, 'The water is around 75°F in summer', true],
+    ['water_temp_max_c', 23.9, 'The water is around 75 ° F in summer', true],
+    ['water_temp_max_c', 23.9, 'Water temperature is 75 degrees Fahrenheit', true],
+    ['water_temp_max_c', 23.9, 'The water is around 75 °C in summer', false],
+    ['water_temp_min_c', -1, 'Under the ice the water is −1 °C', true],
+    ['wreck_sunk_year', 1942, 'The steamer sank in 1942', true],
+    ['wreck_sunk_year', 1943, 'The steamer sank in 1942', false],
+  ];
+  for (const [field, value, quote, published] of cases) {
+    const checked = await run(draftWith([fact('f1', field, value, 1, quote)]), { 'https://a.example/': `${quote}.` });
+    const f = byId(checked, 'f1');
+    assert.equal(f.evidence_check, 'found', quote);
+    assert.equal(f.published, published, `${field} ${value} from "${quote}"`);
+    if (!published) assert.equal(f.unpublished_because, 'value_not_in_quote', quote);
+  }
+});
+
+test('an OSM figure is read from its tag value: a range, feet, a list comma', async () => {
+  for (const [tag, value] of [['5-30', 30], ['100 ft', 30.5], ['8,24', 24]]) {
+    const checked = await run(draftWith([]), {}, { ...entry, tags: { 'scuba_diving:maxdepth': tag } });
+    const depth = checked.facts.find((f) => f.field === 'max_depth_m');
+    assert.equal(depth.value, value, tag);
+    assert.equal(depth.published, true, tag);
+    assert.equal(checked.values.max_depth_m, value, tag);
+  }
+});
+
+test('a fact whose value is not in its quote backs no other source\'s value', async () => {
+  const checked = await run(
+    draftWith(
+      [fact('a', 'max_depth_m', 30, 1, 'max depth is 30 metres'), fact('b', 'max_depth_m', 30, 2, 'max depth is 45 metres')],
+      [src(1, 'https://dir1.example/a'), src(2, 'https://dir2.example/b')],
+    ),
+    { 'https://dir1.example/a': 'Max depth is 30 metres.', 'https://dir2.example/b': 'Max depth is 45 metres.' },
+  );
+  assert.equal(byId(checked, 'b').unpublished_because, 'value_not_in_quote');
+  assert.equal(byId(checked, 'a').unpublished_because, 'single_directory');
+  assert.equal(checked.values.max_depth_m, null);
+});

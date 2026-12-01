@@ -177,6 +177,10 @@ A fact is one **field**, one **value**, one **scope**, one **source** and one **
 - **The value is what the quote says**, converted to metres and °C (feet × 0.3048, °F → (°F − 32) ×
   5 / 9, to one decimal). Never round to a "typical" figure, never estimate, never fill in a value
   no quote gives.
+- **A figure's quote writes the figure in digits**: the value itself ("18 m" for 18, "4,6 m" for
+  4.6, "9–30 m" for 9 and for 30), or the figure in feet or °F with its unit written ("100 ft" for
+  30.5, "75 °F" for 23.9). The check compares them to one decimal. A figure the quote spells in
+  words ("eighteen metres") or does not give at all is not published (`value_not_in_quote`).
 - **Scope** is `site` when the source speaks of this site, `area` when it speaks of the wider area
   (a coast, a lake, an island, a region: "visibility in the Red Sea is 20–30 m"). Area facts count
   only for fields no site fact covers.
@@ -313,8 +317,8 @@ On success it prints one JSON line and writes `<repo>/work/<file>.checked.json`:
 ```
 
 What it does: it validates the draft; reads each source's page from the cache (or now, if you never
-read it); marks every fact `found`, `not_found` or `unchecked`; drops facts from blocked sources;
-applies the directory rule; adds the OSM facts; picks one value per field from the published facts
+read it); marks every fact `found`, `not_found` or `unchecked`; drops facts from blocked sources
+and figures their quote does not write; applies the directory rule; adds the OSM facts; picks one value per field from the published facts
 (the value most websites give, ties to the more cautious value) and keeps the rest as variants;
 and sets the verdict and the notice.
 
@@ -323,7 +327,9 @@ and sets the verdict and the notice.
 - **Facts `not_found`**: open the checked file, find the facts with `"evidence_check": "not_found"`,
   look at the page with `--find` and two or three words of the quote, then copy the quote again
   exactly or drop the fact, and run the check again. **`unchecked`**: the page cannot be read;
-  find the value on another page or drop the fact. At most three such rounds.
+  find the value on another page or drop the fact. **`"unpublished_because": "value_not_in_quote"`**:
+  the quote is on the page but does not write the fact's figure; quote the words that give it, set
+  the value the quote gives, or drop the fact. At most three such rounds.
 - **Give up** (`fail.mjs`, then return `{ "key": "<key>", "failed": "<the reason>" }`) only when no
   draft passes validation. A site nothing could be found about is not a failure: write the draft
   with what you have — possibly no facts and no sources — and an identity note saying what you
