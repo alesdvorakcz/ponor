@@ -44,6 +44,9 @@ import { PULL_ONLY_TABLES, readMigrations } from './migrationSql';
  * · **`profiles` comes back too**, empty, because the real `pull_changes` returns six keys
  *   and the device has tables for five of them.
  *
+ * It also does not model `coalesce(incoming.status, 'logged')` for an explicit null `status`,
+ * because this build never sends one.
+ *
  * What it does not model: RLS, transactions, the unknown-key refusal, PostGIS. Those are the
  * server's own correctness and are checked by reading the SQL (`src/db/syncRpcParity.test.ts`).
  *

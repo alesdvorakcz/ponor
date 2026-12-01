@@ -459,8 +459,7 @@ function build(scheme: ColorScheme) {
   };
 
   // "This one is chosen", wherever a control shows which of a fixed set is on: the form's
-  // option chips (entry, salinity, suit, cylinder material) and its Logged/Planned control
-  // (§2.4). §0.1 leaves exactly one lever for that — inverted ink, the same `action` /
+  // option chips (entry, salinity, suit, cylinder material), which §0.1 leaves exactly one lever for that — inverted ink, the same `action` /
   // `action-fg` pair the app's single button treatment uses — because a hue here would
   // land in or beside a depth band and make a diver decide whether a coloured object is
   // data or chrome. One definition rather than two identical literals, the same reasoning
@@ -781,27 +780,21 @@ function build(scheme: ColorScheme) {
   const MAP_HEADER_TRAILING_INSET =
     CONTENT_INSET + actionCapsuleWidth(MAP_CAPSULE_GLYPHS) + CAPSULE_CLEARANCE;
 
-  // The row that title sits in on the one screen where something shares its line: §2.4's
-  // Logged/Planned control on the dive form. The Dives list used to be the second — the
-  // search/`+` capsule sat at this row's trailing edge — until the capsule stopped being IN
-  // that line: it floats over the list beside the title now (`capsuleFloat`/`divesTitle`
-  // below), which is a different arrangement from sharing a flex row with it and needs none
-  // of this. Kept as its own definition rather than folded into
-  // `formHeadingRow`, because `headingTitle` beneath it is the half that matters: a title
-  // sharing its line with a control has to be told to wrap, and a title that has the line to
-  // itself must not be.
+  // The row the dive form's heading sits in: the heading alone. The form used to share this
+  // line with a Logged/Planned control and the Dives list with its search/`+` capsule; the
+  // control went with planned dives (#40) and the capsule floats over the list beside
+  // `divesTitle` now (`capsuleFloat`), so this row has no trailing control to space apart.
   const headingRow: ViewStyle = {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
   };
-  // The title inside that row. `flex: 1` so a longer heading wraps rather than squeezing the
-  // control beside it off the row — §0.5's "Czech runs 20–30 % longer than English", the
-  // same requirement `tripTitle` and `formFieldLabel` already answer the same way. A title
-  // with nothing beside it (`divesTitle`, `settingsHeading`) takes plain `screenHeading`
-  // instead: there is nothing on its line to be squeezed, and `flex: 1` on a block child
-  // would be a claim about a row it is not in.
+  // A title that shares its line with a control (the map sheet's name beside its close
+  // control). `flex: 1` so a longer heading wraps rather than squeezing the control off the
+  // row — §0.5's "Czech runs 20–30 % longer than English", the same requirement `tripTitle`
+  // and `formFieldLabel` answer the same way. A title with nothing beside it (`divesTitle`,
+  // `settingsHeading`, `formHeading`) takes plain `screenHeading` instead: there is nothing
+  // on its line to be squeezed, and `flex: 1` on a block child would be a claim about a row
+  // it is not in.
   const headingTitle: TextStyle = {
     ...screenHeading,
     flex: 1,
@@ -1264,8 +1257,7 @@ function build(scheme: ColorScheme) {
     // **What a glyph that reports a state is drawn in** (M3e). The Map tab's capsule stopped
     // being a row of triggers when §3's layers became a filter: each glyph is now a switch, and
     // §0.1 leaves exactly one lever for "this one is chosen" — `selectedFill`'s inverted ink,
-    // the same pair the form's option chips, the Logged/Planned control and **the map's own
-    // selected mark** already use. That last one is why it is inversion here rather than a
+    // the same pair the form's option chips and **the map's own selected mark** already use. That last one is why it is inversion here rather than a
     // muted/full ink pair: the capsule is this map's legend, and a switched-on glyph and a
     // selected mark being drawn the same way is the point rather than a coincidence.
     //
@@ -2246,7 +2238,7 @@ function build(scheme: ColorScheme) {
     },
     // The site's name. `headingTitle` rather than `screenHeading`: it shares its line with the
     // close control, so it has to be free to wrap rather than squeeze that control off the row
-    // — §0.5's "Czech runs 20–30 % longer", the same answer `formHeadingRow`'s title gives.
+    // — §0.5's "Czech runs 20–30 % longer", the same answer `tripTitle` gives.
     mapSheetTitle: headingTitle,
     // **The way out of the sheet, in the app's one treatment for a way out** (§0.6: "Leaving a
     // screen has one treatment everywhere" — mono, muted, small, and it must never compete with
@@ -3539,24 +3531,19 @@ function build(scheme: ColorScheme) {
     // three rows separate themselves, each with its own top hairline and its own 48 dp height
     // (§0.6), exactly as the dive list's rows do — a `gap` here would push each hairline off
     // the row it belongs to and leave it floating in whitespace. The wrapper stays because
-    // §2.2 names this strip as a thing, and because DiveFormScreen.test.tsx pins §2.4's
-    // status control OUT of it, and every measurement with it.
+    // §2.2 names this strip as a thing, and because DiveFormScreen.test.tsx pins the
+    // heading row OUT of it, and every measurement with it.
     formCoreStrip: {},
-    // The form's header row: the heading, and §2.4's Logged/Planned control beside it.
-    // The control belongs HERE and not in `formCoreStrip` above, which §2.2 fixes as date,
-    // site and centre — that strip says which dive this is, and whether the dive has happened
-    // yet is not one of the things that say so.
+    // The form's header row: the heading alone. It is not part of `formCoreStrip` above, which
+    // §2.2 fixes as date, site and centre — that strip says which dive this is.
     //
-    // `headingRow` at the top of this function is the shape, and this is now its one caller:
-    // the Dives screen's title had the identical row until its capsule left the line
-    // altogether (`headingRow`'s own comment, and `capsuleFloat`).
+    // `headingRow` at the top of this function is the shape, and this is its one caller.
     formHeadingRow: {
       ...headingRow,
       paddingHorizontal: CONTENT_INSET,
     },
-    // `headingTitle`, the same definition `divesHeading` reads — see it for why the title
-    // takes `flex: 1`.
-    formHeading: headingTitle,
+    // `screenHeading`: nothing shares the line, so no `flex: 1` (see `headingTitle`).
+    formHeading: screenHeading,
     // **The line that says what the return marks below it mean** (§0.6, M1h): the drawn mark
     // itself, then `Carried from #127 — clear any of them`.
     //
@@ -4364,9 +4351,8 @@ function build(scheme: ColorScheme) {
     // unfilled chip on the app's `bg` reads as an outline drawn on nothing, which is the
     // opposite failure from the one the removal was fixing.
     //
-    // The at-rest/chosen pair is still exactly `actionPill`/`selectedFill`'s, the one §2.4's
-    // Logged/Planned control one row up already wears, rather than a second way of saying
-    // the same thing; only the at-rest ground is new.
+    // The at-rest/chosen pair is still exactly `actionPill`/`selectedFill`'s, the one the form's
+    // other chosen-state controls wear, rather than a second way of saying the same thing; only the at-rest ground is new.
     // `flexDirection: 'row'` and the 6 dp gap are what let §0.6's icon stand BESIDE the
     // label rather than over it — "it supplements the label rather than replacing it, never
     // an icon alone." A chip with no icon — every chip on the form but `Entry`'s shore and

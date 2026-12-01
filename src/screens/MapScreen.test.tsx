@@ -1789,9 +1789,9 @@ describe('pointed at one place', () => {
     });
   });
 
-  // #27's second review: a map focused on a record but NOT pushed over its page — a planned dive's
-  // map, pointed at the plan's site but sitting over the plan, or a link into a running app — must
-  // push that page. Going back would land on the plan (or whatever was showing) and leave the
+  // #27's second review: a map focused on a record but NOT pushed over its page — a dive's
+  // map, pointed at its site but sitting over the dive, or a link into a running app — must
+  // push that page. Going back would land on the dive (or whatever was showing) and leave the
   // site's page unreachable from its own map.
   describe('a link from a map that is not over that page', () => {
     beforeEach(() => (router.back as jest.Mock).mockClear());

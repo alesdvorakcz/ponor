@@ -87,7 +87,7 @@ import { type ColorScheme } from '../theme/tokens';
  * this codebase has already paid for that class of mistake three times (diveNumber.ts's
  * docblock: "a logbook rendering dives numbered #2, #1, #3").
  *
- * Every field below is nullable except `date` and `status` (DESIGN.md §6), and a dive
+ * Every field below is nullable except `date` (DESIGN.md §6), and a dive
  * carrying only a date is a normal, expected case (§1 — no form-shaming), not a broken
  * one: a field that is `null` is omitted outright, and a cluster whose every field is
  * `null` is omitted entirely, rather than either rendering as a placeholder dash or a

@@ -469,7 +469,7 @@ describe('diveSiteLabel', () => {
   });
 });
 
-// One owner for "N dives" — the "Up next" header's trailing slot (TripHeader.tsx) and the
+// One owner for "N dives" — the trip header's trailing slot (TripHeader.tsx) and the
 // day strip's own sentence (DayStrip.tsx) both need it, and the strip already carried its
 // own inline copy of the singular/plural choice. Czech (i18next, en + cs) does not pluralise
 // on `=== 1`, so the second copy would have had to be found and fixed too.
@@ -1941,8 +1941,8 @@ describe('a suggestion row', () => {
     expect(formatSuggestionMeta(centre, 'buddy')).toBe(`12 dives · last ${formatDiveDate('2026-05-18')}`);
   });
 
-  // A name only planned dives carry has nothing done under it, and "0 dives" under a name the
-  // list is offering reads as a contradiction. No line at all.
+  // A name no dive carries has nothing done under it, and "0 dives" under a name the list is
+  // offering reads as a contradiction. No line at all.
   it('says nothing about a name no logged dive carries', () => {
     expect(formatSuggestionMeta({ dives: 0, lastDate: null, deepestM: null, sites: 0 }, 'buddy')).toBeNull();
   });

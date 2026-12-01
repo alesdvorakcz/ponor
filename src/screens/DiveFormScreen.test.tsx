@@ -4434,7 +4434,7 @@ it('asks for no exit time, which is computed rather than entered', async () => {
   expect(textIn(t).join(' ')).not.toContain('Time out');
 });
 
-// --- Task 7: editing a dive, completing a planned one, and leaving without saving ---
+// --- Task 7: editing a dive and leaving without saving ---
 //
 // Everything below drives `mode="edit"`, which had never been exercised by a test before
 // this task: the screen accepted the prop, showed a different heading, and wrote nothing.

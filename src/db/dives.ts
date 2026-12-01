@@ -578,7 +578,7 @@ export type PendingDive = Dive & Pick<typeof dives.$inferSelect, 'status'>;
  * travels as a row and a push set filtered by `liveDives` would leave every deletion on the
  * phone. `pendingRows` (db/dirty.ts) is that condition and carries the reasoning.
  *
- * **With `status`, read off the row** (#40). Every write in this build stores `'logged'`, so a
+ * **With `status`, read off the row** (#40). Every insert and every edit in this build stores `'logged'`, so a
  * legacy `'planned'` row ends as a plan on its next edit — but only here unless the push says
  * so: since #91 the server lays a push over the row it holds (DESIGN.md §7), so a push that
  * left the column out would keep `'planned'` on the server, for an older build to keep showing

@@ -63,7 +63,7 @@ describe('the 48 dp floor a style claims is a floor it keeps', () => {
   /**
    * **Every control drawn as a small pill inside a bigger target keeps the target** (M3c).
    *
-   * §0.6's day strip, §2.4's *Complete dive*, the form's Logged/Planned control and the Map's
+   * §0.6's day strip, §2.4's *Complete dive*, the Map's
    * *All centres* all use one shape: `actionPill` nested inside a `Pressable` whose own box is
    * §0.5's 48 dp floor — "small visible control, generous hidden target". The pill itself is
    * 11 pt of label and ~26 dp tall, so **the floor is the only thing making any of them
@@ -648,13 +648,14 @@ describe('a screen title', () => {
   });
 
   // A title with nothing on its line must not carry the `flex: 1` that lets one wrap beside a
-  // control (§0.5's Czech): the form's heading shares its line with §2.4's Logged/Planned
-  // control and needs it, Settings' and the Dives list's have the line to themselves and
-  // would be claiming membership of a row they are not in. Written as the contrast rather
-  // than as two separate assertions, since it is the difference that is the rule.
+  // control (§0.5's Czech): the map sheet's name shares its line with the close control and
+  // needs it, while the form's, Settings' and the Dives list's titles have the line to
+  // themselves and would be claiming membership of a row they are not in. Written as the
+  // contrast rather than as separate assertions, since it is the difference that is the rule.
   it('takes the wrapping flex only where something shares its line', () => {
     const styles = makeStyles('dark');
-    expect((styles.formHeading as Record<string, unknown>).flex).toBe(1);
+    expect((styles.mapSheetTitle as Record<string, unknown>).flex).toBe(1);
+    expect((styles.formHeading as Record<string, unknown>).flex).toBeUndefined();
     expect((styles.divesTitle as Record<string, unknown>).flex).toBeUndefined();
     expect((styles.settingsHeading as Record<string, unknown>).flex).toBeUndefined();
     expect((styles.accountTitle as Record<string, unknown>).flex).toBeUndefined();

@@ -6,7 +6,7 @@ import { db } from './client';
 import { useDiveSite } from './useDiveSite';
 
 /**
- * **One catalogue site, live, by id** (#27's second review) — the read a planned dive's *Show on
+ * **One catalogue site, live, by id** (#27's second review) — the read a dive's *Show on
  * map* decides with. `useLiveQuery` is faked here, as in `useDiveSamples.test.ts`: what this hook
  * owns is which query it subscribes to, what the subscription depends on, and how a row or no row
  * becomes its answer.

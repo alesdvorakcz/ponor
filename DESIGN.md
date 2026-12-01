@@ -615,7 +615,7 @@ The same schema lives in SQLite (Drizzle) and Postgres. Conventions: **SI units 
 
 | Cluster | Fields |
 |---|---|
-| Identity | `status` (kept and pushed, read by nothing since #40: every write stores `logged` — §2.4) · `date` · `time_in` · `manual_order` · `duration_min` · `title` · `notes` · `rating` (1–5) |
+| Identity | `status` (kept and pushed, read by nothing since #40: every insert and every edit stores `logged` — §2.4) · `date` · `time_in` · `manual_order` · `duration_min` · `title` · `notes` · `rating` (1–5) |
 | Where | `site_id` + `site_name` snapshot · `center_id` + `center_name` snapshot · `entry` (shore·boat·other) · `salinity` (salt·fresh) · `water_body` (ocean·lake·river·quarry·cave·pool). **No position** — a dive's place is its site, and `dive_sites.location` holds it (#39) |
 | Profile & conditions | `max_depth_m` · `avg_depth_m` · `water_temp_c` · `air_temp_c` · `visibility` (high·average·low) + `visibility_m` · `waves` (0–3) · `current` (0–3) · `surge` (0–3) · `weather` (sunny·partly·cloudy·rainy·windy·foggy) |
 | Gas & cylinders | `tanks` — JSON array, one entry per cylinder, in the order carried: `{ role (back·left·right·stage·deco·bailout), material (steel·alu), configuration (single·twinset), sizeL, workingBar, o2Pct (21 = air), hePct, startBar, endBar, sizeBasis (assumed·not_specified) }` — a sidemount rig is two entries, and a first entry with no role is the back gas (#44, below). **Nitrogen is never stored** — it is 100 − O₂ − He and is drawn as a computed value (§0.6). |

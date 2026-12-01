@@ -2503,8 +2503,8 @@ describe('brought to the design canvas', () => {
     }
 
     // #40: a dive written before diving is an ordinary dive, so the map is focused on the dive
-    // itself, pushed over its own page — there is no "planned → its site" case left.
-    it('opens Ponor’s map pointed at a planned dive, like any other dive', async () => {
+    // itself, pushed over its own page — there is no separate "plan → its site" case left.
+    it('opens Ponor’s map pointed at a dive dated ahead, like any other dive', async () => {
       const screen = await renderPlan(blueRow());
       expect(useDiveSite).toHaveBeenLastCalledWith('blue');
       await pressControl(screen, t('detail.showOnMap'));
@@ -2539,7 +2539,7 @@ describe('brought to the design canvas', () => {
     });
 
     // A plan at a place typed by hand has no mark anywhere, and no position of its own since #39.
-    it('draws no card for a planned dive with no site', async () => {
+    it('draws no card for a dive dated ahead with no site', async () => {
       const screen = await renderPlan(null, [{ ...plan, siteId: null }]);
       expect(useDiveSite).toHaveBeenLastCalledWith(null);
       expect(textIn(screen)).not.toContain(t('detail.showOnMap'));

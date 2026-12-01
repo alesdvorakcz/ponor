@@ -62,7 +62,7 @@ jest.mock('../db/useDiveSampleShapes', () => ({
 jest.mock('../db/useDiveSamples', () => ({
   useDiveSamples: jest.fn(() => ({ samples: null, resolved: true, error: undefined })),
 }));
-// The embedded detail's other live read — a planned dive's one site (#27's second review) — for the
+// The embedded detail's other live read — a dive's one site (#27's second review) — for the
 // same reason: no `useLiveQuery` under Jest. No site, which is what a logged dive reads anyway.
 jest.mock('../db/useDiveSite', () => ({ useDiveSite: jest.fn(() => null) }));
 // The embedded detail resolves a dive's gear against the diver's own (#58); this diver owns none.
@@ -1150,7 +1150,7 @@ it('puts the logbook figures under the title, inside the scroll the title lives 
 // **#40: every dive counts.** A dive written before diving is an ordinary dive, so the line
 // above the list counts it — its duration and depth are in the figures too, and the dive sits
 // in its trip like any other.
-it('counts the planned dive in the figures as well as drawing it in the list', async () => {
+it('counts a dive dated ahead in the figures as well as drawing it in the list', async () => {
   const plan = dive({ date: '2026-09-20', siteName: 'Silfra', durationMin: 90, maxDepthM: 45 });
   const a = dive({ date: '2026-08-18', siteName: 'Blue Hole', durationMin: 44, maxDepthM: 12.2 });
   const b = dive({ date: '2026-08-17', siteName: 'Shark Bay', durationMin: 41, maxDepthM: 31.4 });
@@ -1163,7 +1163,7 @@ it('counts the planned dive in the figures as well as drawing it in the list', a
 });
 
 // ...and a logbook of one dive written before diving is a logbook of one dive (#40).
-it('says a logbook holding only a planned dive holds that one dive', async () => {
+it('says a logbook holding only a dive dated ahead holds that one dive', async () => {
   const plan = dive({ date: '2026-09-20', siteName: 'Silfra', durationMin: 90, maxDepthM: 45 });
   stubDives({ dives: [plan], numbers: assignDiveNumbers([plan], 0), error: undefined });
   const t = await render(<DivesScreen />);
@@ -1460,7 +1460,7 @@ it('offers move controls for an untimed same-day pair, once its strip is switche
 // #40: a dive written ahead is a dive on its day, in its trip and in the day's group, so a day
 // of two untimed dives plus one such plan is reordered with all three named (the repository
 // refuses anything less than the whole day, db/dives.ts).
-it('hand-orders a day that also holds a planned dive, naming all three', async () => {
+it('hand-orders a day that also holds a dive dated ahead, naming all three', async () => {
   stubDives({
     dives: [
       dive({ id: 'p', date: '2026-08-16', siteName: 'Blue Hole' }),

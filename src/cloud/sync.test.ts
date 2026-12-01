@@ -113,7 +113,7 @@ function eqId(table: PushableTable, id: string) {
   return eq(table.id, id);
 }
 
-/** The stored row, whole, past the tombstone and status filters every read applies. */
+/** The stored row, whole, past the tombstone filter every read applies. */
 async function storedRow(table: PushableTable, id: string): Promise<Record<string, unknown>> {
   const rows = await db.select().from(table).where(eqId(table, id));
   const row = rows.at(0);
