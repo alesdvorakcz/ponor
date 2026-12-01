@@ -46,8 +46,9 @@ const WINDOW_DAYS = 30;
 /** How many recent dives define what the diver "usually" fills. */
 const REFERENCE_SIZE = 10;
 
-/** Filled: not null or undefined, and a string must hold more than whitespace. */
-function isFilled(value: unknown): boolean {
+/** Filled: not null or undefined, and a string must hold more than whitespace. Exported for the
+ * *Fill in* page (DiveFormScreen.tsx), which asks it which cylinder lacks a missing pressure. */
+export function isFilled(value: unknown): boolean {
   if (value === null || value === undefined) return false;
   return typeof value === 'string' ? value.trim() !== '' : true;
 }

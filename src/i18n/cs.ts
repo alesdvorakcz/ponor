@@ -378,6 +378,13 @@ export const cs = {
     unfinished: {
       missing: 'Chybí: {{list}}',
       cardTitle: 'Doplnit, co chybí',
+      /** Stránka *Doplnit* (`DiveFormScreen`, `mode="fill"`): nadpis, dva shluky a řádek, který ji
+       * přepne na celý formulář. */
+      fillHeading: 'Doplnit ponor #{{number}}',
+      clusterMissing: 'Chybí',
+      clusterUsual: 'Obvykle vyplňujete',
+      fullForm: 'Otevřít celý formulář',
+      fullFormNote: 'všechna pole tohoto ponoru',
       short: {
         site: 'lokalita',
         maxDepth: 'hloubka',

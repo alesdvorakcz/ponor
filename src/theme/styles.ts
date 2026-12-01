@@ -3587,6 +3587,45 @@ function build(scheme: ColorScheme) {
       color: theme.fgMuted,
       flexShrink: 1,
     },
+    // ── The *Fill in* page (#40, the spec's strip 3) ────────────────────────────────────────
+    // `DiveFormScreen` with `mode="fill"`: the form's own rows, in two clusters. Only the three
+    // things the page adds to the form need a style; every row in it is the form's, and the heading
+    // is the form's own (`formHeadingRow` / `formHeading`). The page is one block in the scroll, so
+    // the spacing below is the board's (*Unfinished dives*, strip 3) rather than the scroll's `gap`.
+    //
+    // The line naming the dive — date · time in · centre · site or depth — 6 under the heading and
+    // 6 over what follows, in the muted mono the dive's own page gives the same facts under its hero
+    // (`detailHeroSub`'s 11.5, where both boards draw 12.5), on the column every label starts in.
+    fillDiveLine: {
+      ...monoAside,
+      paddingTop: 6,
+      paddingBottom: 6,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    // A cluster's label — *Missing*, *You usually add* — over its rows: §0.6's cluster label, the
+    // dive detail's (`detailClusterTitle`), with the detail's 22 of air above it and the board's 10
+    // between it and its first row's hairline.
+    fillClusterHeader: {
+      paddingTop: 22,
+      paddingBottom: 10,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    fillClusterTitle: clusterLabel,
+    // *Open the full form*, and muted under it *every field of this dive*: a text row on the form's
+    // hairline, 22 below the last cluster, since it changes this page in place rather than going
+    // anywhere. The grammar of *My gear*'s action rows (`gearAction`, #58) — a row's label in ink,
+    // what it does under it in the muted aside — at the board's 12 / 16 with 2 between the lines.
+    fillFullForm: {
+      ...hairlineRow,
+      marginTop: 22,
+      paddingVertical: 12,
+      gap: 2,
+    },
+    fillFullFormTitle: {
+      ...rowLabel,
+      color: theme.fg,
+    },
+    fillFullFormNote: monoAside,
     // **A field is a row, not a box** (DESIGN.md §0.6, M1d design pass) — the root every
     // field on this form shares: FormField.tsx, DateTimeField.tsx, and `OptionChips` in
     // DiveFormScreen.tsx. It is `detailRow` one screen over, made

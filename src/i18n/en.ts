@@ -418,6 +418,13 @@ export const en = {
     unfinished: {
       missing: 'Missing: {{list}}',
       cardTitle: 'Fill in what’s missing',
+      /** The *Fill in* page (`DiveFormScreen`, `mode="fill"`): its heading, its two clusters, and
+       * the row that switches it to the full form. */
+      fillHeading: 'Fill in dive #{{number}}',
+      clusterMissing: 'Missing',
+      clusterUsual: 'You usually add',
+      fullForm: 'Open the full form',
+      fullFormNote: 'every field of this dive',
       short: {
         site: 'site',
         maxDepth: 'depth',

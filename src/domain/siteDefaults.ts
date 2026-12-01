@@ -107,8 +107,11 @@ export type InheritedValues = { readonly [F in SiteDefaultField]?: unknown };
  * question of *any* form value and answers **true** for `0`, `false` and `[]` — because a
  * diver who dove with zero weight really did answer that. None of the three can reach these
  * columns, which is why this one is narrower and states so rather than being widened to match.
+ *
+ * Exported for the *Fill in* page (#40, DiveFormScreen.tsx), which asks it whether a site pick
+ * changed one of the three rows, and of the text columns that name a dive under its heading.
  */
-function stated(value: unknown): string | null {
+export function stated(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const text = value.trim();
   return text === '' ? null : text;
