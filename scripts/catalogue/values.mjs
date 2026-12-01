@@ -1,0 +1,134 @@
+// What each source says about a place, as plain values in the import's columns (#76 step 3).
+//
+// OpenStreetMap gives every place its identity — name, position, country — and what its tags map to
+// (scripts/osm/README.md, `map.mjs`). Research gives a researched site its compact fields, verdict,
+// notice and region (#91). `overlay` puts them together the way DESIGN.md §5 decides: research wins,
+// except over identity, and a research value that is empty means research found nothing, not that
+// the place has nothing — so OSM's value stays.
+import { displayName } from '../osm/classify.mjs';
+import {
+  addressOf,
+  agenciesOf,
+  altNames,
+  emailOf,
+  entryOf,
+  maxDepthM,
+  openingHoursOf,
+  phoneOf,
+  servicesOf,
+  siteTypesOf,
+  waterBodyOf,
+  websiteOf,
+  wreckSunkYear,
+} from '../osm/map.mjs';
+import { position } from '../osm/overpass.mjs';
+import { countryAt } from './country.mjs';
+import { IDENTITY_FIELDS } from './fields.mjs';
+
+const trimmed = (value) => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+
+/** `ele`, a plain number of metres; anything else is no value. */
+const altitudeM = (tags) => {
+  const ele = (tags.ele ?? '').trim();
+  return /^-?\d+(?:\.\d+)?$/.test(ele) ? Number(ele) : null;
+};
+
+/**
+ * One OSM element's values. `kind` is `classifyOsmTags`' answer; a `wreck_candidate` becomes a site.
+ * The caller has already left out elements with no name or no position.
+ * @returns {{ table: 'dive_sites' | 'dive_centers', sourceId: string, values: object }}
+ */
+export const osmValues = (element, kind) => {
+  const tags = element.tags ?? {};
+  const at = position(element);
+  const location = { latitude: at.latitude, longitude: at.longitude };
+  const common = {
+    name: trimmed(displayName(tags)),
+    location,
+    country: countryAt(location.latitude, location.longitude),
+    description: trimmed(tags.description),
+  };
+  const sourceId = `${element.type}/${element.id}`;
+  if (kind === 'centre') {
+    return {
+      table: 'dive_centers',
+      sourceId,
+      values: {
+        ...common,
+        website: websiteOf(tags),
+        phone: phoneOf(tags),
+        email: emailOf(tags),
+        address: addressOf(tags),
+        opening_hours: openingHoursOf(tags),
+        services: servicesOf(tags),
+        agencies: agenciesOf(tags),
+        status: 'active',
+      },
+    };
+  }
+  const siteTypes = siteTypesOf(tags).value;
+  return {
+    table: 'dive_sites',
+    sourceId,
+    values: {
+      ...common,
+      alt_names: altNames(tags),
+      min_depth_m: null,
+      max_depth_m: maxDepthM(tags)?.value ?? null,
+      entry: entryOf(tags).value,
+      site_types: siteTypes,
+      suitable_for: null,
+      water_body: waterBodyOf(tags)?.value ?? null,
+      altitude_m: altitudeM(tags),
+      wreck_name: siteTypes.includes('wreck') ? common.name : null,
+      wreck_sunk_year: wreckSunkYear(tags)?.value ?? null,
+      // OSM took these rows in bulk from dive-links.com; they stay unclear until research confirms
+      // them from other sources (the owner's call, DESIGN.md §5).
+      research: (tags.source ?? '').includes('dive-links.com') ? 'unclear' : null,
+      notice: null,
+      region_id: null,
+      status: 'active',
+    },
+  };
+};
+
+/**
+ * One research result's values. `regionIds` are the regions in `regions.json`: a region the list does
+ * not hold (or a proposal) sets none. A verdict of `no` hides the place (DESIGN.md §5).
+ */
+export const researchValues = (result, regionIds) => {
+  const { compact } = result;
+  return {
+    sourceId: result.key.replace(/^osm:/, ''),
+    verdict: result.verdict,
+    values: {
+      description: compact.description?.text ?? null,
+      alt_names: compact.alt_names,
+      min_depth_m: compact.min_depth_m,
+      max_depth_m: compact.max_depth_m,
+      entry: compact.entry,
+      site_types: compact.site_types,
+      suitable_for: compact.suitable_for,
+      water_body: compact.water_body,
+      wreck_sunk_year: compact.wreck_sunk_year,
+      // §6's vocabulary is verified · unclear: a `no` is said by hiding the place, not by a third word.
+      research: result.verdict === 'no' ? null : result.verdict,
+      notice: result.notice,
+      region_id: result.region.id !== null && regionIds.has(result.region.id) ? result.region.id : null,
+      status: result.verdict === 'no' ? 'hidden' : 'active',
+    },
+  };
+};
+
+const isEmpty = (value) => value === null || value === undefined || (Array.isArray(value) && value.length === 0);
+
+/** OSM's values with research's laid over them: research wins where it found something, never over identity. */
+export const overlay = (osm, research) => {
+  if (research === null || research === undefined) return osm;
+  const out = { ...osm };
+  for (const [field, value] of Object.entries(research)) {
+    if (IDENTITY_FIELDS.includes(field) || isEmpty(value)) continue;
+    out[field] = value;
+  }
+  return out;
+};

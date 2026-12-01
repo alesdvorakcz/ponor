@@ -1,0 +1,65 @@
+// Builders the catalogue tests share. Not a test file itself (no `.test.`), so importing it runs no
+// tests twice. Everything here is invented: no real research result, whose quotes belong to the
+// private research repo, ever enters this one.
+
+/** A research result with every key scripts/research/schema.json requires; `over` replaces parts. */
+export const result = (over = {}) => ({
+  key: 'osm:node/1',
+  osm: { id: 'node/1', name: 'Site', lat: 35.9, lon: 14.5, tags: {} },
+  research_version: 1,
+  researched_at: '2026-12-01T12:00:00.000Z',
+  verdict: 'verified',
+  notice: null,
+  compact: {
+    description: { text: 'A wreck on sand.', sources: [1] },
+    alt_names: [],
+    min_depth_m: 12,
+    max_depth_m: 16,
+    site_types: ['wreck'],
+    entry: ['shore'],
+    suitable_for: 'open_water',
+    suitable_for_basis: ['f1'],
+    water_body: 'ocean',
+    wreck_sunk_year: 1942,
+  },
+  region: { id: null, proposal: null },
+  details: {
+    history: { text: 'Lost in 1942.', sources: [1] },
+    highlights: [{ text: 'A swim-through.', sources: [1] }],
+    hazards: [],
+    visibility_min_m: 10,
+    visibility_max_m: 25,
+    current: 'mild',
+    best_months: [6, 7, 8],
+    water_temp_min_c: 15,
+    water_temp_max_c: 26,
+    variants: [],
+    source_level: null,
+    notice_text: null,
+    sources: [{ n: 1, kind: 'article', url: 'https://example.org/a', title: 'A', publisher: 'Example', read_at: '2026-12-01' }],
+  },
+  facts: [
+    {
+      id: 'f1',
+      field: 'max_depth_m',
+      value: 16,
+      scope: 'site',
+      source: {
+        n: 1,
+        kind: 'article',
+        url: 'https://example.org/a',
+        final_url: null,
+        title: 'A',
+        publisher: 'Example',
+        read_at: '2026-12-01',
+      },
+      evidence: 'the wreck lies at 16 m',
+      evidence_check: 'found',
+      published: true,
+      unpublished_because: null,
+    },
+  ],
+  review_notes: [{ kind: 'identity', note: 'The sources describe this place.' }],
+  effort: { searches: 1, pages_read: 1, pages_unreadable: 0 },
+  ...over,
+});

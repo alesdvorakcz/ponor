@@ -1,0 +1,126 @@
+// Run with `node --test 'scripts/catalogue/*.test.mjs'`. Hand-built elements and results: no network.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { CENTRE_FIELDS, SITE_FIELDS, fieldsOf, sameValue } from './fields.mjs';
+import { result } from './testing.mjs';
+import { osmValues, overlay, researchValues } from './values.mjs';
+
+const node = (id, tags, lat = 35.9026619, lon = 14.5155983) => ({ type: 'node', id, lat, lon, tags });
+
+test('the field lists', () => {
+  assert.deepEqual(fieldsOf('dive_sites'), SITE_FIELDS);
+  assert.deepEqual(fieldsOf('dive_centers'), CENTRE_FIELDS);
+  assert.ok(SITE_FIELDS.includes('status') && CENTRE_FIELDS.includes('status'));
+});
+
+test('a site: the mapping, its country, its key, and every site field present', () => {
+  const { table, sourceId, values } = osmValues(
+    node(7, { name: 'Reef', sport: 'scuba_diving', 'scuba_diving:maxdepth': '5-30', natural: 'reef' }),
+    'site',
+  );
+  assert.equal(table, 'dive_sites');
+  assert.equal(sourceId, 'node/7');
+  assert.deepEqual(Object.keys(values).sort(), [...SITE_FIELDS].sort());
+  assert.equal(values.name, 'Reef');
+  assert.equal(values.country, 'MT');
+  assert.deepEqual(values.location, { latitude: 35.9026619, longitude: 14.5155983 });
+  assert.equal(values.max_depth_m, 30);
+  assert.deepEqual(values.site_types, ['reef']);
+  assert.equal(values.water_body, 'ocean');
+  assert.equal(values.status, 'active');
+  assert.equal(values.research, null);
+  assert.equal(values.min_depth_m, null);
+  assert.equal(values.region_id, null);
+});
+
+test('a dive-links site is unclear', () => {
+  const { values } = osmValues(node(8, { name: 'X', sport: 'scuba_diving', source: 'dive-links.com;survey' }), 'site');
+  assert.equal(values.research, 'unclear');
+});
+
+test('a wreck gets its name as wreck_name, and a wreck candidate maps as a site', () => {
+  const { table, values } = osmValues(
+    node(9, { name: 'HMS Maori', historic: 'wreck', 'wreck:date_sunk': '1942-02-12', depth: '16' }),
+    'wreck_candidate',
+  );
+  assert.equal(table, 'dive_sites');
+  assert.equal(values.wreck_name, 'HMS Maori');
+  assert.ok(values.site_types.includes('wreck'));
+  assert.equal(values.wreck_sunk_year, 1942);
+});
+
+test("a centre's values", () => {
+  const { table, values } = osmValues(
+    {
+      type: 'way',
+      id: 5,
+      center: { lat: 27.8, lon: 33.9 },
+      tags: {
+        name: 'Blue Divers',
+        amenity: 'dive_centre',
+        website: 'https://blue.example',
+        'addr:street': 'Main',
+        'addr:city': 'Town',
+        'scuba_diving:rental': 'yes',
+        'scuba_diving:organization': 'PADI',
+        description: '  A shop.  ',
+      },
+    },
+    'centre',
+  );
+  assert.equal(table, 'dive_centers');
+  assert.deepEqual(Object.keys(values).sort(), [...CENTRE_FIELDS].sort());
+  assert.equal(values.website, 'https://blue.example');
+  assert.equal(values.address, 'Main, Town');
+  assert.deepEqual(values.services, ['rental']);
+  assert.deepEqual(values.agencies, ['padi']);
+  assert.equal(values.description, 'A shop.');
+  assert.equal(values.country, 'EG');
+  assert.equal(values.status, 'active');
+});
+
+test('research: description text, the verdict, a known region only, no → hidden', () => {
+  const regions = new Set(['r-1']);
+  const verified = researchValues(result({ region: { id: 'r-1', proposal: null } }), regions);
+  assert.equal(verified.sourceId, 'node/1');
+  assert.equal(verified.verdict, 'verified');
+  assert.equal(verified.values.description, 'A wreck on sand.');
+  assert.equal(verified.values.research, 'verified');
+  assert.equal(verified.values.region_id, 'r-1');
+  assert.equal(verified.values.status, 'active');
+  assert.equal(verified.values.min_depth_m, 12);
+  assert.equal('name' in verified.values, false);
+  assert.equal('suitable_for_basis' in verified.values, false);
+
+  const unknownRegion = researchValues(result({ region: { id: 'r-9', proposal: null } }), regions);
+  assert.equal(unknownRegion.values.region_id, null);
+  const no = researchValues(result({ verdict: 'no' }), regions);
+  assert.equal(no.values.status, 'hidden');
+  assert.equal(no.values.research, null);
+});
+
+test("overlay: research wins except identity; research's null or [] keeps OSM's", () => {
+  const osm = { name: 'Reef', max_depth_m: 30, entry: ['shore'], site_types: [], description: 'osm', status: 'active' };
+  const research = { name: 'Other', max_depth_m: 16, entry: [], site_types: ['wall'], description: null, status: 'hidden' };
+  assert.deepEqual(overlay(osm, research), {
+    name: 'Reef',
+    max_depth_m: 16,
+    entry: ['shore'],
+    site_types: ['wall'],
+    description: 'osm',
+    status: 'hidden',
+  });
+  assert.equal(overlay(osm, null), osm);
+});
+
+test('sameValue: location to 7 decimals, sets in order, null and undefined alike', () => {
+  assert.ok(sameValue({ latitude: 35.90266190000001, longitude: 14.5155983 }, { latitude: 35.9026619, longitude: 14.5155983 }));
+  assert.ok(!sameValue({ latitude: 35.9026, longitude: 14.5 }, { latitude: 35.9027, longitude: 14.5 }));
+  assert.ok(sameValue(['a', 'b'], ['a', 'b']));
+  assert.ok(!sameValue(['a', 'b'], ['b', 'a']));
+  assert.ok(sameValue(null, undefined));
+  assert.ok(!sameValue(null, 0));
+  assert.ok(!sameValue([], null));
+  assert.ok(sameValue(30, 30));
+});
