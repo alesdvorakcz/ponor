@@ -1,4 +1,4 @@
-import { readMigrations } from './migrationSql';
+import { PULL_ONLY_TABLES, readMigrations } from './migrationSql';
 
 /**
  * **A fake `push_changes`/`pull_changes`, because there is no real one anybody here can reach.**
@@ -87,8 +87,10 @@ export const SERVER_TABLES = [
   'dive_regions',
 ] as const;
 
-/** Pulled and never pushed (#91): `push_changes` refuses these as an unknown table, as the SQL does. */
-const PULL_ONLY: readonly string[] = ['dive_regions'];
+/** Pulled and never pushed (#91): `push_changes` refuses these as an unknown table, as the SQL does.
+ * The parity checks' own list, so the fake cannot disagree with them (`sync.test.ts` ties both to the
+ * phone's `PULLED_ONLY_TABLES`). */
+const PULL_ONLY: readonly string[] = Object.keys(PULL_ONLY_TABLES);
 
 export type ServerTable = (typeof SERVER_TABLES)[number];
 

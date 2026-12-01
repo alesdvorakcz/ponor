@@ -52,6 +52,7 @@ import {
   PULL_RPC,
   PUSH_RPC,
   pullChanges,
+  PULLED_ONLY_TABLES,
   pushPendingRows,
   SYNCED_TABLES,
   syncNow,
@@ -59,6 +60,7 @@ import {
   tombstonePersonalRows,
   wireTableName,
 } from './sync';
+import { PULL_ONLY_TABLES, readMigrations } from '../testing/migrationSql';
 
 /**
  * **DESIGN.md §7's push/pull loop, on the client — and what has and has not been proved.**
@@ -994,6 +996,26 @@ describe('the tables the loop covers', () => {
    * A table written on the device and never sent fails nothing else: no error, no lint, no
    * screen. The diver finds out on their second phone.
    */
+  it('pulls every table both sides have that carries no flag, and names it as the parity checks do (#91)', () => {
+    // The other half of the loop: a table §7 pulls and never pushes is on both sides with no flag
+    // (`dive_regions`). Read out of `schema.ts` and the migrations rather than listed, so a second
+    // pull-only table added to both schemas and left out of `PULLED_ONLY_TABLES` fails here instead
+    // of being skipped by every pull. And the phone's list must be the parity checks' list, which the
+    // fake server reads too: three names for one fact, held to one answer.
+    const serverTables = new Set(readMigrations().tables.map((table) => table.name));
+    const pulledOnly = (Object.values(localSchema) as unknown[])
+      .filter((value): value is SQLiteTable => is(value, SQLiteTable))
+      .filter((table) => !('dirty' in getTableColumns(table)))
+      .map(getTableName)
+      .filter((name) => serverTables.has(name))
+      .sort();
+
+    expect(PULLED_ONLY_TABLES.map((entry) => wireTableName(entry.table)).sort()).toEqual(pulledOnly);
+    expect(Object.keys(PULL_ONLY_TABLES).sort()).toEqual(pulledOnly);
+    // Floored, because two empty lists are equal.
+    expect(pulledOnly).toEqual(['dive_regions']);
+  });
+
   it('covers every table in the schema that carries a flag, and nothing else', async () => {
     // Every Drizzle table `schema.ts` declares, found by type, then narrowed to the ones
     // carrying §7.1's flag — the same two-step `src/db/schemaParity.test.ts` uses, and
