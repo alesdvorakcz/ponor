@@ -35,10 +35,12 @@ const isCount = (v) => Number.isInteger(v) && v >= 0;
 // ---- the figures a quote writes -------------------------------------------------------------
 
 const FEET_TO_M = 0.3048;
-// The unit written right after a figure. An apostrophe followed by a letter is English's "1940's",
-// not feet; a bare F counts only in upper case, so "8 f." never reads as Fahrenheit.
+// The unit written right after a figure. Feet come as ft, fsw (feet of sea water), German Fuß or
+// Fuss, French pied, or a straight or curly apostrophe (US pages write "100’"); an apostrophe
+// followed by a letter is English's "1940's", not feet. `\b` cannot end a word in ß, so a letter
+// test does. A bare F counts only in upper case, so "8 f." never reads as Fahrenheit.
 const UNITS = [
-  ['feet', /^\s*(?:(?:ft|feet|foot)\b|′|'(?![A-Za-z]))/i],
+  ['feet', /^\s*(?:(?:ft|feet|foot|fsw|fu(?:ß|ss)|pieds?)(?!\p{L})|′|['’](?![A-Za-z]))/iu],
   ['fahrenheit', /^\s*(?:[°º]\s*)?F\b/],
   ['fahrenheit', /^\s*(?:degrees?\s+|[°º]\s*)?fahrenheit\b/i],
   // Before Christ in English and the languages of the coasts research reads most (German, French,

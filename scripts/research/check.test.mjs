@@ -586,3 +586,21 @@ test('a year before Christ is negative: BC and its local spellings make the figu
     assert.equal(f.published, published, `${value} from "${quote}"`);
   }
 });
+
+// ---- review round 2 -----------------------------------------------------------------------------
+
+const figures = (text, opts) => [...quotedFigures(text, opts)].sort((a, b) => a - b);
+
+test('feet written as ’, fsw, Fuß, Fuss, pied or pieds allow only their conversion', async () => {
+  for (const quote of ['a sheer wall dropping to 100’', 'the wreck sits in 100 fsw', 'das Wrack liegt auf 100 Fuß', 'das Wrack liegt auf 100 Fuss', 'l’épave repose à 100 pieds', 'une profondeur de 100 pied']) {
+    assert.deepEqual(figures(quote), [30.5], quote);
+    const checked = await run(
+      draftWith([fact('ok', 'max_depth_m', 30.5, 1, quote), fact('raw', 'max_depth_m', 100, 1, quote)]),
+      { 'https://a.example/': `${quote}.` },
+    );
+    assert.equal(byId(checked, 'ok').published, true, quote);
+    assert.equal(byId(checked, 'raw').unpublished_because, 'value_not_in_quote', quote);
+  }
+  // A curly apostrophe before a letter is English's possessive or plural, not feet.
+  assert.deepEqual(figures('sank in the 1940’s off the cape'), [1940]);
+});
