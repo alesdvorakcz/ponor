@@ -106,6 +106,14 @@ export function validateDraft(draft, entry) {
       else if (sourceNs.has(s.n)) errors.push(`${at}.n ${s.n} is used twice`);
       else sourceNs.add(s.n);
       if (typeof s.url !== 'string' || !/^https?:\/\/[^\s/]+/i.test(s.url)) errors.push(`${at}.url must be an http(s) URL`);
+      else {
+        // The pattern lets through what URL refuses (a port past 65535), and the check parses every URL.
+        try {
+          new URL(s.url);
+        } catch {
+          errors.push(`${at}.url is not a valid URL`);
+        }
+      }
       if (typeof s.title !== 'string') errors.push(`${at}.title must be a string`);
       if (typeof s.publisher !== 'string') errors.push(`${at}.publisher must be a string`);
       if (!SOURCE_KINDS.includes(s.kind)) errors.push(`${at}.kind must be one of ${SOURCE_KINDS.join('/')}`);
@@ -304,12 +312,21 @@ async function main(argv) {
     console.error(USAGE);
     return 2;
   }
-  const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
-  const paths = repoPaths(repo);
   const fail = (errors) => {
     console.log(JSON.stringify({ key, errors }));
     return 1;
   };
+  // The researcher reads one JSON line whatever happens; a stack trace would leave it guessing.
+  try {
+    return await checkSite(key, argv, fail);
+  } catch (err) {
+    return fail([`check failed: ${err.message}`]);
+  }
+}
+
+async function checkSite(key, argv, fail) {
+  const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
+  const paths = repoPaths(repo);
 
   let entry = null;
   let queueText;

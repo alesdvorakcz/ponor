@@ -474,3 +474,29 @@ test('a fact whose value is not in its quote backs no other source\'s value', as
   assert.equal(byId(checked, 'a').unpublished_because, 'single_directory');
   assert.equal(checked.values.max_depth_m, null);
 });
+
+test('a source URL that will not parse is a draft error, not a crash', async () => {
+  const draft = draftWith([fact('f1', 'max_depth_m', 30, 1, 'wreck lies at 30 metres')], [src(1, 'https://example.org:99999/a')]);
+  const errors = validateDraft(draft, entry);
+  assert.ok(errors.includes('sources[0].url is not a valid URL'), errors.join('\n'));
+
+  const r = cli(tempRepo(draft));
+  assert.equal(r.status, 1);
+  assert.equal(r.stderr, '');
+  assert.equal(r.stdout.trim().split('\n').length, 1);
+  assert.deepEqual(JSON.parse(r.stdout), { key: entry.key, errors: ['sources[0].url is not a valid URL'] });
+});
+
+test('CLI: any error while checking still prints one JSON line', () => {
+  const repo = tempRepo(draftWith([fact('f1', 'max_depth_m', 30, 1, 'wreck lies at 30 metres')]));
+  // A folder where the checked file goes makes the final rename throw.
+  mkdirSync(path.join(repo, 'work', 'osm_node_42.checked.json'));
+  const r = cli(repo);
+  assert.equal(r.status, 1);
+  assert.equal(r.stderr, '');
+  assert.equal(r.stdout.trim().split('\n').length, 1);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.key, entry.key);
+  assert.equal(out.errors.length, 1);
+  assert.match(out.errors[0], /^check failed: /);
+});
