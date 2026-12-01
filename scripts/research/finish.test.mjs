@@ -251,3 +251,35 @@ test('CLI: missing texts name the file; no key exits 2', () => {
   assert.ok(JSON.parse(r.stdout).errors[0].includes('osm_node_42.texts.json'));
   assert.equal(cli(repo, []).status, 2);
 });
+
+test('a region is null, an id alone or a proposal alone', () => {
+  const proposal = { name: 'North Coast', countries: ['HR'] };
+  const both = validateTexts({ ...goodTexts(), region: { id: 'r1', proposal } }, makeChecked(), regions);
+  assert.ok(both.some((e) => e.includes('not both')));
+  const text = validateTexts({ ...goodTexts(), region: { id: 'r1', proposal: 'Kvarner' } }, makeChecked(), regions);
+  assert.ok(text.length > 0);
+  assert.ok(validateTexts({ ...goodTexts(), region: { proposal: 'Kvarner' } }, makeChecked(), regions).length > 0);
+  assert.ok(validateTexts({ ...goodTexts(), region: { id: 'r1', extra: 1 } }, makeChecked(), regions).length > 0);
+
+  const result = assemble(makeChecked(), { ...goodTexts(), region: { id: 'r1' } }, { researchedAt: 'x', version: 1 });
+  result.region = { id: 'r1', proposal };
+  assert.ok(schemaErrors(result).length > 0);
+});
+
+test('a non-empty identity_note becomes the first review note, before a region note', () => {
+  const texts = { ...goodTexts(), region: { proposal: { name: 'North Coast', countries: ['HR'] } } };
+  const result = assemble(makeChecked(), texts, { researchedAt: 'x', version: 1 });
+  assert.deepEqual(result.review_notes.map((n) => n.kind), ['identity', 'identity', 'region']);
+  assert.deepEqual(result.review_notes[0], { kind: 'identity', note: 'same place' });
+  const blank = { ...makeChecked(), identity_note: '  ' };
+  assert.equal(assemble(blank, goodTexts(), { researchedAt: 'x', version: 1 }).review_notes.length, 1);
+});
+
+test('CLI: a malformed list gives one JSON line, never a crash', () => {
+  const repo = tempRepo({ ...cliTexts('A wreck on a sandy bed.'), highlights: 'x', hazards: { a: 1 } });
+  const r = cli(repo);
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout.trim().split('\n').length, 1);
+  assert.equal(r.stderr, '');
+  assert.ok(JSON.parse(r.stdout).errors.some((e) => e.includes('highlights must be an array')));
+});

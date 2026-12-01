@@ -44,6 +44,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "proposal"],
+      "anyOf": [{ "properties": { "id": { "type": "null" } } }, { "properties": { "proposal": { "type": "null" } } }],
       "properties": {
         "id": { "type": ["string", "null"], "minLength": 1 },
         "proposal": {

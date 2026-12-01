@@ -72,16 +72,19 @@ export function validateTexts(texts, checked, regions) {
 
   const region = texts.region ?? null;
   if (region !== null) {
-    if (!isObject(region)) errors.push('region must be { id }, { proposal } or null');
-    else if (region.id !== undefined) {
+    const keys = isObject(region) ? Object.keys(region) : [];
+    const shape = 'region must be null, { id } alone or { proposal: { name, countries } } alone, not both';
+    if (!isObject(region) || keys.length !== 1 || !['id', 'proposal'].includes(keys[0])) errors.push(shape);
+    else if (keys[0] === 'id') {
       if (!regions.some((r) => r.id === region.id)) errors.push(`region id "${region.id}" is not in regions.json`);
-    } else if (isObject(region.proposal)) {
+    } else if (!isObject(region.proposal)) errors.push(shape);
+    else {
       const { name, countries } = region.proposal;
       if (typeof name !== 'string' || name.trim() === '' || name.length > CAPS.regionName) errors.push(`region proposal name must be 1-${CAPS.regionName} characters`);
       if (!Array.isArray(countries) || countries.length === 0 || !countries.every((c) => typeof c === 'string' && /^[A-Z]{2}$/.test(c))) {
         errors.push('region proposal countries must be a non-empty list of two-letter upper-case codes');
       }
-    } else errors.push('region must be { id }, { proposal } or null');
+    }
   }
 
   const alt = texts.alt_names ?? [];
@@ -107,8 +110,8 @@ function textsToGuard(texts) {
   };
   one('description', texts.description);
   one('history', texts.history);
-  (texts.highlights ?? []).forEach((t, i) => one(`highlights[${i}]`, t));
-  (texts.hazards ?? []).forEach((t, i) => one(`hazards[${i}]`, t));
+  (Array.isArray(texts.highlights) ? texts.highlights : []).forEach((t, i) => one(`highlights[${i}]`, t));
+  (Array.isArray(texts.hazards) ? texts.hazards : []).forEach((t, i) => one(`hazards[${i}]`, t));
   one('notice_text', texts.notice_text);
   one('source_level', texts.source_level);
   return out;
@@ -161,6 +164,10 @@ export function assemble(checked, texts, { researchedAt, version }) {
   const region = texts.region ?? null;
   const proposal = region?.proposal ?? null;
   const review_notes = checked.review_notes.map(({ kind, note }) => ({ kind, note }));
+  // The researcher's account of why this is the place it describes is for the admin's queue too.
+  if (typeof checked.identity_note === 'string' && checked.identity_note.trim() !== '') {
+    review_notes.unshift({ kind: 'identity', note: checked.identity_note });
+  }
   if (proposal) {
     review_notes.push({ kind: 'region', note: `Proposed region: ${proposal.name} (${proposal.countries.join(', ')})` });
   }
@@ -299,27 +306,32 @@ async function main(argv) {
   const regions = regionsFile.data ?? [];
   if (!Array.isArray(regions)) return fail([`${paths.regions} must be an array`]);
 
-  // The finish never touches the network: a page the cache does not hold is unreadable here.
-  const pageOf = async (url) => cachedPage(url, paths.cache) ?? { url, unreadable: 'not-cached' };
-  const checked = await checkDraft({
-    draft: draft.data,
-    entry,
-    pageOf,
-    lists: loadDomainLists(),
-    today: new Date().toISOString().slice(0, 10),
-  });
+  let result;
+  try {
+    // The finish never touches the network: a page the cache does not hold is unreadable here.
+    const pageOf = async (url) => cachedPage(url, paths.cache) ?? { url, unreadable: 'not-cached' };
+    const checked = await checkDraft({
+      draft: draft.data,
+      entry,
+      pageOf,
+      lists: loadDomainLists(),
+      today: new Date().toISOString().slice(0, 10),
+    });
 
-  const errors = validateTexts(texts.data, checked, regions);
-  const quotes = checked.facts.map((f) => f.evidence);
-  const pages = draft.data.sources.map((s) => cachedPage(s.url, paths.cache)?.text).filter((t) => typeof t === 'string');
-  if (isObject(texts.data)) {
-    for (const hit of copyGuard(texts.data, quotes, pages)) errors.push(`copied from a source, ${hit}`);
+    const errors = validateTexts(texts.data, checked, regions);
+    const quotes = checked.facts.map((f) => f.evidence);
+    const pages = draft.data.sources.map((s) => cachedPage(s.url, paths.cache)?.text).filter((t) => typeof t === 'string');
+    if (isObject(texts.data)) {
+      for (const hit of copyGuard(texts.data, quotes, pages)) errors.push(`copied from a source, ${hit}`);
+    }
+    if (errors.length) return fail(errors);
+
+    result = assemble(checked, texts.data, { researchedAt: new Date().toISOString(), version: RESEARCH_VERSION });
+    const problems = schemaErrors(result);
+    if (problems.length) return fail(problems);
+  } catch (err) {
+    return fail([`finish failed: ${err.message}`]);
   }
-  if (errors.length) return fail(errors);
-
-  const result = assemble(checked, texts.data, { researchedAt: new Date().toISOString(), version: RESEARCH_VERSION });
-  const problems = schemaErrors(result);
-  if (problems.length) return fail(problems);
 
   mkdirSync(paths.sites, { recursive: true });
   const out = path.join(paths.sites, `${file}.json`);
