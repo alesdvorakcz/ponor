@@ -1219,8 +1219,6 @@ describe('the app content column', () => {
     'recordSheet',
     'recordSheetHeader',
     'recordSheetAction',
-    'formStatus',
-    'formStatusPill',
     'formChip',
     // A tile is the same control drawn as a tile (issue #6): its padding is inside the tile.
     'formTile',

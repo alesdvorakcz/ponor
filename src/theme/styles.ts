@@ -3622,40 +3622,6 @@ function build(scheme: ColorScheme) {
       color: theme.fgMuted,
       flexShrink: 1,
     },
-    // §2.4's Logged/Planned control (M1d). Quiet by construction, on the owner's own brief
-    // — "most of the dives will not be created as planned, so this feature should not
-    // scream too much" — so it borrows §0.6's existing chip vocabulary (`actionPill`, small
-    // and uppercase and tracked and muted) rather than inventing a segmented control this
-    // app has nowhere else. It reads as metadata about the form, which is what it is.
-    //
-    // §0.5's 48 dp floor sits on the Pressable, centred around the visually smaller pill
-    // inside it — the same "small visible control, generous hidden target" split
-    // `dayStripAction` and `plannedAction` above already use, and the reason the pill is
-    // nested rather than being the Pressable itself.
-    //
-    // **No negative margin.** This carried `marginVertical: -8`, said to "claw back the
-    // slack that floor leaves... so the tap target stays 48 dp while the header row keeps
-    // the height its heading actually needs" — and that is not what a negative margin
-    // does. It shrinks the box the PARENT lays out to 32 dp while leaving this view's own
-    // bounds at 48, so the control overhangs `formHeadingRow` by 8 dp top and bottom, and
-    // a touch is only ever delivered to a view whose every ancestor also contains the
-    // point. The overhanging 16 dp were dead on both platforms: the real target was 32 dp,
-    // under the floor the comment claimed it was keeping. The row is simply 48 dp tall now.
-    formStatus: {
-      minHeight: 48,
-      minWidth: 48,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: 4,
-    },
-    formStatusPill: actionPill,
-    // Only the chosen-and-unusual state fills: a form on Logged is the ordinary case and
-    // stays a quiet outline, while Planned — which the diver had to ask for, and which
-    // changes what the save does — is visible at a glance. Same `selectedFill`/`selectedInk`
-    // pair as the option chips below, so this is not a second way of saying "on".
-    formStatusPillOn: selectedFill,
-    formStatusLabel: actionPillLabel,
-    formStatusLabelOn: selectedInk,
     // **A field is a row, not a box** (DESIGN.md §0.6, M1d design pass) — the root every
     // field on this form shares: FormField.tsx, DateTimeField.tsx, and `OptionChips` in
     // DiveFormScreen.tsx. It is `detailRow` one screen over, made

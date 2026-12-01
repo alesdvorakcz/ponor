@@ -866,11 +866,8 @@ export const en = {
      * on. */
     form: {
       headingNewDive: 'New dive',
-      headingNewPlan: 'New plan',
       headingEditDive: 'Edit dive',
-      headingEditPlan: 'Edit plan',
       saveDive: 'Save dive',
-      savePlan: 'Save plan',
       /**
        * M3m's discard confirmation, in the shape every other destructive dialog in this app
        * uses (`detail.deleteTitle`/`deleteBody`, `certification.*`): the question
@@ -892,8 +889,6 @@ export const en = {
       discardEditBody: 'This dive will stay as it was.',
       discardConfirm: 'Discard',
       discardCancel: 'Keep editing',
-      /** §2.4's control names the QUESTION, and `accessibilityState` carries the answer. */
-      plannedDive: 'Planned dive',
       carriedFrom: 'Carried from {{from}} — clear any of them',
       lastDive: 'your last dive',
       notSet: 'Not set',

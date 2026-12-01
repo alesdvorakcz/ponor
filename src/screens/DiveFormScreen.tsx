@@ -50,7 +50,7 @@ import { useOpenFormGroups } from '../db/useOpenFormGroups';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { CARRIED_FIELDS, carryOverFrom, shiftTankPaths, type TankMove } from '../domain/carryOver';
 import { blankBackGas, withBackGas } from '../domain/cylinders';
-import { todayCalendarDate } from '../domain/datetime';
+import { daysBetweenCalendarDates, todayCalendarDate } from '../domain/datetime';
 import { offeredGearIds, resolveGear } from '../domain/gear';
 import { siteWaysIn, waterFold } from '../domain/onThisDive';
 import { type PlaceKind } from '../domain/placePicker';
@@ -84,14 +84,12 @@ import {
   WEATHER_VALUES,
   WEIGHTS_FEEL_VALUES,
   type Dive,
-  type DiveStatus,
   type GearItem,
   type Tank,
 } from '../domain/types';
 import { wordsOf } from '../domain/words';
 import {
   formatCurrent,
-  formatDiveStatus,
   formatEntry,
   formatSalinity,
   formatSurge,
@@ -159,17 +157,11 @@ function withBackGasSeeded(values: DiveFormInput, mode: 'create' | 'edit'): Dive
  * the rule under test is precisely "is there anything in this group", so a baseline that
  * disagreed with the screen's would sweep a different form than the one that ships.
  *
- * `status` is `'logged'`, and this is the one place that decides so. **Always**, and never
- * inferred: not from the date (a dive dated next week is a perfectly ordinary backfill
- * mistake to make and an awful thing to silently reclassify), not remembered from the last
- * session, and not carried over from the previous dive — `carryOverFrom` deliberately
- * names neither `status` nor `date`, so this default survives the merge in
- * `initialFormValues` below. A diver who plans one dive on a boat does not want every
- * later entry defaulting to planned; §2.4 is the exception, not a mode.
+ * There is no `status` here: the form has no Logged/Planned control any more (issue #40), so
+ * a save never names one and a new row takes the db's `'logged'` default.
  */
 export function blankFormValues(): DiveFormInput {
   return {
-    status: 'logged',
     date: todayCalendarDate(),
     siteId: null,
     siteName: null,
@@ -236,7 +228,7 @@ const FORM_FIELDS = Object.keys(diveFormSchema.shape) as (keyof DiveFormValues)[
  * `tanks` always holds a back gas, because the gas group draws its rows from it
  * (DiveFormGas.tsx) and with none it would offer nothing to fill in. A dive that recorded **no
  * cylinders** gets `blankFormValues()`'s blank on Air, as a new dive does (R14): air alone records
- * nothing, so an untouched save still writes none, and completing a planned dive keeps Air as the
+ * nothing, so an untouched save still writes none, and filling in an unfinished dive keeps Air as the
  * default. A dive whose cylinders hold **no back gas** — only a deco — gets one put first that
  * says nothing, not even air (`withBackGasSeeded`, R13): air there would be kept beside the deco
  * (`finalizeTanks`) and turn an untouched save into a write. `toDivePatch` (diveFormSchema.ts)
@@ -258,13 +250,19 @@ function diveToFormValues(dive: Dive): DiveFormInput {
  * The one dive this form carries values forward from, or `null` when there is none.
  *
  * `dives` is `useDives()`'s own list — "the one read every screen uses" (useDives.ts's own
- * docblock) — passed in rather than read here, so this stays a plain function; finding the
- * most recent LOGGED dive is nothing more than the first `status: 'logged'` entry in it,
- * because `useDives()` already hands back every live dive newest-first (db/dives.ts's
- * `toDives`) and a planned (future-dated) dive would otherwise sort ahead of a real logged
- * one in that same order. No second sort: reusing the one order `useDives()` already
- * establishes is the whole point (this screen's own "Consumes" line, and the brief's own
- * "do not add a second read path").
+ * docblock) — passed in rather than read here, so this stays a plain function. The source is
+ * the first dive in it dated **on or before today**: `useDives()` already hands back every live
+ * dive newest-first (db/dives.ts's `toDives`), and a dive dated ahead of today — a date typed
+ * wrongly, or a plan an older build stored — sorts ahead of every real one in that order, so
+ * the first entry alone would carry values from a dive that has not happened. No second sort:
+ * reusing the one order `useDives()` already establishes is the whole point (this screen's own
+ * "Consumes" line, and the brief's own "do not add a second read path").
+ *
+ * "On or before" is `daysBetweenCalendarDates` (domain/datetime.ts), never a comparison of the
+ * raw strings: that function is the one reader of a `YYYY-MM-DD` value (§4.1), it counts whole
+ * days in a fixed frame, and it answers `null` for a date it cannot read — which is not a
+ * source either, rather than a guess about which side of today it falls on. `today` is
+ * `todayCalendarDate()`, the same owner `blankFormValues` asks for the new dive's own date.
  *
  * `null` in `mode="edit"`, which shows a dive's OWN stored data (Task 7) and never
  * carry-over — so "edit mode carries nothing" is decided here, once, rather than re-checked
@@ -272,7 +270,13 @@ function diveToFormValues(dive: Dive): DiveFormInput {
  */
 function carryOverSource(mode: 'create' | 'edit', dives: Dive[]): Dive | null {
   if (mode !== 'create') return null;
-  return dives.find((d) => d.status === 'logged') ?? null;
+  const today = todayCalendarDate();
+  return (
+    dives.find((d) => {
+      const daysAgo = daysBetweenCalendarDates(d.date, today);
+      return daysAgo !== null && daysAgo >= 0;
+    }) ?? null
+  );
 }
 
 /**
@@ -623,12 +627,6 @@ function placeColumns(values: DiveFormInput): InheritedValues {
  * that is not re-decided here is which dive create mode carries from, which stays
  * `carryOverSource`'s alone.
  *
- * `openAs` is §2.4's *Complete dive* arriving through the route (`editDiveLink.ts`): the
- * state the Logged/Planned control should OPEN on, overriding the dive's own stored status
- * for the control alone. It writes nothing and means nothing on its own — the diver still
- * sees the flipped control and still has to save — which is precisely why it is a starting
- * value here rather than a rule inside `onValid` about where the diver came from.
- *
  * `typed`, `cleared`, `fromSite` and `pressedGear` (#58) are carried in and back out untouched;
  * `typed` and `fromSite` are subtracted from the marks on the way, and `pressedGear` from the gear
  * tiles' marks at render (`carriedGearMarks`): see `SeedState.typed` for the race that closes,
@@ -650,7 +648,6 @@ function seedStateFor(
   seed: Dive | null,
   units: UnitSystem,
   offeredGear: ReadonlySet<string>,
-  openAs?: DiveStatus,
   typed: ReadonlySet<string> = new Set<string>(),
   cleared: ReadonlySet<string> = new Set<string>(),
   fromSite: ReadonlySet<string> = new Set<string>(),
@@ -663,12 +660,10 @@ function seedStateFor(
   const offeredKey = offeredKeyOf(mode, offeredGear);
   // Every seed goes through `toDisplayUnits` (diveFormSchema.ts) on its way in, and only
   // here: from this point down the form holds the figures the diver reads and types, and
-  // SI reappears on the far side in `toNewDiveInput`/`toDivePatch`. Wrapped around
-  // `openAs` rather than applied at the two call sites below, so neither branch can
-  // forget it — a create-mode form seeded in metres under `ft` labels and an edit-mode one
-  // are the same bug.
-  const seedValues = (values: DiveFormInput): DiveFormInput =>
-    toDisplayUnits(openAs === undefined ? values : { ...values, status: openAs }, units);
+  // SI reappears on the far side in `toNewDiveInput`/`toDivePatch`. One function applied at
+  // the two call sites below, so neither branch can forget it — a create-mode form seeded in
+  // metres under `ft` labels and an edit-mode one are the same bug.
+  const seedValues = (values: DiveFormInput): DiveFormInput => toDisplayUnits(values, units);
   if (mode === 'edit') {
     return {
       sourceId,
@@ -940,9 +935,7 @@ export const FORM_FIELD_ORDER: readonly FieldPath<DiveFormInput>[] = [
  * The fields this form holds but does not put in a row of its own, named so that "every field
  * is somewhere" stays a checkable claim rather than one with a silent exception.
  *
- * `status` is §2.4's Logged/Planned control, which sits beside the heading and is emphatically
- * not a slot in the core strip — that strip identifies the dive, and a status is not one of the
- * things that says which dive this is. `siteId` and `centerId` are §6's half of the site
+ * `siteId` and `centerId` are §6's half of the site
  * snapshot, written by the pick the *Site* and *Centre* rows hand back (`setPairedId`) and
  * shown as the name on those rows, so there is nothing for a diver to open.
  *
@@ -950,7 +943,7 @@ export const FORM_FIELD_ORDER: readonly FieldPath<DiveFormInput>[] = [
  * until #39 took the pair off the dive altogether: a dive's place is its site, and the position is
  * the site's.
  */
-export const OFF_FORM_FIELDS: readonly FieldPath<DiveFormInput>[] = ['status', 'siteId', 'centerId'];
+export const OFF_FORM_FIELDS: readonly FieldPath<DiveFormInput>[] = ['siteId', 'centerId'];
 
 /**
  * Whether a field holds something a diver would expect to find behind a closed group.
@@ -1677,98 +1670,16 @@ function ControlledRatingField({ control, scheme }: { control: FormControl; sche
 }
 
 /**
- * DESIGN.md §2.4's Logged/Planned control — the producer half of prepare-ahead planned
- * dives, and the app's **only** way for a dive's status to change. Everything downstream
- * of it was built first: the "Up next" section, exclusion from numbering and stats, the
- * *Complete dive* pill. Nothing could reach `status: 'planned'` until this existed.
+ * What this form says it is, given the mode: *New dive* or *Edit dive*, and nothing more. There
+ * is no Logged/Planned control to say otherwise any more (issue #40) — every dive is a dive, and
+ * what one is still missing is read off its fields — so the heading depends on the mode alone.
  *
- * **Quiet, on the owner's own words** — "most of the dives will not be created as planned
- * so this feature should not scream too much." So it is §0.6's existing chip vocabulary
- * (`actionPill`: small, uppercase, tracked, muted, bordered so it reads as a control
- * rather than a label) sitting beside the heading, not a segmented control and not a new
- * visual idiom, and emphatically not a fourth slot in §2.2's core strip — that strip says which
- * dive this is, and whether it has happened yet is not one of the things that say so.
- *
- * A toggle, in the `accessibilityRole="switch"` idiom, because this is that shape of question:
- * one control, two states, the current one written on its face. Only the unusual state fills
- * (`formStatusPillOn`) — §0.1's inverted ink, never a hue, since colour is spoken for.
- *
- * It carries no rule about what saving does. It is a plain form field
- * (`optionalStatus`, diveFormSchema.ts), so `toDivePatch` diffs it like every other
- * field: the patch names `status` when this differs from what the dive is stored with and
- * at no other time. Editing a planned dive leaves it planned; flipping this to Logged
- * *is* completing it.
+ * The caller still draws no heading while the dives read has not answered (the waiting frame
+ * below), because "Edit dive" over a dive nobody has read yet would be a claim made from
+ * nothing.
  */
-function StatusControl({ control, scheme }: { control: FormControl; scheme: ColorScheme }) {
-  const styles = makeStyles(scheme);
-  return (
-    <Controller
-      control={control}
-      name="status"
-      render={({ field }) => {
-        const planned = field.value === 'planned';
-        return (
-          <Pressable
-            style={styles.formStatus}
-            onPress={() => field.onChange(planned ? 'logged' : 'planned')}
-            accessibilityRole="switch"
-            // Names the QUESTION, not the current answer, which `accessibilityState`
-            // below carries instead — so a screen reader announces "Planned dive, switch,
-            // off" rather than a label that changes out from under the state it describes.
-            // Deliberately free of the word "Save", so it can never be mistaken — by a
-            // screen reader or by a test query — for the save control it changes the
-            // wording of.
-            accessibilityLabel={t('form.plannedDive')}
-            accessibilityState={{ checked: planned }}
-          >
-            <View style={[styles.formStatusPill, planned && styles.formStatusPillOn]}>
-              {/* The word is the STORED value's, read through §4.1's owner of that
-                  conversion (`formatDiveStatus`, format/display.ts) rather than spelled here —
-                  the same two words the dive detail's Status row reads back. */}
-              <Text style={[styles.formStatusLabel, planned && styles.formStatusLabelOn]}>
-                {formatDiveStatus(planned ? 'planned' : 'logged')}
-              </Text>
-            </View>
-          </Pressable>
-        );
-      }}
-    />
-  );
-}
-
-/**
- * What this form says it is, given the mode, the dive's stored status and the state the
- * control is currently on — and it must never say more than the save will actually do.
- *
- * That is not a stylistic point. The heading used to read "Complete dive" for any planned
- * dive under edit, which was true only because the screen quietly logged it on save no
- * matter what the diver came here for. With that rule gone (see `onValid`), "Complete
- * dive" is a claim about this particular save, and it is true exactly when the control is
- * on Logged over a dive stored as planned — which is what arriving through §2.4's
- * *Complete dive* pill sets up (`editDiveLink.ts`), and what flipping the control by hand
- * sets up too. The heading, the control and the save's own label are three views of one
- * value, so they cannot disagree.
- *
- * **`stored` is never "not read yet", and the caller keeps it that way.** This function cannot
- * answer without it — `null` already means create mode, or an edit of a dive that genuinely is
- * not in the logbook — so a screen that called it while the dives read was still outstanding
- * would be told "logged" and would say "Edit dive" over what may be a plan. That is what the
- * waiting frame did until M1g. It now draws no heading at all rather than asking a question this
- * function has no answer to, which is why nothing here has a case for it.
- */
-function headingFor(mode: 'create' | 'edit', stored: DiveStatus | null, chosen: DiveStatus): string {
-  if (mode === 'create') return t(chosen === 'planned' ? 'form.headingNewPlan' : 'form.headingNewDive');
-  // The same words the dive detail's own *Complete dive* control says, from one key: it is the
-  // same act on the same object, arrived at from the other end.
-  if (stored === 'planned' && chosen === 'logged') return t('dives.completeDive');
-  return t(chosen === 'planned' ? 'form.headingEditPlan' : 'form.headingEditDive');
-}
-
-/** What the save control says it will do — "the diver should never have to remember which
- * mode they are in to know what the button does." Both the visible label and the
- * accessibility one, from this one function, so the two cannot drift. */
-function saveLabelFor(chosen: DiveStatus): string {
-  return t(chosen === 'planned' ? 'form.savePlan' : 'form.saveDive');
+function headingFor(mode: 'create' | 'edit'): string {
+  return t(mode === 'create' ? 'form.headingNewDive' : 'form.headingEditDive');
 }
 
 /**
@@ -1801,7 +1712,7 @@ function saveLabelFor(chosen: DiveStatus): string {
  * two after a cold start the map can be empty — and `#undefined` on a form is worse than not
  * naming the dive at all, while dropping the whole line for those renders would flicker the
  * legend out from under the marks it explains. The fallback names the dive the only other way
- * this app can: it is `carryOverSource`'s most recent logged dive, which is what "your last
+ * this app can: it is `carryOverSource`'s newest dive dated today or earlier, which is what "your last
  * dive" means here.
  */
 function carriedFromLabel(sourceNumber: number | undefined): string {
@@ -1882,19 +1793,6 @@ export interface DiveFormScreenProps {
   /** Which dive `mode="edit"` is for — found inside `useDives()`'s own list (Task 7), never
    * fetched with a second query, exactly as DiveDetailScreen.tsx finds the dive it shows. */
   diveId?: string;
-  /**
-   * Which state §2.4's Logged/Planned control OPENS on, overriding the dive's own stored
-   * status — `openAsStatus` (navigation/editDiveLink.ts) reading what the *Complete dive*
-   * pill put in the route. Nothing else about the form changes, and nothing is written:
-   * the diver sees a flipped control, fills in the missing numbers, and saving is still
-   * the one deliberate act that logs the dive.
-   *
-   * A prop rather than a second rule inside this screen, deliberately. "If the dive is
-   * planned, log it on save" is what this milestone deleted — it turned every edit of a
-   * planned dive into a completion, including the one where the diver only came back to
-   * fix a typo in the site name.
-   */
-  initialStatus?: DiveStatus;
 }
 
 /** Shown when `createDive`'s or `updateDive`'s write rejects (`onValid` below) — see
@@ -1942,7 +1840,7 @@ function missingDiveMessage(): string {
  * the two taps of a double-tap can both land before any state update has rendered.
  *
  * Creating a dive (`createDive`, `useDives()`, `carryOverFrom` applied to the diver's own
- * most recent LOGGED dive, and returning to the list on success — Task 6) is wired below
+ * newest dive dated today or earlier, and returning to the list on success — Task 6) is wired below
  * for `mode="create"`.
  *
  * **`mode="edit"`** (Task 7) is the same form seeded from one stored dive
@@ -1951,16 +1849,11 @@ function missingDiveMessage(): string {
  * see that function for why the distinction between "left alone" and "cleared" is the
  * entire point.
  *
- * **Planned dives (§2.4) are the `StatusControl` above and nothing else.** Creating one is
- * this form with the control on Planned; completing one is this form with the control
- * moved to Logged, at which point the dive gains a number and renumbers its neighbours,
- * because numbering is computed (§2.5) rather than stored. Both are the ordinary save
- * path: the control is a form field, so the patch names `status` exactly when the diver
- * moved it. What is deliberately absent is any rule keyed on the stored status or on the
- * entry point — this screen used to log any planned dive it was handed, so editing one to
- * fix a typo silently completed it.
+ * **There is no Logged/Planned control** (issue #40): every save is a dive being logged, a new
+ * row takes the db's `'logged'` default and an edit's patch never names `status`. What a dive
+ * is still missing is read off its fields (`domain/unfinished.ts`), not stored.
  */
-export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveFormScreenProps) {
+export default function DiveFormScreen({ mode, diveId }: DiveFormScreenProps) {
   // The subscription that repaints this screen when the diver changes the language (src/i18n) —
   // a screen root, so nothing above it re-renders on its own.
   useT();
@@ -2009,7 +1902,7 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // compare equal to what the previous render produced. A dive id is a string: it
   // compares by value, so it
   // settles the moment the underlying dive does, no matter how many objects were rebuilt
-  // around it. `null` covers "no logged dive to carry from" and "the edited dive has not
+  // around it. `null` covers "no past dive to carry from" and "the edited dive has not
   // arrived yet" alike.
   const sourceId = seedDive?.id ?? null;
 
@@ -2039,12 +1932,12 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // rewritten to stop being — a fresh `Set` every render, never equal to the last, and "Too many
   // re-renders." on mount.
   const [carried, setCarried] = useState<SeedState>(() =>
-    seedStateFor(mode, seedDive, units, offeredGear, initialStatus),
+    seedStateFor(mode, seedDive, units, offeredGear),
   );
   if (carried.sourceId !== sourceId || carried.units !== units || carried.offeredKey !== offeredKey) {
     setCarried(
       seedStateFor(
-        mode, seedDive, units, offeredGear, initialStatus,
+        mode, seedDive, units, offeredGear,
         carried.typed, carried.cleared, carried.fromSite, carried.pairedNames, carried.fromWaterBody, carried.salinityPin,
         carried.pressedGear,
       ),
@@ -2096,10 +1989,10 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // rewritten is the wrong one to ask how a name is spelled. In create mode nothing is
   // excluded — the dive carry-over came from is exactly the history a diver reuses.
   //
-  // **Planned dives count**, and deliberately: §2.4's whole point is setting up the coming
-  // dives on the boat, so the site a diver queued up an hour ago is the site they are most
-  // likely to type next. This is the opposite call from `carryOverSource` above, which takes
-  // the most recent LOGGED dive — but that is one dive's values being copied wholesale,
+  // **Dives dated ahead of today count**, and deliberately: the site a diver typed an hour ago
+  // for the coming dive is the site they are most likely to type next. This is the opposite call
+  // from `carryOverSource` above, which takes the newest dive dated today or earlier — but that
+  // is one dive's values being copied wholesale,
   // where this is a name the diver typed themselves and may want again. Tombstoned dives are
   // already absent: `useDives()` never hands one back.
   const history = target === null ? dives : dives.filter((d) => d.id !== target.id);
@@ -2220,17 +2113,10 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
     navigation.setOptions({ gestureEnabled: !canDiscard });
   }, [navigation, canDiscard]);
 
-  // The live value of §2.4's control, which the heading and the save's own label are the
-  // other two views of. `useWatch` rather than `formState`/`getValues`: it subscribes this
-  // component to that one field, so moving the control re-renders the heading and the
-  // button with it — reading `getValues('status')` during render would produce the right
-  // string once and then never change, which is the "says one thing, does another" defect
-  // this whole control exists to end, reintroduced one layer down.
   /** The water body as the form holds it now — whether the Salinity row is drawn (#53). */
   const waterBodyNow = useWatch({ control, name: 'waterBody' });
-  const chosenStatus: DiveStatus = useWatch({ control, name: 'status' }) === 'planned' ? 'planned' : 'logged';
 
-  // The date the form currently holds, watched for the same reason `chosenStatus` above is:
+  // The date the form currently holds, watched through `useWatch` for this reason:
   // the entry-time picker is seeded onto THIS dive's day (`DateTimeField`'s `day` prop), so
   // a diver who corrects the date before setting the time must get a picker that already
   // knows it. Read through `useWatch` rather than `getValues`, which would produce the right
@@ -2994,13 +2880,9 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
         // stay untouched, and a field the diver emptied must be cleared — two different
         // instructions the repository tells apart by `undefined` versus `null`.
         //
-        // **`status` is in that diff and gets no special case here.** This is where
-        // `if (target.status === 'planned') patch.status = 'logged'` used to sit, and it
-        // was wrong in the plainest way: found by using the app, a planned dive whose site
-        // name the diver came back to correct was silently logged by the save. §2.4's
-        // control is a form field now, so the patch names `status` exactly when the diver
-        // moved that control and never otherwise — completing a dive is a deliberate act,
-        // not a side effect of opening its form.
+        // **`status` is not in that diff.** It is not a form field (issue #40), so an edit
+        // leaves a stored status alone — including the `'planned'` an older build wrote, which
+        // is still just a dive to this form.
         // `units` is what the figures in front of the diver mean; `toDivePatch` converts
         // each back to SI before diffing it against the stored dive, so an untouched field
         // produces no patch entry at all rather than a re-quantised one. See that
@@ -3034,8 +2916,8 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   };
 
   // What this form is, from the one owner of that string (`headingFor`). Not read by the waiting
-  // frame below, which has nothing to ask it with — see that branch.
-  const heading = headingFor(mode, target?.status ?? null, chosenStatus);
+  // frame below, which draws no heading — see that branch.
+  const heading = headingFor(mode);
 
   // **Edit mode draws no fields until the dives read has answered** (M1f). Until it does,
   // `target` is `null` — and `null` meant "no such dive" and "not read yet" at once, so edit
@@ -3061,30 +2943,18 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
   // today's blank form and `missingDiveMessage` on save, which is the direction that must
   // never loosen.
   //
-  // **The heading is withheld too, and it was the last claim this branch made** (M1g). It read
-  // "Edit dive" over a dive that might be a plan: `headingFor` answers from the dive's STORED
-  // status, which is the very thing that has not been read yet, so with `target` still `null` it
-  // was told "logged" and said so. Not a regression — it read the same before this frame existed
-  // — but it is the one sentence left inside the code that exists so a screen with no answer
-  // does not state one, and the correction it made a render later ("Edit plan") is the visible
-  // proof it had been guessing.
-  //
-  // Silence rather than a fifth string, because `DiveDetailScreen` also
-  // answers "no answer yet" exactly this way — the frame, the way out, and nothing said — and a
-  // second word for it would be two vocabularies for one fact (§4.1). A
-  // neutral "Edit" was the alternative and it fails on its own terms: `headingFor` exists to
-  // make the heading say what the save will do, and this frame has no save. §0.6's way out is
-  // rendered here exactly as it is on both of those screens, so the frame still reads as a
-  // screen and not as a failure.
+  // **The heading is withheld too.** "Edit dive" over a dive nobody has read yet would be a
+  // sentence said before there is anything to say it about, and `DiveDetailScreen` also answers
+  // "no answer yet" exactly this way — the frame, the way out, and nothing said — so a second
+  // word for it would be two vocabularies for one fact (§4.1). §0.6's way out is rendered here
+  // exactly as it is on that screen, so the frame still reads as a screen and not as a failure.
   if (mode === 'edit' && !resolved) {
     return (
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
         <CancelControl styles={styles} />
         {/* Empty, and still here: it is the same scroll the fields mount into, so nothing that
-            is on screen moves when they do. No `formHeadingRow` inside it — that row exists to
-            carry the heading and §2.4's `StatusControl`, and neither can be shown from a dive
-            nobody has read: the control would be sitting on a status read off nothing, and a
-            diver who moved it in that moment would be moving a guess. */}
+            is on screen moves when they do. No `formHeadingRow` inside it — that row carries the
+            heading, which is withheld until there is a dive to be the heading of. */}
         <ScrollView style={styles.formScroll} contentContainerStyle={styles.formScrollContent} />
       </View>
     );
@@ -3132,16 +3002,9 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
           components/FocusChain.tsx and components/FormReveal.tsx). */}
       <FocusChainProvider order={fieldOrder} focus={(name) => setFocus(name as FieldPath<DiveFormInput>)} onEnd={Keyboard.dismiss}>
       <RevealingScrollView style={styles.formScroll} contentContainerStyle={styles.formScrollContent} keyboardShouldPersistTaps="handled">
-        {/* The header row (§2.4): what this form is, and the control that decides it. The
-            heading is `headingFor`'s alone — it reads what the SAVE will do, from the
-            control's live value and the dive's stored status together, so it can no longer
-            promise to complete a dive the save is going to leave planned. Reached only once the
-            dives read has answered (the branch above), so a `null` stored status here means
-            create mode or a dive that genuinely is not in the logbook — never "not looked
-            yet". */}
+        {/* The header row: what this form is — `headingFor`'s alone, from the mode. */}
         <View style={styles.formHeadingRow}>
           <Text style={styles.formHeading}>{heading}</Text>
-          <StatusControl control={control} scheme={scheme} />
         </View>
 
         {/* §0.6's carried caption — see `carriedFromLabel` for why it exists, why it is not a
@@ -3653,14 +3516,11 @@ export default function DiveFormScreen({ mode, diveId, initialStatus }: DiveForm
           onPress={() => handleSubmit(onValid)()}
           disabled={saving}
           accessibilityRole="button"
-          // "Save dive" or "Save plan", from the one place that decides (`saveLabelFor`) —
-          // the button says what it will do, so the diver never has to remember which state
-          // the control above is in to know what pressing this means. The visible label and
-          // the announced one are the same string for the same reason.
-          accessibilityLabel={saveLabelFor(chosenStatus)}
+          // The visible label and the announced one are the same string, from one key.
+          accessibilityLabel={t('form.saveDive')}
           accessibilityState={{ disabled: saving }}
         >
-          <Text style={styles.actionLabel}>{saveLabelFor(chosenStatus)}</Text>
+          <Text style={styles.actionLabel}>{t('form.saveDive')}</Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>

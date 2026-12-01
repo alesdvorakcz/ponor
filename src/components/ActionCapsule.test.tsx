@@ -198,13 +198,13 @@ it('inverts the switch that is on and leaves the one that is off in plain ink', 
   // Measured: swapping `capsuleGlyphInkSelected` for a `surface` fill left the check above
   // green, because a test that looks a style up by name is satisfied by whatever the sheet
   // happens to have put there. §0.1's one lever for "chosen" is the `action`/`action-fg` pair,
-  // and it is the SAME definition the form's Logged/Planned control uses — one `selectedFill`,
-  // asserted here as an equality so a second spelling of it fails rather than merely differing.
+  // and it is the one `selectedFill` definition the option chips use, so the values below are
+  // what a second spelling of it would have to match.
   expect(styles.capsuleGlyphInkSelected).toEqual({
     backgroundColor: themeFor('dark').action,
     borderColor: themeFor('dark').action,
   });
-  expect(styles.capsuleGlyphInkSelected).toEqual(styles.formStatusPillOn);
+  expect(styles.capsuleGlyphInkSelected).toEqual(styles.formChipSelected);
 });
 
 // **A trigger is untouched, which is the whole reason `selected` is optional.** Every glyph in

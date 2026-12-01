@@ -68,7 +68,6 @@ import { themeFor } from '../theme/resolve';
 import { fonts } from '../theme/fonts';
 import { makeStyles } from '../theme/styles';
 import { paint, paintOf } from '../testing/svgPaint';
-import { depthScale } from '../theme/tokens';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import DiveFormScreen, {
   blankFormValues,
@@ -88,7 +87,7 @@ jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 // already established: the one read mocked here, the write mocked separately (below) so a
 // save test can control exactly what it resolves or rejects with, without a real database.
 // Task 7 gives updateDive a real caller: mode="edit" writes a patch of changed fields
-// through it, and completing a planned dive (§2.4) is that same write plus `status`.
+// through it, and an edit never names `status`.
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 // M3m: the save footer now asks whether a keyboard is covering the bottom edge. Mocked so a
 // test can raise one without a device — the hook's own behaviour is pinned in
@@ -441,16 +440,14 @@ function findButton(t: RenderResult, labelIncludes: string) {
  * around this helper instead of for the diver. Matching the whole label is what lets a control say what it does,
  * and it is what the next "Save and add another" or "Unsaved changes" will need too.
  *
- * The two literals are `saveLabelFor`'s own output (DiveFormScreen.tsx), which is
- * module-private to that screen. They are spelled here rather than imported because this file
- * already asserts those exact words directly ("shows Save dive on a logged dive"), so the
- * words are deliberately part of what this suite pins — and a helper that silently followed a
- * renamed constant would stop pinning them.
+ * The literal is the `form.saveDive` string, spelled here rather than imported because this
+ * file already asserts those exact words directly, so the words are deliberately part of what
+ * this suite pins — and a helper that silently followed a renamed key would stop pinning them.
  */
 function findSaveControl(t: RenderResult) {
   return buttonsOf(t).find((n) => {
     const label = String(n.props?.accessibilityLabel ?? '');
-    return label === 'Save dive' || label === 'Save plan';
+    return label === 'Save dive';
   });
 }
 
@@ -604,34 +601,6 @@ async function openCylinder(t: RenderResult) {
   if (!row) throw new Error('no Cylinder row found');
   if (row.props?.accessibilityState?.expanded === true) return;
   await fireEvent.press(row);
-}
-
-// --- §2.4: the Logged/Planned control ---
-//
-// Queried by the `switch` role rather than by `button`, which is exactly how the screen
-// declares it — and which means `findSaveControl(t)` above can never accidentally land on it.
-
-/** The status control itself, or `undefined` when the screen renders none. */
-function findStatusControl(t: RenderResult) {
-  return (t.root ? t.root.queryAll((n) => n.props?.accessibilityRole === 'switch') : []).find(
-    (n) => String(n.props?.accessibilityLabel ?? '') === 'Planned dive',
-  );
-}
-
-/** Whether the control is currently on Planned, read from the state it ANNOUNCES rather
- * than from the word on its face — a control that showed "Planned" while telling a screen
- * reader it was off would pass a text assertion and be broken. The visible label is checked
- * against this separately, once, below. */
-function plannedIsOn(t: RenderResult): boolean {
-  return findStatusControl(t)?.props?.accessibilityState?.checked === true;
-}
-
-/** Moves the control. Awaited like every other `fireEvent` in this file — see `pressSave`
- * for what an un-awaited one does to the test that runs next. */
-async function toggleStatus(t: RenderResult) {
-  const control = findStatusControl(t);
-  if (!control) throw new Error('no Logged/Planned control found');
-  await fireEvent.press(control);
 }
 
 /**
@@ -1311,14 +1280,13 @@ it('opens only the two default groups once one dive exists, though the form hold
   expect(expandedGroups(t)).toEqual(['Times & depth', 'Gas & cylinders']);
 });
 
-it('does not treat a logbook holding only a plan as an empty one', async () => {
+it('does not treat a logbook holding only a future-dated dive as an empty one', async () => {
   // The near-miss condition, and the only case that separates it from the real one: "there is
-  // nothing to carry from" is true here — `carryOverSource` takes the most recent LOGGED dive
-  // and a plan is not one — while "the logbook is empty" is false. §2.4's prepare-ahead makes
-  // this reachable on a boat: a diver who queued tomorrow's dive has used this form already,
-  // and the first-dive exception is spent. Written the way `holdsValue` and `hasCarriedValue`
-  // are: two rules that agree on every input but one, with the one named.
-  stubDives({ dives: [dive({ date: '2026-12-31', status: 'planned', siteName: 'Silfra' })] });
+  // nothing to carry from" is true here — `carryOverSource` takes the newest dive dated today
+  // or earlier and this one is dated ahead — while "the logbook is empty" is false. Written
+  // the way `holdsValue` and `hasCarriedValue` are: two rules that agree on every input but
+  // one, with the one named.
+  stubDives({ dives: [dive({ date: '2099-12-31', siteName: 'Silfra' })] });
   const t = await render(<DiveFormScreen mode="create" />);
   expect(expandedGroups(t)).toEqual(['Times & depth', 'Gas & cylinders']);
 });
@@ -2266,20 +2234,46 @@ it('prefills a carried field from the most recent logged dive, and marks it carr
   expect(findClearCarried(t, 'Guide')).toBeUndefined();
 });
 
-it('only a LOGGED dive counts as "most recent" — a newer planned one is skipped', async () => {
+it('carry-over skips a dive dated after today', async () => {
+  // The clock is pinned (only `Date`, see `CLOCK_ONLY`) so "after today" does not depend on
+  // the day the suite runs. The order a real useDives() call hands back is newest first, so
+  // the future-dated dive sorts AHEAD of the one that has happened.
+  jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0), doNotFake: [...CLOCK_ONLY] });
   stubDives({
-    // The order a real useDives() call actually hands back: newest first, and a
-    // future-dated planned dive sorts ahead of a past logged one in that same order —
-    // DivesScreen.tsx's own "Up next" section relies on the identical fact.
     dives: [
-      dive({ status: 'planned', date: '2026-09-15', buddy: 'Alice' }),
-      dive({ status: 'logged', date: '2026-08-01', buddy: 'Petr' }),
+      dive({ id: 'ahead', date: '2026-12-05', buddy: 'A' }),
+      dive({ id: 'past', date: '2026-11-30', buddy: 'B' }),
+    ],
+    numbers: new Map([['ahead', 8], ['past', 7]]),
+  });
+  const t = await render(<DiveFormScreen mode="create" />);
+  await openGroup(t, 'People');
+
+  expect(findTextInput(t, 'Buddy')?.props?.value).toBe('B');
+  expect(textIn(t).join(' ')).toContain('Carried from #7');
+});
+
+it('carry-over takes a dive dated today', async () => {
+  jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0), doNotFake: [...CLOCK_ONLY] });
+  stubDives({ dives: [dive({ id: 'now', date: '2026-12-01', buddy: 'C' })] });
+  const t = await render(<DiveFormScreen mode="create" />);
+  await openGroup(t, 'People');
+
+  expect(findTextInput(t, 'Buddy')?.props?.value).toBe('C');
+});
+
+it('carry-over never takes a dive whose date cannot be read', async () => {
+  jest.useFakeTimers({ now: new Date(2026, 11, 1, 10, 0), doNotFake: [...CLOCK_ONLY] });
+  stubDives({
+    dives: [
+      dive({ id: 'junk', date: 'next tuesday', buddy: 'Nobody' }),
+      dive({ id: 'real', date: '2026-11-30', buddy: 'D' }),
     ],
   });
   const t = await render(<DiveFormScreen mode="create" />);
   await openGroup(t, 'People');
 
-  expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Petr');
+  expect(findTextInput(t, 'Buddy')?.props?.value).toBe('D');
 });
 
 it('drops the carried chip the moment the diver types over it', async () => {
@@ -3598,9 +3592,8 @@ it('has a marks row for every option control on the form, and none for a control
       .filter((label) => label.includes(': '))
       .map((label) => label.slice(0, label.indexOf(': '))),
   );
-  // The status control and the five accessory toggles announce differently again — they are
-  // `switch`es carrying `checked`, and the status one announces the QUESTION rather than a
-  // `label: value` pair (see its own docblock) — so neither is one of these.
+  // The five accessory toggles announce differently again — they are `switch`es carrying
+  // `checked`, not a `label: value` pair — so none of them is one of these.
   expect([...announced].sort()).toEqual(CHIP_MARKS.map(([label]) => label).sort());
 
   // ...and each row's length is the number of options that control actually offers, so a
@@ -4554,58 +4547,6 @@ it('keeps a depth typed with a decimal comma, rather than clearing the one alrea
   expect(writtenPatch().maxDepthM).not.toBeNull();
 });
 
-it('completing a planned dive turns it into a logged one', async () => {
-  const planned = dive({ id: 'p1', date: '2026-09-05', status: 'planned', siteName: 'Silfra' });
-  stubLogbookFor(planned);
-  mockUpdate.mockResolvedValue(planned);
-  // Arriving the way §2.4's *Complete dive* pill sends a diver: the control is already on
-  // Logged, so saving finishes the dive. This used to happen with no control at all — the
-  // screen logged any planned dive it was handed — which is what made the same save
-  // complete a dive whose site name the diver had only come back to correct.
-  const t = await render(<DiveFormScreen mode="edit" diveId="p1" initialStatus="logged" />);
-  // §2.4: "Complete dive asks only for the missing numbers" — and this is the one that
-  // makes the dive real.
-  await typeInto(t, 'Duration', '44');
-  await pressSave(t);
-  await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
-
-  expect(writtenPatch().status).toBe('logged');
-  // The diver's own number went with it: a patch that logged the dive but dropped what
-  // they actually came here to type would pass an assertion about `status` alone.
-  expect(writtenPatch().durationMin).toBe(44);
-});
-
-it('says it is completing a planned dive when that is what the save will do', async () => {
-  const planned = dive({ id: 'p1', date: '2026-09-05', status: 'planned' });
-  stubLogbookFor(planned);
-  const t = await render(<DiveFormScreen mode="edit" diveId="p1" initialStatus="logged" />);
-  // Saving is what logs the dive (§2.4), so the screen has to say so before it happens —
-  // and all three of the things that say it agree: the heading, the control, and the
-  // button. The heading is a claim about THIS save now, not about the dive's stored status,
-  // which is why the control has to be on Logged for it to appear at all.
-  expect(textIn(t).join(' ')).toContain('Complete dive');
-  expect(textIn(t).join(' ')).not.toContain('Edit dive');
-  expect(plannedIsOn(t)).toBe(false);
-  expect(textIn(t).join(' ')).toContain('Save dive');
-});
-
-it('does not promise to complete a planned dive it is only going to edit', async () => {
-  const planned = dive({ id: 'p1', date: '2026-09-05', status: 'planned' });
-  stubLogbookFor(planned);
-  // No `initialStatus`: this is the diver who opened the dive to fix something, not the one
-  // who came through the *Complete dive* pill. The heading said "Complete dive" here for as
-  // long as the save silently made it true; with that rule deleted, saying it would be a
-  // false promise — the exact defect §3 of this task removes.
-  const t = await render(<DiveFormScreen mode="edit" diveId="p1" />);
-
-  expect(plannedIsOn(t)).toBe(true);
-  expect(textIn(t).join(' ')).not.toContain('Complete dive');
-  // ...and it is not calling a plan a dive either: heading and button both say plan, which
-  // is what the control says and what the save will leave it as.
-  expect(textIn(t).join(' ')).toContain('Edit plan');
-  expect(textIn(t).join(' ')).toContain('Save plan');
-});
-
 it('leaves a logged dive logged — status is not written on every save', async () => {
   const target = existing();
   stubLogbookFor(target);
@@ -4615,9 +4556,8 @@ it('leaves a logged dive logged — status is not written on every save', async 
   await pressSave(t);
   await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
 
-  // The mirror of the completion test above: `status: 'logged'` on every edit would be
-  // invisible on a logged dive and pass that test just as well, while quietly touching a
-  // column no edit asked about.
+  // `status: 'logged'` on every edit would be invisible on a logged dive, while quietly
+  // touching a column no edit asked about.
   expect(writtenPatch()).not.toHaveProperty('status');
   expect(textIn(t).join(' ')).toContain('Edit dive');
 });
@@ -4805,28 +4745,18 @@ describe('before the dives read has answered', () => {
     expect(findLeave(t)).toBeDefined();
   });
 
-  it('does not name what it is while it does not know, and names it correctly once it does', async () => {
-    // The claim this branch was still making (M1g). `headingFor` answers from the dive's STORED
-    // status, which is precisely what has not been read — so with `target` null it was told
-    // "logged" and said "Edit dive" over what may be a plan, then corrected itself to "Edit
-    // plan" a render later. That correction is the proof it had been guessing, and this is the
-    // one sentence left inside the code that exists so a screen with no answer does not state
-    // one. It says nothing instead, exactly as `DiveDetailScreen` does.
+  it('does not name what it is while it does not know, and names it once it does', async () => {
+    // Withheld, not dropped: "Edit dive" over a dive nobody has read would be a sentence said
+    // before there is anything to say it about. It says nothing instead, exactly as
+    // `DiveDetailScreen` does.
     stubDives({ resolved: false });
     const t = await render(<DiveFormScreen mode="edit" diveId="p1" />);
     expect(textIn(t).join(' ')).not.toContain('Edit dive');
-    // Both of the other things a heading could say, so a mutation cannot pass this by swapping
-    // one guess for another.
-    expect(textIn(t).join(' ')).not.toContain('Edit plan');
-    expect(textIn(t).join(' ')).not.toContain('Complete dive');
 
-    // **Withheld, not dropped**, and this half is what makes the assertions above a rule rather
-    // than a screen that lost its heading: the moment the dive arrives it is named, from its own
-    // stored status, and the name is the one the guess got wrong.
-    stubLogbookFor(dive({ id: 'p1', date: '2026-09-05', status: 'planned' }));
+    // The moment the dive arrives it is named.
+    stubLogbookFor(dive({ id: 'p1', date: '2026-09-05' }));
     await t.rerender(<DiveFormScreen mode="edit" diveId="p1" />);
-    expect(textIn(t).join(' ')).toContain('Edit plan');
-    expect(textIn(t).join(' ')).not.toContain('Edit dive');
+    expect(textIn(t).join(' ')).toContain('Edit dive');
   });
 
   it('does not make a NEW dive wait for a read it does not need', async () => {
@@ -5468,178 +5398,63 @@ it('shows a blocking field message as a line of text, not as a second empty fiel
   expect(ink.textAlign).toBe('right');
 });
 
-// --- M1d: creating a planned dive — §2.4's missing producer ---
+// --- The form has no status (#40) ---
 //
-// Every CONSUMER of a planned dive shipped first: the "Up next" section, exclusion from
-// numbering and stats, the *Complete dive* pill, the completion flow. The producer never
-// did. `createDive` defaulted `status` to `'logged'`, this form's schema had no `status`
-// field at all, and the form is `createDive`'s only caller — so no diver could create a
-// planned dive, and the one visible in the dev database came from seed data, which is
-// exactly why the feature looked finished.
-//
-// One control now does both jobs (§2.4, and DESIGN.md §10's "one place changes a dive's
-// status"): setting a new dive to Planned, and completing a planned one by moving it back
-// to Logged. Everything below drives that control the way a diver does — pressing it —
-// rather than reaching into the form's state.
+// The Logged/Planned control, its plan headings and its "Save plan" label are gone: every save
+// is a dive being logged, and what a dive is still missing is read off its fields.
 
 /** The one View carrying a given `makeStyles` entry, so a test can ask what is INSIDE it. */
 function regionWith(t: RenderResult, style: object) {
   return (t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).filter(Boolean).includes(style)) : [])[0];
 }
 
-it('puts the Logged/Planned control in the header row, beside the heading', async () => {
+it('the form has no status control', async () => {
   const t = await render(<DiveFormScreen mode="create" />);
   const styles = makeStyles('light');
 
+  // Neither the switch nor anything labelled for it, and none of the words it wore.
+  expect(
+    (t.root ? t.root.queryAll((n) => String(n.props?.accessibilityLabel ?? '') === 'Planned dive') : []),
+  ).toHaveLength(0);
+  expect(textIn(t).join(' ')).not.toContain('Planned');
+  expect(textIn(t).join(' ')).not.toContain('Logged');
+  // The header row is the heading alone.
   const header = regionWith(t, styles.formHeadingRow);
   expect(header).toBeDefined();
-  // The heading and the control are one object: a control rendered somewhere else entirely
-  // would still satisfy "the control exists" below.
-  expect(header?.queryAll((n) => n.props?.accessibilityRole === 'switch')).toHaveLength(1);
+  expect(header?.queryAll((n) => n.props?.accessibilityRole === 'switch')).toHaveLength(0);
   expect(header?.queryAll((n) => n.type === 'Text').flatMap((n) => n.children)).toContain('New dive');
-
-  // ...and emphatically NOT in the core strip, which §2.2 fixes as date, site, centre, max
-  // depth and duration. A dive's status is not one of its measurements, and a sixth slot
-  // there would say it was. This is the assertion that fails if the control is "just moved
-  // down a bit" into the strip, where the header-row check above would still pass.
-  const strip = regionWith(t, styles.formCoreStrip);
-  expect(strip).toBeDefined();
-  expect(strip?.queryAll((n) => n.props?.accessibilityRole === 'switch')).toHaveLength(0);
 });
 
-it('opens every new dive on Logged, and says so on its face', async () => {
-  const t = await render(<DiveFormScreen mode="create" />);
-  // Asserted explicitly, so a later change of default is caught here rather than found by a
-  // diver whose ordinary dives all filed themselves as plans.
-  expect(plannedIsOn(t)).toBe(false);
-  // The announced state and the visible word are checked against each other exactly once,
-  // here: everything below reads `plannedIsOn` alone, which would be satisfied by a control
-  // whose label never changed.
-  expect(textIn(t).join(' ')).toContain('Logged');
-  expect(textIn(t).join(' ')).not.toContain('Planned');
+it('reads New dive / Edit dive and Save dive, never a plan', async () => {
+  const create = await render(<DiveFormScreen mode="create" />);
+  expect(textIn(create).join(' ')).toContain('New dive');
+  expect(textIn(create).join(' ')).not.toContain('plan');
+  expect(findSaveControl(create)?.props?.accessibilityLabel).toBe('Save dive');
+  await create.unmount();
+
+  // An older build's plan is just a dive here: its heading and button say so.
+  stubLogbookFor(dive({ id: 'p1', date: '2026-09-05', status: 'planned' }));
+  const edit = await render(<DiveFormScreen mode="edit" diveId="p1" />);
+  expect(textIn(edit).join(' ')).toContain('Edit dive');
+  expect(textIn(edit).join(' ')).not.toContain('Edit plan');
+  expect(textIn(edit).join(' ')).not.toContain('Complete dive');
+  expect(findSaveControl(edit)?.props?.accessibilityLabel).toBe('Save dive');
 });
 
-it('shows Planned on its face once moved, so the two readings cannot disagree', async () => {
-  const t = await render(<DiveFormScreen mode="create" />);
-  await toggleStatus(t);
-  expect(plannedIsOn(t)).toBe(true);
-  expect(textIn(t).join(' ')).toContain('Planned');
-});
-
-it('moves back to Logged on a second press — it is a two-state control, not a one-way door', async () => {
-  const t = await render(<DiveFormScreen mode="create" />);
-  await toggleStatus(t);
-  await toggleStatus(t);
-  expect(plannedIsOn(t)).toBe(false);
-});
-
-it("keeps the diver's thumb target at 48 dp, however small the control looks", async () => {
-  const t = await render(<DiveFormScreen mode="create" />);
-  const styles = makeStyles('light');
-  // §0.5: "Tap targets never below 48 dp" — on the Pressable, not on the pill inside it,
-  // which is deliberately small (§0.6's quiet chip). Both halves asserted: that the control
-  // actually wears this style, and that the style actually meets the floor.
-  expect([findStatusControl(t)?.props?.style].flat(5)).toContain(styles.formStatus);
-  expect(styles.formStatus.minHeight).toBe(48);
-  expect(styles.formStatus.minWidth).toBe(48);
-});
-
-it('stays monochrome in both states — colour encodes depth and nothing else', async () => {
-  // 'light' throughout: this screen resolves its own scheme from `useColorScheme()`, which
-  // reports light under Jest, so the sheet and the palette compared against have to be the
-  // ones that actually rendered (the same note DivesScreen.test.tsx and
-  // DiveDetailScreen.test.tsx already carry).
-  const theme = themeFor('light');
-  const monochrome = [theme.bg, theme.surface, theme.border, theme.fg, theme.fgMuted, theme.action, theme.actionFg];
-  const hues = depthScale.light;
-
-  const coloursOf = (t: RenderResult): unknown[] => {
-    const control = findStatusControl(t);
-    const nodes = control ? [control, ...control.queryAll(() => true)] : [];
-    return nodes
-      .flatMap((n) => [n.props?.style].flat(5).filter(Boolean) as Record<string, unknown>[])
-      .flatMap((s) => [s.backgroundColor, s.borderColor, s.color])
-      .filter((c) => c !== undefined);
-  };
-
-  const t = await render(<DiveFormScreen mode="create" />);
-  const atRest = coloursOf(t);
-  await toggleStatus(t);
-  const whenPlanned = coloursOf(t);
-
-  // Both states, because §0.1's rule is about the whole control and the "on" state is the
-  // one a designer would be tempted to give an accent. Non-empty first, so an empty list
-  // cannot pass this vacuously.
-  expect(atRest.length).toBeGreaterThan(0);
-  expect(whenPlanned.length).toBeGreaterThan(0);
-  for (const colour of [...atRest, ...whenPlanned]) {
-    expect(monochrome).toContain(colour);
-    expect(hues).not.toContain(colour);
-  }
-});
-
-it('says what the save will do, rather than making the diver remember the mode', async () => {
-  const t = await render(<DiveFormScreen mode="create" />);
-  expect(textIn(t).join(' ')).toContain('Save dive');
-  expect(findSaveControl(t)?.props?.accessibilityLabel).toBe('Save dive');
-
-  await toggleStatus(t);
-  expect(textIn(t).join(' ')).toContain('Save plan');
-  expect(textIn(t).join(' ')).not.toContain('Save dive');
-  // The announced label moves with the visible one: a screen reader that went on saying
-  // "Save dive" would be the same false promise one sense over.
-  expect(findSaveControl(t)?.props?.accessibilityLabel).toBe('Save plan');
-});
-
-it('calls a new plan a plan in its heading too', async () => {
-  const t = await render(<DiveFormScreen mode="create" />);
-  expect(textIn(t).join(' ')).toContain('New dive');
-  await toggleStatus(t);
-  expect(textIn(t).join(' ')).toContain('New plan');
-  expect(textIn(t).join(' ')).not.toContain('New dive');
-});
-
-it('creates a planned dive when the control is on Planned', async () => {
-  mockCreate.mockResolvedValue(dive({ date: '2026-09-05', status: 'planned' }));
-  const t = await render(<DiveFormScreen mode="create" />);
-  await pickDate(t, '2026-09-05');
-  await toggleStatus(t);
-  await pressSave(t);
-  await waitFor(() => expect(mockCreate).toHaveBeenCalled());
-
-  // The whole point of this task: `status: 'planned'` reaching the repository from the form,
-  // which nothing in this app could produce before.
-  expect(mockCreate.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ status: 'planned', date: '2026-09-05' }));
-  await waitFor(() => expect(router.back).toHaveBeenCalled());
-});
-
-it("creates a logged dive when the control is left alone — the default is written, not assumed", async () => {
+it('creates a dive without naming a status — the db default logs it', async () => {
   mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
   const t = await render(<DiveFormScreen mode="create" />);
   await pickDate(t, '2026-08-16');
   await pressSave(t);
   await waitFor(() => expect(mockCreate).toHaveBeenCalled());
 
-  // Explicitly `'logged'`, not merely "not planned": `createDive` has a `?? 'logged'`
-  // fallback of its own, so an input that carried NO status at all would still store a
-  // logged dive and pass a weaker assertion — while leaving this form's own default
-  // untested and free to drift.
-  expect(mockCreate.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ status: 'logged' }));
+  expect(mockCreate.mock.calls[0]?.[1]).not.toHaveProperty('status');
 });
 
-it('does not inherit Planned from the logbook — a plan is an exception, not a mode', async () => {
-  // Carry-over really does run here (the buddy proves it), and the control is still Logged.
-  // Nothing in this app may make the next dive default to planned: a diver who queues one
-  // dive on a boat is not switching the form into a planning mode.
-  //
-  // This is the SCREEN's half of that rule — that the form's own default survives a real
-  // carry-over rather than being overwritten by it. The other half, that `carryOverFrom`
-  // names no status at all to overwrite it with, cannot be proven from here (carry-over
-  // reads the most recent LOGGED dive, so the status it would copy is 'logged' either way)
-  // and is asserted directly in carryOver.test.ts instead.
+it('carries from the newest past dive even when a future-dated one sorts first', async () => {
   stubDives({
     dives: [
-      dive({ id: 'p', date: '2026-09-05', status: 'planned', buddy: 'Nobody' }),
+      dive({ id: 'p', date: '2099-09-05', status: 'planned', buddy: 'Nobody' }),
       dive({ id: 'l', date: '2026-08-16', buddy: 'Petra' }),
     ],
   });
@@ -5647,27 +5462,9 @@ it('does not inherit Planned from the logbook — a plan is an exception, not a 
   await openGroup(t, 'People');
 
   expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Petra');
-  expect(plannedIsOn(t)).toBe(false);
 });
 
-it('saves a planned dive dated in the past without complaint', async () => {
-  // Not a hypothetical: a planned dive becomes past-dated by the clock moving. Plan three
-  // dives on a boat, do two, and at midnight the third is a past-dated plan with no diver
-  // involved — so a minimum date, or a warning, would be a rule that time itself violates.
-  mockCreate.mockResolvedValue(dive({ date: '2020-01-01', status: 'planned' }));
-  const t = await render(<DiveFormScreen mode="create" />);
-  await pickDate(t, '2020-01-01');
-  await toggleStatus(t);
-  await pressSave(t);
-  await waitFor(() => expect(mockCreate).toHaveBeenCalled());
-
-  expect(mockCreate.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ status: 'planned', date: '2020-01-01' }));
-  // Nothing on screen argued with it, and the form left as a successful save does.
-  expect(textIn(t).join(' ').toLowerCase()).not.toContain("couldn't");
-  await waitFor(() => expect(router.back).toHaveBeenCalled());
-});
-
-it("leaves a planned dive planned when the diver only fixes its site", async () => {
+it("leaves a planned dive's stored status alone when the diver only fixes its site", async () => {
   const planned = dive({ id: 'p1', date: '2026-09-05', status: 'planned', siteName: 'Sifra' });
   stubLogbookFor(planned);
   mockUpdate.mockResolvedValue(planned);
@@ -5676,66 +5473,9 @@ it("leaves a planned dive planned when the diver only fixes its site", async () 
   await pressSave(t);
   await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
 
-  // THIS is the assertion, and the only one here that discriminates. `DiveFormScreen.tsx`
-  // used to run `if (target.status === 'planned') patch.status = 'logged'` on every save,
-  // so a diver correcting a typo silently completed the dive — and a test asserting only
-  // that the site name changed passes just as happily against that code. A patch that does
-  // not NAME `status` is the whole difference between the two.
+  // An edit names only what changed, and status is not a form field.
   expect(writtenPatch()).not.toHaveProperty('status');
   expect(writtenPatch().siteName).toBe('Silfra');
-  // ...and the control still shows what the dive still is.
-  expect(plannedIsOn(t)).toBe(true);
-});
-
-it('completes a planned dive when the diver moves the control to Logged by hand', async () => {
-  const planned = dive({ id: 'p1', date: '2026-09-05', status: 'planned' });
-  stubLogbookFor(planned);
-  mockUpdate.mockResolvedValue(planned);
-  // No route param this time: the pill is one way in, and moving the control is the other.
-  // Both have to work, and they are different code paths — one seeds the form, the other
-  // changes it after it is on screen.
-  const t = await render(<DiveFormScreen mode="edit" diveId="p1" />);
-  expect(plannedIsOn(t)).toBe(true);
-  await toggleStatus(t);
-  await pressSave(t);
-  await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
-
-  expect(writtenPatch().status).toBe('logged');
-  // Nothing else went with it: a save that rewrote the whole row would satisfy the line
-  // above while overwriting fields the diver never opened (§7's last-write-wins).
-  expect(Object.keys(writtenPatch())).toEqual(['status']);
-});
-
-it('turns a logged dive back into a plan when the diver moves the control the other way', async () => {
-  const logged = dive({ id: 'l1', date: '2026-08-16' });
-  stubLogbookFor(logged);
-  mockUpdate.mockResolvedValue(logged);
-  const t = await render(<DiveFormScreen mode="edit" diveId="l1" />);
-  expect(plannedIsOn(t)).toBe(false);
-  await toggleStatus(t);
-  await pressSave(t);
-  await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
-
-  // The mirror of the test above, and not a formality: a control wired to send `'logged'`
-  // whichever way it was pointing would pass that one and fail this one.
-  expect(writtenPatch().status).toBe('planned');
-  expect(Object.keys(writtenPatch())).toEqual(['status']);
-});
-
-it('opens on the state the route asked for, even when the dive arrives afterwards', async () => {
-  // `useDives()` starts empty and resolves later, so this is the ordinary case on a device:
-  // the *Complete dive* pill pushes, the form renders once with no dive, and the dive lands
-  // after. The screen re-seeds itself from that dive when it does — and the route's request
-  // has to survive that re-seed, or the control silently springs back to Planned and the
-  // pill completes nothing.
-  const t = await render(<DiveFormScreen mode="edit" diveId="p1" initialStatus="logged" />);
-  stubLogbookFor(dive({ id: 'p1', date: '2026-09-05', status: 'planned', siteName: 'Silfra' }));
-  await t.rerender(<DiveFormScreen mode="edit" diveId="p1" initialStatus="logged" />);
-
-  // The dive really did arrive (otherwise "still on Logged" would be true of a blank form)...
-  expect(shownIn(t, 'Site')).toBe('Silfra');
-  // ...and the control still holds what the route asked for, over the dive's own status.
-  expect(plannedIsOn(t)).toBe(false);
 });
 
 // --- DESIGN.md §3's unit setting on the form (m/ft · bar/psi · °C/°F · kg/lb) ---
@@ -6276,19 +6016,19 @@ it('clears the paired id when the carried chip is cleared', async () => {
   expect(Object.keys(writtenInput())).not.toContain('centerId');
 });
 
-// §2.4 is why this is the right call, and a decision nothing defends is one an innocent
-// refactor deletes: adding `.filter(d => d.status === 'logged')` to the screen's `history`
-// used to leave every test green. A planned dive is a buddy the diver typed an hour ago on the
-// boat, which is the buddy they are most likely to type next.
+// This is the right call, and a decision nothing defends is one an innocent refactor deletes:
+// filtering the screen's `history` the way `carryOverSource` filters its source would leave
+// every other test green. A dive dated ahead of today is a buddy the diver typed an hour ago
+// for tomorrow's dive, which is the buddy they are most likely to type next.
 //
-// It also pins the deliberate DIFFERENCE from `carryOverSource`, which takes the most recent
-// LOGGED dive: the field opens on Petr (carry-over skipped the planned dive) while the planned
-// dive's own buddy is still offered. One list, two questions, two answers.
-it('offers a buddy from a dive that is only planned, though carry-over skips it', async () => {
+// It also pins the deliberate DIFFERENCE from `carryOverSource`, which takes the newest dive
+// dated today or earlier: the field opens on Petr (carry-over skipped the dive dated ahead)
+// while that dive's own buddy is still offered. One list, two questions, two answers.
+it('offers a buddy from a dive dated ahead, though carry-over skips it', async () => {
   stubDives({
     dives: [
-      dive({ status: 'planned', date: '2026-09-15', buddy: 'Kamila' }),
-      dive({ status: 'logged', date: '2026-08-01', buddy: 'Petr' }),
+      dive({ date: '2099-09-15', buddy: 'Kamila' }),
+      dive({ date: '2026-08-01', buddy: 'Petr' }),
     ],
   });
   const t = await render(<DiveFormScreen mode="create" />);
@@ -7455,26 +7195,13 @@ describe('in Czech', () => {
     expect(said).toContain('Provozní tlak');
   });
 
-  /**
-   * **The heading and the save control move together with §2.4's switch**, and the two words
-   * on the switch itself are the STORED value's — `formatDiveStatus`, §4.1's owner — rather
-   * than this screen's, which is what stops *Plánovaný* meaning one thing here and another on
-   * the dive detail's Status row.
-   */
-  it('says what it is and what saving will do, on both sides of the status switch', async () => {
+  /** The heading and the save control, with no status switch beside them any more (#40). */
+  it('says what it is and what saving will do', async () => {
     const t = await render(<DiveFormScreen mode="create" />);
     expect(textIn(t)).toContain('Nový ponor');
     expect(textIn(t)).toContain('Uložit ponor');
-    expect(textIn(t)).toContain('Zaznamenaný');
-
-    const control = (t.root ? t.root.queryAll((n) => n.props?.accessibilityRole === 'switch') : []).find(
-      (n) => String(n.props?.accessibilityLabel ?? '') === 'Plánovaný ponor',
-    );
-    expect(control).toBeDefined();
-    await fireEvent.press(control!);
-    expect(textIn(t)).toContain('Nový plán');
-    expect(textIn(t)).toContain('Uložit plán');
-    expect(textIn(t)).toContain('Plánovaný');
+    expect(textIn(t)).not.toContain('Zaznamenaný');
+    expect(textIn(t)).not.toContain('Nový plán');
   });
 
   /** §0.6's carried caption, whose fallback has to be genitive because *z* governs it. */
@@ -8810,11 +8537,11 @@ describe('Gas & cylinders (#44)', () => {
         expect(writtenPatch()).not.toHaveProperty('tanks');
       });
 
-      it('completes a planned dive with no cylinders on Air, with the two pressures typed', async () => {
+      it('fills in a dive with no cylinders on Air, with the two pressures typed', async () => {
         const planned = dive({ id: 'p1', date: '2026-08-16', status: 'planned', tanks: [] });
         stubLogbookFor(planned);
         mockUpdate.mockResolvedValue(planned);
-        const t = await render(<DiveFormScreen mode="edit" diveId="p1" initialStatus="logged" />);
+        const t = await render(<DiveFormScreen mode="edit" diveId="p1" />);
         await openGroup(t, 'Gas & cylinders');
         expect(chosenGas(t)).toBe('Air');
         await typeInto(t, 'Start pressure', '200');
@@ -8822,7 +8549,6 @@ describe('Gas & cylinders (#44)', () => {
 
         await pressSave(t);
         await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
-        expect(writtenPatch().status).toBe('logged');
         expect(writtenPatch().tanks).toEqual([
           expect.objectContaining({
             role: 'back', o2Pct: 21, startBar: 200, endBar: 60, sizeL: null, material: null, sizeBasis: null,

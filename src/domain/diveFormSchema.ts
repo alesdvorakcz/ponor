@@ -31,7 +31,6 @@ import {
   WEIGHTS_FEEL_VALUES,
   type Dive,
   type DiveSite,
-  type DiveStatus,
   type DiveFeature,
   type Tank,
 } from './types';
@@ -363,8 +362,8 @@ function tokenSet<T extends string>() {
  * **Every caller passes one of `domain/types.ts`'s own `*_VALUES` arrays**, never a
  * literal list written out here. Those arrays are what the matching union types are
  * derived FROM, so a member added to `Entry` reaches this schema and the form's chips
- * by construction. Same rule `TankFormFieldsMatchTank` and `StatusFormValuesMatchDive` below
- * enforce for the two shapes that genuinely do have to exist twice.
+ * by construction. Same rule `TankFormFieldsMatchTank` below
+ * enforces for the shape that genuinely has to exist twice.
  */
 function optionalPicked<T extends string>(values: readonly T[]) {
   const literal = values as [T, ...T[]];
@@ -373,34 +372,6 @@ function optionalPicked<T extends string>(values: readonly T[]) {
     .transform((raw) => (raw === null || raw === undefined || raw === '' ? null : (raw as T)))
     .default(null);
 }
-
-/**
- * Logged or planned (DESIGN.md §2.4) — the two-state control the form carries in its
- * header row, and deliberately **not** part of §2.2's core strip (date, site, centre,
- * max depth, duration): a dive's status is not one of its measurements.
- *
- * A field of this schema rather than a piece of screen state, and that is the whole
- * mechanism: `toDivePatch` below diffs it exactly as it diffs every other field, so the
- * patch names `status` precisely when the value the diver is looking at differs from the
- * one the dive is stored with, and never otherwise. Editing a planned dive's site name
- * therefore leaves it planned, while flipping the control to Logged *is* completing it —
- * one control doing both jobs, with no second rule anywhere else deciding what an edit
- * means. (There was one, keyed on the stored status inside `DiveFormScreen`, and it
- * silently logged any planned dive whose typo a diver came back to fix.)
- *
- * `'logged'` is the default and the only default: §2.4 plans are the exception, so a form
- * that never mentions status is logging a dive. null and undefined collapse to it for the
- * same "an absent key and a present-but-empty one must mean the same thing" reason
- * `optionalNumber` above gives — except that the shared meaning here is `'logged'` rather
- * than `null`, because `status` is one of the three columns DESIGN.md §6 makes
- * non-nullable. A value outside the two is still refused, exactly as `optionalPicked`
- * refuses one and for the same reason: these are taps on a two-state control, never
- * something a diver could type, so rejecting one catches a real bug upstream.
- */
-const optionalStatus = z
-  .union([z.enum(['logged', 'planned']), z.null(), z.undefined()])
-  .transform((raw): DiveStatus => raw ?? 'logged')
-  .default('logged');
 
 /**
  * One cylinder's form fields. Every numeric field goes through the same
@@ -460,19 +431,6 @@ export type TankFormFieldsMatchTank = Assert<
 >;
 
 /**
- * The same proof for the status control's two states: `optionalStatus` above spells them
- * out as a Zod enum, which is the one shape `z.enum` accepts, so this is what keeps that
- * literal list and `DiveStatus` from drifting. A third status added to the domain without
- * being added here would be a compile error rather than a value the form silently has no
- * way to hold — and, worse, one `toDivePatch` would report as a change on every save.
- */
-export type StatusFormValuesMatchDive = Assert<
-  (z.infer<typeof optionalStatus> extends DiveStatus ? true : false) extends true
-    ? (DiveStatus extends z.infer<typeof optionalStatus> ? true : false)
-    : false
->;
-
-/**
  * The dive-entry form (DESIGN.md §2.2), over the form's **string** values —
  * `optionalNumber`'s input side also accepts a bare `number` so that
  * carry-over defaults (already-typed values) and diver-typed `TextInput`
@@ -496,9 +454,6 @@ export type StatusFormValuesMatchDive = Assert<
  * block a save over a field that was never the one required one.
  */
 export const diveFormSchema = z.object({
-  // The header-row control (§2.4), not a core-strip field — see `optionalStatus` above.
-  status: optionalStatus,
-
   // Core strip (§2.2) — always visible.
   // `error` as a callback rather than a `message` string, and that is the whole of what
   // translation changed here: a string is evaluated when this schema object is built, which is
@@ -597,7 +552,7 @@ export type FormFieldsExistOnDive = Assert<keyof DiveFormValues extends keyof Di
 /**
  * One form figure back in the SI the database stores, or the value unchanged when the field
  * measures nothing §3 gives a pair for (`durationMin`, `rating`, a gas percentage...) or is not a
- * number at all (a site name, a status, a boolean).
+ * number at all (a site name, a boolean).
  *
  * `stored` is the value the dive being edited already holds for this field, and it is what
  * lets an untouched field come back bit-for-bit — see `storedValueFor` (format/units.ts)
@@ -719,7 +674,7 @@ export function toDisplayTank(tank: Tank, units: UnitSystem): TankFormInput {
  *
  * Takes and returns `DiveFormInput` — the seed, not the parsed output — because that is
  * what `blankFormValues()`/`carryOverFrom` produce and what `useForm`'s `values` option
- * takes. Non-numeric fields (a site name, the date, a boolean, a status) pass through
+ * takes. Non-numeric fields (a site name, the date, a boolean) pass through
  * untouched, as do the numeric fields §3 gives no pair: `storedFieldValue` and
  * `displayFieldValue` share exactly that rule, one per direction.
  */
@@ -768,11 +723,6 @@ function displayFieldValue(quantity: Quantity | null, value: unknown, units: Uni
  * they need no conversion and no special case — the loop copies them every time,
  * which is exactly right, because `[]` is a real recorded value meaning "none"
  * and not an absent one.
- *
- * `status` needs no such exemption and gets none: it is never `null` either
- * (§2.4's control always holds one of its two states), so the loop below copies
- * it every time and a created dive states plainly which one it is, rather than
- * leaning on `createDive`'s own `?? 'logged'` fallback to fill the gap.
  *
  * **`units` is what the diver typed in, and this is where it stops being true of the
  * data.** A `DiveFormValues` holds the figures the diver actually read and typed —
@@ -1044,13 +994,10 @@ export function withCourseOnlyForTraining<
  * something. Sending nothing for an emptied field is the opposite failure: the diver
  * deletes a value, the app says "saved", and the old value is still there.
  *
- * **`status` goes through that same diff, and through nothing else.** It is a form field
- * now (`optionalStatus` above), so completing a planned dive (§2.4) is simply the case
- * where the control the diver was looking at says `logged` and the stored dive says
- * `planned` — a change like any other, named in the patch for the same reason a changed
- * depth is. It is emphatically NOT inferred from the stored status: a caller that added
- * `patch.status = 'logged'` whenever the dive was planned would complete a dive whose
- * site name the diver only came back to correct, which is the bug this replaced.
+ * **`status` is not a form field.** A dive has no Logged/Planned control any more (issue #40:
+ * every dive is a dive, and what is still missing from one is read off its fields, never a
+ * stored state), so neither the new-dive input nor this patch ever names it. A new row takes
+ * the db's `'logged'` default; the patch leaves a stored status alone.
  *
  * **`units` converts each figure back to SI *before* it is compared, and the order is the
  * whole point.** The form holds what the diver read — `81 ft` over a dive stored as

@@ -49,8 +49,9 @@ export interface EditDiveHref {
 const OPEN_AS_PARAM = 'openAs' satisfies keyof EditDiveHref['params'];
 
 /**
- * Editing a dive as it stands — the form opens on the dive's own status, so a planned
- * dive stays planned and a logged one stays logged unless the diver says otherwise.
+ * Editing a dive as it stands. (The form no longer reads the `openAs` param below — it has no
+ * Logged/Planned control since issue #40 — which is why `completeDiveHref` and `openAsStatus`
+ * are only waiting for their last callers to go.)
  */
 export function editDiveHref(id: string): EditDiveHref {
   return { pathname: '/dive/[id]/edit', params: { id } };
@@ -81,4 +82,19 @@ export function openAsStatus(params: { [key: string]: string | string[] | undefi
   const raw = params[OPEN_AS_PARAM];
   const value = Array.isArray(raw) ? raw[0] : raw;
   return value === 'logged' || value === 'planned' ? value : undefined;
+}
+
+/**
+ * The link to `/dive/[id]/fill` — the "Fill in" page (issue #40) that shows only what a dive
+ * is still missing. Its own route rather than a param on `/edit`, so the form needs no
+ * second way to be told what it is: `mode` comes from which route rendered it.
+ */
+export interface FillDiveHref {
+  /** The route template, checked by typed routes against `src/app/dive/[id]/fill.tsx`. */
+  pathname: '/dive/[id]/fill';
+  params: { id: string };
+}
+
+export function fillDiveHref(id: string): FillDiveHref {
+  return { pathname: '/dive/[id]/fill', params: { id } };
 }

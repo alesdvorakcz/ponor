@@ -1,4 +1,4 @@
-import { completeDiveHref, editDiveHref, openAsStatus } from './editDiveLink';
+import { completeDiveHref, editDiveHref, fillDiveHref, openAsStatus } from './editDiveLink';
 
 /**
  * The link to `/dive/[id]/edit`, from both ends.
@@ -23,6 +23,12 @@ describe('opening the edit form', () => {
     // flip the form's §2.4 control for a diver who only came to fix a note, which is the
     // whole class of defect this milestone removed.
     expect(openAsStatus(editDiveHref('d1').params)).toBeUndefined();
+  });
+});
+
+describe('opening the fill-in page', () => {
+  it('names the route template and the dive, like the edit link', () => {
+    expect(fillDiveHref('d1')).toEqual({ pathname: '/dive/[id]/fill', params: { id: 'd1' } });
   });
 });
 
