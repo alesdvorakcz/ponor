@@ -11,13 +11,7 @@ import { type DivePatch } from '../db/dives';
 import { useDives } from '../db/useDives';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { assignDiveNumbers } from '../domain/diveNumber';
-import {
-  measuredChanges,
-  mergedPatch,
-  proposePairing,
-  type MeasuredField,
-  type MergeChoices,
-} from '../domain/import/profileMerge';
+import { measuredChanges, mergedPatch, type MeasuredField, type MergeChoices } from '../domain/import/profileMerge';
 import { type ImportedDive } from '../domain/import/types';
 import { type Dive } from '../domain/types';
 import { formatDepth, formatDiveDate, formatDuration, formatTemperature } from '../format/display';
@@ -28,6 +22,15 @@ import { forgetProfile, pendingProfile, type PendingProfile } from '../navigatio
 import { resolveScheme } from '../theme/resolve';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import {
+  ChangeRow,
+  GasGroup,
+  gasView,
+  PairingSheet,
+  SettingsGroup,
+  useMergeChoices,
+  type GasView,
+} from './AddProfileGas';
 import { notifyAttachRefusalIn } from './attachRefusal';
 
 /**
@@ -121,6 +124,8 @@ interface PageView {
   /** The dive's new number, and the group whose row moved it. */
   becomes: { number: number; in: ListedRow['kind'] } | null;
   otherDay: string | null;
+  /** *Gas & cylinders* and *From the computer's settings*; null for a file that names no gas. */
+  gas: GasView | null;
 }
 
 function pageView(
@@ -137,7 +142,7 @@ function pageView(
   const sub = t('addProfile.sub', { number: numbers.get(dive.id) ?? '—', date: formatDiveDate(dive.date), device });
   // Spec §5: the dive already carries this file, so the merge happened before. Running it again
   // would offer back what the diver refused, preselected.
-  if (entry.same) return { sub, preview: dive, patch: null, changes: [], fills: [], becomes: null, otherDay: null };
+  if (entry.same) return { sub, preview: dive, patch: null, changes: [], fills: [], becomes: null, otherDay: null, gas: null };
 
   const patch = mergedPatch(dive, imported, source, choices);
   const preview = { ...dive, ...patch } as Dive;
@@ -157,6 +162,7 @@ function pageView(
     fills: rows.filter((row) => row.kind === 'fill'),
     becomes: next === null || mover === undefined ? null : { number: next, in: mover.kind },
     otherDay,
+    gas: gasView(dive.tanks, imported.dive.tanks ?? [], choices, preview.tanks, units),
   };
 }
 
@@ -181,13 +187,15 @@ export interface AddProfileScreenProps {
  * file's profile (§0.4: no card without a real series); the notice when the file is from another
  * day; *Will change* — each measured value that differs, with the diver's own under it, date first;
  * *Will be filled in*; the line naming the dive's new number when the file moves it, closing the
- * group that moved it; the line saying everything else stays; *Add profile* in the inverted bar.
- * A group with nothing in it is not drawn. A file already on the dive (`same`) shows the profile,
- * a line saying so, and the button, which writes its samples only.
+ * group that moved it; *Gas & cylinders* — which cylinder each gas in the file is, and the
+ * pressures it measured there; *From the computer's settings* — two pills per setting; the line
+ * saying everything else stays; *Add profile* in the inverted bar. A group with nothing in it is
+ * not drawn. A file already on the dive (`same`) shows the profile, a line saying so, and the
+ * button, which writes its samples only.
  *
- * **The patch is built from `choices`** (the merge's pairing and refused settings), held from the
- * first render at the merge's own proposal, so the page writes the right dive before anything lets
- * the diver change them.
+ * **The patch is built from `choices`** (the merge's pairing and refused settings), which start at
+ * the merge's own proposal and change only through the gas groups and the pairing sheet
+ * (`AddProfileGas.tsx`, which owns them) — so what is listed and what is written are one patch.
  *
  * **Saving**: a ref turns a second press away before the first has rendered anything (the form's
  * reason, DESIGN.md §10). What the page showed is held from the press, so the write landing under
@@ -347,10 +355,10 @@ function AddProfileBody({
   onSave,
 }: AddProfileBodyProps) {
   const { imported } = entry;
-  const [choices] = useState<MergeChoices>(() => ({
-    pairing: proposePairing(dive.tanks, imported.dive.tanks ?? []),
-    refused: new Set<string>(),
-  }));
+  const gases = imported.dive.tanks ?? [];
+  const { choices, move, choose } = useMergeChoices(dive.tanks, gases);
+  // The gas whose pairing sheet is up.
+  const [sheetGas, setSheetGas] = useState<number | null>(null);
 
   const view = confirmed ?? pageView(dive, logbook, numbers, entry, choices, units);
   const saving = confirmed !== null;
@@ -374,9 +382,29 @@ function AddProfileBody({
           )}
           <MeasuredGroup title={t('addProfile.changes')} rows={view.changes} becomes={becomesIn('change')} styles={styles} />
           <MeasuredGroup title={t('addProfile.fills')} rows={view.fills} becomes={becomesIn('fill')} styles={styles} />
+          {view.gas !== null && (
+            <GasGroup rows={view.gas.pairings} styles={styles} disabled={saving} onOpen={setSheetGas} />
+          )}
+          {view.gas !== null && view.gas.settings.length > 0 && (
+            <SettingsGroup rows={view.gas.settings} styles={styles} disabled={saving} onChoose={choose} />
+          )}
           <Text style={styles.addProfileAside}>{t(entry.same ? 'addProfile.already' : 'addProfile.stays')}</Text>
         </View>
       </ScrollView>
+      {sheetGas !== null && !saving && (
+        <PairingSheet
+          gas={sheetGas}
+          tanks={dive.tanks}
+          gases={gases}
+          pairing={choices.pairing}
+          styles={styles}
+          onPick={(to) => {
+            move(sheetGas, to);
+            setSheetGas(null);
+          }}
+          onClose={() => setSheetGas(null)}
+        />
+      )}
       {/* The form's failed-save banner, between the scroll and the bar, visible without scrolling. */}
       {saveError !== null && (
         <View style={styles.formSaveError}>
@@ -420,31 +448,9 @@ function MeasuredGroup({
         <Text style={styles.fillClusterTitle}>{title}</Text>
       </View>
       {rows.map((row) => (
-        <MeasuredRow key={row.field} row={row} styles={styles} />
+        <ChangeRow key={row.field} label={t(FIELD_LABEL[row.field])} value={row.value} yours={row.yours} styles={styles} />
       ))}
       {becomes !== null && <Text style={styles.addProfileLine}>{t('addProfile.becomes', { number: becomes })}</Text>}
     </>
-  );
-}
-
-/** A form row that only reads: the field's name, the computer's value in ink, and under a changed
- * one what the diver had. Announced as one sentence. */
-function MeasuredRow({ row, styles }: { row: ListedRow; styles: Styles }) {
-  const label = t(FIELD_LABEL[row.field]);
-  const yours = row.yours === null ? null : t('addProfile.yours', { value: row.yours });
-  return (
-    <View
-      style={styles.formField}
-      accessible
-      accessibilityLabel={t('field.labelValue', { label, value: yours === null ? row.value : `${row.value}, ${yours}` })}
-    >
-      <View style={styles.formFieldRow}>
-        <Text style={styles.formFieldLabel}>{label}</Text>
-        <View style={styles.changeValue}>
-          <Text style={styles.detailValue}>{row.value}</Text>
-          {yours !== null && <Text style={styles.changeValueYours}>{yours}</Text>}
-        </View>
-      </View>
-    </View>
   );
 }

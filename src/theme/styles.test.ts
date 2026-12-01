@@ -1228,6 +1228,10 @@ describe('the app content column', () => {
     // The *Add profile* page's other-day notice (#25): a card, so its padding is inside it; its
     // outer edge is the column, asserted with the other notices below.
     'profileNotice',
+    // The same page's setting pill (`valuePill`, the padding inside the pill around its words) and
+    // a card of its pairing sheet, which stands inside the record sheet's 8 like that sheet's own.
+    'valuePill',
+    'pairingOption',
     // A map mark's own pills: the padding inside the count pill and inside a name beside a mark,
     // at map scale (issue #84). Nothing about them is where a screen's content begins — they are
     // not on a screen's column at all, they are on Apple's cartography.

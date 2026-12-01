@@ -1000,6 +1000,28 @@ export const en = {
       otherDay: 'This file is from {{file}}, the dive from {{dive}}. Check it is the right file.',
       stays: 'Site, buddy, notes, gear and the rest stay as you wrote them.',
       already: "This file's values are already on this dive.",
+      /** *Gas & cylinders* (spec §4, board strip 4): one row per gas the file names, the cylinder
+       * it goes to, and the sheet that changes it. */
+      gas: 'Gas & cylinders',
+      gasN: 'Gas {{n}}',
+      transmitter: 'transmitter',
+      dontUse: "Don't use",
+      addCylinder: 'Add as a new cylinder',
+      addCylinderMeta: 'a cylinder this dive did not list yet',
+      dontUseMeta: 'a mix set on the computer, not a cylinder you carried',
+      goesTo: 'goes to',
+      gasHere: 'gas {{n}} goes here',
+      keepsPressures: '{{cylinder}} keeps your pressures, {{range}}: the file has one transmitter.',
+      /** *From the computer's settings* (spec §3, strip 3): two pills per setting, each naming
+       * where its value comes from in a small word beside it. `field` in `sidemount` is the
+       * setting's own label, lower-cased by the page. */
+      settings: 'From the computer’s settings',
+      settingsNote: 'The computer’s value is chosen. Tap yours to keep it.',
+      computer: 'computer',
+      yoursWord: 'yours',
+      assumed: 'assumed',
+      leaveEmpty: 'Leave empty',
+      sidemount: 'Sidemount · {{field}}',
       save: 'Add profile',
       saveFailed: "Couldn't save. Try again.",
       alreadyTitle: 'This profile is already on dive #{{number}}',

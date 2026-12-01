@@ -122,13 +122,16 @@ function textIn(screen: RenderResult): string[] {
 
 const CHANGES = () => t('addProfile.changes');
 const FILLS = () => t('addProfile.fills');
+const GAS = () => t('addProfile.gas');
+const SETTINGS = () => t('addProfile.settings');
 
 /** The lines of one group, from under its title to the next group's title or the *stays* line. */
 function group(lines: string[], title: string): string[] | null {
   const start = lines.indexOf(title);
   if (start === -1) return null;
   const rest = lines.slice(start + 1);
-  const end = rest.findIndex((line) => line === CHANGES() || line === FILLS() || line === t('addProfile.stays'));
+  const ends = [CHANGES(), FILLS(), GAS(), SETTINGS(), t('addProfile.stays')];
+  const end = rest.findIndex((line) => ends.includes(line));
   return end === -1 ? rest : rest.slice(0, end);
 }
 
@@ -321,6 +324,8 @@ describe('the same file again', () => {
     expect(lines).toContain("This file's values are already on this dive.");
     expect(group(lines, CHANGES())).toBeNull();
     expect(group(lines, FILLS())).toBeNull();
+    expect(group(lines, GAS())).toBeNull();
+    expect(group(lines, SETTINGS())).toBeNull();
     expect(lines).not.toContain(t('addProfile.stays'));
     expect(lines.some((line) => line.startsWith('This file is from'))).toBe(false);
     expect(findControl(screen, SAVE())).toBeDefined();
@@ -335,6 +340,319 @@ describe('the same file again', () => {
       patch: null,
       series: IMPORTED.series,
     });
+  });
+});
+
+/** A cylinder with nothing said about it but what a case names. */
+function cyl(over: Partial<Tank>): Tank {
+  return {
+    role: 'back', material: null, configuration: 'single', sizeL: null, workingBar: null,
+    o2Pct: 21, hePct: null, startBar: null, endBar: null, sizeBasis: null, ...over,
+  };
+}
+
+/** A mix as the importer reads one off the watch: no material, no rig, O₂ and He as figures. */
+function gasOnWatch(over: Partial<Tank>): Tank {
+  return cyl({ configuration: null, hePct: 0, ...over });
+}
+
+/** The committed file, its gases replaced by the case's own. */
+function fileWith(gases: Tank[]): PendingProfile {
+  return entry({ imported: { ...IMPORTED, dive: { ...FILE, tanks: gases } } });
+}
+
+/** The dive the file goes on: its measured values the file's, so only the gas groups are drawn. */
+const onDive = (tanks: Tank[]) => dive({ id: 'target', ...AS_FILE, tanks });
+
+/** A setting's pill, by the row it stands in, its value and where the value comes from. */
+function pillLabel(row: string, value: string, source?: 'computer' | 'yoursWord' | 'assumed'): string {
+  const said = source === undefined ? value : `${value}, ${t(`addProfile.${source}`)}`;
+  return t('field.labelValue', { label: row, value: said });
+}
+
+function isSelected(screen: RenderResult, label: string): boolean | undefined {
+  const node = findControl(screen, label);
+  if (!node) throw new Error(`AddProfileScreen rendered no control labelled ${label}`);
+  return node.props.accessibilityState?.selected;
+}
+
+/** The text of the pairing sheet, when it is up: the one view a screen reader is held inside. */
+function sheetLines(screen: RenderResult): string[] | null {
+  const sheet = (screen.root?.queryAll((n) => n.props?.accessibilityViewIsModal === true) ?? [])[0];
+  if (!sheet) return null;
+  return sheet
+    .queryAll((n) => n.type === 'Text')
+    .flatMap((n) => n.children)
+    .filter((c): c is string => typeof c === 'string');
+}
+
+/** The patch the one press of *Add profile* handed the writer. */
+async function savedPatch(screen: RenderResult) {
+  await press(screen, SAVE());
+  expect(mockAttach).toHaveBeenCalledTimes(1);
+  return mockAttach.mock.calls[0][2].patch;
+}
+
+const pairingRow = (title: string, target: string) => t('field.labelValue', { label: title, value: target });
+
+// Spec §2 item 5 and §4 (board strip 4): one row per gas the file names, the cylinder it goes to,
+// and under it what the computer's transmitter measured there.
+describe('the gases and cylinders', () => {
+  it('pairs each gas with a cylinder, and lists its pressures under it with the diver’s own', async () => {
+    const screen = await renderPage(
+      onDive([cyl({ sizeL: 15, workingBar: 232, startBar: 200, endBar: 50 })]),
+      { pending: fileWith([gasOnWatch({ sizeL: 12, workingBar: 200, startBar: 198, endBar: 62 })]) },
+    );
+    expect(group(textIn(screen), GAS())).toEqual([
+      'Gas 1 · Air',
+      'transmitter',
+      '→',
+      'Back gas · 15 l',
+      t('field.pressure'),
+      '198 → 62 bar',
+      'yours: 200 → 50 bar',
+    ]);
+  });
+
+  it('opens the sheet for a gas’s row, and a cylinder another gas held leaves that gas unused', async () => {
+    const screen = await renderPage(
+      onDive([
+        cyl({ sizeL: 12, startBar: 200, endBar: 60 }),
+        cyl({ role: 'deco', sizeL: 7, o2Pct: 50 }),
+      ]),
+      {
+        pending: fileWith([
+          gasOnWatch({ startBar: 205, endBar: 58 }),
+          gasOnWatch({ role: 'deco', o2Pct: 50 }),
+          gasOnWatch({ role: 'deco', o2Pct: 80 }),
+        ]),
+      },
+    );
+    expect(group(textIn(screen), GAS())).toEqual([
+      'Gas 1 · Air',
+      'transmitter',
+      '→',
+      'Back gas · 12 l',
+      t('field.pressure'),
+      '205 → 58 bar',
+      'yours: 200 → 60 bar',
+      'Gas 2 · EAN50',
+      '→',
+      'Deco · 7 l',
+      'Gas 3 · EAN80',
+      '→',
+      "Don't use",
+    ]);
+    expect(sheetLines(screen)).toBeNull();
+
+    await press(screen, pairingRow('Gas 3 · EAN80', "Don't use"));
+    expect(sheetLines(screen)).toEqual([
+      'Gas 3 · EAN80',
+      'goes to',
+      'Back gas · 12 l · Air',
+      'gas 1 goes here',
+      'Deco · 7 l · EAN50',
+      'gas 2 goes here',
+      'Add as a new cylinder',
+      'a cylinder this dive did not list yet',
+      "Don't use",
+      'a mix set on the computer, not a cylinder you carried',
+      'Cancel',
+    ]);
+    expect(isSelected(screen, "Don't use")).toBe(true);
+    expect(isSelected(screen, 'Deco · 7 l · EAN50')).toBe(false);
+
+    await press(screen, 'Deco · 7 l · EAN50');
+    expect(sheetLines(screen)).toBeNull();
+    expect(group(textIn(screen), GAS())?.slice(7)).toEqual([
+      'Gas 2 · EAN50',
+      '→',
+      "Don't use",
+      'Gas 3 · EAN80',
+      '→',
+      'Deco · 7 l',
+    ]);
+  });
+
+  it('closes the sheet on Cancel and changes nothing', async () => {
+    const screen = await renderPage(onDive([cyl({ sizeL: 15 })]), { pending: fileWith([gasOnWatch({ sizeL: 12 })]) });
+    await press(screen, pairingRow('Gas 1 · Air', 'Back gas · 15 l'));
+    expect(isSelected(screen, 'Back gas · 15 l · Air')).toBe(true);
+    await press(screen, t('common.cancel'));
+    expect(sheetLines(screen)).toBeNull();
+    expect(findControl(screen, pairingRow('Gas 1 · Air', 'Back gas · 15 l'))).toBeDefined();
+  });
+
+  // Board strip 4, frame 3: one transmitter on a sidemount rig.
+  it('says the other side of a sidemount pair keeps the diver’s pressures, and names its settings for the pair', async () => {
+    const side = { sizeL: 11.1, material: 'alu', workingBar: 207 } as const;
+    const screen = await renderPage(
+      onDive([
+        cyl({ role: 'left', ...side, startBar: 200, endBar: 70 }),
+        cyl({ role: 'right', ...side, startBar: 200, endBar: 80 }),
+      ]),
+      { pending: fileWith([gasOnWatch({ sizeL: 12, workingBar: 200, startBar: 205, endBar: 75 })]) },
+    );
+    const lines = textIn(screen);
+    expect(group(lines, GAS())).toEqual([
+      'Gas 1 · Air',
+      'transmitter',
+      '→',
+      'Left · 11.1 l',
+      t('field.pressure'),
+      '205 → 75 bar',
+      'yours: 200 → 70 bar',
+      'Right keeps your pressures, 200 → 80 bar: the file has one transmitter.',
+    ]);
+    expect(group(lines, SETTINGS())).toEqual([
+      'The computer’s value is chosen. Tap yours to keep it.',
+      'Sidemount · size',
+      '12 l',
+      'computer',
+      '11.1 l',
+      'yours',
+      'Sidemount · working pressure',
+      '200 bar',
+      'computer',
+      '207 bar',
+      'yours',
+    ]);
+  });
+
+  it('draws no gas group for a file that names no gas', async () => {
+    const screen = await renderPage(onDive([cyl({ sizeL: 15 })]), { pending: fileWith([]) });
+    const lines = textIn(screen);
+    expect(group(lines, GAS())).toBeNull();
+    expect(group(lines, SETTINGS())).toBeNull();
+  });
+});
+
+// Spec §3 (board strip 3, the owner's pick A): what was only set on the watch is offered as two
+// pills, the computer's chosen.
+describe('the computer’s settings', () => {
+  const fifteen = () => onDive([cyl({ sizeL: 15, startBar: 200, endBar: 50 })]);
+  const twelve = () => fileWith([gasOnWatch({ sizeL: 12, workingBar: 200 })]);
+
+  it('offers each setting as two pills, the computer’s chosen, and the diver’s or Leave empty beside it', async () => {
+    const screen = await renderPage(fifteen(), { pending: twelve() });
+    expect(group(textIn(screen), SETTINGS())).toEqual([
+      'The computer’s value is chosen. Tap yours to keep it.',
+      'Size',
+      '12 l',
+      'computer',
+      '15 l',
+      'yours',
+      'Working pressure',
+      '200 bar',
+      'computer',
+      'Leave empty',
+    ]);
+    expect(isSelected(screen, pillLabel('Size', '12 l', 'computer'))).toBe(true);
+    expect(isSelected(screen, pillLabel('Size', '15 l', 'yoursWord'))).toBe(false);
+    expect(isSelected(screen, pillLabel('Working pressure', '200 bar', 'computer'))).toBe(true);
+    expect(isSelected(screen, pillLabel('Working pressure', 'Leave empty'))).toBe(false);
+  });
+
+  it('keeps the diver’s value when it is tapped, and the computer’s when that is tapped back', async () => {
+    const screen = await renderPage(fifteen(), { pending: twelve() });
+    await press(screen, pillLabel('Size', '15 l', 'yoursWord'));
+    await press(screen, pillLabel('Working pressure', 'Leave empty'));
+    expect(isSelected(screen, pillLabel('Size', '15 l', 'yoursWord'))).toBe(true);
+    expect(isSelected(screen, pillLabel('Size', '12 l', 'computer'))).toBe(false);
+    await press(screen, pillLabel('Working pressure', '200 bar', 'computer'));
+
+    const patch = await savedPatch(screen);
+    expect(patch.tanks).toHaveLength(1);
+    expect(patch.tanks[0]).toMatchObject({ sizeL: 15, workingBar: 200, startBar: 200, endBar: 50 });
+  });
+
+  it('leaves the field empty when Leave empty is tapped', async () => {
+    const screen = await renderPage(fifteen(), { pending: twelve() });
+    await press(screen, pillLabel('Working pressure', 'Leave empty'));
+    const patch = await savedPatch(screen);
+    expect(patch.tanks[0]).toMatchObject({ sizeL: 12, workingBar: null });
+  });
+
+  // Spec §3: an assumed cylinder is one unit, offered once, against the assumption's own name.
+  it('offers an assumed cylinder as one row, against the assumption by name', async () => {
+    const al80 = cyl({ sizeL: 11.1, material: 'alu', workingBar: 207, sizeBasis: 'assumed' });
+    const screen = await renderPage(onDive([al80]), { pending: twelve() });
+    expect(group(textIn(screen), SETTINGS())).toEqual([
+      'The computer’s value is chosen. Tap yours to keep it.',
+      'Size',
+      '12 l · 200 bar',
+      'computer',
+      'AL80',
+      'assumed',
+    ]);
+    await press(screen, pillLabel('Size', 'AL80', 'assumed'));
+    const patch = await savedPatch(screen);
+    expect(patch.tanks[0]).toMatchObject({ sizeL: 11.1, material: 'alu', workingBar: 207, sizeBasis: 'assumed' });
+  });
+
+  // Spec §3: equal at display precision is equal — and the computer's precise figure is written.
+  it('does not draw a setting whose two values read the same, and still writes the computer’s', async () => {
+    // 200.3 bar and 200 bar both read *200 bar*; the mix beside them does differ.
+    const screen = await renderPage(onDive([cyl({ sizeL: 12, workingBar: 200.3, o2Pct: 32 })]), { pending: twelve() });
+    expect(group(textIn(screen), SETTINGS())).toEqual([
+      'The computer’s value is chosen. Tap yours to keep it.',
+      t('field.gas'),
+      'Air',
+      'computer',
+      'EAN32',
+      'yours',
+    ]);
+    const patch = await savedPatch(screen);
+    expect(patch.tanks[0]).toMatchObject({ sizeL: 12, workingBar: 200, o2Pct: 21 });
+  });
+
+  // Controller ruling: only a 'value' offer may be hidden as alike. Taking the computer's over an
+  // assumption still changes what is stored (the size becomes a fact), so it is always drawn.
+  it('draws an assumption even when it reads the same as the computer’s value', async () => {
+    const assumed9 = cyl({ sizeL: 9, sizeBasis: 'assumed' });
+    const screen = await renderPage(onDive([assumed9]), { pending: fileWith([gasOnWatch({ sizeL: 9 })]) });
+    expect(group(textIn(screen), SETTINGS())).toEqual([
+      'The computer’s value is chosen. Tap yours to keep it.',
+      'Size',
+      '9 l',
+      'computer',
+      '9 l',
+      'assumed',
+    ]);
+  });
+
+  // Controller ruling: refusals are keyed by gas, so a refusal made against one cylinder must not
+  // follow the gas to another — "keep your 15 l" would become "leave the new cylinder empty".
+  it('forgets what was refused for a gas once that gas is paired elsewhere', async () => {
+    const screen = await renderPage(fifteen(), { pending: fileWith([gasOnWatch({ sizeL: 12 })]) });
+    await press(screen, pillLabel('Size', '15 l', 'yoursWord'));
+    await press(screen, pairingRow('Gas 1 · Air', 'Back gas · 15 l'));
+    await press(screen, 'Add as a new cylinder');
+
+    expect(isSelected(screen, pillLabel('Deco · size', '12 l', 'computer'))).toBe(true);
+    expect(isSelected(screen, pillLabel('Deco · size', 'Leave empty'))).toBe(false);
+    const patch = await savedPatch(screen);
+    expect(patch.tanks).toHaveLength(2);
+    expect(patch.tanks[0]).toMatchObject({ role: 'back', sizeL: 15, startBar: 200, endBar: 50 });
+    expect(patch.tanks[1]).toMatchObject({ role: 'deco', sizeL: 12, o2Pct: 21 });
+  });
+
+  // Controller ruling R6: a sync pull that changes the dive's cylinders under the page would leave
+  // each gas pointing at an index that is now another cylinder.
+  it('proposes the pairing again, and forgets the refusals, when the dive’s cylinders change under the page', async () => {
+    const back = cyl({ sizeL: 15, startBar: 200, endBar: 50 });
+    const screen = await renderPage(onDive([back]), { pending: fileWith([gasOnWatch({ sizeL: 12 })]) });
+    await press(screen, pillLabel('Size', '15 l', 'yoursWord'));
+
+    const deco = cyl({ role: 'deco', sizeL: 7, o2Pct: 50 });
+    stubDives([onDive([deco, back])], [['target', 131]]);
+    await screen.rerender(<AddProfileScreen diveId="target" token={TOKEN} />);
+
+    expect(group(textIn(screen), GAS())?.slice(0, 3)).toEqual(['Gas 1 · Air', '→', 'Back gas · 15 l']);
+    expect(isSelected(screen, pillLabel('Back gas · size', '12 l', 'computer'))).toBe(true);
+    const patch = await savedPatch(screen);
+    expect(patch.tanks[0]).toEqual(deco);
+    expect(patch.tanks[1]).toMatchObject({ role: 'back', sizeL: 12 });
   });
 });
 

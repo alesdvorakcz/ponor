@@ -3684,6 +3684,145 @@ function build(scheme: ColorScheme) {
       paddingTop: 22,
       paddingHorizontal: CONTENT_INSET,
     },
+    // **Gas & cylinders** (strip 4): one row per gas the file names — *Gas 1 · Air* over
+    // *transmitter* when the gas recorded pressures, and trailing it an arrow and the cylinder it
+    // goes to. A row on the form's hairline at the board's 56, since it holds two lines; a press
+    // opens the pairing sheet. **No chevron**, where the board draws one: §0.6 spends the chevron
+    // on in-place disclosure, and how a pressable row shows itself is #5's to decide.
+    pairingRow: {
+      ...hairlineRow,
+      minHeight: 56,
+      paddingVertical: 8,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    pairingGas: {
+      flexShrink: 1,
+      gap: 1,
+    },
+    pairingGasLabel: {
+      fontFamily: fonts['sans-medium'],
+      fontSize: 15,
+      color: theme.fg,
+    },
+    pairingTransmitter: {
+      ...rowTag,
+      lineHeight: 14,
+    },
+    pairingTarget: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      flexShrink: 1,
+    },
+    pairingArrow: {
+      fontFamily: fonts.mono,
+      fontSize: 13,
+      color: theme.fgMuted,
+    },
+    pairingTargetText: {
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      color: theme.fg,
+      flexShrink: 1,
+    },
+    // **The pairing sheet** (strip 4, frame 2): the record sheet's grammar — scrim, sheet, header,
+    // Cancel (`recordSheet*`) — with one card per choice, 8 apart. A card is the record sheet's
+    // `sheetItem` card at the board's 56 for a choice rather than an act: its words over a muted
+    // mono line (`recordSheetActionLabel` / `recordSheetActionMeta`), and the chosen one checked in
+    // ink at the trailing edge, in a box held empty on the others so their words do not shift.
+    pairingSheetOptions: {
+      gap: 8,
+    },
+    pairingOption: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      minHeight: 56,
+      paddingVertical: 10,
+      paddingHorizontal: 16,
+      borderRadius: 14,
+      backgroundColor: theme.sheetItem,
+    },
+    pairingOptionText: {
+      flex: 1,
+      gap: 2,
+    },
+    pairingOptionCheck: {
+      width: 18,
+      alignItems: 'center',
+    },
+    // The check's ink, read back as `.color` for `SymbolView`'s `tintColor`, as `profileNoticeInk` is.
+    pairingOptionInk: {
+      color: theme.fg,
+    },
+    // **From the computer's settings** (strip 3, the owner's pick A). The note tucked 4 up under
+    // the cluster label, as the board sets it, with 12 before the first row.
+    settingsNote: {
+      ...monoAside,
+      marginTop: -4,
+      paddingBottom: 12,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    // One offered setting on the form's hairline: its label, then its two pills on one line.
+    settingRow: {
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 10,
+      paddingBottom: 12,
+      gap: 8,
+    },
+    settingLabel: rowLabel,
+    // The pills' line. Each pill stands in §0.5's 48 (`valueTarget`), 6 more than the pill above
+    // and below it; this line hands those 6 back, so the row keeps the board's spacing and only
+    // the target is bigger than what is drawn.
+    settingValues: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      columnGap: 8,
+      marginVertical: -6,
+    },
+    valueTarget: {
+      minHeight: 48,
+      minWidth: 48,
+      justifyContent: 'center',
+    },
+    // **`valuePill`** (the board's token): 36 tall, fully round, `surface` at rest and inverted ink
+    // when chosen — the chips' pair (`selectedFill` / `selectedInk`, §0.6: the chosen thing is the
+    // inverted thing). A figure is mono with tabular figures, a word Archivo medium, both 14; the
+    // small mono word beside it says where the value comes from, at 0.7 of the pill's own ink.
+    // `minHeight`, so a large text size grows the pill rather than clipping it.
+    valuePill: {
+      minHeight: 36,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      paddingHorizontal: 14,
+      borderRadius: 999,
+      backgroundColor: theme.surface,
+    },
+    valuePillChosen: selectedFill,
+    valuePillWord: {
+      fontFamily: fonts['sans-medium'],
+      fontSize: 14,
+      color: theme.fg,
+    },
+    valuePillFigure: {
+      fontFamily: fonts['mono-medium'],
+      fontSize: 14,
+      fontVariant: ['tabular-nums'],
+      color: theme.fg,
+    },
+    valuePillSource: {
+      fontFamily: fonts.mono,
+      fontSize: 11,
+      color: theme.fg,
+      opacity: 0.7,
+    },
+    valuePillInkChosen: selectedInk,
     // **A field is a row, not a box** (DESIGN.md §0.6, M1d design pass) — the root every
     // field on this form shares: FormField.tsx, DateTimeField.tsx, and `OptionChips` in
     // DiveFormScreen.tsx. It is `detailRow` one screen over, made
