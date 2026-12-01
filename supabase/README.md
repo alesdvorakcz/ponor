@@ -984,3 +984,10 @@ place of `dives.equipment`, and file 4. From here a build from before #58 does n
 pasted by the owner before its PR merged, as one script expanded from the block: file 2 (creating
 `dive_regions`), the four `dive_sites` columns, files 3, 9, 8 and 4. A build from before #91 keeps syncing
 after it; the build that has #91 follows the merge, and its first pull is a full one (device migration 0014).
+
+**The ninth run, 2026-12-02 (#28).** [Applying #28](#applying-28-to-a-project-that-already-has-files-19),
+pasted by the owner before its PR merged, as one script: file 3's six guest statements, file 4 and file 6.
+Checked in the same editor: `has_function_privilege('anon', 'public.pull_catalogue(timestamptz)', 'execute')`
+**true**, `has_table_privilege('anon', 'public.dive_sites', 'select')` **true**, the same for `insert`
+**false**, and three `*_select_guest` policies. From here a build from before #28 must not be used signed out
+(see the section); the build that has #28 follows the merge.
