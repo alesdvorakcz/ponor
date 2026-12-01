@@ -19,7 +19,10 @@ and a `push_changes` that changes only the columns a pushed row carries; what to
 [Applying #91](#applying-91-to-a-project-that-already-has-files-18).
 \#28 lets a guest — a phone with no account — read the community catalogue: `anon` SELECT on the three
 catalogue tables, a new `pull_catalogue` in file 4, and file 6's searches answering without a session;
-what to paste is [Applying #28](#applying-28-to-a-project-that-already-has-files-19). **No one working in this repository has credentials for
+what to paste is [Applying #28](#applying-28-to-a-project-that-already-has-files-19).
+\#76's catalogue import adds six server-only columns to file 9's facts and review notes; what to paste
+is [Applying #76](#applying-76-to-a-project-that-already-has-files-19), and a project the catalogue
+reset may run on is [marked as a test project](#marking-a-project-as-a-test-project). **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
 the CLI is supported but not required, and nothing assumes a linked project.
@@ -517,6 +520,60 @@ RLS, table grants, function privileges, indexes, triggers). On it:
 **true**, as are the twelve other functions file 4 and file 6 grant `anon` by name. **#60** revokes the
 rest — the EXECUTE the project's default privileges give `anon` on every other function — and must leave
 these thirteen and `site_details` alone.
+
+### Applying #76 to a project that already has files 1–9
+
+\#76's import (`scripts/catalogue/`) writes each research result's facts and review notes as they are,
+and two of #91's server-only tables lack columns for that. On the project it is six columns, nothing
+else:
+
+- `dive_site_facts`: `fact_key` (the result's own id for the fact), `scope` (site or area),
+  `published` and `unpublished_because` (#92's check's verdict on the fact);
+- `dive_site_review_notes`: `research_version` and `researched_at`, which mark a note as research's
+  and say which pass wrote it (a note the admin writes has neither).
+
+`create table if not exists` does not alter a table that already exists, so they go in by `alter table`:
+
+```sql
+begin;
+alter table public.dive_site_facts
+  add column if not exists fact_key text,
+  add column if not exists scope text,
+  add column if not exists published jsonb,
+  add column if not exists unpublished_because text;
+alter table public.dive_site_review_notes
+  add column if not exists research_version integer,
+  add column if not exists researched_at timestamptz;
+commit;
+```
+
+**No build has to follow it.** Both tables are closed to every client role and no phone reads them,
+so nothing a phone pulls or sends changes. Paste it before the first import: the import writes these
+columns and fails without them, writing nothing. Pasting it twice changes nothing.
+
+### Marking a project as a test project
+
+The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its
+sources said and clears the test state hung on it (`scripts/catalogue/README.md`). It is for a project
+whose catalogue may be wrecked on purpose — before the release, the one project — and it refuses to run
+anywhere else. **What it asks is the project itself**: it runs only where this table exists and holds a
+row. No migration file creates it, so a project set up from files 1–9 is never marked by accident.
+
+```sql
+begin;
+create table if not exists public.ponor_test_project (marked_at timestamptz not null default now());
+insert into public.ponor_test_project default values;
+alter table public.ponor_test_project enable row level security;
+revoke all on table public.ponor_test_project from anon, authenticated;
+commit;
+```
+
+Closed like file 9's server tables: no client role can read or write it. **Unmark the project before
+the release** — the reset must never run on a catalogue real divers use — with one statement:
+
+```sql
+drop table public.ponor_test_project;
+```
 
 <a id="applying-m2q-to-a-project-that-already-has-files-16"></a>
 **Applying M2q to a project that already has files 1–6 is file 7 and then file 4, in that

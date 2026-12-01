@@ -101,6 +101,14 @@ create index if not exists catalogue_provenance_place_id_idx on public.catalogue
 -- a short evidence quote, and whether #92's check found the quote on the page (found · not_found ·
 -- unchecked). Quotes from other people's pages are evidence, never content — which is why no
 -- client role can read this table at all.
+--
+-- #76's import writes a result's facts as they are (scripts/catalogue/): `fact_key` is the result's
+-- own id for the fact (`f14`), which the texts' `suitable_for_basis` names; `scope` says whether it is
+-- about the site or its wider area; `published` and `unpublished_because` are #92's check's verdict on
+-- it (a fact resting on one directory alone is kept here and shown nowhere). `published` is `jsonb`
+-- holding `true` or `false` rather than `boolean`, because no column in this schema is of a type that
+-- can refuse a value (schemaParity.test.ts, §10). A research rerun replaces a site's facts whole, so
+-- none of them is ever edited in place.
 create table if not exists public.dive_site_facts (
   id uuid primary key default gen_random_uuid(),
   site_id uuid not null references public.dive_sites (id),
@@ -111,6 +119,10 @@ create table if not exists public.dive_site_facts (
   evidence_check text not null default 'unchecked',
   research_version integer,
   researched_at timestamptz,
+  fact_key text,
+  scope text,
+  published jsonb,
+  unpublished_because text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -120,12 +132,18 @@ create index if not exists dive_site_facts_site_id_idx on public.dive_site_facts
 -- Research's doubts about a place, for the admin's queue: whether the sources describe this place
 -- (`identity`), where they disagree (`conflict`), a pin or a name that looks wrong. Research never
 -- moves a pin or renames a place itself (DESIGN.md §5); it writes a note here and the admin decides.
+--
+-- `research_version` and `researched_at` say which research pass wrote a note (#76's import); a note
+-- the admin writes has neither. A rerun replaces research's notes that are still `open`, and leaves
+-- the admin's own notes and every note the admin has closed.
 create table if not exists public.dive_site_review_notes (
   id uuid primary key default gen_random_uuid(),
   site_id uuid not null references public.dive_sites (id),
   kind text not null,
   note text not null,
   status text not null default 'open',
+  research_version integer,
+  researched_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
