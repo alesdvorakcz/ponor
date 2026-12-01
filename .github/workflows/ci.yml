@@ -37,6 +37,7 @@ jobs:
       - name: Test
         run: npm test -- --ci
 
-      # Node's own test runner, for the tools in scripts/ that Jest leaves out (jest.config.js).
+      # Node's own test runner, for the tools in scripts/osm and scripts/research that Jest leaves out
+      # (jest.config.js).
       - name: Script tests
-        run: node --test 'scripts/osm/*.test.mjs'
+        run: node --test 'scripts/osm/*.test.mjs' 'scripts/research/*.test.mjs'

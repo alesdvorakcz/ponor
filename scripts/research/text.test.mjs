@@ -1,0 +1,43 @@
+// Run with `node --test 'scripts/research/*.test.mjs'` (CI runs it with the osm tests).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { normalise, htmlToText, quoteFound, wordRuns, countWords } from './text.mjs';
+
+test('a verbatim quote in Czech, Polish and German is found exactly', () => {
+  const page = normalise(htmlToText('<p>Zatopený čedičový lom v&nbsp;Rotavě</p><p>Wrak „Jana Heweliusza”</p><p>Straße zum Ein­stieg</p>').text);
+  assert.equal(quoteFound('Zatopený čedičový lom v Rotavě', page), 'exact');
+  assert.equal(quoteFound('Wrak "Jana Heweliusza"', page), 'exact');
+  assert.equal(quoteFound('Straße zum Einstieg', page), 'exact');
+});
+
+test('Greek letters survive normalisation', () => {
+  assert.equal(normalise('Ναυάγιο Ζηνοβία'), 'ναυαγιο ζηνοβια');
+});
+
+test('a quote with one word changed is found loosely, a paraphrase is not', () => {
+  const page = normalise('The wreck lies on a sandy slope between nine and thirty metres deep near the beach.');
+  assert.equal(quoteFound('The wreck lies on a sandy slope between nine and thirty metres deep', page), 'exact');
+  assert.equal(quoteFound('The wreck lies on a sandy slope between 9 and thirty metres deep near the beach', page), 'loose');
+  assert.equal(quoteFound('A ship rests on sand at 9 to 30 m', page), null);
+});
+
+test('a short quote must match exactly', () => {
+  assert.equal(quoteFound('sandy bottom', normalise('a sandy slope')), null);
+});
+
+test('htmlToText drops navigation and scripts and keeps the title', () => {
+  const { title, text } = htmlToText('<title>Dixi</title><nav>Home</nav><script>x()</script><h1>Dixi</h1><ul><li>22 m</li></ul><footer>©</footer>');
+  assert.equal(title, 'Dixi');
+  assert.equal(text, 'Dixi\n22 m');
+});
+
+test('htmlToText decodes numeric and named entities', () => {
+  assert.equal(htmlToText('<p>Tom &amp; Jerry &#8211; &#x41;&quot;</p>').text, 'Tom & Jerry – A"');
+});
+
+test('wordRuns and countWords', () => {
+  assert.deepEqual([...wordRuns('One two, three four five', 3)], ['one two three', 'two three four', 'three four five']);
+  assert.equal(countWords('Hello,  wide world!'), 3);
+  assert.equal(countWords(''), 0);
+});
