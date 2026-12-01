@@ -313,7 +313,8 @@ test('the schema knows value_not_in_quote', () => {
 test('the schema holds the figures to the ranges the check does', () => {
   const ok = assemble(makeChecked(), goodTexts(), { researchedAt: 'x', version: 1 });
   for (const [part, field, value] of [
-    ['compact', 'min_depth_m', 0], ['compact', 'wreck_sunk_year', 1500], ['compact', 'wreck_sunk_year', 2100],
+    ['compact', 'min_depth_m', 0], ['compact', 'wreck_sunk_year', -3000], ['compact', 'wreck_sunk_year', -200],
+    ['compact', 'wreck_sunk_year', 50], ['compact', 'wreck_sunk_year', 2100],
     ['details', 'visibility_min_m', 0], ['details', 'water_temp_min_c', -5], ['details', 'water_temp_max_c', 40],
   ]) {
     const result = structuredClone(ok);
@@ -321,7 +322,7 @@ test('the schema holds the figures to the ranges the check does', () => {
     assert.deepEqual(schemaErrors(result), [], `${field} ${value}`);
   }
   for (const [part, field, value] of [
-    ['compact', 'min_depth_m', -1], ['compact', 'max_depth_m', -0.5], ['compact', 'wreck_sunk_year', 1499],
+    ['compact', 'min_depth_m', -1], ['compact', 'max_depth_m', -0.5], ['compact', 'wreck_sunk_year', -3001],
     ['compact', 'wreck_sunk_year', 2101], ['compact', 'wreck_sunk_year', 1942.5], ['details', 'visibility_min_m', -1],
     ['details', 'visibility_max_m', -1], ['details', 'water_temp_min_c', -6], ['details', 'water_temp_max_c', 41],
   ]) {

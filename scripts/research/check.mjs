@@ -41,10 +41,14 @@ const UNITS = [
   ['feet', /^\s*(?:(?:ft|feet|foot)\b|′|'(?![A-Za-z]))/i],
   ['fahrenheit', /^\s*(?:[°º]\s*)?F\b/],
   ['fahrenheit', /^\s*(?:degrees?\s+|[°º]\s*)?fahrenheit\b/i],
+  // Before Christ in English and the languages of the coasts research reads most (German, French,
+  // Italian and Spanish, Croatian, Czech, Greek), after an optional ordinal dot: "80. pr. Kr.".
+  ['bc', /^\.?\s*(?:B\.?\s?C\.?(?:\s?E\.?)?(?![A-Za-z])|v\.\s?Chr\.|av\.\s?J\.?-?C\.|a\.\s?C\.|pr\.\s?Kr\.|př\.\s?(?:n\.\s?l\.|Kr\.)|π\.\s?Χ\.)/],
 ];
 const CONVERT = {
   feet: (n) => n * FEET_TO_M,
   fahrenheit: (n) => ((n - 32) * 5) / 9,
+  bc: (n) => -Math.abs(n),
 };
 // What joins the two ends of a range; an OpenStreetMap value also lists with `;` and `,`.
 const RANGE_JOIN = /^\s*(?:[-–—]|to|and)\s*$/i;
@@ -54,7 +58,7 @@ const unitAfter = (rest) => UNITS.find(([, pattern]) => pattern.test(rest))?.[0]
 
 // Every figure the text writes in digits, rounded to 0.1 as values are, in the unit written after
 // it: a figure in feet or °F allows only its conversion, the one the brief tells the researcher to
-// make, and one in metres, °C or no unit only itself. The ends of a range take the unit written
+// make, a year before Christ only its negative, and one in metres, °C or no unit only itself. The ends of a range take the unit written
 // after the last ("9–30 m", "30–100 ft"). A decimal comma reads as a point (an OpenStreetMap value
 // lists with commas instead, `8,24`), and a minus sign before a figure allows it negative too.
 export function quotedFigures(text, { listComma = false } = {}) {
@@ -188,7 +192,7 @@ function osmPart(entry, nextN, today) {
     publisher: 'OpenStreetMap',
     read_at: today,
   };
-  // A tag holds what anyone typed (a year of 1203, say); a value the draft could not give is no fact.
+  // A tag holds what anyone typed (a year of 2206, say); a value the draft could not give is no fact.
   const facts = osmFacts(tags).filter((f) => valueError(f.field, f.value) === null).map((f, i) => {
     const eq = f.evidence.indexOf('=');
     const found = eq > 0 && tags[f.evidence.slice(0, eq)] === f.evidence.slice(eq + 1);

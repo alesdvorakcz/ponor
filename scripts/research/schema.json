@@ -37,7 +37,7 @@
         "suitable_for": { "enum": ["open_water", "advanced", "experienced", "technical", null] },
         "suitable_for_basis": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "water_body": { "enum": ["ocean", "lake", "river", "quarry", "cave", "pool", null] },
-        "wreck_sunk_year": { "type": ["integer", "null"], "minimum": 1500, "maximum": 2100 }
+        "wreck_sunk_year": { "type": ["integer", "null"], "minimum": -3000, "maximum": 2100 }
       }
     },
     "region": {

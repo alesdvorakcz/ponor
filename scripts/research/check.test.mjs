@@ -501,14 +501,15 @@ test('CLI: any error while checking still prints one JSON line', () => {
   assert.match(out.errors[0], /^check failed: /);
 });
 
-test('figures stay in their range: depths and visibility not negative, a year 1500-2100, water -5 to 40 °C', () => {
+test('figures stay in their range: depths and visibility not negative, a year -3000 to 2100, water -5 to 40 °C', () => {
   const ok = [
     ['min_depth_m', 0], ['max_depth_m', 120], ['visibility_min_m', 0], ['visibility_max_m', 40],
-    ['wreck_sunk_year', 1500], ['wreck_sunk_year', 2100], ['water_temp_min_c', -5], ['water_temp_max_c', 40],
+    ['wreck_sunk_year', -3000], ['wreck_sunk_year', -200], ['wreck_sunk_year', 50], ['wreck_sunk_year', 2100],
+    ['water_temp_min_c', -5], ['water_temp_max_c', 40],
   ];
   const bad = [
     ['min_depth_m', -1], ['max_depth_m', -0.5], ['visibility_min_m', -2], ['visibility_max_m', -1],
-    ['wreck_sunk_year', 1499], ['wreck_sunk_year', 2101], ['wreck_sunk_year', 1942.5],
+    ['wreck_sunk_year', -3001], ['wreck_sunk_year', 2101], ['wreck_sunk_year', 1942.5],
     ['water_temp_min_c', -5.1], ['water_temp_max_c', 40.5],
   ];
   const facts = (list) => list.map(([field, value], i) => fact(`f${i + 1}`, field, value, 1, 'q'));
@@ -520,7 +521,7 @@ test('figures stay in their range: depths and visibility not negative, a year 15
 });
 
 test('an OSM figure out of its range is no fact', async () => {
-  const checked = await run(draftWith([]), {}, { ...entry, tags: { 'wreck:date_sunk': '1203', 'scuba_diving:maxdepth': '30' } });
+  const checked = await run(draftWith([]), {}, { ...entry, tags: { 'wreck:date_sunk': '2206', 'scuba_diving:maxdepth': '30' } });
   assert.equal(checked.facts.some((f) => f.field === 'wreck_sunk_year'), false);
   assert.equal(checked.values.wreck_sunk_year, null);
   assert.equal(checked.values.max_depth_m, 30);
@@ -567,4 +568,21 @@ test('OSM tag values follow the same rule', () => {
   assert.deepEqual(osm('5-30'), [5, 30]);
   assert.deepEqual(osm('8,24'), [8, 24]);
   assert.deepEqual(osm('12.5metres'), [12.5]);
+});
+
+test('a year before Christ is negative: BC and its local spellings make the figure negative only', async () => {
+  const cases = [
+    [-200, 'The Roman cargo ship sank around 200 BC', true],
+    [200, 'The Roman cargo ship sank around 200 BC', false],
+    [-150, 'Das Handelsschiff sank um 150 v. Chr. vor der Küste', true],
+    [-80, 'Antički brod potonuo je oko 80. pr. Kr. kod otoka', true],
+    [-60, 'La nave romana affondò intorno al 60 a.C. al largo', true],
+    [50, 'The Roman ship sank in AD 50 off the cape', true],
+  ];
+  for (const [value, quote, published] of cases) {
+    const checked = await run(draftWith([fact('f1', 'wreck_sunk_year', value, 1, quote)]), { 'https://a.example/': `${quote}.` });
+    const f = byId(checked, 'f1');
+    assert.equal(f.evidence_check, 'found', quote);
+    assert.equal(f.published, published, `${value} from "${quote}"`);
+  }
 });
