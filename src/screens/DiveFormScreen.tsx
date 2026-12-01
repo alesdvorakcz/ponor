@@ -1901,7 +1901,9 @@ type SharedRow = UsualExtra | 'siteName' | 'maxDepthM' | 'durationMin' | 'entry'
 /**
  * Each cylinder's role and the four keys that say its size, as one string — what the *Fill in*
  * page compares to see #44's assumption change the back gas after a site pick (`specAtPick`). A
- * string, so `useWatch` re-renders the screen when one of those moves and not on every keystroke.
+ * string, so `useWatch` compares it by value and re-renders the screen only when one of those
+ * moves: a keystroke in a pressure moves none of them, one in a size field does. It is still
+ * computed on every change to the cylinders, which is why it is watched on that page alone.
  */
 function cylinderSpecs(tanks: readonly (TankFormInput | undefined)[] | undefined): string {
   return (tanks ?? [])
@@ -2357,12 +2359,16 @@ export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenPro
    * Read off the cylinders rather than recorded by the effect that writes them, because an effect
    * may not set state here (`react-hooks/set-state-in-effect`, see `carried` above). It is the same
    * fact: `specAtPick` is the back gas's size as it stood at the pick (`setPairedId`), and on this
-   * page nothing else can move a cylinder's size until the *Cylinder* row is on it — its other rows
-   * are the site, the figures, the pressures and the extras. Adjusted during render, closed by the
-   * row being in the set.
+   * page the diver cannot move a cylinder's size until the *Cylinder* row is on it — its other rows
+   * are the site, the figures, the pressures and the extras. A reseed can (the dive changed by a
+   * sync while the page is open), and then the row is added as well: adding rows is allowed, and
+   * it is the row for what changed. Adjusted during render, closed by the row being in the set.
+   *
+   * **Watched on the *Fill in* page alone** (`disabled` elsewhere): the new-dive and edit forms
+   * never read it, and an enabled watch would re-render them on every size keystroke.
    */
   const [specAtPick, setSpecAtPick] = useState<string | null>(null);
-  const cylinderSpec = useWatch({ control, name: 'tanks', compute: cylinderSpecs });
+  const cylinderSpec = useWatch({ control, name: 'tanks', compute: cylinderSpecs, disabled: page !== 'fill' });
   if (page === 'fill' && specAtPick !== null && cylinderSpec !== specAtPick && !siteRows.has('cylinder')) {
     setSiteRows(new Set([...siteRows, 'cylinder']));
   }

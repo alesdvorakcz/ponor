@@ -438,9 +438,15 @@ function withoutDirtyFlag<T extends { dirty: boolean }>(row: T): Omit<T, 'dirty'
  * A dive no longer has a status (#40: planned dives are gone), but the column stays on the
  * server and in the format, so a reader of last month's file and this month's finds the same
  * keys. The value is always `'logged'`, and it sits where the column used to, after `id`.
+ *
+ * **A stray `status` on what it is handed is taken out of `rest` first**, so it can neither
+ * override the `'logged'` nor move it: a `Dive` has no such field, but a row read past `toDive`
+ * (or a cast) can carry the stored one, and a legacy `'planned'` must not reach the file.
  */
 function withStableStatus(dive: Dive) {
-  const { id, ...rest } = withoutDirtyFlag(dive);
+  const { id, status: _stored, ...rest } = withoutDirtyFlag(dive) as Omit<Dive, 'dirty'> & {
+    status?: unknown;
+  };
   return { id, status: 'logged', ...rest };
 }
 

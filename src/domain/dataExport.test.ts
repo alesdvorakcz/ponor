@@ -174,6 +174,17 @@ it('writes logged in the status cell, whatever a legacy row stores', () => {
   expect(row!.split(',')[header!.split(',').indexOf('status')]).toBe('logged');
 });
 
+// The JSON's half of the same promise: a stray `status` on what it is handed cannot override the
+// `logged` it writes, and the key keeps its place after `id`, where the column always stood.
+it('writes logged as a JSON dive’s status, after its id, whatever a legacy row stores', () => {
+  const legacy = { ...dive({ id: 'legacy', date: '2026-08-18' }), status: 'planned' } as never;
+  const parsed = JSON.parse(jsonExport(source({ dives: [legacy] })).text) as {
+    dives: Record<string, unknown>[];
+  };
+  expect(parsed.dives[0]?.status).toBe('logged');
+  expect(Object.keys(parsed.dives[0] ?? {}).slice(0, 2)).toEqual(['id', 'status']);
+});
+
 describe('csvExport — a whole file, written out', () => {
   it('is exactly this, for a metric diver with 100 dives before Ponor', () => {
     const text = csvExport(
