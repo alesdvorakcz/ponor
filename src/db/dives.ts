@@ -412,20 +412,17 @@ export async function updateDive(db: Db, id: string, patch: DivePatch): Promise<
  * produce a plausible, wrong logbook. Renumbering the whole date is the write
  * that is actually correct, so it is the one the repository offers.
  *
- * `orderedIds` must name exactly the live **logged** dives on that date, once
- * each. A subset would leave stale orders on the dives it omitted, which is the
+ * `orderedIds` must name exactly the live dives on that date, once each, whatever
+ * their `status`. A subset would leave stale orders on the dives it omitted, which is the
  * same half-applied-ordering bug one tier down; an unknown or duplicated id is a
  * caller bug. All three throw rather than writing something partly right.
  *
- * **Planned dives on the date take no part in it, and naming them is refused.**
- * They are not in the trip, they are not numbered (§2.5), and `splitPlanned`
- * has already lifted them into "Up next" by the time the list builds a day's
- * group — so `DivesScreen` structurally cannot name them, and a completeness
- * check counting them made a day with one planned dive and two untimed logged
- * ones impossible to reorder at all ("Couldn't reorder that day", found on a
- * device). Requiring ids the only caller cannot supply is not strictness, it is
- * a rule about a different set of dives. The check stays strict for logged
- * dives, which is what it exists for.
+ * **A dive written ahead is a dive on its day** (#40): every dive is in its trip, numbered
+ * and part of the day's group `DivesScreen` hands the strip, so the order must name it too.
+ * This used to count only `status = 'logged'` dives because `splitPlanned` lifted planned
+ * ones into "Up next" before the group was built; that section is gone, and a filter left in
+ * place would make a day holding one such dive impossible to reorder ("Couldn't reorder that
+ * day").
  *
  * One statement, not a transaction: the whole renumber is a single UPDATE with
  * a CASE over the ids, so it is atomic on both drivers by construction, needs
@@ -489,19 +486,17 @@ export async function reorderDivesForDate(
     })
     .from(dives)
     .where(and(eq(dives.date, day), liveDives));
-  // The day's ordering is the LOGGED dives' ordering, and nothing else — see this
-  // function's own docblock. Filtered here rather than in the query so the
-  // `status` column is read once for both this and `effectiveOrder` below.
-  const orderable = live.filter((row) => row.status === 'logged');
+  // The day's ordering is every live dive's — see this function's own docblock.
+  const orderable = live;
   const orderableIds = new Set(orderable.map((row) => row.id));
 
   const missing = orderable.filter((row) => !unique.has(row.id)).map((row) => row.id);
   const unknown = orderedIds.filter((id) => !orderableIds.has(id));
   if (missing.length > 0 || unknown.length > 0) {
     throw new Error(
-      `reorderDivesForDate: the order must name every live logged dive on ${day}, once each` +
+      `reorderDivesForDate: the order must name every live dive on ${day}, once each` +
         (missing.length > 0 ? ` — missing: ${missing.join(', ')}` : '') +
-        (unknown.length > 0 ? ` — not a logged dive on that date: ${unknown.join(', ')}` : ''),
+        (unknown.length > 0 ? ` — not a live dive on that date: ${unknown.join(', ')}` : ''),
     );
   }
   if (orderedIds.length === 0) {
@@ -522,10 +517,6 @@ export async function reorderDivesForDate(
   // and assignDiveNumbers use. Deriving it rather than re-stating "timeIn wins
   // over manualOrder" here is the point: a second copy of the tier rules is
   // precisely the drift this milestone spent itself closing.
-  // `orderable`, not `live`: a planned dive is not in this order, so `indexOf`
-  // would give it `0` — a hand order the write never made and a slot ahead of
-  // every real one — and it does not belong in `effectiveOrder` either, which
-  // describes the day the LIST shows.
   const reordered = orderable.map((row) => ({
     ...row,
     manualOrder: orderedIds.indexOf(row.id) + 1,

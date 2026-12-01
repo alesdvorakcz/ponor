@@ -1450,6 +1450,44 @@ it('offers move controls for an untimed same-day pair, once its strip is switche
   });
 });
 
+// #40: a dive written ahead is a dive on its day, in its trip and in the day's group, so a day
+// of two untimed dives plus one such plan is reordered with all three named (the repository
+// refuses anything less than the whole day, db/dives.ts).
+it('hand-orders a day that also holds a planned dive, naming all three', async () => {
+  stubDives({
+    dives: [
+      dive({ id: 'p', date: '2026-08-16', status: 'planned', siteName: 'Blue Hole' }),
+      dive({ id: 'x', date: '2026-08-16', siteName: 'Blue Hole' }),
+      dive({ id: 'y', date: '2026-08-16', siteName: 'Blue Hole' }),
+    ],
+    numbers: new Map([
+      ['y', 1],
+      ['x', 2],
+      ['p', 3],
+    ]),
+    error: undefined,
+  });
+  mockReorderDivesForDate.mockResolvedValue({ applied: true, effectiveOrder: ['y', 'x', 'p'], overriddenIds: [] });
+
+  const t = await render(<DivesScreen />);
+  const [toggle] = findDayStripAction(t, 'Reorder');
+  if (!toggle) throw new Error('expected a Reorder strip for the untimed trio');
+  expect(textIn(t).join(' ')).toContain('3 dives');
+  await fireEvent.press(toggle);
+
+  const [firstDown] = findAllMoveButtons(t, 'down');
+  if (!firstDown) throw new Error('expected a move-down control once the strip is active');
+  await fireEvent.press(firstDown);
+
+  await waitFor(() => {
+    expect(mockReorderDivesForDate).toHaveBeenCalledTimes(1);
+  });
+  const [, date, ids] = mockReorderDivesForDate.mock.calls[0] as [unknown, string, string[]];
+  expect(date).toBe('2026-08-16');
+  expect([...ids].sort()).toEqual(['p', 'x', 'y']);
+  expect(textIn(t).join(' ').toLowerCase()).not.toContain("couldn't reorder");
+});
+
 it('does not offer move controls — or a day strip at all — for a same-day pair that already has entry times', async () => {
   // Same siteName on both, for the same reason noted in the test above —
   // otherwise this would pass because groupIntoTrips split them apart, not
