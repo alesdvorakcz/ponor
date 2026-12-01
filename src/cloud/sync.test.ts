@@ -52,6 +52,7 @@ import {
   PULL_RPC,
   PUSH_RPC,
   pullChanges,
+  PULLED_ONLY_TABLES,
   pushPendingRows,
   SYNCED_TABLES,
   syncNow,
@@ -59,6 +60,7 @@ import {
   tombstonePersonalRows,
   wireTableName,
 } from './sync';
+import { PULL_ONLY_TABLES, readMigrations } from '../testing/migrationSql';
 
 /**
  * **DESIGN.md §7's push/pull loop, on the client — and what has and has not been proved.**
@@ -134,6 +136,7 @@ const NOT_NULL_DEFAULTS: Record<string, WireRow> = {
   profiles: {},
   dive_sites: { status: 'active', entry: [], site_types: [], alt_names: [] },
   dive_centers: { status: 'active', services: [], agencies: [] },
+  dive_regions: { countries: [] },
 };
 
 /** A whole wire row for a table, every column present, built from the Postgres column list. */
@@ -304,6 +307,21 @@ describe('push (§7.1)', () => {
     expect(stored.updatedAt).toBe(ahead.row('dives', dive.id)?.updated_at);
     expect(stored.updatedAt).not.toBe(dive.updatedAt);
     expect(await isDirty(dives, dive.id)).toBe(false);
+  });
+
+  it('keeps a planned dive planned, on its first push and on an edit (PR #97 review)', async () => {
+    // A dive's `status` is the diver's: push_changes writes it on insert and on update. Only the
+    // catalogue's `status` is the admin's. A fake that refused `status` on every table answered a
+    // planned dive as `logged`, and the client applied that canonical row over the plan.
+    const dive = await createDive(db, { date: '2026-12-24', status: 'planned' });
+    await pushPendingRows(db, client);
+    expect(server.rows('dives').find((row) => row.id === dive.id)?.status).toBe('planned');
+    expect((await getDive(db, dive.id))?.status).toBe('planned');
+
+    await updateDive(db, dive.id, { notes: 'boat at 8' });
+    await pushPendingRows(db, client);
+    expect(server.rows('dives').find((row) => row.id === dive.id)?.status).toBe('planned');
+    expect((await getDive(db, dive.id))?.status).toBe('planned');
   });
 
   /**
@@ -513,6 +531,21 @@ describe('pull (§7.2, §7.3)', () => {
     expect(await pullChanges(db, client)).toBe(4);
     expect((await listCertifications(db)).map((card) => card.course)).toEqual(['Rescue Diver']);
     expect((await listDiveSites(db)).map((site) => site.name)).toEqual(['Blue Hole']);
+  });
+
+  it('stores the regions a pull delivers, and never pushes one (#91)', async () => {
+    server.seed('dive_regions', wireRow('dive_regions', { id: 'r1', name: 'Red Sea', countries: ['EG'] }));
+    expect(await pullChanges(db, client)).toBe(1);
+    expect((await db.select().from(localSchema.diveRegions)).map((row) => [row.name, row.countries])).toEqual([
+      ['Red Sea', ['EG']],
+    ]);
+
+    // A site created here goes up; the region list, which no phone writes, never does.
+    await createDiveSite(db, { name: 'Blue Hole' });
+    expect(await pushPendingRows(db, client)).toBe(1);
+    const sent = server.calls.filter((call) => call.rpc === PUSH_RPC).flatMap((call) => Object.keys(call.args.changes as object));
+    expect(sent).toContain('dive_sites');
+    expect(sent).not.toContain('dive_regions');
   });
 
   it('preserves created_at as the server sent it (§2.5)', async () => {
@@ -978,6 +1011,26 @@ describe('the tables the loop covers', () => {
    * A table written on the device and never sent fails nothing else: no error, no lint, no
    * screen. The diver finds out on their second phone.
    */
+  it('pulls every table both sides have that carries no flag, and names it as the parity checks do (#91)', () => {
+    // The other half of the loop: a table §7 pulls and never pushes is on both sides with no flag
+    // (`dive_regions`). Read out of `schema.ts` and the migrations rather than listed, so a second
+    // pull-only table added to both schemas and left out of `PULLED_ONLY_TABLES` fails here instead
+    // of being skipped by every pull. And the phone's list must be the parity checks' list, which the
+    // fake server reads too: three names for one fact, held to one answer.
+    const serverTables = new Set(readMigrations().tables.map((table) => table.name));
+    const pulledOnly = (Object.values(localSchema) as unknown[])
+      .filter((value): value is SQLiteTable => is(value, SQLiteTable))
+      .filter((table) => !('dirty' in getTableColumns(table)))
+      .map(getTableName)
+      .filter((name) => serverTables.has(name))
+      .sort();
+
+    expect(PULLED_ONLY_TABLES.map((entry) => wireTableName(entry.table)).sort()).toEqual(pulledOnly);
+    expect(Object.keys(PULL_ONLY_TABLES).sort()).toEqual(pulledOnly);
+    // Floored, because two empty lists are equal.
+    expect(pulledOnly).toEqual(['dive_regions']);
+  });
+
   it('covers every table in the schema that carries a flag, and nothing else', async () => {
     // Every Drizzle table `schema.ts` declares, found by type, then narrowed to the ones
     // carrying §7.1's flag — the same two-step `src/db/schemaParity.test.ts` uses, and
@@ -1495,7 +1548,7 @@ describe('a merge arriving in a pull (§5, M2r)', () => {
         id: 'folded', name: 'Blue Hole', country: null, latitude: null, longitude: null,
         salinity: null, waterBody: null, entry: [], maxDepthM: null,
         siteTypes: [], suitableFor: null, altNames: [], description: null, wreckName: null,
-        wreckSunkYear: null, altitudeM: null, createdBy: null,
+        wreckSunkYear: null, regionId: null, minDepthM: null, research: null, notice: null, altitudeM: null, createdBy: null,
         status: 'merged', mergedInto: 'survivor',
         createdAt: '2026-09-02T09:00:00.000Z', updatedAt: '2026-09-02T09:00:00.000Z',
         deletedAt: null,

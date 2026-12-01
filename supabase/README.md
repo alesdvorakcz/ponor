@@ -1,6 +1,6 @@
 # Supabase — the Postgres half of Ponor
 
-DESIGN.md §5, §6 and §7 in SQL. Eight files, applied in order, on the project the owner owns.
+DESIGN.md §5, §6 and §7 in SQL. Nine files, applied in order, on the project the owner owns.
 
 The owner runs them on his own project, and [Applied](#applied) below logs each run. M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
@@ -13,7 +13,10 @@ on 2026-11-29, as one paste ([Applying #39](#applying-39-to-a-project-that-alrea
 \#59 adds file 8, which cuts community text to its caps; what to paste is
 [Applying #59](#applying-59-to-a-project-that-already-has-files-17).
 \#58 adds the `gear_items` table and swaps `dives.equipment` for `dives.gear`; what to paste is
-[Applying #58](#applying-58-to-a-project-that-already-has-files-17). **No one working in this repository has credentials for
+[Applying #58](#applying-58-to-a-project-that-already-has-files-17).
+\#91 adds the research data structure — four columns on `dive_sites`, the `dive_regions` table, file 9,
+and a `push_changes` that changes only the columns a pushed row carries; what to paste is
+[Applying #91](#applying-91-to-a-project-that-already-has-files-18). **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
 the CLI is supported but not required, and nothing assumes a linked project.
@@ -25,21 +28,24 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | # | File | What it does |
 |---|---|---|
 | 1 | `migrations/20260902090000_extensions.sql` | `postgis`, `pg_trgm` and `unaccent`, all into the `extensions` schema (§5) |
-| 2 | `migrations/20260902090100_schema.sql` | The seven tables of §6, plus the `updated_at` and GiST indexes §5 and §7 need |
+| 2 | `migrations/20260902090100_schema.sql` | The eight tables of §6 (#91's `dive_regions` among them), plus the `updated_at` and GiST indexes §5 and §7 need |
 | 3 | `migrations/20260902090200_rls.sql` | Row-Level Security on every table, and every policy |
 | 4 | `migrations/20260902090300_sync_rpcs.sql` | `push_changes` and `pull_changes` — §7's whole protocol |
 | 5 | `migrations/20260902090400_site_edits.sql` | The review queue §5 requires and §6 never listed, and its policies |
 | 6 | `migrations/20260902090500_catalogue_rpcs.sql` | `name_fold`, the four helpers that fold a site's other names (#31), `search_sites`, `search_centers`, `similar_sites`, `suggest_site_edit`, `delete_account`, and the three trigram indexes |
 | 7 | `migrations/20260902090600_site_duplicates.sql` | `site_duplicate_suspicions` — where §5's "flags likely duplicates" puts the flag — and its policies |
 | 8 | `migrations/20260902090700_text_caps.sql` | `cap_text_set` and the two triggers that cut `dive_sites` and `dive_centers` text to its caps (#59) |
+| 9 | `migrations/20260902090800_site_research.sql` | #91's researched detail: `dive_site_details`, the server-only `catalogue_provenance`, `dive_site_facts` and `dive_site_review_notes`, the region index, and `site_details`, the one door a phone reads a site's detail through |
 
-Order matters seven times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
+Order matters eight times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
 indexes two of file 2's tables, and file 7's table references `dive_sites` as well. File 8
-puts its triggers on file 2's two community tables and needs nothing from files 3–7. Run each
-one whole — file 2 begins with a `set search_path` that the statements after it rely on.
+puts its triggers on file 2's two community tables and needs nothing from files 3–7. File 9's
+tables reference `dive_sites`, its index reads `region_id` (file 2), and `site_details` calls
+`public.iso_z` (file 4). Run each one whole — file 2 begins with a `set search_path` that the
+statements after it rely on.
 
 **File 4 now depends on files 6 and 7 at run time, which is the one backward arrow here.**
 `push_changes` calls `public.similar_sites` (file 6) and writes into file 7's
@@ -48,15 +54,16 @@ still applies on its own — but a push before file 7 exists would find the tabl
 which the recheck's `exception` block would swallow into a server-log warning rather than a
 failed sync. On a fresh project the numbered order handles it; on the owner's, see below.
 
-**File 4 in this repository is always the newest one**, today #58's, which reads and writes
-`gear_items` and `dives.gear`. Each *Applying* section below says "the whole of file 4" because,
+**File 4 in this repository is always the newest one**, today #91's, which reads `dive_regions`,
+writes `dive_sites.min_depth_m` and lays each pushed row over the held one (it still reads and writes
+#58's `gear_items` and `dives.gear`). Each *Applying* section below says "the whole of file 4" because,
 when it was written, file 4 was that issue's. So a project several issues behind does not paste
 the sections one by one: it pastes what each section it is missing adds besides file 4 — its table
 and column statements, and file 6 or file 8 where a section names it — in the sections' order, and then the
 current file 4 once, all in one `begin … commit`. Inside one transaction no push runs between a
 statement and file 4, so #44's `drop table` may come before it (nothing in file 4 is `begin atomic`,
-so no function body pins the table). **Applying #58's statements must be on the project before the
-current file 4 is**, or every push fails on a table and a column that do not exist.
+so no function body pins the table). **Applying #58's and #91's statements must be on the project
+before the current file 4 is**, or every push fails on a table or a column that does not exist.
 
 ### Applying #31 to a project that already has files 1–7
 
@@ -359,6 +366,75 @@ Every statement can be pasted again, so a second paste changes nothing: `create 
 idempotent, each policy is a `drop policy if exists` followed by its `create policy`, `add column if not
 exists` and `drop column if exists` skip what is done, and file 4 is `create or replace`.
 
+### Applying #91 to a project that already has files 1–8
+
+\#91 is the shape researched site data lands in (DESIGN.md §6). On the project it is:
+
+- `dive_regions`, a new table every phone pulls and none pushes (file 2), and its RLS block (file 3);
+- four columns on `dive_sites`: `region_id`, `min_depth_m`, `research`, `notice`;
+- file 9, new: the rich `dive_site_details`, three server-only tables, the region index and
+  `site_details`;
+- file 8 again, which now also cuts `research` and `notice` to 40 characters;
+- file 4 again: `pull_changes` returns `dive_regions`, `push_changes` writes `min_depth_m`, and
+  **every upsert changes only the columns the pushed row carries** — the row the server holds,
+  with the pushed keys laid over it.
+
+`create table if not exists` does not alter `dive_sites`, so its columns go in by `alter table`, after
+file 2 has created the table they reference. One `begin … commit`:
+
+```sql
+begin;
+-- the whole of migrations/20260902090100_schema.sql (file 2): creates dive_regions; the rest is a no-op
+alter table public.dive_sites
+  add column if not exists region_id uuid references public.dive_regions (id),
+  add column if not exists min_depth_m double precision,
+  add column if not exists research text,
+  add column if not exists notice text;
+-- the whole of migrations/20260902090200_rls.sql (file 3)
+-- the whole of migrations/20260902090800_site_research.sql (file 9)
+-- the whole of migrations/20260902090700_text_caps.sql (file 8)
+-- the whole of migrations/20260902090300_sync_rpcs.sql (file 4)
+commit;
+```
+
+**Paste it before installing the build that has #91 in it.** That build sends the four new keys,
+which `sync_reject_unknown_keys` refuses until the columns exist, and it expects them back from every
+pull. Order inside it: file 2 before the `alter`, which references `dive_regions`; the `alter` before
+file 9, whose index reads `region_id`, and before file 4, which writes `min_depth_m`.
+
+**A build from before #91 keeps syncing after it**, unlike after #44 or #58. Its pull carries the four
+new keys and `dive_regions`, which it ignores (`fromWireRow` drops a key it has no column for, and
+`readChangeSet` a table it has no room for). Its push carries none of them, and from this paste on a
+key a row does not carry keeps what the server holds. What it dropped reaches the phone when it upgrades:
+the device's migration 0014 forgets the pull watermark and re-stamps its clean sites, so the first pull on
+the new build is a full one (DESIGN.md §10).
+
+Every statement can be pasted again: files 2, 3, 4, 8 and 9 are each safe to re-run, and `add column
+if not exists` skips what exists.
+
+**Proven on a throwaway Postgres 16.4 + PostGIS 3.4** (2026-12-01; #91's PR records the run): files 1–9
+as a fresh project, then all nine again; and `origin/main`'s files 1–8 with a seeded site, centre and dive,
+then this block, then this block again. The upgraded schema came out identical to the fresh one (columns,
+defaults, policies, RLS, table grants, function privileges, indexes, triggers). On it, as a signed-in
+diver:
+
+- `min_depth_m` pushed is stored; a push without the key keeps it; a pushed `null` clears it.
+- A push without the latitude/longitude pair keeps the pin.
+- A dive pushed without `gear` and `features` keeps both; a pushed `[]` clears.
+- A centre pushed without its description keeps it, and a profile without `dives_before` keeps that.
+- `region_id`, `research` and `notice` sent in a push are ignored, on an update and on a new row, and a
+  60-character `notice` written as the owner is cut to 40.
+- A near twin still raises a duplicate suspicion on arrival, and a push of somebody else's site is
+  still refused by RLS.
+- `pull_changes` returns `dive_regions` in the ISO-Z spelling, and `push_changes` refuses it as an
+  unknown table.
+- As `anon` and as `authenticated`, `site_details` returns the document (12 keys, the six conditions
+  nested, timestamps in ISO-Z) and null for an unknown site; all four of file 9's tables refuse both
+  roles' reads and writes, and `anon` still can neither pull nor read `dive_regions`.
+
+`has_function_privilege('anon', 'public.site_details(uuid)', 'execute')` is meant to answer **true**:
+file 9 grants it by name, because guests read researched detail (#28).
+
 <a id="applying-m2q-to-a-project-that-already-has-files-16"></a>
 **Applying M2q to a project that already has files 1–6 is file 7 and then file 4, in that
 order, and nothing else.** File 7 creates `site_duplicate_suspicions`, its two indexes and its
@@ -399,7 +475,7 @@ likely next one.
 The one thing to know, because it is the opposite of what "idempotent" suggests: `create
 table if not exists` does **not** alter a table that already exists. If you edit file 2
 after applying it, re-running changes nothing. On a throwaway project, `drop table` all
-nine this directory creates and start over. On a project with real dives in it, edit the file in place
+fourteen this directory creates and start over. On a project with real dives in it, edit the file in place
 (as #31, #39, #44, #63 and #58 did) and put the `alter table` only in the README's *Applying* paste, never in a
 file: the parity readers refuse an `alter table` that is not RLS. Add the column to `src/db/schema.ts` in the
 same commit, or the parity test below goes red, which is what it is for.
@@ -594,6 +670,14 @@ page reads its caps: each trigger cuts exactly the columns the module caps, at e
 every `text` and `jsonb` column of the two tables is capped or named as exempt with a reason
 (`status`, the admin's), the functions assign nothing else, and only `cap_text_set` is granted.
 `schemaParity` refuses any trigger but these two.
+
+`src/db/siteResearchParity.test.ts` holds file 9 to what makes a `security definer` function safe to
+grant to `anon`: `site_details` takes one argument and reads one table by it, names every key it
+returns (every column of `dive_site_details` but `created_at`, the six conditions nested) instead of
+`to_jsonb(row)`, spells its timestamps through `iso_z`, and is the only function or grant in the file.
+The four tables are closed — RLS on, everything revoked, no policy and no grant in any file — and no
+function anywhere names the three server-only ones. `syncRpcParity` holds every upsert in file 4 to
+#91's overlay of the pushed keys on the held row, and `pull_changes` to the region list.
 
 `src/db/syncRpcParity.test.ts` also covers M2q's recheck, and those assertions are the ones
 worth knowing about, because every one of them fails in silence on a server nobody here can
@@ -816,3 +900,8 @@ check on the project itself.
 pasted by the owner before its PR merged: the `gear_items` table, its index and policies, `dives.gear` in
 place of `dives.equipment`, and file 4. From here a build from before #58 does not sync; the build that has
 #58 follows the merge.
+
+**The eighth run, 2026-12-01 (#91).** [Applying #91](#applying-91-to-a-project-that-already-has-files-18),
+pasted by the owner before its PR merged, as one script expanded from the block: file 2 (creating
+`dive_regions`), the four `dive_sites` columns, files 3, 9, 8 and 4. A build from before #91 keeps syncing
+after it; the build that has #91 follows the merge, and its first pull is a full one (device migration 0014).

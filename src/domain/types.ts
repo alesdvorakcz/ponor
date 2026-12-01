@@ -96,6 +96,15 @@ export const SITE_TYPE_VALUES = ['wreck', 'reef', 'wall', 'pinnacle', 'canyon', 
 export const SUITABLE_FOR_VALUES = ['open_water', 'advanced', 'experienced', 'technical'] as const;
 export const SERVICE_VALUES = ['air', 'nitrox', 'trimix', 'rental', 'courses', 'boat', 'shore', 'repair'] as const;
 export const AGENCY_VALUES = ['padi', 'ssi', 'cmas', 'naui', 'sdi_tdi', 'raid', 'gue', 'bsac', 'iantd', 'other'] as const;
+/**
+ * Research's verdict on a place (#91, §6): `verified` when sources show divers go there, `unclear`
+ * when none does or the position cannot be confirmed. Null is *not researched yet*. Written by the
+ * research import and the admin only.
+ */
+export const RESEARCH_VERDICT_VALUES = ['verified', 'unclear'] as const;
+/** What research found a place to be beyond a dive site (#91, §6): a grave or memorial, or a place
+ * where a source-backed ban forbids diving. Written by the research import and the admin only. */
+export const SITE_NOTICE_VALUES = ['sensitive', 'prohibited'] as const;
 
 /**
  * The 0–3 scale `waves`, `current` and `surge` are recorded on — **as chips to offer**, which
@@ -185,6 +194,8 @@ export type SiteType = (typeof SITE_TYPE_VALUES)[number];
 export type SuitableFor = (typeof SUITABLE_FOR_VALUES)[number];
 export type Service = (typeof SERVICE_VALUES)[number];
 export type Agency = (typeof AGENCY_VALUES)[number];
+export type ResearchVerdict = (typeof RESEARCH_VERDICT_VALUES)[number];
+export type SiteNotice = (typeof SITE_NOTICE_VALUES)[number];
 export type DiveFeature = (typeof DIVE_FEATURE_VALUES)[number];
 
 /**
@@ -504,6 +515,15 @@ export interface DiveSite {
   description: string | null;
   wreckName: string | null;
   wreckSunkYear: number | null;
+  /** The place's dive region from the curated list (#91) — a `DiveRegion`'s id. Research's and the
+   * admin's, never this device's: `push_changes` leaves it alone. */
+  regionId: string | null;
+  /** The shallowest depth of the site, pairing with `maxDepthM` (#91). A fact a diver types too. */
+  minDepthM: number | null;
+  /** Research's verdict (#91); null is not researched yet. The import's and the admin's. */
+  research: ResearchVerdict | null;
+  /** Sensitive or prohibited (#91); the sentence behind it is in the site's researched detail. */
+  notice: SiteNotice | null;
   /** The diver who contributed it — null once they delete their account (§5). */
   createdBy: string | null;
   status: CatalogueStatus;
@@ -513,6 +533,20 @@ export interface DiveSite {
   deletedAt: string | null;
   /** Waiting to go up (§7.1) — see `Dive['dirty']`. True only for a site this device created. */
   dirty: boolean;
+}
+
+/**
+ * One dive region from the curated list every phone pulls (#91, §6): *Bali*, *Red Sea*. `name` is
+ * English, as researched text is; `countries` are the codes a site's `country` holds, every one the
+ * region spans. No phone writes a region, so there is no dirty flag here.
+ */
+export interface DiveRegion {
+  id: string;
+  name: string | null;
+  countries: string[];
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
 }
 
 /**

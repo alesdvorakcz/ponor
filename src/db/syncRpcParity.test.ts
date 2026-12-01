@@ -6,6 +6,7 @@ import {
   parseReads,
   parseUpserts,
   payloadKeys,
+  PULL_ONLY_TABLES,
   qualifiedReferences,
   readMigrationFile,
   readMigrations,
@@ -81,6 +82,14 @@ const SCHEMA_TABLES = schema.tables
   .map((table) => table.name)
   .filter((name) => !(name in UNSYNCED_TABLES))
   .sort();
+
+/**
+ * The synced tables §7 also **pushes**: every one but `PULL_ONLY_TABLES` (#91), which reach the
+ * phone through `pull_changes` alone. Every push assertion below is over this list, every pull
+ * assertion over `SCHEMA_TABLES`, so a pull-only table is held to the pull without being asked for
+ * an upsert nobody may send.
+ */
+const PUSHED_TABLES = SCHEMA_TABLES.filter((name) => !(name in PULL_ONLY_TABLES));
 
 function schemaColumns(table: string): string[] {
   const found = schema.tables.find((candidate) => candidate.name === table);
@@ -161,6 +170,13 @@ const PUSH_WRITES_NEITHER: Record<string, Record<string, string>> = {
       'about one diver\'s own devices disagreeing, and this column has a third author. A new ' +
       "row still gets 'active' from the column default.",
     merged_into: 'As `status`: the other half of §5\'s admin merge, and meaningless without it.',
+    region_id:
+      "#91: research and the admin set a place's region, and a phone never does. The key rule " +
+      "protects a column from a build that does not know it, but not from one that does: a diver's " +
+      'unsent edit of their own site still holds the null this phone had before research ran, and ' +
+      'would overwrite the region research set.',
+    research: "As region_id — research's verdict on the place is the import's and the admin's to write.",
+    notice: 'As region_id — whether a place is sensitive or diving is prohibited is research\'s finding.',
   },
   dive_centers: {
     status: 'As dive_sites.status — §5 covers "a site or center" in one sentence.',
@@ -304,7 +320,14 @@ describe('the RPC reader', () => {
   });
 
   it('throws on a statement it has not been taught rather than skipping it', () => {
-    expect(() => parseFunctionSql('create table t (a int);')).toThrow(/has not been taught/);
+    expect(() => parseFunctionSql('create view v as select 1;')).toThrow(/has not been taught/);
+    // #91 taught it file 9's tables: skipped as functions, kept as statements, never parsed here.
+    const tables = parseFunctionSql(
+      'create table t (a int); alter table t enable row level security; ' +
+        'create or replace function public.f() returns int language sql as $$ select 1 $$;',
+    );
+    expect(tables.functions.map((declared) => declared.name)).toEqual(['public.f']);
+    expect(tables.statements).toHaveLength(3);
     expect(() => parseFunctionSql('alter function public.f(jsonb) owner to postgres;')).toThrow(
       /has not been taught/,
     );
@@ -435,18 +458,31 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
     // visible, and used here; two copies of the verification would be the drift §4.1 names.
   });
 
+  it('pulls dive_regions whole and never takes it from a push (#91)', () => {
+    const regions = pullReads.find((read) => read.source === 'dive_regions');
+    expect(regions?.render).toMatch(/^public\.sync_row\(to_jsonb\(/);
+    expect(regions?.where).toBe(`last_pulled_at is null or ${regions?.alias}.updated_at > last_pulled_at`);
+    // A table nobody pushes: not on the allow-list, not read out of the payload, no upsert.
+    expect(/keys\.key not in \(([^)]*)\)/.exec(push.body)?.[1]).not.toContain('dive_regions');
+    expect(push.body).not.toContain('dive_regions');
+    expect(Object.keys(PULL_ONLY_TABLES)).toEqual(['dive_regions']);
+  });
+
   it('names the same seven tables the schema does, in every list that names one', () => {
     // Seven independent lists inside the RPC file, each compared against the schema migration
     // rather than against each other: a table missing from any one of them is a table whose
     // rows never sync, and nothing else in this repository would notice.
-    expect(upserts.map((upsert) => upsert.table).sort()).toEqual(SCHEMA_TABLES);
+    expect(upserts.map((upsert) => upsert.table).sort()).toEqual(PUSHED_TABLES);
     expect(pullReads.map((read) => read.source).sort()).toEqual(SCHEMA_TABLES);
 
-    for (const body of [push.body, pull.body]) {
+    for (const [body, tables] of [
+      [push.body, PUSHED_TABLES],
+      [pull.body, SCHEMA_TABLES],
+    ] as const) {
       const payloadKeysOut = [...body.matchAll(/jsonb_build_object\('([a-z_]+)', v_rows\)/g)].map(
         (match) => match[1],
       );
-      expect(payloadKeysOut.sort()).toEqual(SCHEMA_TABLES);
+      expect(payloadKeysOut.sort()).toEqual(tables);
     }
 
     // The payload key each table's rows are actually READ from. A `v_changes->'divez'` here
@@ -455,7 +491,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
     const payloadReads = [...push.body.matchAll(/v_changes->'([a-z_]+)'/g)].flatMap((match) =>
       match[1] === undefined ? [] : [match[1]],
     );
-    expect([...new Set(payloadReads)].sort()).toEqual(SCHEMA_TABLES);
+    expect([...new Set(payloadReads)].sort()).toEqual(PUSHED_TABLES);
 
     // Twice each: the unknown-key check, and the CTE that reads the rows. **`dive_sites` is
     // read a third time and that is M2q's arrival query** — the one that asks which of these
@@ -474,14 +510,14 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
     const allowList = /keys\.key not in \(([^)]*)\)/.exec(push.body)?.[1];
     expect(allowList).toBeDefined();
     expect(splitTopLevel(allowList ?? '').map((entry) => entry.replace(/'/g, '')).sort()).toEqual(
-      SCHEMA_TABLES,
+      PUSHED_TABLES,
     );
     expect(
       [...push.body.matchAll(/sync_reject_unknown_keys\('([a-z_]+)'/g)].map((m) => m[1]).sort(),
-    ).toEqual(SCHEMA_TABLES);
+    ).toEqual(PUSHED_TABLES);
   });
 
-  it.each(SCHEMA_TABLES)('push_changes carries every column of %s', (table) => {
+  it.each(PUSHED_TABLES)('push_changes carries every column of %s', (table) => {
     const inserted = [...upsertFor(table).inserted.keys()].sort();
     const expected = schemaColumns(table)
       .filter((column) => !(column in (PUSH_WRITES_NEITHER[table] ?? {})))
@@ -494,7 +530,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
     expect(inserted).toEqual(expected);
   });
 
-  it.each(SCHEMA_TABLES)('push_changes updates every column of %s that it may (§6)', (table) => {
+  it.each(PUSHED_TABLES)('push_changes updates every column of %s that it may (§6)', (table) => {
     const upsert = upsertFor(table);
     const expected = [...upsert.inserted.keys()]
       .filter((column) => !insertOnlyColumns(table).includes(column))
@@ -599,13 +635,13 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
       }),
     ];
     for (const [read, table] of rendered) {
-      const renderer = ownershipColumn(table) === 'created_by' ? 'sync_site' : 'sync_row';
+      const renderer = schemaColumns(table).includes('location') ? 'sync_site' : 'sync_row';
       expect(read.render).toMatch(
         new RegExp(`^public\\.${renderer}\\(to_jsonb\\(${read.alias}\\)`),
       );
     }
-    expect(rendered.length).toBe(SCHEMA_TABLES.length * 2);
-    expect(rendered.filter(([, table]) => ownershipColumn(table) === 'created_by').length).toBe(4);
+    expect(rendered.length).toBe(SCHEMA_TABLES.length + PUSHED_TABLES.length);
+    expect(rendered.filter(([, table]) => schemaColumns(table).includes('location')).length).toBe(4);
   });
 
   it('every exception names a reason, so neither list can rot into a tolerance', () => {
@@ -613,8 +649,64 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
       ...Object.values(PUSH_WRITES_NEITHER).flatMap((columns) => Object.values(columns)),
       ...Object.values(PAYLOAD_EXTRAS).flatMap((columns) => Object.values(columns)),
     ];
-    expect(reasons.length).toBe(8);
+    expect(reasons.length).toBe(11);
     expect(reasons.filter((reason) => reason.trim().length < 20)).toEqual([]);
+  });
+});
+
+describe('a pushed row changes only the columns it carries (#91)', () => {
+  /**
+   * Each upsert's `incoming` set, keyed by the payload table it reads. Read out of the body by its
+   * own parentheses rather than by a pattern for the whole CTE, so a set that changed shape is
+   * reported as the text it now has rather than as "no match".
+   */
+  const incomingSets = new Map<string, string>();
+  for (const match of push.body.matchAll(/with incoming as \(/g)) {
+    const open = match.index + match[0].length - 1;
+    const text = push.body.slice(open + 1, matchParen(push.body, open)).trim();
+    const table = /v_changes->'([a-z_]+)'/.exec(text)?.[1];
+    if (table === undefined) throw new Error(`an incoming set that reads no payload table: ${text}`);
+    incomingSets.set(table, text);
+  }
+
+  // `profiles` is the caller's own row: its id is `auth.uid()`, never the payload's (§6).
+  const heldJoin = (table: string) =>
+    table === 'profiles' ? 'held.id = v_uid' : "held.id = (pushed.value->>'id')::uuid";
+
+  /**
+   * **The rule, in one place per table.** An old build does not send a column it does not know,
+   * and the upsert sets every column it lists — so before #91 a missing key arrived as a null and
+   * blanked what the server held. Laying the pushed keys over the server's own copy of the row
+   * makes a missing key carry the held value into `excluded`, and the unchanged `do update set
+   * col = excluded.col` writes it back as it was. An explicit `null` is a key, and still clears.
+   *
+   * The held copy is rendered the way the client sees the row — `sync_site` for the two tables
+   * with a point, so a site's pair is there to lay over — and read under the caller's RLS, so a
+   * row the caller cannot see is no row at all, exactly as before.
+   */
+  it.each(PUSHED_TABLES)("%s reads its row as the server's copy with the pushed keys laid over it", (table) => {
+    const from =
+      `from jsonb_array_elements(coalesce(v_changes->'${table}', '[]'::jsonb)) as pushed(value) ` +
+      `left join public.${table} as held on ${heldJoin(table)}`;
+    const expected = schemaColumns(table).includes('location')
+      ? `select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value as payload ${from}`
+      : `select merged.* ${from} cross join lateral jsonb_populate_record(null::public.${table}, ` +
+        `coalesce(to_jsonb(held), '{}'::jsonb) || pushed.value) as merged`;
+    expect(incomingSets.get(table)).toBe(expected);
+  });
+
+  it('sets every column from excluded or the clock, so an absent key writes the held value back', () => {
+    // The overlay works only because the update copies `excluded` and nothing else. A `coalesce(
+    // excluded.x, t.x)` would make a pushed null unable to clear; an expression reading the payload
+    // would bypass the held copy altogether.
+    const stray: string[] = [];
+    for (const upsert of upserts) {
+      for (const [column, expression] of upsert.updated) {
+        if (expression !== `excluded.${column}` && expression !== 'v_now') stray.push(`${upsert.table}.${column} = ${expression}`);
+      }
+    }
+    expect(stray).toEqual([]);
+    expect(incomingSets.size).toBe(PUSHED_TABLES.length);
   });
 });
 
@@ -658,7 +750,7 @@ describe('the guarantees that fail without an error (DESIGN.md §6, §7)', () =>
       // sync of a dive they edited.
       expect(upsert.updated.has('created_at')).toBe(false);
     }
-    expect(upserts.length).toBe(SCHEMA_TABLES.length);
+    expect(upserts.length).toBe(PUSHED_TABLES.length);
   });
 
   it('lets no client-supplied updated_at survive a push (§6, §7)', () => {
@@ -670,7 +762,7 @@ describe('the guarantees that fail without an error (DESIGN.md §6, §7)', () =>
     // The payload's own value is not read anywhere — not as a record field, not as a key.
     expect(push.body).not.toContain('incoming.updated_at');
     expect(push.body).not.toContain("->>'updated_at'");
-    expect(upserts.length).toBe(SCHEMA_TABLES.length);
+    expect(upserts.length).toBe(PUSHED_TABLES.length);
   });
 
   it('takes the owner from auth.uid() and never from the payload (§5, §7.4)', () => {
@@ -741,6 +833,11 @@ describe('the guarantees that fail without an error (DESIGN.md §6, §7)', () =>
 
   it('reads a private table by its owner and the community tables by nobody (§5)', () => {
     for (const read of pullReads) {
+      // The region list is nobody's (#91), and every phone reads all of it.
+      if (read.source in PULL_ONLY_TABLES) {
+        expect(read.where).not.toContain('v_uid');
+        continue;
+      }
       const owner = ownershipColumn(read.source);
       const isCommunity = owner === 'created_by';
       if (isCommunity) {
@@ -750,7 +847,10 @@ describe('the guarantees that fail without an error (DESIGN.md §6, §7)', () =>
       }
     }
     // Two community tables, five private ones — stated so this cannot pass by finding none.
-    expect(pullReads.filter((read) => ownershipColumn(read.source) === 'created_by').length).toBe(2);
+    expect(
+      pullReads.filter((read) => !(read.source in PULL_ONLY_TABLES) && ownershipColumn(read.source) === 'created_by')
+        .length,
+    ).toBe(2);
   });
 
   it('puts longitude on X and latitude on Y, in both directions (§6)', () => {

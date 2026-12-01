@@ -51,6 +51,10 @@ const site = (over: Partial<PulledSite> = {}): PulledSite => ({
   wreckName: null,
   wreckSunkYear: null,
   altitudeM: null,
+  regionId: null,
+  minDepthM: null,
+  research: null,
+  notice: null,
   createdBy: 'diver-1',
   status: 'active',
   mergedInto: null,
@@ -150,6 +154,24 @@ describe('creating a site on the boat (§2.3, §5)', () => {
     expect(created.createdBy).toBeNull();
     expect(created.createdAt).not.toBe('2000-01-01T00:00:00.000Z');
     expect(created.dirty).toBe(true);
+  });
+
+  it('cannot set the server-owned research fields on a create (#91)', async () => {
+    // Research and the admin set a place's region, verdict and notice; push_changes never takes
+    // them from a phone, so a create that stored one would read back different from the server.
+    // The shallowest depth is a fact a diver types, and it is kept.
+    const created = await createDiveSite(db, {
+      name: 'Shark Point',
+      regionId: 'region-1',
+      research: 'verified',
+      notice: 'sensitive',
+      minDepthM: 4,
+    } as unknown as Parameters<typeof createDiveSite>[1]);
+
+    expect(created.regionId).toBeNull();
+    expect(created.research).toBeNull();
+    expect(created.notice).toBeNull();
+    expect(created.minDepthM).toBe(4);
   });
 
   it('creates a centre the same way, with its own facts', async () => {

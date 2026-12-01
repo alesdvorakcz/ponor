@@ -905,6 +905,13 @@ describe('suggest_site_edit and the review queue (DESIGN.md §5)', () => {
     created_at: 'Bookkeeping (§6), owned by the server.',
     updated_at: 'Bookkeeping (§6): §7 gives this stamp to push_changes alone.',
     deleted_at: 'A tombstone is §7\'s, not a fact about a site anyone would correct.',
+    region_id: "#91: research and the admin set a place's region; a diver who doubts it says so in " +
+      "the note. #54 decides whether a suggestion may propose one, with the form that would.",
+    research: "#91: research's verdict on the place, the import's and the admin's to write.",
+    notice: '#91: as `research` — whether a place is sensitive or diving there is prohibited.',
+    min_depth_m: '#91 adds the column and no form proposes it yet. #54 rewrites this function for ' +
+      'its review queue and #93 for researched detail; the shallowest depth joins the allow-list ' +
+      "there, beside `max_depth_m`, so this file stays out of #91's paste.",
   };
 
   it('may propose exactly the facts §5 names, and every column is accounted for', () => {

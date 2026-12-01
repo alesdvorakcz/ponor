@@ -57,6 +57,21 @@ export const UNSYNCED_TABLES: Record<string, string> = {
     'row, which no client may push, so a device holding a copy could only display it. No ' +
     '`deleted_at`, for `site_edits`\' reason — the tombstone column is §7\'s, and `status` ' +
     'already carries open · dismissed · merged.',
+  dive_site_details:
+    "#91's rich row per researched site. A phone reads it one site at a time through " +
+    '`site_details` (file 9) and keeps the answer in its own `site_details_cache`, so it is never ' +
+    'pushed and never pulled: its shape can grow after release without an old build to break. No ' +
+    '`deleted_at` — nothing propagates it; the RPC answers null for a site with no row.',
+  catalogue_provenance:
+    "#91, for #76 step 3's import: which source and source id each imported place came from, and " +
+    'the values that source gave last time. Server-only by design (§5): `pull_changes` sends whole ' +
+    'rows, so a column on the place itself would reach every phone.',
+  dive_site_facts:
+    '#91: every fact research recorded, with its source and evidence quote, for the admin (#56). ' +
+    'Quotes from other people\'s pages are evidence, never content, so no client reads it.',
+  dive_site_review_notes:
+    "#91: research's doubts about a place's identity and the conflicts between its sources, for " +
+    "the admin's queue. `status` carries open · resolved, so it needs no tombstone.",
 };
 
 /**
@@ -84,6 +99,22 @@ export const SYNC_SIDE_EFFECT_TABLES: Record<string, string> = {
 };
 
 /**
+ * Tables §7 **pulls and never pushes**, with the reason each (#91).
+ *
+ * Both parity checks need it and would disagree if each held a copy: `schemaParity` exempts these
+ * from the dirty flag every pushed table carries, and `syncRpcParity` holds `pull_changes` to every
+ * synced table and `push_changes` to every synced table but these. A table here is on both sides,
+ * column for column, and carries §6's three timestamps like any synced table; what it lacks is a
+ * writer on the phone.
+ */
+export const PULL_ONLY_TABLES: Record<string, string> = {
+  dive_regions:
+    "#91's curated list of dive regions, which every phone reads for the *country · region* line " +
+    'and the region filter. The import and the admin write it; no phone does, so it has no dirty ' +
+    'flag and `push_changes` refuses it as an unknown table.',
+};
+
+/**
  * The other direction: what exists **only on the device** and must therefore never be named by
  * §7's RPCs, with the reason each. `UNSYNCED_TABLES` above is a table Postgres has that the
  * protocol skips; these are things Postgres does not have at all.
@@ -104,6 +135,10 @@ export const DEVICE_ONLY_TABLES: Record<string, string> = {
     '§6, "Local only", and M2d built it: where §7.3\'s pull watermark lives. It is the ' +
     "SERVER's timestamp kept on the device, so a copy of it on the server would be the " +
     'server storing what it already knows, per device, for no reader.',
+  site_details_cache:
+    "#91: the last copy of a site's researched detail this phone fetched through `site_details`, " +
+    "kept as the RPC's JSON document so a page opened once works offline. The server's own table " +
+    '(`dive_site_details`) has another shape and is never synced; this is a cache, not a mirror.',
 };
 
 /**
@@ -547,6 +582,11 @@ const IGNORED_FUNCTION_FILE_HEADS = [
   // #59: file 8's two triggers. Skipped as functions, kept in `statements`, where
   // textCapsParity pins each one and schemaParity refuses any other.
   'create or replace trigger',
+  // #91: file 9 keeps its tables beside the one function that reads them. Their columns are
+  // `readMigrations`' to read and schemaParity's to check; here they are statements, which
+  // siteResearchParity holds to RLS on and everything revoked.
+  'create table',
+  'alter table',
 ];
 
 export interface ParsedFunctionSql {

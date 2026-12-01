@@ -11,6 +11,7 @@ import { createGearItem, listGearItems } from '../db/gearItems';
 import {
   certifications,
   diveCenters,
+  diveRegions,
   diveSites,
   dives,
   gearItems,
@@ -329,6 +330,16 @@ describe('wipe — §7.4’s erase, and the rule that gates it', () => {
 
     expect(await listDiveSites(db)).toEqual([]);
     expect(await listDiveCenters(db)).toEqual([]);
+  });
+
+  it('takes the region list with it, as it takes the catalogue (#91)', async () => {
+    server.seed('dive_regions', { id: 'r1', name: 'Red Sea', countries: ['EG'] });
+    await pullChanges(db, client);
+    expect(await db.select().from(diveRegions)).toHaveLength(1);
+
+    expect(await wired(seam()).wipe()).toEqual({ done: true });
+
+    expect(await db.select().from(diveRegions)).toEqual([]);
   });
 
   it('is happy to wipe a device that never had anything on it', async () => {

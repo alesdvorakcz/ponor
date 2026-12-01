@@ -1,4 +1,4 @@
-import { readMigrations } from './migrationSql';
+import { PULL_ONLY_TABLES, readMigrations } from './migrationSql';
 
 /**
  * **A fake `push_changes`/`pull_changes`, because there is no real one anybody here can reach.**
@@ -29,7 +29,8 @@ import { readMigrations } from './migrationSql';
  *   insert, untouchable afterwards.
  * · **The owner columns are the server's.** `user_id` / `created_by` come from `auth.uid()`
  *   and the payload's are never read, which is why the device has no such column at all.
- * · **`status` / `merged_into` are refused from a client** (§5's merge queue is the admin's).
+ * · **`status` / `merged_into` are refused from a client** (§5's merge queue is the admin's), and
+ *   so are #91's `region_id`, `research` and `notice` (research's and the admin's).
  * · **The watermark is deliberately a minute early** (§7.3, M2b), and `server_time` is the
  *   un-shifted clock beside it.
  * · **Tombstones travel as rows.** Nothing filters `deleted_at`.
@@ -68,10 +69,18 @@ const OWNER_COLUMNS: Record<string, string> = {
   dive_centers: 'created_by',
 };
 
-/** Columns §5 gives to the admin, which `push_changes` will not take from a device. */
-const ADMIN_COLUMNS = ['status', 'merged_into'];
+/**
+ * Columns the server writes and `push_changes` never takes from a device, **by table**: §5's merge
+ * pair on the two community tables, and #91's research columns on a site. A new row gets the column
+ * default (`active`, or null), as in the SQL. By table because `status` is also a DIVE's column, and
+ * that one is the diver's: push writes it on insert and on update (`dives.status`, logged · planned).
+ */
+const SERVER_OWNED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  dive_sites: ['status', 'merged_into', 'region_id', 'research', 'notice'],
+  dive_centers: ['status', 'merged_into'],
+};
 
-/** The seven tables both RPCs name. */
+/** The tables `pull_changes` returns: the seven `push_changes` also takes, and #91's region list. */
 export const SERVER_TABLES = [
   'dives',
   'certifications',
@@ -80,7 +89,13 @@ export const SERVER_TABLES = [
   'profiles',
   'dive_sites',
   'dive_centers',
+  'dive_regions',
 ] as const;
+
+/** Pulled and never pushed (#91): `push_changes` refuses these as an unknown table, as the SQL does.
+ * The parity checks' own list, so the fake cannot disagree with them (`sync.test.ts` ties both to the
+ * phone's `PULLED_ONLY_TABLES`). */
+const PULL_ONLY: readonly string[] = Object.keys(PULL_ONLY_TABLES);
 
 export type ServerTable = (typeof SERVER_TABLES)[number];
 
@@ -124,6 +139,8 @@ export class FakeSyncServer {
   refusal: { readonly message: string; readonly code?: string } | null = null;
 
   private readonly stored = new Map<string, Map<string, WireRow>>();
+  /** `site_details`' documents, by site id (#91) — what file 9's `dive_site_details` renders. */
+  private readonly details = new Map<string, unknown>();
   private clock: number;
   private readonly uid = '11111111-1111-7111-8111-111111111111';
 
@@ -159,6 +176,11 @@ export class FakeSyncServer {
     return full;
   }
 
+  /** Puts a researched-detail document on the server, as the research import would (#91). */
+  putSiteDetails(siteId: string, document: unknown): void {
+    this.details.set(siteId, document);
+  }
+
   /** What the server holds, for an assertion about what a push actually stored. */
   rows(table: ServerTable): WireRow[] {
     return [...this.table(table).values()];
@@ -179,9 +201,17 @@ export class FakeSyncServer {
       return { data: null, error };
     }
     this.tick();
-    if (rpc === 'push_changes') return { data: this.push(args.changes), error: null };
+    if (rpc === 'push_changes') {
+      const refused = Object.keys((args.changes ?? {}) as object).filter((table) => PULL_ONLY.includes(table));
+      if (refused.length > 0) {
+        return { data: null, error: { message: `push_changes: unknown table ${refused.join(', ')}`, code: '42P01' } };
+      }
+      return { data: this.push(args.changes), error: null };
+    }
     if (rpc === 'pull_changes') return { data: this.pull(args.last_pulled_at), error: null };
     if (rpc === 'delete_account') return this.deleteAccount(args);
+    // #91: one site's document, or null — to a guest as to a diver, as the real one is granted.
+    if (rpc === 'site_details') return { data: this.details.get(String(args.p_site_id)) ?? null, error: null };
     return { data: null, error: { message: `no function ${rpc}`, code: '42883' } };
   }
 
@@ -202,7 +232,12 @@ export class FakeSyncServer {
       ),
     );
     for (const column of wireColumnsOf(table)) {
-      row[column] = defined.get(column)?.includes("default '[]'::jsonb") === true ? [] : null;
+      const definition = defined.get(column) ?? '';
+      // A set's `'[]'`, and a text default such as `status`' `'active'` — which a new row now gets
+      // from here rather than from the payload, as it does from the column default in Postgres.
+      row[column] = definition.includes("default '[]'::jsonb")
+        ? []
+        : (/\bdefault '([^']*)'(?:\s|$)/.exec(definition)?.[1] ?? null);
     }
     return row;
   }
@@ -212,7 +247,7 @@ export class FakeSyncServer {
     const incoming = (changes ?? {}) as Record<string, unknown>;
     const out: Record<string, WireRow[]> = {};
 
-    for (const table of SERVER_TABLES) {
+    for (const table of SERVER_TABLES.filter((name) => !PULL_ONLY.includes(name))) {
       const rows = incoming[table];
       const taken: WireRow[] = [];
       if (Array.isArray(rows)) {
@@ -223,7 +258,7 @@ export class FakeSyncServer {
           for (const [key, value] of Object.entries(raw)) {
             // What a client does not get to decide (M2b), each refused here as the SQL does.
             if (key === 'created_at' || key === 'updated_at' || key === 'id') continue;
-            if (ADMIN_COLUMNS.includes(key) && existing !== undefined) continue;
+            if (SERVER_OWNED_COLUMNS[table]?.includes(key) === true) continue;
             if (!(key in stored)) continue;
             stored[key] = value;
           }

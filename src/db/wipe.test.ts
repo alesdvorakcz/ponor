@@ -23,11 +23,13 @@ import {
   certifications,
   diveCenters,
   diveSamples,
+  diveRegions,
   diveSites,
   dives,
   gearItems,
   syncState,
 } from './schema';
+import { applyPulledRegions, wipeDiveRegions } from './regions';
 import { forgetLastPulledAt, recordPull } from './syncState';
 import { createTestDb, type TestDb } from './testDb';
 
@@ -101,6 +103,10 @@ const pulledSite = (id: string, deletedAt: string | null): PulledSite => ({
   description: null,
   wreckName: null,
   wreckSunkYear: null,
+  regionId: null,
+  minDepthM: null,
+  research: null,
+  notice: null,
   altitudeM: null,
   createdBy: null,
   status: 'active',
@@ -232,6 +238,20 @@ const SITES: Record<string, WipeSite> = {
     tombstones: (database) => tombstonesIn(database, diveCenters),
     wipe: (database) => wipeDiveCenters(database),
   },
+  'db/regions.ts wipeDiveRegions': {
+    table: diveRegions,
+    seeded: 2,
+    seed: async (database) => {
+      // Both states a region can be in here, live and retired, each as a pull leaves it (#91).
+      const row = { name: 'Red Sea', countries: ['EG'], createdAt: STAMP, updatedAt: STAMP };
+      await applyPulledRegions(database, [
+        { id: 'region-live', ...row, deletedAt: null },
+        { id: 'region-retired', ...row, deletedAt: STAMP },
+      ]);
+    },
+    tombstones: (database) => tombstonesIn(database, diveRegions),
+    wipe: (database) => wipeDiveRegions(database),
+  },
   'db/syncState.ts forgetLastPulledAt': {
     table: syncState,
     seeded: 1,
@@ -257,12 +277,13 @@ function opcodesOf(statement: string): string[] {
 }
 
 describe('§7.4’s wipe emits a statement that visits every row (M2i)', () => {
-  it('covers every bare-delete site there is, so an eighth cannot be added unnoticed', () => {
+  it('covers every bare-delete site there is, so a ninth cannot be added unnoticed', () => {
     // The floor `dirty.test.ts` puts under its own census, for the same reason: a table below
     // that quietly stopped being listed would be a wipe nobody checked, and the failure is a
     // screen drawing a logbook that has been erased. Six since the dive-import task's depth
-    // profiles — "start over" silently leaving a diver's profiles behind is exactly this.
-    expect(sites.length).toBe(7);
+    // profiles — "start over" silently leaving a diver's profiles behind is exactly this — and
+    // eight since #91's region list, which sign-out forgets with the rest of the catalogue.
+    expect(sites.length).toBe(8);
   });
 
   it.each(sites)('%s', async (_name, site) => {

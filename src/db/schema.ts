@@ -7,8 +7,10 @@ import {
   type DiveFeature,
   type DiveStatus,
   type Entry,
+  type ResearchVerdict,
   type Salinity,
   type Service,
+  type SiteNotice,
   type SiteType,
   type Suit,
   type SuitableFor,
@@ -80,6 +82,7 @@ const siteEntryJson = jsonArray<Entry>();
 const altNamesJson = jsonArray<string>();
 const servicesJson = jsonArray<Service>();
 const agenciesJson = jsonArray<Agency>();
+const countriesJson = jsonArray<string>();
 
 /**
  * One sample: `[seconds from dive start, depth m, °C or null, bar or null]`.
@@ -388,6 +391,12 @@ export const diveSites = sqliteTable('dive_sites', {
   description: text('description'),
   wreckName: text('wreck_name'),
   wreckSunkYear: integer('wreck_sunk_year'),
+  /** #91's research columns (§6). The region, the verdict and the notice are the server's: a pull
+   * writes them, a create never does (`SERVER_AUTHORED` in db/catalogue.ts). */
+  regionId: text('region_id'),
+  minDepthM: real('min_depth_m'),
+  research: text('research').$type<ResearchVerdict>(),
+  notice: text('notice').$type<SiteNotice>(),
   createdBy: text('created_by'),
   status: text('status').$type<CatalogueStatus>().notNull().default(ACTIVE_CATALOGUE_STATUS),
   mergedInto: text('merged_into'),
@@ -424,6 +433,41 @@ export const diveCenters = sqliteTable('dive_centers', {
   updatedAt: text('updated_at').notNull(),
   deletedAt: text('deleted_at'),
   dirty: dirtyFlag(),
+});
+
+/**
+ * The curated list of dive regions (#91, DESIGN.md §6), column for column the Postgres table.
+ *
+ * **Pulled, never pushed, so it has no dirty flag.** The research import and the admin write it; a
+ * phone only reads it, for the *country · region* line on a place and the region filter.
+ * `db/regions.ts` applies what a pull delivers, by `updated_at`, and the sign-out wipe clears it with
+ * the rest of the catalogue. Tombstoned with `deleted_at` like every synced row.
+ */
+export const diveRegions = sqliteTable('dive_regions', {
+  id: text('id').primaryKey(),
+  name: text('name'),
+  /** Every country the region spans, in the codes a site's `country` holds; `'[]'` when unrecorded. */
+  countries: countriesJson('countries').notNull().default(sql`'[]'`),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+  deletedAt: text('deleted_at'),
+});
+
+/**
+ * The last copy of a site's researched detail this phone fetched (#91), so a page opened once
+ * works offline. **Device-only, and a cache rather than a mirror**: the server's
+ * `dive_site_details` has real columns, and `site_details` renders them as one JSON document,
+ * which is what is kept here, unparsed. A field a newer server adds is then stored by this build
+ * too and shown by the build that knows it; `db/siteDetailsCache.ts` parses at read.
+ *
+ * It survives sign-out: researched detail is public and belongs to no account.
+ */
+export const siteDetailsCache = sqliteTable('site_details_cache', {
+  siteId: text('site_id').primaryKey(),
+  /** The RPC's answer, as JSON text. */
+  document: text('document').notNull(),
+  /** When this phone fetched it, by this phone's clock — for "last updated", never for sync. */
+  fetchedAt: text('fetched_at').notNull(),
 });
 
 /** Local-only key/value settings: units, locale, hidden field groups, dives_before. */

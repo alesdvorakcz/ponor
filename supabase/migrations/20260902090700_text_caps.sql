@@ -12,7 +12,8 @@
 --                   email, opening hours, a wreck's name ............ 255 characters
 --   description (site and centre) .................................. 2,000 characters
 --   other names .................................................... at most 10
---   vocabulary words — country, salinity, water body, level ........ 40 characters
+--   vocabulary words — country, salinity, water body, level,
+--                      a site's research verdict and notice (#91) .... 40 characters
 --   set items — entry, site types, services, agencies ............. at most 20, each 40
 --
 -- 255 is OpenStreetMap's own limit on a tag's value, so #76's import never cuts real data; only a
@@ -91,6 +92,8 @@ begin
   new.suitable_for := left(new.suitable_for, 40);
   new.description := left(new.description, 2000);
   new.wreck_name := left(new.wreck_name, 255);
+  new.research := left(new.research, 40);
+  new.notice := left(new.notice, 40);
   new.alt_names := public.cap_text_set(new.alt_names, 10, 255);
   new.entry := public.cap_text_set(new.entry, 20, 40);
   new.site_types := public.cap_text_set(new.site_types, 20, 40);

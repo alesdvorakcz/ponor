@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { adoptDiveCenters, adoptDiveSites, wipeDiveCenters, wipeDiveSites } from '../db/catalogue';
+import { wipeDiveRegions } from '../db/regions';
 import { adoptCertifications, wipeCertifications } from '../db/certifications';
 import { db } from '../db/client';
 import { adoptDiveSamples, wipeDiveSamples } from '../db/diveSamples';
@@ -223,6 +224,7 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
     await wipeDiveSamples(deps.db);
     await wipeDiveSites(deps.db);
     await wipeDiveCenters(deps.db);
+    await wipeDiveRegions(deps.db);
     await forgetLastPulledAt(deps.db);
     await forgetDivesBefore(deps.db);
   };
