@@ -8,10 +8,18 @@ import { recordFailure } from './state.mjs';
 const USAGE = 'usage: node scripts/research/fail.mjs <key> --reason "<text>" [--repo DIR]';
 
 function main(argv) {
-  const reasonAt = argv.indexOf('--reason');
-  const reason = reasonAt >= 0 ? argv[reasonAt + 1] : undefined;
-  const repoAt = argv.indexOf('--repo');
-  const key = argv.find((arg, i) => !arg.startsWith('--') && i !== reasonAt + 1 && i !== repoAt + 1);
+  const valueOf = (flag) => {
+    const i = argv.indexOf(flag);
+    return i >= 0 ? argv[i + 1] : undefined;
+  };
+  const reason = valueOf('--reason');
+  // Drop each flag with its value first, so the key is the first thing left wherever it stands.
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--reason' || argv[i] === '--repo') i++;
+    else rest.push(argv[i]);
+  }
+  const key = rest.find((arg) => !arg.startsWith('--'));
   if (!key || !reason || reason.startsWith('--')) {
     console.error(USAGE);
     return 2;

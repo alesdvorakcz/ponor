@@ -132,3 +132,85 @@ test('uncommittedSites counts changed lines under sites, null outside git', () =
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+// The CLIs as the workflow calls them: the repo comes from PONOR_RESEARCH_DIR, no --repo flag.
+const run = (script, args, repo) => {
+  try {
+    const stdout = execFileSync('node', [path.join(import.meta.dirname, script), ...args], {
+      env: { ...process.env, PONOR_RESEARCH_DIR: repo },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return { code: 0, stdout, stderr: '' };
+  } catch (error) {
+    return { code: error.status, stdout: error.stdout, stderr: error.stderr };
+  }
+};
+
+test('fail.mjs takes the key first and the repo from the environment', () => {
+  const repo = tempRepo();
+  try {
+    writeQueue(repo, [entry(1)]);
+    claim(repo, [{ key: 'osm:node/1', file: 'osm_node_1' }], NOW);
+    const result = run('fail.mjs', ['osm:node/1', '--reason', 'x'], repo);
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(existsSync(path.join(repo, 'work', 'osm_node_1.claim.json')), false);
+    const [line] = readFileSync(path.join(repo, 'state', 'failures.jsonl'), 'utf8').trim().split('\n');
+    const failure = JSON.parse(line);
+    assert.equal(failure.key, 'osm:node/1');
+    assert.equal(failure.reason, 'x');
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('fail.mjs without a reason or without a key is a usage error', () => {
+  const repo = tempRepo();
+  try {
+    assert.equal(run('fail.mjs', ['osm:node/1'], repo).code, 2);
+    assert.equal(run('fail.mjs', ['--reason', 'x'], repo).code, 2);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('next.mjs with a missing queue exits 1 and names queue.mjs', () => {
+  const repo = tempRepo();
+  try {
+    const result = run('next.mjs', [], repo);
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /node scripts\/research\/queue\.mjs/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('next.mjs rejects a count that is not a positive integer', () => {
+  const repo = tempRepo();
+  try {
+    writeQueue(repo, [entry(1)]);
+    assert.equal(run('next.mjs', ['--count', '0'], repo).code, 2);
+    assert.equal(run('next.mjs', ['--count', 'abc'], repo).code, 2);
+    assert.equal(run('next.mjs', ['--count'], repo).code, 2);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('next.mjs prints the picks and the uncommitted count, and claims the picks', () => {
+  const repo = tempRepo();
+  try {
+    writeQueue(repo, [entry(1), entry(2), entry(3)]);
+    const result = run('next.mjs', ['--count', '2'], repo);
+    assert.equal(result.code, 0, result.stderr);
+    const out = JSON.parse(result.stdout);
+    assert.deepEqual(out.sites.map((s) => s.key), ['osm:node/1', 'osm:node/2']);
+    assert.equal(out.sites[0].stage, 'research');
+    assert.equal(out.uncommitted, null);
+    assert.equal(existsSync(path.join(repo, 'work', 'osm_node_1.claim.json')), true);
+    assert.equal(existsSync(path.join(repo, 'work', 'osm_node_2.claim.json')), true);
+    assert.equal(existsSync(path.join(repo, 'work', 'osm_node_3.claim.json')), false);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
