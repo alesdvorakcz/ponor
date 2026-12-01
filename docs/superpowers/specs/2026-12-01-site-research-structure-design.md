@@ -187,6 +187,9 @@ as before.
 - `region_id`, `research`, `notice` join the catalogue's server-authored fields, so a create cannot set
   them.
 - Regions are applied on every pull and wiped at sign-out.
+- 0014 also forgets the pull watermark and stamps every clean site at the epoch, so the first pull on
+  the new build is a full one: an old build that kept syncing after the paste dropped the new columns
+  and the region list, and a delta pull would never send them again (found in the final review).
 - `fetchSiteDetails` calls the RPC (as a guest too), stores the answer or forgets the site when the
   server has none, and returns the parsed document; `readSiteDetails` reads the cache. The parser keeps
   what it understands and skips the rest, item by item.

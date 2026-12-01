@@ -1,6 +1,12 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import Database from 'better-sqlite3';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
+
+import { pullChanges } from '../cloud/sync';
+import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
+import * as schema from './schema';
 
 /**
  * A migration run against a device that already holds rows — the case `createTestDb` never
@@ -321,5 +327,63 @@ describe('0013: a dive holds gear ids, and the equipment set goes (#58)', () => 
     );
     expect(sqlite.prepare(`select gear from dives where id = 'd2'`).get()).toEqual({ gear: '[]' });
     expect(() => sqlite.exec(`update dives set gear = null where id = 'd2'`)).toThrow(/NOT NULL/);
+  });
+});
+
+describe('0014: research arrives, and the phone pulls the catalogue again (#91)', () => {
+  /**
+   * The case an old build makes. After the owner pastes *Applying #91*, a build from before it keeps
+   * syncing: it pulls the sites research has written, drops `region_id`, `research`, `notice` and
+   * `min_depth_m` (it has no columns for them), ignores `dive_regions`, and moves its watermark past
+   * all of it. Upgraded, the next pull is a delta from that watermark and would bring none of it back —
+   * and `applyPulledRows` takes a row only when it is newer than the copy here, which these are not.
+   * So 0014 forgets the watermark and re-stamps every clean site, and one pull fills what was dropped.
+   */
+  it('forgets the watermark and re-stamps clean sites, so one pull fills what an old build dropped', async () => {
+    const target = journal.entries.findIndex((entry) => entry.tag === '0014_site_research');
+    expect(journal.entries[target - 1]?.tag).toBe('0013_dive_gear');
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-12-02T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dive_sites (id, name, created_at, updated_at, dirty)
+         values ('pulled', 'Kotelna', '${stamp}', '${stamp}', 0), ('mine', 'Lom', '${stamp}', '${stamp}', 1)`,
+    );
+    // `sync_state`'s one row, as db/syncState.ts writes it.
+    sqlite.exec(`insert into sync_state (id, last_pulled_at) values ('sync_state', '2026-12-02T10:00:00.000Z')`);
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(sqlite.prepare('select count(*) as rows from sync_state').get()).toEqual({ rows: 0 });
+    // A site this phone still owes keeps its stamp: the push sends it, and the push's answer is the
+    // server's whole row, research columns included.
+    expect(sqlite.prepare('select id, name, updated_at, dirty from dive_sites order by id').all()).toEqual([
+      { id: 'mine', name: 'Lom', updated_at: stamp, dirty: 1 },
+      { id: 'pulled', name: 'Kotelna', updated_at: '1970-01-01T00:00:00.000Z', dirty: 0 },
+    ]);
+
+    // The pull that follows, against a server holding what research wrote at that same stamp.
+    const server = new FakeSyncServer();
+    server.seed('dive_regions', { id: 'r1', name: 'Bohemia', countries: ['CZ'], created_at: stamp, updated_at: stamp });
+    server.seed('dive_sites', {
+      id: 'pulled',
+      name: 'Kotelna',
+      region_id: 'r1',
+      research: 'verified',
+      min_depth_m: 4,
+      created_at: stamp,
+      updated_at: stamp,
+    });
+    const db = drizzle(sqlite, { schema });
+    await pullChanges(db, fakeSupabaseClient(server) as unknown as SupabaseClient);
+
+    expect(sqlite.prepare(`select region_id, research, min_depth_m, updated_at from dive_sites where id = 'pulled'`).get()).toEqual({
+      region_id: 'r1',
+      research: 'verified',
+      min_depth_m: 4,
+      updated_at: stamp,
+    });
+    expect(sqlite.prepare('select id, name from dive_regions').all()).toEqual([{ id: 'r1', name: 'Bohemia' }]);
   });
 });

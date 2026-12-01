@@ -405,7 +405,9 @@ file 9, whose index reads `region_id`, and before file 4, which writes `min_dept
 **A build from before #91 keeps syncing after it**, unlike after #44 or #58. Its pull carries the four
 new keys and `dive_regions`, which it ignores (`fromWireRow` drops a key it has no column for, and
 `readChangeSet` a table it has no room for). Its push carries none of them, and from this paste on a
-key a row does not carry keeps what the server holds.
+key a row does not carry keeps what the server holds. What it dropped reaches the phone when it upgrades:
+the device's migration 0014 forgets the pull watermark and re-stamps its clean sites, so the first pull on
+the new build is a full one (DESIGN.md §10).
 
 Every statement can be pasted again: files 2, 3, 4, 8 and 9 are each safe to re-run, and `add column
 if not exists` skips what exists.
