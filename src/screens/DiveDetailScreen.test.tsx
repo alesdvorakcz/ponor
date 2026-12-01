@@ -2378,10 +2378,12 @@ describe('brought to the design canvas', () => {
   /** The row a label sits in: the label's own parent, which is the row's View or Pressable. */
   const rowOf = (screen: RenderResult, label: string) => {
     // The label's own row: its parent, or — for a depth row, whose label leads with a figure glyph
-    // since issue #6 — the parent of the glyph-and-label unit.
+    // since issue #6, or a computed row, whose label is followed by #46's ⓘ — the parent of that
+    // label unit.
     const sheet = makeStyles('light');
     let row = textNode(screen, label)?.parent;
-    if (row && [row.props.style].flat(3).includes(sheet.detailLabelLed)) row = row.parent;
+    const units = [sheet.detailLabelLed, sheet.detailLabelInfo];
+    if (row && [row.props.style].flat(3).some((style) => units.includes(style))) row = row.parent;
     if (!row) throw new Error(`no row labelled ${label}`);
     return row;
   };
@@ -3138,5 +3140,78 @@ describe('Add profile from a file', () => {
     expect(mockPickImportFile).toHaveBeenCalledTimes(1);
     await act(async () => answer(FILE));
     expect(mockOpenAddProfile).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Issue #46: every computed row opens a sheet that works its figure out with this dive's own
+// numbers; the whole row is the target, and the ⓘ after its label is the only cue.
+describe('a computed figure, explained', () => {
+  const earlier = () => dive({ id: 'earlier', date: '2026-11-30', timeIn: '07:50', durationMin: 44 });
+  const target = (over: Partial<Dive> = {}) =>
+    dive({
+      id: 'target', date: '2026-11-30', timeIn: '10:05', durationMin: 47, maxDepthM: 24.6, avgDepthM: 14.2,
+      tanks: [tank({ role: 'back', startBar: 200, endBar: 60 })], ...over,
+    });
+
+  async function show(main: Dive) {
+    stubDives({ dives: [main, earlier()], numbers: new Map([['target', 129], ['earlier', 128]]), error: undefined });
+    mockUseLocalSearchParams.mockReturnValue({ id: main.id });
+    return render(<DiveDetailScreen id={main.id} />);
+  }
+
+  const press = async (t: RenderResult, name: string) => {
+    await act(async () => {
+      fireEvent.press(t.getByRole('button', { name }));
+    });
+  };
+
+  it('makes each computed row a button that opens its working', async () => {
+    const t = await show(target());
+    const rows: [string, string][] = [
+      ['Time out: 10:52', '10:05 + 47 min = 10:52'],
+      ['Surface interval: 1 h 31 min', '10:05 − 08:34 = 1 h 31 min'],
+      ['Gas used: 1680 l', '140 bar × 12 l = 1680 l'],
+      ['RMV: 14.8 l/min', '1680 ÷ 2.42 ÷ 47 = 14.8 l/min'],
+      ['N₂: 68 %', '100 − 32 − 0 = 68 %'],
+      ['MOD: 33.8 m', '(4.38 − 1) × 10 = 33.8 m'],
+    ];
+    for (const [row, result] of rows) {
+      await press(t, row);
+      expect(t.getByText(result)).toBeTruthy();
+      await press(t, 'Close');
+    }
+  });
+
+  it('names the previous dive by its number', async () => {
+    const t = await show(target());
+    await press(t, 'Surface interval: 1 h 31 min');
+    expect(t.getByText('dive #128 surfaced · 07:50 + 44 min')).toBeTruthy();
+  });
+
+  it('carries ≈ through an assumed size and says where it came from', async () => {
+    (useDiveSite as jest.Mock).mockReturnValue({ id: 'vis', name: 'Vrak Teti', country: 'HR' } as DiveSite);
+    const assumed = tank({ role: 'back', startBar: 200, endBar: 60, sizeBasis: 'assumed' });
+    const t = await show(target({ siteId: 'vis', tanks: [assumed] }));
+    await press(t, 'RMV: 14.8 l/min');
+    expect(t.getByText('1680 ÷ 2.42 ÷ 47 ≈ 14.8 l/min')).toBeTruthy();
+    expect(t.getByText(/usual in Croatia/)).toBeTruthy();
+    (useDiveSite as jest.Mock).mockReturnValue(null);
+  });
+
+  it('gives each cylinder’s MOD its own working', async () => {
+    const t = await show(
+      target({ tanks: [tank({ role: 'back', o2Pct: 21 }), tank({ role: 'deco', sizeL: 7, o2Pct: 50, startBar: 200, endBar: 150 })] }),
+    );
+    await press(t, 'MOD: 56.7 m');
+    expect(t.getByText('(6.67 − 1) × 10 = 56.7 m')).toBeTruthy();
+    await press(t, 'Close');
+    await press(t, 'MOD: 18.0 m');
+    expect(t.getByText('(2.80 − 1) × 10 = 18.0 m')).toBeTruthy();
+  });
+
+  it('leaves a row that is not computed alone', async () => {
+    const t = await show(target({ waterTempC: 19 }));
+    expect(t.queryByRole('button', { name: /^Water temp/ })).toBeNull();
+    expect(t.queryByRole('button', { name: /^Duration/ })).toBeNull();
   });
 });

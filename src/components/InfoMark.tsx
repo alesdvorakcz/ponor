@@ -1,4 +1,4 @@
-import { Pressable } from 'react-native';
+import { Pressable, type ColorValue } from 'react-native';
 import Svg, { Circle, Line } from 'react-native-svg';
 
 import { t } from '../i18n';
@@ -18,7 +18,6 @@ export const INFO_MARK_SIZE = 17;
  */
 export function InfoMark({ label, onPress, scheme }: { label: string; onPress: () => void; scheme: ColorScheme }) {
   const styles = makeStyles(scheme);
-  const ink = themeFor(scheme).fgMuted;
   return (
     <Pressable
       style={styles.infoMarkTarget}
@@ -26,11 +25,28 @@ export function InfoMark({ label, onPress, scheme }: { label: string; onPress: (
       accessibilityRole="button"
       accessibilityLabel={t('info.about', { label })}
     >
-      <Svg width={INFO_MARK_SIZE} height={INFO_MARK_SIZE} viewBox="0 0 16 16">
-        <Circle cx={8} cy={8} r={6.9} fill="none" stroke={ink} strokeWidth={1.25} />
-        <Circle cx={8} cy={4.85} r={1} fill={ink} />
-        <Line x1={8} y1={7.2} x2={8} y2={11.55} stroke={ink} strokeWidth={1.5} strokeLinecap="round" />
-      </Svg>
+      <InfoGlyph ink={themeFor(scheme).fgMuted} />
     </Pressable>
+  );
+}
+
+/**
+ * The drawing alone, for a row that is itself the target — the dive detail's computed rows, where
+ * the whole 48 pt row opens the sheet and the mark is only the cue. Hidden from a screen reader:
+ * the row announces what pressing it does.
+ */
+export function InfoGlyph({ ink }: { ink: ColorValue }) {
+  return (
+    <Svg
+      width={INFO_MARK_SIZE}
+      height={INFO_MARK_SIZE}
+      viewBox="0 0 16 16"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Circle cx={8} cy={8} r={6.9} fill="none" stroke={ink} strokeWidth={1.25} />
+      <Circle cx={8} cy={4.85} r={1} fill={ink} />
+      <Line x1={8} y1={7.2} x2={8} y2={11.55} stroke={ink} strokeWidth={1.5} strokeLinecap="round" />
+    </Svg>
   );
 }

@@ -1,7 +1,7 @@
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Modal, Platform, Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Text, View, useColorScheme, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { conditionIconFor, DepthGlyph, FigureGlyph, gearIcon, type IconField } from '../components/ConditionIcon';
@@ -10,6 +10,8 @@ import { RatingDots } from '../components/RatingDots';
 import { DepthProfile } from '../components/DepthProfile';
 import { DepthValue } from '../components/DepthValue';
 import { FillInCard } from '../components/FillInCard';
+import { InfoGlyph } from '../components/InfoMark';
+import { InfoSheetProvider, useInfoSheet, type InfoContent } from '../components/InfoSheet';
 import { MapCard } from '../components/MapCard';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
 import { checkIdentity } from '../db/attachProfile';
@@ -35,6 +37,7 @@ import { backToDives } from '../navigation/leaveScreen';
 import { editDiveHref, fillDiveHref } from '../navigation/editDiveLink';
 import { openAddProfile } from '../navigation/profilePick';
 import {
+  countryName,
   diveSiteLabel,
   // The three 0–3 condition scales, in the words the form's chips offer (M1h).
   formatWaves,
@@ -69,6 +72,15 @@ import {
   METADATA_SEPARATOR,
 } from '../format/display';
 import { type UnitSystem } from '../format/units';
+import {
+  gasUsedWorking,
+  modWorking,
+  n2Working,
+  rmvWorking,
+  surfaceIntervalWorking,
+  timeOutWorking,
+  type Working,
+} from '../format/working';
 import { t, useT } from '../i18n';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { notify } from '../platform/notify';
@@ -230,6 +242,12 @@ interface Field {
   /** Muted ink for a value that is a placeholder or an assumption rather than a reading. */
   muted?: boolean;
   /**
+   * A computed row's explanation (#46): the whole row becomes the target, the ⓘ after its label
+   * the cue, and pressing it opens the sheet that works the figure out with this dive's numbers.
+   * Built when pressed, never on every render.
+   */
+  info?: () => InfoContent | null;
+  /**
    * Where pressing this row goes, for the two rows on this screen that go anywhere: the **centre**
    * (M3c) and the **site** (M3f), each when §6's `*_id` pairs the dive to a catalogue row.
    *
@@ -261,7 +279,7 @@ interface Field {
  * fixed `width` is what keeps it a slot rather than letting it push the value around — see that
  * style's own comment in theme/styles.ts. A `caption` sits under the value, right-aligned.
  */
-function Row({ label, value, mono, mark, caption, muted, opens, styles }: Field & { styles: Styles }) {
+function Row({ label, value, mono, mark, caption, muted, opens, info, styles }: Field & { styles: Styles }) {
   const valueStyle = mono
     ? mark
       ? [styles.detailValue, styles.detailValueComputed]
@@ -277,7 +295,15 @@ function Row({ label, value, mono, mark, caption, muted, opens, styles }: Field 
   );
   const contents = (
     <>
-      <Text style={styles.detailLabel}>{label}</Text>
+      {info === undefined ? (
+        <Text style={styles.detailLabel}>{label}</Text>
+      ) : (
+        <View style={styles.detailLabelInfo}>
+          <Text style={styles.detailLabel}>{label}</Text>
+          {/* The label's own muted ink: the mark is metadata about the row, never a hue (§0.1). */}
+          <InfoGlyph ink={styles.detailLabel.color as ColorValue} />
+        </View>
+      )}
       {caption === undefined ? (
         line
       ) : (
@@ -295,6 +321,7 @@ function Row({ label, value, mono, mark, caption, muted, opens, styles }: Field 
   // taller pressable row was tried as the cue for "this opens a page" and read as uneven spacing
   // on the device; that cue is issue #5's. The announcement says what pressing does rather than
   // what the row is called, Settings' rule for every row that opens something.
+  if (info !== undefined) return <ExplainedRow label={label} value={value} info={info} styles={styles} contents={contents} />;
   if (opens === undefined) return <View style={styles.detailRow}>{contents}</View>;
   return (
     <Pressable
@@ -302,6 +329,51 @@ function Row({ label, value, mono, mark, caption, muted, opens, styles }: Field 
       onPress={() => router.push(opens)}
       accessibilityRole="button"
       accessibilityLabel={t('common.open', { name: value })}
+    >
+      {contents}
+    </Pressable>
+  );
+}
+
+/** The computed rows the detail explains (#46), by their `info.computed` key. */
+type ComputedKey = 'timeOut' | 'surfaceInterval' | 'gasUsed' | 'rmv' | 'n2' | 'mod';
+
+/** A computed row's sheet: its title, its lead, this dive's working — or nothing to open. */
+function explain(key: ComputedKey, title: string, working: Working | null): InfoContent | null {
+  if (working === null) return null;
+  const content: InfoContent = { kind: 'computed', title, lead: t(`info.computed.${key}.lead`), working };
+  return key === 'surfaceInterval' ? { ...content, why: t('info.computed.surfaceInterval.why') } : content;
+}
+
+/**
+ * A computed row that explains itself (#46): the same 48 pt row, pressable as a whole, opening
+ * the sheet that works its figure out with this dive's numbers. It says its label and value, as
+ * every row here is read, and what pressing does.
+ */
+function ExplainedRow({
+  label,
+  value,
+  info,
+  styles,
+  contents,
+}: {
+  label: string;
+  value: string;
+  info: () => InfoContent | null;
+  styles: Styles;
+  contents: ReactNode;
+}) {
+  const sheet = useInfoSheet();
+  return (
+    <Pressable
+      style={styles.detailRow}
+      onPress={() => {
+        const content = info();
+        if (content !== null) sheet.open(content);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={t('field.labelValue', { label, value })}
+      accessibilityHint={t('info.howWorkedOut')}
     >
       {contents}
     </Pressable>
@@ -837,9 +909,15 @@ function cylinderFields(group: readonly Tank[], units: UnitSystem): Field[] {
     // 79 % says nothing the *Air* beside it has not (the owner's call on #44's PR).
     const n2 =
       gasKind(tank.o2Pct, tank.hePct) === 'air' ? null : formatPercent(nitrogenPct(tank.o2Pct, tank.hePct));
-    if (n2 !== null) fields.push({ label: `${N2_LABEL}${side}`, value: n2, mono: true, mark: '=' });
+    if (n2 !== null) {
+      const label = `${N2_LABEL}${side}`;
+      fields.push({ label, value: n2, mono: true, mark: '=', info: () => explain('n2', label, n2Working(tank)) });
+    }
     const tankMod = formatDepth(mod(tank.o2Pct), units);
-    if (tankMod !== null) fields.push({ label: `${t('field.mod')}${side}`, value: tankMod, mono: true, mark: '=' });
+    if (tankMod !== null) {
+      const label = `${t('field.mod')}${side}`;
+      fields.push({ label, value: tankMod, mono: true, mark: '=', info: () => explain('mod', label, modWorking(tank, units)) });
+    }
   });
 
   if (group.length > 1) {
@@ -971,11 +1049,21 @@ interface DiveDetailScreenProps {
   onDeleted?: () => void;
 }
 
-export default function DiveDetailScreen({
+/** The detail, and the one explanation sheet its computed rows open (#46). */
+export default function DiveDetailScreen(props: DiveDetailScreenProps = {}) {
+  const scheme: ColorScheme = resolveScheme(useColorScheme());
+  return (
+    <InfoSheetProvider scheme={scheme}>
+      <DiveDetailScreenBody {...props} />
+    </InfoSheetProvider>
+  );
+}
+
+function DiveDetailScreenBody({
   id: idProp,
   showBackButton = true,
   onDeleted = backToDives,
-}: DiveDetailScreenProps = {}) {
+}: DiveDetailScreenProps) {
   // The subscription that repaints this screen when the diver changes the language (src/i18n) —
   // a screen root, so nothing above it re-renders on its own.
   useT();
@@ -1283,6 +1371,9 @@ export default function DiveDetailScreen({
   const showGasCluster = gasUsed !== null || rmvValue !== null || tankGroups.length > 0;
   // `≈` where any cylinder that contributed to gas used had its size assumed (#44), else `=`.
   const gasMark = usesAssumedSize(dive.tanks) ? '≈' : '=';
+  // Where an assumed size came from, said as the form's caption says it (#44, #46).
+  const siteCountry = countryName(site?.country ?? null);
+  const assumedSource = siteCountry === null ? t('form.usualSize') : t('form.usualIn', { country: siteCountry });
 
   const rating = formatRating(dive.rating);
   const hasNotes = dive.title !== null || dive.notes !== null || rating !== null;
@@ -1409,10 +1500,32 @@ export default function DiveDetailScreen({
             <Row label={t('field.date')} value={formatDiveDate(dive.date)} mono styles={styles} />
             {dive.timeIn !== null && <Row label={t('field.timeIn')} value={dive.timeIn} mono styles={styles} />}
             {timeOutValue !== null && (
-              <Row label={t('field.timeOut')} value={timeOutValue} mono mark="=" styles={styles} />
+              <Row
+                label={t('field.timeOut')}
+                value={timeOutValue}
+                mono
+                mark="="
+                info={() => explain('timeOut', t('field.timeOut'), timeOutWorking(dive))}
+                styles={styles}
+              />
             )}
             {surfaceInterval !== null && (
-              <Row label={t('field.surfaceInterval')} value={surfaceInterval} mono mark="=" styles={styles} />
+              <Row
+                label={t('field.surfaceInterval')}
+                value={surfaceInterval}
+                mono
+                mark="="
+                info={() =>
+                  previous === undefined
+                    ? null
+                    : explain(
+                        'surfaceInterval',
+                        t('field.surfaceInterval'),
+                        surfaceIntervalWorking(previous, numbers.get(previous.id) ?? null, dive),
+                      )
+                }
+                styles={styles}
+              />
             )}
           </Cluster>
 
@@ -1458,8 +1571,26 @@ export default function DiveDetailScreen({
 
           {showGasCluster && (
             <Cluster title={t('group.gas')} styles={styles}>
-              {gasUsed !== null && <Row label={t('field.gasUsed')} value={gasUsed} mono mark={gasMark} styles={styles} />}
-              {rmvValue !== null && <Row label={t('field.rmv')} value={rmvValue} mono mark={gasMark} styles={styles} />}
+              {gasUsed !== null && (
+                <Row
+                  label={t('field.gasUsed')}
+                  value={gasUsed}
+                  mono
+                  mark={gasMark}
+                  info={() => explain('gasUsed', t('field.gasUsed'), gasUsedWorking(dive.tanks, units, assumedSource))}
+                  styles={styles}
+                />
+              )}
+              {rmvValue !== null && (
+                <Row
+                  label={t('field.rmv')}
+                  value={rmvValue}
+                  mono
+                  mark={gasMark}
+                  info={() => explain('rmv', t('field.rmv'), rmvWorking(dive, units, assumedSource))}
+                  styles={styles}
+                />
+              )}
               {tankGroups.map(({ key, heading, fields }) => (
                 <View key={key}>
                   {heading !== null && <Text style={styles.detailTankTitle}>{heading}</Text>}

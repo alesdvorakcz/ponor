@@ -3241,6 +3241,13 @@ function build(scheme: ColorScheme) {
       gap: 10,
       flexShrink: 1,
     },
+    // A computed row's label and the ⓘ after it (#46): the cue that the whole row opens its working.
+    detailLabelInfo: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      flexShrink: 1,
+    },
     detailValueText: {
       ...rowValueSans,
       flexShrink: 1,
