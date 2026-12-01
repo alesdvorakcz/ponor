@@ -1,18 +1,5 @@
 import { dive } from './diveFixture';
-import { canReorder, groupIntoTrips, sameDateGroups, splitPlanned } from './trips';
-
-describe('splitPlanned', () => {
-  it('separates planned from logged, preserving order within each', () => {
-    const input = [
-      dive({ date: '2026-08-20', status: 'planned' }),
-      dive({ date: '2026-08-18' }),
-      dive({ date: '2026-08-16' }),
-    ];
-    const { planned, logged } = splitPlanned(input);
-    expect(planned.map((d) => d.date)).toEqual(['2026-08-20']);
-    expect(logged.map((d) => d.date)).toEqual(['2026-08-18', '2026-08-16']);
-  });
-});
+import { canReorder, groupIntoTrips, sameDateGroups } from './trips';
 
 describe('groupIntoTrips', () => {
   it('groups consecutive days at the same site into one trip', () => {

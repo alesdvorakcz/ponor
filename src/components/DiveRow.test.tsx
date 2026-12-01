@@ -372,7 +372,7 @@ it('lets a long site name wrap rather than truncate', async () => {
 // would be noise. That reason is the Dives list's and belongs to the CALLER — see the default
 // above, and this screen's own docblock for the four screens the old rule left dateless.
 it('omits the date when the caller says something above the row already states the day', async () => {
-  const d = dive({ status: 'logged', date: '2026-09-05', siteName: 'Silfra', timeIn: '09:00' });
+  const d = dive({ date: '2026-09-05', siteName: 'Silfra', timeIn: '09:00' });
   const t = await render(
     <DiveRow dive={d} number={7} scheme="dark" units="metric" onPress={() => {}} datedByContext />,
   );
@@ -391,7 +391,7 @@ it('omits the date when the caller says something above the row already states t
  * and the next screen to reuse it gets a date rather than silence.
  */
 it('carries the date by default, since most screens showing a dive row have no trip header', async () => {
-  const d = dive({ status: 'logged', date: '2026-09-05', siteName: 'Silfra', timeIn: '09:00' });
+  const d = dive({ date: '2026-09-05', siteName: 'Silfra', timeIn: '09:00' });
   const t = await render(<DiveRow dive={d} number={7} scheme="dark" units="metric" onPress={() => {}} />);
   expect(textIn(t).join(' ')).toContain('5 Sep 2026');
 });

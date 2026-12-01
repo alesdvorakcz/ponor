@@ -306,6 +306,10 @@ function cylinderBlocks(dives: readonly Dive[]): number {
  * `created_at` / `updated_at` / `manual_order` / `import_source` describe how the row is
  * stored rather than what the diver did. All of it is in the JSON, which is the file that
  * promises completeness; this one promises a legible dive table.
+ *
+ * **`status` stays as a column, and its cell is always `logged`** (#40): planned dives are gone
+ * and a `Dive` has no status, but a spreadsheet a diver built on last month's export keeps its
+ * column, so the format does not change under it.
  */
 function diveColumns(
   dives: readonly Dive[],
@@ -318,7 +322,7 @@ function diveColumns(
       header: 'computed_dive_number',
       cell: (dive) => numberCell(numbers.get(dive.id) ?? null),
     },
-    { header: 'status', cell: (dive) => dive.status },
+    { header: 'status', cell: () => 'logged' },
     { header: 'date', cell: (dive) => dive.date },
     { header: 'time_in', cell: (dive) => textCell(dive.timeIn) },
     { header: 'duration_min', cell: (dive) => numberCell(dive.durationMin) },
@@ -428,6 +432,18 @@ function withoutDirtyFlag<T extends { dirty: boolean }>(row: T): Omit<T, 'dirty'
   return copy;
 }
 
+/**
+ * A dive as the JSON carries it: `withoutDirtyFlag`, plus the `status` the file has always had.
+ *
+ * A dive no longer has a status (#40: planned dives are gone), but the column stays on the
+ * server and in the format, so a reader of last month's file and this month's finds the same
+ * keys. The value is always `'logged'`, and it sits where the column used to, after `id`.
+ */
+function withStableStatus(dive: Dive) {
+  const { id, ...rest } = withoutDirtyFlag(dive);
+  return { id, status: 'logged', ...rest };
+}
+
 /** What the JSON says it is, so a tool reading one in five years knows what it has. */
 const EXPORT_FORMAT = 'ponor-logbook-export';
 /** 2: the `gearPresets` collection is gone (#44) — a v1 file carries one a v2 reader must ignore.
@@ -459,7 +475,7 @@ export function jsonExport(source: ExportSource): ExportFile {
     exportedAt: source.exportedAt,
     units: 'si',
     divesBefore: isDiveCount(source.divesBefore) ? source.divesBefore : null,
-    dives: orderedDives(source.dives).map(withoutDirtyFlag),
+    dives: orderedDives(source.dives).map(withStableStatus),
     diveSamples: source.diveSamples.map(withoutDirtyFlag),
     certifications: source.certifications.map(withoutDirtyFlag),
     gearItems: source.gearItems.map(withoutDirtyFlag),

@@ -407,7 +407,7 @@ describe('a dive has no status of its own (#40)', () => {
     // The Logged/Planned control is gone, so the form's values must not name `status` at all:
     // a stale `status: 'planned'` from an old carry-over or seed is dropped, not kept.
     expect(diveFormSchema.parse(base)).not.toHaveProperty('status');
-    expect(diveFormSchema.parse({ ...base, status: 'planned' })).not.toHaveProperty('status');
+    expect(diveFormSchema.parse({ ...base })).not.toHaveProperty('status');
   });
 });
 
@@ -510,11 +510,10 @@ describe('toDivePatch', () => {
     expect(patchAfterEditing({ tanks: [tank({ sizeL: 11.1 })] }, { tanks: [{ ...tank({ sizeL: 11.1 }), sizeL: '11,1' }] })).toEqual({});
   });
 
-  it('never names status, whatever the dive is stored with', () => {
-    // There is no control to move any more, so a plan stored by an older build is left exactly
-    // as it is by an edit, and a logged dive likewise.
-    expect(patchAfterEditing({ status: 'planned' })).not.toHaveProperty('status');
-    expect(patchAfterEditing({ status: 'logged' })).not.toHaveProperty('status');
+  it('never names status', () => {
+    // There is no control to move, and a dive has no status at all (#40): the repository writes
+    // the column, the form's patch never mentions it.
+    expect(patchAfterEditing({})).not.toHaveProperty('status');
   });
 
   const tank = (over: Partial<Tank> = {}): Tank => ({

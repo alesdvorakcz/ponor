@@ -73,11 +73,15 @@ export type DivePatch = Partial<Omit<NewDiveInput, 'manualOrder'>>;
  * same shape, so toDive's cast below has a contract to lean on rather than being
  * a bare escape hatch. If this stops compiling, the schema and domain/types.ts
  * have drifted apart — fix the drift, don't loosen this assertion.
+ *
+ * **Except `status`** (#40): the column stays and the domain type has no such field, so the row
+ * is compared with that one column set aside. `toDive` leaves it out of what it returns.
  */
 type Assert<T extends true> = T;
+type DiveRow = Omit<typeof dives.$inferSelect, 'status'>;
 export type Mutual = Assert<
-  (typeof dives.$inferSelect extends Dive ? true : false) extends true
-    ? (Dive extends typeof dives.$inferSelect ? true : false)
+  (DiveRow extends Dive ? true : false) extends true
+    ? (Dive extends DiveRow ? true : false)
     : false
 >;
 
@@ -114,8 +118,12 @@ function toDive(row: typeof dives.$inferSelect): Dive {
   // non-array reaching a caller is the same either way: every reader of a dive
   // spreads or maps it without asking. Only the list is checked, never its
   // members: readers skip what they cannot resolve (domain/gear.ts).
+  //
+  // `status` is read by nothing (#40): the column stays for older builds and sync, and is left
+  // out of the `Dive` the app sees, so a legacy `'planned'` row is an ordinary dive.
+  const { status: _status, ...rest } = row;
   return {
-    ...row,
+    ...rest,
     tanks: normalizeTanks(row.tanks),
     gear: Array.isArray(row.gear) ? row.gear : [],
     // #63's set, guarded for the same reason.
@@ -131,7 +139,8 @@ export async function createDive(db: Db, input: NewDiveInput): Promise<Dive> {
   const row = {
     ...withNormalisedFields(withoutUndefinedFields(withoutImmutableFields(input))),
     id,
-    status: input.status ?? 'logged',
+    // The column stays for older builds and for sync (schema.ts); nothing here reads it.
+    status: 'logged',
     tanks: input.tanks ?? [],
     createdAt: stamp.updatedAt,
     ...stamp,
@@ -390,7 +399,9 @@ export async function updateDive(db: Db, id: string, patch: DivePatch): Promise<
 
   const rows = await db
     .update(dives)
-    .set({ ...safe, ...stampLocalWrite() })
+    // `status: 'logged'` on every edit: a legacy planned row stops being a plan, and an older
+    // build stops showing it as one (#40).
+    .set({ ...safe, status: 'logged', ...stampLocalWrite() })
     .where(and(eq(dives.id, id), liveDives))
     .returning();
   const row = rows.at(0);
@@ -413,7 +424,7 @@ export async function updateDive(db: Db, id: string, patch: DivePatch): Promise<
  * that is actually correct, so it is the one the repository offers.
  *
  * `orderedIds` must name exactly the live dives on that date, once each, whatever
- * their `status`. A subset would leave stale orders on the dives it omitted, which is the
+ * anything else about them. A subset would leave stale orders on the dives it omitted, which is the
  * same half-applied-ordering bug one tier down; an unknown or duplicated id is a
  * caller bug. All three throw rather than writing something partly right.
  *
@@ -478,7 +489,6 @@ export async function reorderDivesForDate(
   const live = await db
     .select({
       id: dives.id,
-      status: dives.status,
       date: dives.date,
       timeIn: dives.timeIn,
       manualOrder: dives.manualOrder,

@@ -1,5 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { assignDiveNumbers } from '../domain/diveNumber';
+import { groupIntoTrips } from '../domain/trips';
+import { missingBasicsById } from '../domain/unfinished';
 // The exact three functions DivesScreen puts between `useDives()` and this repository —
 // imported rather than restated, so the seam test below builds the ids the way the screen
 // really does instead of the way this file imagines it does.
@@ -36,7 +38,6 @@ describe('createDive', () => {
     const dive = await createDive(db, { date: '2026-08-16' });
     expect(dive.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(dive.date).toBe('2026-08-16');
-    expect(dive.status).toBe('logged');
     expect(dive.maxDepthM).toBeNull();
     expect(dive.tanks).toEqual([]);
     // The second non-nullable array column (§6), and its default has to be the same `[]`
@@ -255,9 +256,9 @@ describe('listDives', () => {
     expect((await listDives(db)).map((d) => d.date)).toEqual(['2026-08-18', '2026-08-17', '2026-08-16']);
   });
 
-  it('includes planned dives — the list pins them on top itself', async () => {
+  it('includes a dive dated ahead — it is a dive like any other', async () => {
     await createDive(db, { date: '2026-08-16' });
-    await createDive(db, { date: '2026-08-20', status: 'planned' });
+    await createDive(db, { date: '2026-08-20' });
     expect(await listDives(db)).toHaveLength(2);
   });
 
@@ -275,13 +276,13 @@ describe('listDives', () => {
     // test exists to catch, since the two used to be two separate,
     // independently hand-written tier lists — would show up here.
     const rows: (typeof dives.$inferInsert)[] = [
-      { id: 'd-timed-early', status: 'logged', date: '2026-08-16', timeIn: '08:00', manualOrder: null, createdAt: '2026-08-16T04:00:00.000Z', updatedAt: '2026-08-16T04:00:00.000Z', dirty: false },
-      { id: 'e-timed-late', status: 'logged', date: '2026-08-16', timeIn: '15:00', manualOrder: null, createdAt: '2026-08-16T05:00:00.000Z', updatedAt: '2026-08-16T05:00:00.000Z', dirty: false },
-      { id: 'c-hand-1', status: 'logged', date: '2026-08-16', timeIn: null, manualOrder: 1, createdAt: '2026-08-16T03:00:00.000Z', updatedAt: '2026-08-16T03:00:00.000Z', dirty: false },
-      { id: 'b-hand-2', status: 'logged', date: '2026-08-16', timeIn: null, manualOrder: 2, createdAt: '2026-08-16T02:00:00.000Z', updatedAt: '2026-08-16T02:00:00.000Z', dirty: false },
-      { id: 'a-untimed-tie', status: 'logged', date: '2026-08-16', timeIn: null, manualOrder: null, createdAt: '2026-08-16T01:00:00.000Z', updatedAt: '2026-08-16T01:00:00.000Z', dirty: false },
-      { id: 'z-untimed-tie', status: 'logged', date: '2026-08-16', timeIn: null, manualOrder: null, createdAt: '2026-08-16T01:00:00.000Z', updatedAt: '2026-08-16T01:00:00.000Z', dirty: false },
-      { id: 'f-other-date', status: 'logged', date: '2026-08-17', timeIn: null, manualOrder: null, createdAt: '2026-08-17T00:00:00.000Z', updatedAt: '2026-08-17T00:00:00.000Z', dirty: false },
+      { id: 'd-timed-early', date: '2026-08-16', timeIn: '08:00', manualOrder: null, createdAt: '2026-08-16T04:00:00.000Z', updatedAt: '2026-08-16T04:00:00.000Z', dirty: false },
+      { id: 'e-timed-late', date: '2026-08-16', timeIn: '15:00', manualOrder: null, createdAt: '2026-08-16T05:00:00.000Z', updatedAt: '2026-08-16T05:00:00.000Z', dirty: false },
+      { id: 'c-hand-1', date: '2026-08-16', timeIn: null, manualOrder: 1, createdAt: '2026-08-16T03:00:00.000Z', updatedAt: '2026-08-16T03:00:00.000Z', dirty: false },
+      { id: 'b-hand-2', date: '2026-08-16', timeIn: null, manualOrder: 2, createdAt: '2026-08-16T02:00:00.000Z', updatedAt: '2026-08-16T02:00:00.000Z', dirty: false },
+      { id: 'a-untimed-tie', date: '2026-08-16', timeIn: null, manualOrder: null, createdAt: '2026-08-16T01:00:00.000Z', updatedAt: '2026-08-16T01:00:00.000Z', dirty: false },
+      { id: 'z-untimed-tie', date: '2026-08-16', timeIn: null, manualOrder: null, createdAt: '2026-08-16T01:00:00.000Z', updatedAt: '2026-08-16T01:00:00.000Z', dirty: false },
+      { id: 'f-other-date', date: '2026-08-17', timeIn: null, manualOrder: null, createdAt: '2026-08-17T00:00:00.000Z', updatedAt: '2026-08-17T00:00:00.000Z', dirty: false },
     ];
     for (const row of rows) await db.insert(dives).values(row);
 
@@ -885,7 +886,7 @@ describe('reorderDivesForDate', () => {
   const twoUntimedPlusAPlan = async (): Promise<[string, string, string]> => [
     (await createDive(db, { date: '2026-08-16', title: 'one' })).id,
     (await createDive(db, { date: '2026-08-16', title: 'two' })).id,
-    (await createDive(db, { date: '2026-08-16', status: 'planned', title: 'plan' })).id,
+    (await createDive(db, { date: '2026-08-16', title: 'plan' })).id,
   ];
 
   it('reorders a day that also holds a planned dive, naming all three', async () => {
@@ -1125,7 +1126,7 @@ describe('repointDivesToSurvivors (§5, M2r)', () => {
   it('repoints a planned dive as readily as a logged one', async () => {
     // A plan becomes a dive. Skipping it would leave the one dive in the logbook that is
     // still going to be edited pointing at a row nothing shows.
-    const planned = await createDive(db, { date: '2026-09-30', status: 'planned', siteId: 'folded' });
+    const planned = await createDive(db, { date: '2026-09-30', siteId: 'folded' });
 
     await repointDivesToSurvivors(db, survivors({ sites: { folded: 'survivor' } }));
 
@@ -1155,5 +1156,60 @@ describe('repointDivesToSurvivors (§5, M2r)', () => {
       [],
     );
     expect((await stored(dive.id))?.dirty).toBe(false);
+  });
+});
+
+// --- A row stored as planned (#40) ---
+//
+// Planned dives are gone from the app, but the `status` column stays (older builds still send
+// it, and sync pushes by column), so a legacy row can still be on the device or arrive from the
+// server. Nothing reads the column any more: such a row is an ordinary dive. The one trace the
+// app leaves is on the next edit, which writes `'logged'` so an older build stops showing it as
+// a plan. This is the only fixture in the app that names `'planned'`.
+describe('a row stored as planned reads as an ordinary dive', () => {
+  const seedLegacyPlan = async (over: Partial<typeof dives.$inferInsert> = {}) => {
+    const id = 'legacy-plan';
+    const stamp = '2026-08-16T00:00:00.000Z';
+    await db.insert(dives).values({
+      id,
+      status: 'planned',
+      date: '2026-08-16',
+      createdAt: stamp,
+      updatedAt: stamp,
+      dirty: false,
+      ...over,
+    });
+    return id;
+  };
+  const storedStatus = async (id: string) =>
+    (await db.select({ status: dives.status }).from(dives).where(eq(dives.id, id)))[0]?.status;
+
+  it('is listed, numbered, in its trip and tagged as missing a site', async () => {
+    const id = await seedLegacyPlan({ maxDepthM: 18, durationMin: 40 });
+    const earlier = await createDive(db, { date: '2026-08-15', siteName: 'Blue Hole' });
+
+    const read = toDives(await diveRowsQuery(db));
+    expect(read.map((d) => d.id)).toEqual([id, earlier.id]);
+
+    expect(assignDiveNumbers(read, 0).get(id)).toBe(2);
+
+    const trips = groupIntoTrips(read);
+    expect(trips.flatMap((trip) => trip.dives.map((d) => d.id)).sort()).toEqual([earlier.id, id].sort());
+
+    expect(missingBasicsById(read, '2026-08-20').get(id)).toContain('site');
+  });
+
+  it('is written back as logged by an update', async () => {
+    const id = await seedLegacyPlan();
+    expect(await storedStatus(id)).toBe('planned');
+
+    await updateDive(db, id, { title: 'Filled in' });
+
+    expect(await storedStatus(id)).toBe('logged');
+  });
+
+  it('is written as logged by a create', async () => {
+    const made = await createDive(db, { date: '2026-08-17' });
+    expect(await storedStatus(made.id)).toBe('logged');
   });
 });

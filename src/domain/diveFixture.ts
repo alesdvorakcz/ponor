@@ -25,7 +25,6 @@ export const dive = (over: Partial<Dive> = {}): Dive => {
   // widens overridden keys to include `undefined`, needs the cast.
   const base: Dive = {
     id: `fixture-${String(seq++).padStart(6, '0')}`,
-    status: 'logged',
     date: '2026-08-16',
     timeIn: null, manualOrder: null, durationMin: null, title: null, notes: null,
     rating: null, siteId: null, siteName: null, centerId: null, centerName: null,

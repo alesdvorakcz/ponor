@@ -146,25 +146,6 @@ function leadingToken(formatted: string): string {
 }
 
 /**
- * Splits `dives` (planned first, DESIGN.md §2.4) or logged (numbered,
- * grouped into trips). Order is preserved within each half — this does not
- * sort, so callers get back whatever order `dives` was already in.
- *
- * Checks for `'logged'` specifically, the same exact-match convention
- * `assignDiveNumbers` uses for the same status field: anything that isn't
- * affirmatively logged — `'planned'`, or a status this type shouldn't allow —
- * belongs with "Up next", not mixed into a numbered trip.
- */
-export function splitPlanned(dives: Dive[]): { planned: Dive[]; logged: Dive[] } {
-  const planned: Dive[] = [];
-  const logged: Dive[] = [];
-  for (const d of dives) {
-    (d.status === 'logged' ? logged : planned).push(d);
-  }
-  return { planned, logged };
-}
-
-/**
  * DESIGN.md §3: the Dives list auto-groups into trips — one dive centre, with
  * gaps of up to `MAX_TRIP_GAP_DAYS` — with no trip entity anywhere in the data
  * model (§9, §10). A trip is therefore computed fresh from a dive list on every

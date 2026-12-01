@@ -1144,7 +1144,7 @@ it('puts the logbook figures under the title, inside the scroll the title lives 
 // above the list counts it — its duration and depth are in the figures too, and the dive sits
 // in its trip like any other.
 it('counts the planned dive in the figures as well as drawing it in the list', async () => {
-  const plan = dive({ status: 'planned', date: '2026-09-20', siteName: 'Silfra', durationMin: 90, maxDepthM: 45 });
+  const plan = dive({ date: '2026-09-20', siteName: 'Silfra', durationMin: 90, maxDepthM: 45 });
   const a = dive({ date: '2026-08-18', siteName: 'Blue Hole', durationMin: 44, maxDepthM: 12.2 });
   const b = dive({ date: '2026-08-17', siteName: 'Shark Bay', durationMin: 41, maxDepthM: 31.4 });
   stubDives({ dives: [plan, a, b], numbers: assignDiveNumbers([plan, a, b], 0), error: undefined });
@@ -1157,7 +1157,7 @@ it('counts the planned dive in the figures as well as drawing it in the list', a
 
 // ...and a logbook of one dive written before diving is a logbook of one dive (#40).
 it('says a logbook holding only a planned dive holds that one dive', async () => {
-  const plan = dive({ status: 'planned', date: '2026-09-20', siteName: 'Silfra', durationMin: 90, maxDepthM: 45 });
+  const plan = dive({ date: '2026-09-20', siteName: 'Silfra', durationMin: 90, maxDepthM: 45 });
   stubDives({ dives: [plan], numbers: assignDiveNumbers([plan], 0), error: undefined });
   const t = await render(<DivesScreen />);
 
@@ -1456,7 +1456,7 @@ it('offers move controls for an untimed same-day pair, once its strip is switche
 it('hand-orders a day that also holds a planned dive, naming all three', async () => {
   stubDives({
     dives: [
-      dive({ id: 'p', date: '2026-08-16', status: 'planned', siteName: 'Blue Hole' }),
+      dive({ id: 'p', date: '2026-08-16', siteName: 'Blue Hole' }),
       dive({ id: 'x', date: '2026-08-16', siteName: 'Blue Hole' }),
       dive({ id: 'y', date: '2026-08-16', siteName: 'Blue Hole' }),
     ],
@@ -2220,8 +2220,8 @@ describe('in Czech', () => {
 it('does not repeat the trip header’s day on the rows beneath it', async () => {
   stubDives({
     dives: [
-      dive({ id: 'a', status: 'logged', date: '2026-08-20', siteName: 'Plavnik', centerName: 'Krk', timeIn: '10:30' }),
-      dive({ id: 'b', status: 'logged', date: '2026-08-20', siteName: 'Tunolovac', centerName: 'Krk', timeIn: '13:30' }),
+      dive({ id: 'a', date: '2026-08-20', siteName: 'Plavnik', centerName: 'Krk', timeIn: '10:30' }),
+      dive({ id: 'b', date: '2026-08-20', siteName: 'Tunolovac', centerName: 'Krk', timeIn: '13:30' }),
     ],
     numbers: new Map([
       ['a', 1],
@@ -2265,7 +2265,7 @@ describe('the missing tag (issue #40)', () => {
 
   it('has no Up next section, whatever a dive’s status says', async () => {
     stubDives({
-      dives: [dive({ id: 'p', date: '2026-12-10', status: 'planned', siteName: 'Silfra' }), finished('l', '2026-11-28')],
+      dives: [dive({ id: 'p', date: '2026-12-10', siteName: 'Silfra' }), finished('l', '2026-11-28')],
       numbers: new Map([['l', 1]]),
     });
     const text = textIn(await render(<DivesScreen />)).join(' ');

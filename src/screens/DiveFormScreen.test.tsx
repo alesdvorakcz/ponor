@@ -1961,7 +1961,7 @@ const NON_CANONICAL_DATE = '2026-8-17';
 
 function nonCanonicalSource() {
   jest.useFakeTimers({ now: new Date(2026, 7, 17, 10, 0), doNotFake: [...CLOCK_ONLY] });
-  stubDives({ dives: [dive({ status: 'logged', date: NON_CANONICAL_DATE })] });
+  stubDives({ dives: [dive({ date: NON_CANONICAL_DATE })] });
 }
 
 it('says why Save did nothing for a date this form itself could never have produced', async () => {
@@ -5433,7 +5433,7 @@ it('reads New dive / Edit dive and Save dive, never a plan', async () => {
   await create.unmount();
 
   // An older build's plan is just a dive here: its heading and button say so.
-  stubLogbookFor(dive({ id: 'p1', date: '2026-09-05', status: 'planned' }));
+  stubLogbookFor(dive({ id: 'p1', date: '2026-09-05' }));
   const edit = await render(<DiveFormScreen mode="edit" diveId="p1" />);
   expect(textIn(edit).join(' ')).toContain('Edit dive');
   expect(textIn(edit).join(' ')).not.toContain('Edit plan');
@@ -5454,7 +5454,7 @@ it('creates a dive without naming a status — the db default logs it', async ()
 it('carries from the newest past dive even when a future-dated one sorts first', async () => {
   stubDives({
     dives: [
-      dive({ id: 'p', date: '2099-09-05', status: 'planned', buddy: 'Nobody' }),
+      dive({ id: 'p', date: '2099-09-05', buddy: 'Nobody' }),
       dive({ id: 'l', date: '2026-08-16', buddy: 'Petra' }),
     ],
   });
@@ -5465,7 +5465,7 @@ it('carries from the newest past dive even when a future-dated one sorts first',
 });
 
 it("leaves a planned dive's stored status alone when the diver only fixes its site", async () => {
-  const planned = dive({ id: 'p1', date: '2026-09-05', status: 'planned', siteName: 'Sifra' });
+  const planned = dive({ id: 'p1', date: '2026-09-05', siteName: 'Sifra' });
   stubLogbookFor(planned);
   mockUpdate.mockResolvedValue(planned);
   const t = await render(<DiveFormScreen mode="edit" diveId="p1" />);
@@ -7207,7 +7207,7 @@ describe('in Czech', () => {
   /** §0.6's carried caption, whose fallback has to be genitive because *z* governs it. */
   it('names where a carried value came from, in the case the preposition governs', async () => {
     stubDives({
-      dives: [dive({ id: 'last', status: 'logged', siteName: 'Vis', suit: 'wet' })],
+      dives: [dive({ id: 'last', siteName: 'Vis', suit: 'wet' })],
       numbers: new Map([['last', 1]]),
     });
     const t = await render(<DiveFormScreen mode="create" />);
@@ -8538,7 +8538,7 @@ describe('Gas & cylinders (#44)', () => {
       });
 
       it('fills in a dive with no cylinders on Air, with the two pressures typed', async () => {
-        const planned = dive({ id: 'p1', date: '2026-08-16', status: 'planned', tanks: [] });
+        const planned = dive({ id: 'p1', date: '2026-08-16', tanks: [] });
         stubLogbookFor(planned);
         mockUpdate.mockResolvedValue(planned);
         const t = await render(<DiveFormScreen mode="edit" diveId="p1" />);

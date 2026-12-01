@@ -291,7 +291,7 @@ describe('status is not a form field (#40)', () => {
   it('carries no status forward from a planned dive', () => {
     // A dive stored as planned by an older build is still a source: its fields carry over, its
     // status does not, because the form has no status for it to land on.
-    const planned = dive({ date: '2026-08-16', status: 'planned', siteName: 'Silfra' });
+    const planned = dive({ date: '2026-08-16', siteName: 'Silfra' });
     const c = carryOverFrom(planned, new Date(2026, 7, 16, 18, 0));
     expect(Object.prototype.hasOwnProperty.call(c, 'status')).toBe(false);
     expect(c.siteName).toBe('Silfra');

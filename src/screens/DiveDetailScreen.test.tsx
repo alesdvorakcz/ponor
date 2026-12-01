@@ -2495,7 +2495,7 @@ describe('brought to the design canvas', () => {
       expect(openURL).not.toHaveBeenCalled();
     });
 
-    const plan = dive({ ...placed, status: 'planned' });
+    const plan = dive({ ...placed });
 
     async function renderPlan(site: DiveSite | null, logbook: Dive[] = [plan]): Promise<RenderResult> {
       (useDiveSite as jest.Mock).mockReturnValue(site);

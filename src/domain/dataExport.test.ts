@@ -166,6 +166,14 @@ it('names the gear a dive holds, skipping every member that names no live item',
   expect(row!.split(',')[header!.split(',').indexOf('gear')]).toBe('Apeks XTX50; Big torch');
 });
 
+// #40: the `status` column stays for a stable file format, and its cell is always `logged` —
+// even for a legacy row still stored as planned, which is an ordinary dive now.
+it('writes logged in the status cell, whatever a legacy row stores', () => {
+  const legacy = { ...dive({ date: '2026-08-18' }), status: 'planned' } as never;
+  const [header, row] = records(csvExport(source({ dives: [legacy] }), 'metric').text);
+  expect(row!.split(',')[header!.split(',').indexOf('status')]).toBe('logged');
+});
+
 describe('csvExport — a whole file, written out', () => {
   it('is exactly this, for a metric diver with 100 dives before Ponor', () => {
     const text = csvExport(
