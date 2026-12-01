@@ -144,7 +144,8 @@ create table if not exists public.dives (
 -- it at all. **So nothing stamps `updated_at` here but its writer**: an edit made in Studio sets
 -- `updated_at = now()` in the same update, or no phone ever pulls it (§6 gives the stamp to its
 -- writer, never to a trigger). A region is retired with `deleted_at`, never deleted, once no place
--- points at it.
+-- points at it. No cap trigger here, unlike file 8's on `dive_sites`: its writers are the import and
+-- the admin by hand, and a phone reads `countries` through `wordsOf` (DESIGN.md §10).
 create table if not exists public.dive_regions (
   id uuid primary key default gen_random_uuid(),
   name text,

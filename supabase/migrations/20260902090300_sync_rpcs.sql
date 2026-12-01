@@ -50,7 +50,10 @@
 --    set col = excluded.col` writes it back unchanged. A key sent as `null` is still a key and
 --    still clears. `held` is read under the caller's RLS, so a row the caller cannot see is
 --    no row, and the upsert meets the same UPDATE policy it always did. The rest of each upsert
---    — lists, casts, the clock — is untouched.
+--    — lists, casts, the clock — is untouched. `held` is read without a lock: two pushes of one row
+--    at the same moment (one diver's two phones) can each write back the other's older value for a
+--    key it did not send. Before rule 5 that race wrote a null instead; `for update` cannot reach
+--    the nullable side of the outer join, and §7 already calls the case last-push-wins.
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 --
 -- ONE TRANSACTION, BY CONSTRUCTION. §7 says the push is one transactional call and has no

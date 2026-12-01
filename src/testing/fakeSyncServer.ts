@@ -70,10 +70,15 @@ const OWNER_COLUMNS: Record<string, string> = {
 };
 
 /**
- * Columns the server writes and `push_changes` never takes from a device: §5's merge pair, and
- * #91's research columns. A new row gets the column default (`active`, or null), as in the SQL.
+ * Columns the server writes and `push_changes` never takes from a device, **by table**: §5's merge
+ * pair on the two community tables, and #91's research columns on a site. A new row gets the column
+ * default (`active`, or null), as in the SQL. By table because `status` is also a DIVE's column, and
+ * that one is the diver's: push writes it on insert and on update (`dives.status`, logged · planned).
  */
-const SERVER_OWNED_COLUMNS = ['status', 'merged_into', 'region_id', 'research', 'notice'];
+const SERVER_OWNED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  dive_sites: ['status', 'merged_into', 'region_id', 'research', 'notice'],
+  dive_centers: ['status', 'merged_into'],
+};
 
 /** The tables `pull_changes` returns: the seven `push_changes` also takes, and #91's region list. */
 export const SERVER_TABLES = [
@@ -253,7 +258,7 @@ export class FakeSyncServer {
           for (const [key, value] of Object.entries(raw)) {
             // What a client does not get to decide (M2b), each refused here as the SQL does.
             if (key === 'created_at' || key === 'updated_at' || key === 'id') continue;
-            if (SERVER_OWNED_COLUMNS.includes(key)) continue;
+            if (SERVER_OWNED_COLUMNS[table]?.includes(key) === true) continue;
             if (!(key in stored)) continue;
             stored[key] = value;
           }

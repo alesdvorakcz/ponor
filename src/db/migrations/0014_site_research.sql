@@ -13,7 +13,8 @@
 -- newer than the copy here, which they are not. So the watermark goes (db/syncState.ts reads no row
 -- as *never pulled*), and every clean site is stamped at the epoch, so the server's copy wins. A site
 -- this phone still owes keeps its stamp: the push sends it, and the push's answer carries the
--- server's whole row. The cost is one full pull, which §7 already calls free.
+-- server's whole row. The cost is one full pull, which §7 already calls free, and an export made
+-- offline before it, which shows those sites as last changed in 1970 (DESIGN.md §10).
 CREATE TABLE `dive_regions` (
 	`id` text PRIMARY KEY NOT NULL,
 	`name` text,
