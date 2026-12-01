@@ -21,6 +21,32 @@ describe('fonts', () => {
       expect(value).not.toContain('-');
     }
   });
+
+  // Issue #46: an explanation names another field in running text (*Visibility distance*), and
+  // the board drew it in italics. iOS draws a bundled face only by its PostScript name, read from
+  // the .ttf's own name table (id 6: `Archivo-Italic`), and RN never synthesises an italic.
+  it('carries Archivo 400 italic for a field named inside running text (#46)', () => {
+    expect(androidFonts['sans-italic']).toBe('Archivo_400Regular_Italic');
+    expect(iosFonts['sans-italic']).toBe('Archivo-Italic');
+  });
+});
+
+describe('font files', () => {
+  // A face whose name has a second underscore (`Archivo_400Regular_Italic`) lives in a folder
+  // named for everything after the first one; splitting at every `_` pointed at a folder that
+  // does not exist, which only the native build would have reported.
+  it('points every face at a .ttf that exists', () => {
+    const { existsSync } = jest.requireActual<typeof import('fs')>('fs');
+    for (const [name, path] of Object.entries(fontFiles)) {
+      expect(`${name}: ${existsSync(path)}`).toBe(`${name}: true`);
+    }
+  });
+
+  it('finds the italic face in its own folder', () => {
+    expect(fontFiles.Archivo_400Regular_Italic).toBe(
+      './node_modules/@expo-google-fonts/archivo/400Regular_Italic/Archivo_400Regular_Italic.ttf',
+    );
+  });
 });
 
 // The third list of faces, and the one nothing else can tie.

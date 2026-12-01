@@ -46,6 +46,7 @@ export const iosFonts: Record<string, string> = {
   'sans-medium': 'Archivo-Medium',
   'sans-semibold': 'Archivo-SemiBold',
   'sans-bold': 'Archivo-Bold',
+  'sans-italic': 'Archivo-Italic',
   mono: 'IBMPlexMono-Regular',
   'mono-medium': 'IBMPlexMono-Medium',
 };

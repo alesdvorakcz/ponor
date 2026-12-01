@@ -79,6 +79,8 @@ const fonts = {
   'sans-medium': 'Archivo_500Medium',
   'sans-semibold': 'Archivo_600SemiBold',
   'sans-bold': 'Archivo_700Bold',
+  // Issue #46: a field named inside an explanation's running text (*Visibility distance*).
+  'sans-italic': 'Archivo_400Regular_Italic',
   mono: 'IBMPlexMono_400Regular',
   'mono-medium': 'IBMPlexMono_500Medium',
 };
@@ -107,7 +109,10 @@ const fonts = {
  */
 const fontFiles = Object.fromEntries(
   [...new Set(Object.values(fonts))].map((name) => {
-    const [family, variant] = name.split('_');
+    // Split at the FIRST underscore only: an italic is `Archivo_400Regular_Italic`, and its
+    // folder is everything after the family (`400Regular_Italic`).
+    const [family, ...rest] = name.split('_');
+    const variant = rest.join('_');
     const pkg = family
       .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
       .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
