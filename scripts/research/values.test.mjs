@@ -177,3 +177,17 @@ test('variants follow FIELDS order, sources are ascending and deduplicated', () 
   assert.deepEqual(variants.map((v) => v.field), ['max_depth_m', 'current']);
   assert.deepEqual(variants[0].values, [{ value: 20, sources: [3] }, { value: 30, sources: [1, 2] }]);
 });
+
+test('facts citing an unknown source are dropped before scope is chosen', () => {
+  const { values } = pickValues(
+    [
+      fact('a', 'max_depth_m', 99, 99, 'site'),
+      fact('b', 'max_depth_m', 20, 1, 'area'),
+      fact('c', 'site_types', 'wreck', 99, 'site'),
+      fact('d', 'site_types', 'reef', 1, 'area'),
+    ],
+    sources,
+  );
+  assert.equal(values.max_depth_m, 20);
+  assert.deepEqual(values.site_types, ['reef']);
+});

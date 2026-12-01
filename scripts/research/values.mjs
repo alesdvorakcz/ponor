@@ -49,7 +49,6 @@ function group(field, facts, sourcesByN) {
   const groups = new Map();
   for (const f of facts) {
     const source = sourcesByN.get(f.source);
-    if (!source) continue;
     const value = isNumber ? round(f.value) : f.value;
     if (!groups.has(value)) groups.set(value, { value, publishers: new Set(), sources: new Set(), bestKind: 'directory' });
     const g = groups.get(value);
@@ -78,7 +77,9 @@ function unionOf(field, facts) {
   return [...members].sort(compareValues);
 }
 
-export function pickValues(facts, sourcesByN) {
+export function pickValues(allFacts, sourcesByN) {
+  // Dropped once, up front, so scope choice, unions, grouping and variants all see the same facts.
+  const facts = allFacts.filter((f) => sourcesByN.has(f.source));
   const values = {};
   const variants = [];
   for (const field of [...FIELDS.number, ...FIELDS.word]) {
