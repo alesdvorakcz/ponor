@@ -77,7 +77,7 @@ import { showOnMap } from '../platform/showOnMap';
 import { resolveScheme, themeFor } from '../theme/resolve';
 import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
-import { notifyAttachRefusal, type AttachHolder } from './attachRefusal';
+import { notifyAttachRefusalIn } from './attachRefusal';
 
 /**
  * The dive detail screen (DESIGN.md §3) — rendered at route `/dive/[id]` via a thin
@@ -1138,13 +1138,6 @@ export default function DiveDetailScreen({
   const formats = importerLabels().join(', ');
   const couldNotRead = () =>
     notify({ title: t('addProfile.unreadableTitle'), body: t('addProfile.unreadableBody'), okLabel: t('common.ok') });
-  // The dive already holding the file, as the refusal names it: from this screen's own logbook,
-  // where a live dive is (`attachRefusal.ts` copes with one the read has not caught up with).
-  const holderOf = (heldId: string): AttachHolder | null => {
-    const held = dives.find((d) => d.id === heldId);
-    if (held === undefined) return null;
-    return { number: numbers.get(held.id) ?? null, date: formatDiveDate(held.date), site: diveSiteLabel(held) };
-  };
   const addProfileFromFile = async () => {
     if (addingRef.current) return;
     addingRef.current = true;
@@ -1166,8 +1159,9 @@ export default function DiveDetailScreen({
       }
       const check = await checkIdentity(db, dive.id, read.source, read.imported.importId);
       if (!check.ok) {
-        const holder = check.refusal.kind === 'heldBy' ? holderOf(check.refusal.diveId) : null;
-        notifyAttachRefusal(check.refusal, holder, (heldId) => router.push(`/dive/${heldId}`));
+        // The dive already holding the file is named from this screen's own logbook
+        // (`attachRefusal.ts`, the one owner of how a refusal names and opens it).
+        notifyAttachRefusalIn(check.refusal, { dives, numbers });
         return;
       }
       openAddProfile({

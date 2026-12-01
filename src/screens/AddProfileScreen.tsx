@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,7 +20,7 @@ import {
 } from '../domain/import/profileMerge';
 import { type ImportedDive } from '../domain/import/types';
 import { type Dive } from '../domain/types';
-import { diveSiteLabel, formatDepth, formatDiveDate, formatDuration, formatTemperature } from '../format/display';
+import { formatDepth, formatDiveDate, formatDuration, formatTemperature } from '../format/display';
 import { type UnitSystem } from '../format/units';
 import { t, useT, type TranslationKey } from '../i18n';
 import { leaveTo } from '../navigation/leaveScreen';
@@ -29,7 +28,7 @@ import { forgetProfile, pendingProfile, type PendingProfile } from '../navigatio
 import { resolveScheme } from '../theme/resolve';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
-import { notifyAttachRefusal, type AttachHolder } from './attachRefusal';
+import { notifyAttachRefusalIn } from './attachRefusal';
 
 /**
  * The other-day notice's glyph (#25, strip 5): an ink info circle. Exported for
@@ -193,8 +192,14 @@ export interface AddProfileScreenProps {
  * **Saving**: a ref turns a second press away before the first has rendered anything (the form's
  * reason, DESIGN.md §10). What the page showed is held from the press, so the write landing under
  * it while it leaves does not empty its lists. Written → back to the dive. A refusal is said by
- * `notifyAttachRefusal`, the one owner of those sentences; a deleted dive also closes the page,
+ * `notifyAttachRefusalIn`, the one owner of those sentences; a deleted dive also closes the page,
  * the others leave it standing. A failed write says *Couldn't save* and stays to be tried again.
+ *
+ * **The first way off the page wins** (`PlacePickerScreen`'s rule). Once a save has started,
+ * *‹ Cancel* stands down — the press is already on its way out, and a Cancel landing before the
+ * write answered would pop the page, then the save's own leaving would pop the dive under it too.
+ * A swipe back cannot be stood down, so a save whose page has gone by the time the write answers
+ * does nothing more: no second navigation and no alert over a screen the diver has moved on from.
  *
  * An unknown token — a JS reload under the page lost the registry, or a link nobody registered —
  * closes the page without writing. The entry is forgotten when the page closes, however it does.
@@ -212,6 +217,20 @@ export default function AddProfileScreen({ diveId, token }: AddProfileScreenProp
     const found = token === undefined ? null : pendingProfile(token);
     return found !== null && found.diveId === diveId ? found : null;
   });
+  // Non-null from a press until the write fails or is refused: what the diver confirmed.
+  const [confirmed, setConfirmed] = useState<PageView | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // A save in flight, written and read synchronously so a second press — of either button — is
+  // turned away before the first has rendered anything.
+  const savingRef = useRef(false);
+  // Whether the page is still up when the write answers.
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
   useEffect(() => {
     if (entry === null) leaveFor(diveId);
   }, [entry, diveId]);
@@ -222,15 +241,58 @@ export default function AddProfileScreen({ diveId, token }: AddProfileScreenProp
     [token],
   );
 
+  const cancel = () => {
+    if (!savingRef.current) leaveFor(diveId);
+  };
+
+  const save = async (view: PageView) => {
+    if (entry === null || savingRef.current) return;
+    savingRef.current = true;
+    setConfirmed(view);
+    setSaveError(null);
+    const release = () => {
+      savingRef.current = false;
+      setConfirmed(null);
+    };
+    let result: Awaited<ReturnType<typeof attachProfile>>;
+    try {
+      result = await attachProfile(db, entry.diveId, {
+        source: entry.source,
+        importId: entry.imported.importId,
+        patch: view.patch,
+        series: entry.imported.series,
+      });
+    } catch {
+      if (!aliveRef.current) return;
+      release();
+      setSaveError(t('addProfile.saveFailed'));
+      return;
+    }
+    if (!aliveRef.current) return;
+    if (result.written) {
+      leaveFor(entry.diveId);
+      return;
+    }
+    notifyAttachRefusalIn(result.refusal, { dives, numbers });
+    if (result.refusal.kind === 'gone') {
+      leaveFor(entry.diveId);
+      return;
+    }
+    release();
+  };
+
+  const saving = confirmed !== null;
   const dive = entry === null ? undefined : dives.find((d) => d.id === entry.diveId);
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
       {/* Writes nothing; drawn on every frame, the dive's arrival included (§0.6). */}
       <Pressable
         style={styles.formBack}
-        onPress={() => leaveFor(diveId)}
+        onPress={cancel}
+        disabled={saving}
         accessibilityRole="button"
         accessibilityLabel={t('back.cancelLabel')}
+        accessibilityState={{ disabled: saving }}
       >
         <Text style={styles.formBackLabel}>{t('back.cancel')}</Text>
       </Pressable>
@@ -244,6 +306,9 @@ export default function AddProfileScreen({ diveId, token }: AddProfileScreenProp
           scheme={scheme}
           styles={styles}
           bottomInset={insets.bottom}
+          confirmed={confirmed}
+          saveError={saveError}
+          onSave={(view) => void save(view)}
         />
       )}
     </View>
@@ -259,67 +324,35 @@ interface AddProfileBodyProps {
   scheme: ColorScheme;
   styles: Styles;
   bottomInset: number;
+  /** What the diver confirmed, from a press until the write fails or is refused; null otherwise. */
+  confirmed: PageView | null;
+  saveError: string | null;
+  onSave: (view: PageView) => void;
 }
 
 /** The page once the file and its dive are both in hand — mounted then, so `choices` starts from
- * the dive's own cylinders rather than from a render that had not read them yet. */
-function AddProfileBody({ entry, dive, logbook, numbers, units, scheme, styles, bottomInset }: AddProfileBodyProps) {
-  const { imported, source } = entry;
+ * the dive's own cylinders rather than from a render that had not read them yet. The save itself
+ * is the page's (`AddProfileScreen`), which owns the way off it. */
+function AddProfileBody({
+  entry,
+  dive,
+  logbook,
+  numbers,
+  units,
+  scheme,
+  styles,
+  bottomInset,
+  confirmed,
+  saveError,
+  onSave,
+}: AddProfileBodyProps) {
+  const { imported } = entry;
   const [choices] = useState<MergeChoices>(() => ({
     pairing: proposePairing(dive.tanks, imported.dive.tanks ?? []),
     refused: new Set<string>(),
   }));
-  // Non-null from a press until the write fails or is refused: what the diver confirmed.
-  const [confirmed, setConfirmed] = useState<PageView | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const savingRef = useRef(false);
 
   const view = confirmed ?? pageView(dive, logbook, numbers, entry, choices, units);
-
-  // The live dive holding the file, as the refusal names it (the dive page's own reading).
-  const holderOf = (heldId: string): AttachHolder | null => {
-    const held = logbook.find((d) => d.id === heldId);
-    if (held === undefined) return null;
-    return { number: numbers.get(held.id) ?? null, date: formatDiveDate(held.date), site: diveSiteLabel(held) };
-  };
-
-  const save = async () => {
-    if (savingRef.current) return;
-    savingRef.current = true;
-    setConfirmed(view);
-    setSaveError(null);
-    const release = () => {
-      savingRef.current = false;
-      setConfirmed(null);
-    };
-    let result: Awaited<ReturnType<typeof attachProfile>>;
-    try {
-      result = await attachProfile(db, dive.id, {
-        source,
-        importId: imported.importId,
-        patch: view.patch,
-        series: imported.series,
-      });
-    } catch {
-      release();
-      setSaveError(t('addProfile.saveFailed'));
-      return;
-    }
-    if (result.written) {
-      leaveFor(dive.id);
-      return;
-    }
-    const { refusal } = result;
-    notifyAttachRefusal(refusal, refusal.kind === 'heldBy' ? holderOf(refusal.diveId) : null, (heldId) =>
-      router.push(`/dive/${heldId}`),
-    );
-    if (refusal.kind === 'gone') {
-      leaveFor(dive.id);
-      return;
-    }
-    release();
-  };
-
   const saving = confirmed !== null;
   // The new-number line closes the group whose row moved the dive.
   const becomesIn = (kind: ListedRow['kind']) => (view.becomes?.in === kind ? view.becomes.number : null);
@@ -354,7 +387,7 @@ function AddProfileBody({ entry, dive, logbook, numbers, units, scheme, styles, 
       <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(bottomInset, 24, false) }]}>
         <Pressable
           style={styles.action}
-          onPress={() => void save()}
+          onPress={() => onSave(view)}
           disabled={saving}
           accessibilityRole="button"
           accessibilityLabel={t('addProfile.save')}

@@ -443,6 +443,36 @@ describe('the way out', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
+  // The first way off the page wins: a Cancel that popped the page while the write was out would
+  // be followed by the save's own leaving, which would pop the dive under it too.
+  it('stands Cancel down once a save has started, so the page is left once', async () => {
+    const write = deferred<{ written: true }>();
+    mockAttach.mockReturnValue(write.promise);
+    const screen = await renderPage(dive({ id: 'target', date: AS_FILE.date, maxDepthM: 25 }));
+    await press(screen, SAVE());
+    await press(screen, t('back.cancelLabel'));
+    await act(async () => write.resolve({ written: true }));
+    expect(mockAttach).toHaveBeenCalledTimes(1);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  // A swipe back cannot be stood down: the page goes while the write is out, and when it answers
+  // nothing more is navigated or said.
+  it.each([
+    ['written', { written: true }],
+    ['refused, the dive gone', { written: false, refusal: { kind: 'gone' } }],
+    ['refused, the file taken', { written: false, refusal: { kind: 'heldBy', diveId: 'd47' } }],
+  ])('does nothing more when the page has gone before the write answered (%s)', async (_case, answer) => {
+    const write = deferred<unknown>();
+    mockAttach.mockReturnValue(write.promise);
+    const screen = await renderPage(dive({ id: 'target', date: AS_FILE.date, maxDepthM: 25 }));
+    await press(screen, SAVE());
+    await screen.unmount();
+    await act(async () => write.resolve(answer));
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockNotify).not.toHaveBeenCalled();
+  });
+
   it('forgets the file when the page closes', async () => {
     const screen = await renderPage(dive({ id: 'target', date: AS_FILE.date }));
     expect(mockForget).not.toHaveBeenCalled();

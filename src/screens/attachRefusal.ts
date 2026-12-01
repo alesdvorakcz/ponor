@@ -1,5 +1,8 @@
+import { router } from 'expo-router';
+
 import { type AttachRefusal } from '../db/attachProfile';
-import { unnamedSite } from '../format/display';
+import { type Dive } from '../domain/types';
+import { diveSiteLabel, formatDiveDate, unnamedSite } from '../format/display';
 import { t } from '../i18n';
 import { notify } from '../platform/notify';
 
@@ -11,6 +14,35 @@ export interface AttachHolder {
   date: string;
   /** What the logbook calls it (`diveSiteLabel`); null reads as *Unnamed site*. */
   site: string | null;
+}
+
+/** The logbook a screen already holds — `useDives()`'s dives and their numbers. */
+export interface AttachLogbook {
+  dives: readonly Dive[];
+  numbers: ReadonlyMap<string, number>;
+}
+
+/**
+ * **The dive holding the file, as the refusal names it**, read from the logbook the screen
+ * already holds rather than fetched again: its number, its date as the logbook writes one, and
+ * what the logbook calls it. Null for a dive that read has not caught up with yet, which the alert
+ * still refuses and still opens (see `notifyAttachRefusal`).
+ */
+export function attachHolderIn(logbook: AttachLogbook, diveId: string): AttachHolder | null {
+  const held = logbook.dives.find((d) => d.id === diveId);
+  if (held === undefined) return null;
+  return { number: logbook.numbers.get(held.id) ?? null, date: formatDiveDate(held.date), site: diveSiteLabel(held) };
+}
+
+/**
+ * **A refusal, raised by a screen that holds the logbook** — the dive detail before the *Add
+ * profile* page opens, and the page at its save. The holder comes from that logbook
+ * (`attachHolderIn`) and *Show dive #n* pushes that dive's page; both screens call this, so
+ * neither words the holder or opens it its own way.
+ */
+export function notifyAttachRefusalIn(refusal: AttachRefusal, logbook: AttachLogbook): void {
+  const holder = refusal.kind === 'heldBy' ? attachHolderIn(logbook, refusal.diveId) : null;
+  notifyAttachRefusal(refusal, holder, (heldId) => router.push(`/dive/${heldId}`));
 }
 
 /**
