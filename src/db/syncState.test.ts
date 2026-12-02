@@ -2,7 +2,9 @@ import { sql } from 'drizzle-orm';
 
 import { syncState } from './schema';
 import {
+  forgetGuestCataloguePull,
   forgetLastPulledAt,
+  forgetPull,
   getGuestCataloguePosition,
   getGuestCatalogueWatermark,
   getLastPulledAt,
@@ -205,12 +207,27 @@ describe('the position of an unfinished download (#76)', () => {
     expect(await getGuestCataloguePosition(db)).toBeNull();
   });
 
-  it('can be dropped on its own, so a position the server refuses is asked once', async () => {
-    await recordPull(db, '2026-09-02T09:00:00.000Z');
-    await recordPullPosition(db, POSITION);
-    await recordPullPosition(db, null);
-    expect(await getPullPosition(db)).toBeNull();
-    expect(await getLastPulledAt(db)).toBe('2026-09-02T09:00:00.000Z');
+  it('can be forgotten with the watermark beside it, and leaves the other download alone', async () => {
+    const seedBoth = async () => {
+      await recordPull(db, '2026-09-02T09:00:00.000Z');
+      await recordPullPosition(db, POSITION);
+      await recordGuestCataloguePull(db, '2026-09-02T10:00:00.000Z');
+      await recordGuestCataloguePosition(db, 'the guest');
+    };
+    const held = async () => [
+      await getLastPulledAt(db),
+      await getPullPosition(db),
+      await getGuestCatalogueWatermark(db),
+      await getGuestCataloguePosition(db),
+    ];
+
+    await seedBoth();
+    await forgetPull(db);
+    expect(await held()).toEqual([null, null, '2026-09-02T10:00:00.000Z', 'the guest']);
+
+    await seedBoth();
+    await forgetGuestCataloguePull(db);
+    expect(await held()).toEqual(['2026-09-02T09:00:00.000Z', POSITION, null, null]);
   });
 
   it('belongs to one download: the guest’s and the account’s never meet', async () => {

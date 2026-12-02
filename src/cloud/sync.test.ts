@@ -41,6 +41,7 @@ import {
   getLastPulledAt,
   getPullPosition,
   recordGuestCataloguePosition,
+  recordGuestCataloguePull,
   recordPull,
   recordPullPosition,
 } from '../db/syncState';
@@ -1830,6 +1831,7 @@ describe.each([
     position: getPullPosition,
     recordPosition: recordPullPosition,
     watermark: getLastPulledAt,
+    recordWatermark: recordPull,
   },
   {
     name: 'a guest’s download',
@@ -1839,8 +1841,9 @@ describe.each([
     position: getGuestCataloguePosition,
     recordPosition: recordGuestCataloguePosition,
     watermark: getGuestCatalogueWatermark,
+    recordWatermark: recordGuestCataloguePull,
   },
-])('$name, in pages (#76)', ({ rpc, pull, session, position, recordPosition, watermark }) => {
+])('$name, in pages (#76)', ({ rpc, pull, session, position, recordPosition, watermark, recordWatermark }) => {
   const STAMP = '2026-09-01T00:00:00.000Z';
 
   /** 1,250 places, most of them stamped alike: two full pages and a half. */
@@ -1934,12 +1937,27 @@ describe.each([
 
     server.calls.length = 0;
     expect(await pull(db, clientWith())).toBe(1_250 - PULL_PAGE_SIZE);
-    expect(asked().map((args) => args.page_after)).toEqual([stopped, expect.any(String)]);
+    expect(asked().map((args) => args.page_after)).toEqual([stopped, expect.any(String), null]);
     expect(await placesHere()).toBe(1_250);
     expect(await position(db)).toBeNull();
   });
 
-  it('brings what changed between the stop and the carrying on, however long that was', async () => {
+  it('asks again for a page it could not write, instead of going past it', async () => {
+    seedCatalogue();
+    let page = 0;
+    const broken = answering((data) => {
+      page += 1;
+      if (page !== 2) return;
+      const sites = (data.changes as Record<string, Record<string, unknown>[]>).dive_sites;
+      delete sites?.[0]?.name;
+    });
+    await expect(pull(db, broken)).rejects.toThrow(/name/);
+
+    await pull(db, clientWith());
+    expect(await placesHere()).toBe(1_250);
+  });
+
+  it('brings what changed between the stop and the carrying on, in the pull that carries on', async () => {
     seedCatalogue();
     const began = server.now();
     const cut = clientWith((n) => {
@@ -1948,14 +1966,31 @@ describe.each([
     await expect(pull(db, cut)).rejects.toThrow();
 
     // A week later. The download had reached the centres, so a site that changed in that week is
-    // behind it: only a watermark taken on the first page brings the site in the pull after.
+    // behind it: only asking again, from a watermark taken on the first page, brings the site.
     server.tick(7 * 24 * 3_600_000);
     const inBetween = new Date(Date.parse(began) + 3_600_000).toISOString();
     server.seed('dive_sites', wireRow('dive_sites', { id: 's-0', name: 'Renamed', updated_at: inBetween }));
-    await pull(db, clientWith());
+    server.calls.length = 0;
     await pull(db, clientWith());
 
     expect((await listDiveSites(db)).find((row) => row.id === 's-0')?.name).toBe('Renamed');
+    expect(asked().at(-1)?.page_after).toBeNull();
+  });
+
+  it('keeps what the carried-on download reached when asking again fails', async () => {
+    seedCatalogue();
+    const cut = clientWith((n) => {
+      if (n === 3) server.refusal = { message: 'the signal went', code: 'PGRST000' };
+    });
+    await expect(pull(db, cut)).rejects.toThrow();
+
+    const cutAgain = clientWith((n) => {
+      if (n === 2) server.refusal = { message: 'the signal went', code: 'PGRST000' };
+    });
+    await expect(pull(db, cutAgain)).rejects.toThrow(rpc);
+    expect(await placesHere()).toBe(1_250);
+    expect(await watermark(db)).not.toBeNull();
+    expect(await position(db)).toBeNull();
   });
 
   it('brings a place that changed while the pages came down', async () => {
@@ -1981,19 +2016,39 @@ describe.each([
     expect(await watermark(db)).not.toBeNull();
   });
 
-  it('keeps the stored place when the call fails for any other reason', async () => {
+  it('starts over from nothing, not from a finished pull the refused place may not belong with', async () => {
     seedCatalogue();
+    await recordWatermark(db, '2026-09-02T00:00:00.000Z');
+    await recordPosition(db, 'a place of somebody else');
+
+    // Cut off right after the refusal: the retry must not find the old watermark either.
+    const cut = clientWith((n) => {
+      if (n === 2) server.refusal = { message: 'the signal went', code: 'PGRST000' };
+    });
+    await expect(pull(db, cut)).rejects.toThrow(rpc);
+    expect(await watermark(db)).toBeNull();
+    expect(await position(db)).toBeNull();
+
+    expect(await pull(db, clientWith())).toBe(1_250);
+  });
+
+  it('keeps the stored place and the watermark when the call fails for any other reason', async () => {
+    seedCatalogue();
+    await recordWatermark(db, '2026-09-02T00:00:00.000Z');
     await recordPosition(db, 'a place');
     for (const refusal of [
       { message: 'timeout', code: '57014' },
+      { message: 'no session', code: '28000' },
+      { message: 'not allowed', code: '42501' },
       { message: 'no function', code: 'PGRST202' },
       { message: 'offline' },
     ]) {
       server.refusal = refusal;
       await expect(pull(db, clientWith())).rejects.toThrow(rpc);
       expect(await position(db)).toBe('a place');
+      expect(await watermark(db)).toBe('2026-09-02T00:00:00.000Z');
     }
-    expect(server.calls).toHaveLength(3);
+    expect(server.calls).toHaveLength(5);
   });
 
   it('gives up, rather than starting over for ever, when the first page itself is refused', async () => {
@@ -2063,8 +2118,13 @@ describe.each([
 
 describe('whose unfinished download it is (#76)', () => {
   it('starts over for another account, so none of their older dives are skipped', async () => {
+    // The first account finished a pull once, so its watermark is on the phone too.
+    await pullChanges(db, client);
+    expect(await getLastPulledAt(db)).not.toBeNull();
+    server.tick(24 * 3_600_000);
+    const later = server.now();
     for (let n = 0; n < PULL_PAGE_SIZE + 1; n += 1) {
-      server.seed('dives', wireRow('dives', { id: `d-${n}`, updated_at: '2026-09-01T00:00:00.000Z' }));
+      server.seed('dives', wireRow('dives', { id: `d-${n}`, updated_at: later }));
     }
     const cut = new Error('the app was closed');
     const inner = fakeSupabaseClient(server);

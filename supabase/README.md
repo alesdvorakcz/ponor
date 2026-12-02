@@ -767,7 +767,7 @@ whatever calls them rather than on the SQL:
 - **A download is finished when `next` is null, and not before** (#76). While it is text, the phone
   sends it back unread as `page_after` for the next page, and records `last_pulled_at` only after the
   last one. `page_size` counts rows of all tables together. A position the server refuses with a class-22
-  code is dropped, and the download starts over.
+  code is dropped with the watermark beside it, and the download starts over from nothing.
 - **A community row is only ever pushed by the person who created it.** RLS refuses an update
   to somebody else's site by raising, and §7's push is one transaction, so a dirty row nobody
   is allowed to write would freeze that device's sync. §5 already routes everyone else through

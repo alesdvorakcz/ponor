@@ -53,6 +53,8 @@ import {
 import { applyPulledRegions } from '../db/regions';
 import { certifications, diveCenters, diveRegions, diveSamples, diveSites, dives, gearItems } from '../db/schema';
 import {
+  forgetGuestCataloguePull,
+  forgetPull,
   getGuestCataloguePosition,
   getGuestCatalogueWatermark,
   getLastPulledAt,
@@ -611,7 +613,9 @@ interface PagedPull {
   readonly watermark: (db: Db) => Promise<string | null>;
   readonly recordWatermark: (db: Db, watermark: string) => Promise<void>;
   readonly position: (db: Db) => Promise<string | null>;
-  readonly recordPosition: (db: Db, position: string | null) => Promise<void>;
+  readonly recordPosition: (db: Db, position: string) => Promise<void>;
+  /** Forgets both, so that the next pull is a full one. */
+  readonly forget: (db: Db) => Promise<void>;
   /** The rows of a page this pull may write. */
   readonly changes: (payload: unknown) => Map<string, Record<string, unknown>[]>;
   /** What has to be put right once every page is in, and before the watermark moves. */
@@ -635,18 +639,27 @@ interface PagedPull {
  * download that never finishes moves no watermark, so nothing is ever taken as delivered that
  * was not.
  *
- * ── A stored position the server refuses starts the download over ─────────────────────────
+ * ── A carried-on download asks again when it ends ─────────────────────────────────────────
+ *
+ * Its watermark is from the day it began, so what changed since then is still to come. Without a
+ * second question the app would say it is up to date while that is missing. The second question
+ * starts at the new watermark, and is normally one short page.
+ *
+ * ── A stored position the server refuses starts the download over, from nothing ───────────
  *
  * That happens when it belongs to another account, or to a server whose positions look different.
- * The server says so with a class-22 code ("bad data"); the position is dropped and the same pull
- * begins again at the last finished one. Any other failure — no signal, a timeout — says nothing
- * about the position, so it stays for the retry. Only a position read from storage is dropped this
- * way, and only once, so a server that refuses everything cannot make this go round for ever.
+ * The server says so with a class-22 code ("bad data"). The watermark beside it goes too: if the
+ * position is another account's, so is the watermark, and starting from it would skip every older
+ * dive of this one for ever. A full download is the price when it was not. Any other failure — no
+ * signal, a timeout — says nothing about the position, so both stay for the retry. Only a position
+ * read from storage is dropped this way, and only once, so a server that refuses everything cannot
+ * make this go round for ever.
  */
 async function pullPages(db: Db, client: SupabaseClient, pull: PagedPull): Promise<number> {
-  const since = await pull.watermark(db);
+  let since = await pull.watermark(db);
   let after = await pull.position(db);
-  let fromStorage = after !== null;
+  let carriedOn = after !== null;
+  let fromStorage = carriedOn;
   let written = 0;
 
   for (;;) {
@@ -659,8 +672,10 @@ async function pullPages(db: Db, client: SupabaseClient, pull: PagedPull): Promi
       });
     } catch (error) {
       if (!fromStorage || !isBadData(error)) throw error;
-      await pull.recordPosition(db, null);
+      await pull.forget(db);
+      since = null;
       after = null;
+      carriedOn = false;
       fromStorage = false;
       continue;
     }
@@ -688,7 +703,10 @@ async function pullPages(db: Db, client: SupabaseClient, pull: PagedPull): Promi
       throw new Error(`${pull.rpc}: the server returned no watermark`);
     }
     await pull.recordWatermark(db, watermark);
-    return written;
+    if (!carriedOn) return written;
+    carriedOn = false;
+    since = watermark;
+    after = null;
   }
 }
 
@@ -749,6 +767,7 @@ export async function pullChanges(db: Db, client: SupabaseClient): Promise<numbe
     recordWatermark: recordPull,
     position: getPullPosition,
     recordPosition: recordPullPosition,
+    forget: forgetPull,
     changes: readChangeSet,
     afterLastPage: async (on) => {
       await followCatalogueMerges(on);
@@ -791,6 +810,7 @@ export async function pullCatalogue(db: Db, client: SupabaseClient): Promise<num
     recordWatermark: recordGuestCataloguePull,
     position: getGuestCataloguePosition,
     recordPosition: recordGuestCataloguePosition,
+    forget: forgetGuestCataloguePull,
     changes: (payload) => readChangeSet(catalogueOnly(payload)),
     afterLastPage: async (on) => {
       await followCatalogueMerges(on);

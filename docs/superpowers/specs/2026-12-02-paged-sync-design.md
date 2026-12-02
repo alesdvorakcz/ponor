@@ -40,7 +40,8 @@ Not here: a download indicator (no screen changes), a country scope, any change 
    statements.
 3. **Resume (phone).** After each page is written, its position is stored beside the watermark. The next
    cycle asks from there. The final page stores the watermark and clears the position in one statement.
-   A position the server refuses is dropped and the download starts over.
+   A position the server refuses is dropped, with the watermark beside it, and the download starts over
+   from nothing. A carried-on download asks once more at its end, for what changed since it began.
 4. **One re-read per burst (phone).** Live lists re-read once for many changes: at once on the first,
    then at most once per 100 ms.
 5. **Server timeouts stay as they are.** A page of 500 rows is 0.15 s of server work.

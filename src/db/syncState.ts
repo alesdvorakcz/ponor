@@ -156,11 +156,19 @@ export async function getPullPosition(db: Db): Promise<string | null> {
 }
 
 /**
- * Records where the next page of the account's download starts, or forgets it with `null`. The
- * watermark is left alone: it is the last **finished** pull's, and this one has not finished.
+ * Records where the next page of the account's download starts. The watermark is left alone: it is the last **finished** pull's, and this one has not finished.
  */
-export async function recordPullPosition(db: Db, position: string | null): Promise<void> {
+export async function recordPullPosition(db: Db, position: string): Promise<void> {
   await writePosition(db, SYNC_STATE_ROW, position);
+}
+
+/**
+ * Forgets the account's watermark and position together, so that the next pull is a full one. For a
+ * position the server refused (#76, `cloud/sync.ts`): it may be another account's, and then so is
+ * the watermark beside it.
+ */
+export async function forgetPull(db: Db): Promise<void> {
+  await db.delete(syncState).where(eq(syncState.id, SYNC_STATE_ROW));
 }
 
 /** `getPullPosition` for a guest's catalogue download — its own row. */
@@ -169,11 +177,16 @@ export async function getGuestCataloguePosition(db: Db): Promise<string | null> 
 }
 
 /** `recordPullPosition` for a guest's catalogue download — its own row. */
-export async function recordGuestCataloguePosition(db: Db, position: string | null): Promise<void> {
+export async function recordGuestCataloguePosition(db: Db, position: string): Promise<void> {
   await writePosition(db, GUEST_CATALOGUE_ROW, position);
 }
 
-async function writePosition(db: Db, key: string, position: string | null): Promise<void> {
+/** `forgetPull` for a guest's catalogue download — its own row. */
+export async function forgetGuestCataloguePull(db: Db): Promise<void> {
+  await db.delete(syncState).where(eq(syncState.id, GUEST_CATALOGUE_ROW));
+}
+
+async function writePosition(db: Db, key: string, position: string): Promise<void> {
   await db
     .insert(syncState)
     .values({ id: key, position })

@@ -34,13 +34,12 @@ export interface LiveQueryResult {
  * with it; `useLiveQuery`'s own initial state did.
  *
  * `updatedAt` is the field that actually carries the fact. It starts `undefined` and is set
- * only inside `handleData`, in the same breath as the rows themselves, so it is `undefined`
+ * only when an answer arrives, in the same breath as the rows themselves, so it is `undefined`
  * for exactly as long as no rows have arrived — and it is part of the hook's declared return
  * type, not an internal.
  *
- * **A failure is an answer.** `useLiveQuery` runs `query.then(handleData).catch(setError)`, so
- * a read that rejects never sets `updatedAt` at all. Defining resolution on `updatedAt` alone
- * would leave a failed read permanently unresolved — and a screen that waits before consulting
+ * **A failure is an answer.** For a read that rejects, `useLiveQuery` sets `error` and never sets
+ * `updatedAt` at all. Defining resolution on `updatedAt` alone would leave a failed read permanently unresolved — and a screen that waits before consulting
  * its own `error` would then sit for ever on a frame saying nothing, which is the one outcome
  * this codebase consistently rates worse than the failure itself (`client.web.ts`'s stand-in:
  * "a browser showing an empty logbook backed by nothing is a worse outcome than a browser
@@ -140,7 +139,7 @@ export function useCurrentError(result: LiveQueryResult): Error | undefined {
   // the convergence honest instead is `liveQuery.test.ts`, which drives this through the real
   // renderer rather than reasoning about it.
   //
-  // Identity, not `getTime()`: `handleData` builds a fresh `Date` for every delivery, so identity
+  // Identity, not `getTime()`: `useLiveQuery` builds a fresh `Date` for every answer, so identity
   // sees two successful runs inside one millisecond where a timestamp comparison would see none.
   return result.updatedAt === seen?.at ? result.error : undefined;
 }
