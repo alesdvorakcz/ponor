@@ -674,6 +674,7 @@ export const cs = {
         size: 'objem láhve',
         gasUsedOne: 'spotřeba plynu · {{working}}',
         gasUsedAll: 'spotřeba plynu · všechny láhve',
+        gasUsedSome: 'spotřeba plynu · započtené láhve: {{counted}}/{{all}}',
         ambient: 'v průměrné hloubce {{depth}} · {{avg}} ÷ 10 + 1',
         oxygenIn: 'kyslík · {{mix}}',
         reaches: 'kde dosáhne {{limit}} · {{limit}} ÷ {{fraction}}',
@@ -718,6 +719,7 @@ export const cs = {
      */
     field: {
       labelValue: '{{label}}: {{value}}',
+      labelValueAbout: '{{label}}: přibližně {{value}}',
       clear: 'Vymazat {{label}}',
       clearCarried: 'Vymazat převzaté {{label}}',
       fillWith: 'Vyplnit {{label}} hodnotou {{value}}',

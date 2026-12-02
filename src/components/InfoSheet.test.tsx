@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { type Working } from '../format/working';
-import { makeStyles } from '../theme/styles';
+import { INFO_SHEET_MAX_SHARE, makeStyles } from '../theme/styles';
 import { fonts } from '../theme/fonts';
 import { InfoSheetProvider, useInfoSheet, type InfoContent } from './InfoSheet';
 
@@ -120,7 +120,7 @@ it('caps the sheet’s scrolling body at 70 % of the screen', async () => {
   // Up from a step's sentence to the first ancestor that carries a height cap.
   let node: { parent: unknown; props: { style?: unknown } } | null = screen.getByText('Still water.');
   while (node !== null && typeof flat(node).maxHeight !== 'number') node = node.parent as typeof node;
-  expect(node === null ? null : flat(node).maxHeight).toBe(0.7 * 1334);
+  expect(node === null ? null : flat(node).maxHeight).toBe(INFO_SHEET_MAX_SHARE * 1334);
 });
 
 it('refuses to be used outside a provider', async () => {

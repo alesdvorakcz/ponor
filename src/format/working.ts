@@ -1,5 +1,5 @@
 import { gasKind, usesAssumedSize } from '../domain/cylinders';
-import { calendarDateToUtcMs } from '../domain/datetime';
+import { calendarDateToUtcMs, timeOfDayToMinutes } from '../domain/datetime';
 import { gasUsedLitres, gasUsedParts, mod, nitrogenPct, rmv, surfaceIntervalMin, timeOut } from '../domain/derived';
 import { type Dive, type Tank } from '../domain/types';
 import { t } from '../i18n';
@@ -56,9 +56,14 @@ function withTail(metric: string, value: string, units: UnitSystem): string {
 // **Every figure at the precision the app shows it** (final review): a dive typed in psi and feet,
 // or imported with decimal pressures, is stored as unrounded SI, and a sum printed from the raw
 // floats read `172.36899999999997 bar`. Pressure and depth take their metric display specs; a
-// cylinder's size and a gas fraction keep one decimal (an AL80 is 11.1 l); minutes are whole.
+// cylinder's size keeps one decimal (an AL80 is 11.1 l); minutes are whole. A mix's percentages
+// keep up to two places and its fraction up to four, trailing zeros dropped (review of #108): they
+// are operands, and an operand printed shorter than it is makes the next figure disagree with it
+// (`1.4 ÷ 0.33` printed against 4.31 bar, for EAN32.5).
 const bar = (value: number) => `${displayFigure('pressure', value, 'metric').value} bar`;
-const oneDecimal = (value: number) => figureText(Math.round(value * 10) / 10);
+const upTo = (value: number, places: number) => figureText(Math.round(value * 10 ** places) / 10 ** places);
+const oneDecimal = (value: number) => upTo(value, 1);
+const percent = (value: number) => upTo(value, 2);
 const litres = (value: number) => `${oneDecimal(value)} l`;
 const wholeLitres = (value: number) => figureText(Math.round(value));
 const depthFigure = (metres: number) => displayFigure('depth', metres, 'metric').value;
@@ -80,6 +85,18 @@ export function timeOutWorking(dive: Pick<Dive, 'timeIn' | 'durationMin'>): Work
   };
 }
 
+const MINUTES_PER_DAY = 1440;
+const MS_PER_DAY = 86_400_000;
+
+/** The calendar day a dive that went in on `date` at `timeIn` surfaced, after `minutes`. */
+function surfacingDay(date: string, timeIn: string, minutes: number): string | null {
+  const start = timeOfDayToMinutes(timeIn);
+  const day = calendarDateToUtcMs(date);
+  if (start === null || day === null) return null;
+  const rolled = Math.floor((start + Math.round(minutes)) / MINUTES_PER_DAY);
+  return new Date(day + rolled * MS_PER_DAY).toISOString().slice(0, 10);
+}
+
 export function surfaceIntervalWorking(
   previous: Pick<Dive, 'date' | 'timeIn' | 'durationMin'>,
   previousNumber: number | null,
@@ -91,8 +108,16 @@ export function surfaceIntervalWorking(
   if (value === null || surfaced === null || duration === null || previous.timeIn === null || dive.timeIn === null) {
     return null;
   }
-  const sameDay = calendarDateToUtcMs(previous.date) === calendarDateToUtcMs(dive.date);
-  const values = { number: previousNumber ?? '', timeIn: previous.timeIn, duration, date: formatDiveDate(previous.date) };
+  // **The day it surfaced, not the day it went in** (review of #108): a night dive at 23:30 for
+  // 50 minutes came up at 00:20 the next day, which is the day this line names and compares.
+  const surfacedOn = surfacingDay(previous.date, previous.timeIn, previous.durationMin ?? 0);
+  const sameDay = surfacedOn !== null && surfacedOn === dive.date;
+  const values = {
+    number: previousNumber ?? '',
+    timeIn: previous.timeIn,
+    duration,
+    date: formatDiveDate(surfacedOn ?? previous.date),
+  };
   const note =
     previousNumber === null
       ? t(sameDay ? 'info.working.surfacedPrevious' : 'info.working.surfacedPreviousOn', values)
@@ -179,7 +204,9 @@ export function rmvWorking(
   const gasNote =
     parts.length === 1 && only !== undefined
       ? t('info.working.gasUsedOne', { working: product(only.usedBar, only.sizeL, only.count) })
-      : t('info.working.gasUsedAll');
+      : parts.length === dive.tanks.length
+        ? t('info.working.gasUsedAll')
+        : t('info.working.gasUsedSome', { counted: parts.length, all: dive.tanks.length });
   const gasFigure = formatGasUsed(total, 'metric') ?? '';
   const notes = [t('info.computed.rmv.ambientNote', { pressure: `${ambient} bar` })];
   const note = assumedNote(dive.tanks, units, assumedSource);
@@ -214,10 +241,10 @@ export function modWorking(tank: Pick<Tank, 'o2Pct' | 'hePct'>, units: UnitSyste
     value,
     mark: '=',
     lines: [
-      { figure: `${oneDecimal(tank.o2Pct)} %`, note: t('info.working.oxygenIn', { mix }) },
+      { figure: `${percent(tank.o2Pct)} %`, note: t('info.working.oxygenIn', { mix }) },
       {
         figure: `${ambient} bar`,
-        note: t('info.working.reaches', { limit, fraction: figureText(fraction, 2) }),
+        note: t('info.working.reaches', { limit, fraction: upTo(fraction, 4) }),
       },
     ],
     result: withTail(`(${ambient} − 1) × 10 = ${formatDepth(depth, 'metric') ?? ''}`, value, units),
@@ -234,10 +261,10 @@ export function n2Working(tank: Pick<Tank, 'o2Pct' | 'hePct'>): Working | null {
     value,
     mark: '=',
     lines: [
-      { figure: `${oneDecimal(tank.o2Pct)} %`, note: t('info.working.oxygen') },
-      { figure: `${oneDecimal(helium)} %`, note: t('info.working.helium') },
+      { figure: `${percent(tank.o2Pct)} %`, note: t('info.working.oxygen') },
+      { figure: `${percent(helium)} %`, note: t('info.working.helium') },
     ],
-    result: `100 − ${oneDecimal(tank.o2Pct)} − ${oneDecimal(helium)} = ${value}`,
+    result: `100 − ${percent(tank.o2Pct)} − ${percent(helium)} = ${value}`,
     notes: [],
   };
 }

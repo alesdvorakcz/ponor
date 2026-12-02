@@ -786,6 +786,7 @@ export const en = {
         size: 'the cylinder’s size',
         gasUsedOne: 'gas used · {{working}}',
         gasUsedAll: 'gas used · all cylinders',
+        gasUsedSome: 'gas used · {{counted}} of {{all}} cylinders',
         ambient: 'at {{depth}} · {{avg}} ÷ 10 + 1',
         oxygenIn: 'oxygen · {{mix}}',
         reaches: 'where it reaches {{limit}} · {{limit}} ÷ {{fraction}}',
@@ -836,6 +837,8 @@ export const en = {
      */
     field: {
       labelValue: '{{label}}: {{value}}',
+      /** A figure worked out from an assumed size (#44's `≈`), as a screen reader hears it (#46). */
+      labelValueAbout: '{{label}}: about {{value}}',
       clear: 'Clear {{label}}',
       clearCarried: 'Clear carried {{label}}',
       fillWith: 'Fill {{label}} with {{value}}',

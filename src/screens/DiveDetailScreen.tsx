@@ -321,7 +321,9 @@ function Row({ label, value, mono, mark, caption, muted, opens, info, styles }: 
   // taller pressable row was tried as the cue for "this opens a page" and read as uneven spacing
   // on the device; that cue is issue #5's. The announcement says what pressing does rather than
   // what the row is called, Settings' rule for every row that opens something.
-  if (info !== undefined) return <ExplainedRow label={label} value={value} info={info} styles={styles} contents={contents} />;
+  if (info !== undefined) {
+    return <ExplainedRow label={label} value={value} mark={mark} info={info} styles={styles} contents={contents} />;
+  }
   if (opens === undefined) return <View style={styles.detailRow}>{contents}</View>;
   return (
     <Pressable
@@ -353,12 +355,14 @@ function explain(key: ComputedKey, title: string, working: Working | null): Info
 function ExplainedRow({
   label,
   value,
+  mark,
   info,
   styles,
   contents,
 }: {
   label: string;
   value: string;
+  mark: Field['mark'];
   info: () => InfoContent | null;
   styles: Styles;
   contents: ReactNode;
@@ -372,7 +376,9 @@ function ExplainedRow({
         if (content !== null) sheet.open(content);
       }}
       accessibilityRole="button"
-      accessibilityLabel={t('field.labelValue', { label, value })}
+      // The row speaks for its children, the `≈` among them (review of #108): an assumed figure
+      // is heard as "about", never as an exact one.
+      accessibilityLabel={t(mark === '≈' ? 'field.labelValueAbout' : 'field.labelValue', { label, value })}
       accessibilityHint={t('info.howWorkedOut')}
     >
       {contents}

@@ -3192,10 +3192,20 @@ describe('a computed figure, explained', () => {
     (useDiveSite as jest.Mock).mockReturnValue({ id: 'vis', name: 'Vrak Teti', country: 'HR' } as DiveSite);
     const assumed = tank({ role: 'back', startBar: 200, endBar: 60, sizeBasis: 'assumed' });
     const t = await show(target({ siteId: 'vis', tanks: [assumed] }));
-    await press(t, 'RMV: 14.8 l/min');
+    await press(t, 'RMV: about 14.8 l/min');
     expect(t.getByText('1680 ÷ 2.42 ÷ 47 ≈ 14.8 l/min')).toBeTruthy();
     expect(t.getByText(/usual in Croatia/)).toBeTruthy();
     (useDiveSite as jest.Mock).mockReturnValue(null);
+  });
+
+  // Review of #108: before #46 VoiceOver read a plain row's `≈` Text; a pressable row announces
+  // its own label, so the label has to say it, or an assumed figure is heard as an exact one.
+  it('tells a screen reader that a figure on an assumed size is approximate', async () => {
+    const assumed = tank({ role: 'back', startBar: 200, endBar: 60, sizeBasis: 'assumed' });
+    const t = await show(target({ tanks: [assumed] }));
+    expect(t.getByRole('button', { name: 'Gas used: about 1680 l' })).toBeTruthy();
+    expect(t.getByRole('button', { name: 'RMV: about 14.8 l/min' })).toBeTruthy();
+    expect(t.getByRole('button', { name: 'Time out: 10:52' })).toBeTruthy();
   });
 
   it('gives each cylinder’s MOD its own working', async () => {

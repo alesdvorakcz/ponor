@@ -5,7 +5,7 @@ import { CONDITION_SCALE_VALUES, VISIBILITY_VALUES, WEIGHTS_FEEL_VALUES } from '
 import { type Working } from '../format/working';
 import { t, type TranslationKey } from '../i18n';
 import { themeFor } from '../theme/resolve';
-import { makeStyles } from '../theme/styles';
+import { INFO_SHEET_MAX_SHARE, INFO_STEP_ICON, makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { ConditionIcon } from './ConditionIcon';
 import { EmphasisText } from './EmphasisText';
@@ -157,7 +157,7 @@ function InfoSheet({
                   </View>
                   <Text style={styles.infoStepText}>{t(`${base}.steps.${step}` as TranslationKey)}</Text>
                   {key === 'waves' && (
-                    <ConditionIcon name={`waves.${step}` as never} ink={themeFor(scheme).fgMuted} ground={themeFor(scheme).sheet} size={28} />
+                    <ConditionIcon name={`waves.${step}` as never} ink={themeFor(scheme).fgMuted} ground={themeFor(scheme).sheet} size={INFO_STEP_ICON} />
                   )}
                 </View>
               );
@@ -209,7 +209,7 @@ function InfoSheet({
         accessibilityLabel={t('info.close')}
       />
       <View style={styles.recordSheet} accessibilityViewIsModal>
-        <ScrollView style={[styles.infoSheetBody, { maxHeight: height * 0.7 }]}>{body}</ScrollView>
+        <ScrollView style={[styles.infoSheetBody, { maxHeight: height * INFO_SHEET_MAX_SHARE }]}>{body}</ScrollView>
         <Pressable style={styles.infoClose} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('info.close')}>
           <Text style={styles.recordSheetCancelLabel}>{t('info.close')}</Text>
         </Pressable>

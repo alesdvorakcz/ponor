@@ -334,6 +334,11 @@ export const MAP_DOT = 15;
 export const MAP_COUNT = 21;
 /** A dive centre: a small square carrying the shop glyph. */
 export const MAP_SQUARE = 20;
+
+/** The explanation sheet (#46): its body scrolls past this share of the window's height, and a
+ * wave step's drawing beside its sentence is this size. */
+export const INFO_SHEET_MAX_SHARE = 0.7;
+export const INFO_STEP_ICON = 28;
 /** How much a chosen mark grows — the canvas's selected place, haloed. */
 export const MAP_CHOSEN = 1.35;
 /** The soft halo around a chosen mark: one disc for every kind, the chosen count pill's height

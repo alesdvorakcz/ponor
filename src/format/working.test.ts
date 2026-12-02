@@ -71,6 +71,17 @@ describe('surfaceIntervalWorking', () => {
     expect(working?.result).toBe('18:50 → 07:30 = 12 h 40 min');
   });
 
+  // Review of #108: the day a dive surfaced, not the day it went in — a night dive at 23:30 for
+  // 50 minutes surfaced at 00:20 the next day.
+  it('names the day the previous dive surfaced, past midnight', () => {
+    const night = { date: '2026-11-29', timeIn: '23:30', durationMin: 50 };
+    const sameMorning = surfaceIntervalWorking(night, 127, { date: '2026-11-30', timeIn: '07:30' });
+    expect(sameMorning?.lines[0]).toEqual({ figure: '00:20', note: 'dive #127 surfaced · 23:30 + 50 min' });
+    expect(sameMorning?.result).toBe('07:30 − 00:20 = 7 h 10 min');
+    const nextNight = surfaceIntervalWorking(night, 127, { date: '2026-11-30', timeIn: '22:00' });
+    expect(nextNight?.lines[0]?.note).toBe('dive #127 surfaced · 23:30 + 50 min');
+  });
+
   it('says “the previous dive” when it has no number', () => {
     const working = surfaceIntervalWorking(previous, null, { date: '2026-11-30', timeIn: '10:05' });
     expect(working?.lines[0]?.note).toBe('the previous dive surfaced · 07:50 + 44 min');
@@ -154,6 +165,14 @@ describe('rmvWorking', () => {
     expect(working?.lines[0]).toEqual({ figure: '3360 l', note: 'gas used · all cylinders' });
   });
 
+  // Review of #108: "all" only when every cylinder counted; a stage with no end pressure is left out.
+  it('says how many cylinders it summed when one was left out', () => {
+    const tanks = [tank(), tank({ role: 'deco', sizeL: 7, endBar: 150 }), tank({ role: 'stage', sizeL: 7, endBar: null })];
+    expect(rmvWorking(gasDive({ tanks }), 'metric', null)?.lines[0]?.note).toBe('gas used · 2 of 3 cylinders');
+    setActiveLanguage('cs');
+    expect(rmvWorking(gasDive({ tanks }), 'metric', null)?.lines[0]?.note).toBe('spotřeba plynu · započtené láhve: 2/3');
+  });
+
   it('is null without an average depth', () => {
     expect(rmvWorking(gasDive({ avgDepthM: null }), 'metric', null)).toBeNull();
   });
@@ -192,12 +211,25 @@ describe('modWorking', () => {
   it('is null without an oxygen figure', () => {
     expect(modWorking(tank({ o2Pct: null }), 'metric')).toBeNull();
   });
+
+  // Review of #108: every operand printed at the precision that reproduces the next figure — a
+  // half-percent mix's fraction has three places, or "1.4 ÷ 0.33" would not make 4.31.
+  it('prints a half-percent mix’s fraction in full', () => {
+    expect(modWorking(tank({ o2Pct: 32.5 }), 'metric')?.lines).toEqual([
+      { figure: '32.5 %', note: 'oxygen · EAN32.5' },
+      { figure: '4.31 bar', note: 'where it reaches 1.4 · 1.4 ÷ 0.325' },
+    ]);
+  });
 });
 
 describe('n2Working', () => {
   it('takes the oxygen and helium from a hundred', () => {
     expect(n2Working(tank())?.result).toBe('100 − 32 − 0 = 68 %');
     expect(n2Working(tank({ o2Pct: 21, hePct: 35 }))?.result).toBe('100 − 21 − 35 = 44 %');
+  });
+
+  it('prints the oxygen and helium the row’s percentage is made of', () => {
+    expect(n2Working(tank({ o2Pct: 32.25 }))?.result).toBe('100 − 32.25 − 0 = 67.75 %');
   });
 
   it('is null on air, where the detail draws no N₂ row', () => {
@@ -215,7 +247,8 @@ describe('figures from unrounded storage', () => {
     avgDepthM: 47 * FOOT,
     durationMin: 47.333333333333336,
   });
-  const noisy = /\d[.,]\d{3,}/;
+  // A fraction may carry four places by design (0.325); float noise runs to ten and more.
+  const noisy = /\d[.,]\d{5,}/;
 
   it('prints the used pressure, size, depth and minutes as the app shows them', () => {
     const gas = gasUsedWorking(imperialDive.tanks, 'imperial', null);
