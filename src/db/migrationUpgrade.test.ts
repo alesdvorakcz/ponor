@@ -387,3 +387,19 @@ describe('0014: research arrives, and the phone pulls the catalogue again (#91)'
     expect(sqlite.prepare('select id, name from dive_regions').all()).toEqual([{ id: 'r1', name: 'Bohemia' }]);
   });
 });
+
+describe('0015: a download can be picked up where it stopped (#76)', () => {
+  it('keeps the watermark an installed build left behind, with no position beside it', async () => {
+    const target = journal.entries.findIndex((entry) => entry.tag === '0015_pull_position');
+    expect(journal.entries[target - 1]?.tag).toBe('0014_site_research');
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    sqlite.exec(`insert into sync_state (id, last_pulled_at) values ('sync_state', '2026-12-02T10:00:00.000Z')`);
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(sqlite.prepare('select * from sync_state').all()).toEqual([
+      { id: 'sync_state', last_pulled_at: '2026-12-02T10:00:00.000Z', position: null },
+    ]);
+  });
+});
