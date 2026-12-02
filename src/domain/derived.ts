@@ -163,9 +163,11 @@ export function usedBar(tank: Tank): number | null {
  */
 export function gasUsedLitres(tanks: Tank[]): number | null {
   const parts = gasUsedParts(tanks);
-  if (parts === null) return null;
-  const total = parts.reduce((sum, part) => sum + part.litres, 0);
-  return Number.isFinite(total) ? total : null;
+  return parts === null ? null : partsTotal(parts);
+}
+
+function partsTotal(parts: readonly GasUsedPart[]): number {
+  return parts.reduce((sum, part) => sum + part.litres, 0);
 }
 
 /** One cylinder's share of `gasUsedLitres` — what the detail's *Gas used* sheet lists (#46). */
@@ -207,7 +209,9 @@ export function gasUsedParts(tanks: Tank[]): GasUsedPart[] | null {
       litres: pressure.usedBar * size.value * tankCount,
     });
   }
-  return parts.length > 0 ? parts : null;
+  // A total that overflows is no figure, so it lists no cylinders either (final review): this is
+  // where the finiteness rule lives, which keeps "null exactly where the total is" true.
+  return parts.length > 0 && Number.isFinite(partsTotal(parts)) ? parts : null;
 }
 
 /**

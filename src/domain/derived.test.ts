@@ -70,6 +70,10 @@ describe('gasUsedParts', () => {
   });
 
   it('is null wherever gasUsedLitres is null', () => {
+    // Final review: a sum that overflows is no figure, so no cylinder list either.
+    const overflowing = [tank({ startBar: 1e308, endBar: 0, sizeL: 10 })];
+    expect(gasUsedLitres(overflowing)).toBeNull();
+    expect(gasUsedParts(overflowing)).toBeNull();
     expect(gasUsedParts([])).toBeNull();
     expect(gasUsedParts([tank({ sizeL: null })])).toBeNull();
     expect(gasUsedParts([tank(), tank({ startBar: 60, endBar: 200 })])).toBeNull();

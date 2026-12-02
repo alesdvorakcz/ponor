@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 
 import { CONDITION_SCALE_VALUES } from '../domain/types';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { makeStyles } from '../theme/styles';
 import { FieldLabel } from './FieldLabel';
+import { FormField } from './FormField';
 import { InfoSheetProvider } from './InfoSheet';
 import { OptionChips } from './OptionChips';
 
@@ -44,6 +45,34 @@ it('gives the mark a 48 pt target around its drawing', async () => {
 it('keeps the value slot clear of the mark’s target', () => {
   const clear = (styles.formFieldRow.gap as number) + (flat(styles.formFieldLabelInfo).marginRight as number);
   expect(clear).toBeGreaterThanOrEqual(16);
+});
+
+// Final review: a Czech label that wraps keeps its mark on its first line, not between its lines.
+// Archivo's 15 pt line is 16.3 pt tall and the drawing 17, so top-aligned the two centres sit within
+// half a point. A label led by a 24 pt figure glyph keeps the pair centred on the glyph instead.
+it('sits the mark on a wrapped label’s first line', async () => {
+  await inProvider(<FieldLabel label="Teplota vody na hladině i u dna" info="timeIn" scheme="dark" />);
+  const pair = screen.getByRole('button', { name: 'About Time in' }).parent;
+  expect(flat(pair?.props.style).alignItems).toBe('flex-start');
+});
+
+it('keeps a glyph-led label and its mark centred on the glyph', async () => {
+  await inProvider(<FieldLabel label="Avg depth" info="avgDepth" scheme="dark" leading={<View style={{ width: 24, height: 24 }} />} />);
+  const pair = screen.getByRole('button', { name: 'About Avg depth' }).parent;
+  expect(flat(pair?.props.style).alignItems).toBe('center');
+});
+
+// A text row's card focuses its input on any press it takes, the label's included. A press on the
+// mark is the mark's alone: the sheet opens and the keyboard does not.
+it('opens the sheet without focusing the field’s input', async () => {
+  const focus = (TextInput as unknown as { prototype: { focus: jest.Mock } }).prototype.focus;
+  await inProvider(<FormField label="Avg depth" info="avgDepth" value="" onChange={() => {}} scheme="dark" />);
+  const before = focus.mock.calls.length;
+  await act(async () => {
+    fireEvent.press(screen.getByRole('button', { name: 'About Avg depth' }));
+  });
+  expect(screen.getByText('Your depth averaged over the whole dive — not half the maximum.')).toBeTruthy();
+  expect(focus.mock.calls.length).toBe(before);
 });
 
 it('draws in muted ink only — no hue, nothing §0.1 would flag', async () => {

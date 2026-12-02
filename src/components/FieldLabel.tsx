@@ -38,7 +38,7 @@ export function FieldLabel({ label, scheme, info, chosen, leading }: FieldLabelP
     );
   if (info === undefined) return led;
   return (
-    <View style={styles.formFieldLabelInfo}>
+    <View style={[styles.formFieldLabelInfo, leading !== undefined && styles.formFieldLabelInfoLed]}>
       {led}
       <FieldInfoMark info={info} chosen={chosen ?? null} scheme={scheme} />
     </View>

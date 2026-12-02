@@ -3244,7 +3244,7 @@ function build(scheme: ColorScheme) {
     // A computed row's label and the ⓘ after it (#46): the cue that the whole row opens its working.
     detailLabelInfo: {
       flexDirection: 'row',
-      alignItems: 'center',
+      alignItems: 'flex-start', // on a wrapped label, the mark stays on its first line
       gap: 7,
       flexShrink: 1,
     },
@@ -4214,12 +4214,18 @@ function build(scheme: ColorScheme) {
     // A label and the ⓘ after it (issue #46), shrinking together. The 4 pt trailing margin plus
     // the row's 12 pt gap keep 16 pt clear after the mark, more than its 48 pt target reaches past
     // the 17 pt drawing (15.5), so a press meant for the value never opens the sheet.
+    // Top-aligned, so a label that wraps keeps its mark on its first line (final review): Archivo's
+    // 15 pt line is 16.3 pt tall and the drawing 17, so the two centres sit within half a point.
     formFieldLabelInfo: {
       flexDirection: 'row',
-      alignItems: 'center',
+      alignItems: 'flex-start',
       gap: 7,
       flexShrink: 1,
       marginRight: 4,
+    },
+    // ...except after a label led by a 24 pt figure glyph, whose unit the mark centres on.
+    formFieldLabelInfoLed: {
+      alignItems: 'center',
     },
     // The mark's own 48 pt box (§0.5), its negative margins giving the row the drawing's footprint.
     infoMarkTarget: {
