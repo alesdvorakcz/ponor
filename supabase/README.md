@@ -1122,3 +1122,10 @@ Checked in the same editor: `has_function_privilege('anon', 'public.pull_catalog
 pasted by the owner: the six server-only columns of file 9's facts and review notes. The project was also
 [marked as a test project](#marking-a-project-as-a-test-project). The first import of the catalogue
 followed the same day.
+
+**The eleventh run, 2026-12-02 (#76).**
+[Applying #76's paged pulls](#applying-76s-paged-pulls-to-a-project-that-already-has-files-19), pasted by
+the owner. Checked over HTTPS with the public key, as a guest: 17 pages brought 8,000 rows, each once; the
+next pull brought none; a call without `page_size` still brought all 8,000; a position of nothing readable
+and a page of no rows were refused with `22P02` and `22023`. Then in a simulator, as a guest and signed in
+(DESIGN.md §10).
