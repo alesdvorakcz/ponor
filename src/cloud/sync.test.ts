@@ -1874,17 +1874,18 @@ describe.each([
   const placesHere = async () =>
     (await db.select().from(diveSites)).length + (await db.select().from(diveCenters)).length;
 
-  it('brings 1,250 places in three calls, each place once', async () => {
+  it('brings 1,250 places in three pages, each place once, and then asks what changed meanwhile', async () => {
     seedCatalogue();
 
     expect(await pull(db, clientWith())).toBe(1_250);
 
     expect(await placesHere()).toBe(1_250);
-    expect(server.calls.map((call) => call.rpc)).toEqual([rpc, rpc, rpc]);
+    expect(server.calls.map((call) => call.rpc)).toEqual([rpc, rpc, rpc, rpc]);
     expect(asked()[0]).toEqual(firstPage(null));
     expect(asked().every((args) => args.page_size === PULL_PAGE_SIZE)).toBe(true);
     const places = asked().map((args) => args.page_after);
-    expect(new Set(places).size).toBe(3);
+    expect(places).toEqual([null, expect.any(String), expect.any(String), null]);
+    expect(places[1]).not.toBe(places[2]);
   });
 
   it('asks an ordinary sync in one call', async () => {
@@ -1893,22 +1894,24 @@ describe.each([
     expect(server.calls).toHaveLength(1);
   });
 
-  it('asks once more when the last page was exactly full, and ends there', async () => {
+  it('asks for one more page when the last one was exactly full, and ends there', async () => {
     for (let n = 0; n < PULL_PAGE_SIZE; n += 1) {
       server.seed('dive_sites', wireRow('dive_sites', { id: `s-${n}`, name: `Site ${n}`, updated_at: STAMP }));
     }
     expect(await pull(db, clientWith())).toBe(PULL_PAGE_SIZE);
-    expect(server.calls).toHaveLength(2);
+    expect(asked().map((args) => args.page_after)).toEqual([null, expect.any(String), null]);
     expect(await position(db)).toBeNull();
   });
 
-  it('keeps the watermark of the first page, and no position once it is done', async () => {
+  it('asks again from the watermark of the first page, and keeps the one that answer brings', async () => {
     seedCatalogue();
-    const before = server.now();
+    const before = Date.parse(server.now());
+    /** A watermark is a minute behind its call, and the fake's clock moves a second on every one. */
+    const watermarkOfCall = (n: number) => new Date(before + n * 1_000 - 60_000).toISOString();
     await pull(db, clientWith());
 
-    // The fake's clock moves a second on every call, and the watermark is a minute behind the first.
-    expect(await watermark(db)).toBe(new Date(Date.parse(before) + 1_000 - 60_000).toISOString());
+    expect(asked().at(-1)).toEqual(firstPage(watermarkOfCall(1)));
+    expect(await watermark(db)).toBe(watermarkOfCall(4));
     expect(await position(db)).toBeNull();
   });
 
@@ -1993,14 +1996,13 @@ describe.each([
     expect(await position(db)).toBeNull();
   });
 
-  it('brings a place that changed while the pages came down', async () => {
+  it('brings a place that changed while the pages came down, in the same pull', async () => {
     seedCatalogue();
     const changing = clientWith((n) => {
       if (n !== 3) return;
       server.seed('dive_sites', wireRow('dive_sites', { id: 's-1', name: 'Renamed', updated_at: server.now() }));
     });
     await pull(db, changing);
-    await pull(db, clientWith());
     expect((await listDiveSites(db)).find((row) => row.id === 's-1')?.name).toBe('Renamed');
   });
 
@@ -2098,7 +2100,7 @@ describe.each([
     expect(await watermark(db)).toBeNull();
   });
 
-  it('follows a merge once the last page is in, wherever its two halves came', async () => {
+  it('follows a merge whose two halves came in different pages', async () => {
     const dive = await createDive(db, { date: '2026-08-16', siteId: 'folded', siteName: 'Blue Hole' });
     // The merged row is in the first page and the place it leads to is in the second.
     server.seed(
@@ -2151,5 +2153,127 @@ describe('whose unfinished download it is (#76)', () => {
     await pullChanges(db, client);
     expect(server.calls.map((call) => call.args.page_after)).toEqual([null]);
     expect(await getGuestCataloguePosition(db)).toBe('where the guest got to');
+  });
+});
+
+/**
+ * **A merge must not move an old copy of a dive (#76, review of PR #111).** The dives are in the first
+ * page and the places in later ones, so a merge can be in an answer that is newer than the dive beside
+ * it. Moving the dive marks it as changed here, and then the newer copy would be refused and the old
+ * one sent back over it — on this phone and on the server.
+ */
+describe('a merge that is newer than the dives beside it (#76)', () => {
+  const STAMP = '2026-09-01T00:00:00.000Z';
+  const merged = (stamp: string) =>
+    wireRow('dive_sites', { id: 'a-folded', name: 'Blue Hole', status: 'merged', merged_into: 'z-survivor', updated_at: stamp });
+  const dive = (notes: string, stamp: string) =>
+    wireRow('dives', { id: 'd1', site_id: 'a-folded', site_name: 'Blue Hole', notes, updated_at: stamp });
+
+  /** One dive at a place, and places enough for two pages: the dive and that place are on the first. */
+  function seedLogbook(): void {
+    server.seed('dives', dive('old', STAMP));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'a-folded', name: 'Blue Hole', updated_at: STAMP }));
+    for (let n = 0; n < PULL_PAGE_SIZE + 50; n += 1) {
+      server.seed('dive_sites', wireRow('dive_sites', { id: `g-${n}`, name: `Site ${n}`, updated_at: STAMP }));
+    }
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'z-survivor', name: 'Blue Hole (Gozo)', updated_at: STAMP }));
+  }
+
+  /** On another device the dive gets new notes, and an admin merges its place. */
+  function elsewhere(): void {
+    server.seed('dives', dive('new', server.now()));
+    server.seed('dive_sites', merged(server.now()));
+  }
+
+  /** The fake's client, with something to do before its n-th pull (1 is the first). */
+  function clientWith(before: (n: number) => void): SupabaseClient {
+    const inner = fakeSupabaseClient(server);
+    let n = 0;
+    return {
+      ...inner,
+      rpc: async (name: string, args: Record<string, unknown>) => {
+        if (name === PULL_RPC) before((n += 1));
+        return inner.rpc(name, args);
+      },
+    } as unknown as SupabaseClient;
+  }
+
+  const closedBeforePage = (page: number) =>
+    clientWith((n) => {
+      if (n === page) throw new Error('the app was closed');
+    });
+
+  async function expectTheNewDiveEverywhere(): Promise<void> {
+    expect(await getDive(db, 'd1')).toMatchObject({ notes: 'new', siteId: 'z-survivor' });
+    expect(server.row('dives', 'd1')).toMatchObject({ notes: 'new', site_id: 'z-survivor' });
+  }
+
+  it('keeps the newer dive when a carried-on download brings the merge first', async () => {
+    seedLogbook();
+    await expect(syncNow(db, closedBeforePage(2))).rejects.toThrow('the app was closed');
+    server.tick(24 * 3_600_000);
+    elsewhere();
+    server.tick(120_000);
+
+    await syncNow(db, client);
+    await syncNow(db, client);
+
+    await expectTheNewDiveEverywhere();
+  });
+
+  it('keeps the newer dive when both changed between two pages of one download', async () => {
+    seedLogbook();
+    const slow = clientWith((n) => {
+      if (n !== 2) return;
+      server.tick(3_600_000);
+      elsewhere();
+      server.tick(120_000);
+    });
+
+    await syncNow(db, slow);
+    await syncNow(db, client);
+
+    await expectTheNewDiveEverywhere();
+  });
+
+  it('moves nothing while asking again takes pages too, and follows the merge on the next pull', async () => {
+    seedLogbook();
+    await expect(syncNow(db, closedBeforePage(2))).rejects.toThrow('the app was closed');
+    server.tick(24 * 3_600_000);
+    server.seed('dive_sites', merged(server.now()));
+    // A load in between: what is asked again for is two pages as well, and the dive changes after the
+    // first of them.
+    for (let n = 0; n < PULL_PAGE_SIZE + 50; n += 1) {
+      server.seed('dive_sites', wireRow('dive_sites', { id: `n-${n}`, name: `New ${n}`, updated_at: server.now() }));
+    }
+    const later = clientWith((n) => {
+      if (n !== 3) return;
+      server.tick(3_600_000);
+      server.seed('dives', dive('new', server.now()));
+      server.tick(120_000);
+    });
+
+    await syncNow(db, later);
+    expect(await pendingDives(db)).toEqual([]);
+
+    await syncNow(db, client);
+    await syncNow(db, client);
+    await expectTheNewDiveEverywhere();
+  });
+
+  it('asks again only once, however many pages the second answer takes', async () => {
+    seedLogbook();
+    const everything = clientWith(() => undefined);
+    // Everything was changed within the last minute, so every answer brings all of it again.
+    for (let n = 0; n < PULL_PAGE_SIZE + 50; n += 1) {
+      server.seed('dive_sites', wireRow('dive_sites', { id: `g-${n}`, name: `Site ${n}`, updated_at: server.now() }));
+    }
+    await syncNow(db, everything);
+    expect(server.calls.filter((call) => call.rpc === PULL_RPC).map((call) => call.args.page_after)).toEqual([
+      null,
+      expect.any(String),
+      null,
+      expect.any(String),
+    ]);
   });
 });

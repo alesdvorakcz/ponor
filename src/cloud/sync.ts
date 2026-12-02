@@ -618,8 +618,9 @@ interface PagedPull {
   readonly forget: (db: Db) => Promise<void>;
   /** The rows of a page this pull may write. */
   readonly changes: (payload: unknown) => Map<string, Record<string, unknown>[]>;
-  /** What has to be put right once every page is in, and before the watermark moves. */
-  readonly afterLastPage: (db: Db) => Promise<void>;
+  /** What has to be put right once an answer is in, and before the watermark moves. Run only when
+   * the whole answer was one page (`pullPages`). */
+  readonly repair: (db: Db) => Promise<void>;
 }
 
 /**
@@ -639,11 +640,21 @@ interface PagedPull {
  * download that never finishes moves no watermark, so nothing is ever taken as delivered that
  * was not.
  *
- * ── A carried-on download asks again when it ends ─────────────────────────────────────────
+ * ── A download of more than one page asks again when it ends ──────────────────────────────
  *
- * Its watermark is from the day it began, so what changed since then is still to come. Without a
+ * Its watermark is from the moment it began, so what changed since then is still to come. Without a
  * second question the app would say it is up to date while that is missing. The second question
- * starts at the new watermark, and is normally one short page.
+ * starts at the new watermark, and is normally one short page. It is asked once: rows of the last
+ * minute come with every answer, so a big change a moment ago would make this go round and round.
+ *
+ * ── A repair needs an answer that came in one page ────────────────────────────────────────
+ *
+ * The dives are in the first page and the places in later ones, and hours can pass between two pages
+ * (iOS pauses the app, the signal goes). So a merge can be newer than the dive beside it. Moving
+ * that old dive would mark it as changed on this phone: the newer copy would then be refused, and
+ * the old one would be sent back over it. One page is one moment, so after it the two match. When
+ * the second question takes pages as well, the next pull does the repair instead — it runs on every
+ * pull, so it is late and never lost.
  *
  * ── A stored position the server refuses starts the download over, from nothing ───────────
  *
@@ -658,8 +669,8 @@ interface PagedPull {
 async function pullPages(db: Db, client: SupabaseClient, pull: PagedPull): Promise<number> {
   let since = await pull.watermark(db);
   let after = await pull.position(db);
-  let carriedOn = after !== null;
-  let fromStorage = carriedOn;
+  let fromStorage = after !== null;
+  let askedAgain = false;
   let written = 0;
 
   for (;;) {
@@ -675,7 +686,6 @@ async function pullPages(db: Db, client: SupabaseClient, pull: PagedPull): Promi
       await pull.forget(db);
       since = null;
       after = null;
-      carriedOn = false;
       fromStorage = false;
       continue;
     }
@@ -697,14 +707,15 @@ async function pullPages(db: Db, client: SupabaseClient, pull: PagedPull): Promi
       continue;
     }
 
-    await pull.afterLastPage(db);
+    const inOnePage = after === null;
+    if (inOnePage) await pull.repair(db);
     const watermark = envelope.last_pulled_at;
     if (typeof watermark !== 'string') {
       throw new Error(`${pull.rpc}: the server returned no watermark`);
     }
     await pull.recordWatermark(db, watermark);
-    if (!carriedOn) return written;
-    carriedOn = false;
+    if (inOnePage || askedAgain) return written;
+    askedAgain = true;
     since = watermark;
     after = null;
   }
@@ -769,7 +780,7 @@ export async function pullChanges(db: Db, client: SupabaseClient): Promise<numbe
     recordPosition: recordPullPosition,
     forget: forgetPull,
     changes: readChangeSet,
-    afterLastPage: async (on) => {
+    repair: async (on) => {
       await followCatalogueMerges(on);
       await tombstoneSamplesOfDeletedDives(on);
     },
@@ -812,7 +823,7 @@ export async function pullCatalogue(db: Db, client: SupabaseClient): Promise<num
     recordPosition: recordGuestCataloguePosition,
     forget: forgetGuestCataloguePull,
     changes: (payload) => readChangeSet(catalogueOnly(payload)),
-    afterLastPage: async (on) => {
+    repair: async (on) => {
       await followCatalogueMerges(on);
     },
   });
