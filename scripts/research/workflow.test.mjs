@@ -432,6 +432,10 @@ test('a researcher whose search was refused hands the site back: no writer, and 
   });
   assert.equal(agentsFor(both.calls, 'site-writer').length, 0);
   assert.equal(both.result.done, 0);
+  // Nor may the summary show that check's figures beside a site that is back in the queue.
+  const { verdict, facts, found, published, pages_unreadable: unreadable } = both.result.sites[0];
+  assert.deepEqual([verdict, facts, found, published, unreadable], [null, null, null, null, null]);
+  assert.match(both.result.table, /\| Site 1 \| - \| - \/ - \| - \| back in the queue: refused \|/);
 });
 
 test('only the researcher gets the release command, and the brief tells it when to use it', async () => {
@@ -446,4 +450,27 @@ test('only the researcher gets the release command, and the brief tells it when 
   const brief = read('scripts/research/brief.md');
   assert.match(brief, /node scripts\/research\/release\.mjs/);
   assert.match(brief, /Web search was not performed/);
+});
+
+test('the prompt and the brief both overrule the refusal\'s own advice to carry on', async () => {
+  const { calls } = await runWorkflow({
+    pick: { repo: REPO, sites: [site(7)], uncommitted: 0 },
+    research: () => checkSummary(7),
+    write: () => ({ key: 'osm:node/7', verdict: 'verified', published: 8, uncommitted: 1 }),
+  });
+  // Its words, from the batches that ran out: the last thing the researcher reads before it decides.
+  const advice = 'Continue with the information already gathered';
+  const { prompt } = agentsFor(calls, 'site-researcher')[0];
+  const line = prompt.split('\n').find((l) => l.includes(advice));
+  assert.ok(line, 'the prompt names the advice');
+  assert.match(line, /does not apply/);
+  assert.match(line, /release\.mjs/);
+  const section = /### When a search is refused\n([\s\S]*?)\n### /.exec(read('scripts/research/brief.md'))[1].replace(/\s+/g, ' ');
+  assert.ok(section.includes(advice), 'the brief names the advice');
+  assert.match(section, /does not apply/);
+});
+
+test('the brief asks for one search at least, as the check does', () => {
+  const budget = /### Budget\n([\s\S]*?)\n### /.exec(read('scripts/research/brief.md'))[1].replace(/\s+/g, ' ');
+  assert.match(budget, /at least \*\*one\*\* search|\*\*at least one search\*\*/i);
 });

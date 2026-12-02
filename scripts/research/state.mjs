@@ -199,7 +199,9 @@ export function recordFailure(repo, key, reason, now) {
 
 /**
  * Hands a claimed site back to the queue with no failure. Its checked file goes too: a site with one
- * resumes at the writer, and this one still has to be researched. The draft stays.
+ * resumes at the writer, and this one still has to be researched. The draft stays. As in recordFailure,
+ * the claim may by now be another batch's, when this one's ran out: a claim names no batch, and an
+ * agent still at work after CLAIM_HOURS is not worth a name in every command.
  */
 export function releaseSite(repo, key) {
   const { work } = repoPaths(repo);

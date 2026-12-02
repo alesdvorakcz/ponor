@@ -202,10 +202,20 @@ test('release.mjs frees the site and logs no failure; a key that is not an OSM k
     claim(repo, [{ key: 'osm:node/1', file: 'osm_node_1' }], NOW);
     const result = run('release.mjs', ['osm:node/1'], repo);
     assert.equal(result.code, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), { key: 'osm:node/1', released: true });
+    // The line fits the workflow's schema, where `released` is the reason, so an agent can return it as is.
+    assert.deepEqual(JSON.parse(result.stdout), { key: 'osm:node/1', released: 'the web search was refused' });
     assert.equal(existsSync(path.join(repo, 'work', 'osm_node_1.claim.json')), false);
     assert.equal(existsSync(path.join(repo, 'state', 'failures.jsonl')), false);
     for (const args of [[], ['--repo', repo], ['../../x'], ['osm:node/1/../2']]) assert.equal(run('release.mjs', args, repo).code, 2);
+    assert.equal(run('release.mjs', ['osm:node/1'], repo).code, 0, 'a claim already gone is no error');
+    const foreign = run('release.mjs', ['osm:node/9'], repo);
+    assert.equal(foreign.code, 1, 'a key the queue does not hold');
+    assert.equal(foreign.stdout, '');
+    assert.match(foreign.stderr, /osm:node\/9 is not in the queue.*nothing was released/i);
+    const missing = run('release.mjs', ['osm:node/1', '--repo', path.join(repo, 'nowhere')], repo);
+    assert.equal(missing.code, 1, 'a folder that is not the research repo');
+    assert.equal(missing.stdout, '');
+    assert.match(missing.stderr, /nothing was released/i);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

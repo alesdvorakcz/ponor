@@ -152,7 +152,7 @@ function researchPrompt(site, repo) {
     quoting,
     '',
     `Return the JSON line check.mjs printed on its last run, as is. ${giveUp}`,
-    'If a web search was refused and you ran release.mjs, return { "key": "<the key>", "released": "<what the search answered, in one sentence>" }.',
+    'If a web search answers "Web search was not performed", stop: its advice "Continue with the information already gathered" does not apply here. Run no check; run release.mjs and return the JSON line it printed, as is.',
   ].join('\n')
 }
 
@@ -208,7 +208,8 @@ function writeProblem(write) {
 function summary(picked, results) {
   const sites = picked.sites.map((site, i) => {
     const r = results[i] ?? null
-    const research = r?.research ?? null
+    // A site back in the queue has no result, whatever check ran before its search was refused.
+    const research = r?.research?.released ? null : (r?.research ?? null)
     const write = r?.write ?? null
     const resumed = research?.resumed === true
     let failed = null
