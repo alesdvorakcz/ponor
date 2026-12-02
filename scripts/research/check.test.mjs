@@ -618,3 +618,11 @@ test('an en dash with no digit before it is a minus; between digits it joins a r
   assert.deepEqual(figures('water at –2 °C in winter'), [-2, 2]);
   assert.deepEqual(figures('depths of 9–30 m'), [9, 30]);
 });
+
+test('a draft whose researcher never searched does not pass', () => {
+  const draft = (searches) => draftWith([], undefined, { effort: { searches, pages_read: 4, pages_unreadable: 2 } });
+  const errors = validateDraft(draft(0), entry);
+  assert.equal(errors.length, 1, errors.join('; '));
+  assert.match(errors[0], /effort\.searches is 0.*Search at least once.*never change the count alone.*release\.mjs/);
+  assert.deepEqual(validateDraft(draft(1), entry), []);
+});

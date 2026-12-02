@@ -28,12 +28,18 @@ const names = (dir) => {
   }
 };
 
-export function readState(repo) {
-  const paths = repoPaths(repo);
-  if (!existsSync(paths.queue)) {
+/** The queue alone: work/ changes under a running batch, and its files come and go between two reads. */
+export function readQueue(repo) {
+  const { queue } = repoPaths(repo);
+  if (!existsSync(queue)) {
     throw new Error('queue.jsonl is missing: run `node scripts/research/queue.mjs` first');
   }
-  const queue = readJsonLines(paths.queue).map((line) => JSON.parse(line));
+  return readJsonLines(queue).map((line) => JSON.parse(line));
+}
+
+export function readState(repo) {
+  const paths = repoPaths(repo);
+  const queue = readQueue(repo);
   const inSites = names(paths.sites);
   const inWork = names(paths.work);
 
@@ -195,6 +201,17 @@ export function recordFailure(repo, key, reason, now) {
   } catch {
     // No claim to release.
   }
+}
+
+/**
+ * Hands a claimed site back to the queue with no failure. Its checked file goes too: a site with one
+ * resumes at the writer, and this one still has to be researched. The draft stays. As in recordFailure,
+ * the claim may by now be another batch's, when this one's ran out: a claim names no batch, and an
+ * agent still at work after CLAIM_HOURS is not worth a name in every command.
+ */
+export function releaseSite(repo, key) {
+  const { work } = repoPaths(repo);
+  for (const kind of ['claim', 'checked']) rmSync(path.join(work, `${fileOf(key)}.${kind}.json`), { force: true });
 }
 
 /** Site files not yet committed (each new file counts, not its folder), or null when git cannot say. */

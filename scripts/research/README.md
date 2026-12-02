@@ -34,8 +34,10 @@ hand-written fixtures.
 In a Claude Code session in this repo, ask Claude to run the **`research-sites` workflow**. It takes
 `{ count, repo, model }`, all optional:
 
-- `count` — how many sites, 4 by default. A batch of N sites starts 1 + 2N agents, and each site
-  costs roughly 5 searches, 10 page reads and 4–5 minutes on the subscription.
+- `count` — how many sites, 4 by default and 20 at most: the agents of one run share 200 web searches,
+  and a site may use 10. A larger number runs as 20, and the summary says so. A batch of N sites
+  starts 1 + 2N agents, and each site costs roughly 7 searches (little-known ones all 10), 10 page
+  reads and 4–5 minutes on the subscription.
 - `model` — a model for the research agents only (the writers and the session keep theirs).
 - `repo` — the research repo, when it is not the sibling folder.
 
@@ -44,7 +46,8 @@ what that mode does not allow; this repo changes no permission settings. Unatten
 a local allow rule such as `Write(<repo>/work/**)`, with every other write left to ask, in a local
 settings file (`.claude/settings.local.json`), never in the committed one.
 
-Several batches may run at once: each site a batch takes is claimed for 6 hours. A batch stopped by
+Several batches may run at once: each site a batch takes is claimed for 6 hours. Start each from a
+message of its own, as batches started by one message may share its 200 searches. A batch stopped by
 a usage limit loses only the sites in flight, and the next batch after the claims run out resumes
 them — at the writing step when a checked draft is waiting.
 
@@ -68,6 +71,10 @@ research a finished site again, delete its file in `sites/`; the next commit rec
 
 A site whose agent gives up gets a line in `state/failures.jsonl` (`{ key, at, reason }`). After two
 failures a batch skips it. To let batches try it again, delete its lines.
+
+A refused web search is not a site's failure either. The researcher stops, `release.mjs` puts the
+site back in the queue at once with its draft, and nothing is logged; the summary says *back in the
+queue*. A draft with no search at all does not pass the check.
 
 A machine that cannot run the scripts is not a site's failure. When a package is missing (a pull
 added a dependency and `npm install` has not run since), the batch stops at its pick with *The
@@ -135,6 +142,7 @@ changes nothing on the server, where the note stays until the admin closes it.
 | `check.mjs` | checks a draft's quotes on their pages, applies the publishing rules, derives values and the verdict |
 | `finish.mjs` | validates the writer's texts (caps, sources, copy guard, schema) and writes `sites/<file>.json` |
 | `fail.mjs` | records a site's failure and frees its claim; records nothing when the agents' scripts cannot start, as that is the machine's failure |
+| `release.mjs` | hands a site whose web search was refused back to the queue, with no failure logged |
 | `commit.mjs` | commits and pushes the waiting results in `ponor-research` |
 | `regions.mjs` | lists the region proposals across all results; `--at` says which region a position lies in |
 | `brief.md` | the rules both agents follow, and the shapes of the draft and the texts |
