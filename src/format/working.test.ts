@@ -247,8 +247,10 @@ describe('figures from unrounded storage', () => {
     avgDepthM: 47 * FOOT,
     durationMin: 47.333333333333336,
   });
-  // A fraction may carry four places by design (0.325); float noise runs to ten and more.
-  const noisy = /\d[.,]\d{5,}/;
+  // Three places or more is noise everywhere but one: MOD's O₂ fraction carries up to four by
+  // design (`1.4 ÷ 0.325`), so that one operand is taken out before the check (review of #108).
+  const noisy = /\d[.,]\d{3,}/;
+  const withoutFraction = (text: string) => text.replace(/÷ 0[.,]\d{1,4}$/, '÷ fraction');
 
   it('prints the used pressure, size, depth and minutes as the app shows them', () => {
     const gas = gasUsedWorking(imperialDive.tanks, 'imperial', null);
@@ -270,7 +272,7 @@ describe('figures from unrounded storage', () => {
     ];
     for (const sheet of sheets) {
       const said = [...(sheet?.lines.flatMap((line) => [line.figure, line.note]) ?? []), sheet?.result ?? ''];
-      expect(said.filter((text) => noisy.test(text))).toEqual([]);
+      expect(said.filter((text) => noisy.test(withoutFraction(text)))).toEqual([]);
     }
   });
 });
