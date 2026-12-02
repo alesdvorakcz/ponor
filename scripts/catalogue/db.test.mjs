@@ -264,6 +264,22 @@ test('regions: upserted, then retired when they leave the file', integration, as
   }
 });
 
+test('a place without provenance keeps its region on the list unless it is deleted or merged', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    const ids = { live: uuidv7(), deleted: uuidv7(), merged: uuidv7() };
+    for (const id of Object.values(ids)) {
+      await client.query("insert into public.dive_regions (id, name, countries) values ($1, 'A region', '[]')", [id]);
+    }
+    await client.query("insert into public.dive_sites (id, name, region_id) values ($1, 'Live', $2)", [uuidv7(), ids.live]);
+    await client.query("insert into public.dive_sites (id, name, region_id, deleted_at) values ($1, 'Deleted', $2, now())", [uuidv7(), ids.deleted]);
+    await client.query("insert into public.dive_sites (id, name, region_id, status) values ($1, 'Merged', $2, 'merged')", [uuidv7(), ids.merged]);
+    assert.deepEqual([...(await readState(client)).foreignRegionRefs], [ids.live]);
+  } finally {
+    await client.end();
+  }
+});
+
 test('isTestProject: no marker, then the README’s marker', integration, async () => {
   const client = await freshCatalogue();
   try {

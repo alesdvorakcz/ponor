@@ -161,6 +161,7 @@ function writePrompt(site, repo) {
     `Your texts, the one file you write: ${work}.texts.json`,
     '',
     'Pass --repo on every script call, as here:',
+    `  node scripts/research/regions.mjs --at ${q(`${site.lat},${site.lon}`)} --repo ${q(repo)}`,
     `  node scripts/research/finish.mjs ${q(site.key)} --repo ${q(repo)}`,
     `  node scripts/research/fail.mjs ${q(site.key)} --reason '<why, in one sentence>' --repo ${q(repo)}`,
     quoting,

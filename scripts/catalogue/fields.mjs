@@ -78,3 +78,6 @@ export const sameValue = (a, b) => {
   if (typeof a === 'object' || typeof b === 'object') return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
   return a === b;
 };
+
+/** Whether a value is spelled as a country's two-letter code; not whether the country exists. */
+export const isCountryCode = (value) => typeof value === 'string' && /^[A-Z]{2}$/.test(value);

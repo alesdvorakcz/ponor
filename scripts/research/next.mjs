@@ -3,7 +3,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { researchRepo } from './paths.mjs';
-import { preflight } from './preflight.mjs';
+import { preflight, regionListProblem } from './preflight.mjs';
 import { claimNext, readState, uncommittedSites } from './state.mjs';
 
 const DEFAULT_COUNT = 4;
@@ -28,6 +28,11 @@ async function main(argv) {
     return 1;
   }
   const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
+  const badList = await regionListProblem(repo);
+  if (badList) {
+    console.error(`${badList} Nothing was claimed.`);
+    return 1;
+  }
   let state;
   try {
     state = readState(repo);

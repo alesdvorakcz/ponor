@@ -1,10 +1,11 @@
 // A batch agent reports a real failure for one site. After MAX_FAILURES the site is skipped until
-// the owner deletes its line from state/failures.jsonl. A checkout whose scripts cannot start is not
-// the site's failure, so nothing is logged then, and the claim runs out on its own.
+// the owner deletes its line from state/failures.jsonl. A checkout whose scripts cannot start, or a
+// region list they cannot read, is not the site's failure, so nothing is logged then, and the claim
+// runs out on its own.
 import { pathToFileURL } from 'node:url';
 
 import { researchRepo } from './paths.mjs';
-import { preflight } from './preflight.mjs';
+import { preflight, regionListProblem } from './preflight.mjs';
 import { recordFailure } from './state.mjs';
 
 const USAGE = 'usage: node scripts/research/fail.mjs <key> --reason "<text>" [--repo DIR]';
@@ -26,12 +27,12 @@ async function main(argv) {
     console.error(USAGE);
     return 2;
   }
-  const blocked = await preflight();
+  const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
+  const blocked = (await preflight()) ?? (await regionListProblem(repo));
   if (blocked) {
     console.error(`${blocked} That is not the site's failure: nothing was recorded, and the claim runs out within 6 hours.`);
     return 1;
   }
-  const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
   recordFailure(repo, key, reason, new Date());
   return 0;
 }

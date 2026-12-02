@@ -56,7 +56,7 @@ The research repo's files, for orientation (you write only your one file):
 | Path in `<repo>` | What it is |
 |---|---|
 | `queue.jsonl` | every site to research, one JSON object per line, with its OSM tags |
-| `regions.json` | the curated list of dive regions the writer picks from |
+| `regions.json` | the curated list of dive regions; a site's position says which one it is in, and the writer only corrects it |
 | `work/<file>.claim.json` | this batch's claim on the site (the scripts handle it) |
 | `work/<file>.draft.json` | the researcher's draft |
 | `work/<file>.checked.json` | the check's verdict on the draft, which the writer reads |
@@ -471,7 +471,9 @@ with the entry's `lat` and `lon`:
 node scripts/research/regions.mjs --at '<lat>,<lon>' --repo '<repo>'
 ```
 
-It prints the region, or `null` when the position is in none. Yours is only to correct it:
+It prints the region, or `null` when the position is in none. A line that starts with `regions.json:`
+instead means the list itself is broken, which is not this site's fault: leave `region` as `null` and go
+on. Otherwise yours is only to correct it:
 
 - **`null`** when that answer is right. This is the usual case. It is also right to have no region when
   the site is alone in its area, or when a region there would carry its country's name (Malta, Palau).

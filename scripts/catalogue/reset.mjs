@@ -8,7 +8,8 @@
 //   node --env-file=<file> scripts/catalogue/reset.mjs [--write]
 //
 // Without --write it prints what it would do and writes nothing. The import should run next: it
-// reloads research's facts and notes, which the reset clears.
+// reloads research's facts and notes, which the reset clears, and gives a place that had been moved the
+// country and region of OSM's position again (its last values hold those of where it was moved to).
 import { pathToFileURL } from 'node:url';
 
 import pg from 'pg';
@@ -84,7 +85,7 @@ async function main(argv, env) {
     console.log(
       `Written in ${(done.ms / 1000).toFixed(1)} s: put back ${done.restored} places; cleared ${done.queueRows} queue rows and ${done.researchRows} research rows.`,
     );
-    console.log("Run the import next: it reloads research's facts and notes.");
+    console.log("Run the import next: it reloads research's facts and notes, and the country and region of places that had been moved.");
     return 0;
   } catch (error) {
     console.error(

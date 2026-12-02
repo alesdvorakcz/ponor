@@ -26,7 +26,17 @@ const ids = () => {
   return () => `id-${++n}`;
 };
 
-const run = (desired, state = emptyState()) => planImport(desired, state, ids());
+const A = '019ad000-0000-7000-8000-0000000000a1';
+const B = '019ad000-0000-7000-8000-0000000000b2';
+
+/** Two places the tests move a site between: Malta, where `element` puts it, and Bali. */
+const BALI = { latitude: -8.2739, longitude: 115.5926 };
+const lookUp = {
+  countryAt: ({ latitude }) => (latitude < 0 ? 'ID' : 'MT'),
+  regionAt: ({ latitude }, country) => (latitude < 0 && country === 'ID' ? B : A),
+};
+
+const run = (desired, state = emptyState()) => planImport(desired, state, ids(), lookUp);
 
 const nothingPlanned = (plan) => {
   assert.deepEqual(plan.inserts, []);
@@ -131,8 +141,6 @@ test('a mapper dropping the dive-links source under research’s verdict lists n
   assert.equal(plan.provenance.length, 1); // OSM's last value advances: research, not dive-links, now says what it is
 });
 
-const A = '019ad000-0000-7000-8000-0000000000a1';
-const B = '019ad000-0000-7000-8000-0000000000b2';
 const inRegion = (id, res = null, researched = null) => {
   const entry = want(element(1), 'site', res);
   return {
@@ -156,6 +164,120 @@ test('a region the admin changed stays when the list is redrawn', () => {
   const plan = run([inRegion(null)], state);
   assert.deepEqual(plan.updates, []);
   assert.deepEqual(plan.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'region_id' }]);
+});
+
+test('a site the admin moved takes the country and region of where it is now', () => {
+  const first = run([inRegion(A)]);
+  const state = stateAfter(first);
+  state.places.get('id-1').values.location = BALI;
+  const plan = run([inRegion(A)], state);
+  assert.deepEqual(plan.updates[0].values.location, BALI);
+  assert.equal(plan.updates[0].values.country, 'ID');
+  assert.equal(plan.updates[0].values.region_id, B);
+  assert.deepEqual(plan.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'location' }]);
+  // … and once that is written, nothing more is.
+  nothingPlanned(run([inRegion(A)], stateAfter(plan, state)));
+});
+
+test('a moved site keeps the region and the country the admin gave it', () => {
+  const C = '019ad000-0000-7000-8000-0000000000c3';
+  const state = stateAfter(run([inRegion(A)]));
+  Object.assign(state.places.get('id-1').values, { location: BALI, country: 'TL', region_id: C });
+  const plan = run([inRegion(A)], state);
+  assert.deepEqual(plan.updates, []);
+  assert.deepEqual(plan.listed.bothChanged.map((item) => item.field), ['country']);
+  assert.deepEqual(plan.listed.keptCorrections.map((item) => item.field), ['location', 'region_id']);
+});
+
+test('a moved site whose country the admin corrected is looked up in that country', () => {
+  const state = stateAfter(run([inRegion(A)]));
+  Object.assign(state.places.get('id-1').values, { location: BALI, country: 'ID' });
+  const plan = run([inRegion(A)], state);
+  assert.equal(plan.updates[0].values.region_id, B);
+  assert.deepEqual(plan.listed.keptCorrections.map((item) => item.field), ['location']);
+});
+
+test('a site that was not moved keeps its region whatever its country is corrected to', () => {
+  // Off OSM's country the list would give none, or another region, for a place still inside this one.
+  const strict = { ...lookUp, regionAt: () => B };
+  const again = (state) => planImport([inRegion(A)], state, ids(), strict);
+  for (const country of ['CZ', null, 'mt']) {
+    const state = stateAfter(run([inRegion(A)]));
+    state.places.get('id-1').values.country = country;
+    const plan = again(state);
+    assert.deepEqual(plan.updates, [], String(country));
+    assert.deepEqual(plan.listed.keptCorrections.map((item) => item.field), ['country'], String(country));
+    assert.equal(plan.counts.noRegion, 0, String(country));
+  }
+});
+
+test('a moved site keeps the region research gave it, and is listed', () => {
+  const C = '019ad000-0000-7000-8000-0000000000c3';
+  const state = stateAfter(run([inRegion(A, result(), C)]));
+  state.places.get('id-1').values.location = BALI;
+  const plan = run([inRegion(A, result(), C)], state);
+  assert.equal(plan.updates[0].values.region_id, C);
+  assert.equal(plan.updates[0].values.country, 'ID', 'the country is the position’s, as research never sets one');
+  assert.deepEqual(plan.listed.regionByResearch, [{ id: 'id-1', sourceId: 'node/1' }]);
+  nothingPlanned(run([inRegion(A, result(), C)], stateAfter(plan, state)));
+});
+
+test('a moved site whose country is cleared or not a code is looked up in the country of its position', () => {
+  for (const country of [null, 'id', 'Indonesia']) {
+    const state = stateAfter(run([inRegion(A)]));
+    Object.assign(state.places.get('id-1').values, { location: BALI, country });
+    const plan = run([inRegion(A)], state);
+    assert.equal(plan.updates[0].values.region_id, B, String(country));
+    assert.equal(plan.updates[0].values.country, country, String(country));
+  }
+});
+
+test('a site the reset puts back where OSM has it gets that place’s region at the next import', () => {
+  const first = run([inRegion(A)]);
+  let state = stateAfter(first);
+  state.places.get('id-1').values.location = BALI;
+  state = stateAfter(run([inRegion(A)], state), state);
+  assert.equal(state.places.get('id-1').values.region_id, B);
+  // reset.mjs writes the sources' last values, position included
+  const back = state.provenance.get('osm:node/1').last_values;
+  Object.assign(state.places.get('id-1').values, structuredClone(back));
+  const plan = run([inRegion(A)], state);
+  assert.equal(plan.updates[0].values.region_id, A);
+  assert.equal(plan.updates[0].values.country, 'MT');
+});
+
+test('a moved centre takes the country of where it is now, and no region', () => {
+  const centre = want(element(1, {}, 'centre'), 'centre');
+  const state = stateAfter(run([centre]));
+  state.places.get('id-1').values.location = BALI;
+  const plan = run([centre], state);
+  assert.equal(plan.updates[0].values.country, 'ID');
+  assert.equal('region_id' in plan.updates[0].values, false);
+});
+
+test('sites without a region are counted among the imported ones only', () => {
+  const unimported = { ...want(element(2, { historic: 'wreck' }), 'wreck_candidate'), sourceId: 'node/2' };
+  const plan = run([inRegion(null), unimported]);
+  assert.equal(plan.counts.noRegion, 1);
+  const state = stateAfter(plan);
+  assert.equal(run([inRegion(null), unimported], state).counts.noRegion, 1);
+  state.places.get('id-1').values.region_id = A; // the admin gave it one
+  assert.equal(run([inRegion(null), unimported], state).counts.noRegion, 0);
+});
+
+test('a region from research is listed for imported sites, its result deleted or not', () => {
+  const first = run([inRegion(A, result(), B)]);
+  assert.deepEqual(first.listed.regionByResearch, [{ id: 'id-1', sourceId: 'node/1' }]);
+  const state = stateAfter(first);
+  assert.deepEqual(run([inRegion(A, result(), B)], state).listed.regionByResearch, [{ id: 'id-1', sourceId: 'node/1' }]);
+  const gone = { ...inRegion(A), research: null, result: null }; // deleted so the site is researched again
+  assert.deepEqual(run([gone], state).listed.regionByResearch, [{ id: 'id-1', sourceId: 'node/1' }]);
+  const leftOut = { ...inRegion(A, result({ verdict: 'unclear' }), B), kind: 'wreck_candidate', sourceId: 'node/9' };
+  assert.deepEqual(run([leftOut]).listed.regionByResearch, []);
+});
+
+test('research agreeing with the position lists nothing', () => {
+  assert.deepEqual(run([inRegion(A, result(), A)]).listed.regionByResearch, []);
 });
 
 test('research’s region wins over the position, and a redrawn list under it is nothing to list', () => {

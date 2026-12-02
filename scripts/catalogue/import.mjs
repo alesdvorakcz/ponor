@@ -16,6 +16,7 @@ import { uuidv7 } from 'uuidv7';
 import { classifyOsmTags, displayName } from '../osm/classify.mjs';
 import { loadOverpass, position, runtimeError } from '../osm/overpass.mjs';
 import { repoPaths, researchRepo } from '../research/paths.mjs';
+import { countryAt } from './country.mjs';
 import { applyImport, connectionConfig, readState } from './db.mjs';
 import { planImport } from './plan.mjs';
 import { planRegions, readRegions, regionAt, regionRefsAfter } from './regions.mjs';
@@ -34,7 +35,7 @@ export const checkOverpass = (data) => {
 /**
  * Every named, positioned OSM dive place with what each source says about it (plan.mjs' input).
  * Research covers sites: a result whose element is not a site (gone, or retagged as a centre) is listed.
- * A site's region is the one its position lies in, unless research names another; those are listed.
+ * A site's region is the one its position lies in; research may name another (`overlay`).
  */
 export const buildDesired = (elements, results, regions) => {
   const regionIds = new Set(regions.map((region) => region.id));
@@ -67,15 +68,9 @@ export const buildDesired = (elements, results, regions) => {
       result: res ?? null,
     });
   }
-  const sites = desired.filter((want) => want.table === 'dive_sites');
-  const byResearch = (want) => want.research?.region_id ?? null;
   return {
     desired,
     skipped,
-    noRegion: sites.filter((want) => want.osm.region_id === null && byResearch(want) === null).length,
-    regionByResearch: sites
-      .filter((want) => byResearch(want) !== null && byResearch(want) !== want.osm.region_id)
-      .map((want) => want.sourceId),
     researchWithoutSite: [...bySourceId.keys()].filter((sourceId) => !used.has(sourceId)),
     noCountry: desired.filter((want) => want.osm.country === null).length,
   };
@@ -122,7 +117,10 @@ async function main(argv, env) {
   }
   try {
     const state = await readState(client);
-    const plan = planImport(built.desired, state, uuidv7);
+    const plan = planImport(built.desired, state, uuidv7, {
+      countryAt: ({ latitude, longitude }) => countryAt(latitude, longitude),
+      regionAt: (location, country) => regionAt(regions, location, country),
+    });
     const regionPlan = planRegions(regions, state.regions, regionRefsAfter(plan, state));
     console.log(
       formatSummary({ plan, regionPlan, built, researchFiles: results.length, osmAsOf: data.osm3s?.timestamp_osm_base ?? null, write }),

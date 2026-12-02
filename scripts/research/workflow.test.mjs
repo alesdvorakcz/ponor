@@ -209,6 +209,7 @@ test('the prompts name the key, file stem, absolute paths, name, position and th
   assert.ok(researcher.prompt.includes(`node scripts/research/fail.mjs 'osm:node/7' --reason '<why`));
   assert.ok(writer.prompt.includes(`${REPO}/work/osm_node_7.texts.json`));
   assert.ok(writer.prompt.includes(`${REPO}/regions.json`));
+  assert.ok(writer.prompt.includes(`node scripts/research/regions.mjs --at '52.5,20.25' --repo '${REPO}'`));
   assert.ok(writer.prompt.includes(`node scripts/research/finish.mjs 'osm:node/7' --repo '${REPO}'`));
   assert.ok(writer.prompt.includes(`node scripts/research/fail.mjs 'osm:node/7' --reason '<why`));
   assert.equal(researcher.opts.phase, 'Research');
