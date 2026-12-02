@@ -1,6 +1,7 @@
 import { getTableColumns, sql } from 'drizzle-orm';
 
 import type { DiveRegion } from '../domain/types';
+import { inBatches } from './batches';
 import { diveRegions } from './schema';
 import type { Db } from './types';
 import { EVERY_ROW } from './wipe';
@@ -22,7 +23,7 @@ import { EVERY_ROW } from './wipe';
  *
  * **The update set is every column but the id, derived from the table**, for `applyPulledRows`'
  * reason: a hand-written list is a column that arrives on first insert and never changes again.
- * Returns the ids actually written.
+ * Returns the ids actually written. A batch at a time, as `applyPulledRows` does it (#76).
  */
 export async function applyPulledRegions(db: Db, rows: readonly DiveRegion[]): Promise<string[]> {
   if (rows.length === 0) return [];
@@ -33,17 +34,19 @@ export async function applyPulledRegions(db: Db, rows: readonly DiveRegion[]): P
       .map(([key, column]) => [key, sql.raw(`excluded.${column.name}`)] as const),
   );
 
-  const written = await db
-    .insert(diveRegions)
-    .values([...rows])
-    .onConflictDoUpdate({
-      target: diveRegions.id,
-      set,
-      setWhere: sql`${sql.raw(`excluded.${diveRegions.updatedAt.name}`)} > ${diveRegions.updatedAt}`,
-    })
-    .returning({ id: diveRegions.id });
+  return inBatches(rows, async (batch) => {
+    const written = await db
+      .insert(diveRegions)
+      .values([...batch])
+      .onConflictDoUpdate({
+        target: diveRegions.id,
+        set,
+        setWhere: sql`${sql.raw(`excluded.${diveRegions.updatedAt.name}`)} > ${diveRegions.updatedAt}`,
+      })
+      .returning({ id: diveRegions.id });
 
-  return written.map((row) => row.id);
+    return written.map((row) => row.id);
+  });
 }
 
 /**
