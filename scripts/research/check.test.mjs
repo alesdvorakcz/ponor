@@ -626,3 +626,73 @@ test('a draft whose researcher never searched does not pass', () => {
   assert.match(errors[0], /effort\.searches is 0.*Search at least once.*never change the count alone.*release\.mjs/);
   assert.deepEqual(validateDraft(draft(1), entry), []);
 });
+
+// ---- #118: a corrected name ---------------------------------------------------------------------
+
+const YES = fact('yes', 'is_dive_site', 'yes', 1, 'We dive the Cannon Reef every week');
+const REEF = 'We dive the Cannon Reef every week, and the reef is full of cannons.';
+const named = (name, source = 1, evidence = 'We dive the Cannon Reef') => fact(`n${source}`, 'name', name, source, evidence);
+
+test('a published name is the place’s corrected name, and the place stays verified', async () => {
+  const checked = await run(draftWith([YES, named('Cannon Reef')]), { 'https://a.example/': REEF });
+  assert.equal(byId(checked, 'n1').published, true);
+  assert.equal(checked.values.name, 'Cannon Reef');
+  assert.equal(checked.verdict, 'verified');
+});
+
+test('without a name fact there is no corrected name', async () => {
+  const checked = await run(draftWith([YES]), { 'https://a.example/': REEF });
+  assert.equal(checked.values.name, null);
+});
+
+test('a name its quote does not give is not published, part of a word included', async () => {
+  for (const name of ['Cannon Bay', 'Cannon Ree']) {
+    const checked = await run(draftWith([YES, named(name)]), { 'https://a.example/': REEF });
+    assert.equal(byId(checked, 'n1').unpublished_because, 'value_not_in_quote', name);
+    assert.equal(checked.values.name, null, name);
+  }
+  const accents = await run(draftWith([YES, named('Cannón-Reef')]), { 'https://a.example/': REEF });
+  assert.equal(accents.values.name, 'Cannón-Reef');
+});
+
+test('a name one directory gives is not published; two directories that agree publish it', async () => {
+  const urls = ['https://dir1.example/a', 'https://dir2.example/b'];
+  const sources = urls.map((url, i) => src(i + 1, url));
+  const pageMap = Object.fromEntries(urls.map((url) => [url, REEF]));
+  const one = await run(draftWith([named('Cannon Reef', 1)], sources), pageMap);
+  assert.equal(byId(one, 'n1').unpublished_because, 'single_directory');
+  assert.equal(one.values.name, null);
+  const two = await run(draftWith([named('Cannon Reef', 1), named('Cannon Reef', 2)], sources), pageMap);
+  assert.equal(two.values.name, 'Cannon Reef');
+});
+
+test('a doubt about which place the sources describe leaves its name alone', async () => {
+  for (const kind of ['identity', 'position', 'name']) {
+    const draft = draftWith([YES, named('Cannon Reef')], undefined, { review_notes: [{ kind, note: 'It may be the reef to the north.' }] });
+    const checked = await run(draft, { 'https://a.example/': REEF });
+    assert.equal(checked.values.name, null, kind);
+    assert.equal(checked.verdict, kind === 'identity' ? 'verified' : 'unclear', kind);
+  }
+  const other = draftWith([YES, named('Cannon Reef')], undefined, { review_notes: [{ kind: 'conflict', note: 'The sources differ on the depth.' }] });
+  assert.equal((await run(other, { 'https://a.example/': REEF })).values.name, 'Cannon Reef');
+});
+
+test('validateDraft: a name is one name, the site’s own, and not the one OpenStreetMap has', () => {
+  const errorsOf = (facts) => validateDraft(draftWith(facts, [src(1, 'https://a.example/'), src(2, 'https://b.example/')]), entry);
+  assert.deepEqual(errorsOf([named('Cannon Reef', 1), named('Cannon Reef', 2)]), []);
+  const refused = [
+    [[named('Cannon Reef', 1), named('The Cannons', 2)], /2 different names.*alt_name/],
+    [[named(entry.name)], /facts\[0\]\.value for name is the name OpenStreetMap has/],
+    [[{ ...named('Cannon Reef'), scope: 'area' }], /facts\[0\]\.scope for name must be site/],
+    [[named('')], /facts\[0\]\.value for name must be a non-empty string/],
+    [[named(7)], /facts\[0\]\.value for name must be a non-empty string/],
+    [[named(' Cannon Reef')], /facts\[0\]\.value for name must not start or end with a space/],
+    [[named('؟')], /facts\[0\]\.value for name must hold a letter or a digit/],
+    [[named('x'.repeat(256))], /facts\[0\]\.value for name must be at most 255 characters/],
+  ];
+  for (const [facts, message] of refused) {
+    const errors = errorsOf(facts);
+    assert.equal(errors.length, 1, `${message}: ${errors.join('; ')}`);
+    assert.match(errors[0], message);
+  }
+});

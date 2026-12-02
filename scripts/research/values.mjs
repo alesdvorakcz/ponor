@@ -8,6 +8,7 @@ export const FIELDS = {
   word: ['current', 'water_body'],
   set: ['site_types', 'entry', 'best_months'],
   verdict: ['is_dive_site', 'notice'],
+  name: ['name'],
   text: ['history', 'highlight', 'hazard', 'difficulty_wording', 'region', 'alt_name', 'other'],
 };
 

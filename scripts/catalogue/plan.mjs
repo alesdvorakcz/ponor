@@ -14,7 +14,7 @@
 // an OSM change under a value research set, whose last value is held, so the disagreement is listed
 // again on every run until #54 files it rather than seen once and lost.
 import { capValues } from './caps.mjs';
-import { IDENTITY_FIELDS, fieldsOf, isCountryCode, sameValue } from './fields.mjs';
+import { IDENTITY_FIELDS, fieldsOf, foldedName, isCountryCode, sameValue } from './fields.mjs';
 import { detailsDiffer, detailsRow, factRows, layersStale, noteRows } from './research.mjs';
 import { overlay } from './values.mjs';
 
@@ -237,14 +237,6 @@ export const planImport = (desired, state, newId, lookUp) => {
   return plan;
 };
 
-const folded = (name) =>
-  (name ?? '')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-
 /** Metres between two points (haversine). */
 const metres = (a, b) => {
   const rad = (deg) => (deg * Math.PI) / 180;
@@ -260,16 +252,20 @@ export const REKEY_METRES = 200;
 /**
  * A mapper who redraws a node as a way gives the place a new key: the run inserts it as new and lists
  * the old one as vanished. Pairs of the two — the same name, within 200 m, the same table — are listed
- * so the admin can merge them; the run itself never decides two places are one.
+ * so the admin can merge them; the run itself never decides two places are one. A place whose name was
+ * corrected is known by OSM's name too: the redrawn element usually still has it.
  */
 const rekeyPairs = (plan, state) => {
   const pairs = [];
+  const osmNames = new Map(plan.provenance.filter((row) => row.source === 'osm').map((row) => [row.source_id, row.last_values.name]));
   for (const gone of plan.listed.vanished) {
     const old = state.places.get(gone.id);
     if (old === undefined || old.values.location === null || old.values.location === undefined) continue;
+    const oldNames = [old.values.name, state.provenance.get(`osm:${gone.sourceId}`)?.last_values.name].map(foldedName);
     for (const added of plan.inserts) {
       if (added.table !== old.table || added.values.location === null) continue;
-      if (folded(added.values.name) !== folded(old.values.name)) continue;
+      const newNames = [added.values.name, osmNames.get(added.sourceId)].map(foldedName);
+      if (!newNames.some((name) => name !== '' && oldNames.includes(name))) continue;
       if (metres(added.values.location, old.values.location) > REKEY_METRES) continue;
       pairs.push({ id: gone.id, sourceId: gone.sourceId, newSourceId: added.sourceId });
     }

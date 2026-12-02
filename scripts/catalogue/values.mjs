@@ -1,10 +1,11 @@
 // What each source says about a place, as plain values in the import's columns (#76 step 3).
 //
-// OpenStreetMap gives every place its identity — name, position, country — and what its tags map to
+// OpenStreetMap gives every place its name, position and country, and what its tags map to
 // (scripts/osm/README.md, `map.mjs`). Research gives a researched site its compact fields, verdict,
-// notice and region (#91). `overlay` puts them together the way DESIGN.md §5 decides: research wins,
-// except over identity, and a research value that is empty means research found nothing, not that
-// the place has nothing — so OSM's value stays.
+// notice and region (#91), and a corrected name where OSM's is wrong (#118). `overlay` puts them
+// together the way DESIGN.md §5 decides: research wins, except over position and country, and a
+// research value that is empty means research found nothing, not that the place has nothing — so
+// OSM's value stays.
 import { displayName } from '../osm/classify.mjs';
 import {
   addressOf,
@@ -23,7 +24,7 @@ import {
 } from '../osm/map.mjs';
 import { position } from '../osm/overpass.mjs';
 import { countryAt } from './country.mjs';
-import { IDENTITY_FIELDS } from './fields.mjs';
+import { IDENTITY_FIELDS, foldedName } from './fields.mjs';
 
 const trimmed = (value) => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
 
@@ -93,23 +94,44 @@ export const osmValues = (element, kind) => {
 };
 
 /**
- * One research result's values. `regionIds` are the regions in `regions.json`: a region the list does
- * not hold (or a proposal) sets none. A verdict of `no` hides the place (DESIGN.md §5).
+ * Research's other names. Under a corrected name OSM's own name is the first of them, so the place is
+ * still found by it, and OSM's others stay where research found none. The corrected name is not one.
  */
-export const researchValues = (result, regionIds) => {
+const otherNames = (compact, name, osm) => {
+  if (name === null) return compact.alt_names;
+  const seen = new Set([foldedName(name)]);
+  return [osm.name, ...(compact.alt_names.length > 0 ? compact.alt_names : osm.alt_names)].filter((other) => {
+    const folded = foldedName(other);
+    if (seen.has(folded)) return false;
+    seen.add(folded);
+    return true;
+  });
+};
+
+/**
+ * One research result's values. `regionIds` are the regions in `regions.json`: a region the list does
+ * not hold (or a proposal) sets none. `osm` is what `osmValues` says about the same place. A verdict of
+ * `no` hides the place (DESIGN.md §5).
+ */
+export const researchValues = (result, regionIds, osm) => {
   const { compact } = result;
+  // Results from before #118 have no name.
+  const name = compact.name ?? null;
   return {
     sourceId: result.key.replace(/^osm:/, ''),
     verdict: result.verdict,
     values: {
+      name,
       description: compact.description?.text ?? null,
-      alt_names: compact.alt_names,
+      alt_names: otherNames(compact, name, osm),
       min_depth_m: compact.min_depth_m,
       max_depth_m: compact.max_depth_m,
       entry: compact.entry,
       site_types: compact.site_types,
       suitable_for: compact.suitable_for,
       water_body: compact.water_body,
+      // OSM's wreck has the place's name as its own (`osmValues`), so it is corrected with it.
+      wreck_name: name !== null && osm.wreck_name !== null ? name : null,
       wreck_sunk_year: compact.wreck_sunk_year,
       // §6's vocabulary is verified · unclear: a `no` is said by hiding the place, not by a third word.
       research: result.verdict === 'no' ? null : result.verdict,
@@ -122,7 +144,7 @@ export const researchValues = (result, regionIds) => {
 
 const isEmpty = (value) => value === null || value === undefined || (Array.isArray(value) && value.length === 0);
 
-/** OSM's values with research's laid over them: research wins where it found something, never over identity. */
+/** OSM's values with research's laid over them: research wins where it found something, never over position and country. */
 export const overlay = (osm, research) => {
   if (research === null || research === undefined) return osm;
   const out = { ...osm };

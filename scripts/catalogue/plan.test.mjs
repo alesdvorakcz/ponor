@@ -18,7 +18,7 @@ const element = (id, tags = {}, kind = 'site') => ({
 /** One desired entry, as buildDesired (import.mjs) makes it. */
 const want = (el, kind = 'site', res = null) => {
   const { table, sourceId, values } = osmValues(el, kind);
-  return { table, sourceId, kind, osm: values, research: res ? researchValues(res, new Set()).values : null, result: res };
+  return { table, sourceId, kind, osm: values, research: res ? researchValues(res, new Set(), values).values : null, result: res };
 };
 
 const ids = () => {
@@ -408,4 +408,55 @@ test('an update carries the moment its row was read', () => {
   state.places.get('id-1').readAt = '2026-12-02 10:00:00.123456+00';
   const plan = run([want(depthSite(35))], state);
   assert.equal(plan.updates[0].readAt, '2026-12-02 10:00:00.123456+00');
+});
+
+// ---- #118: a name research corrected ------------------------------------------------------------
+
+const corrected = (name) => result({ compact: { ...result().compact, name } });
+const siteNamed = (name, tags = {}) => element(1, { name, ...tags });
+
+test('a corrected name goes in and every later import keeps it', () => {
+  const desired = [want(siteNamed('Cannon Ref'), 'site', corrected('Cannon Reef'))];
+  const first = run(desired);
+  assert.equal(first.inserts[0].values.name, 'Cannon Reef');
+  assert.deepEqual(first.inserts[0].values.alt_names, ['Cannon Ref']);
+  const state = stateAfter(first);
+  nothingPlanned(run(desired, state));
+  // The result is gone while the site is researched again: the corrected name stays.
+  nothingPlanned(run([want(siteNamed('Cannon Ref'))], state));
+});
+
+test('a place imported under OSM’s name takes the name a newer result corrects', () => {
+  const state = stateAfter(run([want(siteNamed('Cannon Ref'), 'site', result())]));
+  assert.equal(state.places.get('id-1').values.name, 'Cannon Ref');
+  const plan = run([want(siteNamed('Cannon Ref'), 'site', corrected('Cannon Reef'))], state);
+  assert.equal(plan.updates[0].values.name, 'Cannon Reef');
+  assert.deepEqual(plan.updates[0].values.alt_names, ['Cannon Ref']);
+});
+
+test('a corrected name never takes the place of one the admin gave', () => {
+  const state = stateAfter(run([want(siteNamed('Cannon Ref'), 'site', result())]));
+  state.places.get('id-1').values.name = 'The Cannons';
+  const plan = run([want(siteNamed('Cannon Ref'), 'site', corrected('Cannon Reef'))], state);
+  assert.ok(plan.updates.every((update) => update.values.name === 'The Cannons'));
+  assert.deepEqual(plan.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'name' }]);
+});
+
+test('OSM renaming a place under a corrected name is listed, and the corrected name stays', () => {
+  const state = stateAfter(run([want(siteNamed('Cannon Ref'), 'site', corrected('Cannon Reef'))]));
+  const plan = run([want(siteNamed('Cannon Bay'), 'site', corrected('Cannon Reef'))], state);
+  assert.deepEqual(plan.listed.osmUnderResearch, [{ id: 'id-1', sourceId: 'node/1', field: 'name' }]);
+  assert.equal(plan.updates[0].values.name, 'Cannon Reef');
+  assert.deepEqual(plan.updates[0].values.alt_names, ['Cannon Bay']);
+});
+
+test('a place with a corrected name is still paired with its re-keyed element, which has OSM’s name', () => {
+  const old = (res) => want({ ...siteNamed('Cannon Ref'), lat: 28.572, lon: 34.537 }, 'site', res);
+  const rekeyed = { ...at(9, 'Cannon Ref', 28.5724, 34.5372), type: 'way' };
+  const state = stateAfter(run([old(corrected('Cannon Reef'))]));
+  const pair = [{ id: 'id-1', sourceId: 'node/1', newSourceId: 'way/9' }];
+  assert.deepEqual(run([want(rekeyed)], state).listed.likelyRekeyed, pair);
+  // The new element was researched before the import that inserts it.
+  const researched = { ...corrected('Cannon Reef'), key: 'osm:way/9' };
+  assert.deepEqual(run([want(rekeyed, 'site', researched)], stateAfter(run([old(null)]))).listed.likelyRekeyed, pair);
 });

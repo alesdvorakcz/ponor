@@ -90,7 +90,8 @@ test('research: description text, the verdict, a known region only, no → hidde
   assert.equal(verified.values.region_id, 'r-1');
   assert.equal(verified.values.status, 'active');
   assert.equal(verified.values.min_depth_m, 12);
-  assert.equal('name' in verified.values, false);
+  assert.equal(verified.values.name, null);
+  assert.equal(verified.values.wreck_name, null);
   assert.equal('suitable_for_basis' in verified.values, false);
 
   const unknownRegion = researchValues(result({ region: { id: 'r-9', proposal: null } }), regions);
@@ -106,11 +107,45 @@ test('research: a region id is matched whatever its case, and kept in lower case
   assert.equal(values.region_id, id);
 });
 
-test("overlay: research wins except identity; research's null or [] keeps OSM's", () => {
-  const osm = { name: 'Reef', max_depth_m: 30, entry: ['shore'], site_types: [], description: 'osm', status: 'active' };
-  const research = { name: 'Other', max_depth_m: 16, entry: [], site_types: ['wall'], description: null, status: 'hidden' };
+test('research: a corrected name is the place’s, and OpenStreetMap’s stays as another name of it', () => {
+  const osmOf = (tags) => osmValues(node(1, { sport: 'scuba_diving', ...tags }), 'site').values;
+  const of = (compact, tags) => researchValues(result({ compact: { ...result().compact, ...compact } }), new Set(), osmOf(tags)).values;
+
+  const corrected = of({ name: 'Messerschmitt 109', alt_names: ['Me 109', 'messerschmitt  109'] }, { name: 'Messerschmit' });
+  assert.equal(corrected.name, 'Messerschmitt 109');
+  assert.deepEqual(corrected.alt_names, ['Messerschmit', 'Me 109']);
+
+  // Research that found no other name leaves OSM's others in place, under its name.
+  const osmOthers = of({ name: 'Soto-umi' }, { name: 'Outer bay', alt_name: 'Outer Sea;Soto-umi' });
+  assert.deepEqual(osmOthers.alt_names, ['Outer bay', 'Outer Sea']);
+
+  // OSM takes the correction over: its name is no other name any more.
+  assert.deepEqual(of({ name: 'Soto-umi' }, { name: 'Soto-Umi' }).alt_names, []);
+
+  const untouched = of({ alt_names: ['Me 109'] }, { name: 'Messerschmit' });
+  assert.equal(untouched.name, null);
+  assert.deepEqual(untouched.alt_names, ['Me 109']);
+});
+
+test('research: a corrected name is the wreck’s name where OpenStreetMap’s was', () => {
+  const of = (tags) => {
+    const osm = osmValues(node(1, { name: 'Ribolovc', ...tags }), 'site').values;
+    const corrected = result({ compact: { ...result().compact, name: 'Ribolovac' } });
+    return overlay(osm, researchValues(corrected, new Set(), osm).values);
+  };
+  const wreck = of({ historic: 'wreck' });
+  assert.equal(wreck.name, 'Ribolovac');
+  assert.equal(wreck.wreck_name, 'Ribolovac');
+  assert.equal(of({ sport: 'scuba_diving' }).wreck_name, null);
+});
+
+test("overlay: research wins except over position and country; research's null or [] keeps OSM's", () => {
+  const osm = { name: 'Reef', country: 'MT', max_depth_m: 30, entry: ['shore'], site_types: [], description: 'osm', status: 'active' };
+  const research = { name: 'Other', country: 'IT', max_depth_m: 16, entry: [], site_types: ['wall'], description: null, status: 'hidden' };
+  assert.equal(overlay(osm, { ...research, name: null }).name, 'Reef');
   assert.deepEqual(overlay(osm, research), {
-    name: 'Reef',
+    name: 'Other',
+    country: 'MT',
     max_depth_m: 16,
     entry: ['shore'],
     site_types: ['wall'],

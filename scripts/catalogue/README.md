@@ -90,9 +90,10 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
 - **A place merged into another, or deleted, since the last import is left as it is**, even when its
   sources change, and listed. Following its sources would only send every phone a changed copy of a
   row nobody sees. Only the reset brings it back.
-- **Research wins over OpenStreetMap**, except name, position and country, which stay OSM's.
-  Research never renames or moves a place; it writes a review note. Where research found nothing (a
-  null, an empty list), OSM's value stays. An OSM change under a value research set is listed and
+- **Research wins over OpenStreetMap**, except position and country, which stay OSM's. Research never
+  moves a place; it writes a review note. It gives a place another name only where a published fact
+  says OSM's is wrong. OSM's name then becomes one of its other names, and a wreck's own name follows.
+  Where research found nothing (a null, an empty list), OSM's value stays. An OSM change under a value research set is listed and
   kept for #54, like a both-changed field.
 - **Unchanged inputs write nothing.** No `updated_at` moves, so no phone downloads anything again.
 

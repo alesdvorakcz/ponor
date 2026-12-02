@@ -186,6 +186,8 @@ export function assemble(checked, texts, { researchedAt, version }) {
     verdict: checked.verdict,
     notice: checked.notice,
     compact: {
+      // The name research corrected OpenStreetMap's to; null when that one stands.
+      name: v.name ?? null,
       description: text(texts.description),
       alt_names: texts.alt_names ?? [],
       min_depth_m: v.min_depth_m ?? null,

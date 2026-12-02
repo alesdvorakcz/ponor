@@ -341,3 +341,29 @@ test('schema.json and the check share one set of bounds', () => {
     assert.deepEqual(props[field].type, [integer ? 'integer' : 'number', 'null'], field);
   }
 });
+
+// ---- #118: a corrected name ---------------------------------------------------------------------
+
+test('the result carries the corrected name beside OpenStreetMap’s, or null', () => {
+  const checked = makeChecked();
+  checked.values.name = 'Wreck of the Test';
+  const result = assemble(checked, goodTexts(), { researchedAt: 'x', version: RESEARCH_VERSION });
+  assert.equal(result.compact.name, 'Wreck of the Test');
+  assert.equal(result.osm.name, 'Test Wreck');
+  assert.deepEqual(schemaErrors(result), []);
+  const none = assemble(makeChecked(), goodTexts(), { researchedAt: 'x', version: RESEARCH_VERSION });
+  assert.equal(none.compact.name, null);
+  assert.deepEqual(schemaErrors(none), []);
+});
+
+test('the schema takes a result from before corrected names, and only a name that fits', () => {
+  const result = assemble(makeChecked(), goodTexts(), { researchedAt: 'x', version: RESEARCH_VERSION });
+  const before = structuredClone(result);
+  delete before.compact.name;
+  assert.deepEqual(schemaErrors(before), []);
+  for (const name of ['', 'x'.repeat(256), 7]) {
+    const bad = structuredClone(result);
+    bad.compact.name = name;
+    assert.ok(schemaErrors(bad).some((e) => e.includes('/compact/name')), String(name).slice(0, 5));
+  }
+});

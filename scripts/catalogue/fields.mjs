@@ -40,8 +40,8 @@ export const CENTRE_FIELDS = [
   'status',
 ];
 
-/** What a place is — research never changes these (DESIGN.md §5: it writes a review note instead). */
-export const IDENTITY_FIELDS = ['name', 'location', 'country'];
+/** Where a place is — research never changes these (DESIGN.md §5: it writes a review note instead). */
+export const IDENTITY_FIELDS = ['location', 'country'];
 
 /** The `jsonb` sets: NOT NULL, `[]` when empty. */
 export const SET_FIELDS = ['alt_names', 'entry', 'site_types', 'services', 'agencies'];
@@ -78,6 +78,15 @@ export const sameValue = (a, b) => {
   if (typeof a === 'object' || typeof b === 'object') return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
   return a === b;
 };
+
+/** A name as names are compared: case, accents and the width of spaces aside. */
+export const foldedName = (name) =>
+  (name ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
 
 /** Whether a value is spelled as a country's two-letter code; not whether the country exists. */
 export const isCountryCode = (value) => typeof value === 'string' && /^[A-Z]{2}$/.test(value);

@@ -93,8 +93,13 @@ export function quotedFigures(text, { listComma = false } = {}) {
 }
 
 // A found quote proves only that its sentence is on the page, not that the value is the one the
-// sentence gives: "lies at 30 metres" must not publish 45. Other fields have no figure to compare.
-const valueStated = (f, text, opts) => !FIELDS.number.includes(f.field) || quotedFigures(text, opts).has(round(f.value));
+// sentence gives: "lies at 30 metres" must not publish 45. A name has to be in its quote too, as whole
+// words. Other fields have nothing to compare.
+function valueStated(f, text, opts) {
+  if (FIELDS.number.includes(f.field)) return quotedFigures(text, opts).has(round(f.value));
+  if (FIELDS.name.includes(f.field)) return ` ${normalise(text)} `.includes(` ${normalise(f.value)} `);
+  return true;
+}
 
 function numberError(field, value) {
   if (!Number.isFinite(value)) return 'must be a finite number';
@@ -104,14 +109,20 @@ function numberError(field, value) {
   return `must be ${integer ? 'a whole number ' : ''}${max === undefined ? `${min} or more` : `from ${min} to ${max}`}`;
 }
 
+// Text of at most MAX_TEXT characters; a name also becomes the place's name exactly as it is written.
+function textError(field, value) {
+  if (typeof value !== 'string' || value.trim() === '') return 'must be a non-empty string';
+  if (value.length > MAX_TEXT) return `must be at most ${MAX_TEXT} characters`;
+  if (!FIELDS.name.includes(field)) return null;
+  if (value !== value.trim()) return 'must not start or end with a space';
+  return normalise(value) === '' ? 'must hold a letter or a digit' : null;
+}
+
 function valueError(field, value) {
   if (FIELDS.number.includes(field)) return numberError(field, value);
   if (field === 'best_months') return Number.isInteger(value) && value >= 1 && value <= 12 ? null : 'must be a month 1-12';
   if (VOCAB[field]) return VOCAB[field].includes(value) ? null : `must be one of ${VOCAB[field].join('/')}`;
-  if (FIELDS.text.includes(field)) {
-    if (typeof value !== 'string' || value.trim() === '') return 'must be a non-empty string';
-    return value.length <= MAX_TEXT ? null : `must be at most ${MAX_TEXT} characters`;
-  }
+  if (FIELDS.text.includes(field) || FIELDS.name.includes(field)) return textError(field, value);
   return 'has no value rule';
 }
 
@@ -176,8 +187,10 @@ export function validateDraft(draft, entry) {
       else {
         const problem = valueError(f.field, f.value);
         if (problem) errors.push(`${at}.value for ${f.field} ${problem}`);
+        else if (f.field === 'name' && f.value === entry.name) errors.push(`${at}.value for name is the name OpenStreetMap has: record no name fact when it is right`);
       }
       if (!SCOPES.includes(f.scope)) errors.push(`${at}.scope must be site or area`);
+      else if (f.field === 'name' && f.scope !== 'site') errors.push(`${at}.scope for name must be site`);
       if (!sourceNs.has(f.source)) errors.push(`${at}.source ${f.source} is not one of the sources`);
       if (typeof f.evidence !== 'string' || f.evidence.trim() === '') errors.push(`${at}.evidence must be a non-empty string`);
       else if (countWords(f.evidence) > MAX_EVIDENCE_WORDS) errors.push(`${at}.evidence is longer than ${MAX_EVIDENCE_WORDS} words`);
@@ -185,6 +198,8 @@ export function validateDraft(draft, entry) {
         errors.push(`${at}.evidence for ${f.field} needs at least ${MIN_VERDICT_WORDS} words`);
       }
     });
+    const names = new Set(draft.facts.filter((f) => isObject(f) && f.field === 'name').map((f) => f.value));
+    if (names.size > 1) errors.push(`the name facts give ${names.size} different names: keep the one most sources use and record the others as alt_name`);
   }
   return errors;
 }
@@ -314,6 +329,11 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
     const disputed = review_notes.some((n) => n.kind === 'position' || n.kind === 'name');
     verdict = disputed ? 'unclear' : yes ? 'verified' : 'no';
   }
+  // The draft holds one name at most. It is only this place's name when nothing says the sources may
+  // describe another place: a doubt about where or what it is, is a doubt about what it is called.
+  const doubted = draft.review_notes.some((n) => ['identity', 'position', 'name'].includes(n.kind));
+  values.name = doubted ? null : (published.find((f) => f.field === 'name')?.value ?? null);
+
   const notice = has('notice', 'prohibited') ? 'prohibited' : has('notice', 'sensitive') ? 'sensitive' : null;
 
   return {
