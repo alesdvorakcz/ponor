@@ -6,6 +6,7 @@ import { getGuestCatalogueWatermark, getLastPulledAt } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
 import { createLocalLogbook } from './localLogbook';
+import { PULL_PAGE_SIZE } from './sync';
 import {
   createSyncEngine,
   RETRY_CEILING_MS,
@@ -14,6 +15,9 @@ import {
   syncEngine,
   type SyncEngine,
 } from './syncEngine';
+
+/** A download that starts at the beginning (#76). */
+const FROM_NOTHING = { last_pulled_at: null, page_size: PULL_PAGE_SIZE, page_after: null };
 
 /**
  * **DESIGN.md §7.5's engine: when a cycle runs, and the guarantee that only one does.**
@@ -154,8 +158,8 @@ describe('what a cycle is, decided when it runs (§7.5, #28)', () => {
     await advance(RETRY_FIRST_MS);
 
     expect(server.calls.map((call) => [call.rpc, call.args])).toEqual([
-      ['pull_catalogue', { last_pulled_at: null }],
-      ['pull_catalogue', { last_pulled_at: null }],
+      ['pull_catalogue', FROM_NOTHING],
+      ['pull_catalogue', FROM_NOTHING],
     ]);
     expect((await listDiveSites(db)).map((row) => row.id)).toEqual(['shark-point']);
   });
@@ -184,7 +188,7 @@ describe('what a cycle is, decided when it runs (§7.5, #28)', () => {
     await advance(RETRY_FIRST_MS);
 
     const downloads = server.calls.filter((call) => call.rpc === 'pull_catalogue');
-    expect(downloads.map((call) => call.args)).toEqual([{ last_pulled_at: null }, { last_pulled_at: null }]);
+    expect(downloads.map((call) => call.args)).toEqual([FROM_NOTHING, FROM_NOTHING]);
     expect((await listDiveSites(db)).map((row) => row.id)).toEqual(['shark-point']);
   });
 

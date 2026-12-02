@@ -52,7 +52,16 @@ import {
 } from '../db/gearItems';
 import { applyPulledRegions } from '../db/regions';
 import { certifications, diveCenters, diveRegions, diveSamples, diveSites, dives, gearItems } from '../db/schema';
-import { getGuestCatalogueWatermark, getLastPulledAt, recordGuestCataloguePull, recordPull } from '../db/syncState';
+import {
+  getGuestCataloguePosition,
+  getGuestCatalogueWatermark,
+  getLastPulledAt,
+  getPullPosition,
+  recordGuestCataloguePosition,
+  recordGuestCataloguePull,
+  recordPull,
+  recordPullPosition,
+} from '../db/syncState';
 import type { Db } from '../db/types';
 import type { DiveRegion } from '../domain/types';
 
@@ -114,6 +123,15 @@ export const PUSH_RPC = 'push_changes';
 export const PULL_RPC = 'pull_changes';
 /** A guest's catalogue download (#28) — `pullCatalogue` below. */
 export const PULL_CATALOGUE_RPC = 'pull_catalogue';
+
+/**
+ * How many rows a pull asks for at a time, counted across all tables (#76).
+ *
+ * Measured on the project on 2026-12-02, with the first load in: a page of 500 places takes the
+ * server about 0.15 s and travels as about 35 kB. A guest's request may take 3 s there, and the whole
+ * catalogue in one took 2.4 s, so one more load would have passed the limit.
+ */
+export const PULL_PAGE_SIZE = 500;
 
 /**
  * A table the protocol carries, and the four things a cycle does with it — read the push set,
@@ -587,12 +605,108 @@ export async function followCatalogueMerges(db: Db): Promise<number> {
   return (await repointDivesToSurvivors(db, { sites, centers })).length;
 }
 
+/** One of the two pulls: what it calls, and where it keeps its own watermark and position. */
+interface PagedPull {
+  readonly rpc: string;
+  readonly watermark: (db: Db) => Promise<string | null>;
+  readonly recordWatermark: (db: Db, watermark: string) => Promise<void>;
+  readonly position: (db: Db) => Promise<string | null>;
+  readonly recordPosition: (db: Db, position: string | null) => Promise<void>;
+  /** The rows of a page this pull may write. */
+  readonly changes: (payload: unknown) => Map<string, Record<string, unknown>[]>;
+  /** What has to be put right once every page is in, and before the watermark moves. */
+  readonly afterLastPage: (db: Db) => Promise<void>;
+}
+
+/**
+ * **Downloads page after page until the server says there are no more** (#76), for both pulls.
+ * Returns how many rows were written locally.
+ *
+ * ── Where the next page starts is written down after every page ───────────────────────────
+ *
+ * `next` is the server's own word for it, stored unread (`db/syncState.ts`) **after** the page's
+ * rows are down. If the signal goes or the app is closed, the next pull starts with that page
+ * instead of the first. The other order would skip the page that was being written.
+ *
+ * ── The watermark is the first page's, and it is recorded after the last ──────────────────
+ *
+ * The server carries it from page to page. A row that changes while the pages come down is newer
+ * than it, so the next pull brings the row — even when the rest of the download waited a week. A
+ * download that never finishes moves no watermark, so nothing is ever taken as delivered that
+ * was not.
+ *
+ * ── A stored position the server refuses starts the download over ─────────────────────────
+ *
+ * That happens when it belongs to another account, or to a server whose positions look different.
+ * The server says so with a class-22 code ("bad data"); the position is dropped and the same pull
+ * begins again at the last finished one. Any other failure — no signal, a timeout — says nothing
+ * about the position, so it stays for the retry. Only a position read from storage is dropped this
+ * way, and only once, so a server that refuses everything cannot make this go round for ever.
+ */
+async function pullPages(db: Db, client: SupabaseClient, pull: PagedPull): Promise<number> {
+  const since = await pull.watermark(db);
+  let after = await pull.position(db);
+  let fromStorage = after !== null;
+  let written = 0;
+
+  for (;;) {
+    let envelope: Record<string, unknown>;
+    try {
+      envelope = await call(client, pull.rpc, {
+        last_pulled_at: since,
+        page_size: PULL_PAGE_SIZE,
+        page_after: after,
+      });
+    } catch (error) {
+      if (!fromStorage || !isBadData(error)) throw error;
+      await pull.recordPosition(db, null);
+      after = null;
+      fromStorage = false;
+      continue;
+    }
+    fromStorage = false;
+
+    const { next } = envelope;
+    if (next !== null && typeof next !== 'string') {
+      throw new Error(`${pull.rpc}: the server sent no next`);
+    }
+    if (next !== null && next === after) {
+      throw new Error(`${pull.rpc}: the server sent the same page again`);
+    }
+
+    written += await applyChanges(db, pull.changes(envelope.changes));
+
+    if (next !== null) {
+      await pull.recordPosition(db, next);
+      after = next;
+      continue;
+    }
+
+    await pull.afterLastPage(db);
+    const watermark = envelope.last_pulled_at;
+    if (typeof watermark !== 'string') {
+      throw new Error(`${pull.rpc}: the server returned no watermark`);
+    }
+    await pull.recordWatermark(db, watermark);
+    return written;
+  }
+}
+
+/** Whether the server refused what it was sent as bad data — Postgres' class 22 (`call` puts the
+ * server's own error on `cause`). */
+function isBadData(error: unknown): boolean {
+  const cause: unknown = error instanceof Error ? error.cause : undefined;
+  const code = typeof cause === 'object' && cause !== null ? (cause as { code?: unknown }).code : undefined;
+  return typeof code === 'string' && /^22[0-9A-Z]{3}$/.test(code);
+}
+
 /**
  * §7.2: "`pull_changes(last_pulled_at)` returns the user's changed rows plus the compact
  * community catalogue. The client upserts by comparing `updated_at`; tombstoned rows are
  * removed locally."
  *
- * Returns how many rows were written locally.
+ * Returns how many rows were written locally. The pages, the position and the order things are
+ * written down in are `pullPages`'; what follows is what this pull means.
  *
  * **The watermark is the server's word, stored unread** (§7.3, and `db/syncState.ts` owns what
  * that means). It is handed back exactly as it arrived: not parsed, not rounded, not replaced
@@ -629,20 +743,18 @@ export async function followCatalogueMerges(db: Db): Promise<number> {
  * it writes is this device's own and goes up with the next push.
  */
 export async function pullChanges(db: Db, client: SupabaseClient): Promise<number> {
-  const lastPulledAt = await getLastPulledAt(db);
-  const envelope = await call(client, PULL_RPC, { last_pulled_at: lastPulledAt });
-
-  const written = await applyChanges(db, readChangeSet(envelope.changes));
-  await followCatalogueMerges(db);
-  await tombstoneSamplesOfDeletedDives(db);
-
-  const watermark = envelope.last_pulled_at;
-  if (typeof watermark !== 'string') {
-    throw new Error(`${PULL_RPC}: the server returned no watermark`);
-  }
-  await recordPull(db, watermark);
-
-  return written;
+  return pullPages(db, client, {
+    rpc: PULL_RPC,
+    watermark: getLastPulledAt,
+    recordWatermark: recordPull,
+    position: getPullPosition,
+    recordPosition: recordPullPosition,
+    changes: readChangeSet,
+    afterLastPage: async (on) => {
+      await followCatalogueMerges(on);
+      await tombstoneSamplesOfDeletedDives(on);
+    },
+  });
 }
 
 /**
@@ -658,7 +770,7 @@ const GUEST_CATALOGUE_TABLES: readonly string[] = [diveSites, diveCenters, diveR
  * community's places, online and — after one download — offline. `pull_catalogue` is the server's
  * half; this is the phone's, and it is `pullChanges` with three differences, each a rule:
  *
- *  · **Its own watermark** (`db/syncState.ts`). If it moved the account's, a guest who signed in
+ *  · **Its own watermark, and its own position** (`db/syncState.ts`). If it moved the account's, a guest who signed in
  *    after a download would ask `pull_changes` for "everything since then", and every dive of the
  *    account older than that would be skipped on this device, for ever.
  *  · **The catalogue tables alone.** An answer that carried anything else — dives, a profile —
@@ -673,26 +785,26 @@ const GUEST_CATALOGUE_TABLES: readonly string[] = [diveSites, diveCenters, diveR
  * to the survivor; and it throws on failure, leaving rows and watermark where they were.
  */
 export async function pullCatalogue(db: Db, client: SupabaseClient): Promise<number> {
-  const since = await getGuestCatalogueWatermark(db);
-  const envelope = await call(client, PULL_CATALOGUE_RPC, { last_pulled_at: since });
+  return pullPages(db, client, {
+    rpc: PULL_CATALOGUE_RPC,
+    watermark: getGuestCatalogueWatermark,
+    recordWatermark: recordGuestCataloguePull,
+    position: getGuestCataloguePosition,
+    recordPosition: recordGuestCataloguePosition,
+    changes: (payload) => readChangeSet(catalogueOnly(payload)),
+    afterLastPage: async (on) => {
+      await followCatalogueMerges(on);
+    },
+  });
+}
 
-  const changes = envelope.changes;
-  const catalogueOnly =
-    typeof changes === 'object' && changes !== null && !Array.isArray(changes)
-      ? Object.fromEntries(
-          Object.entries(changes).filter(([table]) => GUEST_CATALOGUE_TABLES.includes(table)),
-        )
-      : changes;
-  const written = await applyChanges(db, readChangeSet(catalogueOnly));
-  await followCatalogueMerges(db);
-
-  const watermark = envelope.last_pulled_at;
-  if (typeof watermark !== 'string') {
-    throw new Error(`${PULL_CATALOGUE_RPC}: the server returned no watermark`);
-  }
-  await recordGuestCataloguePull(db, watermark);
-
-  return written;
+/** A change set with everything but the catalogue's own tables left out. What is not a change set at
+ * all is passed on as it is, for `readChangeSet` to refuse. */
+function catalogueOnly(payload: unknown): unknown {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return payload;
+  return Object.fromEntries(
+    Object.entries(payload).filter(([table]) => GUEST_CATALOGUE_TABLES.includes(table)),
+  );
 }
 
 /**
@@ -707,7 +819,8 @@ export async function pullCatalogue(db: Db, client: SupabaseClient): Promise<num
  *
  * Throws on the first failure and does not swallow it: §1 makes a sync failure something the
  * logbook survives, not something the app pretends did not happen. A failed push leaves every
- * flag set and never reaches the pull; a failed pull leaves the watermark where it was.
+ * flag set and never reaches the pull; a failed pull leaves the watermark where it was, and the
+ * place it got to for the next one (`pullPages`).
  */
 export async function syncNow(db: Db, client: SupabaseClient): Promise<SyncReport> {
   const pushed = await pushPendingRows(db, client);
