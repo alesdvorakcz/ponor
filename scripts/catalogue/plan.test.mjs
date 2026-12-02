@@ -211,6 +211,17 @@ test('a site that was not moved keeps its region whatever its country is correct
   }
 });
 
+test('a moved site keeps the region research gave it, and is listed', () => {
+  const C = '019ad000-0000-7000-8000-0000000000c3';
+  const state = stateAfter(run([inRegion(A, result(), C)]));
+  state.places.get('id-1').values.location = BALI;
+  const plan = run([inRegion(A, result(), C)], state);
+  assert.equal(plan.updates[0].values.region_id, C);
+  assert.equal(plan.updates[0].values.country, 'ID', 'the country is the position’s, as research never sets one');
+  assert.deepEqual(plan.listed.regionByResearch, [{ id: 'id-1', sourceId: 'node/1' }]);
+  nothingPlanned(run([inRegion(A, result(), C)], stateAfter(plan, state)));
+});
+
 test('a moved site whose country is cleared or not a code is looked up in the country of its position', () => {
   for (const country of [null, 'id', 'Indonesia']) {
     const state = stateAfter(run([inRegion(A)]));
