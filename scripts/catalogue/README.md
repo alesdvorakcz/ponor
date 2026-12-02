@@ -176,7 +176,9 @@ It never touches places divers created (no provenance row), dives, `dive_site_de
 
 **Builds from before #76's second PR cannot download a catalogue this size.** They write a whole
 table in one SQLite statement, over its bound-parameter limit (#76). After the first load they still
-push, but their catalogue download fails until a build with that PR is installed.
+push, but their catalogue download fails until a build with that PR is installed. That build downloads
+the catalogue in pages (DESIGN.md §7.2) and needs the current file 4 on the project first
+(`supabase/README.md`, *Applying #76's paged pulls*).
 
 ## Tests
 

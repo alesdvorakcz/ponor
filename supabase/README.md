@@ -22,7 +22,9 @@ catalogue tables, a new `pull_catalogue` in file 4, and file 6's searches answer
 what to paste is [Applying #28](#applying-28-to-a-project-that-already-has-files-19).
 \#76's catalogue import adds six server-only columns to file 9's facts and review notes; what to paste
 is [Applying #76](#applying-76-to-a-project-that-already-has-files-19), and a project the catalogue
-reset may run on is [marked as a test project](#marking-a-project-as-a-test-project). **No one working in this repository has credentials for
+reset may run on is [marked as a test project](#marking-a-project-as-a-test-project). Its second part
+makes the two pulls answer in pages; what to paste is
+[Applying #76's paged pulls](#applying-76s-paged-pulls-to-a-project-that-already-has-files-19). **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
 the CLI is supported but not required, and nothing assumes a linked project.
@@ -36,7 +38,7 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 1 | `migrations/20260902090000_extensions.sql` | `postgis`, `pg_trgm` and `unaccent`, all into the `extensions` schema (§5) |
 | 2 | `migrations/20260902090100_schema.sql` | The eight tables of §6 (#91's `dive_regions` among them), plus the `updated_at` and GiST indexes §5 and §7 need |
 | 3 | `migrations/20260902090200_rls.sql` | Row-Level Security on every table, and every policy |
-| 4 | `migrations/20260902090300_sync_rpcs.sql` | `push_changes` and `pull_changes` — §7's whole protocol — and `pull_catalogue`, a guest's catalogue download (#28) |
+| 4 | `migrations/20260902090300_sync_rpcs.sql` | `push_changes` and `pull_changes` — §7's whole protocol — and `pull_catalogue`, a guest's catalogue download (#28); both pulls answer in pages when asked (#76) |
 | 5 | `migrations/20260902090400_site_edits.sql` | The review queue §5 requires and §6 never listed, and its policies |
 | 6 | `migrations/20260902090500_catalogue_rpcs.sql` | `name_fold`, the four helpers that fold a site's other names (#31), `search_sites`, `search_centers`, `similar_sites`, `suggest_site_edit`, `delete_account`, and the three trigram indexes |
 | 7 | `migrations/20260902090600_site_duplicates.sql` | `site_duplicate_suspicions` — where §5's "flags likely duplicates" puts the flag — and its policies |
@@ -60,9 +62,9 @@ still applies on its own — but a push before file 7 exists would find the tabl
 which the recheck's `exception` block would swallow into a server-log warning rather than a
 failed sync. On a fresh project the numbered order handles it; on the owner's, see below.
 
-**File 4 in this repository is always the newest one**, today #91's, which reads `dive_regions`,
-writes `dive_sites.min_depth_m` and lays each pushed row over the held one (it still reads and writes
-#58's `gear_items` and `dives.gear`). Each *Applying* section below says "the whole of file 4" because,
+**File 4 in this repository is always the newest one**, today #76's, whose two pulls
+answer in pages (it still reads #91's `dive_regions`, writes `dive_sites.min_depth_m`, lays each pushed row
+over the held one, and reads and writes #58's `gear_items` and `dives.gear`). Each *Applying* section below says "the whole of file 4" because,
 when it was written, file 4 was that issue's. So a project several issues behind does not paste
 the sections one by one: it pastes what each section it is missing adds besides file 4 — its table
 and column statements, and file 6 or file 8 where a section names it — in the sections' order, and then the
@@ -516,8 +518,8 @@ RLS, table grants, function privileges, indexes, triggers). On it:
 - As `authenticated`: `pull_changes` returns its eight keys and the diver's own dive as before, and its
   catalogue half equals `pull_catalogue`'s; a pushed near twin still raises a duplicate suspicion.
 
-`has_function_privilege('anon', 'public.pull_catalogue(timestamptz)', 'execute')` is meant to answer
-**true**, as are the twelve other functions file 4 and file 6 grant `anon` by name. **#60** revokes the
+`has_function_privilege('anon', 'public.pull_catalogue(timestamptz, integer, text)', 'execute')` is meant
+to answer **true** (`pull_catalogue(timestamptz)` before #76's paged pulls), as are the twelve other functions file 4 and file 6 grant `anon` by name. **#60** revokes the
 rest — the EXECUTE the project's default privileges give `anon` on every other function — and must leave
 these thirteen and `site_details` alone.
 
@@ -550,6 +552,57 @@ commit;
 **No build has to follow it.** Both tables are closed to every client role and no phone reads them,
 so nothing a phone pulls or sends changes. Paste it before the first import: the import writes these
 columns and fails without them, writing nothing. Pasting it twice changes nothing.
+
+### Applying #76's paged pulls to a project that already has files 1–9
+
+The imported catalogue is thousands of places, and one request for all of them comes close to the 3 s a
+guest's request may take on the project. So `pull_changes` and `pull_catalogue` take two more arguments
+and answer a page at a time (DESIGN.md §7). On the project it is **file 4 again, whole**, in one
+transaction, and nothing else:
+
+```sql
+begin;
+-- the whole of migrations/20260902090300_sync_rpcs.sql (file 4)
+commit;
+```
+
+The file drops the two old functions by their old signature just before it creates the new ones. **The
+drop must stay**: with both versions there, a call with the watermark alone would fit either, and the
+API would refuse every sync of every build already installed. No table changes and no row moves.
+
+**Paste it first, then install the build that asks for pages.** In the other order that build's sync
+finds no function with those arguments and fails until the paste; nothing is lost, and it tries again by
+itself. **Builds from before it keep working.** They send the watermark alone, and without `page_size`
+both functions answer with everything at once, as before.
+
+Pasting it twice changes nothing. Once this is on a project, **do not paste a file 4 from before it**:
+that would create the old functions beside the new ones, which is the case the drop is there to prevent.
+Should it happen, pasting the current file 4 puts it right.
+
+Checked in the same editor: this is meant to answer **two rows, each with 1**:
+
+```sql
+select proname, count(*) from pg_proc
+ where pronamespace = 'public'::regnamespace and proname in ('pull_changes', 'pull_catalogue')
+ group by proname;
+```
+
+and `has_function_privilege('anon', 'public.pull_catalogue(timestamptz, integer, text)', 'execute')` is
+meant to answer **true**. Supabase tells its API about new functions by itself; if a call still answers
+`PGRST202` (no such function), run `notify pgrst, 'reload schema';` once.
+
+**Proven on a throwaway Postgres 16 + PostGIS 3.4** (2026-12-02; the PR records the run): files 1–9 as a
+fresh project, and `main`'s files 1–9 with rows in them and then this block twice. The upgraded schema
+came out identical to the fresh one. On both, as `anon` and as `authenticated`, over rows that share a
+timestamp and rows a microsecond apart:
+
+- pages of 1, 2, 7 and 63 rows, of the whole answer, one row less and one row more, and of 500, each
+  bring exactly what the whole answer brings, every row once, and the same from a watermark in the middle;
+- a row changed while the pages come down arrives changed, and one committed late is in the next pull;
+- a page size of 0, a position of another account, of another table or of nothing readable, and a
+  guest's position handed to a diver's pull are each refused with a class-22 code;
+- a guest still gets the three catalogue tables and nothing else, a diver their own rows and nobody
+  else's, and an old build's call answers as it did.
 
 ### Marking a project as a test project
 
@@ -600,7 +653,7 @@ The filenames are already in the CLI's `<timestamp>_name.sql` form and sort into
 
 Every statement is `create … if not exists`, `enable row level security` (idempotent), a
 `drop policy if exists` immediately followed by its `create policy`, a `create or replace
-function`, a `create or replace trigger` (file 8), or — once, in file 6 — a `drop function if exists` of a signature that no longer
+function`, a `create or replace trigger` (file 8), or — once in file 6 and twice in file 4 — a `drop function if exists` of a signature that no longer
 exists after the first paste. **Pasting any file a second time is a no-op and cannot half-apply.**
 
 The one thing `create or replace function` cannot do is change a **signature**: it refuses a
@@ -609,7 +662,8 @@ signature and create the new one in the same file, which is atomic in a single t
 did it first**, to give `similar_sites` the new site's other names: file 6 drops
 `similar_sites(text, double precision, double precision, double precision, uuid, integer)`
 immediately before it creates the version with `p_alt_names`, and grants and revokes only the new one
-(`catalogueRpcParity` pins all three). The country scope `pull_changes` is shaped for is the
+(`catalogueRpcParity` pins all three). **#76 did it the same way** for the two pulls' `page_size` and
+`page_after` in file 4 (`syncRpcParity` pins it). The country scope `pull_changes` is shaped for is the
 likely next one.
 
 The one thing to know, because it is the opposite of what "idempotent" suggests: `create
@@ -703,13 +757,17 @@ scripts never print it or anything in it.
 
 ## What file 4 assumes about the client
 
-`push_changes` and `pull_changes` are §7 in Postgres, and two of their rules are contracts on
+`push_changes` and `pull_changes` are §7 in Postgres, and three of their rules are contracts on
 whatever calls them rather than on the SQL:
 
 - **`last_pulled_at` is whatever the last response said**, never a value the phone computed.
   The response deliberately hands back a watermark a minute EARLIER than the server clock, so
   a push that was still committing when the pull ran is re-read next time instead of being
   skipped forever. Re-reading costs nothing: the client upserts by comparing `updated_at`.
+- **A download is finished when `next` is null, and not before** (#76). While it is text, the phone
+  sends it back unread as `page_after` for the next page, and records `last_pulled_at` only after the
+  last one. `page_size` counts rows of all tables together. A position the server refuses with a class-22
+  code is dropped, and the download starts over.
 - **A community row is only ever pushed by the person who created it.** RLS refuses an update
   to somebody else's site by raising, and §7's push is one transaction, so a dirty row nobody
   is allowed to write would freeze that device's sync. §5 already routes everyone else through
@@ -806,6 +864,11 @@ client's, tombstones never filtered out, `ST_MakePoint` given longitude before l
 asserted by name. Both readers share `src/testing/migrationSql.ts`, and since #31 both accept a
 `drop function`: it says nothing about a column or a function's body, so it is skipped, and kept
 among the statements for `catalogueRpcParity` to check which signature it drops and where.
+
+Since #76 it also holds both pulls to their pages: each table read in the order `(updated_at, id)` past one
+bound, with the largest id beside the watermark; the bound set back to the watermark after each table;
+one row count across all tables; `next` only on a full page; another account's position, a position
+of nothing and a page of no rows refused; and the old signature dropped just before the new one is created.
 
 `src/db/textCapsParity.test.ts` holds file 8 to `src/domain/catalogueCaps.ts`, where the create
 page reads its caps: each trigger cuts exactly the columns the module caps, at exactly its numbers,
@@ -1054,3 +1117,8 @@ Checked in the same editor: `has_function_privilege('anon', 'public.pull_catalog
 **true**, `has_table_privilege('anon', 'public.dive_sites', 'select')` **true**, the same for `insert`
 **false**, and three `*_select_guest` policies. From here a build from before #28 must not be used signed out
 (see the section); the build that has #28 follows the merge.
+
+**The tenth run, 2026-12-02 (#76).** [Applying #76](#applying-76-to-a-project-that-already-has-files-19),
+pasted by the owner: the six server-only columns of file 9's facts and review notes. The project was also
+[marked as a test project](#marking-a-project-as-a-test-project). The first import of the catalogue
+followed the same day.
