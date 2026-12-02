@@ -394,3 +394,56 @@ test('a write without a verdict is a failure, whatever else it returns', async (
   assert.equal(result.sites[1].failed, null);
   assert.equal(result.done, 1);
 });
+
+// --- the search cap: one run gets 200 web searches, shared by all its agents, and a site may use 10 ---
+
+test('a batch takes at most 20 sites, and says so when more were asked for', async () => {
+  const empty = { repo: REPO, sites: [], uncommitted: 0 };
+  for (const [count, taken] of [[20, 20], [21, 20], [30, 20], ['30', 20], [999, 20]]) {
+    const { calls, result } = await runWorkflow({ args: { count }, pick: empty });
+    assert.match(calls[0].prompt, new RegExp(`--count ${taken}\\b`), `count ${JSON.stringify(count)}`);
+    if (Number(count) > 20) assert.match(result.capped, /at most 20/);
+    else assert.equal(result.capped, undefined);
+  }
+  const { result } = await runWorkflow({
+    args: 30,
+    pick: { repo: REPO, sites: [site(1)], uncommitted: 0 },
+    research: () => checkSummary(1),
+    write: () => ({ key: 'osm:node/1', verdict: 'verified', published: 8, uncommitted: 1 }),
+  });
+  assert.match(result.capped, /30 sites asked for/, 'a batch that ran says it too');
+});
+
+test('a researcher whose search was refused hands the site back: no writer, and not finished', async () => {
+  const { result, calls } = await runWorkflow({
+    pick: { repo: REPO, sites: [site(1), site(2)], uncommitted: 0 },
+    research: (name) =>
+      name === 'Site 1' ? { key: 'osm:node/1', released: 'the web search budget is used up' } : checkSummary(2),
+    write: () => ({ key: 'osm:node/2', verdict: 'verified', published: 8, uncommitted: 1 }),
+  });
+  assert.equal(agentsFor(calls, 'site-writer').length, 1);
+  assert.equal(result.sites[0].failed, 'back in the queue: the web search budget is used up');
+  assert.equal(result.done, 1);
+  // Handed back wins over a verdict in the same answer: the check may have run before the refusal.
+  const both = await runWorkflow({
+    pick: { repo: REPO, sites: [site(1)], uncommitted: 0 },
+    research: () => checkSummary(1, { released: 'refused' }),
+    write: () => ({ key: 'osm:node/1', verdict: 'verified', published: 8, uncommitted: 1 }),
+  });
+  assert.equal(agentsFor(both.calls, 'site-writer').length, 0);
+  assert.equal(both.result.done, 0);
+});
+
+test('only the researcher gets the release command, and the brief tells it when to use it', async () => {
+  const { calls } = await runWorkflow({
+    pick: { repo: REPO, sites: [site(7)], uncommitted: 0 },
+    research: () => checkSummary(7),
+    write: () => ({ key: 'osm:node/7', verdict: 'verified', published: 8, uncommitted: 1 }),
+  });
+  const command = `node scripts/research/release.mjs 'osm:node/7' --repo '${REPO}'`;
+  assert.ok(agentsFor(calls, 'site-researcher')[0].prompt.includes(command));
+  assert.ok(!agentsFor(calls, 'site-writer')[0].prompt.includes('release.mjs'));
+  const brief = read('scripts/research/brief.md');
+  assert.match(brief, /node scripts\/research\/release\.mjs/);
+  assert.match(brief, /Web search was not performed/);
+});

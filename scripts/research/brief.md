@@ -86,7 +86,8 @@ facts.
    from there instead of starting again. Its effort counts are yours to continue too.
 3. **Search** with WebSearch: the name with *dive*, *diving* or *wreck*, the name in the local
    language with the local words for diving, the place it is in, the Wikipedia article the tags
-   name. A search result's snippet is never a source: it only tells you which page to read.
+   name. A search result's snippet is never a source: it only tells you which page to read. **When a
+   search answers *Web search was not performed*, stop at once** (see *When a search is refused*).
 4. **Read pages** through the reader (below), the most authoritative first: an official or
    Wikipedia page, a local dive centre's page about this site, a guidebook or news article. Use
    directories to find names and other pages.
@@ -143,6 +144,20 @@ At most **10 WebSearch calls**, **10 pages read** (a page counts once, however m
 you read of it) and **10 `UNREADABLE` answers** on top. Stop sooner when the facts are in: an
 obscure site may have one page or none, and that is a result too. Record honest counts in the
 draft's `effort`: `searches`, `pages_read` (readable pages), `pages_unreadable`.
+
+### When a search is refused
+
+All the agents of a run share a fixed number of web searches. When it is used up, WebSearch answers
+*Web search was not performed* and goes on refusing. A site researched without its searches looks
+like any other, but what it says is not known to be all there is. So, on the first refusal, however
+much you already have:
+
+1. Do not run the check, and do not search in any other way.
+2. If you have facts, save them in your draft with honest `effort` counts (a refused search is not
+   counted). The next batch continues from it.
+3. Run `node scripts/research/release.mjs <key> --repo '<repo>'`. The site goes back to the queue
+   and loses no try. Never use `fail.mjs` for this.
+4. Return `{ "key": "<key>", "released": "<what the search answered, in one sentence>" }`.
 
 ### Sources
 

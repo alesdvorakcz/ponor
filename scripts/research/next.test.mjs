@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { claim, claimNext, pickNext, readState, recordFailure, uncommittedSites } from './state.mjs';
+import { claim, claimNext, pickNext, readState, recordFailure, releaseSite, uncommittedSites } from './state.mjs';
 
 const NOW = new Date('2026-01-10T12:00:00Z');
 const hours = (n) => new Date(NOW.getTime() + n * 3600_000);
@@ -117,6 +117,27 @@ test('recordFailure appends a line and removes the claim', () => {
   }
 });
 
+test('a released site is free at once, loses no try, and goes back to research with its draft', () => {
+  const repo = tempRepo();
+  try {
+    writeQueue(repo, [entry(1), entry(2)]);
+    claim(repo, [{ key: 'osm:node/1', file: 'osm_node_1' }, { key: 'osm:node/2', file: 'osm_node_2' }], NOW);
+    const work = (name) => path.join(repo, 'work', name);
+    writeFileSync(work('osm_node_1.draft.json'), '{}');
+    writeFileSync(work('osm_node_1.checked.json'), '{}');
+    releaseSite(repo, 'osm:node/1');
+    // A checked file left behind would send the next batch straight to the writer.
+    assert.deepEqual(readdirSync(path.join(repo, 'work')).sort(), ['osm_node_1.draft.json', 'osm_node_2.claim.json']);
+    const s = readState(repo);
+    assert.equal(s.failures.size, 0);
+    const picks = pickNext(s, { count: 5, now: NOW });
+    assert.deepEqual(picks.map((p) => [p.key, p.stage]), [['osm:node/1', 'research']]);
+    releaseSite(repo, 'osm:node/1');
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test('uncommittedSites counts changed lines under sites, null outside git', () => {
   const repo = tempRepo();
   try {
@@ -169,6 +190,22 @@ test('fail.mjs without a reason or without a key is a usage error', () => {
   try {
     assert.equal(run('fail.mjs', ['osm:node/1'], repo).code, 2);
     assert.equal(run('fail.mjs', ['--reason', 'x'], repo).code, 2);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('release.mjs frees the site and logs no failure; a key that is not an OSM key is a usage error', () => {
+  const repo = tempRepo();
+  try {
+    writeQueue(repo, [entry(1)]);
+    claim(repo, [{ key: 'osm:node/1', file: 'osm_node_1' }], NOW);
+    const result = run('release.mjs', ['osm:node/1'], repo);
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { key: 'osm:node/1', released: true });
+    assert.equal(existsSync(path.join(repo, 'work', 'osm_node_1.claim.json')), false);
+    assert.equal(existsSync(path.join(repo, 'state', 'failures.jsonl')), false);
+    for (const args of [[], ['--repo', repo], ['../../x'], ['osm:node/1/../2']]) assert.equal(run('release.mjs', args, repo).code, 2);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

@@ -197,6 +197,15 @@ export function recordFailure(repo, key, reason, now) {
   }
 }
 
+/**
+ * Hands a claimed site back to the queue with no failure. Its checked file goes too: a site with one
+ * resumes at the writer, and this one still has to be researched. The draft stays.
+ */
+export function releaseSite(repo, key) {
+  const { work } = repoPaths(repo);
+  for (const kind of ['claim', 'checked']) rmSync(path.join(work, `${fileOf(key)}.${kind}.json`), { force: true });
+}
+
 /** Site files not yet committed (each new file counts, not its folder), or null when git cannot say. */
 export function uncommittedSites(repo) {
   try {

@@ -132,6 +132,9 @@ export function validateDraft(draft, entry) {
   const effort = draft.effort;
   if (!isObject(effort) || !['searches', 'pages_read', 'pages_unreadable'].every((k) => isCount(effort[k]))) {
     errors.push('effort needs non-negative integers searches, pages_read, pages_unreadable');
+  } else if (effort.searches === 0) {
+    // Seen when a run's searches are used up: the result looks like any other, mostly as an unclear place.
+    errors.push('effort.searches is 0: a site nobody searched for is not researched; if the search was refused, run release.mjs');
   }
 
   const sourceNs = new Set();
