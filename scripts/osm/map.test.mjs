@@ -2,7 +2,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { altNames, entryOf, maxDepthM, osmFacts, siteTypesOf, waterBodyOf, wreckSunkYear } from './map.mjs';
+import {
+  addressOf,
+  agenciesOf,
+  altNames,
+  emailOf,
+  entryOf,
+  maxDepthM,
+  openingHoursOf,
+  osmFacts,
+  phoneOf,
+  servicesOf,
+  siteTypesOf,
+  waterBodyOf,
+  websiteOf,
+  wreckSunkYear,
+} from './map.mjs';
 import { position } from './overpass.mjs';
 
 test('depth: a range gives the larger figure, feet convert, ">50" is empty', () => {
@@ -111,4 +126,71 @@ test('position: a node, a way centre, or nothing', () => {
   assert.deepEqual(position({ lat: 1, lon: 2 }), { latitude: 1, longitude: 2 });
   assert.deepEqual(position({ center: { lat: 3, lon: 4 } }), { latitude: 3, longitude: 4 });
   assert.equal(position({}), null);
+});
+
+// ---- centres ----------------------------------------------------------------------------------
+
+test('website: website, then contact:website, then url', () => {
+  assert.equal(websiteOf({ url: 'u', 'contact:website': 'c' }), 'c');
+  assert.equal(websiteOf({ website: ' w ', url: 'u' }), 'w');
+  assert.equal(websiteOf({ url: 'u' }), 'u');
+  assert.equal(websiteOf({}), null);
+});
+
+test('phone and email: the plain tag, then contact:, several numbers kept as written', () => {
+  assert.equal(phoneOf({ phone: '+1 2; +1 3' }), '+1 2; +1 3');
+  assert.equal(phoneOf({ 'contact:phone': '+44 1' }), '+44 1');
+  assert.equal(emailOf({ 'contact:email': 'a@b.c' }), 'a@b.c');
+  assert.equal(emailOf({ email: '  ' }), null);
+});
+
+test('address: addr:full wins; else street + housenumber, postcode + city', () => {
+  assert.equal(addressOf({ 'addr:full': 'Somewhere 1', 'addr:street': 'X' }), 'Somewhere 1');
+  assert.equal(
+    addressOf({ 'addr:street': 'Harbour Road', 'addr:housenumber': '12', 'addr:postcode': '12345', 'addr:city': 'Seatown' }),
+    'Harbour Road 12, 12345 Seatown',
+  );
+  assert.equal(addressOf({ 'addr:place': 'Dahab', 'addr:city': 'Dahab' }), 'Dahab, Dahab');
+  assert.equal(addressOf({ 'addr:city': 'X' }), 'X');
+  assert.equal(addressOf({}), null);
+});
+
+test('opening hours as written', () => {
+  assert.equal(openingHoursOf({ opening_hours: 'Mo-Su 08:00-18:00' }), 'Mo-Su 08:00-18:00');
+  assert.equal(openingHoursOf({}), null);
+});
+
+test('services: yes only, each once', () => {
+  assert.deepEqual(
+    servicesOf({
+      'scuba_diving:courses': 'yes',
+      'scuba_diving:rental': 'no',
+      'scuba_diving:filling': 'yes',
+      'scuba_diving:nitrox_filling': 'yes',
+      'scuba_diving:trimix_filling': 'yes',
+      'scuba_diving:repair': 'yes',
+    }),
+    ['courses', 'air', 'nitrox', 'trimix', 'repair'],
+  );
+  assert.deepEqual(servicesOf({ 'scuba_diving:education': 'yes', 'scuba_diving:courses': 'yes' }), ['courses']);
+  assert.deepEqual(servicesOf({ 'scuba_diving:air_filling': 'yes', 'scuba_diving:rental': 'yes' }), ['rental', 'air']);
+  assert.deepEqual(servicesOf({}), []);
+});
+
+test('agencies: known names, SDI or TDI as one, anything else as other once', () => {
+  assert.deepEqual(agenciesOf({ 'scuba_diving:organization': 'PADI; ssi / TDI, SDI, Foo, Bar' }), [
+    'padi',
+    'ssi',
+    'sdi_tdi',
+    'other',
+  ]);
+  assert.deepEqual(agenciesOf({ 'scuba_diving:organization': 'CMAS,NAUI,BSAC,RAID,GUE,IANTD' }), [
+    'cmas',
+    'naui',
+    'bsac',
+    'raid',
+    'gue',
+    'iantd',
+  ]);
+  assert.deepEqual(agenciesOf({}), []);
 });

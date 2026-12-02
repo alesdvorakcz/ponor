@@ -1,6 +1,6 @@
-// The OpenStreetMap tag → field mapping of README.md ("Tag → field mapping", sites), as code:
-// research reads OSM's values as one of its sources, and the import (#76 step 3) writes the same
-// values into rows. The README is the authority for each rule. A field with no clean mapping is
+// The OpenStreetMap tag → field mapping of README.md ("Tag → field mapping", sites and centres), as
+// code: research reads a site's OSM values as one of its sources, and the import (#76 step 3,
+// scripts/catalogue/) writes the same values into rows. The README is the authority for each rule. A field with no clean mapping is
 // null or empty, never guessed. No network and no state.
 import { displayName } from './classify.mjs';
 
@@ -159,3 +159,55 @@ export const osmFacts = (tags) => {
   for (const { name, tag } of altNameEntries(tags)) add('alt_name', name, tag);
   return facts;
 };
+
+// ---- centres --------------------------------------------------------------------------------
+
+/** The first of `keys` that holds a non-blank value, trimmed; null when none does. */
+const firstOf = (tags, keys) => {
+  const key = keys.find((candidate) => present(tags, candidate));
+  return key === undefined ? null : tags[key].trim();
+};
+
+export const websiteOf = (tags) => firstOf(tags, ['website', 'contact:website', 'url']);
+
+/** As written: OSM separates several numbers with `;`, and every one of them is kept. */
+export const phoneOf = (tags) => firstOf(tags, ['phone', 'contact:phone']);
+
+export const emailOf = (tags) => firstOf(tags, ['email', 'contact:email']);
+
+/** `addr:full`, else *street housenumber, postcode city* from the parts that are there. */
+export const addressOf = (tags) => {
+  const full = firstOf(tags, ['addr:full']);
+  if (full !== null) return full;
+  const part = (key) => firstOf(tags, [key]);
+  const street = [part('addr:street') ?? part('addr:place'), part('addr:housenumber')].filter(Boolean).join(' ');
+  const city = [part('addr:postcode'), part('addr:city')].filter(Boolean).join(' ');
+  const line = [street, city].filter(Boolean).join(', ');
+  return line === '' ? null : line;
+};
+
+export const openingHoursOf = (tags) => firstOf(tags, ['opening_hours']);
+
+/** Each service once, in this order, when any of its keys says `yes`. */
+const SERVICES = [
+  ['courses', ['scuba_diving:courses', 'scuba_diving:education']],
+  ['rental', ['scuba_diving:rental']],
+  ['air', ['scuba_diving:air_filling', 'scuba_diving:filling']],
+  ['nitrox', ['scuba_diving:nitrox_filling']],
+  ['trimix', ['scuba_diving:trimix_filling']],
+  ['repair', ['scuba_diving:repair']],
+];
+
+export const servicesOf = (tags) =>
+  SERVICES.filter(([, keys]) => keys.some((key) => tags[key]?.trim().toLowerCase() === 'yes')).map(([service]) => service);
+
+const AGENCIES = new Map([
+  ...['padi', 'ssi', 'cmas', 'naui', 'bsac', 'raid', 'gue', 'iantd'].map((name) => [name, name]),
+  ['sdi', 'sdi_tdi'],
+  ['tdi', 'sdi_tdi'],
+]);
+
+/** Known agencies by name, SDI or TDI as `sdi_tdi`, anything else as `other` — each once, in order. */
+export const agenciesOf = (tags) => [
+  ...new Set(tokens(tags['scuba_diving:organization'], /[,;/]/).map((word) => AGENCIES.get(word) ?? 'other')),
+];

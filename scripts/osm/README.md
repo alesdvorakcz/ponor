@@ -1,8 +1,9 @@
 # OpenStreetMap dive centres and sites (#76)
 
-Tools for seeding Ponor's catalogue from OpenStreetMap. Today this folder holds the
-measurement (#76 step 1) and the tag → field mapping (step 2), implemented for sites in
-`map.mjs` (#92) so that site research and the import (step 3, still to come) share it. DESIGN.md §5 records what the numbers decided.
+Tools for seeding Ponor's catalogue from OpenStreetMap. This folder holds the measurement (#76
+step 1) and the tag → field mapping (step 2), implemented in `map.mjs` for sites (#92) and centres
+(step 3), so that site research and the import share it. The import itself, and its reset, are in
+`scripts/catalogue/` (step 3). DESIGN.md §5 records what the numbers decided.
 
 ## Measure
 

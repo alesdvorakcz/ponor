@@ -1,0 +1,279 @@
+// Run with `node --test 'scripts/catalogue/*.test.mjs'`. The connection checks always run; the rest
+// needs a throwaway Postgres with files 1–9 applied (the session's Docker harness) named by
+// PONOR_TEST_DATABASE_URL, and is skipped without one. Integration tests share that database, so run
+// them one file at a time: `node --test --test-concurrency=1 …`.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { uuidv7 } from 'uuidv7';
+
+import { applyImport, connectionConfig, inTransaction, isTestProject, readState } from './db.mjs';
+import { freshCatalogue, integration } from './testing-db.mjs';
+import { fieldsOf, sameValue } from './fields.mjs';
+import { planImport } from './plan.mjs';
+import { planRegions } from './regions.mjs';
+import { result } from './testing.mjs';
+import { osmValues, researchValues } from './values.mjs';
+
+const SECRET_URL = 'postgres://postgres.someref:s3cret-pass@pooler.example.com:5432/postgres';
+
+test('connectionConfig: no URL, not a postgres URL', () => {
+  assert.throws(() => connectionConfig({}), /PONOR_DATABASE_URL is not set/);
+  assert.throws(() => connectionConfig({ PONOR_DATABASE_URL: 'https://x' }), /not a postgres:\/\/ URL/);
+});
+
+test('connectionConfig: a remote host needs the CA, and the message gives nothing away', () => {
+  let message = '';
+  try {
+    connectionConfig({ PONOR_DATABASE_URL: SECRET_URL });
+  } catch (error) {
+    message = error.message;
+  }
+  assert.match(message, /PONOR_DATABASE_CA is not set/);
+  for (const secret of ['s3cret-pass', 'someref', 'pooler.example.com']) assert.ok(!message.includes(secret));
+});
+
+test('connectionConfig: a remote host is verified against the CA file; sslmode in the URL changes nothing', () => {
+  const ca = path.join(mkdtempSync(path.join(tmpdir(), 'catalogue-ca-')), 'ca.crt');
+  writeFileSync(ca, '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n');
+  const config = connectionConfig({ PONOR_DATABASE_URL: `${SECRET_URL}?sslmode=disable`, PONOR_DATABASE_CA: ca });
+  assert.equal(config.host, 'pooler.example.com');
+  assert.equal(config.port, 5432);
+  assert.equal(config.user, 'postgres.someref');
+  assert.equal(config.password, 's3cret-pass');
+  assert.equal(config.database, 'postgres');
+  assert.equal(config.ssl.rejectUnauthorized, true);
+  assert.match(config.ssl.ca, /BEGIN CERTIFICATE/);
+  assert.equal('connectionString' in config, false);
+  assert.throws(
+    () => connectionConfig({ PONOR_DATABASE_URL: SECRET_URL, PONOR_DATABASE_CA: '/no/such/ca.crt' }),
+    (error) => /PONOR_DATABASE_CA names no readable file/.test(error.message) && !error.message.includes('s3cret'),
+  );
+});
+
+test('connectionConfig: a malformed %-escape is named, and not repeated', () => {
+  assert.throws(
+    () => connectionConfig({ PONOR_DATABASE_URL: 'postgres://postgres.someref:ab%zz@pooler.example.com:5432/postgres' }),
+    (error) => /PONOR_DATABASE_URL has a malformed %-escape/.test(error.message) && !/ab%zz|someref/.test(error.message),
+  );
+});
+
+test('connectionConfig: a local throwaway needs no TLS', () => {
+  const config = connectionConfig({ PONOR_DATABASE_URL: 'postgres://postgres:throwaway@localhost:55476/fresh' });
+  assert.equal(config.ssl, false);
+  assert.equal(config.database, 'fresh');
+});
+
+test('a connection lost while the commit is in flight says the outcome is unknown, not that nothing was written', async () => {
+  const sent = [];
+  const client = {
+    query: async (sql) => {
+      sent.push(sql);
+      if (sql === 'commit' || sql === 'rollback') throw Object.assign(new Error('Connection terminated unexpectedly'), { code: 'ECONNRESET' });
+      return { rowCount: 0, rows: [] };
+    },
+  };
+  await assert.rejects(inTransaction(client, async () => ({})), (error) => error.outcomeUnknown === true && /unknown/.test(error.message));
+  assert.ok(sent.includes('commit'));
+});
+
+test('a failure before the commit is rolled back and reported as itself, even when the rollback fails too', async () => {
+  const client = {
+    query: async (sql) => {
+      if (sql === 'rollback') throw new Error('rollback failed too');
+      return { rowCount: 0, rows: [] };
+    },
+  };
+  await assert.rejects(
+    inTransaction(client, async () => {
+      throw new Error('the real reason');
+    }),
+    (error) => error.message === 'the real reason' && error.outcomeUnknown !== true,
+  );
+});
+
+// ---- against a real Postgres --------------------------------------------------------------------
+
+
+
+const el = (id, tags, lat = 35.9026619, lon = 14.5155983) => ({ type: 'node', id, lat, lon, tags: { name: `Place ${id}`, ...tags } });
+
+const desired = () => {
+  const site = osmValues(el(1, { sport: 'scuba_diving', alt_name: 'A;B', 'scuba_diving:maxdepth': '30' }), 'site');
+  const res = result();
+  const centre = osmValues(el(2, { amenity: 'dive_centre', website: 'https://x.example', 'scuba_diving:rental': 'yes' }, 27.8136, 33.9206), 'centre');
+  return [
+    { table: site.table, sourceId: site.sourceId, kind: 'site', osm: site.values, research: researchValues(res, new Set()).values, result: res },
+    { table: centre.table, sourceId: centre.sourceId, kind: 'centre', osm: centre.values, research: null, result: null },
+  ];
+};
+
+const noRegions = { upserts: [], retire: [], stillReferenced: [] };
+
+test('readState on an empty catalogue', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    const state = await readState(client);
+    assert.equal(state.provenance.size, 0);
+    assert.equal(state.places.size, 0);
+    assert.equal(state.regions.size, 0);
+  } finally {
+    await client.end();
+  }
+});
+
+test('an import is read back as it was planned, and planning again from the database finds nothing to do', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    const plan = planImport(desired(), await readState(client), uuidv7);
+    const written = await applyImport(client, plan, noRegions);
+    assert.equal(written.inserted, 2);
+    assert.ok(Number.isFinite(written.ms) && written.ms >= 0 && written.ms < 30_000);
+    const state = await readState(client);
+    assert.equal(state.places.size, 2);
+    assert.equal(state.provenance.size, 3);
+    for (const { table, id, values } of plan.inserts) {
+      const place = state.places.get(id);
+      assert.equal(place.table, table);
+      for (const field of fieldsOf(table)) assert.ok(sameValue(place.values[field], values[field]), `${table}.${field}`);
+    }
+    const site = plan.inserts.find((insert) => insert.table === 'dive_sites');
+    assert.equal(state.details.get(site.id).current, 'mild');
+    assert.equal(state.layersMeta.get(site.id).research_version, 1);
+    assert.equal(state.layersMeta.get(site.id).clearable, true);
+    assert.match(state.places.get(site.id).readAt, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/);
+    const { rows } = await client.query('select created_by, published, fact_key from public.dive_sites s join public.dive_site_facts f on f.site_id = s.id');
+    assert.deepEqual(rows, [{ created_by: null, published: true, fact_key: 'f1' }]);
+
+    const again = planImport(desired(), state, uuidv7);
+    assert.deepEqual([again.inserts, again.updates, again.provenance, again.layers], [[], [], [], []]);
+  } finally {
+    await client.end();
+  }
+});
+
+test('an update stamps only the rows it writes', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    await applyImport(client, planImport(desired(), await readState(client), uuidv7), noRegions);
+    const before = (await client.query('select id, updated_at from public.dive_sites union all select id, updated_at from public.dive_centers')).rows;
+    const changed = desired();
+    changed[0].osm = { ...changed[0].osm, altitude_m: 3 }; // OSM's elevation changes; research does not set it
+    const plan = planImport(changed, await readState(client), uuidv7);
+    assert.equal(plan.updates.length, 1);
+    await applyImport(client, plan, noRegions);
+    const after = new Map(
+      (await client.query('select id, updated_at, altitude_m from public.dive_sites union all select id, updated_at, null from public.dive_centers')).rows.map((row) => [row.id, row]),
+    );
+    for (const row of before) {
+      const moved = after.get(row.id).updated_at.getTime() !== row.updated_at.getTime();
+      assert.equal(moved, row.id === plan.updates[0].id, row.id);
+    }
+    assert.equal(after.get(plan.updates[0].id).altitude_m, 3);
+  } finally {
+    await client.end();
+  }
+});
+
+test('every row a write touches is stamped at its end, however long the upload before it took', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    // 600 sites travel in two statements, so rows of the first chunk were written before the second.
+    const many = Array.from({ length: 600 }, (_, i) => {
+      const { table, sourceId, values } = osmValues(el(1000 + i, { sport: 'scuba_diving' }, 35 + i / 1000), 'site');
+      return { table, sourceId, kind: 'site', osm: values, research: null, result: null };
+    });
+    await applyImport(client, planImport(many, await readState(client), uuidv7), noRegions);
+    const { rows } = await client.query('select min(updated_at) as first_stamp, max(created_at) as last_written from public.dive_sites');
+    assert.ok(rows[0].first_stamp >= rows[0].last_written, `${rows[0].first_stamp.toISOString()} < ${rows[0].last_written.toISOString()}`);
+  } finally {
+    await client.end();
+  }
+});
+
+test('two imports planned from the same read: the second is refused whole and nothing duplicates', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    const state = await readState(client);
+    const first = planImport(desired(), state, uuidv7);
+    const second = planImport(desired(), state, uuidv7);
+    await applyImport(client, first, noRegions);
+    await assert.rejects(applyImport(client, second, noRegions), /changed since this run read it/);
+    const { rows } = await client.query('select (select count(*) from public.dive_sites) + (select count(*) from public.dive_centers) as n');
+    assert.equal(Number(rows[0].n), 2);
+  } finally {
+    await client.end();
+  }
+});
+
+test('an edit made after the run read the catalogue is not overwritten: the run is refused whole', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    await applyImport(client, planImport(desired(), await readState(client), uuidv7), noRegions);
+    const stale = await readState(client);
+    const changed = desired();
+    changed[0].osm = { ...changed[0].osm, altitude_m: 3 };
+    const plan = planImport(changed, stale, uuidv7);
+    assert.equal(plan.updates.length, 1);
+    const siteId = plan.updates[0].id;
+    await client.query('update public.dive_sites set max_depth_m = 77, updated_at = now() where id = $1', [siteId]);
+    await assert.rejects(applyImport(client, plan, noRegions), /changed since this run read it/);
+    const { rows } = await client.query('select max_depth_m, altitude_m from public.dive_sites where id = $1', [siteId]);
+    assert.deepEqual(rows[0], { max_depth_m: 77, altitude_m: null });
+  } finally {
+    await client.end();
+  }
+});
+
+test('a site’s research stamps come from its facts, whatever closed notes of other passes say', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    await applyImport(client, planImport(desired(), await readState(client), uuidv7), noRegions);
+    const site = (await client.query("select place_id from public.catalogue_provenance where source = 'osm' and place_table = 'dive_sites'")).rows[0].place_id;
+    // A note from a later pass the admin closed — then the result file went back to the earlier pass.
+    await client.query(
+      `insert into public.dive_site_review_notes (site_id, kind, note, status, research_version, researched_at)
+       values ($1, 'conflict', 'From a later pass.', 'closed', 2, '2026-12-20T00:00:00Z')`,
+      [site],
+    );
+    const state = await readState(client);
+    assert.equal(state.layersMeta.get(site).research_version, 1);
+    const again = planImport(desired(), state, uuidv7);
+    assert.deepEqual(again.layers, []);
+  } finally {
+    await client.end();
+  }
+});
+
+test('regions: upserted, then retired when they leave the file', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    const id = uuidv7();
+    let state = await readState(client);
+    await applyImport(client, planImport([], state, uuidv7), planRegions([{ id, name: 'Malta', countries: ['MT'] }], state.regions, state.regionRefs));
+    state = await readState(client);
+    assert.deepEqual(state.regions.get(id).countries, ['MT']);
+    await applyImport(client, planImport([], state, uuidv7), planRegions([], state.regions, state.regionRefs));
+    state = await readState(client);
+    assert.ok(state.regions.get(id).deleted_at instanceof Date);
+  } finally {
+    await client.end();
+  }
+});
+
+test('isTestProject: no marker, then the README’s marker', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    assert.equal(await isTestProject(client), false);
+    await client.query('create table public.ponor_test_project (marked_at timestamptz not null default now())');
+    assert.equal(await isTestProject(client), false);
+    await client.query('insert into public.ponor_test_project default values');
+    assert.equal(await isTestProject(client), true);
+  } finally {
+    await client.query('drop table if exists public.ponor_test_project');
+    await client.end();
+  }
+});

@@ -1,0 +1,208 @@
+# The catalogue import and reset (#76 step 3)
+
+Two commands the owner runs against the project:
+
+- **`import.mjs`** loads OpenStreetMap's dive sites and centres, the research results in
+  `ponor-research` and its region list into the catalogue. Every place keeps its id across runs,
+  through `catalogue_provenance`. Run again later, it adds new places and new research, and keeps
+  every correction made since.
+- **`reset.mjs`** puts every imported place back to what its sources said at the last import and
+  clears the test state hung on imported places. It runs only on a project marked as a test project.
+
+DESIGN.md §5 says why the catalogue is seeded this way, and §10 records the decisions behind these
+two commands.
+
+## Set-up, once
+
+1. **Paste *Applying #76*** (`supabase/README.md`) before the first import. The import writes those
+   columns and stops, writing nothing, without them.
+2. **An env file outside the repository**, for example `~/.config/ponor/catalogue.env`:
+
+   ```
+   PONOR_DATABASE_URL=<the Session pooler connection string, password filled in>
+   PONOR_DATABASE_CA=<the absolute path of the project's CA certificate>
+   ```
+
+   - The connection string is the dashboard's **Session pooler** string (*Connect*). The direct host
+     is IPv6-only on the free tier, and the transaction pooler (port 6543) is not supported.
+   - The certificate comes from *Project Settings → Database → SSL Configuration → Download
+     certificate*. The scripts verify the server against it and refuse a remote host without it.
+   - A password holding any of `@ # / ? % :` must be percent-encoded in the string (`%40` for `@`).
+   - Keep the file outside this tree. `.env.*` is ignored here, but a file outside the tree cannot be
+     committed at all. The scripts never print the connection string or anything in it.
+   - When a connection fails the scripts print only its code. `SELF_SIGNED_CERT_IN_CHAIN` or
+     `ERR_TLS_CERT_ALTNAME_INVALID` means the server's certificate did not match the CA file (the wrong
+     certificate, or not the pooler string); `28P01` means a wrong password.
+3. **`ponor-research` next to the main checkout** (`scripts/research/README.md`), or `--repo DIR`.
+   The import refuses to run when that folder, or its `regions.json`, is not there: read as "no
+   research", a wrong folder would insert places research rejected and retire every region.
+4. **For the reset only:** mark the project (`supabase/README.md`, *Marking a project as a test
+   project*).
+
+## Importing
+
+```bash
+node --env-file=$HOME/.config/ponor/catalogue.env scripts/catalogue/import.mjs            # dry run
+node --env-file=$HOME/.config/ponor/catalogue.env scripts/catalogue/import.mjs --write
+node --env-file=$HOME/.config/ponor/catalogue.env scripts/catalogue/import.mjs --input saved.json --write
+```
+
+It asks Overpass for the same query `scripts/osm/measure.mjs` measures with (2–3 minutes), or reads a
+saved answer with `--input`. A partial or empty answer stops it before it connects. Every research
+result is checked against `scripts/research/schema.json`, and one bad file stops the run and names the
+file.
+
+**Without `--write` nothing is written.** The run prints what it would do: places per table (new,
+updated, unchanged), research layers, provenance rows, regions, and the lists below. With `--write` it
+does that in one transaction, and says how long it took. All reading and deciding happens before the
+transaction opens.
+
+**Nothing written in between is overwritten.** Each row is written only if it still carries the
+`updated_at` the run read, and a source key is never moved to another place. A run that finds a row
+changed since it read it — the admin edited a place in Studio, or another import wrote first — is
+refused whole. Run it again.
+
+**The `updated_at` phones pull by is stamped last.** A phone's pull reads up to a minute behind its own
+clock (file 4), so a row that became visible more than a minute after its stamp could be skipped for
+good. A first load uploads several megabytes, which a slow connection can take a while over. So the
+rows are written first, and then one statement per table stamps every row the run wrote. If more than
+30 seconds pass between that stamp and sending the commit, the run rolls back and writes nothing. Run
+it again. The commit's own round trip comes on top, well inside the minute. If the connection fails
+while the commit is on its way, the run says the outcome is unknown; a dry run shows what landed.
+
+### What a run decides
+
+- **A new place** (an OSM element with no provenance row) is inserted with a new UUIDv7, a provenance
+  row for OpenStreetMap, and one for research when it has a result. It has no creator
+  (`created_by` null), and is corrected the way a departed diver's places are until #54 (§5).
+- **A place imported before** is decided field by field, against what the last run wrote:
+
+  | The place now | The sources now | The run |
+  |---|---|---|
+  | as the last run wrote it | anything | takes the sources' value |
+  | changed since | say what the place holds | nothing to do |
+  | changed since | unchanged | keeps the place's value, lists it as a *kept correction* |
+  | changed since | changed too | keeps the place's value, lists it as *both changed* |
+
+  A both-changed field keeps the source's previous value as its last value, so it is listed again on
+  every run until #54 files it as a suggestion. `status` is one of the fields, so a place the admin
+  hid stays hidden.
+- **A place merged into another, or deleted, since the last import is left as it is**, even when its
+  sources change, and listed. Following its sources would only send every phone a changed copy of a
+  row nobody sees. Only the reset brings it back.
+- **Research wins over OpenStreetMap**, except name, position and country, which stay OSM's.
+  Research never renames or moves a place; it writes a review note. Where research found nothing (a
+  null, an empty list), OSM's value stays. An OSM change under a value research set is listed and
+  kept for #54, like a both-changed field.
+- **Unchanged inputs write nothing.** No `updated_at` moves, so no phone downloads anything again.
+
+### Research results
+
+- They apply to sites. A result whose OSM element is gone, or is now a centre, is listed.
+- **Verdict `no`**: a place not yet imported is left out; an imported one is hidden. Dives keep their
+  name snapshot (§5).
+- **Verdict `unclear`**: imported, marked `research = 'unclear'`. The 892 sites OSM took from
+  dive-links.com are imported as `unclear` until research verifies them.
+- **A named charted wreck with no diving tag** goes in only when research says `verified`.
+- **The researched description** goes into `dive_sites.description`, which every phone holds.
+  History, highlights, hazards, conditions, variants and sources go into `dive_site_details`, which a
+  phone fetches on demand. Facts with their evidence go into `dive_site_facts`, and research's doubts
+  into `dive_site_review_notes`. Those last two stay on the server.
+- A site's facts and research notes are replaced when its result is a new research pass. The admin's
+  notes, and research notes the admin has closed, stay.
+- **A result deleted for re-research** leaves the last result in effect until the new one arrives.
+- **The region** is set only when the result names a region in `regions.json`. A proposal sets none.
+  Region ids are lower-case UUIDs; the import refuses a file with any other spelling.
+  The import adds and updates the regions in the file, and retires (`deleted_at`) one that left the
+  file once no place points at it.
+- A research batch may run while the import runs. The import reads the finished results in `sites/`,
+  and the next import picks up the rest.
+
+### What it lists
+
+Places are listed by our id and their source key (`node/123`), at most 20 per list:
+
+- kept corrections;
+- both changed;
+- OSM changed under a research value (not counting `research` and `status`, whose OSM values are our
+  own markers);
+- hidden by research;
+- gone from OpenStreetMap (left as they are; the admin decides);
+- likely the same place under a new OSM key: a mapper redrew a node as a way, so the new key was
+  added as a new place next to the old one (same name, within 200 m). The admin merges them;
+- merged into another place, or deleted, since the last import (left as they are: only the reset
+  brings a place back);
+- retagged between site and centre (left as they are);
+- left out (verdict `no`, unverified charted wrecks);
+- research results with no OSM site;
+- regions gone from the file but still used.
+
+## Resetting
+
+```bash
+node --env-file=$HOME/.config/ponor/catalogue.env scripts/catalogue/reset.mjs            # dry run
+node --env-file=$HOME/.config/ponor/catalogue.env scripts/catalogue/reset.mjs --write
+```
+
+**It refuses unless the project is marked** (`supabase/README.md`). It asks the project, not a flag,
+and it asks again inside its transaction. On a marked project it:
+
+- **puts every imported place back** to its sources' last values, as the import wrote them (`status`
+  included). It undoes merges and tombstones (`merged_into`, `deleted_at` cleared). A place's id
+  never changes. Dives a merge moved to the survivor stay there (§5: there is no un-merge). Only rows
+  that differ get a new `updated_at`;
+- **deletes the review-queue rows on imported sites**: `site_edits` and `site_duplicate_suspicions`.
+  #54, #55, #56 and #57 add their own tables to this list as they land;
+- **deletes research's server-only rows of imported sites**: `dive_site_facts` and every
+  `dive_site_review_notes` row, the admin's too, so #56's queue can be tested more than once per
+  research batch.
+
+It never touches places divers created (no provenance row), dives, `dive_site_details` or
+`dive_regions`. **Run the import next**: it reloads research's facts and notes.
+
+## Before the release
+
+1. `reset.mjs --write`, then `import.mjs --write` with fresh OpenStreetMap data and every research
+   result so far.
+2. Decide which places divers created before the release stay public. That is an item on #22's
+   go/no-go list; the reset leaves them alone.
+3. **Unmark the project** (`drop table public.ponor_test_project;`). From then on only the import
+   runs.
+
+**Builds from before #76's second PR cannot download a catalogue this size.** They write a whole
+table in one SQLite statement, over its bound-parameter limit (#76). After the first load they still
+push, but their catalogue download fails until a build with that PR is installed.
+
+## Tests
+
+```bash
+node --test 'scripts/catalogue/*.test.mjs'
+```
+
+The pure parts run anywhere, and CI runs them. The rest needs a **local throwaway** Postgres with
+files 1–9 applied, named by `PONOR_TEST_DATABASE_URL`, and is skipped without it. Those tests empty
+the catalogue and refuse any host but `localhost`. They share the database, so run them one file at a
+time:
+
+```bash
+PONOR_TEST_DATABASE_URL=postgres://postgres:<password>@localhost:<port>/<db> \
+  node --test --test-concurrency=1 'scripts/catalogue/*.test.mjs'
+```
+
+## The files
+
+| File | What it does |
+|---|---|
+| `import.mjs` | the import command: inputs → plan → summary → write |
+| `reset.mjs` | the reset command and its plan |
+| `plan.mjs` | the import's decisions: new places, the per-field rule, what it lists |
+| `values.mjs` | what OpenStreetMap and research each say about a place, and how they overlay |
+| `research.mjs` | research results as rows of the research tables, and when they are stale |
+| `regions.mjs` | the region list and what loading it changes |
+| `fields.mjs` | the columns the import owns, and how two values compare |
+| `caps.mjs` | #59's text caps, as the trigger applies them (`caps.test.mjs` holds the two to one) |
+| `country.mjs` | the country a point is in, offline, territorial waters included |
+| `db.mjs` | connecting, reading the catalogue, writing a plan in one short transaction |
+| `summary.mjs` | what the commands print, and errors that repeat nothing from the connection |
+| `testing.mjs`, `testing-db.mjs` | the tests' builders and their throwaway database |
+| `fixtures/overpass-small.json` | an invented Overpass answer for the command's tests |

@@ -51,6 +51,7 @@
     "zod": "^4.5.4"
   },
   "devDependencies": {
+    "@rapideditor/country-coder": "^6.0.0",
     "@testing-library/react-native": "^14.0.1",
     "@types/better-sqlite3": "^9.6.0",
     "@types/jest": "30.0.0",
@@ -64,6 +65,7 @@
     "jest": "~30.5.2",
     "jest-expo": "~58.0.16",
     "pdfjs-dist": "^6.5.438",
+    "pg": "^8.23.1",
     "sharp": "^0.35.4",
     "typescript": "~6.0.3"
   },

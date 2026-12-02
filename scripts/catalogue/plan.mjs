@@ -1,0 +1,245 @@
+// The import's decisions (#76 step 3): which places are new, what changes on the others, and what
+// the run declines and lists. Pure: it takes what the sources say (`desired`, built by import.mjs)
+// and what the catalogue holds (`state`, read by db.mjs), and returns a plan db.mjs writes.
+//
+// THE RULE (DESIGN.md §5), field by field, for a place imported before. `E` is what the last run
+// wrote — the sources' last values laid over each other as the import lays them; `T` is what the
+// sources say now; `C` is what the place holds.
+//   C = E            nobody touched it since → take T
+//   C ≠ E, T = C     the sources came round to the correction → nothing to do
+//   C ≠ E, T = E     a correction, the sources unchanged → keep C, list it
+//   C ≠ E, T ≠ both  both changed → keep C, list it; #54 will file T as a suggestion
+// A source's last values then advance to what it said this run — except a both-changed field, and
+// an OSM change under a value research set, whose last value is held, so the disagreement is listed
+// again on every run until #54 files it rather than seen once and lost.
+import { capValues } from './caps.mjs';
+import { IDENTITY_FIELDS, fieldsOf, sameValue } from './fields.mjs';
+import { detailsDiffer, detailsRow, factRows, layersStale, noteRows } from './research.mjs';
+import { overlay } from './values.mjs';
+
+/**
+ * OSM's values for these are ours, not a mapper's claim about the place: `research` is our dive-links
+ * marker and `status` is always `active`. A change under research's value there is nothing to suggest.
+ */
+const OWN_MARKERS = ['research', 'status'];
+
+const isEmpty = (value) => value === null || value === undefined || (Array.isArray(value) && value.length === 0);
+
+/** Whether research's value decides field `f` when research said `values`. */
+const researchWins = (f, values) => values !== null && values !== undefined && !IDENTITY_FIELDS.includes(f) && !isEmpty(values[f]);
+
+const sameRecord = (a, b) => {
+  const keys = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
+  return [...keys].every((key) => sameValue(a?.[key], b?.[key]));
+};
+
+/** `values` with the fields in `held` put back to what `last` held for them. */
+const holding = (values, last, held) => {
+  const out = { ...values };
+  for (const f of held) out[f] = last?.[f] ?? null;
+  return out;
+};
+
+/**
+ * The research layers to write for one researched site: the detail when it differs from what is
+ * stored, facts and research's notes when the stored ones come from another pass (or none are stored).
+ */
+const layersFor = (siteId, result, state, isNew) => {
+  const row = detailsRow(result);
+  const facts = factRows(result);
+  const notes = noteRows(result);
+  if (isNew) return { siteId, details: row, facts, notes };
+  const meta = state.layersMeta.get(siteId);
+  const details = detailsDiffer(state.details.get(siteId), row) ? row : null;
+  // A result with no facts and no notes has nothing to load, and over nothing a reload could clear —
+  // no facts, no open research note — it has nothing to do at all (a closed note stays either way).
+  const reload = layersStale(meta, result) && (facts.length > 0 || notes.length > 0 || meta?.clearable === true);
+  if (details === null && !reload) return null;
+  return { siteId, details, facts: reload ? facts : null, notes: reload ? notes : null };
+};
+
+/**
+ * @param desired [{ table, sourceId, kind, osm, research, result }] — every named, positioned OSM
+ *   place, with its research values and result when there is one
+ * @param state the catalogue as db.mjs `readState` reads it
+ * @param newId a UUIDv7 maker
+ */
+export const planImport = (desired, state, newId) => {
+  const plan = {
+    inserts: [],
+    updates: [],
+    provenance: [],
+    layers: [],
+    listed: {
+      keptCorrections: [],
+      bothChanged: [],
+      osmUnderResearch: [],
+      vanished: [],
+      kindChanged: [],
+      missingPlace: [],
+      skippedNo: [],
+      skippedWreck: [],
+      hiddenByResearch: [],
+      tombstoned: [],
+      merged: [],
+      likelyRekeyed: [],
+    },
+    counts: {
+      dive_sites: { inserted: 0, updated: 0, unchanged: 0 },
+      dive_centers: { inserted: 0, updated: 0, unchanged: 0 },
+    },
+  };
+
+  for (const want of desired) {
+    const { table, sourceId, kind, osm, research, result } = want;
+    if (osm === null || osm === undefined || typeof osm !== 'object') throw new Error(`${sourceId}: no OSM values`);
+    const osmProv = state.provenance.get(`osm:${sourceId}`);
+    const osmNew = capValues(table, osm);
+    const resNew = research === null ? null : capValues(table, research);
+
+    if (osmProv === undefined) {
+      if (research?.status === 'hidden') {
+        plan.listed.skippedNo.push(sourceId);
+        continue;
+      }
+      if (kind === 'wreck_candidate' && result?.verdict !== 'verified') {
+        plan.listed.skippedWreck.push(sourceId);
+        continue;
+      }
+      const id = newId();
+      plan.inserts.push({ table, id, sourceId, values: capValues(table, overlay(osm, research)) });
+      plan.provenance.push({ source: 'osm', source_id: sourceId, place_table: table, place_id: id, last_values: osmNew });
+      if (resNew !== null) {
+        plan.provenance.push({ source: 'research', source_id: sourceId, place_table: table, place_id: id, last_values: resNew });
+        plan.layers.push(layersFor(id, result, state, true));
+      }
+      plan.counts[table].inserted += 1;
+      continue;
+    }
+
+    const id = osmProv.place_id;
+    if (osmProv.place_table !== table) {
+      plan.listed.kindChanged.push({ id, sourceId });
+      continue;
+    }
+    const place = state.places.get(id);
+    if (place === undefined) {
+      plan.listed.missingPlace.push({ id, sourceId });
+      continue;
+    }
+    // Somebody deleted it since, or merged it into another place: either way it is finished with, and
+    // following its sources would only send every phone a changed copy of a row nobody sees. Left as it
+    // is, sources and research layers alike, and listed; only the reset brings it back.
+    if (place.deleted_at !== null && place.deleted_at !== undefined) {
+      plan.listed.tombstoned.push({ id, sourceId });
+      plan.counts[table].unchanged += 1;
+      continue;
+    }
+    if (place.values.status === 'merged') {
+      plan.listed.merged.push({ id, sourceId });
+      plan.counts[table].unchanged += 1;
+      continue;
+    }
+
+    const resProv = state.provenance.get(`research:${sourceId}`);
+    const osmLast = osmProv.last_values;
+    const resLast = resProv?.last_values ?? null;
+    // A result that is gone — deleted so the site is researched again — leaves research's last word in
+    // effect until the new one arrives, rather than turning the place back into its OSM tags meanwhile.
+    const resInEffect = resNew ?? resLast;
+    const expected = capValues(table, overlay(osmLast, resLast));
+    const target = capValues(table, overlay(osm, resInEffect));
+
+    const final = {};
+    const held = new Set();
+    const heldOsm = new Set();
+    for (const f of fieldsOf(table)) {
+      const current = place.values[f];
+      final[f] = current;
+      if (sameValue(current, expected[f])) final[f] = target[f];
+      else if (sameValue(target[f], current)) {
+        // The sources say what the place already holds.
+      } else if (sameValue(target[f], expected[f])) plan.listed.keptCorrections.push({ id, sourceId, field: f });
+      else {
+        plan.listed.bothChanged.push({ id, sourceId, field: f });
+        held.add(f);
+      }
+      if (!OWN_MARKERS.includes(f) && researchWins(f, resLast) && researchWins(f, resInEffect) && !sameValue(osmNew[f], osmLast[f])) {
+        plan.listed.osmUnderResearch.push({ id, sourceId, field: f });
+        heldOsm.add(f);
+      }
+    }
+
+    if (fieldsOf(table).some((f) => !sameValue(final[f], place.values[f]))) {
+      plan.updates.push({ table, id, values: final, readAt: place.readAt });
+      plan.counts[table].updated += 1;
+      if (final.status === 'hidden' && place.values.status !== 'hidden') plan.listed.hiddenByResearch.push({ id, sourceId });
+    } else {
+      plan.counts[table].unchanged += 1;
+    }
+
+    const osmNext = holding(osmNew, osmLast, new Set([...held, ...heldOsm]));
+    if (!sameRecord(osmNext, osmLast)) {
+      plan.provenance.push({ source: 'osm', source_id: sourceId, place_table: table, place_id: id, last_values: osmNext });
+    }
+    if (resNew !== null) {
+      const resNext = holding(resNew, resLast, held);
+      if (resProv === undefined || !sameRecord(resNext, resLast)) {
+        plan.provenance.push({ source: 'research', source_id: sourceId, place_table: table, place_id: id, last_values: resNext });
+      }
+    }
+    if (result !== null && result !== undefined) {
+      const layers = layersFor(id, result, state, false);
+      if (layers !== null) plan.layers.push(layers);
+    }
+  }
+
+  const wanted = new Set(desired.map((want) => want.sourceId));
+  for (const row of state.provenance.values()) {
+    if (row.source === 'osm' && !wanted.has(row.source_id)) {
+      plan.listed.vanished.push({ id: row.place_id, sourceId: row.source_id });
+    }
+  }
+  plan.listed.likelyRekeyed = rekeyPairs(plan, state);
+  return plan;
+};
+
+const folded = (name) =>
+  (name ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Metres between two points (haversine). */
+const metres = (a, b) => {
+  const rad = (deg) => (deg * Math.PI) / 180;
+  const h =
+    Math.sin(rad(b.latitude - a.latitude) / 2) ** 2 +
+    Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(rad(b.longitude - a.longitude) / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
+};
+
+/** How near a new place must be to a vanished one of the same name to be taken for it. */
+export const REKEY_METRES = 200;
+
+/**
+ * A mapper who redraws a node as a way gives the place a new key: the run inserts it as new and lists
+ * the old one as vanished. Pairs of the two — the same name, within 200 m, the same table — are listed
+ * so the admin can merge them; the run itself never decides two places are one.
+ */
+const rekeyPairs = (plan, state) => {
+  const pairs = [];
+  for (const gone of plan.listed.vanished) {
+    const old = state.places.get(gone.id);
+    if (old === undefined || old.values.location === null || old.values.location === undefined) continue;
+    for (const added of plan.inserts) {
+      if (added.table !== old.table || added.values.location === null) continue;
+      if (folded(added.values.name) !== folded(old.values.name)) continue;
+      if (metres(added.values.location, old.values.location) > REKEY_METRES) continue;
+      pairs.push({ id: gone.id, sourceId: gone.sourceId, newSourceId: added.sourceId });
+    }
+  }
+  return pairs;
+};
