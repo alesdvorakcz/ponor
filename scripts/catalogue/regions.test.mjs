@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { planRegions, readRegions } from './regions.mjs';
+import { planRegions, readRegions, regionRefsAfter } from './regions.mjs';
 
 const file = (content) => {
   const at = path.join(mkdtempSync(path.join(tmpdir(), 'catalogue-regions-')), 'regions.json');
@@ -72,4 +72,20 @@ test('planRegions: gone from the file — retired when unused, listed when a pla
 test('planRegions: a retired region back in the file comes back', () => {
   const plan = planRegions([{ id: 'z', name: 'Back', countries: [] }], stored([['z', 'Back', [], '2026-12-01T00:00:00Z']]), new Set());
   assert.deepEqual(plan.upserts, [{ id: 'z', name: 'Back', countries: [] }]);
+});
+
+test('regionRefsAfter: what sites will point at once the plan is written, divers’ places included', () => {
+  const state = {
+    places: new Map([
+      ['s1', { table: 'dive_sites', values: { region_id: 'r-old' } }],
+      ['s2', { table: 'dive_sites', values: { region_id: 'r-kept' } }],
+      ['c1', { table: 'dive_centers', values: {} }],
+    ]),
+    foreignRegionRefs: new Set(['r-diver']),
+  };
+  const plan = {
+    inserts: [{ table: 'dive_sites', id: 's3', values: { region_id: 'r-new' } }],
+    updates: [{ table: 'dive_sites', id: 's1', values: { region_id: null } }],
+  };
+  assert.deepEqual([...regionRefsAfter(plan, state)].sort(), ['r-diver', 'r-kept', 'r-new']);
 });

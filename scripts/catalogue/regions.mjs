@@ -50,3 +50,22 @@ export const planRegions = (fileRegions, stored, referenced) => {
     stillReferenced: gone.filter(([id]) => referenced.has(id)).map(([id]) => id),
   };
 };
+
+/**
+ * The regions sites will point at once `plan` is written: the imported sites' region after the plan, and
+ * whatever region a place with no provenance holds (the admin may have set one). Read before the plan,
+ * the refs would keep a region the same run takes off its last site, and retire it only a run later.
+ */
+export const regionRefsAfter = (plan, state) => {
+  const refs = new Set(state.foreignRegionRefs ?? []);
+  const updated = new Map(plan.updates.filter((row) => row.table === 'dive_sites').map((row) => [row.id, row.values]));
+  for (const [id, place] of state.places) {
+    if (place.table !== 'dive_sites') continue;
+    const regionId = (updated.get(id) ?? place.values).region_id;
+    if (regionId !== null && regionId !== undefined) refs.add(regionId);
+  }
+  for (const row of plan.inserts) {
+    if (row.table === 'dive_sites' && row.values.region_id) refs.add(row.values.region_id);
+  }
+  return refs;
+};

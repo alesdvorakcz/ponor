@@ -81,6 +81,7 @@ export const planImport = (desired, state, newId) => {
       skippedWreck: [],
       hiddenByResearch: [],
       tombstoned: [],
+      merged: [],
       likelyRekeyed: [],
     },
     counts: {
@@ -126,8 +127,19 @@ export const planImport = (desired, state, newId) => {
       plan.listed.missingPlace.push({ id, sourceId });
       continue;
     }
-    // Somebody deleted it since; the import never brings a place back (only the reset does).
-    if (place.deleted_at !== null && place.deleted_at !== undefined) plan.listed.tombstoned.push({ id, sourceId });
+    // Somebody deleted it since, or merged it into another place: either way it is finished with, and
+    // following its sources would only send every phone a changed copy of a row nobody sees. Left as it
+    // is, sources and research layers alike, and listed; only the reset brings it back.
+    if (place.deleted_at !== null && place.deleted_at !== undefined) {
+      plan.listed.tombstoned.push({ id, sourceId });
+      plan.counts[table].unchanged += 1;
+      continue;
+    }
+    if (place.values.status === 'merged') {
+      plan.listed.merged.push({ id, sourceId });
+      plan.counts[table].unchanged += 1;
+      continue;
+    }
 
     const resProv = state.provenance.get(`research:${sourceId}`);
     const osmLast = osmProv.last_values;
@@ -161,7 +173,7 @@ export const planImport = (desired, state, newId) => {
     if (fieldsOf(table).some((f) => !sameValue(final[f], place.values[f]))) {
       plan.updates.push({ table, id, values: final, readAt: place.readAt });
       plan.counts[table].updated += 1;
-      if (final.status === 'hidden' && place.values.status !== 'hidden') plan.listed.hiddenByResearch.push(id);
+      if (final.status === 'hidden' && place.values.status !== 'hidden') plan.listed.hiddenByResearch.push({ id, sourceId });
     } else {
       plan.counts[table].unchanged += 1;
     }

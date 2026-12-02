@@ -56,6 +56,24 @@ test('a restore carries the moment its row was read', () => {
   assert.equal(planReset(state).restores[0].readAt, '2026-12-02 10:00:00.123456+00');
 });
 
+test('the reset does not point a place back at a region that has been retired', () => {
+  const region = '019ad000-0000-7000-8000-0000000000a1';
+  let state = imported([want(element(1), result({ region: { id: region, proposal: null } }))]);
+  // planned without the region in the file, so research's value holds none: rebuild with it known
+  state = stateAfter(
+    planImport(
+      [{ ...want(element(1)), research: researchValues(result({ region: { id: region, proposal: null } }), new Set([region])).values, result: result({ region: { id: region, proposal: null } }) }],
+      emptyState(),
+      ids(),
+    ),
+  );
+  assert.equal(state.places.get('id-1').values.region_id, region);
+  state.places.get('id-1').values.region_id = null; // testing cleared it …
+  state.regions.set(region, { name: 'Malta', countries: ['MT'], deleted_at: new Date() }); // … and the region was retired
+  const restore = planReset(state).restores.find((row) => row.id === 'id-1');
+  assert.equal(restore, undefined, 'nothing to put back: the region it would point at is gone');
+});
+
 test('planReset leaves an untouched place alone and never touches a place without provenance', () => {
   const state = imported([want(element(1))]);
   state.places.set('diver-place', {

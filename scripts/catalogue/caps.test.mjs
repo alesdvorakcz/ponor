@@ -38,7 +38,11 @@ test('text is cut by code points, as left() counts them', () => {
 test('sets keep their first items, drop nulls, turn other members into text', () => {
   const names = Array.from({ length: 12 }, (_, i) => `n${i}`);
   assert.deepEqual(capValues('dive_sites', { alt_names: names }).alt_names, names.slice(0, 10));
-  assert.deepEqual(capValues('dive_sites', { entry: [null, 'a', 5] }).entry, ['a', '5']);
+  assert.deepEqual(capValues('dive_sites', { entry: [null, 'a'] }).entry, ['a']);
+  // The trigger writes a non-text member as jsonb text, which JS cannot reproduce exactly (`5.0`,
+  // `{"a": 1}`); a place holding one would differ from its last values on every run. Our mappers and
+  // research's schema only give text, so one is a bug, and it stops the run.
+  assert.throws(() => capValues('dive_sites', { entry: ['a', 5] }), /entry holds a member that is not text/);
   assert.deepEqual(capValues('dive_sites', { site_types: 'x' }).site_types, []);
   assert.deepEqual(capValues('dive_centers', { services: ['x'.repeat(50)] }).services, ['x'.repeat(40)]);
 });

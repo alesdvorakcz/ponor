@@ -16,7 +16,8 @@
 // skipped for good. A first load uploads megabytes, which a slow connection can take minutes over, so
 // the stamps phones read are taken last: once everything is written, one statement per pulled table
 // stamps every row the run wrote with `clock_timestamp()`, and the transaction is rolled back if more
-// than 30 seconds pass between that stamp and the commit.
+// than 30 seconds pass between that stamp and sending the commit. The commit's own round trip comes on
+// top of that, which the 30 seconds leave well inside the pull's minute.
 import { readFileSync } from 'node:fs';
 
 import { fieldsOf } from './fields.mjs';
@@ -198,15 +199,22 @@ export const readState = async (client) => {
 
   const layersMeta = new Map(
     (
-      // The stamps of the research pass stored for each site, and whether a reload has anything to
-      // clear: a fact, or a research note still open (a closed note is the admin's and stays).
-      await client.query(`select site_id, max(researched_at) as researched_at, max(research_version) as research_version,
-              bool_or(clearable) as clearable
-        from (select site_id, researched_at, research_version, true as clearable from public.dive_site_facts
+      // The research pass stored for each site, as one pair of stamps: its facts' when it has any (they
+      // are always replaced whole), else its newest research note's. Taken field by field across facts
+      // and notes the two could come from different passes — a closed note of a later pass, a result
+      // restored from git — and never match a result again, so the site would reload on every run.
+      // `clearable`: whether a reload has anything to clear — a fact, or a research note still open (a
+      // closed note is the admin's and stays).
+      await client.query(`select distinct on (site_id) site_id, researched_at, research_version,
+              exists (select 1 from public.dive_site_facts as f where f.site_id = stamped.site_id)
+              or exists (select 1 from public.dive_site_review_notes as n
+                          where n.site_id = stamped.site_id and n.research_version is not null and n.status = 'open')
+                as clearable
+        from (select site_id, researched_at, research_version, 0 as source_rank from public.dive_site_facts
               union all
-              select site_id, researched_at, research_version, status = 'open' from public.dive_site_review_notes
+              select site_id, researched_at, research_version, 1 from public.dive_site_review_notes
                where research_version is not null) as stamped
-       group by site_id`)
+       order by site_id, source_rank, researched_at desc nulls last, research_version desc nulls last`)
     ).rows.map((row) => [
       row.site_id,
       { researched_at: row.researched_at, research_version: row.research_version, clearable: row.clearable },
@@ -225,8 +233,16 @@ export const readState = async (client) => {
   const regionRefs = new Set(
     (await client.query('select distinct region_id from public.dive_sites where region_id is not null')).rows.map((row) => row.region_id),
   );
+  // The regions places without provenance point at (only the admin sets one), for `regionRefsAfter`.
+  const foreignRegionRefs = new Set(
+    (
+      await client.query(`select distinct region_id from public.dive_sites
+        where region_id is not null
+          and id not in (select place_id from public.catalogue_provenance where place_table = 'dive_sites')`)
+    ).rows.map((row) => row.region_id),
+  );
 
-  return { provenance, places, layersMeta, details, regions, regionRefs };
+  return { provenance, places, layersMeta, details, regions, regionRefs, foreignRegionRefs };
 };
 
 /** Whether the project says it is a test project (supabase/README.md, *Marking a project as a test project*). */
@@ -242,8 +258,9 @@ export const isTestProject = async (client) => {
 /**
  * Runs `write(run, stamp)` in one transaction. `run(sql, rows)` sends `rows` (when given) as one JSON
  * parameter; `stamp(table, ids)` sets `updated_at` on those rows of a pulled table, and is called last.
- * Commits only if the first stamp is still under 30 seconds old, and returns what `write` returned
- * with `ms`, how long the whole write took.
+ * Sends the commit only if the first stamp is still under 30 seconds old, and returns what `write`
+ * returned with `ms`, how long the whole write took. A connection lost after the commit was sent throws
+ * an error marked `outcomeUnknown`: the commit may have landed.
  */
 export const inTransaction = async (client, write) => {
   const started = Date.now();
@@ -258,17 +275,28 @@ export const inTransaction = async (client, write) => {
       JSON.stringify(ids),
     );
   };
+  let commitSent = false;
   await client.query('begin');
   try {
     await client.query("set local statement_timeout = '120s'");
     const out = await write(run, stamp);
     if (firstStamp !== null && Date.now() - firstStamp > MAX_WRITE_MS) {
-      throw new Error('the final stamp took longer than 30 s to commit, so nothing was written: run it again');
+      throw new Error('more than 30 s passed between the final stamp and the commit, so nothing was written: run it again');
     }
+    commitSent = true;
     await client.query('commit');
     return { ...out, ms: Date.now() - started };
   } catch (error) {
-    await client.query('rollback');
+    // A commit that went out and got no answer may have landed: say so, rather than "nothing was written".
+    if (commitSent) {
+      throw Object.assign(
+        new Error('the connection failed while the commit was on its way, so whether it was written is unknown: a dry run shows what the catalogue holds now'),
+        { outcomeUnknown: true, cause: error },
+      );
+    }
+    // The original error is the one to report, even when the rollback fails too (a dead connection
+    // rolls the transaction back on the server anyway).
+    await client.query('rollback').catch(() => {});
     throw error;
   }
 };

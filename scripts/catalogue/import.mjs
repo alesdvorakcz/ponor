@@ -18,7 +18,7 @@ import { loadOverpass, position, runtimeError } from '../osm/overpass.mjs';
 import { repoPaths, researchRepo } from '../research/paths.mjs';
 import { applyImport, connectionConfig, readState } from './db.mjs';
 import { planImport } from './plan.mjs';
-import { planRegions, readRegions } from './regions.mjs';
+import { planRegions, readRegions, regionRefsAfter } from './regions.mjs';
 import { readResults } from './research.mjs';
 import { describeError, formatSummary } from './summary.mjs';
 import { osmValues, researchValues } from './values.mjs';
@@ -114,7 +114,7 @@ async function main(argv, env) {
   try {
     const state = await readState(client);
     const plan = planImport(built.desired, state, uuidv7);
-    const regionPlan = planRegions(regions, state.regions, state.regionRefs);
+    const regionPlan = planRegions(regions, state.regions, regionRefsAfter(plan, state));
     console.log(
       formatSummary({ plan, regionPlan, built, researchFiles: results.length, osmAsOf: data.osm3s?.timestamp_osm_base ?? null, write }),
     );
@@ -129,7 +129,7 @@ async function main(argv, env) {
     }
     return 0;
   } catch (error) {
-    console.error(`${describeError(error, { connected: true })} Nothing was written.`);
+    console.error(`${describeError(error, { connected: true })}${error?.outcomeUnknown ? '' : ' Nothing was written.'}`);
     return 1;
   } finally {
     await client.end().catch(() => {});

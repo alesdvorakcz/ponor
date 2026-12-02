@@ -10,7 +10,7 @@ import path from 'node:path';
 
 import { uuidv7 } from 'uuidv7';
 
-import { applyImport, connectionConfig, isTestProject, readState } from './db.mjs';
+import { applyImport, connectionConfig, inTransaction, isTestProject, readState } from './db.mjs';
 import { freshCatalogue, integration } from './testing-db.mjs';
 import { fieldsOf, sameValue } from './fields.mjs';
 import { planImport } from './plan.mjs';
@@ -65,6 +65,34 @@ test('connectionConfig: a local throwaway needs no TLS', () => {
   const config = connectionConfig({ PONOR_DATABASE_URL: 'postgres://postgres:throwaway@localhost:55476/fresh' });
   assert.equal(config.ssl, false);
   assert.equal(config.database, 'fresh');
+});
+
+test('a connection lost while the commit is in flight says the outcome is unknown, not that nothing was written', async () => {
+  const sent = [];
+  const client = {
+    query: async (sql) => {
+      sent.push(sql);
+      if (sql === 'commit' || sql === 'rollback') throw Object.assign(new Error('Connection terminated unexpectedly'), { code: 'ECONNRESET' });
+      return { rowCount: 0, rows: [] };
+    },
+  };
+  await assert.rejects(inTransaction(client, async () => ({})), (error) => error.outcomeUnknown === true && /unknown/.test(error.message));
+  assert.ok(sent.includes('commit'));
+});
+
+test('a failure before the commit is rolled back and reported as itself, even when the rollback fails too', async () => {
+  const client = {
+    query: async (sql) => {
+      if (sql === 'rollback') throw new Error('rollback failed too');
+      return { rowCount: 0, rows: [] };
+    },
+  };
+  await assert.rejects(
+    inTransaction(client, async () => {
+      throw new Error('the real reason');
+    }),
+    (error) => error.message === 'the real reason' && error.outcomeUnknown !== true,
+  );
 });
 
 // ---- against a real Postgres --------------------------------------------------------------------
@@ -195,6 +223,26 @@ test('an edit made after the run read the catalogue is not overwritten: the run 
     await assert.rejects(applyImport(client, plan, noRegions), /changed since this run read it/);
     const { rows } = await client.query('select max_depth_m, altitude_m from public.dive_sites where id = $1', [siteId]);
     assert.deepEqual(rows[0], { max_depth_m: 77, altitude_m: null });
+  } finally {
+    await client.end();
+  }
+});
+
+test('a site’s research stamps come from its facts, whatever closed notes of other passes say', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    await applyImport(client, planImport(desired(), await readState(client), uuidv7), noRegions);
+    const site = (await client.query("select place_id from public.catalogue_provenance where source = 'osm' and place_table = 'dive_sites'")).rows[0].place_id;
+    // A note from a later pass the admin closed — then the result file went back to the earlier pass.
+    await client.query(
+      `insert into public.dive_site_review_notes (site_id, kind, note, status, research_version, researched_at)
+       values ($1, 'conflict', 'From a later pass.', 'closed', 2, '2026-12-20T00:00:00Z')`,
+      [site],
+    );
+    const state = await readState(client);
+    assert.equal(state.layersMeta.get(site).research_version, 1);
+    const again = planImport(desired(), state, uuidv7);
+    assert.deepEqual(again.layers, []);
   } finally {
     await client.end();
   }

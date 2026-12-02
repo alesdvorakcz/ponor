@@ -38,21 +38,25 @@ export const CAPS = {
 /** `left(value, n)`: the first n Unicode code points, as Postgres counts characters. */
 const cut = (value, n) => (typeof value === 'string' ? Array.from(value).slice(0, n).join('') : value);
 
-/** `cap_text_set`: not an array → []; JSON nulls dropped; the first `items`; each as text, cut. */
-const cutSet = (value, { items, each }) =>
-  Array.isArray(value)
-    ? value
-        .filter((item) => item !== null && item !== undefined)
-        .slice(0, items)
-        .map((item) => cut(typeof item === 'string' ? item : JSON.stringify(item), each))
-    : [];
+/**
+ * `cap_text_set`: not an array → []; JSON nulls dropped; the first `items`; each cut. The trigger writes
+ * a member that is not text as its jsonb text (`5.0`, `{"a": 1}`), which JS cannot spell the same way,
+ * so a place holding one would differ from its last values on every run. The import's sources only give
+ * text, so such a member is a bug, and it stops the run rather than rewriting the place for ever.
+ */
+const cutSet = (field, value, { items, each }) => {
+  if (!Array.isArray(value)) return [];
+  const kept = value.filter((item) => item !== null && item !== undefined).slice(0, items);
+  if (kept.some((item) => typeof item !== 'string')) throw new Error(`${field} holds a member that is not text`);
+  return kept.map((item) => cut(item, each));
+};
 
 /** A copy of `values` with every capped field that is present cut as the trigger would cut it. */
 export const capValues = (table, values) => {
   const out = { ...values };
   for (const [field, cap] of Object.entries(CAPS[table])) {
     if (!(field in out)) continue;
-    out[field] = 'text' in cap ? cut(out[field], cap.text) : cutSet(out[field], cap);
+    out[field] = 'text' in cap ? cut(out[field], cap.text) : cutSet(field, out[field], cap);
   }
   return out;
 };

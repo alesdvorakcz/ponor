@@ -66,8 +66,9 @@ refused whole. Run it again.
 clock (file 4), so a row that became visible more than a minute after its stamp could be skipped for
 good. A first load uploads several megabytes, which a slow connection can take a while over. So the
 rows are written first, and then one statement per table stamps every row the run wrote. If more than
-30 seconds pass between that stamp and the commit, the run rolls back and writes nothing. Run it
-again.
+30 seconds pass between that stamp and sending the commit, the run rolls back and writes nothing. Run
+it again. The commit's own round trip comes on top, well inside the minute. If the connection fails
+while the commit is on its way, the run says the outcome is unknown; a dry run shows what landed.
 
 ### What a run decides
 
@@ -85,7 +86,10 @@ again.
 
   A both-changed field keeps the source's previous value as its last value, so it is listed again on
   every run until #54 files it as a suggestion. `status` is one of the fields, so a place the admin
-  merged or hid stays merged or hidden.
+  hid stays hidden.
+- **A place merged into another, or deleted, since the last import is left as it is**, even when its
+  sources change, and listed. Following its sources would only send every phone a changed copy of a
+  row nobody sees. Only the reset brings it back.
 - **Research wins over OpenStreetMap**, except name, position and country, which stay OSM's.
   Research never renames or moves a place; it writes a review note. Where research found nothing (a
   null, an empty list), OSM's value stays. An OSM change under a value research set is listed and
@@ -126,7 +130,8 @@ Places are listed by our id and their source key (`node/123`), at most 20 per li
 - gone from OpenStreetMap (left as they are; the admin decides);
 - likely the same place under a new OSM key: a mapper redrew a node as a way, so the new key was
   added as a new place next to the old one (same name, within 200 m). The admin merges them;
-- deleted by someone since the last import (left deleted: only the reset brings a place back);
+- merged into another place, or deleted, since the last import (left as they are: only the reset
+  brings a place back);
 - retagged between site and centre (left as they are);
 - left out (verdict `no`, unverified charted wrecks);
 - research results with no OSM site;

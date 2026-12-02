@@ -35,6 +35,11 @@ export const planReset = (state) => {
     const research = state.provenance.get(`research:${row.source_id}`)?.last_values ?? null;
     const target = capValues(table, overlay(row.last_values, research));
     const values = Object.fromEntries(fieldsOf(table).map((f) => [f, target[f] ?? null]));
+    // A region retired since (it left regions.json once no site pointed at it) is not pointed at again.
+    if (values.region_id) {
+      const region = state.regions.get(values.region_id);
+      if (region === undefined || (region.deleted_at !== null && region.deleted_at !== undefined)) values.region_id = null;
+    }
     const differs =
       fieldsOf(table).some((f) => !sameValue(values[f], place.values[f])) ||
       (place.merged_into !== null && place.merged_into !== undefined) ||
@@ -83,7 +88,9 @@ async function main(argv, env) {
     return 0;
   } catch (error) {
     console.error(
-      error?.message === NOT_A_TEST_PROJECT ? NOT_A_TEST_PROJECT : `${describeError(error, { connected: true })} Nothing was changed.`,
+      error?.message === NOT_A_TEST_PROJECT
+        ? NOT_A_TEST_PROJECT
+        : `${describeError(error, { connected: true })}${error?.outcomeUnknown ? '' : ' Nothing was changed.'}`,
     );
     return 1;
   } finally {

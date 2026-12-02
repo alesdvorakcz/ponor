@@ -72,6 +72,7 @@ export const emptyState = () => ({
   details: new Map(),
   regions: new Map(),
   regionRefs: new Set(),
+  foreignRegionRefs: new Set(),
 });
 
 /**
@@ -86,6 +87,7 @@ export const stateAfter = (plan, before = emptyState()) => {
     details: new Map(before.details),
     regions: new Map(before.regions),
     regionRefs: new Set(before.regionRefs),
+    foreignRegionRefs: new Set(before.foreignRegionRefs),
   };
   for (const { table, id, values } of plan.inserts) {
     state.places.set(id, { table, values: structuredClone(values), merged_into: null, deleted_at: null });

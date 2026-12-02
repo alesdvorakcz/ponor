@@ -140,7 +140,7 @@ test('verdict no: a new place is skipped; an imported one is hidden', () => {
   const state = stateAfter(run([want(element(1), 'site', result())]));
   const plan = run([want(element(1), 'site', no)], state);
   assert.equal(plan.updates[0].values.status, 'hidden');
-  assert.deepEqual(plan.listed.hiddenByResearch, ['id-1']);
+  assert.deepEqual(plan.listed.hiddenByResearch, [{ id: 'id-1', sourceId: 'node/1' }]);
 });
 
 test('a verdict that flips from no back to verified unhides the place', () => {
@@ -151,14 +151,15 @@ test('a verdict that flips from no back to verified unhides the place', () => {
   assert.equal(plan.updates[0].values.status, 'active');
 });
 
-test('a place the admin merged keeps its status, and the import lists it', () => {
-  const state = stateAfter(run([want(element(1))]));
+test('a place the admin merged is left as it is, its sources changing or not, and the import lists it', () => {
+  const state = stateAfter(run([want(depthSite(30))]));
   const place = state.places.get('id-1');
   place.values.status = 'merged';
   place.merged_into = 'id-9';
-  const plan = run([want(element(1))], state);
+  const plan = run([want(depthSite(35))], state);
   nothingPlanned(plan);
-  assert.deepEqual(plan.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'status' }]);
+  assert.deepEqual(plan.listed.merged, [{ id: 'id-1', sourceId: 'node/1' }]);
+  assert.deepEqual(plan.listed.keptCorrections, []);
 });
 
 test('vanished and changed-kind places are listed and nothing is written for them', () => {
@@ -236,10 +237,10 @@ test('a new place with the same name far away is not taken for a re-key', () => 
   assert.deepEqual(plan.listed.likelyRekeyed, []);
 });
 
-test('a place somebody deleted since is listed, and stays deleted', () => {
-  const state = stateAfter(run([want(element(1))]));
+test('a place somebody deleted since is listed, and stays as it is when its sources change', () => {
+  const state = stateAfter(run([want(depthSite(30), 'site', result())]));
   state.places.get('id-1').deleted_at = new Date();
-  const plan = run([want(element(1))], state);
+  const plan = run([want(depthSite(35), 'site', result({ researched_at: '2026-12-09T00:00:00.000Z' }))], state);
   assert.deepEqual(plan.listed.tombstoned, [{ id: 'id-1', sourceId: 'node/1' }]);
   nothingPlanned(plan);
 });
