@@ -9,7 +9,7 @@
 // the outline it came from.
 import { existsSync, readFileSync } from 'node:fs';
 
-import { sameValue } from './fields.mjs';
+import { isCountryCode, sameValue } from './fields.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -46,14 +46,18 @@ const areaProblem = (area) => {
   }
   if (countries === undefined) return null;
   if (!Array.isArray(countries) || countries.length === 0) return 'an area whose countries are not a list of codes';
-  const bad = countries.find((code) => code !== null && !/^[A-Z]{2}$/.test(code));
+  const bad = countries.find((code) => code !== null && !isCountryCode(code));
   return bad === undefined ? null : `an area with a country that is not a two-letter code, ${JSON.stringify(bad)}`;
 };
 
-/** What is wrong with a region's keys or areas, or null. */
+/** What is wrong with a region's keys, countries or areas, or null. */
 const regionProblem = (region) => {
   const extra = unknownKey(region, REGION_KEYS);
   if (extra !== undefined) return `an unknown key, ${extra}`;
+  const { countries } = region;
+  if (countries !== undefined && !(Array.isArray(countries) && countries.every(isCountryCode))) {
+    return `countries that are not a list of two-letter codes, ${JSON.stringify(countries)}`;
+  }
   if (region.areas === undefined) return null;
   if (!Array.isArray(region.areas)) return 'areas that are not a list';
   return region.areas.map(areaProblem).find((problem) => problem !== null) ?? null;

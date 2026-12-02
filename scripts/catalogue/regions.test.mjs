@@ -76,6 +76,15 @@ test('readRegions says which country code is wrong, and not that the area is', (
   });
 });
 
+test('readRegions refuses countries of a region that are not a list of two-letter codes', () => {
+  const withCountries = (countries) => file(JSON.stringify([{ id: R1, name: 'Red Sea', countries }]));
+  for (const bad of ['AT', ['EGY'], ['at'], [null], [7], { 0: 'AT' }]) {
+    assert.throws(() => readRegions(withCountries(bad)), /Red Sea.*countr/, JSON.stringify(bad));
+  }
+  assert.deepEqual(readRegions(withCountries([]))[0].countries, []);
+  assert.deepEqual(readRegions(withCountries(['EG', 'SD']))[0].countries, ['EG', 'SD']);
+});
+
 test('readRegions refuses an id used twice, naming it', () => {
   const twice = [
     { id: R1, name: 'Red Sea', countries: ['EG'] },

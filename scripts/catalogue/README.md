@@ -164,7 +164,9 @@ and it asks again inside its transaction. On a marked project it:
   research batch.
 
 It never touches places divers created (no provenance row), dives, `dive_site_details` or
-`dive_regions`. **Run the import next**: it reloads research's facts and notes.
+`dive_regions`. **Run the import next**: it reloads research's facts and notes, and it gives a place
+that had been moved the country and region of OpenStreetMap's position again. Until then it keeps those
+of where it was moved to.
 
 ## Before the release
 

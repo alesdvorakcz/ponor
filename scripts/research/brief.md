@@ -471,7 +471,9 @@ with the entry's `lat` and `lon`:
 node scripts/research/regions.mjs --at '<lat>,<lon>' --repo '<repo>'
 ```
 
-It prints the region, or `null` when the position is in none. Yours is only to correct it:
+It prints the region, or `null` when the position is in none. A line that starts with `regions.json:`
+instead means the list itself is broken, which is not this site's fault: leave `region` as `null` and go
+on. Otherwise yours is only to correct it:
 
 - **`null`** when that answer is right. This is the usual case. It is also right to have no region when
   the site is alone in its area, or when a region there would carry its country's name (Malta, Palau).

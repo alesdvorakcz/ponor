@@ -9,11 +9,12 @@
 //   C ≠ E, T = C     the sources came round to the correction → nothing to do
 //   C ≠ E, T = E     a correction, the sources unchanged → keep C, list it
 //   C ≠ E, T ≠ both  both changed → keep C, list it; #54 will file T as a suggestion
+// For a place moved since, T's country and region are those of where it is now, not of OSM's position.
 // A source's last values then advance to what it said this run — except a both-changed field, and
 // an OSM change under a value research set, whose last value is held, so the disagreement is listed
 // again on every run until #54 files it rather than seen once and lost.
 import { capValues } from './caps.mjs';
-import { IDENTITY_FIELDS, fieldsOf, sameValue } from './fields.mjs';
+import { IDENTITY_FIELDS, fieldsOf, isCountryCode, sameValue } from './fields.mjs';
 import { detailsDiffer, detailsRow, factRows, layersStale, noteRows } from './research.mjs';
 import { overlay } from './values.mjs';
 
@@ -173,14 +174,16 @@ export const planImport = (desired, state, newId, lookUp) => {
     const held = new Set();
     const heldOsm = new Set();
     for (const f of inOrder(table)) {
-      // What OSM's position gave the place is the position's word, so a corrected one gives it anew. A
-      // place that is where OSM has it keeps OSM's answer, so nothing changes for it.
-      if (f === 'country' && final.location && !sameValue(final.location, osm.location)) {
+      // A moved place's country and region follow from where it is now. One that is where OSM has it
+      // keeps OSM's answer, whatever its country was corrected to: it is still inside its region.
+      const moved = f !== 'location' && final.location && !sameValue(final.location, osm.location);
+      if (f === 'country' && moved) {
         osmNew.country = lookUp.countryAt(final.location);
         target.country = osmNew.country;
       }
-      if (f === 'region_id' && final.location && !(sameValue(final.location, osm.location) && sameValue(final.country, osm.country))) {
-        osmNew.region_id = lookUp.regionAt(final.location, final.country);
+      if (f === 'region_id' && moved) {
+        const country = isCountryCode(final.country) ? final.country : osmNew.country;
+        osmNew.region_id = lookUp.regionAt(final.location, country);
         if (!researchWins(f, resInEffect)) target.region_id = osmNew.region_id;
       }
       const current = place.values[f];

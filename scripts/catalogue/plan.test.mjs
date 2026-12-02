@@ -197,6 +197,30 @@ test('a moved site whose country the admin corrected is looked up in that countr
   assert.deepEqual(plan.listed.keptCorrections.map((item) => item.field), ['location']);
 });
 
+test('a site that was not moved keeps its region whatever its country is corrected to', () => {
+  // Off OSM's country the list would give none, or another region, for a place still inside this one.
+  const strict = { ...lookUp, regionAt: () => B };
+  const again = (state) => planImport([inRegion(A)], state, ids(), strict);
+  for (const country of ['CZ', null, 'mt']) {
+    const state = stateAfter(run([inRegion(A)]));
+    state.places.get('id-1').values.country = country;
+    const plan = again(state);
+    assert.deepEqual(plan.updates, [], String(country));
+    assert.deepEqual(plan.listed.keptCorrections.map((item) => item.field), ['country'], String(country));
+    assert.equal(plan.counts.noRegion, 0, String(country));
+  }
+});
+
+test('a moved site whose country is cleared or not a code is looked up in the country of its position', () => {
+  for (const country of [null, 'id', 'Indonesia']) {
+    const state = stateAfter(run([inRegion(A)]));
+    Object.assign(state.places.get('id-1').values, { location: BALI, country });
+    const plan = run([inRegion(A)], state);
+    assert.equal(plan.updates[0].values.region_id, B, String(country));
+    assert.equal(plan.updates[0].values.country, country, String(country));
+  }
+});
+
 test('a site the reset puts back where OSM has it gets that place’s region at the next import', () => {
   const first = run([inRegion(A)]);
   let state = stateAfter(first);
