@@ -776,41 +776,55 @@ export function statementsOf(body: string): string[] {
 export interface ParsedRead {
   /** The table read from, or `upserted` for the CTE that `push_changes` renders. */
   readonly source: string;
+  /** The name a rendered row goes by. */
   readonly alias: string;
-  /** What each row is rendered by — the whole `jsonb_agg(...)` argument. */
+  /** What each row is rendered by: the `jsonb_agg(...)` argument, without its `order by`. */
   readonly render: string;
+  /** The name the filter knows the row by: the page's inner select, or the read's own alias. */
+  readonly whereAlias: string;
   /** The `where` clause, or `''` where there is none. */
   readonly where: string;
 }
 
 /**
- * The one shape either RPC is allowed to turn rows into a payload with:
+ * The two shapes an RPC is allowed to turn rows into a payload with:
  *
- *   select coalesce(jsonb_agg( <render> ), '[]'::jsonb) into v_rows
- *   from public.<table> as <alias> where <condition>;
+ *   select coalesce(jsonb_agg(<render>), '[]'::jsonb) into v_rows from upserted as <alias>;
  *
- * — or `from upserted as <alias>`, which is how `push_changes` renders what it just wrote.
+ * which is how `push_changes` renders what it just wrote, and, since the pulls answer in pages (#76):
+ *
+ *   select coalesce(jsonb_agg(<render> order by <alias>.updated_at, <alias>.id), '[]'::jsonb),
+ *          max(<alias>.updated_at)
+ *     into v_rows, v_last
+ *     from (select t.* from public.<table> as t
+ *            where <condition>
+ *            order by t.updated_at, t.id
+ *            limit v_left) as <alias>;
+ *
  * Read as data so the assertions can be about *what is rendered* and *what is filtered*,
- * rather than about whether some substring happens to appear somewhere in the file.
- * A `coalesce(jsonb_agg(...))` written any other way is simply not found, which is why the
- * tests also count these against the number of tables rather than sampling them.
+ * rather than about whether some substring happens to appear somewhere in the file. The page's
+ * order and its limit are in the shape itself: a read that orders or limits any other way — and so
+ * could skip a row between two pages — is simply not found, which is why the tests also count these
+ * against the number of tables rather than sampling them.
  */
 export function parseReads(body: string): ParsedRead[] {
-  const reads: ParsedRead[] = [];
-  const READ =
-    /select coalesce\(jsonb_agg\((.+?)\), '\[\]'::jsonb\) into v_rows from (public\.[a-z_][a-z0-9_]*|upserted) as ([a-z_][a-z0-9_]*)(.*?);/gis;
+  const PUSHED =
+    /select coalesce\(jsonb_agg\(([^;]+?)\), '\[\]'::jsonb\) into v_rows from upserted as ([a-z_][a-z0-9_]*);/gi;
+  const PAGED =
+    /select coalesce\(jsonb_agg\(([^;]+?) order by ([a-z_][a-z0-9_]*)\.updated_at, \2\.id\), '\[\]'::jsonb\), max\(\2\.updated_at\) into v_rows, v_last from \(\s*select t\.\* from public\.([a-z_][a-z0-9_]*) as t where ([^;]+?) order by t\.updated_at, t\.id limit v_left\s*\) as \2;/gi;
 
-  for (let match = READ.exec(body); match !== null; match = READ.exec(body)) {
-    const render = match[1];
-    const source = match[2];
-    const alias = match[3];
-    const tail = match[4] ?? '';
-    if (render === undefined || source === undefined || alias === undefined) {
-      throw new Error('Unreadable row rendering');
-    }
-    const where = /^\s*where\s+(.*)$/is.exec(tail)?.[1] ?? '';
-    reads.push({ source: source.replace(/^public\./, ''), alias, render: render.trim(), where: where.trim() });
+  const found: { readonly at: number; readonly read: ParsedRead }[] = [];
+  for (const match of body.matchAll(PUSHED)) {
+    const [, render, alias] = match;
+    if (render === undefined || alias === undefined) throw new Error('Unreadable row rendering');
+    found.push({ at: match.index, read: { source: 'upserted', alias, render: render.trim(), whereAlias: alias, where: '' } });
   }
-
-  return reads;
+  for (const match of body.matchAll(PAGED)) {
+    const [, render, alias, source, where] = match;
+    if (render === undefined || alias === undefined || source === undefined || where === undefined) {
+      throw new Error('Unreadable page');
+    }
+    found.push({ at: match.index, read: { source, alias, render: render.trim(), whereAlias: 't', where: where.trim() } });
+  }
+  return found.sort((one, other) => one.at - other.at).map(({ read }) => read);
 }
