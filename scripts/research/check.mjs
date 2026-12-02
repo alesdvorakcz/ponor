@@ -9,7 +9,7 @@ import { osmFacts } from '../osm/map.mjs';
 import { isListed, kindOf, loadDomainLists, publisherOf } from './domains.mjs';
 import { cachedPage, readPage } from './page.mjs';
 import { fileOf, repoPaths, researchRepo } from './paths.mjs';
-import { countWords, normalise, quoteFound } from './text.mjs';
+import { countWords, normalise, quoteFound, spelledIn } from './text.mjs';
 import { FIELDS, NUMBER_BOUNDS, pickValues, round } from './values.mjs';
 
 const VOCAB = {
@@ -28,6 +28,10 @@ const MAX_EVIDENCE_WORDS = 25;
 // A verdict rests on one sentence, not a keyword: "diving" alone proves nothing either way.
 const VERDICT_FIELDS = ['is_dive_site', 'notice'];
 const MIN_VERDICT_WORDS = 5;
+
+// What nobody sees in a name: control characters, and the marks that turn the direction of text or
+// take no room. The two joiners Persian and Indic names are written with are not among them.
+const INVISIBLE = /[\p{Cc}\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f]/u;
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isCount = (v) => Number.isInteger(v) && v >= 0;
@@ -114,7 +118,8 @@ function textError(field, value) {
   if (typeof value !== 'string' || value.trim() === '') return 'must be a non-empty string';
   if (value.length > MAX_TEXT) return `must be at most ${MAX_TEXT} characters`;
   if (!FIELDS.name.includes(field)) return null;
-  if (value !== value.trim()) return 'must not start or end with a space';
+  if (!/^\S+(?: \S+)*$/u.test(value)) return 'must be words with one plain space between them';
+  if (INVISIBLE.test(value)) return 'must hold no invisible character';
   return normalise(value) === '' ? 'must hold a letter or a digit' : null;
 }
 
@@ -246,7 +251,7 @@ async function checkSources(draft, pageOf, lists) {
   const out = new Map();
   for (const s of draft.sources) {
     if (isListed(s.url, lists.blocked)) {
-      out.set(s.n, { source: { ...s, kind: kindOf(s.url, s.kind, lists), final_url: null, read_at: null }, blocked: true, text: null });
+      out.set(s.n, { source: { ...s, kind: kindOf(s.url, s.kind, lists), final_url: null, read_at: null }, blocked: true, text: null, raw: null });
       continue;
     }
     const page = await readOnce(s.url);
@@ -259,6 +264,7 @@ async function checkSources(draft, pageOf, lists) {
       source: { ...s, kind, final_url: finalUrl, read_at: readable ? page.readAt : null },
       blocked,
       text: readable && !blocked ? normalise(page.text) : null,
+      raw: readable && !blocked ? page.text : null,
     });
   }
   return out;
@@ -276,7 +282,9 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
     // Only an exact match counts: a near match can be a changed number or a dropped "not", which
     // would publish what the page does not say.
     if (!info.blocked && info.text !== null) evidence_check = quoteFound(f.evidence, info.text) === 'exact' ? 'found' : 'not_found';
-    return { ...f, evidence_check, blocked: info.blocked, stated: valueStated(f, f.evidence) };
+    // The name is published as it is written, and a found quote ignores accents: the page has to spell it so.
+    const spelled = f.field !== 'name' || info.raw === null || spelledIn(f.value, info.raw);
+    return { ...f, evidence_check, blocked: info.blocked, stated: valueStated(f, f.evidence) && spelled };
   });
   const sources = [...checkedSources.values()].map((i) => i.source);
   if (osm.source) sources.push(osm.source);
@@ -333,6 +341,12 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
   // describe another place: a doubt about where or what it is, is a doubt about what it is called.
   const doubted = draft.review_notes.some((n) => ['identity', 'position', 'name'].includes(n.kind));
   values.name = doubted ? null : (published.find((f) => f.field === 'name')?.value ?? null);
+  // A name nothing proves is for the admin to look at; OpenStreetMap's stands meanwhile.
+  const names = decided.filter((f) => f.field === 'name');
+  if (names.length > 0 && !names.some((f) => f.published)) {
+    const why = [...new Set(names.map((f) => f.unpublished_because))].join(', ');
+    review_notes.push({ kind: 'conflict', note: `Sources call this place "${names[0].value}", not "${entry.name}". That name is not published (${why}), so OpenStreetMap's stands.` });
+  }
 
   const notice = has('notice', 'prohibited') ? 'prohibited' : has('notice', 'sensitive') ? 'sensitive' : null;
 

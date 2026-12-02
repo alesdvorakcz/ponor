@@ -23,8 +23,9 @@ import {
   wreckSunkYear,
 } from '../osm/map.mjs';
 import { position } from '../osm/overpass.mjs';
+import { spelling } from '../research/text.mjs';
 import { countryAt } from './country.mjs';
-import { IDENTITY_FIELDS, foldedName } from './fields.mjs';
+import { IDENTITY_FIELDS } from './fields.mjs';
 
 const trimmed = (value) => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
 
@@ -99,14 +100,25 @@ export const osmValues = (element, kind) => {
  */
 const otherNames = (compact, name, osm) => {
   if (name === null) return compact.alt_names;
-  const seen = new Set([foldedName(name)]);
+  const seen = new Set([spelling(name)]);
   return [osm.name, ...(compact.alt_names.length > 0 ? compact.alt_names : osm.alt_names)].filter((other) => {
-    const folded = foldedName(other);
-    if (seen.has(folded)) return false;
-    seen.add(folded);
+    const spelled = spelling(other);
+    if (seen.has(spelled)) return false;
+    seen.add(spelled);
     return true;
   });
 };
+
+/**
+ * The fields whose research value is put together from OSM's own, not found by research: a corrected
+ * wreck's name, and the other names under a corrected name where research found none. OSM changing
+ * them contradicts nothing. Without a result (it is being researched again) only the first is known.
+ */
+export const builtFromOsm = (result) =>
+  result && result.compact.alt_names.length === 0 && (result.compact.name ?? null) !== null ? ['wreck_name', 'alt_names'] : ['wreck_name'];
+
+/** The OSM name a result corrects, as the import stores a name; undefined when it corrects none. */
+export const correctedFrom = (result) => ((result?.compact.name ?? null) === null ? undefined : trimmed(result.osm.name));
 
 /**
  * One research result's values. `regionIds` are the regions in `regions.json`: a region the list does

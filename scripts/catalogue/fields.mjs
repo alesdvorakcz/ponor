@@ -79,14 +79,5 @@ export const sameValue = (a, b) => {
   return a === b;
 };
 
-/** A name as names are compared: case, accents and the width of spaces aside. */
-export const foldedName = (name) =>
-  (name ?? '')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-
 /** Whether a value is spelled as a country's two-letter code; not whether the country exists. */
 export const isCountryCode = (value) => typeof value === 'string' && /^[A-Z]{2}$/.test(value);

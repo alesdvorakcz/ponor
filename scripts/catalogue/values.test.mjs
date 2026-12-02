@@ -122,6 +122,10 @@ test('research: a corrected name is the place’s, and OpenStreetMap’s stays a
   // OSM takes the correction over: its name is no other name any more.
   assert.deepEqual(of({ name: 'Soto-umi' }, { name: 'Soto-Umi' }).alt_names, []);
 
+  // A name that differs in its accents or in Japanese voicing marks is still one to find it by.
+  assert.deepEqual(of({ name: 'Cannón' }, { name: 'Cannon' }).alt_names, ['Cannon']);
+  assert.deepEqual(of({ name: 'ババ' }, { name: 'ハハ' }).alt_names, ['ハハ']);
+
   const untouched = of({ alt_names: ['Me 109'] }, { name: 'Messerschmit' });
   assert.equal(untouched.name, null);
   assert.deepEqual(untouched.alt_names, ['Me 109']);

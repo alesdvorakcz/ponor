@@ -367,3 +367,12 @@ test('the schema takes a result from before corrected names, and only a name tha
     assert.ok(schemaErrors(bad).some((e) => e.includes('/compact/name')), String(name).slice(0, 5));
   }
 });
+
+test('the corrected name is no other name of the place', () => {
+  const checked = makeChecked();
+  checked.values.name = 'The Old Wreck';
+  const errors = validateTexts(goodTexts(), checked, regions);
+  assert.deepEqual(errors, ['alt name "the old wreck" is the site\'s corrected name']);
+  checked.values.name = 'Wreck of the Test';
+  assert.deepEqual(validateTexts(goodTexts(), checked, regions), []);
+});

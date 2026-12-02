@@ -94,7 +94,9 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
   moves a place; it writes a review note. It gives a place another name only where a published fact
   says OSM's is wrong. OSM's name then becomes one of its other names, and a wreck's own name follows.
   Where research found nothing (a null, an empty list), OSM's value stays. An OSM change under a value research set is listed and
-  kept for #54, like a both-changed field.
+  kept for #54, like a both-changed field, unless OSM came round to what the place or research says. A
+  corrected name is measured from the name OSM had when the site was researched, so a name OSM has
+  changed since then is listed even at the first import.
 - **Unchanged inputs write nothing.** No `updated_at` moves, so no phone downloads anything again.
 
 ### Research results
@@ -131,12 +133,14 @@ Places are listed by our id and their source key (`node/123`), at most 20 per li
 - kept corrections;
 - both changed;
 - OSM changed under a research value (not counting `region_id`, `research` and `status`, whose OSM
-  values are our own);
+  values are our own, or what a corrected name built from OSM's values);
+- names corrected by research in this run, with the old and the new name;
 - imported sites whose region comes from research, not from their position;
 - hidden by research;
 - gone from OpenStreetMap (left as they are; the admin decides);
 - likely the same place under a new OSM key: a mapper redrew a node as a way, so the new key was
-  added as a new place next to the old one (same name, within 200 m). The admin merges them;
+  added as a new place next to the old one (same name or one of its other names, within 200 m). The
+  admin merges them;
 - merged into another place, or deleted, since the last import (left as they are: only the reset
   brings a place back);
 - retagged between site and centre (left as they are);

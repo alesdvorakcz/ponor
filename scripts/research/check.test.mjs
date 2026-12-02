@@ -651,8 +651,45 @@ test('a name its quote does not give is not published, part of a word included',
     assert.equal(byId(checked, 'n1').unpublished_because, 'value_not_in_quote', name);
     assert.equal(checked.values.name, null, name);
   }
-  const accents = await run(draftWith([YES, named('Cannón-Reef')]), { 'https://a.example/': REEF });
-  assert.equal(accents.values.name, 'Cannón-Reef');
+});
+
+test('a name is published only as its page spells it; case, spaces and the shape of a dash or an apostrophe aside', async () => {
+  const of = async (name, text, quote) => {
+    const checked = await run(draftWith([named(name, 1, quote)]), { 'https://a.example/': text });
+    assert.equal(byId(checked, 'n1').evidence_check, 'found', name);
+    return byId(checked, 'n1').unpublished_because;
+  };
+  const dive = 'We dive Cannon Reef';
+  for (const [name, text, quote] of [
+    ['Cannón Reef', dive, dive],
+    ['CANNÓN *reef*!', dive, dive],
+    ['Cannon-Reef', dive, dive],
+    ['ババ', 'ダイビング: ハハ (沖縄)', 'ハハ'],
+    ['Cannon Reef', 'We dive Cannón Reef', 'We dive Cannón Reef'],
+  ]) {
+    assert.equal(await of(name, text, quote), 'value_not_in_quote', name);
+  }
+  for (const [name, text, quote] of [
+    ['Cannon Reef', 'CANNON\n REEF is a dive for all levels', 'CANNON REEF is a dive'],
+    ["Diver's Cave – North", 'We dive Diver’s Cave - North', 'We dive Diver’s Cave - North'],
+    ['Soto\u2011umi', 'We dive Soto-umi', 'We dive Soto-umi'],
+    ['ババ', 'ダイビング: ババ (沖縄)', 'ババ'],
+    ['Cannon Reef', 'We dive Can\u00adnon Reef', 'We dive Cannon Reef'],
+  ]) {
+    assert.equal(await of(name, text, quote), null, name);
+  }
+});
+
+test('a name no source proves is left for the admin, and the place stays as it was', async () => {
+  const onDirectory = draftWith([YES, named('Cannon Reef', 2)], [src(1, 'https://a.example/'), src(2, 'https://dir1.example/a')]);
+  const checked = await run(onDirectory, { 'https://a.example/': REEF, 'https://dir1.example/a': REEF });
+  assert.equal(checked.verdict, 'verified');
+  assert.equal(checked.values.name, null);
+  assert.equal(checked.review_notes.length, 1);
+  assert.equal(checked.review_notes[0].kind, 'conflict');
+  assert.match(checked.review_notes[0].note, /"Cannon Reef".*"Test Wreck".*single_directory/);
+  const published = await run(draftWith([YES, named('Cannon Reef')]), { 'https://a.example/': REEF });
+  assert.deepEqual(published.review_notes, []);
 });
 
 test('a name one directory gives is not published; two directories that agree publish it', async () => {
@@ -686,7 +723,13 @@ test('validateDraft: a name is one name, the site’s own, and not the one OpenS
     [[{ ...named('Cannon Reef'), scope: 'area' }], /facts\[0\]\.scope for name must be site/],
     [[named('')], /facts\[0\]\.value for name must be a non-empty string/],
     [[named(7)], /facts\[0\]\.value for name must be a non-empty string/],
-    [[named(' Cannon Reef')], /facts\[0\]\.value for name must not start or end with a space/],
+    [[named(' Cannon Reef')], /facts\[0\]\.value for name must be words with one plain space between them/],
+    [[named('Cannon  Reef')], /one plain space between them/],
+    [[named('Cannon\nReef')], /one plain space between them/],
+    [[named('Cannon\u00a0Reef')], /one plain space between them/],
+    [[named('Cannon\u0007Reef')], /facts\[0\]\.value for name must hold no invisible character/],
+    [[named('Cannon\u202eReef')], /must hold no invisible character/],
+    [[named('Can\u00adnon')], /must hold no invisible character/],
     [[named('؟')], /facts\[0\]\.value for name must hold a letter or a digit/],
     [[named('x'.repeat(256))], /facts\[0\]\.value for name must be at most 255 characters/],
   ];
@@ -695,4 +738,6 @@ test('validateDraft: a name is one name, the site’s own, and not the one OpenS
     assert.equal(errors.length, 1, `${message}: ${errors.join('; ')}`);
     assert.match(errors[0], message);
   }
+  // Persian and Indic names are written with joiners.
+  assert.deepEqual(errorsOf([named('می\u200cخواهم')]), []);
 });

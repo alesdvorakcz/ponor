@@ -11,7 +11,7 @@ import { loadDomainLists } from './domains.mjs';
 import { cachedPage } from './page.mjs';
 import { fileOf, repoPaths, researchRepo } from './paths.mjs';
 import { uncommittedSites } from './state.mjs';
-import { normalise, wordRuns } from './text.mjs';
+import { normalise, spelling, wordRuns } from './text.mjs';
 
 export const RESEARCH_VERSION = 1;
 export const COPY_RUN_WORDS = 8;
@@ -95,6 +95,7 @@ export function validateTexts(texts, checked, regions) {
     for (const name of alt) {
       if (typeof name !== 'string' || name.trim() === '') errors.push('alt_names entries must be non-empty strings');
       else if (name.length > CAPS.line) errors.push(`alt name "${name}" is longer than ${CAPS.line} characters`);
+      else if (checked.values.name && spelling(name) === spelling(checked.values.name)) errors.push(`alt name "${name}" is the site's corrected name`);
       else if (!given.has(normalise(name))) errors.push(`alt name "${name}" is not given by a published alt_name fact`);
     }
   }

@@ -213,8 +213,9 @@ A fact is one **field**, one **value**, one **scope**, one **source** and one **
   only its conversion, never itself: "100 ft" is never 100. The check compares them to one decimal.
   A figure the quote spells in words ("eighteen metres") or does not give at all is not published
   (`value_not_in_quote`).
-- **A `name` fact's quote holds the name**, every word of it in that order. Otherwise it is not
-  published (`value_not_in_quote`).
+- **A `name` fact's quote holds the name**, every word of it in that order, and the page spells it
+  as you do: every letter, accent and hyphen (only capitals and spaces may differ). Otherwise it is
+  not published (`value_not_in_quote`). Write it in plain single spaces, with no line break.
 - **Scope** is `site` when the source speaks of this site, `area` when it speaks of the wider area
   (a coast, a lake, an island, a region: "visibility in the Red Sea is 20–30 m"). Area facts count
   only for fields no site fact covers.
@@ -320,7 +321,7 @@ name over and keeps OSM's as another name, so do not record OSM's name as an `al
 - **One name per site**: every `name` fact holds the same name, letter for letter. When sources spell
   it differently, take the spelling most of them use and record the others as `alt_name`.
 - **The quote holds the name**, and the directory rule applies: a name only one directory gives is
-  not published, and OSM's name stays.
+  not published, and OSM's name stays. The check then leaves the admin a note with your name.
 
 ### The draft
 

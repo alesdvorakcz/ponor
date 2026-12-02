@@ -15,6 +15,25 @@ export function normalise(s) {
     .trim();
 }
 
+// A name as names are compared: accents and every letter kept (`normalise` drops accents, and with
+// them what tells ハハ from ババ), only case, spaces and the shape of a dash or an apostrophe aside.
+export function spelling(s) {
+  return s
+    .normalize('NFC')
+    .replace(/\u00ad/g, '')
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/[\u2018\u2019\u02bc\u2032`´]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+// Whether the text holds the name spelled that way, not as part of a longer word.
+export function spelledIn(name, text) {
+  const escaped = spelling(name).replace(/[\\^$.*+?()[\]{}|/-]/g, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
+  return new RegExp(`(?<![\\p{L}\\p{N}\\p{M}])${escaped}(?![\\p{L}\\p{N}\\p{M}])`, 'u').test(spelling(text));
+}
+
 export function countWords(s) {
   const n = normalise(s);
   return n === '' ? 0 : n.split(' ').length;

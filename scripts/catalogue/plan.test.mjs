@@ -412,7 +412,10 @@ test('an update carries the moment its row was read', () => {
 
 // ---- #118: a name research corrected ------------------------------------------------------------
 
-const corrected = (name) => result({ compact: { ...result().compact, name } });
+/** A result that corrects the name OSM had when the site was researched, `seen`. */
+const corrected = (name, { seen = 'Cannon Ref', ...compact } = {}) =>
+  result({ osm: { ...result().osm, name: seen }, compact: { ...result().compact, name, ...compact } });
+const NAME = [{ id: 'id-1', sourceId: 'node/1', field: 'name' }];
 const siteNamed = (name, tags = {}) => element(1, { name, ...tags });
 
 test('a corrected name goes in and every later import keeps it', () => {
@@ -445,9 +448,78 @@ test('a corrected name never takes the place of one the admin gave', () => {
 test('OSM renaming a place under a corrected name is listed, and the corrected name stays', () => {
   const state = stateAfter(run([want(siteNamed('Cannon Ref'), 'site', corrected('Cannon Reef'))]));
   const plan = run([want(siteNamed('Cannon Bay'), 'site', corrected('Cannon Reef'))], state);
-  assert.deepEqual(plan.listed.osmUnderResearch, [{ id: 'id-1', sourceId: 'node/1', field: 'name' }]);
+  assert.deepEqual(plan.listed.osmUnderResearch, NAME);
   assert.equal(plan.updates[0].values.name, 'Cannon Reef');
   assert.deepEqual(plan.updates[0].values.alt_names, ['Cannon Bay']);
+  const again = run([want(siteNamed('Cannon Bay'), 'site', corrected('Cannon Reef'))], stateAfter(plan, state));
+  nothingPlanned(again);
+  assert.deepEqual(again.listed.osmUnderResearch, NAME);
+  // Researched again, under the new name: the disagreement is settled.
+  const settled = run([want(siteNamed('Cannon Bay'), 'site', corrected('Cannon Reef', { seen: 'Cannon Bay' }))], stateAfter(plan, state));
+  assert.deepEqual(settled.listed.osmUnderResearch, []);
+  assert.equal(settled.provenance.find((row) => row.source === 'osm').last_values.name, 'Cannon Bay');
+});
+
+test('a correction of a name OSM has changed since the research is listed on every run', () => {
+  const desired = [want(siteNamed('Cannon Point'), 'site', corrected('Cannon Reef'))];
+  const imported = stateAfter(run([want(siteNamed('Cannon Ref'))]));
+  for (const before of [emptyState(), imported, stateAfter(run([want(siteNamed('Cannon Point'))]))]) {
+    const plan = run(desired, before);
+    assert.deepEqual(plan.listed.osmUnderResearch, NAME);
+    assert.equal((plan.inserts[0] ?? plan.updates[0]).values.name, 'Cannon Reef');
+    const again = run(desired, stateAfter(plan, before));
+    nothingPlanned(again);
+    assert.deepEqual(again.listed.osmUnderResearch, NAME);
+  }
+  // What research saw, spelled with spaces around it, is the same name.
+  assert.deepEqual(run([want(siteNamed('Cannon Ref'), 'site', corrected('Cannon Reef', { seen: ' Cannon Ref ' }))]).listed.osmUnderResearch, []);
+});
+
+test('OSM taking over a value research set is nothing to list, and its last value advances', () => {
+  const state = stateAfter(run([want(siteNamed('Cannon Ref'), 'site', corrected('Cannon Reef'))]));
+  const plan = run([want(siteNamed('Cannon Reef'), 'site', corrected('Cannon Reef'))], state);
+  assert.deepEqual(plan.listed.osmUnderResearch, []);
+  assert.equal(plan.provenance.find((row) => row.source === 'osm').last_values.name, 'Cannon Reef');
+  const depth = stateAfter(run([want(depthSite(30), 'site', result())]));
+  const came = run([want(depthSite(16), 'site', result())], depth);
+  assert.deepEqual(came.listed.osmUnderResearch, []);
+  assert.equal(came.provenance.find((row) => row.source === 'osm').last_values.max_depth_m, 16);
+});
+
+test('OSM taking over what the admin gave instead of research’s value is nothing to list', () => {
+  const state = stateAfter(run([want(depthSite(30), 'site', result())]));
+  state.places.get('id-1').values.max_depth_m = 20;
+  const plan = run([want(depthSite(20), 'site', result())], state);
+  assert.deepEqual(plan.listed.osmUnderResearch, []);
+});
+
+test('what a corrected name builds from OSM’s own values is not listed against them', () => {
+  const named = (tags, name = 'Cannon Ref') => want(siteNamed(name, tags), 'site', corrected('Cannon Reef'));
+  const state = stateAfter(run([named({ historic: 'wreck' })]));
+  const other = run([named({ historic: 'wreck', alt_name: 'Kanonen' })], state);
+  assert.deepEqual(other.updates[0].values.alt_names, ['Cannon Ref', 'Kanonen']);
+  assert.deepEqual(other.listed.osmUnderResearch, []);
+  assert.deepEqual(run([named({ historic: 'wreck' }, 'Cannon Bay')], state).listed.osmUnderResearch, NAME);
+  // Other names research found itself are its own value, as any field's is.
+  const own = corrected('Cannon Reef', { alt_names: ['The Cannons'] });
+  const ownState = stateAfter(run([want(siteNamed('Cannon Ref'), 'site', own)]));
+  const under = run([want(siteNamed('Cannon Ref', { alt_name: 'Kanonen' }), 'site', own)], ownState);
+  assert.deepEqual(under.listed.osmUnderResearch, [{ id: 'id-1', sourceId: 'node/1', field: 'alt_names' }]);
+});
+
+test('names the run takes from research are listed with the old one', () => {
+  const desired = [want(siteNamed('Cannon Ref'), 'site', corrected('Cannon Reef'))];
+  const renamed = [{ id: 'id-1', sourceId: 'node/1', from: 'Cannon Ref', to: 'Cannon Reef' }];
+  const first = run(desired);
+  assert.deepEqual(first.listed.renamedByResearch, renamed);
+  assert.deepEqual(run(desired, stateAfter(first)).listed.renamedByResearch, []);
+  const imported = stateAfter(run([want(siteNamed('Cannon Ref'))]));
+  assert.deepEqual(run(desired, imported).listed.renamedByResearch, renamed);
+  // OSM's own rename is not research's.
+  assert.deepEqual(run([want(siteNamed('Cannon Bay'))], imported).listed.renamedByResearch, []);
+  assert.deepEqual(run([want(siteNamed('Cannon Ref'), 'site', result())]).listed.renamedByResearch, []);
+  // OSM has the corrected name already.
+  assert.deepEqual(run([want(siteNamed('Cannon Reef'), 'site', corrected('Cannon Reef'))]).listed.renamedByResearch, []);
 });
 
 test('a place with a corrected name is still paired with its re-keyed element, which has OSM’s name', () => {
@@ -459,4 +531,12 @@ test('a place with a corrected name is still paired with its re-keyed element, w
   // The new element was researched before the import that inserts it.
   const researched = { ...corrected('Cannon Reef'), key: 'osm:way/9' };
   assert.deepEqual(run([want(rekeyed, 'site', researched)], stateAfter(run([old(null)]))).listed.likelyRekeyed, pair);
+});
+
+test('a corrected place OSM renamed before it was redrawn is paired by the name OSM had last', () => {
+  const near = (id, name, over = {}) => ({ ...at(id, name, 28.572, 34.537), ...over });
+  let state = stateAfter(run([want(near(1, 'Cannon Ref'), 'site', corrected('Cannon Reef'))]));
+  state = stateAfter(run([want(near(1, 'Cannon Bay'), 'site', corrected('Cannon Reef'))], state), state);
+  const plan = run([want(near(9, 'Cannon Bay', { type: 'way' }))], state);
+  assert.deepEqual(plan.listed.likelyRekeyed, [{ id: 'id-1', sourceId: 'node/1', newSourceId: 'way/9' }]);
 });
