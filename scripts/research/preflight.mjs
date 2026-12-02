@@ -3,7 +3,7 @@
 // no site's, so next.mjs asks before it claims a site and fail.mjs before it logs a failure.
 import path from 'node:path';
 
-const AGENT_SCRIPTS = ['./page.mjs', './check.mjs', './finish.mjs'];
+const AGENT_SCRIPTS = ['./page.mjs', './check.mjs', './regions.mjs', './finish.mjs'];
 const ROOT = path.join(import.meta.dirname, '..', '..');
 
 /**

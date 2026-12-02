@@ -44,6 +44,7 @@ export const formatSummary = ({ plan, regionPlan, built, researchFiles, osmAsOf,
   const lines = [
     `OpenStreetMap${osmAsOf ? ` (data as of ${osmAsOf})` : ''}: ${sites} sites and wreck candidates, ${centres} centres; left out ${built.skipped.unnamed} unnamed, ${built.skipped.noPosition} without a position`,
     `Places without a country: ${built.noCountry} (in open water, or no border near)`,
+    `Sites without a region: ${built.noRegion}`,
     `Research results read: ${researchFiles}${built.researchWithoutSite.length ? ` (${built.researchWithoutSite.length} with no OSM site to go to)` : ''}`,
     counts('dive_sites', plan.counts.dive_sites),
     counts('dive_centers', plan.counts.dive_centers),
@@ -55,6 +56,7 @@ export const formatSummary = ({ plan, regionPlan, built, researchFiles, osmAsOf,
   const lists = [
     ...LISTS.map(([key, title]) => formatList(title, plan.listed[key] ?? [])),
     formatList('research results with no OSM site', built.researchWithoutSite),
+    formatList('region from research, not from the position', built.regionByResearch),
     formatList('regions gone from regions.json but still used', regionPlan.stillReferenced),
   ].filter(Boolean);
   if (lists.length > 0) lines.push('Listed:', ...lists);

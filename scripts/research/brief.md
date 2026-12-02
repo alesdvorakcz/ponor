@@ -414,7 +414,7 @@ Its shape, abridged (most sources and facts left out):
   "source_level": { "text": "A local dive centre recommends it for advanced divers trained for depth.", "sources": [2] },
   "suitable_for": "advanced",
   "suitable_for_basis": ["f2", "f8"],
-  "region": { "proposal": { "name": "Kvarner Gulf", "countries": ["HR"] } },
+  "region": null,
   "alt_names": ["Old Steamer"]
 }
 ```
@@ -462,16 +462,26 @@ leave it `null`.
 
 ### `region`
 
-`regions.json` is a list of `{ "id": "…", "name": "Kvarner Gulf", "countries": ["HR"] }`.
+`regions.json` is the list of dive regions: large areas such as *Red Sea*, *Andaman Sea* or *Alpine
+Lakes*, each with an `id`, a `name` and the countries it spans. A region does not depend on a country
+and may span several. **Every site already gets the region its position lies in.** Ask which one it is,
+with the entry's `lat` and `lon`:
 
-- If an entry clearly holds this site (its name and countries fit where the site is), give
-  `{ "id": "<that id>" }`.
-- Otherwise propose one: `{ "proposal": { "name": "…", "countries": ["…"] } }` — an English name
-  divers would know for the dive region (a gulf, an island group, a lake, a stretch of coast, a
-  famous dive area), not a municipality or an administrative unit unless divers call it that, and
-  the two-letter upper-case ISO country codes of every country it spans. Published `region` facts
-  and the position help. Until the owner fills `regions.json`, every region is a proposal.
-- Never both an `id` and a `proposal`. `null` only when you cannot tell.
+```
+node scripts/research/regions.mjs --at '<lat>,<lon>' --repo '<repo>'
+```
+
+It prints the region, or `null` when the position is in none. Yours is only to correct it:
+
+- **`null`** when that answer is right. This is the usual case. It is also right to have no region when
+  the site is alone in its area, or when a region there would carry its country's name (Malta, Palau).
+- **`{ "id": "<id from regions.json>" }`** when the published facts put the site in another region of
+  the list.
+- **`{ "proposal": { "name": "…", "countries": ["…"] } }`** when no region of the list fits and divers
+  know a **large** one by name: a sea, an island group, a lake district. Give an English name and the
+  two-letter upper-case ISO codes of every country it spans. A single lake, bay, town, island, park or
+  dive area inside a larger region is never a proposal: the larger region is the site's region.
+- Never both an `id` and a `proposal`.
 
 ### `alt_names`
 

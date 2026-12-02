@@ -13,12 +13,12 @@ import { preflight } from './preflight.mjs';
 
 const SCRIPTS = path.join(import.meta.dirname, '..');
 
-// A copy of scripts/research and scripts/osm in a folder with no node_modules above it, so every
+// A copy of scripts/research and the folders it imports from, in a folder with no node_modules above it, so every
 // package the scripts import is missing, as after a pull that added one. Its real path, because a
 // script runs its main only when started by that path, and macOS's temp folder sits behind a link.
 function bareCheckout() {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'ponor-bare-')));
-  for (const dir of ['research', 'osm']) cpSync(path.join(SCRIPTS, dir), path.join(root, 'scripts', dir), { recursive: true });
+  for (const dir of ['research', 'osm', 'catalogue']) cpSync(path.join(SCRIPTS, dir), path.join(root, 'scripts', dir), { recursive: true });
   return root;
 }
 
@@ -101,4 +101,11 @@ test('any other load error says npm install first, then to fix the script it nam
   const line = await preflight({ load });
   assert.match(line, /does not provide an export named/);
   assert.match(line, /npm install.*if it still fails, fix finish\.mjs/);
+});
+
+test('the region lookup the writer runs is checked too', async () => {
+  const load = async (script) => {
+    if (script === './regions.mjs') throw new Error("Cannot find package '@rapideditor/country-coder'");
+  };
+  assert.match(await preflight({ load }), /regions\.mjs fails to load.*country-coder/);
 });

@@ -25,7 +25,7 @@ test('checkOverpass stops a partial or empty answer', () => {
 
 test('buildDesired: what goes in, what is left out, and research by key', () => {
   const results = [result({ key: 'osm:node/1' }), result({ key: 'osm:node/4' }), result({ key: 'osm:node/99' }), result({ key: 'osm:way/3' })];
-  const built = buildDesired(elements, results, new Set());
+  const built = buildDesired(elements, results, []);
   assert.deepEqual(
     built.desired.map((want) => [want.sourceId, want.table, want.kind, want.research !== null]),
     [
@@ -40,6 +40,41 @@ test('buildDesired: what goes in, what is left out, and research by key', () => 
   assert.equal(built.skipped.unnamed, 1);
   assert.deepEqual(built.researchWithoutSite.sort(), ['node/99', 'way/3']);
   assert.equal(built.noCountry, 0);
+});
+
+const R1 = '019ad000-0000-7000-8000-0000000000a1';
+const R2 = '019ad000-0000-7000-8000-0000000000a2';
+// The fixture's sites lie between 35.90 and 35.95 north; node/2 is the one at 35.95.
+const REGIONS = [
+  { id: R1, name: 'South', countries: ['MT'], areas: [{ box: [35.5, 14, 35.94, 15] }] },
+  { id: R2, name: 'Elsewhere', countries: ['IT'], areas: [] },
+];
+
+test('buildDesired: a site gets the region its position is in, researched or not; a centre gets none', () => {
+  const built = buildDesired(elements, [result({ key: 'osm:node/1' })], REGIONS);
+  const of = Object.fromEntries(built.desired.map((want) => [want.sourceId, want]));
+  assert.equal(of['node/1'].osm.region_id, R1);
+  assert.equal(of['node/1'].research.region_id, null, 'a result naming no region leaves the position to decide');
+  assert.equal(of['node/5'].osm.region_id, R1);
+  assert.equal(of['node/2'].osm.region_id, null);
+  assert.equal('region_id' in of['way/3'].osm, false);
+  assert.equal(built.noRegion, 1);
+  assert.deepEqual(built.regionByResearch, []);
+});
+
+test('buildDesired: research naming another region than the position is kept and listed', () => {
+  const moved = result({ key: 'osm:node/1', region: { id: R2, proposal: null } });
+  const same = result({ key: 'osm:node/4', region: { id: R1, proposal: null } });
+  const built = buildDesired(elements, [moved, same], REGIONS);
+  const of = Object.fromEntries(built.desired.map((want) => [want.sourceId, want]));
+  assert.equal(of['node/1'].research.region_id, R2);
+  assert.deepEqual(built.regionByResearch, ['node/1']);
+});
+
+test('buildDesired: research giving a site without a region one is listed, and counts as having one', () => {
+  const built = buildDesired(elements, [result({ key: 'osm:node/2', region: { id: R2, proposal: null } })], REGIONS);
+  assert.equal(built.noRegion, 0);
+  assert.deepEqual(built.regionByResearch, ['node/2']);
 });
 
 const researchRepoWith = (results) => {

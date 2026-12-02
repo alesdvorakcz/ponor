@@ -1,8 +1,12 @@
 // Region names research proposed, across all results, so the owner can curate them into regions.json.
+//
+//   node scripts/research/regions.mjs --at '<lat>,<lon>'   the region a position lies in, as JSON, or null
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { countryAt } from '../catalogue/country.mjs';
+import { readRegions, regionAt } from '../catalogue/regions.mjs';
 import { researchRepo, repoPaths } from './paths.mjs';
 import { normalise } from './text.mjs';
 
@@ -41,8 +45,30 @@ function readResults(dir) {
   return results;
 }
 
+/** `'<lat>,<lon>'` as two numbers on the globe, or null. */
+function parsePosition(text) {
+  const parts = (text ?? '').split(',');
+  if (parts.length !== 2 || parts.some((part) => part.trim() === '')) return null;
+  const [latitude, longitude] = parts.map(Number);
+  return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
+}
+
+function printRegionAt(text, file) {
+  const location = parsePosition(text);
+  if (location === null) {
+    console.error("--at needs a position: '<lat>,<lon>' in degrees");
+    return 1;
+  }
+  const regions = existsSync(file) ? readRegions(file) : [];
+  const id = regionAt(regions, location, countryAt(location.latitude, location.longitude));
+  console.log(JSON.stringify(id === null ? null : { id, name: regions.find((region) => region.id === id).name }));
+  return 0;
+}
+
 function main(argv) {
   const repo = researchRepo({ argv, env: process.env, cwd: process.cwd() });
+  const at = argv.indexOf('--at');
+  if (at >= 0) return printRegionAt(argv[at + 1], repoPaths(repo).regions);
   const list = proposals(readResults(repoPaths(repo).sites));
   if (list.length === 0) {
     console.log('No region proposals.');

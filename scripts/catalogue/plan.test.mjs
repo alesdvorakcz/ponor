@@ -131,6 +131,42 @@ test('a mapper dropping the dive-links source under research’s verdict lists n
   assert.equal(plan.provenance.length, 1); // OSM's last value advances: research, not dive-links, now says what it is
 });
 
+const A = '019ad000-0000-7000-8000-0000000000a1';
+const B = '019ad000-0000-7000-8000-0000000000b2';
+const inRegion = (id, res = null, researched = null) => {
+  const entry = want(element(1), 'site', res);
+  return {
+    ...entry,
+    osm: { ...entry.osm, region_id: id },
+    research: entry.research === null ? null : { ...entry.research, region_id: researched },
+  };
+};
+
+test('the first region list reaches places imported before it, and a redrawn one moves them', () => {
+  const state = stateAfter(run([inRegion(null)]));
+  const listed = run([inRegion(A)], state);
+  assert.equal(listed.updates[0].values.region_id, A);
+  const redrawn = run([inRegion(B)], stateAfter(listed, state));
+  assert.equal(redrawn.updates[0].values.region_id, B);
+});
+
+test('a region the admin changed stays when the list is redrawn', () => {
+  const state = stateAfter(run([inRegion(A)]));
+  state.places.get('id-1').values.region_id = B;
+  const plan = run([inRegion(null)], state);
+  assert.deepEqual(plan.updates, []);
+  assert.deepEqual(plan.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'region_id' }]);
+});
+
+test('research’s region wins over the position, and a redrawn list under it is nothing to list', () => {
+  const state = stateAfter(run([inRegion(A, result(), B)]));
+  assert.equal(state.places.get('id-1').values.region_id, B);
+  const plan = run([inRegion(null, result(), B)], state);
+  assert.deepEqual(plan.updates, []);
+  assert.deepEqual(plan.listed.osmUnderResearch, []);
+  assert.deepEqual(plan.listed.bothChanged, []);
+});
+
 test('verdict no: a new place is skipped; an imported one is hidden', () => {
   const no = result({ verdict: 'no' });
   const fresh = run([want(element(1), 'site', no)]);

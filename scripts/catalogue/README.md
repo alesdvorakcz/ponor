@@ -111,10 +111,14 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
 - A site's facts and research notes are replaced when its result is a new research pass. The admin's
   notes, and research notes the admin has closed, stay.
 - **A result deleted for re-research** leaves the last result in effect until the new one arrives.
-- **The region** is set only when the result names a region in `regions.json`. A proposal sets none.
-  Region ids are lower-case UUIDs; the import refuses a file with any other spelling.
-  The import adds and updates the regions in the file, and retires (`deleted_at`) one that left the
-  file once no place points at it.
+- **The region** of a site is the one its position lies in, by the `areas` in `regions.json`
+  (`scripts/research/README.md`, *Regions*), researched or not. A result that names another region of the
+  list wins, and the site is listed. A proposal changes nothing until the region is in the list.
+  It follows the per-field rule above, so a region the admin set stays, and redrawing an area moves the
+  sites nobody touched. Centres have no region.
+- **The import loads the region list**: it adds and updates the regions in the file, and retires
+  (`deleted_at`) one that left the file once no place points at it. Region ids are lower-case UUIDs, and
+  an area is a box or a circle; the import refuses a file with anything else.
 - A research batch may run while the import runs. The import reads the finished results in `sites/`,
   and the next import picks up the rest.
 
@@ -124,8 +128,9 @@ Places are listed by our id and their source key (`node/123`), at most 20 per li
 
 - kept corrections;
 - both changed;
-- OSM changed under a research value (not counting `research` and `status`, whose OSM values are our
-  own markers);
+- OSM changed under a research value (not counting `region_id`, `research` and `status`, whose OSM
+  values are our own);
+- sites whose region comes from research, not from their position;
 - hidden by research;
 - gone from OpenStreetMap (left as they are; the admin decides);
 - likely the same place under a new OSM key: a mapper redrew a node as a way, so the new key was
@@ -198,7 +203,7 @@ PONOR_TEST_DATABASE_URL=postgres://postgres:<password>@localhost:<port>/<db> \
 | `plan.mjs` | the import's decisions: new places, the per-field rule, what it lists |
 | `values.mjs` | what OpenStreetMap and research each say about a place, and how they overlay |
 | `research.mjs` | research results as rows of the research tables, and when they are stale |
-| `regions.mjs` | the region list and what loading it changes |
+| `regions.mjs` | the region list, the region a position lies in, and what loading the list changes |
 | `fields.mjs` | the columns the import owns, and how two values compare |
 | `caps.mjs` | #59's text caps, as the trigger applies them (`caps.test.mjs` holds the two to one) |
 | `country.mjs` | the country a point is in, offline, territorial waters included |
