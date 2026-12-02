@@ -23,6 +23,7 @@ const LISTS = [
   ['bothChanged', 'both changed — ours kept; #54 will file the source’s value as a suggestion'],
   ['osmUnderResearch', 'OSM changed under a value research set — kept; #54 will file it'],
   ['hiddenByResearch', 'hidden — research found no dive site here'],
+  ['regionByResearch', 'region from research, not from the position'],
   ['vanished', 'gone from OpenStreetMap — left as they are, for the admin'],
   ['likelyRekeyed', 'likely the same place under a new OSM key — the new one was added; merge them'],
   ['tombstoned', 'deleted by someone since the last import — left as they are'],
@@ -44,7 +45,7 @@ export const formatSummary = ({ plan, regionPlan, built, researchFiles, osmAsOf,
   const lines = [
     `OpenStreetMap${osmAsOf ? ` (data as of ${osmAsOf})` : ''}: ${sites} sites and wreck candidates, ${centres} centres; left out ${built.skipped.unnamed} unnamed, ${built.skipped.noPosition} without a position`,
     `Places without a country: ${built.noCountry} (in open water, or no border near)`,
-    `Sites without a region: ${built.noRegion}`,
+    `Imported sites without a region: ${plan.counts.noRegion}`,
     `Research results read: ${researchFiles}${built.researchWithoutSite.length ? ` (${built.researchWithoutSite.length} with no OSM site to go to)` : ''}`,
     counts('dive_sites', plan.counts.dive_sites),
     counts('dive_centers', plan.counts.dive_centers),
@@ -56,7 +57,6 @@ export const formatSummary = ({ plan, regionPlan, built, researchFiles, osmAsOf,
   const lists = [
     ...LISTS.map(([key, title]) => formatList(title, plan.listed[key] ?? [])),
     formatList('research results with no OSM site', built.researchWithoutSite),
-    formatList('region from research, not from the position', built.regionByResearch),
     formatList('regions gone from regions.json but still used', regionPlan.stillReferenced),
   ].filter(Boolean);
   if (lists.length > 0) lines.push('Listed:', ...lists);

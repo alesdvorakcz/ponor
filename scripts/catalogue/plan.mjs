@@ -59,13 +59,21 @@ const layersFor = (siteId, result, state, isNew) => {
   return { siteId, details, facts: reload ? facts : null, notes: reload ? notes : null };
 };
 
+/** The fields in the order a place's are decided: its position first, for what follows from it. */
+const inOrder = (table) => {
+  const first = ['location', 'country'];
+  return [...first, ...fieldsOf(table).filter((f) => !first.includes(f))];
+};
+
 /**
  * @param desired [{ table, sourceId, kind, osm, research, result }] — every named, positioned OSM
  *   place, with its research values and result when there is one
  * @param state the catalogue as db.mjs `readState` reads it
  * @param newId a UUIDv7 maker
+ * @param lookUp { countryAt(location), regionAt(location, country) }, for a place whose position was
+ *   corrected: its country and region follow from where it is now, not from where OSM has it
  */
-export const planImport = (desired, state, newId) => {
+export const planImport = (desired, state, newId, lookUp) => {
   const plan = {
     inserts: [],
     updates: [],
@@ -84,11 +92,19 @@ export const planImport = (desired, state, newId) => {
       tombstoned: [],
       merged: [],
       likelyRekeyed: [],
+      regionByResearch: [],
     },
     counts: {
+      noRegion: 0,
       dive_sites: { inserted: 0, updated: 0, unchanged: 0 },
       dive_centers: { inserted: 0, updated: 0, unchanged: 0 },
     },
+  };
+
+  /** An imported site's region in the report: none, or research's where its position would give another. */
+  const reportRegion = (id, sourceId, held, research, byPosition) => {
+    if (isEmpty(held)) plan.counts.noRegion += 1;
+    else if (sameValue(held, research ?? null) && !sameValue(held, byPosition)) plan.listed.regionByResearch.push({ id, sourceId });
   };
 
   for (const want of desired) {
@@ -108,7 +124,9 @@ export const planImport = (desired, state, newId) => {
         continue;
       }
       const id = newId();
-      plan.inserts.push({ table, id, sourceId, values: capValues(table, overlay(osm, research)) });
+      const values = capValues(table, overlay(osm, research));
+      plan.inserts.push({ table, id, sourceId, values });
+      if (table === 'dive_sites') reportRegion(id, sourceId, values.region_id, resNew?.region_id, osmNew.region_id);
       plan.provenance.push({ source: 'osm', source_id: sourceId, place_table: table, place_id: id, last_values: osmNew });
       if (resNew !== null) {
         plan.provenance.push({ source: 'research', source_id: sourceId, place_table: table, place_id: id, last_values: resNew });
@@ -154,7 +172,17 @@ export const planImport = (desired, state, newId) => {
     const final = {};
     const held = new Set();
     const heldOsm = new Set();
-    for (const f of fieldsOf(table)) {
+    for (const f of inOrder(table)) {
+      // What OSM's position gave the place is the position's word, so a corrected one gives it anew. A
+      // place that is where OSM has it keeps OSM's answer, so nothing changes for it.
+      if (f === 'country' && final.location && !sameValue(final.location, osm.location)) {
+        osmNew.country = lookUp.countryAt(final.location);
+        target.country = osmNew.country;
+      }
+      if (f === 'region_id' && final.location && !(sameValue(final.location, osm.location) && sameValue(final.country, osm.country))) {
+        osmNew.region_id = lookUp.regionAt(final.location, final.country);
+        if (!researchWins(f, resInEffect)) target.region_id = osmNew.region_id;
+      }
       const current = place.values[f];
       final[f] = current;
       if (sameValue(current, expected[f])) final[f] = target[f];
@@ -171,6 +199,7 @@ export const planImport = (desired, state, newId) => {
       }
     }
 
+    if (table === 'dive_sites') reportRegion(id, sourceId, final.region_id, resInEffect?.region_id, osmNew.region_id);
     if (fieldsOf(table).some((f) => !sameValue(final[f], place.values[f]))) {
       plan.updates.push({ table, id, values: final, readAt: place.readAt });
       plan.counts[table].updated += 1;

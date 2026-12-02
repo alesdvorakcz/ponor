@@ -59,7 +59,13 @@ function printRegionAt(text, file) {
     console.error("--at needs a position: '<lat>,<lon>' in degrees");
     return 1;
   }
-  const regions = existsSync(file) ? readRegions(file) : [];
+  let regions;
+  try {
+    regions = existsSync(file) ? readRegions(file) : [];
+  } catch (error) {
+    console.error(error.message);
+    return 1;
+  }
   const id = regionAt(regions, location, countryAt(location.latitude, location.longitude));
   console.log(JSON.stringify(id === null ? null : { id, name: regions.find((region) => region.id === id).name }));
   return 0;

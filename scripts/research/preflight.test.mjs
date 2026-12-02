@@ -12,6 +12,7 @@ import { test } from 'node:test';
 import { preflight } from './preflight.mjs';
 
 const SCRIPTS = path.join(import.meta.dirname, '..');
+const CHECKOUT = path.join(SCRIPTS, '..');
 
 // A copy of scripts/research and the folders it imports from, in a folder with no node_modules above it, so every
 // package the scripts import is missing, as after a pull that added one. Its real path, because a
@@ -108,4 +109,53 @@ test('the region lookup the writer runs is checked too', async () => {
     if (script === './regions.mjs') throw new Error("Cannot find package '@rapideditor/country-coder'");
   };
   assert.match(await preflight({ load }), /regions\.mjs fails to load.*country-coder/);
+});
+
+const BAD_AREA = [{ id: '019ad000-0000-7000-8000-0000000000a1', name: 'Bali', countries: ['ID'], areas: [{ box: [1, 1, 2, 2], country: ['ID'] }] }];
+
+test('next.mjs claims nothing when the region list cannot be used, and names the region', () => {
+  const repo = researchRepo();
+  try {
+    writeFileSync(path.join(repo, 'regions.json'), JSON.stringify(BAD_AREA));
+    const result = run(CHECKOUT, 'next.mjs', ['--count', '2', '--repo', repo]);
+    assert.equal(result.code, 1, result.stdout);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /regions\.json: Bali/);
+    assert.match(result.stderr, /nothing was claimed/i);
+    assert.equal(existsSync(path.join(repo, 'work')), false, 'no claim file was written');
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('fail.mjs charges no site with a region list that cannot be used, and keeps the claim', () => {
+  const repo = researchRepo();
+  try {
+    writeFileSync(path.join(repo, 'regions.json'), JSON.stringify(BAD_AREA));
+    mkdirSync(path.join(repo, 'work'));
+    const claim = path.join(repo, 'work', 'osm_node_1.claim.json');
+    writeFileSync(claim, JSON.stringify({ key: 'osm:node/1', claimed_at: '2026-01-10T12:00:00Z', expires_at: '2026-01-10T18:00:00Z' }));
+    const result = run(CHECKOUT, 'fail.mjs', ['osm:node/1', '--reason', 'the region lookup crashes', '--repo', repo]);
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /regions\.json: Bali/);
+    assert.match(result.stderr, /not the site/i);
+    assert.equal(existsSync(path.join(repo, 'state', 'failures.jsonl')), false);
+    assert.equal(existsSync(claim), true);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('a good region list, and none yet, let a batch start', () => {
+  for (const list of [null, [], [{ ...BAD_AREA[0], areas: [{ box: [1, 1, 2, 2] }] }]]) {
+    const repo = researchRepo();
+    try {
+      if (list !== null) writeFileSync(path.join(repo, 'regions.json'), JSON.stringify(list));
+      const result = run(CHECKOUT, 'next.mjs', ['--count', '1', '--repo', repo]);
+      assert.equal(result.code, 0, result.stderr);
+      assert.equal(JSON.parse(result.stdout).sites.length, 1);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  }
 });

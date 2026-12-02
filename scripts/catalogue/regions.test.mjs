@@ -55,6 +55,43 @@ test('readRegions keeps the areas, and refuses one that could not hold a place, 
   }
 });
 
+test('readRegions refuses a key it does not know, in a region or an area: a typo would read as a wider area', () => {
+  // `country` for `countries`: the limit would be lost and the box would hold every country's places.
+  assert.throws(() => readRegions(withAreas([{ box: [45, 5, 48, 16], country: ['AT'] }])), /Red Sea.*country/);
+  // `area` for `areas`: the region would hold nothing.
+  const list = [{ id: R1, name: 'Red Sea', countries: ['EG'], area: [{ box: [12, 32, 30, 44] }] }];
+  assert.throws(() => readRegions(file(JSON.stringify(list))), /Red Sea.*area/);
+});
+
+test('readRegions refuses a circle too large to be kilometres', () => {
+  assert.throws(() => readRegions(withAreas([{ circle: [47, 9, 38000] }])), /Red Sea.*circle/); // 38 km in metres
+  assert.equal(readRegions(withAreas([{ circle: [47, 9, 300] }])).length, 1);
+});
+
+test('readRegions says which country code is wrong, and not that the area is', () => {
+  assert.throws(() => readRegions(withAreas([{ box: [1, 1, 2, 2], countries: ['EGY'] }])), (error) => {
+    assert.match(error.message, /Red Sea.*EGY/);
+    assert.doesNotMatch(error.message, /box|circle/);
+    return true;
+  });
+});
+
+test('readRegions refuses an id used twice, naming it', () => {
+  const twice = [
+    { id: R1, name: 'Red Sea', countries: ['EG'] },
+    { id: R1, name: 'Gulf of Aden', countries: ['DJ'] },
+  ];
+  assert.throws(() => readRegions(file(JSON.stringify(twice))), new RegExp(`${R1}.*(Red Sea|Gulf of Aden)`));
+});
+
+test('readRegions says in one line that the file is not JSON', () => {
+  assert.throws(() => readRegions(file('[{]')), (error) => {
+    assert.match(error.message, /^regions\.json: not JSON/);
+    assert.equal(error.message.includes('\n'), false);
+    return true;
+  });
+});
+
 const region = (id, ...areas) => ({ id, name: id, countries: [], areas });
 const at = (latitude, longitude) => ({ latitude, longitude });
 
@@ -132,6 +169,18 @@ test('planRegions: gone from the file — retired when unused, listed when a pla
 test('planRegions: a retired region back in the file comes back', () => {
   const plan = planRegions([{ id: 'z', name: 'Back', countries: [] }], stored([['z', 'Back', [], '2026-12-01T00:00:00Z']]), new Set());
   assert.deepEqual(plan.upserts, [{ id: 'z', name: 'Back', countries: [] }]);
+});
+
+test('regionRefsAfter: a deleted or merged place keeps no region on the list', () => {
+  const state = {
+    places: new Map([
+      ['s1', { table: 'dive_sites', values: { region_id: 'r-deleted', status: 'active' }, deleted_at: new Date(0) }],
+      ['s2', { table: 'dive_sites', values: { region_id: 'r-merged', status: 'merged' }, deleted_at: null }],
+      ['s3', { table: 'dive_sites', values: { region_id: 'r-hidden', status: 'hidden' }, deleted_at: null }],
+    ]),
+    foreignRegionRefs: new Set(),
+  };
+  assert.deepEqual([...regionRefsAfter({ inserts: [], updates: [] }, state)], ['r-hidden']);
 });
 
 test('regionRefsAfter: what sites will point at once the plan is written, divers’ places included', () => {

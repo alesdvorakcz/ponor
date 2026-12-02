@@ -58,23 +58,13 @@ test('buildDesired: a site gets the region its position is in, researched or not
   assert.equal(of['node/5'].osm.region_id, R1);
   assert.equal(of['node/2'].osm.region_id, null);
   assert.equal('region_id' in of['way/3'].osm, false);
-  assert.equal(built.noRegion, 1);
-  assert.deepEqual(built.regionByResearch, []);
 });
 
-test('buildDesired: research naming another region than the position is kept and listed', () => {
-  const moved = result({ key: 'osm:node/1', region: { id: R2, proposal: null } });
-  const same = result({ key: 'osm:node/4', region: { id: R1, proposal: null } });
-  const built = buildDesired(elements, [moved, same], REGIONS);
-  const of = Object.fromEntries(built.desired.map((want) => [want.sourceId, want]));
-  assert.equal(of['node/1'].research.region_id, R2);
-  assert.deepEqual(built.regionByResearch, ['node/1']);
-});
-
-test('buildDesired: research giving a site without a region one is listed, and counts as having one', () => {
-  const built = buildDesired(elements, [result({ key: 'osm:node/2', region: { id: R2, proposal: null } })], REGIONS);
-  assert.equal(built.noRegion, 0);
-  assert.deepEqual(built.regionByResearch, ['node/2']);
+test('buildDesired: research naming a region of the list is kept beside the position’s', () => {
+  const built = buildDesired(elements, [result({ key: 'osm:node/1', region: { id: R2, proposal: null } })], REGIONS);
+  const site = built.desired.find((want) => want.sourceId === 'node/1');
+  assert.equal(site.osm.region_id, R1);
+  assert.equal(site.research.region_id, R2);
 });
 
 const researchRepoWith = (results) => {
@@ -163,3 +153,27 @@ test('the command: a dry run writes nothing, --write loads, a second --write cha
   }
 });
 
+
+test('the command: a site moved in the catalogue gets the region and country of where it is now', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    const repo = researchRepoWith([]);
+    const regions = [...REGIONS, { id: '019ad000-0000-7000-8000-0000000000a3', name: 'Bali', countries: ['ID'], areas: [{ box: [-9, 114, -8, 116], countries: ['ID'] }] }];
+    writeFileSync(path.join(repo, 'regions.json'), JSON.stringify(regions));
+    const env = { ...process.env, PONOR_DATABASE_URL: DB };
+    assert.equal(command(['--repo', repo, '--write'], env).status, 0);
+    const site = async () =>
+      (await client.query("select name, country, region_id, extensions.st_y(location::extensions.geometry) as lat from public.dive_sites where name = 'Invented Reef'")).rows[0];
+    assert.deepEqual(await site(), { name: 'Invented Reef', country: 'MT', region_id: R1, lat: 35.9026619 });
+
+    await client.query(
+      "update public.dive_sites set location = extensions.st_setsrid(extensions.st_makepoint(115.5926, -8.2739), 4326)::extensions.geography, updated_at = now() where name = 'Invented Reef'",
+    );
+    const second = command(['--repo', repo, '--write'], env);
+    assert.equal(second.status, 0, second.stderr);
+    assert.deepEqual(await site(), { name: 'Invented Reef', country: 'ID', region_id: regions[2].id, lat: -8.2739 });
+    assert.match(command(['--repo', repo, '--write'], env).stdout, /Nothing to write/);
+  } finally {
+    await client.end();
+  }
+});

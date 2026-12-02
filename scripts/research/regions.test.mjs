@@ -39,3 +39,10 @@ test('--at refuses what is not a position', () => {
     assert.match(run.stderr, /--at/);
   }
 });
+
+test('--at says in one line what is wrong with the list, without a stack trace', () => {
+  const run = at('-8.2739,115.5926', repoWith([{ ...BALI[0], areas: [{ box: [-8, 114.4, -8.95, 115.78] }] }]));
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /^regions\.json: Bali[^\n]*\n$/);
+  assert.equal(run.stdout, '');
+});

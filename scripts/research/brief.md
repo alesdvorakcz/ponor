@@ -56,7 +56,7 @@ The research repo's files, for orientation (you write only your one file):
 | Path in `<repo>` | What it is |
 |---|---|
 | `queue.jsonl` | every site to research, one JSON object per line, with its OSM tags |
-| `regions.json` | the curated list of dive regions the writer picks from |
+| `regions.json` | the curated list of dive regions; a site's position says which one it is in, and the writer only corrects it |
 | `work/<file>.claim.json` | this batch's claim on the site (the scripts handle it) |
 | `work/<file>.draft.json` | the researcher's draft |
 | `work/<file>.checked.json` | the check's verdict on the draft, which the writer reads |

@@ -20,10 +20,10 @@ const emptyPlan = () => ({
     skippedWreck: [],
     hiddenByResearch: [],
   },
-  counts: { dive_sites: { inserted: 2, updated: 1, unchanged: 3 }, dive_centers: { inserted: 0, updated: 0, unchanged: 4 } },
+  counts: { noRegion: 7, dive_sites: { inserted: 2, updated: 1, unchanged: 3 }, dive_centers: { inserted: 0, updated: 0, unchanged: 4 } },
 });
 
-const built = { desired: [], skipped: { unnamed: 1, noPosition: 0 }, researchWithoutSite: [], noCountry: 2, noRegion: 7, regionByResearch: [] };
+const built = { desired: [], skipped: { unnamed: 1, noPosition: 0 }, researchWithoutSite: [], noCountry: 2 };
 const regionPlan = { upserts: [], retire: [], stillReferenced: [] };
 
 test('a dry run says nothing was written; a write does not', () => {
@@ -37,10 +37,11 @@ test('a dry run says nothing was written; a write does not', () => {
 });
 
 test('the report counts sites without a region and lists those research put in another one', () => {
-  const moved = { ...built, regionByResearch: ['node/7'] };
-  const text = formatSummary({ plan: emptyPlan(), regionPlan, built: moved, researchFiles: 5, osmAsOf: null, write: false });
+  const plan = emptyPlan();
+  plan.listed.regionByResearch = [{ id: 'id-7', sourceId: 'node/7' }];
+  const text = formatSummary({ plan, regionPlan, built, researchFiles: 5, osmAsOf: null, write: false });
   assert.match(text, /without a region: 7/);
-  assert.match(text, /region from research[^\n]*\(1\):\n {4}node\/7/);
+  assert.match(text, /region from research[^\n]*\(1\):\n {4}id-7 node\/7/);
 });
 
 test('a long list shows twenty and says how many more', () => {

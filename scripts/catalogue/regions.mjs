@@ -18,15 +18,45 @@ const numbers = (value, length) => Array.isArray(value) && value.length === leng
 const isBox = ([south, west, north, east]) =>
   south >= -90 && south < north && north <= 90 && west >= -180 && west < east && east <= 180;
 
-const isCircle = ([latitude, longitude, km]) => Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 && km > 0;
+/** A larger radius is metres written for kilometres; an area that large is a box. */
+const MAX_CIRCLE_KM = 500;
 
-/** `{ box: [south, west, north, east] }` or `{ circle: [latitude, longitude, km] }`, optionally with `countries`. */
-const isArea = (area) => {
-  const { box, circle, countries } = area ?? {};
-  if ((box === undefined) === (circle === undefined)) return false;
-  if (box !== undefined ? !(numbers(box, 4) && isBox(box)) : !(numbers(circle, 3) && isCircle(circle))) return false;
-  if (countries === undefined) return true;
-  return Array.isArray(countries) && countries.length > 0 && countries.every((code) => code === null || /^[A-Z]{2}$/.test(code));
+const isCircle = ([latitude, longitude, km]) =>
+  Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 && km > 0 && km <= MAX_CIRCLE_KM;
+
+const REGION_KEYS = ['id', 'name', 'countries', 'areas'];
+const AREA_KEYS = ['box', 'circle', 'countries'];
+
+const unknownKey = (object, known) => Object.keys(object).find((key) => !known.includes(key));
+
+/**
+ * What is wrong with an area, or null. An area is `{ box: [south, west, north, east] }` or
+ * `{ circle: [latitude, longitude, km] }`, optionally with `countries`. A misspelled key is refused: read
+ * as absent, it would widen the area (`country` for `countries`) and nothing in the report would show it.
+ */
+const areaProblem = (area) => {
+  if (area === null || typeof area !== 'object' || Array.isArray(area)) return 'an area that is not a box or a circle';
+  const extra = unknownKey(area, AREA_KEYS);
+  if (extra !== undefined) return `an area with an unknown key, ${extra}`;
+  const { box, circle, countries } = area;
+  if ((box === undefined) === (circle === undefined)) return 'an area that is not a box or a circle';
+  if (box !== undefined && !(numbers(box, 4) && isBox(box))) return 'a box that is not [south, west, north, east]';
+  if (circle !== undefined && !(numbers(circle, 3) && isCircle(circle))) {
+    return `a circle that is not [latitude, longitude, kilometres], at most ${MAX_CIRCLE_KM} km`;
+  }
+  if (countries === undefined) return null;
+  if (!Array.isArray(countries) || countries.length === 0) return 'an area whose countries are not a list of codes';
+  const bad = countries.find((code) => code !== null && !/^[A-Z]{2}$/.test(code));
+  return bad === undefined ? null : `an area with a country that is not a two-letter code, ${JSON.stringify(bad)}`;
+};
+
+/** What is wrong with a region's keys or areas, or null. */
+const regionProblem = (region) => {
+  const extra = unknownKey(region, REGION_KEYS);
+  if (extra !== undefined) return `an unknown key, ${extra}`;
+  if (region.areas === undefined) return null;
+  if (!Array.isArray(region.areas)) return 'areas that are not a list';
+  return region.areas.map(areaProblem).find((problem) => problem !== null) ?? null;
 };
 
 /**
@@ -37,14 +67,23 @@ const isArea = (area) => {
  */
 export const readRegions = (file) => {
   if (!existsSync(file)) throw new Error(`regions.json: not found in the research repo (${file})`);
-  const list = JSON.parse(readFileSync(file, 'utf8'));
+  let list;
+  try {
+    list = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw new Error(`regions.json: not JSON (${error.message.split('\n')[0]})`);
+  }
   if (!Array.isArray(list) || !list.every((region) => typeof region?.id === 'string' && region.id !== '')) {
     throw new Error('regions.json: expected a list of { id, name, countries }, each with an id');
   }
   const bad = list.find((region) => !UUID.test(region.id));
   if (bad !== undefined) throw new Error(`regions.json: the id ${bad.id} is not a lower-case UUID`);
-  const badArea = list.find(({ areas }) => areas !== undefined && !(Array.isArray(areas) && areas.every(isArea)));
-  if (badArea !== undefined) throw new Error(`regions.json: ${badArea.name ?? badArea.id} has an area that is not a box or a circle`);
+  const repeated = list.find((region, i) => list.findIndex((other) => other.id === region.id) !== i);
+  if (repeated !== undefined) throw new Error(`regions.json: the id ${repeated.id} is used twice, the second time by ${repeated.name ?? 'a region without a name'}`);
+  for (const region of list) {
+    const problem = regionProblem(region);
+    if (problem !== null) throw new Error(`regions.json: ${region.name ?? region.id} has ${problem}`);
+  }
   return list.map(({ id, name, countries, areas }) => ({ id, name: name ?? null, countries: countries ?? [], areas: areas ?? [] }));
 };
 
@@ -104,12 +143,14 @@ export const planRegions = (fileRegions, stored, referenced) => {
  * The regions sites will point at once `plan` is written: the imported sites' region after the plan, and
  * whatever region a place with no provenance holds (the admin may have set one). Read before the plan,
  * the refs would keep a region the same run takes off its last site, and retire it only a run later.
+ * A deleted or merged place is finished with: the plan leaves it as it is, and it keeps no region.
  */
 export const regionRefsAfter = (plan, state) => {
   const refs = new Set(state.foreignRegionRefs ?? []);
   const updated = new Map(plan.updates.filter((row) => row.table === 'dive_sites').map((row) => [row.id, row.values]));
   for (const [id, place] of state.places) {
     if (place.table !== 'dive_sites') continue;
+    if ((place.deleted_at !== null && place.deleted_at !== undefined) || place.values.status === 'merged') continue;
     const regionId = (updated.get(id) ?? place.values).region_id;
     if (regionId !== null && regionId !== undefined) refs.add(regionId);
   }

@@ -111,7 +111,9 @@ region list, and the catalogue import loads it. An entry:
   one around it.
 
 A result keeps the proposal it was given. Once the list covers its site, set the result's `region` to
-`{ "id": null, "proposal": null }` and take out its region note.
+`{ "id": null, "proposal": null }`, so the proposal leaves the list above. Leave its review note in the
+file. The import reads a result's notes again only when the site is researched anew, so taking one out
+changes nothing on the server, where the note stays until the admin closes it.
 
 ## Domain lists
 

@@ -112,13 +112,14 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
   notes, and research notes the admin has closed, stay.
 - **A result deleted for re-research** leaves the last result in effect until the new one arrives.
 - **The region** of a site is the one its position lies in, by the `areas` in `regions.json`
-  (`scripts/research/README.md`, *Regions*), researched or not. A result that names another region of the
+  (`scripts/research/README.md`, *Regions*), researched or not. A place moved since the import takes the
+  region and the country of where it is now. A result that names another region of the
   list wins, and the site is listed. A proposal changes nothing until the region is in the list.
   It follows the per-field rule above, so a region the admin set stays, and redrawing an area moves the
   sites nobody touched. Centres have no region.
 - **The import loads the region list**: it adds and updates the regions in the file, and retires
-  (`deleted_at`) one that left the file once no place points at it. Region ids are lower-case UUIDs, and
-  an area is a box or a circle; the import refuses a file with anything else.
+  (`deleted_at`) one that left the file once no place points at it, deleted and merged places aside. It
+  refuses a file with a key, an id or an area it cannot read, and names the region.
 - A research batch may run while the import runs. The import reads the finished results in `sites/`,
   and the next import picks up the rest.
 
@@ -130,7 +131,7 @@ Places are listed by our id and their source key (`node/123`), at most 20 per li
 - both changed;
 - OSM changed under a research value (not counting `region_id`, `research` and `status`, whose OSM
   values are our own);
-- sites whose region comes from research, not from their position;
+- imported sites whose region comes from research, not from their position;
 - hidden by research;
 - gone from OpenStreetMap (left as they are; the admin decides);
 - likely the same place under a new OSM key: a mapper redrew a node as a way, so the new key was

@@ -237,7 +237,7 @@ export const readState = async (client) => {
   const foreignRegionRefs = new Set(
     (
       await client.query(`select distinct region_id from public.dive_sites
-        where region_id is not null
+        where region_id is not null and deleted_at is null and status is distinct from 'merged'
           and id not in (select place_id from public.catalogue_provenance where place_table = 'dive_sites')`)
     ).rows.map((row) => row.region_id),
   );

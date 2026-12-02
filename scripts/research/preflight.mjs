@@ -1,7 +1,11 @@
 // Can the scripts the agents run start at all? A checkout whose node_modules is older than a
 // dependency (a pull, then no `npm install`) crashes them on load. That is this machine's problem and
-// no site's, so next.mjs asks before it claims a site and fail.mjs before it logs a failure.
+// no site's, so next.mjs asks before it claims a site and fail.mjs before it logs a failure. The same
+// goes for a region list the scripts cannot read: every writer asks it where its site is.
+import { existsSync } from 'node:fs';
 import path from 'node:path';
+
+import { repoPaths } from './paths.mjs';
 
 const AGENT_SCRIPTS = ['./page.mjs', './check.mjs', './regions.mjs', './finish.mjs'];
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -24,4 +28,20 @@ export async function preflight({ load = (script) => import(script) } = {}) {
     }
   }
   return null;
+}
+
+/**
+ * Null when the repo's region list can be used, or there is none yet; otherwise what is wrong with it
+ * and what to do, in one line. Call it once `preflight` has passed.
+ */
+export async function regionListProblem(repo) {
+  const file = repoPaths(repo).regions;
+  if (!existsSync(file)) return null;
+  const { readRegions } = await import('../catalogue/regions.mjs');
+  try {
+    readRegions(file);
+    return null;
+  } catch (error) {
+    return `The region list cannot be used: ${error.message}. Fix ${file}, then start the batch again.`;
+  }
 }
