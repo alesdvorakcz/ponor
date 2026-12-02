@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { planRegions, readRegions, regionRefsAfter } from './regions.mjs';
+import { planRegions, readRegions, regionAt, regionRefsAfter } from './regions.mjs';
 
 const file = (content) => {
   const at = path.join(mkdtempSync(path.join(tmpdir(), 'catalogue-regions-')), 'regions.json');
@@ -17,7 +17,7 @@ const R1 = '019ad000-0000-7000-8000-0000000000a1';
 
 test('readRegions reads the list, and refuses what is not one', () => {
   assert.deepEqual(readRegions(file(`[{"id":"${R1}","name":"Malta","countries":["MT"]}]`)), [
-    { id: R1, name: 'Malta', countries: ['MT'] },
+    { id: R1, name: 'Malta', countries: ['MT'], areas: [] },
   ]);
   assert.throws(() => readRegions(file('{}')), /regions\.json/);
   assert.throws(() => readRegions(file('[{"name":"No id"}]')), /regions\.json/);
@@ -30,6 +30,66 @@ test('readRegions refuses an id that is not a lower-case UUID, naming it', () =>
 
 test('readRegions refuses a missing file: a research repo without one is the wrong folder', () => {
   assert.throws(() => readRegions(path.join(tmpdir(), 'catalogue-no-such-76', 'regions.json')), /regions\.json/);
+});
+
+const withAreas = (areas) => file(JSON.stringify([{ id: R1, name: 'Red Sea', countries: ['EG'], areas }]));
+
+test('readRegions keeps the areas, and refuses one that could not hold a place, naming the region', () => {
+  const areas = [{ box: [12.5, 32.3, 30.2, 43.5] }, { circle: [27.5, 34, 40], countries: ['EG', null] }];
+  assert.deepEqual(readRegions(withAreas(areas))[0].areas, areas);
+  for (const bad of [
+    'all of it',
+    [{}],
+    [{ box: [12.5, 32.3, 30.2] }],
+    [{ box: [12.5, 32.3, 30.2, '43.5'] }],
+    [{ box: [30.2, 32.3, 12.5, 43.5] }], // south and north the wrong way round
+    [{ box: [12.5, 43.5, 30.2, 32.3] }], // west and east the wrong way round
+    [{ box: [12.5, 32.3, 95, 43.5] }], // past the pole: latitude and longitude swapped
+    [{ circle: [27.5, 34, 0] }],
+    [{ box: [1, 1, 2, 2], circle: [1, 1, 1] }],
+    [{ box: [1, 1, 2, 2], countries: 'EG' }],
+    [{ box: [1, 1, 2, 2], countries: [] }],
+    [{ box: [1, 1, 2, 2], countries: ['EGY'] }],
+  ]) {
+    assert.throws(() => readRegions(withAreas(bad)), /regions\.json: Red Sea/, JSON.stringify(bad));
+  }
+});
+
+const region = (id, ...areas) => ({ id, name: id, countries: [], areas });
+const at = (latitude, longitude) => ({ latitude, longitude });
+
+test('regionAt: inside a box, its edge included, and outside it', () => {
+  const list = [region('red', { box: [12, 32, 30, 44] })];
+  assert.equal(regionAt(list, at(27.8, 33.9), 'EG'), 'red');
+  assert.equal(regionAt(list, at(30, 44), 'SA'), 'red');
+  assert.equal(regionAt(list, at(30.01, 40), 'SA'), null);
+  assert.equal(regionAt(list, at(20, 31.9), 'SD'), null);
+});
+
+test('regionAt: a circle is measured in kilometres on the ground, not in degrees', () => {
+  // One degree of longitude is 111 km on the equator and 56 km at 60° north.
+  const list = [region('north', { circle: [60, 10, 60] })];
+  assert.equal(regionAt(list, at(60, 11), 'NO'), 'north');
+  assert.equal(regionAt(list, at(61, 10), 'NO'), null);
+});
+
+test('regionAt: the first region in the list whose area holds the place', () => {
+  const small = region('small', { circle: [47.6, 9.3, 38] });
+  const large = region('large', { box: [45, 5, 48, 16] });
+  assert.equal(regionAt([small, large], at(47.6, 9.3), 'CH'), 'small');
+  assert.equal(regionAt([large, small], at(47.6, 9.3), 'CH'), 'large');
+});
+
+test('regionAt: an area limited to countries holds only their places; null means no country', () => {
+  const list = [region('sea', { box: [54, 13, 56, 20], countries: ['DK', null] })];
+  assert.equal(regionAt(list, at(55, 14), 'DK'), 'sea');
+  assert.equal(regionAt(list, at(55, 14), null), 'sea');
+  assert.equal(regionAt(list, at(55, 14), 'PL'), null);
+});
+
+test('regionAt: a region without areas, and an empty list, hold nothing', () => {
+  assert.equal(regionAt([region('named only')], at(0, 0), null), null);
+  assert.equal(regionAt([], at(0, 0), null), null);
 });
 
 const stored = (entries) => new Map(entries.map(([id, name, countries, deleted_at = null]) => [id, { name, countries, deleted_at }]));

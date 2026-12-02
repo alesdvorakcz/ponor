@@ -78,18 +78,40 @@ draft that trips a bug is skipped after two tries; delete its lines once the bug
 
 ## Regions
 
-The writer picks each site's region from `regions.json`, or proposes one. To see the proposals
-across all results, with how many sites each covers:
+A region is a large area divers know by name: a sea, an island group, a lake district. It does not
+depend on a country and may span several, and it never carries a country's own name. A site has one
+region or none, and it gets the one its position lies in. Research only corrects that: it names another
+region of the list, or proposes a new one. To see the proposals across all results, with how many sites
+each covers:
 
 ```bash
 node scripts/research/regions.mjs
 ```
 
-Curate them into `regions.json` as `{ "id", "name", "countries" }` entries — an English name, the
-two-letter codes of every country the region spans, and a UUIDv7 in lower case as the id (the catalogue
-import refuses any other spelling; macOS `uuidgen` prints upper case, so lower it). Until the admin area
-(#56) exists this file is the master copy of the region list, and #76 step 3 loads it. Results
-already finished keep the proposal they were given.
+Curate them into `regions.json`. Until the admin area (#56) exists this file is the master copy of the
+region list, and the catalogue import loads it. An entry:
+
+```json
+{
+  "id": "019ad000-0000-7000-8000-000000000001",
+  "name": "Lake Constance",
+  "countries": ["AT", "CH", "DE"],
+  "areas": [{ "circle": [47.6, 9.3, 38], "countries": ["AT", "CH", "DE"] }]
+}
+```
+
+- `id`: a UUIDv7 in lower case (the import refuses any other spelling; macOS `uuidgen` prints upper case,
+  so lower it). It never changes, so a region can be renamed.
+- `name` in English; `countries`: the two-letter codes of every country the region spans.
+- `areas`: where its sites lie, as `{ "box": [south, west, north, east] }` or
+  `{ "circle": [latitude, longitude, kilometres] }`. An area's own `countries` keep it to sites of those
+  countries (`null` for sites with none), which is how a coast is told from the lakes behind it. No box
+  crosses the 180th meridian: use two.
+- **Where areas overlap, the first region in the file wins**, so a smaller region goes before the larger
+  one around it.
+
+A result keeps the proposal it was given. Once the list covers its site, set the result's `region` to
+`{ "id": null, "proposal": null }` and take out its region note.
 
 ## Domain lists
 
@@ -112,7 +134,7 @@ already finished keep the proposal they were given.
 | `finish.mjs` | validates the writer's texts (caps, sources, copy guard, schema) and writes `sites/<file>.json` |
 | `fail.mjs` | records a site's failure and frees its claim; records nothing when the agents' scripts cannot start, as that is the machine's failure |
 | `commit.mjs` | commits and pushes the waiting results in `ponor-research` |
-| `regions.mjs` | lists the region proposals across all results |
+| `regions.mjs` | lists the region proposals across all results; `--at` says which region a position lies in |
 | `brief.md` | the rules both agents follow, and the shapes of the draft and the texts |
 | `schema.json` | the JSON Schema of a result |
 | `domains.json` | the directory and blocked domains |

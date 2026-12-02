@@ -19,9 +19,10 @@ import { overlay } from './values.mjs';
 
 /**
  * OSM's values for these are ours, not a mapper's claim about the place: `research` is our dive-links
- * marker and `status` is always `active`. A change under research's value there is nothing to suggest.
+ * marker, `status` is always `active` and `region_id` is the region list's answer for the position.
+ * A change under research's value there is nothing to suggest.
  */
-const OWN_MARKERS = ['research', 'status'];
+const OWN_MARKERS = ['region_id', 'research', 'status'];
 
 const isEmpty = (value) => value === null || value === undefined || (Array.isArray(value) && value.length === 0);
 

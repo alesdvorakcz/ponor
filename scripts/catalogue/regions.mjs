@@ -4,11 +4,30 @@
 // Every phone pulls `dive_regions` whole, so a region is upserted only when it changed, and one that
 // left the file is retired with `deleted_at` (never deleted: a phone that pulled it would keep it for
 // good) — and only once no place points at it. One that a place still points at is listed instead.
+//
+// A region's `areas` say which places lie in it. They stay in the file: phones get a site's region, not
+// the outline it came from.
 import { existsSync, readFileSync } from 'node:fs';
 
 import { sameValue } from './fields.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const numbers = (value, length) => Array.isArray(value) && value.length === length && value.every((n) => Number.isFinite(n));
+
+const isBox = ([south, west, north, east]) =>
+  south >= -90 && south < north && north <= 90 && west >= -180 && west < east && east <= 180;
+
+const isCircle = ([latitude, longitude, km]) => Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 && km > 0;
+
+/** `{ box: [south, west, north, east] }` or `{ circle: [latitude, longitude, km] }`, optionally with `countries`. */
+const isArea = (area) => {
+  const { box, circle, countries } = area ?? {};
+  if ((box === undefined) === (circle === undefined)) return false;
+  if (box !== undefined ? !(numbers(box, 4) && isBox(box)) : !(numbers(circle, 3) && isCircle(circle))) return false;
+  if (countries === undefined) return true;
+  return Array.isArray(countries) && countries.length > 0 && countries.every((code) => code === null || /^[A-Z]{2}$/.test(code));
+};
 
 /**
  * The list in `file`. A research repo always holds one (`[]` when nothing is curated yet), so a missing
@@ -24,8 +43,38 @@ export const readRegions = (file) => {
   }
   const bad = list.find((region) => !UUID.test(region.id));
   if (bad !== undefined) throw new Error(`regions.json: the id ${bad.id} is not a lower-case UUID`);
-  return list.map(({ id, name, countries }) => ({ id, name: name ?? null, countries: countries ?? [] }));
+  const badArea = list.find(({ areas }) => areas !== undefined && !(Array.isArray(areas) && areas.every(isArea)));
+  if (badArea !== undefined) throw new Error(`regions.json: ${badArea.name ?? badArea.id} has an area that is not a box or a circle`);
+  return list.map(({ id, name, countries, areas }) => ({ id, name: name ?? null, countries: countries ?? [], areas: areas ?? [] }));
 };
+
+const EARTH_KM = 6371;
+
+const distanceKm = (a, latitude, longitude) => {
+  const rad = Math.PI / 180;
+  const h =
+    Math.sin(((latitude - a.latitude) * rad) / 2) ** 2 +
+    Math.cos(a.latitude * rad) * Math.cos(latitude * rad) * Math.sin(((longitude - a.longitude) * rad) / 2) ** 2;
+  return 2 * EARTH_KM * Math.asin(Math.sqrt(h));
+};
+
+const holds = (area, location, country) => {
+  if (area.countries !== undefined && !area.countries.includes(country)) return false;
+  if (area.box !== undefined) {
+    const [south, west, north, east] = area.box;
+    return location.latitude >= south && location.latitude <= north && location.longitude >= west && location.longitude <= east;
+  }
+  const [latitude, longitude, km] = area.circle;
+  return distanceKm(location, latitude, longitude) <= km;
+};
+
+/**
+ * The id of the region a position lies in, or null. The list's order decides where areas overlap, so a
+ * smaller region goes before the larger one around it. An area's `countries` keep it to places of those
+ * countries (null: places with none) — how a coast is told from the lakes behind it.
+ */
+export const regionAt = (regions, location, country) =>
+  regions.find((region) => region.areas.some((area) => holds(area, location, country)))?.id ?? null;
 
 /**
  * @param {{ id: string, name: string | null, countries: string[] }[]} fileRegions
