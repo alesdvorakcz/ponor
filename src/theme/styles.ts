@@ -1,4 +1,4 @@
-import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
 import { fonts } from './fonts';
 import { themeFor } from './resolve';
@@ -3558,6 +3558,10 @@ function build(scheme: ColorScheme) {
     },
     infoItalic: {
       fontFamily: fonts['sans-italic'],
+      // iOS picks a face by family, weight and style, and Archivo's italic shares the family
+      // "Archivo" with its regular face, so the name alone came back upright (found on the
+      // simulator). Android addresses the italic's own file, where a style would slant it twice.
+      ...(Platform.OS === 'ios' ? { fontStyle: 'italic' as const } : {}),
     },
     infoLead: {
       paddingTop: 8,

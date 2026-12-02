@@ -61,6 +61,14 @@ it('sets a field named inside the text in italics', async () => {
   expect(flat(screen.getByText('Visibility distance')).fontFamily).toBe(fonts['sans-italic']);
 });
 
+// Found on the simulator: Archivo's italic registers in the same family as its regular face
+// ("Archivo"), and iOS re-resolves a face by family, weight and fontStyle — so the italic's
+// PostScript name alone came back upright. The style has to say italic too.
+it('asks iOS for the italic face by style as well as by name', async () => {
+  await openWith({ kind: 'field', key: 'visibility' });
+  expect(flat(screen.getByText('Visibility distance')).fontStyle).toBe('italic');
+});
+
 const RMV: Working = {
   value: '14.8 l/min',
   mark: '=',
