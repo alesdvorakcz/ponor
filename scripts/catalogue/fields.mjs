@@ -40,8 +40,8 @@ export const CENTRE_FIELDS = [
   'status',
 ];
 
-/** What a place is — research never changes these (DESIGN.md §5: it writes a review note instead). */
-export const IDENTITY_FIELDS = ['name', 'location', 'country'];
+/** Where a place is — research never changes these (DESIGN.md §5: it writes a review note instead). */
+export const IDENTITY_FIELDS = ['location', 'country'];
 
 /** The `jsonb` sets: NOT NULL, `[]` when empty. */
 export const SET_FIELDS = ['alt_names', 'entry', 'site_types', 'services', 'agencies'];

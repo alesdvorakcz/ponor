@@ -28,6 +28,7 @@
       "additionalProperties": false,
       "required": ["description", "alt_names", "min_depth_m", "max_depth_m", "site_types", "entry", "suitable_for", "suitable_for_basis", "water_body", "wreck_sunk_year"],
       "properties": {
+        "name": { "type": ["string", "null"], "minLength": 1, "maxLength": 255 },
         "description": { "anyOf": [{ "$ref": "#/$defs/text600" }, { "type": "null" }] },
         "alt_names": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 255 } },
         "min_depth_m": { "type": ["number", "null"], "minimum": 0 },

@@ -177,3 +177,10 @@ test('the command: a site moved in the catalogue gets the region and country of 
     await client.end();
   }
 });
+
+test('buildDesired: a name research corrected comes with OpenStreetMap’s as another name (#118)', () => {
+  const corrected = result({ key: 'osm:node/1', compact: { ...result().compact, name: 'The Right Name' } });
+  const [want] = buildDesired(elements, [corrected], []).desired;
+  assert.equal(want.research.name, 'The Right Name');
+  assert.deepEqual(want.research.alt_names, [want.osm.name]);
+});

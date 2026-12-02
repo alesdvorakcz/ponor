@@ -213,6 +213,9 @@ A fact is one **field**, one **value**, one **scope**, one **source** and one **
   only its conversion, never itself: "100 ft" is never 100. The check compares them to one decimal.
   A figure the quote spells in words ("eighteen metres") or does not give at all is not published
   (`value_not_in_quote`).
+- **A `name` fact's quote holds the name**, every word of it in that order, and the page spells it
+  as you do: every letter, accent and hyphen (only capitals and spaces may differ). Otherwise it is
+  not published (`value_not_in_quote`). Write it in plain single spaces, with no line break.
 - **Scope** is `site` when the source speaks of this site, `area` when it speaks of the wider area
   (a coast, a lake, an island, a region: "visibility in the Red Sea is 20–30 m"). Area facts count
   only for fields no site fact covers.
@@ -236,11 +239,12 @@ A fact is one **field**, one **value**, one **scope**, one **source** and one **
 | `hazard` | text | a hazard of this site: boat traffic, nets on the wreck, a drop-off, a current at the point |
 | `difficulty_wording` | text | the source's own difficulty rating ("for beginners", "advanced divers only") |
 | `region` | text | the dive region the source places the site in |
+| `name` | text | the site's right name, spelled as the page spells it, only when OSM's is wrong (see *A wrong name*) |
 | `alt_name` | text | another name the source uses for this site, spelled as the page spells it |
 | `other` | text | anything else a description could use: the setting, the bottom, the layout of the dive |
 
 A text fact's value is one short English statement **in your own words** of what the quote says,
-at most 255 characters; an `alt_name` is the name exactly as written. Never record dive centres'
+at most 255 characters; a `name` or an `alt_name` is the name exactly as written. Never record dive centres'
 prices, opening hours, phone numbers or e-mail addresses, nor anything about private people.
 
 ### Evidence quotes
@@ -277,7 +281,8 @@ note; anything else, sources that say both included, is `unclear`.
 
 ### Identity and position
 
-Research never moves a pin or renames a place: disagreements go to the admin as review notes.
+Research never moves a pin: a disagreement goes to the admin as a review note. It corrects a wrong
+name only when the place is certain (see *A wrong name*).
 
 - Before you record anything, make sure the pages describe **this** place: the same name (or an
   alt name), the same town, island, lake or coast, and any position the page gives near the pin.
@@ -287,13 +292,36 @@ Research never moves a pin or renames a place: disagreements go to the admin as 
   pin"). If you found nothing, say what you searched.
 - `review_notes`, each `{ "kind": …, "note": … }`, only for a real problem:
   - `position` — the sources put the site clearly elsewhere: say where and roughly how far.
-  - `name` — the sources call the place something else that looks like its real name, or the OSM
-    name looks wrong. (Other names in use are `alt_name` facts, not notes.)
+  - `name` — the sources use another name, and **they may be about another place**: a different
+    wreck, the reef next to it, a name you cannot tie to this pin. (Other names in use are `alt_name`
+    facts, and a wrong name of a certain place is a `name` fact. Neither is a note.)
   - `identity` — you are not sure the pages describe this place.
   - `conflict` — sources contradict each other on something that matters.
 
   A `position` or `name` note makes the verdict `unclear`, so do not add one for a pin a few
   hundred metres off on a long reef.
+
+### A wrong name
+
+Sometimes the sources clearly describe this place, and OSM's name for it is wrong:
+
+- a typing error ("Messerschmit" for Messerschmitt);
+- a placeholder ("Arabic name?");
+- a description or a translation that no source uses as the name;
+- an old name that the sources say was replaced.
+
+Then record the right name as a `name` fact, from each source that gives it. The catalogue takes the
+name over and keeps OSM's as another name, so do not record OSM's name as an `alt_name`.
+
+- **The place must be certain**: the position, the history or the description must match, not only
+  the region. If the sources may describe another place, add a `name` note instead and record no
+  `name` fact. With a `name`, `position` or `identity` note the check takes no new name at all.
+- **If any source uses OSM's name, it is not wrong**, unless that source gives it as the old one. The
+  other names are `alt_name` facts.
+- **One name per site**: every `name` fact holds the same name, letter for letter. When sources spell
+  it differently, take the spelling most of them use and record the others as `alt_name`.
+- **The quote holds the name**, and the directory rule applies: a name only one directory gives is
+  not published, and OSM's name stays. The check then leaves the admin a note with your name.
 
 ### The draft
 
@@ -350,7 +378,7 @@ On success it prints one JSON line and writes `<repo>/work/<file>.checked.json`:
 
 What it does: it validates the draft; reads each source's page from the cache (or now, if you never
 read it); marks every fact `found`, `not_found` or `unchecked`; drops facts from blocked sources
-and figures their quote does not write; applies the directory rule; adds the OSM facts; picks one value per field from the published facts
+and figures and names their quote does not write; applies the directory rule; adds the OSM facts; picks one value per field from the published facts
 (the value most websites give, ties to the more cautious value) and keeps the rest as variants;
 and sets the verdict and the notice.
 
@@ -360,8 +388,8 @@ and sets the verdict and the notice.
   look at the page with `--find` and two or three words of the quote, then copy the quote again
   exactly or drop the fact, and run the check again. **`unchecked`**: the page cannot be read;
   find the value on another page or drop the fact. **`"unpublished_because": "value_not_in_quote"`**:
-  the quote is on the page but does not write the fact's figure; quote the words that give it, set
-  the value the quote gives, or drop the fact. At most three such rounds.
+  the quote is on the page but does not write the fact's figure or name; quote the words that give
+  it, set the value the quote gives, or drop the fact. At most three such rounds.
 - **Give up** (`fail.mjs`, then return `{ "key": "<key>", "failed": "<the reason>" }`) only when no
   draft passes validation, or at once when a check or the reader crashes (see the rule on crashing
   scripts under *Rules for both agents*). A site nothing could be found about is not a failure:
@@ -405,7 +433,7 @@ Its shape, abridged (most sources and facts left out):
   "facts": [
     { "id": "f3", "field": "max_depth_m", "value": 32, "scope": "site", "source": 2, "evidence": "…", "evidence_check": "found", "published": true, "unpublished_because": null }
   ],
-  "values": { "min_depth_m": 18, "max_depth_m": 32, "current": "variable", "site_types": ["wreck"], "entry": ["boat"], "best_months": [] },
+  "values": { "name": null, "min_depth_m": 18, "max_depth_m": 32, "current": "variable", "site_types": ["wreck"], "entry": ["boat"], "best_months": [] },
   "variants": [],
   "verdict": "verified",
   "notice": null
@@ -415,6 +443,8 @@ Its shape, abridged (most sources and facts left out):
 - `values` are the figures the catalogue shows, chosen by the check from the published facts.
   When a text gives a figure, it gives that one; where sources disagree (`variants`), never pick
   your own.
+- `values.name` is the site's corrected name. When it is set, the texts call the site by it and not
+  by the `entry`'s name; when it is `null`, the `entry`'s name stands.
 - The sources you may cite are those whose `n` is the `source` of at least one published fact —
   the OSM source included. Use the numbers as they are in this file.
 
@@ -451,7 +481,7 @@ Its shape, abridged (most sources and facts left out):
 | `suitable_for` | one word | our own level (below), or `null` |
 | `suitable_for_basis` | ids | the ids of the published facts `suitable_for` rests on; `[]` when it is `null` |
 | `region` | | `{ "id": … }`, `{ "proposal": … }` or `null` (below) |
-| `alt_names` | 10 names, 255 characters each | other names, only from published `alt_name` facts |
+| `alt_names` | 10 names, 255 characters each | other names, only from published `alt_name` facts; never `values.name` |
 
 - **Every text is `{ "text": …, "sources": [ … ] }`** and cites at least one source: the numbers of
   the sources whose published facts it uses, and no other. A text you cannot write from published

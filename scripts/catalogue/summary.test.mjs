@@ -44,6 +44,13 @@ test('the report counts sites without a region and lists those research put in a
   assert.match(text, /region from research[^\n]*\(1\):\n {4}id-7 node\/7/);
 });
 
+test('the report names the places research renamed, with the old and the new name', () => {
+  const plan = emptyPlan();
+  plan.listed.renamedByResearch = [{ id: 'id-7', sourceId: 'node/7', from: 'Cannon Ref', to: 'Cannon\u001b[31m Reef' }];
+  const text = formatSummary({ plan, regionPlan, built, researchFiles: 5, osmAsOf: null, write: false });
+  assert.match(text, /name corrected by research[^\n]*\(1\):\n {4}id-7 node\/7 "Cannon Ref" → "Cannon\\u001b\[31m Reef"/);
+});
+
 test('a long list shows twenty and says how many more', () => {
   const items = Array.from({ length: 25 }, (_, i) => ({ id: `id-${i}`, sourceId: `node/${i}`, field: 'max_depth_m' }));
   const text = formatList('kept corrections', items);

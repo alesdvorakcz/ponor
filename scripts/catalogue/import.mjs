@@ -64,7 +64,7 @@ export const buildDesired = (elements, results, regions) => {
       sourceId,
       kind,
       osm: values,
-      research: res === undefined ? null : researchValues(res, regionIds).values,
+      research: res === undefined ? null : researchValues(res, regionIds, values).values,
       result: res ?? null,
     });
   }

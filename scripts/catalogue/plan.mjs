@@ -12,11 +12,13 @@
 // For a place moved since, T's country and region are those of where it is now, not of OSM's position.
 // A source's last values then advance to what it said this run — except a both-changed field, and
 // an OSM change under a value research set, whose last value is held, so the disagreement is listed
-// again on every run until #54 files it rather than seen once and lost.
+// again on every run until #54 files it rather than seen once and lost. An OSM change to what the place
+// or research already says is no disagreement. A corrected name (#118) is measured from the name OSM had
+// when the site was researched, so one OSM changed since is listed even at the first import.
 import { capValues } from './caps.mjs';
 import { IDENTITY_FIELDS, fieldsOf, isCountryCode, sameValue } from './fields.mjs';
 import { detailsDiffer, detailsRow, factRows, layersStale, noteRows } from './research.mjs';
-import { overlay } from './values.mjs';
+import { builtFromOsm, correctedFrom, overlay } from './values.mjs';
 
 /**
  * OSM's values for these are ours, not a mapper's claim about the place: `research` is our dive-links
@@ -34,6 +36,9 @@ const sameRecord = (a, b) => {
   const keys = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
   return [...keys].every((key) => sameValue(a?.[key], b?.[key]));
 };
+
+/** Whether a value is none of `others`. */
+const differsFromAll = (value, others) => others.every((other) => !sameValue(value, other));
 
 /** `values` with the fields in `held` put back to what `last` held for them. */
 const holding = (values, last, held) => {
@@ -94,6 +99,7 @@ export const planImport = (desired, state, newId, lookUp) => {
       merged: [],
       likelyRekeyed: [],
       regionByResearch: [],
+      renamedByResearch: [],
     },
     counts: {
       noRegion: 0,
@@ -114,6 +120,8 @@ export const planImport = (desired, state, newId, lookUp) => {
     const osmProv = state.provenance.get(`osm:${sourceId}`);
     const osmNew = capValues(table, osm);
     const resNew = research === null ? null : capValues(table, research);
+    const seen = correctedFrom(result);
+    const nameSeen = seen === undefined ? undefined : capValues(table, { name: seen }).name;
 
     if (osmProv === undefined) {
       if (research?.status === 'hidden') {
@@ -128,7 +136,13 @@ export const planImport = (desired, state, newId, lookUp) => {
       const values = capValues(table, overlay(osm, research));
       plan.inserts.push({ table, id, sourceId, values });
       if (table === 'dive_sites') reportRegion(id, sourceId, values.region_id, resNew?.region_id, osmNew.region_id);
-      plan.provenance.push({ source: 'osm', source_id: sourceId, place_table: table, place_id: id, last_values: osmNew });
+      let osmFirst = osmNew;
+      if (nameSeen !== undefined && differsFromAll(osmNew.name, [nameSeen, values.name])) {
+        plan.listed.osmUnderResearch.push({ id, sourceId, field: 'name' });
+        osmFirst = { ...osmNew, name: nameSeen };
+      }
+      if (!sameValue(values.name, osmNew.name)) plan.listed.renamedByResearch.push({ id, sourceId, from: osmNew.name, to: values.name });
+      plan.provenance.push({ source: 'osm', source_id: sourceId, place_table: table, place_id: id, last_values: osmFirst });
       if (resNew !== null) {
         plan.provenance.push({ source: 'research', source_id: sourceId, place_table: table, place_id: id, last_values: resNew });
         plan.layers.push(layersFor(id, result, state, true));
@@ -170,6 +184,7 @@ export const planImport = (desired, state, newId, lookUp) => {
     const expected = capValues(table, overlay(osmLast, resLast));
     const target = capValues(table, overlay(osm, resInEffect));
 
+    const derived = [...OWN_MARKERS, ...builtFromOsm(result)];
     const final = {};
     const held = new Set();
     const heldOsm = new Set();
@@ -196,7 +211,10 @@ export const planImport = (desired, state, newId, lookUp) => {
         plan.listed.bothChanged.push({ id, sourceId, field: f });
         held.add(f);
       }
-      if (!OWN_MARKERS.includes(f) && researchWins(f, resLast) && researchWins(f, resInEffect) && !sameValue(osmNew[f], osmLast[f])) {
+      const correctsName = f === 'name' && nameSeen !== undefined;
+      const osmBefore = correctsName ? nameSeen : osmLast[f];
+      const underResearch = correctsName ? !held.has(f) : researchWins(f, resLast) && researchWins(f, resInEffect);
+      if (!derived.includes(f) && underResearch && differsFromAll(osmNew[f], [osmBefore, target[f], final[f]])) {
         plan.listed.osmUnderResearch.push({ id, sourceId, field: f });
         heldOsm.add(f);
       }
@@ -206,12 +224,16 @@ export const planImport = (desired, state, newId, lookUp) => {
     if (fieldsOf(table).some((f) => !sameValue(final[f], place.values[f]))) {
       plan.updates.push({ table, id, values: final, readAt: place.readAt });
       plan.counts[table].updated += 1;
+      if (researchWins('name', resInEffect) && !sameValue(final.name, place.values.name) && sameValue(final.name, target.name)) {
+        plan.listed.renamedByResearch.push({ id, sourceId, from: place.values.name, to: final.name });
+      }
       if (final.status === 'hidden' && place.values.status !== 'hidden') plan.listed.hiddenByResearch.push({ id, sourceId });
     } else {
       plan.counts[table].unchanged += 1;
     }
 
-    const osmNext = holding(osmNew, osmLast, new Set([...held, ...heldOsm]));
+    const osmBefore = heldOsm.has('name') && nameSeen !== undefined ? { ...osmLast, name: nameSeen } : osmLast;
+    const osmNext = holding(osmNew, osmBefore, new Set([...held, ...heldOsm]));
     if (!sameRecord(osmNext, osmLast)) {
       plan.provenance.push({ source: 'osm', source_id: sourceId, place_table: table, place_id: id, last_values: osmNext });
     }
@@ -260,16 +282,22 @@ export const REKEY_METRES = 200;
 /**
  * A mapper who redraws a node as a way gives the place a new key: the run inserts it as new and lists
  * the old one as vanished. Pairs of the two — the same name, within 200 m, the same table — are listed
- * so the admin can merge them; the run itself never decides two places are one.
+ * so the admin can merge them; the run itself never decides two places are one. The old place is known
+ * by its other names too: where its name was corrected, OSM's is one of them, and the redrawn element
+ * usually still has that.
  */
 const rekeyPairs = (plan, state) => {
   const pairs = [];
+  const osmNames = new Map(plan.provenance.filter((row) => row.source === 'osm').map((row) => [row.source_id, row.last_values.name]));
   for (const gone of plan.listed.vanished) {
     const old = state.places.get(gone.id);
     if (old === undefined || old.values.location === null || old.values.location === undefined) continue;
+    const osmLast = state.provenance.get(`osm:${gone.sourceId}`)?.last_values.name;
+    const oldNames = [old.values.name, osmLast, ...(old.values.alt_names ?? [])].map(folded);
     for (const added of plan.inserts) {
       if (added.table !== old.table || added.values.location === null) continue;
-      if (folded(added.values.name) !== folded(old.values.name)) continue;
+      const newNames = [added.values.name, osmNames.get(added.sourceId)].map(folded);
+      if (!newNames.some((name) => name !== '' && oldNames.includes(name))) continue;
       if (metres(added.values.location, old.values.location) > REKEY_METRES) continue;
       pairs.push({ id: gone.id, sourceId: gone.sourceId, newSourceId: added.sourceId });
     }

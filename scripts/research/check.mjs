@@ -9,7 +9,7 @@ import { osmFacts } from '../osm/map.mjs';
 import { isListed, kindOf, loadDomainLists, publisherOf } from './domains.mjs';
 import { cachedPage, readPage } from './page.mjs';
 import { fileOf, repoPaths, researchRepo } from './paths.mjs';
-import { countWords, normalise, quoteFound } from './text.mjs';
+import { countWords, normalise, quoteFound, spelledIn } from './text.mjs';
 import { FIELDS, NUMBER_BOUNDS, pickValues, round } from './values.mjs';
 
 const VOCAB = {
@@ -28,6 +28,10 @@ const MAX_EVIDENCE_WORDS = 25;
 // A verdict rests on one sentence, not a keyword: "diving" alone proves nothing either way.
 const VERDICT_FIELDS = ['is_dive_site', 'notice'];
 const MIN_VERDICT_WORDS = 5;
+
+// What nobody sees in a name: control characters, and the marks that turn the direction of text or
+// take no room. The two joiners Persian and Indic names are written with are not among them.
+const INVISIBLE = /[\p{Cc}\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f]/u;
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isCount = (v) => Number.isInteger(v) && v >= 0;
@@ -93,8 +97,13 @@ export function quotedFigures(text, { listComma = false } = {}) {
 }
 
 // A found quote proves only that its sentence is on the page, not that the value is the one the
-// sentence gives: "lies at 30 metres" must not publish 45. Other fields have no figure to compare.
-const valueStated = (f, text, opts) => !FIELDS.number.includes(f.field) || quotedFigures(text, opts).has(round(f.value));
+// sentence gives: "lies at 30 metres" must not publish 45. A name has to be in its quote too, as whole
+// words. Other fields have nothing to compare.
+function valueStated(f, text, opts) {
+  if (FIELDS.number.includes(f.field)) return quotedFigures(text, opts).has(round(f.value));
+  if (FIELDS.name.includes(f.field)) return ` ${normalise(text)} `.includes(` ${normalise(f.value)} `);
+  return true;
+}
 
 function numberError(field, value) {
   if (!Number.isFinite(value)) return 'must be a finite number';
@@ -104,14 +113,21 @@ function numberError(field, value) {
   return `must be ${integer ? 'a whole number ' : ''}${max === undefined ? `${min} or more` : `from ${min} to ${max}`}`;
 }
 
+// Text of at most MAX_TEXT characters; a name also becomes the place's name exactly as it is written.
+function textError(field, value) {
+  if (typeof value !== 'string' || value.trim() === '') return 'must be a non-empty string';
+  if (value.length > MAX_TEXT) return `must be at most ${MAX_TEXT} characters`;
+  if (!FIELDS.name.includes(field)) return null;
+  if (!/^\S+(?: \S+)*$/u.test(value)) return 'must be words with one plain space between them';
+  if (INVISIBLE.test(value)) return 'must hold no invisible character';
+  return normalise(value) === '' ? 'must hold a letter or a digit' : null;
+}
+
 function valueError(field, value) {
   if (FIELDS.number.includes(field)) return numberError(field, value);
   if (field === 'best_months') return Number.isInteger(value) && value >= 1 && value <= 12 ? null : 'must be a month 1-12';
   if (VOCAB[field]) return VOCAB[field].includes(value) ? null : `must be one of ${VOCAB[field].join('/')}`;
-  if (FIELDS.text.includes(field)) {
-    if (typeof value !== 'string' || value.trim() === '') return 'must be a non-empty string';
-    return value.length <= MAX_TEXT ? null : `must be at most ${MAX_TEXT} characters`;
-  }
+  if (FIELDS.text.includes(field) || FIELDS.name.includes(field)) return textError(field, value);
   return 'has no value rule';
 }
 
@@ -176,8 +192,10 @@ export function validateDraft(draft, entry) {
       else {
         const problem = valueError(f.field, f.value);
         if (problem) errors.push(`${at}.value for ${f.field} ${problem}`);
+        else if (f.field === 'name' && f.value === entry.name) errors.push(`${at}.value for name is the name OpenStreetMap has: record no name fact when it is right`);
       }
       if (!SCOPES.includes(f.scope)) errors.push(`${at}.scope must be site or area`);
+      else if (f.field === 'name' && f.scope !== 'site') errors.push(`${at}.scope for name must be site`);
       if (!sourceNs.has(f.source)) errors.push(`${at}.source ${f.source} is not one of the sources`);
       if (typeof f.evidence !== 'string' || f.evidence.trim() === '') errors.push(`${at}.evidence must be a non-empty string`);
       else if (countWords(f.evidence) > MAX_EVIDENCE_WORDS) errors.push(`${at}.evidence is longer than ${MAX_EVIDENCE_WORDS} words`);
@@ -185,6 +203,8 @@ export function validateDraft(draft, entry) {
         errors.push(`${at}.evidence for ${f.field} needs at least ${MIN_VERDICT_WORDS} words`);
       }
     });
+    const names = new Set(draft.facts.filter((f) => isObject(f) && f.field === 'name').map((f) => f.value));
+    if (names.size > 1) errors.push(`the name facts give ${names.size} different names: keep the one most sources use and record the others as alt_name`);
   }
   return errors;
 }
@@ -231,7 +251,7 @@ async function checkSources(draft, pageOf, lists) {
   const out = new Map();
   for (const s of draft.sources) {
     if (isListed(s.url, lists.blocked)) {
-      out.set(s.n, { source: { ...s, kind: kindOf(s.url, s.kind, lists), final_url: null, read_at: null }, blocked: true, text: null });
+      out.set(s.n, { source: { ...s, kind: kindOf(s.url, s.kind, lists), final_url: null, read_at: null }, blocked: true, text: null, raw: null });
       continue;
     }
     const page = await readOnce(s.url);
@@ -244,6 +264,7 @@ async function checkSources(draft, pageOf, lists) {
       source: { ...s, kind, final_url: finalUrl, read_at: readable ? page.readAt : null },
       blocked,
       text: readable && !blocked ? normalise(page.text) : null,
+      raw: readable && !blocked ? page.text : null,
     });
   }
   return out;
@@ -261,7 +282,9 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
     // Only an exact match counts: a near match can be a changed number or a dropped "not", which
     // would publish what the page does not say.
     if (!info.blocked && info.text !== null) evidence_check = quoteFound(f.evidence, info.text) === 'exact' ? 'found' : 'not_found';
-    return { ...f, evidence_check, blocked: info.blocked, stated: valueStated(f, f.evidence) };
+    // The name is published as it is written, and a found quote ignores accents: the page has to spell it so.
+    const spelled = f.field !== 'name' || info.raw === null || spelledIn(f.value, info.raw);
+    return { ...f, evidence_check, blocked: info.blocked, stated: valueStated(f, f.evidence) && spelled };
   });
   const sources = [...checkedSources.values()].map((i) => i.source);
   if (osm.source) sources.push(osm.source);
@@ -314,6 +337,17 @@ export async function checkDraft({ draft, entry, pageOf, lists, today }) {
     const disputed = review_notes.some((n) => n.kind === 'position' || n.kind === 'name');
     verdict = disputed ? 'unclear' : yes ? 'verified' : 'no';
   }
+  // The draft holds one name at most. It is only this place's name when nothing says the sources may
+  // describe another place: a doubt about where or what it is, is a doubt about what it is called.
+  const doubted = draft.review_notes.some((n) => ['identity', 'position', 'name'].includes(n.kind));
+  values.name = doubted ? null : (published.find((f) => f.field === 'name')?.value ?? null);
+  // A name nothing proves is for the admin to look at; OpenStreetMap's stands meanwhile.
+  const names = decided.filter((f) => f.field === 'name');
+  if (names.length > 0 && !names.some((f) => f.published)) {
+    const why = [...new Set(names.map((f) => f.unpublished_because))].join(', ');
+    review_notes.push({ kind: 'conflict', note: `Sources call this place "${names[0].value}", not "${entry.name}". That name is not published (${why}), so OpenStreetMap's stands.` });
+  }
+
   const notice = has('notice', 'prohibited') ? 'prohibited' : has('notice', 'sensitive') ? 'sensitive' : null;
 
   return {
