@@ -39,7 +39,7 @@ export const planReset = (state) => {
       fieldsOf(table).some((f) => !sameValue(values[f], place.values[f])) ||
       (place.merged_into !== null && place.merged_into !== undefined) ||
       (place.deleted_at !== null && place.deleted_at !== undefined);
-    if (differs) restores.push({ table, id: row.place_id, values });
+    if (differs) restores.push({ table, id: row.place_id, values, readAt: place.readAt });
     else unchanged += 1;
   }
   return { restores, unchanged };

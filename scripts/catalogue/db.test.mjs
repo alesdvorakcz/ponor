@@ -115,6 +115,8 @@ test('an import is read back as it was planned, and planning again from the data
     const site = plan.inserts.find((insert) => insert.table === 'dive_sites');
     assert.equal(state.details.get(site.id).current, 'mild');
     assert.equal(state.layersMeta.get(site.id).research_version, 1);
+    assert.equal(state.layersMeta.get(site.id).clearable, true);
+    assert.match(state.places.get(site.id).readAt, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/);
     const { rows } = await client.query('select created_by, published, fact_key from public.dive_sites s join public.dive_site_facts f on f.site_id = s.id');
     assert.deepEqual(rows, [{ created_by: null, published: true, fact_key: 'f1' }]);
 
@@ -174,6 +176,25 @@ test('two imports planned from the same read: the second is refused whole and no
     await assert.rejects(applyImport(client, second, noRegions), /changed since this run read it/);
     const { rows } = await client.query('select (select count(*) from public.dive_sites) + (select count(*) from public.dive_centers) as n');
     assert.equal(Number(rows[0].n), 2);
+  } finally {
+    await client.end();
+  }
+});
+
+test('an edit made after the run read the catalogue is not overwritten: the run is refused whole', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    await applyImport(client, planImport(desired(), await readState(client), uuidv7), noRegions);
+    const stale = await readState(client);
+    const changed = desired();
+    changed[0].osm = { ...changed[0].osm, altitude_m: 3 };
+    const plan = planImport(changed, stale, uuidv7);
+    assert.equal(plan.updates.length, 1);
+    const siteId = plan.updates[0].id;
+    await client.query('update public.dive_sites set max_depth_m = 77, updated_at = now() where id = $1', [siteId]);
+    await assert.rejects(applyImport(client, plan, noRegions), /changed since this run read it/);
+    const { rows } = await client.query('select max_depth_m, altitude_m from public.dive_sites where id = $1', [siteId]);
+    assert.deepEqual(rows[0], { max_depth_m: 77, altitude_m: null });
   } finally {
     await client.end();
   }

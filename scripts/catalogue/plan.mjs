@@ -51,8 +51,9 @@ const layersFor = (siteId, result, state, isNew) => {
   if (isNew) return { siteId, details: row, facts, notes };
   const meta = state.layersMeta.get(siteId);
   const details = detailsDiffer(state.details.get(siteId), row) ? row : null;
-  // A result with no facts and no notes, over nothing stored, has nothing to reload.
-  const reload = layersStale(meta, result) && (facts.length > 0 || notes.length > 0 || meta !== undefined);
+  // A result with no facts and no notes has nothing to load, and over nothing a reload could clear —
+  // no facts, no open research note — it has nothing to do at all (a closed note stays either way).
+  const reload = layersStale(meta, result) && (facts.length > 0 || notes.length > 0 || meta?.clearable === true);
   if (details === null && !reload) return null;
   return { siteId, details, facts: reload ? facts : null, notes: reload ? notes : null };
 };
@@ -79,6 +80,8 @@ export const planImport = (desired, state, newId) => {
       skippedNo: [],
       skippedWreck: [],
       hiddenByResearch: [],
+      tombstoned: [],
+      likelyRekeyed: [],
     },
     counts: {
       dive_sites: { inserted: 0, updated: 0, unchanged: 0 },
@@ -103,7 +106,7 @@ export const planImport = (desired, state, newId) => {
         continue;
       }
       const id = newId();
-      plan.inserts.push({ table, id, values: capValues(table, overlay(osm, research)) });
+      plan.inserts.push({ table, id, sourceId, values: capValues(table, overlay(osm, research)) });
       plan.provenance.push({ source: 'osm', source_id: sourceId, place_table: table, place_id: id, last_values: osmNew });
       if (resNew !== null) {
         plan.provenance.push({ source: 'research', source_id: sourceId, place_table: table, place_id: id, last_values: resNew });
@@ -123,6 +126,8 @@ export const planImport = (desired, state, newId) => {
       plan.listed.missingPlace.push({ id, sourceId });
       continue;
     }
+    // Somebody deleted it since; the import never brings a place back (only the reset does).
+    if (place.deleted_at !== null && place.deleted_at !== undefined) plan.listed.tombstoned.push({ id, sourceId });
 
     const resProv = state.provenance.get(`research:${sourceId}`);
     const osmLast = osmProv.last_values;
@@ -154,7 +159,7 @@ export const planImport = (desired, state, newId) => {
     }
 
     if (fieldsOf(table).some((f) => !sameValue(final[f], place.values[f]))) {
-      plan.updates.push({ table, id, values: final });
+      plan.updates.push({ table, id, values: final, readAt: place.readAt });
       plan.counts[table].updated += 1;
       if (final.status === 'hidden' && place.values.status !== 'hidden') plan.listed.hiddenByResearch.push(id);
     } else {
@@ -183,5 +188,46 @@ export const planImport = (desired, state, newId) => {
       plan.listed.vanished.push({ id: row.place_id, sourceId: row.source_id });
     }
   }
+  plan.listed.likelyRekeyed = rekeyPairs(plan, state);
   return plan;
+};
+
+const folded = (name) =>
+  (name ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Metres between two points (haversine). */
+const metres = (a, b) => {
+  const rad = (deg) => (deg * Math.PI) / 180;
+  const h =
+    Math.sin(rad(b.latitude - a.latitude) / 2) ** 2 +
+    Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(rad(b.longitude - a.longitude) / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
+};
+
+/** How near a new place must be to a vanished one of the same name to be taken for it. */
+export const REKEY_METRES = 200;
+
+/**
+ * A mapper who redraws a node as a way gives the place a new key: the run inserts it as new and lists
+ * the old one as vanished. Pairs of the two — the same name, within 200 m, the same table — are listed
+ * so the admin can merge them; the run itself never decides two places are one.
+ */
+const rekeyPairs = (plan, state) => {
+  const pairs = [];
+  for (const gone of plan.listed.vanished) {
+    const old = state.places.get(gone.id);
+    if (old === undefined || old.values.location === null || old.values.location === undefined) continue;
+    for (const added of plan.inserts) {
+      if (added.table !== old.table || added.values.location === null) continue;
+      if (folded(added.values.name) !== folded(old.values.name)) continue;
+      if (metres(added.values.location, old.values.location) > REKEY_METRES) continue;
+      pairs.push({ id: gone.id, sourceId: gone.sourceId, newSourceId: added.sourceId });
+    }
+  }
+  return pairs;
 };

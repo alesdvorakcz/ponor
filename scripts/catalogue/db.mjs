@@ -182,7 +182,7 @@ export const readState = async (client) => {
       `select id, ${columns.join(', ')},
               extensions.st_y(location::extensions.geometry) as lat,
               extensions.st_x(location::extensions.geometry) as lon,
-              merged_into, deleted_at
+              merged_into, deleted_at, updated_at::text as read_at
          from public.${table}
         where id in (select place_id from public.catalogue_provenance where place_table = $1)`,
       [table],
@@ -190,19 +190,27 @@ export const readState = async (client) => {
     for (const row of rows) {
       const values = Object.fromEntries(fieldsOf(table).filter((f) => f !== 'location').map((f) => [f, row[f]]));
       values.location = row.lat === null ? null : { latitude: row.lat, longitude: row.lon };
-      places.set(row.id, { table, values, merged_into: row.merged_into, deleted_at: row.deleted_at });
+      // `readAt` is `updated_at` as Postgres spells it, microseconds and all, so a write can check the
+      // row is still the one this run read (a JS Date would drop the microseconds).
+      places.set(row.id, { table, values, merged_into: row.merged_into, deleted_at: row.deleted_at, readAt: row.read_at });
     }
   }
 
   const layersMeta = new Map(
     (
-      await client.query(`select site_id, max(researched_at) as researched_at, max(research_version) as research_version
-        from (select site_id, researched_at, research_version from public.dive_site_facts
+      // The stamps of the research pass stored for each site, and whether a reload has anything to
+      // clear: a fact, or a research note still open (a closed note is the admin's and stays).
+      await client.query(`select site_id, max(researched_at) as researched_at, max(research_version) as research_version,
+              bool_or(clearable) as clearable
+        from (select site_id, researched_at, research_version, true as clearable from public.dive_site_facts
               union all
-              select site_id, researched_at, research_version from public.dive_site_review_notes
+              select site_id, researched_at, research_version, status = 'open' from public.dive_site_review_notes
                where research_version is not null) as stamped
        group by site_id`)
-    ).rows.map((row) => [row.site_id, { researched_at: row.researched_at, research_version: row.research_version }]),
+    ).rows.map((row) => [
+      row.site_id,
+      { researched_at: row.researched_at, research_version: row.research_version, clearable: row.clearable },
+    ]),
   );
 
   const details = new Map(
@@ -275,17 +283,31 @@ const insertPlaces = (table, rows) => {
   ];
 };
 
-/** An UPDATE writing whole import-owned rows; `extra` adds `, column = …` assignments (the reset's). */
-export const updatePlaces = (table, rows, extra = '') => {
+export const CHANGED_SINCE_READ =
+  'the catalogue changed since this run read it (an edit, or another import), so nothing was written: run it again';
+
+/**
+ * Writes whole import-owned rows, each only if it still carries the `updated_at` the run read (`read_at`).
+ * An edit made between the read and the write — the admin in Studio, another import — would otherwise
+ * be overwritten by a value decided without it, so a row that moved refuses the whole run instead.
+ * `extra` adds `, column = …` assignments (the reset's).
+ */
+const updatePlaces = async (run, table, rows, extra = '') => {
   const columns = Object.keys(TYPES[table]);
-  return [
-    `update public.${table} as t
-        set location = ${POINT}, ${columns.map((c) => `${c} = r.${c}`).join(', ')}${extra}, updated_at = clock_timestamp()
-       from ${recordset({ id: 'uuid', lat: 'double precision', lon: 'double precision', ...TYPES[table] })}
-      where t.id = r.id`,
-    rows,
-  ];
+  for (const chunk of chunks(rows)) {
+    const { rowCount } = await run(
+      `update public.${table} as t
+          set location = ${POINT}, ${columns.map((c) => `${c} = r.${c}`).join(', ')}${extra}, updated_at = clock_timestamp()
+         from ${recordset({ id: 'uuid', read_at: 'text', lat: 'double precision', lon: 'double precision', ...TYPES[table] })}
+        where t.id = r.id and t.updated_at = r.read_at::timestamptz`,
+      JSON.stringify(chunk),
+    );
+    if (rowCount !== chunk.length) throw new Error(CHANGED_SINCE_READ);
+  }
 };
+
+/** A planned update or restore as the record `updatePlaces` sends. */
+const updateRecord = (row) => ({ ...placeRecord(row.id, row.values), read_at: row.readAt ?? null });
 
 /** Writes an import plan (plan.mjs) and a region plan (regions.mjs). Returns what it wrote. */
 export const applyImport = async (client, plan, regionPlan) => {
@@ -317,8 +339,7 @@ export const applyImport = async (client, plan, regionPlan) => {
     for (const table of ['dive_sites', 'dive_centers']) {
       const inserts = plan.inserts.filter((row) => row.table === table).map((row) => placeRecord(row.id, row.values));
       for (const chunk of chunks(inserts)) await run(...insertPlaces(table, JSON.stringify(chunk)));
-      const updates = plan.updates.filter((row) => row.table === table).map((row) => placeRecord(row.id, row.values));
-      for (const chunk of chunks(updates)) await run(...updatePlaces(table, JSON.stringify(chunk)));
+      await updatePlaces(run, table, plan.updates.filter((row) => row.table === table).map(updateRecord));
     }
 
     // A key never moves to another place. A row this run would point elsewhere means the catalogue
@@ -336,7 +357,7 @@ export const applyImport = async (client, plan, regionPlan) => {
         JSON.stringify(chunk),
       );
       if (rowCount !== chunk.length) {
-        throw new Error('the catalogue changed since this run read it (another import?), so nothing was written: run it again');
+        throw new Error(CHANGED_SINCE_READ);
       }
     }
 
@@ -429,8 +450,12 @@ export const applyReset = async (client, plan) =>
   inTransaction(client, async (run, stamp) => {
     if (!(await isTestProject(client))) throw new Error(NOT_A_TEST_PROJECT);
     for (const table of ['dive_sites', 'dive_centers']) {
-      const rows = plan.restores.filter((row) => row.table === table).map((row) => placeRecord(row.id, row.values));
-      for (const chunk of chunks(rows)) await run(...updatePlaces(table, JSON.stringify(chunk), ', merged_into = null, deleted_at = null'));
+      await updatePlaces(
+        run,
+        table,
+        plan.restores.filter((row) => row.table === table).map(updateRecord),
+        ', merged_into = null, deleted_at = null',
+      );
     }
     const counted = async (sql) => (await run(sql)).rowCount;
     const queueRows =

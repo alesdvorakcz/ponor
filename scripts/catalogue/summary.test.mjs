@@ -53,8 +53,30 @@ test('a connection error names its code and nothing it was told', () => {
   assert.doesNotMatch(text, /someref/);
   const dns = Object.assign(new Error('getaddrinfo ENOTFOUND db.someref.supabase.co'), { code: 'ENOTFOUND' });
   assert.doesNotMatch(describeError(dns, { connected: false }), /someref/);
-  const sql = Object.assign(new Error('column "fact_key" of relation "dive_site_facts" does not exist'), { code: '42703' });
+  // pg's DatabaseError carries the server's severity; that is what marks an error as the database's.
+  const sql = Object.assign(new Error('column "fact_key" of relation "dive_site_facts" does not exist'), { code: '42703', severity: 'ERROR' });
   assert.match(describeError(sql, { connected: true }), /fact_key/);
   const auth = Object.assign(new Error('role "postgres.someref" is not permitted'), { code: '28000' });
   assert.doesNotMatch(describeError(auth, { connected: true }), /someref/);
+});
+
+test('the run’s own refusals are not blamed on the database', () => {
+  const ours = new Error('the catalogue changed since this run read it (an edit, or another import), so nothing was written: run it again');
+  assert.equal(describeError(ours, { connected: true }), `The run stopped: ${ours.message}`);
+});
+
+test('a database error says so, with its code and message', () => {
+  const sql = Object.assign(new Error('column "fact_key" of relation "dive_site_facts" does not exist'), { code: '42703', severity: 'ERROR' });
+  assert.equal(describeError(sql, { connected: true }), 'The database stopped the run (42703): column "fact_key" of relation "dive_site_facts" does not exist');
+});
+
+test('a connection lost during the run names only its code', () => {
+  const lost = Object.assign(new Error('read ECONNRESET 10.1.2.3:5432 pooler.someref.example'), { code: 'ECONNRESET' });
+  const text = describeError(lost, { connected: true });
+  assert.match(text, /ECONNRESET/);
+  assert.doesNotMatch(text, /someref|10\.1\.2\.3/);
+});
+
+test('a re-key pair reads old place, old key, new key', () => {
+  assert.match(formatList('pairs', [{ id: 'id-1', sourceId: 'node/1', newSourceId: 'way/9' }]), /id-1 node\/1 → way\/9/);
 });

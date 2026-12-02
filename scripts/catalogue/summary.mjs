@@ -4,7 +4,11 @@
 const SHOWN = 20;
 
 const itemText = (item) =>
-  typeof item === 'string' ? item : [item.id, item.sourceId, item.field].filter((part) => part !== undefined).join(' ');
+  typeof item === 'string'
+    ? item
+    : [item.id, item.sourceId, item.field, item.newSourceId === undefined ? undefined : `→ ${item.newSourceId}`]
+        .filter((part) => part !== undefined)
+        .join(' ');
 
 /** One titled list: at most twenty lines, then how many more. Empty when there is nothing in it. */
 export const formatList = (title, items) => {
@@ -20,6 +24,8 @@ const LISTS = [
   ['osmUnderResearch', 'OSM changed under a value research set — kept; #54 will file it'],
   ['hiddenByResearch', 'hidden — research found no dive site here'],
   ['vanished', 'gone from OpenStreetMap — left as they are, for the admin'],
+  ['likelyRekeyed', 'likely the same place under a new OSM key — the new one was added; merge them'],
+  ['tombstoned', 'deleted by someone since the last import — left deleted'],
   ['kindChanged', 'retagged between site and centre in OpenStreetMap — left as they are'],
   ['missingPlace', 'provenance without its place — left as they are'],
   ['skippedNo', 'not imported — research found no dive site here'],
@@ -46,7 +52,7 @@ export const formatSummary = ({ plan, regionPlan, built, researchFiles, osmAsOf,
     }`,
   ];
   const lists = [
-    ...LISTS.map(([key, title]) => formatList(title, plan.listed[key])),
+    ...LISTS.map(([key, title]) => formatList(title, plan.listed[key] ?? [])),
     formatList('research results with no OSM site', built.researchWithoutSite),
     formatList('regions gone from regions.json but still used', regionPlan.stillReferenced),
   ].filter(Boolean);
@@ -56,13 +62,17 @@ export const formatSummary = ({ plan, regionPlan, built, researchFiles, osmAsOf,
 };
 
 /**
- * An error as one line that repeats nothing the connection was told. Before a connection exists, and
- * for any authorisation error (SQLSTATE class 28), only the code: those messages name the user, and on
- * Supabase the user carries the project's ref.
+ * An error as one line that repeats nothing the connection was told. Before a connection exists, for
+ * any authorisation error (SQLSTATE class 28), and for a connection lost mid-run, only the code: those
+ * messages name the user or the host, and on Supabase the user carries the project's ref. A database
+ * error (it has a severity) gives its code and message; an error of the run's own — a refusal, a
+ * guard — gives its message, and is not blamed on the database.
  */
 export const describeError = (error, { connected }) => {
   const code = error?.code ? ` (${error.code})` : '';
   if (!connected) return `Could not connect to the database${code}.`;
   if (typeof error?.code === 'string' && error.code.startsWith('28')) return `The database refused the scripts' role${code}.`;
-  return `The database stopped the run${code}: ${error?.message ?? error}`;
+  if (error?.severity !== undefined) return `The database stopped the run${code}: ${error.message}`;
+  if (error?.code !== undefined) return `The connection failed during the run${code}.`;
+  return `The run stopped: ${error?.message ?? error}`;
 };

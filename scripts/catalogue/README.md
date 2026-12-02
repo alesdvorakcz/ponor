@@ -57,8 +57,10 @@ updated, unchanged), research layers, provenance rows, regions, and the lists be
 does that in one transaction, and says how long it took. All reading and deciding happens before the
 transaction opens.
 
-**Two imports at once cannot both write.** A run that finds a source key already pointing at another
-place than it planned — another import wrote in between — is refused whole. Run it again.
+**Nothing written in between is overwritten.** Each row is written only if it still carries the
+`updated_at` the run read, and a source key is never moved to another place. A run that finds a row
+changed since it read it — the admin edited a place in Studio, or another import wrote first — is
+refused whole. Run it again.
 
 **The `updated_at` phones pull by is stamped last.** A phone's pull reads up to a minute behind its own
 clock (file 4), so a row that became visible more than a minute after its stamp could be skipped for
@@ -122,6 +124,9 @@ Places are listed by our id and their source key (`node/123`), at most 20 per li
   own markers);
 - hidden by research;
 - gone from OpenStreetMap (left as they are; the admin decides);
+- likely the same place under a new OSM key: a mapper redrew a node as a way, so the new key was
+  added as a new place next to the old one (same name, within 200 m). The admin merges them;
+- deleted by someone since the last import (left deleted: only the reset brings a place back);
 - retagged between site and centre (left as they are);
 - left out (verdict `no`, unverified charted wrecks);
 - research results with no OSM site;

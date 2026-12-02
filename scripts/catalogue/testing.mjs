@@ -99,7 +99,7 @@ export const stateAfter = (plan, before = emptyState()) => {
     if (facts !== null) {
       const stamped = [...facts, ...notes][0];
       if (stamped === undefined) state.layersMeta.delete(siteId);
-      else state.layersMeta.set(siteId, { researched_at: stamped.researched_at, research_version: stamped.research_version });
+      else state.layersMeta.set(siteId, { researched_at: stamped.researched_at, research_version: stamped.research_version, clearable: true });
     }
   }
   return state;

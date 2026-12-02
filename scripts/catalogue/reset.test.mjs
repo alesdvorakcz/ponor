@@ -49,6 +49,13 @@ test('planReset puts back an edit, an admin hide, a merge and a tombstone', () =
   assert.equal(plan.unchanged, 0);
 });
 
+test('a restore carries the moment its row was read', () => {
+  const state = imported([want(element(1, { 'scuba_diving:maxdepth': '30' }))]);
+  state.places.get('id-1').values.max_depth_m = 32;
+  state.places.get('id-1').readAt = '2026-12-02 10:00:00.123456+00';
+  assert.equal(planReset(state).restores[0].readAt, '2026-12-02 10:00:00.123456+00');
+});
+
 test('planReset leaves an untouched place alone and never touches a place without provenance', () => {
   const state = imported([want(element(1))]);
   state.places.set('diver-place', {

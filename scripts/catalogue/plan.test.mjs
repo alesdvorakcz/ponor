@@ -206,3 +206,47 @@ test('a desired entry without OSM values is a bug, not an empty place', () => {
   const { table, sourceId, values } = osmValues(element(1), 'site');
   assert.throws(() => run([{ table, sourceId, kind: 'site', values, research: null, result: null }]), /node\/1: no OSM values/);
 });
+
+test('a newer result with no facts and no notes, over an older pass whose only note the admin closed, reloads nothing', () => {
+  const state = stateAfter(run([want(element(1), 'site', result())]));
+  // What the database holds now: the old pass's note, closed — nothing a reload could clear.
+  state.layersMeta.set('id-1', { researched_at: '2026-12-01T12:00:00.000Z', research_version: 1, clearable: false });
+  const bare = result({ facts: [], review_notes: [], researched_at: '2026-12-05T00:00:00.000Z' });
+  const plan = run([want(element(1), 'site', bare)], state);
+  assert.deepEqual(plan.layers.filter((layer) => layer.facts !== null), []);
+});
+
+const at = (id, name, lat, lon, kind = 'site') => ({
+  ...element(id, { name }, kind),
+  lat,
+  lon,
+});
+
+test('an OSM element re-keyed under the same name a few metres away is listed with its old place, to merge', () => {
+  const state = stateAfter(run([want(at(1, 'Blue Hole', 28.5720, 34.5370)), want(at(2, 'Bells', 28.6000, 34.5600))]));
+  const moved = { ...at(9, 'Blue  hole', 28.5724, 34.5372), type: 'way' };
+  const plan = run([want(moved), want(at(2, 'Bells', 28.6000, 34.5600))], state);
+  assert.equal(plan.inserts.length, 1);
+  assert.deepEqual(plan.listed.likelyRekeyed, [{ id: 'id-1', sourceId: 'node/1', newSourceId: 'way/9' }]);
+});
+
+test('a new place with the same name far away is not taken for a re-key', () => {
+  const state = stateAfter(run([want(at(1, 'Blue Hole', 28.5720, 34.5370))]));
+  const plan = run([want(at(9, 'Blue Hole', 17.3150, -87.5350))], state);
+  assert.deepEqual(plan.listed.likelyRekeyed, []);
+});
+
+test('a place somebody deleted since is listed, and stays deleted', () => {
+  const state = stateAfter(run([want(element(1))]));
+  state.places.get('id-1').deleted_at = new Date();
+  const plan = run([want(element(1))], state);
+  assert.deepEqual(plan.listed.tombstoned, [{ id: 'id-1', sourceId: 'node/1' }]);
+  nothingPlanned(plan);
+});
+
+test('an update carries the moment its row was read', () => {
+  const state = stateAfter(run([want(depthSite(30))]));
+  state.places.get('id-1').readAt = '2026-12-02 10:00:00.123456+00';
+  const plan = run([want(depthSite(35))], state);
+  assert.equal(plan.updates[0].readAt, '2026-12-02 10:00:00.123456+00');
+});

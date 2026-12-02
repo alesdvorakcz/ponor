@@ -77,6 +77,20 @@ test('a research repo that is not there stops the command before anything is rea
   assert.match(noRegions.stderr, /regions\.json/);
 });
 
+test('a partial Overpass answer stops the command before it connects', () => {
+  const partial = path.join(mkdtempSync(path.join(tmpdir(), 'catalogue-overpass-')), 'partial.json');
+  writeFileSync(partial, JSON.stringify({ remark: 'runtime error: Query timed out in "query"', elements: elements.slice(0, 2) }));
+  // A database nobody listens on: had the command connected first, it would say so.
+  const env = { ...withoutDatabase(), PONOR_DATABASE_URL: 'postgres://nobody:nothing@127.0.0.1:9/none' };
+  const run = spawnSync(process.execPath, [path.join(here, 'import.mjs'), '--input', partial, '--repo', researchRepoWith([])], {
+    encoding: 'utf8',
+    env,
+  });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /Overpass stopped the query/);
+  assert.doesNotMatch(run.stderr, /connect/i);
+});
+
 test('a broken research file stops the command and names the file', () => {
   const repo = researchRepoWith([]);
   writeFileSync(path.join(repo, 'sites', 'osm_node_1.json'), '{ "key": 1 }');
