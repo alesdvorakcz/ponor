@@ -4,7 +4,7 @@
 import { pathToFileURL } from 'node:url';
 
 import { researchRepo } from './paths.mjs';
-import { readState, releaseSite } from './state.mjs';
+import { readQueue, releaseSite } from './state.mjs';
 
 const USAGE = 'usage: node scripts/research/release.mjs <key> [--repo DIR]';
 const KEY = /^osm:(node|way|relation)\/[0-9]+$/;
@@ -20,7 +20,7 @@ function main(argv) {
   // With the wrong folder nothing would be freed while the summary says the site is back in the queue.
   let queue;
   try {
-    ({ queue } = readState(repo));
+    queue = readQueue(repo);
   } catch (error) {
     console.error(`${error.message}. Nothing was released.`);
     return 1;

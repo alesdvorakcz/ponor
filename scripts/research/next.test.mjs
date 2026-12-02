@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -216,6 +216,23 @@ test('release.mjs frees the site and logs no failure; a key that is not an OSM k
     assert.equal(missing.code, 1, 'a folder that is not the research repo');
     assert.equal(missing.stdout, '');
     assert.match(missing.stderr, /nothing was released/i);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('release.mjs frees its site whatever happens to the files of another', () => {
+  const repo = tempRepo();
+  try {
+    writeQueue(repo, [entry(1), entry(2)]);
+    claim(repo, [{ key: 'osm:node/1', file: 'osm_node_1' }], NOW);
+    // A draft another agent's finish deletes between the listing and the stat: listed, and not there.
+    const work = (name) => path.join(repo, 'work', name);
+    symlinkSync(work('gone.json'), work('osm_node_2.draft.json'));
+    writeFileSync(work('osm_node_2.checked.json'), '{}');
+    const result = run('release.mjs', ['osm:node/1'], repo);
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(existsSync(work('osm_node_1.claim.json')), false);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

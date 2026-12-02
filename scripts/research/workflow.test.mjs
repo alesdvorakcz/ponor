@@ -465,6 +465,8 @@ test('the prompt and the brief both overrule the refusal\'s own advice to carry 
   assert.ok(line, 'the prompt names the advice');
   assert.match(line, /does not apply/);
   assert.match(line, /release\.mjs/);
+  // An agent that follows the prompt alone must not lose the facts it has.
+  assert.match(line, /save the facts you have in your draft.*release\.mjs/i);
   const section = /### When a search is refused\n([\s\S]*?)\n### /.exec(read('scripts/research/brief.md'))[1].replace(/\s+/g, ' ');
   assert.ok(section.includes(advice), 'the brief names the advice');
   assert.match(section, /does not apply/);

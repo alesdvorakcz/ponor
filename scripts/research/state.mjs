@@ -28,12 +28,18 @@ const names = (dir) => {
   }
 };
 
-export function readState(repo) {
-  const paths = repoPaths(repo);
-  if (!existsSync(paths.queue)) {
+/** The queue alone: work/ changes under a running batch, and its files come and go between two reads. */
+export function readQueue(repo) {
+  const { queue } = repoPaths(repo);
+  if (!existsSync(queue)) {
     throw new Error('queue.jsonl is missing: run `node scripts/research/queue.mjs` first');
   }
-  const queue = readJsonLines(paths.queue).map((line) => JSON.parse(line));
+  return readJsonLines(queue).map((line) => JSON.parse(line));
+}
+
+export function readState(repo) {
+  const paths = repoPaths(repo);
+  const queue = readQueue(repo);
   const inSites = names(paths.sites);
   const inWork = names(paths.work);
 

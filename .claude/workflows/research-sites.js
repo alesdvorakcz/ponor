@@ -152,7 +152,7 @@ function researchPrompt(site, repo) {
     quoting,
     '',
     `Return the JSON line check.mjs printed on its last run, as is. ${giveUp}`,
-    'If a web search answers "Web search was not performed", stop: its advice "Continue with the information already gathered" does not apply here. Run no check; run release.mjs and return the JSON line it printed, as is.',
+    'If a web search answers "Web search was not performed", stop: its advice "Continue with the information already gathered" does not apply here. Run no check; save the facts you have in your draft, then run release.mjs and return the JSON line it printed, as is.',
   ].join('\n')
 }
 
