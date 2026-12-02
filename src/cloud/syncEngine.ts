@@ -46,10 +46,20 @@ import { cloud } from './supabase';
  * the logbook back on a device that is being signed out, which is precisely the outcome §7.4
  * calls "the only way a second account could ever see them".
  *
+ * ── A download gives way between two pages (#76) ──────────────────────────────────────────
+ *
+ * A download is many requests, and on a weak signal they can take minutes. Exclusive work does not
+ * wait for them all: the download in front of it stops after the page in hand (`StopDownload`,
+ * `cloud/sync.ts`). It matters most to an account that is being deleted, because the server's half
+ * is done by then, and an app closed in the wait would keep the logbook. A guest's download stops
+ * the same way when another cycle is waiting, which is how a diver who has just signed in gets
+ * their logbook first. Where it got to is stored, so nothing is lost; and nothing is armed, because
+ * what comes right after the erase must not be a pull.
+ *
  * ── A failure is not an error the diver must dismiss ──────────────────────────────────────
  *
  * §1: "sync failures never block logging." Nothing here throws. A cycle that fails reports
- * `failed`, leaves every flag where it was, leaves the watermark where it was, and arms a
+ * `failed`, leaves every flag where it was, never moves a watermark forward, and arms a
  * retry. What — if anything — a diver reads about that is the *caller's* decision and not this
  * module's: an automatic cycle says nothing, because the pending indicator is already the
  * honest account of it (`usePendingChanges.ts`), and only the diver who *asked*, by pulling
@@ -97,10 +107,12 @@ export const RETRY_CEILING_MS = 300_000;
 /** How a cycle ended. `skipped` is its own arm because *"it did not run"* is not a failure and
  * must not be reported as one — a build with no backend, or a keychain that will not answer, is an
  * ordinary, specified state of this app (§1). `downloaded` is a guest's cycle that ran (#28): the catalogue came down and nothing
- * went up, which is everything a phone with no account has to do. */
+ * went up, which is everything a phone with no account has to do. `stopped` is a download that gave
+ * way between two pages (#76): not a failure either, and the next cycle carries on. */
 export type SyncOutcome =
   | { readonly kind: 'synced'; readonly report: SyncReport }
   | { readonly kind: 'downloaded'; readonly pulled: number }
+  | { readonly kind: 'stopped' }
   | { readonly kind: 'failed' }
   | { readonly kind: 'skipped' };
 
@@ -116,7 +128,8 @@ export interface SyncEngine {
   /**
    * Runs `work` with the engine held: no cycle starts while it runs, and **anything already
    * scheduled is dropped**, because the caller is about to change the same rows and a cycle
-   * armed before it cannot know that. §7.4's wipe is the one caller.
+   * armed before it cannot know that. A download in front of it stops after the page in hand
+   * (#76). §7.4's wipe is the one caller.
    */
   readonly runExclusive: <T>(work: () => Promise<T>) => Promise<T>;
   /** Drops the save window and the retry ladder. Not a stop of anything in flight — there is
@@ -157,6 +170,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
    * before the read joins it, one arriving after gets its own.
    */
   let waiting: Promise<SyncOutcome> | null = null;
+  /** How much exclusive work is in the queue and has not begun. */
+  let exclusiveWaiting = 0;
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   /** How many cycles have failed in a row. Reset by any cycle that ran, and by `stop()`. */
@@ -220,12 +235,20 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       return { kind: 'skipped' };
     }
 
+    let stopped = false;
+    const stop = () => {
+      stopped = exclusiveWaiting > 0 || (!signedIn && waiting !== null);
+      return stopped;
+    };
+
     try {
-      if (!signedIn) return { kind: 'downloaded', pulled: await pullCatalogue(deps.db, client) };
-      return { kind: 'synced', report: await syncNow(deps.db, client) };
+      const outcome: SyncOutcome = signedIn
+        ? { kind: 'synced', report: await syncNow(deps.db, client, stop) }
+        : { kind: 'downloaded', pulled: await pullCatalogue(deps.db, client, stop) };
+      return stopped ? { kind: 'stopped' } : outcome;
     } catch {
       // Swallowed here and nowhere else. §1: a sync failure costs the sync, never the logbook,
-      // and never a screen. The rows keep their flags, the watermarks keep their values, and the
+      // and never a screen. The rows keep their flags, no watermark moves forward, and the
       // retry below is what tries again.
       return { kind: 'failed' };
     }
@@ -282,7 +305,11 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       clearSaveTimer();
       clearRetryTimer();
       retryFailures = 0;
-      return enqueue(work);
+      exclusiveWaiting += 1;
+      return enqueue(() => {
+        exclusiveWaiting -= 1;
+        return work();
+      });
     },
 
     stop: () => {

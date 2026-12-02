@@ -115,9 +115,10 @@ import type { DiveRegion } from '../domain/types';
  * ── One rule that is not about correctness ────────────────────────────────────────────────
  *
  * §1: "sync failures never block logging." A cycle that fails throws, leaves every flag where
- * it was, leaves the watermark where it was, and is retried by whatever called it. Nothing
- * here catches its own errors to keep a screen quiet — that decision belongs to the caller,
- * and §7.5's triggers and pending indicator are the task after this one.
+ * it was, never moves the watermark forward, and is retried by whatever called it. (A position the
+ * server refuses takes the watermark with it: `pullPages`.) Nothing here catches its own errors to
+ * keep a screen quiet — that decision belongs to the caller, and §7.5's triggers and pending
+ * indicator are the task after this one.
  */
 
 /** The two RPCs §5 lists, named once so a typo cannot reach two call sites differently. */
@@ -607,6 +608,14 @@ export async function followCatalogueMerges(db: Db): Promise<number> {
   return (await repointDivesToSurvivors(db, { sites, centers })).length;
 }
 
+/**
+ * Asked between two requests of a download: should it stop here? The engine says when
+ * (`cloud/syncEngine.ts`). What has arrived stays, and the next pull carries on.
+ */
+export type StopDownload = () => boolean;
+
+const NEVER_STOP: StopDownload = () => false;
+
 /** One of the two pulls: what it calls, and where it keeps its own watermark and position. */
 interface PagedPull {
   readonly rpc: string;
@@ -666,7 +675,12 @@ interface PagedPull {
  * read from storage is dropped this way, and only once, so a server that refuses everything cannot
  * make this go round for ever.
  */
-async function pullPages(db: Db, client: SupabaseClient, pull: PagedPull): Promise<number> {
+async function pullPages(
+  db: Db,
+  client: SupabaseClient,
+  pull: PagedPull,
+  stop: StopDownload,
+): Promise<number> {
   let since = await pull.watermark(db);
   let after = await pull.position(db);
   let fromStorage = after !== null;
@@ -703,6 +717,7 @@ async function pullPages(db: Db, client: SupabaseClient, pull: PagedPull): Promi
 
     if (next !== null) {
       await pull.recordPosition(db, next);
+      if (stop()) return written;
       after = next;
       continue;
     }
@@ -714,7 +729,7 @@ async function pullPages(db: Db, client: SupabaseClient, pull: PagedPull): Promi
       throw new Error(`${pull.rpc}: the server returned no watermark`);
     }
     await pull.recordWatermark(db, watermark);
-    if (inOnePage || askedAgain) return written;
+    if (inOnePage || askedAgain || stop()) return written;
     askedAgain = true;
     since = watermark;
     after = null;
@@ -771,8 +786,12 @@ function isBadData(error: unknown): boolean {
  * an interrupted pull or an older build left live is still caught. Like the merge repair, what
  * it writes is this device's own and goes up with the next push.
  */
-export async function pullChanges(db: Db, client: SupabaseClient): Promise<number> {
-  return pullPages(db, client, {
+export async function pullChanges(
+  db: Db,
+  client: SupabaseClient,
+  stop: StopDownload = NEVER_STOP,
+): Promise<number> {
+  const pull: PagedPull = {
     rpc: PULL_RPC,
     watermark: getLastPulledAt,
     recordWatermark: recordPull,
@@ -784,7 +803,8 @@ export async function pullChanges(db: Db, client: SupabaseClient): Promise<numbe
       await followCatalogueMerges(on);
       await tombstoneSamplesOfDeletedDives(on);
     },
-  });
+  };
+  return pullPages(db, client, pull, stop);
 }
 
 /**
@@ -812,10 +832,14 @@ const GUEST_CATALOGUE_TABLES: readonly string[] = [diveSites, diveCenters, diveR
  * Everything else is `pullChanges`' and for its reasons: rows are written clean
  * (`applyPulledRows`, so they never go back up as this diver's), before the watermark moves; a
  * merge it delivers is followed (`followCatalogueMerges`) so a guest's dive at a merged site moves
- * to the survivor; and it throws on failure, leaving rows and watermark where they were.
+ * to the survivor; and it throws on failure, keeping the pages that had arrived and the place it got to.
  */
-export async function pullCatalogue(db: Db, client: SupabaseClient): Promise<number> {
-  return pullPages(db, client, {
+export async function pullCatalogue(
+  db: Db,
+  client: SupabaseClient,
+  stop: StopDownload = NEVER_STOP,
+): Promise<number> {
+  const pull: PagedPull = {
     rpc: PULL_CATALOGUE_RPC,
     watermark: getGuestCatalogueWatermark,
     recordWatermark: recordGuestCataloguePull,
@@ -826,7 +850,8 @@ export async function pullCatalogue(db: Db, client: SupabaseClient): Promise<num
     repair: async (on) => {
       await followCatalogueMerges(on);
     },
-  });
+  };
+  return pullPages(db, client, pull, stop);
 }
 
 /** A change set with everything but the catalogue's own tables left out. What is not a change set at
@@ -850,12 +875,16 @@ function catalogueOnly(payload: unknown): unknown {
  *
  * Throws on the first failure and does not swallow it: §1 makes a sync failure something the
  * logbook survives, not something the app pretends did not happen. A failed push leaves every
- * flag set and never reaches the pull; a failed pull leaves the watermark where it was, and the
- * place it got to for the next one (`pullPages`).
+ * flag set and never reaches the pull; a failed pull never moves the watermark forward, and leaves
+ * the place it got to for the next one (`pullPages`).
  */
-export async function syncNow(db: Db, client: SupabaseClient): Promise<SyncReport> {
+export async function syncNow(
+  db: Db,
+  client: SupabaseClient,
+  stop: StopDownload = NEVER_STOP,
+): Promise<SyncReport> {
   const pushed = await pushPendingRows(db, client);
-  const pulled = await pullChanges(db, client);
+  const pulled = await pullChanges(db, client, stop);
   return { pushed, pulled };
 }
 

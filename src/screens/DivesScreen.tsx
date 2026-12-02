@@ -301,8 +301,9 @@ export default function DivesScreen() {
     try {
       const outcome = await syncEngine.request();
       // `skipped` is deliberately silent and is unreachable from here anyway: this control does
-      // not exist unless a session does. `synced` says nothing either — the list itself is the
-      // answer, redrawn by `useDives`'s live query as rows land.
+      // not exist unless a session does. `stopped` is too: the download gave way to a sign-out or
+      // a start over (#76). `synced` says nothing either — the list itself is the answer, redrawn
+      // by `useDives`'s live query as rows land.
       if (outcome.kind === 'failed') setSyncMessage(syncFailedMessage());
     } finally {
       setRefreshing(false);
