@@ -110,7 +110,8 @@ export async function importFiles(db: Db, files: readonly ImportFile[]): Promise
           // imported: the earlier run did not count this dive, so this is the run that reports
           // it. The one case this cannot see, a dive deleted on another device whose deletion
           // has not reached this one yet, is caught when that deletion is pulled:
-          // `tombstoneSamplesOfDeletedDives` (db/diveSamples.ts) runs after every pull.
+          // `tombstoneSamplesOfDeletedDives` (db/diveSamples.ts) runs after a pull whose last answer
+          // came in one page.
           if (series && existing.deletedAt === null && existing.seriesId === null) {
             await putDiveSamples(db, existing.id, series);
             outcome.imported += 1;

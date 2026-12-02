@@ -213,7 +213,7 @@ export async function tombstoneDiveSamples(db: Db, diveId: string): Promise<void
 
 /**
  * **Tombstones every live series whose dive is deleted**, and returns their ids: the sweep
- * `pullChanges` (cloud/sync.ts) runs after every pull (#9).
+ * `pullChanges` (cloud/sync.ts) runs after a pull whose last answer came in one page (#9, #76).
  *
  * `softDeleteDive` keeps "a deleted dive has no live profile" on the device that deletes, by
  * tombstoning the series in the same act. A series can still sit live beside a deleted dive

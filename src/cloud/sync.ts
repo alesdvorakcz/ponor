@@ -590,7 +590,8 @@ function pushedClock(table: PushableTable, row: Record<string, unknown>): string
  * a push either: `syncNow` pushes first, and even a hypothetical rewrite landing mid-push would
  * keep its flag, because `clearDirtyFlags` clears only rows whose clock has not moved since.
  *
- * **It runs on every pull, not only the one that delivered the merge.** It is idempotent —
+ * **It runs after every pull whose last answer came in one page** (#76, `pullPages`), not only the
+ * one that delivered the merge. It is idempotent —
  * `repointDivesToSurvivors` writes only where a dive actually moves — so it costs a device that
  * has never seen a merge two indexed reads and nothing else, and it self-heals if the pull that
  * carried the merge was interrupted before it got here. A one-shot repair keyed on what arrived
@@ -662,8 +663,9 @@ interface PagedPull {
  * (iOS pauses the app, the signal goes). So a merge can be newer than the dive beside it. Moving
  * that old dive would mark it as changed on this phone: the newer copy would then be refused, and
  * the old one would be sent back over it. One page is one moment, so after it the two match. When
- * the second question takes pages as well, the next pull does the repair instead — it runs on every
- * pull, so it is late and never lost.
+ * the second question takes pages as well, or the download stops before it, a later pull does the
+ * repair instead: it runs after every pull whose last answer came in one page, so it is late and
+ * never lost.
  *
  * ── A stored position the server refuses starts the download over, from nothing ───────────
  *
@@ -766,7 +768,8 @@ function isBadData(error: unknown): boolean {
  * **A merge is followed in the same place** (`followCatalogueMerges`), and it is put before the
  * watermark for the paragraph above's reason rather than for one of its own: a failure there
  * costs a repetition rather than a hole. **What actually makes that safe is not the ordering**
- * — it is that the repair runs on every pull and is idempotent, so either order self-heals —
+ * — it is that the repair runs after every pull whose last answer came in one page and is
+ * idempotent, so either order self-heals —
  * **but that no arrangement of rows can make it fail at all.** `resolveMergeTargets` is total
  * over any graph a server can send, cycles included, which is what stops a merge from being
  * able to stall a device's watermark for ever. That, and not the ordering, is the guarantee
@@ -782,8 +785,9 @@ function isBadData(error: unknown): boolean {
  * `tombstoneSamplesOfDeletedDives`), and for the merge's reasons: after the whole change set,
  * because `SYNCED_TABLES` applies `dives` before `dive_samples`, and a sweep between them would
  * stamp its own tombstone over the one the same pull was about to deliver, leaving a redundant
- * push and a pending change after every ordinary remote delete; and on every pull, so a profile
- * an interrupted pull or an older build left live is still caught. Like the merge repair, what
+ * push and a pending change after every ordinary remote delete; and after every pull whose last
+ * answer came in one page, so a profile an interrupted pull or an older build left live is still
+ * caught. Like the merge repair, what
  * it writes is this device's own and goes up with the next push.
  */
 export async function pullChanges(
