@@ -1,5 +1,16 @@
 import type { Configuration, Tank } from './types';
-import { gasUsedLitres, mod, nitrogenPct, rmv, rmvFrom, surfaceIntervalMin, timeOut, usedBar } from './derived';
+import {
+  gasUsedLitres,
+  gasUsedParts,
+  mod,
+  nitrogenPct,
+  rmv,
+  rmvFrom,
+  SHARED_ARITHMETIC_EXPORTS,
+  surfaceIntervalMin,
+  timeOut,
+  usedBar,
+} from './derived';
 
 const tank = (over: Partial<Tank> = {}): Tank => ({
   role: null, sizeBasis: null, material: 'steel', configuration: 'single', sizeL: 12, workingBar: 232,
@@ -33,6 +44,61 @@ describe('usedBar', () => {
     expect(() => usedBar(null as unknown as Tank)).not.toThrow();
     expect(usedBar(null as unknown as Tank)).toBeNull();
     expect(usedBar(undefined as unknown as Tank)).toBeNull();
+  });
+});
+
+// Issue #46: the dive detail's *Gas used* sheet lists each cylinder the total counted. The parts
+// come from the one function that owns the skip/void rules, so the sheet can never list a cylinder
+// the total skipped, or a total the rules voided.
+describe('gasUsedParts', () => {
+  it('lists each counted cylinder with its used bar, size, count and litres', () => {
+    expect(gasUsedParts([tank({ startBar: 200, endBar: 60 })])).toEqual([
+      { index: 0, usedBar: 140, sizeL: 12, count: 1, litres: 1680 },
+    ]);
+    expect(gasUsedParts([tank({ startBar: 200, endBar: 60, configuration: 'twinset' })])).toEqual([
+      { index: 0, usedBar: 140, sizeL: 12, count: 2, litres: 3360 },
+    ]);
+  });
+
+  it('leaves out a cylinder the total skips, and keeps its neighbours’ indices', () => {
+    const stageNoEnd = tank({ sizeL: 7, startBar: 200, endBar: null });
+    const deco = tank({ sizeL: 7, startBar: 200, endBar: 150 });
+    expect(gasUsedParts([tank({ startBar: 200, endBar: 60 }), stageNoEnd, deco])).toEqual([
+      { index: 0, usedBar: 140, sizeL: 12, count: 1, litres: 1680 },
+      { index: 2, usedBar: 50, sizeL: 7, count: 1, litres: 350 },
+    ]);
+  });
+
+  it('is null wherever gasUsedLitres is null', () => {
+    // Final review: a sum that overflows is no figure, so no cylinder list either.
+    const overflowing = [tank({ startBar: 1e308, endBar: 0, sizeL: 10 })];
+    expect(gasUsedLitres(overflowing)).toBeNull();
+    expect(gasUsedParts(overflowing)).toBeNull();
+    expect(gasUsedParts([])).toBeNull();
+    expect(gasUsedParts([tank({ sizeL: null })])).toBeNull();
+    expect(gasUsedParts([tank(), tank({ startBar: 60, endBar: 200 })])).toBeNull();
+    expect(gasUsedParts([tank(), tank({ sizeL: -5 })])).toBeNull();
+  });
+
+  it('sums to gasUsedLitres for every shape of rig', () => {
+    const rigs: Tank[][] = [
+      [tank()],
+      [tank({ configuration: 'twinset' })],
+      [tank({ configuration: 'sidemount' })],
+      [tank({ role: 'left' }), tank({ role: 'right', endBar: 80 })],
+      [tank(), tank({ sizeL: 7, startBar: 200, endBar: 100, role: 'deco' })],
+      [tank({ sizeL: null }), tank()],
+      [tank(), tank({ startBar: null })],
+      [tank({ configuration: null })],
+    ];
+    for (const rig of rigs) {
+      const parts = gasUsedParts(rig);
+      expect(parts === null ? null : parts.reduce((sum, part) => sum + part.litres, 0)).toBe(gasUsedLitres(rig));
+    }
+  });
+
+  it('is named as shared arithmetic, so no screen is expected to mark it', () => {
+    expect(SHARED_ARITHMETIC_EXPORTS).toContain('gasUsedParts');
   });
 });
 

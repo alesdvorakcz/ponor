@@ -162,10 +162,35 @@ export function usedBar(tank: Tank): number | null {
  * regardless of what else on it is merely unrecorded.
  */
 export function gasUsedLitres(tanks: Tank[]): number | null {
+  const parts = gasUsedParts(tanks);
+  return parts === null ? null : partsTotal(parts);
+}
+
+function partsTotal(parts: readonly GasUsedPart[]): number {
+  return parts.reduce((sum, part) => sum + part.litres, 0);
+}
+
+/** One cylinder's share of `gasUsedLitres` — what the detail's *Gas used* sheet lists (#46). */
+export interface GasUsedPart {
+  /** The cylinder's position in the dive's `tanks`. */
+  readonly index: number;
+  readonly usedBar: number;
+  readonly sizeL: number;
+  /** Cylinders in the rig: 2 for a twinset, 1 when the rig is unset. */
+  readonly count: number;
+  readonly litres: number;
+}
+
+/**
+ * `gasUsedLitres`, cylinder by cylinder (#46): **the rules above live here**, and the total is
+ * this list's sum, so the sheet that shows a diver how the figure was worked out can only ever
+ * list the cylinders the figure counted. `null` exactly where the total is: nothing counted, or
+ * a contradictory field voided it.
+ */
+export function gasUsedParts(tanks: Tank[]): GasUsedPart[] | null {
   if (!Array.isArray(tanks)) return null;
-  let total = 0;
-  let counted = 0;
-  for (const tank of tanks) {
+  const parts: GasUsedPart[] = [];
+  for (const [index, tank] of tanks.entries()) {
     const pressure = tankGas(tank);
     const size = sizeGas(tank);
     const count = countGas(tank);
@@ -176,10 +201,17 @@ export function gasUsedLitres(tanks: Tank[]): number | null {
     if (pressure.kind === 'absent' || size.kind === 'absent') continue;
 
     const tankCount = count.kind === 'ok' ? count.value : 1;
-    total += pressure.usedBar * size.value * tankCount;
-    counted += 1;
+    parts.push({
+      index,
+      usedBar: pressure.usedBar,
+      sizeL: size.value,
+      count: tankCount,
+      litres: pressure.usedBar * size.value * tankCount,
+    });
   }
-  return counted > 0 && Number.isFinite(total) ? total : null;
+  // A total that overflows is no figure, so it lists no cylinders either (final review): this is
+  // where the finiteness rule lives, which keeps "null exactly where the total is" true.
+  return parts.length > 0 && Number.isFinite(partsTotal(parts)) ? parts : null;
 }
 
 /**
@@ -222,7 +254,7 @@ export function rmvFrom(litres: number, avgDepthM: number, minutes: number): num
  * from that count by growing this array in the same commit — that test file does not change
  * either way.
  */
-export const SHARED_ARITHMETIC_EXPORTS: readonly string[] = ['rmvFrom'];
+export const SHARED_ARITHMETIC_EXPORTS: readonly string[] = ['rmvFrom', 'gasUsedParts'];
 
 /**
  * Respiratory minute volume: how much gas the diver would breathe per minute at

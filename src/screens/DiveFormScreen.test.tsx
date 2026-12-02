@@ -3551,11 +3551,18 @@ it('leads the max and average depth rows with their glyphs, and no other row of 
     while (node && ![node.props?.style].flat(3).includes(sheet.formFieldRow)) node = node.parent;
     return node ?? undefined;
   };
+  // A row's drawings other than #46's ⓘ, which sits in its own `About …` button and says nothing
+  // about which depth a row holds.
+  const glyphsIn = (row: TestNode | undefined) => {
+    const marks = row?.queryAll((n) => String(n.props?.accessibilityLabel ?? '').startsWith('About ')) ?? [];
+    const inMark = new Set(marks.flatMap((mark) => mark.queryAll((n) => n.type === 'RNSVGSvgView')));
+    return (row?.queryAll((n) => n.type === 'RNSVGSvgView') ?? []).filter((svg) => !inMark.has(svg));
+  };
   for (const label of ['Max depth', 'Avg depth']) {
-    expect(rowOf(label)?.queryAll((n) => n.type === 'RNSVGSvgView')).toHaveLength(1);
+    expect(glyphsIn(rowOf(label))).toHaveLength(1);
   }
   for (const label of ['Duration', 'Time in']) {
-    expect(rowOf(label)?.queryAll((n) => n.type === 'RNSVGSvgView') ?? []).toHaveLength(0);
+    expect(glyphsIn(rowOf(label))).toHaveLength(0);
   }
 });
 
@@ -9322,5 +9329,89 @@ describe('Water & entry, folded', () => {
     await pressSave(t);
     await waitFor(() => expect(mockCreate).toHaveBeenCalled());
     expect(writtenInput(0)).toMatchObject({ entry: 'boat' });
+  });
+});
+
+// Issue #46: an ⓘ after the label of exactly the fields that need explaining, and nowhere else.
+describe('field explanations', () => {
+  const marksIn = (t: RenderResult) =>
+    buttonsOf(t)
+      .map((n) => String(n.props?.accessibilityLabel ?? ''))
+      .filter((label) => label.startsWith('About '));
+
+  const openEverything = async (t: RenderResult) => {
+    for (const group of ['Times & depth', 'Gas & cylinders', 'Conditions', 'Water & entry', 'Equipment']) {
+      await openGroup(t, group);
+    }
+  };
+
+  it('marks exactly the fields #46 explains, in the form’s order', async () => {
+    const t = await render(<DiveFormScreen mode="create" />);
+    await openEverything(t);
+    expect(marksIn(t)).toEqual([
+      'About Avg depth',
+      'About Time in',
+      'About Gas',
+      'About Cylinder',
+      'About Pressure',
+      'About Visibility',
+      'About Waves',
+      'About Current',
+      'About Surge',
+      'About Weighting',
+    ]);
+  });
+
+  it('adds no mark to an extra cylinder', async () => {
+    const t = await render(<DiveFormScreen mode="create" />);
+    await openGroup(t, 'Gas & cylinders');
+    const add = findButton(t, '+ Add cylinder');
+    if (!add) throw new Error('no add control');
+    await fireEvent.press(add);
+    await waitFor(() => expect(textIn(t)).toContain('Deco'));
+    const gasMarks = marksIn(t).filter((label) => ['About Gas', 'About Cylinder', 'About Pressure'].includes(label));
+    expect(gasMarks).toEqual(['About Gas', 'About Cylinder', 'About Pressure']);
+  });
+
+  it('marks only the first side of a sidemount pair, and names the field, not the side', async () => {
+    const t = await render(<DiveFormScreen mode="create" />);
+    await openCylinder(t);
+    await pressChip(t, 'Configuration', 2);
+    expect(textIn(t)).toContain('Right');
+    expect(marksIn(t).filter((label) => label === 'About Pressure')).toHaveLength(1);
+  });
+
+  it('opens the cylinder’s sheet without opening or closing the row', async () => {
+    const t = await render(<DiveFormScreen mode="create" />);
+    await openGroup(t, 'Gas & cylinders');
+    const before = findPickerField(t, 'Cylinder')?.props?.accessibilityState?.expanded;
+    await fireEvent.press(findButton(t, 'About Cylinder')!);
+    // The sheet is a Modal, a tree of its own: queried through the screen, not `t.root`.
+    expect(t.getByText('Stamped on the neck of the cylinder. Or ask the centre.')).toBeTruthy();
+    expect(findPickerField(t, 'Cylinder')?.props?.accessibilityState?.expanded).toBe(before);
+  });
+
+  // Final review: the Cylinder row is one accessible button (it opens in place), and iOS hides
+  // what is inside an accessible element — the nested ⓘ included. The row offers the explanation
+  // as an action of its own, so a VoiceOver user reaches it with a swipe on the row.
+  it('lets a screen reader reach the cylinder’s explanation from the row itself', async () => {
+    const t = await render(<DiveFormScreen mode="create" />);
+    await openGroup(t, 'Gas & cylinders');
+    const row = findPickerField(t, 'Cylinder');
+    expect(row?.props?.accessibilityActions).toEqual([{ name: 'about', label: 'About Cylinder' }]);
+    await act(async () => {
+      fireEvent(row!, 'accessibilityAction', { nativeEvent: { actionName: 'about' } });
+    });
+    expect(t.getByText('Stamped on the neck of the cylinder. Or ask the centre.')).toBeTruthy();
+  });
+
+  it('opens a scale’s sheet with the picked step inverted', async () => {
+    const t = await render(<DiveFormScreen mode="create" />);
+    await openGroup(t, 'Conditions');
+    await pressChip(t, 'Waves', 2);
+    await fireEvent.press(findButton(t, 'About Waves')!);
+    const chosen = StyleSheet.flatten(makeStyles('light').infoStepLabelChosen);
+    const medium = t.getAllByText('Medium');
+    expect(medium.some((n) => StyleSheet.flatten(n.props.style).color === chosen?.color)).toBe(true);
   });
 });

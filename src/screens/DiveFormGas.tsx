@@ -11,6 +11,8 @@ import {
 } from 'react-hook-form';
 
 import { CarriedMark } from '../components/CarriedMark';
+import { FieldLabel } from '../components/FieldLabel';
+import { fieldInfoTitle, useInfoSheet } from '../components/InfoSheet';
 import { OptionChips } from '../components/OptionChips';
 import {
   BACK_GAS_SIZES,
@@ -364,6 +366,7 @@ function BackGas(props: BackGasProps) {
         control={control}
         index={lead}
         scheme={scheme}
+        info
         onKind={onKind}
         onTyped={(key, text) => {
           drop(['o2Pct', 'hePct']);
@@ -386,6 +389,7 @@ function BackGas(props: BackGasProps) {
           {...pressureRowLabel(tanks, back, index)}
           units={units}
           scheme={scheme}
+          info={position === 0}
         />
       ))}
     </>
@@ -466,6 +470,7 @@ export function BackGasPressureRows({
             {...pressureRowLabel(tanks, back, index)}
             units={units}
             scheme={scheme}
+            info={position === 0}
           />
         );
       })}
@@ -644,6 +649,7 @@ function CylinderSummaryRow({
 }) {
   const styles = makeStyles(scheme);
   const label = t('field.cylinder');
+  const sheet = useInfoSheet();
   return (
     <Pressable
       style={styles.formField}
@@ -652,9 +658,15 @@ function CylinderSummaryRow({
       accessibilityLabel={t('field.labelValue', { label, value })}
       accessibilityHint={caption ?? undefined}
       accessibilityState={{ expanded }}
+      // The row is one accessible button, and iOS hides what is inside it — the ⓘ included — so
+      // the explanation is offered as an action on the row itself (#46, final review).
+      accessibilityActions={[{ name: 'about', label: t('info.about', { label: fieldInfoTitle('cylinder') }) }]}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'about') sheet.open({ kind: 'field', key: 'cylinder' });
+      }}
     >
       <View style={styles.formFieldRow}>
-        <Text style={styles.formFieldLabel}>{label}</Text>
+        <FieldLabel label={label} scheme={scheme} info="cylinder" />
         {carried && <CarriedMark scheme={scheme} />}
         <View style={styles.formFieldPlace}>
           <Text style={muted ? styles.formCylinderValueMuted : styles.formCylinderValue}>{value}</Text>

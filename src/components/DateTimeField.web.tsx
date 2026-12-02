@@ -1,9 +1,10 @@
 import { type CSSProperties, useState } from 'react';
-import { StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { StyleSheet, View, type TextStyle } from 'react-native';
 
 import { t } from '../i18n';
 import { makeStyles } from '../theme/styles';
 import { ClearFieldControl } from './ClearFieldControl';
+import { FieldLabel } from './FieldLabel';
 import type { DateTimeField as NativeDateTimeField, DateTimeFieldProps } from './DateTimeField';
 
 /**
@@ -37,7 +38,7 @@ import type { DateTimeField as NativeDateTimeField, DateTimeFieldProps } from '.
  * put it. `placeholder` is unused for the same reason: browsers ignore it on these inputs
  * and draw their own `dd/mm/yyyy` hint instead.
  */
-export function DateTimeField({ label, value, onChange, mode, scheme, onClear }: DateTimeFieldProps) {
+export function DateTimeField({ label, info, value, onChange, mode, scheme, onClear }: DateTimeFieldProps) {
   const styles = makeStyles(scheme);
   const [focused, setFocused] = useState(false);
 
@@ -78,7 +79,7 @@ export function DateTimeField({ label, value, onChange, mode, scheme, onClear }:
   return (
     <View style={[styles.formField, focused && styles.formFieldFocused]}>
       <View style={[styles.formFieldRow, styles.formFieldCard, focused && styles.formFieldCardFocused]}>
-        <Text style={styles.formFieldLabel}>{label}</Text>
+        <FieldLabel label={label} scheme={scheme} info={info} />
         <View style={styles.formFieldPicker}>
           <input
             type={mode}

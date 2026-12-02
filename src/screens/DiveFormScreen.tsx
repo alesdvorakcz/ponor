@@ -29,6 +29,7 @@ import { useKeyboardShown } from '../hooks/useKeyboardShown';
 
 import { DateTimeField } from '../components/DateTimeField';
 import { FieldNote } from '../components/FieldNote';
+import { InfoSheetProvider, type FieldInfoKey } from '../components/InfoSheet';
 import { CarriedMark, clearedAnnouncement, clearedTag } from '../components/CarriedMark';
 import { ClearFieldControl } from '../components/ClearFieldControl';
 import { DepthGlyph, drawnIcon } from '../components/ConditionIcon';
@@ -1431,6 +1432,8 @@ interface ControlledDateTimeFieldProps {
    * belongs to — see `DateTimeField`'s own `day` prop for the hour a spring-forward date
    * cost when the picker was seeded on today instead. */
   day?: string | null;
+  /** The field this row explains (#46). */
+  info?: FieldInfoKey;
 }
 
 /**
@@ -1444,7 +1447,7 @@ interface ControlledDateTimeFieldProps {
  * the single owner of both forms. A second representation on the form side is exactly the
  * drift §10 exists to prevent.
  */
-function ControlledDateTimeField({ control, name, label, mode, scheme, optional, day }: ControlledDateTimeFieldProps) {
+function ControlledDateTimeField({ control, name, label, mode, scheme, optional, day, info }: ControlledDateTimeFieldProps) {
   return (
     <Controller
       control={control}
@@ -1453,6 +1456,7 @@ function ControlledDateTimeField({ control, name, label, mode, scheme, optional,
         <>
           <DateTimeField
             label={label}
+            info={info}
             value={toInputString(field.value)}
             onChange={field.onChange}
             mode={mode}
@@ -1477,6 +1481,8 @@ interface ControlledOptionFieldProps<T extends string | number> {
   control: FormControl;
   name: FieldPath<DiveFormInput>;
   label: string;
+  /** The field this chip group explains (#46). */
+  info?: FieldInfoKey;
   options: readonly T[];
   displayLabel: (option: T) => string;
   scheme: ColorScheme;
@@ -1526,7 +1532,7 @@ interface ControlledOptionFieldProps<T extends string | number> {
  * `fieldState.error` is still read first, and is not dead: a field that grows a blocking
  * rule later is covered without this screen keeping a second list of which fields can fail.
  */
-function ControlledOptionField<T extends string | number>({ control, name, label, options, displayLabel, scheme, icon, layout, columns, caption, onPicked, carryOver }: ControlledOptionFieldProps<T>) {
+function ControlledOptionField<T extends string | number>({ control, name, label, info, options, displayLabel, scheme, icon, layout, columns, caption, onPicked, carryOver }: ControlledOptionFieldProps<T>) {
   return (
     <Controller
       control={control}
@@ -1535,6 +1541,7 @@ function ControlledOptionField<T extends string | number>({ control, name, label
         <>
           <OptionChips
             label={label}
+            info={info}
             value={field.value as unknown as T | '' | null | undefined}
             options={options}
             displayLabel={displayLabel}
@@ -2032,7 +2039,20 @@ function missingDiveMessage(): string {
  * clusters of the form's own rows (`FillAsk`), until *Open the full form* switches the same form
  * to the full layout in place.
  */
-export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenProps) {
+/**
+ * The form, and the one explanation sheet its fields' ⓘ marks open (#46) — the same screen, so
+ * the *Fill in* page carries the marks of the rows it asks for too.
+ */
+export default function DiveFormScreen(props: DiveFormScreenProps) {
+  const scheme = resolveScheme(useColorScheme());
+  return (
+    <InfoSheetProvider scheme={scheme}>
+      <DiveFormScreenBody {...props} />
+    </InfoSheetProvider>
+  );
+}
+
+function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
   // The *Fill in* page is an edit of a stored dive with a layout of its own: every rule below that
   // asks the mode asks this, and only the layout asks `page`.
   const mode: 'create' | 'edit' = page === 'create' ? 'create' : 'edit';
@@ -3302,6 +3322,7 @@ export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenPro
         carryOver={carryOver}
         name="avgDepthM"
         label={t('field.avgDepth')}
+        info="avgDepth"
         scheme={scheme}
         keyboardType="decimal-pad"
         mono
@@ -3334,7 +3355,7 @@ export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenPro
     // from one dive's end to the next one's start. §0.6 marks both as computed rather than asking
     // for them.
     timeIn: (
-      <ControlledDateTimeField control={control} name="timeIn" label={t('field.timeIn')} mode="time" scheme={scheme} optional day={chosenDate} />
+      <ControlledDateTimeField control={control} name="timeIn" label={t('field.timeIn')} info="timeIn" mode="time" scheme={scheme} optional day={chosenDate} />
     ),
     // **Weather leads** *Conditions* (M1i): it is the first thing anyone notices about a dive day,
     // and it was the last row of that group.
@@ -3386,6 +3407,7 @@ export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenPro
         carryOver={carryOver}
         name="visibility"
         label={t('field.visibility')}
+        info="visibility"
         options={VISIBILITY_VALUES}
         displayLabel={(option) => formatVisibility(option) ?? option}
         scheme={scheme}
@@ -3421,6 +3443,7 @@ export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenPro
         carryOver={carryOver}
         name="waves"
         label={t('field.waves')}
+        info="waves"
         options={CONDITION_SCALE_VALUES}
         displayLabel={(level) => formatWaves(level) ?? String(level)}
         scheme={scheme}
@@ -3435,6 +3458,7 @@ export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenPro
         carryOver={carryOver}
         name="current"
         label={t('field.current')}
+        info="current"
         options={CONDITION_SCALE_VALUES}
         displayLabel={(level) => formatCurrent(level) ?? String(level)}
         scheme={scheme}
@@ -3446,6 +3470,7 @@ export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenPro
         carryOver={carryOver}
         name="surge"
         label={t('field.surge')}
+        info="surge"
         options={CONDITION_SCALE_VALUES}
         displayLabel={(level) => formatSurge(level) ?? String(level)}
         scheme={scheme}
@@ -3520,6 +3545,7 @@ export default function DiveFormScreen({ mode: page, diveId }: DiveFormScreenPro
         carryOver={carryOver}
         name="weightsFeel"
         label={t('field.weighting')}
+        info="weighting"
         options={WEIGHTS_FEEL_VALUES}
         displayLabel={(option) => formatWeightsFeel(option) ?? option}
         scheme={scheme}

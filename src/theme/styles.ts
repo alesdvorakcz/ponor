@@ -1,4 +1,4 @@
-import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
 import { fonts } from './fonts';
 import { themeFor } from './resolve';
@@ -334,6 +334,11 @@ export const MAP_DOT = 15;
 export const MAP_COUNT = 21;
 /** A dive centre: a small square carrying the shop glyph. */
 export const MAP_SQUARE = 20;
+
+/** The explanation sheet (#46): its body scrolls past this share of the window's height, and a
+ * wave step's drawing beside its sentence is this size. */
+export const INFO_SHEET_MAX_SHARE = 0.7;
+export const INFO_STEP_ICON = 28;
 /** How much a chosen mark grows — the canvas's selected place, haloed. */
 export const MAP_CHOSEN = 1.35;
 /** The soft halo around a chosen mark: one disc for every kind, the chosen count pill's height
@@ -3241,6 +3246,13 @@ function build(scheme: ColorScheme) {
       gap: 10,
       flexShrink: 1,
     },
+    // A computed row's label and the ⓘ after it (#46): the cue that the whole row opens its working.
+    detailLabelInfo: {
+      flexDirection: 'row',
+      alignItems: 'flex-start', // on a wrapped label, the mark stays on its first line
+      gap: 7,
+      flexShrink: 1,
+    },
     detailValueText: {
       ...rowValueSans,
       flexShrink: 1,
@@ -3510,6 +3522,164 @@ function build(scheme: ColorScheme) {
       fontFamily: fonts.mono,
       fontSize: 13.5,
       color: theme.fgMuted,
+    },
+    // Issue #46: the sheet a field's ⓘ opens — the ⋯ sheet's ground and shape (`recordSheet`),
+    // with the board's type. The body scrolls past 70 % of the screen (`infoSheetBody`'s
+    // `maxHeight` is set from the window where it is drawn).
+    infoSheetBody: {
+      flexGrow: 0,
+    },
+    infoHead: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      justifyContent: 'space-between',
+      gap: 12,
+      paddingTop: 14,
+      paddingHorizontal: 12,
+    },
+    infoTitle: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 20,
+      lineHeight: 24,
+      letterSpacing: -0.4,
+      color: theme.fg,
+      flexShrink: 1,
+    },
+    infoValue: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+    },
+    infoValueText: {
+      fontFamily: fonts.mono,
+      fontSize: 15,
+      color: theme.fgMuted,
+      fontVariant: ['tabular-nums'],
+    },
+    infoText: {
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      lineHeight: 21,
+      color: theme.fg,
+    },
+    infoItalic: {
+      fontFamily: fonts['sans-italic'],
+      // iOS picks a face by family, weight and style, and Archivo's italic shares the family
+      // "Archivo" with its regular face, so the name alone came back upright (found on the
+      // simulator). Android addresses the italic's own file, where a style would slant it twice.
+      ...(Platform.OS === 'ios' ? { fontStyle: 'italic' as const } : {}),
+    },
+    infoLead: {
+      paddingTop: 8,
+      paddingHorizontal: 12,
+    },
+    infoPart: {
+      paddingTop: 12,
+      paddingHorizontal: 12,
+      gap: 4,
+    },
+    infoHeading: {
+      fontFamily: fonts.mono,
+      fontSize: 10.5,
+      letterSpacing: 1.5,
+      textTransform: 'uppercase',
+      color: theme.fgMuted,
+    },
+    infoSteps: {
+      paddingTop: 10,
+      paddingHorizontal: 12,
+    },
+    infoStep: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 12,
+      paddingVertical: 6,
+    },
+    infoStepBadge: {
+      width: 96,
+      height: 30,
+      borderRadius: 15,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.sheetItem,
+    },
+    infoStepBadgeChosen: {
+      backgroundColor: theme.action,
+    },
+    infoStepLabel: {
+      fontFamily: fonts['sans-medium'],
+      fontSize: 11,
+      letterSpacing: 1,
+      textTransform: 'uppercase',
+      color: theme.fg,
+    },
+    infoStepLabelChosen: {
+      fontFamily: fonts['sans-medium'],
+      fontSize: 11,
+      letterSpacing: 1,
+      textTransform: 'uppercase',
+      color: theme.actionFg,
+    },
+    infoStepText: {
+      flex: 1,
+      paddingTop: 5,
+      fontFamily: fonts.sans,
+      fontSize: 14,
+      lineHeight: 19,
+      color: theme.fg,
+    },
+    infoCard: {
+      marginTop: 12,
+      marginHorizontal: 4,
+      paddingTop: 12,
+      paddingHorizontal: 14,
+      paddingBottom: 14,
+      borderRadius: 14,
+      backgroundColor: theme.sheetItem,
+      gap: 8,
+    },
+    infoLine: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: 12,
+    },
+    infoLineFigure: {
+      width: 82,
+      textAlign: 'right',
+      fontFamily: fonts.mono,
+      fontSize: 15,
+      color: theme.fg,
+      fontVariant: ['tabular-nums'],
+    },
+    infoLineNote: {
+      flex: 1,
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: theme.fgMuted,
+    },
+    infoResult: {
+      marginTop: 2,
+      paddingTop: 10,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.border,
+      fontFamily: fonts.mono,
+      fontSize: 15,
+      color: theme.fg,
+      fontVariant: ['tabular-nums'],
+    },
+    infoNote: {
+      paddingTop: 12,
+      paddingHorizontal: 12,
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: theme.fgMuted,
+    },
+    infoClose: {
+      minHeight: 52,
+      marginTop: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     // M1c task 7 (§0.6: "Chrome the type scale does not cover"): mono, muted and small — a way
     // out, not a heading — so it never competes with the hero it sits above.
@@ -4049,6 +4219,31 @@ function build(scheme: ColorScheme) {
       alignItems: 'center',
       gap: 10,
       flexShrink: 1,
+    },
+    // A label and the ⓘ after it (issue #46), shrinking together. The 4 pt trailing margin plus
+    // the row's 12 pt gap keep 16 pt clear after the mark, more than its 48 pt target reaches past
+    // the 17 pt drawing (15.5), so a press meant for the value never opens the sheet.
+    // Top-aligned, so a label that wraps keeps its mark on its first line (final review): Archivo's
+    // 15 pt line is 16.3 pt tall and the drawing 17, so the two centres sit within half a point.
+    formFieldLabelInfo: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 7,
+      flexShrink: 1,
+      marginRight: 4,
+    },
+    // ...except after a label led by a 24 pt figure glyph, whose unit the mark centres on.
+    formFieldLabelInfoLed: {
+      alignItems: 'center',
+    },
+    // The mark's own 48 pt box (§0.5), its negative margins giving the row the drawing's footprint.
+    infoMarkTarget: {
+      width: 48,
+      height: 48,
+      marginHorizontal: -15.5,
+      marginVertical: -15.5,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     // A row's trailing half: the input, and the unit that follows it. `flex: 1` (basis 0) so
     // it takes whatever the label leaves and the value lands hard against the row's trailing

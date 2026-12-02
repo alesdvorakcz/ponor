@@ -2,6 +2,7 @@ import { Archivo_400Regular } from '@expo-google-fonts/archivo/400Regular';
 import { Archivo_500Medium } from '@expo-google-fonts/archivo/500Medium';
 import { Archivo_600SemiBold } from '@expo-google-fonts/archivo/600SemiBold';
 import { Archivo_700Bold } from '@expo-google-fonts/archivo/700Bold';
+import { Archivo_400Regular_Italic } from '@expo-google-fonts/archivo/400Regular_Italic';
 import { IBMPlexMono_400Regular } from '@expo-google-fonts/ibm-plex-mono/400Regular';
 import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono/500Medium';
 import { loadAsync } from 'expo-font';
@@ -28,6 +29,7 @@ export const WEB_FONT_SOURCES = {
   Archivo_500Medium,
   Archivo_600SemiBold,
   Archivo_700Bold,
+  Archivo_400Regular_Italic,
   IBMPlexMono_400Regular,
   IBMPlexMono_500Medium,
 };

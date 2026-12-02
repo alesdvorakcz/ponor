@@ -5,6 +5,7 @@ import { Controller, useWatch, type FieldPath } from 'react-hook-form';
 import { drawnIcon } from '../components/ConditionIcon';
 import { FieldNote } from '../components/FieldNote';
 import { useFocusChainStep } from '../components/FocusChain';
+import { FieldLabel } from '../components/FieldLabel';
 import { FormField } from '../components/FormField';
 import { useKeepInView } from '../components/FormReveal';
 import { OptionChips } from '../components/OptionChips';
@@ -72,6 +73,8 @@ interface GasMixFieldProps {
   carried?: boolean;
   cleared?: boolean;
   onClear?: () => void;
+  /** The back gas's mix carries the ⓘ (#46); an extra cylinder's does not repeat it. */
+  info?: boolean;
 }
 
 /**
@@ -81,7 +84,7 @@ interface GasMixFieldProps {
  * an empty O₂ reads as no gas, and a 21 typed on the way to 21.5 would read as air.
  */
 export function GasMixField(props: GasMixFieldProps) {
-  const { control, index, scheme, onKind, onTyped, carried, cleared, onClear } = props;
+  const { control, index, scheme, onKind, onTyped, carried, cleared, onClear, info } = props;
   const [o2, he] = useWatch({ control, name: [`tanks.${index}.o2Pct`, `tanks.${index}.hePct`] });
   const [kind, setKind] = useState<GasKind | null>(() => gasKind(toFormNumber(o2), toFormNumber(he)));
   // The figure a chip opens is focused once it is on screen, so the diver types the mix at once.
@@ -112,6 +115,7 @@ export function GasMixField(props: GasMixFieldProps) {
     <>
       <OptionChips
         label={t('field.gas')}
+        info={info === true ? 'gas' : undefined}
         value={kind}
         options={GAS_KINDS}
         displayLabel={(option) => t(`form.gasKind.${option}`)}
@@ -344,10 +348,13 @@ export function PressurePairRow({
   scheme,
   spokenAs,
   focusStart,
+  info,
 }: {
   control: FormControl;
   index: number;
   label: string;
+  /** The back gas's first pressure row carries the ⓘ (#46). */
+  info?: boolean;
   units: UnitSystem;
   scheme: ColorScheme;
   spokenAs?: string;
@@ -367,7 +374,7 @@ export function PressurePairRow({
   return (
     <View ref={row} style={styles.formField}>
       <View style={styles.formFieldRow}>
-        <Text style={styles.formFieldLabel}>{label}</Text>
+        <FieldLabel label={label} scheme={scheme} info={info === true ? 'pressure' : undefined} />
         <View style={styles.formFieldValue}>
           <PressureSlot
             control={control}
