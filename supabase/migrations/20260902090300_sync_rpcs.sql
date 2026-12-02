@@ -10,6 +10,8 @@
 --   pull_catalogue(last_pulled_at) the compact community catalogue alone, for a GUEST — a
 --                                  phone with no account (#28) — under the same rules.
 --
+-- Both pulls answer in pages when asked for one (`page_size`, `page_after`, #76).
+--
 -- **None of this has ever been run against Postgres.** Nobody working in this repository has
 -- credentials for the project and none will be added (supabase/README.md, "Keys"). What is
 -- checked offline is the grammar (libpg_query) and the agreement between these functions and
@@ -713,7 +715,7 @@ $$;
 
 -- ─── pull_changes ────────────────────────────────────────────────────────────────────────
 --
--- Returns `{ server_time, last_pulled_at, changes: { "<table>": [ row, … ] } }`.
+-- Returns `{ server_time, last_pulled_at, next, changes: { "<table>": [ row, … ] } }`.
 --
 -- THE WATERMARK IS THE SERVER'S AND IT IS DELIBERATELY EARLY. §7.3: last_pulled_at comes from
 -- the server's response, never the phone's clock — divers change time zones constantly. But
@@ -738,19 +740,52 @@ $$;
 -- has to deliver a merge and a deletion for the client to act on, and which rows a diver is
 -- SHOWN is the client's question.
 --
+-- IN PAGES, WHEN ASKED (#76). The catalogue is thousands of rows, so a phone asks for
+-- `page_size` rows at a time. `page_size` counts ALL tables together: the rows come table by
+-- table, in the order of `v_tables`, and an ordinary sync with three changed rows is still one
+-- request. `next` is the position to send back as `page_after`, or null when this was the last
+-- page. A position is opaque to the phone, and it is a plain jsonb object as text:
+--
+--   uid     whose download this is. Another account's position is refused: its place in the list
+--           would skip every older row of this account, for ever.
+--   since   the watermark the download started from — the bound each table starts at.
+--   until   the watermark it ends with, taken on its FIRST page. A row that changes while the
+--           pages come down is newer than that, so the next pull brings it.
+--   table, at, id   the last row sent. `at` keeps its microseconds: `iso_z` cuts to milliseconds,
+--           which several rows share, and a bound cut short would send or skip rows at the seam.
+--
+-- EACH TABLE IS READ IN THE ORDER (updated_at, id), past one bound: `(v_at, v_id)`. A row can only
+-- move FORWARD in that order, because every write stamps it later, so no row is skipped between
+-- two pages. A table starts at `(since, the largest id)` — after every row stamped exactly at the
+-- watermark — and only the table the position names starts at the position's row.
+--
+-- NO `page_size` IS THE WHOLE ANSWER, as before #76: `limit null` is no limit, and `next` is null.
+-- That is what a build from before paging sends, so it keeps working unchanged. PostgREST finds the
+-- function by argument NAME, so an old call still matches.
+--
+-- A POSITION THIS FUNCTION DID NOT WRITE, and a page of no rows, are refused with a class-22 code
+-- (bad data): a page size of 0 would otherwise read as a finished download and hand over a
+-- watermark for rows never sent.
+--
+-- WHY THE `drop function` FIRST: `create or replace` cannot add an argument. It would make a second
+-- function beside the old one, and a call with the watermark alone would match both — every old
+-- build's sync would stop. The drop and the create run in one transaction.
+--
 -- ON GROWING A COUNTRY SCOPE WITHOUT A FLAG DAY: nothing about the RESPONSE changes — a
 -- narrower catalogue is fewer rows in the same array, so no client release has to land with a
--- server one. The scope arrives as a second argument with a default (`countries text[]
--- default null`), which PostgREST resolves by name, so a client that does not send it keeps
--- working unchanged. The only care needed is that `create or replace` cannot add an argument:
--- that migration must `drop function public.pull_changes(timestamptz)` and create the new
--- signature in the same file, which is atomic.
+-- server one. The scope arrives as one more argument with a default (`countries text[] default
+-- null`), the same way `page_size` did: drop this signature, create the new one, same file.
 --
 -- `volatile` rather than `stable`, although this function writes nothing: supabase-js calls
 -- an RPC with POST, and volatility is what decides which verbs PostgREST will accept. The
 -- honest marking would be `stable`; the safe one is the default, and being wrong here is a
 -- sync that 404s rather than a sync that lies.
-create or replace function public.pull_changes(last_pulled_at timestamptz default null)
+drop function if exists public.pull_changes(timestamptz);
+create or replace function public.pull_changes(
+  last_pulled_at timestamptz default null,
+  page_size integer default null,
+  page_after text default null
+)
   returns jsonb
   language plpgsql
   volatile
@@ -761,63 +796,199 @@ declare
   v_uid uuid := (select auth.uid());
   v_now timestamptz := now();
   v_overlap constant interval := interval '1 minute';
+  v_tables constant text[] := array[
+    'dives', 'certifications', 'gear_items', 'dive_samples', 'profiles',
+    'dive_sites', 'dive_centers', 'dive_regions'
+  ];
+  -- The largest id there is: a bound of (a stamp, this) starts after every row with that stamp.
+  v_last_id constant uuid := 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+  v_left integer := page_size;
+  v_step integer := 1;
+  v_after jsonb;
+  v_since timestamptz;
+  v_until timestamptz;
+  v_at timestamptz;
+  v_id uuid;
   v_out jsonb := '{}'::jsonb;
   v_rows jsonb;
+  v_last timestamptz;
+  v_next jsonb;
 begin
   if v_uid is null then
     raise exception 'pull_changes: no authenticated user' using errcode = '28000';
   end if;
 
-  select coalesce(jsonb_agg(public.sync_row(to_jsonb(d))), '[]'::jsonb) into v_rows
-    from public.dives as d
-   where d.user_id = v_uid
-     and (last_pulled_at is null or d.updated_at > last_pulled_at);
-  v_out := v_out || jsonb_build_object('dives', v_rows);
+  if page_size < 1 then
+    raise exception 'pull_changes: page_size must be at least 1' using errcode = '22023';
+  end if;
 
-  select coalesce(jsonb_agg(public.sync_row(to_jsonb(c))), '[]'::jsonb) into v_rows
-    from public.certifications as c
-   where c.user_id = v_uid
-     and (last_pulled_at is null or c.updated_at > last_pulled_at);
-  v_out := v_out || jsonb_build_object('certifications', v_rows);
+  if page_after is null then
+    v_since := coalesce(last_pulled_at, '-infinity');
+    v_until := v_now - v_overlap;
+    v_at := v_since;
+    v_id := v_last_id;
+  else
+    v_after := page_after::jsonb;
+    v_step := array_position(v_tables, v_after->>'table');
+    v_since := (v_after->>'since')::timestamptz;
+    v_until := (v_after->>'until')::timestamptz;
+    v_at := (v_after->>'at')::timestamptz;
+    v_id := (v_after->>'id')::uuid;
+    if v_step is null or v_since is null or v_until is null or v_at is null or v_id is null
+      or v_after->>'uid' is distinct from v_uid::text then
+      raise exception 'pull_changes: not a position of this download' using errcode = '22023';
+    end if;
+  end if;
 
-  select coalesce(jsonb_agg(public.sync_row(to_jsonb(g))), '[]'::jsonb) into v_rows
-    from public.gear_items as g
-   where g.user_id = v_uid
-     and (last_pulled_at is null or g.updated_at > last_pulled_at);
-  v_out := v_out || jsonb_build_object('gear_items', v_rows);
+  if v_step <= array_position(v_tables, 'dives') then
+    select coalesce(jsonb_agg(public.sync_row(to_jsonb(d)) order by d.updated_at, d.id), '[]'::jsonb),
+           max(d.updated_at)
+      into v_rows, v_last
+      from (select t.* from public.dives as t
+             where t.user_id = v_uid
+              and (t.updated_at, t.id) > (v_at, v_id)
+             order by t.updated_at, t.id
+             limit v_left) as d;
+    v_out := v_out || jsonb_build_object('dives', v_rows);
+    v_left := v_left - jsonb_array_length(v_rows);
+    if v_last is not null then
+      v_next := jsonb_build_object('table', 'dives', 'at', v_last, 'id', v_rows->-1->>'id');
+    end if;
+    v_at := v_since;
+    v_id := v_last_id;
+  end if;
 
-  select coalesce(jsonb_agg(public.sync_row(to_jsonb(ds))), '[]'::jsonb) into v_rows
-    from public.dive_samples as ds
-   where ds.user_id = v_uid
-     and (last_pulled_at is null or ds.updated_at > last_pulled_at);
-  v_out := v_out || jsonb_build_object('dive_samples', v_rows);
+  if v_step <= array_position(v_tables, 'certifications') then
+    select coalesce(jsonb_agg(public.sync_row(to_jsonb(c)) order by c.updated_at, c.id), '[]'::jsonb),
+           max(c.updated_at)
+      into v_rows, v_last
+      from (select t.* from public.certifications as t
+             where t.user_id = v_uid
+              and (t.updated_at, t.id) > (v_at, v_id)
+             order by t.updated_at, t.id
+             limit v_left) as c;
+    v_out := v_out || jsonb_build_object('certifications', v_rows);
+    v_left := v_left - jsonb_array_length(v_rows);
+    if v_last is not null then
+      v_next := jsonb_build_object('table', 'certifications', 'at', v_last, 'id', v_rows->-1->>'id');
+    end if;
+    v_at := v_since;
+    v_id := v_last_id;
+  end if;
 
-  select coalesce(jsonb_agg(public.sync_row(to_jsonb(p))), '[]'::jsonb) into v_rows
-    from public.profiles as p
-   where p.id = v_uid
-     and (last_pulled_at is null or p.updated_at > last_pulled_at);
-  v_out := v_out || jsonb_build_object('profiles', v_rows);
+  if v_step <= array_position(v_tables, 'gear_items') then
+    select coalesce(jsonb_agg(public.sync_row(to_jsonb(g)) order by g.updated_at, g.id), '[]'::jsonb),
+           max(g.updated_at)
+      into v_rows, v_last
+      from (select t.* from public.gear_items as t
+             where t.user_id = v_uid
+              and (t.updated_at, t.id) > (v_at, v_id)
+             order by t.updated_at, t.id
+             limit v_left) as g;
+    v_out := v_out || jsonb_build_object('gear_items', v_rows);
+    v_left := v_left - jsonb_array_length(v_rows);
+    if v_last is not null then
+      v_next := jsonb_build_object('table', 'gear_items', 'at', v_last, 'id', v_rows->-1->>'id');
+    end if;
+    v_at := v_since;
+    v_id := v_last_id;
+  end if;
 
-  select coalesce(jsonb_agg(public.sync_site(to_jsonb(s), s.location)), '[]'::jsonb) into v_rows
-    from public.dive_sites as s
-   where last_pulled_at is null or s.updated_at > last_pulled_at;
-  v_out := v_out || jsonb_build_object('dive_sites', v_rows);
+  if v_step <= array_position(v_tables, 'dive_samples') then
+    select coalesce(jsonb_agg(public.sync_row(to_jsonb(ds)) order by ds.updated_at, ds.id), '[]'::jsonb),
+           max(ds.updated_at)
+      into v_rows, v_last
+      from (select t.* from public.dive_samples as t
+             where t.user_id = v_uid
+              and (t.updated_at, t.id) > (v_at, v_id)
+             order by t.updated_at, t.id
+             limit v_left) as ds;
+    v_out := v_out || jsonb_build_object('dive_samples', v_rows);
+    v_left := v_left - jsonb_array_length(v_rows);
+    if v_last is not null then
+      v_next := jsonb_build_object('table', 'dive_samples', 'at', v_last, 'id', v_rows->-1->>'id');
+    end if;
+    v_at := v_since;
+    v_id := v_last_id;
+  end if;
 
-  select coalesce(jsonb_agg(public.sync_site(to_jsonb(dc), dc.location)), '[]'::jsonb) into v_rows
-    from public.dive_centers as dc
-   where last_pulled_at is null or dc.updated_at > last_pulled_at;
-  v_out := v_out || jsonb_build_object('dive_centers', v_rows);
+  if v_step <= array_position(v_tables, 'profiles') then
+    select coalesce(jsonb_agg(public.sync_row(to_jsonb(p)) order by p.updated_at, p.id), '[]'::jsonb),
+           max(p.updated_at)
+      into v_rows, v_last
+      from (select t.* from public.profiles as t
+             where t.id = v_uid
+              and (t.updated_at, t.id) > (v_at, v_id)
+             order by t.updated_at, t.id
+             limit v_left) as p;
+    v_out := v_out || jsonb_build_object('profiles', v_rows);
+    v_left := v_left - jsonb_array_length(v_rows);
+    if v_last is not null then
+      v_next := jsonb_build_object('table', 'profiles', 'at', v_last, 'id', v_rows->-1->>'id');
+    end if;
+    v_at := v_since;
+    v_id := v_last_id;
+  end if;
+
+  if v_step <= array_position(v_tables, 'dive_sites') then
+    select coalesce(jsonb_agg(public.sync_site(to_jsonb(s), s.location) order by s.updated_at, s.id), '[]'::jsonb),
+           max(s.updated_at)
+      into v_rows, v_last
+      from (select t.* from public.dive_sites as t
+             where (t.updated_at, t.id) > (v_at, v_id)
+             order by t.updated_at, t.id
+             limit v_left) as s;
+    v_out := v_out || jsonb_build_object('dive_sites', v_rows);
+    v_left := v_left - jsonb_array_length(v_rows);
+    if v_last is not null then
+      v_next := jsonb_build_object('table', 'dive_sites', 'at', v_last, 'id', v_rows->-1->>'id');
+    end if;
+    v_at := v_since;
+    v_id := v_last_id;
+  end if;
+
+  if v_step <= array_position(v_tables, 'dive_centers') then
+    select coalesce(jsonb_agg(public.sync_site(to_jsonb(dc), dc.location) order by dc.updated_at, dc.id), '[]'::jsonb),
+           max(dc.updated_at)
+      into v_rows, v_last
+      from (select t.* from public.dive_centers as t
+             where (t.updated_at, t.id) > (v_at, v_id)
+             order by t.updated_at, t.id
+             limit v_left) as dc;
+    v_out := v_out || jsonb_build_object('dive_centers', v_rows);
+    v_left := v_left - jsonb_array_length(v_rows);
+    if v_last is not null then
+      v_next := jsonb_build_object('table', 'dive_centers', 'at', v_last, 'id', v_rows->-1->>'id');
+    end if;
+    v_at := v_since;
+    v_id := v_last_id;
+  end if;
 
   -- The curated region list (#91), whole, as the catalogue is: nobody's rows, read by every phone.
   -- A pulled table only: `push_changes` names it nowhere, so no phone can write it.
-  select coalesce(jsonb_agg(public.sync_row(to_jsonb(r))), '[]'::jsonb) into v_rows
-    from public.dive_regions as r
-   where last_pulled_at is null or r.updated_at > last_pulled_at;
-  v_out := v_out || jsonb_build_object('dive_regions', v_rows);
+  if v_step <= array_position(v_tables, 'dive_regions') then
+    select coalesce(jsonb_agg(public.sync_row(to_jsonb(r)) order by r.updated_at, r.id), '[]'::jsonb),
+           max(r.updated_at)
+      into v_rows, v_last
+      from (select t.* from public.dive_regions as t
+             where (t.updated_at, t.id) > (v_at, v_id)
+             order by t.updated_at, t.id
+             limit v_left) as r;
+    v_out := v_out || jsonb_build_object('dive_regions', v_rows);
+    v_left := v_left - jsonb_array_length(v_rows);
+    if v_last is not null then
+      v_next := jsonb_build_object('table', 'dive_regions', 'at', v_last, 'id', v_rows->-1->>'id');
+    end if;
+    v_at := v_since;
+    v_id := v_last_id;
+  end if;
 
   return jsonb_build_object(
     'server_time', public.iso_z(v_now),
-    'last_pulled_at', public.iso_z(v_now - v_overlap),
+    'last_pulled_at', public.iso_z(v_until),
+    'next', case when v_left = 0 then (
+      jsonb_build_object('uid', v_uid, 'since', v_since, 'until', v_until) || v_next
+    )::text end,
     'changes', v_out
   );
 end;
@@ -826,7 +997,7 @@ $$;
 
 -- ─── pull_catalogue — a guest's download of the catalogue (#28) ──────────────────────────
 --
--- Returns `{ server_time, last_pulled_at, changes: { dive_sites, dive_centers, dive_regions } }`:
+-- Returns `{ server_time, last_pulled_at, next, changes: { dive_sites, dive_centers, dive_regions } }`:
 -- `pull_changes`' envelope with the caller's own tables left out, because a guest has none.
 --
 -- WHY IT EXISTS. A guest — a phone with no account — reads the community catalogue since #28 (the
@@ -850,7 +1021,15 @@ $$;
 -- given there. A phone keeps it apart from its account's watermark (src/db/syncState.ts): the
 -- guest download must never move the watermark the account's first pull starts from, or that
 -- pull would skip every row of the account older than it.
-create or replace function public.pull_catalogue(last_pulled_at timestamptz default null)
+--
+-- THE PAGES ARE `pull_changes`' AS WELL (#76), without the `uid`: there is no account to tie a
+-- position to, and every guest reads the same catalogue.
+drop function if exists public.pull_catalogue(timestamptz);
+create or replace function public.pull_catalogue(
+  last_pulled_at timestamptz default null,
+  page_size integer default null,
+  page_after text default null
+)
   returns jsonb
   language plpgsql
   volatile
@@ -860,27 +1039,99 @@ as $$
 declare
   v_now timestamptz := now();
   v_overlap constant interval := interval '1 minute';
+  v_tables constant text[] := array['dive_sites', 'dive_centers', 'dive_regions'];
+  -- The largest id there is: a bound of (a stamp, this) starts after every row with that stamp.
+  v_last_id constant uuid := 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+  v_left integer := page_size;
+  v_step integer := 1;
+  v_after jsonb;
+  v_since timestamptz;
+  v_until timestamptz;
+  v_at timestamptz;
+  v_id uuid;
   v_out jsonb := '{}'::jsonb;
   v_rows jsonb;
+  v_last timestamptz;
+  v_next jsonb;
 begin
-  select coalesce(jsonb_agg(public.sync_site(to_jsonb(s), s.location)), '[]'::jsonb) into v_rows
-    from public.dive_sites as s
-   where last_pulled_at is null or s.updated_at > last_pulled_at;
-  v_out := v_out || jsonb_build_object('dive_sites', v_rows);
+  if page_size < 1 then
+    raise exception 'pull_catalogue: page_size must be at least 1' using errcode = '22023';
+  end if;
 
-  select coalesce(jsonb_agg(public.sync_site(to_jsonb(dc), dc.location)), '[]'::jsonb) into v_rows
-    from public.dive_centers as dc
-   where last_pulled_at is null or dc.updated_at > last_pulled_at;
-  v_out := v_out || jsonb_build_object('dive_centers', v_rows);
+  if page_after is null then
+    v_since := coalesce(last_pulled_at, '-infinity');
+    v_until := v_now - v_overlap;
+    v_at := v_since;
+    v_id := v_last_id;
+  else
+    v_after := page_after::jsonb;
+    v_step := array_position(v_tables, v_after->>'table');
+    v_since := (v_after->>'since')::timestamptz;
+    v_until := (v_after->>'until')::timestamptz;
+    v_at := (v_after->>'at')::timestamptz;
+    v_id := (v_after->>'id')::uuid;
+    if v_step is null or v_since is null or v_until is null or v_at is null or v_id is null then
+      raise exception 'pull_catalogue: not a position of this download' using errcode = '22023';
+    end if;
+  end if;
 
-  select coalesce(jsonb_agg(public.sync_row(to_jsonb(r))), '[]'::jsonb) into v_rows
-    from public.dive_regions as r
-   where last_pulled_at is null or r.updated_at > last_pulled_at;
-  v_out := v_out || jsonb_build_object('dive_regions', v_rows);
+  if v_step <= array_position(v_tables, 'dive_sites') then
+    select coalesce(jsonb_agg(public.sync_site(to_jsonb(s), s.location) order by s.updated_at, s.id), '[]'::jsonb),
+           max(s.updated_at)
+      into v_rows, v_last
+      from (select t.* from public.dive_sites as t
+             where (t.updated_at, t.id) > (v_at, v_id)
+             order by t.updated_at, t.id
+             limit v_left) as s;
+    v_out := v_out || jsonb_build_object('dive_sites', v_rows);
+    v_left := v_left - jsonb_array_length(v_rows);
+    if v_last is not null then
+      v_next := jsonb_build_object('table', 'dive_sites', 'at', v_last, 'id', v_rows->-1->>'id');
+    end if;
+    v_at := v_since;
+    v_id := v_last_id;
+  end if;
+
+  if v_step <= array_position(v_tables, 'dive_centers') then
+    select coalesce(jsonb_agg(public.sync_site(to_jsonb(dc), dc.location) order by dc.updated_at, dc.id), '[]'::jsonb),
+           max(dc.updated_at)
+      into v_rows, v_last
+      from (select t.* from public.dive_centers as t
+             where (t.updated_at, t.id) > (v_at, v_id)
+             order by t.updated_at, t.id
+             limit v_left) as dc;
+    v_out := v_out || jsonb_build_object('dive_centers', v_rows);
+    v_left := v_left - jsonb_array_length(v_rows);
+    if v_last is not null then
+      v_next := jsonb_build_object('table', 'dive_centers', 'at', v_last, 'id', v_rows->-1->>'id');
+    end if;
+    v_at := v_since;
+    v_id := v_last_id;
+  end if;
+
+  if v_step <= array_position(v_tables, 'dive_regions') then
+    select coalesce(jsonb_agg(public.sync_row(to_jsonb(r)) order by r.updated_at, r.id), '[]'::jsonb),
+           max(r.updated_at)
+      into v_rows, v_last
+      from (select t.* from public.dive_regions as t
+             where (t.updated_at, t.id) > (v_at, v_id)
+             order by t.updated_at, t.id
+             limit v_left) as r;
+    v_out := v_out || jsonb_build_object('dive_regions', v_rows);
+    v_left := v_left - jsonb_array_length(v_rows);
+    if v_last is not null then
+      v_next := jsonb_build_object('table', 'dive_regions', 'at', v_last, 'id', v_rows->-1->>'id');
+    end if;
+    v_at := v_since;
+    v_id := v_last_id;
+  end if;
 
   return jsonb_build_object(
     'server_time', public.iso_z(v_now),
-    'last_pulled_at', public.iso_z(v_now - v_overlap),
+    'last_pulled_at', public.iso_z(v_until),
+    'next', case when v_left = 0 then (
+      jsonb_build_object('since', v_since, 'until', v_until) || v_next
+    )::text end,
     'changes', v_out
   );
 end;
@@ -903,8 +1154,8 @@ revoke all on function public.sync_site(jsonb, extensions.geography) from public
 revoke all on function public.sync_json_array(jsonb) from public;
 revoke all on function public.sync_reject_unknown_keys(text, jsonb, text[]) from public;
 revoke all on function public.push_changes(jsonb) from public;
-revoke all on function public.pull_changes(timestamptz) from public;
-revoke all on function public.pull_catalogue(timestamptz) from public;
+revoke all on function public.pull_changes(timestamptz, integer, text) from public;
+revoke all on function public.pull_catalogue(timestamptz, integer, text) from public;
 
 grant execute on function public.iso_z(timestamptz) to anon, authenticated;
 grant execute on function public.sync_row(jsonb) to anon, authenticated;
@@ -912,5 +1163,5 @@ grant execute on function public.sync_site(jsonb, extensions.geography) to anon,
 grant execute on function public.sync_json_array(jsonb) to authenticated;
 grant execute on function public.sync_reject_unknown_keys(text, jsonb, text[]) to authenticated;
 grant execute on function public.push_changes(jsonb) to authenticated;
-grant execute on function public.pull_changes(timestamptz) to authenticated;
-grant execute on function public.pull_catalogue(timestamptz) to anon, authenticated;
+grant execute on function public.pull_changes(timestamptz, integer, text) to authenticated;
+grant execute on function public.pull_catalogue(timestamptz, integer, text) to anon, authenticated;

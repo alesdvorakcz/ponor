@@ -41,6 +41,10 @@ import { PULL_ONLY_TABLES, readMigrations } from './migrationSql';
  * · **Every column is rendered, including the nulls**, because `to_jsonb(row)` does.
  * · **A column the schema defaults to `'[]'::jsonb` starts as `[]`, not null** (#31): a row
  *   written without one — by an admin, or before the column existed — holds the default.
+ * · **A pull answers in pages** (#76) when it is asked for one: `page_size` rows across all tables,
+ *   table by table in `SERVER_TABLES`' order and each by `(updated_at, id)`, with `next` saying where
+ *   to go on. A position carries the first page's watermark and, for `pull_changes`, whose download
+ *   it is; one that is not its own answers `22023`, as the SQL does.
  * · **`profiles` comes back too**, empty, because the real `pull_changes` returns six keys
  *   and the device has tables for five of them.
  *
@@ -154,7 +158,8 @@ export class FakeSyncServer {
   /** `site_details`' documents, by site id (#91) — what file 9's `dive_site_details` renders. */
   private readonly details = new Map<string, unknown>();
   private clock: number;
-  private readonly uid = '11111111-1111-7111-8111-111111111111';
+  /** Whose session the caller holds — a test signs somebody else in by setting it. */
+  uid = '11111111-1111-7111-8111-111111111111';
 
   /**
    * `startAt` is the server's clock, and it is a knob because **§7's outcome genuinely depends
@@ -226,10 +231,10 @@ export class FakeSyncServer {
       }
       return { data: this.push(args.changes), error: null };
     }
-    if (rpc === 'pull_changes') return { data: this.pull(args.last_pulled_at), error: null };
+    if (rpc === 'pull_changes') return this.pull(args, SERVER_TABLES, this.uid);
     // #28: a guest's download — the catalogue tables alone, under the same watermark rule. The real
-    // function asks for no session, so neither does this.
-    if (rpc === 'pull_catalogue') return { data: this.pull(args.last_pulled_at, CATALOGUE_TABLES), error: null };
+    // function asks for no session, so neither does this, and a position of its belongs to nobody.
+    if (rpc === 'pull_catalogue') return this.pull(args, CATALOGUE_TABLES, null);
     if (rpc === 'delete_account') return this.deleteAccount(args);
     // #91: one site's document, or null — to a guest as to a diver, as the real one is granted.
     if (rpc === 'site_details') return { data: this.details.get(String(args.p_site_id)) ?? null, error: null };
@@ -364,27 +369,86 @@ export class FakeSyncServer {
     };
   }
 
-  private pull(lastPulledAt: unknown, tables: readonly ServerTable[] = SERVER_TABLES): unknown {
-    const now = this.now();
-    const since = typeof lastPulledAt === 'string' ? lastPulledAt : null;
-    const out: Record<string, WireRow[]> = {};
+  /** File 4's two pulls, which are one shape: `uid` is null for the one that has no account. */
+  private pull(args: Record<string, unknown>, tables: readonly ServerTable[], uid: string | null): RpcResult {
+    const refused = (message: string): RpcResult => ({ data: null, error: { message, code: '22023' } });
+    const size = typeof args.page_size === 'number' ? args.page_size : null;
+    if (size !== null && size < 1) return refused('page_size must be at least 1');
 
-    for (const table of tables) {
-      out[table] = this.rows(table)
-        // §7.2's comparison, on the server's side of it: a plain string comparison in the
-        // ISO-Z spelling, and nothing filtering `deleted_at`.
-        .filter((row) => since === null || String(row.updated_at) > since)
-        .map((row) => ({ ...row }));
+    const now = this.now();
+    let since = typeof args.last_pulled_at === 'string' ? args.last_pulled_at : '';
+    // §7.3, M2b: deliberately a minute behind the clock, so a push that committed after this
+    // pull took its snapshot is re-read next time rather than skipped for ever.
+    let until = new Date(this.clock - 60_000).toISOString();
+    let step = 0;
+    let after: readonly [string, string] = [since, LAST_ID];
+
+    if (typeof args.page_after === 'string') {
+      const position = readPosition(args.page_after);
+      step = tables.findIndex((table) => table === position?.table);
+      if (position === null || step === -1 || position.uid !== uid) return refused('not a position of this download');
+      ({ since, until } = position);
+      after = [position.at, position.id];
+    }
+
+    const out: Record<string, WireRow[]> = {};
+    let left = size ?? Infinity;
+    let next: FakePosition | null = null;
+    for (const table of tables.slice(step)) {
+      // §7.2's comparison, on the server's side of it: a plain string comparison in the ISO-Z
+      // spelling, and nothing filtering `deleted_at`.
+      const rows = this.rows(table)
+        .filter((row) => isAfter(row, after))
+        .sort((one, other) => (isAfter(one, keyOf(other)) ? 1 : -1))
+        .slice(0, left);
+      out[table] = rows.map((row) => ({ ...row }));
+      left -= rows.length;
+      const last = rows.at(-1);
+      if (last !== undefined) next = { uid, since, until, table, at: keyOf(last)[0], id: keyOf(last)[1] };
+      after = [since, LAST_ID];
     }
 
     return {
-      server_time: now,
-      // §7.3, M2b: deliberately a minute behind the clock, so a push that committed after this
-      // pull took its snapshot is re-read next time rather than skipped for ever.
-      last_pulled_at: new Date(this.clock - 60_000).toISOString(),
-      changes: out,
+      data: {
+        server_time: now,
+        last_pulled_at: until,
+        next: left === 0 && next !== null ? JSON.stringify(next) : null,
+        changes: out,
+      },
+      error: null,
     };
   }
+}
+
+/** A position as file 4 writes one. `uid` is null for a guest's download. */
+interface FakePosition {
+  readonly uid: string | null;
+  readonly since: string;
+  readonly until: string;
+  readonly table: string;
+  readonly at: string;
+  readonly id: string;
+}
+
+/** After every id there is, as the SQL's all-`f` uuid is — the ids in these tests are not uuids. */
+const LAST_ID = '\uffff';
+
+function readPosition(text: string): FakePosition | null {
+  try {
+    const read = JSON.parse(text) as Partial<FakePosition> | null;
+    const { uid = null, since, until, table, at, id } = read ?? {};
+    if (since === undefined || until === undefined || table === undefined || at === undefined || id === undefined) return null;
+    return { uid, since, until, table, at, id };
+  } catch {
+    return null;
+  }
+}
+
+const keyOf = (row: WireRow): readonly [string, string] => [String(row.updated_at), String(row.id)];
+
+function isAfter(row: WireRow, [at, id]: readonly [string, string]): boolean {
+  const [rowAt, rowId] = keyOf(row);
+  return rowAt > at || (rowAt === at && rowId > id);
 }
 
 /**

@@ -1,9 +1,9 @@
 import { renderHook } from '@testing-library/react-native';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 
 import { diveRowsQuery } from './dives';
 import { divesBeforeQuery } from './settings';
 import { useDives } from './useDives';
+import { useLiveQuery } from './useLiveQuery';
 
 /**
  * `useDives`' own wiring — the three fields it builds out of two `useLiveQuery` results, which
@@ -30,7 +30,7 @@ import { useDives } from './useDives';
  * was told they simply had no presets.
  */
 jest.mock('./client', () => ({ db: { theAppsOwnDatabase: true } }));
-jest.mock('drizzle-orm/expo-sqlite', () => ({ useLiveQuery: jest.fn() }));
+jest.mock('./useLiveQuery', () => ({ useLiveQuery: jest.fn() }));
 jest.mock('./dives', () => ({
   ...jest.requireActual('./dives'),
   diveRowsQuery: jest.fn(() => 'the dives query'),
@@ -92,7 +92,7 @@ const diveRow = (over: Record<string, unknown> = {}) => ({
  * presence, never its value — so one constant says "answered" everywhere below. */
 const ANSWERED = new Date('2026-08-16T09:15:00.000Z');
 /** A second, distinct answer. `useCurrentError` (db/liveQuery.ts) compares these by identity —
- * `handleData` builds a fresh `Date` per delivery — so what matters is that it is not `ANSWERED`,
+ * `useLiveQuery` builds a fresh `Date` per answer — so what matters is that it is not `ANSWERED`,
  * not that it is two minutes later. */
 const ANSWERED_AGAIN = new Date('2026-08-16T09:17:00.000Z');
 

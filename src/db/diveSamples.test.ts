@@ -38,7 +38,7 @@ import { createTestDb, type TestDb } from './testDb';
  *   un-tombstones. No caller relies on it: since #9 the import writes onto a dive it already has
  *   only when that dive has no series row at all, so a deleted profile stays deleted.
  * · **A dive's deletion takes its profile with it, even one that arrived by sync**
- *   (`tombstoneSamplesOfDeletedDives`, run after every pull).
+ *   (`tombstoneSamplesOfDeletedDives`, run after a pull whose last answer came in one page).
  */
 
 let db: TestDb;
@@ -192,7 +192,7 @@ describe('tombstoneSamplesOfDeletedDives', () => {
 
     try {
       expect(await tombstoneSamplesOfDeletedDives(db)).toEqual([]);
-      // No stamp: a sweep that announced on every pull would schedule a sync after every sync.
+      // No stamp: a sweep that announced after a pull would schedule a sync after every sync.
       expect(heard).toEqual([]);
     } finally {
       stop();

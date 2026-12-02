@@ -1,9 +1,9 @@
 import { renderHook } from '@testing-library/react-native';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 
 import { db } from './client';
 import { openFormGroupsQuery } from './settings';
 import { useOpenFormGroups } from './useOpenFormGroups';
+import { useLiveQuery } from './useLiveQuery';
 
 /**
  * The hook's own wiring, which nothing else can reach — the fourth time this repo has written
@@ -24,7 +24,7 @@ import { useOpenFormGroups } from './useOpenFormGroups';
  * answer. `db/settings.test.ts` exercises that function against a real database.
  */
 jest.mock('./client', () => ({ db: { theAppsOwnDatabase: true } }));
-jest.mock('drizzle-orm/expo-sqlite', () => ({ useLiveQuery: jest.fn() }));
+jest.mock('./useLiveQuery', () => ({ useLiveQuery: jest.fn() }));
 jest.mock('./settings', () => ({
   ...jest.requireActual('./settings'),
   openFormGroupsQuery: jest.fn(() => 'the form_groups_open query'),

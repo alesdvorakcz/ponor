@@ -13,9 +13,9 @@ import { sql, type SQL } from 'drizzle-orm';
  * - which makes `expo-sqlite` register the hook and emit `onDatabaseChange` from inside it
  *   (`expo-sqlite/ios/SQLiteModule.swift` calls `exsqlite3_update_hook` and sends the event
  *   from the callback; the web worker does the same through wa-sqlite),
- * - and drizzle's `useLiveQuery` re-runs its query on **nothing else** — one
+ * - and `useLiveQuery` re-runs its query on **nothing else** — one
  *   `addDatabaseChangeListener` subscription, filtered by table name
- *   (`drizzle-orm/expo-sqlite/query.js`).
+ *   (`db/useLiveQuery.ts`).
  *
  * So a bare wipe erases the logbook and every live read on screen keeps the rows it already
  * had, until the process restarts. **Observed, not deduced:** the owner signed out with three

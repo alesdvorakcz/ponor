@@ -1,10 +1,10 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMemo } from 'react';
 
 import { type ProfilePoint } from '../domain/profile';
 import { db } from './client';
 import { everyDiveSampleRowsQuery, toDiveSampleShapes } from './diveSamples';
 import { isResolved, useCurrentError } from './liveQuery';
+import { useLiveQuery } from './useLiveQuery';
 
 export interface DiveSampleShapesState {
   /** Every dive that has a real recorded profile, downsampled to its sparkline points, by id

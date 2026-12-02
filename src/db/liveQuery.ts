@@ -24,10 +24,8 @@ export interface LiveQueryResult {
  *
  * **It is not `data`, and that is the finding this function exists to record.** The obvious
  * definition — `data === undefined` until the query first runs — is simply false for this
- * app's reads. `useLiveQuery` seeds its own state with
- * `useState(is(query, SQLiteRelationalQuery) && query.mode === 'first' ? undefined : [])`
- * (drizzle-orm/expo-sqlite/query.js), and both of this app's live reads are plain
- * `db.select().from(...)` builders rather than relational queries — so `data` is an EMPTY
+ * app's reads. `useLiveQuery` seeds its own state with `[]` (db/useLiveQuery.ts, as drizzle's hook
+ * before it did for a plain `db.select().from(...)`) — so `data` is an EMPTY
  * ARRAY from the very first render, before any statement has been executed. Every consumer was
  * therefore told "there are no dives" and "there are no cards" before either had been looked
  * up, could not tell that from the truth, and three screens said so out loud: "Dive not
@@ -36,13 +34,12 @@ export interface LiveQueryResult {
  * with it; `useLiveQuery`'s own initial state did.
  *
  * `updatedAt` is the field that actually carries the fact. It starts `undefined` and is set
- * only inside `handleData`, in the same breath as the rows themselves, so it is `undefined`
+ * only when an answer arrives, in the same breath as the rows themselves, so it is `undefined`
  * for exactly as long as no rows have arrived — and it is part of the hook's declared return
  * type, not an internal.
  *
- * **A failure is an answer.** `useLiveQuery` runs `query.then(handleData).catch(setError)`, so
- * a read that rejects never sets `updatedAt` at all. Defining resolution on `updatedAt` alone
- * would leave a failed read permanently unresolved — and a screen that waits before consulting
+ * **A failure is an answer.** For a read that rejects, `useLiveQuery` sets `error` and never sets
+ * `updatedAt` at all. Defining resolution on `updatedAt` alone would leave a failed read permanently unresolved — and a screen that waits before consulting
  * its own `error` would then sit for ever on a frame saying nothing, which is the one outcome
  * this codebase consistently rates worse than the failure itself (`client.web.ts`'s stand-in:
  * "a browser showing an empty logbook backed by nothing is a worse outcome than a browser
@@ -67,8 +64,8 @@ interface ObservedFailure {
 /**
  * A live read's error — but only while it is still what that read last said.
  *
- * **`useLiveQuery` never clears `error`.** It runs `query.then(handleData).catch(setError)` on
- * mount and again on every `addDatabaseChangeListener` fire (drizzle-orm/expo-sqlite/query.js),
+ * **`useLiveQuery` never clears `error`.** It reads on mount and again when its table changes
+ * (db/useLiveQuery.ts), setting the rows when a read ends well and `error` when it fails,
  * and nothing anywhere in it calls `setError(undefined)`. So one failed read sets that field for
  * the life of the component: every later run that SUCCEEDS sets `data` and `updatedAt` around it
  * and leaves the error standing. A caller reading `.error` straight off the result therefore
@@ -142,7 +139,7 @@ export function useCurrentError(result: LiveQueryResult): Error | undefined {
   // the convergence honest instead is `liveQuery.test.ts`, which drives this through the real
   // renderer rather than reasoning about it.
   //
-  // Identity, not `getTime()`: `handleData` builds a fresh `Date` for every delivery, so identity
+  // Identity, not `getTime()`: `useLiveQuery` builds a fresh `Date` for every answer, so identity
   // sees two successful runs inside one millisecond where a timestamp comparison would see none.
   return result.updatedAt === seen?.at ? result.error : undefined;
 }

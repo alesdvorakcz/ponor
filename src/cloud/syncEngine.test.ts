@@ -2,10 +2,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { listDiveSites } from '../db/catalogue';
 import { createDive, listDives } from '../db/dives';
-import { getGuestCatalogueWatermark, getLastPulledAt } from '../db/syncState';
+import { getGuestCatalogueWatermark, getLastPulledAt, getPullPosition } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
 import { createLocalLogbook } from './localLogbook';
+import { PULL_PAGE_SIZE } from './sync';
 import {
   createSyncEngine,
   RETRY_CEILING_MS,
@@ -14,6 +15,9 @@ import {
   syncEngine,
   type SyncEngine,
 } from './syncEngine';
+
+/** A download that starts at the beginning (#76). */
+const FROM_NOTHING = { last_pulled_at: null, page_size: PULL_PAGE_SIZE, page_after: null };
 
 /**
  * **DESIGN.md §7.5's engine: when a cycle runs, and the guarantee that only one does.**
@@ -154,8 +158,8 @@ describe('what a cycle is, decided when it runs (§7.5, #28)', () => {
     await advance(RETRY_FIRST_MS);
 
     expect(server.calls.map((call) => [call.rpc, call.args])).toEqual([
-      ['pull_catalogue', { last_pulled_at: null }],
-      ['pull_catalogue', { last_pulled_at: null }],
+      ['pull_catalogue', FROM_NOTHING],
+      ['pull_catalogue', FROM_NOTHING],
     ]);
     expect((await listDiveSites(db)).map((row) => row.id)).toEqual(['shark-point']);
   });
@@ -184,7 +188,7 @@ describe('what a cycle is, decided when it runs (§7.5, #28)', () => {
     await advance(RETRY_FIRST_MS);
 
     const downloads = server.calls.filter((call) => call.rpc === 'pull_catalogue');
-    expect(downloads.map((call) => call.args)).toEqual([{ last_pulled_at: null }, { last_pulled_at: null }]);
+    expect(downloads.map((call) => call.args)).toEqual([FROM_NOTHING, FROM_NOTHING]);
     expect((await listDiveSites(db)).map((row) => row.id)).toEqual(['shark-point']);
   });
 
@@ -357,6 +361,143 @@ describe('one cycle at a time (§7.5)', () => {
 
     expect(await engine.request()).toEqual({ kind: 'synced', report: { pushed: 0, pulled: 0 } });
     expect(cycles()).toBe(1);
+  });
+});
+
+/**
+ * **What must not wait for a long download (#76, review of PR #111).** A download is many requests, and
+ * on a weak signal they can take minutes. Where the next page starts is stored, so it can stop between
+ * two pages and lose nothing.
+ */
+describe('a download gives way between two pages (#76)', () => {
+  const PAGES = 4;
+
+  beforeEach(() => {
+    // Writing a page down pauses between batches on a timer (`db/batches.ts`), so time has to pass.
+    jest.useFakeTimers({ advanceTimers: true });
+    const places = (PAGES - 1) * PULL_PAGE_SIZE + 1;
+    for (let n = 0; n < places; n += 1) {
+      server.seed('dive_sites', { id: `s-${n}`, name: `Site ${n}`, updated_at: '2026-09-01T00:00:00.000Z' });
+    }
+  });
+
+  /** A server that keeps its first answer back until `release`, for a diver or a guest. */
+  function holding(session: () => object | null) {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = () => {};
+    const firstAsked = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
+    let first = true;
+    const backend = {
+      rpc: async (rpc: string, args: Record<string, unknown>) => {
+        if (first) {
+          first = false;
+          asked();
+          await held;
+        }
+        return server.call(rpc, args);
+      },
+      auth: { getSession: async () => ({ data: { session: session() } }) },
+    } as unknown as SupabaseClient;
+    return { backend, firstAsked, release: () => release() };
+  }
+
+  it('lets exclusive work in after the page in hand, and carries on afterwards', async () => {
+    const { backend, firstAsked, release } = holding(() => ({ user: {} }));
+    const engine = engineOver(backend);
+    const download = engine.request();
+    await firstAsked;
+
+    let callsBeforeWork = -1;
+    const work = engine.runExclusive(async () => {
+      callsBeforeWork = server.calls.length;
+    });
+    release();
+    await work;
+
+    expect(callsBeforeWork).toBe(1);
+    expect(await download).toEqual({ kind: 'stopped' });
+    expect(await getPullPosition(db)).not.toBeNull();
+    // Nothing is armed: what comes after the erase must not be a pull (§7.4).
+    await advance(RETRY_CEILING_MS);
+    expect(server.calls).toHaveLength(1);
+
+    expect((await engine.request()).kind).toBe('synced');
+    expect(await listDiveSites(db)).toHaveLength((PAGES - 1) * PULL_PAGE_SIZE + 1);
+    expect(await getPullPosition(db)).toBeNull();
+  });
+
+  it('erases what a stopped download brought, and where it got to', async () => {
+    const { backend, firstAsked, release } = holding(() => ({ user: {} }));
+    const engine = engineOver(backend);
+    const logbook = createLocalLogbook({ db, client: () => backend, exclusive: engine.runExclusive });
+    if (!logbook.wired) throw new Error('the seam under test is not wired');
+    const download = engine.request();
+    await firstAsked;
+
+    const erased = logbook.erase();
+    release();
+    await erased;
+    await download;
+
+    expect(server.calls).toHaveLength(1);
+    expect(await listDiveSites(db)).toEqual([]);
+    expect(await getPullPosition(db)).toBeNull();
+    expect(await getLastPulledAt(db)).toBeNull();
+  });
+
+  it('stops before asking again, too', async () => {
+    const engine: SyncEngine = createSyncEngine({ db, client: () => backend });
+    let work: Promise<void> | null = null;
+    const backend = {
+      rpc: async (rpc: string, args: Record<string, unknown>) => {
+        const answer = server.call(rpc, args);
+        // While the last page is on its way.
+        if (server.calls.length === PAGES) work = engine.runExclusive(async () => undefined);
+        return answer;
+      },
+      auth: { getSession: async () => ({ data: { session: { user: {} } } }) },
+    } as unknown as SupabaseClient;
+
+    expect(await engine.request()).toEqual({ kind: 'stopped' });
+    await work;
+    expect(server.calls).toHaveLength(PAGES);
+    expect(await getLastPulledAt(db)).not.toBeNull();
+  });
+
+  it('ends a guest’s download when somebody signs in, and starts theirs', async () => {
+    let session: object | null = null;
+    const { backend, firstAsked, release } = holding(() => session);
+    const engine = engineOver(backend);
+    const guests = engine.request();
+    await firstAsked;
+
+    session = { user: {} };
+    const theirs = engine.request();
+    release();
+
+    expect(await guests).toEqual({ kind: 'stopped' });
+    expect((await theirs).kind).toBe('synced');
+    expect(calls()[0]).toBe('pull_catalogue');
+    expect(calls().slice(1).every((rpc) => rpc === 'pull_changes')).toBe(true);
+  });
+
+  it('does not stop a diver’s download for another request', async () => {
+    const { backend, firstAsked, release } = holding(() => ({ user: {} }));
+    const engine = engineOver(backend);
+    const download = engine.request();
+    await firstAsked;
+
+    const another = engine.request();
+    release();
+
+    expect((await download).kind).toBe('synced');
+    expect(await listDiveSites(db)).toHaveLength((PAGES - 1) * PULL_PAGE_SIZE + 1);
+    expect((await another).kind).toBe('synced');
   });
 });
 

@@ -461,7 +461,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
   it('pulls dive_regions whole and never takes it from a push (#91)', () => {
     const regions = pullReads.find((read) => read.source === 'dive_regions');
     expect(regions?.render).toMatch(/^public\.sync_row\(to_jsonb\(/);
-    expect(regions?.where).toBe(`last_pulled_at is null or ${regions?.alias}.updated_at > last_pulled_at`);
+    expect(regions?.where).toBe(PAGE_BOUND);
     // A table nobody pushes: not on the allow-list, not read out of the payload, no upsert.
     expect(/keys\.key not in \(([^)]*)\)/.exec(push.body)?.[1]).not.toContain('dive_regions');
     expect(push.body).not.toContain('dive_regions');
@@ -572,7 +572,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
     for (const read of pullReads) {
       check(`pull ${read.source}`, read.source, [
         ...qualifiedReferences(read.render, read.alias),
-        ...qualifiedReferences(read.where, read.alias),
+        ...qualifiedReferences(read.where, read.whereAlias),
       ]);
     }
     expect(pushRenders.length).toBe(upserts.length);
@@ -816,15 +816,17 @@ describe('the guarantees that fail without an error (DESIGN.md §6, §7)', () =>
     // that a re-read instead of a loss.
     expect(pull.body).toMatch(/v_now timestamptz := now\(\)/);
     expect(pull.body).toMatch(/v_overlap constant interval := interval '\d+ minutes?'/);
-    expect(pull.body).toContain("'last_pulled_at', public.iso_z(v_now - v_overlap)");
+    // Taken on a download's FIRST page and carried by the position from there (#76), so a row that
+    // changes while the pages come down is newer than it and the next pull brings it.
+    expect(pull.body).toContain('v_until := v_now - v_overlap;');
+    expect(pull.body).toContain("v_until := (v_after->>'until')::timestamptz;");
+    expect(pull.body).toContain("'last_pulled_at', public.iso_z(v_until)");
     expect(pull.body).toContain("'server_time', public.iso_z(v_now)");
 
-    // Every table is filtered by that watermark, and a first pull (no watermark) gets it all.
-    for (const read of pullReads) {
-      expect(read.where).toContain(
-        `last_pulled_at is null or ${read.alias}.updated_at > last_pulled_at`,
-      );
-    }
+    // Every table is filtered by the one bound, which starts at the watermark — and with no
+    // watermark at the beginning of time, so a first pull gets it all.
+    expect(pull.body).toContain("v_since := coalesce(last_pulled_at, '-infinity');");
+    for (const read of pullReads) expect(read.where).toContain(PAGE_BOUND);
 
     // push_changes returns no watermark. A client that stored one from a push would skip
     // everything ELSE that changed in the same window.
@@ -843,7 +845,7 @@ describe('the guarantees that fail without an error (DESIGN.md §6, §7)', () =>
       if (isCommunity) {
         expect(read.where).not.toContain('v_uid');
       } else {
-        expect(read.where).toContain(`${read.alias}.${owner} = v_uid`);
+        expect(read.where).toBe(`${read.whereAlias}.${owner} = v_uid and ${PAGE_BOUND}`);
       }
     }
     // Two community tables, five private ones — stated so this cannot pass by finding none.
@@ -1178,6 +1180,104 @@ describe('who may call these, and as whom (DESIGN.md §5)', () => {
  */
 const GUEST_CALLABLE = ['public.iso_z', 'public.sync_row', 'public.sync_site', 'public.pull_catalogue'];
 
+/** The one bound every table of a pull is read by (#76): past the last row sent, or past the
+ * watermark. The largest id stands beside the watermark, so a row stamped AT it is not re-sent. */
+const PAGE_BOUND = '(t.updated_at, t.id) > (v_at, v_id)';
+
+/** What both pulls take. Every argument has a default, so a build from before paging — which sends the
+ * watermark alone — still gets the whole answer. */
+const PULL_ARGS =
+  'last_pulled_at timestamptz default null, page_size integer default null, page_after text default null';
+
+describe('a pull answers in pages (#76)', () => {
+  const paged = () =>
+    [
+      [pull, SCHEMA_TABLES.length],
+      [fn('public.pull_catalogue'), 3],
+    ] as const;
+
+  it('takes a page size and a position, and neither is required', () => {
+    for (const [declared] of paged()) {
+      expect(declared.args).toBe(PULL_ARGS);
+      // No page size means no limit: `limit null` is every row, which is what an old build asks for.
+      expect(declared.body).toContain('v_left integer := page_size;');
+    }
+  });
+
+  it('replaces the function it was, so a call with the watermark alone is not ambiguous', () => {
+    // Two overloads that both match `{ last_pulled_at }` is PGRST203 for every old build.
+    for (const name of ['pull_changes', 'pull_catalogue']) {
+      const dropped = rpc.statements.findIndex((statement) => statement === `drop function if exists public.${name}(timestamptz)`);
+      const created = rpc.statements.findIndex((statement) =>
+        statement.startsWith(`create or replace function public.${name}(`),
+      );
+      expect(dropped).toBeGreaterThan(-1);
+      expect(created).toBe(dropped + 1);
+    }
+  });
+
+  it('walks the tables in the order it lists them, each skipped once the position is past it', () => {
+    for (const [declared, count] of paged()) {
+      const listed = /v_tables constant text\[\] := array\[([^\]]+)\]/.exec(declared.body)?.[1];
+      const tables = (listed ?? '').split(',').map((name) => name.trim().replace(/'/g, ''));
+      const reads = parseReads(declared.body).filter((read) => read.source !== 'upserted');
+      expect(reads.map((read) => read.source)).toEqual(tables);
+      expect(tables.length).toBe(count);
+
+      const guards = [...declared.body.matchAll(/if v_step <= array_position\(v_tables, '([a-z_]+)'\) then/g)];
+      expect(guards.map((match) => match[1])).toEqual(tables);
+    }
+  });
+
+  it('counts down one page across all tables, and remembers the last row sent', () => {
+    for (const [declared, count] of paged()) {
+      const { body } = declared;
+      // After each table: what it sent is taken off the page, its last row becomes the position, and
+      // the bound goes back to the watermark for the next table — a bound left at one table's last
+      // row would skip the older rows of the next.
+      for (const table of parseReads(body).map((read) => read.source)) {
+        expect(body).toContain(
+          `v_out := v_out || jsonb_build_object('${table}', v_rows); ` +
+            'v_left := v_left - jsonb_array_length(v_rows); ' +
+            'if v_last is not null then ' +
+            `v_next := jsonb_build_object('table', '${table}', 'at', v_last, 'id', v_rows->-1->>'id'); ` +
+            'end if; v_at := v_since; v_id := v_last_id; end if;',
+        );
+      }
+      expect([...body.matchAll(/v_at := v_since; v_id := v_last_id; end if;/g)].length).toBe(count);
+      // The position's stamp is the row's own, microseconds and all — `max(updated_at)`, never the
+      // rendered one, which `iso_z` cuts to milliseconds that several rows share.
+      expect(body).toContain("v_last_id constant uuid := 'ffffffff-ffff-ffff-ffff-ffffffffffff'");
+    }
+  });
+
+  it('says where to go on only when the page is full', () => {
+    for (const [declared] of paged()) {
+      expect(declared.body).toMatch(/'next', case when v_left = 0 then \(/);
+    }
+  });
+
+  it('refuses a page of no rows and a position it did not write (§7.3)', () => {
+    // A page size of 0 would read as a finished download and hand over a watermark for rows never sent.
+    for (const [declared] of paged()) {
+      expect(declared.body).toMatch(/if page_size < 1 then raise exception '[^']+' using errcode = '22023'; end if;/);
+      expect(declared.body).toContain("v_step := array_position(v_tables, v_after->>'table');");
+      expect(declared.body).toMatch(
+        /if v_step is null or v_since is null or v_until is null or v_at is null or v_id is null(?: or [^;]+?)? then raise exception '[^']+' using errcode = '22023';/,
+      );
+    }
+  });
+
+  it("refuses another account's position, which would skip this account's older rows for ever", () => {
+    expect(pull.body).toContain("or v_after->>'uid' is distinct from v_uid::text then");
+    expect(pull.body).toContain("jsonb_build_object('uid', v_uid, 'since', v_since, 'until', v_until) || v_next");
+    // A guest has no account, so there is nothing to tie a position to.
+    const { body } = fn('public.pull_catalogue');
+    expect(body).not.toMatch(/\buid\b|v_uid/);
+    expect(body).toContain("jsonb_build_object('since', v_since, 'until', v_until) || v_next");
+  });
+});
+
 describe("pull_catalogue — a guest's catalogue download (#28)", () => {
   // Read inside each test rather than at collection, so a missing function fails these tests
   // rather than the whole file.
@@ -1188,7 +1288,7 @@ describe("pull_catalogue — a guest's catalogue download (#28)", () => {
     expect(catalogue().attributes).toContain('security invoker');
     expect(catalogue().attributes).not.toContain('security definer');
     expect(catalogue().attributes).toContain("set search_path = ''");
-    expect(catalogue().args).toBe('last_pulled_at timestamptz default null');
+    expect(catalogue().args).toBe(PULL_ARGS);
   });
 
   it('asks for no session, so a guest is answered rather than refused', () => {
@@ -1214,7 +1314,7 @@ describe("pull_catalogue — a guest's catalogue download (#28)", () => {
 
   it('hands back the same early watermark and envelope as pull_changes (§7.3)', () => {
     expect(catalogue().body).toContain("v_overlap constant interval := interval '1 minute'");
-    expect(catalogue().body).toContain("'last_pulled_at', public.iso_z(v_now - v_overlap)");
+    expect(catalogue().body).toContain("'last_pulled_at', public.iso_z(v_until)");
     expect(catalogue().body).toContain("'server_time', public.iso_z(v_now)");
     expect(catalogue().body).toContain("'changes', v_out");
   });

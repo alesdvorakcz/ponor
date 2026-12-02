@@ -508,4 +508,9 @@ export const syncState = sqliteTable('sync_state', {
    * Nothing here parses it, compares it to a local clock, or invents one.
    */
   lastPulledAt: text('last_pulled_at'),
+  /**
+   * Where an unfinished download got to (#76): the server's own words, handed back unread to fetch
+   * the next page, and null when nothing is under way. `db/syncState.ts` has the rules.
+   */
+  position: text('position'),
 });

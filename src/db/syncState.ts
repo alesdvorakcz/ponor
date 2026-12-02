@@ -46,6 +46,14 @@ import { EVERY_ROW } from './wipe';
  * would be skipped on this device, for ever — the hole the paragraph above describes, reached
  * from the other side. So each watermark is read and written by its own name, and the account's
  * first pull after a sign-in is a full one whatever the guest's says. Sign-out forgets both.
+ *
+ * ── The position of an unfinished download (#76) ──────────────────────────────────────────
+ *
+ * A pull comes in pages, so it can stop half way: the signal goes, the app is closed. Beside each
+ * watermark its row keeps the **position** — where the next page starts, in the server's own words,
+ * opaque here as the watermark is. While it is there, the next pull carries on from it. Recording
+ * the watermark clears it in the same statement, so the two can never both be current: a position
+ * left behind would send the next pull back to a place the watermark has already passed.
  */
 
 /**
@@ -61,6 +69,14 @@ const GUEST_CATALOGUE_ROW = 'guest_catalogue';
 
 function watermarkQuery(db: Db, key: string) {
   return db.select().from(syncState).where(eq(syncState.id, key));
+}
+
+/** A stored string, or null for "nothing here" — a blank one is nothing too. */
+function storedString(rows: unknown[], key: 'lastPulledAt' | 'position'): string | null {
+  const row = Array.isArray(rows) ? rows.at(0) : undefined;
+  const value =
+    row !== null && typeof row === 'object' ? (row as Partial<Record<typeof key, unknown>>)[key] : undefined;
+  return typeof value === 'string' && value.trim() !== '' ? value : null;
 }
 
 /** The account's row as a builder, for `useLiveQuery` — the shape `db/settings.ts`'s readers take. */
@@ -85,14 +101,7 @@ export function lastPulledAtQuery(db: Db) {
  * `.data` is typed that loosely — the same reason `db/settings.ts`'s readers take it.
  */
 export function readLastPulledAt(rows: unknown[]): string | null {
-  const row = Array.isArray(rows) ? rows.at(0) : undefined;
-  const value =
-    row !== null && typeof row === 'object'
-      ? (row as { lastPulledAt?: unknown }).lastPulledAt
-      : undefined;
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed === '' ? null : trimmed;
+  return storedString(rows, 'lastPulledAt')?.trim() ?? null;
 }
 
 /** The awaited form of the read above — one row, one meaning, one degrade rule. */
@@ -138,7 +147,54 @@ export async function recordGuestCataloguePull(db: Db, serverTimestamp: string):
   await writeWatermark(db, GUEST_CATALOGUE_ROW, 'recordGuestCataloguePull', serverTimestamp);
 }
 
-/** One writer for both rows, so the two cannot come to disagree about what they refuse. */
+/**
+ * Where the account's unfinished download got to (#76), or `null` for none. Read only by
+ * `pullChanges` (`cloud/sync.ts`).
+ */
+export async function getPullPosition(db: Db): Promise<string | null> {
+  return storedString(await watermarkQuery(db, SYNC_STATE_ROW), 'position');
+}
+
+/**
+ * Records where the next page of the account's download starts. The watermark is left alone: it is the last **finished** pull's, and this one has not finished.
+ */
+export async function recordPullPosition(db: Db, position: string): Promise<void> {
+  await writePosition(db, SYNC_STATE_ROW, position);
+}
+
+/**
+ * Forgets the account's watermark and position together, so that the next pull is a full one. For a
+ * position the server refused (#76, `cloud/sync.ts`): it may be another account's, and then so is
+ * the watermark beside it.
+ */
+export async function forgetPull(db: Db): Promise<void> {
+  await db.delete(syncState).where(eq(syncState.id, SYNC_STATE_ROW));
+}
+
+/** `getPullPosition` for a guest's catalogue download — its own row. */
+export async function getGuestCataloguePosition(db: Db): Promise<string | null> {
+  return storedString(await watermarkQuery(db, GUEST_CATALOGUE_ROW), 'position');
+}
+
+/** `recordPullPosition` for a guest's catalogue download — its own row. */
+export async function recordGuestCataloguePosition(db: Db, position: string): Promise<void> {
+  await writePosition(db, GUEST_CATALOGUE_ROW, position);
+}
+
+/** `forgetPull` for a guest's catalogue download — its own row. */
+export async function forgetGuestCataloguePull(db: Db): Promise<void> {
+  await db.delete(syncState).where(eq(syncState.id, GUEST_CATALOGUE_ROW));
+}
+
+async function writePosition(db: Db, key: string, position: string): Promise<void> {
+  await db
+    .insert(syncState)
+    .values({ id: key, position })
+    .onConflictDoUpdate({ target: syncState.id, set: { position } });
+}
+
+/** One writer for both rows, so the two cannot come to disagree about what they refuse. It clears
+ * the position in the same statement: a download that has a watermark has no pages left. */
 async function writeWatermark(db: Db, key: string, caller: string, serverTimestamp: string): Promise<void> {
   const value = serverTimestamp.trim();
   if (value === '') {
@@ -146,12 +202,12 @@ async function writeWatermark(db: Db, key: string, caller: string, serverTimesta
   }
   await db
     .insert(syncState)
-    .values({ id: key, lastPulledAt: value })
-    .onConflictDoUpdate({ target: syncState.id, set: { lastPulledAt: value } });
+    .values({ id: key, lastPulledAt: value, position: null })
+    .onConflictDoUpdate({ target: syncState.id, set: { lastPulledAt: value, position: null } });
 }
 
 /**
- * Forgets **both** watermarks — §7.4's sign-out, and the obligation this module's docblock has
+ * Forgets **both** watermarks, and any position beside them — §7.4's sign-out, and the obligation this module's docblock has
  * carried since M2d as a sentence with nothing to enforce it. The guest one goes too (#28): a
  * signed-out phone keeps nothing that came from the account, the erase takes the catalogue with
  * it, and the next guest download must start from nothing to bring it back whole.

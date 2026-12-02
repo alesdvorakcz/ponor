@@ -1,8 +1,7 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-
 import { type LanguagePreference } from '../i18n';
 import { db } from './client';
 import { languageQuery, readLanguage } from './settings';
+import { useLiveQuery } from './useLiveQuery';
 
 /**
  * The diver's chosen language (DESIGN.md §3), live — `useUnitSystem`'s exact shape one file

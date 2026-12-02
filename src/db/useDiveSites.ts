@@ -1,9 +1,8 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-
 import { type DiveSite } from '../domain/types';
 import { diveSiteRowsQuery } from './catalogue';
 import { db } from './client';
 import { isResolved, useCurrentError } from './liveQuery';
+import { useLiveQuery } from './useLiveQuery';
 
 export interface DiveSiteListState {
   /** Every site the device holds that may be offered — `diveSiteRowsQuery`'s own filter: live,

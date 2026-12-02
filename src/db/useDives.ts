@@ -1,4 +1,3 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMemo } from 'react';
 
 import { assignDiveNumbers } from '../domain/diveNumber';
@@ -7,6 +6,7 @@ import { db } from './client';
 import { diveRowsQuery, toDives } from './dives';
 import { isResolved, useCurrentError } from './liveQuery';
 import { divesBeforeQuery, readDivesBefore } from './settings';
+import { useLiveQuery } from './useLiveQuery';
 
 export interface DiveListState {
   dives: Dive[];
@@ -136,7 +136,7 @@ export function composeDives(
  * grouping each time, and `DiveFormScreen` looped infinitely on a gate that compared that
  * array's identity. The memo is worth having only because `useLiveQuery` holds its `data` in
  * `useState` and therefore hands back the SAME array reference until the query genuinely
- * re-runs (verified against drizzle-orm/expo-sqlite/query.js); against a hook that rebuilt
+ * re-runs (verified against db/useLiveQuery.ts); against a hook that rebuilt
  * `data` on every render it would buy nothing. It is an optimisation, not a contract: no
  * consumer may assume `dives` is referentially stable, and the one that did has been fixed
  * to compare a dive id instead.

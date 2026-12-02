@@ -1,11 +1,11 @@
 import { renderHook } from '@testing-library/react-native';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 
 import { sparklinePoints, SPARK_BUCKETS } from '../domain/profile';
 import { db } from './client';
 import { everyDiveSampleRowsQuery } from './diveSamples';
 import type { DiveSample } from './schema';
 import { useDiveSampleShapes } from './useDiveSampleShapes';
+import { useLiveQuery } from './useLiveQuery';
 
 /**
  * The hook's own wiring — `useGearPresets.test.ts`'s shape, mock for mock, because Task 6's
@@ -19,7 +19,7 @@ import { useDiveSampleShapes } from './useDiveSampleShapes';
  * entry in the map at all, which is what `diveSamples.test.ts` already pins at the repository.
  */
 jest.mock('./client', () => ({ db: { theAppsOwnDatabase: true } }));
-jest.mock('drizzle-orm/expo-sqlite', () => ({ useLiveQuery: jest.fn() }));
+jest.mock('./useLiveQuery', () => ({ useLiveQuery: jest.fn() }));
 jest.mock('./diveSamples', () => ({
   ...jest.requireActual('./diveSamples'),
   everyDiveSampleRowsQuery: jest.fn(() => 'the live rows query'),

@@ -520,7 +520,7 @@ const DIVE_SAMPLES: Record<keyof typeof diveSamplesModule, WritePath> = {
     },
   },
   tombstoneSamplesOfDeletedDives: {
-    // #9's sweep after every pull: a live profile beside a dive this device holds as deleted.
+    // #9's sweep after a pull: a live profile beside a dive this device holds as deleted.
     // Dirty, because the server may still hold the live copy and has to hear of the delete.
     leaves: 'dirty',
     given: async (database) => {

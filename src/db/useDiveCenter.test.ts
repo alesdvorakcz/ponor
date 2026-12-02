@@ -1,9 +1,9 @@
 import { renderHook } from '@testing-library/react-native';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 
 import { diveCenterRowQuery } from './catalogue';
 import { db } from './client';
 import { useDiveCenter } from './useDiveCenter';
+import { useLiveQuery } from './useLiveQuery';
 
 /**
  * **One catalogue centre, live, by id** (#36) — the read the dive form's *Centre* row captions with,
@@ -13,7 +13,7 @@ import { useDiveCenter } from './useDiveCenter';
  */
 
 jest.mock('./client', () => ({ db: { theAppsOwnDatabase: true } }));
-jest.mock('drizzle-orm/expo-sqlite', () => ({ useLiveQuery: jest.fn() }));
+jest.mock('./useLiveQuery', () => ({ useLiveQuery: jest.fn() }));
 jest.mock('./catalogue', () => ({
   ...jest.requireActual('./catalogue'),
   diveCenterRowQuery: jest.fn(() => 'the one-row query'),

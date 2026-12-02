@@ -1,10 +1,10 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMemo } from 'react';
 
 import { db } from './client';
 import { diveSampleRowsQuery, toDiveSamples } from './diveSamples';
 import { isResolved, useCurrentError } from './liveQuery';
 import { type DiveSample } from './schema';
+import { useLiveQuery } from './useLiveQuery';
 
 export interface DiveSamplesState {
   /**
@@ -58,7 +58,7 @@ export interface DiveSamplesState {
  * is left to the app. There is nothing here beyond that call, `isResolved` and the memo below.
  *
  * **The dependency array is not decoration.** `useLiveQuery` subscribes inside a `useEffect`
- * whose deps default to `[]` (drizzle-orm/expo-sqlite/query.js), so a query rebuilt for a
+ * whose deps default to `[]` (db/useLiveQuery.ts), so a query rebuilt for a
  * different id on a later render would simply never run — the effect does not re-fire, and the
  * hook would go on delivering the first dive's rows. Every other live read in this app is
  * parameterless and cannot reach that state; this one takes an id, so the id is what the

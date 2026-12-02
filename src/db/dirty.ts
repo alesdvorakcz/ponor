@@ -1,5 +1,6 @@
 import { and, eq, getTableColumns, or, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
+import { inBatches } from './batches';
 import { liveRows } from './tombstone';
 import type { Db } from './types';
 
@@ -376,8 +377,11 @@ export function pendingRowsQuery(db: Db, table: PushableTable) {
  * pulls: it would arrive on first insert, look right, and then never change again.
  *
  * Returns the ids actually written, so a caller can tell what landed rather than assume its
- * own list did. (A very large catalogue should be handed over in batches: §9's web-spike note
- * puts a 1 MiB ceiling on a single synchronous result in the browser.)
+ * own list did.
+ *
+ * **Written a batch at a time** (`inBatches`, #76): the catalogue is thousands of rows, more than
+ * one statement can bind. Rule 3 is what makes the pause between two batches safe — a row the diver
+ * edits in it is dirty by the time its batch comes, and is left alone.
  */
 export async function applyPulledRows(
   db: Db,
@@ -395,18 +399,20 @@ export async function applyPulledRows(
   // down is a row that does not have to go up.
   set[DIRTY_KEY] = false;
 
-  const written = await db
-    .insert(table)
-    .values(rows.map((row) => ({ ...row, [DIRTY_KEY]: false })))
-    .onConflictDoUpdate({
-      target: table.id,
-      set,
-      setWhere: and(
-        sql`${sql.raw(`excluded.${table.updatedAt.name}`)} > ${table.updatedAt}`,
-        eq(table.dirty, false),
-      ),
-    })
-    .returning({ id: table.id });
+  return inBatches(rows, async (batch) => {
+    const written = await db
+      .insert(table)
+      .values(batch.map((row) => ({ ...row, [DIRTY_KEY]: false })))
+      .onConflictDoUpdate({
+        target: table.id,
+        set,
+        setWhere: and(
+          sql`${sql.raw(`excluded.${table.updatedAt.name}`)} > ${table.updatedAt}`,
+          eq(table.dirty, false),
+        ),
+      })
+      .returning({ id: table.id });
 
-  return written.flatMap((row) => (typeof row.id === 'string' ? [row.id] : []));
+    return written.flatMap((row) => (typeof row.id === 'string' ? [row.id] : []));
+  });
 }

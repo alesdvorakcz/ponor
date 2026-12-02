@@ -2,13 +2,19 @@ import { sql } from 'drizzle-orm';
 
 import { syncState } from './schema';
 import {
+  forgetGuestCataloguePull,
   forgetLastPulledAt,
+  forgetPull,
+  getGuestCataloguePosition,
   getGuestCatalogueWatermark,
   getLastPulledAt,
+  getPullPosition,
   lastPulledAtQuery,
   readLastPulledAt,
+  recordGuestCataloguePosition,
   recordGuestCataloguePull,
   recordPull,
+  recordPullPosition,
 } from './syncState';
 import { createTestDb, type TestDb } from './testDb';
 
@@ -148,5 +154,102 @@ describe("the guest catalogue's watermark (#28)", () => {
     expect(await getLastPulledAt(db)).toBeNull();
     expect(await getGuestCatalogueWatermark(db)).toBeNull();
     expect(await db.select().from(syncState)).toHaveLength(0);
+  });
+});
+
+/**
+ * **Where an unfinished download got to (#76).** A pull is many pages now, and a phone can lose its
+ * signal or be closed between two of them. The position is the server's own words, kept beside the
+ * watermark it belongs to and gone the moment that watermark is recorded.
+ */
+describe('the position of an unfinished download (#76)', () => {
+  const POSITION = '{"at":"2026-09-02T09:00:00.123456+00:00","id":"a-1","table":"dive_sites"}';
+
+  it('is absent until a download is under way', async () => {
+    expect(await getPullPosition(db)).toBeNull();
+    expect(await getGuestCataloguePosition(db)).toBeNull();
+  });
+
+  it('comes back byte for byte, the server’s spacing included', async () => {
+    const spaced = ` ${POSITION} `;
+    await recordPullPosition(db, spaced);
+    expect(await getPullPosition(db)).toBe(spaced);
+  });
+
+  it('is kept with no watermark, and is not one', async () => {
+    // A first download has pages to go before it has any watermark. If a position made the phone
+    // look like it had pulled, the rest of the download would be skipped for ever.
+    await recordPullPosition(db, POSITION);
+    expect(await getLastPulledAt(db)).toBeNull();
+  });
+
+  it('leaves the watermark of the last finished pull where it was', async () => {
+    await recordPull(db, '2026-09-02T09:00:00.000Z');
+    await recordPullPosition(db, POSITION);
+    expect(await getLastPulledAt(db)).toBe('2026-09-02T09:00:00.000Z');
+    expect(await getPullPosition(db)).toBe(POSITION);
+  });
+
+  it('moves with each page rather than adding a row', async () => {
+    await recordPullPosition(db, POSITION);
+    await recordPullPosition(db, 'the next page');
+    expect(await getPullPosition(db)).toBe('the next page');
+    expect(await db.select().from(syncState)).toHaveLength(1);
+  });
+
+  it('is gone once the download finishes, in the write that records the watermark', async () => {
+    await recordPullPosition(db, POSITION);
+    await recordPull(db, '2026-09-02T09:00:00.000Z');
+    expect(await getPullPosition(db)).toBeNull();
+
+    await recordGuestCataloguePosition(db, POSITION);
+    await recordGuestCataloguePull(db, '2026-09-02T09:00:00.000Z');
+    expect(await getGuestCataloguePosition(db)).toBeNull();
+  });
+
+  it('can be forgotten with the watermark beside it, and leaves the other download alone', async () => {
+    const seedBoth = async () => {
+      await recordPull(db, '2026-09-02T09:00:00.000Z');
+      await recordPullPosition(db, POSITION);
+      await recordGuestCataloguePull(db, '2026-09-02T10:00:00.000Z');
+      await recordGuestCataloguePosition(db, 'the guest');
+    };
+    const held = async () => [
+      await getLastPulledAt(db),
+      await getPullPosition(db),
+      await getGuestCatalogueWatermark(db),
+      await getGuestCataloguePosition(db),
+    ];
+
+    await seedBoth();
+    await forgetPull(db);
+    expect(await held()).toEqual([null, null, '2026-09-02T10:00:00.000Z', 'the guest']);
+
+    await seedBoth();
+    await forgetGuestCataloguePull(db);
+    expect(await held()).toEqual(['2026-09-02T09:00:00.000Z', POSITION, null, null]);
+  });
+
+  it('belongs to one download: the guest’s and the account’s never meet', async () => {
+    await recordGuestCataloguePosition(db, POSITION);
+    expect(await getPullPosition(db)).toBeNull();
+
+    await recordPullPosition(db, 'the account');
+    await recordPull(db, '2026-09-02T09:00:00.000Z');
+    expect(await getGuestCataloguePosition(db)).toBe(POSITION);
+    expect(await getGuestCatalogueWatermark(db)).toBeNull();
+  });
+
+  it('goes at sign-out, because it belongs to the account that left', async () => {
+    await recordPullPosition(db, POSITION);
+    await recordGuestCataloguePosition(db, POSITION);
+    await forgetLastPulledAt(db);
+    expect(await getPullPosition(db)).toBeNull();
+    expect(await getGuestCataloguePosition(db)).toBeNull();
+  });
+
+  it('reads a blank one as none', async () => {
+    await db.run(sql`insert into sync_state (id, position) values ('sync_state', '   ')`);
+    expect(await getPullPosition(db)).toBeNull();
   });
 });

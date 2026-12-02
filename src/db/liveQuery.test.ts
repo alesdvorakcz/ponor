@@ -23,9 +23,8 @@ describe('isResolved', () => {
   });
 
   it('is true for a read that failed, because a failure is an answer', () => {
-    // `useLiveQuery` never sets `updatedAt` on a rejection (`query.then(handleData)
-    // .catch(setError)`), so a definition built on `updatedAt` alone would leave a failed
-    // read unresolved for ever — and a screen that waits before consulting `error` would sit
+    // `useLiveQuery` never sets `updatedAt` for a read that rejects, only `error`, so a
+    // definition built on `updatedAt` alone would leave a failed read unresolved for ever — and a screen that waits before consulting `error` would sit
     // on a frame that says nothing at all rather than reporting the failure.
     expect(isResolved({ error: new Error('disk full'), updatedAt: undefined })).toBe(true);
   });
@@ -39,7 +38,7 @@ describe('isResolved', () => {
 });
 
 /** Two distinct stand-ins for "the moment rows landed". Distinct OBJECTS is the point, not the
- * two minutes between them: `handleData` builds a fresh `Date` per delivery, and that is what
+ * two minutes between them: `useLiveQuery` builds a fresh `Date` per answer, and that is what
  * `useCurrentError` compares (see its last line). */
 const ANSWERED = new Date('2026-08-16T09:15:00.000Z');
 const ANSWERED_AGAIN = new Date('2026-08-16T09:17:00.000Z');

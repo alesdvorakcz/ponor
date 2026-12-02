@@ -301,8 +301,9 @@ export default function DivesScreen() {
     try {
       const outcome = await syncEngine.request();
       // `skipped` is deliberately silent and is unreachable from here anyway: this control does
-      // not exist unless a session does. `synced` says nothing either — the list itself is the
-      // answer, redrawn by `useDives`'s live query as rows land.
+      // not exist unless a session does. `stopped` is too: the download gave way to a sign-out or
+      // a start over (#76). `synced` says nothing either — the list itself is the answer, redrawn
+      // by `useDives`'s live query as rows land.
       if (outcome.kind === 'failed') setSyncMessage(syncFailedMessage());
     } finally {
       setRefreshing(false);
@@ -686,7 +687,7 @@ export default function DivesScreen() {
         //
         // **It does clear itself once the settings read recovers, and that took a mechanism**
         // (M1g). `useLiveQuery` calls `setError` only in its two failure paths and never clears
-        // it (drizzle-orm/expo-sqlite/query.js), so this banner used to stand for the life of
+        // it (db/useLiveQuery.ts), so this banner used to stand for the life of
         // the component: a later successful re-run set `data` and `updatedAt` and left the
         // notice over numbers that were correct again. That is the same plausible lie the
         // banner exists to prevent, told from the other end — the numbers are right and the
