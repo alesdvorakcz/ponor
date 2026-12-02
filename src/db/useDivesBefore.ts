@@ -1,9 +1,8 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-
 import { isDiveCount } from '../domain/diveNumber';
 import { db } from './client';
 import { isResolved } from './liveQuery';
 import { divesBeforeQuery, readDivesBefore } from './settings';
+import { useLiveQuery } from './useLiveQuery';
 
 export interface DivesBeforeState {
   /**

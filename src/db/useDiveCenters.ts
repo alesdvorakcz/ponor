@@ -1,9 +1,8 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-
 import { type DiveCenter } from '../domain/types';
 import { diveCenterRowsQuery } from './catalogue';
 import { db } from './client';
 import { isResolved, useCurrentError } from './liveQuery';
+import { useLiveQuery } from './useLiveQuery';
 
 export interface DiveCenterListState {
   /** Every centre the device holds that may be offered — `diveCenterRowsQuery`'s own filter:

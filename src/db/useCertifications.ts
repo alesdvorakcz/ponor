@@ -1,10 +1,10 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMemo } from 'react';
 
 import { type Certification } from '../domain/types';
 import { certificationRowsQuery, toCertifications } from './certifications';
 import { db } from './client';
 import { isResolved, useCurrentError } from './liveQuery';
+import { useLiveQuery } from './useLiveQuery';
 
 export interface CertificationListState {
   /** Every live card, newest first (`toCertifications`' own order — `compareCertifications`). */

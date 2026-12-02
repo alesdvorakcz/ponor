@@ -1,9 +1,9 @@
 import { renderHook } from '@testing-library/react-native';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 
 import { db } from './client';
 import { divesBeforeQuery } from './settings';
 import { useDivesBefore } from './useDivesBefore';
+import { useLiveQuery } from './useLiveQuery';
 
 /**
  * The hook's own wiring, which nothing else could reach: the one screen that reads it
@@ -25,7 +25,7 @@ import { useDivesBefore } from './useDivesBefore';
  * its own idea of the answer.
  */
 jest.mock('./client', () => ({ db: { theAppsOwnDatabase: true } }));
-jest.mock('drizzle-orm/expo-sqlite', () => ({ useLiveQuery: jest.fn() }));
+jest.mock('./useLiveQuery', () => ({ useLiveQuery: jest.fn() }));
 jest.mock('./settings', () => ({
   ...jest.requireActual('./settings'),
   divesBeforeQuery: jest.fn(() => 'the dives_before query'),

@@ -1,10 +1,10 @@
 import { renderHook } from '@testing-library/react-native';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 
 import { db } from './client';
 import { diveSampleRowsQuery } from './diveSamples';
 import type { DiveSample } from './schema';
 import { useDiveSamples } from './useDiveSamples';
+import { useLiveQuery } from './useLiveQuery';
 
 /**
  * The hook's own wiring — `useGearPresets.test.ts`'s shape, mock for mock, because this is the
@@ -17,7 +17,7 @@ import { useDiveSamples } from './useDiveSamples';
  * `[]`, which is what stops a chart drawing zero points instead of not drawing at all (§0.4).
  */
 jest.mock('./client', () => ({ db: { theAppsOwnDatabase: true } }));
-jest.mock('drizzle-orm/expo-sqlite', () => ({ useLiveQuery: jest.fn() }));
+jest.mock('./useLiveQuery', () => ({ useLiveQuery: jest.fn() }));
 jest.mock('./diveSamples', () => ({
   ...jest.requireActual('./diveSamples'),
   diveSampleRowsQuery: jest.fn(() => 'the live rows query'),
@@ -145,7 +145,7 @@ it('reads through the shared query, against the app’s own database', async () 
 
 /**
  * **The dependency `useGearPresets` never had to think about.** `useLiveQuery` subscribes
- * inside a `useEffect` whose deps default to `[]` (drizzle-orm/expo-sqlite/query.js), so a
+ * inside a `useEffect` whose deps default to `[]` (db/useLiveQuery.ts), so a
  * query rebuilt for a different id on a later render is simply never run: the effect does not
  * re-fire and the hook keeps delivering the first dive's rows. Every other live read in this
  * app is parameterless and cannot reach that state; this one takes an id, so it has to pass it

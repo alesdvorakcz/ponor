@@ -24,10 +24,8 @@ export interface LiveQueryResult {
  *
  * **It is not `data`, and that is the finding this function exists to record.** The obvious
  * definition — `data === undefined` until the query first runs — is simply false for this
- * app's reads. `useLiveQuery` seeds its own state with
- * `useState(is(query, SQLiteRelationalQuery) && query.mode === 'first' ? undefined : [])`
- * (drizzle-orm/expo-sqlite/query.js), and both of this app's live reads are plain
- * `db.select().from(...)` builders rather than relational queries — so `data` is an EMPTY
+ * app's reads. `useLiveQuery` seeds its own state with `[]` (db/useLiveQuery.ts, as drizzle's hook
+ * before it did for a plain `db.select().from(...)`) — so `data` is an EMPTY
  * ARRAY from the very first render, before any statement has been executed. Every consumer was
  * therefore told "there are no dives" and "there are no cards" before either had been looked
  * up, could not tell that from the truth, and three screens said so out loud: "Dive not
@@ -67,8 +65,8 @@ interface ObservedFailure {
 /**
  * A live read's error — but only while it is still what that read last said.
  *
- * **`useLiveQuery` never clears `error`.** It runs `query.then(handleData).catch(setError)` on
- * mount and again on every `addDatabaseChangeListener` fire (drizzle-orm/expo-sqlite/query.js),
+ * **`useLiveQuery` never clears `error`.** It reads on mount and again when its table changes
+ * (db/useLiveQuery.ts), setting the rows when a read ends well and `error` when it fails,
  * and nothing anywhere in it calls `setError(undefined)`. So one failed read sets that field for
  * the life of the component: every later run that SUCCEEDS sets `data` and `updatedAt` around it
  * and leaves the error standing. A caller reading `.error` straight off the result therefore

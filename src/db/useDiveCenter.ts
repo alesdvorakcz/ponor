@@ -1,8 +1,7 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-
 import { type DiveCenter } from '../domain/types';
 import { diveCenterRowQuery } from './catalogue';
 import { db } from './client';
+import { useLiveQuery } from './useLiveQuery';
 
 /**
  * **One catalogue centre, live, by id** (#36) — `useDiveSite`'s twin for the other table, for a

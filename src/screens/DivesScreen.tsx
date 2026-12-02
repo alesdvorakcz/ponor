@@ -686,7 +686,7 @@ export default function DivesScreen() {
         //
         // **It does clear itself once the settings read recovers, and that took a mechanism**
         // (M1g). `useLiveQuery` calls `setError` only in its two failure paths and never clears
-        // it (drizzle-orm/expo-sqlite/query.js), so this banner used to stand for the life of
+        // it (db/useLiveQuery.ts), so this banner used to stand for the life of
         // the component: a later successful re-run set `data` and `updatedAt` and left the
         // notice over numbers that were correct again. That is the same plausible lie the
         // banner exists to prevent, told from the other end — the numbers are right and the

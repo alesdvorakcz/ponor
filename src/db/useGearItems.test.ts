@@ -1,6 +1,5 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { sql } from 'drizzle-orm';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 
 import { setActiveLanguage } from '../i18n';
 import { db } from './client';
@@ -8,6 +7,7 @@ import { createDive, softDeleteDive } from './dives';
 import { gearItemRowsQuery, gearUseRowsQuery } from './gearItems';
 import { createTestDb } from './testDb';
 import { useGearItems, useGearUse } from './useGearItems';
+import { useLiveQuery } from './useLiveQuery';
 
 /**
  * The hook's own wiring, which nothing else can reach: every screen that reads it will
@@ -22,7 +22,7 @@ import { useGearItems, useGearUse } from './useGearItems';
  * counts as a use), and stubbing them would leave this file asserting its own idea of the answer.
  */
 jest.mock('./client', () => ({ db: { theAppsOwnDatabase: true } }));
-jest.mock('drizzle-orm/expo-sqlite', () => ({ useLiveQuery: jest.fn() }));
+jest.mock('./useLiveQuery', () => ({ useLiveQuery: jest.fn() }));
 jest.mock('./gearItems', () => ({
   ...jest.requireActual('./gearItems'),
   gearItemRowsQuery: jest.fn(() => 'the live rows query'),

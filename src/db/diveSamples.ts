@@ -141,7 +141,7 @@ export function toDiveSamples(rows: unknown[]): DiveSample[] | null {
  * version of this docblock claimed moving the call here would let a 500-dive logbook's full
  * series — ~3 MB of JSON, ~125,000 four-element samples — be freed the moment this map is
  * built, "instead of" retained; that was false, and a later review found it so. This function's
- * caller, `useDiveSampleShapes`, reads rows through `useLiveQuery` (drizzle-orm/expo-sqlite),
+ * caller, `useDiveSampleShapes`, reads rows through `useLiveQuery` (db/useLiveQuery.ts),
  * which holds whatever it fetches in `useState` regardless of what any caller then does with
  * it, so the raw series stays resident for as long as the screen that called the hook stays
  * mounted — and three of the six call sites that render a row with a `points` prop

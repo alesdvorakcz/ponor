@@ -34,7 +34,7 @@ jest.mock('../db/client', () => ({
   },
 }));
 
-jest.mock('drizzle-orm/expo-sqlite', () => ({
+jest.mock('../db/useLiveQuery', () => ({
   // better-sqlite3's builder is synchronous under its promise surface, so `.all()` is the
   // whole of what a live read is here. `error`/`updatedAt` are part of the shape the real hook
   // returns and are deliberately left as a successful read: this module reads neither, and

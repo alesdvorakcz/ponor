@@ -1,9 +1,9 @@
 import { renderHook } from '@testing-library/react-native';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 
 import { diveSiteRowQuery } from './catalogue';
 import { db } from './client';
 import { useDiveSite } from './useDiveSite';
+import { useLiveQuery } from './useLiveQuery';
 
 /**
  * **One catalogue site, live, by id** (#27's second review) — the read a dive's *Show on
@@ -13,7 +13,7 @@ import { useDiveSite } from './useDiveSite';
  */
 
 jest.mock('./client', () => ({ db: { theAppsOwnDatabase: true } }));
-jest.mock('drizzle-orm/expo-sqlite', () => ({ useLiveQuery: jest.fn() }));
+jest.mock('./useLiveQuery', () => ({ useLiveQuery: jest.fn() }));
 jest.mock('./catalogue', () => ({
   ...jest.requireActual('./catalogue'),
   diveSiteRowQuery: jest.fn(() => 'the one-row query'),

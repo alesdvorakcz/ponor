@@ -1,8 +1,7 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-
 import { type DiveSite } from '../domain/types';
 import { diveSiteRowQuery } from './catalogue';
 import { db } from './client';
+import { useLiveQuery } from './useLiveQuery';
 
 /**
  * **One catalogue site, live, by id** — for a screen that needs a single row rather than the
@@ -19,7 +18,7 @@ import { db } from './client';
  * `null` for no id, a row this device does not hold (not yet pulled, deleted, merged away, outside
  * the catalogue's own `pickable` filter), a read that has not answered yet — and **a row that
  * answers a different id** (#27's third review). `useLiveQuery` keeps its last `data` when its deps
- * change and replaces it only once the new query returns (drizzle-orm/expo-sqlite/query.js), so for
+ * change and replaces it only once the new query returns (db/useLiveQuery.ts), so for
  * a moment after a dive's site is edited it still holds the *old* site's row; handing that over
  * would point the map at the place the dive no longer names. A row is this id's answer only if it
  * says so.

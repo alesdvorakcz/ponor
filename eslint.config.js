@@ -77,4 +77,19 @@ module.exports = defineConfig([
       ],
     },
   },
+  {
+    // A live read goes through src/db/useLiveQuery.ts, which reads once per window. Drizzle's hook
+    // of the same name reads the whole list again for every changed row, and a catalogue download
+    // changes thousands (#76).
+    files: ["src/**/*.ts", "src/**/*.tsx"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        paths: [{
+          name: "drizzle-orm/expo-sqlite",
+          importNames: ["useLiveQuery"],
+          message: "Use src/db/useLiveQuery.ts: drizzle's hook reads again for every changed row.",
+        }],
+      }],
+    },
+  },
 ]);

@@ -1,4 +1,3 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMemo } from 'react';
 
 import { countGearUse, type GearUse } from '../domain/gear';
@@ -7,6 +6,7 @@ import { activeLanguage, useT } from '../i18n';
 import { db } from './client';
 import { gearItemRowsQuery, gearUseRowsQuery, toGearItems } from './gearItems';
 import { isResolved, useCurrentError } from './liveQuery';
+import { useLiveQuery } from './useLiveQuery';
 
 export interface GearItemListState {
   /** Every live item, retired ones included, in `compareGear`'s order (`toGearItems`). */

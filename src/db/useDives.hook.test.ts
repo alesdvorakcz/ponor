@@ -1,9 +1,9 @@
 import { renderHook } from '@testing-library/react-native';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 
 import { diveRowsQuery } from './dives';
 import { divesBeforeQuery } from './settings';
 import { useDives } from './useDives';
+import { useLiveQuery } from './useLiveQuery';
 
 /**
  * `useDives`' own wiring — the three fields it builds out of two `useLiveQuery` results, which
@@ -30,7 +30,7 @@ import { useDives } from './useDives';
  * was told they simply had no presets.
  */
 jest.mock('./client', () => ({ db: { theAppsOwnDatabase: true } }));
-jest.mock('drizzle-orm/expo-sqlite', () => ({ useLiveQuery: jest.fn() }));
+jest.mock('./useLiveQuery', () => ({ useLiveQuery: jest.fn() }));
 jest.mock('./dives', () => ({
   ...jest.requireActual('./dives'),
   diveRowsQuery: jest.fn(() => 'the dives query'),

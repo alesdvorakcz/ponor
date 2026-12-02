@@ -1,8 +1,7 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-
 import { type UnitSystem } from '../format/units';
 import { db } from './client';
 import { readUnitSystem, unitSystemQuery } from './settings';
+import { useLiveQuery } from './useLiveQuery';
 
 /**
  * The diver's chosen unit system (DESIGN.md §3), live: change it in Settings and every
