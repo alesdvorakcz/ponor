@@ -14,8 +14,9 @@ two commands.
 
 ## Set-up, once
 
-1. **Paste *Applying #76*** (`supabase/README.md`) before the first import. The import writes those
-   columns and stops, writing nothing, without them.
+1. **Paste *Applying #76*** (`supabase/README.md`) before the first import, and ***Applying #93***
+   before the first import after #93. The import writes those columns (#93's are `source` and
+   `field_sources`) and stops, writing nothing, without them.
 2. **An env file outside the repository**, for example `~/.config/ponor/catalogue.env`:
 
    ```
@@ -74,7 +75,8 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
 
 - **A new place** (an OSM element with no provenance row) is inserted with a new UUIDv7, a provenance
   row for OpenStreetMap, and one for research when it has a result. It has no creator
-  (`created_by` null), and is corrected the way a departed diver's places are until #54 (§5).
+  (`created_by` null), and is corrected the way a departed diver's places are until #54 (§5). Its
+  `source` is `osm`, which is how a phone knows to credit OpenStreetMap (#93).
 - **A place imported before** is decided field by field, against what the last run wrote:
 
   | The place now | The sources now | The run |
@@ -86,7 +88,10 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
 
   A both-changed field keeps the source's previous value as its last value, so it is listed again on
   every run until #54 files it as a suggestion. `status` is one of the fields, so a place the admin
-  hid stays hidden.
+  hid stays hidden. So is `source`: a place imported before #93 has none in its last values, and the
+  first run after it lists nothing for it. Where *Applying #93* already wrote `osm` the sources say
+  what the place holds; where the place holds none it takes the word. Either way its last values learn
+  it.
 - **A place merged into another, or deleted, since the last import is left as it is**, even when its
   sources change, and listed. Following its sources would only send every phone a changed copy of a
   row nobody sees. Only the reset brings it back.
@@ -105,14 +110,21 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
 
 - They apply to sites. A result whose OSM element is gone, or is now a centre, is listed.
 - **Verdict `no`**: a place not yet imported is left out; an imported one is hidden. Dives keep their
-  name snapshot (§5).
+  name snapshot (§5). **Unless diving there is banned** (notice `prohibited`): §10 shows a ban rather
+  than hiding the place, so it goes in, or stays, `active`, with the notice and no research word
+  (`research` null — OSM's dive-links marker, where it has one, still says `unclear`). Runs before #93
+  hid these places; the first run after it brings them back.
 - **Verdict `unclear`**: imported, marked `research = 'unclear'`. The 892 sites OSM took from
   dive-links.com are imported as `unclear` until research verifies them.
 - **A named charted wreck with no diving tag** goes in only when research says `verified`.
 - **The researched description** goes into `dive_sites.description`, which every phone holds.
   History, highlights, hazards, conditions, variants and sources go into `dive_site_details`, which a
-  phone fetches on demand. Facts with their evidence go into `dive_site_facts`, and research's doubts
-  into `dive_site_review_notes`. Those last two stay on the server.
+  phone fetches on demand, with `field_sources` (#93): the numbers of the sources behind the
+  description, behind each field research's published facts speak to (keyed by research's own field
+  names), and behind `suitable_for` (the facts in `suitable_for_basis`). The first run after #93 sees
+  every stored detail row as changed, once, and writes them all. Facts with their evidence go into
+  `dive_site_facts`, and research's doubts into `dive_site_review_notes`. Those last two stay on the
+  server.
 - A site's facts and research notes are replaced when its result is a new research pass. The admin's
   notes, and research notes the admin has closed, stay.
 - **A result deleted for re-research** leaves the last result in effect until the new one arrives.
@@ -134,8 +146,8 @@ Places are listed by our id and their source key (`node/123`), at most 20 per li
 
 - kept corrections;
 - both changed;
-- OSM changed under a research value (not counting `region_id`, `research` and `status`, whose OSM
-  values are our own, or what a corrected name built from OSM's values);
+- OSM changed under a research value (not counting `region_id`, `research`, `source` and `status`,
+  whose OSM values are our own, or what a corrected name built from OSM's values);
 - names corrected by research in this run, with the old and the new name;
 - imported sites whose region comes from research, not from their position;
 - hidden by research;

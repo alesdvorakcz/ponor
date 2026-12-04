@@ -22,6 +22,7 @@ export const SITE_FIELDS = [
   'research',
   'notice',
   'region_id',
+  'source',
   'status',
 ];
 
@@ -37,6 +38,7 @@ export const CENTRE_FIELDS = [
   'opening_hours',
   'services',
   'agencies',
+  'source',
   'status',
 ];
 

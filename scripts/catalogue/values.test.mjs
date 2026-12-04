@@ -32,6 +32,7 @@ test('a site: the mapping, its country, its key, and every site field present', 
   assert.equal(values.research, null);
   assert.equal(values.min_depth_m, null);
   assert.equal(values.region_id, null);
+  assert.equal(values.source, 'osm');
 });
 
 test('a dive-links site is unclear', () => {
@@ -78,6 +79,7 @@ test("a centre's values", () => {
   assert.equal(values.description, 'A shop.');
   assert.equal(values.country, 'EG');
   assert.equal(values.status, 'active');
+  assert.equal(values.source, 'osm');
 });
 
 test('research: description text, the verdict, a known region only, no → hidden', () => {
@@ -99,6 +101,17 @@ test('research: description text, the verdict, a known region only, no → hidde
   const no = researchValues(result({ verdict: 'no' }), regions);
   assert.equal(no.values.status, 'hidden');
   assert.equal(no.values.research, null);
+  assert.equal('source' in verified.values, false);
+});
+
+test('research: a place research calls no dive site because diving is banned there stays, saying so', () => {
+  const banned = researchValues(result({ verdict: 'no', notice: 'prohibited' }), new Set());
+  assert.equal(banned.verdict, 'no');
+  assert.equal(banned.values.status, 'active');
+  assert.equal(banned.values.research, null);
+  assert.equal(banned.values.notice, 'prohibited');
+  // Another notice does not keep a place research found no dive site at.
+  assert.equal(researchValues(result({ verdict: 'no', notice: 'sensitive' }), new Set()).values.status, 'hidden');
 });
 
 test('research: a region id is matched whatever its case, and kept in lower case', () => {

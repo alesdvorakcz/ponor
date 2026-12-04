@@ -22,10 +22,13 @@ import { builtFromOsm, correctedFrom, overlay } from './values.mjs';
 
 /**
  * OSM's values for these are ours, not a mapper's claim about the place: `research` is our dive-links
- * marker, `status` is always `active` and `region_id` is the region list's answer for the position.
- * A change under research's value there is nothing to suggest.
+ * marker, `status` is always `active`, `region_id` is the region list's answer for the position and
+ * `source` says the place came from OSM (#93). A change under research's value there is nothing to
+ * suggest. A place imported before `source` existed has none in its last values: the per-field rule
+ * takes the word where the place holds none, and where *Applying #93* already wrote it the sources say
+ * what the place holds — either way nothing is listed, and the last values learn it.
  */
-const OWN_MARKERS = ['region_id', 'research', 'status'];
+const OWN_MARKERS = ['region_id', 'research', 'source', 'status'];
 
 const isEmpty = (value) => value === null || value === undefined || (Array.isArray(value) && value.length === 0);
 

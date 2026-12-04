@@ -89,6 +89,7 @@ const SITE_TYPES = {
   research: 'text',
   notice: 'text',
   region_id: 'uuid',
+  source: 'text',
   status: 'text',
 };
 
@@ -103,12 +104,17 @@ const CENTRE_TYPES = {
   opening_hours: 'text',
   services: 'jsonb',
   agencies: 'jsonb',
+  source: 'text',
   status: 'text',
 };
 
 const TYPES = { dive_sites: SITE_TYPES, dive_centers: CENTRE_TYPES };
 
-const DETAIL_TYPES = {
+/**
+ * `dive_site_details`' columns, the ones the import reads back and the ones it writes: a key of
+ * `detailsRow` missing here is never written, so every run would see the row as changed.
+ */
+export const DETAIL_TYPES = {
   history: 'jsonb',
   highlights: 'jsonb',
   hazards: 'jsonb',
@@ -122,6 +128,7 @@ const DETAIL_TYPES = {
   source_level: 'jsonb',
   notice_text: 'jsonb',
   sources: 'jsonb',
+  field_sources: 'jsonb',
   researched_at: 'timestamptz',
   research_version: 'integer',
 };

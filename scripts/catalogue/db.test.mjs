@@ -142,6 +142,8 @@ test('an import is read back as it was planned, and planning again from the data
     }
     const site = plan.inserts.find((insert) => insert.table === 'dive_sites');
     assert.equal(state.details.get(site.id).current, 'mild');
+    assert.deepEqual(state.details.get(site.id).field_sources, { description: [1], max_depth_m: [1], suitable_for: [1] });
+    for (const place of state.places.values()) assert.equal(place.values.source, 'osm');
     assert.equal(state.layersMeta.get(site.id).research_version, 1);
     assert.equal(state.layersMeta.get(site.id).clearable, true);
     assert.match(state.places.get(site.id).readAt, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/);

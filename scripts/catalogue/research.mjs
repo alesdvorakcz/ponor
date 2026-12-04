@@ -55,9 +55,34 @@ const DETAIL_KEYS = [
   'sources',
 ];
 
+/** Distinct numbers, smallest first. */
+const ascending = (numbers) => [...new Set(numbers)].sort((a, b) => a - b);
+
+/**
+ * The numbers of the sources behind each researched field (#93), keyed by research's own field names,
+ * so the page decides which fields make a row: the description's from the compact part, every other
+ * field's from its published facts, and `suitable_for`'s from the facts our rating rests on
+ * (`suitable_for_basis`, which the finish only lets name published facts). A field no source backs is
+ * left out.
+ */
+export const fieldSourcesOf = (result) => {
+  const published = result.facts.filter((fact) => fact.published === true);
+  const byField = new Map();
+  for (const fact of published) byField.set(fact.field, [...(byField.get(fact.field) ?? []), fact.source.n]);
+  const basis = new Set(result.compact.suitable_for_basis);
+  const out = {};
+  const description = ascending(result.compact.description?.sources ?? []);
+  if (description.length > 0) out.description = description;
+  for (const [field, numbers] of byField) out[field] = ascending(numbers);
+  const suitable = ascending(published.filter((fact) => basis.has(fact.id)).map((fact) => fact.source.n));
+  if (suitable.length > 0) out.suitable_for = suitable;
+  return out;
+};
+
 /** `dive_site_details`' columns for one result, without the site id. */
 export const detailsRow = (result) => ({
   ...Object.fromEntries(DETAIL_KEYS.map((key) => [key, result.details[key]])),
+  field_sources: fieldSourcesOf(result),
   researched_at: result.researched_at,
   research_version: result.research_version,
 });

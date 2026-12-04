@@ -5,7 +5,8 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { detailsDiffer, detailsRow, factRows, layersStale, noteRows, readResults } from './research.mjs';
+import { DETAIL_TYPES } from './db.mjs';
+import { detailsDiffer, detailsRow, factRows, fieldSourcesOf, layersStale, noteRows, readResults } from './research.mjs';
 import { result } from './testing.mjs';
 
 const dirWith = (files) => {
@@ -55,6 +56,64 @@ test('detailsDiffer: nothing stored, the same row, a changed hazard', () => {
   const changed = structuredClone(row);
   changed.hazards = [{ text: 'Boats overhead.', sources: [1] }];
   assert.equal(detailsDiffer(changed, row), true);
+});
+
+/** A fact of the invented result's shape, with its own id, field, source number and publication. */
+const fact = (id, field, n, published = true) => ({
+  ...result().facts[0],
+  id,
+  field,
+  source: { ...result().facts[0].source, n },
+  published,
+  unpublished_because: published ? null : 'single_directory',
+});
+
+test('fieldSourcesOf: the description’s, each published fact’s field, and the basis facts’ for suitable_for', () => {
+  const researched = result({
+    compact: { ...result().compact, description: { text: 'A wreck on sand.', sources: [1, 2, 4] }, suitable_for_basis: ['f2', 'f5'] },
+    facts: [
+      fact('f1', 'max_depth_m', 3),
+      fact('f2', 'max_depth_m', 1),
+      fact('f3', 'max_depth_m', 3),
+      fact('f4', 'current', 2),
+      fact('f5', 'hazard', 2),
+      fact('f6', 'current', 5, false),
+      fact('f7', 'visibility_min_m', 6, false),
+    ],
+  });
+  assert.deepEqual(fieldSourcesOf(researched), {
+    description: [1, 2, 4],
+    max_depth_m: [1, 3],
+    current: [2],
+    hazard: [2],
+    suitable_for: [1, 2],
+  });
+});
+
+test('fieldSourcesOf: no description sources and no basis leave both keys out; an unpublished basis fact gives nothing', () => {
+  const bare = result({
+    compact: { ...result().compact, description: null, suitable_for: null, suitable_for_basis: [] },
+    facts: [fact('f1', 'current', 2)],
+  });
+  assert.deepEqual(fieldSourcesOf(bare), { current: [2] });
+  const empty = result({
+    compact: { ...result().compact, description: { text: 'Text.', sources: [] }, suitable_for_basis: ['f9'] },
+    facts: [fact('f9', 'hazard', 3, false)],
+  });
+  assert.deepEqual(fieldSourcesOf(empty), {});
+});
+
+test('detailsRow carries the field sources', () => {
+  const r = result();
+  assert.deepEqual(detailsRow(r).field_sources, fieldSourcesOf(r));
+  assert.deepEqual(detailsRow(r).field_sources, { description: [1], max_depth_m: [1], suitable_for: [1] });
+});
+
+test('a detail row read back through its columns is the row the import plans: no rewrite on every run', () => {
+  const row = detailsRow(result());
+  // What `readState` reads back: the columns DETAIL_TYPES names, each through JSON as `pg` returns jsonb.
+  const stored = Object.fromEntries(Object.keys(DETAIL_TYPES).map((column) => [column, structuredClone(row[column])]));
+  assert.equal(detailsDiffer(stored, row), false);
 });
 
 test('factRows keep the fact id and whether it is published', () => {

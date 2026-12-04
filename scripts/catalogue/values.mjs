@@ -1,12 +1,12 @@
 // What each source says about a place, as plain values in the import's columns (#76 step 3).
 //
 // OpenStreetMap gives every place its name, position and country, and what its tags map to
-// (scripts/osm/README.md, `map.mjs`). Research gives a researched site its compact fields, verdict,
-// notice and region (#91), and a corrected name where OSM's is wrong (#118). A place goes by OSM's name
-// in Latin letters, else by its English one (#120, `nameOf`). `overlay` puts them
-// together the way DESIGN.md §5 decides: research wins, except over position and country, and a
-// research value that is empty means research found nothing, not that the place has nothing — so
-// OSM's value stays.
+// (scripts/osm/README.md, `map.mjs`); `source` says the place came from it (#93). Research gives a
+// researched site its compact fields, verdict, notice and region (#91), and a corrected name where
+// OSM's is wrong (#118). A place goes by OSM's name in Latin letters, else by its English one (#120,
+// `nameOf`). `overlay` puts them together the way DESIGN.md §5 decides: research wins, except over
+// position and country, and a research value that is empty means research found nothing, not that
+// the place has nothing — so OSM's value stays.
 import { displayName } from '../osm/classify.mjs';
 import {
   addressOf,
@@ -69,6 +69,7 @@ export const osmValues = (element, kind) => {
         opening_hours: openingHoursOf(tags),
         services: servicesOf(tags),
         agencies: agenciesOf(tags),
+        source: 'osm',
         status: 'active',
       },
     };
@@ -95,6 +96,7 @@ export const osmValues = (element, kind) => {
       research: (tags.source ?? '').includes('dive-links.com') ? 'unclear' : null,
       notice: null,
       region_id: null,
+      source: 'osm',
       status: 'active',
     },
   };
@@ -152,7 +154,8 @@ export const correctedFrom = (result) => (correction(result) === null ? undefine
 /**
  * One research result's values. `regionIds` are the regions in `regions.json`: a region the list does
  * not hold (or a proposal) sets none. `osm` and `ownName` are what `osmValues` says about the same
- * place. A verdict of `no` hides the place (DESIGN.md §5).
+ * place. A verdict of `no` hides the place (DESIGN.md §5) — unless diving there is banned: §10 says a
+ * ban is shown, not hidden, so such a place stays with its notice and no research word (#93).
  */
 export const researchValues = (result, regionIds, osm, ownName = null) => {
   const { compact } = result;
@@ -178,7 +181,7 @@ export const researchValues = (result, regionIds, osm, ownName = null) => {
       research: result.verdict === 'no' ? null : result.verdict,
       notice: result.notice,
       region_id: result.region.id !== null && regionIds.has(result.region.id.toLowerCase()) ? result.region.id.toLowerCase() : null,
-      status: result.verdict === 'no' ? 'hidden' : 'active',
+      status: result.verdict === 'no' && result.notice !== 'prohibited' ? 'hidden' : 'active',
     },
   };
 };
