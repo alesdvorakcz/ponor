@@ -10,6 +10,7 @@ import {
   qualifiedReferences,
   readMigrationFile,
   readMigrations,
+  splitStatements,
   splitTopLevel,
   statementsOf,
   SYNC_SIDE_EFFECT_TABLES,
@@ -1321,5 +1322,122 @@ describe("pull_catalogue — a guest's catalogue download (#28)", () => {
     expect(catalogue().body).toContain("'last_pulled_at', public.iso_z(v_until)");
     expect(catalogue().body).toContain("'server_time', public.iso_z(v_now)");
     expect(catalogue().body).toContain("'changes', v_out");
+  });
+});
+
+/**
+ * **What a signed-in diver may write on a community table, column by column** (#93, the owner's
+ * call of 2026-12-05). `push_changes` runs as the caller, so it needs the caller to hold INSERT and
+ * UPDATE on what it writes — and before #93 file 3 granted them on the whole table, which let a
+ * creator write their own place's server-authored columns straight through REST: `source`,
+ * `research`, `notice`, `region_id`, `status`, `merged_into`, the very columns the push leaves to
+ * the import and the admin (`PUSH_WRITES_NEITHER`). File 3 now grants INSERT and UPDATE on exactly
+ * the push's two column lists, and these tests hold the grant to the push from both ends: a column
+ * added to the push without a grant fails here (and on the server, where the push would be
+ * refused), and a column granted without being pushed fails here (and is a direct write nobody
+ * reviews).
+ */
+const RLS_FILE = '20260902090200_rls.sql';
+
+/** The two tables a signed-in diver writes rows of that are not theirs alone: owned by `created_by`. */
+const COMMUNITY_TABLES = PUSHED_TABLES.filter((table) => ownershipColumn(table) === 'created_by');
+
+interface ColumnGrant {
+  readonly insert: readonly string[];
+  readonly update: readonly string[];
+}
+
+/**
+ * The one column grant a community table carries, read out of a statement list in the one shape it
+ * is written in: `grant insert (…), update (…) on table public.<table> to authenticated`. Throws
+ * unless there is exactly one, so a table that went back to a table-level grant reads as an error
+ * rather than as two empty lists.
+ */
+function columnGrantIn(statements: readonly string[], table: string): ColumnGrant {
+  const shape = new RegExp(
+    `^grant insert \\(([^)]*)\\), update \\(([^)]*)\\) on table public\\.${table} to authenticated$`,
+  );
+  const found = statements.flatMap((statement) => {
+    const match = shape.exec(statement);
+    return match?.[1] !== undefined && match[2] !== undefined ? [[match[1], match[2]] as const] : [];
+  });
+  const only = found[0];
+  if (found.length !== 1 || only === undefined) {
+    throw new Error(`${found.length} column grants on ${table}, expected 1`);
+  }
+  return { insert: splitTopLevel(only[0]), update: splitTopLevel(only[1]) };
+}
+
+describe('a signed-in diver writes only the columns the push writes (#93)', () => {
+  const rls = splitStatements(readMigrationFile(RLS_FILE));
+  const grantOf = (table: string) => columnGrantIn(rls, table);
+
+  it('reads a column grant, and throws on a table-level one rather than reading no columns', () => {
+    expect(
+      columnGrantIn(['grant insert (id, name), update (name) on table public.t to authenticated'], 't'),
+    ).toEqual({ insert: ['id', 'name'], update: ['name'] });
+    expect(() =>
+      columnGrantIn(['grant select, insert, update on table public.t to authenticated'], 't'),
+    ).toThrow(/0 column grants on t/);
+    expect(() =>
+      columnGrantIn(
+        [
+          'grant insert (id), update (name) on table public.t to authenticated',
+          'grant insert (id), update (name) on table public.t to authenticated',
+        ],
+        't',
+      ),
+    ).toThrow(/2 column grants on t/);
+  });
+
+  it('names the two community tables, and grants each SELECT whole and INSERT and UPDATE by column', () => {
+    expect(COMMUNITY_TABLES).toEqual(['dive_centers', 'dive_sites']);
+    for (const table of COMMUNITY_TABLES) {
+      // Every grant on the table to a signed-in diver, in every migration file, so a later file
+      // cannot hand the whole table back with a `grant insert, update` of its own.
+      const granted = schema.statements.filter(
+        (statement) =>
+          /^grant\b/.test(statement) &&
+          statement.includes(` on table public.${table} `) &&
+          statement.endsWith(' to authenticated'),
+      );
+      expect(granted.map((statement) => statement.replace(/ \(.*\)/, ' (…)'))).toEqual([
+        `grant select on table public.${table} to authenticated`,
+        `grant insert (…) on table public.${table} to authenticated`,
+      ]);
+    }
+  });
+
+  it.each(COMMUNITY_TABLES)('%s: INSERT is granted on exactly the columns push_changes inserts', (table) => {
+    const { insert } = grantOf(table);
+    expect(new Set(insert).size).toBe(insert.length);
+    expect([...insert].sort()).toEqual([...upsertFor(table).inserted.keys()].sort());
+    expect(insert.length).toBeGreaterThan(10);
+  });
+
+  it.each(COMMUNITY_TABLES)('%s: UPDATE is granted on exactly the columns push_changes updates', (table) => {
+    const { update } = grantOf(table);
+    expect(new Set(update).size).toBe(update.length);
+    expect([...update].sort()).toEqual([...upsertFor(table).updated.keys()].sort());
+    // The columns a row is born with and keeps — its id, its first stamp, its creator — are
+    // inserted and never updated, through the grant as through the push.
+    expect(insertOnlyColumns(table).filter((column) => update.includes(column))).toEqual([]);
+    expect(insertOnlyColumns(table).filter((column) => !grantOf(table).insert.includes(column))).toEqual([]);
+    expect(update.length).toBeGreaterThan(10);
+  });
+
+  it.each(COMMUNITY_TABLES)('%s: none of the columns the push leaves to the import and the admin is granted', (table) => {
+    const { insert, update } = grantOf(table);
+    const serverAuthored = Object.keys(PUSH_WRITES_NEITHER[table] ?? {});
+    // A positive control: the list is the table's real columns, so an empty or misspelt one cannot
+    // make the sweep pass by finding nothing to refuse.
+    expect(serverAuthored.length).toBeGreaterThan(2);
+    expect(serverAuthored.filter((column) => !schemaColumns(table).includes(column))).toEqual([]);
+    expect(serverAuthored.filter((column) => insert.includes(column) || update.includes(column))).toEqual([]);
+    // And between them the grant and that list cover the table: every column is either the
+    // push's to write or the server's, never neither.
+    expect(
+      schemaColumns(table).filter((column) => !insert.includes(column) && !serverAuthored.includes(column)),
+    ).toEqual([]);
   });
 });

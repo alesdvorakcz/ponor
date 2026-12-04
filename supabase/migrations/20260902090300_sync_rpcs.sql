@@ -270,6 +270,11 @@ $$;
 --     whole-row last-write-wins would otherwise do. §7's LWW is about one diver's own devices
 --     disagreeing; these two columns have a third author. New rows get `status = 'active'`
 --     from the column default.
+--   Since #93 the grants enforce this list on the two community tables as well as the push's
+--   leaving it out: file 3 gives `authenticated` INSERT and UPDATE there only on the columns the
+--   two upserts below write, so a direct write of `source`, `research`, `notice`, `region_id`,
+--   `status` or `merged_into` through REST is refused (42501). A column added to either upsert
+--   needs its grant in file 3 too, and src/db/syncRpcParity.test.ts fails until it has one.
 --
 -- TWO OBLIGATIONS THIS PUTS ON THE CLIENT, because RLS enforces them by raising rather than
 -- by ignoring, and §7's push is one transaction — so either one failing takes the diver's

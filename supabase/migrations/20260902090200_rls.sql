@@ -9,7 +9,7 @@
 -- Every statement is safe to re-run: `enable row level security` is idempotent, and each
 -- policy is dropped by name before it is created.
 --
--- Three decisions are taken here rather than assumed, each with its reasoning:
+-- Four decisions are taken here rather than assumed, each with its reasoning:
 --
 -- 1. AN ANONYMOUS READER SEES THE CATALOGUE AND NOTHING ELSE (#28). `anon` — the role the
 --    publishable key authenticates as, and that key ships inside a downloadable app — has
@@ -41,6 +41,16 @@
 --    There is therefore no `for delete` policy on any table (RLS denies what no policy
 --    permits) *and* the DELETE privilege is revoked from both client roles. Two
 --    independent guards, because this one is unrecoverable when it fails.
+--
+-- 4. A SIGNED-IN DIVER WRITES ONLY THE COLUMNS THE PUSH WRITES (#93). `push_changes` (file 4)
+--    runs as the caller, so `authenticated` must hold INSERT and UPDATE on what it writes — and on
+--    the two community tables those are granted column by column, exactly the push's two lists,
+--    not on the whole table. A table-level grant let a creator write their own place's
+--    server-authored columns straight through REST, around the push that leaves them alone:
+--    `source`, `research`, `notice`, `region_id`, `status` and `merged_into`. Those are the
+--    import's and the admin's, who write as the owner and need no grant. Postgres refuses a
+--    client statement naming any other column (42501). A column added to either of the push's
+--    lists needs its grant here too, and src/db/syncRpcParity.test.ts fails until it has one.
 --
 -- RLS is deliberately NOT forced (`force row level security`). §5 makes Supabase Studio
 -- the v1 admin, and Studio connects as the table owner, which bypasses RLS — that is the
@@ -175,10 +185,25 @@ create policy dive_samples_update_own on public.dive_samples
 -- INSERT is open to any signed-in user (§5) but pins `created_by` to the inserter, so
 -- nobody can file a site under someone else's name — which matters because that column
 -- is what the UPDATE policy trusts.
+--
+-- INSERT and UPDATE reach only the columns `push_changes` writes (decision 4): its insert list,
+-- `created_by` and the three stamps included, and its `do update set` list, which leaves out what
+-- a row is born with and keeps (`id`, `created_at`, `created_by`). File 8's caps trigger assigns
+-- `new.research`, `new.notice` and `new.source` on every write, the diver's push included, and
+-- needs no grant on them: Postgres checks the columns a statement names, not what a BEFORE trigger
+-- assigns.
 
 alter table public.dive_sites enable row level security;
 revoke all on table public.dive_sites from anon, authenticated;
-grant select, insert, update on table public.dive_sites to authenticated;
+grant select on table public.dive_sites to authenticated;
+grant
+  insert (id, name, country, location, salinity, water_body, entry, max_depth_m, altitude_m,
+          site_types, suitable_for, alt_names, description, wreck_name, wreck_sunk_year, min_depth_m,
+          created_by, created_at, updated_at, deleted_at),
+  update (name, country, location, salinity, water_body, entry, max_depth_m, altitude_m,
+          site_types, suitable_for, alt_names, description, wreck_name, wreck_sunk_year, min_depth_m,
+          updated_at, deleted_at)
+  on table public.dive_sites to authenticated;
 
 drop policy if exists dive_sites_select_signed_in on public.dive_sites;
 create policy dive_sites_select_signed_in on public.dive_sites
@@ -210,10 +235,18 @@ create policy dive_sites_update_creator on public.dive_sites
   with check (created_by = (select auth.uid()));
 
 -- ─── dive_centers — community, identical model to dive_sites ─────────────────────────
+-- Column grants too, the push's two lists for centres, so `source`, `status` and `merged_into`
+-- stay the import's and the admin's (decision 4).
 
 alter table public.dive_centers enable row level security;
 revoke all on table public.dive_centers from anon, authenticated;
-grant select, insert, update on table public.dive_centers to authenticated;
+grant select on table public.dive_centers to authenticated;
+grant
+  insert (id, name, country, location, website, address, phone, email, opening_hours, services,
+          agencies, description, created_by, created_at, updated_at, deleted_at),
+  update (name, country, location, website, address, phone, email, opening_hours, services,
+          agencies, description, updated_at, deleted_at)
+  on table public.dive_centers to authenticated;
 
 drop policy if exists dive_centers_select_signed_in on public.dive_centers;
 create policy dive_centers_select_signed_in on public.dive_centers

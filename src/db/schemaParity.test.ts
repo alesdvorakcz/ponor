@@ -185,6 +185,17 @@ const GUEST_READ_TABLES: Record<string, string> = {
 };
 
 /**
+ * **The tables a signed-in diver writes column by column** (#93, the owner's call of 2026-12-05):
+ * SELECT on the whole table, and INSERT and UPDATE in a second grant naming exactly the columns
+ * `push_changes` writes, so a creator cannot write a place's server-authored columns through REST.
+ * Which columns is src/db/syncRpcParity.test.ts's to check, against the push itself.
+ */
+const COLUMN_GRANT_TABLES: Record<string, string> = {
+  dive_sites: '`source`, `research`, `notice`, `region_id`, `status` and `merged_into` are the import\'s and the admin\'s.',
+  dive_centers: '`source`, `status` and `merged_into` are the import\'s and the admin\'s.',
+};
+
+/**
  * Every column that references `auth.users`, and what an account deletion does to the rows
  * that carry it. §8 makes in-app deletion a hard App Store requirement and §5 says community
  * rows are never hard-deleted, and **this list is where those two are reconciled**: M2c's
@@ -632,10 +643,25 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // that has nothing to do with hard-deleting a row. The DELETE sweep below stays over
     // ALL of them, because a `grant delete` anywhere is the thing being refused.
     // One grant to `authenticated` per open table, plus one SELECT to `anon` per guest-read table
-    // (#28), each pinned below.
+    // (#28), plus the column grant of each table a diver writes column by column (#93), each
+    // pinned below or in syncRpcParity.
     expect(grants.filter((statement) => /\bon table\b/i.test(statement)).length).toBe(
-      allTables.length - Object.keys(CLOSED_TABLES).length + Object.keys(GUEST_READ_TABLES).length,
+      allTables.length -
+        Object.keys(CLOSED_TABLES).length +
+        Object.keys(GUEST_READ_TABLES).length +
+        Object.keys(COLUMN_GRANT_TABLES).length,
     );
+    // …and those carry no table-level INSERT or UPDATE beside it (#93).
+    for (const table of Object.keys(COLUMN_GRANT_TABLES)) {
+      expect(allTables).toContain(table);
+      expect(
+        grants.filter((statement) => statement.includes(`public.${table} `) && !statement.includes('(')),
+      ).toEqual([
+        `grant select on table public.${table} to authenticated`,
+        `grant select on table public.${table} to anon`,
+      ]);
+    }
+    expect(Object.values(COLUMN_GRANT_TABLES).filter((reason) => reason.trim().length < 20)).toEqual([]);
     // …and the closed ones carry none, each for its stated reason (#91).
     for (const table of Object.keys(CLOSED_TABLES)) {
       expect(allTables).toContain(table);
