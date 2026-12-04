@@ -1,7 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import {
   DEVICE_ONLY_COLUMNS,
   DEVICE_ONLY_TABLES,
   matchParen,
+  MIGRATIONS_DIR,
   parseFunctionSql,
   parseReads,
   parseUpserts,
@@ -1368,6 +1372,43 @@ function columnGrantIn(statements: readonly string[], table: string): ColumnGran
   return { insert: splitTopLevel(only[0]), update: splitTopLevel(only[1]) };
 }
 
+/**
+ * Every grant statement whose object is `public.<table>`, however it is spelt: with or without the
+ * optional TABLE keyword, alone or in a list of tables. A grant on a function, or on a table whose
+ * name only begins the same, is not one.
+ */
+function grantsOn(statements: readonly string[], table: string): string[] {
+  const object = new RegExp(`\\bon (table )?(public\\.[a-z_]+, )*public\\.${table}[ ,]`, 'i');
+  return statements.filter((statement) => /^grant\b/i.test(statement) && object.test(statement));
+}
+
+/**
+ * The columns a list of grant statements gives `authenticated` INSERT and UPDATE on, one column at a
+ * time, across all of them. A table-level INSERT or UPDATE names no column and adds none: the paste
+ * this reads must name each column, as file 3 does.
+ */
+function columnsGranted(statements: readonly string[], table: string): { insert: Set<string>; update: Set<string> } {
+  const granted = { insert: new Set<string>(), update: new Set<string>() };
+  for (const statement of grantsOn(statements, table)) {
+    const grantees = splitTopLevel(/ to (.+)$/i.exec(statement)?.[1] ?? '');
+    if (!grantees.includes('authenticated')) continue;
+    const privileges = /^grant (.+?) on /i.exec(statement)?.[1];
+    if (privileges === undefined) throw new Error(`Unreadable grant: ${statement}`);
+    for (const privilege of splitTopLevel(privileges)) {
+      const parts = /^(insert|update) \(([^)]*)\)$/i.exec(privilege);
+      const kind = parts?.[1]?.toLowerCase();
+      if (kind !== 'insert' && kind !== 'update') continue;
+      for (const column of splitTopLevel(parts?.[2] ?? '')) granted[kind].add(column);
+    }
+  }
+  return granted;
+}
+
+/** Every statement in supabase/README.md's `sql` blocks: what the owner pastes onto the project. */
+function readmeSqlStatements(text: string): string[] {
+  return [...text.matchAll(/```sql\n([\s\S]*?)```/g)].flatMap((block) => splitStatements(block[1] ?? ''));
+}
+
 describe('a signed-in diver writes only the columns the push writes (#93)', () => {
   const rls = splitStatements(readMigrationFile(RLS_FILE));
   const grantOf = (table: string) => columnGrantIn(rls, table);
@@ -1390,20 +1431,28 @@ describe('a signed-in diver writes only the columns the push writes (#93)', () =
     ).toThrow(/2 column grants on t/);
   });
 
+  it('finds a grant on a table however it is spelt, and nothing else', () => {
+    const statements = [
+      'grant select on table public.t to authenticated',
+      // TABLE is optional in Postgres, so this is as much a grant on t as the line above.
+      'grant update (source) on public.t to authenticated',
+      'grant insert on table public.u, public.t to anon',
+      'grant select on table public.t_details to authenticated',
+      'grant execute on function public.t(uuid) to authenticated',
+      'revoke all on table public.t from anon, authenticated',
+    ];
+    expect(grantsOn(statements, 't')).toEqual(statements.slice(0, 3));
+  });
+
   it('names the two community tables, and grants each SELECT whole and INSERT and UPDATE by column', () => {
     expect(COMMUNITY_TABLES).toEqual(['dive_centers', 'dive_sites']);
     for (const table of COMMUNITY_TABLES) {
-      // Every grant on the table to a signed-in diver, in every migration file, so a later file
-      // cannot hand the whole table back with a `grant insert, update` of its own.
-      const granted = schema.statements.filter(
-        (statement) =>
-          /^grant\b/.test(statement) &&
-          statement.includes(` on table public.${table} `) &&
-          statement.endsWith(' to authenticated'),
-      );
-      expect(granted.map((statement) => statement.replace(/ \(.*\)/, ' (…)'))).toEqual([
+      // Every grant on the table, to any role, in every migration file, so a later file cannot
+      // hand a column or the whole table back with a grant of its own, with TABLE or without.
+      expect(grantsOn(schema.statements, table).map((statement) => statement.replace(/ \(.*\)/, ' (…)'))).toEqual([
         `grant select on table public.${table} to authenticated`,
         `grant insert (…) on table public.${table} to authenticated`,
+        `grant select on table public.${table} to anon`,
       ]);
     }
   });
@@ -1439,5 +1488,45 @@ describe('a signed-in diver writes only the columns the push writes (#93)', () =
     expect(
       schemaColumns(table).filter((column) => !insert.includes(column) && !serverAuthored.includes(column)),
     ).toEqual([]);
+  });
+
+  /**
+   * **The project gets a grant only from a paste** (supabase/README.md, *Re-running*). A column added
+   * to the push inherits no INSERT or UPDATE, and Postgres checks every column an upsert names when
+   * the statement starts — so a file 4 on the project ahead of the column's grant fails every
+   * diver's push. File 3 is checked above; this holds the README's `sql` blocks, the pastes, to the
+   * push the same way, so an *Applying* section that forgets the grant fails here first.
+   */
+  const readme = readmeSqlStatements(fs.readFileSync(path.join(MIGRATIONS_DIR, '..', 'README.md'), 'utf8'));
+
+  it('reads the columns a paste grants, across statements, and only to a signed-in diver', () => {
+    const granted = columnsGranted(
+      [
+        'grant insert (id, name), update (name) on table public.t to authenticated',
+        'grant update (country) on public.t to anon, authenticated',
+        'grant insert (secret), update (secret) on table public.t to anon',
+        'grant insert, update on table public.t to authenticated',
+        'grant insert (other) on table public.t_details to authenticated',
+      ],
+      't',
+    );
+    expect([...granted.insert].sort()).toEqual(['id', 'name']);
+    expect([...granted.update].sort()).toEqual(['country', 'name']);
+    expect(readmeSqlStatements('x\n```sql\nselect 1;\nselect 2;\n```\n```\nselect 3;\n```\n')).toEqual([
+      'select 1',
+      'select 2',
+    ]);
+  });
+
+  it.each(COMMUNITY_TABLES)("%s: supabase/README.md's pastes grant every column the push writes, and none it leaves", (table) => {
+    const granted = columnsGranted(readme, table);
+    const upsert = upsertFor(table);
+    expect([...upsert.inserted.keys()].filter((column) => !granted.insert.has(column))).toEqual([]);
+    expect([...upsert.updated.keys()].filter((column) => !granted.update.has(column))).toEqual([]);
+    const serverAuthored = Object.keys(PUSH_WRITES_NEITHER[table] ?? {});
+    expect(serverAuthored.filter((column) => granted.insert.has(column) || granted.update.has(column))).toEqual([]);
+    // A positive control: the README was read, and its grants were found.
+    expect(readme.length).toBeGreaterThan(50);
+    expect(granted.insert.size).toBeGreaterThan(10);
   });
 });

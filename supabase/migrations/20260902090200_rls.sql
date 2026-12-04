@@ -50,7 +50,8 @@
 --    `source`, `research`, `notice`, `region_id`, `status` and `merged_into`. Those are the
 --    import's and the admin's, who write as the owner and need no grant. Postgres refuses a
 --    client statement naming any other column (42501). A column added to either of the push's
---    lists needs its grant here too, and src/db/syncRpcParity.test.ts fails until it has one.
+--    lists needs its grant here too, and src/db/syncRpcParity.test.ts fails until it has one —
+--    and in the issue's *Applying* paste, ahead of file 4, or every diver's push fails (42501).
 --
 -- RLS is deliberately NOT forced (`force row level security`). §5 makes Supabase Studio
 -- the v1 admin, and Studio connects as the table owner, which bypasses RLS — that is the

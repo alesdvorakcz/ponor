@@ -70,7 +70,8 @@ answer in pages (it still reads #91's `dive_regions`, writes `dive_sites.min_dep
 over the held one, and reads and writes #58's `gear_items` and `dives.gear`). Each *Applying* section below says "the whole of file 4" because,
 when it was written, file 4 was that issue's. So a project several issues behind does not paste
 the sections one by one: it pastes what each section it is missing adds besides file 4 — its table
-and column statements, and file 6 or file 8 where a section names it — in the sections' order, and then the
+and column statements, its grants (#93's fourth block is file 3's), and file 6 or file 8 where a
+section names it — in the sections' order, and then the
 current file 4 once, all in one `begin … commit`. Inside one transaction no push runs between a
 statement and file 4, so #44's `drop table` may come before it (nothing in file 4 is `begin atomic`,
 so no function body pins the table). **Applying #58's and #91's statements must be on the project
@@ -780,6 +781,11 @@ grant
 commit;
 ```
 
+To read it back after the paste, `select grantee, privilege_type from information_schema.role_table_grants
+where table_schema = 'public' and table_name in ('dive_sites', 'dive_centers') and grantee in ('anon',
+'authenticated');` should return SELECT rows only: the INSERT and UPDATE are column grants now, which
+that view does not list.
+
 **A build from before #93 keeps working.** It reads the document through a parser that keeps what it
 knows and ignores the rest, so the new key passes by. It also pulls the backfilled places and drops
 `source`, for which it has no column; the build with #93 therefore downloads the whole catalogue once
@@ -903,6 +909,13 @@ fourteen this directory creates and start over. On a project with real dives in 
 (as #31, #39, #44, #63 and #58 did) and put the `alter table` only in the README's *Applying* paste, never in a
 file: the parity readers refuse an `alter table` that is not RLS. Add the column to `src/db/schema.ts` in the
 same commit, or the parity test below goes red, which is what it is for.
+
+**On `dive_sites`/`dive_centers`, a column the push writes also needs its `grant insert (…), update (…)
+… to authenticated` in file 3 and in the issue's *Applying* paste, ahead of file 4** (#93). Since #93 a
+new column on those two tables inherits no INSERT or UPDATE, and Postgres checks every column an upsert
+names when the statement starts, even with no rows to write. So a file 4 on the project without that
+grant fails every diver's push, from every build (42501). `syncRpcParity` holds both file 3's grants
+and the grant statements in this README's `sql` blocks to the push's two column lists.
 
 ## What is deliberately not here
 
@@ -1121,7 +1134,10 @@ function anywhere names the three server-only ones. `syncRpcParity` holds every 
 `dive_sites` and `dive_centers`, file 3 grants a signed-in diver SELECT on the whole table and INSERT
 and UPDATE column by column, and the INSERT columns are exactly the ones `push_changes` inserts, the
 UPDATE columns exactly the ones it updates. None of the columns it leaves unwritten is granted, so a
-column added to the push without its grant fails, and so does one granted without being pushed.
+column added to the push without its grant fails, and so does one granted without being pushed. It
+finds a grant on either table with or without the TABLE keyword, to any role, in every file. And the
+grant statements in this README's `sql` blocks, the pastes, must between them grant every column the
+push inserts and updates, and none it leaves, so an *Applying* section that forgets the grant fails too.
 `schemaParity` counts the column grant among the table grants and refuses a table-level INSERT or
 UPDATE beside it. `siteResearchParity` holds
 `field_sources` to a NOT NULL `jsonb` column that `site_details` names in its document. `source`, on
