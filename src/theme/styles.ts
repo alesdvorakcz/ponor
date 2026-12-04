@@ -5906,6 +5906,18 @@ function build(scheme: ColorScheme) {
       gap: 12,
       paddingHorizontal: CONTENT_INSET,
     },
+    // The Regions page's own heading, back control and its label: the picker's, with a gap under
+    // the heading so *All* does not start against it (12, the picker's gap under the same heading).
+    regionsHeading: {
+      ...screenHeading,
+      paddingHorizontal: CONTENT_INSET,
+      paddingBottom: 12,
+    },
+    regionsBack: {
+      ...backControl,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    regionsBackLabel: backControlLabel,
     regionRowRule: {
       borderTopWidth: 1,
       borderTopColor: theme.border,

@@ -1,5 +1,5 @@
 import { dive } from './diveFixture';
-import { pickerGroups, pickerMapPlaces, provenanceOf, type PickerInput, type PickerPlace } from './placePicker';
+import { pickerGroups, pickerMapPlaces, provenanceOf, shownBin, type PickerInput, type PickerPlace } from './placePicker';
 
 const place = (over: Partial<PickerPlace> & { id: string }): PickerPlace => ({
   name: over.id,
@@ -430,6 +430,18 @@ describe('marks, regions and ranking', () => {
     expect(ids(groups[1])).toEqual(['other']);
   });
 
+  // Typing 'ba' for *Barracuda Point* must not list every dived place in *Bali* ahead of it.
+  it('puts a dived place found only by its region after the dived name matches', () => {
+    const foldedRegionNames = new Map([['r-bali', 'bali']]);
+    const places = [
+      place({ id: 'region', name: 'Tulamben', regionId: 'r-bali' }),
+      place({ id: 'named', name: 'Barracuda Point', regionId: 'r-other' }),
+    ];
+    const dives = [dive({ siteId: 'region', date: '2026-06-01' }), dive({ siteId: 'named', date: '2026-01-01' })];
+    const groups = pickerGroups(input({ places, dives, query: 'ba', foldedRegionNames }));
+    expect(ids(groups[0])).toEqual(['named', 'region']);
+  });
+
   describe('Near me', () => {
     // 0.01° of latitude is ~1.112 km.
     const fix = { latitude: 43.0, longitude: 16.0 };
@@ -443,6 +455,32 @@ describe('marks, regions and ranking', () => {
       const rows = pickerGroups(input({ places, near: fix }))[0]?.rows ?? [];
       expect(rows.map((r) => r.id)).toEqual(['confirmed', 'unclear']);
       expect(rows.map((r) => Math.round((r.distanceKm ?? 0) * 10))).toEqual([10, 10]);
+    });
+
+    it('bins by the figure the row shows: tens of metres under 1 km, tenths under 10, whole km from 10', () => {
+      expect(shownBin(0.31)).toBeLessThan(shownBin(0.34));
+      expect(shownBin(0.996)).toBeLessThan(shownBin(1.04));
+      expect(shownBin(9.96)).toBeLessThan(shownBin(10.4));
+      expect(shownBin(5.5)).toBeLessThan(shownBin(22));
+      expect(shownBin(1.04)).toBe(shownBin(1.01));
+      expect(shownBin(1.04)).not.toBe(shownBin(1.2));
+      expect(shownBin(12.4)).toBe(shownBin(12.2));
+    });
+
+    it('lets distance win under 1 km: 310 m confirmed-or-not before 340 m', () => {
+      const places = [
+        place({ id: 'confirmed', name: 'Confirmed', ...north(0.34) }),
+        place({ id: 'unclear', name: 'Unclear', research: 'unclear', ...north(0.31) }),
+      ];
+      expect(ids(pickerGroups(input({ places, near: fix }))[0])).toEqual(['unclear', 'confirmed']);
+    });
+
+    it('still ranks unconfirmed after confirmed at 12.2 vs 12.4 km, which both show 12 km', () => {
+      const places = [
+        place({ id: 'unclear', name: 'Unclear', research: 'unclear', ...north(12.2) }),
+        place({ id: 'confirmed', name: 'Confirmed', ...north(12.4) }),
+      ];
+      expect(ids(pickerGroups(input({ places, near: fix, }))[0])).toEqual(['confirmed', 'unclear']);
     });
 
     it('lets distance win when the rows show different distances', () => {

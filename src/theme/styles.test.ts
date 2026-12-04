@@ -1884,3 +1884,13 @@ describe('the assumed-size helper under the size chips', () => {
     expect(helper.paddingHorizontal).toBe((styles.formField as Record<string, unknown>).paddingHorizontal);
   });
 });
+
+describe('the Regions page heading', () => {
+  // *All* is a 48 row with no rule on its top edge; without a gap it started against the title.
+  it.each(['dark', 'light'] as const)('has a gap under it before the first row (%s)', (scheme) => {
+    const styles = makeStyles(scheme);
+    const heading = styles.regionsHeading as Record<string, unknown>;
+    expect(heading.paddingBottom).toBeGreaterThan(0);
+    expect(heading.paddingHorizontal).toBe((styles.pickerHeading as Record<string, unknown>).paddingHorizontal);
+  });
+});

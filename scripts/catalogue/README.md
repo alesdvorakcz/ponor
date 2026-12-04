@@ -168,6 +168,9 @@ Places are listed by our id and their source key (`node/123`), at most 20 per li
 
 ## Resetting
 
+After #93's paste (`supabase/README.md`, *Applying #93*), run the import before any reset: a reset first
+leaves `source` empty on every imported place until the next import.
+
 ```bash
 node --env-file=$HOME/.config/ponor/catalogue.env scripts/catalogue/reset.mjs            # dry run
 node --env-file=$HOME/.config/ponor/catalogue.env scripts/catalogue/reset.mjs --write

@@ -50,12 +50,12 @@ export default function RegionsScreen() {
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
       <Pressable
-        style={styles.pickerBack}
+        style={styles.regionsBack}
         onPress={backToSites}
         accessibilityRole="button"
         accessibilityLabel={t('back.anyLabel')}
       >
-        <Text style={styles.pickerBackLabel}>{t('back.any')}</Text>
+        <Text style={styles.regionsBackLabel}>{t('back.any')}</Text>
       </Pressable>
       <FlatList
         style={styles.siteScroll}
@@ -63,7 +63,7 @@ export default function RegionsScreen() {
         keyExtractor={(choice) => choice.id}
         ListHeaderComponent={
           <View>
-            <Text style={styles.pickerHeading} accessibilityRole="header">
+            <Text style={styles.regionsHeading} accessibilityRole="header">
               {t('site.regions')}
             </Text>
             {failed && (

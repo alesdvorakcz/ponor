@@ -307,7 +307,9 @@ function prepare(input: PickerInput) {
  * never a name-prefix match, since the row shows its own name, so it follows those under `'other'`.
  * Since #93 a row also matches by its region's name (`foldedRegionNames`) and says nothing more
  * about it: under `'other'` it follows every name match; a place the diver dived there stands in
- * `'dived'` like any other dived match.
+ * `'dived'` like any other dived match, but after the dived rows found by a name or another name
+ * (each part by its latest dive), so a short query never buries a name match under a region's
+ * places. Under Near me, distance ties are binned by `shownBin`: the figure the row shows.
  */
 export function pickerGroups(input: PickerInput): PickerGroup[] {
   const { kind } = input;
@@ -336,7 +338,7 @@ export function pickerGroups(input: PickerInput): PickerGroup[] {
       rows.push({ row: row(place, pairedOf.get(place.id) ?? [], km), km });
     }
     rows.sort((a, b) => {
-      const shown = Math.round(a.km * 10) - Math.round(b.km * 10);
+      const shown = shownBin(a.km) - shownBin(b.km);
       if (shown !== 0) return shown;
       const lower = Number(ranksLower(a.row)) - Number(ranksLower(b.row));
       return lower !== 0 ? lower : a.km - b.km;
@@ -348,6 +350,16 @@ export function pickerGroups(input: PickerInput): PickerGroup[] {
 
   const groups: PickerGroup[] = [];
 
+  // The tier a row matched in: its own name's beginning, a name it goes by, or its region alone.
+  // `matching` holds only rows that matched one of the three, so a row that is neither of the
+  // first two is a region match.
+  const tierOf = (place: PickerPlace, r: PickerRow): number => {
+    const own = typeof place.name === 'string' ? foldForMatching(place.name) : null;
+    if (own !== null && own.startsWith(needle)) return 0;
+    if ((own !== null && own.includes(needle)) || r.alsoCalled !== null) return 1;
+    return 2;
+  };
+
   // Latest dive first (`latestOf`). Two rows tie only when their latest dive is the same dive —
   // one with no id belongs to every row its name matches — and then `matching`'s own order, the
   // catalogue's alphabet, decides: by position, so it never rests on `sort` being stable.
@@ -356,9 +368,11 @@ export function pickerGroups(input: PickerInput): PickerGroup[] {
       const paired = pairedOf.get(place.id) ?? [];
       const latest = latestOf(paired);
       const r = row(place, paired, null);
-      return r.dived === null || latest === null ? [] : [{ row: r, latest, index }];
+      if (r.dived === null || latest === null) return [];
+      return [{ row: r, latest, index, regionOnly: typed && tierOf(place, r) === 2 }];
     })
     .sort((a, b) => {
+      if (a.regionOnly !== b.regionOnly) return a.regionOnly ? 1 : -1;
       const order = compareDiveOrder(b.latest, a.latest);
       return order !== 0 ? order : a.index - b.index;
     })
@@ -367,15 +381,6 @@ export function pickerGroups(input: PickerInput): PickerGroup[] {
   const divedIds = new Set(dived.map((r) => r.id));
 
   if (typed) {
-    // The tier a row matched in: its own name's beginning, a name it goes by, or its region alone.
-    // `matching` holds only rows that matched one of the three, so a row that is neither of the
-    // first two is a region match.
-    const tierOf = (place: PickerPlace, r: PickerRow): number => {
-      const own = typeof place.name === 'string' ? foldForMatching(place.name) : null;
-      if (own !== null && own.startsWith(needle)) return 0;
-      if ((own !== null && own.includes(needle)) || r.alsoCalled !== null) return 1;
-      return 2;
-    };
     // By tier, then confirmed before unconfirmed, then the catalogue's alphabet — by position, so
     // it never rests on `sort` being stable.
     const ordered = matching
@@ -416,6 +421,21 @@ export interface PickerMapPlace {
   row: PickerRow;
   group: PickerMapGroup;
   point: MapPoint;
+}
+
+/**
+ * **The distance as a Near me row shows it, as a whole number to compare** — metric, as
+ * `formatDistance` words it: under 1 km by tens of metres, under 10 km by tenths of a kilometre,
+ * from 10 km by whole kilometres. Two rows with the same key show the same figure, so an
+ * unconfirmed place ranks after a confirmed one only at a distance the diver reads as equal; the
+ * list stays a distance list.
+ */
+export function shownBin(km: number): number {
+  // Offsets keep the key rising with the distance across the two thresholds: the tens-of-metres
+  // range ends at 100, the tenths range spans 100–200, the whole-kilometre range starts above it.
+  if (km < 1) return Math.round(km * 100);
+  if (km < 10) return 100 + Math.round(km * 10);
+  return 200 + Math.round(km);
 }
 
 /**

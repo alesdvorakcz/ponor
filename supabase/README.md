@@ -610,7 +610,8 @@ timestamp and rows a microsecond apart:
 ### Applying #93 to a project that already has files 1–9
 
 \#93 is the site page (DESIGN.md §0.6). On the project it is three blocks, pasted in this order, and
-then the import once:
+then the import once. **Run the import before any reset**: a reset first leaves `source` empty on
+every imported place until the next import.
 
 - `field_sources` on `dive_site_details`, and `site_details` returning it;
 - `source` on `dive_sites` and `dive_centers`, filled in for the places the import made;
