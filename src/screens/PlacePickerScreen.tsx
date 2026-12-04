@@ -35,7 +35,7 @@ import { todayCalendarDate } from '../domain/datetime';
 import { catalogueUnreadable } from '../domain/logbook';
 import { pointOf, regionFor, type MapPoint } from '../domain/mapSites';
 import { pickerMapOpening } from '../domain/pickerMap';
-import { regionNames as regionNamesOf } from '../domain/regions';
+import { foldedRegionNames as foldedRegionNamesOf } from '../domain/regions';
 import {
   NEAR_ME_RADIUS_KM,
   NO_REGION_NAMES,
@@ -183,7 +183,8 @@ interface PickerSource {
 function SitePicker({ token, request }: PickerSource) {
   const { sites, resolved, error } = useDiveSites();
   const { regions } = useDiveRegions();
-  const regionNames = useMemo(() => regionNamesOf(regions), [regions]);
+  // Folded once per region list, never per keystroke (`foldedRegionNames`).
+  const foldedRegionNames = useMemo(() => foldedRegionNamesOf(regions), [regions]);
   return (
     <PickerPage
       kind="site"
@@ -192,7 +193,7 @@ function SitePicker({ token, request }: PickerSource) {
       places={sites}
       catalogue={{ resolved, error }}
       pairedSite={null}
-      regionNames={regionNames}
+      foldedRegionNames={foldedRegionNames}
     />
   );
 }
@@ -209,7 +210,7 @@ function CentrePicker({ token, request }: PickerSource) {
       places={centers}
       catalogue={{ resolved, error }}
       pairedSite={pairedSite}
-      regionNames={NO_REGION_NAMES}
+      foldedRegionNames={NO_REGION_NAMES}
     />
   );
 }
@@ -222,11 +223,11 @@ interface PickerPageProps extends PickerSource {
   catalogue: { resolved: boolean; error: Error | undefined };
   /** The centre picker's *Near [site]* anchor: the site the dive is paired to, or null. */
   pairedSite: DiveSite | null;
-  /** Each region's name by its id, for search (#93); `NO_REGION_NAMES` on the centre page. */
-  regionNames: ReadonlyMap<string, string>;
+  /** Each region's folded name by its id, for search (#93); `NO_REGION_NAMES` on the centre page. */
+  foldedRegionNames: ReadonlyMap<string, string>;
 }
 
-function PickerPage({ kind, token, request, places, catalogue, pairedSite, regionNames }: PickerPageProps) {
+function PickerPage({ kind, token, request, places, catalogue, pairedSite, foldedRegionNames }: PickerPageProps) {
   // The subscription that repaints this screen when the diver changes the language (src/i18n).
   useT();
   const scheme = resolveScheme(useColorScheme());
@@ -289,9 +290,9 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, regio
         nearSite,
         viewer: { signedIn, userId },
         today,
-        regionNames,
+        foldedRegionNames,
       }),
-    [kind, places, history, query, selectedId, fix, nearSite, signedIn, userId, today, regionNames],
+    [kind, places, history, query, selectedId, fix, nearSite, signedIn, userId, today, foldedRegionNames],
   );
 
   // What the map draws: every place the search finds that has a position, as the list's own rows
@@ -308,9 +309,9 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, regio
         nearSite,
         viewer: { signedIn, userId },
         today,
-        regionNames,
+        foldedRegionNames,
       }),
-    [kind, places, history, selectedId, fix, nearSite, signedIn, userId, today, regionNames],
+    [kind, places, history, selectedId, fix, nearSite, signedIn, userId, today, foldedRegionNames],
   );
   const mapPlaces = useMemo(() => (mapOn ? mapPlacesFor(query) : []), [mapOn, mapPlacesFor, query]);
 

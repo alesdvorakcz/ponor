@@ -135,11 +135,12 @@ export interface PickerInput {
    * count as dived here. A parameter, so this stays pure and its tests need no clock. */
   today: string;
   /**
-   * Each region's name by its id (`regionNames`, domain/regions.ts), so typing a region's name finds
+   * Each region's name by its id, **folded** (`foldedRegionNames`, domain/regions.ts — once per
+   * region, memoised on the region list, so a keystroke folds none), so typing a region's name finds
    * the places in it (#93, strip 8). The centre picker and a page with nothing typed hand
    * `NO_REGION_NAMES`: a centre is in no region.
    */
-  regionNames: ReadonlyMap<string, string>;
+  foldedRegionNames: ReadonlyMap<string, string>;
 }
 
 /** The region list of a page that never searches by region — the centre picker, the placing map. */
@@ -268,9 +269,9 @@ function prepare(input: PickerInput) {
   const near = input.near ? pointOf(input.near) : null;
   const rowContext: RowContext = { selectedId: input.selectedId, viewer: input.viewer, text, today: input.today };
   const dived = (place: PickerPlace) => divedAt(lookup, place, input.today);
-  const regionNameOf = (place: PickerPlace): string | null =>
-    typeof place.regionId === 'string' ? (input.regionNames.get(place.regionId) ?? null) : null;
-  return { matching: browseCatalogue(places, text, regionNameOf), dived, text, near, rowContext };
+  const foldedRegionOf = (place: PickerPlace): string | null =>
+    typeof place.regionId === 'string' ? (input.foldedRegionNames.get(place.regionId) ?? null) : null;
+  return { matching: browseCatalogue(places, text, foldedRegionOf), dived, text, near, rowContext };
 }
 
 /**
@@ -279,11 +280,13 @@ function prepare(input: PickerInput) {
  * - **Near me on** → one `'near'` group: every row with a position within 50 km of the fix,
  *   dived or not, nearest first, and the query still filters. A row with no usable position
  *   cannot be placed on a distance list and is left out; it is still found by typing. **An
- *   unconfirmed place sorts after every other at the same distance as the row shows it** (#93) —
- *   its tenth of a kilometre, `Math.round(km * 10)` — and only there, so the list stays a distance
- *   list: moving it further would make Near me lie about what is near.
- * - **Something typed** → `'dived'` (dived rows whose name matches, most recent first — by each
- *   row's latest dive in the logbook's order, so a same-day tie goes to the later dive), then
+ *   unconfirmed place sorts after every other at the same distance in tenths of a kilometre**
+ *   (#93) — `Math.round(km * 10)`, whatever unit or precision the row then prints — and only there,
+ *   so the list stays a distance list: moving it further would make Near me lie about what is near.
+ * - **Something typed** → `'dived'` (every dived row the query finds — by its name, another name it
+ *   goes by, or its region's name (#93), so typing a region lists the places the diver dived there
+ *   first — most recent first, by each row's latest dive in the logbook's order, so a same-day tie
+ *   goes to the later dive), then
  *   `'other'` (every other matching row at any distance, in three tiers: a name that begins with
  *   the query, then a name — or another name — that contains it, then a place found only by its
  *   region's name (#93); inside each tier the catalogue's own alphabetical order from
@@ -302,8 +305,9 @@ function prepare(input: PickerInput) {
  * A row *matches* by its name or by any other name it goes by (`browseCatalogue`, #31), and one
  * found only by another name carries that name in `alsoCalled` for its meta line to say. It is
  * never a name-prefix match, since the row shows its own name, so it follows those under `'other'`.
- * Since #93 a row also matches by its region's name (`regionNames`), says nothing more about it, and
- * follows every name match.
+ * Since #93 a row also matches by its region's name (`foldedRegionNames`) and says nothing more
+ * about it: under `'other'` it follows every name match; a place the diver dived there stands in
+ * `'dived'` like any other dived match.
  */
 export function pickerGroups(input: PickerInput): PickerGroup[] {
   const { kind } = input;

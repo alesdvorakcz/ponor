@@ -1,4 +1,4 @@
-import { regionChoices, regionCounts, regionNames } from './regions';
+import { foldedRegionNames, regionChoices, regionCounts, regionNames } from './regions';
 import type { DiveRegion } from './types';
 
 /**
@@ -81,5 +81,15 @@ describe('regionNames', () => {
   it('names each named region by its id, trimmed, and leaves a nameless one out', () => {
     const names = regionNames([region('r-red', ' Red Sea '), region('r-blank', '  '), region('r-null', null)]);
     expect([...names.entries()]).toEqual([['r-red', 'Red Sea']]);
+  });
+});
+
+describe('foldedRegionNames', () => {
+  it('folds each named region’s name once, for search', () => {
+    const folded = foldedRegionNames([region('r-eire', ' Éire '), region('r-red', 'Red Sea'), region('r-null', null)]);
+    expect([...folded.entries()]).toEqual([
+      ['r-eire', 'eire'],
+      ['r-red', 'red sea'],
+    ]);
   });
 });

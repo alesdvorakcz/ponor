@@ -18,6 +18,7 @@ import { setActiveLanguage } from '../i18n';
 import { unnamedSite } from '../format/display';
 import { LIVE_SEARCH_DELAY_MS } from '../hooks/useCatalogueSupplement';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
+import { makeStyles } from '../theme/styles';
 import DiveSitesScreen from './DiveSitesScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -361,6 +362,68 @@ describe('the region filter', () => {
     expect(router.push).toHaveBeenCalledWith('/regions');
   });
 
+  // The review of Task 8: a region in the route says nothing until the region list has answered —
+  // no pill (it would read *Region*, announced "Region: Region"), no rows, no count.
+  it('says nothing about a region in the route before the region list answers', async () => {
+    mockParams.mockReturnValue({ region: 'r-red' });
+    mockUseDiveRegions.mockReturnValue(regionsState([], { resolved: false }));
+    mockUseDiveSites.mockReturnValue(catalogueState(sites()));
+    const t = await show();
+    const said = textIn(t);
+    expect(said).not.toContain('Region');
+    expect(said).not.toContain('All');
+    expect(said.join(' ')).not.toMatch(/\d+ sites?/);
+    expect(said.join(' ')).not.toContain('No sites');
+    expect(rowNames(t)).toEqual([]);
+    expect(allNodes(t).some((n) => String(n.props?.accessibilityLabel ?? '').startsWith('Region:'))).toBe(false);
+  });
+
+  // ...and a region it cannot name, once it has answered, is no filter at all: the plain pill and
+  // the whole directory, never a pill reading *Region*.
+  it('reads a region the phone cannot name as no filter', async () => {
+    mockParams.mockReturnValue({ region: 'r-gone' });
+    mockUseDiveSites.mockReturnValue(catalogueState(sites()));
+    const t = await show();
+    expect(rowNames(t)).toEqual(['Abu Dabab', 'Brothers', 'Kotelna', 'Tulamben']);
+    expect(textIn(t)).toContain('4 sites');
+    labelled(t, 'Region: All');
+    expect(allNodes(t).some((n) => n.props?.accessibilityLabel === 'Region: Region')).toBe(false);
+    expect(allNodes(t).some((n) => n.props?.accessibilityLabel === 'Show every region')).toBe(false);
+  });
+
+  // A filtered region with nothing typed and nothing in it was not a search, so the sentence says so.
+  it('says a region holds no sites rather than that a search found none', async () => {
+    mockParams.mockReturnValue({ region: 'r-empty' });
+    mockUseDiveRegions.mockReturnValue(regionsState([RED_SEA, BALI, region('r-empty', 'Azores')]));
+    mockUseDiveSites.mockReturnValue(catalogueState(sites()));
+    const t = await show();
+    expect(rowNames(t)).toEqual([]);
+    expect(textIn(t)).toContain('No sites in this region.');
+    expect(textIn(t).join(' ')).not.toContain('match your search');
+    // Typed inside a region and found nothing: that is a search.
+    mockParams.mockReturnValue({ region: 'r-red' });
+    const u = await show();
+    await type(u, 'zzz');
+    expect(textIn(u)).toContain('No sites match your search.');
+  });
+
+  // A long name gives way to the × rather than pushing it off a narrow screen or a large type size.
+  it('lets a long region name truncate beside its ×', async () => {
+    const long = region('r-eu', 'Central European Lakes and Quarries');
+    mockParams.mockReturnValue({ region: 'r-eu' });
+    mockUseDiveRegions.mockReturnValue(regionsState([long]));
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ name: 'Kotelna', regionId: 'r-eu' })]));
+    const t = await show();
+    const name = allNodes(t).find((n) => n.type === 'Text' && n.children.includes('Central European Lakes and Quarries'));
+    expect(name?.props.numberOfLines).toBe(1);
+    const sheet = makeStyles('light');
+    expect(sheet.regionPillInverted.flexShrink).toBe(1);
+    expect(sheet.regionPillName.flexShrink).toBe(1);
+    // A fixed 48 x 48 box that declares no shrink (React Native's default is 0), so it never gives way.
+    expect(sheet.regionPillClear).toMatchObject({ width: 48, height: 48 });
+    expect(sheet.regionPillClear).not.toHaveProperty('flexShrink');
+  });
+
   it('searches inside the filter', async () => {
     mockParams.mockReturnValue({ region: 'r-red' });
     mockUseDiveSites.mockReturnValue(catalogueState(sites()));
@@ -529,6 +592,12 @@ describe('in Czech', () => {
     expect(textIn(await show()).join(' ')).toContain(
       'Zatím žádné potápěčské lokality. U ponoru klepněte na „Lokalita“ a napište název — lokalitu najdete, nebo vytvoříte novou. Další synchronizace stáhne ty komunitní.',
     );
+  });
+
+  it('says a region holds no sites in Czech', async () => {
+    mockParams.mockReturnValue({ region: 'r-red' });
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ name: 'Vis', regionId: 'r-bali' })]));
+    expect(textIn(await show())).toContain('V tomto regionu nejsou žádné lokality.');
   });
 
   it('names the region pill in Czech', async () => {

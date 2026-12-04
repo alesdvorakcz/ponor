@@ -14,7 +14,7 @@ import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { searchSites } from '../cloud/searchSites';
 import { catalogueUnreadable } from '../domain/logbook';
-import { regionNames as regionNamesOf } from '../domain/regions';
+import { foldedRegionNames as foldedRegionNamesOf, regionNames as regionNamesOf } from '../domain/regions';
 import { alsoCalled, browseCatalogue } from '../domain/search';
 import { isDiveAtSite } from '../domain/siteDives';
 import { type DiveSite } from '../domain/types';
@@ -98,19 +98,30 @@ export default function DiveSitesScreen() {
   const { dives } = useDives();
   const [query, setQuery] = useState('');
   const params = useLocalSearchParams<{ region?: string | string[] }>();
-  const regionId = firstParam(params.region)?.trim() || null;
+  const askedRegion = firstParam(params.region)?.trim() || null;
 
   /** §2.3's online supplement — `hooks/useCatalogueSupplement.ts` owns the pause, the cancellation
    * and the silence; this call site owns the pair that has to travel together, and the hook's
    * shared type variable is what stops the sites RPC being handed the centres writer. */
   useCatalogueSupplement(query, searchSites, applyPulledDiveSites);
 
+  // Shown names for the pill; folded ones for search, once per region list (never per keystroke).
   const names = useMemo(() => regionNamesOf(regions.regions), [regions.regions]);
+  const folds = useMemo(() => foldedRegionNamesOf(regions.regions), [regions.regions]);
+  // **The filter is a region this phone can name.** Until the region list answers, a `region` in the
+  // route says nothing at all — no pill, no rows, no count (§10: no answer, no statement) — rather
+  // than a wrong label or the whole list for a moment. Once it has, an id the list does not hold
+  // (retired, or another build's link) is no filter: the plain pill and the whole directory.
+  const waitingForRegions = askedRegion !== null && !regions.resolved;
+  const regionName = askedRegion === null || waitingForRegions ? null : (names.get(askedRegion) ?? null);
+  const regionId = regionName === null ? null : askedRegion;
   const inRegion = useMemo(
     () => (regionId === null ? catalogue.sites : catalogue.sites.filter((site) => site.regionId === regionId)),
     [catalogue.sites, regionId],
   );
-  const shown = browseCatalogue(inRegion, query, (site) => (site.regionId === null ? null : (names.get(site.regionId) ?? null)));
+  const shown = waitingForRegions
+    ? []
+    : browseCatalogue(inRegion, query, (site) => (site.regionId === null ? null : (folds.get(site.regionId) ?? null)));
 
   const close: readonly CapsuleAction[] = [
     { key: 'close-sites', symbol: CLOSE_SITES_GLYPH, label: t('site.close'), onPress: backToMap },
@@ -125,7 +136,7 @@ export default function DiveSitesScreen() {
    */
   const message = (): string | null => {
     if (catalogue.error !== undefined) return catalogueUnreadable();
-    if (!catalogue.resolved) return null;
+    if (!catalogue.resolved || waitingForRegions) return null;
     if (catalogue.sites.length === 0) {
       // **One sentence for a guest and a signed-in diver alike** (#28). A site reaches this table
       // two ways: a download, a guest's included since #28, and the create page the dive form's
@@ -133,7 +144,8 @@ export default function DiveSitesScreen() {
       // for both; that a guest's own new site stays on the phone is said where it is created.
       return t('site.none');
     }
-    if (shown.length === 0) return t('site.noMatches');
+    // A region with nothing in it, and nothing typed, was not a search: say what is true of it.
+    if (shown.length === 0) return regionId !== null && query.trim() === '' ? t('site.noneInRegion') : t('site.noMatches');
     return null;
   };
 
@@ -158,17 +170,15 @@ export default function DiveSitesScreen() {
                 hangs under its title. Absent while the read has not answered, for the reason
                 above; absent under a message too, since the message is what the line would
                 otherwise be counting. */}
-            {catalogue.resolved && catalogue.error === undefined && note === null && (
+            {catalogue.resolved && catalogue.error === undefined && !waitingForRegions && note === null && (
               <Text style={styles.siteSummary}>{formatSiteCount(shown.length)}</Text>
             )}
             {/* The filter, once there is a catalogue to filter — and always while one is on, so its
-                × is never out of reach. */}
-            {(regionId !== null || (catalogue.resolved && catalogue.error === undefined && catalogue.sites.length > 0)) && (
-              <RegionPill
-                regionName={regionId === null ? null : (names.get(regionId) ?? t('site.region'))}
-                styles={styles}
-              />
-            )}
+                × is never out of reach. Nothing while the region list has not answered. */}
+            {!waitingForRegions &&
+              (regionId !== null || (catalogue.resolved && catalogue.error === undefined && catalogue.sites.length > 0)) && (
+                <RegionPill regionName={regionName} styles={styles} />
+              )}
             {note !== null && (
               <View style={styles.siteEmpty}>
                 <Text style={styles.messageText}>{note}</Text>
@@ -206,8 +216,8 @@ export default function DiveSitesScreen() {
 /**
  * **The *Region* pill** (#93, strip 8): `Region  All` on the surface while nothing is filtered, and
  * pressed, it opens **Regions**. Filtered, it inverts to the region's name — which opens the list
- * again — and its own × (a 48 pt box) that clears the route's `region` param. A region the phone no
- * longer names (retired since the link was made) reads *Region* there rather than an id.
+ * again — and its own × (a 48 pt box) that clears the route's `region` param. A long name gives way
+ * to the × on one line (it truncates; the × keeps its 48 pt target).
  */
 function RegionPill({
   regionName,
@@ -245,7 +255,9 @@ function RegionPill({
           accessibilityRole="button"
           accessibilityLabel={t('field.labelValue', { label: t('site.region'), value: regionName })}
         >
-          <Text style={styles.regionPillNameText}>{regionName}</Text>
+          <Text style={styles.regionPillNameText} numberOfLines={1}>
+            {regionName}
+          </Text>
         </Pressable>
         <Pressable
           style={styles.regionPillClear}

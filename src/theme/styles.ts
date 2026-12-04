@@ -5856,11 +5856,14 @@ function build(scheme: ColorScheme) {
     // thing in the app (the canvas's `sel_bg` / `sel_ink`) — and holds the region's name and its own
     // ×. Two controls in one capsule, each with the full 48 target: a 48 row of two pressables, the
     // 36 capsule drawn behind them (`regionPillGround`), so neither target is clipped to the capsule.
+    // `flexShrink` here and on the name, so a long name (*Central European Lakes and Quarries*, a
+    // narrow phone, a large type size) truncates rather than pushing the × off the screen.
     regionPillInverted: {
       minHeight: 48,
       flexDirection: 'row',
       alignItems: 'center',
       alignSelf: 'flex-start',
+      flexShrink: 1,
     },
     regionPillGround: {
       position: 'absolute',
@@ -5876,6 +5879,7 @@ function build(scheme: ColorScheme) {
       minHeight: 48,
       justifyContent: 'center',
       paddingLeft: 14,
+      flexShrink: 1,
     },
     regionPillNameText: {
       fontFamily: fonts['sans-medium'],

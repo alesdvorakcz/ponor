@@ -1116,6 +1116,7 @@ export const cs = {
       regionAll: 'Všechny',
       regions: 'Regiony',
       clearRegion: 'Zobrazit všechny regiony',
+      noneInRegion: 'V tomto regionu nejsou žádné lokality.',
       /** Neuter, as the card names the place (*Nepotvrzené místo*); lower case, as *komunitní* beside it. */
       metaWord: {
         unclear: 'nepotvrzené',

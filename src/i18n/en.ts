@@ -1320,6 +1320,9 @@ export const en = {
       regionAll: 'All',
       regions: 'Regions',
       clearRegion: 'Show every region',
+      /** The directory filtered to a region that holds none of this phone's places, with nothing
+       * typed — not a search, so not `noMatches`. */
+      noneInRegion: 'No sites in this region.',
       /** Research's one word on a list row — the picker, the Sites directory, the Map's sheet of a
        * dived place (#93, strip 5) — lower case, as *community* beside it. A grave has none. */
       metaWord: {

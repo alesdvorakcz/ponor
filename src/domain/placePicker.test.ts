@@ -24,7 +24,7 @@ const input = (over: Partial<PickerInput> = {}): PickerInput => ({
   nearSite: null,
   viewer: me,
   today: '2026-12-01',
-  regionNames: new Map(),
+  foldedRegionNames: new Map(),
   ...over,
 });
 
@@ -352,7 +352,7 @@ describe('marks, regions and ranking', () => {
       place({ id: 'v', name: 'Berry Head', research: 'verified' }),
       place({ id: 'c', name: 'Cod Rock' }),
     ];
-    const rows = pickerGroups(input({ places, query: 'brixham', regionNames: new Map() }))[0]?.rows ?? [];
+    const rows = pickerGroups(input({ places, query: 'brixham' }))[0]?.rows ?? [];
     expect(rows.map((r) => [r.id, r.mark])).toEqual([['p', 'prohibited']]);
     const all = pickerMapPlaces(input({ places: places.map((p) => ({ ...p, latitude: 50.4, longitude: -3.5 })) }));
     expect(Object.fromEntries(all.map((m) => [m.row.id, m.row.mark]))).toEqual({
@@ -381,14 +381,15 @@ describe('marks, regions and ranking', () => {
   });
 
   it('finds a place by its region’s name, after every place found by a name', () => {
-    const regionNames = new Map([['r-torbay', 'Torbay and Brixham']]);
+    // Folded, as `foldedRegionNames` hands them over: once per region, never per keystroke.
+    const foldedRegionNames = new Map([['r-torbay', 'torbay and brixham']]);
     const places = [
       place({ id: 'region-only', name: 'Cod Rock', regionId: 'r-torbay' }),
       place({ id: 'region-unclear', name: 'Anchor Stone', regionId: 'r-torbay', research: 'unclear' }),
       place({ id: 'named', name: 'West Brixham Reef', regionId: 'r-torbay', research: 'unclear' }),
       place({ id: 'elsewhere', name: 'Vis', regionId: 'r-other' }),
     ];
-    const groups = pickerGroups(input({ places, query: 'brixham', regionNames }));
+    const groups = pickerGroups(input({ places, query: 'brixham', foldedRegionNames }));
     expect(ids(groups[0])).toEqual(['named', 'region-only', 'region-unclear']);
     // A row found by its region says nothing more about how it was found.
     expect(groups[0]?.rows.find((r) => r.id === 'region-only')?.alsoCalled).toBeNull();
@@ -411,6 +412,22 @@ describe('marks, regions and ranking', () => {
     expect(ids(typed[0])).toEqual(['unclear-dived', 'dived']);
     expect(typed[0]?.rows[0]?.mark).toBe('unclear');
     expect(ids(pickerGroups(input({ places, dives }))[0])).toEqual(['unclear-dived', 'dived']);
+  });
+
+  // The coordinator's ruling on review: typing a region lists the places the diver dived there
+  // first, under *Dived here*, as any other dived match is — then the rest of the region.
+  it('puts a dived place found only by its region under Dived here', () => {
+    const foldedRegionNames = new Map([['r-red', 'red sea']]);
+    const places = [
+      place({ id: 'dived', name: 'Brothers', regionId: 'r-red' }),
+      place({ id: 'other', name: 'Abu Dabab', regionId: 'r-red' }),
+      place({ id: 'elsewhere', name: 'Kotelna', regionId: 'r-cz' }),
+    ];
+    const groups = pickerGroups(input({ places, dives: [dive({ siteId: 'dived' })], query: 'red sea', foldedRegionNames }));
+    expect(groups.map((g) => g.key)).toEqual(['dived', 'other']);
+    expect(ids(groups[0])).toEqual(['dived']);
+    expect(groups[0]?.rows[0]?.alsoCalled).toBeNull();
+    expect(ids(groups[1])).toEqual(['other']);
   });
 
   describe('Near me', () => {

@@ -63,9 +63,9 @@ export function regionChoices(regions: readonly DiveRegion[], counts: ReadonlyMa
 }
 
 /**
- * **Each region's name by its id**, for search (`browseCatalogue`'s `regionNameOf`): a place is found
- * by its region's name in the directory and the picker. Only named regions — a blank name finds
- * nothing.
+ * **Each region's name by its id**, as it is shown — the directory's pill names its filter with it.
+ * Only named regions: an id with no name here is a region the phone cannot name, which the directory
+ * reads as no filter at all.
  */
 export function regionNames(regions: readonly DiveRegion[]): ReadonlyMap<string, string> {
   const names = new Map<string, string>();
@@ -74,4 +74,16 @@ export function regionNames(regions: readonly DiveRegion[]): ReadonlyMap<string,
     if (name !== null) names.set(region.id, name);
   }
   return names;
+}
+
+/**
+ * **Each region's name by its id, folded** (`foldForMatching`), for search — `browseCatalogue`'s
+ * `foldedRegionOf` in the directory and the picker. Folded here, once per region, and memoised by the
+ * caller on the region list, so a keystroke over thousands of places folds no region name (#36's
+ * rule: fold once, compare many). Only named regions — a blank name finds nothing.
+ */
+export function foldedRegionNames(regions: readonly DiveRegion[]): ReadonlyMap<string, string> {
+  const folded = new Map<string, string>();
+  for (const [id, name] of regionNames(regions)) folded.set(id, foldForMatching(name));
+  return folded;
 }

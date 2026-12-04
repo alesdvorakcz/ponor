@@ -102,7 +102,7 @@ function PlacingPage({
         viewer: { signedIn, userId },
         today,
         // Nothing is typed on this page, so nothing is found by a region's name.
-        regionNames: NO_REGION_NAMES,
+        foldedRegionNames: NO_REGION_NAMES,
       }),
     [kind, places, dives, signedIn, userId, today],
   );
