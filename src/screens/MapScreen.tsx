@@ -12,9 +12,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionCapsule, type CapsuleAction } from '../components/ActionCapsule';
+import { MapLayersSheet, type LayerRow } from '../components/MapLayersSheet';
 import {
   DiveMap,
-  MAP_KIND_GLYPH,
   MapKindGlyph,
   MAP_MARK_KINDS,
   type DiveMapHandle,
@@ -54,9 +54,12 @@ import { type Dive, type DiveCenter, type DiveSite } from '../domain/types';
 import { activeLanguage, t, useT, type TranslationKey } from '../i18n';
 import {
   diveSiteLabel,
+  formatCenterCount,
   formatCenterMarkLabel,
+  formatDiveCount,
   formatDiveMarkLabel,
   formatMapSummary,
+  formatSiteCount,
   formatSiteFacts,
   formatSiteMarkLabel,
   formatSiteSummary,
@@ -106,14 +109,35 @@ import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../t
  */
 
 /**
- * **What each switch says it will do, in both of its states** (§0.6).
+ * **The filter button's glyph** (issue #113): the platforms' own filter symbol, where the canvas
+ * draws its funnel. Exported for `symbolName.test.tsx`, which checks the Android half against a
+ * real Material name.
+ */
+export const MAP_FILTER_GLYPH = { ios: 'line.3.horizontal.decrease', android: 'filter_list' } as const;
+
+/** What each kind is called in the sheet of what the map shows (issue #113). */
+const KIND_NAME: Record<MapMarkKind, TranslationKey> = {
+  mine: 'map.kindMine',
+  community: 'map.kindCommunity',
+  centers: 'map.kindCenters',
+};
+
+/** How many of a kind there are, as the sheet's phrase under its name. */
+const KIND_COUNT: Record<MapMarkKind, (count: number) => string> = {
+  mine: formatDiveCount,
+  community: formatSiteCount,
+  centers: formatCenterCount,
+};
+
+/**
+ * **What each row of the sheet says it will do, in both of its states** (§0.6).
  *
- * A `CapsuleAction`'s label has always named *what pressing it does* rather than what is showing,
- * and that does not change — what changes is that pressing it now does one of two things, so the
- * label has two spellings and the one on offer is the one the press will carry out. The *state*
- * is reported twice over, in the two channels §0.1 leaves: the glyph is drawn in inverted ink
- * while it is on (`capsuleGlyphInk`, theme/styles.ts) and `accessibilityState.selected` says so
- * to a screen reader.
+ * A switch's label has always named *what pressing it does* rather than what is showing — since
+ * M3e in the capsule, since #113 in the sheet — and pressing it does one of two things, so the
+ * label has two spellings and the one on offer is the one the press will carry out. The *state* is
+ * reported twice over, in the two channels §0.1 leaves: the row is outlined in ink while its kind is
+ * on (`mapLayerRowOutlined`, theme/styles.ts) and `accessibilityState.selected` says so to a screen
+ * reader.
  *
  * Keyed by the kind, so a fourth kind is one entry here and a missing one does not compile.
  */
@@ -538,6 +562,11 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     [shown, dives, catalogue.sites, centres.centers, language],
   );
   const { places, communitySites, placedCentres, marks } = onMap;
+  // How many of each kind the map holds, whether or not it is switched on — the layer bar's figures.
+  const held = useMemo(
+    () => drawnFor(new Set(MAP_MARK_KINDS), dives, catalogue.sites, centres.centers),
+    [dives, catalogue.sites, centres.centers],
+  );
 
   /**
    * **Where the map opens.** Every mark framed, on the Map tab; on a focused map, the place —
@@ -639,27 +668,52 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   const title = <Text style={styles.mapTitle}>{t('map.title')}</Text>;
 
   /**
-   * **The filter, and it is drawn on every branch — including the failing ones.**
+   * **How many of each kind the map holds, switched on or not** — the sheet's figures (issue #113).
+   * None for a kind whose read has not answered or failed (§10: a screen with no answer must not
+   * state one); the dives wait for the sites as the line under the title does (#39).
+   */
+  const heldCount: Record<MapMarkKind, number | null> = {
+    mine:
+      resolved && error === undefined && catalogue.resolved && catalogue.error === undefined
+        ? held.places.reduce((count, place) => count + place.dives.length, 0)
+        : null,
+    community: catalogue.resolved && catalogue.error === undefined ? held.communitySites.length : null,
+    centers: centres.resolved && centres.error === undefined ? held.placedCentres.length : null,
+  };
+
+  /**
+   * **The sheet's rows: one per kind, always all three, in `MAP_MARK_KINDS`' own order** (issue
+   * #113), so a row never moves and a diver aims at the same place every time — what a set of
+   * switches has to do, and what M3c's "the two you are not on" could not. Each row shows the mark
+   * it puts on the map (issue #84): the sheet is the map's legend.
+   */
+  const layerRows: readonly LayerRow[] = MAP_MARK_KINDS.map((kind) => {
+    const count = heldCount[kind];
+    return {
+      key: kind,
+      glyph: <MapKindGlyph kind={kind} on={false} scheme={scheme} />,
+      name: t(KIND_NAME[kind]),
+      meta: count === null ? null : KIND_COUNT[kind](count),
+      on: shown.has(kind),
+      label: t(shown.has(kind) ? KIND_SWITCH[kind].hide : KIND_SWITCH[kind].show),
+      onPress: () => toggleKind(kind),
+    };
+  });
+
+  /**
+   * **One button, the filter, and it is drawn on every branch — including the failing ones**
+   * (issue #113: the owner's call, in place of M3e's three switches in this capsule).
    *
    * That is a deliberate difference from the Dives screen, which drops its capsule when the
    * logbook has not been read: there the glyphs act on the data (search it, add to it), so a
    * capsule over an unread list offers actions on nothing. This one acts on the SCREEN. A diver
    * whose logbook read failed can still switch the community on and look at that, and taking the
    * control away would strand them on the broken half with no way across.
-   *
-   * **All three glyphs, always, in `MAP_MARK_KINDS`' own order**, so a glyph never moves and a
-   * diver aims at the same place every time — which is what a row of switches has to do and what
-   * M3c's "the two you are not on" could not: that capsule's contents changed with its state.
    */
-  const capsuleActions: readonly CapsuleAction[] = MAP_MARK_KINDS.map((kind) => ({
-    key: kind,
-    symbol: MAP_KIND_GLYPH[kind],
-    // Each switch shows the mark it puts on the map (issue #84) — the control is the legend.
-    glyph: (on: boolean) => <MapKindGlyph kind={kind} on={on} scheme={scheme} />,
-    label: t(shown.has(kind) ? KIND_SWITCH[kind].hide : KIND_SWITCH[kind].show),
-    selected: shown.has(kind),
-    onPress: () => toggleKind(kind),
-  }));
+  const [layersOpen, setLayersOpen] = useState(false);
+  const capsuleActions: readonly CapsuleAction[] = [
+    { key: 'layers', symbol: MAP_FILTER_GLYPH, label: t('map.layersOpen'), onPress: () => setLayersOpen(true) },
+  ];
 
   /**
    * **How much of each switched-on kind is on the map, or nothing at all for a kind that has no
@@ -781,9 +835,9 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
         reasons.push(t('map.noCentrePositions', { count: centres.centers.length }));
       }
     }
-    // **Nothing switched on is a legitimate state and the control is what says so** — every glyph
-    // is drawn in plain ink and none is inverted, which is a diver's own doing rather than a
-    // failure. What it may not be is a blank screen, so the sentence names all three switches.
+    // **Nothing switched on is a legitimate state and the sheet is what says so** — no row is
+    // outlined, which is a diver's own doing rather than a failure. What it may not be is a blank
+    // screen, so the sentence names all three kinds and where to switch them on.
     if (shown.size === 0) {
       reasons.push(t('map.nothingSelected'));
     }
@@ -1041,6 +1095,12 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
         <View style={styles.capsuleFloat}>
           <ActionCapsule scheme={scheme} actions={capsuleActions} />
         </View>
+        <MapLayersSheet
+          scheme={scheme}
+          visible={layersOpen}
+          rows={layerRows}
+          onClose={() => setLayersOpen(false)}
+        />
       </View>
     </View>
   );

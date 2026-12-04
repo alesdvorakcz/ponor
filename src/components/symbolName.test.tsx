@@ -13,13 +13,14 @@ import { ADD_PROFILE_GLYPH, DELETE_DIVE_GLYPH } from '../screens/DiveDetailScree
 import { LOG_DIVE_GLYPH, SEARCH_GLYPH } from '../screens/DivesScreen';
 import { CLOSE_CENTERS_GLYPH } from '../screens/DiveCentersScreen';
 import { CLEAR_REGION_GLYPH, CLOSE_SITES_GLYPH } from '../screens/DiveSitesScreen';
+import { MAP_FILTER_GLYPH } from '../screens/MapScreen';
 import { CURRENT_POSITION_GLYPH } from '../screens/NewPlaceScreen';
 import { CREATE_PLACE_GLYPH, PICKED_PLACE_GLYPH, PICKER_SEARCH_GLYPH } from '../screens/PlacePickerScreen';
 import { CLOSE_SEARCH_GLYPH } from '../screens/SearchScreen';
 import { makeStyles } from '../theme/styles';
 import { ACCOUNT_PERK_GLYPHS } from './AccountPerks';
 import { ActionCapsule } from './ActionCapsule';
-import { CENTERS_GLYPH, DiveMap, EXPLORE_GLYPH, MY_DIVES_GLYPH } from './DiveMap';
+import { CENTERS_GLYPH, DiveMap } from './DiveMap';
 import { CARRIED_MARK_SYMBOL, CarriedMark } from './CarriedMark';
 import { CLEAR_FIELD_SYMBOL, ClearFieldControl } from './ClearFieldControl';
 import { MapCard, SHOW_ON_MAP_GLYPH } from './MapCard';
@@ -189,15 +190,12 @@ const CAPSULE_GLYPHS = [
   ['dive list’s magnifier', SEARCH_GLYPH, 'search'],
   ['dive list’s plus', LOG_DIVE_GLYPH, 'add'],
   ['search screen’s close', CLOSE_SEARCH_GLYPH, 'close'],
-  // The Map tab's three filter switches (M2n, M3c, M3e), which since the layers became a
-  // filter are all three drawn at once rather than being three states of one control. They live
-  // in `DiveMap.tsx` rather than on the screen, because the centres glyph is also drawn INSIDE a
-  // centre's mark and the two must be one symbol — `MAP_KIND_GLYPH` is that tie, and this checks
-  // the three values it holds. One of them missing its Material name would leave the browser's
-  // and Android's capsule with a hole in it where a switch should be.
-  ['map screen’s community switch', EXPLORE_GLYPH, 'public'],
-  ['map screen’s my-dives switch', MY_DIVES_GLYPH, 'pin_drop'],
-  ['map screen’s centres switch', CENTERS_GLYPH, 'storefront'],
+  // The Map tab's one button since #113, which opens the sheet of what the map shows — three
+  // switches until then (M2n, M3c, M3e). Missing its Material name it would leave the browser's
+  // and Android's capsule with a hole where the control should be.
+  ['map screen’s filter', MAP_FILTER_GLYPH, 'filter_list'],
+  // The shop drawn inside a centre's mark and in the sheet's centres row (`DiveMap.tsx`).
+  ['map’s centre mark', CENTERS_GLYPH, 'storefront'],
   ['centres directory’s close', CLOSE_CENTERS_GLYPH, 'close'],
   ['sites directory’s close', CLOSE_SITES_GLYPH, 'close'],
 ] as const;

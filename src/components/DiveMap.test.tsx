@@ -4,7 +4,7 @@ import { act, render, type RenderResult } from '@testing-library/react-native';
 
 import { type MapRegion } from '../domain/mapSites';
 import { type DiveMapHandle, type MapMark, type MapMarkRef } from './DiveMap';
-import { CENTERS_GLYPH, DiveMap, MAP_KIND_GLYPH, MAP_MARK_KINDS, MapKindGlyph, markHalfWidth } from './DiveMap';
+import { CENTERS_GLYPH, DiveMap, MAP_MARK_KINDS, MapKindGlyph, markHalfWidth } from './DiveMap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthScale } from '../theme/tokens';
 import { MAP_LABEL_GAP, MAP_PIN_HEAD, MAP_PIN_HEIGHT, makeStyles } from '../theme/styles';
@@ -213,22 +213,20 @@ it.each([
 });
 
 /**
- * **The centre's glyph is the filter's own glyph, and it goes through `symbolName`.**
+ * **The centre's glyph is `CENTERS_GLYPH`, and it goes through `symbolName`.**
  *
- * That tie is the whole reason this map needs no legend (§0.6 has twice ruled that a symbol
- * needing one has already failed): the control that switches centres on shows the same symbol as
- * the marks it switches on. Asserted against `MAP_KIND_GLYPH` rather than against the string
- * `storefront`, so the day the centre glyph is restyled the mark follows it or this fails.
+ * The sheet of what the map shows draws the same mark (`MapKindGlyph`), so the legend and the
+ * marks it switches on are one symbol (§0.6 has twice ruled that a symbol needing a legend has
+ * already failed). Asserted against the constant rather than the string `storefront`, so the day
+ * the centre glyph is restyled the mark follows it or this fails.
  *
  * `symbolName` matters for a reason `symbolName.ts` records at length: the non-iOS `SymbolView`
  * reads `name.web`, and a raw `PlatformSymbol` has no such key — a mark drawing nothing at all
  * in the browser and on Android.
  */
-it('draws a centre in the filter’s own glyph', async () => {
+it('draws a centre in the sheet’s own glyph', async () => {
   const t = await draw({ marks: [CENTRE] });
   expect(findSymbols(t).map((s) => s.props.name)).toEqual([CENTERS_GLYPH.ios]);
-  // The tie itself, which is what stops the control and the mark drifting into two symbols.
-  expect(MAP_KIND_GLYPH.centers).toBe(CENTERS_GLYPH);
 });
 
 it('reports the mark that was pressed, kind and all', async () => {
@@ -454,11 +452,10 @@ it('gives two marks of different kinds two identities, however they are keyed', 
   }
 });
 
-// The kinds are one list, and the filter on the screen is derived from it — so this is what
-// makes "a fourth kind appears in the filter on its own" a fact rather than a comment.
+// The kinds are one list, and the sheet of what the map shows is derived from it — so a fourth
+// kind appears there on its own.
 it('names its three kinds once', () => {
   expect([...MAP_MARK_KINDS]).toEqual(['mine', 'community', 'centers']);
-  expect(Object.keys(MAP_KIND_GLYPH)).toEqual([...MAP_MARK_KINDS]);
 });
 
 /**
@@ -830,4 +827,104 @@ it.each([false, true])('draws your sites’ filter icon as the count pill (on: %
   expect(stylesOf(figure as NonNullable<typeof t.root>)).toContain(styles.mapCountLabel);
   expect(stylesOf(pill[0] as NonNullable<typeof t.root>).includes(styles.mapKindMineOn)).toBe(on);
   expect(stylesOf(figure as NonNullable<typeof t.root>).includes(styles.mapKindMineFigureOn)).toBe(on);
+});
+
+// ---------------------------------------------------------------------------------------
+// Issue #113 — only the marks near where the camera is are drawn
+// ---------------------------------------------------------------------------------------
+
+/** A community site far north of `REGION` — Lake Constance, hundreds of maps away. */
+const FAR: MapMark = {
+  kind: 'community',
+  key: 'far',
+  label: 'Überlingen, dive site',
+  name: 'Überlingen',
+  point: { latitude: 47.7, longitude: 9.2 },
+};
+
+const FAR_AWAY: MapRegion = { latitude: 47.7, longitude: 9.2, latitudeDelta: 0.5, longitudeDelta: 0.5 };
+
+const coordinates = (t: RenderResult) => markers(t).map((m) => m.props.coordinate as unknown);
+
+/**
+ * **A mark far from the camera is not drawn at all** — the whole of issue #113: every mark is a
+ * native view and the map's set of them is handed over again at each settle, so a catalogue's
+ * worth of marks cost the same zoomed into one bay as at the whole world. Which marks are near
+ * enough is `inDrawnArea`'s rule (domain/mapDrawn.ts, which owns its tests); this pins that the
+ * map asks it.
+ */
+it('draws the marks near the camera and not one far from it', async () => {
+  const t = await draw({ marks: [MARKS[0]!, FAR] });
+  expect(coordinates(t)).toEqual([MARKS[0]!.point]);
+});
+
+it('draws the chosen mark wherever it is', async () => {
+  const t = await draw({ marks: [MARKS[0]!, FAR], selected: { kind: 'community', key: FAR.key } });
+  expect(coordinates(t)).toEqual([MARKS[0]!.point, FAR.point]);
+});
+
+it('draws the marks near where the camera settles', async () => {
+  const t = await draw({ marks: [MARKS[0]!, FAR] });
+  await act(async () => {
+    (mapView(t).props.onRegionChangeComplete as (region: MapRegion, details: unknown) => void)(FAR_AWAY, {});
+  });
+  expect(coordinates(t)).toEqual([FAR.point]);
+});
+
+it('draws the marks near where the camera is told to fly, before it lands', async () => {
+  const handle = createRef<DiveMapHandle>();
+  const t = await render(
+    <DiveMap
+      ref={handle}
+      scheme="light"
+      region={REGION}
+      onRegionSettled={() => {}}
+      marks={[MARKS[0]!, FAR]}
+      selected={null}
+      onSelect={() => {}}
+      showsUserLocation={false}
+    />,
+  );
+  await act(async () => {
+    handle.current?.moveTo(FAR_AWAY);
+  });
+  expect(coordinates(t)).toEqual([FAR.point]);
+});
+
+/**
+ * **Zoomed out, a community mark that would cover another by more than half waits for a closer
+ * zoom** (#113, the owner's pick B). Which marks wait, and until when, is `appearSteps`' rule
+ * (domain/mapDrawn.ts, which owns its tests); this pins that the map asks it, in the owner's order
+ * — the diver's own places, then sites, then centres.
+ */
+const ZOOMED_OUT: MapRegion = { latitude: 43, longitude: 16, latitudeDelta: 8, longitudeDelta: 8 };
+const ZOOMED_IN: MapRegion = { latitude: 43, longitude: 16, latitudeDelta: 0.01, longitudeDelta: 0.01 };
+const beside = (m: MapMark, key: string, dLongitude = 0.001): MapMark =>
+  ({ ...m, key, point: { latitude: 43, longitude: 16 + dLongitude } }) as MapMark;
+const SITE_HERE: MapMark = { ...SITE, point: { latitude: 43, longitude: 16 } };
+
+it('draws one of two crowded community marks zoomed out, and both closer in', async () => {
+  const t = await draw({ region: ZOOMED_OUT, marks: [SITE_HERE, beside(SITE, 'c2')] });
+  expect(markers(t)).toHaveLength(1);
+  await act(async () => {
+    (mapView(t).props.onRegionChangeComplete as (region: MapRegion, details: unknown) => void)(ZOOMED_IN, {});
+  });
+  expect(markers(t)).toHaveLength(2);
+});
+
+it('gives a site the room before a centre', async () => {
+  const t = await draw({ region: ZOOMED_OUT, marks: [beside(CENTRE, 'shop'), SITE_HERE] });
+  expect(markers(t).map((m) => m.props.accessibilityLabel as unknown)).toEqual([SITE.label]);
+});
+
+it('draws your own places at every zoom, however crowded', async () => {
+  const mine = (key: string, d: number) => ({ ...MARKS[0]!, key, point: { latitude: 43, longitude: 16 + d } }) as MapMark;
+  const t = await draw({ region: ZOOMED_OUT, marks: [SITE_HERE, mine('site:a', 0.0005), mine('site:b', 0.001)] });
+  expect(markers(t).map((m) => m.props.accessibilityLabel as unknown)).toEqual([MARKS[0]!.label, MARKS[0]!.label]);
+});
+
+it('draws the chosen mark however crowded', async () => {
+  const crowded = beside(SITE, 'c2');
+  const t = await draw({ region: ZOOMED_OUT, marks: [SITE_HERE, crowded], selected: { kind: 'community', key: 'c2' } });
+  expect(markers(t)).toHaveLength(2);
 });
