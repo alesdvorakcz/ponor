@@ -869,6 +869,16 @@ it('gives a dived catalogue site’s facts to the sheet its own mark opens', asy
   expect(textIn(t)).toContain('Croatia · Boat · 34.0 m');
 });
 
+// #93, strip 5: the sheet of a place the diver dived carries research's mark in its facts line. An
+// undived mark opens the page itself, which has the card.
+it('says a dived place is unconfirmed on the sheet its own mark opens', async () => {
+  mockUseDives.mockReturnValue(divesState([pinned({ maxDepthM: 18.2 })]));
+  mockUseDiveSites.mockReturnValue(catalogueState([{ ...BLUE_HOLE_SITE, country: 'Croatia', research: 'unclear' }]));
+  const t = await show();
+  await tapMark(t, 'Blue Hole, 1 dive');
+  expect(textIn(t)).toContain('unconfirmed · Croatia');
+});
+
 /**
  * **...and the way to that place's page** (M3f), which is the other half of what absorbing costs
  * nothing: the catalogue row's dot is gone, and both its facts and the page behind it are still

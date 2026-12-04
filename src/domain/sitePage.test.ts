@@ -6,6 +6,7 @@ import {
   creditLines,
   diveSummaryShown,
   knownSources,
+  listMark,
   markCards,
   regionLineParts,
   sectionSources,
@@ -166,6 +167,31 @@ describe('markCards', () => {
   it('draws no card for a notice word this build does not know', () => {
     expect(markCards(site({ notice: 'closed' as never }))).toEqual([]);
     expect(markCards(site({ notice: 'closed' as never, research: 'unclear' }))).toEqual(['unclear']);
+  });
+});
+
+/**
+ * **The one word a place's row says outside its page** (#93, strip 5): *diving prohibited* over
+ * *unconfirmed* when both hold, since a ban is the stronger fact and a row has room for one; a
+ * grave says nothing outside its page; a word this build does not know says nothing either.
+ */
+describe('listMark', () => {
+  it('is unclear for a place research could not confirm', () => {
+    expect(listMark(site({ research: 'unclear' }))).toBe('unclear');
+  });
+  it('is prohibited for a banned place, unclear or not', () => {
+    expect(listMark(site({ notice: 'prohibited' }))).toBe('prohibited');
+    expect(listMark(site({ notice: 'prohibited', research: 'unclear' }))).toBe('prohibited');
+  });
+  it('says nothing for a grave, a verified or plain place, or a word it does not know', () => {
+    expect(listMark(site({ notice: 'sensitive' }))).toBeNull();
+    expect(listMark(site({ notice: 'sensitive', research: 'unclear' }))).toBe('unclear');
+    expect(listMark(site({ research: 'verified' }))).toBeNull();
+    expect(listMark(site())).toBeNull();
+    expect(listMark(site({ notice: 'closed' as never }))).toBeNull();
+  });
+  it('reads a place without the two columns, a centre, as unmarked', () => {
+    expect(listMark({})).toBeNull();
   });
 });
 

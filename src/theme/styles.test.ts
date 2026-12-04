@@ -1316,6 +1316,9 @@ describe('the app content column', () => {
     'accountCaption',
     // *Forgot password?*'s quiet pill — the label's air inside the pill.
     'accountForgotPill',
+    // The Sites directory's *Region* pill (#93): the label's air inside the pill. Its row,
+    // `regionFilterRow`, is on the column.
+    'regionPill',
   ];
 
   // The surfaces this is about, named so the test says which screens it is claiming — the
@@ -1395,6 +1398,9 @@ describe('the app content column', () => {
     // The account screen (issue #24): its head and everything under it, on the form's column.
     'accountHead',
     'accountBody',
+    // The Sites directory's region filter row and the Regions page's rows (#93).
+    'regionFilterRow',
+    'regionRow',
   ];
 
   // A focused field draws its card 8 in from the screen edge, and what the card holds — the label

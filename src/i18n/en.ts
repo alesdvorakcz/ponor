@@ -17,6 +17,7 @@ import type {
   WeightsFeel,
 } from '../domain/types';
 import type { Provenance } from '../domain/placePicker';
+import type { ListMark } from '../domain/sitePage';
 import type { InlineSuggestedField } from '../domain/suggest';
 import type { UnitSystem } from '../format/units';
 
@@ -1312,6 +1313,19 @@ export const en = {
       },
       /** What pressing the line under a site's name does (it is read as a button). */
       regionLineHint: 'Shows the dive sites in this region',
+      /** The Sites directory's region filter (#93, strip 8): the pill's label over its value, *All*
+       * while it filters nothing, the page that lists the regions, and the pill's × as a screen
+       * reader says it. Region names themselves are shown as stored, in English (§10). */
+      region: 'Region',
+      regionAll: 'All',
+      regions: 'Regions',
+      clearRegion: 'Show every region',
+      /** Research's one word on a list row — the picker, the Sites directory, the Map's sheet of a
+       * dived place (#93, strip 5) — lower case, as *community* beside it. A grave has none. */
+      metaWord: {
+        unclear: 'unconfirmed',
+        prohibited: 'diving prohibited',
+      } satisfies Record<ListMark, string>,
       /** The mark cards under a place's name. *Unclear*'s sentence is ours, true of a place research
        * could not confirm and of one the import marked from a directory alike (the owner's call). */
       mark: {

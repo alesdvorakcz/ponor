@@ -1,18 +1,19 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 
 import { searchSites } from '../cloud/searchSites';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { applyPulledDiveSites } from '../db/catalogue';
+import { useDiveRegions, type DiveRegionListState } from '../db/useDiveRegions';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSites, type DiveSiteListState } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { assignDiveNumbers } from '../domain/diveNumber';
 import { dive } from '../domain/diveFixture';
 import { catalogueUnreadable } from '../domain/logbook';
-import { type Dive, type DiveSite } from '../domain/types';
+import { type Dive, type DiveRegion, type DiveSite } from '../domain/types';
 import { setActiveLanguage } from '../i18n';
 import { unnamedSite } from '../format/display';
 import { LIVE_SEARCH_DELAY_MS } from '../hooks/useCatalogueSupplement';
@@ -21,13 +22,15 @@ import DiveSitesScreen from './DiveSitesScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
+jest.mock('../db/useDiveRegions', () => ({ useDiveRegions: jest.fn() }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));
 jest.mock('../cloud/useAuthSession', () => ({
   useAuthSession: jest.fn(() => ({ session: null, resolved: true })),
 }));
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn(), setParams: jest.fn() },
+  useLocalSearchParams: jest.fn(() => ({})),
 }));
 // The two halves of the online supplement, mocked at their own seams: the RPC client (whose own
 // suite proves what it asks and what it refuses) and the catalogue write (whose rule —
@@ -43,6 +46,8 @@ jest.mock('../db/client', () => ({ db: {} }));
 jest.mock('../cloud/supabase', () => ({ cloud: { configured: false, missing: [] } }));
 
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
+const mockUseDiveRegions = useDiveRegions as jest.MockedFunction<typeof useDiveRegions>;
+const mockParams = useLocalSearchParams as jest.MockedFunction<typeof useLocalSearchParams>;
 const mockUseDives = useDives as jest.MockedFunction<typeof useDives>;
 const mockUseUnitSystem = useUnitSystem as jest.MockedFunction<typeof useUnitSystem>;
 const mockUseAuthSession = useAuthSession as jest.MockedFunction<typeof useAuthSession>;
@@ -88,12 +93,30 @@ function catalogueState(sites: DiveSite[], over: Partial<DiveSiteListState> = {}
   return { sites, resolved: true, error: undefined, ...over };
 }
 
+const region = (id: string, name: string): DiveRegion => ({
+  id,
+  name,
+  countries: [],
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-01T00:00:00.000Z',
+  deletedAt: null,
+});
+const RED_SEA = region('r-red', 'Red Sea');
+const BALI = region('r-bali', 'Bali');
+
+function regionsState(regions: DiveRegion[], over: Partial<DiveRegionListState> = {}): DiveRegionListState {
+  return { regions, byId: new Map(regions.map((r) => [r.id, r])), resolved: true, error: undefined, ...over };
+}
+
 function divesState(dives: Dive[], over: Partial<DiveListState> = {}): DiveListState {
   return { dives, numbers: assignDiveNumbers(dives, 0), resolved: true, error: undefined, settingsError: undefined, ...over };
 }
 
 beforeEach(() => {
   mockUseDiveSites.mockReturnValue(catalogueState([]));
+  mockUseDiveRegions.mockReturnValue(regionsState([RED_SEA, BALI]));
+  mockParams.mockReturnValue({});
+  (router.setParams as jest.Mock).mockClear();
   mockUseDives.mockReturnValue(divesState([]));
   mockUseUnitSystem.mockReturnValue('metric');
   mockUseAuthSession.mockReturnValue({ session: null, resolved: true });
@@ -271,6 +294,95 @@ it('says when nothing matches, which is not the same as having none', async () =
   expect(textIn(t).join(' ')).not.toContain('No dive sites yet');
 });
 
+// --- Marks and regions (#93) ---------------------------------------------------------------------
+
+/** Research's mark leads a row's line: the directory has no provenance word to stand after. */
+it('says a place is unconfirmed or diving prohibited, first in its line', async () => {
+  mockUseDiveSites.mockReturnValue(
+    catalogueState([
+      rock({ name: 'Mew Stone', country: 'GB', research: 'unclear' }),
+      rock({ name: 'Brixham Harbour Wall', country: 'GB', notice: 'prohibited' }),
+      rock({ name: 'Memorial', country: 'GB', notice: 'sensitive' }),
+    ]),
+  );
+  const text = textIn(await show());
+  expect(text).toContain('unconfirmed · GB');
+  expect(text).toContain('diving prohibited · GB');
+  expect(text.join(' ')).not.toContain('Grave');
+});
+
+describe('the region filter', () => {
+  const sites = () => [
+    rock({ id: 's-abu', name: 'Abu Dabab', country: 'EG', regionId: 'r-red' }),
+    rock({ id: 's-bro', name: 'Brothers', country: 'EG', regionId: 'r-red' }),
+    rock({ id: 's-tul', name: 'Tulamben', country: 'ID', regionId: 'r-bali' }),
+    rock({ id: 's-kot', name: 'Kotelna', country: 'CZ' }),
+  ];
+
+  it('offers every region under the title, and the pill opens the list of them', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState(sites()));
+    const t = await show();
+    const said = textIn(t);
+    expect(said).toContain('Region');
+    expect(said).toContain('All');
+    expect(rowNames(t)).toEqual(['Abu Dabab', 'Brothers', 'Kotelna', 'Tulamben']);
+    await fireEvent.press(labelled(t, 'Region: All'));
+    expect(router.push).toHaveBeenCalledWith('/regions');
+  });
+
+  it('narrows the list and its count to the region the route names', async () => {
+    mockParams.mockReturnValue({ region: 'r-red' });
+    mockUseDiveSites.mockReturnValue(catalogueState(sites()));
+    const t = await show();
+    expect(rowNames(t)).toEqual(['Abu Dabab', 'Brothers']);
+    expect(textIn(t)).toContain('2 sites');
+    // The pill is the region's name now, inverted, with its own way to clear it.
+    expect(textIn(t)).toContain('Red Sea');
+    expect(textIn(t)).not.toContain('All');
+  });
+
+  it('reads an empty region as no filter at all', async () => {
+    mockParams.mockReturnValue({ region: '' });
+    mockUseDiveSites.mockReturnValue(catalogueState(sites()));
+    const t = await show();
+    expect(rowNames(t)).toHaveLength(4);
+    expect(textIn(t)).toContain('All');
+  });
+
+  it('clears the filter with the pill’s ×, a 48 pt target of its own', async () => {
+    mockParams.mockReturnValue({ region: 'r-red' });
+    mockUseDiveSites.mockReturnValue(catalogueState(sites()));
+    const t = await show();
+    const clear = labelled(t, 'Show every region');
+    await fireEvent.press(clear);
+    expect(router.setParams).toHaveBeenCalledWith({ region: '' });
+    // And the name itself opens the list, to choose another.
+    await fireEvent.press(labelled(t, 'Region: Red Sea'));
+    expect(router.push).toHaveBeenCalledWith('/regions');
+  });
+
+  it('searches inside the filter', async () => {
+    mockParams.mockReturnValue({ region: 'r-red' });
+    mockUseDiveSites.mockReturnValue(catalogueState(sites()));
+    const t = await show();
+    await type(t, 'bro');
+    expect(rowNames(t)).toEqual(['Brothers']);
+    expect(textIn(t)).toContain('1 site');
+    await type(t, 'kotelna');
+    expect(rowNames(t)).toEqual([]);
+  });
+
+  // Strip 8, *with search*: typing a region's name finds the places in it, in the alphabet's order.
+  it('finds the places in a region by its name', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState(sites()));
+    const t = await show();
+    await type(t, 'RED SEA');
+    expect(rowNames(t)).toEqual(['Abu Dabab', 'Brothers']);
+    await type(t, 'blue sea');
+    expect(rowNames(t)).toEqual([]);
+  });
+});
+
 // --- The online supplement (§2.3's "live search adds anything newer when online") ---------------
 
 describe('the live supplement', () => {
@@ -417,6 +529,13 @@ describe('in Czech', () => {
     expect(textIn(await show()).join(' ')).toContain(
       'Zatím žádné potápěčské lokality. U ponoru klepněte na „Lokalita“ a napište název — lokalitu najdete, nebo vytvoříte novou. Další synchronizace stáhne ty komunitní.',
     );
+  });
+
+  it('names the region pill in Czech', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ name: 'Vis', regionId: 'r-red' })]));
+    const said = textIn(await show());
+    expect(said).toContain('Region');
+    expect(said).toContain('Všechny');
   });
 
   it('heads the directory, counts it and prompts its search in Czech', async () => {

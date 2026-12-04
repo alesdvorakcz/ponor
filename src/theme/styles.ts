@@ -5816,6 +5816,114 @@ function build(scheme: ColorScheme) {
       paddingBottom: 12,
     },
     // ------------------------------------------------------------------------------------
+    // The Sites directory's region filter and the Regions page (#93, strip 8's pick A)
+    // ------------------------------------------------------------------------------------
+    // The row under the directory's title and count that holds the one pill, on the column.
+    regionFilterRow: {
+      flexDirection: 'row',
+      paddingHorizontal: CONTENT_INSET,
+      paddingBottom: 4,
+    },
+    // *Region  All*: a 36 pill on `surface` (the board's) in §0.5's 48 box, which is the control.
+    // The label muted, the value in ink, Archivo 14. **No chevron, where the board draws one**:
+    // §0.6 spends it on in-place disclosure, never on a control that opens a page.
+    regionPillBox: {
+      minHeight: 48,
+      minWidth: 48,
+      justifyContent: 'center',
+      alignSelf: 'flex-start',
+    },
+    regionPill: {
+      minHeight: 36,
+      borderRadius: 18,
+      backgroundColor: theme.surface,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingHorizontal: 14,
+    },
+    regionPillLabel: {
+      fontFamily: fonts.sans,
+      fontSize: 14,
+      color: theme.fgMuted,
+    },
+    regionPillValue: {
+      fontFamily: fonts.sans,
+      fontSize: 14,
+      color: theme.fg,
+    },
+    // **Filtered, the pill inverts** — `action` / `actionFg`, the inverted ink of every chosen
+    // thing in the app (the canvas's `sel_bg` / `sel_ink`) — and holds the region's name and its own
+    // ×. Two controls in one capsule, each with the full 48 target: a 48 row of two pressables, the
+    // 36 capsule drawn behind them (`regionPillGround`), so neither target is clipped to the capsule.
+    regionPillInverted: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+    },
+    regionPillGround: {
+      position: 'absolute',
+      top: 6,
+      bottom: 6,
+      left: 0,
+      right: 0,
+      borderRadius: 18,
+      backgroundColor: theme.action,
+    },
+    // The name: opens the list again, to choose another region.
+    regionPillName: {
+      minHeight: 48,
+      justifyContent: 'center',
+      paddingLeft: 14,
+    },
+    regionPillNameText: {
+      fontFamily: fonts['sans-medium'],
+      fontSize: 14,
+      color: theme.actionFg,
+    },
+    // The ×: the spec's own 48 target, a box rather than slop (`clearFieldControl`'s reason).
+    regionPillClear: {
+      width: 48,
+      height: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    regionPillClearInk: {
+      color: theme.actionFg,
+    },
+    // A row of the Regions page: a name and its count on one 48 line, the hairline on its top edge
+    // after the first (*All*), as the board draws them.
+    regionRow: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    regionRowRule: {
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    regionRowName: {
+      flexShrink: 1,
+      fontFamily: fonts.sans,
+      fontSize: 16,
+      color: theme.fg,
+    },
+    // *All* stands out by weight alone (the board's), never by a hue.
+    regionRowNameAll: {
+      fontFamily: fonts['sans-medium'],
+    },
+    // A count: a figure, so mono and tabular, and muted — context, not data about one place.
+    regionRowCount: {
+      fontFamily: fonts.mono,
+      fontSize: 12,
+      fontVariant: ['tabular-nums'],
+      color: theme.fgMuted,
+    },
+    // ------------------------------------------------------------------------------------
     // The site and centre picker (issue #19, `PlacePickerScreen`)
     // ------------------------------------------------------------------------------------
     // A pushed page over the dive form: `‹ Cancel`, a title, the *Selected* line, the search,

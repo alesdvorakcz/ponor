@@ -21,7 +21,9 @@ import { wordsOf } from '../domain/words';
 // `logbookStats`, so only the shape of a picker row may come back.
 import type { PickerGroupKey, PickerRow, PlaceKind, Provenance } from '../domain/placePicker';
 import type { InlineSuggestedField, SuggestedField, SuggestionHistory } from '../domain/suggest';
-import type { CreditLine, VariantFigures, VariantRow } from '../domain/sitePage';
+// A value since #93 (`listMark`), and safe as one: `domain/sitePage.ts` imports nothing from the app
+// but `domain/types.ts` and a type.
+import { listMark, type CreditLine, type ListMark, type VariantFigures, type VariantRow } from '../domain/sitePage';
 import type { SiteSource } from '../domain/siteDetails';
 import {
   CONDITION_SCALE_VALUES,
@@ -493,6 +495,21 @@ export function formatPlaceProvenance(provenance: Provenance): string {
 }
 
 /**
+ * **Research's one word on a list row** (#93, strip 5) — `unconfirmed` or `diving prohibited`, lower
+ * case, as the meta line's other words are. `listMark` (domain/sitePage.ts) decides which, and that
+ * a grave says nothing outside its page.
+ */
+export function formatMarkWord(mark: ListMark): string {
+  return t(`site.metaWord.${mark}`);
+}
+
+/** A middot line of whatever parts are there, or null for none. */
+function metaLine(parts: readonly (string | null)[]): string | null {
+  const present = parts.filter((part): part is string => part !== null && part !== '');
+  return present.length === 0 ? null : present.join(METADATA_SEPARATOR);
+}
+
+/**
  * **A picker group's header** — "Dived here", "Other sites · 3", "Near you · within 50 km",
  * "Near Vrak Teti" — uppercased by the cluster label it is drawn in. `count` is the number of
  * rows while something is typed (the design's *DIVED HERE · 2*) and `null` otherwise, when a
@@ -548,6 +565,11 @@ export function withAlsoCalled(name: string | null, line: string | null): string
  * - `nearSite`: where it came from. The distance trails the row and the heading names the site, so
  *   `3.4 km from Vrak Teti` said both a second time (owner's call, PR #35).
  *
+ * **Research's mark is one word where *community* and *added by you* sit** (#93, strip 5):
+ * `community · unconfirmed · GB`. A dived row says no provenance, so there the word leads its line —
+ * `unconfirmed · 4 dives · last 18 May 2026`, `diving prohibited · dived · 4 dives` — and a place
+ * found by its region says nothing about the region. A grave says nothing here (`listMark`).
+ *
  * In every group, a row the query found by another name says which first (`withAlsoCalled`).
  */
 export function formatPickerMeta(
@@ -556,21 +578,22 @@ export function formatPickerMeta(
   kind: PlaceKind,
   wording: PickerWording,
 ): string | null {
+  const mark = row.mark === null ? null : formatMarkWord(row.mark);
   const line = ((): string | null => {
     switch (group) {
       case 'dived':
-        return row.dived === null ? null : formatSuggestionMeta(row.dived, kind === 'site' ? 'siteName' : 'centerName');
-      case 'other': {
-        const parts = [formatPlaceProvenance(row.provenance)];
-        if (row.country !== null && row.country !== '') parts.push(row.country);
-        return parts.join(METADATA_SEPARATOR);
-      }
+        return metaLine([
+          mark,
+          row.dived === null ? null : formatSuggestionMeta(row.dived, kind === 'site' ? 'siteName' : 'centerName'),
+        ]);
+      case 'other':
+        return metaLine([formatPlaceProvenance(row.provenance), mark, row.country]);
       case 'near':
         return row.dived === null
-          ? formatPlaceProvenance(row.provenance)
-          : `${t('picker.dived')}${METADATA_SEPARATOR}${formatDiveCount(row.dived.dives)}`;
+          ? metaLine([formatPlaceProvenance(row.provenance), mark])
+          : metaLine([mark, t('picker.dived'), formatDiveCount(row.dived.dives)]);
       case 'nearSite':
-        return formatPlaceProvenance(row.provenance);
+        return metaLine([formatPlaceProvenance(row.provenance), mark]);
     }
   })();
   return withAlsoCalled(row.alsoCalled, line);
@@ -640,12 +663,19 @@ export function formatCreatePlaceMeta(kind: PlaceKind, signedIn: boolean): strin
  * The depth is the SITE's own (§6: *"`max_depth_m` (site depth)"*), not any dive's, which is
  * why it comes last and carries no `deepest` — that word belongs to `formatSiteSummary`, where
  * the figure really is the deepest of something.
+ *
+ * **Research's mark leads it** (#93, strip 5) — `unconfirmed · Croatia · Boat` — on the Map's sheet
+ * for a place the diver dived and, through `formatSiteRow`, in the Sites directory: one word, from
+ * `listMark`, so a grave says nothing outside its page. An undived place's mark on the Map opens the
+ * page itself, which has the card.
  */
 export function formatSiteFacts(
-  site: Pick<DiveSite, 'country' | 'entry' | 'salinity' | 'waterBody' | 'maxDepthM'>,
+  site: Pick<DiveSite, 'country' | 'entry' | 'salinity' | 'waterBody' | 'maxDepthM' | 'research' | 'notice'>,
   system: UnitSystem,
 ): string | null {
   const parts: string[] = [];
+  const mark = listMark(site);
+  if (mark !== null) parts.push(formatMarkWord(mark));
   if (site.country !== null && site.country !== '') parts.push(site.country);
 
   // Every way in the site offers (#31: a set), each in the word a dive logged there reads.
@@ -1740,9 +1770,12 @@ export function formatCenterRow(center: Pick<DiveCenter, 'country'>, dives: numb
  *
  * Null rather than `''`, so a caller draws no line at all instead of an empty one — the contract
  * `formatSiteFacts` and `formatCenterRow` already keep.
+ *
+ * **First in the line, research's mark** (#93, strip 5): the facts half leads with it, and this row
+ * has no provenance word for it to follow — `unconfirmed · CZ · Shore · 3 dives`.
  */
 export function formatSiteRow(
-  site: Pick<DiveSite, 'country' | 'entry' | 'salinity' | 'waterBody' | 'maxDepthM'>,
+  site: Pick<DiveSite, 'country' | 'entry' | 'salinity' | 'waterBody' | 'maxDepthM' | 'research' | 'notice'>,
   dives: number,
   system: UnitSystem,
 ): string | null {

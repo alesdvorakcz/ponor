@@ -6,6 +6,7 @@ import { hasHappened } from './logbookStats';
 import { pointOf, type MapPoint } from './mapSites';
 import { alsoCalled, browseCatalogue, foldForMatching } from './search';
 import { siteDiveLookup } from './siteDives';
+import { listMark, type ListMark } from './sitePage';
 import { historyOf, type SuggestionHistory } from './suggest';
 import { type Dive, type DiveSite } from './types';
 
@@ -71,12 +72,19 @@ export const NEAR_SITE_RADIUS_KM = 10;
  * The columns the picker reads. Sites and centres share them (§5 covers "a site or center" in
  * one sentence), and the `Pick` of `DiveSite` is what a `DiveCenter` row satisfies structurally.
  * `altNames` is a site's alone (#31) — a centre goes by one name — so it is optional, and a row
- * without it is matched by its name as before.
+ * without it is matched by its name as before. So are research's verdict, its notice and the
+ * place's region (#91, read since #93): a centre has none of them, and is never marked or found
+ * by a region.
  */
 export type PickerPlace = Pick<
   DiveSite,
   'id' | 'name' | 'country' | 'latitude' | 'longitude' | 'createdBy' | 'dirty'
-> & { altNames?: readonly string[] };
+> & {
+  altNames?: readonly string[];
+  research?: DiveSite['research'];
+  notice?: DiveSite['notice'];
+  regionId?: DiveSite['regionId'];
+};
 
 /** One line of the list, as far as the rules go; wording and formatting belong to the screen. */
 export interface PickerRow {
@@ -96,6 +104,8 @@ export interface PickerRow {
    * *also called Stone Gate*; null when nothing is typed or the row's own name matched.
    */
   alsoCalled: string | null;
+  /** Research's one word for the row (`listMark`, #93): *unconfirmed*, *diving prohibited*, or none. */
+  mark: ListMark | null;
 }
 
 export type PickerGroupKey = 'dived' | 'other' | 'near' | 'nearSite';
@@ -124,7 +134,16 @@ export interface PickerInput {
   /** Today's calendar date (`todayCalendarDate()`), which a dive must not be dated after to
    * count as dived here. A parameter, so this stays pure and its tests need no clock. */
   today: string;
+  /**
+   * Each region's name by its id (`regionNames`, domain/regions.ts), so typing a region's name finds
+   * the places in it (#93, strip 8). The centre picker and a page with nothing typed hand
+   * `NO_REGION_NAMES`: a centre is in no region.
+   */
+  regionNames: ReadonlyMap<string, string>;
 }
+
+/** The region list of a page that never searches by region — the centre picker, the placing map. */
+export const NO_REGION_NAMES: ReadonlyMap<string, string> = new Map();
 
 /**
  * Where a row came from, for the viewer looking at it.
@@ -227,8 +246,14 @@ function rowOf(place: PickerPlace, paired: readonly Dive[], distance: number | n
     distanceKm: distance,
     selected: context.selectedId !== null && place.id === context.selectedId,
     alsoCalled: alsoCalled(place, context.text),
+    mark: listMark(place),
   };
 }
+
+/** Whether a row sorts after the places that match as well as it does (#93, strip 5's pick A): an
+ * unconfirmed place does; a prohibited one keeps its rank — it is a real site, and a dive there may
+ * predate the ban — so a place both banned and unconfirmed keeps it too (`listMark` says *prohibited*). */
+const ranksLower = (row: PickerRow): boolean => row.mark === 'unclear';
 
 /**
  * The part of an answer the list and the map share: the readable places the query matches, the
@@ -243,7 +268,9 @@ function prepare(input: PickerInput) {
   const near = input.near ? pointOf(input.near) : null;
   const rowContext: RowContext = { selectedId: input.selectedId, viewer: input.viewer, text, today: input.today };
   const dived = (place: PickerPlace) => divedAt(lookup, place, input.today);
-  return { matching: browseCatalogue(places, text), dived, text, near, rowContext };
+  const regionNameOf = (place: PickerPlace): string | null =>
+    typeof place.regionId === 'string' ? (input.regionNames.get(place.regionId) ?? null) : null;
+  return { matching: browseCatalogue(places, text, regionNameOf), dived, text, near, rowContext };
 }
 
 /**
@@ -251,11 +278,18 @@ function prepare(input: PickerInput) {
  *
  * - **Near me on** → one `'near'` group: every row with a position within 50 km of the fix,
  *   dived or not, nearest first, and the query still filters. A row with no usable position
- *   cannot be placed on a distance list and is left out; it is still found by typing.
+ *   cannot be placed on a distance list and is left out; it is still found by typing. **An
+ *   unconfirmed place sorts after every other at the same distance as the row shows it** (#93) —
+ *   its tenth of a kilometre, `Math.round(km * 10)` — and only there, so the list stays a distance
+ *   list: moving it further would make Near me lie about what is near.
  * - **Something typed** → `'dived'` (dived rows whose name matches, most recent first — by each
  *   row's latest dive in the logbook's order, so a same-day tie goes to the later dive), then
- *   `'other'` (every other matching row at any distance: name-prefix matches first, then the
- *   catalogue's own alphabetical order from `browseCatalogue`).
+ *   `'other'` (every other matching row at any distance, in three tiers: a name that begins with
+ *   the query, then a name — or another name — that contains it, then a place found only by its
+ *   region's name (#93); inside each tier the catalogue's own alphabetical order from
+ *   `browseCatalogue`, with the unconfirmed places last). `'dived'` comes first and is untouched by
+ *   the marks: an unconfirmed place is never above a place the diver dived, and one the diver dived
+ *   keeps its place there.
  * - **Nothing typed** → `'dived'` alone — and, for the centre picker with the dive's site
  *   positioned, `'nearSite'`: every catalogue centre with a usable position within 10 km of it, nearest first, minus
  *   any already in `'dived'` so no row appears twice. Whatever its provenance: a centre the diver
@@ -268,6 +302,8 @@ function prepare(input: PickerInput) {
  * A row *matches* by its name or by any other name it goes by (`browseCatalogue`, #31), and one
  * found only by another name carries that name in `alsoCalled` for its meta line to say. It is
  * never a name-prefix match, since the row shows its own name, so it follows those under `'other'`.
+ * Since #93 a row also matches by its region's name (`regionNames`), says nothing more about it, and
+ * follows every name match.
  */
 export function pickerGroups(input: PickerInput): PickerGroup[] {
   const { kind } = input;
@@ -295,7 +331,12 @@ export function pickerGroups(input: PickerInput): PickerGroup[] {
       if (km === null || km > NEAR_ME_RADIUS_KM) continue;
       rows.push({ row: row(place, pairedOf.get(place.id) ?? [], km), km });
     }
-    rows.sort((a, b) => a.km - b.km);
+    rows.sort((a, b) => {
+      const shown = Math.round(a.km * 10) - Math.round(b.km * 10);
+      if (shown !== 0) return shown;
+      const lower = Number(ranksLower(a.row)) - Number(ranksLower(b.row));
+      return lower !== 0 ? lower : a.km - b.km;
+    });
     return rows.length > 0
       ? [{ key: 'near', rows: rows.map((r) => r.row) }]
       : [];
@@ -322,19 +363,27 @@ export function pickerGroups(input: PickerInput): PickerGroup[] {
   const divedIds = new Set(dived.map((r) => r.id));
 
   if (typed) {
-    const others = matching.filter((place) => !divedIds.has(place.id));
-    const prefix = (place: PickerPlace) =>
-      typeof place.name === 'string' &&
-      foldForMatching(place.name).startsWith(needle);
-    const ordered = [
-      ...others.filter(prefix),
-      ...others.filter((place) => !prefix(place)),
-    ];
+    // The tier a row matched in: its own name's beginning, a name it goes by, or its region alone.
+    // `matching` holds only rows that matched one of the three, so a row that is neither of the
+    // first two is a region match.
+    const tierOf = (place: PickerPlace, r: PickerRow): number => {
+      const own = typeof place.name === 'string' ? foldForMatching(place.name) : null;
+      if (own !== null && own.startsWith(needle)) return 0;
+      if ((own !== null && own.includes(needle)) || r.alsoCalled !== null) return 1;
+      return 2;
+    };
+    // By tier, then confirmed before unconfirmed, then the catalogue's alphabet — by position, so
+    // it never rests on `sort` being stable.
+    const ordered = matching
+      .flatMap((place, index) => {
+        if (divedIds.has(place.id)) return [];
+        const r = row(place, [], null);
+        return [{ row: r, tier: tierOf(place, r), lower: ranksLower(r), index }];
+      })
+      .sort((a, b) => a.tier - b.tier || Number(a.lower) - Number(b.lower) || a.index - b.index)
+      .map((entry) => entry.row);
     if (ordered.length > 0) {
-      groups.push({
-        key: 'other',
-        rows: ordered.map((place) => row(place, [], null)),
-      });
+      groups.push({ key: 'other', rows: ordered });
     }
     return groups;
   }

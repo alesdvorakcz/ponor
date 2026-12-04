@@ -1580,6 +1580,9 @@ describe('formatCenterRow', () => {
   });
 });
 
+/** A site research has not marked: the two columns `formatSiteFacts` reads for its word (#93). */
+const UNMARKED = { research: null, notice: null } as const;
+
 // What the catalogue knows about a site, under its name on the community layer. Every element is
 // one of this module's existing formatters, so a site's `entry` reads the same word here as on
 // the dive that was logged there (§4.1).
@@ -1587,7 +1590,7 @@ describe('formatSiteFacts', () => {
   it('reads country, entry, salinity, water body and the site’s own depth', () => {
     expect(
       formatSiteFacts(
-        { country: 'Croatia', entry: ['boat'], salinity: 'salt', waterBody: 'ocean', maxDepthM: 34 },
+        { country: 'Croatia', entry: ['boat'], salinity: 'salt', waterBody: 'ocean', maxDepthM: 34, ...UNMARKED },
         'metric',
       ),
     ).toBe('Croatia · Boat · Salt · Ocean · 34.0 m');
@@ -1598,7 +1601,7 @@ describe('formatSiteFacts', () => {
   it('reads every way into the site', () => {
     expect(
       formatSiteFacts(
-        { country: 'Croatia', entry: ['shore', 'boat'], salinity: 'salt', waterBody: null, maxDepthM: null },
+        { country: 'Croatia', entry: ['shore', 'boat'], salinity: 'salt', waterBody: null, maxDepthM: null, ...UNMARKED },
         'metric',
       ),
     ).toBe('Croatia · Shore · Boat · Salt');
@@ -1608,23 +1611,41 @@ describe('formatSiteFacts', () => {
   // than a degraded one — null, so a caller draws no line at all rather than an empty one.
   it('says nothing at all about a site that carries nothing but a name', () => {
     expect(
-      formatSiteFacts({ country: null, entry: [], salinity: null, waterBody: null, maxDepthM: null }, 'metric'),
+      formatSiteFacts({ country: null, entry: [], salinity: null, waterBody: null, maxDepthM: null, ...UNMARKED }, 'metric'),
     ).toBeNull();
     expect(
-      formatSiteFacts({ country: '', entry: [], salinity: null, waterBody: null, maxDepthM: null }, 'metric'),
+      formatSiteFacts({ country: '', entry: [], salinity: null, waterBody: null, maxDepthM: null, ...UNMARKED }, 'metric'),
     ).toBeNull();
   });
 
   it('omits whichever facts are missing rather than reserving a slot for them', () => {
     expect(
-      formatSiteFacts({ country: 'Croatia', entry: [], salinity: null, waterBody: null, maxDepthM: 34 }, 'metric'),
+      formatSiteFacts({ country: 'Croatia', entry: [], salinity: null, waterBody: null, maxDepthM: 34, ...UNMARKED }, 'metric'),
     ).toBe('Croatia · 34.0 m');
   });
 
   it('converts the site depth to the diver’s own system', () => {
     expect(
-      formatSiteFacts({ country: null, entry: [], salinity: null, waterBody: null, maxDepthM: 34 }, 'imperial'),
+      formatSiteFacts({ country: null, entry: [], salinity: null, waterBody: null, maxDepthM: 34, ...UNMARKED }, 'imperial'),
     ).toBe('112 ft');
+  });
+
+  // #93, strip 5: the Map's sheet for a place the diver dived says research's mark too — first, as
+  // the directory's row does — and a grave says nothing outside its page.
+  it('leads with the mark word, and says none for a grave or a word it does not know', () => {
+    const facts: Parameters<typeof formatSiteFacts>[0] = {
+      country: 'GB',
+      entry: [],
+      salinity: null,
+      waterBody: null,
+      maxDepthM: null,
+      ...UNMARKED,
+    };
+    expect(formatSiteFacts({ ...facts, research: 'unclear', notice: null }, 'metric')).toBe('unconfirmed · GB');
+    expect(formatSiteFacts({ ...facts, research: null, notice: 'prohibited' }, 'metric')).toBe('diving prohibited · GB');
+    expect(formatSiteFacts({ ...facts, country: null, research: 'unclear', notice: null }, 'metric')).toBe('unconfirmed');
+    expect(formatSiteFacts({ ...facts, research: null, notice: 'sensitive' }, 'metric')).toBe('GB');
+    expect(formatSiteFacts({ ...facts, research: null, notice: 'closed' as never }, 'metric')).toBe('GB');
   });
 });
 
@@ -1643,6 +1664,7 @@ const KOTELNA: Parameters<typeof formatSiteRow>[0] = {
   salinity: 'fresh',
   waterBody: 'quarry',
   maxDepthM: 42,
+  ...UNMARKED,
 };
 const NAMELESS: Parameters<typeof formatSiteRow>[0] = {
   country: null,
@@ -1650,6 +1672,7 @@ const NAMELESS: Parameters<typeof formatSiteRow>[0] = {
   salinity: null,
   waterBody: null,
   maxDepthM: null,
+  ...UNMARKED,
 };
 
 describe('formatSiteRow', () => {
@@ -1680,6 +1703,22 @@ describe('formatSiteRow', () => {
    */
   it('answers null for a site with nothing to say', () => {
     expect(formatSiteRow(NAMELESS, 0, 'metric')).toBeNull();
+  });
+
+  // #93, strip 5: the directory's row has no provenance word, so research's mark leads its line.
+  it('starts with the mark word', () => {
+    expect(formatSiteRow({ ...KOTELNA, research: 'unclear' }, 3, 'metric')).toBe(
+      'unconfirmed · CZ · Shore · Fresh · Quarry · 42.0 m · 3 dives',
+    );
+    expect(formatSiteRow({ ...NAMELESS, notice: 'prohibited' }, 0, 'metric')).toBe('diving prohibited');
+    expect(formatSiteRow({ ...NAMELESS, notice: 'sensitive' }, 0, 'metric')).toBeNull();
+    setActiveLanguage('cs');
+    try {
+      expect(formatSiteRow({ ...NAMELESS, research: 'unclear' }, 0, 'metric')).toBe('nepotvrzené');
+      expect(formatSiteRow({ ...NAMELESS, notice: 'prohibited' }, 0, 'metric')).toBe('potápění zakázáno');
+    } finally {
+      setActiveLanguage('en');
+    }
   });
 });
 
@@ -1987,6 +2026,7 @@ describe('the place picker', () => {
     distanceKm: null,
     selected: false,
     alsoCalled: null,
+    mark: null,
     ...over,
   });
   const visited = { dives: 4, lastDate: '2026-05-18', deepestM: 34.6, sites: 2 };
@@ -2097,6 +2137,47 @@ describe('the place picker', () => {
     try {
       expect(formatPickerMeta(row({ ...stone, country: 'HR' }), 'other', 'site', wording)).toBe(
         'jiným názvem Stone Gate · komunitní · HR',
+      );
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+
+  // #93, strip 5: research's mark is one word where *community* / *added by you* sit — after
+  // them on an undived row, and leading a dived row, which has neither. A grave says nothing here.
+  it('says unconfirmed or diving prohibited on undived and dived rows alike', () => {
+    const unclear = { mark: 'unclear' } as const;
+    const banned = { mark: 'prohibited' } as const;
+    expect(formatPickerMeta(row({ ...unclear, country: 'GB' }), 'other', 'site', wording)).toBe(
+      'community · unconfirmed · GB',
+    );
+    expect(formatPickerMeta(row({ ...banned, provenance: 'yours', country: 'GB' }), 'other', 'site', wording)).toBe(
+      'added by you · diving prohibited · GB',
+    );
+    expect(formatPickerMeta(row({ ...unclear, dived: visited }), 'dived', 'site', wording)).toBe(
+      `unconfirmed · 4 dives · last ${formatDiveDate('2026-05-18')}`,
+    );
+    expect(formatPickerMeta(row({ ...banned, dived: null }), 'dived', 'site', wording)).toBe('diving prohibited');
+    expect(formatPickerMeta(row({ ...unclear, distanceKm: 3 }), 'near', 'site', wording)).toBe('community · unconfirmed');
+    expect(formatPickerMeta(row({ ...banned, dived: visited, distanceKm: 3 }), 'near', 'site', wording)).toBe(
+      'diving prohibited · dived · 4 dives',
+    );
+    expect(formatPickerMeta(row({ ...unclear, alsoCalled: 'Berry Head Mewstone', country: 'GB' }), 'other', 'site', wording)).toBe(
+      'also called Berry Head Mewstone · community · unconfirmed · GB',
+    );
+    const said = [
+      formatPickerMeta(row({ country: 'GB' }), 'other', 'site', wording),
+      formatPickerMeta(row({ dived: visited }), 'dived', 'site', wording),
+    ].join(' ');
+    expect(said).not.toContain('sensitive');
+    expect(said).not.toContain('Grave');
+    setActiveLanguage('cs');
+    try {
+      expect(formatPickerMeta(row({ ...unclear, country: 'GB' }), 'other', 'site', wording)).toBe(
+        'komunitní · nepotvrzené · GB',
+      );
+      expect(formatPickerMeta(row({ ...banned, country: 'GB' }), 'other', 'site', wording)).toBe(
+        'komunitní · potápění zakázáno · GB',
       );
     } finally {
       setActiveLanguage('en');

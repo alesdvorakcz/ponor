@@ -24,6 +24,7 @@ const input = (over: Partial<PickerInput> = {}): PickerInput => ({
   nearSite: null,
   viewer: me,
   today: '2026-12-01',
+  regionNames: new Map(),
   ...over,
 });
 
@@ -332,6 +333,121 @@ describe('pickerGroups', () => {
     const places = [place({ id: 'a', name: 'Alpha' })];
     expect(pickerGroups(input({ places, query: 'alp' })).map((g) => g.key)).toEqual(['other']);
     expect(pickerGroups(input({ places }))).toEqual([]);
+  });
+});
+
+/**
+ * **Research's marks in the picker** (#93, strip 5's pick A). A row carries one word —
+ * *unconfirmed* or *diving prohibited* — and an unconfirmed place sorts after the places that match
+ * as well, never above a place the diver dived; a prohibited one keeps its rank, since it is a real
+ * site and a dive there may predate the ban. Region names find places too (strip 8), after every
+ * name match.
+ */
+describe('marks, regions and ranking', () => {
+  it('marks a row unconfirmed or prohibited, and a grave or a plain place not at all', () => {
+    const places = [
+      place({ id: 'u', name: 'Mew Stone', research: 'unclear' }),
+      place({ id: 'p', name: 'Brixham Harbour Wall', notice: 'prohibited' }),
+      place({ id: 'g', name: 'Memorial', notice: 'sensitive' }),
+      place({ id: 'v', name: 'Berry Head', research: 'verified' }),
+      place({ id: 'c', name: 'Cod Rock' }),
+    ];
+    const rows = pickerGroups(input({ places, query: 'brixham', regionNames: new Map() }))[0]?.rows ?? [];
+    expect(rows.map((r) => [r.id, r.mark])).toEqual([['p', 'prohibited']]);
+    const all = pickerMapPlaces(input({ places: places.map((p) => ({ ...p, latitude: 50.4, longitude: -3.5 })) }));
+    expect(Object.fromEntries(all.map((m) => [m.row.id, m.row.mark]))).toEqual({
+      u: 'unclear',
+      p: 'prohibited',
+      g: null,
+      v: null,
+      c: null,
+    });
+  });
+
+  // The board's own example: *brixham*, typed. Name-prefix matches first, the unconfirmed one last
+  // among them; then the places whose names merely contain it; then a place found only by its
+  // region's name.
+  it('puts an unconfirmed prefix match after the confirmed ones and before the non-prefix matches', () => {
+    const places = [
+      place({ id: 'unclear-prefix', name: 'Brixham Breakwater', research: 'unclear' }),
+      place({ id: 'prefix', name: 'Brixham Harbour Wall', notice: 'prohibited' }),
+      place({ id: 'prefix-2', name: 'Brixham Ledge', research: 'verified' }),
+      place({ id: 'contains', name: 'Old Brixham Pier' }),
+      place({ id: 'unclear-contains', name: 'East Brixham', research: 'unclear' }),
+      place({ id: 'also', name: 'Mew Stone', altNames: ['Brixham Mewstone'] }),
+    ];
+    const groups = pickerGroups(input({ places, query: 'brixham' }));
+    expect(ids(groups[0])).toEqual(['prefix', 'prefix-2', 'unclear-prefix', 'also', 'contains', 'unclear-contains']);
+  });
+
+  it('finds a place by its region’s name, after every place found by a name', () => {
+    const regionNames = new Map([['r-torbay', 'Torbay and Brixham']]);
+    const places = [
+      place({ id: 'region-only', name: 'Cod Rock', regionId: 'r-torbay' }),
+      place({ id: 'region-unclear', name: 'Anchor Stone', regionId: 'r-torbay', research: 'unclear' }),
+      place({ id: 'named', name: 'West Brixham Reef', regionId: 'r-torbay', research: 'unclear' }),
+      place({ id: 'elsewhere', name: 'Vis', regionId: 'r-other' }),
+    ];
+    const groups = pickerGroups(input({ places, query: 'brixham', regionNames }));
+    expect(ids(groups[0])).toEqual(['named', 'region-only', 'region-unclear']);
+    // A row found by its region says nothing more about how it was found.
+    expect(groups[0]?.rows.find((r) => r.id === 'region-only')?.alsoCalled).toBeNull();
+    // Without the region list, the region finds nothing.
+    expect(ids(pickerGroups(input({ places, query: 'torbay' }))[0])).toBeUndefined();
+  });
+
+  it('leaves Dived here as it was: an unconfirmed place the diver dived is never moved down', () => {
+    const places = [
+      place({ id: 'unclear-dived', name: 'Brixham Breakwater', research: 'unclear' }),
+      place({ id: 'dived', name: 'Brixham Ledge' }),
+      place({ id: 'other', name: 'Brixham Harbour Wall' }),
+    ];
+    const dives = [
+      dive({ siteId: 'dived', date: '2026-03-01' }),
+      dive({ siteId: 'unclear-dived', date: '2026-05-18' }),
+    ];
+    const typed = pickerGroups(input({ places, dives, query: 'brixham' }));
+    expect(typed.map((g) => g.key)).toEqual(['dived', 'other']);
+    expect(ids(typed[0])).toEqual(['unclear-dived', 'dived']);
+    expect(typed[0]?.rows[0]?.mark).toBe('unclear');
+    expect(ids(pickerGroups(input({ places, dives }))[0])).toEqual(['unclear-dived', 'dived']);
+  });
+
+  describe('Near me', () => {
+    // 0.01° of latitude is ~1.112 km.
+    const fix = { latitude: 43.0, longitude: 16.0 };
+    const north = (km: number) => ({ latitude: 43.0 + km / 111.195, longitude: 16.0 });
+
+    it('puts an unconfirmed place after a confirmed one the row shows at the same distance', () => {
+      const places = [
+        place({ id: 'unclear', name: 'Unclear', research: 'unclear', ...north(1.01) }),
+        place({ id: 'confirmed', name: 'Confirmed', ...north(1.04) }),
+      ];
+      const rows = pickerGroups(input({ places, near: fix }))[0]?.rows ?? [];
+      expect(rows.map((r) => r.id)).toEqual(['confirmed', 'unclear']);
+      expect(rows.map((r) => Math.round((r.distanceKm ?? 0) * 10))).toEqual([10, 10]);
+    });
+
+    it('lets distance win when the rows show different distances', () => {
+      const places = [
+        place({ id: 'confirmed', name: 'Confirmed', ...north(1.3) }),
+        place({ id: 'unclear', name: 'Unclear', research: 'unclear', ...north(1.0) }),
+      ];
+      expect(ids(pickerGroups(input({ places, near: fix }))[0])).toEqual(['unclear', 'confirmed']);
+    });
+
+    it('keeps a prohibited place in its distance order', () => {
+      const places = [
+        place({ id: 'plain', name: 'Plain', ...north(1.04) }),
+        place({ id: 'banned', name: 'Banned', notice: 'prohibited', ...north(1.01) }),
+      ];
+      expect(ids(pickerGroups(input({ places, near: fix }))[0])).toEqual(['banned', 'plain']);
+    });
+  });
+
+  it('carries the mark onto the map’s rows', () => {
+    const places = [place({ id: 'u', name: 'Mew Stone', research: 'unclear', latitude: 50.4, longitude: -3.5 })];
+    expect(pickerMapPlaces(input({ places }))[0]?.row.mark).toBe('unclear');
   });
 });
 

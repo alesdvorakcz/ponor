@@ -167,10 +167,17 @@ export function searchDives(dives: Dive[], query: string): Dive[] {
  * kept when one of its other names does (`alsoCalled` below). The order stays the row's own
  * name's, so *Kamena vrata* found by *Stone Gate* sits under K, where the list always shows it. A
  * centre has no other names, so for the centres directory this changes nothing.
+ *
+ * **And by its region's name** (#93, strip 8, *with search*): typing *red sea* lists every place the
+ * curated list puts in the Red Sea. The caller says how a row's region is named (`regionNameOf`,
+ * since a row holds only the region's id and the names live in their own table); without it, or for
+ * a row in no region, nothing changes. A row found only by its region keeps the alphabet's place too,
+ * and says nothing more about how it was found — a list of Egyptian places under *red sea* explains
+ * itself. Local only: `search_sites` on the server reads names (the catalogue is on every phone).
  */
 export function browseCatalogue<
   T extends { id: string; name: string | null; altNames?: readonly unknown[] | null },
->(centers: readonly T[], query: string): T[] {
+>(centers: readonly T[], query: string, regionNameOf?: (row: T) => string | null): T[] {
   const needle = foldForMatching(query);
   // **An empty query needs no branch of its own**: it folds to `''`, and every string contains
   // `''`, so the whole catalogue comes through by construction rather than by a condition. An
@@ -186,7 +193,12 @@ export function browseCatalogue<
   for (const center of centers) {
     if (center === null || center === undefined) continue;
     const folded = foldForMatching(typeof center.name === 'string' ? center.name : '');
-    if (folded.includes(needle) || otherNameContaining(center.altNames, needle) !== null) matching.push({ row: center, folded });
+    if (
+      folded.includes(needle) ||
+      otherNameContaining(center.altNames, needle) !== null ||
+      regionNameContains(regionNameOf?.(center), needle)
+    )
+      matching.push({ row: center, folded });
   }
 
   return matching
@@ -223,6 +235,12 @@ export function alsoCalled(
   if (needle === '') return null;
   if (typeof place.name === 'string' && foldForMatching(place.name).includes(needle)) return null;
   return otherNameContaining(place.altNames, needle);
+}
+
+/** Whether a row's region name (as `regionNameOf` read it) folds to something containing `needle`,
+ * already folded. No name — no region, an unnamed one, or no reader — matches nothing. */
+function regionNameContains(name: string | null | undefined, needle: string): boolean {
+  return typeof name === 'string' && foldForMatching(name).includes(needle);
 }
 
 /** The first of a list's other names whose fold contains `needle` — already folded, so a caller

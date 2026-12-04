@@ -128,6 +128,23 @@ export function markCards(site: Pick<DiveSite, 'notice' | 'research'>): ('prohib
   return [...(notice === null ? [] : [notice]), ...(site.research === 'unclear' ? (['unclear'] as const) : [])];
 }
 
+/** The one word a place's row says about it outside its page (#93, strip 5). */
+export type ListMark = 'unclear' | 'prohibited';
+
+/**
+ * **What a list row says about a place's marks** (#93, strip 5): *diving prohibited* or
+ * *unconfirmed*, one word in the row's meta line — in the picker, the Sites directory and the Map's
+ * sheet of a dived place. **A ban outranks unconfirmed** when both hold: a row has room for one word,
+ * and a ban is the stronger fact (the page shows both cards). A grave says nothing outside its page,
+ * and a notice word this build does not know says nothing either (`markCards`' rule). The columns are
+ * optional because a centre has neither: it is never marked.
+ */
+export function listMark(place: Partial<Pick<DiveSite, 'notice' | 'research'>>): ListMark | null {
+  if (place.notice === 'prohibited') return 'prohibited';
+  if (place.research === 'unclear') return 'unclear';
+  return null;
+}
+
 export type CreditLine =
   | { kind: 'researched'; at: string; count: number }
   | { kind: 'osm' }

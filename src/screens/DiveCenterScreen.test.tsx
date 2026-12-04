@@ -644,3 +644,38 @@ it('words its links in Czech', async () => {
     setActiveLanguage('en');
   }
 });
+
+/**
+ * **OpenStreetMap is credited where a centre came from it** (#93, the owner's call: in this PR) —
+ * the site page's credit line and rule (`creditLines`, `CreditLines`), at the page's foot, after
+ * the diver's own dives. Known from the server-authored `source`, never from a missing creator: a
+ * centre a diver added carries none.
+ */
+const OSM_CREDIT = 'Place data © OpenStreetMap contributors, ODbL.';
+
+it('ends an OpenStreetMap centre’s page with the credit, after its dives', async () => {
+  mockUseDiveCenters.mockReturnValue(catalogueState([centre({ source: 'osm' })]));
+  mockUseDives.mockReturnValue(divesState([dive({ centerId: 'c1', centerName: 'Ponorka' })]));
+  const lines = textIn(await show());
+  expect(lines).toContain(OSM_CREDIT);
+  expect(lines.at(-1)).toBe(OSM_CREDIT);
+});
+
+it('credits nobody on a centre a diver added', async () => {
+  mockUseDiveCenters.mockReturnValue(catalogueState([centre({ source: null, createdBy: 'u1' })]));
+  expect(textIn(await show())).not.toContain(OSM_CREDIT);
+  // Nor on one with no creator: a null creator is a departed diver's place too, not OpenStreetMap's.
+  mockUseDiveCenters.mockReturnValue(catalogueState([centre({ source: null, createdBy: null })]));
+  expect(textIn(await show())).not.toContain(OSM_CREDIT);
+});
+
+it('credits OpenStreetMap in Czech', async () => {
+  setActiveLanguage('cs');
+  try {
+    mockUseDiveCenters.mockReturnValue(catalogueState([centre({ source: 'osm' })]));
+    expect(textIn(await show())).toContain('Data o místě © přispěvatelé OpenStreetMap, ODbL.');
+  } finally {
+    await cleanup();
+    setActiveLanguage('en');
+  }
+});

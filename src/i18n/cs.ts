@@ -17,6 +17,7 @@ import type {
   WeightsFeel,
 } from '../domain/types';
 import type { Provenance } from '../domain/placePicker';
+import type { ListMark } from '../domain/sitePage';
 import type { InlineSuggestedField } from '../domain/suggest';
 import type { UnitSystem } from '../format/units';
 
@@ -1110,6 +1111,16 @@ export const cs = {
         dec: 'prosinec',
       },
       regionLineHint: 'Ukáže potápěčské lokality v tomto regionu',
+      /** *Všechny* agrees with *lokality*; region names stay English as stored (§10). */
+      region: 'Region',
+      regionAll: 'Všechny',
+      regions: 'Regiony',
+      clearRegion: 'Zobrazit všechny regiony',
+      /** Neuter, as the card names the place (*Nepotvrzené místo*); lower case, as *komunitní* beside it. */
+      metaWord: {
+        unclear: 'nepotvrzené',
+        prohibited: 'potápění zakázáno',
+      } satisfies Record<ListMark, string>,
       mark: {
         prohibited: 'Potápění zakázáno',
         sensitive: 'Hrob nebo pietní místo',

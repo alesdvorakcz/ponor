@@ -14,7 +14,7 @@ import { useDiveSites } from '../db/useDiveSites';
 import { todayCalendarDate } from '../domain/datetime';
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
 import { movedFrom, pickerMapOpening, preciseEnough, zoomTowards } from '../domain/pickerMap';
-import { pickerMapPlaces, type PickerPlace, type PlaceKind } from '../domain/placePicker';
+import { NO_REGION_NAMES, pickerMapPlaces, type PickerPlace, type PlaceKind } from '../domain/placePicker';
 import { formatCoordinates, unnamedCenter, unnamedSite } from '../format/display';
 import { roughPositionRefusalSentence } from '../format/positionRefusal';
 import { useMapOpening } from '../hooks/useMapOpening';
@@ -101,6 +101,8 @@ function PlacingPage({
         nearSite: null,
         viewer: { signedIn, userId },
         today,
+        // Nothing is typed on this page, so nothing is found by a region's name.
+        regionNames: NO_REGION_NAMES,
       }),
     [kind, places, dives, signedIn, userId, today],
   );
