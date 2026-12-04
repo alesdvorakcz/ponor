@@ -1303,16 +1303,17 @@ export const en = {
         unclearText: "We couldn't confirm that divers dive at this exact spot. Check with a local centre before you go.",
       },
       /** The credit at a page's foot: research's, OpenStreetMap's (the licence asks for it), and the
-       * phone's own copy when the page could not ask for a fresh one. */
+       * phone's own copy when the page could not ask for a fresh one — which names no cause, since a
+       * failed fetch cannot tell a phone offline from a paused server (§10, #8). */
       credit: {
         researched_one: "Researched {{date}} from {{count, figure}} source. The texts are Ponor's own words.",
         researched_other: "Researched {{date}} from {{count, figure}} sources. The texts are Ponor's own words.",
         osm: 'Place data © OpenStreetMap contributors, ODbL.',
-        saved: "Saved on this phone {{date}} · you're offline",
+        saved: "Saved on this phone {{date}} · couldn't be refreshed",
       },
       /** Where *Conditions* would begin, on a place known to have detail that this phone has never
-       * held and could not fetch. */
-      quietLine: "History, conditions and sources load when you're online.",
+       * held and could not fetch. It names no cause, for `credit.saved`'s reason (§10, #8). */
+      quietLine: "History, conditions and sources couldn't be loaded right now.",
       /** A source's meta line: the day it was read. */
       sourceRead: 'read {{date}}',
       /** The diver's own dives here — the page's section, and the page of all of them (#93). */

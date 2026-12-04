@@ -2456,7 +2456,7 @@ describe('formatCreditLine', () => {
       'Researched 1 Dec 2026 from 1 source. The texts are Ponor\'s own words.',
     );
     expect(formatCreditLine({ kind: 'osm' })).toBe('Place data © OpenStreetMap contributors, ODbL.');
-    expect(formatCreditLine({ kind: 'saved', at: '2026-12-04' })).toBe('Saved on this phone 4 Dec 2026 · you\'re offline');
+    expect(formatCreditLine({ kind: 'saved', at: '2026-12-04' })).toBe("Saved on this phone 4 Dec 2026 · couldn't be refreshed");
   });
 
   it('declines the count of sources through Czech’s forms', () => {

@@ -1107,9 +1107,9 @@ export const cs = {
         researched_many: 'Prozkoumáno {{date}} · {{count, figure}} zdroje. Texty jsou vlastními slovy Ponoru.',
         researched_other: 'Prozkoumáno {{date}} · {{count, figure}} zdrojů. Texty jsou vlastními slovy Ponoru.',
         osm: 'Data o místě © přispěvatelé OpenStreetMap, ODbL.',
-        saved: 'Uloženo v telefonu {{date}} · jste offline',
+        saved: 'Uloženo v telefonu {{date}} · nepodařilo se obnovit',
       },
-      quietLine: 'Historie, podmínky a zdroje se načtou, až budete online.',
+      quietLine: 'Historii, podmínky a zdroje se teď nepodařilo načíst.',
       sourceRead: 'čteno {{date}}',
       /** The board's own words for the section and its page. */
       yourDivesHere: 'Vaše ponory',

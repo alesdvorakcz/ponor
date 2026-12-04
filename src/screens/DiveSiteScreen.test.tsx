@@ -1373,14 +1373,14 @@ describe('a researched place', () => {
     expect(textsIn(t, 'creditText')).toEqual([
       "Researched 1 Dec 2026 from 7 sources. The texts are Ponor's own words.",
       'Place data © OpenStreetMap contributors, ODbL.',
-      "Saved on this phone 4 Dec 2026 · you're offline",
+      "Saved on this phone 4 Dec 2026 · couldn't be refreshed",
     ]);
     // The whole page is there, from the copy.
     expect(textIn(t)).toContain('Conditions');
     expect(refsIn(t)).toContain('1,2,3,4');
   });
 
-  it('shows a copy while the fresh one is on its way, without the offline line', async () => {
+  it('shows a copy while the fresh one is on its way, without the could-not-refresh line', async () => {
     mockUseSiteDetails.mockReturnValue({ kind: 'copy', details: libertyDetails(), fetchedAt: '2026-12-04T12:00:00.000Z', offline: false });
     const t = await show();
     expect(textIn(t)).toContain('Conditions');
@@ -1479,11 +1479,11 @@ describe('the marks', () => {
 });
 
 describe('before and without the document', () => {
-  it('says the detail loads later on a known place never opened whose fetch failed, and draws no numbers', async () => {
+  it('says the detail could not be loaded on a known place never opened whose fetch failed, and draws no numbers', async () => {
     mockUseDiveSites.mockReturnValue(catalogueState([liberty()]));
     mockUseSiteDetails.mockReturnValue({ kind: 'unavailable' });
     const t = await show();
-    expect(textsIn(t, 'quietLine')).toEqual(["History, conditions and sources load when you're online."]);
+    expect(textsIn(t, 'quietLine')).toEqual(["History, conditions and sources couldn't be loaded right now."]);
     expect(refsIn(t)).toEqual([]);
     expect(textsIn(t, 'sectionSources')).toEqual([]);
     expect(textsIn(t, 'variantLine')).toEqual([]);
@@ -1584,7 +1584,7 @@ describe('the researched page in Czech', () => {
     expect(textsIn(t, 'creditText')).toEqual([
       'Prozkoumáno 1. 12. 2026 · 7 zdrojů. Texty jsou vlastními slovy Ponoru.',
       'Data o místě © přispěvatelé OpenStreetMap, ODbL.',
-      'Uloženo v telefonu 4. 12. 2026 · jste offline',
+      'Uloženo v telefonu 4. 12. 2026 · nepodařilo se obnovit',
     ]);
   });
 

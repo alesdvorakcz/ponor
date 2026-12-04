@@ -14,7 +14,7 @@ export type PlaceMark = 'prohibited' | 'sensitive' | 'unclear';
  *
  * The sentence is the caller's: research's `notice_text` with its raised numbers for *prohibited*
  * and *sensitive*, our own for *unclear*. **A card with no sentence shows its name alone** — a
- * notice before its document arrives, or with no copy offline: the mark is the compact part's and
+ * notice before its document arrives, or with no copy and a failed fetch: the mark is the compact part's and
  * true now; its sentence is the document's.
  */
 export function NoticeCard({

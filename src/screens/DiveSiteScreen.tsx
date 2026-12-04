@@ -145,8 +145,8 @@ import { type ColorScheme } from '../theme/tokens';
  *
  * **Nothing is said before it is known** (§10). While the document is on its way the page is its
  * compact part; with no copy and a failed fetch, a place known to have detail says once that it
- * loads later (`showsQuietLine`). **A number is drawn only while the list it points at is on the
- * page** — every text's and line's numbers go through the list's own set (`knownSources`,
+ * could not be loaded (`showsQuietLine`), naming no cause (§10's rule from #8). **A number is
+ * drawn only while the list it points at is on the page** — every text's and line's numbers go through the list's own set (`knownSources`,
  * `sectionSources`), so a document from another build can point at a source it lacks and the
  * page still never does. **Every section with nothing in it is absent, heading and all**, so a
  * thin OpenStreetMap place is a short page — its line, the map, *The site*, the credit — rather
@@ -472,7 +472,9 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
         />
       )}
       {/* **The quiet line** (#93, strip 7): only a place known to have detail, with no copy here and
-          a fetch that failed. Nothing in its place while the fetch is still running. */}
+          a fetch that failed. Nothing in its place while the fetch is still running. Its words name
+          no cause: a failed fetch cannot tell a phone offline from a paused server (§10's rule from
+          #8, which the board's *…when you're online* gave way to). */}
       {showsQuietLine(site, detailsState) && <Text style={styles.quietLine}>{t('site.quietLine')}</Text>}
       {details !== null && (
         <>

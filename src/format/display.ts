@@ -2397,6 +2397,8 @@ export function formatCreditLine(line: CreditLine): string {
     case 'osm':
       return t('site.credit.osm');
     case 'saved':
+      // The copy's age and that it could not be refreshed — never *offline*: a failed fetch cannot
+      // tell a phone offline from a paused server (§10's rule from #8).
       return t('site.credit.saved', { date: formatStampDate(line.at) });
   }
 }
