@@ -1,0 +1,158 @@
+/**
+ * **The site page's rules** (#93, spec 2026-12-04-site-page-design): which research fields stand behind
+ * which row, which source numbers a line may show, what a disputed row's figures are, which mark cards
+ * and credit lines a place earns. Pure — the screen formats the figures and words them (i18n).
+ */
+import type { SiteDetails } from './siteDetails';
+import type { DiveRegion, DiveSite } from './types';
+
+export type SiteRow =
+  | 'visibility'
+  | 'current'
+  | 'water'
+  | 'bestMonths'
+  | 'siteTypes'
+  | 'waterBody'
+  | 'entry'
+  | 'suitableFor'
+  | 'siteDepth'
+  | 'wreck'
+  | 'altNames';
+
+/** Row → the research fields (keys of `field_sources` and of a variant) it rests on. */
+export const ROW_FIELDS: Record<SiteRow, readonly string[]> = {
+  visibility: ['visibility_min_m', 'visibility_max_m'],
+  current: ['current'],
+  water: ['water_temp_min_c', 'water_temp_max_c'],
+  bestMonths: ['best_months'],
+  siteTypes: ['site_types'],
+  waterBody: ['water_body'],
+  entry: ['entry'],
+  suitableFor: ['suitable_for', 'difficulty_wording'],
+  siteDepth: ['min_depth_m', 'max_depth_m'],
+  wreck: ['wreck_sunk_year'],
+  altNames: ['alt_name'],
+};
+
+const sortedUnique = (numbers: readonly number[], listed: ReadonlySet<number>): number[] =>
+  [...new Set(numbers.filter((n) => listed.has(n)))].sort((a, b) => a - b);
+
+/** A section's *Sources* line: the sorted union over the rows it shows, only numbers the list has. */
+export function sectionSources(
+  fieldSources: Readonly<Record<string, number[]>> | null | undefined,
+  rows: readonly SiteRow[],
+  listed: ReadonlySet<number>,
+): number[] {
+  const all: number[] = [];
+  for (const row of rows) {
+    for (const field of ROW_FIELDS[row]) {
+      const numbers = fieldSources?.[field];
+      if (Array.isArray(numbers)) all.push(...numbers);
+    }
+  }
+  return sortedUnique(all, listed);
+}
+
+/** A text's raised numbers: sorted, unique, never one pointing at a source the list lacks. */
+export const knownSources = (numbers: readonly number[], listed: ReadonlySet<number>): number[] =>
+  sortedUnique(numbers, listed);
+
+export type VariantFigures =
+  | { kind: 'spread'; low: number; high: number }
+  | { kind: 'ends'; shallow: [number, number] | number; deep: [number, number] | number }
+  | { kind: 'list'; values: (number | string)[] };
+
+type VariantRow = 'visibility' | 'water' | 'siteDepth' | 'current' | 'wreck' | 'waterBody';
+
+const numbersOf = (details: SiteDetails, field: string): number[] =>
+  (details.variants.find((variant) => variant.field === field)?.values ?? []).flatMap((entry) =>
+    typeof entry.value === 'number' ? [entry.value] : [],
+  );
+
+const span = (figures: readonly number[]): [number, number] => [Math.min(...figures), Math.max(...figures)];
+
+/**
+ * What a disputed row's variants line says, or null when none of the row's fields is disputed.
+ * `shown` is the row's own min/max as the page draws it (it joins the spread).
+ */
+export function variantsFor(
+  row: VariantRow,
+  details: SiteDetails,
+  shown: { min: number | null; max: number | null } | null,
+): VariantFigures | null {
+  if (row === 'visibility' || row === 'water') {
+    const fields = ROW_FIELDS[row];
+    const disputed = fields.flatMap((field) => numbersOf(details, field));
+    if (disputed.length === 0) return null;
+    const figures = [...disputed, ...(shown ? [shown.min, shown.max] : [])].filter((n): n is number => n !== null);
+    const [low, high] = span(figures);
+    return { kind: 'spread', low, high };
+  }
+  if (row === 'siteDepth') {
+    const shallow = numbersOf(details, 'min_depth_m');
+    const deep = numbersOf(details, 'max_depth_m');
+    if (shallow.length === 0 && deep.length === 0) return null;
+    const shallowEnd = shallow.length > 0 ? span(shallow) : (shown?.min ?? null);
+    const deepEnd = deep.length > 0 ? span(deep) : (shown?.max ?? null);
+    if (shallowEnd !== null && deepEnd !== null) return { kind: 'ends', shallow: shallowEnd, deep: deepEnd };
+    // An end with no figure at all cannot be drawn as an end: fall back to one spread of what is known.
+    const known = [...shallow, ...deep, shown?.min, shown?.max].filter((n): n is number => typeof n === 'number');
+    const [low, high] = span(known);
+    return { kind: 'spread', low, high };
+  }
+  const field = row === 'current' ? 'current' : row === 'wreck' ? 'wreck_sunk_year' : 'water_body';
+  const values = details.variants.find((variant) => variant.field === field)?.values.map((entry) => entry.value) ?? [];
+  return values.length === 0 ? null : { kind: 'list', values };
+}
+
+/** The region line's parts; the country stays a code (the screen names it), the region needs a known id and name. */
+export function regionLineParts(
+  site: Pick<DiveSite, 'country' | 'regionId'>,
+  regionsById: ReadonlyMap<string, Pick<DiveRegion, 'id' | 'name'>>,
+): { country: string | null; region: { id: string; name: string } | null } {
+  const found = site.regionId === null ? undefined : regionsById.get(site.regionId);
+  return {
+    country: site.country,
+    region: found && found.name ? { id: found.id, name: found.name } : null,
+  };
+}
+
+/** The mark cards, the notice first, then unclear. */
+export function markCards(site: Pick<DiveSite, 'notice' | 'research'>): ('prohibited' | 'sensitive' | 'unclear')[] {
+  return [...(site.notice === null ? [] : [site.notice]), ...(site.research === 'unclear' ? (['unclear'] as const) : [])];
+}
+
+export type CreditLine =
+  | { kind: 'researched'; at: string; count: number }
+  | { kind: 'osm' }
+  | { kind: 'saved'; at: string };
+
+export function creditLines(input: {
+  details: SiteDetails | null;
+  source: string | null;
+  offlineCopyAt: string | null;
+}): CreditLine[] {
+  const lines: CreditLine[] = [];
+  if (input.details?.researchedAt) {
+    lines.push({ kind: 'researched', at: input.details.researchedAt, count: input.details.sources.length });
+  }
+  if (input.source === 'osm') lines.push({ kind: 'osm' });
+  if (input.offlineCopyAt) lines.push({ kind: 'saved', at: input.offlineCopyAt });
+  return lines;
+}
+
+/** What the site's rich document is doing (Task 6's hook returns it). */
+export type SiteDetailsState =
+  | { kind: 'loading' }
+  | { kind: 'fresh'; details: SiteDetails | null }
+  | { kind: 'copy'; details: SiteDetails; fetchedAt: string; offline: boolean }
+  | { kind: 'unavailable' };
+
+/** Only a place known to have detail, with no copy and a failed fetch, says it loads online. */
+export const showsQuietLine = (site: Pick<DiveSite, 'research' | 'notice'>, state: SiteDetailsState): boolean =>
+  (site.research === 'verified' || site.notice !== null) && state.kind === 'unavailable';
+
+export const diveSummaryShown = (diveCount: number): boolean => diveCount > 0;
+
+export const DIVES_SHOWN = 2;
+export const showsAllDivesRow = (count: number): boolean => count > DIVES_SHOWN;
