@@ -102,7 +102,7 @@ export function ConditionIcon({ name, ink, ground, size = 40 }: ConditionIconPro
  * so the four depth rows cannot drift apart (PR #66 review). The dive detail's altitude row (#63)
  * wears the same glyph, so it takes the same owner.
  */
-export function FigureGlyph({ figure, scheme }: { figure: 'maxDepth' | 'avgDepth' | 'altitude'; scheme: ColorScheme }) {
+export function FigureGlyph({ figure, scheme }: { figure: 'maxDepth' | 'avgDepth' | 'altitude' | 'waterTemp' | 'months'; scheme: ColorScheme }) {
   const styles = makeStyles(scheme);
   return (
     <ConditionIcon
@@ -111,6 +111,42 @@ export function FigureGlyph({ figure, scheme }: { figure: 'maxDepth' | 'avgDepth
       ground={styles.screen.backgroundColor as ColorValue}
       size={styles.figureGlyph.width}
     />
+  );
+}
+
+/**
+ * The site page's three mark glyphs (#93): *unclear*, *prohibited* and *sensitive*, drawn as the
+ * board draws them — a ring and one inner sign on a 22-unit grid, stroked 1.6 in the ink (`fg`).
+ * Not in the 40-unit icon data: that grid's 2.0 line would redraw them heavier than the board.
+ * Size and ink are `markGlyph`'s (theme/styles.ts).
+ */
+export function MarkGlyph({ mark, scheme }: { mark: 'unclear' | 'prohibited' | 'sensitive'; scheme: ColorScheme }) {
+  const styles = makeStyles(scheme);
+  const ink = styles.markGlyph.color as ColorValue;
+  const stroke = { fill: 'none', stroke: ink, strokeWidth: 1.6, strokeLinecap: 'round' } as const;
+  return (
+    <Svg
+      width={styles.markGlyph.width}
+      height={styles.markGlyph.height}
+      viewBox="0 0 22 22"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Circle cx={11} cy={11} r={9} fill="none" stroke={ink} strokeWidth={1.6} />
+      {mark === 'unclear' ? (
+        <>
+          <Path d="M8.3 8.6 C8.3 6.9 9.5 6 11 6 C12.6 6 13.7 7 13.7 8.4 C13.7 10.2 11 10.4 11 12.4" {...stroke} />
+          <Circle cx={11} cy={15.6} r={1.1} fill={ink} />
+        </>
+      ) : mark === 'prohibited' ? (
+        <Path d="M4.8 4.8 L17.2 17.2" {...stroke} />
+      ) : (
+        <>
+          <Path d="M11 10 V15.5" {...stroke} />
+          <Circle cx={11} cy={6.8} r={1.1} fill={ink} />
+        </>
+      )}
+    </Svg>
   );
 }
 

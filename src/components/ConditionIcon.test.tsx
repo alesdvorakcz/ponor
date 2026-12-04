@@ -14,7 +14,7 @@ import {
 } from '../domain/types';
 import { paint, paintOf } from '../testing/svgPaint';
 import { makeStyles } from '../theme/styles';
-import { ConditionIcon, conditionIconFor, DepthGlyph, FigureGlyph, gearIcon, type IconField } from './ConditionIcon';
+import { ConditionIcon, conditionIconFor, DepthGlyph, FigureGlyph, gearIcon, MarkGlyph, type IconField } from './ConditionIcon';
 import { CONDITION_ICONS } from './icons/conditionIconData';
 
 // react-native-svg's elements reach the test tree under their native names (see
@@ -24,6 +24,7 @@ function nodes(t: RenderResult, type: string) {
 }
 
 const INK = '#F0F5F8';
+const themeFg = (scheme: 'dark' | 'light') => (scheme === 'dark' ? '#F0F5F8' : '#0D1216');
 const GROUND = '#111820';
 
 it.each([
@@ -158,5 +159,45 @@ describe('gearIcon', () => {
   it('draws an unknown or missing type as other', () => {
     expect(gearIcon('cavern')).toBe('gear.other');
     expect(gearIcon(null)).toBe('gear.other');
+  });
+});
+
+describe('the site page drawings (#93)', () => {
+  it.each(['waterTemp', 'months'] as const)('draws the %s figure glyph exactly as the other figures', async (figure) => {
+    const styles = makeStyles('dark');
+    expect(CONDITION_ICONS[`figure.${figure}`].length).toBeGreaterThan(0);
+    const glyph = await render(<FigureGlyph figure={figure} scheme="dark" />);
+    expect(glyph.root!.props.width).toBe(styles.figureGlyph.width);
+    expect(nodes(glyph, 'RNSVGPath').length).toBeGreaterThan(0);
+    const byHand = await render(
+      <ConditionIcon name={`figure.${figure}`} ink={styles.figureGlyph.color as string} ground={styles.screen.backgroundColor as string} size={24} />,
+    );
+    expect(glyph.toJSON()).toEqual(byHand.toJSON());
+  });
+
+  it.each(['unclear', 'prohibited', 'sensitive'] as const)('draws the %s mark on a 22 grid, stroked 1.6 in the fg token', async (mark) => {
+    for (const scheme of ['dark', 'light'] as const) {
+      const styles = makeStyles(scheme);
+      const t = await render(<MarkGlyph mark={mark} scheme={scheme} />);
+      expect(t.root!.type).toBe('RNSVGSvgView');
+      expect(t.root!.props.width).toBe(22);
+      expect(t.root!.props.height).toBe(22);
+      expect(t.root!.props.width).toBe(styles.markGlyph.width);
+      expect(t.root!.props.vbWidth).toBe(22);
+      expect(t.root!.props.vbHeight).toBe(22);
+      const ring = nodes(t, 'RNSVGCircle').find((c) => Number(c.props.r) === 9);
+      expect(ring).toBeDefined();
+      expect(Number(ring!.props.strokeWidth)).toBe(1.6);
+      expect(paintOf(ring!, 'stroke')).toEqual(paint(themeFg(scheme)));
+      expect(paintOf(ring!, 'stroke')).toEqual(paint(styles.markGlyph.color as string));
+    }
+  });
+
+  it('gives each mark its own inner drawing', async () => {
+    const shapes: string[] = [];
+    for (const mark of ['unclear', 'prohibited', 'sensitive'] as const) {
+      shapes.push(JSON.stringify((await render(<MarkGlyph mark={mark} scheme="dark" />)).toJSON()));
+    }
+    expect(new Set(shapes).size).toBe(3);
   });
 });

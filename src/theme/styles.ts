@@ -3239,6 +3239,13 @@ function build(scheme: ColorScheme) {
       height: 24,
       color: rowLabel.color,
     },
+    // The site page's mark glyphs (#93, the board's 22): size, and the full ink the board draws them in.
+    // `MarkGlyph` (components/ConditionIcon.tsx) is its one reader.
+    markGlyph: {
+      width: 22,
+      height: 22,
+      color: theme.fg,
+    },
     // A figure glyph before a depth row's label (issue #6): the glyph and the label as one unit.
     detailLabelLed: {
       flexDirection: 'row',
