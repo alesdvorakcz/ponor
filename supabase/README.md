@@ -740,6 +740,33 @@ $$;
 **A build from before #93 keeps working.** It reads the document through a parser that keeps what it
 knows and ignores the rest, so the new key passes by.
 
+**After the paste, run the import once** (`scripts/catalogue/README.md`). It writes `field_sources` into
+every detail row, which until then holds `{}`, and brings back the banned places earlier runs hid. It
+needs the columns: a run before the paste stops and writes nothing.
+
+**Proven on a throwaway Postgres 16.4 + PostGIS 3.4** (2026-12-04; the PR records the run): files 1–9 as a
+fresh project, then all nine again, which changed nothing; and `main`'s files 1–9 with an imported site
+and centre (OpenStreetMap's provenance rows, research's too, and a detail row) and a diver's own site and
+centre, then the three blocks above, each pasted as one query, and all three again. The upgraded schema
+came out identical to the fresh one (columns, defaults, policies, RLS, table grants, function privileges,
+indexes, triggers, and the text of every function), and the second paste changed no row and no stamp. On
+it:
+
+- The imported site and centre say `osm` with a new `updated_at`; the diver's say nothing and keep
+  theirs. The detail row holds `{}`.
+- A 60-character `source` written as the owner is cut to 40, on a site and on a centre.
+- As `anon` and as `authenticated`, `site_details` returns 13 keys, `field_sources` as stored, and null
+  for an unknown site. Every site and centre row `pull_catalogue` and `pull_changes` return carries
+  `source` (`osm` or null), and the two pulls' catalogue halves are equal.
+- A push carrying `source` stores null, on an update and on a new row, for sites and centres. A push of
+  the imported site is refused by RLS, and its `osm` stays. `anon` can neither push, nor write `source`,
+  nor read `dive_site_details`.
+- The catalogue scripts' integration tests pass against both databases. On the upgraded one, places as
+  an import from before #93 left them (no `source` in the places or their last values, no
+  `field_sources`, a banned place hidden), then the backfill block, then the import: it listed nothing,
+  changed no place but the banned one (back to `active`), wrote each detail row's `field_sources` once
+  and taught OpenStreetMap's last values `source`. The run after it wrote nothing.
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its
