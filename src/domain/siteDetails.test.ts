@@ -17,6 +17,7 @@ const DOCUMENT = {
   variants: [{ field: 'max_depth_m', values: [{ value: 30, sources: [1, 4] }, { value: 33, sources: [6] }] }],
   source_level: { text: 'Advanced', sources: [4] },
   notice_text: null,
+  field_sources: { description: [1, 2], current: [3] },
   sources: [
     { n: 1, kind: 'wikipedia', url: 'https://example.test/a', title: 'A', publisher: 'Wikipedia', read_at: '2026-11-30' },
     { n: 7, kind: 'diver', url: null, title: null, publisher: null, read_at: '2027-03-01' },
@@ -44,6 +45,7 @@ describe('a site\'s researched detail, as the phone reads it (#91)', () => {
       variants: [{ field: 'max_depth_m', values: [{ value: 30, sources: [1, 4] }, { value: 33, sources: [6] }] }],
       sourceLevel: { text: 'Advanced', sources: [4] },
       noticeText: null,
+      fieldSources: { description: [1, 2], current: [3] },
       sources: [
         { n: 1, kind: 'wikipedia', url: 'https://example.test/a', title: 'A', publisher: 'Wikipedia', readAt: '2026-11-30' },
         { n: 7, kind: 'diver', url: null, title: null, publisher: null, readAt: '2027-03-01' },
@@ -116,10 +118,36 @@ describe('a site\'s researched detail, as the phone reads it (#91)', () => {
       variants: [],
       sourceLevel: null,
       noticeText: null,
+      fieldSources: {},
       sources: [],
       researchedAt: null,
       researchVersion: null,
       updatedAt: null,
+    });
+  });
+
+  describe('field_sources', () => {
+    const fieldSourcesOf = (field_sources?: unknown) =>
+      parseSiteDetails({ site_id: 's', ...(field_sources === undefined ? {} : { field_sources }) })?.fieldSources;
+
+    it('reads each field with the numbers of its sources', () => {
+      expect(fieldSourcesOf({ description: [1, 2], current: [3] })).toEqual({ description: [1, 2], current: [3] });
+    });
+
+    it('reads absent, an array or a string as none', () => {
+      expect(fieldSourcesOf()).toEqual({});
+      expect(fieldSourcesOf(null)).toEqual({});
+      expect(fieldSourcesOf([1, 2])).toEqual({});
+      expect(fieldSourcesOf('current')).toEqual({});
+    });
+
+    it('keeps only the source numbers that are positive integers', () => {
+      expect(fieldSourcesOf({ current: [3, 'x', 0, 2.5, 4] })).toEqual({ current: [3, 4] });
+    });
+
+    it('drops a field whose value is not a list, and a blank field name', () => {
+      expect(fieldSourcesOf({ current: 'x', description: [1] })).toEqual({ description: [1] });
+      expect(fieldSourcesOf({ '': [1], '  ': [2], current: [3] })).toEqual({ current: [3] });
     });
   });
 });

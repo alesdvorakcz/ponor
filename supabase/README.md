@@ -604,6 +604,63 @@ timestamp and rows a microsecond apart:
 - a guest still gets the three catalogue tables and nothing else, a diver their own rows and nobody
   else's, and an old build's call answers as it did.
 
+### Applying #93 to a project that already has files 1–9
+
+\#93 is the site page. It reads one more key of the document `site_details` returns: `field_sources`,
+the numbers of the sources behind each researched field that is not a text of its own (`current`,
+`visibility_min_m`, `suitable_for` …). On the project it is a column and the function:
+
+```sql
+begin;
+alter table public.dive_site_details
+  add column if not exists field_sources jsonb not null default '{}'::jsonb;
+
+create or replace function public.site_details(p_site_id uuid)
+  returns jsonb
+  language sql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+  select jsonb_build_object(
+    'site_id', d.site_id,
+    'history', d.history,
+    'highlights', d.highlights,
+    'hazards', d.hazards,
+    'conditions', jsonb_build_object(
+      'visibility_min_m', d.visibility_min_m,
+      'visibility_max_m', d.visibility_max_m,
+      'current', d.current,
+      'best_months', d.best_months,
+      'water_temp_min_c', d.water_temp_min_c,
+      'water_temp_max_c', d.water_temp_max_c
+    ),
+    'variants', d.variants,
+    'source_level', d.source_level,
+    'notice_text', d.notice_text,
+    'sources', d.sources,
+    'field_sources', d.field_sources,
+    'researched_at', public.iso_z(d.researched_at),
+    'research_version', d.research_version,
+    'updated_at', public.iso_z(d.updated_at)
+  )
+    from public.dive_site_details as d
+   where d.site_id = p_site_id;
+$$;
+
+revoke all on function public.site_details(uuid) from public;
+grant execute on function public.site_details(uuid) to anon, authenticated;
+commit;
+```
+
+`create table if not exists` in file 9 does not alter a table that exists, so the column goes in by
+`alter table`, before the function that names it. Both statements can be pasted again: `add column if
+not exists` skips the column, and `create or replace function` replaces the function with itself.
+Existing rows get `{}`, which the page reads as no field naming its sources.
+
+**A build from before #93 keeps working.** It reads the document through a parser that keeps what it
+knows and ignores the rest, so the new key passes by.
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its
