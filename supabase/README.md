@@ -24,7 +24,10 @@ what to paste is [Applying #28](#applying-28-to-a-project-that-already-has-files
 is [Applying #76](#applying-76-to-a-project-that-already-has-files-19), and a project the catalogue
 reset may run on is [marked as a test project](#marking-a-project-as-a-test-project). Its second part
 makes the two pulls answer in pages; what to paste is
-[Applying #76's paged pulls](#applying-76s-paged-pulls-to-a-project-that-already-has-files-19). **No one working in this repository has credentials for
+[Applying #76's paged pulls](#applying-76s-paged-pulls-to-a-project-that-already-has-files-19).
+\#93 adds `field_sources` to file 9's detail and to `site_details`, and `source` to both catalogue
+tables, filled in for the imported places and capped by file 8; what to paste is
+[Applying #93](#applying-93-to-a-project-that-already-has-files-19). **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
 the CLI is supported but not required, and nothing assumes a linked project.
@@ -606,8 +609,15 @@ timestamp and rows a microsecond apart:
 
 ### Applying #93 to a project that already has files 1–9
 
-\#93 is the site page. It reads one more key of the document `site_details` returns: `field_sources`,
-the numbers of the sources behind each researched field that is not a text of its own (`current`,
+\#93 is the site page (DESIGN.md §0.6). On the project it is three blocks, pasted in this order, and
+then the import once:
+
+- `field_sources` on `dive_site_details`, and `site_details` returning it;
+- `source` on `dive_sites` and `dive_centers`, filled in for the places the import made;
+- file 8's two cap functions again, which now also cut `source` to 40 characters.
+
+The page reads one more key of the document `site_details` returns: `field_sources`, the numbers of
+the sources behind each researched field that is not a text of its own (`current`,
 `visibility_min_m`, `suitable_for` …). On the project it is a column and the function:
 
 ```sql
@@ -658,7 +668,7 @@ commit;
 not exists` skips the column, and `create or replace function` replaces the function with itself.
 Existing rows get `{}`, which the page reads as no field naming its sources.
 
-It also says where a place came from. `source` is a word on both catalogue tables: `osm` for a place
+The second block says where a place came from. `source` is a word on both catalogue tables: `osm` for a place
 imported from OpenStreetMap, null for a diver's or the admin's own. Like `region_id`, it is the import's
 to write and a phone's push never touches it, so the column goes in and the places the import made get
 the word:
@@ -684,7 +694,7 @@ The backfill stamps `updated_at`, so every phone pulls the change once, the whol
 paged pulls. Pasted a second time it changes nothing: `add column if not exists` skips the columns, and
 the `is distinct from` test leaves a place that already says `osm` unstamped.
 
-The word is capped at 40 characters like `research` and `notice`, which is a change to file 8's two
+The third block caps the word at 40 characters like `research` and `notice`, a change to file 8's two
 trigger functions. Paste them **after** the `alter table` lines above, since a function naming
 `new.source` fails on a row without the column. `create or replace function` replaces each with
 itself on a second paste, and the triggers that call them stay as they are.
@@ -1046,6 +1056,13 @@ returns (every column of `dive_site_details` but `created_at`, the six condition
 The four tables are closed — RLS on, everything revoked, no policy and no grant in any file — and no
 function anywhere names the three server-only ones. `syncRpcParity` holds every upsert in file 4 to
 #91's overlay of the pushed keys on the held row, and `pull_changes` to the region list.
+
+\#93 adds no check of its own; the ones above learned its two columns. `siteResearchParity` holds
+`field_sources` to a NOT NULL `jsonb` column that `site_details` names in its document. `source`, on
+both catalogue tables, is among the columns `syncRpcParity` lets `push_changes` leave unwritten,
+each with its reason, as #91's words are; `textCapsParity` holds its 40-character cap on both tables
+to `catalogueCaps.ts`; `catalogueRpcParity` lists it among the columns `suggest_site_edit` does not
+propose; and `schemaParity` holds it to `src/db/schema.ts` like every column of a synced table.
 
 `src/db/syncRpcParity.test.ts` also covers M2q's recheck, and those assertions are the ones
 worth knowing about, because every one of them fails in silence on a server nobody here can
