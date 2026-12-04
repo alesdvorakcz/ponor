@@ -191,7 +191,7 @@ const isEmpty = (value) => value === null || value === undefined || (Array.isArr
 /**
  * Research's word on the place, which research decides even when it has none to give: OSM's dive-links
  * `unclear` stands for a place research has not read, and once it has, its verdict replaces the mark —
- * a `no` with none (DESIGN.md §10; the owner's call, #93).
+ * a `no` with none (DESIGN.md §10; the session's call, #93, 2026-12-04).
  */
 const RESEARCH_DECIDES = ['research'];
 

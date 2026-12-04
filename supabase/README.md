@@ -748,7 +748,11 @@ $$;
 ```
 
 **A build from before #93 keeps working.** It reads the document through a parser that keeps what it
-knows and ignores the rest, so the new key passes by.
+knows and ignores the rest, so the new key passes by. It also pulls the backfilled places and drops
+`source`, for which it has no column; the build with #93 therefore downloads the whole catalogue once
+on its first sync (its migration 0016, DESIGN.md §10), so a phone that synced with an older build in
+between still gets the word. **Paste before installing the build with #93**: that build pulls and
+pushes `source`, so until the paste its sync fails (nothing is lost, and it tries again by itself).
 
 **After the paste, run the import once** (`scripts/catalogue/README.md`). It writes `field_sources` into
 every detail row, which until then holds `{}`, and brings back the banned places earlier runs hid. It
