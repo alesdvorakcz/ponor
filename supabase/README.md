@@ -658,6 +658,32 @@ commit;
 not exists` skips the column, and `create or replace function` replaces the function with itself.
 Existing rows get `{}`, which the page reads as no field naming its sources.
 
+It also says where a place came from. `source` is a word on both catalogue tables: `osm` for a place
+imported from OpenStreetMap, null for a diver's or the admin's own. Like `region_id`, it is the import's
+to write and a phone's push never touches it, so the column goes in and the places the import made get
+the word:
+
+```sql
+begin;
+alter table public.dive_sites add column if not exists source text;
+alter table public.dive_centers add column if not exists source text;
+
+update public.dive_sites as s set source = 'osm', updated_at = now()
+  from public.catalogue_provenance as p
+ where p.source = 'osm' and p.place_table = 'dive_sites' and p.place_id = s.id
+   and s.source is distinct from 'osm';
+
+update public.dive_centers as s set source = 'osm', updated_at = now()
+  from public.catalogue_provenance as p
+ where p.source = 'osm' and p.place_table = 'dive_centers' and p.place_id = s.id
+   and s.source is distinct from 'osm';
+commit;
+```
+
+The backfill stamps `updated_at`, so every phone pulls the change once, the whole catalogue through the
+paged pulls. Pasted a second time it changes nothing: `add column if not exists` skips the columns, and
+the `is distinct from` test leaves a place that already says `osm` unstamped.
+
 **A build from before #93 keeps working.** It reads the document through a parser that keeps what it
 knows and ignores the rest, so the new key passes by.
 

@@ -55,6 +55,7 @@ const site = (over: Partial<PulledSite> = {}): PulledSite => ({
   minDepthM: null,
   research: null,
   notice: null,
+  source: null,
   createdBy: 'diver-1',
   status: 'active',
   mergedInto: null,
@@ -78,6 +79,7 @@ const centre = (over: Partial<PulledCenter> = {}): PulledCenter => ({
   services: [],
   agencies: [],
   description: null,
+  source: null,
   createdBy: 'diver-1',
   status: 'active',
   mergedInto: null,
@@ -172,6 +174,24 @@ describe('creating a site on the boat (§2.3, §5)', () => {
     expect(created.research).toBeNull();
     expect(created.notice).toBeNull();
     expect(created.minDepthM).toBe(4);
+  });
+
+  it('cannot set where a place came from on a create, site or centre (#93)', async () => {
+    // `source` is the import's: push_changes never takes it, so a create that stored one would read
+    // back different from the server.
+    const site = await createDiveSite(db, { name: 'Shark Point', source: 'osm' } as unknown as Parameters<typeof createDiveSite>[1]);
+    const centre = await createDiveCenter(db, { name: 'Emperor', source: 'osm' } as unknown as Parameters<typeof createDiveCenter>[1]);
+
+    expect(site.source).toBeNull();
+    expect(centre.source).toBeNull();
+  });
+
+  it('stores the source a pull delivers, on a site and on a centre (#93)', async () => {
+    await applyPulledDiveSites(db, [site({ source: 'osm' } as Partial<PulledSite>)]);
+    await applyPulledDiveCenters(db, [centre({ source: 'osm' } as Partial<PulledCenter>)]);
+
+    expect((await getDiveSite(db, 'site-1'))?.source).toBe('osm');
+    expect((await getDiveCenter(db, 'centre-1'))?.source).toBe('osm');
   });
 
   it('creates a centre the same way, with its own facts', async () => {

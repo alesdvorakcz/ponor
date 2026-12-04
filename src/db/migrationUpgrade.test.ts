@@ -403,3 +403,23 @@ describe('0015: a download can be picked up where it stopped (#76)', () => {
     ]);
   });
 });
+
+describe('0016: a place says where it came from (#93)', () => {
+  it('adds a nullable source to sites and centres that already hold rows', () => {
+    const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0016_'));
+    expect(target).toBeGreaterThan(0);
+    expect(journal.entries[target - 1]?.tag).toBe('0015_pull_position');
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-12-04T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dive_sites (id, name, created_at, updated_at, dirty) values ('s1', 'Kotelna', '${stamp}', '${stamp}', 0);
+       insert into dive_centers (id, name, created_at, updated_at, dirty) values ('c1', 'Aqua', '${stamp}', '${stamp}', 0)`,
+    );
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(sqlite.prepare(`select id, name, source from dive_sites`).all()).toEqual([{ id: 's1', name: 'Kotelna', source: null }]);
+    expect(sqlite.prepare(`select id, name, source from dive_centers`).all()).toEqual([{ id: 'c1', name: 'Aqua', source: null }]);
+  });
+});

@@ -79,6 +79,8 @@ export const SET_CAPS: Record<CatalogueTable, Readonly<Record<string, { items: n
 export const UNCAPPED_TEXT_COLUMNS: Readonly<Record<string, string>> = {
   status:
     "the admin's alone (§5's merge queue): push_changes never writes it, so no client can lengthen it",
+  source:
+    "the import's alone (#93): push_changes never writes it, so no client can lengthen it, and the import writes a short word",
 };
 
 const isHighSurrogate = (unit: number) => unit >= 0xd800 && unit <= 0xdbff;

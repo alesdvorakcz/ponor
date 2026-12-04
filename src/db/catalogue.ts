@@ -108,6 +108,7 @@ function newLocalRow() {
  *   · `regionId` / `research` / `notice`
  *                              #91: research and the admin write them, and `push_changes`
  *                              leaves them alone, as it leaves `status`.
+ *   · `source`                #93: the import writes where a place came from, `push_changes` leaves it alone.
  *   · id / the stamps / dirty  as everywhere else: consequences of a write, never its subject.
  */
 const SERVER_AUTHORED = [
@@ -122,6 +123,7 @@ const SERVER_AUTHORED = [
   'regionId',
   'research',
   'notice',
+  'source',
 ] as const;
 type ServerAuthored = (typeof SERVER_AUTHORED)[number];
 

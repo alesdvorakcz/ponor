@@ -40,6 +40,7 @@ function site(n: number): PulledSite {
     minDepthM: null,
     research: null,
     notice: null,
+    source: null,
     altitudeM: null,
     createdBy: null,
     status: 'active',

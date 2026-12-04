@@ -261,6 +261,8 @@ $$;
 --     carries its key) protects a column from a build that does not know it, not from one that
 --     does: a diver's unsent edit of their own site holds the null the phone had before research
 --     ran, and would overwrite what research set. So push leaves all three alone, as `status`.
+--   · dive_sites.source and dive_centers.source (#93) — where an imported place came from (`osm`).
+--     The import writes it; a phone never does, for the reason above, so push leaves it alone.
 --   · dive_sites.status / merged_into and the same pair on dive_centers — §5 makes the merge
 --     queue the ADMIN's, worked in Studio: "an admin setting status to merged with
 --     merged_into pointing at the survivor". A device holding a stale catalogue copy must not

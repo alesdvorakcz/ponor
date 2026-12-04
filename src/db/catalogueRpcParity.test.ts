@@ -940,6 +940,7 @@ describe('suggest_site_edit and the review queue (DESIGN.md §5)', () => {
       "the note. #54 decides whether a suggestion may propose one, with the form that would.",
     research: "#91: research's verdict on the place, the import's and the admin's to write.",
     notice: '#91: as `research` — whether a place is sensitive or diving there is prohibited.',
+    source: "#93: where an imported place came from, the import's to write and never a diver's to propose.",
     min_depth_m: '#91 adds the column and no form proposes it yet. #54 rewrites this function for ' +
       'its review queue and #93 for researched detail; the shallowest depth joins the allow-list ' +
       "there, beside `max_depth_m`, so this file stays out of #91's paste.",
