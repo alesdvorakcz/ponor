@@ -62,7 +62,8 @@ export type VariantFigures =
   | { kind: 'ends'; shallow: [number, number] | number; deep: [number, number] | number }
   | { kind: 'list'; values: (number | string)[] };
 
-type VariantRow = 'visibility' | 'water' | 'siteDepth' | 'current' | 'wreck' | 'waterBody';
+/** The rows a variants line can stand under. */
+export type VariantRow = 'visibility' | 'water' | 'siteDepth' | 'current' | 'wreck' | 'waterBody';
 
 const numbersOf = (details: SiteDetails, field: string): number[] =>
   (details.variants.find((variant) => variant.field === field)?.values ?? []).flatMap((entry) =>

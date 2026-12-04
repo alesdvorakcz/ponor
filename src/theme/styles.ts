@@ -366,6 +366,18 @@ export const MAP_LABEL_PILL_MAX = MAP_LABEL_MAX - 8;
  * (`placeLabels` and `estimateLabelWidth`, domain/mapLabels.ts, by way of DiveMap). Placing a name
  * and drawing it from two copies of these numbers would agree only until one of them changed.
  */
+/**
+ * **The site page's region line** (#93): its leading and the air above and below it, which make a
+ * 26 pt box, and the slop that lifts that box to §0.5's 48 — the spec's "48 pt target through hit
+ * slop", because a 48 pt line would part the head's name, line and summary, which the board sets
+ * 5 apart. `DiveSiteScreen` hands the slop to the line's `Pressable`; styles.test.ts names the
+ * exemption and requires the slop to be there.
+ */
+const SITE_REGION_LINE = 16;
+const SITE_REGION_PAD = 5;
+const SITE_REGION_SLOP = (48 - SITE_REGION_LINE - 2 * SITE_REGION_PAD) / 2;
+export const SITE_REGION_HIT_SLOP = { top: SITE_REGION_SLOP, bottom: SITE_REGION_SLOP } as const;
+
 export const MAP_LABEL_METRICS = {
   height: MAP_LABEL_HEIGHT,
   gap: MAP_LABEL_GAP,
@@ -5555,6 +5567,253 @@ function build(scheme: ColorScheme) {
     siteFactsNoteText: {
       ...nameMeta,
       lineHeight: 16,
+    },
+    // ------------------------------------------------------------------------------------
+    // The site page's researched detail (#93, board b93) — every colour ink or muted (§0.1)
+    // ------------------------------------------------------------------------------------
+    // **The line under a site's name — `Indonesia · Bali`**: mono 11.5 muted, the summary's face,
+    // 5 above and below as the board's head spaces its lines. It opens the Sites directory on the
+    // region, so its box is a control: 26 tall, and `SITE_REGION_HIT_SLOP` (below the sheet) lifts
+    // it to §0.5's 48 — the spec's "through hit slop", since a 48 tall line would part the head.
+    siteRegionLine: {
+      paddingHorizontal: CONTENT_INSET,
+      paddingVertical: SITE_REGION_PAD,
+    },
+    siteRegion: {
+      ...nameMeta,
+      lineHeight: SITE_REGION_LINE,
+    },
+    // **A mark card** (strip 4's pick A): a `surface` card under the name with a 1.5 ring in ink, the
+    // mark's 22 pt glyph, its name (Archivo SemiBold 15) and one sentence (14/20). No colour.
+    noticeCard: {
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 2,
+      paddingBottom: 12,
+    },
+    noticeCardBox: {
+      flexDirection: 'row',
+      gap: 12,
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      borderColor: theme.fg,
+      backgroundColor: theme.surface,
+    },
+    noticeCardWords: {
+      flex: 1,
+      gap: 4,
+    },
+    noticeCardTitle: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 15,
+      lineHeight: 20,
+      color: theme.fg,
+    },
+    noticeCardText: {
+      fontFamily: fonts.sans,
+      fontSize: 14,
+      lineHeight: 20,
+      color: theme.fg,
+    },
+    // **A text's raised source numbers** (strip 2): mono 9.5 muted, after the text's last word. A
+    // nested `Text` cannot be offset on iOS, so the numbers ride in an inline `View` inside the
+    // paragraph, raised by a transform that moves the drawing and not the line (`sourceRefText`
+    // is their face). Not a control: §0.5's floor would part the sentence.
+    sourceRef: {
+      marginLeft: 2,
+      transform: [{ translateY: -5 }],
+    },
+    sourceRefText: {
+      fontFamily: fonts.mono,
+      fontSize: 9.5,
+      letterSpacing: 0.2,
+      color: theme.fgMuted,
+    },
+    // **The one *Sources 2 · 3* line closing a section of rows** — muted mono 11.5 on a hairline.
+    sectionSources: {
+      ...nameMeta,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 8,
+      paddingBottom: 4,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    // **A fact row that can carry a line under it** — the board's row: the label and value on one
+    // line, and a disputed row's *sources give …* (or *Suitable for*'s own wording) hanging under
+    // the value, 2 apart. The padding makes a single line the same 48 `formField` gives The site's
+    // rows elsewhere; the hairline on its top edge is every row's (§0.6).
+    siteFactRow: {
+      minHeight: 48,
+      justifyContent: 'center',
+      gap: 2,
+      paddingVertical: 12,
+      paddingHorizontal: CONTENT_INSET,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    siteFactRowLine: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+    },
+    // The line under a row — a disputed row's *sources give …*, and the sources' own wording under
+    // *Suitable for*, a note about the row rather than a row: `monoAside`, right-aligned under the
+    // value, kept 40 off the label's edge so a long sentence wraps under the value.
+    variantLine: {
+      ...monoAside,
+      textAlign: 'right',
+      paddingLeft: 40,
+    },
+    // A disputed tile field (the water body): one muted line under the tiles naming the field.
+    tileVariantLine: {
+      ...monoAside,
+      paddingHorizontal: CONTENT_INSET,
+      paddingBottom: 10,
+    },
+    // **The *Best months* strip** (strip 11's row): the led label, then twelve cells — a localised
+    // initial over a 3 pt bar, the chosen months in ink (Plex Mono Medium) on an ink bar, the rest
+    // muted on a hairline bar.
+    monthStrip: {
+      gap: 10,
+      paddingTop: 12,
+      paddingBottom: 14,
+      paddingHorizontal: CONTENT_INSET,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    monthStripCells: {
+      flexDirection: 'row',
+      gap: 4,
+    },
+    monthStripCell: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 5,
+    },
+    monthStripInitial: {
+      fontFamily: fonts.mono,
+      fontSize: 11,
+      color: theme.fgMuted,
+    },
+    monthStripInitialOn: {
+      fontFamily: fonts['mono-medium'],
+      color: theme.fg,
+    },
+    monthStripBar: {
+      height: 3,
+      alignSelf: 'stretch',
+      borderRadius: 2,
+      backgroundColor: theme.border,
+    },
+    monthStripBarOn: {
+      backgroundColor: theme.fg,
+    },
+    // *What to expect* and *Hazards*: one text a row, Archivo 15/21 in ink, on the row hairline.
+    siteTextRow: {
+      paddingVertical: 12,
+      paddingHorizontal: CONTENT_INSET,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    siteTextRowText: {
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      lineHeight: 21,
+      color: theme.fg,
+    },
+    // *History*: one paragraph, Archivo 15/22, under its heading.
+    siteHistory: {
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      lineHeight: 22,
+      color: theme.fg,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 2,
+      paddingBottom: 8,
+    },
+    // **The quiet line** (strip 7): where *Conditions* would begin on a place known to have detail
+    // this phone has never held and could not fetch — muted mono on a hairline, 6 under the map card.
+    quietLine: {
+      ...monoAside,
+      marginHorizontal: CONTENT_INSET,
+      marginTop: 6,
+      paddingVertical: 14,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    // **A numbered source** at the page's foot: the number in a 16 column, the title in ink, its
+    // publisher and the day it was read in muted mono, and a drawn ↗ when it opens. 56 tall, a
+    // control when it has an address (`openWebsite`).
+    sourceRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      minHeight: 56,
+      paddingVertical: 10,
+      paddingHorizontal: CONTENT_INSET,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    sourceRowNumber: {
+      width: 16,
+      alignSelf: 'flex-start',
+      paddingTop: 1,
+      fontFamily: fonts.mono,
+      fontSize: 12,
+      color: theme.fgMuted,
+    },
+    sourceRowWords: {
+      flex: 1,
+      gap: 3,
+    },
+    sourceRowTitle: {
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      lineHeight: 20,
+      color: theme.fg,
+    },
+    sourceRowMeta: {
+      fontFamily: fonts.mono,
+      fontSize: 11,
+      color: theme.fgMuted,
+    },
+    // The ↗'s size and ink, read by the drawing (`SourcesSection`), never painted from elsewhere.
+    sourceRowLink: {
+      width: 14,
+      height: 14,
+      color: theme.fgMuted,
+    },
+    // **The credit** at the foot of a site's or a centre's page: muted mono 11.5 lines on a
+    // hairline — research's, OpenStreetMap's (the licence asks for it), and the phone's copy.
+    credit: {
+      gap: 6,
+      paddingTop: 12,
+      paddingBottom: 6,
+      paddingHorizontal: CONTENT_INSET,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    creditText: monoAside,
+    // **_All 14 dives here_** under the two latest dives (strip 10): a 48 row in ink on the row
+    // hairline. No chevron: §0.6 spends it on disclosure in place, never on navigation.
+    allRow: {
+      minHeight: 48,
+      justifyContent: 'center',
+      paddingHorizontal: CONTENT_INSET,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    allRowLabel: settingsRowInk,
+    // The page of every dive at a place (`SiteDivesScreen`): the title and the name line on the
+    // column, then the rows edge to edge, each on its own hairline, with no gap between.
+    siteDivesContent: {
+      paddingTop: SCREEN_HEADING_TOP,
+    },
+    siteDivesHead: {
+      gap: 6,
+      paddingBottom: 12,
     },
     // ------------------------------------------------------------------------------------
     // The site and centre picker (issue #19, `PlacePickerScreen`)

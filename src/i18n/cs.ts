@@ -1080,6 +1080,44 @@ export const cs = {
         'Zatím žádné potápěčské lokality. U ponoru klepněte na „Lokalita“ a napište název — lokalitu najdete, nebo vytvoříte novou. Další synchronizace stáhne ty komunitní.',
       noMatches: 'Hledání neodpovídá žádná lokalita.',
       useThisSite: 'Použít tuto lokalitu',
+      conditions: 'Podmínky',
+      expect: 'Co vás čeká',
+      hazards: 'Nebezpečí',
+      history: 'Historie',
+      sources: 'Zdroje',
+      sourcesLine: 'Zdroje {{list}}',
+      sourceRefs: 'zdroje {{list}}',
+      water: 'Voda',
+      bestMonths: 'Nejlepší měsíce',
+      /** *Proud* is masculine, so the adjectives are too. */
+      current: { none: 'Žádný', mild: 'Slabý', moderate: 'Střední', strong: 'Silný', variable: 'Proměnlivý' },
+      sourcesGive: 'zdroje uvádějí {{value}}',
+      /** Leden, únor, březen, duben, květen, červen, červenec, srpen, září, říjen, listopad, prosinec. */
+      monthInitials: 'L Ú B D K Č Č S Z Ř L P',
+      mark: {
+        prohibited: 'Potápění zakázáno',
+        sensitive: 'Hrob nebo pietní místo',
+        unclear: 'Nepotvrzené místo',
+        unclearText:
+          'Nepodařilo se nám ověřit, že se potápí právě tady. Než vyrazíte, ověřte si to u místního centra.',
+      },
+      credit: {
+        researched_one: 'Prozkoumáno {{date}} · {{count, figure}} zdroj. Texty jsou vlastními slovy Ponoru.',
+        researched_few: 'Prozkoumáno {{date}} · {{count, figure}} zdroje. Texty jsou vlastními slovy Ponoru.',
+        researched_many: 'Prozkoumáno {{date}} · {{count, figure}} zdroje. Texty jsou vlastními slovy Ponoru.',
+        researched_other: 'Prozkoumáno {{date}} · {{count, figure}} zdrojů. Texty jsou vlastními slovy Ponoru.',
+        osm: 'Data o místě © přispěvatelé OpenStreetMap, ODbL.',
+        saved: 'Uloženo v telefonu {{date}} · jste offline',
+      },
+      quietLine: 'Historie, podmínky a zdroje se načtou, až budete online.',
+      sourceRead: 'čteno {{date}}',
+      /** The board's own words for the section and its page. */
+      yourDivesHere: 'Vaše ponory',
+      yourDivesHereCount: 'Vaše ponory · {{count, figure}}',
+      allDivesHere_one: '{{count, figure}} ponor tady',
+      allDivesHere_few: 'Všechny {{count, figure}} ponory tady',
+      allDivesHere_many: 'Všech {{count, figure}} ponorů tady',
+      allDivesHere_other: 'Všech {{count, figure}} ponorů tady',
     },
 
     centre: {

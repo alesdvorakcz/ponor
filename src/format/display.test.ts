@@ -93,6 +93,15 @@ import {
   diveSiteLabel,
   unnamedSite,
   withAlsoCalled,
+  formatCreditLine,
+  formatMonthsLabel,
+  formatRegionLine,
+  formatSiteCurrent,
+  formatSiteRange,
+  formatSourceMeta,
+  formatSourceTitle,
+  formatStampDate,
+  formatVariants,
 } from './display';
 import { UNIT_SYSTEMS } from './units';
 import { setActiveLanguage } from '../i18n';
@@ -2232,5 +2241,229 @@ describe('formatFeature', () => {
 
   it('is null for a token this build does not know (store-and-flag: never drawn)', () => {
     expect(formatFeature('cavern')).toBeNull();
+  });
+});
+
+
+// ---------------------------------------------------------------------------------------
+// The site page's figures and words (#93)
+// ---------------------------------------------------------------------------------------
+
+describe('formatSiteRange', () => {
+  it('reads a range of a site’s depth, visibility or water, the unit once after the pair', () => {
+    expect(formatSiteRange(5, 30, 'depth', 'metric')).toBe('5–30 m');
+    expect(formatSiteRange(10, 25, 'visibility', 'metric')).toBe('10–25 m');
+    expect(formatSiteRange(23, 28, 'temperature', 'metric')).toBe('23–28 °C');
+  });
+
+  // A catalogue figure is no gauge reading: it keeps the decimal it has and is never padded to one.
+  it('keeps a decimal the figure has, and adds none it lacks', () => {
+    expect(formatSiteRange(null, 42, 'depth', 'metric')).toBe('42 m');
+    expect(formatSiteRange(4.5, 27.4, 'depth', 'metric')).toBe('4.5–27.4 m');
+  });
+
+  it('reads one figure when only one end is known, or both read alike', () => {
+    expect(formatSiteRange(5, null, 'depth', 'metric')).toBe('5 m');
+    expect(formatSiteRange(null, 24, 'depth', 'metric')).toBe('24 m');
+    expect(formatSiteRange(21.2, 21.4, 'temperature', 'metric')).toBe('21 °C');
+  });
+
+  it('is null when neither end is a figure it can show', () => {
+    expect(formatSiteRange(null, null, 'depth', 'metric')).toBeNull();
+    expect(formatSiteRange(Number.NaN, null, 'visibility', 'metric')).toBeNull();
+    // A depth or a visibility below nothing is no reading; a water temperature below zero is.
+    expect(formatSiteRange(-3, null, 'depth', 'metric')).toBeNull();
+    expect(formatSiteRange(-1, 4, 'temperature', 'metric')).toBe('-1–4 °C');
+  });
+
+  it('puts the lower figure first whatever order the ends come in', () => {
+    expect(formatSiteRange(30, 5, 'depth', 'metric')).toBe('5–30 m');
+  });
+
+  it('follows the diver’s units', () => {
+    expect(formatSiteRange(5, 30, 'depth', 'imperial')).toBe('16–98 ft');
+    expect(formatSiteRange(10, 25, 'visibility', 'imperial')).toBe('33–82 ft');
+    expect(formatSiteRange(23, 28, 'temperature', 'imperial')).toBe('73–82 °F');
+  });
+
+  it('writes the language’s decimal separator', () => {
+    setActiveLanguage('cs');
+    try {
+      expect(formatSiteRange(4.5, 27.4, 'depth', 'metric')).toBe('4,5–27,4 m');
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+});
+
+describe('formatVariants', () => {
+  it('says a quantity’s spread from the lowest figure to the highest', () => {
+    expect(formatVariants({ kind: 'spread', low: 10, high: 40 }, 'visibility', 'metric')).toBe('sources give 10–40 m');
+    expect(formatVariants({ kind: 'spread', low: 23, high: 29 }, 'water', 'metric')).toBe('sources give 23–29 °C');
+    expect(formatVariants({ kind: 'spread', low: 5, high: 35 }, 'siteDepth', 'metric')).toBe('sources give 5–35 m');
+  });
+
+  it('says a site depth’s two ends apart, an undisputed end as its one figure', () => {
+    expect(formatVariants({ kind: 'ends', shallow: [5, 9], deep: [28, 35] }, 'siteDepth', 'metric')).toBe(
+      'sources give 5–9 m … 28–35 m',
+    );
+    expect(formatVariants({ kind: 'ends', shallow: 5, deep: [28, 35] }, 'siteDepth', 'metric')).toBe(
+      'sources give 5 m … 28–35 m',
+    );
+  });
+
+  it('lists single values, a current in its words and a year as a year', () => {
+    expect(formatVariants({ kind: 'list', values: ['mild', 'strong'] }, 'current', 'metric')).toBe(
+      'sources give Mild, Strong',
+    );
+    expect(formatVariants({ kind: 'list', values: [1942, 1943] }, 'wreck', 'metric')).toBe('sources give 1942, 1943');
+    expect(formatVariants({ kind: 'list', values: ['ocean', 'lake'] }, 'waterBody', 'metric')).toBe(
+      'sources give Ocean, Lake',
+    );
+  });
+
+  it('keeps a word it does not know as the word', () => {
+    expect(formatVariants({ kind: 'list', values: ['tidal'] }, 'current', 'metric')).toBe('sources give Tidal');
+  });
+
+  it('converts and words it in Czech', () => {
+    setActiveLanguage('cs');
+    try {
+      expect(formatVariants({ kind: 'ends', shallow: [5, 9], deep: [28, 35] }, 'siteDepth', 'imperial')).toBe(
+        'zdroje uvádějí 16–30 ft … 92–115 ft',
+      );
+      expect(formatVariants({ kind: 'list', values: [1942, 1943] }, 'wreck', 'metric')).toBe('zdroje uvádějí 1942, 1943');
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+});
+
+describe('formatMonthsLabel', () => {
+  it('names the months in the calendar’s order, each once', () => {
+    expect(formatMonthsLabel([8, 6, 7, 6])).toBe('Jun, Jul, Aug');
+  });
+
+  it('skips what is not a month', () => {
+    expect(formatMonthsLabel([0, 13, 4.5, 12])).toBe('Dec');
+    expect(formatMonthsLabel([])).toBe('');
+  });
+
+  it('reads the app’s own month words in Czech', () => {
+    setActiveLanguage('cs');
+    try {
+      expect(formatMonthsLabel([6, 7])).toBe('6, 7');
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+});
+
+describe('formatSiteCurrent', () => {
+  it('names a current, and keeps an unknown word as the word', () => {
+    expect(formatSiteCurrent('none')).toBe('None');
+    expect(formatSiteCurrent('variable')).toBe('Variable');
+    expect(formatSiteCurrent('tidal')).toBe('Tidal');
+    setActiveLanguage('cs');
+    try {
+      expect(formatSiteCurrent('mild')).toBe('Slabý');
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+});
+
+describe('formatRegionLine', () => {
+  afterEach(() => {
+    setActiveLanguage('en');
+  });
+
+  it('names the country in the app’s language and the region as stored', () => {
+    expect(formatRegionLine('ID', 'Bali')).toBe('Indonesia · Bali');
+    setActiveLanguage('cs');
+    expect(formatRegionLine('ID', 'Bali')).toBe('Indonésie · Bali');
+  });
+
+  it('says either alone, and nothing for neither', () => {
+    expect(formatRegionLine('CZ', null)).toBe('Czechia');
+    expect(formatRegionLine(null, 'Red Sea')).toBe('Red Sea');
+    expect(formatRegionLine(null, null)).toBeNull();
+    expect(formatRegionLine('  ', null)).toBeNull();
+  });
+
+  it('keeps a country it cannot name as it was stored', () => {
+    expect(formatRegionLine('Czechia', null)).toBe('Czechia');
+  });
+});
+
+describe('formatStampDate', () => {
+  it('reads a calendar date as the app writes one', () => {
+    expect(formatStampDate('2026-12-01')).toBe('1 Dec 2026');
+  });
+
+  it('reads a timestamp as the day it fell on', () => {
+    expect(formatStampDate('2026-12-01T12:00:00.000Z')).toBe('1 Dec 2026');
+  });
+
+  it('hands back what it cannot read rather than inventing a date', () => {
+    expect(formatStampDate('last winter')).toBe('last winter');
+  });
+});
+
+describe('a source on the site page', () => {
+  const source = { title: 'USAT Liberty', publisher: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/USAT_Liberty', readAt: '2026-12-01' };
+
+  it('is called by its title, its publisher under it with the day it was read', () => {
+    expect(formatSourceTitle(source)).toBe('USAT Liberty');
+    expect(formatSourceMeta(source)).toBe('Wikipedia · read 1 Dec 2026');
+  });
+
+  it('is called by its publisher when it has no title, which is then not said twice', () => {
+    expect(formatSourceTitle({ ...source, title: null })).toBe('Wikipedia');
+    expect(formatSourceMeta({ ...source, title: null })).toBe('read 1 Dec 2026');
+  });
+
+  it('is called by its address when it has neither', () => {
+    expect(formatSourceTitle({ ...source, title: null, publisher: null })).toBe('en.wikipedia.org');
+    expect(formatSourceTitle({ ...source, title: null, publisher: null, url: 'not a url' })).toBe('not a url');
+    expect(formatSourceTitle({ title: null, publisher: null, url: null, readAt: null })).toBeNull();
+  });
+
+  it('has no meta line with nothing to say', () => {
+    expect(formatSourceMeta({ title: 'X', publisher: null, url: null, readAt: null })).toBeNull();
+  });
+
+  it('says when it was read in Czech', () => {
+    setActiveLanguage('cs');
+    try {
+      expect(formatSourceMeta(source)).toBe('Wikipedia · čteno 1. 12. 2026');
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+});
+
+describe('formatCreditLine', () => {
+  afterEach(() => {
+    setActiveLanguage('en');
+  });
+
+  it('says where the page’s words came from, and that the copy is the phone’s', () => {
+    expect(formatCreditLine({ kind: 'researched', at: '2026-12-01T09:00:00Z', count: 7 })).toBe(
+      'Researched 1 Dec 2026 from 7 sources. The texts are Ponor\'s own words.',
+    );
+    expect(formatCreditLine({ kind: 'researched', at: '2026-12-01', count: 1 })).toBe(
+      'Researched 1 Dec 2026 from 1 source. The texts are Ponor\'s own words.',
+    );
+    expect(formatCreditLine({ kind: 'osm' })).toBe('Place data © OpenStreetMap contributors, ODbL.');
+    expect(formatCreditLine({ kind: 'saved', at: '2026-12-04' })).toBe('Saved on this phone 4 Dec 2026 · you\'re offline');
+  });
+
+  it('declines the count of sources through Czech’s forms', () => {
+    setActiveLanguage('cs');
+    const line = (count: number) => formatCreditLine({ kind: 'researched', at: '2026-12-01', count });
+    expect(line(1)).toBe('Prozkoumáno 1. 12. 2026 · 1 zdroj. Texty jsou vlastními slovy Ponoru.');
+    expect(line(3)).toBe('Prozkoumáno 1. 12. 2026 · 3 zdroje. Texty jsou vlastními slovy Ponoru.');
+    expect(line(7)).toBe('Prozkoumáno 1. 12. 2026 · 7 zdrojů. Texty jsou vlastními slovy Ponoru.');
   });
 });

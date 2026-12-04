@@ -9,6 +9,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
+import { useDiveRegions } from '../db/useDiveRegions';
 import { useDiveSites, type DiveSiteListState } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { assignDiveNumbers } from '../domain/diveNumber';
@@ -16,7 +17,11 @@ import { dive } from '../domain/diveFixture';
 import { type ProfilePoint } from '../domain/profile';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { SITE_DEFAULT_FIELDS, type SiteDefaultField } from '../domain/siteDefaults';
-import { type Dive, type DiveSite } from '../domain/types';
+import { parseSiteDetails, type SiteDetails } from '../domain/siteDetails';
+import { type SiteDetailsState } from '../domain/sitePage';
+import { type Dive, type DiveRegion, type DiveSite } from '../domain/types';
+import { useSiteDetails } from '../hooks/useSiteDetails';
+import { openWebsite } from '../platform/openWebsite';
 import { setActiveLanguage } from '../i18n';
 import { completePlacePick, placePickRequest, type PlacePickRequest } from '../navigation/placePick';
 import { unnamedSite } from '../format/display';
@@ -31,6 +36,14 @@ jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 // above is: a live database read this screen must be renderable without.
 jest.mock('../db/useDiveSampleShapes', () => ({ useDiveSampleShapes: jest.fn() }));
 jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));
+// #93: the rich document and the region list are reads of their own, each at its own seam —
+// `useSiteDetails.test.tsx` and `useDiveRegions.test.ts` prove the reads.
+jest.mock('../hooks/useSiteDetails', () => ({ useSiteDetails: jest.fn() }));
+jest.mock('../db/useDiveRegions', () => ({ useDiveRegions: jest.fn() }));
+jest.mock('../platform/openWebsite', () => ({
+  ...jest.requireActual('../platform/openWebsite'),
+  openWebsite: jest.fn(),
+}));
 // The hand-back registry at its own seam, as the picker's and the create page's suites mock it:
 // `placePick.test.ts` proves what completing does to the form and the stack.
 jest.mock('../navigation/placePick', () => ({
@@ -50,6 +63,14 @@ const mockUseUnitSystem = useUnitSystem as jest.MockedFunction<typeof useUnitSys
 const mockParams = useLocalSearchParams as jest.MockedFunction<typeof useLocalSearchParams>;
 const mockRequest = placePickRequest as jest.MockedFunction<typeof placePickRequest>;
 const mockComplete = completePlacePick as jest.MockedFunction<typeof completePlacePick>;
+const mockUseSiteDetails = useSiteDetails as jest.MockedFunction<typeof useSiteDetails>;
+const mockUseDiveRegions = useDiveRegions as jest.MockedFunction<typeof useDiveRegions>;
+const mockOpenWebsite = openWebsite as jest.MockedFunction<typeof openWebsite>;
+
+/** The region list a phone holds, as `useDiveRegions` hands it over. */
+function regionsState(regions: DiveRegion[]) {
+  return { regions, byId: new Map(regions.map((region) => [region.id, region])), resolved: true, error: undefined };
+}
 
 /**
  * **A site in the shape §2.3 actually writes: a name, and whatever the dive that created it
@@ -118,6 +139,11 @@ beforeEach(() => {
   (router.back as jest.Mock).mockClear();
   mockRequest.mockReset();
   mockComplete.mockReset();
+  // A place research has not reached, the server answered and has nothing: the page as it was
+  // before #93, which every test below that is not about research reads.
+  mockUseSiteDetails.mockReturnValue({ kind: 'fresh', details: null });
+  mockUseDiveRegions.mockReturnValue(regionsState([]));
+  mockOpenWebsite.mockReset();
 });
 
 // Task 6's row sparkline: a small hand-rolled series, enough to prove the wiring reaches the
@@ -163,7 +189,7 @@ it('is worth opening for a site that has nothing but a name', async () => {
   const text = textIn(t);
   expect(text).toContain('Kotelna');
   expect(text).toContain('2 dives · deepest 18.2 m · 8–12 °C');
-  expect(text).toContain('Your dives');
+  expect(text).toContain('Your dives here · 2');
   // ...and the dives themselves, not merely a count of them.
   expect(text).toContain('18.2');
 });
@@ -200,7 +226,7 @@ it('puts what a site gives a new dive among its facts, and says which rows those
   const lines = textIn(t);
   expect(lines).toContain('The site');
   expect(lines).not.toContain('Site defaults');
-  expect(lines).toContain('42.0 m');
+  expect(lines).toContain('42 m');
   // The salinity as its own row; the water body and the way in as tiles; no shared *Water* row.
   expect(labelsIn(t)).toContain('Salinity');
   expect(lines).toContain('Fresh');
@@ -214,7 +240,7 @@ it('puts what a site gives a new dive among its facts, and says which rows those
     'Salinity, Water body and Entry fill in when you change a dive’s site to this one, over anything already there.',
   );
   // The note closes the cluster: under its last row.
-  expect(lines.indexOf(noteIn(t)!)).toBeGreaterThan(lines.indexOf('Country'));
+  expect(lines.indexOf(noteIn(t)!)).toBeGreaterThan(lines.indexOf('Fresh'));
 });
 
 /**
@@ -232,7 +258,8 @@ it('says the site’s own depth and the diver’s deepest dive here as two diffe
   const text = textIn(await show());
   expect(text).toContain('1 dive · deepest 18.2 m · 12 °C');
   expect(text).toContain('Site depth');
-  expect(text).toContain('42.0 m');
+  // A place's own depth is a catalogue figure, never padded to a gauge's decimal (#93).
+  expect(text).toContain('42 m');
   expect(text).not.toContain('Depth');
 });
 
@@ -370,11 +397,12 @@ it('draws no entry row for a site that records none', async () => {
   expect(lines).not.toContain('Entry');
 });
 
-it('draws the cluster with no note when it knows only the place', async () => {
+// Since #93 the country is the line under the name, not a row: a site that knows only where it is
+// names its country there and draws no cluster at all.
+it('names the country under the name, and draws no cluster, when it knows only the place', async () => {
   mockUseDiveSites.mockReturnValue(catalogueState([rock({ country: 'CZ' })]));
   const t = await show();
-  expect(textIn(t)).toContain('The site');
-  expect(textIn(t)).toContain('CZ');
+  expect(textIn(t)).toEqual(['‹ Back', 'Kotelna', 'Czechia']);
   expect(noteIn(t)).toBeUndefined();
 });
 
@@ -453,12 +481,12 @@ it("passes each dive its own series from useDiveSampleShapes() through to its ro
   expect(t.root ? t.root.queryAll((n) => n.type === 'RNSVGPath') : []).toHaveLength(1);
 });
 
-// A page opened to ask "what have I done here" answers even when the answer is none — the one
-// place this screen deliberately differs from `formatSiteRow`, which omits a nought.
-it('says 0 dives rather than nothing at all', async () => {
+// #93 (the owner's call, 2026-12-04): a place the diver has not dived says nothing about it — no
+// *0 dives* line and no section — as the board's thin and marked pages draw it.
+it('says nothing about the diver’s dives at a place with none', async () => {
   const text = textIn(await show());
-  expect(text).toContain('0 dives');
-  expect(text).not.toContain('Your dives');
+  expect(text).not.toContain('0 dives');
+  expect(text.some((line) => line.startsWith('Your dives'))).toBe(false);
 });
 
 it('opens a dive from its row', async () => {
@@ -487,6 +515,8 @@ it('states nothing about a catalogue it has not read yet', async () => {
 it('says the site is not here once it has looked', async () => {
   mockUseDiveSites.mockReturnValue(catalogueState([]));
   expect(textIn(await show())).toContain('Site not found.');
+  // #93: and asks the server nothing about a place this phone does not hold.
+  expect(mockUseSiteDetails).toHaveBeenLastCalledWith(undefined);
 });
 
 /**
@@ -553,7 +583,7 @@ it('names the site and reports the logbook failure under it', async () => {
   const text = textIn(await show());
   expect(text).toContain('Kotelna');
   expect(text).toContain(logbookUnreadable());
-  expect(text).toContain('CZ');
+  expect(text).toContain('Czechia');
   // No summary: "0 dives" over an unreadable logbook is a figure with nothing behind it.
   expect(text).not.toContain('0 dives');
 });
@@ -649,7 +679,9 @@ describe('in Czech', () => {
     const t = await show();
     const said = textIn(t);
     expect(said).toContain('Lokalita');
-    expect(said).toContain('Země');
+    // The country is the line under the name (#93), in Czech, and no longer a row.
+    expect(said).toContain('Chorvatsko');
+    expect(said).not.toContain('Země');
     expect(said).toContain('Hloubka lokality');
     expect(said).toContain('Slanost');
     expect(said).toContain('Slaná');
@@ -689,15 +721,17 @@ describe('in Czech', () => {
   it('repaints itself when the language changes under it', async () => {
     await cleanup();
     setActiveLanguage('en');
-    mockUseDiveSites.mockReturnValue(catalogueState([rock({ country: 'HR' })]));
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ country: 'HR', maxDepthM: 20 })]));
     const t = await show();
-    expect(textIn(t)).toContain('Country');
+    expect(textIn(t)).toContain('Croatia');
+    expect(textIn(t)).toContain('Site depth');
 
     await act(() => {
       setActiveLanguage('cs');
     });
-    expect(textIn(t)).toContain('Země');
-    expect(textIn(t)).not.toContain('Country');
+    expect(textIn(t)).toContain('Chorvatsko');
+    expect(textIn(t)).toContain('Hloubka lokality');
+    expect(textIn(t)).not.toContain('Croatia');
   });
 });
 
@@ -736,7 +770,7 @@ it('offers no map for a site with no position', async () => {
 
 it('puts the card under the page’s own lines and above the site’s facts', async () => {
   mockUseDiveSites.mockReturnValue(
-    catalogueState([rock({ country: 'Czechia', latitude: 49.72134, longitude: 16.20311 })]),
+    catalogueState([rock({ country: 'Czechia', maxDepthM: 20, latitude: 49.72134, longitude: 16.20311 })]),
   );
   const lines = textIn(await show());
   expect(lines.indexOf('Show on map')).toBeGreaterThan(lines.indexOf('Kotelna'));
@@ -778,11 +812,12 @@ it('shows the site’s facts in the canvas’s order, each only when filled', as
   );
   const t = await show();
   // The site's types lead the cluster as tiles since issue #6, so they are no longer a labelled row.
-  const labels = ['Suitable for', 'Site depth', 'Altitude', 'Wreck', 'Salinity', 'Other names', 'Country'];
+  // No *Country* since #93: the line under the name says it.
+  const labels = ['Suitable for', 'Site depth', 'Altitude', 'Wreck', 'Salinity', 'Other names'];
   // The rows as drawn, label by label, so the order is the cluster's and not the text's at large.
   expect(labelsIn(t)).toEqual(labels);
   const lines = textIn(t);
-  for (const value of ['Wreck', 'Wall', 'Advanced', '34.0 m', '313 m', 'Teti · sunk 1930', 'Salt', 'Ocean', 'Shore', 'Boat', 'Teti wreck', 'HR']) {
+  for (const value of ['Wreck', 'Wall', 'Advanced', '34 m', '313 m', 'Teti · sunk 1930', 'Salt', 'Ocean', 'Shore', 'Boat', 'Teti wreck', 'Croatia']) {
     expect(lines).toContain(value);
   }
 });
@@ -823,7 +858,7 @@ it('draws no tiles from a site type or way in that is not a list, and still draw
   const t = await show();
   expect(tileWordsIn(t)).toEqual([['Ocean', 'Water body']]);
   expect(labelsIn(t)).toContain('Salinity');
-  expect(labelsIn(t)).toContain('Country');
+  expect(labelsIn(t)).toContain('Other names');
 });
 
 // #69: a blank string is a string, so the guard above let it through, and it drew a tile with no
@@ -920,8 +955,8 @@ it('puts the note under the whole cluster and above the diver’s own dives', as
   const t = await show();
   const lines = textIn(t);
   const note = lines.indexOf(noteIn(t)!);
-  expect(lines.indexOf('Country')).toBeLessThan(note);
-  expect(lines.indexOf('Your dives')).toBeGreaterThan(note);
+  expect(lines.indexOf('Other names')).toBeLessThan(note);
+  expect(lines.indexOf('Your dives here · 1')).toBeGreaterThan(note);
   expect(lines.filter((line) => line === 'The site')).toHaveLength(1);
 });
 
@@ -942,9 +977,10 @@ describe('the new facts in Czech', () => {
   it('names its labels and says the year as a year', async () => {
     mockUseDiveSites.mockReturnValue(catalogueState([teti()]));
     const lines = textIn(await show());
-    for (const label of ['Typ lokality', 'Vhodné pro', 'Hloubka lokality', 'Vrak', 'Jiné názvy', 'Země']) {
+    for (const label of ['Typ lokality', 'Vhodné pro', 'Hloubka lokality', 'Vrak', 'Jiné názvy']) {
       expect(lines).toContain(label);
     }
+    expect(lines).toContain('Chorvatsko');
     expect(lines).toContain('Teti · potopen roku 1930');
   });
 });
@@ -1030,5 +1066,530 @@ describe('opened from a near-match', () => {
       await cleanup();
       setActiveLanguage('en');
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// The researched page (#93, spec 2026-12-04-site-page-design, *The page, top to bottom*)
+// ---------------------------------------------------------------------------------------
+
+const BALI: DiveRegion = {
+  id: 'r-bali',
+  name: 'Bali',
+  countries: ['ID'],
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-01T00:00:00.000Z',
+  deletedAt: null,
+};
+
+/** A Liberty-like place: an OpenStreetMap wreck research verified, in Bali. */
+const liberty = (over: Partial<DiveSite> = {}) =>
+  rock({
+    name: 'Liberty wreck',
+    country: 'ID',
+    regionId: 'r-bali',
+    source: 'osm',
+    research: 'verified',
+    description: 'A cargo ship lying off a black-sand beach.',
+    minDepthM: 5,
+    maxDepthM: 30,
+    siteTypes: ['wreck', 'reef'],
+    waterBody: 'ocean',
+    entry: ['shore'],
+    suitableFor: 'advanced',
+    wreckSunkYear: 1942,
+    altNames: ['Liberty'],
+    latitude: -8.27,
+    longitude: 115.59,
+    ...over,
+  });
+
+/** Its researched document as `site_details` returns it, read by the app's own parser. */
+function libertyDetails(over: Record<string, unknown> = {}): SiteDetails {
+  const details = parseSiteDetails({
+    site_id: 's1',
+    history: { text: 'Torpedoed in 1942 and beached here.', sources: [1, 2, 5] },
+    highlights: [
+      { text: 'A whole hull to swim along from the beach.', sources: [2, 3] },
+      { text: 'Fish schools in the holds.', sources: [3] },
+    ],
+    hazards: [{ text: 'Surge over the entry stones.', sources: [4] }],
+    conditions: {
+      visibility_min_m: 10,
+      visibility_max_m: 25,
+      current: 'mild',
+      best_months: [4, 5, 6, 7, 8, 9, 10],
+      water_temp_min_c: 23,
+      water_temp_max_c: 28,
+    },
+    variants: [
+      { field: 'visibility_max_m', values: [{ value: 40, sources: [2] }, { value: 25, sources: [3] }] },
+      { field: 'water_temp_max_c', values: [{ value: 29, sources: [2] }, { value: 28, sources: [3] }] },
+      { field: 'min_depth_m', values: [{ value: 5, sources: [1] }, { value: 9, sources: [2] }] },
+      { field: 'max_depth_m', values: [{ value: 28, sources: [3] }, { value: 35, sources: [4] }] },
+    ],
+    source_level: { text: 'Fine for any level; the deep stern wants experience.', sources: [2, 3] },
+    notice_text: null,
+    field_sources: {
+      description: [1, 2, 3, 4],
+      visibility_min_m: [2, 3],
+      visibility_max_m: [2, 3],
+      current: [3],
+      best_months: [3],
+      water_temp_min_c: [2, 3],
+      water_temp_max_c: [2, 3],
+      site_types: [2, 3, 4, 6, 7],
+      entry: [2, 3, 4],
+      water_body: [5],
+      suitable_for: [2, 3, 4, 6],
+      min_depth_m: [1, 2, 3, 4, 6],
+      max_depth_m: [1, 2, 3, 4, 6],
+      wreck_sunk_year: [1, 2, 5],
+      alt_name: [1, 6],
+    },
+    sources: [1, 2, 3, 4, 5, 6, 7].map((n) => ({
+      n,
+      kind: 'article',
+      url: `https://example.org/source-${n}`,
+      title: `Source ${n}`,
+      publisher: 'Example',
+      read_at: '2026-12-01',
+    })),
+    researched_at: '2026-12-01T12:00:00.000Z',
+    research_version: 1,
+    updated_at: '2026-12-01T12:00:00.000Z',
+    ...over,
+  });
+  if (details === null) throw new Error('the fixture is no document');
+  return details;
+}
+
+const fresh = (details: SiteDetails | null): SiteDetailsState => ({ kind: 'fresh', details });
+
+/** The strings drawn in one of the sheet's styles, in the page's order. */
+function textsIn(t: RenderResult, style: keyof ReturnType<typeof makeStyles>): string[] {
+  const wanted = makeStyles('light')[style];
+  return allNodes(t)
+    .filter((n) => n.type === 'Text' && [n.props?.style].flat(5).includes(wanted))
+    .map((n) => n.children.filter((c): c is string => typeof c === 'string').join(''));
+}
+
+function nodesIn(t: RenderResult, style: keyof ReturnType<typeof makeStyles>) {
+  const wanted = makeStyles('light')[style];
+  return allNodes(t).filter((n) => [n.props?.style].flat(5).includes(wanted));
+}
+
+/** The raised numbers after a text, as drawn. */
+const refsIn = (t: RenderResult) => textsIn(t, 'sourceRefText');
+
+describe('a researched place', () => {
+  beforeEach(() => {
+    mockUseDiveSites.mockReturnValue(catalogueState([liberty()]));
+    mockUseDiveRegions.mockReturnValue(regionsState([BALI]));
+    mockUseSiteDetails.mockReturnValue(fresh(libertyDetails()));
+  });
+
+  it('asks for the document of the place it shows', async () => {
+    await show();
+    expect(mockUseSiteDetails).toHaveBeenCalledWith('s1');
+  });
+
+  it('puts its sections in the board’s order, each under its heading', async () => {
+    mockUseDives.mockReturnValue(divesState([atKotelna({ siteName: 'Liberty wreck' })]));
+    const lines = textIn(await show());
+    const order = [
+      'Liberty wreck',
+      'Indonesia · Bali',
+      '1 dive · deepest 18.2 m · 12 °C',
+      'A cargo ship lying off a black-sand beach.',
+      'Show on map',
+      'Conditions',
+      'What to expect',
+      'Hazards',
+      'The site',
+      'History',
+      'Your dives here · 1',
+      'Sources',
+    ];
+    const at = order.map((line) => lines.indexOf(line));
+    expect(at.every((index) => index >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it('closes Conditions with one Sources line, the union of the rows it shows', async () => {
+    const t = await show();
+    const lines = textsIn(t, 'sectionSources');
+    expect(lines[0]).toBe('Sources 2 · 3');
+    // The Site section's line follows, after its note.
+    expect(lines[1]).toBe('Sources 1 · 2 · 3 · 4 · 5 · 6 · 7');
+    expect(lines).toHaveLength(2);
+  });
+
+  it('draws the conditions rows, each led by its glyph', async () => {
+    const t = await show();
+    expect(labelsIn(t)).toEqual(
+      expect.arrayContaining(['Visibility', 'Current', 'Water', 'Suitable for', 'Site depth', 'Wreck', 'Other names']),
+    );
+    const lines = textIn(t);
+    for (const value of ['10–25 m', 'Mild', '23–28 °C', 'Best months']) expect(lines).toContain(value);
+    // Visibility, current, water and the months: four glyphs in the label's own muted ink.
+    const led = nodesIn(t, 'detailLabelLed');
+    expect(led).toHaveLength(4);
+    for (const row of led) expect(row.queryAll((n) => n.type === 'RNSVGSvgView')).toHaveLength(1);
+  });
+
+  it('draws the best months as a strip of twelve, the chosen ones in ink, named for a screen reader', async () => {
+    const t = await show();
+    expect(textsIn(t, 'monthStripInitial')).toHaveLength(12);
+    expect(nodesIn(t, 'monthStripInitialOn')).toHaveLength(7);
+    expect(nodesIn(t, 'monthStripBarOn')).toHaveLength(7);
+    const strip = allNodes(t).find((n) => n.props?.accessibilityLabel === 'Apr, May, Jun, Jul, Aug, Sep, Oct');
+    expect(strip).toBeDefined();
+  });
+
+  it('raises the description’s source numbers after it', async () => {
+    const t = await show();
+    const description = nodesIn(t, 'siteDescription')[0]!;
+    expect(description.queryAll((n) => n.type === 'Text' && n.children.includes('1,2,3,4'))).toHaveLength(1);
+    expect(description.props.accessibilityLabel).toBe('A cargo ship lying off a black-sand beach. sources 1, 2, 3, 4');
+  });
+
+  it('raises each highlight’s, hazard’s and the history’s own numbers', async () => {
+    expect(refsIn(await show())).toEqual(['1,2,3,4', '2,3', '3', '4', '1,2,5']);
+  });
+
+  it('gives a disputed row its variants line, a site depth’s two ends apart', async () => {
+    const t = await show();
+    const lines = textsIn(t, 'variantLine');
+    expect(lines).toContain('sources give 10–40 m');
+    expect(lines).toContain('sources give 23–29 °C');
+    expect(lines).toContain('sources give 5–9 m … 28–35 m');
+    // Under the rows it is about.
+    const text = textIn(t);
+    expect(text.indexOf('sources give 5–9 m … 28–35 m')).toBe(text.indexOf('5–30 m') + 1);
+  });
+
+  it('names a disputed water body under the tiles, and lists a disputed wreck year under its row', async () => {
+    mockUseSiteDetails.mockReturnValue(
+      fresh(
+        libertyDetails({
+          variants: [
+            { field: 'water_body', values: [{ value: 'ocean', sources: [5] }, { value: 'lake', sources: [6] }] },
+            { field: 'wreck_sunk_year', values: [{ value: 1942, sources: [1] }, { value: 1943, sources: [5] }] },
+          ],
+        }),
+      ),
+    );
+    const t = await show();
+    expect(textsIn(t, 'tileVariantLine')).toEqual(['Water body: sources give Ocean, Lake']);
+    const text = textIn(t);
+    expect(text.indexOf('sources give 1942, 1943')).toBe(text.indexOf('sunk 1942') + 1);
+  });
+
+  it('says a site depth as its range and no Country row', async () => {
+    const t = await show();
+    expect(textIn(t)).toContain('5–30 m');
+    expect(labelsIn(t)).not.toContain('Country');
+  });
+
+  it('puts the sources’ own wording under Suitable for', async () => {
+    const t = await show();
+    const text = textIn(t);
+    const sentence = 'Fine for any level; the deep stern wants experience.';
+    expect(text.indexOf(sentence)).toBe(text.indexOf('Advanced') + 1);
+    expect(textsIn(t, 'variantLine')).toContain(sentence);
+  });
+
+  it('stands Suitable for with an empty value when only the sources word it', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([liberty({ suitableFor: null })]));
+    const t = await show();
+    expect(labelsIn(t)).toContain('Suitable for');
+    // The label, a value with nothing in it, and the sentence under it, in that row.
+    const row = nodesIn(t, 'siteFactRow').find((node) =>
+      node.queryAll((n) => n.type === 'Text').some((n) => n.children.includes('Suitable for')),
+    )!;
+    const value = row.queryAll((n) => n.type === 'Text' && [n.props?.style].flat(5).includes(makeStyles('light').siteFactValue));
+    expect(value).toHaveLength(1);
+    expect(value[0]!.children.filter((c) => c !== '')).toEqual([]);
+    const label = textIn(t).indexOf('Suitable for');
+    expect(textIn(t)[label + 1]).toBe('Fine for any level; the deep stern wants experience.');
+  });
+
+  it('lists the numbered sources at the foot, then the credit', async () => {
+    const t = await show();
+    const rows = nodesIn(t, 'sourceRow');
+    expect(rows).toHaveLength(7);
+    expect(textsIn(t, 'sourceRowNumber')).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+    expect(textsIn(t, 'sourceRowTitle')[0]).toBe('Source 1');
+    expect(textsIn(t, 'sourceRowMeta')[0]).toBe('Example · read 1 Dec 2026');
+    expect(textsIn(t, 'creditText')).toEqual([
+      "Researched 1 Dec 2026 from 7 sources. The texts are Ponor's own words.",
+      'Place data © OpenStreetMap contributors, ODbL.',
+    ]);
+  });
+
+  it('opens a source with an address through openWebsite, and marks it so', async () => {
+    const t = await show();
+    const row = nodesIn(t, 'sourceRow')[1]!;
+    expect(row.queryAll((n) => n.type === 'RNSVGSvgView')).toHaveLength(1);
+    await fireEvent.press(row);
+    expect(mockOpenWebsite).toHaveBeenCalledWith('https://example.org/source-2');
+  });
+
+  it('draws a source with no address as a row that opens nothing and carries no ↗', async () => {
+    const details = libertyDetails({
+      sources: [{ n: 1, kind: 'diver', url: null, title: 'A diver’s correction', publisher: null, read_at: null }],
+    });
+    mockUseSiteDetails.mockReturnValue(fresh(details));
+    const t = await show();
+    const row = nodesIn(t, 'sourceRow')[0]!;
+    expect(row.queryAll((n) => n.type === 'RNSVGSvgView')).toHaveLength(0);
+    expect(row.props.accessibilityRole).toBeUndefined();
+    await fireEvent.press(row);
+    expect(mockOpenWebsite).not.toHaveBeenCalled();
+  });
+
+  it('opens the Sites directory on its region from the line under the name', async () => {
+    const t = await show();
+    const line = nodesIn(t, 'siteRegionLine')[0]!;
+    expect(line.props.accessibilityRole).toBe('button');
+    // §0.5's floor through slop: the 26 pt line and its slop make 48.
+    const { top, bottom } = line.props.hitSlop as { top: number; bottom: number };
+    const box = makeStyles('light').siteRegionLine;
+    const lineHeight = makeStyles('light').siteRegion.lineHeight as number;
+    expect((box.paddingVertical as number) * 2 + lineHeight + top + bottom).toBeGreaterThanOrEqual(48);
+    await fireEvent.press(line);
+    expect(router.push).toHaveBeenCalledWith('/sites?region=r-bali');
+  });
+
+  it('adds the saved copy’s line to the credit when the page could not ask for a fresh one', async () => {
+    mockUseSiteDetails.mockReturnValue({
+      kind: 'copy',
+      details: libertyDetails(),
+      fetchedAt: '2026-12-04T12:00:00.000Z',
+      offline: true,
+    });
+    const t = await show();
+    expect(textsIn(t, 'creditText')).toEqual([
+      "Researched 1 Dec 2026 from 7 sources. The texts are Ponor's own words.",
+      'Place data © OpenStreetMap contributors, ODbL.',
+      "Saved on this phone 4 Dec 2026 · you're offline",
+    ]);
+    // The whole page is there, from the copy.
+    expect(textIn(t)).toContain('Conditions');
+    expect(refsIn(t)).toContain('1,2,3,4');
+  });
+
+  it('shows a copy while the fresh one is on its way, without the offline line', async () => {
+    mockUseSiteDetails.mockReturnValue({ kind: 'copy', details: libertyDetails(), fetchedAt: '2026-12-04T12:00:00.000Z', offline: false });
+    const t = await show();
+    expect(textIn(t)).toContain('Conditions');
+    expect(textsIn(t, 'creditText')).toHaveLength(2);
+  });
+
+  it('never draws a number the list lacks, from a document of another build', async () => {
+    mockUseSiteDetails.mockReturnValue(
+      fresh(
+        libertyDetails({
+          field_sources: { description: [1, 9], current: [9], visibility_min_m: 'two' },
+          highlights: [{ text: 'A hull.', sources: [8] }],
+        }),
+      ),
+    );
+    const t = await show();
+    // The description keeps its 1 and loses the 9; the highlight's lone 8 draws nothing.
+    expect(refsIn(t)).toEqual(['1', '4', '1,2,5']);
+    // `current`'s only source is the missing 9, and a non-list is no field at all: no line points
+    // at nothing, and the rows still stand.
+    expect(textsIn(t, 'sectionSources')).toEqual([]);
+    expect(textIn(t)).toContain('Mild');
+  });
+
+  it('paints nothing of its own, the glyphs and the month strip included', async () => {
+    mockUseDives.mockReturnValue(divesState([atKotelna({ siteName: 'Liberty wreck' })]));
+    expect(unexpectedGraphics(await show(), 'light')).toEqual([]);
+    await cleanup();
+    expect(unexpectedGraphics(await render(<DiveSiteScreen />), 'light')).toEqual([]);
+  });
+});
+
+describe('a place research has not reached', () => {
+  const lom = () =>
+    rock({ name: 'lom', country: 'CZ', regionId: 'r-cel', source: 'osm', waterBody: 'quarry', latitude: 49.9, longitude: 17.6 });
+
+  it('is a short page: its line, the map, The site, and the OpenStreetMap credit alone', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([lom()]));
+    mockUseDiveRegions.mockReturnValue(regionsState([{ ...BALI, id: 'r-cel', name: 'Central European Lakes and Quarries' }]));
+    const t = await show();
+    const lines = textIn(t);
+    expect(lines).toContain('Czechia · Central European Lakes and Quarries');
+    for (const heading of ['Conditions', 'What to expect', 'Hazards', 'History', 'Sources']) {
+      expect(lines).not.toContain(heading);
+    }
+    expect(lines).toContain('The site');
+    expect(textsIn(t, 'creditText')).toEqual(['Place data © OpenStreetMap contributors, ODbL.']);
+    expect(lines).not.toContain('0 dives');
+    expect(textsIn(t, 'quietLine')).toEqual([]);
+  });
+});
+
+describe('the marks', () => {
+  it('shows an unconfirmed place’s card with our own sentence, and no quiet line', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ research: 'unclear', source: 'osm' })]));
+    mockUseSiteDetails.mockReturnValue({ kind: 'unavailable' });
+    const t = await show();
+    expect(textsIn(t, 'noticeCardTitle')).toEqual(['Unconfirmed place']);
+    expect(textsIn(t, 'noticeCardText')).toEqual([
+      "We couldn't confirm that divers dive at this exact spot. Check with a local centre before you go.",
+    ]);
+    expect(nodesIn(t, 'noticeCardBox')[0]!.queryAll((n) => n.type === 'RNSVGSvgView')).toHaveLength(1);
+    expect(textsIn(t, 'quietLine')).toEqual([]);
+    expect(textsIn(t, 'creditText')).toEqual(['Place data © OpenStreetMap contributors, ODbL.']);
+  });
+
+  it('shows two cards for a grave that is also unconfirmed, the notice first', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ notice: 'sensitive', research: 'unclear' })]));
+    mockUseSiteDetails.mockReturnValue(
+      fresh(libertyDetails({ notice_text: { text: 'Crew members lie in the wreck.', sources: [2, 9] } })),
+    );
+    const t = await show();
+    expect(textsIn(t, 'noticeCardTitle')).toEqual(['Grave or memorial', 'Unconfirmed place']);
+    // The sentence with its own raised numbers — the 2 the list has, never the 9 it lacks.
+    expect(textsIn(t, 'noticeCardText')[0]).toBe('Crew members lie in the wreck.');
+    expect(refsIn(t)[0]).toBe('2');
+    expect(textsIn(t, 'noticeCardText')[1]).toBe(
+      "We couldn't confirm that divers dive at this exact spot. Check with a local centre before you go.",
+    );
+  });
+
+  it('shows a prohibited place’s card with its name alone before the document arrives', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ notice: 'prohibited' })]));
+    mockUseSiteDetails.mockReturnValue({ kind: 'loading' });
+    const t = await show();
+    expect(textsIn(t, 'noticeCardTitle')).toEqual(['Diving prohibited']);
+    expect(textsIn(t, 'noticeCardText')).toEqual([]);
+  });
+
+  it('puts the cards under the name and before the description', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ notice: 'prohibited', description: 'A lake shore.' })]));
+    const lines = textIn(await show());
+    expect(lines.indexOf('Diving prohibited')).toBeGreaterThan(lines.indexOf('Kotelna'));
+    expect(lines.indexOf('Diving prohibited')).toBeLessThan(lines.indexOf('A lake shore.'));
+  });
+});
+
+describe('before and without the document', () => {
+  it('says the detail loads later on a known place never opened whose fetch failed, and draws no numbers', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([liberty()]));
+    mockUseSiteDetails.mockReturnValue({ kind: 'unavailable' });
+    const t = await show();
+    expect(textsIn(t, 'quietLine')).toEqual(["History, conditions and sources load when you're online."]);
+    expect(refsIn(t)).toEqual([]);
+    expect(textsIn(t, 'sectionSources')).toEqual([]);
+    expect(textsIn(t, 'variantLine')).toEqual([]);
+    expect(textIn(t)).toContain('A cargo ship lying off a black-sand beach.');
+    expect(textIn(t)).not.toContain('Conditions');
+  });
+
+  it('says nothing while the document is on its way', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([liberty()]));
+    mockUseSiteDetails.mockReturnValue({ kind: 'loading' });
+    const t = await show();
+    expect(textsIn(t, 'quietLine')).toEqual([]);
+    for (const heading of ['Conditions', 'What to expect', 'Hazards', 'History', 'Sources']) {
+      expect(textIn(t)).not.toContain(heading);
+    }
+    expect(refsIn(t)).toEqual([]);
+  });
+
+  it('says nothing about loading on a place not known to have detail', async () => {
+    mockUseSiteDetails.mockReturnValue({ kind: 'unavailable' });
+    expect(textsIn(await show(), 'quietLine')).toEqual([]);
+  });
+});
+
+describe('a place a diver added on this phone', () => {
+  it('has no credit, and a line under its name that opens nothing', async () => {
+    mockUseDiveSites.mockReturnValue(
+      catalogueState([rock({ dirty: true, country: 'CZ', regionId: null, source: null, maxDepthM: 12 })]),
+    );
+    const t = await show();
+    expect(textsIn(t, 'creditText')).toEqual([]);
+    const line = nodesIn(t, 'siteRegionLine')[0]!;
+    expect(textIn(t)).toContain('Czechia');
+    expect(line.props.accessibilityRole).toBeUndefined();
+    await fireEvent.press(line);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('draws no line under its name with neither a country nor a region', async () => {
+    const t = await show();
+    expect(nodesIn(t, 'siteRegionLine')).toEqual([]);
+  });
+});
+
+describe('the diver’s dives here', () => {
+  const three = () => [
+    atKotelna({ id: 'd3', date: '2026-06-03', maxDepthM: 27.4 }),
+    atKotelna({ id: 'd2', date: '2026-06-02', maxDepthM: 18.9 }),
+    atKotelna({ id: 'd1', date: '2026-06-01', maxDepthM: 22.1 }),
+  ];
+
+  it('shows the two latest and a row to all of them from the third on', async () => {
+    mockUseDives.mockReturnValue(divesState(three()));
+    const t = await show();
+    expect(textIn(t)).toContain('Your dives here · 3');
+    expect(nodesIn(t, 'diveRow')).toHaveLength(2);
+    expect(textIn(t)).toContain('27.4');
+    expect(textIn(t)).not.toContain('22.1');
+    const all = nodesIn(t, 'allRow')[0]!;
+    expect(textsIn(t, 'allRowLabel')).toEqual(['All 3 dives here']);
+    await fireEvent.press(all);
+    expect(router.push).toHaveBeenCalledWith('/site/s1/dives');
+  });
+
+  it('has no such row for two', async () => {
+    mockUseDives.mockReturnValue(divesState(three().slice(0, 2)));
+    const t = await show();
+    expect(nodesIn(t, 'diveRow')).toHaveLength(2);
+    expect(nodesIn(t, 'allRow')).toEqual([]);
+  });
+});
+
+describe('the researched page in Czech', () => {
+  beforeEach(() => {
+    setActiveLanguage('cs');
+    mockUseDiveSites.mockReturnValue(catalogueState([liberty()]));
+    mockUseDiveRegions.mockReturnValue(regionsState([BALI]));
+    mockUseSiteDetails.mockReturnValue({ kind: 'copy', details: libertyDetails(), fetchedAt: '2026-12-04T12:00:00.000Z', offline: true });
+  });
+  afterEach(async () => {
+    await cleanup();
+    setActiveLanguage('en');
+  });
+
+  it('heads its sections and declines its counts in Czech', async () => {
+    mockUseDives.mockReturnValue(
+      divesState([atKotelna({ id: 'a' }), atKotelna({ id: 'b' }), atKotelna({ id: 'c' })]),
+    );
+    const t = await show();
+    const lines = textIn(t);
+    for (const line of ['Indonésie · Bali', 'Podmínky', 'Co vás čeká', 'Nebezpečí', 'Lokalita', 'Historie', 'Vaše ponory · 3', 'Zdroje', 'Voda', 'Nejlepší měsíce', 'Slabý']) {
+      expect(lines).toContain(line);
+    }
+    expect(textsIn(t, 'allRowLabel')).toEqual(['Všechny 3 ponory tady']);
+    expect(textsIn(t, 'sectionSources')[0]).toBe('Zdroje 2 · 3');
+    expect(textsIn(t, 'variantLine')).toContain('zdroje uvádějí 5–9 m … 28–35 m');
+    expect(textsIn(t, 'monthStripInitial')).toEqual(['L', 'Ú', 'B', 'D', 'K', 'Č', 'Č', 'S', 'Z', 'Ř', 'L', 'P']);
+    expect(textsIn(t, 'creditText')).toEqual([
+      'Prozkoumáno 1. 12. 2026 · 7 zdrojů. Texty jsou vlastními slovy Ponoru.',
+      'Data o místě © přispěvatelé OpenStreetMap, ODbL.',
+      'Uloženo v telefonu 4. 12. 2026 · jste offline',
+    ]);
+  });
+
+  it('says all of five or more in the other form', async () => {
+    mockUseDives.mockReturnValue(divesState(['a', 'b', 'c', 'd', 'e'].map((id) => atKotelna({ id }))));
+    expect(textsIn(await show(), 'allRowLabel')).toEqual(['Všech 5 ponorů tady']);
   });
 });
