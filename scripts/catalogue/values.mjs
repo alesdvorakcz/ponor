@@ -2,7 +2,8 @@
 //
 // OpenStreetMap gives every place its name, position and country, and what its tags map to
 // (scripts/osm/README.md, `map.mjs`). Research gives a researched site its compact fields, verdict,
-// notice and region (#91), and a corrected name where OSM's is wrong (#118). `overlay` puts them
+// notice and region (#91), and a corrected name where OSM's is wrong (#118). A place goes by OSM's name
+// in Latin letters, else by its English one (#120, `nameOf`). `overlay` puts them
 // together the way DESIGN.md §5 decides: research wins, except over position and country, and a
 // research value that is empty means research found nothing, not that the place has nothing — so
 // OSM's value stays.
@@ -14,6 +15,7 @@ import {
   emailOf,
   entryOf,
   maxDepthM,
+  nameOf,
   openingHoursOf,
   phoneOf,
   servicesOf,
@@ -37,15 +39,17 @@ const altitudeM = (tags) => {
 
 /**
  * One OSM element's values. `kind` is `classifyOsmTags`' answer; a `wreck_candidate` becomes a site.
- * The caller has already left out elements with no name or no position.
- * @returns {{ table: 'dive_sites' | 'dive_centers', sourceId: string, values: object }}
+ * The caller has already left out elements with no name or no position. `ownName` is OSM's own name,
+ * which is not the place's when that is in another script (#120): research keeps it as another name.
+ * @returns {{ table: 'dive_sites' | 'dive_centers', sourceId: string, values: object, ownName: string | null }}
  */
 export const osmValues = (element, kind) => {
   const tags = element.tags ?? {};
   const at = position(element);
   const location = { latitude: at.latitude, longitude: at.longitude };
+  const ownName = trimmed(displayName(tags));
   const common = {
-    name: trimmed(displayName(tags)),
+    name: trimmed(nameOf(tags)),
     location,
     country: countryAt(location.latitude, location.longitude),
     description: trimmed(tags.description),
@@ -55,6 +59,7 @@ export const osmValues = (element, kind) => {
     return {
       table: 'dive_centers',
       sourceId,
+      ownName,
       values: {
         ...common,
         website: websiteOf(tags),
@@ -72,6 +77,7 @@ export const osmValues = (element, kind) => {
   return {
     table: 'dive_sites',
     sourceId,
+    ownName,
     values: {
       ...common,
       alt_names: altNames(tags),
@@ -94,14 +100,32 @@ export const osmValues = (element, kind) => {
   };
 };
 
+/** The name the place went by when it was researched: its OSM tags then, read as `osmValues` reads them now. */
+const nameSeen = (result) => trimmed(nameOf(result.osm.tags ?? {})) ?? trimmed(result.osm.name);
+
 /**
- * Research's other names. Under a corrected name OSM's own name is the first of them, so the place is
- * still found by it, and OSM's others stay where research found none. The corrected name is not one.
+ * The name research gives the place; null when it gives none. One that is the name the place went by
+ * corrects nothing: before #120 research gave a place named in another script its English name so.
  */
-const otherNames = (compact, name, osm) => {
-  if (name === null) return compact.alt_names;
-  const seen = new Set([spelling(name)]);
-  return [osm.name, ...(compact.alt_names.length > 0 ? compact.alt_names : osm.alt_names)].filter((other) => {
+const correction = (result) => {
+  const name = result?.compact.name ?? null;
+  return name === null || spelling(name) === spelling(nameSeen(result) ?? '') ? null : name;
+};
+
+/**
+ * Research's other names. Under a corrected name OSM's name is the first of them, so the place is still
+ * found by it, and OSM's others stay where research found none. OSM's own name in another script
+ * (`ownName`) is one too, wherever research found others. The place's name is not one.
+ */
+const otherNames = (compact, name, osm, ownName) => {
+  const shown = name ?? osm?.name ?? null;
+  const own = ownName === null ? [] : [ownName];
+  let names;
+  if (name !== null) names = [osm.name, ...own, ...(compact.alt_names.length > 0 ? compact.alt_names : osm.alt_names)];
+  else if (compact.alt_names.length > 0) names = [...own, ...compact.alt_names];
+  else return [];
+  const seen = new Set(shown === null ? [] : [spelling(shown)]);
+  return names.filter((other) => {
     const spelled = spelling(other);
     if (seen.has(spelled)) return false;
     seen.add(spelled);
@@ -111,31 +135,36 @@ const otherNames = (compact, name, osm) => {
 
 /**
  * The fields whose research value is put together from OSM's own, not found by research: a corrected
- * wreck's name, and the other names under a corrected name where research found none. OSM changing
- * them contradicts nothing. Without a result (it is being researched again) only the first is known.
+ * wreck's name; the other names under a corrected name where research found none; and the other names
+ * of a place that went by its English name, which hold OSM's own (#120). OSM changing them contradicts
+ * nothing. Without a result (it is being researched again) only the first is known.
  */
-export const builtFromOsm = (result) =>
-  result && result.compact.alt_names.length === 0 && (result.compact.name ?? null) !== null ? ['wreck_name', 'alt_names'] : ['wreck_name'];
+export const builtFromOsm = (result) => {
+  if (!result) return ['wreck_name'];
+  const own = trimmed(displayName(result.osm.tags ?? {}));
+  const othersFromOsm = correction(result) !== null && result.compact.alt_names.length === 0;
+  return othersFromOsm || (own !== null && own !== nameSeen(result)) ? ['wreck_name', 'alt_names'] : ['wreck_name'];
+};
 
 /** The OSM name a result corrects, as the import stores a name; undefined when it corrects none. */
-export const correctedFrom = (result) => ((result?.compact.name ?? null) === null ? undefined : trimmed(result.osm.name));
+export const correctedFrom = (result) => (correction(result) === null ? undefined : nameSeen(result));
 
 /**
  * One research result's values. `regionIds` are the regions in `regions.json`: a region the list does
- * not hold (or a proposal) sets none. `osm` is what `osmValues` says about the same place. A verdict of
- * `no` hides the place (DESIGN.md §5).
+ * not hold (or a proposal) sets none. `osm` and `ownName` are what `osmValues` says about the same
+ * place. A verdict of `no` hides the place (DESIGN.md §5).
  */
-export const researchValues = (result, regionIds, osm) => {
+export const researchValues = (result, regionIds, osm, ownName = null) => {
   const { compact } = result;
   // Results from before #118 have no name.
-  const name = compact.name ?? null;
+  const name = correction(result);
   return {
     sourceId: result.key.replace(/^osm:/, ''),
     verdict: result.verdict,
     values: {
       name,
       description: compact.description?.text ?? null,
-      alt_names: otherNames(compact, name, osm),
+      alt_names: otherNames(compact, name, osm, ownName),
       min_depth_m: compact.min_depth_m,
       max_depth_m: compact.max_depth_m,
       entry: compact.entry,

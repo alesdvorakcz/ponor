@@ -17,8 +17,8 @@ const element = (id, tags = {}, kind = 'site') => ({
 
 /** One desired entry, as buildDesired (import.mjs) makes it. */
 const want = (el, kind = 'site', res = null) => {
-  const { table, sourceId, values } = osmValues(el, kind);
-  return { table, sourceId, kind, osm: values, research: res ? researchValues(res, new Set(), values).values : null, result: res };
+  const { table, sourceId, values, ownName } = osmValues(el, kind);
+  return { table, sourceId, kind, osm: values, research: res ? researchValues(res, new Set(), values, ownName).values : null, result: res };
 };
 
 const ids = () => {
@@ -520,6 +520,51 @@ test('names the run takes from research are listed with the old one', () => {
   assert.deepEqual(run([want(siteNamed('Cannon Ref'), 'site', result())]).listed.renamedByResearch, []);
   // OSM has the corrected name already.
   assert.deepEqual(run([want(siteNamed('Cannon Reef'), 'site', corrected('Cannon Reef'))]).listed.renamedByResearch, []);
+});
+
+// ---- #120: a name in another script gives way to its English one -----------------------------------
+
+const JACKSON = { name: 'شعب جاكسون', 'name:en': 'Jackson Reef' };
+/** A result from before #120, of a place OSM names in another script: it saw the tags, not the English name. */
+const researchedBefore120 = (tags, compact) =>
+  result({ osm: { ...result().osm, name: tags.name, tags }, compact: { ...result().compact, ...compact } });
+/** What an import before #120 wanted: OSM's own name, its English one among the others. */
+const before120 = (desired, osm, research = {}) => ({
+  ...desired,
+  osm: { ...desired.osm, ...osm },
+  research: desired.research === null ? null : { ...desired.research, ...research },
+});
+
+test('a catalogue loaded before #120 takes the English name, with OSM’s own as another name', () => {
+  const now = want(element(1, JACKSON));
+  const state = stateAfter(run([before120(now, { name: 'شعب جاكسون', alt_names: ['Jackson Reef'] })]));
+  const plan = run([now], state);
+  assert.equal(plan.updates[0].values.name, 'Jackson Reef');
+  assert.deepEqual(plan.updates[0].values.alt_names, ['شعب جاكسون']);
+  for (const list of ['keptCorrections', 'bothChanged', 'osmUnderResearch', 'renamedByResearch']) assert.deepEqual(plan.listed[list], [], list);
+  nothingPlanned(run([now], stateAfter(plan, state)));
+});
+
+test('a place researched before #120 takes the English name too, whatever research gave', () => {
+  const others = researchedBefore120(JACKSON, { alt_names: ['Jackson Reef'] });
+  const now = want(element(1, JACKSON), 'site', others);
+  const state = stateAfter(run([before120(now, { name: 'شعب جاكسون', alt_names: ['Jackson Reef'] }, { alt_names: ['Jackson Reef'] })]));
+  const plan = run([now], state);
+  assert.equal(plan.updates[0].values.name, 'Jackson Reef');
+  assert.deepEqual(plan.updates[0].values.alt_names, ['شعب جاكسون']);
+  for (const list of ['keptCorrections', 'bothChanged', 'osmUnderResearch', 'renamedByResearch']) assert.deepEqual(plan.listed[list], [], list);
+  nothingPlanned(run([now], stateAfter(plan, state)));
+
+  // Research gave the English name as a correction: the place keeps it, and nothing is listed.
+  const islands = { name: 'الجزر', 'name:en': 'The Islands' };
+  const gave = researchedBefore120(islands, { name: 'The Islands', alt_names: ['Islands'] });
+  const nowIslands = want(element(1, islands), 'site', gave);
+  const loaded = stateAfter(run([before120(nowIslands, { name: 'الجزر', alt_names: ['The Islands'] }, { name: 'The Islands' })]));
+  assert.equal(loaded.places.get('id-1').values.name, 'The Islands');
+  const kept = run([nowIslands], loaded);
+  assert.deepEqual(kept.updates, []);
+  for (const list of ['keptCorrections', 'bothChanged', 'osmUnderResearch', 'renamedByResearch']) assert.deepEqual(kept.listed[list], [], list);
+  nothingPlanned(run([nowIslands], stateAfter(kept, loaded)));
 });
 
 test('a place with a corrected name is still paired with its re-keyed element, which has OSM’s name', () => {

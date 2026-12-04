@@ -9,6 +9,7 @@ import {
 import path from 'node:path';
 
 import { fileOf, repoPaths } from './paths.mjs';
+import { queueEntry } from './queue.mjs';
 
 export const CLAIM_HOURS = 6;
 export const MAX_FAILURES = 2;
@@ -34,7 +35,7 @@ export function readQueue(repo) {
   if (!existsSync(queue)) {
     throw new Error('queue.jsonl is missing: run `node scripts/research/queue.mjs` first');
   }
-  return readJsonLines(queue).map((line) => JSON.parse(line));
+  return readJsonLines(queue).map((line) => queueEntry(JSON.parse(line)));
 }
 
 export function readState(repo) {

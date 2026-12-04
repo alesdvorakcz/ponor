@@ -92,7 +92,9 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
   row nobody sees. Only the reset brings it back.
 - **Research wins over OpenStreetMap**, except position and country, which stay OSM's. Research never
   moves a place; it writes a review note. It gives a place another name only where a published fact
-  says OSM's is wrong. OSM's name then becomes one of its other names, and a wreck's own name follows.
+  says OSM's is wrong, or gives one in Latin letters where OSM has none (#120). OSM's name then becomes
+  one of its other names, and a wreck's own name follows. A name in another script is always one of a
+  place's other names when the place goes by its English one.
   Where research found nothing (a null, an empty list), OSM's value stays. An OSM change under a value research set is listed and
   kept for #54, like a both-changed field, unless OSM came round to what the place or research says. A
   corrected name is measured from the name OSM had when the site was researched, so a name OSM has

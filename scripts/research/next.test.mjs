@@ -54,6 +54,17 @@ const tempRepo = () => mkdtempSync(path.join(tmpdir(), 'ponor-state-'));
 const writeQueue = (repo, entries) =>
   writeFileSync(path.join(repo, 'queue.jsonl'), entries.map((e) => JSON.stringify(e) + '\n').join(''));
 
+test('readState reads an older queue entry by the name the place goes by now (#120)', () => {
+  const repo = tempRepo();
+  try {
+    writeQueue(repo, [{ ...entry(1), name: 'شعب جاكسون', tags: { name: 'شعب جاكسون', 'name:en': 'Jackson Reef' } }]);
+    assert.equal(readState(repo).queue[0].name, 'Jackson Reef');
+    assert.equal(pickNext(readState(repo), { count: 1, now: NOW })[0].name, 'Jackson Reef');
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test('readState reads done, claims, drafts, checks and failures from files', () => {
   const repo = tempRepo();
   try {

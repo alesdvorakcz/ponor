@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { buildQueue, tierOf } from './queue.mjs';
+import { buildQueue, queueEntry, tierOf } from './queue.mjs';
 
 const spot = { 'scuba_diving:divespot': 'yes' };
 const node = (id, tags, extra = {}) => ({ type: 'node', id, lat: 1, lon: 2, tags, ...extra });
@@ -82,4 +82,12 @@ test('an Overpass runtime error writes no queue, even with elements', () => {
   const ok = runOn({ elements });
   assert.equal(ok.run.status, 0, ok.run.stderr);
   assert.equal(JSON.parse(readFileSync(path.join(ok.repo, 'queue.jsonl'), 'utf8')).key, 'osm:node/1');
+});
+
+test('a site named in another script is queued by its English name, and an older queue is read so (#120)', () => {
+  const [built] = buildQueue([node(1, { ...spot, name: 'شعب جاكسون', 'name:en': 'Jackson Reef' })]);
+  assert.equal(built.name, 'Jackson Reef');
+  assert.equal(built.tags.name, 'شعب جاكسون');
+  assert.equal(queueEntry({ ...built, name: 'شعب جاكسون' }).name, 'Jackson Reef');
+  assert.equal(queueEntry({ key: 'osm:node/2', name: 'Plain', tags: {} }).name, 'Plain');
 });

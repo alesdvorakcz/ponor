@@ -77,7 +77,8 @@ facts.
 1. **Read your queue entry**, which your prompt gives as one JSON object: `key`,
    `name`, `lat`, `lon`, `kind` (`site`, or `wreck_candidate`: a charted wreck nobody has tagged
    for diving, so whether people dive it is the open question), `tier`, `from_dive_links` and the
-   OSM `tags`. Useful tags: `wikipedia`, `wikidata`, `website`, `url`, `description`,
+   OSM `tags`. `name` is the name the place goes by: OSM's own (`tags.name`) when it is in Latin
+   letters, otherwise its English one (`tags["name:en"]`) when OSM has one. Useful tags: `wikipedia`, `wikidata`, `website`, `url`, `description`,
    `alt_name`, `name:en`, `scuba_diving:*`, `depth`, `historic=wreck`. When `from_dive_links` is
    true, OSM copied this place from dive-links.com: its name and pin are unconfirmed and its OSM
    tags do not count as facts.
@@ -239,7 +240,7 @@ A fact is one **field**, one **value**, one **scope**, one **source** and one **
 | `hazard` | text | a hazard of this site: boat traffic, nets on the wreck, a drop-off, a current at the point |
 | `difficulty_wording` | text | the source's own difficulty rating ("for beginners", "advanced divers only") |
 | `region` | text | the dive region the source places the site in |
-| `name` | text | the site's right name, spelled as the page spells it, only when OSM's is wrong (see *A wrong name*) |
+| `name` | text | the site's right name, spelled as the page spells it, only when the entry's is wrong or not in Latin letters (see *A wrong name*) |
 | `alt_name` | text | another name the source uses for this site, spelled as the page spells it |
 | `other` | text | anything else a description could use: the setting, the bottom, the layout of the dive |
 
@@ -303,7 +304,8 @@ name only when the place is certain (see *A wrong name*).
 
 ### A wrong name
 
-Sometimes the sources clearly describe this place, and OSM's name for it is wrong:
+The name in your queue entry is the one the place goes by (see step 1). Sometimes the sources clearly
+describe this place, and that name is wrong:
 
 - a typing error ("Messerschmit" for Messerschmitt);
 - a placeholder ("Arabic name?");
@@ -311,13 +313,23 @@ Sometimes the sources clearly describe this place, and OSM's name for it is wron
 - an old name that the sources say was replaced.
 
 Then record the right name as a `name` fact, from each source that gives it. The catalogue takes the
-name over and keeps OSM's as another name, so do not record OSM's name as an `alt_name`.
+name over and keeps the entry's as another name, so do not record the entry's name, or OSM's own, as
+an `alt_name`.
+
+**A name not in Latin letters** is not wrong, but most divers cannot read it. When the entry's name is
+not in Latin letters (OSM has no English name) and the sources call this place by a name in Latin
+letters, record that one as a `name` fact under the same rules, even though local sources use the
+entry's name.
 
 - **The place must be certain**: the position, the history or the description must match, not only
   the region. If the sources may describe another place, add a `name` note instead and record no
   `name` fact. With a `name`, `position` or `identity` note the check takes no new name at all.
-- **If any source uses OSM's name, it is not wrong**, unless that source gives it as the old one. The
-  other names are `alt_name` facts.
+- **It is this place's own name**, not the name of the lake, bay, island or area it lies in. A dive
+  base's entry on a lake does not take the lake's name.
+- **If any source uses the entry's name, it is not wrong**, unless that source gives it as the old
+  one, or the name is not in Latin letters. The other names are `alt_name` facts.
+- **A name in Latin letters is never replaced by one in another script**: record such a name as an
+  `alt_name`. The check refuses it as a `name`.
 - **One name per site**: every `name` fact holds the same name, letter for letter. When sources spell
   it differently, take the spelling most of them use and record the others as `alt_name`.
 - **The quote holds the name**, and the directory rule applies: a name only one directory gives is

@@ -739,5 +739,24 @@ test('validateDraft: a name is one name, the site’s own, and not the one OpenS
     assert.match(errors[0], message);
   }
   // Persian and Indic names are written with joiners.
-  assert.deepEqual(errorsOf([named('می\u200cخواهم')]), []);
+  const persian = { ...entry, name: 'خواهم' };
+  assert.deepEqual(validateDraft(draftWith([named('می\u200cخواهم')]), persian), []);
+});
+
+test('validateDraft: a name in another script never replaces one in Latin letters (#120)', () => {
+  const errorsOf = (facts, at = entry) => validateDraft(draftWith(facts), at);
+  const errors = errorsOf([named('شعب جاكسون')]);
+  assert.equal(errors.length, 1, errors.join('; '));
+  assert.match(errors[0], /facts\[0\]\.value for name is not in Latin letters, and "Test Wreck" is: record it as an alt_name/);
+  assert.deepEqual(errorsOf([named('Moskvich')], { ...entry, name: 'Москвич под водой' }), []);
+  assert.deepEqual(errorsOf([named('Москвич')], { ...entry, name: 'Москвич под водой' }), []);
+});
+
+test('CLI: the check reads an older queue entry by the name the place goes by now (#120)', () => {
+  const repo = tempRepo(draftWith([named('Jackson Reef')]));
+  const older = { ...entry, name: 'شعب جاكسون', tags: { name: 'شعب جاكسون', 'name:en': 'Jackson Reef' } };
+  writeFileSync(path.join(repo, 'queue.jsonl'), JSON.stringify(older) + '\n');
+  const r = cli(repo);
+  assert.equal(r.status, 1);
+  assert.ok(JSON.parse(r.stdout).errors.some((e) => e.includes('is the name OpenStreetMap has')), r.stdout);
 });

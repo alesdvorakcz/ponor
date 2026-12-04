@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { CENTRE_FIELDS, SITE_FIELDS, fieldsOf, sameValue } from './fields.mjs';
 import { result } from './testing.mjs';
-import { osmValues, overlay, researchValues } from './values.mjs';
+import { builtFromOsm, correctedFrom, osmValues, overlay, researchValues } from './values.mjs';
 
 const node = (id, tags, lat = 35.9026619, lon = 14.5155983) => ({ type: 'node', id, lat, lon, tags });
 
@@ -129,6 +129,55 @@ test('research: a corrected name is the place’s, and OpenStreetMap’s stays a
   const untouched = of({ alt_names: ['Me 109'] }, { name: 'Messerschmit' });
   assert.equal(untouched.name, null);
   assert.deepEqual(untouched.alt_names, ['Me 109']);
+});
+
+test('a name in another script gives way to its English one, and stays another name (#120)', () => {
+  const site = osmValues(node(1, { name: 'شعب جاكسون', 'name:en': 'Jackson Reef', sport: 'scuba_diving' }), 'site');
+  assert.equal(site.values.name, 'Jackson Reef');
+  assert.deepEqual(site.values.alt_names, ['شعب جاكسون']);
+  assert.equal(site.ownName, 'شعب جاكسون');
+  const centre = osmValues(node(2, { name: 'อ่าวม่วง ไดฟ์', 'name:en': 'Mango Bay Divers', amenity: 'dive_centre' }), 'centre');
+  assert.equal(centre.values.name, 'Mango Bay Divers');
+  assert.equal(osmValues(node(3, { name: 'Kleines Bootswrack', 'name:en': 'Little Boat Wreck', sport: 'scuba_diving' }), 'site').values.name, 'Kleines Bootswrack');
+});
+
+test('research: OpenStreetMap’s name in another script stays another name, whatever research found (#120)', () => {
+  const run = (tags, compact) => {
+    const osm = osmValues(node(1, { sport: 'scuba_diving', ...tags }), 'site');
+    const res = result({ osm: { ...result().osm, name: tags.name, tags }, compact: { ...result().compact, ...compact } });
+    const values = researchValues(res, new Set(), osm.values, osm.ownName).values;
+    return { values, shown: overlay(osm.values, values), correctedFrom: correctedFrom(res), builtFromOsm: builtFromOsm(res) };
+  };
+
+  // Researched before #120: research's other names hold the English one, not OSM's own.
+  const before = run({ name: 'شعب جاكسون', 'name:en': 'Jackson Reef' }, { alt_names: ['Jackson Reef'] });
+  assert.equal(before.shown.name, 'Jackson Reef');
+  assert.deepEqual(before.shown.alt_names, ['شعب جاكسون']);
+
+  // Research that gave the English name as a correction, before #120, corrects nothing now.
+  const same = run({ name: 'الجزر', 'name:en': 'The Islands' }, { name: 'The Islands', alt_names: ['Islands'] });
+  assert.equal(same.values.name, null);
+  assert.equal(same.shown.name, 'The Islands');
+  assert.deepEqual(same.shown.alt_names, ['الجزر', 'Islands']);
+  assert.equal(same.correctedFrom, undefined);
+  // Its other names hold OSM's own: OSM changing them contradicts nothing research found.
+  assert.deepEqual(same.builtFromOsm, ['wreck_name', 'alt_names']);
+  assert.deepEqual(run({ name: 'Kleines Bootswrack', 'name:en': 'Little Boat Wreck' }, { alt_names: ['Bootswrack'] }).builtFromOsm, ['wreck_name']);
+
+  // Research corrects the English name as any other.
+  const corrected = run({ name: 'อ่าวโตนด', 'name:en': 'Ao Tanot' }, { name: 'Tanote Bay', alt_names: ['Aow Tanote'] });
+  assert.equal(corrected.shown.name, 'Tanote Bay');
+  assert.deepEqual(corrected.shown.alt_names, ['Ao Tanot', 'อ่าวโตนด', 'Aow Tanote']);
+  assert.equal(corrected.correctedFrom, 'Ao Tanot');
+
+  // Where OSM has no name in Latin letters, research's is the name.
+  const found = run({ name: 'Москвич под водой' }, { name: 'Moskvich' });
+  assert.equal(found.shown.name, 'Moskvich');
+  assert.deepEqual(found.shown.alt_names, ['Москвич под водой']);
+  assert.equal(found.correctedFrom, 'Москвич под водой');
+
+  // Research with no other names leaves OSM's, its own name first.
+  assert.deepEqual(run({ name: 'شعب جاكسون', 'name:en': 'Jackson Reef' }, {}).shown.alt_names, ['شعب جاكسون']);
 });
 
 test('research: a corrected name is the wreck’s name where OpenStreetMap’s was', () => {

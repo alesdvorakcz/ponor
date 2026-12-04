@@ -6,7 +6,8 @@ import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { classifyOsmTags, displayName } from '../osm/classify.mjs';
+import { classifyOsmTags } from '../osm/classify.mjs';
+import { nameOf } from '../osm/map.mjs';
 import { loadOverpass, position, runtimeError } from '../osm/overpass.mjs';
 import { repoPaths, researchRepo } from './paths.mjs';
 
@@ -31,13 +32,20 @@ export const tierOf = (tags, kind, fromDiveLinks) => {
   return DETAILS.filter((test) => test(tags)).length >= 2 ? 2 : 3;
 };
 
+/**
+ * A queue line as research uses it. Its name is the one the place goes by (#120): a queue built before
+ * that holds OSM's own name, which may be in a script the reader cannot read, so it is read again from
+ * the entry's tags.
+ */
+export const queueEntry = (entry) => ({ ...entry, name: nameOf(entry.tags ?? {}) ?? entry.name });
+
 export const buildQueue = (elements) => {
   const entries = [];
   for (const element of elements) {
     const tags = element.tags ?? {};
     const kind = classifyOsmTags(tags);
     if (kind !== 'site' && kind !== 'wreck_candidate') continue;
-    const name = displayName(tags);
+    const name = nameOf(tags);
     const at = position(element);
     if (name === null || at === null) continue;
     const fromDiveLinks = (tags.source ?? '').includes('dive-links.com');
