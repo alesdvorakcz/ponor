@@ -100,13 +100,23 @@ export function ConditionIcon({ name, ink, ground, size = 40 }: ConditionIconPro
  * One owner of its size (`figureGlyph`, theme/styles.ts), its ink (the rows' label ink — never the
  * depth band's, which belongs to the figure it labels, §0.1) and its ground (the screen it sits on),
  * so the four depth rows cannot drift apart (PR #66 review). The dive detail's altitude row (#63)
- * wears the same glyph, so it takes the same owner.
+ * wears the same glyph, so it takes the same owner — and so do the site page's *Conditions* rows
+ * (#93), which lead *Visibility* and *Current* with the field icons the condition set already draws
+ * (`visibility`, `current`, `current.none`) beside the thermometer and the calendar.
  */
-export function FigureGlyph({ figure, scheme }: { figure: 'maxDepth' | 'avgDepth' | 'altitude' | 'waterTemp' | 'months'; scheme: ColorScheme }) {
+export function FigureGlyph({
+  figure,
+  scheme,
+}: {
+  figure: 'maxDepth' | 'avgDepth' | 'altitude' | 'waterTemp' | 'months' | 'visibility' | 'current' | 'current.none';
+  scheme: ColorScheme;
+}) {
   const styles = makeStyles(scheme);
+  const name: ConditionIconName =
+    figure === 'visibility' || figure === 'current' || figure === 'current.none' ? figure : `figure.${figure}`;
   return (
     <ConditionIcon
-      name={`figure.${figure}`}
+      name={name}
       ink={styles.figureGlyph.color as ColorValue}
       ground={styles.screen.backgroundColor as ColorValue}
       size={styles.figureGlyph.width}

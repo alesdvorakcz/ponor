@@ -2318,16 +2318,23 @@ export function formatVariants(figures: VariantFigures, row: VariantRow, system:
   return t('site.sourcesGive', { value });
 }
 
+/** The months by name (`site.monthNames.*`), January first — not `MONTH_KEYS`, which Czech writes
+ * as numerals for its dates. */
+const MONTH_NAME_KEYS = [
+  'site.monthNames.jan', 'site.monthNames.feb', 'site.monthNames.mar', 'site.monthNames.apr',
+  'site.monthNames.may', 'site.monthNames.jun', 'site.monthNames.jul', 'site.monthNames.aug',
+  'site.monthNames.sep', 'site.monthNames.oct', 'site.monthNames.nov', 'site.monthNames.dec',
+] as const satisfies readonly TranslationKey[];
+
 /**
- * The months a *Best months* strip marks, for a screen reader — `Jun, Jul, Aug` — in the calendar's
- * order, each once, and nothing that is not a month. The words are the app's own month words
- * (`date.month.*`), so Czech reads the numerals its dates are written in.
+ * The months a *Best months* strip marks, for a screen reader — `June, July, August` / `červen,
+ * červenec, srpen` — in the calendar's order, each once, and nothing that is not a month.
  */
 export function formatMonthsLabel(months: readonly number[]): string {
   return [...new Set(months)]
     .filter((month) => Number.isInteger(month) && month >= 1 && month <= 12)
     .sort((a, b) => a - b)
-    .map((month) => t(MONTH_KEYS[month - 1]!))
+    .map((month) => t(MONTH_NAME_KEYS[month - 1]!))
     .join(', ');
 }
 

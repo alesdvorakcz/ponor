@@ -1,39 +1,22 @@
 import { type ReactNode } from 'react';
-import { Text, View, type ColorValue } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { formatSiteCurrent, formatSiteRange, formatVariants } from '../../format/display';
 import { type UnitSystem } from '../../format/units';
 import { type SiteDetails } from '../../domain/siteDetails';
 import { sectionSources, variantsFor, type SiteRow, type VariantRow } from '../../domain/sitePage';
 import { t } from '../../i18n';
-import { makeStyles, type Styles } from '../../theme/styles';
+import { type Styles } from '../../theme/styles';
 import { type ColorScheme } from '../../theme/tokens';
-import { ConditionIcon, type ConditionIconName } from '../ConditionIcon';
+import { FigureGlyph } from '../ConditionIcon';
 import { FactRow } from './FactRow';
 import { MonthStrip } from './MonthStrip';
 import { SectionSources } from './SectionSources';
 
 /**
- * A row's glyph before its label (strip 11's pick A): `FigureGlyph`'s owner of size, ink and
- * ground (`figureGlyph`, the rows' label ink — never a band's), for the two field icons the
- * condition set already draws (visibility, current) as well as the figure ones.
- */
-function LabelGlyph({ name, scheme }: { name: ConditionIconName; scheme: ColorScheme }) {
-  const styles = makeStyles(scheme);
-  return (
-    <ConditionIcon
-      name={name}
-      ink={styles.figureGlyph.color as ColorValue}
-      ground={styles.screen.backgroundColor as ColorValue}
-      size={styles.figureGlyph.width}
-    />
-  );
-}
-
-/**
  * **Conditions** (#93, item 9): what research found about the water — *Visibility* and *Water* as
  * ranges in the diver's units, *Current* as its word (an unknown word as itself), *Best months* as
- * the strip — each only when research gives it, each led by its glyph, a disputed one with its
+ * the strip — each only when research gives it, each led by its glyph (`FigureGlyph`, strip 11), a disputed one with its
  * variants line, and one *Sources* line closing the section. Absent, heading and all, with no row.
  */
 export function ConditionsSection({
@@ -65,7 +48,7 @@ export function ConditionsSection({
         key="visibility"
         label={t('field.visibility')}
         value={visibility}
-        glyph={<LabelGlyph name="visibility" scheme={scheme} />}
+        glyph={<FigureGlyph figure="visibility" scheme={scheme} />}
         under={variantLine('visibility', variantsFor('visibility', details, span))}
         styles={styles}
       />,
@@ -79,7 +62,7 @@ export function ConditionsSection({
         key="current"
         label={t('field.current')}
         value={formatSiteCurrent(conditions.current)}
-        glyph={<LabelGlyph name={conditions.current === 'none' ? 'current.none' : 'current'} scheme={scheme} />}
+        glyph={<FigureGlyph figure={conditions.current === 'none' ? 'current.none' : 'current'} scheme={scheme} />}
         under={variantLine('current', variantsFor('current', details, null))}
         styles={styles}
       />,
@@ -95,7 +78,7 @@ export function ConditionsSection({
         key="water"
         label={t('site.water')}
         value={water}
-        glyph={<LabelGlyph name="figure.waterTemp" scheme={scheme} />}
+        glyph={<FigureGlyph figure="waterTemp" scheme={scheme} />}
         under={variantLine('water', variantsFor('water', details, span))}
         styles={styles}
       />,

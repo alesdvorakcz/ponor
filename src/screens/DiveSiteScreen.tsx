@@ -430,6 +430,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
             hitSlop={SITE_REGION_HIT_SLOP}
             onPress={() => router.push(`/sites?region=${encodeURIComponent(region.id)}`)}
             accessibilityRole="button"
+            accessibilityHint={t('site.regionLineHint')}
           >
             <Text style={styles.siteRegion}>{regionLine}</Text>
           </Pressable>

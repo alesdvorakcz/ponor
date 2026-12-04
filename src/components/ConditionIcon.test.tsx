@@ -175,6 +175,19 @@ describe('the site page drawings (#93)', () => {
     expect(glyph.toJSON()).toEqual(byHand.toJSON());
   });
 
+  // Conditions leads Visibility and Current with the field icons, through the same owner.
+  it.each(['visibility', 'current', 'current.none'] as const)(
+    'draws the %s field icon as a row glyph, in the figures’ size and ink',
+    async (figure) => {
+      const styles = makeStyles('dark');
+      const glyph = await render(<FigureGlyph figure={figure} scheme="dark" />);
+      const byHand = await render(
+        <ConditionIcon name={figure} ink={styles.figureGlyph.color as string} ground={styles.screen.backgroundColor as string} size={24} />,
+      );
+      expect(glyph.toJSON()).toEqual(byHand.toJSON());
+    },
+  );
+
   it.each(['unclear', 'prohibited', 'sensitive'] as const)('draws the %s mark on a 22 grid, stroked 1.6 in the fg token', async (mark) => {
     for (const scheme of ['dark', 'light'] as const) {
       const styles = makeStyles(scheme);

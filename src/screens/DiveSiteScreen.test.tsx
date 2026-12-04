@@ -1243,7 +1243,9 @@ describe('a researched place', () => {
     expect(textsIn(t, 'monthStripInitial')).toHaveLength(12);
     expect(nodesIn(t, 'monthStripInitialOn')).toHaveLength(7);
     expect(nodesIn(t, 'monthStripBarOn')).toHaveLength(7);
-    const strip = allNodes(t).find((n) => n.props?.accessibilityLabel === 'Apr, May, Jun, Jul, Aug, Sep, Oct');
+    const strip = allNodes(t).find(
+      (n) => n.props?.accessibilityLabel === 'April, May, June, July, August, September, October',
+    );
     expect(strip).toBeDefined();
   });
 
@@ -1353,6 +1355,7 @@ describe('a researched place', () => {
     const t = await show();
     const line = nodesIn(t, 'siteRegionLine')[0]!;
     expect(line.props.accessibilityRole).toBe('button');
+    expect(line.props.accessibilityHint).toBe('Shows the dive sites in this region');
     // §0.5's floor through slop: the 26 pt line and its slop make 48.
     const { top, bottom } = line.props.hitSlop as { top: number; bottom: number };
     const box = makeStyles('light').siteRegionLine;
@@ -1470,6 +1473,15 @@ describe('the marks', () => {
     expect(textsIn(t, 'noticeCardText')).toEqual([]);
   });
 
+  // §6: a notice word is stored and never checked; one this build does not know draws nothing
+  // rather than a raw key on a card.
+  it('draws no card for a notice word this build does not know', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ notice: 'closed' as never })]));
+    const t = await show();
+    expect(nodesIn(t, 'noticeCard')).toEqual([]);
+    expect(textIn(t).join(' ')).not.toContain('site.mark');
+  });
+
   it('puts the cards under the name and before the description', async () => {
     mockUseDiveSites.mockReturnValue(catalogueState([rock({ notice: 'prohibited', description: 'A lake shore.' })]));
     const lines = textIn(await show());
@@ -1489,6 +1501,16 @@ describe('before and without the document', () => {
     expect(textsIn(t, 'variantLine')).toEqual([]);
     expect(textIn(t)).toContain('A cargo ship lying off a black-sand beach.');
     expect(textIn(t)).not.toContain('Conditions');
+  });
+
+  // A notice alone is detail known to exist (a banned place research calls no dive site, #93).
+  it('says the detail could not be loaded on a notice-only place whose fetch failed', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ notice: 'prohibited', research: null })]));
+    mockUseSiteDetails.mockReturnValue({ kind: 'unavailable' });
+    const t = await show();
+    expect(textsIn(t, 'quietLine')).toEqual(["History, conditions and sources couldn't be loaded right now."]);
+    expect(textsIn(t, 'noticeCardTitle')).toEqual(['Diving prohibited']);
+    expect(textsIn(t, 'noticeCardText')).toEqual([]);
   });
 
   it('says nothing while the document is on its way', async () => {
@@ -1520,6 +1542,17 @@ describe('a place a diver added on this phone', () => {
     expect(line.props.accessibilityRole).toBeUndefined();
     await fireEvent.press(line);
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('reads a region with no country alone, and opens the directory on it', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ country: null, regionId: 'r-red' })]));
+    mockUseDiveRegions.mockReturnValue(regionsState([{ ...BALI, id: 'r-red', name: 'Red Sea', countries: ['EG'] }]));
+    const t = await show();
+    const line = nodesIn(t, 'siteRegionLine')[0]!;
+    expect(textsIn(t, 'siteRegion')).toEqual(['Red Sea']);
+    expect(line.props.accessibilityRole).toBe('button');
+    await fireEvent.press(line);
+    expect(router.push).toHaveBeenCalledWith('/sites?region=r-red');
   });
 
   it('draws no line under its name with neither a country nor a region', async () => {

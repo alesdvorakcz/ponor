@@ -4,7 +4,7 @@
  * and credit lines a place earns. Pure — the screen formats the figures and words them (i18n).
  */
 import type { SiteDetails } from './siteDetails';
-import type { DiveRegion, DiveSite } from './types';
+import { SITE_NOTICE_VALUES, type DiveRegion, type DiveSite, type SiteNotice } from './types';
 
 export type SiteRow =
   | 'visibility'
@@ -118,9 +118,14 @@ export function regionLineParts(
   };
 }
 
-/** The mark cards, the notice first, then unclear. */
+/**
+ * The mark cards, the notice first, then unclear. A notice is a word stored and never checked (§6),
+ * so one this build does not know draws no card — it has no name or glyph here, and a raw key on
+ * a card would be worse than no card.
+ */
 export function markCards(site: Pick<DiveSite, 'notice' | 'research'>): ('prohibited' | 'sensitive' | 'unclear')[] {
-  return [...(site.notice === null ? [] : [site.notice]), ...(site.research === 'unclear' ? (['unclear'] as const) : [])];
+  const notice = (SITE_NOTICE_VALUES as readonly string[]).includes(site.notice ?? '') ? (site.notice as SiteNotice) : null;
+  return [...(notice === null ? [] : [notice]), ...(site.research === 'unclear' ? (['unclear'] as const) : [])];
 }
 
 export type CreditLine =

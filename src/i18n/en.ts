@@ -1294,6 +1294,24 @@ export const en = {
       sourcesGive: 'sources give {{value}}',
       /** The *Best months* strip's twelve initials, January first, split on the spaces. */
       monthInitials: 'J F M A M J J A S O N D',
+      /** The strip's chosen months as a screen reader says them — names of their own, because a
+       * date writes its month as `date.month.*` (a numeral in Czech). */
+      monthNames: {
+        jan: 'January',
+        feb: 'February',
+        mar: 'March',
+        apr: 'April',
+        may: 'May',
+        jun: 'June',
+        jul: 'July',
+        aug: 'August',
+        sep: 'September',
+        oct: 'October',
+        nov: 'November',
+        dec: 'December',
+      },
+      /** What pressing the line under a site's name does (it is read as a button). */
+      regionLineHint: 'Shows the dive sites in this region',
       /** The mark cards under a place's name. *Unclear*'s sentence is ours, true of a place research
        * could not confirm and of one the import marked from a directory alike (the owner's call). */
       mark: {

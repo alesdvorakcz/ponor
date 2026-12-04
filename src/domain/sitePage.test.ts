@@ -162,6 +162,11 @@ describe('markCards', () => {
     expect(markCards(site())).toEqual([]);
     expect(markCards(site({ research: 'verified' }))).toEqual([]);
   });
+  // §6: a notice is a word stored and never checked, so a newer import's word reaches this build.
+  it('draws no card for a notice word this build does not know', () => {
+    expect(markCards(site({ notice: 'closed' as never }))).toEqual([]);
+    expect(markCards(site({ notice: 'closed' as never, research: 'unclear' }))).toEqual(['unclear']);
+  });
 });
 
 describe('creditLines', () => {

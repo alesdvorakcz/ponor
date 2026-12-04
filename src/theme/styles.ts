@@ -366,6 +366,13 @@ export const MAP_LABEL_PILL_MAX = MAP_LABEL_MAX - 8;
  * (`placeLabels` and `estimateLabelWidth`, domain/mapLabels.ts, by way of DiveMap). Placing a name
  * and drawing it from two copies of these numbers would agree only until one of them changed.
  */
+export const MAP_LABEL_METRICS = {
+  height: MAP_LABEL_HEIGHT,
+  gap: MAP_LABEL_GAP,
+  padding: MAP_LABEL_PADDING,
+  maxWidth: MAP_LABEL_PILL_MAX,
+} as const;
+
 /**
  * **The site page's region line** (#93): its leading and the air above and below it, which make a
  * 26 pt box, and the slop that lifts that box to §0.5's 48 — the spec's "48 pt target through hit
@@ -377,13 +384,6 @@ const SITE_REGION_LINE = 16;
 const SITE_REGION_PAD = 5;
 const SITE_REGION_SLOP = (48 - SITE_REGION_LINE - 2 * SITE_REGION_PAD) / 2;
 export const SITE_REGION_HIT_SLOP = { top: SITE_REGION_SLOP, bottom: SITE_REGION_SLOP } as const;
-
-export const MAP_LABEL_METRICS = {
-  height: MAP_LABEL_HEIGHT,
-  gap: MAP_LABEL_GAP,
-  padding: MAP_LABEL_PADDING,
-  maxWidth: MAP_LABEL_PILL_MAX,
-} as const;
 
 function build(scheme: ColorScheme) {
   const theme = themeFor(scheme);

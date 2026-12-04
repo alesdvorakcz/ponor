@@ -2341,18 +2341,19 @@ describe('formatVariants', () => {
 
 describe('formatMonthsLabel', () => {
   it('names the months in the calendar’s order, each once', () => {
-    expect(formatMonthsLabel([8, 6, 7, 6])).toBe('Jun, Jul, Aug');
+    expect(formatMonthsLabel([8, 6, 7, 6])).toBe('June, July, August');
   });
 
   it('skips what is not a month', () => {
-    expect(formatMonthsLabel([0, 13, 4.5, 12])).toBe('Dec');
+    expect(formatMonthsLabel([0, 13, 4.5, 12])).toBe('December');
     expect(formatMonthsLabel([])).toBe('');
   });
 
-  it('reads the app’s own month words in Czech', () => {
+  // Czech dates write the month as a numeral, so the strip has month names of its own to say.
+  it('names the months in Czech, not as numerals', () => {
     setActiveLanguage('cs');
     try {
-      expect(formatMonthsLabel([6, 7])).toBe('6, 7');
+      expect(formatMonthsLabel([1, 6, 7, 12])).toBe('leden, červen, červenec, prosinec');
     } finally {
       setActiveLanguage('en');
     }

@@ -1094,6 +1094,22 @@ export const cs = {
       sourcesGive: 'zdroje uvádějí {{value}}',
       /** Leden, únor, březen, duben, květen, červen, červenec, srpen, září, říjen, listopad, prosinec. */
       monthInitials: 'L Ú B D K Č Č S Z Ř L P',
+      /** Nominative, as a list of months is said. */
+      monthNames: {
+        jan: 'leden',
+        feb: 'únor',
+        mar: 'březen',
+        apr: 'duben',
+        may: 'květen',
+        jun: 'červen',
+        jul: 'červenec',
+        aug: 'srpen',
+        sep: 'září',
+        oct: 'říjen',
+        nov: 'listopad',
+        dec: 'prosinec',
+      },
+      regionLineHint: 'Ukáže potápěčské lokality v tomto regionu',
       mark: {
         prohibited: 'Potápění zakázáno',
         sensitive: 'Hrob nebo pietní místo',
