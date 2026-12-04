@@ -55,7 +55,7 @@ export const buildDesired = (elements, results, regions) => {
       skipped.noPosition += 1;
       continue;
     }
-    const { table, sourceId, values } = osmValues(element, kind);
+    const { table, sourceId, values, ownName } = osmValues(element, kind);
     const res = table === 'dive_sites' ? bySourceId.get(sourceId) : undefined;
     if (res !== undefined) used.add(sourceId);
     if (table === 'dive_sites') values.region_id = regionAt(regions, values.location, values.country);
@@ -64,7 +64,7 @@ export const buildDesired = (elements, results, regions) => {
       sourceId,
       kind,
       osm: values,
-      research: res === undefined ? null : researchValues(res, regionIds, values).values,
+      research: res === undefined ? null : researchValues(res, regionIds, values, ownName).values,
       result: res ?? null,
     });
   }

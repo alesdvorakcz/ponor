@@ -5,10 +5,11 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { osmFacts } from '../osm/map.mjs';
+import { inLatinLetters, osmFacts } from '../osm/map.mjs';
 import { isListed, kindOf, loadDomainLists, publisherOf } from './domains.mjs';
 import { cachedPage, readPage } from './page.mjs';
 import { fileOf, repoPaths, researchRepo } from './paths.mjs';
+import { queueEntry } from './queue.mjs';
 import { countWords, normalise, quoteFound, spelledIn } from './text.mjs';
 import { FIELDS, NUMBER_BOUNDS, pickValues, round } from './values.mjs';
 
@@ -193,6 +194,10 @@ export function validateDraft(draft, entry) {
         const problem = valueError(f.field, f.value);
         if (problem) errors.push(`${at}.value for ${f.field} ${problem}`);
         else if (f.field === 'name' && f.value === entry.name) errors.push(`${at}.value for name is the name OpenStreetMap has: record no name fact when it is right`);
+        // A place goes by a name in Latin letters wherever one is known (#120).
+        else if (f.field === 'name' && !inLatinLetters(f.value) && inLatinLetters(entry.name ?? '')) {
+          errors.push(`${at}.value for name is not in Latin letters, and ${JSON.stringify(entry.name)} is: record it as an alt_name`);
+        }
       }
       if (!SCOPES.includes(f.scope)) errors.push(`${at}.scope must be site or area`);
       else if (f.field === 'name' && f.scope !== 'site') errors.push(`${at}.scope for name must be site`);
@@ -416,7 +421,7 @@ async function checkSite(key, argv, fail) {
     try {
       const e = JSON.parse(line);
       if (e.key === key) {
-        entry = e;
+        entry = queueEntry(e);
         break;
       }
     } catch { /* a damaged line is skipped */ }

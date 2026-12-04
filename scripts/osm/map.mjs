@@ -15,15 +15,38 @@ const tokens = (value, separator) =>
 
 const present = (tags, key) => typeof tags[key] === 'string' && tags[key].trim() !== '';
 
+// ---- name -----------------------------------------------------------------------------------
+
+// A letter of any script but Latin. Accents, digits and marks are not letters of another script.
+const OTHER_SCRIPT = /[^\P{L}\p{Script=Latin}]/u;
+
+/** Whether a diver who reads Latin letters can read it: no letter of another script in it. */
+export const inLatinLetters = (text) => !OTHER_SCRIPT.test(text);
+
+/**
+ * The name a place goes by (#120): OSM's own when it is in Latin letters, else its English one
+ * (`name:en`) when that is, else OSM's own. Null when OSM has none.
+ */
+export const nameOf = (tags) => {
+  const own = displayName(tags)?.trim() || null;
+  const english = (tags['name:en'] ?? '').trim();
+  if (own !== null && !inLatinLetters(own) && english !== '' && inLatinLetters(english)) return english;
+  return own;
+};
+
 // ---- other names ----------------------------------------------------------------------------
 
 const ALT_NAME_KEYS = ['alt_name', 'name:en', 'loc_name', 'int_name', 'short_name', 'old_name', 'official_name'];
 
-/** The other names with the tag each came from: split on `;`, without the name itself or repeats. */
+/**
+ * The other names with the tag each came from: split on `;`, without the name itself or repeats.
+ * OSM's own name leads them when the place goes by its English one.
+ */
 const altNameEntries = (tags) => {
-  const seen = new Set([(displayName(tags) ?? '').trim().toLowerCase()]);
-  return ALT_NAME_KEYS.flatMap((key) =>
-    (tags[key] ?? '').split(';').map((name) => ({ name: name.trim(), tag: `${key}=${tags[key]}` })),
+  const seen = new Set([(nameOf(tags) ?? '').toLowerCase()]);
+  const ownKey = tags.name === undefined ? 'scuba_diving:name' : 'name';
+  return [ownKey, ...ALT_NAME_KEYS].flatMap((key) =>
+    (key === ownKey ? [tags[key] ?? ''] : (tags[key] ?? '').split(';')).map((name) => ({ name: name.trim(), tag: `${key}=${tags[key]}` })),
   ).filter(({ name }) => name !== '' && !seen.has(name.toLowerCase()) && seen.add(name.toLowerCase()));
 };
 

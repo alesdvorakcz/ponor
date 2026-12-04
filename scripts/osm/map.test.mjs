@@ -8,7 +8,9 @@ import {
   altNames,
   emailOf,
   entryOf,
+  inLatinLetters,
   maxDepthM,
+  nameOf,
   openingHoursOf,
   osmFacts,
   phoneOf,
@@ -92,6 +94,28 @@ test('other names: split on ;, without the name itself or repeats', () => {
   assert.deepEqual(altNames({ name: 'X' }), []);
 });
 
+test('in Latin letters: every letter is Latin, accents and digits included', () => {
+  for (const text of ['Blue Hole', 'Għar Ħanżira', 'Île Maskali', 'U-352', 'Hải Phòng', '40 m']) assert.equal(inLatinLetters(text), true, text);
+  for (const text of ['شعب جاكسون', 'อ่าวม่วง', '海底地形', 'Москвич под водой', 'Île Moucha جزيرة موشا']) assert.equal(inLatinLetters(text), false, text);
+});
+
+test('the name: OSM’s own in Latin letters, else its English one (#120)', () => {
+  assert.equal(nameOf({ name: 'Kleines Bootswrack', 'name:en': 'Little Boat Wreck' }), 'Kleines Bootswrack');
+  assert.equal(nameOf({ name: 'شعب جاكسون', 'name:en': 'Jackson Reef' }), 'Jackson Reef');
+  assert.equal(nameOf({ name: 'Île Moucha جزيرة موشا', 'name:en': ' Moucha Island ' }), 'Moucha Island');
+  assert.equal(nameOf({ 'scuba_diving:name': 'エモンズ', 'name:en': 'USS Emmons' }), 'USS Emmons');
+  // No English name, or none a diver could read: OSM's own stays.
+  assert.equal(nameOf({ name: 'Москвич под водой' }), 'Москвич под водой');
+  assert.equal(nameOf({ name: 'อ่าวม่วง', 'name:en': ' ' }), 'อ่าวม่วง');
+  assert.equal(nameOf({ name: 'อ่าวม่วง', 'name:en': 'Ао Муанг' }), 'อ่าวม่วง');
+  assert.equal(nameOf({ 'name:en': 'Jackson Reef' }), null);
+});
+
+test('other names: OSM’s own leads them when the name is its English one (#120)', () => {
+  assert.deepEqual(altNames({ name: 'شعب جاكسون', 'name:en': 'Jackson Reef', alt_name: 'Jackson;jackson reef' }), ['شعب جاكسون', 'Jackson']);
+  assert.deepEqual(altNames({ name: 'Москвич под водой', alt_name: 'Moskvich' }), ['Moskvich']);
+});
+
 test('osmFacts lists every mapped field with its tag', () => {
   assert.deepEqual(osmFacts({ historic: 'wreck', 'scuba_diving:entry': 'shore', 'wreck:date_sunk': '9 June 1940' }), [
     { field: 'entry', value: 'shore', evidence: 'scuba_diving:entry=shore' },
@@ -120,6 +144,10 @@ test('osmFacts: field order, one fact per set member, evidence is the tag that g
     { field: 'alt_name', value: 'The Hole', evidence: 'alt_name=Das Loch;The Hole' },
   ]);
   assert.deepEqual(osmFacts({ name: 'Nothing mapped' }), []);
+  // OSM's own name, when the place goes by its English one, is another name it goes by.
+  assert.deepEqual(osmFacts({ name: 'شعب جاكسون', 'name:en': 'Jackson Reef' }), [
+    { field: 'alt_name', value: 'شعب جاكسون', evidence: 'name=شعب جاكسون' },
+  ]);
 });
 
 test('position: a node, a way centre, or nothing', () => {

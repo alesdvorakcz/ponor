@@ -54,7 +54,7 @@ The rule throughout: **a field with no clean mapping stays empty rather than gue
 
 | Field | OSM tags, first that holds | How |
 |---|---|---|
-| `name` | `name`, `scuba_diving:name` | as written, trimmed. Elements without a name are not imported. |
+| `name` | `name`, `scuba_diving:name`; `name:en` | as written, trimmed. A name with a letter of another script than Latin gives way to `name:en` when that is in Latin letters (#120). Elements without a name are not imported. |
 | `location` | a node's `lat`/`lon`; a way's or relation's `center` | as given |
 | `country` | — | from the position at import time. `addr:country` is only a cross-check. |
 | `description` | `description` | as written. Research rewrites a site's description from all its sources. |
@@ -63,13 +63,13 @@ The rule throughout: **a field with no clean mapping stays empty rather than gue
 
 | Field | OSM tags | How | Empty when |
 |---|---|---|---|
-| `alt_names` | `alt_name`, `name:en`, `loc_name`, `int_name`, `short_name`, `old_name`, `official_name` | split on `;`, drop any that folds to the name, dedupe, cap as #59 sets | none of these |
+| `alt_names` | `name` when `name:en` took its place, then `alt_name`, `name:en`, `loc_name`, `int_name`, `short_name`, `old_name`, `official_name` | split on `;`, drop any that folds to the name, dedupe, cap as #59 sets | none of these |
 | `max_depth_m` | `scuba_diving:maxdepth`, `scuba_diving:depth`; on a wreck also `depth` | a number with or without `m`/`metres`; a range (`5-30`, `8,24`, `15;30`) gives the larger figure; feet × 0.3048 | `>50`, a negative value, anything else |
 | `entry` | `scuba_diving:entry` (split on `;` `,` and *or*); `scuba_diving:entry:<x>=yes` | `boat` → boat; `shore`, `stair(s)`, `steps`, `pier`, `ladder`, `stone(s)` → shore | other values |
 | `site_types` | `scuba_diving:type` (split on `;` and `,`), `scuba_diving:type:<x>=yes`, `historic=wreck` / `seamark:type=wreck`, `natural=reef` | wreck → `wreck`; reef, `reef:sand`, `artificial_reef` → `reef`; wall → `wall`; drift → `drift` | other values (sea, attraction, training, rocks, sharks …) |
 | `water_body` | `water=lake\|pond\|reservoir\|basin`; `water=river`; `water=quarry` or `landuse=quarry` or type `quarry`; `natural=cave_entrance`; `natural=reef` | → `lake`; `river`; `quarry`; `cave`; `ocean` | everything else; research decides `ocean` |
 | `altitude_m` | `ele` | a number in metres | not a number |
-| `wreck_name` | `name` | when the site is a wreck | |
+| `wreck_name` | as `name` | when the site is a wreck | |
 | `wreck_sunk_year` | `wreck:date_sunk` | its four-digit year (`1942`, `2006-08-12`, `9 June 1940`) | no year in it |
 | `salinity` | — | follows `water_body` (#53) | |
 | `suitable_for` | — | research derives it from facts by §6's definitions; `scuba_diving:difficulty` is only a lead | |
