@@ -111,7 +111,8 @@ test('detailsRow carries the field sources', () => {
 
 test('a detail row read back through its columns is the row the import plans: no rewrite on every run', () => {
   const row = detailsRow(result());
-  // What `readState` reads back: the columns DETAIL_TYPES names, each through JSON as `pg` returns jsonb.
+  // `readState` reads back only the columns DETAIL_TYPES names: this proves it names every key `detailsRow`
+  // writes (that pg reads jsonb back as an equal value is db.test.mjs's, against a real database).
   const stored = Object.fromEntries(Object.keys(DETAIL_TYPES).map((column) => [column, structuredClone(row[column])]));
   assert.equal(detailsDiffer(stored, row), false);
 });

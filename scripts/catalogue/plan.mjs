@@ -190,9 +190,15 @@ export const planImport = (desired, state, newId, lookUp) => {
     const derived = [...OWN_MARKERS, ...builtFromOsm(result)];
     // Until #93 the overlay kept OSM's dive-links `unclear` under research's `no`, which gives no word,
     // so a place imported then holds OSM's mark where the rule now expects none. That is what the last
-    // run wrote, not a correction: the place takes research's word, and nothing is listed.
+    // run wrote, not a correction: the place takes research's word, and nothing is listed. Only once:
+    // OSM's last values from before #93 have no `source`, and this run teaches them it, so from then on
+    // the same `unclear` is somebody's correction and kept like any other.
     const wroteOsmMark = (f, current) =>
-      f === 'research' && resLast !== null && isEmpty(resLast.research) && sameValue(current, osmLast.research);
+      f === 'research' &&
+      !('source' in osmLast) &&
+      resLast !== null &&
+      isEmpty(resLast.research) &&
+      sameValue(current, osmLast.research);
     const final = {};
     const held = new Set();
     const heldOsm = new Set();

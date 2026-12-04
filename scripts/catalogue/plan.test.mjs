@@ -329,16 +329,29 @@ test('a dive-links place research found banned goes in with no research word, an
 });
 
 test('a dive-links place an import from before #93 hid under research’s no, still marked unclear, loses the mark without a listing', () => {
-  // What the old overlay wrote: research's null kept OSM's `unclear`, and the `no` hid the place.
+  // What an import from before #93 wrote: research's null kept OSM's `unclear`, the `no` hid the place,
+  // and no last values held `source` (*Applying #93* then backfilled the place's).
   const state = stateAfter(run([want(diveLinks(), 'site', result({ verdict: 'no', notice: 'prohibited' }))]));
-  Object.assign(state.places.get('id-1').values, { research: 'unclear', status: 'hidden' });
+  Object.assign(state.places.get('id-1').values, { research: 'unclear', status: 'hidden', source: 'osm' });
   state.provenance.get('research:node/1').last_values.status = 'hidden';
+  delete state.provenance.get('osm:node/1').last_values.source;
   const plan = run([want(diveLinks(), 'site', result({ verdict: 'no', notice: 'prohibited' }))], state);
   assert.equal(plan.updates.length, 1);
   assert.equal(plan.updates[0].values.research, null);
   assert.equal(plan.updates[0].values.status, 'active');
   assert.deepEqual([plan.listed.keptCorrections, plan.listed.bothChanged, plan.listed.osmUnderResearch], [[], [], []]);
+  assert.equal(plan.provenance.find((row) => row.source === 'osm').last_values.source, 'osm');
   nothingPlanned(run([want(diveLinks(), 'site', result({ verdict: 'no', notice: 'prohibited' }))], stateAfter(plan, state)));
+});
+
+test('the admin’s unclear over research’s no on a dive-links place imported since #93 is a kept correction', () => {
+  const banned = result({ verdict: 'no', notice: 'prohibited' });
+  const state = stateAfter(run([want(diveLinks(), 'site', banned)]));
+  assert.equal(state.places.get('id-1').values.research, null);
+  state.places.get('id-1').values.research = 'unclear';
+  const plan = run([want(diveLinks(), 'site', banned)], state);
+  assert.deepEqual(plan.updates, []);
+  assert.deepEqual(plan.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'research' }]);
 });
 
 test('the admin’s unclear over research’s verified is still a kept correction', () => {
