@@ -760,28 +760,11 @@ function build(scheme: ColorScheme) {
   const DIVES_HEADER_TRAILING_INSET =
     CONTENT_INSET + actionCapsuleWidth(DIVES_CAPSULE_GLYPHS) + CAPSULE_CLEARANCE;
 
-  // **The same clearance for the Map tab's header, and it is a different number because that
-  // capsule holds a different number of glyphs** — §3's layer control, against the Dives
-  // screen's magnifier and `+`.
-  //
-  // Two constants rather than one, and derived rather than typed, for exactly the reason
-  // `actionCapsuleWidth` exists: the inset is a consequence of what is in the capsule, so the
-  // screen with fewer glyphs must get a narrower reserve on its own rather than inheriting the
-  // other screen's. Sharing one number would put 61 pt of empty reserve on this title today and
-  // would silently under-reserve the day either capsule changes. `MapScreen.test.tsx` counts the
-  // glyphs this screen actually renders against the count assumed here, exactly as
-  // `DivesScreen.test.tsx` does for its own — the half a scheme-only sheet cannot see.
-  // **Three since M3e**, and the count is now a fact rather than a choice: §3's layers became a
-  // filter, so the capsule holds one switch per kind — all three at once, every one of them
-  // reporting its own state — where M3c's toggle held "the two layers you are not on" and M2n's
-  // held one destination. It went 1 → 2 → 3 across three milestones and the reserve moved with
-  // it every time without anyone measuring anything, which is the whole point of
-  // `actionCapsuleWidth`; the number below is the only edit each change needed.
-  //
-  // It is wider than `DIVES_HEADER_TRAILING_INSET` again, having briefly equalled it while both
-  // capsules held two. The two were always separate constants for exactly this: the day either
-  // capsule gains or loses a glyph, only one of these may move.
-  const MAP_CAPSULE_GLYPHS = 3;
+  // **The same clearance for the Map tab's header**, for its own capsule: one glyph since #113, the
+  // button that opens the sheet of what the map shows — three layer switches from M3e until then.
+  // Derived from the count, never typed, for the reason `actionCapsuleWidth` exists; the day the
+  // capsule gains a glyph, only this number moves.
+  const MAP_CAPSULE_GLYPHS = 1;
   const MAP_HEADER_TRAILING_INSET =
     CONTENT_INSET + actionCapsuleWidth(MAP_CAPSULE_GLYPHS) + CAPSULE_CLEARANCE;
 
@@ -2207,6 +2190,17 @@ function build(scheme: ColorScheme) {
     mapKindSquareOn: {
       borderColor: theme.actionFg,
     },
+    // ── The sheet of what the map shows (issue #113) ─────────────────────────────────────────
+    // The ⋯ sheet's cards (`recordSheetAction`), 8 apart as the canvas spaces a sheet's parts. **A
+    // kind that is on is the card in a 1.5 ink outline, and an off one's name is muted** — the
+    // owner's pick on the board's round 2, after round 1's inverted card was too loud. The off card
+    // carries the same border in its own fill, so the two are one size and nothing shifts on a press.
+    mapLayerList: { gap: 8 },
+    mapLayerRowOutlined: { borderWidth: 1.5, borderColor: theme.fg },
+    mapLayerRowPlain: { borderWidth: 1.5, borderColor: theme.sheetItem },
+    mapLayerNameOff: { color: theme.fgMuted },
+    // The kind's mark in a box the width of the widest (the count pill), so the names line up.
+    mapLayerGlyph: { width: 28, alignItems: 'center' },
     // **The sheet a tapped mark opens** (§3: "tapping a site shows your dives there with a
     // depth/temp summary"), anchored over the bottom of the map.
     //

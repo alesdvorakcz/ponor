@@ -398,7 +398,7 @@ function longitudeArc(longitudes: readonly number[]): { center: number; span: nu
 
 /** A longitude brought into [−180, 180), which is what a map region wants and what adding 180
  * to a gap's centre above can leave. */
-function normaliseLongitude(longitude: number): number {
+export function normaliseLongitude(longitude: number): number {
   return (((longitude + 180) % 360) + 360) % 360 - 180;
 }
 

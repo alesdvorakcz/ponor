@@ -1486,15 +1486,12 @@ describe('the app content column', () => {
   it('stops the map header text column short of its own capsule, glyph for glyph', () => {
     for (const scheme of ['dark', 'light'] as const) {
       const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
-      // **Three glyphs since M3e** — §3's layers became a filter, so the capsule holds one switch
-      // per kind, all three drawn at once: three glyph boxes and two hairlines inside its own
-      // padding. It was one under M2n's toggle and two under M3c's, and the count moved here
-      // each time because a hand-typed reserve is the defect this pairing exists to catch.
-      const threeGlyphCapsule =
-        (sheet.actionCapsulePlain?.paddingHorizontal as number) * 2 +
-        (sheet.capsuleGlyph?.width as number) * 3 +
-        (sheet.capsuleDivider?.width as number) * 2;
-      const leadingEdge = (sheet.capsuleFloat?.right as number) + threeGlyphCapsule;
+      // **One glyph since #113** — the filter button, which opens the sheet of what the map shows;
+      // three under M3e (a switch per kind), two under M3c, one under M2n's toggle. The count moves
+      // here each time because a hand-typed reserve is the defect this pairing exists to catch.
+      const oneGlyphCapsule =
+        (sheet.actionCapsulePlain?.paddingHorizontal as number) * 2 + (sheet.capsuleGlyph?.width as number);
+      const leadingEdge = (sheet.capsuleFloat?.right as number) + oneGlyphCapsule;
       expect(leadingEdge).toBeGreaterThan(0);
 
       const short = ['mapTitle', 'mapSummary'].filter((name) => {
@@ -1504,12 +1501,11 @@ describe('the app content column', () => {
       expect(short).toEqual([]);
       // One column, so one cap across both lines of the block.
       expect(sheet.mapSummary?.paddingRight).toBe(sheet.mapTitle?.paddingRight);
-      // ...and it is WIDER than the Dives header's again, having briefly equalled it while both
-      // capsules held two glyphs. Asserted as a relation rather than a number, so the day either
-      // capsule changes only the one that changed has to move — and asserted at all, because two
-      // constants that were equal for one milestone is exactly when a sheet quietly reusing the
-      // other screen's number stops being visible to anything else in this file.
-      expect(sheet.mapTitle?.paddingRight).toBeGreaterThan(sheet.divesTitle?.paddingRight as number);
+      // ...and it is NARROWER than the Dives header's since #113 (one glyph against two). Asserted
+      // as a relation rather than a number, so the day either capsule changes only the one that
+      // changed has to move — and asserted at all, because a sheet quietly reusing the other
+      // screen's number is invisible to anything else in this file.
+      expect(sheet.mapTitle?.paddingRight).toBeLessThan(sheet.divesTitle?.paddingRight as number);
       // The LEADING edge is untouched, exactly as on the Dives header.
       expect(sheet.mapTitle?.paddingHorizontal).toBe(sheet.diveRow?.paddingHorizontal);
     }

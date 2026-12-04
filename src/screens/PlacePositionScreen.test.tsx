@@ -143,7 +143,8 @@ it('hands the centre back and closes', async () => {
 });
 
 it('draws every place but opens none of them', async () => {
-  mockSites.mockReturnValue(sitesState([site({ name: 'Vis', latitude: 43.06, longitude: 16.18 })]));
+  // Beside the pin the map opens on — only the marks near the camera are drawn (#113).
+  mockSites.mockReturnValue(sitesState([site({ name: 'Vis', latitude: 43.0975, longitude: 16.2475 })]));
   const t = await show();
   const mark = allNodes(t).find((n) => n.props?.accessibilityLabel === 'Vis, dive site');
   expect(mark).toBeDefined();
