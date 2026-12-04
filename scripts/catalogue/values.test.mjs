@@ -205,6 +205,20 @@ test('research: a corrected name is the wreck’s name where OpenStreetMap’s w
   assert.equal(of({ sport: 'scuba_diving' }).wreck_name, null);
 });
 
+test('overlay: research’s verdict replaces the dive-links unclear mark, a `no` with none; without a result the mark stays', () => {
+  const diveLinks = osmValues(node(8, { name: 'UB-81', sport: 'scuba_diving', source: 'www.dive-links.com' }), 'site').values;
+  const of = (over) => overlay(diveLinks, researchValues(result(over), new Set(), diveLinks).values);
+
+  const banned = of({ verdict: 'no', notice: 'prohibited' });
+  assert.equal(banned.research, null);
+  assert.equal(banned.notice, 'prohibited');
+  assert.equal(banned.status, 'active');
+  assert.equal(of({ verdict: 'no' }).research, null);
+  assert.equal(of({ verdict: 'verified' }).research, 'verified');
+  assert.equal(of({ verdict: 'unclear' }).research, 'unclear');
+  assert.equal(overlay(diveLinks, null).research, 'unclear');
+});
+
 test("overlay: research wins except over position and country; research's null or [] keeps OSM's", () => {
   const osm = { name: 'Reef', country: 'MT', max_depth_m: 30, entry: ['shore'], site_types: [], description: 'osm', status: 'active' };
   const research = { name: 'Other', country: 'IT', max_depth_m: 16, entry: [], site_types: ['wall'], description: null, status: 'hidden' };

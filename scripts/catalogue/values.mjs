@@ -188,13 +188,24 @@ export const researchValues = (result, regionIds, osm, ownName = null) => {
 
 const isEmpty = (value) => value === null || value === undefined || (Array.isArray(value) && value.length === 0);
 
-/** OSM's values with research's laid over them: research wins where it found something, never over position and country. */
+/**
+ * Research's word on the place, which research decides even when it has none to give: OSM's dive-links
+ * `unclear` stands for a place research has not read, and once it has, its verdict replaces the mark —
+ * a `no` with none (DESIGN.md §10; the owner's call, #93).
+ */
+const RESEARCH_DECIDES = ['research'];
+
+/**
+ * OSM's values with research's laid over them: research wins where it found something, never over
+ * position and country, and its verdict word always (`RESEARCH_DECIDES`).
+ */
 export const overlay = (osm, research) => {
   if (research === null || research === undefined) return osm;
   const out = { ...osm };
   for (const [field, value] of Object.entries(research)) {
-    if (IDENTITY_FIELDS.includes(field) || isEmpty(value)) continue;
-    out[field] = value;
+    if (IDENTITY_FIELDS.includes(field)) continue;
+    if (isEmpty(value) && !RESEARCH_DECIDES.includes(field)) continue;
+    out[field] = value ?? null;
   }
   return out;
 };

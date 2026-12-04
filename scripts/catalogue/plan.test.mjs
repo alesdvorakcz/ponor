@@ -309,6 +309,47 @@ test('a verdict that flips from no back to verified unhides the place', () => {
   assert.equal(plan.updates[0].values.status, 'active');
 });
 
+const diveLinks = (tags = {}) => element(1, { source: 'www.dive-links.com', ...tags });
+
+test('a dive-links place research found banned goes in with no research word, and an OSM change under it lists nothing', () => {
+  const banned = result({ verdict: 'no', notice: 'prohibited' });
+  const first = run([want(diveLinks(), 'site', banned)]);
+  assert.equal(first.inserts[0].values.research, null);
+  assert.equal(first.inserts[0].values.notice, 'prohibited');
+  assert.equal(first.inserts[0].values.status, 'active');
+  const state = stateAfter(first);
+  nothingPlanned(run([want(diveLinks(), 'site', banned)], state));
+
+  // A mapper drops the dive-links source, or adds another: research's null still decides.
+  for (const el of [element(1), diveLinks({ name: 'Place 1' })]) {
+    const plan = run([want(el, 'site', banned)], state);
+    assert.deepEqual(plan.updates, []);
+    assert.deepEqual([plan.listed.keptCorrections, plan.listed.bothChanged, plan.listed.osmUnderResearch], [[], [], []]);
+  }
+});
+
+test('a dive-links place an import from before #93 hid under research’s no, still marked unclear, loses the mark without a listing', () => {
+  // What the old overlay wrote: research's null kept OSM's `unclear`, and the `no` hid the place.
+  const state = stateAfter(run([want(diveLinks(), 'site', result({ verdict: 'no', notice: 'prohibited' }))]));
+  Object.assign(state.places.get('id-1').values, { research: 'unclear', status: 'hidden' });
+  state.provenance.get('research:node/1').last_values.status = 'hidden';
+  const plan = run([want(diveLinks(), 'site', result({ verdict: 'no', notice: 'prohibited' }))], state);
+  assert.equal(plan.updates.length, 1);
+  assert.equal(plan.updates[0].values.research, null);
+  assert.equal(plan.updates[0].values.status, 'active');
+  assert.deepEqual([plan.listed.keptCorrections, plan.listed.bothChanged, plan.listed.osmUnderResearch], [[], [], []]);
+  nothingPlanned(run([want(diveLinks(), 'site', result({ verdict: 'no', notice: 'prohibited' }))], stateAfter(plan, state)));
+});
+
+test('the admin’s unclear over research’s verified is still a kept correction', () => {
+  const state = stateAfter(run([want(diveLinks(), 'site', result())]));
+  assert.equal(state.places.get('id-1').values.research, 'verified');
+  state.places.get('id-1').values.research = 'unclear';
+  const plan = run([want(diveLinks(), 'site', result())], state);
+  assert.deepEqual(plan.updates, []);
+  assert.deepEqual(plan.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'research' }]);
+});
+
 test('a place research calls no dive site because diving is banned there goes in, and one hidden before comes back', () => {
   const banned = result({ verdict: 'no', notice: 'prohibited', researched_at: '2026-12-02T00:00:00.000Z' });
   const fresh = run([want(element(1), 'site', banned)]);

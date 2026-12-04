@@ -188,6 +188,11 @@ export const planImport = (desired, state, newId, lookUp) => {
     const target = capValues(table, overlay(osm, resInEffect));
 
     const derived = [...OWN_MARKERS, ...builtFromOsm(result)];
+    // Until #93 the overlay kept OSM's dive-links `unclear` under research's `no`, which gives no word,
+    // so a place imported then holds OSM's mark where the rule now expects none. That is what the last
+    // run wrote, not a correction: the place takes research's word, and nothing is listed.
+    const wroteOsmMark = (f, current) =>
+      f === 'research' && resLast !== null && isEmpty(resLast.research) && sameValue(current, osmLast.research);
     const final = {};
     const held = new Set();
     const heldOsm = new Set();
@@ -206,7 +211,7 @@ export const planImport = (desired, state, newId, lookUp) => {
       }
       const current = place.values[f];
       final[f] = current;
-      if (sameValue(current, expected[f])) final[f] = target[f];
+      if (sameValue(current, expected[f]) || wroteOsmMark(f, current)) final[f] = target[f];
       else if (sameValue(target[f], current)) {
         // The sources say what the place already holds.
       } else if (sameValue(target[f], expected[f])) plan.listed.keptCorrections.push({ id, sourceId, field: f });

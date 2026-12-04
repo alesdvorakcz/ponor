@@ -100,10 +100,12 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
   says OSM's is wrong, or gives one in Latin letters where OSM has none (#120). OSM's name then becomes
   one of its other names, and a wreck's own name follows. A name in another script is always one of a
   place's other names when the place goes by its English one.
-  Where research found nothing (a null, an empty list), OSM's value stays. An OSM change under a value research set is listed and
-  kept for #54, like a both-changed field, unless OSM came round to what the place or research says. A
-  corrected name is measured from the name OSM had when the site was researched, so a name OSM has
-  changed since then is listed even at the first import.
+  Where research found nothing (a null, an empty list), OSM's value stays — except research's verdict
+  word (`research`), which replaces OSM's dive-links mark once a site has a result, even where a `no`
+  gives none. An OSM change under a value research set is listed and kept for #54, like a both-changed
+  field, unless OSM came round to what the place or research says. A corrected name is measured from
+  the name OSM had when the site was researched, so a name OSM has changed since then is listed even at
+  the first import.
 - **Unchanged inputs write nothing.** No `updated_at` moves, so no phone downloads anything again.
 
 ### Research results
@@ -112,10 +114,12 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
 - **Verdict `no`**: a place not yet imported is left out; an imported one is hidden. Dives keep their
   name snapshot (§5). **Unless diving there is banned** (notice `prohibited`): §10 shows a ban rather
   than hiding the place, so it goes in, or stays, `active`, with the notice and no research word
-  (`research` null — OSM's dive-links marker, where it has one, still says `unclear`). Runs before #93
-  hid these places; the first run after it brings them back.
+  (`research` null, a dive-links place's `unclear` included: research found the ban, and *unconfirmed*
+  on top of it says nothing more). Runs before #93 hid these places, and kept the dive-links mark under a
+  `no`; the first run after it brings them back without the mark, and lists nothing for it.
 - **Verdict `unclear`**: imported, marked `research = 'unclear'`. The 892 sites OSM took from
-  dive-links.com are imported as `unclear` until research verifies them.
+  dive-links.com are imported as `unclear` until research reads them; its verdict then replaces the
+  mark.
 - **A named charted wreck with no diving tag** goes in only when research says `verified`.
 - **The researched description** goes into `dive_sites.description`, which every phone holds.
   History, highlights, hazards, conditions, variants and sources go into `dive_site_details`, which a
