@@ -45,6 +45,8 @@ export const TEXT_CAPS: Record<CatalogueTable, Readonly<Record<string, number>>>
     // phone downloads what it writes.
     research: VOCABULARY_CAP,
     notice: VOCABULARY_CAP,
+    // #93: where an imported place came from. The import writes it, and every phone downloads it.
+    source: VOCABULARY_CAP,
   },
   dive_centers: {
     name: ONE_LINE_CAP,
@@ -55,6 +57,8 @@ export const TEXT_CAPS: Record<CatalogueTable, Readonly<Record<string, number>>>
     email: ONE_LINE_CAP,
     opening_hours: ONE_LINE_CAP,
     description: DESCRIPTION_CAP,
+    // #93: as dive_sites.source.
+    source: VOCABULARY_CAP,
   },
 };
 
@@ -79,8 +83,6 @@ export const SET_CAPS: Record<CatalogueTable, Readonly<Record<string, { items: n
 export const UNCAPPED_TEXT_COLUMNS: Readonly<Record<string, string>> = {
   status:
     "the admin's alone (§5's merge queue): push_changes never writes it, so no client can lengthen it",
-  source:
-    "the import's alone (#93): push_changes never writes it, so no client can lengthen it, and the import writes a short word",
 };
 
 const isHighSurrogate = (unit: number) => unit >= 0xd800 && unit <= 0xdbff;

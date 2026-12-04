@@ -684,6 +684,59 @@ The backfill stamps `updated_at`, so every phone pulls the change once, the whol
 paged pulls. Pasted a second time it changes nothing: `add column if not exists` skips the columns, and
 the `is distinct from` test leaves a place that already says `osm` unstamped.
 
+The word is capped at 40 characters like `research` and `notice`, which is a change to file 8's two
+trigger functions. Paste them **after** the `alter table` lines above, since a function naming
+`new.source` fails on a row without the column. `create or replace function` replaces each with
+itself on a second paste, and the triggers that call them stay as they are.
+
+```sql
+create or replace function public.cap_site_text()
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+as $$
+begin
+  new.name := left(new.name, 255);
+  new.country := left(new.country, 40);
+  new.salinity := left(new.salinity, 40);
+  new.water_body := left(new.water_body, 40);
+  new.suitable_for := left(new.suitable_for, 40);
+  new.description := left(new.description, 2000);
+  new.wreck_name := left(new.wreck_name, 255);
+  new.research := left(new.research, 40);
+  new.notice := left(new.notice, 40);
+  new.source := left(new.source, 40);
+  new.alt_names := public.cap_text_set(new.alt_names, 10, 255);
+  new.entry := public.cap_text_set(new.entry, 20, 40);
+  new.site_types := public.cap_text_set(new.site_types, 20, 40);
+  return new;
+end;
+$$;
+
+create or replace function public.cap_center_text()
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+as $$
+begin
+  new.name := left(new.name, 255);
+  new.country := left(new.country, 40);
+  new.website := left(new.website, 255);
+  new.address := left(new.address, 255);
+  new.phone := left(new.phone, 255);
+  new.email := left(new.email, 255);
+  new.opening_hours := left(new.opening_hours, 255);
+  new.description := left(new.description, 2000);
+  new.source := left(new.source, 40);
+  new.services := public.cap_text_set(new.services, 20, 40);
+  new.agencies := public.cap_text_set(new.agencies, 20, 40);
+  return new;
+end;
+$$;
+```
+
 **A build from before #93 keeps working.** It reads the document through a parser that keeps what it
 knows and ignores the rest, so the new key passes by.
 
