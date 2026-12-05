@@ -928,3 +928,21 @@ it('draws the chosen mark however crowded', async () => {
   const t = await draw({ region: ZOOMED_OUT, marks: [SITE_HERE, crowded], selected: { kind: 'community', key: 'c2' } });
   expect(markers(t)).toHaveLength(2);
 });
+
+/**
+ * **A region Android reports across 180° is put right before anything measures it** (review of PR
+ * #124): react-native-maps' Android event gives the width as the north-east corner's longitude
+ * less the south-west corner's, negative across the antimeridian, and the marks near the camera
+ * would all have been judged out of it.
+ */
+it('draws the marks near a camera Android reports across 180°, and hands on the region put right', async () => {
+  const settled = jest.fn();
+  const taveuni: MapMark = { ...SITE, key: 'taveuni', point: { latitude: -16.8, longitude: 179.95 } };
+  const t = await draw({ marks: [taveuni], onRegionSettled: settled });
+  const reported: MapRegion = { latitude: -16.8, longitude: 180, latitudeDelta: 4, longitudeDelta: -356 };
+  await act(async () => {
+    (mapView(t).props.onRegionChangeComplete as (region: MapRegion, details: unknown) => void)(reported, {});
+  });
+  expect(coordinates(t)).toEqual([taveuni.point]);
+  expect(settled).toHaveBeenLastCalledWith({ ...reported, longitudeDelta: 4 });
+});

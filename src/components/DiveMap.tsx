@@ -5,7 +5,7 @@ import { Platform, Text, useWindowDimensions, View } from 'react-native';
 
 import { halfOverlap, inDrawnArea, stepLadderFor, zoomStep } from '../domain/mapDrawn';
 import { estimateLabelWidth, markAtPress, placeLabels, projectPoint, type LabelSide, type MapSize } from '../domain/mapLabels';
-import { type MapPoint, type MapRegion } from '../domain/mapSites';
+import { settledRegion, type MapPoint, type MapRegion } from '../domain/mapSites';
 import {
   makeStyles,
   MAP_CHOSEN,
@@ -488,7 +488,10 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       // Where the camera came to rest, handed back to the screen — `…Complete`, so it is one
       // update at the end of a gesture rather than one per frame of it (see the prop's docblock)
       // — and kept here too, because the names beside the marks are placed against it.
-      onRegionChangeComplete={(settled) => {
+      onRegionChangeComplete={(reported) => {
+        // Android measures the width across 180° the wrong way round (`settledRegion`), so the
+        // region is put right once, here, for the names, the marks drawn and the screen alike.
+        const settled = settledRegion(reported);
         setCamera(settled);
         onRegionSettled(settled);
       }}

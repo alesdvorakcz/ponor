@@ -5,6 +5,7 @@ import {
   refitRegion,
   regionContains,
   regionFor,
+  settledRegion,
   sitesWithoutYourMark,
   withPoints,
   waterTempRange,
@@ -586,5 +587,21 @@ describe('refitRegion', () => {
   // framing everything there is to frame.
   it('never moves a map that has not said where it is', () => {
     expect(refitRegion(null, [hvar], [dive, hvar])).toBeNull();
+  });
+});
+
+describe('settledRegion', () => {
+  // Android reports a region's width as its north-east corner's longitude less its south-west
+  // corner's (react-native-maps' RegionChangeEvent), which goes negative across 180° (review of PR
+  // #124): a camera over Fiji 4° wide arrives as −356°.
+  it('turns a width measured the wrong way across 180° into the width the map shows', () => {
+    const fiji: MapRegion = { latitude: -16.8, longitude: 180, latitudeDelta: 4, longitudeDelta: -356 };
+    expect(settledRegion(fiji)).toEqual({ ...fiji, longitudeDelta: 4 });
+  });
+
+  it('leaves an ordinary region as it is, and never makes one wider than the world', () => {
+    expect(settledRegion(SPLIT)).toBe(SPLIT);
+    expect(settledRegion({ ...SPLIT, longitudeDelta: 0 }).longitudeDelta).toBe(360);
+    expect(settledRegion({ ...SPLIT, longitudeDelta: 400 }).longitudeDelta).toBe(360);
   });
 });

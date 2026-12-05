@@ -102,7 +102,10 @@ export const LAST_STEP = 36;
 export function zoomStep(region: MapRegion, size: MapSize): number {
   const { spanX } = shownSpans(region, size);
   const perWorld = (size.width * 2 * Math.PI) / Math.max(spanX, 1e-12);
-  return Math.floor(STEPS_PER_DOUBLING * Math.log2(perWorld / WORLD_POINTS) + 1e-9);
+  const step = Math.floor(STEPS_PER_DOUBLING * Math.log2(perWorld / WORLD_POINTS) + 1e-9);
+  // A map narrower than the world at step 0, or one with no size yet, is at step 0, never below
+  // it (review of PR #124): no step below 0 is worked out, so it would draw nothing at all.
+  return Number.isFinite(step) ? Math.max(0, step) : 0;
 }
 
 /**
@@ -152,13 +155,16 @@ export function stepLadder(marks: readonly SpacedMark[], spacing: Spacing): Step
   const workOut = (k: number) => {
     const scale = 2 ** (k / STEPS_PER_DOUBLING);
     // The map's x wraps at 180°, so the last column of cells borders the first, and a distance
-    // across the seam is the short way round (review of PR #124: Fiji's reefs straddle it).
+    // across the seam is the short way round (review of PR #124: Fiji's reefs straddle it). The
+    // columns split the world exactly, each at least a cell wide, so no column is a narrow
+    // remainder that would put two close marks either side of the seam two columns apart.
     const width = WORLD_POINTS * scale;
-    const columns = Math.max(1, Math.ceil(width / cell));
+    const columns = Math.max(1, Math.floor(width / cell));
+    const columnWidth = width / columns;
     const column = (cx: number) => ((cx % columns) + columns) % columns;
     const grid = new Map<number, number[]>();
     const add = (i: number) => {
-      const key = column(Math.floor(((worldX[i] as number) * scale) / cell)) * STRIDE + Math.floor(((worldY[i] as number) * scale) / cell);
+      const key = column(Math.floor(((worldX[i] as number) * scale) / columnWidth)) * STRIDE + Math.floor(((worldY[i] as number) * scale) / cell);
       const list = grid.get(key);
       if (list === undefined) grid.set(key, [i]);
       else list.push(i);
@@ -171,7 +177,7 @@ export function stepLadder(marks: readonly SpacedMark[], spacing: Spacing): Step
       const y = (worldY[i] as number) * scale;
       let clear = true;
       if (!m.always) {
-        const cx = Math.floor(x / cell);
+        const cx = Math.floor(x / columnWidth);
         const cy = Math.floor(y / cell);
         for (let dx = -1; dx <= 1 && clear; dx += 1) {
           for (let dy = -1; dy <= 1 && clear; dy += 1) {
@@ -201,7 +207,9 @@ export function stepLadder(marks: readonly SpacedMark[], spacing: Spacing): Step
   };
 
   return {
-    drawnAt: (id, at) => {
+    drawnAt: (id, asked) => {
+      // Step 0 is the furthest out there is; a step below it is step 0 (review of PR #124).
+      const at = Math.max(0, asked);
       for (; next <= at && next < LAST_STEP && left > 0; next += 1) workOut(next);
       const i = index.get(id);
       if (i === undefined) return true;
