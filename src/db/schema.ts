@@ -402,6 +402,9 @@ export const diveSites = sqliteTable('dive_sites', {
   minDepthM: real('min_depth_m'),
   research: text('research').$type<ResearchVerdict>(),
   notice: text('notice').$type<SiteNotice>(),
+  /** #93: where an imported place came from (`osm`); null for a diver's own. The import's, never this
+   * device's (`SERVER_AUTHORED` in db/catalogue.ts). A word, shown as stored when unknown (§10). */
+  source: text('source'),
   createdBy: text('created_by'),
   status: text('status').$type<CatalogueStatus>().notNull().default(ACTIVE_CATALOGUE_STATUS),
   mergedInto: text('merged_into'),
@@ -431,6 +434,8 @@ export const diveCenters = sqliteTable('dive_centers', {
   services: servicesJson('services').notNull().default(sql`'[]'`),
   agencies: agenciesJson('agencies').notNull().default(sql`'[]'`),
   description: text('description'),
+  /** #93: as `diveSites.source`. */
+  source: text('source'),
   createdBy: text('created_by'),
   status: text('status').$type<CatalogueStatus>().notNull().default(ACTIVE_CATALOGUE_STATUS),
   mergedInto: text('merged_into'),

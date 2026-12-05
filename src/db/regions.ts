@@ -1,4 +1,4 @@
-import { getTableColumns, sql } from 'drizzle-orm';
+import { getTableColumns, isNull, sql } from 'drizzle-orm';
 
 import type { DiveRegion } from '../domain/types';
 import { inBatches } from './batches';
@@ -47,6 +47,15 @@ export async function applyPulledRegions(db: Db, rows: readonly DiveRegion[]): P
 
     return written.map((row) => row.id);
   });
+}
+
+/**
+ * **The live region list** (#93) — every region but a retired one, unsorted: the site page names a
+ * place's region by its id, and a list that shows them orders them itself. A query builder rather
+ * than a read, so `useDiveRegions` can subscribe to it (`useLiveQuery`).
+ */
+export function liveRegionsQuery(db: Db) {
+  return db.select().from(diveRegions).where(isNull(diveRegions.deletedAt));
 }
 
 /**

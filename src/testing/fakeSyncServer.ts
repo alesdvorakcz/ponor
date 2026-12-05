@@ -155,7 +155,8 @@ export class FakeSyncServer {
   refusal: { readonly message: string; readonly code?: string } | null = null;
 
   private readonly stored = new Map<string, Map<string, WireRow>>();
-  /** `site_details`' documents, by site id (#91) — what file 9's `dive_site_details` renders. */
+  /** `site_details`' documents, by site id (#91) — what file 9's `dive_site_details` renders,
+   *  answered as put, so a `field_sources` key (#93) comes back too. */
   private readonly details = new Map<string, unknown>();
   private clock: number;
   /** Whose session the caller holds — a test signs somebody else in by setting it. */

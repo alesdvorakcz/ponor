@@ -11,6 +11,7 @@ import {
   PROFILE_SPARK_HEIGHT,
   screenBottomInset,
   screenTopInset,
+  SITE_REGION_HIT_SLOP,
 } from './styles';
 import { depthScale } from './tokens';
 
@@ -277,6 +278,13 @@ const BELOW_THE_FLOOR: Record<string, string> = {
     'reaches a 48 dp touch target via hitSlop"), the container that has to be big enough to ' +
     'DELIVER that slop is pinned by "the reorder arrows row" below, and the prop itself is ' +
     'required to still be there by the test that reads this list.',
+  siteRegionLine:
+    'The line under a site\'s name (#93), `Indonesia · Bali`, which opens the Sites directory on ' +
+    'its region: a 26 pt box (16 leading, 5 above and below) that reaches 48 through ' +
+    '`SITE_REGION_HIT_SLOP` — the spec\'s "48 pt target through hit slop", since a 48 pt line would ' +
+    'part the name, the line and the summary the board sets 5 apart. The slop is required to still ' +
+    'be there by the test below, and its arithmetic is asserted here and on the rendered node in ' +
+    'DiveSiteScreen.test.tsx.',
 };
 
 /**
@@ -352,6 +360,17 @@ describe('every control the app can press', () => {
     const arrows = PRESSABLES.filter((site) => site.styles[0] === 'reorderButton');
     expect(arrows.length).toBeGreaterThan(0);
     expect(arrows.filter((site) => !site.hitSlop).map((site) => site.where)).toEqual([]);
+  });
+
+  // The second exemption on slop (#93): the site page's region line, and the slop has to make 48.
+  it('keeps the slop the region line’s exemption is granted for, and it makes 48', () => {
+    const lines = PRESSABLES.filter((site) => site.styles[0] === 'siteRegionLine');
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.filter((site) => !site.hitSlop).map((site) => site.where)).toEqual([]);
+    const sheet = makeStyles('light');
+    const box =
+      (sheet.siteRegionLine.paddingVertical as number) * 2 + (sheet.siteRegion.lineHeight as number);
+    expect(box + SITE_REGION_HIT_SLOP.top + SITE_REGION_HIT_SLOP.bottom).toBeGreaterThanOrEqual(48);
   });
 });
 
@@ -1297,6 +1316,9 @@ describe('the app content column', () => {
     'accountCaption',
     // *Forgot password?*'s quiet pill — the label's air inside the pill.
     'accountForgotPill',
+    // The Sites directory's *Region* pill (#93): the label's air inside the pill. Its row,
+    // `regionFilterRow`, is on the column.
+    'regionPill',
   ];
 
   // The surfaces this is about, named so the test says which screens it is claiming — the
@@ -1376,6 +1398,9 @@ describe('the app content column', () => {
     // The account screen (issue #24): its head and everything under it, on the form's column.
     'accountHead',
     'accountBody',
+    // The Sites directory's region filter row and the Regions page's rows (#93).
+    'regionFilterRow',
+    'regionRow',
   ];
 
   // A focused field draws its card 8 in from the screen edge, and what the card holds — the label
@@ -1857,5 +1882,15 @@ describe('the assumed-size helper under the size chips', () => {
     const styles = makeStyles(scheme);
     const helper = styles.formAssumedHelper as Record<string, unknown>;
     expect(helper.paddingHorizontal).toBe((styles.formField as Record<string, unknown>).paddingHorizontal);
+  });
+});
+
+describe('the Regions page heading', () => {
+  // *All* is a 48 row with no rule on its top edge; without a gap it started against the title.
+  it.each(['dark', 'light'] as const)('has a gap under it before the first row (%s)', (scheme) => {
+    const styles = makeStyles(scheme);
+    const heading = styles.regionsHeading as Record<string, unknown>;
+    expect(heading.paddingBottom).toBeGreaterThan(0);
+    expect(heading.paddingHorizontal).toBe((styles.pickerHeading as Record<string, unknown>).paddingHorizontal);
   });
 });

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DiveRow } from '../components/DiveRow';
 import { MapCard } from '../components/MapCard';
+import { CreditLines } from '../components/site/CreditLines';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
@@ -12,6 +13,7 @@ import { divesWithCenter } from '../domain/centerDives';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { logbookStats } from '../domain/logbookStats';
 import { pointOf, waterTempRange } from '../domain/mapSites';
+import { creditLines } from '../domain/sitePage';
 import { formatCoordinates, formatPlaceTokens, formatSiteSummary, unnamedCenter } from '../format/display';
 import { t, useT } from '../i18n';
 import { backToCenters } from '../navigation/leaveScreen';
@@ -311,6 +313,13 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
         data={myDives}
         keyExtractor={(dive) => dive.id}
         ListHeaderComponent={header}
+        // **The credit at the page's foot** (#93, the owner's call: in this PR): OpenStreetMap's line
+        // for a centre imported from it — the site page's component and rule (`creditLines`), told by
+        // the server-authored `source`, never by a missing creator. A centre has no research and no
+        // saved copy, so that is the only line it can earn; a diver's own centre draws none.
+        ListFooterComponent={
+          <CreditLines lines={creditLines({ details: null, source: center.source, offlineCopyAt: null })} styles={styles} />
+        }
         renderItem={({ item }) => (
           <DiveRow
             dive={item}

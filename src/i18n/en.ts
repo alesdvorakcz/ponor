@@ -17,6 +17,7 @@ import type {
   WeightsFeel,
 } from '../domain/types';
 import type { Provenance } from '../domain/placePicker';
+import type { ListMark } from '../domain/sitePage';
 import type { InlineSuggestedField } from '../domain/suggest';
 import type { UnitSystem } from '../format/units';
 
@@ -1275,6 +1276,87 @@ export const en = {
       /** The button on a site's page opened from a near-match on *New dive site*: picks this site
        * for the dive instead, as tapping the match once did (owner's call, PR #35). */
       useThisSite: 'Use this site',
+      /** The site page's researched sections (#93), headed in the cluster label's voice. */
+      conditions: 'Conditions',
+      expect: 'What to expect',
+      hazards: 'Hazards',
+      history: 'History',
+      sources: 'Sources',
+      /** The one line closing a section of rows: the numbers of the sources behind what it shows. */
+      sourcesLine: 'Sources {{list}}',
+      /** What a screen reader says for a text's raised source numbers. */
+      sourceRefs: 'sources {{list}}',
+      /** The *Conditions* rows that have no dive-form label of their own. */
+      water: 'Water',
+      bestMonths: 'Best months',
+      /** A place's current as research words it; a word this build does not know is shown as itself. */
+      current: { none: 'None', mild: 'Mild', moderate: 'Moderate', strong: 'Strong', variable: 'Variable' },
+      /** The muted line under a disputed row: every figure the sources give, lowest to highest. */
+      sourcesGive: 'sources give {{value}}',
+      /** The *Best months* strip's twelve initials, January first, split on the spaces. */
+      monthInitials: 'J F M A M J J A S O N D',
+      /** The strip's chosen months as a screen reader says them — names of their own, because a
+       * date writes its month as `date.month.*` (a numeral in Czech). */
+      monthNames: {
+        jan: 'January',
+        feb: 'February',
+        mar: 'March',
+        apr: 'April',
+        may: 'May',
+        jun: 'June',
+        jul: 'July',
+        aug: 'August',
+        sep: 'September',
+        oct: 'October',
+        nov: 'November',
+        dec: 'December',
+      },
+      /** What pressing the line under a site's name does (it is read as a button). */
+      regionLineHint: 'Shows the dive sites in this region',
+      /** The Sites directory's region filter (#93, strip 8): the pill's label over its value, *All*
+       * while it filters nothing, the page that lists the regions, and the pill's × as a screen
+       * reader says it. Region names themselves are shown as stored, in English (§10). */
+      region: 'Region',
+      regionAll: 'All',
+      regions: 'Regions',
+      clearRegion: 'Show every region',
+      /** The directory filtered to a region that holds none of this phone's places, with nothing
+       * typed — not a search, so not `noMatches`. */
+      noneInRegion: 'No sites in this region.',
+      /** Research's one word on a list row — the picker, the Sites directory, the Map's sheet of a
+       * dived place (#93, strip 5) — lower case, as *community* beside it. A grave has none. */
+      metaWord: {
+        unclear: 'unconfirmed',
+        prohibited: 'diving prohibited',
+      } satisfies Record<ListMark, string>,
+      /** The mark cards under a place's name. *Unclear*'s sentence is ours, true of a place research
+       * could not confirm and of one the import marked from a directory alike (the owner's call). */
+      mark: {
+        prohibited: 'Diving prohibited',
+        sensitive: 'Grave or memorial',
+        unclear: 'Unconfirmed place',
+        unclearText: "We couldn't confirm that divers dive at this exact spot. Check with a local centre before you go.",
+      },
+      /** The credit at a page's foot: research's, OpenStreetMap's (the licence asks for it), and the
+       * phone's own copy when the page could not ask for a fresh one — which names no cause, since a
+       * failed fetch cannot tell a phone offline from a paused server (§10, #8). */
+      credit: {
+        researched_one: "Researched {{date}} from {{count, figure}} source. The texts are Ponor's own words.",
+        researched_other: "Researched {{date}} from {{count, figure}} sources. The texts are Ponor's own words.",
+        osm: 'Place data © OpenStreetMap contributors, ODbL.',
+        saved: "Saved on this phone {{date}} · couldn't be refreshed",
+      },
+      /** Where *Conditions* would begin, on a place known to have detail that this phone has never
+       * held and could not fetch. It names no cause, for `credit.saved`'s reason (§10, #8). */
+      quietLine: "History, conditions and sources couldn't be loaded right now.",
+      /** A source's meta line: the day it was read. */
+      sourceRead: 'read {{date}}',
+      /** The diver's own dives here — the page's section, and the page of all of them (#93). */
+      yourDivesHere: 'Your dives here',
+      yourDivesHereCount: 'Your dives here · {{count, figure}}',
+      /** The row under the two latest dives, from the third dive on. */
+      allDivesHere_one: '{{count, figure}} dive here',
+      allDivesHere_other: 'All {{count, figure}} dives here',
     },
 
     /** A dive centre's own page (§3, M3c) and the directory that lists them. */

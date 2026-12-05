@@ -24,7 +24,10 @@ what to paste is [Applying #28](#applying-28-to-a-project-that-already-has-files
 is [Applying #76](#applying-76-to-a-project-that-already-has-files-19), and a project the catalogue
 reset may run on is [marked as a test project](#marking-a-project-as-a-test-project). Its second part
 makes the two pulls answer in pages; what to paste is
-[Applying #76's paged pulls](#applying-76s-paged-pulls-to-a-project-that-already-has-files-19). **No one working in this repository has credentials for
+[Applying #76's paged pulls](#applying-76s-paged-pulls-to-a-project-that-already-has-files-19).
+\#93 adds `field_sources` to file 9's detail and to `site_details`, and `source` to both catalogue
+tables, filled in for the imported places and capped by file 8; what to paste is
+[Applying #93](#applying-93-to-a-project-that-already-has-files-19). **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
 the CLI is supported but not required, and nothing assumes a linked project.
@@ -67,7 +70,8 @@ answer in pages (it still reads #91's `dive_regions`, writes `dive_sites.min_dep
 over the held one, and reads and writes #58's `gear_items` and `dives.gear`). Each *Applying* section below says "the whole of file 4" because,
 when it was written, file 4 was that issue's. So a project several issues behind does not paste
 the sections one by one: it pastes what each section it is missing adds besides file 4 — its table
-and column statements, and file 6 or file 8 where a section names it — in the sections' order, and then the
+and column statements, its grants (#93's fourth block is file 3's), and file 6 or file 8 where a
+section names it — in the sections' order, and then the
 current file 4 once, all in one `begin … commit`. Inside one transaction no push runs between a
 statement and file 4, so #44's `drop table` may come before it (nothing in file 4 is `begin atomic`,
 so no function body pins the table). **Applying #58's and #91's statements must be on the project
@@ -604,6 +608,238 @@ timestamp and rows a microsecond apart:
 - a guest still gets the three catalogue tables and nothing else, a diver their own rows and nobody
   else's, and an old build's call answers as it did.
 
+### Applying #93 to a project that already has files 1–9
+
+\#93 is the site page (DESIGN.md §0.6). On the project it is four blocks, pasted in this order, and
+then the import once. **Run the import before any reset**: a reset first leaves `source` empty on
+every imported place until the next import.
+
+- `field_sources` on `dive_site_details`, and `site_details` returning it;
+- `source` on `dive_sites` and `dive_centers`, filled in for the places the import made;
+- file 8's two cap functions again, which now also cut `source` to 40 characters;
+- file 3's grants on `dive_sites` and `dive_centers`, which now give a signed-in diver INSERT and
+  UPDATE only on the columns the push writes.
+
+The page reads one more key of the document `site_details` returns: `field_sources`, the numbers of
+the sources behind each researched field that is not a text of its own (`current`,
+`visibility_min_m`, `suitable_for` …). On the project it is a column and the function:
+
+```sql
+begin;
+alter table public.dive_site_details
+  add column if not exists field_sources jsonb not null default '{}'::jsonb;
+
+create or replace function public.site_details(p_site_id uuid)
+  returns jsonb
+  language sql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+  select jsonb_build_object(
+    'site_id', d.site_id,
+    'history', d.history,
+    'highlights', d.highlights,
+    'hazards', d.hazards,
+    'conditions', jsonb_build_object(
+      'visibility_min_m', d.visibility_min_m,
+      'visibility_max_m', d.visibility_max_m,
+      'current', d.current,
+      'best_months', d.best_months,
+      'water_temp_min_c', d.water_temp_min_c,
+      'water_temp_max_c', d.water_temp_max_c
+    ),
+    'variants', d.variants,
+    'source_level', d.source_level,
+    'notice_text', d.notice_text,
+    'sources', d.sources,
+    'field_sources', d.field_sources,
+    'researched_at', public.iso_z(d.researched_at),
+    'research_version', d.research_version,
+    'updated_at', public.iso_z(d.updated_at)
+  )
+    from public.dive_site_details as d
+   where d.site_id = p_site_id;
+$$;
+
+revoke all on function public.site_details(uuid) from public;
+grant execute on function public.site_details(uuid) to anon, authenticated;
+commit;
+```
+
+`create table if not exists` in file 9 does not alter a table that exists, so the column goes in by
+`alter table`, before the function that names it. Both statements can be pasted again: `add column if
+not exists` skips the column, and `create or replace function` replaces the function with itself.
+Existing rows get `{}`, which the page reads as no field naming its sources.
+
+The second block says where a place came from. `source` is a word on both catalogue tables: `osm` for a place
+imported from OpenStreetMap, null for a diver's or the admin's own. Like `region_id`, it is the import's
+to write and a phone's push never touches it, so the column goes in and the places the import made get
+the word:
+
+```sql
+begin;
+alter table public.dive_sites add column if not exists source text;
+alter table public.dive_centers add column if not exists source text;
+
+update public.dive_sites as s set source = 'osm', updated_at = now()
+  from public.catalogue_provenance as p
+ where p.source = 'osm' and p.place_table = 'dive_sites' and p.place_id = s.id
+   and s.source is distinct from 'osm';
+
+update public.dive_centers as s set source = 'osm', updated_at = now()
+  from public.catalogue_provenance as p
+ where p.source = 'osm' and p.place_table = 'dive_centers' and p.place_id = s.id
+   and s.source is distinct from 'osm';
+commit;
+```
+
+The backfill stamps `updated_at`, so every phone pulls the change once, the whole catalogue through the
+paged pulls. Pasted a second time it changes nothing: `add column if not exists` skips the columns, and
+the `is distinct from` test leaves a place that already says `osm` unstamped.
+
+The third block caps the word at 40 characters like `research` and `notice`, a change to file 8's two
+trigger functions. Paste them **after** the `alter table` lines above, since a function naming
+`new.source` fails on a row without the column. `create or replace function` replaces each with
+itself on a second paste, and the triggers that call them stay as they are.
+
+```sql
+create or replace function public.cap_site_text()
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+as $$
+begin
+  new.name := left(new.name, 255);
+  new.country := left(new.country, 40);
+  new.salinity := left(new.salinity, 40);
+  new.water_body := left(new.water_body, 40);
+  new.suitable_for := left(new.suitable_for, 40);
+  new.description := left(new.description, 2000);
+  new.wreck_name := left(new.wreck_name, 255);
+  new.research := left(new.research, 40);
+  new.notice := left(new.notice, 40);
+  new.source := left(new.source, 40);
+  new.alt_names := public.cap_text_set(new.alt_names, 10, 255);
+  new.entry := public.cap_text_set(new.entry, 20, 40);
+  new.site_types := public.cap_text_set(new.site_types, 20, 40);
+  return new;
+end;
+$$;
+
+create or replace function public.cap_center_text()
+  returns trigger
+  language plpgsql
+  security invoker
+  set search_path = ''
+as $$
+begin
+  new.name := left(new.name, 255);
+  new.country := left(new.country, 40);
+  new.website := left(new.website, 255);
+  new.address := left(new.address, 255);
+  new.phone := left(new.phone, 255);
+  new.email := left(new.email, 255);
+  new.opening_hours := left(new.opening_hours, 255);
+  new.description := left(new.description, 2000);
+  new.source := left(new.source, 40);
+  new.services := public.cap_text_set(new.services, 20, 40);
+  new.agencies := public.cap_text_set(new.agencies, 20, 40);
+  return new;
+end;
+$$;
+```
+
+The fourth block is file 3's new grants. File 3 granted INSERT and UPDATE on the whole of both
+catalogue tables, so a signed-in diver could write their own place's `source`, `research`, `notice`,
+`region_id`, `status` and `merged_into` straight through REST, around the push that leaves them alone.
+Now `authenticated` holds INSERT and UPDATE only on the columns `push_changes` writes. Every build
+keeps syncing, older ones included, because the push writes exactly those columns; the import and
+Studio write as the owner and need no grant. Pasted again it changes nothing: revoking the
+table-level privileges takes the column ones with them, and the grants put them back as they were.
+
+```sql
+begin;
+revoke insert, update on table public.dive_sites from authenticated;
+grant
+  insert (id, name, country, location, salinity, water_body, entry, max_depth_m, altitude_m,
+          site_types, suitable_for, alt_names, description, wreck_name, wreck_sunk_year, min_depth_m,
+          created_by, created_at, updated_at, deleted_at),
+  update (name, country, location, salinity, water_body, entry, max_depth_m, altitude_m,
+          site_types, suitable_for, alt_names, description, wreck_name, wreck_sunk_year, min_depth_m,
+          updated_at, deleted_at)
+  on table public.dive_sites to authenticated;
+
+revoke insert, update on table public.dive_centers from authenticated;
+grant
+  insert (id, name, country, location, website, address, phone, email, opening_hours, services,
+          agencies, description, created_by, created_at, updated_at, deleted_at),
+  update (name, country, location, website, address, phone, email, opening_hours, services,
+          agencies, description, updated_at, deleted_at)
+  on table public.dive_centers to authenticated;
+commit;
+```
+
+To read it back after the paste, `select grantee, privilege_type from information_schema.role_table_grants
+where table_schema = 'public' and table_name in ('dive_sites', 'dive_centers') and grantee in ('anon',
+'authenticated');` should return SELECT rows only: the INSERT and UPDATE are column grants now, which
+that view does not list.
+
+**A build from before #93 keeps working.** It reads the document through a parser that keeps what it
+knows and ignores the rest, so the new key passes by. It also pulls the backfilled places and drops
+`source`, for which it has no column; the build with #93 therefore downloads the whole catalogue once
+on its first sync (its migration 0016, DESIGN.md §10), so a phone that synced with an older build in
+between still gets the word. **Paste before installing the build with #93**: that build pulls and
+pushes `source`, so until the paste its sync fails (nothing is lost, and it tries again by itself).
+
+**After the paste, run the import once** (`scripts/catalogue/README.md`). It writes `field_sources` into
+every detail row, which until then holds `{}`, and brings back the banned places earlier runs hid. It
+needs the columns: a run before the paste stops and writes nothing.
+
+**Proven on a throwaway Postgres 16.4 + PostGIS 3.4** (2026-12-04; the PR records the run): files 1–9 as a
+fresh project, then all nine again, which changed nothing; and `main`'s files 1–9 with an imported site
+and centre (OpenStreetMap's provenance rows, research's too, and a detail row) and a diver's own site and
+centre, then the first three blocks above, each pasted as one query, and all three again. The upgraded schema
+came out identical to the fresh one (columns, defaults, policies, RLS, table grants, function privileges,
+indexes, triggers, and the text of every function), and the second paste changed no row and no stamp. On
+it:
+
+- The imported site and centre say `osm` with a new `updated_at`; the diver's say nothing and keep
+  theirs. The detail row holds `{}`.
+- A 60-character `source` written as the owner is cut to 40, on a site and on a centre.
+- As `anon` and as `authenticated`, `site_details` returns 13 keys, `field_sources` as stored, and null
+  for an unknown site. Every site and centre row `pull_catalogue` and `pull_changes` return carries
+  `source` (`osm` or null), and the two pulls' catalogue halves are equal.
+- A push carrying `source` stores null, on an update and on a new row, for sites and centres. A push of
+  the imported site is refused by RLS, and its `osm` stays. `anon` can neither push, nor write `source`,
+  nor read `dive_site_details`.
+- The catalogue scripts' integration tests pass against both databases. On the upgraded one, places as
+  an import from before #93 left them (no `source` in the places or their last values, no
+  `field_sources`, a banned place hidden), then the backfill block, then the import: it listed nothing,
+  changed no place but the banned one (back to `active`), wrote each detail row's `field_sources` once
+  and taught OpenStreetMap's last values `source`. The run after it wrote nothing.
+
+**The fourth block, proven the same way** (2026-12-05, the same Postgres): files 1–9 as a fresh project
+and all nine again; `main`'s files 1–9 with the same rows, then the four blocks, each pasted as one
+query, and all four again. The grants on both catalogue tables came out identical in all four states
+(table and column privileges, and the raw ACLs), and so did the rest of the schema. On `main`'s files,
+before the paste, the creator of a site wrote its `research`, `notice`, `status`, `region_id`,
+`merged_into` and `created_at` directly, and the creator of a centre its `status` and `merged_into`.
+After the paste, on the fresh database and the upgraded one:
+
+- `authenticated` reads every column of both tables and inserts and updates exactly the columns the
+  push writes; `anon` reads every column and writes none.
+- As the creator, a direct update of a site's `source`, `research`, `notice`, `region_id`, `status`,
+  `merged_into`, `id`, `created_at` or `created_by` is refused by the privilege check (42501,
+  *permission denied*), and so is an insert naming any of the first six. The same holds for a centre's
+  `source`, `status`, `merged_into` and `created_by`. An update of the name and an insert naming none
+  of them are allowed, and file 8's caps still cut the name.
+- A push creating a site and a centre and updating the diver's own, twice, with every server-authored
+  key in the payload, stores the facts and leaves those columns as they were.
+- `anon` can neither insert nor update a site or a centre.
+- The checks in the list above pass again, and so do the catalogue scripts' integration tests.
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its
@@ -674,6 +910,13 @@ fourteen this directory creates and start over. On a project with real dives in 
 file: the parity readers refuse an `alter table` that is not RLS. Add the column to `src/db/schema.ts` in the
 same commit, or the parity test below goes red, which is what it is for.
 
+**On `dive_sites`/`dive_centers`, a column the push writes also needs its `grant insert (…), update (…)
+… to authenticated` in file 3 and in the issue's *Applying* paste, ahead of file 4** (#93). Since #93 a
+new column on those two tables inherits no INSERT or UPDATE, and Postgres checks every column an upsert
+names when the statement starts, even with no rows to write. So a file 4 on the project without that
+grant fails every diver's push, from every build (42501). `syncRpcParity` holds both file 3's grants
+and the grant statements in this README's `sql` blocks to the push's two column lists.
+
 ## What is deliberately not here
 
 - **Anything that signs a user in.** Auth providers, redirect URLs, email templates: the
@@ -718,7 +961,10 @@ from the signed-in ones because #54 will give the two roles different rules.
 The admin half of that sentence needs no policy and no `is_admin` column: §5 makes Supabase
 Studio the v1 admin, and Studio connects as the table owner, which bypasses RLS. That is
 also why RLS is enabled but **not** `force`d — forcing it would lock the admin out of the
-merge queue that §5 hands them.
+merge queue that §5 hands them. What the creator may write is the site's facts and no more: since
+#93 file 3 grants INSERT and UPDATE on both catalogue tables column by column, the columns
+`push_changes` writes, so `status`, `merged_into`, `region_id`, `research`, `notice` and `source`
+stay the admin's and the import's even through REST.
 
 **A duplicate suspicion is readable by the creator of the site that arrived, and by nobody
 else** (M2q). §5 gives the one-tap merge to "the creator", so that is the audience; the creator
@@ -883,6 +1129,22 @@ returns (every column of `dive_site_details` but `created_at`, the six condition
 The four tables are closed — RLS on, everything revoked, no policy and no grant in any file — and no
 function anywhere names the three server-only ones. `syncRpcParity` holds every upsert in file 4 to
 #91's overlay of the pushed keys on the held row, and `pull_changes` to the region list.
+
+\#93 adds one check, and the ones above learned its two columns. The check is in `syncRpcParity`: on
+`dive_sites` and `dive_centers`, file 3 grants a signed-in diver SELECT on the whole table and INSERT
+and UPDATE column by column, and the INSERT columns are exactly the ones `push_changes` inserts, the
+UPDATE columns exactly the ones it updates. None of the columns it leaves unwritten is granted, so a
+column added to the push without its grant fails, and so does one granted without being pushed. It
+finds a grant on either table with or without the TABLE keyword, to any role, in every file. And the
+grant statements in this README's `sql` blocks, the pastes, must between them grant every column the
+push inserts and updates, and none it leaves, so an *Applying* section that forgets the grant fails too.
+`schemaParity` counts the column grant among the table grants and refuses a table-level INSERT or
+UPDATE beside it. `siteResearchParity` holds
+`field_sources` to a NOT NULL `jsonb` column that `site_details` names in its document. `source`, on
+both catalogue tables, is among the columns `syncRpcParity` lets `push_changes` leave unwritten,
+each with its reason, as #91's words are; `textCapsParity` holds its 40-character cap on both tables
+to `catalogueCaps.ts`; `catalogueRpcParity` lists it among the columns `suggest_site_edit` does not
+propose; and `schemaParity` holds it to `src/db/schema.ts` like every column of a synced table.
 
 `src/db/syncRpcParity.test.ts` also covers M2q's recheck, and those assertions are the ones
 worth knowing about, because every one of them fails in silence on a server nobody here can

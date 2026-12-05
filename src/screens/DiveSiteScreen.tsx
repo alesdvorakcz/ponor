@@ -1,12 +1,20 @@
 import { useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { FlatList, Pressable, Text, View, useColorScheme } from 'react-native';
+import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { conditionIconFor } from '../components/ConditionIcon';
 import { ConditionTiles, type ConditionTile } from '../components/ConditionTiles';
 import { DiveRow } from '../components/DiveRow';
 import { MapCard } from '../components/MapCard';
+import { ConditionsSection } from '../components/site/ConditionsSection';
+import { FactRow } from '../components/site/FactRow';
+import { NoticeCard, type PlaceMark } from '../components/site/NoticeCard';
+import { SectionSources } from '../components/site/SectionSources';
+import { SourcedText } from '../components/site/SourceRefs';
+import { SourcesSection } from '../components/site/SourcesSection';
+import { TextListSection } from '../components/site/TextListSection';
+import { useDiveRegions } from '../db/useDiveRegions';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { useDiveSites } from '../db/useDiveSites';
@@ -15,29 +23,53 @@ import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { logbookStats } from '../domain/logbookStats';
 import { pointOf, waterTempRange } from '../domain/mapSites';
 import { salinityFor, SITE_DEFAULT_FIELDS, siteDefaultValue, type SiteDefaultField } from '../domain/siteDefaults';
+import { type SiteDetails } from '../domain/siteDetails';
 import { divesAtSite } from '../domain/siteDives';
+import {
+  creditLines,
+  DIVES_SHOWN,
+  diveSummaryShown,
+  knownSources,
+  markCards,
+  regionLineParts,
+  sectionSources,
+  showsAllDivesRow,
+  showsQuietLine,
+  variantsFor,
+  type SiteRow,
+} from '../domain/sitePage';
 import { type DiveSite, type Salinity, type WaterBody } from '../domain/types';
 import { wordsOf } from '../domain/words';
 import {
   formatAltNames,
   formatCoordinates,
   formatAltitude,
-  formatDepth,
   formatPlaceToken,
+  formatRegionLine,
   formatSalinity,
+  formatSiteRange,
   formatSiteSummary,
   formatSuitableFor,
+  formatVariants,
   formatWaterBody,
   formatWreck,
   unnamedSite,
 } from '../format/display';
+import { useSiteDetails } from '../hooks/useSiteDetails';
 import { t, useT } from '../i18n';
 import { backToSites } from '../navigation/leaveScreen';
 import { completePlacePick, firstParam, placePickRequest } from '../navigation/placePick';
 import { showOnMap } from '../platform/showOnMap';
 import { type UnitSystem } from '../format/units';
 import { resolveScheme } from '../theme/resolve';
-import { liftedBottomInset, makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import {
+  liftedBottomInset,
+  makeStyles,
+  screenBottomInset,
+  screenTopInset,
+  SITE_REGION_HIT_SLOP,
+  type Styles,
+} from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 
 /**
@@ -102,6 +134,23 @@ import { type ColorScheme } from '../theme/tokens';
  * the site to the form through `completePlacePick` and closes this page, the create page and the
  * picker. `‹ Back` returns to the create page as it was left. Either one is the way off, once: the
  * pick's dismiss and a `‹ Back` landing during it would otherwise pop the dive form too.
+ *
+ * ── What research found, openly sourced (#93) ───────────────────────────────────────────────
+ *
+ * A place research has reached carries a document (`useSiteDetails`: the phone's copy first, a
+ * fresh one asked for on every open), and the page grows around the compact part in the board's
+ * order: the region line, the mark cards, the description with its raised numbers, *Conditions*,
+ * *What to expect*, *Hazards*, *The site* with its disputed rows' variants lines, *History*, the
+ * two latest dives with a row to all of them, and the numbered *Sources* with the credit.
+ *
+ * **Nothing is said before it is known** (§10). While the document is on its way the page is its
+ * compact part; with no copy and a failed fetch, a place known to have detail says once that it
+ * could not be loaded (`showsQuietLine`), naming no cause (§10's rule from #8). **A number is
+ * drawn only while the list it points at is on the page** — every text's and line's numbers go through the list's own set (`knownSources`,
+ * `sectionSources`), so a document from another build can point at a source it lacks and the
+ * page still never does. **Every section with nothing in it is absent, heading and all**, so a
+ * thin OpenStreetMap place is a short page — its line, the map, *The site*, the credit — rather
+ * than a broken one, and a place a diver added carries no credit at all.
  */
 
 /** What this page calls the site it is showing — its name, or `unnamedSite`.
@@ -269,20 +318,6 @@ function BackButton({ styles, onPress = backToSites }: { styles: Styles; onPress
   );
 }
 
-/** One catalogue fact, in the row grammar §0.6 gives every label-and-value pair in the app
- * (`formField`/`formFieldRow`/`formFieldLabel`, read exactly as Settings, the Stats tab and a
- * centre's page read them). Not a new vocabulary for one screen. */
-function FactRow({ label, value, styles }: { label: string; value: string; styles: Styles }) {
-  return (
-    <View style={styles.formField}>
-      <View style={styles.formFieldRow}>
-        <Text style={styles.factLabel}>{label}</Text>
-        <Text style={styles.siteFactValue}>{value}</Text>
-      </View>
-    </View>
-  );
-}
-
 interface DiveSiteScreenProps {
   /** Overrides the route's own `id` param, on `DiveDetailScreen`'s and `DiveCenterScreen`'s
    * precedent — the routed case (`/site/[id]`) passes none and reads `useLocalSearchParams()`. */
@@ -319,8 +354,12 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
   // own `resolved`/`error` consulted: a failed sample-series read must not blank this screen
   // the way a failed DIVES read does.
   const { shapes } = useDiveSampleShapes();
-
   const site = catalogue.sites.find((row) => row.id === id);
+  // #93: the researched document (the phone's copy, then a fresh one) and the region list, each its
+  // own read — asked here, above the not-found branch, so the hooks run in one order every render.
+  // Only for a place this phone holds: a stale link to a merged place asks the server nothing.
+  const detailsState = useSiteDetails(site?.id);
+  const regions = useDiveRegions();
 
   if (site === undefined) {
     return (
@@ -347,31 +386,80 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
    *
    * `formatSiteSummary` (format/display.ts) is the same sentence the Map tab's own sheet carries
    * about a place, asked of the same two owners (`logbookStats` and `waterTempRange`) — §3's
-   * *depth/temp* pair, said once. **It always states the count, `0 dives` included**, which is
-   * what a page opened to ask "what have I done here" has to answer even when the answer is none;
-   * that is the one place this page deliberately differs from `formatSiteRow`, where a nought
-   * would be noise on every row of a community directory.
+   * *depth/temp* pair, said once. **Since #93 it is absent at a place with no dives** (the owner's
+   * call, 2026-12-04: the board's thin and marked pages draw none), where it used to say *0 dives*
+   * — most places at release are places the diver has never been.
    */
-  const summary = logbookError || !logbookResolved
-    ? null
-    : formatSiteSummary(logbookStats(myDives), waterTempRange(myDives), units);
+  const summary =
+    logbookError || !logbookResolved || !diveSummaryShown(myDives.length)
+      ? null
+      : formatSiteSummary(logbookStats(myDives), waterTempRange(myDives), units);
 
   const point = pointOf(site);
   const coordinates = formatCoordinates(site.latitude, site.longitude);
   const description = site.description !== null && site.description.trim() !== '' ? site.description : null;
 
+  // The document the page draws from: a fresh answer, or the phone's copy; none while it is on its
+  // way or could not be had. `offlineCopyAt` is the copy's age when the fresh ask failed.
+  const details =
+    detailsState.kind === 'fresh' || detailsState.kind === 'copy' ? detailsState.details : null;
+  const offlineCopyAt = detailsState.kind === 'copy' && detailsState.offline ? detailsState.fetchedAt : null;
+  // The numbers the *Sources* list holds — the only ones any line or text on the page may name.
+  const listed: ReadonlySet<number> = new Set((details?.sources ?? []).map((source) => source.n));
+
+  const { country, region } = regionLineParts(site, regions.byId);
+  const regionLine = formatRegionLine(country, region?.name ?? null);
+
+  /** A mark card's sentence: research's for a notice once the document is here, ours for *unclear*. */
+  const cardSentence = (mark: PlaceMark) => {
+    if (mark === 'unclear') return { text: t('site.mark.unclearText'), numbers: [] };
+    const notice = details?.noticeText ?? null;
+    return notice === null ? null : { text: notice.text, numbers: knownSources(notice.sources, listed) };
+  };
+
   const header = (
     <View>
       <Text style={styles.siteHeading}>{siteLabel(site)}</Text>
+      {/* **The region line** (#93): the country in the app's language and the region's English
+          name. It opens the Sites directory filtered to the region — a 26 pt line made a 48 pt
+          target by slop (`SITE_REGION_HIT_SLOP`) — and is only words when there is no region. */}
+      {regionLine !== null &&
+        (region !== null ? (
+          <Pressable
+            style={styles.siteRegionLine}
+            hitSlop={SITE_REGION_HIT_SLOP}
+            onPress={() => router.push(`/sites?region=${encodeURIComponent(region.id)}`)}
+            accessibilityRole="button"
+            accessibilityHint={t('site.regionLineHint')}
+          >
+            <Text style={styles.siteRegion}>{regionLine}</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.siteRegionLine}>
+            <Text style={styles.siteRegion}>{regionLine}</Text>
+          </View>
+        ))}
       {summary !== null && <Text style={styles.siteSummary}>{summary}</Text>}
       {/* The one failure that has to be said here: the site is on screen and readable, and it is
           the logbook underneath it that could not be opened — `logbookUnreadable()`
           (domain/logbook.ts), the same sentence five other screens say about the same event. */}
       {logbookError !== undefined && <Text style={styles.siteSummary}>{logbookUnreadable()}</Text>}
+      {/* **The mark cards** (#93, strip 4): under the name, before the description, the notice
+          first. A notice's sentence is the document's, so before it arrives the card is its name. */}
+      {markCards(site).map((mark) => (
+        <NoticeCard key={mark} mark={mark} sentence={cardSentence(mark)} styles={styles} scheme={scheme} />
+      ))}
       {/* The description (#31) comes first, under the page's own lines: what a diver opened the
           page to read. Only when it says something; its newlines are the author's and nothing
-          cuts it short. */}
-      {description !== null && <Text style={styles.siteDescription}>{description}</Text>}
+          cuts it short. Its sources are raised after it once the document is here (#93). */}
+      {description !== null && (
+        <SourcedText
+          text={description}
+          numbers={knownSources(details?.fieldSources.description ?? [], listed)}
+          style={styles.siteDescription}
+          styles={styles}
+        />
+      )}
       {/* **"Show on map"** (issue #21) — the dive detail's card, under the description where the
           design canvas draws it, and only for a site with a position a map can show (`pointOf`).
           It opens Ponor's map pointed at this site (`platform/showOnMap.ts`), selecting the diver's own mark where they have dived it — that is the mark
@@ -384,8 +472,62 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
           onPress={() => showOnMap({ kind: 'site', id: site.id, overItsPage: true }, point, siteLabel(site))}
         />
       )}
-      <SiteFacts site={site} units={units} styles={styles} scheme={scheme} />
-      {myDives.length > 0 && <Text style={styles.siteSectionTitle}>{t('place.yourDives')}</Text>}
+      {/* **The quiet line** (#93, strip 7): only a place known to have detail, with no copy here and
+          a fetch that failed. Nothing in its place while the fetch is still running. Its words name
+          no cause: a failed fetch cannot tell a phone offline from a paused server (§10's rule from
+          #8, which the board's *…when you're online* gave way to). */}
+      {showsQuietLine(site, detailsState) && <Text style={styles.quietLine}>{t('site.quietLine')}</Text>}
+      {details !== null && (
+        <>
+          <ConditionsSection details={details} listed={listed} units={units} styles={styles} scheme={scheme} />
+          <TextListSection title={t('site.expect')} items={details.highlights} listed={listed} styles={styles} />
+          <TextListSection title={t('site.hazards')} items={details.hazards} listed={listed} styles={styles} />
+        </>
+      )}
+      <SiteFacts site={site} details={details} listed={listed} units={units} styles={styles} scheme={scheme} />
+      {details !== null && details.history !== null && (
+        <View>
+          <Text style={styles.siteSectionTitle}>{t('site.history')}</Text>
+          <SourcedText
+            text={details.history.text}
+            numbers={knownSources(details.history.sources, listed)}
+            style={styles.siteHistory}
+            styles={styles}
+          />
+        </View>
+      )}
+      {/* **Your dives here** (#93, strip 10's pick A): the two latest as today's rows, newest first
+          (the logbook's own order), and from the third dive on a row to all of them. */}
+      {myDives.length > 0 && (
+        <View>
+          <Text style={styles.siteSectionTitle}>{t('site.yourDivesHereCount', { count: myDives.length })}</Text>
+          {myDives.slice(0, DIVES_SHOWN).map((dive) => (
+            <DiveRow
+              key={dive.id}
+              dive={dive}
+              number={numbers.get(dive.id)}
+              points={shapes.get(dive.id)}
+              scheme={scheme}
+              units={units}
+              onPress={(diveId) => router.push(`/dive/${diveId}`)}
+            />
+          ))}
+          {showsAllDivesRow(myDives.length) && (
+            <Pressable
+              style={styles.allRow}
+              onPress={() => router.push(`/site/${site.id}/dives`)}
+              accessibilityRole="button"
+            >
+              <Text style={styles.allRowLabel}>{t('site.allDivesHere', { count: myDives.length })}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+      <SourcesSection
+        sources={details?.sources ?? []}
+        credit={creditLines({ details, source: site.source, offlineCopyAt })}
+        styles={styles}
+      />
     </View>
   );
 
@@ -397,27 +539,18 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
       <BackButton styles={styles} onPress={back} />
-      <FlatList
+      {/* A scroll of one column since #93: the diver's dives are a capped block in it now, so the
+          list the page used to be has nothing left to virtualise. */}
+      <ScrollView
         style={styles.siteScroll}
-        data={myDives}
-        keyExtractor={(dive) => dive.id}
-        ListHeaderComponent={header}
-        renderItem={({ item }) => (
-          <DiveRow
-            dive={item}
-            number={numbers.get(item.id)}
-            points={shapes.get(item.id)}
-            scheme={scheme}
-            units={units}
-            onPress={(diveId) => router.push(`/dive/${diveId}`)}
-          />
-        )}
         // The device's own clearance rather than a constant (`screenBottomInset`, theme/styles.ts):
-        // this screen is pushed OVER the tab bar, so its list runs to the bottom of the display and
-        // the last dive would otherwise scroll under the Liquid Glass.
+        // this screen is pushed OVER the tab bar, so its content runs to the bottom of the display
+        // and the credit would otherwise scroll under the Liquid Glass.
         // While picking, the footer below clears the home indicator instead.
         contentContainerStyle={[styles.siteContent, { paddingBottom: picking ? 24 : screenBottomInset(insets.bottom) }]}
-      />
+      >
+        {header}
+      </ScrollView>
       {picking && (
         <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
           <Pressable
@@ -439,12 +572,16 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
  * (the owner's pick C on the board *#31 · Site defaults, altitude offer*, 2026-11-17).
  *
  * *The site* holds every fact in the canvas's order — its type, the level it suits, its own depth,
- * its altitude, its wreck, its water, its ways in, its other names and its country (#31) — each only
- * when filled. Three of them are what §2.1's defaults will **do**: picking this site for a dive
- * writes them into it, over anything its rows already held (#53). The note names those rows
- * (`prefillNote`), by the prefill's own rule, so a page that lists everything together still lets a
- * diver see the rule before it fires. It replaced a *Site defaults* cluster of its own, which the
- * canvas never drew.
+ * its altitude, its wreck, its water, its ways in and its other names (#31) — each only when filled.
+ * Three of them are what §2.1's defaults will **do**: picking this site for a dive writes them into
+ * it, over anything its rows already held (#53). The note names those rows (`prefillNote`), by the
+ * prefill's own rule, so a page that lists everything together still lets a diver see the rule
+ * before it fires. It replaced a *Site defaults* cluster of its own, which the canvas never drew.
+ *
+ * **Since #93**: no *Country* row (the line under the name says it); *Site depth* a range; under
+ * *Suitable for* the sources' own wording when research found one — standing with an empty value
+ * where we have no rating of our own; a disputed row (depth, wreck year) with its variants line, a
+ * disputed water body with one line under the tiles; and one *Sources* line after the note.
  *
  * **The cluster and the note are absent when they hold nothing**, which is the shape §0.6 requires on
  * the dive detail and `DiveCenterScreen` already follows: a heading over zero rows is worse than no
@@ -453,37 +590,81 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
  * columns means *the catalogue does not know*, never *the answer is empty* (`domain/siteDefaults.ts`),
  * which is exactly why an absent row is the honest rendering of it and an em dash would not be.
  */
-function SiteFacts({ site, units, styles, scheme }: { site: DiveSite; units: UnitSystem; styles: Styles; scheme: ColorScheme }) {
-  const country = site.country !== null && site.country !== '' ? site.country : null;
+function SiteFacts({
+  site,
+  details,
+  listed,
+  units,
+  styles,
+  scheme,
+}: {
+  site: DiveSite;
+  details: SiteDetails | null;
+  listed: ReadonlySet<number>;
+  units: UnitSystem;
+  styles: Styles;
+  scheme: ColorScheme;
+}) {
   // **The site's types, water body and ways in lead as tiles** (issue #6, the owner's call), each
   // its drawing and its word, as the dive detail's conditions are; see `siteTiles`.
   const tiles = siteTiles(site);
-  // The canvas's order, each row only when it holds something (§1).
+  const body = siteDefaultValue(site, 'waterBody');
+  const variantsOf = (row: 'siteDepth' | 'wreck', shown: { min: number | null; max: number | null } | null) => {
+    const figures = details === null ? null : variantsFor(row, details, shown);
+    return figures === null ? null : formatVariants(figures, row, units);
+  };
+  const bodyFigures = details === null || body === null ? null : variantsFor('waterBody', details, null);
+  const bodyVariants =
+    bodyFigures === null
+      ? null
+      : t('field.labelValue', { label: PREFILL_ROW_LABEL.waterBody(), value: formatVariants(bodyFigures, 'waterBody', units) });
+
+  // The sources' own wording for the level (`source_level`), shown whenever research found one —
+  // under our rating, or under the label alone where we have none (14 places today).
+  const sourceLevel = details?.sourceLevel?.text ?? null;
+  const suitable = formatSuitableFor(site.suitableFor) ?? (sourceLevel === null ? null : '');
+  const depth = formatSiteRange(site.minDepthM, site.maxDepthM, 'depth', units);
+  const wreck = formatWreck(site.wreckName, site.wreckSunkYear);
+
+  // The canvas's order, each row only when it holds something (§1); `row` is what research field
+  // it rests on, for the *Sources* line (none for altitude and salinity, which research has not).
   const facts = [
-    { label: t('field.suitableFor'), value: formatSuitableFor(site.suitableFor) },
+    { row: 'suitableFor', label: t('field.suitableFor'), value: suitable, under: sourceLevel },
     // **"Site depth", never "Depth"** — §6's own parenthesis, and the summary line a few points
-    // above is already showing the diver's deepest dive here. Two depths on one screen with one
-    // of them unlabelled is the confusion §2.3 refuses to create in the other direction when it
-    // declines to seed this column from a dive. Ink, as the page has always drawn it (§0.1).
-    { label: t('field.siteDepth'), value: formatDepth(site.maxDepthM, units) },
+    // above is already showing the diver's deepest dive here. A range since #93, ink, no band (§0.1).
+    {
+      row: 'siteDepth',
+      label: t('field.siteDepth'),
+      value: depth,
+      under: depth === null ? null : variantsOf('siteDepth', { min: site.minDepthM, max: site.maxDepthM }),
+    },
     // A height above sea level, not a depth: whole units, signed, ink — no band colour (§0.1).
-    { label: t('field.altitude'), value: formatAltitude(site.altitudeM, units) },
-    { label: t('field.wreck'), value: formatWreck(site.wreckName, site.wreckSunkYear) },
+    { row: null, label: t('field.altitude'), value: formatAltitude(site.altitudeM, units), under: null },
+    { row: 'wreck', label: t('field.wreck'), value: wreck, under: wreck === null ? null : variantsOf('wreck', null) },
     // The salinity, the one of the three with no shape to draw; the water body and the ways in are
     // tiles above (issue #6), and the note says when any of them is a default.
-    { label: PREFILL_ROW_LABEL.salinity(), value: salinityLine(site) },
-    { label: t('field.altNames'), value: formatAltNames(site.altNames) },
-    { label: t('field.country'), value: country },
-  ].filter((row): row is { label: string; value: string } => row.value !== null);
+    { row: null, label: PREFILL_ROW_LABEL.salinity(), value: salinityLine(site), under: null },
+    { row: 'altNames', label: t('field.altNames'), value: formatAltNames(site.altNames), under: null },
+  ] satisfies { row: SiteRow | null; label: string; value: string | null; under: string | null }[];
+  const shownFacts = facts.filter((fact): fact is (typeof facts)[number] & { value: string } => fact.value !== null);
   const note = prefillNote(site);
 
-  if (facts.length === 0 && tiles.length === 0) return null;
+  if (shownFacts.length === 0 && tiles.length === 0) return null;
+
+  const shownRows: SiteRow[] = [
+    ...(wordsOf(site.siteTypes).length > 0 ? (['siteTypes'] as const) : []),
+    ...(body !== null ? (['waterBody'] as const) : []),
+    ...(wordsOf(site.entry).length > 0 ? (['entry'] as const) : []),
+    ...shownFacts.flatMap((fact) => (fact.row === null ? [] : [fact.row])),
+  ];
+
   return (
     <View>
       <Text style={styles.siteSectionTitle}>{t('site.facts')}</Text>
       <ConditionTiles tiles={tiles} scheme={scheme} />
-      {facts.map((row) => (
-        <FactRow key={row.label} label={row.label} value={row.value} styles={styles} />
+      {bodyVariants !== null && <Text style={styles.tileVariantLine}>{bodyVariants}</Text>}
+      {shownFacts.map((fact) => (
+        <FactRow key={fact.label} label={fact.label} value={fact.value} under={fact.under} styles={styles} />
       ))}
       {/* One sentence under the cluster rather than a mark on each row — §0.6's own reasoning about
           the carried-over return mark applied one screen over: a second symbol is new vocabulary
@@ -493,6 +674,7 @@ function SiteFacts({ site, units, styles, scheme }: { site: DiveSite; units: Uni
           <Text style={styles.siteFactsNoteText}>{note}</Text>
         </View>
       )}
+      <SectionSources numbers={sectionSources(details?.fieldSources, shownRows, listed)} styles={styles} />
     </View>
   );
 }

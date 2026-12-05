@@ -10,7 +10,8 @@ import { parseSiteDetails, type SiteDetails } from '../domain/siteDetails';
  * One call to `site_details` (file 9), which answers one site's document or null, to a guest as to
  * a signed-in diver (#28) — so there is no session check here. A good answer replaces the phone's
  * copy and a null forgets it; **a failed call touches nothing**, so the page goes on showing the
- * last copy offline (`readSiteDetails`). Nothing in the dive form waits on this.
+ * last copy offline (`readSiteDetails`); **a failed save keeps the answer** (`keepCopy`). Nothing in
+ * the dive form waits on this.
  *
  * As everywhere in `cloud/`, the server's own text is not in the message it throws; the original
  * travels on `cause`.
@@ -25,7 +26,7 @@ export async function fetchSiteDetails(client: SupabaseClient, db: Db, siteId: s
 
   const fetchedAt = new Date().toISOString();
   if (data === null || data === undefined) {
-    await storeSiteDetails(db, siteId, null, fetchedAt);
+    await keepCopy(db, siteId, null, fetchedAt);
     return null;
   }
 
@@ -35,6 +36,22 @@ export async function fetchSiteDetails(client: SupabaseClient, db: Db, siteId: s
   if (parsed === null || parsed.siteId !== siteId) {
     throw new Error(`${SITE_DETAILS_RPC}: the server answered with no document for this site`);
   }
-  await storeSiteDetails(db, siteId, data, fetchedAt);
+  await keepCopy(db, siteId, data, fetchedAt);
   return parsed;
+}
+
+/**
+ * Makes the answer the phone's copy, and **a failed save does not fail the fetch** (#93's review): the
+ * server answered, so the page shows that answer rather than the older copy as one that could not be
+ * refreshed. What the failure costs is the copy alone, which stays the one before (or none) until a
+ * later opening saves again. The swallow is specified rather than silent, on `similarSites`'
+ * reasoning: there is nothing the diver could do with the sentence. Nothing is logged, for
+ * `cloud/auth.ts`'s reason: §9's Sentry turns console output into breadcrumbs.
+ */
+async function keepCopy(db: Db, siteId: string, document: unknown, fetchedAt: string): Promise<void> {
+  try {
+    await storeSiteDetails(db, siteId, document, fetchedAt);
+  } catch {
+    // Specified above: the answer stands, and the copy waits for the next fetch.
+  }
 }

@@ -58,6 +58,11 @@ export interface SiteDetails {
   sourceLevel: SourcedText | null;
   /** The sentence behind a site's `notice`, or behind `research = unclear`. */
   noticeText: SourcedText | null;
+  /**
+   * The numbers of the sources behind each researched field that is no text of its own
+   * (`current`, `visibility_min_m`, `suitable_for` …), by the field's name (#93).
+   */
+  fieldSources: Readonly<Record<string, number[]>>;
   sources: SiteSource[];
   researchedAt: string | null;
   researchVersion: number | null;
@@ -128,6 +133,17 @@ function variants(value: unknown): FieldVariants[] {
   });
 }
 
+/** `{ field: [n, …] }`; a field whose value is not a list, and a blank name, are dropped. */
+function fieldSources(value: unknown): Record<string, number[]> {
+  if (!isObject(value)) return {};
+  const found: Record<string, number[]> = {};
+  for (const [name, numbers] of Object.entries(value)) {
+    const field = wordOrNull(name);
+    if (field !== null && Array.isArray(numbers)) found[field] = sourceNumbers(numbers);
+  }
+  return found;
+}
+
 function sources(value: unknown): SiteSource[] {
   return listOf(value).flatMap((member) => {
     if (!isObject(member)) return [];
@@ -164,6 +180,7 @@ export function parseSiteDetails(value: unknown): SiteDetails | null {
     variants: variants(value.variants),
     sourceLevel: sourcedText(value.source_level),
     noticeText: sourcedText(value.notice_text),
+    fieldSources: fieldSources(value.field_sources),
     sources: sources(value.sources),
     researchedAt: wordOrNull(value.researched_at),
     researchVersion: integerOrNull(value.research_version),

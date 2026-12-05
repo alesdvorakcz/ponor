@@ -988,7 +988,10 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
                 rows. **Two renderings of five values and not two answers**: every value comes from
                 the same formatter either way, so the words cannot drift; what differs is the
                 measure, since a card under a map has one line and a page has rows. That is the
-                same relation `formatCenterRow` already has to a centre page's fact rows. */}
+                same relation `formatCenterRow` already has to a centre page's fact rows. Since #93
+                it leads with research's mark (`unconfirmed · Croatia · Boat`): this sheet is the
+                one place on the Map a mark's word can stand, since an undived place's mark opens
+                its page, which has the card. */}
             {placeFacts !== null && <Text style={styles.mapSheetFacts}>{placeFacts}</Text>}
             {/* **And the way to that page, for the place the catalogue does know.** This is what
                 makes absorbing a catalogue row into the diver's own mark cost nothing (M3e's rule,

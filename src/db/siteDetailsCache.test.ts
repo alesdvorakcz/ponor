@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 
-import { readSiteDetails, storeSiteDetails } from './siteDetailsCache';
+import { readSiteDetails, readSiteDetailsCopy, storeSiteDetails } from './siteDetailsCache';
 import { siteDetailsCache } from './schema';
 import { createTestDb, type TestDb } from './testDb';
 
@@ -47,5 +47,14 @@ describe('the researched-detail cache (#91)', () => {
     expect(await readSiteDetails(db, 'never')).toBeNull();
     await db.insert(siteDetailsCache).values({ siteId: 'broken', document: '{not json', fetchedAt: 'x' });
     expect(await readSiteDetails(db, 'broken')).toBeNull();
+  });
+
+  it('reads the copy with the time it was saved', async () => {
+    await storeSiteDetails(db, 'site-1', DOCUMENT, '2026-12-01T10:00:00.000Z');
+
+    const copy = await readSiteDetailsCopy(db, 'site-1');
+    expect(copy?.fetchedAt).toBe('2026-12-01T10:00:00.000Z');
+    expect(copy?.details.highlights).toEqual([{ text: 'Wall to 40 m', sources: [1] }]);
+    expect(await readSiteDetailsCopy(db, 'never')).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import type { DiveRegion } from '../domain/types';
-import { applyPulledRegions } from './regions';
+import { applyPulledRegions, liveRegionsQuery } from './regions';
 import { diveRegions } from './schema';
 import { createTestDb, type TestDb } from './testDb';
 
@@ -55,5 +55,19 @@ describe('the region list a pull delivers (#91)', () => {
 
   it('answers nothing for nothing', async () => {
     expect(await applyPulledRegions(db, [])).toEqual([]);
+  });
+});
+
+// #93: the site page's region line and (Task 8) the directory's filter read the live list.
+describe('the live region list', () => {
+  it('reads every region but a retired one', async () => {
+    await applyPulledRegions(db, [
+      region(),
+      region({ id: 'r-red', name: 'Red Sea', countries: ['EG'] }),
+      region({ id: 'r-gone', name: 'Gone', deletedAt: '2026-12-02T00:00:00.000Z' }),
+    ]);
+    const rows = await liveRegionsQuery(db);
+    expect(rows.map((row) => row.id).sort()).toEqual(['r-bali', 'r-red']);
+    expect(rows.find((row) => row.id === 'r-red')).toEqual(region({ id: 'r-red', name: 'Red Sea', countries: ['EG'] }));
   });
 });

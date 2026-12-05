@@ -8,6 +8,7 @@ import { searchCenters, searchCentersNear } from '../cloud/searchCenters';
 import { searchSites, searchSitesNear } from '../cloud/searchSites';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useDiveCenters, type DiveCenterListState } from '../db/useDiveCenters';
+import { useDiveRegions } from '../db/useDiveRegions';
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSite } from '../db/useDiveSite';
 import { useDiveSites, type DiveSiteListState } from '../db/useDiveSites';
@@ -15,7 +16,7 @@ import { useUnitSystem } from '../db/useUnitSystem';
 import { assignDiveNumbers } from '../domain/diveNumber';
 import { dive } from '../domain/diveFixture';
 import { catalogueUnreadable } from '../domain/logbook';
-import { type Dive, type DiveCenter, type DiveSite } from '../domain/types';
+import { type Dive, type DiveCenter, type DiveRegion, type DiveSite } from '../domain/types';
 import { LIVE_SEARCH_DELAY_MS } from '../hooks/useCatalogueSupplement';
 import { setActiveLanguage } from '../i18n';
 import {
@@ -32,6 +33,7 @@ import PlacePickerScreen from './PlacePickerScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
+jest.mock('../db/useDiveRegions', () => ({ useDiveRegions: jest.fn() }));
 jest.mock('../db/useDiveSite', () => ({ useDiveSite: jest.fn() }));
 jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
@@ -74,6 +76,7 @@ jest.mock('../db/client', () => ({ db: {} }));
 jest.mock('../cloud/supabase', () => ({ cloud: { configured: false, missing: [] } }));
 
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
+const mockUseDiveRegions = useDiveRegions as jest.MockedFunction<typeof useDiveRegions>;
 const mockUseDiveSite = useDiveSite as jest.MockedFunction<typeof useDiveSite>;
 const mockUseDiveCenters = useDiveCenters as jest.MockedFunction<typeof useDiveCenters>;
 const mockUseDives = useDives as jest.MockedFunction<typeof useDives>;
@@ -115,6 +118,7 @@ const site = (over: Partial<DiveSite> = {}): DiveSite => ({
   minDepthM: null,
   research: null,
   notice: null,
+  source: null,
   altitudeM: null,
   createdBy: null,
   status: 'active',
@@ -140,6 +144,7 @@ const center = (over: Partial<DiveCenter> = {}): DiveCenter => ({
   services: [],
   agencies: [],
   description: null,
+  source: null,
   createdBy: null,
   status: 'active',
   mergedInto: null,
@@ -192,9 +197,24 @@ async function settleNearMe() {
   });
 }
 
+const RED_SEA: DiveRegion = {
+  id: 'r-red',
+  name: 'Red Sea',
+  countries: ['EG'],
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-01T00:00:00.000Z',
+  deletedAt: null,
+};
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockUseDiveSites.mockReturnValue(sitesState([]));
+  mockUseDiveRegions.mockReturnValue({
+    regions: [RED_SEA],
+    byId: new Map([[RED_SEA.id, RED_SEA]]),
+    resolved: true,
+    error: undefined,
+  });
   // The centre picker reads the dive's one site by id (#36). It answers from whatever sites the
   // test handed `mockUseDiveSites`, read without calling it, so a test can still say the centre
   // page never reads the sites table.
@@ -520,6 +540,33 @@ it('a row’s meta and figure', async () => {
   const guest = await showSite();
   await type(guest, 'moje');
   expect(metaOf(rowFor(guest, 'Moje lom'))).toBe('on this phone only · not shared yet');
+});
+
+// --- Marks and regions (#93) ---------------------------------------------------------------------
+
+/**
+ * Strip 5 and strip 8, wired: the page hands `pickerGroups` the region list, so typing a region's
+ * name finds the places in it after the name matches, and a row says research's mark after where it
+ * came from. The ranking itself is `placePicker.test.ts`'.
+ */
+it('finds places by their region’s name and says which are unconfirmed', async () => {
+  mockUseDiveSites.mockReturnValue(
+    sitesState([
+      site({ id: 's-abu', name: 'Abu Dabab', country: 'EG', regionId: 'r-red', research: 'unclear' }),
+      site({ id: 's-reef', name: 'Red Sea Reef', country: 'EG' }),
+      site({ id: 's-kot', name: 'Kotelna', country: 'CZ' }),
+    ]),
+  );
+  const t = await showSite();
+  await type(t, 'red sea');
+  expect(rowNames(t)).toEqual(['Red Sea Reef', 'Abu Dabab', 'Create “red sea”']);
+  expect(metaOf(rowFor(t, 'Abu Dabab'))).toBe('community · unconfirmed · EG');
+});
+
+it('never reads the region list on the centre page', async () => {
+  mockRequest.mockReturnValue(request({ kind: 'center' }));
+  await showCenter();
+  expect(mockUseDiveRegions).not.toHaveBeenCalled();
 });
 
 // --- Creating -------------------------------------------------------------------------------------

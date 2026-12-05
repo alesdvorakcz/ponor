@@ -309,6 +309,125 @@ test('a verdict that flips from no back to verified unhides the place', () => {
   assert.equal(plan.updates[0].values.status, 'active');
 });
 
+const diveLinks = (tags = {}) => element(1, { source: 'www.dive-links.com', ...tags });
+
+test('a dive-links place research found banned goes in with no research word, and an OSM change under it lists nothing', () => {
+  const banned = result({ verdict: 'no', notice: 'prohibited' });
+  const first = run([want(diveLinks(), 'site', banned)]);
+  assert.equal(first.inserts[0].values.research, null);
+  assert.equal(first.inserts[0].values.notice, 'prohibited');
+  assert.equal(first.inserts[0].values.status, 'active');
+  const state = stateAfter(first);
+  nothingPlanned(run([want(diveLinks(), 'site', banned)], state));
+
+  // A mapper drops the dive-links source, or adds another: research's null still decides.
+  for (const el of [element(1), diveLinks({ name: 'Place 1' })]) {
+    const plan = run([want(el, 'site', banned)], state);
+    assert.deepEqual(plan.updates, []);
+    assert.deepEqual([plan.listed.keptCorrections, plan.listed.bothChanged, plan.listed.osmUnderResearch], [[], [], []]);
+  }
+});
+
+test('a dive-links place an import from before #93 hid under research’s no, still marked unclear, loses the mark without a listing', () => {
+  // What an import from before #93 wrote: research's null kept OSM's `unclear`, the `no` hid the place,
+  // and no last values held `source` (*Applying #93* then backfilled the place's).
+  const state = stateAfter(run([want(diveLinks(), 'site', result({ verdict: 'no', notice: 'prohibited' }))]));
+  Object.assign(state.places.get('id-1').values, { research: 'unclear', status: 'hidden', source: 'osm' });
+  state.provenance.get('research:node/1').last_values.status = 'hidden';
+  delete state.provenance.get('osm:node/1').last_values.source;
+  const plan = run([want(diveLinks(), 'site', result({ verdict: 'no', notice: 'prohibited' }))], state);
+  assert.equal(plan.updates.length, 1);
+  assert.equal(plan.updates[0].values.research, null);
+  assert.equal(plan.updates[0].values.status, 'active');
+  assert.deepEqual([plan.listed.keptCorrections, plan.listed.bothChanged, plan.listed.osmUnderResearch], [[], [], []]);
+  assert.equal(plan.provenance.find((row) => row.source === 'osm').last_values.source, 'osm');
+  nothingPlanned(run([want(diveLinks(), 'site', result({ verdict: 'no', notice: 'prohibited' }))], stateAfter(plan, state)));
+});
+
+test('the admin’s unclear over research’s no on a dive-links place imported since #93 is a kept correction', () => {
+  const banned = result({ verdict: 'no', notice: 'prohibited' });
+  const state = stateAfter(run([want(diveLinks(), 'site', banned)]));
+  assert.equal(state.places.get('id-1').values.research, null);
+  state.places.get('id-1').values.research = 'unclear';
+  const plan = run([want(diveLinks(), 'site', banned)], state);
+  assert.deepEqual(plan.updates, []);
+  assert.deepEqual(plan.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'research' }]);
+});
+
+test('the admin’s unclear over research’s verified is still a kept correction', () => {
+  const state = stateAfter(run([want(diveLinks(), 'site', result())]));
+  assert.equal(state.places.get('id-1').values.research, 'verified');
+  state.places.get('id-1').values.research = 'unclear';
+  const plan = run([want(diveLinks(), 'site', result())], state);
+  assert.deepEqual(plan.updates, []);
+  assert.deepEqual(plan.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'research' }]);
+});
+
+test('a place research calls no dive site because diving is banned there goes in, and one hidden before comes back', () => {
+  const banned = result({ verdict: 'no', notice: 'prohibited', researched_at: '2026-12-02T00:00:00.000Z' });
+  const fresh = run([want(element(1), 'site', banned)]);
+  assert.deepEqual(fresh.listed.skippedNo, []);
+  assert.equal(fresh.inserts[0].values.status, 'active');
+  assert.equal(fresh.inserts[0].values.notice, 'prohibited');
+  assert.equal(fresh.inserts[0].values.research, null);
+
+  // What an import from before #93 wrote for the same result: it hid every `no`, the notice set.
+  const state = stateAfter(run([want(element(1), 'site', result())]));
+  const hidden = stateAfter(run([want(element(1), 'site', result({ verdict: 'no', researched_at: '2026-12-02T00:00:00.000Z' }))], state), state);
+  assert.equal(hidden.places.get('id-1').values.status, 'hidden');
+  hidden.places.get('id-1').values.notice = 'prohibited';
+  hidden.provenance.get('research:node/1').last_values.notice = 'prohibited';
+  const plan = run([want(element(1), 'site', banned)], hidden);
+  assert.equal(plan.updates[0].values.status, 'active');
+  assert.equal(plan.updates[0].values.notice, 'prohibited');
+  assert.deepEqual([plan.listed.keptCorrections, plan.listed.bothChanged, plan.listed.osmUnderResearch], [[], [], []]);
+});
+
+/** A catalogue imported before #93: its places and their OSM last values say nothing about `source`. */
+const beforeSource = (backfilled) => {
+  const state = stateAfter(run([want(element(1), 'site', result()), want(element(2, {}, 'centre'), 'centre')]));
+  for (const row of state.provenance.values()) delete row.last_values.source;
+  // *Applying #93* backfills the column from provenance; without it the column is null.
+  for (const place of state.places.values()) place.values.source = backfilled ? 'osm' : null;
+  return state;
+};
+
+test('a place whose last values predate `source` is no suggestion: backfilled, only its last values learn the word', () => {
+  const desired = [want(element(1), 'site', result()), want(element(2, {}, 'centre'), 'centre')];
+  const plan = run(desired, beforeSource(true));
+  assert.deepEqual([plan.listed.keptCorrections, plan.listed.bothChanged, plan.listed.osmUnderResearch], [[], [], []]);
+  assert.deepEqual(plan.updates, []);
+  assert.deepEqual(
+    plan.provenance.map((row) => [row.source, row.place_table, row.last_values.source]),
+    [
+      ['osm', 'dive_sites', 'osm'],
+      ['osm', 'dive_centers', 'osm'],
+    ],
+  );
+  nothingPlanned(run(desired, stateAfter(plan, beforeSource(true))));
+});
+
+test('a place whose last values predate `source` is no suggestion: not backfilled, it takes the word', () => {
+  const desired = [want(element(1), 'site', result()), want(element(2, {}, 'centre'), 'centre')];
+  const plan = run(desired, beforeSource(false));
+  assert.deepEqual([plan.listed.keptCorrections, plan.listed.bothChanged, plan.listed.osmUnderResearch], [[], [], []]);
+  assert.deepEqual(
+    plan.updates.map((row) => [row.table, row.values.source]),
+    [
+      ['dive_sites', 'osm'],
+      ['dive_centers', 'osm'],
+    ],
+  );
+});
+
+test('the admin’s word for where a place came from is kept, and listed as a correction', () => {
+  const state = stateAfter(run([want(element(1))]));
+  state.places.get('id-1').values.source = 'survey';
+  const plan = run([want(element(1))], state);
+  assert.deepEqual(plan.updates, []);
+  assert.deepEqual(plan.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'source' }]);
+});
+
 test('a place the admin merged is left as it is, its sources changing or not, and the import lists it', () => {
   const state = stateAfter(run([want(depthSite(30))]));
   const place = state.places.get('id-1');
@@ -584,4 +703,103 @@ test('a corrected place OSM renamed before it was redrawn is paired by the name 
   state = stateAfter(run([want(near(1, 'Cannon Bay'), 'site', corrected('Cannon Reef'))], state), state);
   const plan = run([want(near(9, 'Cannon Bay', { type: 'way' }))], state);
   assert.deepEqual(plan.listed.likelyRekeyed, [{ id: 'id-1', sourceId: 'node/1', newSourceId: 'way/9' }]);
+});
+
+// ---- #93: a field's sources only under research's value -----------------------------------------
+
+/** A result whose published facts speak to `fields`, the n-th from source n; `compact` replaces parts. */
+const sourced = (fields, { compact = {}, ...over } = {}) =>
+  result({
+    compact: { ...result().compact, alt_names: ['The Old Wreck'], ...compact },
+    facts: fields.map((field, i) => ({ ...result().facts[0], id: `f${i + 1}`, field, source: { ...result().facts[0].source, n: i + 1 } })),
+    ...over,
+  });
+const COMPACT_KEYS = ['max_depth_m', 'min_depth_m', 'site_types', 'entry', 'water_body', 'wreck_sunk_year', 'alt_name'];
+const ALL_FIELDS = [...COMPACT_KEYS, 'current', 'visibility_min_m', 'difficulty_wording'];
+const sourcesOf = (plan) => plan.layers[0].details.field_sources;
+const keysOf = (plan) => Object.keys(sourcesOf(plan)).sort();
+const EVERY_KEY = ['description', 'suitable_for', ...ALL_FIELDS].sort();
+
+test('a place that holds research’s values gets every field’s sources, inserted or written before #93', () => {
+  const desired = [want(element(1), 'site', sourced(ALL_FIELDS))];
+  const first = run(desired);
+  assert.deepEqual(keysOf(first), EVERY_KEY);
+  const state = stateAfter(first);
+  nothingPlanned(run(desired, state));
+  // A detail row an import from before #93 wrote holds none: the next run writes them all, once.
+  delete state.details.get('id-1').field_sources;
+  const plan = run(desired, state);
+  assert.deepEqual(keysOf(plan), EVERY_KEY);
+  assert.equal(plan.layers[0].facts, null);
+  nothingPlanned(run(desired, stateAfter(plan, state)));
+});
+
+test('a depth the admin corrected keeps no max-depth sources; the min depth’s stay, and come back with research’s value', () => {
+  const desired = [want(element(1), 'site', sourced(ALL_FIELDS))];
+  const state = stateAfter(run(desired));
+  state.places.get('id-1').values.max_depth_m = 18;
+  const plan = run(desired, state);
+  assert.deepEqual(plan.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  assert.deepEqual(plan.updates, []);
+  assert.equal(plan.layers.length, 1);
+  assert.equal(plan.layers[0].facts, null, 'the same pass: only the detail row is written');
+  assert.equal('max_depth_m' in sourcesOf(plan), false);
+  assert.deepEqual(sourcesOf(plan).min_depth_m, [2]);
+  assert.deepEqual(keysOf(plan), EVERY_KEY.filter((key) => key !== 'max_depth_m'));
+  const after = stateAfter(plan, state);
+  const again = run(desired, after);
+  nothingPlanned(again);
+  assert.deepEqual(again.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  // The admin puts research's value back: its sources come back with it.
+  after.places.get('id-1').values.max_depth_m = 16;
+  assert.deepEqual(keysOf(run(desired, after)), EVERY_KEY);
+});
+
+test('a description the admin corrected keeps no description sources', () => {
+  const desired = [want(element(1), 'site', sourced(ALL_FIELDS))];
+  const state = stateAfter(run(desired));
+  state.places.get('id-1').values.description = 'A wreck on sand, upright.';
+  const plan = run(desired, state);
+  assert.deepEqual(plan.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'description' }]);
+  assert.deepEqual(keysOf(plan), EVERY_KEY.filter((key) => key !== 'description'));
+  nothingPlanned(run(desired, stateAfter(plan, state)));
+});
+
+test('a field both the admin and a newer research changed keeps no sources, on every run while it is listed', () => {
+  const state = stateAfter(run([want(element(1), 'site', sourced(ALL_FIELDS))]));
+  state.places.get('id-1').values.max_depth_m = 18;
+  const newer = [
+    want(element(1), 'site', sourced(ALL_FIELDS, { compact: { max_depth_m: 20 }, researched_at: '2026-12-03T00:00:00.000Z' })),
+  ];
+  const plan = run(newer, state);
+  assert.deepEqual(plan.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  assert.equal('max_depth_m' in sourcesOf(plan), false);
+  assert.deepEqual(keysOf(plan), EVERY_KEY.filter((key) => key !== 'max_depth_m'));
+  const again = run(newer, stateAfter(plan, state));
+  assert.deepEqual(again.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  nothingPlanned(again);
+});
+
+test('a field research gave no value for shows OSM’s, under none of research’s sources', () => {
+  const none = sourced(ALL_FIELDS, { compact: { max_depth_m: null } });
+  const first = run([want(depthSite(30), 'site', none)]);
+  assert.equal(first.inserts[0].values.max_depth_m, 30);
+  assert.equal('max_depth_m' in sourcesOf(first), false);
+  nothingPlanned(run([want(depthSite(30), 'site', none)], stateAfter(first)));
+});
+
+test('other names the import merges with OSM’s keep research’s sources', () => {
+  // Under a corrected name the place's other names are OSM's name and research's: never research's alone.
+  const res = sourced(ALL_FIELDS, { osm: { ...result().osm, name: 'Cannon Ref' }, compact: { name: 'Cannon Reef' } });
+  const desired = [want(siteNamed('Cannon Ref'), 'site', res)];
+  const first = run(desired);
+  assert.deepEqual(first.inserts[0].values.alt_names, ['Cannon Ref', 'The Old Wreck']);
+  assert.deepEqual(sourcesOf(first).alt_name, [7]);
+  const state = stateAfter(first);
+  nothingPlanned(run(desired, state));
+  // OSM renames the place: the merged list follows it, and the stored sources stand (no rewrite).
+  const plan = run([want(siteNamed('Cannon Bay'), 'site', res)], state);
+  assert.deepEqual(plan.updates[0].values.alt_names, ['Cannon Bay', 'The Old Wreck']);
+  assert.deepEqual(plan.layers, []);
+  assert.deepEqual(state.details.get('id-1').field_sources.alt_name, [7]);
 });

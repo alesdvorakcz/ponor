@@ -65,6 +65,15 @@ describe('site_details serves one site\'s researched detail (#91)', () => {
     }
   });
 
+  it('serves the sources behind each researched field, as a column that cannot be null (#93)', () => {
+    const table = schema.tables.find((candidate) => candidate.name === DETAILS);
+    const column = table?.columns.find((candidate) => candidate.name === 'field_sources');
+    expect(column).toBeDefined();
+    expect(JSON.stringify(column).toLowerCase()).toContain('jsonb');
+    expect(JSON.stringify(column).toLowerCase()).toContain('not null');
+    expect(details.body).toContain("'field_sources', d.field_sources");
+  });
+
   it('nests the six conditions under one key, as the phone reads them', () => {
     const nested = conditionsObject();
     expect(qualifiedReferences(nested, 'd').sort()).toEqual([...CONDITIONS].sort());

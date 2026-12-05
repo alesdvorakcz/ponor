@@ -13,20 +13,32 @@ import type { Db } from './types';
  * caller that writes, after a fetch.
  */
 
-/** The cached detail for a site, parsed; null when this phone never fetched it, or cannot read the copy. */
-export async function readSiteDetails(db: Db, siteId: string): Promise<SiteDetails | null> {
+/**
+ * The cached detail for a site, parsed, with the phone's clock at the fetch that saved it; null when
+ * this phone never fetched it, or cannot read the copy.
+ */
+export async function readSiteDetailsCopy(
+  db: Db,
+  siteId: string,
+): Promise<{ details: SiteDetails; fetchedAt: string } | null> {
   const rows = await db
-    .select({ document: siteDetailsCache.document })
+    .select({ document: siteDetailsCache.document, fetchedAt: siteDetailsCache.fetchedAt })
     .from(siteDetailsCache)
     .where(eq(siteDetailsCache.siteId, siteId));
-  const stored = rows.at(0)?.document;
-  if (stored === undefined) return null;
+  const row = rows.at(0);
+  if (row === undefined) return null;
   try {
-    return parseSiteDetails(JSON.parse(stored));
+    const details = parseSiteDetails(JSON.parse(row.document));
+    return details === null ? null : { details, fetchedAt: row.fetchedAt };
   } catch {
     // A copy this build cannot read is no copy: the next fetch replaces it.
     return null;
   }
+}
+
+/** The cached detail for a site, parsed; null when this phone never fetched it, or cannot read the copy. */
+export async function readSiteDetails(db: Db, siteId: string): Promise<SiteDetails | null> {
+  return (await readSiteDetailsCopy(db, siteId))?.details ?? null;
 }
 
 /**
