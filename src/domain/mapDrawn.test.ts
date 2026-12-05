@@ -95,6 +95,11 @@ describe('zoomStep', () => {
     expect(zoomStep(WORLD, { width: 512, height: 512 })).toBe(2);
   });
 
+  it('never goes below step 0, however narrow the map or before it has a size', () => {
+    expect(zoomStep(WORLD, { width: 128, height: 128 })).toBe(0);
+    expect(zoomStep(WORLD, { width: 0, height: 0 })).toBe(0);
+  });
+
   it('reads the zoom the map really shows, fitted as MapKit fits a tall region', () => {
     // 40° of latitude and 10° of longitude on a square map: MapKit shows the whole 40° north to
     // south and so about 40° east to west as well — the zoom of a square 40° region, not of 10°.
@@ -176,6 +181,20 @@ describe('appearSteps', () => {
     const steps = appearSteps([a, b], halfOverlap);
     expect(steps.get('a')).toBe(0);
     expect(steps.get('b')).toBeGreaterThan(5);
+  });
+
+  it('measures across the antimeridian however the columns of its grid fall', () => {
+    // At step 0 a 10 pt mark's cell is 10 of the world's 256 points. 249 and 1 are 8 points apart
+    // across the seam, and would sit two columns apart if the last column were the 6 points left
+    // over (review of PR #124).
+    const longitudeAt = (x: number) => (x / 256) * 360 - 180;
+    const a = mark('a', 0, longitudeAt(249), { radius: 10 });
+    const b = mark('b', 0, longitudeAt(1), { radius: 10 });
+    expect(appearSteps([a, b], halfOverlap).get('b')).toBeGreaterThan(0);
+  });
+
+  it('draws a mark that is always drawn even when asked about a step below 0', () => {
+    expect(stepLadder([mark('mine', 0, 0, { always: true })], halfOverlap).drawnAt('mine', -3)).toBe(true);
   });
 
   it('draws a mark on top of another only at the closest zoom', () => {
