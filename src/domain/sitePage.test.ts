@@ -150,6 +150,15 @@ describe('regionLineParts', () => {
     expect(regionLineParts({ country: 'ID', regionId: null }, regions)).toEqual({ country: 'ID', region: null });
     expect(regionLineParts({ country: 'ID', regionId: 'zz' }, regions)).toEqual({ country: 'ID', region: null });
   });
+
+  it('takes a region whose name is blank for none, as the directory does, so the line opens no filter', () => {
+    for (const name of ['', '   ', '\n\t']) {
+      const blank = new Map([['r2', { id: 'r2', name }]]);
+      expect(regionLineParts({ country: 'ID', regionId: 'r2' }, blank)).toEqual({ country: 'ID', region: null });
+    }
+    const padded = new Map([['r3', { id: 'r3', name: '  Bali ' }]]);
+    expect(regionLineParts({ country: 'ID', regionId: 'r3' }, padded)).toEqual({ country: 'ID', region: { id: 'r3', name: 'Bali' } });
+  });
 });
 
 describe('markCards', () => {

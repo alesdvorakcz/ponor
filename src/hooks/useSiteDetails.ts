@@ -11,7 +11,8 @@ import type { SiteDetailsState } from '../domain/sitePage';
  *
  * The page never states something before it knows. While the phone's copy is being read and the
  * server asked, it is `loading`; a copy found shows at once (`offline: false` while the ask runs);
- * a good answer is `fresh` (the document, or null when the server has none — the copy is gone);
+ * a good answer is `fresh` (the document, or null when the server has none — the copy is gone), even
+ * one the phone could not save (`fetchSiteDetails`' `keepCopy`);
  * a failed ask keeps the copy and says so (`offline: true`, the stored `fetchedAt`) or, with no copy,
  * is `unavailable`. A build with no backend is a failed ask. One ask per mount and per site; a
  * different site starts over, and an answer that lands after unmount or a site change is dropped.

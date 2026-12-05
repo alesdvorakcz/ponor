@@ -280,9 +280,10 @@ function prepare(input: PickerInput) {
  * - **Near me on** → one `'near'` group: every row with a position within 50 km of the fix,
  *   dived or not, nearest first, and the query still filters. A row with no usable position
  *   cannot be placed on a distance list and is left out; it is still found by typing. **An
- *   unconfirmed place sorts after every other at the same distance in tenths of a kilometre**
- *   (#93) — `Math.round(km * 10)`, whatever unit or precision the row then prints — and only there,
- *   so the list stays a distance list: moving it further would make Near me lie about what is near.
+ *   unconfirmed place sorts after every other at the same distance as a metric row shows it**
+ *   (#93) — `shownBin`: tens of metres under 1 km, tenths of a kilometre under 10 km, whole
+ *   kilometres from 10; the bins follow the metric figure whatever unit the diver reads — and only
+ *   there, so the list stays a distance list: moving it further would make Near me lie about what is near.
  * - **Something typed** → `'dived'` (every dived row the query finds — by its name, another name it
  *   goes by, or its region's name (#93), so typing a region lists the places the diver dived there
  *   first — most recent first, by each row's latest dive in the logbook's order, so a same-day tie
@@ -309,7 +310,7 @@ function prepare(input: PickerInput) {
  * about it: under `'other'` it follows every name match; a place the diver dived there stands in
  * `'dived'` like any other dived match, but after the dived rows found by a name or another name
  * (each part by its latest dive), so a short query never buries a name match under a region's
- * places. Under Near me, distance ties are binned by `shownBin`: the figure the row shows.
+ * places. Under Near me, distance ties are binned by `shownBin`: the figure a metric row shows.
  */
 export function pickerGroups(input: PickerInput): PickerGroup[] {
   const { kind } = input;
@@ -424,11 +425,13 @@ export interface PickerMapPlace {
 }
 
 /**
- * **The distance as a Near me row shows it, as a whole number to compare** — metric, as
- * `formatDistance` words it: under 1 km by tens of metres, under 10 km by tenths of a kilometre,
- * from 10 km by whole kilometres. Two rows with the same key show the same figure, so an
- * unconfirmed place ranks after a confirmed one only at a distance the diver reads as equal; the
- * list stays a distance list.
+ * **The distance as a metric Near me row shows it, as a whole number to compare** — as
+ * `formatDistance` words it in metric: under 1 km by tens of metres, under 10 km by tenths of a
+ * kilometre, from 10 km by whole kilometres. Two rows with the same key show the same metric figure,
+ * so there an unconfirmed place ranks after a confirmed one only at a distance the diver reads as
+ * equal; the list stays a distance list. The bins follow the metric figure in every unit system
+ * (DESIGN.md §10): in feet and miles two rows of one key can read a step apart, and two rows that
+ * read the same can fall in neighbouring keys.
  */
 export function shownBin(km: number): number {
   // Offsets keep the key rising with the distance across the two thresholds: the tens-of-metres

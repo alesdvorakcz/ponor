@@ -106,15 +106,20 @@ export function variantsFor(
   return values.length === 0 ? null : { kind: 'list', values };
 }
 
-/** The region line's parts; the country stays a code (the screen names it), the region needs a known id and name. */
+/**
+ * The region line's parts; the country stays a code (the screen names it), the region needs a known id
+ * and a name that is not blank — `regions.ts`' rule, so the line never opens a filter the directory
+ * does not offer.
+ */
 export function regionLineParts(
   site: Pick<DiveSite, 'country' | 'regionId'>,
   regionsById: ReadonlyMap<string, Pick<DiveRegion, 'id' | 'name'>>,
 ): { country: string | null; region: { id: string; name: string } | null } {
   const found = site.regionId === null ? undefined : regionsById.get(site.regionId);
+  const name = typeof found?.name === 'string' ? found.name.trim() : '';
   return {
     country: site.country,
-    region: found && found.name ? { id: found.id, name: found.name } : null,
+    region: found !== undefined && name !== '' ? { id: found.id, name } : null,
   };
 }
 

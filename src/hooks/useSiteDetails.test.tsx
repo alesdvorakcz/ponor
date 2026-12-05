@@ -1,4 +1,5 @@
 import { renderHook, waitFor } from '@testing-library/react-native';
+import { sql } from 'drizzle-orm';
 
 import { siteDetailsCache } from '../db/schema';
 import { storeSiteDetails } from '../db/siteDetailsCache';
@@ -63,6 +64,17 @@ it('answers fresh with no document when the server has none, and forgets the cop
   const { result } = await renderHook(() => useSiteDetails('site-1'));
   await waitFor(() => expect(result.current).toEqual({ kind: 'fresh', details: null }));
   expect(await db().select().from(siteDetailsCache)).toEqual([]);
+});
+
+it('shows the fresh document when the server answered but keeping it fails', async () => {
+  await storeSiteDetails(db(), 'site-1', doc('site-1', 'Old'), SAVED_AT);
+  for (const event of ['insert', 'update']) {
+    db().run(sql.raw(`create trigger block_${event} before ${event} on site_details_cache begin select raise(abort, 'disk full'); end`));
+  }
+  rpc.mockResolvedValue(answer(doc('site-1', 'New')));
+
+  const { result } = await renderHook(() => useSiteDetails('site-1'));
+  await waitFor(() => expect(result.current).toMatchObject({ kind: 'fresh', details: { highlights: [{ text: 'New' }] } }));
 });
 
 it('keeps the saved copy, offline, when the fetch fails', async () => {
