@@ -704,3 +704,102 @@ test('a corrected place OSM renamed before it was redrawn is paired by the name 
   const plan = run([want(near(9, 'Cannon Bay', { type: 'way' }))], state);
   assert.deepEqual(plan.listed.likelyRekeyed, [{ id: 'id-1', sourceId: 'node/1', newSourceId: 'way/9' }]);
 });
+
+// ---- #93: a field's sources only under research's value -----------------------------------------
+
+/** A result whose published facts speak to `fields`, the n-th from source n; `compact` replaces parts. */
+const sourced = (fields, { compact = {}, ...over } = {}) =>
+  result({
+    compact: { ...result().compact, alt_names: ['The Old Wreck'], ...compact },
+    facts: fields.map((field, i) => ({ ...result().facts[0], id: `f${i + 1}`, field, source: { ...result().facts[0].source, n: i + 1 } })),
+    ...over,
+  });
+const COMPACT_KEYS = ['max_depth_m', 'min_depth_m', 'site_types', 'entry', 'water_body', 'wreck_sunk_year', 'alt_name'];
+const ALL_FIELDS = [...COMPACT_KEYS, 'current', 'visibility_min_m', 'difficulty_wording'];
+const sourcesOf = (plan) => plan.layers[0].details.field_sources;
+const keysOf = (plan) => Object.keys(sourcesOf(plan)).sort();
+const EVERY_KEY = ['description', 'suitable_for', ...ALL_FIELDS].sort();
+
+test('a place that holds research’s values gets every field’s sources, inserted or written before #93', () => {
+  const desired = [want(element(1), 'site', sourced(ALL_FIELDS))];
+  const first = run(desired);
+  assert.deepEqual(keysOf(first), EVERY_KEY);
+  const state = stateAfter(first);
+  nothingPlanned(run(desired, state));
+  // A detail row an import from before #93 wrote holds none: the next run writes them all, once.
+  delete state.details.get('id-1').field_sources;
+  const plan = run(desired, state);
+  assert.deepEqual(keysOf(plan), EVERY_KEY);
+  assert.equal(plan.layers[0].facts, null);
+  nothingPlanned(run(desired, stateAfter(plan, state)));
+});
+
+test('a depth the admin corrected keeps no max-depth sources; the min depth’s stay, and come back with research’s value', () => {
+  const desired = [want(element(1), 'site', sourced(ALL_FIELDS))];
+  const state = stateAfter(run(desired));
+  state.places.get('id-1').values.max_depth_m = 18;
+  const plan = run(desired, state);
+  assert.deepEqual(plan.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  assert.deepEqual(plan.updates, []);
+  assert.equal(plan.layers.length, 1);
+  assert.equal(plan.layers[0].facts, null, 'the same pass: only the detail row is written');
+  assert.equal('max_depth_m' in sourcesOf(plan), false);
+  assert.deepEqual(sourcesOf(plan).min_depth_m, [2]);
+  assert.deepEqual(keysOf(plan), EVERY_KEY.filter((key) => key !== 'max_depth_m'));
+  const after = stateAfter(plan, state);
+  const again = run(desired, after);
+  nothingPlanned(again);
+  assert.deepEqual(again.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  // The admin puts research's value back: its sources come back with it.
+  after.places.get('id-1').values.max_depth_m = 16;
+  assert.deepEqual(keysOf(run(desired, after)), EVERY_KEY);
+});
+
+test('a description the admin corrected keeps no description sources', () => {
+  const desired = [want(element(1), 'site', sourced(ALL_FIELDS))];
+  const state = stateAfter(run(desired));
+  state.places.get('id-1').values.description = 'A wreck on sand, upright.';
+  const plan = run(desired, state);
+  assert.deepEqual(plan.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'description' }]);
+  assert.deepEqual(keysOf(plan), EVERY_KEY.filter((key) => key !== 'description'));
+  nothingPlanned(run(desired, stateAfter(plan, state)));
+});
+
+test('a field both the admin and a newer research changed keeps no sources, on every run while it is listed', () => {
+  const state = stateAfter(run([want(element(1), 'site', sourced(ALL_FIELDS))]));
+  state.places.get('id-1').values.max_depth_m = 18;
+  const newer = [
+    want(element(1), 'site', sourced(ALL_FIELDS, { compact: { max_depth_m: 20 }, researched_at: '2026-12-03T00:00:00.000Z' })),
+  ];
+  const plan = run(newer, state);
+  assert.deepEqual(plan.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  assert.equal('max_depth_m' in sourcesOf(plan), false);
+  assert.deepEqual(keysOf(plan), EVERY_KEY.filter((key) => key !== 'max_depth_m'));
+  const again = run(newer, stateAfter(plan, state));
+  assert.deepEqual(again.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  nothingPlanned(again);
+});
+
+test('a field research gave no value for shows OSM’s, under none of research’s sources', () => {
+  const none = sourced(ALL_FIELDS, { compact: { max_depth_m: null } });
+  const first = run([want(depthSite(30), 'site', none)]);
+  assert.equal(first.inserts[0].values.max_depth_m, 30);
+  assert.equal('max_depth_m' in sourcesOf(first), false);
+  nothingPlanned(run([want(depthSite(30), 'site', none)], stateAfter(first)));
+});
+
+test('other names the import merges with OSM’s keep research’s sources', () => {
+  // Under a corrected name the place's other names are OSM's name and research's: never research's alone.
+  const res = sourced(ALL_FIELDS, { osm: { ...result().osm, name: 'Cannon Ref' }, compact: { name: 'Cannon Reef' } });
+  const desired = [want(siteNamed('Cannon Ref'), 'site', res)];
+  const first = run(desired);
+  assert.deepEqual(first.inserts[0].values.alt_names, ['Cannon Ref', 'The Old Wreck']);
+  assert.deepEqual(sourcesOf(first).alt_name, [7]);
+  const state = stateAfter(first);
+  nothingPlanned(run(desired, state));
+  // OSM renames the place: the merged list follows it, and the stored sources stand (no rewrite).
+  const plan = run([want(siteNamed('Cannon Bay'), 'site', res)], state);
+  assert.deepEqual(plan.updates[0].values.alt_names, ['Cannon Bay', 'The Old Wreck']);
+  assert.deepEqual(plan.layers, []);
+  assert.deepEqual(state.details.get('id-1').field_sources.alt_name, [7]);
+});

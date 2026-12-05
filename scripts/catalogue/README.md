@@ -125,7 +125,8 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
   History, highlights, hazards, conditions, variants and sources go into `dive_site_details`, which a
   phone fetches on demand, with `field_sources` (#93): the numbers of the sources behind the
   description, behind each field research's published facts speak to (keyed by research's own field
-  names), and behind `suitable_for` (the facts in `suitable_for_basis`). The first run after #93 sees
+  names), and behind `suitable_for` (the facts in `suitable_for_basis`); a compact column's only while
+  the place holds research's value there, not an admin's correction or OSM's. The first run after #93 sees
   every stored detail row as changed, once, and writes them all. Facts with their evidence go into
   `dive_site_facts`, and research's doubts into `dive_site_review_notes`. Those last two stay on the
   server.

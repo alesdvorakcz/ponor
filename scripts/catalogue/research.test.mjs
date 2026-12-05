@@ -109,6 +109,20 @@ test('detailsRow carries the field sources', () => {
   assert.deepEqual(detailsRow(r).field_sources, { description: [1], max_depth_m: [1], suitable_for: [1] });
 });
 
+test('detailsRow leaves out only the sources of compact columns whose value on the place is not research’s', () => {
+  const researched = result({
+    compact: { ...result().compact, suitable_for_basis: ['f1'] },
+    facts: [fact('f1', 'max_depth_m', 1), fact('f2', 'alt_name', 2), fact('f3', 'current', 3), fact('f4', 'difficulty_wording', 4)],
+  });
+  const asked = [];
+  const row = detailsRow(researched, (column) => {
+    asked.push(column);
+    return column === 'max_depth_m';
+  });
+  assert.deepEqual(row.field_sources, { max_depth_m: [1], current: [3], difficulty_wording: [4] });
+  assert.deepEqual(asked.sort(), ['alt_names', 'description', 'max_depth_m', 'suitable_for']);
+});
+
 test('a detail row read back through its columns is the row the import plans: no rewrite on every run', () => {
   const row = detailsRow(result());
   // `readState` reads back only the columns DETAIL_TYPES names: this proves it names every key `detailsRow`

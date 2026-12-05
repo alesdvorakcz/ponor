@@ -51,11 +51,20 @@ const holding = (values, last, held) => {
 };
 
 /**
+ * Whether the place holds the value research decided for `column`: research's value decides it (it
+ * found one), and the place keeps what the import writes (`target`), not an admin's correction. Against
+ * the import's value rather than research's raw one, so other names merged with OSM's still count.
+ */
+const decidedBy = (research, target, final) => (column) =>
+  researchWins(column, research) && sameValue(final[column], target[column]);
+
+/**
  * The research layers to write for one researched site: the detail when it differs from what is
  * stored, facts and research's notes when the stored ones come from another pass (or none are stored).
+ * `decided` is `decidedBy`'s answer for the place, which keeps `field_sources` to research's values.
  */
-const layersFor = (siteId, result, state, isNew) => {
-  const row = detailsRow(result);
+const layersFor = (siteId, result, state, isNew, decided) => {
+  const row = detailsRow(result, decided);
   const facts = factRows(result);
   const notes = noteRows(result);
   if (isNew) return { siteId, details: row, facts, notes };
@@ -148,7 +157,7 @@ export const planImport = (desired, state, newId, lookUp) => {
       plan.provenance.push({ source: 'osm', source_id: sourceId, place_table: table, place_id: id, last_values: osmFirst });
       if (resNew !== null) {
         plan.provenance.push({ source: 'research', source_id: sourceId, place_table: table, place_id: id, last_values: resNew });
-        plan.layers.push(layersFor(id, result, state, true));
+        plan.layers.push(layersFor(id, result, state, true, decidedBy(resNew, values, values)));
       }
       plan.counts[table].inserted += 1;
       continue;
@@ -258,7 +267,7 @@ export const planImport = (desired, state, newId, lookUp) => {
       }
     }
     if (result !== null && result !== undefined) {
-      const layers = layersFor(id, result, state, false);
+      const layers = layersFor(id, result, state, false, decidedBy(resInEffect, target, final));
       if (layers !== null) plan.layers.push(layers);
     }
   }
