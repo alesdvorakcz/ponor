@@ -17,6 +17,9 @@ const VIS: PickerMapPlace = {
 };
 const CLOSE = zoomTowards(WATER);
 const FAR = { latitude: 43, longitude: 16, latitudeDelta: 3, longitudeDelta: 3 };
+/** Close enough to place a pin (`PLACING_MAX_DELTA`) and wide enough to hold Vis's mark too — at
+ * `CLOSE` Vis is too far off the map to be drawn at all (#113). */
+const BOTH = { latitude: 43.08, longitude: 16.215, latitudeDelta: 0.05, longitudeDelta: 0.05 };
 
 type Node = NonNullable<RenderResult['root']>;
 const allNodes = (t: RenderResult): Node[] => (t.root ? [t.root, ...t.root.queryAll(() => true)] : []);
@@ -81,7 +84,7 @@ it('flies in instead of pinning while zoomed out', async () => {
 });
 
 it('moves the pin on a second tap and drops the chosen mark', async () => {
-  const t = await draw();
+  const t = await draw(BOTH);
   const vis = allNodes(t).find((n) => n.props?.accessibilityLabel === 'Vis, dive site') as Node;
   await act(async () => {
     (vis.props.onPress as () => void)();
@@ -95,7 +98,7 @@ it('moves the pin on a second tap and drops the chosen mark', async () => {
 });
 
 it('puts a pin away when a mark is chosen instead', async () => {
-  const t = await draw();
+  const t = await draw(BOTH);
   await tapWater(t, WATER);
   const vis = allNodes(t).find((n) => n.props?.accessibilityLabel === 'Vis, dive site') as Node;
   await act(async () => {

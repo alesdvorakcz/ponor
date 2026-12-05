@@ -916,6 +916,11 @@ describe('in Czech', () => {
 describe('the map (#30)', () => {
   const at = (latitude: number, longitude: number) => ({ latitude, longitude });
 
+  // With nothing dived to frame, the map opens on the rough location: here, beside Vis, where
+  // these tests' places are — only the marks near the camera are drawn (#113). Said here rather
+  // than left to whatever an earlier test's answer was (`clearAllMocks` keeps implementations).
+  beforeEach(() => mockRough.mockResolvedValue({ found: true, ...at(43.06, 16.19) }));
+
   async function show(kind: 'site' | 'center' = 'site') {
     const t = await render(<PlacePickerScreen kind={kind} />);
     await act(async () => {});
@@ -966,7 +971,8 @@ describe('the map (#30)', () => {
 
   it('draws your sites with their count and the rest hollow', async () => {
     const dived = site({ name: 'Modrá stěna', ...at(43.1, 16.3) });
-    mockUseDiveSites.mockReturnValue(sitesState([dived, site({ name: 'Stupišće', ...at(43.09, 16.27) })]));
+    // Beside it, so on the map that opens on it (#113).
+    mockUseDiveSites.mockReturnValue(sitesState([dived, site({ name: 'Stupišće', ...at(43.098, 16.296) })]));
     mockUseDives.mockReturnValue(divesState([dive({ siteId: dived.id }), dive({ siteId: dived.id, date: '2026-05-20' })]));
     const t = await show();
     await pressMap(t);

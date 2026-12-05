@@ -1,10 +1,11 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import MapView, { Marker } from 'react-native-maps';
-import { Platform, Text, View } from 'react-native';
+import { Platform, Text, useWindowDimensions, View } from 'react-native';
 
+import { halfOverlap, inDrawnArea, stepLadderFor, zoomStep } from '../domain/mapDrawn';
 import { estimateLabelWidth, markAtPress, placeLabels, projectPoint, type LabelSide, type MapSize } from '../domain/mapLabels';
-import { type MapPoint, type MapRegion } from '../domain/mapSites';
+import { settledRegion, type MapPoint, type MapRegion } from '../domain/mapSites';
 import {
   makeStyles,
   MAP_CHOSEN,
@@ -22,7 +23,7 @@ import {
 import { type ColorScheme } from '../theme/tokens';
 import { themeFor } from '../theme/resolve';
 import { DroppedPinDrawing } from './DroppedPin';
-import { symbolName, type PlatformSymbol } from './symbolName';
+import { symbolName } from './symbolName';
 
 /**
  * **The three kinds of thing this map draws**, as a list with the type derived from it rather
@@ -36,27 +37,15 @@ export const MAP_MARK_KINDS = ['mine', 'community', 'centers'] as const;
 export type MapMarkKind = (typeof MAP_MARK_KINDS)[number];
 
 /**
- * **One glyph per kind — the filter's, and the centre mark's** (M3e).
+ * **The shop a centre's mark carries** (M3e, #84) — drawn inside every centre on the map and in the
+ * centres row of the sheet of what the map shows (`MapKindGlyph` below), one symbol in both places
+ * so the legend and the mark cannot drift apart (§4.1's "derive, or tie"). Until #113 the other two
+ * kinds had symbols of their own too, for the capsule's three switches; the sheet draws each kind's
+ * own mark instead, so they went.
  *
- * The three were `MapScreen`'s until the layers became a filter, and they moved here for the
- * reason that made the filter possible at all: a centre's mark carries `centers`' glyph, so the
- * control that switches centres on and the mark it switches on **must** be the same symbol.
- * Written twice they would agree today and drift the day either is restyled, and the drift would
- * take the map's only legend with it (§4.1's "derive, or tie"). Keyed by `MapMarkKind`, so a
- * fourth kind fails the build here rather than arriving as a blank capsule glyph.
- *
- * Exported individually as well because `symbolName.test.tsx` checks each Android half against a
- * real Material name — see `DivesScreen`'s two for why no suite that renders a whole screen can.
+ * Exported because `symbolName.test.tsx` checks its Android half against a real Material name.
  */
-export const MY_DIVES_GLYPH = { ios: 'mappin.and.ellipse', android: 'pin_drop' } as const;
-export const EXPLORE_GLYPH = { ios: 'globe', android: 'public' } as const;
 export const CENTERS_GLYPH = { ios: 'storefront', android: 'storefront' } as const;
-
-export const MAP_KIND_GLYPH: Record<MapMarkKind, PlatformSymbol> = {
-  mine: MY_DIVES_GLYPH,
-  community: EXPLORE_GLYPH,
-  centers: CENTERS_GLYPH,
-};
 
 /** What names one mark, everywhere it is spoken about. Two fields rather than one string,
  * because the three kinds share a key space now that they are drawn together — a catalogue
@@ -263,8 +252,8 @@ export interface DiveMapHandle {
  *
  *  · **three small shapes**, so the kinds read apart before anything inside them does — the
  *    diver's own place an **ink pill carrying its count**, a community site a **hollow dot with an
- *    ink pip**, a dive centre a **square with the shop** (the filter's own glyph,
- *    `MAP_KIND_GLYPH`). The square is the one kind that is not round, because §3's one forbidden
+ *    ink pip**, a dive centre a **square with the shop** (`CENTERS_GLYPH`, the
+ *    centres row's own in the sheet of what the map shows). The square is the one kind that is not round, because §3's one forbidden
  *    confusion is a centre reading as a site;
  *  · **a name beside every mark**, where it fits (`placeLabels`, domain/mapLabels.ts) — which is
  *    what lets the map do without colour or a legend: the shape says the kind, the name says the
@@ -351,6 +340,15 @@ function labelPriority(mark: MapMark): number {
  */
 const MARK_Z: Record<MapMarkKind, number> = { community: 1, centers: 2, mine: 3 };
 
+/**
+ * **Who gets the room first when the map is zoomed out** (#113, the owner's call): the diver's own
+ * places, which are always drawn, then sites, then centres — a diving map leads with where to dive,
+ * and centres take the room left between them. Not `MARK_Z`'s order, which still decides which of
+ * two marks is drawn on top and `labelPriority`, which still decides whose name is drawn: those say
+ * which mark carries more, and this says what a zoomed-out map is for.
+ */
+const THINNING_ORDER: Record<MapMarkKind, number> = { mine: 0, community: 1, centers: 2 };
+
 /** The dropped pin is above every mark (#30). */
 const PIN_Z = 4;
 
@@ -428,9 +426,40 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
    * what a mocked map (no layout at all) shows until a test lays it out.
    */
   const [size, setSize] = useState<MapSize>({ width: 0, height: 0 });
+  // Before the map is laid out its size is the window's, near enough: the map runs edge to edge.
+  const window = useWindowDimensions();
+  /**
+   * **The zoom each mark is first drawn at** (issue #113, domain/mapDrawn.ts), for the whole set in
+   * `THINNING_ORDER`, keys breaking ties so the answer never depends on the order the marks were read
+   * in. A ladder started when the marks change and worked out only as far in as the camera has been
+   * (`stepLadder`), and reused when new marks are the same marks (`stepLadderFor`).
+   */
+  const ladder = useMemo(() => {
+    const ordered = [...marks].sort(
+      (a, b) => THINNING_ORDER[a.kind] - THINNING_ORDER[b.kind] || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+    );
+    return stepLadderFor(
+      ordered.map((mark) => ({ id: `${mark.kind}:${mark.key}`, point: mark.point, radius: markHalfWidth(mark, false), always: mark.kind === 'mine' })),
+      halfOverlap,
+    );
+  }, [marks]);
+  /**
+   * **The marks drawn: those near where the camera is and roomy enough at its zoom, and the chosen
+   * one wherever it is** (issue #113). Every mark is a native view, and the whole set is handed to
+   * the map again each time the camera settles, so a whole catalogue cost the same zoomed into a bay
+   * as at the world; domain/mapDrawn.ts has the two rules and the numbers. The chosen mark stays
+   * because the sheet or page beneath is about it.
+   */
+  const drawn = useMemo(() => {
+    const near = inDrawnArea(camera, size);
+    const step = zoomStep(camera, size.width > 0 && size.height > 0 ? size : { width: window.width, height: window.height });
+    return marks.filter(
+      (mark) => isChosen(mark, selected) || (near(mark.point) && ladder.drawnAt(`${mark.kind}:${mark.key}`, step)),
+    );
+  }, [marks, selected, camera, size, window.width, window.height, ladder]);
   const candidates = useMemo(
     () =>
-      marks.map((mark) => {
+      drawn.map((mark) => {
         const chosen = isChosen(mark, selected);
         const half = markHalfWidth(mark, chosen);
         return {
@@ -447,7 +476,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
           chosen,
         };
       }),
-    [marks, selected],
+    [drawn, selected],
   );
   const sides = useMemo(() => placeLabels(candidates, camera, size, MAP_LABEL_METRICS), [candidates, camera, size]);
   return (
@@ -459,7 +488,10 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       // Where the camera came to rest, handed back to the screen — `…Complete`, so it is one
       // update at the end of a gesture rather than one per frame of it (see the prop's docblock)
       // — and kept here too, because the names beside the marks are placed against it.
-      onRegionChangeComplete={(settled) => {
+      onRegionChangeComplete={(reported) => {
+        // Android measures the width across 180° the wrong way round (`settledRegion`), so the
+        // region is put right once, here, for the names, the marks drawn and the screen alike.
+        const settled = settledRegion(reported);
         setCamera(settled);
         onRegionSettled(settled);
       }}
@@ -505,7 +537,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
         // A press on a mark's name, or on its ink beyond the 22 pt box iOS answers to (§0.5), meant
         // the place, not the map beside it (#30) — on every map, the Map tab's included.
         const hit = markAtPress(point, candidates, sides, camera, size, MAP_LABEL_METRICS);
-        const mark = hit === null ? undefined : marks.find((m) => `${m.kind}:${m.key}` === hit);
+        const mark = hit === null ? undefined : drawn.find((m) => `${m.kind}:${m.key}` === hit);
         if (mark !== undefined) {
           onSelect(mark);
           return;
@@ -513,7 +545,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
         onPressMap?.(point);
       }}
     >
-      {marks.map((mark) => (
+      {drawn.map((mark) => (
         <MapMarkItem
           key={`${mark.kind}:${mark.key}`}
           mark={mark}
@@ -686,8 +718,9 @@ function MapMarkItem({
       zIndex={MARK_Z[mark.kind]}
       // **`tracksViewChanges` is left at its default `true` on purpose.** Setting it false is the
       // standard cure for hundreds of custom markers, and it also freezes the snapshot: a chosen
-      // mark could not grow, and a name could not come or go as the camera settles. A personal
-      // logbook is tens of sites, so the cost is not one this screen pays.
+      // mark could not grow, and a name could not come or go as the camera settles. Only the marks
+      // near the camera are drawn (`drawn` above, issue #113), so the catalogue's thousands never
+      // all are. It matters on Android only: Apple Maps ignores the prop.
       accessibilityRole="button"
       accessibilityLabel={mark.label}
     >

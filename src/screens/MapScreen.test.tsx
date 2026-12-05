@@ -191,12 +191,13 @@ function textIn(t: RenderResult): string[] {
 }
 
 /**
- * **What the screen says**: its words, leaving out the filter's drawn icons. Your sites' icon is
- * the count pill with the canvas's figure, a picture of a count that says nothing about the logbook.
+ * **What the screen says**: its words, leaving out the marks the layers sheet draws as its legend.
+ * Your sites' mark there is the count pill with the canvas's figure, a picture of a count that says
+ * nothing about the logbook.
  */
 function saidIn(t: RenderResult): string[] {
-  const float = allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').capsuleFloat));
-  const drawn = new Set(float === undefined ? [] : float.queryAll((n) => n.type === 'Text'));
+  const glyphs = allNodes(t).filter((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapLayerGlyph));
+  const drawn = new Set(glyphs.flatMap((g) => g.queryAll((n) => n.type === 'Text')));
   return allNodes(t)
     .filter((n) => n.type === 'Text' && !drawn.has(n))
     .flatMap((n) => n.children)
@@ -241,8 +242,7 @@ function hasMap(t: RenderResult): boolean {
   return allNodes(t).some((n) => n.props?.initialRegion !== undefined);
 }
 
-/** The capsule's glyphs, by the label a screen reader would hear — which is what this screen
- * decides; which SF Symbol each draws is `ActionCapsule.test.tsx`'s and `symbolName.test.tsx`'s. */
+/** The capsule's glyphs, by the label a screen reader would hear. */
 function capsuleButtons(t: RenderResult) {
   const styles = makeStyles('light');
   const float = allNodes(t).find((n) => [n.props?.style].flat(5).includes(styles.capsuleFloat));
@@ -252,14 +252,36 @@ function capsuleButtons(t: RenderResult) {
   );
 }
 
-function capsuleLabels(t: RenderResult): string[] {
-  return capsuleButtons(t).map((n) => String(n.props.accessibilityLabel));
+/** The layers sheet's rows (#113), opening the sheet first when it is shut, as a diver would. */
+async function layerRows(t: RenderResult) {
+  const styles = makeStyles('light');
+  const rows = () =>
+    allNodes(t).filter(
+      (n) =>
+        typeof n.type === 'string' &&
+        n.props?.accessibilityRole === 'button' &&
+        [n.props?.style].flat(5).some((x) => x === styles.mapLayerRowOutlined || x === styles.mapLayerRowPlain),
+    );
+  if (rows().length === 0) await openLayers(t);
+  return rows();
 }
 
-/** Which of the capsule's switches report themselves as on — the state channel a screen reader
- * gets, beside the inverted ink a sighted diver gets (`ActionCapsule.test.tsx` owns the ink). */
-function capsuleSelected(t: RenderResult): boolean[] {
-  return capsuleButtons(t).map((n) => Boolean((n.props.accessibilityState as { selected?: boolean })?.selected));
+/** The capsule's button, pressed — in whatever language the screen is in. */
+async function openLayers(t: RenderResult) {
+  const [button] = capsuleButtons(t);
+  if (button === undefined) throw new Error('MapScreen drew no button in its capsule');
+  await fireEvent.press(button);
+}
+
+/** What each row of the sheet offers to do, by the label a screen reader would hear. */
+async function capsuleLabels(t: RenderResult): Promise<string[]> {
+  return (await layerRows(t)).map((n) => String(n.props.accessibilityLabel));
+}
+
+/** Which of the sheet's rows report their kind as on — the state channel a screen reader gets,
+ * beside the ink outline a sighted diver gets. */
+async function capsuleSelected(t: RenderResult): Promise<boolean[]> {
+  return (await layerRows(t)).map((n) => Boolean((n.props.accessibilityState as { selected?: boolean })?.selected));
 }
 
 function labelled(t: RenderResult, label: string) {
@@ -272,6 +294,8 @@ function labelled(t: RenderResult, label: string) {
  * the responder gate a device actually consults. M2l's own lesson: a test that calls the
  * handler directly would not notice a control that refuses the press. */
 async function press(t: RenderResult, label: string) {
+  // A kind's switch is a row of the layers sheet (#113): open the sheet first, as a diver would.
+  if (!allNodes(t).some((n) => n.props?.accessibilityLabel === label)) await openLayers(t);
   await fireEvent.press(labelled(t, label));
 }
 
@@ -547,11 +571,11 @@ it('closes the sheet again', async () => {
 it('offers a switch for each kind, and says what pressing it would do', async () => {
   mockUseDives.mockReturnValue(divesState([pinned()]));
   const t = await show();
-  expect(capsuleLabels(t)).toEqual(['Hide your dives', 'Show community sites', 'Show dive centres']);
+  expect(await capsuleLabels(t)).toEqual(['Hide your dives', 'Show community sites', 'Show dive centres']);
   await press(t, 'Show community sites');
-  expect(capsuleLabels(t)).toEqual(['Hide your dives', 'Hide community sites', 'Show dive centres']);
+  expect(await capsuleLabels(t)).toEqual(['Hide your dives', 'Hide community sites', 'Show dive centres']);
   await press(t, 'Hide your dives');
-  expect(capsuleLabels(t)).toEqual(['Show your dives', 'Hide community sites', 'Show dive centres']);
+  expect(await capsuleLabels(t)).toEqual(['Show your dives', 'Hide community sites', 'Show dive centres']);
 });
 
 /**
@@ -566,11 +590,11 @@ it('offers a switch for each kind, and says what pressing it would do', async ()
 it('opens on the diver’s own dives and reports which switches are on', async () => {
   mockUseDives.mockReturnValue(divesState([pinned()]));
   const t = await show();
-  expect(capsuleSelected(t)).toEqual([true, false, false]);
+  expect(await capsuleSelected(t)).toEqual([true, false, false]);
   await press(t, 'Show dive centres');
-  expect(capsuleSelected(t)).toEqual([true, false, true]);
+  expect(await capsuleSelected(t)).toEqual([true, false, true]);
   await press(t, 'Hide your dives');
-  expect(capsuleSelected(t)).toEqual([false, false, true]);
+  expect(await capsuleSelected(t)).toEqual([false, false, true]);
 });
 
 /**
@@ -633,7 +657,7 @@ it('says what an empty selection means rather than drawing a blank map', async (
   mockUseDives.mockReturnValue(divesState([pinned()]));
   const t = await show();
   await press(t, 'Hide your dives');
-  expect(capsuleSelected(t)).toEqual([false, false, false]);
+  expect(await capsuleSelected(t)).toEqual([false, false, false]);
   expect(hasMap(t)).toBe(false);
   const said = textIn(t).join(' ');
   expect(said).toContain('Nothing selected');
@@ -651,7 +675,7 @@ it('says what an empty selection means rather than drawing a blank map', async (
 // logbook read failed must still be able to switch the community on and look at that.
 it('keeps the filter reachable when a kind it is showing has failed', async () => {
   mockUseDives.mockReturnValue(divesState([], { error: new Error('nope') }));
-  expect(capsuleLabels(await show())).toEqual([
+  expect(await capsuleLabels(await show())).toEqual([
     'Hide your dives',
     'Show community sites',
     'Show dive centres',
@@ -1406,7 +1430,8 @@ it('reserves exactly the header width the capsule it renders actually needs', as
   mockUseDives.mockReturnValue(divesState([pinned()]));
   const t = await show();
   const styles = makeStyles('light') as unknown as Record<string, Record<string, number>>;
-  const glyphs = capsuleLabels(t).length;
+  const glyphs = new Set(capsuleButtons(t).map((n) => String(n.props.accessibilityLabel))).size;
+  expect(glyphs).toBe(1);
   const capsuleWidth =
     (styles.actionCapsulePlain?.paddingHorizontal ?? 0) * 2 +
     glyphs * (styles.capsuleGlyph?.width ?? 0) +
@@ -1495,6 +1520,9 @@ describe('pointed at one place', () => {
 
   const BLUE_HOLE = { latitude: 43.0378, longitude: 16.1489 };
   const SPLIT = { latitude: 43.5081, longitude: 16.4402 };
+  /** Along the shore from `BLUE_HOLE`, on the map a focus on it opens — only the marks near the
+   * camera are drawn (#113). */
+  const NEXT_BAY = { latitude: 43.0395, longitude: 16.1515 };
 
   /** Two Blue Hole dives and a dive far away at Split — so a map that framed every mark would open
    * between the two and visibly not on the dive. Each stands on its site's own position (#39), so
@@ -1570,14 +1598,14 @@ describe('pointed at one place', () => {
     mockUseDiveSites.mockReturnValue(catalogueState([row]));
     mockUseDiveCenters.mockReturnValue(centresState([shop]));
 
-    expect(capsuleSelected(await showFocused({ kind: 'dive', id: 'split' }))).toEqual([true, false, false]);
+    expect(await capsuleSelected(await showFocused({ kind: 'dive', id: 'split' }))).toEqual([true, false, false]);
     await cleanup();
     const onSite = await showFocused({ kind: 'site', id: 'vis' });
-    expect(capsuleSelected(onSite)).toEqual([true, true, false]);
+    expect(await capsuleSelected(onSite)).toEqual([true, true, false]);
     expect(markLabels(onSite)).toContain('Vis, dive site');
     await cleanup();
     const onCentre = await showFocused({ kind: 'center', id: 'ponorka' });
-    expect(capsuleSelected(onCentre)).toEqual([true, false, true]);
+    expect(await capsuleSelected(onCentre)).toEqual([true, false, true]);
     expect(markLabels(onCentre)).toContain('Ponorka, dive centre');
   });
 
@@ -1777,7 +1805,7 @@ describe('pointed at one place', () => {
 
     it('goes back from the site’s own mark, and pushes a neighbour’s page', async () => {
       mockUseDiveSites.mockReturnValue(
-        catalogueState([site({ id: 'vis', name: 'Vis', ...BLUE_HOLE }), site({ id: 'bisevo', name: 'Biševo', ...SPLIT })]),
+        catalogueState([site({ id: 'vis', name: 'Vis', ...BLUE_HOLE }), site({ id: 'bisevo', name: 'Biševo', ...NEXT_BAY })]),
       );
       const t = await showFocused({ kind: 'site', id: 'vis', overItsPage: true });
       await tapMark(t, 'Vis, dive site');
@@ -1906,7 +1934,7 @@ describe('in Czech', () => {
     mockUseDives.mockReturnValue(divesState([pinned()]));
     const t = await show();
     expect(textIn(t)).toContain('Mapa');
-    expect(capsuleLabels(t)).toEqual([
+    expect(await capsuleLabels(t)).toEqual([
       'Skrýt vaše ponory',
       'Zobrazit komunitní lokality',
       'Zobrazit potápěčská centra',
@@ -2019,13 +2047,40 @@ it('names each mark beside it by its place alone', async () => {
 });
 
 /** **The filter is the legend**: each switch draws the mark it puts on the map, not a symbol. */
-it('shows each kind’s own mark in the filter', async () => {
+/**
+ * **One button, and the sheet it opens** (#113, the owner's call): the capsule holds the filter
+ * alone, and a press opens the sheet with a row per kind — its name, how many there are, and the
+ * row outlined while its kind is on. A press on a row switches its kind and leaves the sheet open,
+ * so the map behind it changes as the diver goes; *Close* puts it away.
+ */
+it('opens the sheet of what the map shows from its one button', async () => {
+  mockUseDives.mockReturnValue(divesState([pinned(), pinned({ id: 'd2' })]));
+  mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, site({ name: 'Vis', latitude: 43.06, longitude: 16.18 })]));
+  mockUseDiveCenters.mockReturnValue(centresState([centre({ name: 'Ponorka', latitude: 43.5, longitude: 16.44 })]));
+  const t = await show();
+  expect(new Set(capsuleButtons(t).map((n) => String(n.props.accessibilityLabel)))).toEqual(new Set(['Choose what the map shows']));
+  expect(textIn(t)).not.toContain('On the map');
+  await press(t, 'Choose what the map shows');
+  // The sites count every site with a position, the one you have dived included (review of PR
+  // #124): the row says what the layer holds, switched on or not.
+  expect(textIn(t)).toEqual(expect.arrayContaining(['On the map', 'Your dives', '2 dives', 'Community sites', '2 sites', 'Dive centres', '1 centre']));
+  const styles = makeStyles('light');
+  const outlined = (await layerRows(t)).map((row) => [row.props.style].flat(5).includes(styles.mapLayerRowOutlined));
+  expect(outlined).toEqual([true, false, false]);
+  await press(t, 'Show community sites');
+  expect((await layerRows(t)).map((row) => [row.props.style].flat(5).includes(styles.mapLayerRowOutlined))).toEqual([true, true, false]);
+  expect(markLabels(t)).toContain('Vis, dive site');
+  await press(t, 'Close');
+  expect(textIn(t)).not.toContain('Your dives');
+});
+
+it('shows each kind’s own mark in the layers sheet', async () => {
   mockUseDives.mockReturnValue(divesState([pinned()]));
   const t = await show();
   const styles = makeStyles('light');
   // Your sites' is the map's own count pill (`mapCount`), figure and all, as the canvas draws it.
   const kinds = [styles.mapCount, styles.mapKindDot, styles.mapKindSquare];
-  const drawn = capsuleButtons(t).map((b) =>
+  const drawn = (await layerRows(t)).map((b) =>
     kinds.findIndex((k) => b.queryAll((n) => [n.props?.style].flat(5).includes(k)).length > 0),
   );
   expect(drawn).toEqual([0, 1, 2]);

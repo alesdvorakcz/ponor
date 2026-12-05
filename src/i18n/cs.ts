@@ -1004,6 +1004,11 @@ export const cs = {
      */
     map: {
       title: 'Mapa',
+      layersOpen: 'Vybrat, co mapa ukazuje',
+      layersTitle: 'Na mapě',
+      kindMine: 'Vaše ponory',
+      kindCommunity: 'Komunitní lokality',
+      kindCenters: 'Potápěčská centra',
       showMine: 'Zobrazit vaše ponory',
       hideMine: 'Skrýt vaše ponory',
       showCommunity: 'Zobrazit komunitní lokality',
@@ -1049,7 +1054,7 @@ export const cs = {
       noCentrePositions_other:
         'Žádné z vašich {{count, figure}} center zatím nemá polohu. Klepnutím na „Všechna centra“ je můžete procházet.',
       nothingSelected:
-        'Nic není vybráno. Zapněte své ponory, komunitní lokality nebo potápěčská centra a objeví se na mapě.',
+        'Nic není vybráno. Filtrem vpravo nahoře zapněte své ponory, komunitní lokality nebo potápěčská centra a objeví se na mapě.',
       webUnavailable: 'Samotná mapa potřebuje aplikaci Ponor — verze pro prohlížeč nemá čím kreslit.',
       /** *Místo* is neuter, so the verb moves with the count: *bylo připnuto* against *byla
        * připnuta* — all four forms are reached here, which is rare. */

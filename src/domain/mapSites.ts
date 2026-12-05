@@ -398,8 +398,22 @@ function longitudeArc(longitudes: readonly number[]): { center: number; span: nu
 
 /** A longitude brought into [−180, 180), which is what a map region wants and what adding 180
  * to a gap's centre above can leave. */
-function normaliseLongitude(longitude: number): number {
+export function normaliseLongitude(longitude: number): number {
   return (((longitude + 180) % 360) + 360) % 360 - 180;
+}
+
+/**
+ * **A region as the map reported it settling, with its width the way round the map shows it**
+ * (review of PR #124). react-native-maps on Android reports a region's longitude span as its
+ * north-east corner's longitude less its south-west corner's, which goes negative when the view
+ * crosses 180° — a camera over Fiji 4° wide arrives as −356° — and every rule that measures a
+ * region would then see nothing in it. A span of 0 or less is taken the other way round the world,
+ * and none is wider than the world. Anything already right is returned as it came.
+ */
+export function settledRegion(region: MapRegion): MapRegion {
+  const { longitudeDelta } = region;
+  if (longitudeDelta > 0 && longitudeDelta <= 360) return region;
+  return { ...region, longitudeDelta: Math.min(longitudeDelta <= 0 ? longitudeDelta + 360 : longitudeDelta, 360) };
 }
 
 /**
