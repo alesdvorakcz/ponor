@@ -562,9 +562,19 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     [shown, dives, catalogue.sites, centres.centers, language],
   );
   const { places, communitySites, placedCentres, marks } = onMap;
-  // How many of each kind the map holds, whether or not it is switched on — the layer bar's figures.
+  /**
+   * **How many of each kind there are, switched on or not** — the sheet's figures (issue #113):
+   * the dives at a place the map can draw, and the sites and the centres that have a position.
+   * Counted from the rows rather than by building every mark a second time (review of PR #124:
+   * `drawnFor` names thousands of marks, and this runs at every catalogue page). A site you have
+   * dived counts here like any other, though on the map your own mark stands for it.
+   */
   const held = useMemo(
-    () => drawnFor(new Set(MAP_MARK_KINDS), dives, catalogue.sites, centres.centers),
+    () => ({
+      dives: groupDivesByPlace(dives, catalogue.sites).reduce((count, place) => count + place.dives.length, 0),
+      sites: withPoints(catalogue.sites).length,
+      centres: withPoints(centres.centers).length,
+    }),
     [dives, catalogue.sites, centres.centers],
   );
 
@@ -673,12 +683,9 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * state one); the dives wait for the sites as the line under the title does (#39).
    */
   const heldCount: Record<MapMarkKind, number | null> = {
-    mine:
-      resolved && error === undefined && catalogue.resolved && catalogue.error === undefined
-        ? held.places.reduce((count, place) => count + place.dives.length, 0)
-        : null,
-    community: catalogue.resolved && catalogue.error === undefined ? held.communitySites.length : null,
-    centers: centres.resolved && centres.error === undefined ? held.placedCentres.length : null,
+    mine: resolved && error === undefined && catalogue.resolved && catalogue.error === undefined ? held.dives : null,
+    community: catalogue.resolved && catalogue.error === undefined ? held.sites : null,
+    centers: centres.resolved && centres.error === undefined ? held.centres : null,
   };
 
   /**

@@ -3,7 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import MapView, { Marker } from 'react-native-maps';
 import { Platform, Text, useWindowDimensions, View } from 'react-native';
 
-import { appearSteps, halfOverlap, inDrawnArea, zoomStep } from '../domain/mapDrawn';
+import { halfOverlap, inDrawnArea, stepLadderFor, zoomStep } from '../domain/mapDrawn';
 import { estimateLabelWidth, markAtPress, placeLabels, projectPoint, type LabelSide, type MapSize } from '../domain/mapLabels';
 import { type MapPoint, type MapRegion } from '../domain/mapSites';
 import {
@@ -426,19 +426,19 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
    * what a mocked map (no layout at all) shows until a test lays it out.
    */
   const [size, setSize] = useState<MapSize>({ width: 0, height: 0 });
-  // Before the map is laid out its width is the window's, near enough: the map runs edge to edge.
+  // Before the map is laid out its size is the window's, near enough: the map runs edge to edge.
   const window = useWindowDimensions();
   /**
-   * **The zoom each mark is first drawn at** (issue #113, domain/mapDrawn.ts), for the whole set at
-   * once and in `THINNING_ORDER`, keys breaking ties so the answer never depends on the order the
-   * marks were read in. Worked out when the marks change — a layer switched on, a catalogue page
-   * arriving — never when the camera moves.
+   * **The zoom each mark is first drawn at** (issue #113, domain/mapDrawn.ts), for the whole set in
+   * `THINNING_ORDER`, keys breaking ties so the answer never depends on the order the marks were read
+   * in. A ladder started when the marks change and worked out only as far in as the camera has been
+   * (`stepLadder`), and reused when new marks are the same marks (`stepLadderFor`).
    */
-  const steps = useMemo(() => {
+  const ladder = useMemo(() => {
     const ordered = [...marks].sort(
       (a, b) => THINNING_ORDER[a.kind] - THINNING_ORDER[b.kind] || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
     );
-    return appearSteps(
+    return stepLadderFor(
       ordered.map((mark) => ({ id: `${mark.kind}:${mark.key}`, point: mark.point, radius: markHalfWidth(mark, false), always: mark.kind === 'mine' })),
       halfOverlap,
     );
@@ -452,11 +452,11 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
    */
   const drawn = useMemo(() => {
     const near = inDrawnArea(camera, size);
-    const step = zoomStep(camera, size.width > 0 ? size.width : window.width);
+    const step = zoomStep(camera, size.width > 0 && size.height > 0 ? size : { width: window.width, height: window.height });
     return marks.filter(
-      (mark) => isChosen(mark, selected) || (near(mark.point) && (steps.get(`${mark.kind}:${mark.key}`) ?? 0) <= step),
+      (mark) => isChosen(mark, selected) || (near(mark.point) && ladder.drawnAt(`${mark.kind}:${mark.key}`, step)),
     );
-  }, [marks, selected, camera, size, window.width, steps]);
+  }, [marks, selected, camera, size, window.width, window.height, ladder]);
   const candidates = useMemo(
     () =>
       drawn.map((mark) => {

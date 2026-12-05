@@ -2061,7 +2061,9 @@ it('opens the sheet of what the map shows from its one button', async () => {
   expect(new Set(capsuleButtons(t).map((n) => String(n.props.accessibilityLabel)))).toEqual(new Set(['Choose what the map shows']));
   expect(textIn(t)).not.toContain('On the map');
   await press(t, 'Choose what the map shows');
-  expect(textIn(t)).toEqual(expect.arrayContaining(['On the map', 'Your dives', '2 dives', 'Community sites', '1 site', 'Dive centres', '1 centre']));
+  // The sites count every site with a position, the one you have dived included (review of PR
+  // #124): the row says what the layer holds, switched on or not.
+  expect(textIn(t)).toEqual(expect.arrayContaining(['On the map', 'Your dives', '2 dives', 'Community sites', '2 sites', 'Dive centres', '1 centre']));
   const styles = makeStyles('light');
   const outlined = (await layerRows(t)).map((row) => [row.props.style].flat(5).includes(styles.mapLayerRowOutlined));
   expect(outlined).toEqual([true, false, false]);
