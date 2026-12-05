@@ -1,4 +1,4 @@
-import { appearSteps, DRAW_MARGIN, halfOverlap, inDrawnArea, LAST_STEP, zoomStep, type SpacedMark } from './mapDrawn';
+import { appearSteps, DRAW_MARGIN, halfOverlap, inDrawnArea, LAST_STEP, stepLadder, stepLadderFor, zoomStep, type SpacedMark } from './mapDrawn';
 import { mercatorY, projectPoint } from './mapLabels';
 
 // A camera over a degree of sea at 43° N on a phone-shaped map: MapKit fits the longitude span to
@@ -79,18 +79,29 @@ describe('inDrawnArea', () => {
 const WORLD = { latitude: 0, longitude: 0, latitudeDelta: 170, longitudeDelta: 360 };
 
 describe('zoomStep', () => {
+  const square = { width: 256, height: 256 };
+
   it('is 0 where the whole world is 256 points wide', () => {
-    expect(zoomStep(WORLD, 256)).toBe(0);
+    expect(zoomStep(WORLD, square)).toBe(0);
   });
 
   it('goes up two steps each time the map shows half as much', () => {
-    expect(zoomStep({ ...WORLD, longitudeDelta: 180 }, 256)).toBe(2);
-    expect(zoomStep({ ...WORLD, longitudeDelta: 90 }, 256)).toBe(4);
-    expect(zoomStep({ ...WORLD, longitudeDelta: 254 }, 256)).toBe(1);
+    expect(zoomStep({ ...WORLD, latitudeDelta: 10, longitudeDelta: 180 }, square)).toBe(2);
+    expect(zoomStep({ ...WORLD, latitudeDelta: 10, longitudeDelta: 90 }, square)).toBe(4);
+    expect(zoomStep({ ...WORLD, latitudeDelta: 10, longitudeDelta: 254 }, square)).toBe(1);
   });
 
   it('counts a wider map as closer in', () => {
-    expect(zoomStep(WORLD, 512)).toBe(2);
+    expect(zoomStep(WORLD, { width: 512, height: 512 })).toBe(2);
+  });
+
+  it('reads the zoom the map really shows, fitted as MapKit fits a tall region', () => {
+    // 40° of latitude and 10° of longitude on a square map: MapKit shows the whole 40° north to
+    // south and so about 40° east to west as well — the zoom of a square 40° region, not of 10°.
+    const tallRegion = { latitude: 0, longitude: 0, latitudeDelta: 40, longitudeDelta: 10 };
+    const squareMap = { width: 400, height: 400 };
+    expect(zoomStep(tallRegion, squareMap)).toBe(zoomStep({ ...tallRegion, longitudeDelta: 40 }, squareMap));
+    expect(zoomStep(tallRegion, squareMap)).toBeLessThan(zoomStep(tallRegion, { width: 400, height: 0 }));
   });
 });
 
@@ -158,6 +169,15 @@ describe('appearSteps', () => {
     expect(steps.get('site')).toBeGreaterThan(0);
   });
 
+  it('holds back a mark across the antimeridian from its neighbour', () => {
+    // Taveuni's reefs straddle 180°: a few hundred metres apart, at either end of the map's x.
+    const a = mark('a', -16.8, 179.99);
+    const b = mark('b', -16.8, -179.99);
+    const steps = appearSteps([a, b], halfOverlap);
+    expect(steps.get('a')).toBe(0);
+    expect(steps.get('b')).toBeGreaterThan(5);
+  });
+
   it('draws a mark on top of another only at the closest zoom', () => {
     const steps = appearSteps([mark('a', 43, 16), mark('b', 43, 16)], halfOverlap);
     expect(steps.get('b')).toBe(LAST_STEP);
@@ -187,5 +207,47 @@ describe('appearSteps', () => {
     }
     // ...and zoomed in far enough, every one of them is drawn.
     expect(marks.every((m) => (steps.get(m.id) as number) < LAST_STEP)).toBe(true);
+  });
+});
+
+describe('stepLadder', () => {
+  // A crowded coast with a few of the diver's own places, as in `appearSteps`' own test.
+  let seed = 11;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const coast = Array.from({ length: 300 }, (_, i) =>
+    mark(`m${i}`, 43 + random() * 0.4, 16 + random() * 0.4, { radius: i % 3 === 0 ? 10 : 7.5, always: i % 60 === 0 }),
+  );
+  const whole = appearSteps(coast, halfOverlap);
+
+  it('answers each step as the whole ladder does, worked out only that far', () => {
+    for (const k of [0, 3, 8, 14, 20, LAST_STEP - 1, LAST_STEP]) {
+      const ladder = stepLadder(coast, halfOverlap);
+      expect(coast.filter((m) => ladder.drawnAt(m.id, k)).map((m) => m.id)).toEqual(
+        coast.filter((m) => (whole.get(m.id) as number) <= k).map((m) => m.id),
+      );
+    }
+  });
+
+  it('answers the same whichever order the steps are asked in', () => {
+    const ladder = stepLadder(coast, halfOverlap);
+    for (const k of [12, 2, 30, 5, 12]) {
+      expect(coast.filter((m) => ladder.drawnAt(m.id, k)).length).toBe(coast.filter((m) => (whole.get(m.id) as number) <= k).length);
+    }
+  });
+});
+
+describe('stepLadderFor', () => {
+  const marks = [mark('a', 43, 16), mark('b', 43, 16.001)];
+
+  it('reuses the ladder for the same marks, though the array is new', () => {
+    expect(stepLadderFor([...marks], halfOverlap)).toBe(stepLadderFor([...marks], halfOverlap));
+  });
+
+  it('starts a new ladder when a mark moves', () => {
+    const before = stepLadderFor(marks, halfOverlap);
+    expect(stepLadderFor([marks[0] as SpacedMark, mark('b', 43, 16.002)], halfOverlap)).not.toBe(before);
   });
 });
