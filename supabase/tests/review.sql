@@ -49,3 +49,39 @@ do $$ declare u uuid := '00000000-0000-0000-0000-0000000000a1'; begin
 end $$;
 
 -- (later tasks: cases below)
+
+\echo case: the place tables have the review columns
+do $$ declare t text; c text; begin
+  foreach t in array array['dive_sites', 'dive_centers'] loop
+    foreach c in array array['approved_at', 'approved_via', 'rejected_at', 'rejection_note'] loop
+      assert exists (
+        select 1 from information_schema.columns
+        where table_schema = 'public' and table_name = t and column_name = c
+      ), format('%s has no column %s', t, c);
+    end loop;
+  end loop;
+end $$;
+
+\echo case: no client role may write the review columns
+do $$ declare t text; c text; r text; begin
+  foreach t in array array['dive_sites', 'dive_centers'] loop
+    foreach c in array array['approved_at', 'approved_via', 'rejected_at', 'rejection_note'] loop
+      foreach r in array array['anon', 'authenticated'] loop
+        assert not has_column_privilege(r, format('public.%s', t), c, 'insert'), format('%s may insert %s.%s', r, t, c);
+        assert not has_column_privilege(r, format('public.%s', t), c, 'update'), format('%s may update %s.%s', r, t, c);
+      end loop;
+    end loop;
+  end loop;
+end $$;
+
+\echo case: the caps cut approved_via and rejection_note
+do $$ declare s uuid; begin
+  insert into public.dive_sites (name, approved_via, rejection_note)
+    values ('cap probe', repeat('v', 60), repeat('n', 600)) returning id into s;
+  assert (select length(approved_via) from public.dive_sites where id = s) = 40, 'approved_via was not cut to 40';
+  assert (select length(rejection_note) from public.dive_sites where id = s) = 500, 'rejection_note was not cut to 500';
+  insert into public.dive_centers (name, approved_via, rejection_note)
+    values ('cap probe', repeat('v', 60), repeat('n', 600)) returning id into s;
+  assert (select length(approved_via) from public.dive_centers where id = s) = 40, 'centre approved_via was not cut to 40';
+  assert (select length(rejection_note) from public.dive_centers where id = s) = 500, 'centre rejection_note was not cut to 500';
+end $$;

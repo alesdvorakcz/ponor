@@ -487,3 +487,30 @@ describe('0016: a place says where it came from (#93)', () => {
     });
   });
 });
+
+describe('0017: a place keeps when and why it was rejected (#54)', () => {
+  it('adds rejected_at and rejection_note to sites and centres and keeps every place', () => {
+    const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0017_'));
+    expect(target).toBeGreaterThan(0);
+    expect(journal.entries[target - 1]?.tag).toBe('0016_place_source');
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-12-07T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dive_sites (id, name, created_at, updated_at, dirty) values ('s1', 'Kotelna', '${stamp}', '${stamp}', 0);
+       insert into dive_centers (id, name, created_at, updated_at, dirty) values ('c1', 'Aqua', '${stamp}', '${stamp}', 0);
+       insert into sync_state (id, last_pulled_at) values ('sync_state', '${stamp}')`,
+    );
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(sqlite.prepare(`select id, name, rejected_at, rejection_note from dive_sites`).all()).toEqual([
+      { id: 's1', name: 'Kotelna', rejected_at: null, rejection_note: null },
+    ]);
+    expect(sqlite.prepare(`select id, name, rejected_at, rejection_note from dive_centers`).all()).toEqual([
+      { id: 'c1', name: 'Aqua', rejected_at: null, rejection_note: null },
+    ]);
+    // Unlike 0014 and 0016 the watermark stays: nothing pulled so far needs pulling again.
+    expect(sqlite.prepare('select last_pulled_at from sync_state').all()).toEqual([{ last_pulled_at: stamp }]);
+  });
+});

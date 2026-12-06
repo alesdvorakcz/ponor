@@ -191,8 +191,8 @@ const GUEST_READ_TABLES: Record<string, string> = {
  * Which columns is src/db/syncRpcParity.test.ts's to check, against the push itself.
  */
 const COLUMN_GRANT_TABLES: Record<string, string> = {
-  dive_sites: '`source`, `research`, `notice`, `region_id`, `status` and `merged_into` are the import\'s and the admin\'s.',
-  dive_centers: '`source`, `status` and `merged_into` are the import\'s and the admin\'s.',
+  dive_sites: '`source`, `research`, `notice`, `region_id`, `status`, `merged_into`, `approved_at`, `approved_via`, `rejected_at` and `rejection_note` are the import\'s and the admin\'s.',
+  dive_centers: '`source`, `status`, `merged_into`, `approved_at`, `approved_via`, `rejected_at` and `rejection_note` are the import\'s and the admin\'s.',
 };
 
 /**
@@ -263,9 +263,15 @@ const POSTGRES_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
       'sync payload carries the pair, and the server owns the geometry." The device holds ' +
       'the latitude/longitude pair below instead, which is the same rule a dive\'s own GPS ' +
       'point already follows, and `public.sync_site` is the one place the two forms meet.',
+    approved_at:
+      '#54: when a place went public. The server\'s alone (the review functions, the status trigger) and ' +
+      "no one's to read on a phone: nothing there shows it.",
+    approved_via: 'As dive_sites.approved_at — how it went public (review, trusted, import, existing), stored for the admin.',
   },
   dive_centers: {
     location: 'As dive_sites.location — the point is the server\'s, the pair is the device\'s.',
+    approved_at: 'As dive_sites.approved_at.',
+    approved_via: 'As dive_sites.approved_via.',
   },
   // #91: the region list is the same table on both sides. Nobody's account owns it and it has no
   // point, so neither of the two differences above applies.

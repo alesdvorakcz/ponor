@@ -80,17 +80,20 @@ const OWNER_COLUMNS: Record<string, string> = {
   dive_centers: 'created_by',
 };
 
+/** #54's four review columns, on both place tables: the review functions write them, a push never does. */
+const REVIEW_COLUMNS = ['approved_at', 'approved_via', 'rejected_at', 'rejection_note'] as const;
+
 /**
  * Columns the server writes and `push_changes` never takes from a device, **by table**: §5's merge
- * pair on the two community tables, and #91's research columns on a site. A new row gets the column
+ * pair on the two community tables, #91's research columns on a site, and #54's review columns on both. A new row gets the column
  * default (`active`, or null), as in the SQL. By table because `status` is also a DIVE's column, and
  * that one push takes from the device, on insert and on update, laid over the held row like any
  * other key. Nothing on the phone reads it since #40; every write there stores `'logged'` and the
  * push carries it (`pendingDives`), so an edited legacy `'planned'` row ends as `'logged'` here too.
  */
 const SERVER_OWNED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
-  dive_sites: ['status', 'merged_into', 'region_id', 'research', 'notice'],
-  dive_centers: ['status', 'merged_into'],
+  dive_sites: ['status', 'merged_into', 'region_id', 'research', 'notice', ...REVIEW_COLUMNS],
+  dive_centers: ['status', 'merged_into', ...REVIEW_COLUMNS],
 };
 
 /** The tables `pull_changes` returns: the seven `push_changes` also takes, and #91's region list. */

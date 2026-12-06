@@ -90,6 +90,8 @@ const centre = (over: Partial<DiveCenter> = {}): DiveCenter => ({
   agencies: [],
   description: null,
   source: null,
+  rejectedAt: null,
+  rejectionNote: null,
   createdBy: null,
   status: 'active',
   mergedInto: null,

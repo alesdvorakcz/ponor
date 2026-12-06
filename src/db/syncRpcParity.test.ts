@@ -185,11 +185,23 @@ const PUSH_WRITES_NEITHER: Record<string, Record<string, string>> = {
     source:
       "#93: the import writes where a place came from (`osm`), a diver's or the admin's place has " +
       'none. As region_id: a phone never authors it, and its unsent edit would overwrite the word.',
+    approved_at:
+      '#54: the moment a place went public, stamped by the review functions and the status trigger. ' +
+      'A phone that wrote it could mark its own place approved.',
+    approved_via: "#54: how a place went public (review, trusted, import, existing). As approved_at: the server's alone.",
+    rejected_at: "#54: when an admin turned the place down. As approved_at: the admin's, never the phone's.",
+    rejection_note:
+      "#54: the admin's words to the creator. As rejected_at, and a phone that wrote it could show " +
+      'a made-up reason as the admin\'s own.',
   },
   dive_centers: {
     status: 'As dive_sites.status — §5 covers "a site or center" in one sentence.',
     merged_into: 'As dive_sites.merged_into.',
     source: 'As dive_sites.source — the import writes it, a phone never does.',
+    approved_at: 'As dive_sites.approved_at.',
+    approved_via: 'As dive_sites.approved_via.',
+    rejected_at: 'As dive_sites.rejected_at.',
+    rejection_note: 'As dive_sites.rejection_note.',
   },
 };
 
@@ -658,7 +670,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
       ...Object.values(PUSH_WRITES_NEITHER).flatMap((columns) => Object.values(columns)),
       ...Object.values(PAYLOAD_EXTRAS).flatMap((columns) => Object.values(columns)),
     ];
-    expect(reasons.length).toBe(13);
+    expect(reasons.length).toBe(21);
     expect(reasons.filter((reason) => reason.trim().length < 20)).toEqual([]);
   });
 });

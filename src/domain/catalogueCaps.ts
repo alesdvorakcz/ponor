@@ -28,6 +28,8 @@ export const DESCRIPTION_CAP = 2000;
 export const ALT_NAMES_MAX = 10;
 export const VOCABULARY_CAP = 40;
 export const SET_ITEMS_MAX = 20;
+/** #54: the admin's note on a rejection (the creator reads it, nobody else). */
+export const REJECTION_NOTE_CAP = 500;
 
 export type CatalogueTable = 'dive_sites' | 'dive_centers';
 
@@ -47,6 +49,9 @@ export const TEXT_CAPS: Record<CatalogueTable, Readonly<Record<string, number>>>
     notice: VOCABULARY_CAP,
     // #93: where an imported place came from. The import writes it, and every phone downloads it.
     source: VOCABULARY_CAP,
+    // #54: server-written (review functions, file 10); capped so a broken writer cannot bloat a pull.
+    approved_via: VOCABULARY_CAP,
+    rejection_note: REJECTION_NOTE_CAP,
   },
   dive_centers: {
     name: ONE_LINE_CAP,
@@ -59,6 +64,9 @@ export const TEXT_CAPS: Record<CatalogueTable, Readonly<Record<string, number>>>
     description: DESCRIPTION_CAP,
     // #93: as dive_sites.source.
     source: VOCABULARY_CAP,
+    // #54: server-written (review functions, file 10); capped so a broken writer cannot bloat a pull.
+    approved_via: VOCABULARY_CAP,
+    rejection_note: REJECTION_NOTE_CAP,
   },
 };
 
