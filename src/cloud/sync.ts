@@ -114,8 +114,8 @@ import type { DiveRegion } from '../domain/types';
  *
  * ── One rule that is not about correctness ────────────────────────────────────────────────
  *
- * §1: "sync failures never block logging." A cycle that fails throws, leaves every flag where
- * it was, never moves the watermark forward, and is retried by whatever called it. (A position the
+ * §1: "sync failures never block logging." A cycle that fails throws, leaves the flag of every row
+ * the server has not acknowledged where it was, never moves the watermark forward, and is retried by whatever called it. (A position the
  * server refuses takes the watermark with it: `pullPages`.) Nothing here catches its own errors to
  * keep a screen quiet — that decision belongs to the caller, and §7.5's triggers and pending
  * indicator are the task after this one.
@@ -935,8 +935,8 @@ function catalogueOnly(payload: unknown): unknown {
  * pull that follows is comparing settled rows against settled rows.
  *
  * Throws on the first failure and does not swallow it: §1 makes a sync failure something the
- * logbook survives, not something the app pretends did not happen. A failed push leaves every
- * flag set and never reaches the pull; a failed pull never moves the watermark forward, and leaves
+ * logbook survives, not something the app pretends did not happen. A failed push leaves the flags
+ * of every part it did not get through (#114) and never reaches the pull; a failed pull never moves the watermark forward, and leaves
  * the place it got to for the next one (`pullPages`).
  */
 export async function syncNow(

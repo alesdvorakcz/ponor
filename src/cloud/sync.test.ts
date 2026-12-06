@@ -210,7 +210,7 @@ describe('the wire shape, against the server’s own column lists (§6, §7)', (
   });
 
   /**
-   * `sync_reject_unknown_keys` refuses a key the table has no column for, and §7's push is one
+   * `sync_reject_unknown_keys` refuses a key the table has no column for, and a push call is one
    * transaction — so a `dirty` in the payload is not untidy, it is the diver's entire sync
    * failing on every attempt for as long as the build lasts.
    */
@@ -557,13 +557,16 @@ describe('a push too big for one call (#114)', () => {
     const before = await createDive(db, { date: '2026-08-16' });
     const huge = await createDive(db, { date: '2026-08-17' });
     await putDiveSamples(db, huge.id, profile(50_000));
+    // Sites go after profiles, so this one comes after the huge row.
+    const after = await createDiveSite(db, { name: 'Blue Hole' });
 
-    expect(await pushPendingRows(db, client)).toBe(3);
+    expect(await pushPendingRows(db, client)).toBe(4);
 
     const parts = pushes().map((call) => idsIn(call.args));
     expect(parts).toEqual([
       [`dives:${before.id}`, `dives:${huge.id}`],
       [`dive_samples:${huge.id}`],
+      [`dive_sites:${after.id}`],
     ]);
     expect(changesOf(pushes()[1]?.args ?? {}).dive_samples?.length).toBe(1);
     expect(charsIn(pushes()[1]?.args ?? {})).toBeGreaterThan(PUSH_PART_CHARS);

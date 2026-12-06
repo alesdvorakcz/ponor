@@ -284,7 +284,7 @@ $$;
 --   grant statements to both upserts.
 --
 -- TWO OBLIGATIONS THIS PUTS ON THE CLIENT, because RLS enforces them by raising rather than
--- by ignoring, and §7's push is one transaction — so either one failing takes the diver's
+-- by ignoring, and a push call is one transaction — so either one failing takes the diver's
 -- whole sync down until the row stops being dirty:
 --   · Do not mark a community row dirty unless you created it. `dive_sites`/`dive_centers`
 --     are readable by every signed-in user but updatable only by their creator (§5), and an

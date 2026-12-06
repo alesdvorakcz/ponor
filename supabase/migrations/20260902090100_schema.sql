@@ -77,8 +77,9 @@ set search_path = public, extensions;
 --
 -- `site_id` and `center_id` carry NO foreign key, deliberately. §6 stores a `site_name`
 -- snapshot beside each precisely so a reference that does not resolve costs nothing, and
--- §7 pushes dives and offline-created sites in one transaction — an FK would let a
--- missing or not-yet-inserted community row reject the diver's own dive. It would also
+-- §7 pushes a dive before the sites created offline, in a later call when a push goes up
+-- in parts (#114) — an FK would let a missing or not-yet-inserted community row reject
+-- the diver's own dive. It would also
 -- make Postgres disagree with SQLite about what a valid row is, which is the drift the
 -- parity test exists to catch.
 --

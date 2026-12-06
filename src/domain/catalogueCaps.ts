@@ -5,8 +5,8 @@
  * multi-megabyte description, or a thousand other names, would make every phone download, store
  * and fold it. **The server is the guarantee**: file 8 (`supabase/migrations/…_text_caps.sql`)
  * cuts each of these columns in a trigger, whoever writes the row — a push from any build, the
- * OpenStreetMap and research imports, the admin. It cuts rather than refuses, because §7 pushes
- * in one transaction and a refused row would stop that diver's sync.
+ * OpenStreetMap and research imports, the admin. It cuts rather than refuses, because a push call
+ * is one transaction and a refused row would stop that diver's sync.
  *
  * These numbers are the same ones, for the create page: its fields stop at them, so a diver sees
  * the limit instead of losing text when the server cuts. `textCapsParity.test.ts` reads file 8 and

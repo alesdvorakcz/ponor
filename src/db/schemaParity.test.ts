@@ -567,7 +567,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // nowhere here) — it is the claim that no column in this schema is of a type that can
     // refuse a value at all. It pins two more decisions while it is there: `date` and
     // `time_in` are `text` rather than `date`/`time`, because `domain/datetime.ts` stores
-    // an uninterpretable date unchanged (§1) and §7 pushes in one transaction, so a `date`
+    // an uninterpretable date unchanged (§1) and a push call is one transaction, so a `date`
     // column would take a diver's whole sync down for one typo; and every timestamp is
     // `timestamptz` so `push_changes` can restamp it with the server clock.
     const ALLOWED_TYPES =

@@ -436,7 +436,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
     //
     // Naming one here is not a silent failure but a loud one, and that is precisely why it is
     // worth a check rather than a comment: `push_changes` refuses a key its table has no column
-    // for (`sync_reject_unknown_keys`), and §7 pushes in ONE transaction, so a stray `dirty` in
+    // for (`sync_reject_unknown_keys`), and a push call is ONE transaction, so a stray `dirty` in
     // a payload takes the diver's entire sync down until the client stops sending it.
     //
     // Read from the comment-stripped statements, so the sentence "do not mark a community row

@@ -34,7 +34,7 @@
 --    caps have no other owner. So these functions assign the capped columns and nothing else, and
 --    textCapsParity.test.ts refuses any other assignment by name.
 --
--- 3. CUT, NEVER REFUSE. §7 pushes in one transaction: a refused row stops that diver's whole push,
+-- 3. CUT, NEVER REFUSE. A push call is one transaction: a refused row stops that diver's whole push,
 --    on every retry, until they update — the reasoning behind §6's "a bad value is stored, not
 --    rejected". A CHECK constraint would be exactly that refusal. A value cut at 255 characters
 --    loses nothing a real place has.

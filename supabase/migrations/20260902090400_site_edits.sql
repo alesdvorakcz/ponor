@@ -56,8 +56,8 @@
 
 -- `site_id` carries a real foreign key, unlike `dives.site_id`, and the asymmetry is
 -- deliberate. §6 gives a dive a `site_name` snapshot precisely so a dangling reference
--- costs nothing, and §7 pushes a dive and an offline-created site in one transaction where
--- an FK could reject the diver's own dive. Neither applies here: a suggestion is created
+-- costs nothing, and §7 pushes a dive before an offline-created site, in a later call when
+-- a push goes up in parts (#114), where an FK could reject the diver's own dive. Neither applies here: a suggestion is created
 -- online, one call, after the site exists, and a suggestion pointing at nothing is junk in
 -- the admin's queue. With no `on delete` action it also refuses to let anyone hard-delete a
 -- site that has suggestions on it — a fourth guard on §5's "rows are never hard-deleted",
