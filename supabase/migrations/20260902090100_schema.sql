@@ -45,8 +45,8 @@ set search_path = public, extensions;
 -- load-bearing. (1) `domain/datetime.ts` is the single owner of a `YYYY-MM-DD` /`HH:MM`
 -- string and its write boundary deliberately "canonicalises what it can and stores the
 -- rest unchanged", because §1 says logging a dive is never blocked — so a device really
--- can hold `date = 'sometime in June'`, and §7 pushes rows in ONE transactional call, so
--- a `date` column would reject that row and take the diver's entire push down with it,
+-- can hold `date = 'sometime in June'`, and §7 pushes rows in transactional calls, so
+-- a `date` column would reject that row, fail its call and stop the diver's push there,
 -- permanently. (2) `time` would round-trip `'09:30'` back as `'09:30:00'`, a different
 -- string than the one the client wrote, silently changing the stored shape of every
 -- timed dive that has been through the server.
@@ -77,8 +77,9 @@ set search_path = public, extensions;
 --
 -- `site_id` and `center_id` carry NO foreign key, deliberately. §6 stores a `site_name`
 -- snapshot beside each precisely so a reference that does not resolve costs nothing, and
--- §7 pushes dives and offline-created sites in one transaction — an FK would let a
--- missing or not-yet-inserted community row reject the diver's own dive. It would also
+-- §7 pushes a dive before the sites created offline, in a later call when a push goes up
+-- in parts (#114) — an FK would let a missing or not-yet-inserted community row reject
+-- the diver's own dive. It would also
 -- make Postgres disagree with SQLite about what a valid row is, which is the drift the
 -- parity test exists to catch.
 --

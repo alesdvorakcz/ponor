@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 
-import { stampLocalWrite } from './dirty';
+import { stampLocalWrite, type PushPage } from './dirty';
 import {
   applyPulledGearItems,
   countPendingGearItems,
@@ -16,6 +16,9 @@ import {
 } from './gearItems';
 import { gearItems } from './schema';
 import { createTestDb, type TestDb } from './testDb';
+
+/** The first page of a push set, big enough for any test here that reads one directly. */
+const FIRST_PAGE: PushPage = { after: null, size: 100 };
 
 /**
  * **The diver's own gear (#58), at the repository.**
@@ -275,7 +278,7 @@ describe('the sync helpers', () => {
     expect(await applyPulledGearItems(db, [pulled])).toEqual([pulled.id]);
 
     expect(await storedRow(pulled.id)).toEqual({ ...pulled, dirty: false });
-    expect(await pendingGearItems(db)).toEqual([]);
+    expect(await pendingGearItems(db, FIRST_PAGE)).toEqual([]);
   });
 
   /**

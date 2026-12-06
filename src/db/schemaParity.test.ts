@@ -556,7 +556,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
   it('stores an unknown vocabulary value rather than rejecting it (§10)', () => {
     // §10: a value from a client this build does not know is stored and flagged, never
     // refused. An enum type or a CHECK would make that a rejected push — and, under §7's
-    // one transactional push, would take the diver's whole sync down for one strange chip.
+    // transactional push calls, would stop the diver's whole sync for one strange chip.
     //
     // **The type allow-list is the assertion that carries this, and it replaced a weaker
     // one that read the same.** Banning `create type … as enum` was mutation-tested and
@@ -567,7 +567,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // nowhere here) — it is the claim that no column in this schema is of a type that can
     // refuse a value at all. It pins two more decisions while it is there: `date` and
     // `time_in` are `text` rather than `date`/`time`, because `domain/datetime.ts` stores
-    // an uninterpretable date unchanged (§1) and §7 pushes in one transaction, so a `date`
+    // an uninterpretable date unchanged (§1) and a push call is one transaction, so a `date`
     // column would take a diver's whole sync down for one typo; and every timestamp is
     // `timestamptz` so `push_changes` can restamp it with the server clock.
     const ALLOWED_TYPES =

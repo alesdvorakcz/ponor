@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, gt, or, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { inBatches } from './batches';
 import { liveRows } from './tombstone';
@@ -185,6 +185,33 @@ export function pendingRows(table: PushableTable): SQL {
   return eq(table.dirty, true);
 }
 
+/** Where a push is in reading one table's rows still owed (#114). */
+export interface PushPage {
+  /** The id the previous page ended on; `null` for a table's first page. */
+  readonly after: string | null;
+  /** How many rows this page holds at most. */
+  readonly size: number;
+}
+
+/**
+ * One page of a table's push set (#114): the rows still owed (`pendingRows`), past `page.after` in
+ * id order, at most `page.size` of them. A push reads its set this way so a phone has read no more
+ * than the part it is filling and one page, rather than every row and every profile it owes at once.
+ *
+ * **By position, not by the flag alone.** A row the server did not acknowledge keeps its flag, so
+ * "the next rows still owed" would hand it back in the same push — for ever, if the server kept
+ * leaving it out. Past the id the last page ended on, no page meets a row an earlier page held. A
+ * row written behind that position while the push is running (a profile added to an older dive)
+ * waits for the next push, flagged, as a row written after the whole set was read always did.
+ *
+ * The order and the comparison are both SQLite's on the id's text, so no row falls between two
+ * pages, whatever the ids look like.
+ */
+export function pendingPage<T extends PushableTable>(db: Db, table: T, page: PushPage) {
+  const owed = page.after === null ? pendingRows(table) : and(pendingRows(table), gt(table.id, page.after));
+  return db.select().from(table).where(owed).orderBy(asc(table.id)).limit(page.size);
+}
+
 /** A row as it was when it went up: the id that was pushed, and the clock it was pushed at. */
 export interface PushedRow {
   readonly id: string;
@@ -209,6 +236,12 @@ export interface PushedRow {
  * and `.where(undefined)` is an UPDATE with no WHERE clause — every row in the table,
  * silently. The early return is that hazard, closed; it is tested.
  *
+ * **Cleared a batch at a time** (`inBatches`, #114). Each row is one more `or` in the condition,
+ * and SQLite refuses a condition deeper than 1,000: in one statement, a push of 998 rows of one
+ * table was stored by the server and never cleared here, so the phone sent it again on every sync
+ * and never pulled. The comparison above is what makes the pause between two batches safe — a row
+ * the diver edits in it has a new clock by the time its batch comes, and keeps its flag.
+ *
  * Returns the ids actually cleared, so a caller can tell what changed under it rather than
  * assuming its own list.
  */
@@ -219,14 +252,16 @@ export async function clearDirtyFlags(
 ): Promise<string[]> {
   if (pushed.length === 0) return [];
 
-  const matches = pushed.map((row) => and(eq(table.id, row.id), eq(table.updatedAt, row.updatedAt)));
-  const cleared = await db
-    .update(table)
-    .set({ dirty: false } as Record<string, unknown>)
-    .where(or(...matches))
-    .returning({ id: table.id });
+  return inBatches(pushed, async (batch) => {
+    const matches = batch.map((row) => and(eq(table.id, row.id), eq(table.updatedAt, row.updatedAt)));
+    const cleared = await db
+      .update(table)
+      .set({ dirty: false } as Record<string, unknown>)
+      .where(or(...matches))
+      .returning({ id: table.id });
 
-  return cleared.flatMap((row) => (typeof row.id === 'string' ? [row.id] : []));
+    return cleared.flatMap((row) => (typeof row.id === 'string' ? [row.id] : []));
+  });
 }
 
 /**

@@ -26,6 +26,7 @@ import {
   type LocalWriteStamp,
   type PushableTable,
   type PushedRow,
+  type PushPage,
 } from '../db/dirty';
 import {
   applyPulledDiveSamples,
@@ -114,8 +115,8 @@ import type { DiveRegion } from '../domain/types';
  *
  * ── One rule that is not about correctness ────────────────────────────────────────────────
  *
- * §1: "sync failures never block logging." A cycle that fails throws, leaves every flag where
- * it was, never moves the watermark forward, and is retried by whatever called it. (A position the
+ * §1: "sync failures never block logging." A cycle that fails throws, leaves the flag of every row
+ * the server has not acknowledged where it was, never moves the watermark forward, and is retried by whatever called it. (A position the
  * server refuses takes the watermark with it: `pullPages`.) Nothing here catches its own errors to
  * keep a screen quiet — that decision belongs to the caller, and §7.5's triggers and pending
  * indicator are the task after this one.
@@ -137,6 +138,39 @@ export const PULL_CATALOGUE_RPC = 'pull_catalogue';
 export const PULL_PAGE_SIZE = 500;
 
 /**
+ * How much one push call carries (#114): the rows' own JSON in bytes as it travels (UTF-8), and new
+ * sites.
+ *
+ * Measured on the project on 2026-12-06, each push rolled back. A signed-in call may take 8 s there,
+ * and the server's time grows faster than the request: 2 MB of profiles took 0.9 s, 4 MB 3.3–6.2 s,
+ * 8 MB 15 s, and 4.5 MB of dives with their profiles 8.7 s. Reading the request comes on top: through
+ * the REST gateway a 2 MB body reached the function within an anonymous call's 3 s and an 8 MB one did
+ * not. A part of a million bytes takes the server about half a second, which leaves room for a busy
+ * server and for reading the request.
+ *
+ * **Bytes, not characters** (`utf8Bytes`): a letter with a diacritic travels as two bytes and one in
+ * another script as three, so a count of characters would let a part of notes in Japanese grow to
+ * three times the size it was measured at.
+ */
+export const PUSH_PART_BYTES = 1_000_000;
+
+/**
+ * A site arriving is checked for duplicates one by one (§5, M2q), so sites cost the server by number
+ * rather than by size: on the project 50 new sites took 1.1 s, 100 took 3.4 s and 200 took 10.7 s.
+ */
+export const PUSH_PART_SITES = 50;
+
+/**
+ * How many rows still owed a push reads at a time (#114), so the phone has read no more than the part
+ * it is filling and one page, rather than its whole push set: a guest signing in with years of
+ * imported dives would otherwise hold every row and every profile at once.
+ *
+ * Ten, because the biggest row a phone holds is a profile, and ten hour-long profiles at a sample a
+ * second come to about a part. Each page is one read along the id's index (`pendingPage`).
+ */
+export const PUSH_PAGE_ROWS = 10;
+
+/**
  * A table the protocol carries, and the four things a cycle does with it — read the push set,
  * clear the flags afterwards, apply what came back, and count what is still owed.
  *
@@ -147,7 +181,7 @@ export const PULL_PAGE_SIZE = 500;
  */
 interface SyncedTable {
   readonly table: PushableTable;
-  readonly pending: (db: Db) => Promise<readonly object[]>;
+  readonly pending: (db: Db, page: PushPage) => Promise<readonly object[]>;
   readonly clear: (db: Db, pushed: readonly PushedRow[]) => Promise<string[]>;
   readonly apply: (db: Db, rows: readonly Record<string, unknown>[]) => Promise<string[]>;
   readonly countPending: (db: Db) => Promise<number>;
@@ -185,7 +219,7 @@ interface SyncedTable {
  */
 function synced<Pending extends object, Pulled extends object>(spec: {
   readonly table: PushableTable;
-  readonly pending: (db: Db) => Promise<readonly Pending[]>;
+  readonly pending: (db: Db, page: PushPage) => Promise<readonly Pending[]>;
   readonly clear: (db: Db, pushed: readonly PushedRow[]) => Promise<string[]>;
   readonly apply: (db: Db, rows: readonly Pulled[]) => Promise<string[]>;
   readonly countPending: (db: Db) => Promise<number>;
@@ -489,16 +523,39 @@ export interface SyncReport {
 }
 
 /**
- * §7.1: "rows flagged dirty go up in one transactional `push_changes` call… the server stamps
+ * §7.1: "rows flagged dirty go up in transactional `push_changes` calls… the server stamps
  * `updated_at` and returns canonical rows; the client clears its flags."
  *
  * Returns how many rows the server acknowledged. **Zero dirty rows means no call at all** —
  * there is nothing to be transactional about, and a device with a full logbook and nothing
  * pending should cost a diver on a boat no round trip.
  *
+ * ── In parts, and each part finished before the next is sent (#114) ───────────────────────
+ *
+ * The push set goes up in parts no bigger than `PUSH_PART_BYTES` and `PUSH_PART_SITES`; an
+ * ordinary sync is one part and one call. A part closes when the next row would take it past
+ * either limit, and a row bigger than a whole part goes up alone, because a row cannot be split;
+ * the push still moves on after it. Each part is its own transaction on the server, and is cleared
+ * and applied here before the next one goes. So a part that fails stops the push and throws, while
+ * what earlier parts stored stays stored and cleared, and the next sync sends only the rest.
+ * Nothing on the server ties two rows of one push together — no foreign key runs between the
+ * tables a push carries — so a part needs no particular neighbour.
+ *
+ * **Read a page at a time** (`PUSH_PAGE_ROWS`, `pendingPage`), table by table in `SYNCED_TABLES`'
+ * order, and sent as soon as a part is full, so the phone has read no more of its push set than the
+ * part it is filling and one page. (While a part is in the air its request and the server's answer
+ * are held too, each about a part.) A row written while the push runs goes up in it if the reading
+ * has not passed it yet, and in the next push if it has, or if the push is done with its table.
+ *
+ * **It gives way between two parts**, as a download gives way between two pages (#76,
+ * `cloud/syncEngine.ts`): asked to stop, it stops after the part in hand, which is cleared and
+ * applied, and the rows it had not sent keep their flags for the next push. A push in one call never
+ * needed that; one in parts can take minutes on a weak signal, and the sign-out erase and the
+ * deletion of an account must not wait for all of them.
+ *
  * ── The order of the last three steps is the whole safety argument ────────────────────────
  *
- * *Read the push set first, and remember each row's clock as it was read.* That value, not the
+ * *Read each row before it is sent, and remember its clock as it was read.* That value, not the
  * one the server sends back, is what `clearDirtyFlags` compares against: the server restamps
  * `updated_at`, so clearing against the canonical row would match nothing and no flag would
  * ever clear — every row re-pushed on every cycle, for ever, with nothing raised.
@@ -512,34 +569,91 @@ export interface SyncReport {
  * flight keeps both its flag and the diver's edit, and every other row takes the server's
  * clock — which is what stops the next pull's overlap window from having anything to do.
  */
-export async function pushPendingRows(db: Db, client: SupabaseClient): Promise<number> {
-  const changes: Record<string, Record<string, unknown>[]> = {};
-  const sent = new Map<string, PushedRow[]>();
+export async function pushPendingRows(
+  db: Db,
+  client: SupabaseClient,
+  stop: StopDownload = NEVER_STOP,
+): Promise<number> {
+  let acknowledged = 0;
+  let part: PushPart | null = null;
+  let bytes = 0;
+  let sites = 0;
 
   for (const synced of SYNCED_TABLES) {
-    const rows = await synced.pending(db);
-    if (rows.length === 0) continue;
     const name = wireTableName(synced.table);
-    const payload = rows.map((row) => toWireRow(synced.table, row));
-    changes[name] = payload;
-    sent.set(
-      name,
-      payload.map((row) => ({
-        id: rowId(synced.table, row),
-        updatedAt: pushedClock(synced.table, row),
-      })),
-    );
+    const site = synced.table === diveSites ? 1 : 0;
+    let page: PushPage = { after: null, size: PUSH_PAGE_ROWS };
+    for (;;) {
+      const rows = await synced.pending(db, page);
+      for (const row of rows) {
+        const payload = toWireRow(synced.table, row);
+        const id = rowId(synced.table, payload);
+        const size = utf8Bytes(JSON.stringify(payload));
+        if (part !== null && (bytes + size > PUSH_PART_BYTES || sites + site > PUSH_PART_SITES)) {
+          acknowledged += await pushPart(db, client, part);
+          part = null;
+          if (stop()) return acknowledged;
+        }
+        if (part === null) {
+          part = { changes: {}, sent: new Map() };
+          bytes = 0;
+          sites = 0;
+        }
+        (part.changes[name] ??= []).push(payload);
+        const sent = part.sent.get(name) ?? [];
+        sent.push({ id, updatedAt: pushedClock(synced.table, payload) });
+        part.sent.set(name, sent);
+        bytes += size;
+        sites += site;
+        page = { after: id, size: PUSH_PAGE_ROWS };
+      }
+      if (rows.length < PUSH_PAGE_ROWS) break;
+    }
   }
 
-  if (sent.size === 0) return 0;
+  if (part !== null) acknowledged += await pushPart(db, client, part);
+  return acknowledged;
+}
 
-  const envelope = await call(client, PUSH_RPC, { changes });
+/**
+ * How many bytes `text` takes as UTF-8, the unit `PUSH_PART_BYTES` was measured in. Counted rather
+ * than encoded, so sizing a part makes no copy of it. `JSON.stringify` escapes a lone surrogate, so a
+ * high one here always starts a pair: one code point past the first 65,536, four bytes.
+ */
+function utf8Bytes(text: string): number {
+  let bytes = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const unit = text.charCodeAt(index);
+    if (unit < 0x80) {
+      bytes += 1;
+    } else if (unit < 0x800) {
+      bytes += 2;
+    } else if (unit >= 0xd800 && unit < 0xdc00) {
+      bytes += 4;
+      index += 1;
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+/** One `push_changes` call's worth: the payload by table, and each row as it went up. */
+interface PushPart {
+  readonly changes: Record<string, Record<string, unknown>[]>;
+  readonly sent: Map<string, PushedRow[]>;
+}
+
+/** Sends one part, clears the flags of what came back, and writes the canonical rows. Returns how
+ * many rows the server acknowledged. */
+async function pushPart(db: Db, client: SupabaseClient, part: PushPart): Promise<number> {
+  const envelope = await call(client, PUSH_RPC, { changes: part.changes });
   const canonical = readChangeSet(envelope.changes);
 
   let acknowledged = 0;
   for (const synced of SYNCED_TABLES) {
     const name = wireTableName(synced.table);
-    const wentUp = sent.get(name);
+    const wentUp = part.sent.get(name);
     if (wentUp === undefined) continue;
     const cameBack = new Set((canonical.get(name) ?? []).map((row) => rowId(synced.table, row)));
     const took = wentUp.filter((row) => cameBack.has(row.id));
@@ -610,8 +724,9 @@ export async function followCatalogueMerges(db: Db): Promise<number> {
 }
 
 /**
- * Asked between two requests of a download: should it stop here? The engine says when
- * (`cloud/syncEngine.ts`). What has arrived stays, and the next pull carries on.
+ * Asked between two requests of a download, or two parts of a push (#114): should it stop here? The
+ * engine says when (`cloud/syncEngine.ts`). What has arrived stays, what went up stays cleared, and
+ * the next cycle carries on.
  */
 export type StopDownload = () => boolean;
 
@@ -878,16 +993,21 @@ function catalogueOnly(payload: unknown): unknown {
  * pull that follows is comparing settled rows against settled rows.
  *
  * Throws on the first failure and does not swallow it: §1 makes a sync failure something the
- * logbook survives, not something the app pretends did not happen. A failed push leaves every
- * flag set and never reaches the pull; a failed pull never moves the watermark forward, and leaves
+ * logbook survives, not something the app pretends did not happen. A failed push leaves the flags
+ * of every part it did not get through (#114) and never reaches the pull; a failed pull never moves the watermark forward, and leaves
  * the place it got to for the next one (`pullPages`).
+ *
+ * Asked to stop once the push is done, or when the push gave way between two parts, the cycle does not
+ * start the pull: what waits is exclusive work, and what comes right after the erase must not be a
+ * pull (`cloud/syncEngine.ts`).
  */
 export async function syncNow(
   db: Db,
   client: SupabaseClient,
   stop: StopDownload = NEVER_STOP,
 ): Promise<SyncReport> {
-  const pushed = await pushPendingRows(db, client);
+  const pushed = await pushPendingRows(db, client, stop);
+  if (stop()) return { pushed, pulled: 0 };
   const pulled = await pullChanges(db, client, stop);
   return { pushed, pulled };
 }

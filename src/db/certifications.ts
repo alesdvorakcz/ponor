@@ -9,10 +9,11 @@ import {
   clearDirtyFlags,
   countPendingRows,
   flagAllRows,
-  pendingRows,
+  pendingPage,
   stampLocalWrite,
   tombstoneAllRows,
   type LocalWriteStamp,
+  type PushPage,
   type PushedRow,
 } from './dirty';
 import { certifications } from './schema';
@@ -306,11 +307,12 @@ export async function softDeleteCertification(db: Db, id: string): Promise<void>
 }
 
 /**
- * Every card still waiting to go up (§7.1), tombstoned ones included — `pendingDives`'
- * counterpart, and see `pendingRows` (db/dirty.ts) for why the tombstone filter is absent.
+ * Every card still waiting to go up (§7.1), tombstoned ones included, one page at a time —
+ * `pendingDives`' counterpart, and see `pendingRows` (db/dirty.ts) for why the tombstone filter is
+ * absent.
  */
-export async function pendingCertifications(db: Db): Promise<Certification[]> {
-  const rows = await db.select().from(certifications).where(pendingRows(certifications));
+export async function pendingCertifications(db: Db, page: PushPage): Promise<Certification[]> {
+  const rows = await pendingPage(db, certifications, page);
   return rows.map(toCertification);
 }
 

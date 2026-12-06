@@ -1,12 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { listDiveSites } from '../db/catalogue';
+import { createDiveSite, listDiveSites } from '../db/catalogue';
 import { createDive, listDives } from '../db/dives';
 import { getGuestCatalogueWatermark, getLastPulledAt, getPullPosition } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
 import { createLocalLogbook } from './localLogbook';
-import { PULL_PAGE_SIZE } from './sync';
+import { countUnsyncedRows, PULL_PAGE_SIZE, PUSH_RPC } from './sync';
 import {
   createSyncEngine,
   RETRY_CEILING_MS,
@@ -361,6 +361,56 @@ describe('one cycle at a time (§7.5)', () => {
 
     expect(await engine.request()).toEqual({ kind: 'synced', report: { pushed: 0, pulled: 0 } });
     expect(cycles()).toBe(1);
+  });
+});
+
+describe('a push in parts gives way between two parts (#114)', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ advanceTimers: true });
+  });
+
+  it('lets exclusive work in after the part in hand, and sends the rest afterwards', async () => {
+    // Sites go up at most 50 a call, so 120 are three parts.
+    for (let n = 0; n < 120; n += 1) await createDiveSite(db, { name: `Site ${n}` });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = () => {};
+    const firstAsked = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
+    let first = true;
+    const backend = {
+      rpc: async (rpc: string, args: Record<string, unknown>) => {
+        if (first) {
+          first = false;
+          asked();
+          await held;
+        }
+        return server.call(rpc, args);
+      },
+      auth: { getSession: async () => ({ data: { session: { user: {} } } }) },
+    } as unknown as SupabaseClient;
+    const engine = engineOver(backend);
+    const sync = engine.request();
+    await firstAsked;
+
+    let callsBeforeWork = -1;
+    const work = engine.runExclusive(async () => {
+      callsBeforeWork = server.calls.length;
+    });
+    release();
+    await work;
+
+    // The part in hand went up and was cleared; no other part, and no pull.
+    expect(callsBeforeWork).toBe(1);
+    expect(calls()).toEqual([PUSH_RPC]);
+    expect(await sync).toEqual({ kind: 'stopped' });
+    expect(await countUnsyncedRows(db)).toBe(70);
+
+    expect((await engine.request()).kind).toBe('synced');
+    expect(await countUnsyncedRows(db)).toBe(0);
   });
 });
 

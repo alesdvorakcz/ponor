@@ -9,10 +9,11 @@ import {
   clearDirtyFlags,
   countPendingRows,
   flagAllRows,
-  pendingRows,
+  pendingPage,
   stampLocalWrite,
   tombstoneAllRows,
   type LocalWriteStamp,
+  type PushPage,
   type PushedRow,
 } from './dirty';
 import { tombstoneDiveSamples } from './diveSamples';
@@ -593,11 +594,11 @@ export type PendingDive = Dive & Pick<typeof dives.$inferSelect, 'status'>;
  * as a plan, and hand it back here in the canonical row. `toDive` drops the column, so it is put
  * back for the push alone.
  *
- * Unsorted, unlike `listDives`: §2.5's order is what a diver reads, and a push set is not
- * read by anybody.
+ * **One page of them** (`pendingPage`, #114), in id order rather than §2.5's: that order is what a
+ * diver reads, and a push set is not read by anybody.
  */
-export async function pendingDives(db: Db): Promise<PendingDive[]> {
-  const rows = await db.select().from(dives).where(pendingRows(dives));
+export async function pendingDives(db: Db, page: PushPage): Promise<PendingDive[]> {
+  const rows = await pendingPage(db, dives, page);
   return rows.map((row) => ({ ...toDive(row), status: row.status }));
 }
 

@@ -9,10 +9,11 @@ import {
   clearDirtyFlags,
   countPendingRows,
   flagAllRows,
-  pendingRows,
+  pendingPage,
   stampLocalWrite,
   tombstoneAllRows,
   type LocalWriteStamp,
+  type PushPage,
   type PushedRow,
 } from './dirty';
 import { dives, gearItems } from './schema';
@@ -218,10 +219,10 @@ export async function softDeleteGearItem(db: Db, id: string): Promise<void> {
   if (result.length === 0) throw new Error(`softDeleteGearItem: gear item not found: ${id}`);
 }
 
-/** Every item still waiting to go up (§7.1), tombstoned ones included — see `pendingRows`
- * (db/dirty.ts) for why the tombstone filter is absent. */
-export async function pendingGearItems(db: Db): Promise<GearItem[]> {
-  const rows = await db.select().from(gearItems).where(pendingRows(gearItems));
+/** Every item still waiting to go up (§7.1), tombstoned ones included, one page at a time
+ * (`pendingPage`, #114) — see `pendingRows` (db/dirty.ts) for why the tombstone filter is absent. */
+export async function pendingGearItems(db: Db, page: PushPage): Promise<GearItem[]> {
+  const rows = await pendingPage(db, gearItems, page);
   return rows.map(toGearItem);
 }
 

@@ -13,7 +13,7 @@ import {
   pendingDiveSites,
   type PulledSite,
 } from '../db/catalogue';
-import type { PushableTable } from '../db/dirty';
+import type { PushableTable, PushPage } from '../db/dirty';
 import { createCertification, listCertifications } from '../db/certifications';
 import { createDive, listDives, softDeleteDive } from '../db/dives';
 import { createGearItem, listGearItems } from '../db/gearItems';
@@ -43,6 +43,9 @@ import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
 import { deleteAccount, deleteAccountFailed } from './auth';
 import { createLocalLogbook, localLogbook, type LocalLogbook } from './localLogbook';
 import { countUnsyncedRows, fromWireRow, pullChanges, pushPendingRows } from './sync';
+
+/** The first page of a push set, big enough for any test here that reads one directly. */
+const FIRST_PAGE: PushPage = { after: null, size: 100 };
 
 /**
  * **§7.4's two effects of an account on a device: the adoption, and the erase that is "the one
@@ -187,8 +190,8 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
 
     await wired(seam()).adopt();
 
-    expect((await pendingDiveSites(db)).map((row) => row.id)).toEqual([ownSite.id]);
-    expect((await pendingDiveCenters(db)).map((row) => row.id)).toEqual([ownCentre.id]);
+    expect((await pendingDiveSites(db, FIRST_PAGE)).map((row) => row.id)).toEqual([ownSite.id]);
+    expect((await pendingDiveCenters(db, FIRST_PAGE)).map((row) => row.id)).toEqual([ownCentre.id]);
 
     // And what actually goes up at the first sync is exactly those two.
     server.calls.length = 0;
