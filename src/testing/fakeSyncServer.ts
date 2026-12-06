@@ -34,6 +34,10 @@ import { PULL_ONLY_TABLES, readMigrations } from './migrationSql';
  *   `region_id`, `research` and `notice` (research's and the admin's) and #54's review columns.
  * · **A place's pushed `status` is a wish** (#54): `reviewStatusOf` decides what is stored, as file
  *   10's trigger does, from the held row, the position and whether the caller is in `trusted`.
+ * · **A place that has never been public is its creator's** (#54). Both pulls leave out a place
+ *   whose `approved_at` is null unless the caller created it, and a guest's download every such
+ *   place, as file 3's SELECT policies do. `seed` makes a place public (stamps `approved_at`)
+ *   unless the row says otherwise, so a test seeding the community catalogue sees it.
  * · **The watermark is deliberately a minute early** (§7.3, M2b), and `server_time` is the
  *   un-shifted clock beside it.
  * · **Tombstones travel as rows.** Nothing filters `deleted_at`.
@@ -54,8 +58,9 @@ import { PULL_ONLY_TABLES, readMigrations } from './migrationSql';
  * It also does not model `coalesce(incoming.status, 'logged')` for an explicit null `status`,
  * because this build never sends one.
  *
- * What it does not model: RLS, transactions, the unknown-key refusal, PostGIS. Those are the
- * server's own correctness and are checked by reading the SQL (`src/db/syncRpcParity.test.ts`).
+ * What it does not model: RLS beyond that one rule in its pulls, transactions, the unknown-key
+ * refusal, PostGIS. Those are the server's own correctness and are checked by reading the SQL
+ * (`src/db/syncRpcParity.test.ts`) and by running it (`supabase/tests/review.sql`).
  *
  * ── Where its column lists come from, and why not from `src/db/schema.ts` ─────────────────
  *
@@ -100,6 +105,9 @@ const SERVER_OWNED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
 /** The tables whose pushed `status` file 10's trigger reads as a wish (#54). A dive's `status` is
  * the device's, laid over the held row like any other key (#40). */
 const REVIEWED_TABLES = new Set(['dive_sites', 'dive_centers']);
+
+/** The statuses of a place that has never been public (#54): in review, or kept to its creator. */
+const NEVER_PUBLIC = new Set(['pending', 'private']);
 
 /** The tables `pull_changes` returns: the seven `push_changes` also takes, and #91's region list. */
 export const SERVER_TABLES = [
@@ -194,12 +202,15 @@ export class FakeSyncServer {
     return new Date(this.clock).toISOString();
   }
 
-  /** Puts a row on the server without a push — the other device, or an older sync. */
+  /** Puts a row on the server without a push — the other device, or an older sync. A place is
+   * public, approved now, unless the row says otherwise: an `approved_at` of its own, or a status
+   * a place that has never been public is in (#54). */
   seed(table: ServerTable, row: WireRow): WireRow {
     const full = this.blank(table);
     for (const [key, value] of Object.entries(row)) full[key] = value;
     full.updated_at ??= this.now();
     full.created_at ??= this.now();
+    if (REVIEWED_TABLES.has(table) && !NEVER_PUBLIC.has(String(full.status))) full.approved_at ??= this.now();
     const id = String(full.id);
     this.table(table).set(id, full);
     return full;
@@ -419,7 +430,8 @@ export class FakeSyncServer {
     };
   }
 
-  /** File 4's two pulls, which are one shape: `uid` is null for the one that has no account. */
+  /** File 4's two pulls, which are one shape: `uid` is null for the one that has no account. It
+   * says whose download a position belongs to, and who is reading (`readableBy`). */
   private pull(args: Record<string, unknown>, tables: readonly ServerTable[], uid: string | null): RpcResult {
     const refused = (message: string): RpcResult => ({ data: null, error: { message, code: '22023' } });
     const size = typeof args.page_size === 'number' ? args.page_size : null;
@@ -446,9 +458,10 @@ export class FakeSyncServer {
     let next: FakePosition | null = null;
     for (const table of tables.slice(step)) {
       // §7.2's comparison, on the server's side of it: a plain string comparison in the ISO-Z
-      // spelling, and nothing filtering `deleted_at`.
+      // spelling, and nothing filtering `deleted_at`. File 3's SELECT policies first, as RLS
+      // narrows a table before the page is counted.
       const rows = this.rows(table)
-        .filter((row) => isAfter(row, after))
+        .filter((row) => readableBy(table, row, uid) && isAfter(row, after))
         .sort((one, other) => (isAfter(one, keyOf(other)) ? 1 : -1))
         .slice(0, left);
       out[table] = rows.map((row) => ({ ...row }));
@@ -495,6 +508,14 @@ function readPosition(text: string): FakePosition | null {
 }
 
 const keyOf = (row: WireRow): readonly [string, string] => [String(row.updated_at), String(row.id)];
+
+/** File 3's SELECT policies on the two place tables (#54): a place once it has been public, or
+ * before that its creator's alone. `reader` is null for a guest, who is nobody's creator. The fake
+ * reads every other table whole, as it always has. */
+function readableBy(table: string, row: WireRow, reader: string | null): boolean {
+  if (!REVIEWED_TABLES.has(table) || row.approved_at != null) return true;
+  return reader !== null && row.created_by === reader;
+}
 
 function isAfter(row: WireRow, [at, id]: readonly [string, string]): boolean {
   const [rowAt, rowId] = keyOf(row);

@@ -291,11 +291,11 @@ $$;
 -- TWO OBLIGATIONS THIS PUTS ON THE CLIENT, because RLS enforces them by raising rather than
 -- by ignoring, and a push call is one transaction — so either one failing takes the diver's
 -- whole sync down until the row stops being dirty:
---   · Do not mark a community row dirty unless you created it. `dive_sites`/`dive_centers`
---     are readable by every signed-in user but updatable only by their creator (§5), and an
---     `on conflict do update` on somebody else's site is refused by the UPDATE policy. §5
---     already says everyone else taps *suggest a correction*; this is that sentence with
---     teeth.
+--   · Do not mark a community row dirty unless you created it and it is not yet public.
+--     `dive_sites`/`dive_centers` are updatable only by their creator, and only until the place
+--     is public (§5, #54), and an `on conflict do update` on any other place is refused by the
+--     UPDATE policy. §5 already says everyone else taps *suggest a correction*; this is that
+--     sentence with teeth.
 --   · A dive with no `date` cannot be pushed. The column is NOT NULL in both schemas (§6),
 --     so this is the same rule the device already enforces, arriving one layer down.
 --
@@ -757,7 +757,10 @@ $$;
 -- young, country-scoped once it isn't). Tombstoned, `merged` and `hidden` rows are all
 -- included, which is deliberate and is file 3's stated reading of the SELECT policy: a pull
 -- has to deliver a merge and a deletion for the client to act on, and which rows a diver is
--- SHOWN is the client's question.
+-- SHOWN is the client's question. The catalogue is every place that has been public, and the
+-- caller's own that have not (#54): file 3's policy narrows these reads, and nothing here
+-- filters on status. Leaving rows out changes no page: the order and the position are a row's
+-- `(updated_at, id)`, and a place that becomes readable later (an approval) is stamped then.
 --
 -- IN PAGES, WHEN ASKED (#76). The catalogue is thousands of rows, so a phone asks for
 -- `page_size` rows at a time. `page_size` counts ALL tables together: the rows come table by
@@ -1026,8 +1029,9 @@ $$;
 --
 -- IT ASKS FOR NO SESSION, AND THAT IS THE POINT. There is no `auth.uid()` here and no `28000`.
 -- It runs as the caller (`security invoker`), so file 3's policies decide what it returns: the
--- `*_select_guest` policies for `anon`, the signed-in ones for anybody else. When #54 hides a place
--- in review from everyone but its creator, it does so in those policies and this function follows.
+-- `*_select_guest` policies for `anon`, the signed-in ones for anybody else. A place in review or
+-- kept private is its creator's alone (#54), and that is decided in those policies: a guest's
+-- download brings every place that has been public and no other, with no filter of its own.
 --
 -- THE THREE READS ARE `pull_changes`' THREE, VERBATIM — the same tables, the same `where`, the
 -- same rendering through `sync_site` / `sync_row`, and so the same wire rows a signed-in phone

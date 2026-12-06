@@ -122,7 +122,7 @@ do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000002'); s uu
   assert (select approved_at is null from public.dive_sites where id = s), 'a private place was approved';
 end $$;
 
-\echo case: an old build's active is a share
+\echo 'case: an old build''s active is a share'
 do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000003'); begin
   perform test.as_user(u);
   perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(
@@ -194,7 +194,7 @@ do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000007'); s uu
   assert (select status from public.dive_sites where id = s) = 'private', 'a place in review that lost its position is not private';
 end $$;
 
-\echo case: a guest's first push keeps private places private and shares a legacy active one
+\echo 'case: a guest''s first push keeps private places private and shares a legacy active one'
 do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000008');
   legacy uuid := 'b3000000-0000-0000-0000-000000000081'; kept uuid := 'b3000000-0000-0000-0000-000000000082'; unpinned uuid := 'b3000000-0000-0000-0000-000000000083';
   answer jsonb; begin
@@ -216,7 +216,7 @@ do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000008');
             when 'd3000000-0000-0000-0000-000000000083' then unpinned end) = 3, 'a dive lost its site';
 end $$;
 
-\echo case: the owner's insert passes through
+\echo 'case: the owner''s insert passes through'
 do $$ declare s uuid := 'b3000000-0000-0000-0000-000000000009'; begin
   insert into public.dive_sites (id, name, status) values (s, 'Imported', 'active');
   assert (select status = 'active' and approved_at is null from public.dive_sites where id = s), 'the owner''s insert did not keep its status';
@@ -224,7 +224,7 @@ do $$ declare s uuid := 'b3000000-0000-0000-0000-000000000009'; begin
   assert (select status = 'hidden' and approved_via = 'review' from public.dive_sites where id = s), 'the owner''s update did not pass through';
 end $$;
 
-\echo case: a client keeps a public place's status and cannot write a review column (the trigger alone)
+\echo 'case: a client keeps a public place''s status and cannot write a review column (the trigger alone)'
 -- A copy of the table without RLS, so the trigger is tested apart from the policies that guard the
 -- same rows first (Task 4) and the push that never sends them (Task 6).
 create table test.place_probe (like public.dive_sites including defaults);
@@ -256,7 +256,7 @@ do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000010'); here
 end $$;
 drop table test.place_probe;
 
-\echo case: trust counts approvals through review on both tables, and the admin's word overrides it
+\echo 'case: trust counts approvals through review on both tables, and the admin''s word overrides it'
 do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000011'); v uuid := test.diver('a3000000-0000-0000-0000-000000000012'); begin
   insert into public.dive_sites (name, created_by, status, approved_at, approved_via) values
     ('one', u, 'active', now(), 'review'), ('two', u, 'merged', now(), 'review'),
@@ -308,7 +308,7 @@ end $$;
 
 -- A pushed tombstone (`deleted_at` set) is never a share: a held place keeps its status, a new one
 -- is `private`, and neither is approved.
-\echo case: a trusted creator's tombstone of a place in review keeps it in review, unapproved
+\echo 'case: a trusted creator''s tombstone of a place in review keeps it in review, unapproved'
 do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000013'); s uuid := 'b3000000-0000-0000-0000-000000000131'; begin
   perform test.as_user(u);
   perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.1, 14.2))));
@@ -363,4 +363,258 @@ do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000016'); s uu
   perform test.as_owner();
   assert (select status = 'private' and deleted_at is not null from public.dive_sites where id = s),
     'a tombstone carrying a share put a private place in review';
+end $$;
+
+-- ─── Task 4: who sees a place ─────────────────────────────────────────────────────────────
+-- One diver (A) holds a place in every state; another diver (B) and a guest look. A pushes a site
+-- and a centre in review and a site and a centre kept private; the owner writes the rest (a
+-- rejected site, public, merged, hidden and deleted ones) as the admin or the import would,
+-- approved as `import`, so A's count of approvals through review stays at nought and A's pushes
+-- stay untrusted. `test.ids` reads the ids out of an RPC's array of rows.
+create function test.ids(p_rows jsonb) returns uuid[] language sql as $$
+  select coalesce(array_agg((e->>'id')::uuid), '{}') from jsonb_array_elements(p_rows) as e;
+$$;
+grant execute on all functions in schema test to anon, authenticated;
+
+\echo 'case: task 4 setup: one diver''s places in every state'
+do $$ declare a uuid := test.diver('a4000000-0000-0000-0000-000000000001'); answer jsonb; begin
+  perform test.diver('a4000000-0000-0000-0000-000000000002');
+  perform test.as_user(a);
+  answer := test.pushed(jsonb_build_object(
+    'dive_sites', jsonb_build_array(
+      test.place('b4000000-0000-0000-0000-000000000001', 'pending', 45.1, 14.2) || '{"name": "Zmajevo Oko"}',
+      test.place('b4000000-0000-0000-0000-000000000002', 'private', 45.2, 14.3) || '{"name": "Tiha Uvala"}'),
+    'dive_centers', jsonb_build_array(
+      test.place('c4000000-0000-0000-0000-000000000001', 'pending', 45.1, 14.2) || '{"name": "Zmajevo Diving"}',
+      test.place('c4000000-0000-0000-0000-000000000002', 'private', 45.2, 14.3) || '{"name": "Tiha Diving"}')));
+  perform test.as_owner();
+  assert answer #>> '{changes,dive_sites,0,status}' = 'pending' and answer #>> '{changes,dive_sites,1,status}' = 'private'
+     and answer #>> '{changes,dive_centers,0,status}' = 'pending' and answer #>> '{changes,dive_centers,1,status}' = 'private',
+    format('the setup push did not store one place in review and one private of each kind: %s', answer);
+  insert into public.dive_sites (id, name, created_by, status, rejected_at, rejection_note) values
+    ('b4000000-0000-0000-0000-000000000003', 'Crna Stijena', a, 'private', now(), 'Not a dive site');
+  insert into public.dive_sites (id, name, created_by, status, approved_at, approved_via, merged_into, deleted_at) values
+    ('b4000000-0000-0000-0000-000000000004', 'Plava Spilja', a, 'active', now(), 'import', null, null),
+    ('b4000000-0000-0000-0000-000000000005', 'Plava Spilja Sjever', a, 'merged', now(), 'import', 'b4000000-0000-0000-0000-000000000004', null),
+    ('b4000000-0000-0000-0000-000000000006', 'Plava Spilja Jug', a, 'hidden', now(), 'import', null, null),
+    ('b4000000-0000-0000-0000-000000000007', 'Plava Spilja Zapad', a, 'hidden', null, null, null, null),
+    ('b4000000-0000-0000-0000-000000000008', 'Plava Spilja Istok', a, 'active', now(), 'import', null, now());
+  insert into public.dive_centers (id, name, created_by, status, approved_at, approved_via) values
+    ('c4000000-0000-0000-0000-000000000004', 'Plava Ronjenje', a, 'active', now(), 'import');
+end $$;
+
+\echo case: another diver cannot see a place in review or a private one
+do $$ begin
+  perform test.as_user('a4000000-0000-0000-0000-000000000002');
+  assert (select count(*) from public.dive_sites where id in ('b4000000-0000-0000-0000-000000000001',
+            'b4000000-0000-0000-0000-000000000002', 'b4000000-0000-0000-0000-000000000003')) = 0,
+    'another diver sees a site in review, kept private or rejected';
+  assert (select count(*) from public.dive_centers where id in ('c4000000-0000-0000-0000-000000000001',
+            'c4000000-0000-0000-0000-000000000002')) = 0,
+    'another diver sees a centre in review or kept private';
+  assert (select count(*) from public.dive_sites where id = 'b4000000-0000-0000-0000-000000000004') = 1
+     and (select count(*) from public.dive_centers where id = 'c4000000-0000-0000-0000-000000000004') = 1,
+    'another diver does not see a public place';
+  perform test.as_owner();
+end $$;
+
+\echo case: a guest cannot see one
+do $$ begin
+  perform test.as_guest();
+  assert (select count(*) from public.dive_sites where approved_at is null) = 0, 'a guest sees a site that is not public';
+  assert (select count(*) from public.dive_centers where approved_at is null) = 0, 'a guest sees a centre that is not public';
+  assert (select count(*) from public.dive_sites where id = 'b4000000-0000-0000-0000-000000000004') = 1
+     and (select count(*) from public.dive_centers where id = 'c4000000-0000-0000-0000-000000000004') = 1,
+    'a guest does not see a public place';
+  perform test.as_owner();
+end $$;
+
+\echo case: its creator can
+do $$ begin
+  perform test.as_user('a4000000-0000-0000-0000-000000000001');
+  assert (select count(*) from public.dive_sites where id in ('b4000000-0000-0000-0000-000000000001',
+            'b4000000-0000-0000-0000-000000000002', 'b4000000-0000-0000-0000-000000000003')) = 3,
+    'the creator does not see their site in review, kept private or rejected';
+  assert (select count(*) from public.dive_centers where id in ('c4000000-0000-0000-0000-000000000001',
+            'c4000000-0000-0000-0000-000000000002')) = 2,
+    'the creator does not see their centre in review or kept private';
+  perform test.as_owner();
+end $$;
+
+\echo case: another diver cannot update it
+do $$ declare n integer; m integer; begin
+  perform test.as_user('a4000000-0000-0000-0000-000000000002');
+  update public.dive_sites set name = 'Taken' where id in ('b4000000-0000-0000-0000-000000000001',
+    'b4000000-0000-0000-0000-000000000002', 'b4000000-0000-0000-0000-000000000003');
+  get diagnostics n = row_count;
+  update public.dive_centers set name = 'Taken' where id in ('c4000000-0000-0000-0000-000000000001',
+    'c4000000-0000-0000-0000-000000000002');
+  get diagnostics m = row_count;
+  perform test.as_owner();
+  assert n = 0, format('another diver updated %s of the creator''s sites', n);
+  assert m = 0, format('another diver updated %s of the creator''s centres', m);
+  assert (select count(*) from public.dive_sites where name = 'Taken') + (select count(*) from public.dive_centers where name = 'Taken') = 0,
+    'another diver''s update reached a place';
+end $$;
+
+\echo case: the creator cannot update a public place
+do $$ declare n integer; m integer; mine integer; begin
+  perform test.as_user('a4000000-0000-0000-0000-000000000001');
+  update public.dive_sites set description = 'Renamed' where id in ('b4000000-0000-0000-0000-000000000004',
+    'b4000000-0000-0000-0000-000000000005', 'b4000000-0000-0000-0000-000000000006',
+    'b4000000-0000-0000-0000-000000000007', 'b4000000-0000-0000-0000-000000000008');
+  get diagnostics n = row_count;
+  update public.dive_centers set description = 'Renamed' where id = 'c4000000-0000-0000-0000-000000000004';
+  get diagnostics m = row_count;
+  -- …and still may update the ones that are not public, which the push's upsert relies on.
+  update public.dive_sites set description = 'Edited' where id in ('b4000000-0000-0000-0000-000000000001',
+    'b4000000-0000-0000-0000-000000000002', 'b4000000-0000-0000-0000-000000000003');
+  get diagnostics mine = row_count;
+  perform test.as_owner();
+  assert n = 0, format('the creator updated %s of their public, merged or hidden sites', n);
+  assert m = 0, 'the creator updated their public centre';
+  assert mine = 3, format('the creator updated %s of their three sites in review or private, not all three', mine);
+end $$;
+
+\echo case: search_sites and similar_sites find a pending place for its creator only
+do $$ declare found uuid[]; twins uuid[]; kept uuid[]; public_found uuid[]; begin
+  perform test.as_user('a4000000-0000-0000-0000-000000000001');
+  found := test.ids(public.search_sites(p_query => 'Zmajevo Oko'));
+  twins := test.ids(public.similar_sites(p_name => 'Zmajevo Oko'));
+  kept := test.ids(public.search_sites(p_query => 'Tiha Uvala'));
+  public_found := test.ids(public.search_sites(p_query => 'Plava Spilja'));
+  perform test.as_owner();
+  assert 'b4000000-0000-0000-0000-000000000001' = any (found), 'search_sites does not find the creator''s place in review';
+  assert 'b4000000-0000-0000-0000-000000000001' = any (twins), 'similar_sites does not find the creator''s place in review';
+  assert 'b4000000-0000-0000-0000-000000000002' = any (kept), 'search_sites does not find the creator''s private place';
+  assert not public_found && array['b4000000-0000-0000-0000-000000000005', 'b4000000-0000-0000-0000-000000000006',
+           'b4000000-0000-0000-0000-000000000007', 'b4000000-0000-0000-0000-000000000008']::uuid[],
+    format('search_sites offers its creator a merged, hidden or deleted place: %s', public_found);
+
+  perform test.as_user('a4000000-0000-0000-0000-000000000002');
+  found := test.ids(public.search_sites(p_query => 'Zmajevo Oko'));
+  twins := test.ids(public.similar_sites(p_name => 'Zmajevo Oko'));
+  kept := test.ids(public.search_sites(p_query => 'Tiha Uvala'));
+  public_found := test.ids(public.search_sites(p_query => 'Plava Spilja'));
+  perform test.as_owner();
+  assert not 'b4000000-0000-0000-0000-000000000001' = any (found), 'search_sites finds another diver''s place in review';
+  assert not 'b4000000-0000-0000-0000-000000000001' = any (twins), 'similar_sites finds another diver''s place in review';
+  assert not 'b4000000-0000-0000-0000-000000000002' = any (kept), 'search_sites finds another diver''s private place';
+  assert 'b4000000-0000-0000-0000-000000000004' = any (public_found), 'search_sites does not find a public place for another diver';
+
+  perform test.as_guest();
+  found := test.ids(public.search_sites(p_query => 'Zmajevo Oko'));
+  twins := test.ids(public.similar_sites(p_name => 'Zmajevo Oko'));
+  perform test.as_owner();
+  assert not 'b4000000-0000-0000-0000-000000000001' = any (found || twins), 'a guest''s search finds a place in review';
+end $$;
+
+\echo case: search_centers finds a pending centre for its creator only
+do $$ declare mine uuid[]; theirs uuid[]; guest uuid[]; begin
+  perform test.as_user('a4000000-0000-0000-0000-000000000001');
+  mine := test.ids(public.search_centers(p_query => 'Zmajevo Diving'));
+  perform test.as_user('a4000000-0000-0000-0000-000000000002');
+  theirs := test.ids(public.search_centers(p_query => 'Zmajevo Diving'));
+  perform test.as_guest();
+  guest := test.ids(public.search_centers(p_query => 'Zmajevo Diving'));
+  perform test.as_owner();
+  assert 'c4000000-0000-0000-0000-000000000001' = any (mine), 'search_centers does not find the creator''s centre in review';
+  assert not 'c4000000-0000-0000-0000-000000000001' = any (theirs || guest), 'search_centers finds another diver''s centre in review';
+end $$;
+
+\echo 'case: site_details returns nothing for someone else''s place in review'
+do $$ begin
+  insert into public.dive_site_details (site_id, research_version) values
+    ('b4000000-0000-0000-0000-000000000001', 1),
+    ('b4000000-0000-0000-0000-000000000002', 2),
+    ('b4000000-0000-0000-0000-000000000004', 4);
+  perform test.as_user('a4000000-0000-0000-0000-000000000002');
+  assert public.site_details('b4000000-0000-0000-0000-000000000001') is null, 'another diver reads the details of a place in review';
+  assert public.site_details('b4000000-0000-0000-0000-000000000002') is null, 'another diver reads the details of a private place';
+  assert public.site_details('b4000000-0000-0000-0000-000000000004') is not null, 'another diver cannot read a public place''s details';
+  perform test.as_guest();
+  assert public.site_details('b4000000-0000-0000-0000-000000000001') is null, 'a guest reads the details of a place in review';
+  assert public.site_details('b4000000-0000-0000-0000-000000000004') is not null, 'a guest cannot read a public place''s details';
+  perform test.as_user('a4000000-0000-0000-0000-000000000001');
+  assert public.site_details('b4000000-0000-0000-0000-000000000001') ->> 'research_version' = '1',
+    'the creator cannot read the details of their place in review';
+  assert public.site_details('b4000000-0000-0000-0000-000000000002') is not null, 'the creator cannot read the details of their private place';
+  perform test.as_owner();
+end $$;
+
+\echo case: pull_changes and pull_catalogue leave it out
+do $$ declare
+  hidden_sites uuid[] := array['b4000000-0000-0000-0000-000000000001', 'b4000000-0000-0000-0000-000000000002',
+                               'b4000000-0000-0000-0000-000000000003'];
+  hidden_centres uuid[] := array['c4000000-0000-0000-0000-000000000001', 'c4000000-0000-0000-0000-000000000002'];
+  theirs jsonb; guest jsonb; mine jsonb; begin
+  perform test.as_user('a4000000-0000-0000-0000-000000000002');
+  theirs := public.pull_changes();
+  perform test.as_guest();
+  guest := public.pull_catalogue();
+  perform test.as_user('a4000000-0000-0000-0000-000000000001');
+  mine := public.pull_changes();
+  perform test.as_owner();
+  assert not test.ids(theirs #> '{changes,dive_sites}') && hidden_sites, 'another diver''s pull_changes brings a site in review or private';
+  assert not test.ids(theirs #> '{changes,dive_centers}') && hidden_centres, 'another diver''s pull_changes brings a centre in review or private';
+  assert not test.ids(guest #> '{changes,dive_sites}') && hidden_sites, 'pull_catalogue brings a guest a site in review or private';
+  assert not test.ids(guest #> '{changes,dive_centers}') && hidden_centres, 'pull_catalogue brings a guest a centre in review or private';
+  assert test.ids(theirs #> '{changes,dive_sites}') @> array['b4000000-0000-0000-0000-000000000004']::uuid[]
+     and test.ids(guest #> '{changes,dive_sites}') @> array['b4000000-0000-0000-0000-000000000004']::uuid[],
+    'a public site did not come down';
+  assert test.ids(mine #> '{changes,dive_sites}') @> hidden_sites and test.ids(mine #> '{changes,dive_centers}') @> hidden_centres,
+    'the creator''s pull_changes does not bring their own places';
+end $$;
+
+\echo case: pull_changes in pages of one brings what one page does, for another diver and for a guest
+do $$ declare whole jsonb; page jsonb; paged uuid[] := '{}'; next text; pages integer := 0; begin
+  perform test.as_user('a4000000-0000-0000-0000-000000000002');
+  whole := public.pull_changes();
+  loop
+    page := public.pull_changes(null, 1, next);
+    paged := paged || test.ids(page #> '{changes,dive_sites}') || test.ids(page #> '{changes,dive_centers}');
+    next := page ->> 'next';
+    pages := pages + 1;
+    exit when next is null or pages > 500;
+  end loop;
+  perform test.as_owner();
+  assert (select array_agg(x order by x) from unnest(paged) as x)
+       = (select array_agg(x order by x) from unnest(test.ids(whole #> '{changes,dive_sites}') || test.ids(whole #> '{changes,dive_centers}')) as x),
+    'another diver''s pull in pages of one brings different places than one page';
+  paged := '{}'; next := null; pages := 0;
+  perform test.as_guest();
+  whole := public.pull_catalogue();
+  loop
+    page := public.pull_catalogue(null, 1, next);
+    paged := paged || test.ids(page #> '{changes,dive_sites}') || test.ids(page #> '{changes,dive_centers}');
+    next := page ->> 'next';
+    pages := pages + 1;
+    exit when next is null or pages > 500;
+  end loop;
+  perform test.as_owner();
+  assert (select array_agg(x order by x) from unnest(paged) as x)
+       = (select array_agg(x order by x) from unnest(test.ids(whole #> '{changes,dive_sites}') || test.ids(whole #> '{changes,dive_centers}')) as x),
+    'a guest''s download in pages of one brings different places than one page';
+end $$;
+
+\echo case: a merged or hidden place that was public still reaches everyone
+do $$ declare
+  was_public uuid[] := array['b4000000-0000-0000-0000-000000000005', 'b4000000-0000-0000-0000-000000000006',
+                             'b4000000-0000-0000-0000-000000000008'];
+  never uuid := 'b4000000-0000-0000-0000-000000000007';
+  seen integer; theirs jsonb; guest jsonb; mine jsonb; begin
+  perform test.as_user('a4000000-0000-0000-0000-000000000002');
+  seen := (select count(*) from public.dive_sites where id = any (was_public));
+  theirs := public.pull_changes();
+  perform test.as_guest();
+  guest := public.pull_catalogue();
+  perform test.as_user('a4000000-0000-0000-0000-000000000001');
+  mine := public.pull_changes();
+  perform test.as_owner();
+  assert seen = 3, format('another diver sees %s of a merged, a hidden and a deleted place that were public', seen);
+  assert test.ids(theirs #> '{changes,dive_sites}') @> was_public, 'another diver''s pull leaves out a merged, hidden or deleted place that was public';
+  assert test.ids(guest #> '{changes,dive_sites}') @> was_public, 'a guest''s download leaves out a merged, hidden or deleted place that was public';
+  assert not never = any (test.ids(theirs #> '{changes,dive_sites}') || test.ids(guest #> '{changes,dive_sites}')),
+    'a hidden place that was never public reached someone other than its creator';
+  assert never = any (test.ids(mine #> '{changes,dive_sites}')), 'a hidden place that was never public did not reach its creator';
 end $$;

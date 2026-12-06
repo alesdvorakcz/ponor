@@ -26,7 +26,9 @@
 --    and `site_details` is the one door: one site per call, by id.
 --    It runs as its owner, which makes it the second `security definer` function in this schema
 --    after `delete_account` (file 6), and it is written to be safe as one:
---      · it takes ONE argument, the site, and reads ONE table, by that argument alone;
+--      · it takes ONE argument, the site, and reads that site's row of ONE table by it alone;
+--      · RLS does not narrow it, so it asks file 3's question itself (#54), of the same site's row
+--        in `dive_sites`: nothing for a site that has never been public unless the caller created it;
 --      · it names every key it returns rather than `to_jsonb(row)`, so a column added here later
 --        stays on the server until somebody adds it to the document on purpose;
 --      · an empty search_path, every name qualified.
@@ -185,6 +187,12 @@ revoke all on table public.dive_site_review_notes from anon, authenticated;
 -- The document the phone caches and #93's page reads. The six conditions travel as one object, as
 -- the page shows them; timestamps go out through `iso_z`, the spelling every sync RPC uses. A site
 -- with no row answers null, and the phone then forgets what it had cached for it.
+--
+-- Research can reach a place while it is in review (#92), and until it is public the place is its
+-- creator's alone (#54), its research included. This function runs as its owner, past RLS, so the
+-- `exists` below is `dive_sites_select_signed_in`'s test on the one site asked for; for a guest
+-- `auth.uid()` is null and it is `dive_sites_select_guest`'s. Someone else's site answers null, as a
+-- site with no research does, so the answer does not say whether the site exists.
 create or replace function public.site_details(p_site_id uuid)
   returns jsonb
   language sql
@@ -215,7 +223,10 @@ as $$
     'updated_at', public.iso_z(d.updated_at)
   )
     from public.dive_site_details as d
-   where d.site_id = p_site_id;
+   where d.site_id = p_site_id
+     and exists (select 1 from public.dive_sites as s
+                  where s.id = p_site_id
+                    and (s.approved_at is not null or s.created_by = (select auth.uid())));
 $$;
 
 revoke all on function public.site_details(uuid) from public;

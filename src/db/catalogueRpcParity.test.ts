@@ -457,9 +457,14 @@ describe('search_sites and similar_sites (DESIGN.md §2.3, §5)', () => {
     // `merged` and `hidden` rows because the device has to be TOLD about them. A search offers
     // something to choose, so offering a merged duplicate would re-create the duplicate an
     // admin has just merged away — and offering a tombstoned site would resurrect it.
+    //
+    // A place in review or kept private is offered too (#54): file 3's SELECT policy already
+    // narrows it to its creator, whose own place has to be found, and has to count in their own
+    // duplicate check. So the filter names the three statuses a place can be picked in.
     for (const { fn: declared, alias } of CATALOGUE_SOURCES) {
       expect(`${declared.name}: ${declared.body}`).toContain(`${alias}.deleted_at is null`);
-      expect(`${declared.name}: ${declared.body}`).toContain(`${alias}.status = 'active'`);
+      expect(`${declared.name}: ${declared.body}`).toContain(`${alias}.status in ('active', 'pending', 'private')`);
+      expect(`${declared.name}: ${declared.body}`).not.toContain(`${alias}.status = 'active'`);
     }
     // The site a suggestion names has to be one an admin can act on, for the same reason.
     expect(suggest.body).toContain("s.status = 'active'");

@@ -26,7 +26,7 @@ is not implemented yet (Task 8).
 
 ## Writing cases
 
-One block per case, preceded by an `\echo case: <name>` line. psql prints it, and run.sh shows the captured output when a file fails, so the last `case:` line above the error names the failing case (psql never prints SQL comments, so a `-- case:` comment would not). Give each assert a specific message too:
+One block per case, preceded by an `\echo case: <name>` line. psql prints it, and run.sh shows the captured output when a file fails, so the last `case:` line above the error names the failing case (psql never prints SQL comments, so a `-- case:` comment would not). A name with an apostrophe goes in single quotes with the apostrophe doubled, `\echo 'case: a diver''s place'`: psql reads an unquoted one as the start of a quoted string and cuts the name there. Give each assert a specific message too:
 
 ```sql
 \echo case: guests cannot read pending sites

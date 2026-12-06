@@ -1753,6 +1753,44 @@ describe('what a pushed place becomes (#54)', () => {
 });
 
 /**
+ * **Who sees a place** (#54): one that has never been public (`approved_at` null) reaches its
+ * creator and nobody else, as file 3's SELECT policies say; `supabase/tests/review.sql` runs the
+ * same cases against Postgres.
+ */
+describe('who sees a place (#54)', () => {
+  const someoneElse = '22222222-2222-7222-8222-222222222222';
+  /** Every row the phone holds, whatever its status: the lists themselves offer only some. */
+  const held = async (table: typeof diveSites | typeof diveCenters) =>
+    (await db.select({ id: table.id }).from(table)).map((row) => row.id).sort();
+
+  it("another diver's pull does not bring a place in review", async () => {
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'their-review', name: 'Their Reef', status: 'pending', created_by: someoneElse }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'their-kept', name: 'Their Cove', status: 'private', created_by: someoneElse }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'public', name: 'Shark Point', created_by: someoneElse }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'mine', name: 'Our Reef', status: 'pending', created_by: server.uid }));
+    server.seed('dive_centers', wireRow('dive_centers', { id: 'their-centre', name: 'Their Dive', status: 'pending', created_by: someoneElse }));
+    server.seed('dive_centers', wireRow('dive_centers', { id: 'emperor', name: 'Emperor', created_by: someoneElse }));
+
+    await pullChanges(db, client);
+
+    expect(await held(diveSites)).toEqual(['mine', 'public']);
+    expect(await held(diveCenters)).toEqual(['emperor']);
+  });
+
+  it("a guest's download brings only the places that are public", async () => {
+    const guest = fakeSupabaseClient(server, { session: null }) as unknown as SupabaseClient;
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'in-review', name: 'Their Reef', status: 'pending', created_by: server.uid }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'public', name: 'Shark Point' }));
+    server.seed('dive_centers', wireRow('dive_centers', { id: 'kept', name: 'Their Dive', status: 'private', created_by: server.uid }));
+
+    await pullCatalogue(db, guest);
+
+    expect(await held(diveSites)).toEqual(['public']);
+    expect(await held(diveCenters)).toEqual([]);
+  });
+});
+
+/**
  * **§5's merge, reaching the dives that pointed at the folded row** (M2r).
  *
  * `pull_changes` has delivered `merged` rows since M2b — on purpose, because "which rows a

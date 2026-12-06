@@ -1,5 +1,7 @@
 import { is } from 'drizzle-orm';
 import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import {
   DEVICE_ONLY_COLUMNS,
@@ -8,6 +10,7 @@ import {
   parseMigrationSql,
   PULL_ONLY_TABLES,
   readMigrations,
+  splitStatements,
   UNSYNCED_TABLES,
   type ParsedTable,
 } from '../testing/migrationSql';
@@ -186,6 +189,13 @@ const GUEST_READ_TABLES: Record<string, string> = {
   dive_sites: 'The community catalogue a guest picks from, maps and downloads (#28).',
   dive_centers: 'The community catalogue a guest picks from, maps and downloads (#28).',
   dive_regions: "The region list every site points into, pulled with the catalogue (#91, #28).",
+};
+
+/** What a guest's SELECT policy reads, where it is not every row: a place once it is public (#54).
+ * A place in review or kept private is its creator's, and a guest is nobody's creator. */
+const GUEST_READS: Record<string, string> = {
+  dive_sites: 'approved_at is not null',
+  dive_centers: 'approved_at is not null',
 };
 
 /**
@@ -699,12 +709,35 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     const policies = postgres.statements.filter((statement) => /^create policy\b/i.test(statement));
     expect(policies.length).toBeGreaterThan(0);
     const guestPolicies = Object.keys(GUEST_READ_TABLES).map(
-      (table) => `create policy ${table}_select_guest on public.${table} for select to anon using (true)`,
+      (table) =>
+        `create policy ${table}_select_guest on public.${table} for select to anon using (${GUEST_READS[table] ?? 'true'})`,
     );
     for (const policy of guestPolicies) expect(policies).toContain(policy);
     const others = policies.filter((statement) => !guestPolicies.includes(statement));
     expect(others.filter((statement) => !/\bto authenticated\b/i.test(statement))).toEqual([]);
     expect(others.filter((statement) => /\banon\b/i.test(statement))).toEqual([]);
+  });
+
+  it('keeps a place that was never public to its creator, and a public one to the admin (#54)', () => {
+    // CI does not run supabase/tests/review.sql, so the three rules are held to their text here.
+    // A place is public once `approved_at` is set, and stays readable after a merge, a hiding or a
+    // deletion, which is why the rule reads `approved_at` and not `status`: a phone holding the row
+    // has to be told. Before that it is its creator's alone, to read and to edit; after it, nobody
+    // edits it but the admin, who writes as the owner and needs no policy.
+    const placePolicies = ['dive_sites', 'dive_centers'].flatMap((table) => [
+      `create policy ${table}_select_signed_in on public.${table} for select to authenticated ` +
+        'using (approved_at is not null or created_by = (select auth.uid()))',
+      `create policy ${table}_select_guest on public.${table} for select to anon using (approved_at is not null)`,
+      `create policy ${table}_update_creator on public.${table} for update to authenticated ` +
+        "using (created_by = (select auth.uid()) and approved_at is null and status in ('pending', 'private')) " +
+        'with check (created_by = (select auth.uid()))',
+    ]);
+    for (const policy of placePolicies) expect(postgres.statements).toContain(policy);
+    // …and *Applying #54* puts the same text on a project that has file 3 already (supabase/README.md).
+    const pasted = [
+      ...fs.readFileSync(path.join(MIGRATIONS_DIR, '..', 'README.md'), 'utf8').matchAll(/```sql\n([\s\S]*?)```/g),
+    ].flatMap((block) => splitStatements(block[1] ?? ''));
+    for (const policy of placePolicies) expect(pasted).toContain(policy);
   });
 
   it('grants anon SELECT on the three guest-read tables and nothing on any other (#28)', () => {

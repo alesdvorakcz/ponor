@@ -28,12 +28,14 @@
 --    per place) included — what any free account reads today.
 --    The guest policies are separate from the signed-in ones on purpose: #54 gives the two
 --    roles different rules (a place in review is its creator's alone, and a guest is nobody's
---    creator), and one policy per role is where that difference will live.
+--    creator), and one policy per role is where that difference lives. Since #54 a guest reads
+--    a place once it is public (`approved_at` set), and every region.
 
--- 2. A CREATOR MAY EDIT THE SITE THEY CREATED; NOBODY ELSE MAY. That is §5 verbatim —
---    "the creator and the admin edit its facts, everyone else taps *suggest a
---    correction*" — and `suggest_site_edit` (file 6) is what the everyone-else half routes
---    through, landing a suggestion in `public.site_edits` (file 5) rather than an UPDATE.
+-- 2. A CREATOR MAY EDIT THE SITE THEY CREATED UNTIL IT IS PUBLIC; NOBODY ELSE MAY. §5 said "the
+--    creator and the admin edit its facts, everyone else taps *suggest a correction*", and
+--    `suggest_site_edit` (file 6) is what the everyone-else half routes through, landing a
+--    suggestion in `public.site_edits` (file 5) rather than an UPDATE. #54 narrowed the first
+--    half: once a place is public the creator suggests too, and only the admin edits it.
 --
 -- 3. NOTHING IS EVER HARD-DELETED, AND THAT IS ENFORCED TWICE. §5 says community rows are
 --    never hard-deleted and §7 says deletion propagates as a tombstone, so `deleted_at`
@@ -178,10 +180,14 @@ create policy dive_samples_update_own on public.dive_samples
   with check (user_id = (select auth.uid()));
 
 -- ─── dive_sites — community ──────────────────────────────────────────────────────────
--- SELECT is unfiltered for a signed-in reader, including `merged` and `hidden` rows and
--- tombstoned ones: §7's pull has to deliver a merge and a deletion for the client to act
--- on, and a policy that hid them would leave every device holding the row forever. Which
--- rows a diver is *shown* is the client's question, not the database's.
+-- SELECT: a place that has never been public is its creator's alone (#54) — in review
+-- (`pending`), kept to themselves or turned down (`private`). Once it is public (`approved_at`
+-- set) every signed-in reader sees it, and goes on seeing it when it is later `merged`,
+-- `hidden` or tombstoned: §7's pull has to deliver a merge and a deletion for the client to act
+-- on, and a policy that hid them would leave every device holding the row forever. That is why
+-- the rule reads `approved_at` and not `status`. Which of those rows a diver is *shown* is the
+-- client's question, not the database's. `pull_changes`, `pull_catalogue` and the searches run
+-- as the caller and follow this; `site_details` (file 9) runs as its owner and asks it itself.
 --
 -- INSERT is open to any signed-in user (§5) but pins `created_by` to the inserter, so
 -- nobody can file a site under someone else's name — which matters because that column
@@ -213,30 +219,35 @@ grant
 drop policy if exists dive_sites_select_signed_in on public.dive_sites;
 create policy dive_sites_select_signed_in on public.dive_sites
   for select to authenticated
-  using (true);
+  using (approved_at is not null or created_by = (select auth.uid()));
 
--- A guest reads it too (#28) — SELECT only, through a policy of its own (decision 1 above), and
--- unfiltered for the reason above: a guest's download (`pull_catalogue`, file 4) has to deliver a
--- merge and a deletion as much as a signed-in pull does, or a guest's dive would keep pointing at
--- a duplicate an admin merged away.
+-- A guest reads it too (#28) — SELECT only, through a policy of its own (decision 1 above): every
+-- place that has been public, for the reason above. A guest's download (`pull_catalogue`, file 4)
+-- has to deliver a merge and a deletion as much as a signed-in pull does, or a guest's dive would
+-- keep pointing at a duplicate an admin merged away. A guest is nobody's creator, and a guest's
+-- own places stay on the phone until the first sign-in pushes them (#54).
 grant select on table public.dive_sites to anon;
 
 drop policy if exists dive_sites_select_guest on public.dive_sites;
 create policy dive_sites_select_guest on public.dive_sites
   for select to anon
-  using (true);
+  using (approved_at is not null);
 
 drop policy if exists dive_sites_insert_own on public.dive_sites;
 create policy dive_sites_insert_own on public.dive_sites
   for insert to authenticated
   with check (created_by = (select auth.uid()));
 
+-- UPDATE: the creator, while the place is theirs alone (#54) — never public, and `pending` or
+-- `private`. A public place is locked, for its creator too and after they are trusted: a
+-- correction to it is a suggestion like anyone's, and only the admin, who writes as the owner,
+-- changes it. A `merged` or `hidden` place is the admin's whether or not it was ever public.
 -- The `with check` half stops a creator handing their site to somebody else — or, more
 -- usefully, stops them clearing `created_by` to null and locking themselves out.
 drop policy if exists dive_sites_update_creator on public.dive_sites;
 create policy dive_sites_update_creator on public.dive_sites
   for update to authenticated
-  using (created_by = (select auth.uid()))
+  using (created_by = (select auth.uid()) and approved_at is null and status in ('pending', 'private'))
   with check (created_by = (select auth.uid()));
 
 -- ─── dive_centers — community, identical model to dive_sites ─────────────────────────
@@ -256,15 +267,16 @@ grant
 drop policy if exists dive_centers_select_signed_in on public.dive_centers;
 create policy dive_centers_select_signed_in on public.dive_centers
   for select to authenticated
-  using (true);
+  using (approved_at is not null or created_by = (select auth.uid()));
 
--- A guest reads it too (#28) — SELECT only, through a policy of its own (decision 1 above).
+-- A guest reads it too (#28) — SELECT only, through a policy of its own (decision 1 above), and
+-- a centre once it has been public, as a site (#54).
 grant select on table public.dive_centers to anon;
 
 drop policy if exists dive_centers_select_guest on public.dive_centers;
 create policy dive_centers_select_guest on public.dive_centers
   for select to anon
-  using (true);
+  using (approved_at is not null);
 
 drop policy if exists dive_centers_insert_own on public.dive_centers;
 create policy dive_centers_insert_own on public.dive_centers
@@ -274,7 +286,7 @@ create policy dive_centers_insert_own on public.dive_centers
 drop policy if exists dive_centers_update_creator on public.dive_centers;
 create policy dive_centers_update_creator on public.dive_centers
   for update to authenticated
-  using (created_by = (select auth.uid()))
+  using (created_by = (select auth.uid()) and approved_at is null and status in ('pending', 'private'))
   with check (created_by = (select auth.uid()));
 
 -- ─── dive_regions — community, read-only to every client (#91) ───────────────────────

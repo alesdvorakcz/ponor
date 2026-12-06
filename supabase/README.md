@@ -869,6 +869,48 @@ grant
   on table public.dive_centers to authenticated;
 ```
 
+**Who sees a place.** File 3's SELECT and UPDATE policies on both catalogue tables read `approved_at`
+now: a place that has never been public is its creator's alone, to read and to edit, and a public one
+is the admin's to change. **Paste this only once the review columns exist and every place that was
+public before #54 has its `approved_at`**: pasted before, each of those places disappears from every
+phone but its creator's, and every imported one (it has no creator) from everyone's. Files 6 and 9
+follow it, whole: their searches offer a diver their own place in review, and `site_details` asks the
+same question as the policies. Pasted again it changes nothing.
+
+```sql
+drop policy if exists dive_sites_select_signed_in on public.dive_sites;
+create policy dive_sites_select_signed_in on public.dive_sites
+  for select to authenticated
+  using (approved_at is not null or created_by = (select auth.uid()));
+
+drop policy if exists dive_sites_select_guest on public.dive_sites;
+create policy dive_sites_select_guest on public.dive_sites
+  for select to anon
+  using (approved_at is not null);
+
+drop policy if exists dive_sites_update_creator on public.dive_sites;
+create policy dive_sites_update_creator on public.dive_sites
+  for update to authenticated
+  using (created_by = (select auth.uid()) and approved_at is null and status in ('pending', 'private'))
+  with check (created_by = (select auth.uid()));
+
+drop policy if exists dive_centers_select_signed_in on public.dive_centers;
+create policy dive_centers_select_signed_in on public.dive_centers
+  for select to authenticated
+  using (approved_at is not null or created_by = (select auth.uid()));
+
+drop policy if exists dive_centers_select_guest on public.dive_centers;
+create policy dive_centers_select_guest on public.dive_centers
+  for select to anon
+  using (approved_at is not null);
+
+drop policy if exists dive_centers_update_creator on public.dive_centers;
+create policy dive_centers_update_creator on public.dive_centers
+  for update to authenticated
+  using (created_by = (select auth.uid()) and approved_at is null and status in ('pending', 'private'))
+  with check (created_by = (select auth.uid()));
+```
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its

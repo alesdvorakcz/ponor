@@ -8,7 +8,8 @@ import { matchParen, parseFunctionSql, qualifiedReferences, readMigrationFile, r
  * review notes) and `site_details`, the one door a phone reads the rich row through. Guests use
  * that door too (#28), so it runs as its owner — the second `security definer` function in this
  * schema, after `delete_account` — and everything that makes that safe is a property of its text:
- * it reads one table, by its one argument, and names every key it returns. This file holds the SQL
+ * it reads one table, by its one argument, asks the site's own row whether the caller may see it
+ * (#54), and names every key it returns. This file holds the SQL
  * to those properties. Like the other parity suites it executes nothing; the throwaway Postgres run
  * in #91's PR is what showed the SQL runs and refuses what it says.
  */
@@ -87,10 +88,18 @@ describe('site_details serves one site\'s researched detail (#91)', () => {
     expect(details.body).toContain("'updated_at', public.iso_z(d.updated_at)");
   });
 
-  it('reads one table, by its one argument', () => {
+  it('reads one table, by its one argument, and the site only to ask whether the caller may see it (#54)', () => {
     expect(details.args).toBe('p_site_id uuid');
-    expect([...new Set(qualifiedReferences(details.body, 'public'))].sort()).toEqual([DETAILS, 'iso_z']);
-    expect(details.body).toMatch(/from public\.dive_site_details as d where d\.site_id = p_site_id;?$/);
+    expect([...new Set(qualifiedReferences(details.body, 'public'))].sort()).toEqual([DETAILS, 'dive_sites', 'iso_z']);
+    // It runs as its owner, so file 3's SELECT policy does not narrow it: the policy's own test does,
+    // on the one site asked for. Research can reach a place while it is in review (#92), and until it
+    // is public that place, its research included, is its creator's alone.
+    const tail = details.body.slice(details.body.lastIndexOf('from public.dive_site_details')).replace(/;$/, '');
+    expect(tail).toBe(
+      'from public.dive_site_details as d where d.site_id = p_site_id ' +
+        'and exists (select 1 from public.dive_sites as s where s.id = p_site_id ' +
+        'and (s.approved_at is not null or s.created_by = (select auth.uid())))',
+    );
   });
 
   it('runs as its owner, with an empty search_path, called the way every client RPC is', () => {

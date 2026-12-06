@@ -46,8 +46,8 @@
 -- closing it after a scrape impossible; #28 is that opening, made in file 3, where it can be
 -- read. **A `security definer` function over that table is how such a decision quietly
 -- changes without being made there**: the function would run as its owner, RLS would not apply
--- to it, and every row — a place in review included, once #54 has them — would be readable by
--- anyone who could call it. So the catalogue functions run as the caller, file 3's SELECT
+-- to it, and every row — a place in review included (#54) — would be readable by anyone who
+-- could call it. So the catalogue functions run as the caller, file 3's SELECT
 -- policies apply to every statement in them, and the decision stays in file 3. `dive_centers` is the same
 -- table under a different name (file 2 gives it the same shape and file 3 the same policy),
 -- so `search_centers` inherits the decision rather than reopening it.
@@ -393,9 +393,11 @@ $$;
 --
 -- WHAT IT WILL NOT SHOW, and the contrast with `pull_changes` is deliberate. A pull delivers
 -- tombstoned, `merged` and `hidden` rows because the device has to be TOLD about them. A
--- search offers a diver something to pick, so it offers only `status = 'active'` rows that are
--- not tombstoned — offering a merged duplicate would re-create the duplicate an admin has just
--- merged away.
+-- search offers a diver something to pick, so it offers only rows that are not tombstoned and
+-- whose status a place can be picked in — offering a merged duplicate would re-create the
+-- duplicate an admin has just merged away. Those are `active`, and since #54 `pending` and
+-- `private` too: file 3's SELECT policy leaves a place in review or kept private to its
+-- creator, and their own place has to be found as they type. Nobody else's is.
 --
 -- THE TWO CRITERIA ARE INDEPENDENT AND AT LEAST ONE IS REQUIRED. A query filters by name; a
 -- position filters by radius (and excludes sites with no pin, which cannot be near anything).
@@ -471,7 +473,7 @@ begin
            end as distance_m
       from public.dive_sites as s
      where s.deleted_at is null
-       and s.status = 'active'
+       and s.status in ('active', 'pending', 'private')
        and (
          v_query is null
          or (
@@ -576,7 +578,7 @@ begin
            end as distance_m
       from public.dive_centers as c
      where c.deleted_at is null
-       and c.status = 'active'
+       and c.status in ('active', 'pending', 'private')
        and (
          v_query is null
          or (
@@ -732,7 +734,9 @@ begin
                (select max(extensions.similarity(public.name_fold(s.name), mine)) from unnest(v_mine) as mine) as by_new_other_name
       ) as scores
      where s.deleted_at is null
-       and s.status = 'active'
+       -- `search_sites`' statuses (see there): a diver's own place in review counts in their own
+       -- duplicate check, and file 3 keeps everybody else's out of it.
+       and s.status in ('active', 'pending', 'private')
        and (p_exclude_id is null or s.id <> p_exclude_id)
        -- Each arm keeps its trigram operator, which is what lets the planner reach the index, and
        -- then holds the score from `scores` to the floor — the same column the rank reads.
