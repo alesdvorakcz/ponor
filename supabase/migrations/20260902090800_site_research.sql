@@ -40,10 +40,16 @@
 -- { text, sources: [n, …] } naming the entries it rests on. A source may be `kind: 'diver'`: an
 -- accepted suggestion (#93 on #54's queue), with no URL. `variants` holds every figure found for a
 -- disputed field — [{ field, values: [{ value, sources }] }] — so the page can say *max depth 30 m;
--- sources give 20–35 m*. Vocabulary words are stored, never checked (§10).
+-- sources give 20–35 m*. `field_sources` (#93) is { field: [n, …] }: for each researched field that
+-- is not a text of its own (`visibility_min_m`, `current`, `suitable_for` …), the numbers of the
+-- sources behind it, which a figure on the page cannot carry itself. Vocabulary words are stored, never checked (§10).
 --
 -- `updated_at` is stamped by whoever writes the row — the import, or the admin in Studio — as on
 -- every table no push writes (file 2's comment on `dive_regions`).
+--
+-- A project that has this file from before #93 gets `field_sources` by `alter table … add column if
+-- not exists` (supabase/README.md, *Applying #93*), since `create table if not exists` skips a table
+-- that exists.
 --
 -- RE-RUNNING: `create table if not exists`, `create index if not exists`, the idempotent RLS
 -- statements and `create or replace function`, so pasting this file twice changes nothing. It needs
@@ -67,6 +73,7 @@ create table if not exists public.dive_site_details (
   source_level jsonb,
   notice_text jsonb,
   sources jsonb not null default '[]'::jsonb,
+  field_sources jsonb not null default '{}'::jsonb,
   researched_at timestamptz,
   research_version integer,
   created_at timestamptz not null default now(),
@@ -202,6 +209,7 @@ as $$
     'source_level', d.source_level,
     'notice_text', d.notice_text,
     'sources', d.sources,
+    'field_sources', d.field_sources,
     'researched_at', public.iso_z(d.researched_at),
     'research_version', d.research_version,
     'updated_at', public.iso_z(d.updated_at)

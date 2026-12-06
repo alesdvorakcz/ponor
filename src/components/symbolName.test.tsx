@@ -12,7 +12,7 @@ import { PROFILE_NOTICE_GLYPH } from '../screens/AddProfileScreen';
 import { ADD_PROFILE_GLYPH, DELETE_DIVE_GLYPH } from '../screens/DiveDetailScreen';
 import { LOG_DIVE_GLYPH, SEARCH_GLYPH } from '../screens/DivesScreen';
 import { CLOSE_CENTERS_GLYPH } from '../screens/DiveCentersScreen';
-import { CLOSE_SITES_GLYPH } from '../screens/DiveSitesScreen';
+import { CLEAR_REGION_GLYPH, CLOSE_SITES_GLYPH } from '../screens/DiveSitesScreen';
 import { CURRENT_POSITION_GLYPH } from '../screens/NewPlaceScreen';
 import { CREATE_PLACE_GLYPH, PICKED_PLACE_GLYPH, PICKER_SEARCH_GLYPH } from '../screens/PlacePickerScreen';
 import { CLOSE_SEARCH_GLYPH } from '../screens/SearchScreen';
@@ -241,6 +241,9 @@ const NAMED_GLYPHS = [
   // The *Add profile* page's pairing sheet (#25, strip 4): the check on the chosen card. Missing,
   // nothing would say which cylinder a gas goes to on Android and in a browser.
   ['pairing sheet’s chosen-card check', PAIRING_CHOSEN_GLYPH, 'check'],
+  // The Sites directory's inverted *Region* pill (#93): the × that clears the filter. Missing, the
+  // pill would hold an empty 48 box on Android and in a browser.
+  ['sites directory’s region clear', CLEAR_REGION_GLYPH, 'close'],
 ] as const;
 
 it.each(NAMED_GLYPHS)('gives the %s an Android and a web name, not just an iOS one', (_label, symbol, material) => {

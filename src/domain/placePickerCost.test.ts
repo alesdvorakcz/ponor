@@ -1,5 +1,6 @@
 import { dive } from './diveFixture';
 import { pickerGroups, type PickerInput, type PickerPlace, type PlaceKind } from './placePicker';
+import { foldedRegionNames } from './regions';
 import { type Dive } from './types';
 
 /**
@@ -55,6 +56,7 @@ const base = (kind: PlaceKind, dives: readonly Dive[]): PickerInput => ({
   nearSite: null,
   viewer: { signedIn: false, userId: null },
   today: '2026-12-01',
+  foldedRegionNames: new Map(),
 });
 
 it.each(['site', 'center'] as const)('reads each dive’s pairing once per logbook, not once per %s row', (kind) => {
@@ -80,4 +82,38 @@ it.each(['site', 'center'] as const)('sees a dive logged while the %s picker is 
   const there = kind === 'site' ? dive({ siteId: 'p0' }) : dive({ centerId: 'p0' });
   const groups = pickerGroups(base(kind, [...dives, there]));
   expect(groups.find((g) => g.key === 'dived')?.rows.map((r) => r.id)).toEqual(['p0']);
+});
+
+/**
+ * **A region's name is folded once per region list, never per row or per keystroke** (#93's review).
+ * Every place below is in the Red Sea and none is named after it, so a search that folded the region
+ * name for each row whose own names miss would fold it once per place per keystroke — the repeated
+ * fold #36 removed for the rows' own names. Counted on `normalize`, which `foldForMatching` calls
+ * once per fold, for the one receiver only that region's name produces.
+ */
+it('folds a region’s name once, however many places and keystrokes search it', () => {
+  const regionPlaces = places.map((p) => ({ ...p, regionId: 'r-red' }));
+  const normalize = jest.spyOn(String.prototype, 'normalize');
+  try {
+    const folded = foldedRegionNames([
+      {
+        id: 'r-red',
+        name: 'Red Sea',
+        countries: [],
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+        deletedAt: null,
+      },
+    ]);
+    const input = { ...base('site', []), places: regionPlaces, foldedRegionNames: folded };
+    // Queries that are not the region's name itself, so the one receiver counted below is the
+    // region's own fold and never the query's.
+    expect(pickerGroups({ ...input, query: 'red' })[0]?.rows).toHaveLength(PLACES);
+    pickerGroups({ ...input, query: 'red s' });
+    pickerGroups({ ...input, query: 'sea' });
+    const regionFolds = normalize.mock.contexts.filter((receiver) => String(receiver) === 'red sea');
+    expect(regionFolds).toHaveLength(1);
+  } finally {
+    normalize.mockRestore();
+  }
 });

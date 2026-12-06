@@ -1,7 +1,7 @@
 import type { ExpiryState } from '../domain/certifications';
 import { cylinderName, isBackGas, namedCylinder } from '../domain/cylinders';
 import { timeOut } from '../domain/derived';
-import { isCalendarDate } from '../domain/datetime';
+import { isCalendarDate, localDateToCalendarDate } from '../domain/datetime';
 // **A type, and `import type` is what keeps that true.** `domain/logbookStats.ts` imports
 // `isDisplayableDepth` from this module — the app's one owner of "can this depth be shown" —
 // so a value import back the other way would be a real runtime cycle. This specifier is erased
@@ -21,6 +21,10 @@ import { wordsOf } from '../domain/words';
 // `logbookStats`, so only the shape of a picker row may come back.
 import type { PickerGroupKey, PickerRow, PlaceKind, Provenance } from '../domain/placePicker';
 import type { InlineSuggestedField, SuggestedField, SuggestionHistory } from '../domain/suggest';
+// A value since #93 (`listMark`), and safe as one: `domain/sitePage.ts` imports nothing from the app
+// but `domain/types.ts` and a type.
+import { listMark, type CreditLine, type ListMark, type VariantFigures, type VariantRow } from '../domain/sitePage';
+import type { SiteSource } from '../domain/siteDetails';
 import {
   CONDITION_SCALE_VALUES,
   CONFIGURATION_VALUES,
@@ -63,6 +67,7 @@ import {
   figureText,
   UNIT_SYSTEMS,
   unitLabel,
+  type Quantity,
   type UnitSystem,
 } from './units';
 
@@ -490,6 +495,21 @@ export function formatPlaceProvenance(provenance: Provenance): string {
 }
 
 /**
+ * **Research's one word on a list row** (#93, strip 5) — `unconfirmed` or `diving prohibited`, lower
+ * case, as the meta line's other words are. `listMark` (domain/sitePage.ts) decides which, and that
+ * a grave says nothing outside its page.
+ */
+export function formatMarkWord(mark: ListMark): string {
+  return t(`site.metaWord.${mark}`);
+}
+
+/** A middot line of whatever parts are there, or null for none. */
+function metaLine(parts: readonly (string | null)[]): string | null {
+  const present = parts.filter((part): part is string => part !== null && part !== '');
+  return present.length === 0 ? null : present.join(METADATA_SEPARATOR);
+}
+
+/**
  * **A picker group's header** — "Dived here", "Other sites · 3", "Near you · within 50 km",
  * "Near Vrak Teti" — uppercased by the cluster label it is drawn in. `count` is the number of
  * rows while something is typed (the design's *DIVED HERE · 2*) and `null` otherwise, when a
@@ -545,6 +565,11 @@ export function withAlsoCalled(name: string | null, line: string | null): string
  * - `nearSite`: where it came from. The distance trails the row and the heading names the site, so
  *   `3.4 km from Vrak Teti` said both a second time (owner's call, PR #35).
  *
+ * **Research's mark is one word where *community* and *added by you* sit** (#93, strip 5):
+ * `community · unconfirmed · GB`. A dived row says no provenance, so there the word leads its line —
+ * `unconfirmed · 4 dives · last 18 May 2026`, `diving prohibited · dived · 4 dives` — and a place
+ * found by its region says nothing about the region. A grave says nothing here (`listMark`).
+ *
  * In every group, a row the query found by another name says which first (`withAlsoCalled`).
  */
 export function formatPickerMeta(
@@ -553,21 +578,22 @@ export function formatPickerMeta(
   kind: PlaceKind,
   wording: PickerWording,
 ): string | null {
+  const mark = row.mark === null ? null : formatMarkWord(row.mark);
   const line = ((): string | null => {
     switch (group) {
       case 'dived':
-        return row.dived === null ? null : formatSuggestionMeta(row.dived, kind === 'site' ? 'siteName' : 'centerName');
-      case 'other': {
-        const parts = [formatPlaceProvenance(row.provenance)];
-        if (row.country !== null && row.country !== '') parts.push(row.country);
-        return parts.join(METADATA_SEPARATOR);
-      }
+        return metaLine([
+          mark,
+          row.dived === null ? null : formatSuggestionMeta(row.dived, kind === 'site' ? 'siteName' : 'centerName'),
+        ]);
+      case 'other':
+        return metaLine([formatPlaceProvenance(row.provenance), mark, row.country]);
       case 'near':
         return row.dived === null
-          ? formatPlaceProvenance(row.provenance)
-          : `${t('picker.dived')}${METADATA_SEPARATOR}${formatDiveCount(row.dived.dives)}`;
+          ? metaLine([formatPlaceProvenance(row.provenance), mark])
+          : metaLine([mark, t('picker.dived'), formatDiveCount(row.dived.dives)]);
       case 'nearSite':
-        return formatPlaceProvenance(row.provenance);
+        return metaLine([formatPlaceProvenance(row.provenance), mark]);
     }
   })();
   return withAlsoCalled(row.alsoCalled, line);
@@ -637,12 +663,19 @@ export function formatCreatePlaceMeta(kind: PlaceKind, signedIn: boolean): strin
  * The depth is the SITE's own (§6: *"`max_depth_m` (site depth)"*), not any dive's, which is
  * why it comes last and carries no `deepest` — that word belongs to `formatSiteSummary`, where
  * the figure really is the deepest of something.
+ *
+ * **Research's mark leads it** (#93, strip 5) — `unconfirmed · Croatia · Boat` — on the Map's sheet
+ * for a place the diver dived and, through `formatSiteRow`, in the Sites directory: one word, from
+ * `listMark`, so a grave says nothing outside its page. An undived place's mark on the Map opens the
+ * page itself, which has the card.
  */
 export function formatSiteFacts(
-  site: Pick<DiveSite, 'country' | 'entry' | 'salinity' | 'waterBody' | 'maxDepthM'>,
+  site: Pick<DiveSite, 'country' | 'entry' | 'salinity' | 'waterBody' | 'maxDepthM' | 'research' | 'notice'>,
   system: UnitSystem,
 ): string | null {
   const parts: string[] = [];
+  const mark = listMark(site);
+  if (mark !== null) parts.push(formatMarkWord(mark));
   if (site.country !== null && site.country !== '') parts.push(site.country);
 
   // Every way in the site offers (#31: a set), each in the word a dive logged there reads.
@@ -1737,9 +1770,12 @@ export function formatCenterRow(center: Pick<DiveCenter, 'country'>, dives: numb
  *
  * Null rather than `''`, so a caller draws no line at all instead of an empty one — the contract
  * `formatSiteFacts` and `formatCenterRow` already keep.
+ *
+ * **First in the line, research's mark** (#93, strip 5): the facts half leads with it, and this row
+ * has no provenance word for it to follow — `unconfirmed · CZ · Shore · 3 dives`.
  */
 export function formatSiteRow(
-  site: Pick<DiveSite, 'country' | 'entry' | 'salinity' | 'waterBody' | 'maxDepthM'>,
+  site: Pick<DiveSite, 'country' | 'entry' | 'salinity' | 'waterBody' | 'maxDepthM' | 'research' | 'notice'>,
   dives: number,
   system: UnitSystem,
 ): string | null {
@@ -2203,4 +2239,206 @@ export function countryName(code: string | null): string | null {
   const names = activeLanguage() === 'cs' ? COUNTRY_NAMES.cs : COUNTRY_NAMES.en;
   // `?? null` stays: `noUncheckedIndexedAccess` types the lookup `string | undefined`.
   return Object.hasOwn(names, key) ? (names[key] ?? null) : null;
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// The site page's researched detail (#93)
+// ---------------------------------------------------------------------------------------------
+
+/** What a site range measures: its own depth, the water's visibility, or the water's warmth. */
+export type SiteRangeKind = 'depth' | 'visibility' | 'temperature';
+
+/** Visibility is a distance through water, read in the depth pair's words (m / ft). */
+const SITE_RANGE_QUANTITY: Record<SiteRangeKind, Quantity> = {
+  depth: 'depth',
+  visibility: 'depth',
+  temperature: 'temperature',
+};
+
+/** A site range end it can show: finite, and for a length not below nothing (`isDisplayableDepth`). */
+function siteRangeEnd(value: number | null, kind: SiteRangeKind): value is number {
+  if (!isFiniteNumber(value)) return false;
+  return kind === 'temperature' || isDisplayableDepth(value);
+}
+
+/**
+ * **A place's figure as a span — `5–30 m`, `10–25 m`, `23–28 °C`** — or the one figure when only one
+ * end is known or both read alike, and `null` with neither.
+ *
+ * A catalogue figure is no gauge reading, so it is **never padded**: `42 m`, not the `42.0 m` a
+ * dive's depth reads to — `formatDepthBandRange`'s argument for a band boundary, and how the board
+ * draws every site range. It is still read to the pair's own precision (one decimal metric, whole
+ * feet) in the diver's units, the unit once after the pair, the en dash unpadded, the lower figure
+ * first. A depth takes no band colour wherever it is drawn (§0.1): it is a fact about a place.
+ */
+export function formatSiteRange(
+  min: number | null,
+  max: number | null,
+  kind: SiteRangeKind,
+  system: UnitSystem,
+): string | null {
+  const quantity = SITE_RANGE_QUANTITY[kind];
+  const figures = [min, max]
+    .filter((value): value is number => siteRangeEnd(value, kind))
+    .map((value) => displayNumber(quantity, value, system));
+  if (figures.length === 0) return null;
+  const low = Math.min(...figures);
+  const high = Math.max(...figures);
+  const unit = unitLabel(quantity, system);
+  return low === high ? `${figureText(low)} ${unit}` : `${figureText(low)}–${figureText(high)} ${unit}`;
+}
+
+/** The span kind behind each row a variants line can stand under; the single-value rows have none. */
+const VARIANT_RANGE: Record<VariantRow, SiteRangeKind | null> = {
+  visibility: 'visibility',
+  water: 'temperature',
+  siteDepth: 'depth',
+  current: null,
+  wreck: null,
+  waterBody: null,
+};
+
+/** The words research gives a place's current (`SiteConditions.current`). */
+const SITE_CURRENTS = ['none', 'mild', 'moderate', 'strong', 'variable'] as const;
+
+/** A place's current as its word — `Mild` — or, for a word this build does not know, the word
+ * itself (§10's store-and-flag, `known`'s note). */
+export function formatSiteCurrent(word: string): string {
+  return (SITE_CURRENTS as readonly string[]).includes(word)
+    ? t(`site.current.${word}` as TranslationKey)
+    : capitalize(word);
+}
+
+/** One figure of a single-value variant: a current or a water body in its words, a year as a year. */
+function variantValue(value: number | string, row: VariantRow): string {
+  if (typeof value === 'number') return row === 'wreck' ? String(value) : figureText(value);
+  if (row === 'current') return formatSiteCurrent(value);
+  if (row === 'waterBody') return formatWaterBody(value as WaterBody) ?? value;
+  return value;
+}
+
+/**
+ * **The muted line under a disputed row** (strip 3's pick A): *sources give …*, with no numbers of
+ * its own — the section's *Sources* line carries them.
+ *
+ * A quantity's **spread** reads lowest to highest (`sources give 10–40 m`); a site depth's two
+ * **ends** are separate facts and read apart, joined by ` … ` (`sources give 5–9 m … 28–35 m`), an
+ * undisputed end as its one figure; a single value (a current, a wreck's year, a water body) is the
+ * figures as a **list**, joined by `, `. Every figure goes through the row's own formatter.
+ */
+export function formatVariants(figures: VariantFigures, row: VariantRow, system: UnitSystem): string {
+  const kind = VARIANT_RANGE[row];
+  let value: string;
+  switch (figures.kind) {
+    case 'spread':
+      value =
+        (kind === null ? null : formatSiteRange(figures.low, figures.high, kind, system)) ??
+        `${figureText(figures.low)}–${figureText(figures.high)}`;
+      break;
+    case 'ends':
+      value = [figures.shallow, figures.deep]
+        .map((end) =>
+          Array.isArray(end) ? formatSiteRange(end[0], end[1], 'depth', system) : formatSiteRange(end, null, 'depth', system),
+        )
+        .filter((end): end is string => end !== null)
+        .join(' … ');
+      break;
+    case 'list':
+      value = figures.values.map((entry) => variantValue(entry, row)).join(', ');
+      break;
+  }
+  return t('site.sourcesGive', { value });
+}
+
+/** The months by name (`site.monthNames.*`), January first — not `MONTH_KEYS`, which Czech writes
+ * as numerals for its dates. */
+const MONTH_NAME_KEYS = [
+  'site.monthNames.jan', 'site.monthNames.feb', 'site.monthNames.mar', 'site.monthNames.apr',
+  'site.monthNames.may', 'site.monthNames.jun', 'site.monthNames.jul', 'site.monthNames.aug',
+  'site.monthNames.sep', 'site.monthNames.oct', 'site.monthNames.nov', 'site.monthNames.dec',
+] as const satisfies readonly TranslationKey[];
+
+/**
+ * The months a *Best months* strip marks, for a screen reader — `June, July, August` / `červen,
+ * červenec, srpen` — in the calendar's order, each once, and nothing that is not a month.
+ */
+export function formatMonthsLabel(months: readonly number[]): string {
+  return [...new Set(months)]
+    .filter((month) => Number.isInteger(month) && month >= 1 && month <= 12)
+    .sort((a, b) => a - b)
+    .map((month) => t(MONTH_NAME_KEYS[month - 1]!))
+    .join(', ');
+}
+
+/**
+ * **The line under a site's name — `Indonesia · Bali`** (#93): its country named in the app's
+ * language (`countryName`), a code it cannot name kept as stored, and its region's English name as
+ * stored (§10: region names are English until a column is added). Either alone; `null` for neither.
+ */
+export function formatRegionLine(country: string | null, regionName: string | null): string | null {
+  const code = country?.trim() ?? '';
+  const parts = [code === '' ? null : (countryName(code) ?? code), regionName?.trim() || null].filter(
+    (part): part is string => part !== null,
+  );
+  return parts.length === 0 ? null : parts.join(METADATA_SEPARATOR);
+}
+
+/**
+ * The day a stored stamp fell on, as the app writes a date — a calendar date as it is, a timestamp
+ * as the day it was on this phone's clock (`localDateToCalendarDate`) — or the stamp itself when it
+ * is neither, rather than an invented date (`formatDiveDate`'s stance).
+ */
+export function formatStampDate(stamp: string): string {
+  const value = stamp.trim();
+  if (isCalendarDate(value)) return formatDiveDate(value);
+  const day = localDateToCalendarDate(new Date(value));
+  return day === null ? value : formatDiveDate(day);
+}
+
+type SourceWords = Pick<SiteSource, 'title' | 'publisher' | 'url' | 'readAt'>;
+
+/** A web address's host, or `null` for text that is not one. */
+function hostOf(url: string): string | null {
+  try {
+    const host = new URL(url).host;
+    return host === '' ? null : host;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What a numbered source is called on the page: its title, else its publisher, else its address's
+ * host (the address itself when it is none), else nothing — the number still stands for it.
+ */
+export function formatSourceTitle(source: SourceWords): string | null {
+  if (source.title !== null) return source.title;
+  if (source.publisher !== null) return source.publisher;
+  if (source.url !== null) return hostOf(source.url) ?? source.url;
+  return null;
+}
+
+/** The muted line under a source's title — `Wikipedia · read 1 Dec 2026` — the publisher only when
+ * the title is not already it; `null` with nothing to say. */
+export function formatSourceMeta(source: SourceWords): string | null {
+  const parts = [
+    source.title !== null ? source.publisher : null,
+    source.readAt === null ? null : t('site.sourceRead', { date: formatStampDate(source.readAt) }),
+  ].filter((part): part is string => part !== null);
+  return parts.length === 0 ? null : parts.join(METADATA_SEPARATOR);
+}
+
+/** One line of a page's credit (`creditLines`, domain/sitePage.ts) in words. */
+export function formatCreditLine(line: CreditLine): string {
+  switch (line.kind) {
+    case 'researched':
+      return t('site.credit.researched', { date: formatStampDate(line.at), count: line.count });
+    case 'osm':
+      return t('site.credit.osm');
+    case 'saved':
+      // The copy's age and that it could not be refreshed — never *offline*: a failed fetch cannot
+      // tell a phone offline from a paused server (§10's rule from #8).
+      return t('site.credit.saved', { date: formatStampDate(line.at) });
+  }
 }

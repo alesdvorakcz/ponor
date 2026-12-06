@@ -55,9 +55,59 @@ const DETAIL_KEYS = [
   'sources',
 ];
 
-/** `dive_site_details`' columns for one result, without the site id. */
-export const detailsRow = (result) => ({
+/** Distinct numbers, smallest first. */
+const ascending = (numbers) => [...new Set(numbers)].sort((a, b) => a - b);
+
+/**
+ * The numbers of the sources behind each researched field (#93), keyed by research's own field names,
+ * so the page decides which fields make a row: the description's from the compact part, every other
+ * field's from its published facts, and `suitable_for`'s from the facts our rating rests on
+ * (`suitable_for_basis`, which the finish only lets name published facts). A field no source backs is
+ * left out.
+ */
+export const fieldSourcesOf = (result) => {
+  const published = result.facts.filter((fact) => fact.published === true);
+  const byField = new Map();
+  for (const fact of published) byField.set(fact.field, [...(byField.get(fact.field) ?? []), fact.source.n]);
+  const basis = new Set(result.compact.suitable_for_basis);
+  const out = {};
+  const description = ascending(result.compact.description?.sources ?? []);
+  if (description.length > 0) out.description = description;
+  for (const [field, numbers] of byField) out[field] = ascending(numbers);
+  const suitable = ascending(published.filter((fact) => basis.has(fact.id)).map((fact) => fact.source.n));
+  if (suitable.length > 0) out.suitable_for = suitable;
+  return out;
+};
+
+/**
+ * The `field_sources` keys that stand for a column of the compact catalogue, and that column. The page
+ * shows the place's value there, which is not research's where the admin's correction is kept, or where
+ * research found none and OSM's stands. Every other key is a field of the detail, research's own.
+ */
+export const COMPACT_SOURCE_COLUMNS = {
+  description: 'description',
+  alt_name: 'alt_names',
+  min_depth_m: 'min_depth_m',
+  max_depth_m: 'max_depth_m',
+  site_types: 'site_types',
+  entry: 'entry',
+  water_body: 'water_body',
+  suitable_for: 'suitable_for',
+  wreck_sunk_year: 'wreck_sunk_year',
+};
+
+/**
+ * `dive_site_details`' columns for one result, without the site id. `decided(column)` says whether the
+ * place holds the value research decided for a compact column (planImport knows); a key standing for one
+ * it does not is left out of `field_sources`, so no sources are credited with a value they did not give.
+ */
+export const detailsRow = (result, decided = () => true) => ({
   ...Object.fromEntries(DETAIL_KEYS.map((key) => [key, result.details[key]])),
+  field_sources: Object.fromEntries(
+    Object.entries(fieldSourcesOf(result)).filter(
+      ([key]) => !Object.hasOwn(COMPACT_SOURCE_COLUMNS, key) || decided(COMPACT_SOURCE_COLUMNS[key]),
+    ),
+  ),
   researched_at: result.researched_at,
   research_version: result.research_version,
 });

@@ -173,6 +173,11 @@ create table if not exists public.dive_regions (
 -- admin, never by a phone**: `push_changes` leaves them out as it leaves out `status`, and whoever
 -- writes one stamps `updated_at = now()` in the same update so every phone pulls it.
 --
+-- #93's `source` (on this table and `dive_centers`): `osm` for a place imported from OpenStreetMap,
+-- null for a diver's or the admin's own place. A word, never checked (§10). Like `region_id`, it is
+-- the import's to write and never a phone's: `push_changes` leaves it out, and whoever writes it
+-- stamps `updated_at = now()` in the same update so every phone pulls it.
+--
 -- `created_by` is this table's ownership column — it is what RLS keys on, and what makes
 -- "the creator edits its facts, everyone else suggests a correction" (§5) enforceable. It
 -- defaults to `auth.uid()` so a client need not send it, and it is nullable on purpose:
@@ -198,6 +203,7 @@ create table if not exists public.dive_sites (
   min_depth_m double precision,
   research text,
   notice text,
+  source text,
   created_by uuid default auth.uid() references auth.users (id) on delete set null,
   status text not null default 'active',
   merged_into uuid references public.dive_sites (id),
@@ -224,6 +230,7 @@ create table if not exists public.dive_centers (
   services jsonb not null default '[]'::jsonb,
   agencies jsonb not null default '[]'::jsonb,
   description text,
+  source text,
   created_by uuid default auth.uid() references auth.users (id) on delete set null,
   status text not null default 'active',
   merged_into uuid references public.dive_centers (id),

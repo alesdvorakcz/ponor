@@ -261,6 +261,8 @@ $$;
 --     carries its key) protects a column from a build that does not know it, not from one that
 --     does: a diver's unsent edit of their own site holds the null the phone had before research
 --     ran, and would overwrite what research set. So push leaves all three alone, as `status`.
+--   · dive_sites.source and dive_centers.source (#93) — where an imported place came from (`osm`).
+--     The import writes it; a phone never does, for the reason above, so push leaves it alone.
 --   · dive_sites.status / merged_into and the same pair on dive_centers — §5 makes the merge
 --     queue the ADMIN's, worked in Studio: "an admin setting status to merged with
 --     merged_into pointing at the survivor". A device holding a stale catalogue copy must not
@@ -268,6 +270,17 @@ $$;
 --     whole-row last-write-wins would otherwise do. §7's LWW is about one diver's own devices
 --     disagreeing; these two columns have a third author. New rows get `status = 'active'`
 --     from the column default.
+--   Since #93 the grants enforce this list on the two community tables as well as the push's
+--   leaving it out: file 3 gives `authenticated` INSERT and UPDATE there only on the columns the
+--   two upserts below write, so a direct write of `source`, `research`, `notice`, `region_id`,
+--   `status` or `merged_into` through REST is refused (42501). A column added to either upsert
+--   needs its grant in file 3 too, and src/db/syncRpcParity.test.ts fails until it has one.
+--   **On `dive_sites`/`dive_centers`, a column the push writes also needs its `grant insert (…),
+--   update (…) … to authenticated` in the issue's *Applying* paste, ahead of file 4.** A new column
+--   inherits no INSERT or UPDATE, and Postgres checks every column an upsert names when the
+--   statement starts, even with no rows to write — so a file 4 on the project without that grant
+--   fails every diver's push, from every build (42501). syncRpcParity also holds supabase/README.md's
+--   grant statements to both upserts.
 --
 -- TWO OBLIGATIONS THIS PUTS ON THE CLIENT, because RLS enforces them by raising rather than
 -- by ignoring, and §7's push is one transaction — so either one failing takes the diver's

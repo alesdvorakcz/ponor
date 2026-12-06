@@ -11,7 +11,7 @@ const styles = makeStyles('light');
 const WATER = { latitude: 43.09847, longitude: 16.24955 };
 const OTHER_WATER = { latitude: 43.1, longitude: 16.26 };
 const VIS: PickerMapPlace = {
-  row: { id: 'vis', name: 'Vis', country: 'HR', provenance: 'community', dived: null, distanceKm: null, selected: false, alsoCalled: null },
+  row: { id: 'vis', name: 'Vis', country: 'HR', provenance: 'community', dived: null, distanceKm: null, selected: false, alsoCalled: null, mark: null },
   group: 'other',
   point: { latitude: 43.06, longitude: 16.18 },
 };

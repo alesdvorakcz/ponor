@@ -17,6 +17,7 @@ import type {
   WeightsFeel,
 } from '../domain/types';
 import type { Provenance } from '../domain/placePicker';
+import type { ListMark } from '../domain/sitePage';
 import type { InlineSuggestedField } from '../domain/suggest';
 import type { UnitSystem } from '../format/units';
 
@@ -1080,6 +1081,71 @@ export const cs = {
         'Zatím žádné potápěčské lokality. U ponoru klepněte na „Lokalita“ a napište název — lokalitu najdete, nebo vytvoříte novou. Další synchronizace stáhne ty komunitní.',
       noMatches: 'Hledání neodpovídá žádná lokalita.',
       useThisSite: 'Použít tuto lokalitu',
+      conditions: 'Podmínky',
+      expect: 'Co vás čeká',
+      hazards: 'Nebezpečí',
+      history: 'Historie',
+      sources: 'Zdroje',
+      sourcesLine: 'Zdroje {{list}}',
+      sourceRefs: 'zdroje {{list}}',
+      water: 'Voda',
+      bestMonths: 'Nejlepší měsíce',
+      /** *Proud* is masculine, so the adjectives are too. */
+      current: { none: 'Žádný', mild: 'Slabý', moderate: 'Střední', strong: 'Silný', variable: 'Proměnlivý' },
+      sourcesGive: 'zdroje uvádějí {{value}}',
+      /** Leden, únor, březen, duben, květen, červen, červenec, srpen, září, říjen, listopad, prosinec. */
+      monthInitials: 'L Ú B D K Č Č S Z Ř L P',
+      /** Nominative, as a list of months is said. */
+      monthNames: {
+        jan: 'leden',
+        feb: 'únor',
+        mar: 'březen',
+        apr: 'duben',
+        may: 'květen',
+        jun: 'červen',
+        jul: 'červenec',
+        aug: 'srpen',
+        sep: 'září',
+        oct: 'říjen',
+        nov: 'listopad',
+        dec: 'prosinec',
+      },
+      regionLineHint: 'Ukáže potápěčské lokality v tomto regionu',
+      /** *Všechny* agrees with *lokality*; region names stay English as stored (§10). */
+      region: 'Region',
+      regionAll: 'Všechny',
+      regions: 'Regiony',
+      clearRegion: 'Zobrazit všechny regiony',
+      noneInRegion: 'V tomto regionu nejsou žádné lokality.',
+      /** Neuter, as the card names the place (*Nepotvrzené místo*); lower case, as *komunitní* beside it. */
+      metaWord: {
+        unclear: 'nepotvrzené',
+        prohibited: 'potápění zakázáno',
+      } satisfies Record<ListMark, string>,
+      mark: {
+        prohibited: 'Potápění zakázáno',
+        sensitive: 'Hrob nebo pietní místo',
+        unclear: 'Nepotvrzené místo',
+        unclearText:
+          'Nepodařilo se nám ověřit, že se potápí právě tady. Než vyrazíte, ověřte si to u místního centra.',
+      },
+      credit: {
+        researched_one: 'Prozkoumáno {{date}} · {{count, figure}} zdroj. Texty jsou vlastními slovy Ponoru.',
+        researched_few: 'Prozkoumáno {{date}} · {{count, figure}} zdroje. Texty jsou vlastními slovy Ponoru.',
+        researched_many: 'Prozkoumáno {{date}} · {{count, figure}} zdroje. Texty jsou vlastními slovy Ponoru.',
+        researched_other: 'Prozkoumáno {{date}} · {{count, figure}} zdrojů. Texty jsou vlastními slovy Ponoru.',
+        osm: 'Data o místě © přispěvatelé OpenStreetMap, ODbL.',
+        saved: 'Uloženo v telefonu {{date}} · nepodařilo se obnovit',
+      },
+      quietLine: 'Historii, podmínky a zdroje se teď nepodařilo načíst.',
+      sourceRead: 'čteno {{date}}',
+      /** The board's own words for the section and its page. */
+      yourDivesHere: 'Vaše ponory',
+      yourDivesHereCount: 'Vaše ponory · {{count, figure}}',
+      allDivesHere_one: '{{count, figure}} ponor tady',
+      allDivesHere_few: 'Všechny {{count, figure}} ponory tady',
+      allDivesHere_many: 'Všech {{count, figure}} ponorů tady',
+      allDivesHere_other: 'Všech {{count, figure}} ponorů tady',
     },
 
     centre: {

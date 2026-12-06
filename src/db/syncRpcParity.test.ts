@@ -1,7 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import {
   DEVICE_ONLY_COLUMNS,
   DEVICE_ONLY_TABLES,
   matchParen,
+  MIGRATIONS_DIR,
   parseFunctionSql,
   parseReads,
   parseUpserts,
@@ -10,6 +14,7 @@ import {
   qualifiedReferences,
   readMigrationFile,
   readMigrations,
+  splitStatements,
   splitTopLevel,
   statementsOf,
   SYNC_SIDE_EFFECT_TABLES,
@@ -177,10 +182,14 @@ const PUSH_WRITES_NEITHER: Record<string, Record<string, string>> = {
       'would overwrite the region research set.',
     research: "As region_id — research's verdict on the place is the import's and the admin's to write.",
     notice: 'As region_id — whether a place is sensitive or diving is prohibited is research\'s finding.',
+    source:
+      "#93: the import writes where a place came from (`osm`), a diver's or the admin's place has " +
+      'none. As region_id: a phone never authors it, and its unsent edit would overwrite the word.',
   },
   dive_centers: {
     status: 'As dive_sites.status — §5 covers "a site or center" in one sentence.',
     merged_into: 'As dive_sites.merged_into.',
+    source: 'As dive_sites.source — the import writes it, a phone never does.',
   },
 };
 
@@ -649,7 +658,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
       ...Object.values(PUSH_WRITES_NEITHER).flatMap((columns) => Object.values(columns)),
       ...Object.values(PAYLOAD_EXTRAS).flatMap((columns) => Object.values(columns)),
     ];
-    expect(reasons.length).toBe(11);
+    expect(reasons.length).toBe(13);
     expect(reasons.filter((reason) => reason.trim().length < 20)).toEqual([]);
   });
 });
@@ -1317,5 +1326,207 @@ describe("pull_catalogue — a guest's catalogue download (#28)", () => {
     expect(catalogue().body).toContain("'last_pulled_at', public.iso_z(v_until)");
     expect(catalogue().body).toContain("'server_time', public.iso_z(v_now)");
     expect(catalogue().body).toContain("'changes', v_out");
+  });
+});
+
+/**
+ * **What a signed-in diver may write on a community table, column by column** (#93, the owner's
+ * call of 2026-12-05). `push_changes` runs as the caller, so it needs the caller to hold INSERT and
+ * UPDATE on what it writes — and before #93 file 3 granted them on the whole table, which let a
+ * creator write their own place's server-authored columns straight through REST: `source`,
+ * `research`, `notice`, `region_id`, `status`, `merged_into`, the very columns the push leaves to
+ * the import and the admin (`PUSH_WRITES_NEITHER`). File 3 now grants INSERT and UPDATE on exactly
+ * the push's two column lists, and these tests hold the grant to the push from both ends: a column
+ * added to the push without a grant fails here (and on the server, where the push would be
+ * refused), and a column granted without being pushed fails here (and is a direct write nobody
+ * reviews).
+ */
+const RLS_FILE = '20260902090200_rls.sql';
+
+/** The two tables a signed-in diver writes rows of that are not theirs alone: owned by `created_by`. */
+const COMMUNITY_TABLES = PUSHED_TABLES.filter((table) => ownershipColumn(table) === 'created_by');
+
+interface ColumnGrant {
+  readonly insert: readonly string[];
+  readonly update: readonly string[];
+}
+
+/**
+ * The one column grant a community table carries, read out of a statement list in the one shape it
+ * is written in: `grant insert (…), update (…) on table public.<table> to authenticated`. Throws
+ * unless there is exactly one, so a table that went back to a table-level grant reads as an error
+ * rather than as two empty lists.
+ */
+function columnGrantIn(statements: readonly string[], table: string): ColumnGrant {
+  const shape = new RegExp(
+    `^grant insert \\(([^)]*)\\), update \\(([^)]*)\\) on table public\\.${table} to authenticated$`,
+  );
+  const found = statements.flatMap((statement) => {
+    const match = shape.exec(statement);
+    return match?.[1] !== undefined && match[2] !== undefined ? [[match[1], match[2]] as const] : [];
+  });
+  const only = found[0];
+  if (found.length !== 1 || only === undefined) {
+    throw new Error(`${found.length} column grants on ${table}, expected 1`);
+  }
+  return { insert: splitTopLevel(only[0]), update: splitTopLevel(only[1]) };
+}
+
+/**
+ * Every grant statement whose object is `public.<table>`, however it is spelt: with or without the
+ * optional TABLE keyword, alone or in a list of tables. A grant on a function, or on a table whose
+ * name only begins the same, is not one.
+ */
+function grantsOn(statements: readonly string[], table: string): string[] {
+  const object = new RegExp(`\\bon (table )?(public\\.[a-z_]+, )*public\\.${table}[ ,]`, 'i');
+  return statements.filter((statement) => /^grant\b/i.test(statement) && object.test(statement));
+}
+
+/**
+ * The columns a list of grant statements gives `authenticated` INSERT and UPDATE on, one column at a
+ * time, across all of them. A table-level INSERT or UPDATE names no column and adds none: the paste
+ * this reads must name each column, as file 3 does.
+ */
+function columnsGranted(statements: readonly string[], table: string): { insert: Set<string>; update: Set<string> } {
+  const granted = { insert: new Set<string>(), update: new Set<string>() };
+  for (const statement of grantsOn(statements, table)) {
+    const grantees = splitTopLevel(/ to (.+)$/i.exec(statement)?.[1] ?? '');
+    if (!grantees.includes('authenticated')) continue;
+    const privileges = /^grant (.+?) on /i.exec(statement)?.[1];
+    if (privileges === undefined) throw new Error(`Unreadable grant: ${statement}`);
+    for (const privilege of splitTopLevel(privileges)) {
+      const parts = /^(insert|update) \(([^)]*)\)$/i.exec(privilege);
+      const kind = parts?.[1]?.toLowerCase();
+      if (kind !== 'insert' && kind !== 'update') continue;
+      for (const column of splitTopLevel(parts?.[2] ?? '')) granted[kind].add(column);
+    }
+  }
+  return granted;
+}
+
+/** Every statement in supabase/README.md's `sql` blocks: what the owner pastes onto the project. */
+function readmeSqlStatements(text: string): string[] {
+  return [...text.matchAll(/```sql\n([\s\S]*?)```/g)].flatMap((block) => splitStatements(block[1] ?? ''));
+}
+
+describe('a signed-in diver writes only the columns the push writes (#93)', () => {
+  const rls = splitStatements(readMigrationFile(RLS_FILE));
+  const grantOf = (table: string) => columnGrantIn(rls, table);
+
+  it('reads a column grant, and throws on a table-level one rather than reading no columns', () => {
+    expect(
+      columnGrantIn(['grant insert (id, name), update (name) on table public.t to authenticated'], 't'),
+    ).toEqual({ insert: ['id', 'name'], update: ['name'] });
+    expect(() =>
+      columnGrantIn(['grant select, insert, update on table public.t to authenticated'], 't'),
+    ).toThrow(/0 column grants on t/);
+    expect(() =>
+      columnGrantIn(
+        [
+          'grant insert (id), update (name) on table public.t to authenticated',
+          'grant insert (id), update (name) on table public.t to authenticated',
+        ],
+        't',
+      ),
+    ).toThrow(/2 column grants on t/);
+  });
+
+  it('finds a grant on a table however it is spelt, and nothing else', () => {
+    const statements = [
+      'grant select on table public.t to authenticated',
+      // TABLE is optional in Postgres, so this is as much a grant on t as the line above.
+      'grant update (source) on public.t to authenticated',
+      'grant insert on table public.u, public.t to anon',
+      'grant select on table public.t_details to authenticated',
+      'grant execute on function public.t(uuid) to authenticated',
+      'revoke all on table public.t from anon, authenticated',
+    ];
+    expect(grantsOn(statements, 't')).toEqual(statements.slice(0, 3));
+  });
+
+  it('names the two community tables, and grants each SELECT whole and INSERT and UPDATE by column', () => {
+    expect(COMMUNITY_TABLES).toEqual(['dive_centers', 'dive_sites']);
+    for (const table of COMMUNITY_TABLES) {
+      // Every grant on the table, to any role, in every migration file, so a later file cannot
+      // hand a column or the whole table back with a grant of its own, with TABLE or without.
+      expect(grantsOn(schema.statements, table).map((statement) => statement.replace(/ \(.*\)/, ' (…)'))).toEqual([
+        `grant select on table public.${table} to authenticated`,
+        `grant insert (…) on table public.${table} to authenticated`,
+        `grant select on table public.${table} to anon`,
+      ]);
+    }
+  });
+
+  it.each(COMMUNITY_TABLES)('%s: INSERT is granted on exactly the columns push_changes inserts', (table) => {
+    const { insert } = grantOf(table);
+    expect(new Set(insert).size).toBe(insert.length);
+    expect([...insert].sort()).toEqual([...upsertFor(table).inserted.keys()].sort());
+    expect(insert.length).toBeGreaterThan(10);
+  });
+
+  it.each(COMMUNITY_TABLES)('%s: UPDATE is granted on exactly the columns push_changes updates', (table) => {
+    const { update } = grantOf(table);
+    expect(new Set(update).size).toBe(update.length);
+    expect([...update].sort()).toEqual([...upsertFor(table).updated.keys()].sort());
+    // The columns a row is born with and keeps — its id, its first stamp, its creator — are
+    // inserted and never updated, through the grant as through the push.
+    expect(insertOnlyColumns(table).filter((column) => update.includes(column))).toEqual([]);
+    expect(insertOnlyColumns(table).filter((column) => !grantOf(table).insert.includes(column))).toEqual([]);
+    expect(update.length).toBeGreaterThan(10);
+  });
+
+  it.each(COMMUNITY_TABLES)('%s: none of the columns the push leaves to the import and the admin is granted', (table) => {
+    const { insert, update } = grantOf(table);
+    const serverAuthored = Object.keys(PUSH_WRITES_NEITHER[table] ?? {});
+    // A positive control: the list is the table's real columns, so an empty or misspelt one cannot
+    // make the sweep pass by finding nothing to refuse.
+    expect(serverAuthored.length).toBeGreaterThan(2);
+    expect(serverAuthored.filter((column) => !schemaColumns(table).includes(column))).toEqual([]);
+    expect(serverAuthored.filter((column) => insert.includes(column) || update.includes(column))).toEqual([]);
+    // And between them the grant and that list cover the table: every column is either the
+    // push's to write or the server's, never neither.
+    expect(
+      schemaColumns(table).filter((column) => !insert.includes(column) && !serverAuthored.includes(column)),
+    ).toEqual([]);
+  });
+
+  /**
+   * **The project gets a grant only from a paste** (supabase/README.md, *Re-running*). A column added
+   * to the push inherits no INSERT or UPDATE, and Postgres checks every column an upsert names when
+   * the statement starts — so a file 4 on the project ahead of the column's grant fails every
+   * diver's push. File 3 is checked above; this holds the README's `sql` blocks, the pastes, to the
+   * push the same way, so an *Applying* section that forgets the grant fails here first.
+   */
+  const readme = readmeSqlStatements(fs.readFileSync(path.join(MIGRATIONS_DIR, '..', 'README.md'), 'utf8'));
+
+  it('reads the columns a paste grants, across statements, and only to a signed-in diver', () => {
+    const granted = columnsGranted(
+      [
+        'grant insert (id, name), update (name) on table public.t to authenticated',
+        'grant update (country) on public.t to anon, authenticated',
+        'grant insert (secret), update (secret) on table public.t to anon',
+        'grant insert, update on table public.t to authenticated',
+        'grant insert (other) on table public.t_details to authenticated',
+      ],
+      't',
+    );
+    expect([...granted.insert].sort()).toEqual(['id', 'name']);
+    expect([...granted.update].sort()).toEqual(['country', 'name']);
+    expect(readmeSqlStatements('x\n```sql\nselect 1;\nselect 2;\n```\n```\nselect 3;\n```\n')).toEqual([
+      'select 1',
+      'select 2',
+    ]);
+  });
+
+  it.each(COMMUNITY_TABLES)("%s: supabase/README.md's pastes grant every column the push writes, and none it leaves", (table) => {
+    const granted = columnsGranted(readme, table);
+    const upsert = upsertFor(table);
+    expect([...upsert.inserted.keys()].filter((column) => !granted.insert.has(column))).toEqual([]);
+    expect([...upsert.updated.keys()].filter((column) => !granted.update.has(column))).toEqual([]);
+    const serverAuthored = Object.keys(PUSH_WRITES_NEITHER[table] ?? {});
+    expect(serverAuthored.filter((column) => granted.insert.has(column) || granted.update.has(column))).toEqual([]);
+    // A positive control: the README was read, and its grants were found.
+    expect(readme.length).toBeGreaterThan(50);
+    expect(granted.insert.size).toBeGreaterThan(10);
   });
 });

@@ -247,6 +247,52 @@ describe('browseCatalogue', () => {
     // A centre has no other names; a row without the list is matched by its name alone.
     expect(browseCatalogue([centre('c', 'Ponorka')], 'stone')).toEqual([]);
   });
+
+  /**
+   * #93, strip 8: a place is found by its region's name too — *red sea* lists every place the
+   * curated list puts in the Red Sea — and keeps the alphabet's place, as a row found by another
+   * name does. The caller says how a row's region is named, already folded (`foldedRegionOf`, from
+   * `foldedRegionNames`: once per region, never per keystroke); without it nothing changes.
+   */
+  describe('by the region’s name', () => {
+    const rows = [
+      { id: 'b', name: 'Brothers', regionId: 'r-red' },
+      { id: 'a', name: 'Abu Dabab', regionId: 'r-red' },
+      { id: 'k', name: 'Kotelna', regionId: 'r-cz' },
+      { id: 'r', name: 'Red Sea Reef', regionId: null },
+    ];
+    const folded = new Map([
+      ['r-red', 'red sea'],
+      ['r-cz', 'central european lakes and quarries'],
+    ]);
+    const regionNameOf = (row: { regionId: string | null }) =>
+      row.regionId === null ? null : (folded.get(row.regionId) ?? null);
+
+    it('finds every place in a region by its name, folded, in the alphabet’s order', () => {
+      expect(browseCatalogue(rows, 'red sea', regionNameOf).map((c) => c.id)).toEqual(['a', 'b', 'r']);
+      expect(browseCatalogue(rows, 'RED SEA', regionNameOf).map((c) => c.id)).toEqual(['a', 'b', 'r']);
+      expect(browseCatalogue(rows, 'quarries', regionNameOf).map((c) => c.id)).toEqual(['k']);
+    });
+
+    it('finds nothing by a region no place is in', () => {
+      expect(browseCatalogue(rows, 'blue sea', regionNameOf)).toEqual([]);
+    });
+
+    it('matches only names without the region reader, as before', () => {
+      expect(browseCatalogue(rows, 'red sea').map((c) => c.id)).toEqual(['r']);
+    });
+
+    // The reader's name is compared as handed over, never folded again here: folding it per row
+    // per keystroke is the cost #36 removed (the count is `placePickerCost.test.ts`').
+    it('takes the region name as already folded', () => {
+      const unfolded = () => 'Red Sea';
+      expect(browseCatalogue([{ id: 'x', name: 'Brothers' }], 'red sea', unfolded)).toEqual([]);
+    });
+
+    it('lists the whole catalogue for an empty query, the region reader or not', () => {
+      expect(browseCatalogue(rows, '', regionNameOf).map((c) => c.id)).toEqual(['a', 'b', 'k', 'r']);
+    });
+  });
 });
 
 /**

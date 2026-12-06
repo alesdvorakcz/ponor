@@ -521,6 +521,8 @@ export interface DiveSite {
   research: ResearchVerdict | null;
   /** Sensitive or prohibited (#91); the sentence behind it is in the site's researched detail. */
   notice: SiteNotice | null;
+  /** Where an imported place came from (#93): `osm`, or null for a diver's own. The import's, never this device's. */
+  source: string | null;
   /** The diver who contributed it — null once they delete their account (§5). */
   createdBy: string | null;
   status: CatalogueStatus;
@@ -568,6 +570,8 @@ export interface DiveCenter {
   agencies: Agency[];
   /** Public, multi-line — everyone can read it. */
   description: string | null;
+  /** Where an imported place came from (#93): `osm`, or null for a diver's own. The import's, never this device's. */
+  source: string | null;
   createdBy: string | null;
   status: CatalogueStatus;
   mergedInto: string | null;

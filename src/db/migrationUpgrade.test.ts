@@ -396,10 +396,94 @@ describe('0015: a download can be picked up where it stopped (#76)', () => {
     const sqlite = new Database(':memory:');
     for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
     sqlite.exec(`insert into sync_state (id, last_pulled_at) values ('sync_state', '2026-12-02T10:00:00.000Z')`);
-    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+    // 0015 alone: a later migration (0016) forgets the watermark on purpose, which is its own test's.
+    const upgrade = journal.entries[target];
+    if (upgrade === undefined) throw new Error('no 0015 migration');
+    apply(sqlite, upgrade);
 
     expect(sqlite.prepare('select * from sync_state').all()).toEqual([
       { id: 'sync_state', last_pulled_at: '2026-12-02T10:00:00.000Z', position: null },
     ]);
+  });
+});
+
+describe('0016: a place says where it came from (#93)', () => {
+  it('adds a nullable source to sites and centres that already hold rows', () => {
+    const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0016_'));
+    expect(target).toBeGreaterThan(0);
+    expect(journal.entries[target - 1]?.tag).toBe('0015_pull_position');
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-12-04T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dive_sites (id, name, created_at, updated_at, dirty) values ('s1', 'Kotelna', '${stamp}', '${stamp}', 0);
+       insert into dive_centers (id, name, created_at, updated_at, dirty) values ('c1', 'Aqua', '${stamp}', '${stamp}', 0)`,
+    );
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(sqlite.prepare(`select id, name, source from dive_sites`).all()).toEqual([{ id: 's1', name: 'Kotelna', source: null }]);
+    expect(sqlite.prepare(`select id, name, source from dive_centers`).all()).toEqual([{ id: 'c1', name: 'Aqua', source: null }]);
+  });
+
+  /**
+   * 0014's case again, for a column on both catalogue tables. After the owner pastes *Applying #93*,
+   * a build from before it keeps syncing: it pulls the places the backfill stamped, drops `source`
+   * (no column for it) and moves its watermark past them. Upgraded, a delta pull would never send
+   * them again, and `applyPulledRows` takes a row only when it is newer than the copy here. So 0016
+   * forgets both watermarks and their positions (the account's and a guest's, #28 and #76) and
+   * re-stamps every clean site and centre, and one pull brings `source` (DESIGN.md §10, #91's entry).
+   */
+  it('forgets both watermarks and re-stamps clean sites and centres, so one pull brings source', async () => {
+    const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0016_'));
+    expect(journal.entries[target - 1]?.tag).toBe('0015_pull_position');
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-12-04T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dive_sites (id, name, created_at, updated_at, dirty)
+         values ('pulled', 'Kotelna', '${stamp}', '${stamp}', 0), ('mine', 'Lom', '${stamp}', '${stamp}', 1);
+       insert into dive_centers (id, name, created_at, updated_at, dirty)
+         values ('pulled-c', 'Aqua', '${stamp}', '${stamp}', 0), ('mine-c', 'Moje', '${stamp}', '${stamp}', 1)`,
+    );
+    // Both of `sync_state`'s rows as db/syncState.ts writes them: the account's watermark, and a
+    // guest download stopped half way, with its position.
+    sqlite.exec(
+      `insert into sync_state (id, last_pulled_at, position) values
+         ('sync_state', '2026-12-04T10:00:00.000Z', null),
+         ('guest_catalogue', '2026-12-04T08:00:00.000Z', 'opaque-position')`,
+    );
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(sqlite.prepare('select count(*) as rows from sync_state').get()).toEqual({ rows: 0 });
+    // A place this phone still owes keeps its stamp and its flag: the push sends it, and the push's
+    // answer is the server's whole row.
+    const epoch = '1970-01-01T00:00:00.000Z';
+    expect(sqlite.prepare('select id, updated_at, dirty, source from dive_sites order by id').all()).toEqual([
+      { id: 'mine', updated_at: stamp, dirty: 1, source: null },
+      { id: 'pulled', updated_at: epoch, dirty: 0, source: null },
+    ]);
+    expect(sqlite.prepare('select id, updated_at, dirty, source from dive_centers order by id').all()).toEqual([
+      { id: 'mine-c', updated_at: stamp, dirty: 1, source: null },
+      { id: 'pulled-c', updated_at: epoch, dirty: 0, source: null },
+    ]);
+
+    // The pull that follows, against a server holding the backfill at that same stamp.
+    const server = new FakeSyncServer();
+    server.seed('dive_sites', { id: 'pulled', name: 'Kotelna', source: 'osm', created_at: stamp, updated_at: stamp });
+    server.seed('dive_centers', { id: 'pulled-c', name: 'Aqua', source: 'osm', created_at: stamp, updated_at: stamp });
+    const db = drizzle(sqlite, { schema });
+    await pullChanges(db, fakeSupabaseClient(server) as unknown as SupabaseClient);
+
+    expect(sqlite.prepare(`select source, updated_at from dive_sites where id = 'pulled'`).get()).toEqual({
+      source: 'osm',
+      updated_at: stamp,
+    });
+    expect(sqlite.prepare(`select source, updated_at from dive_centers where id = 'pulled-c'`).get()).toEqual({
+      source: 'osm',
+      updated_at: stamp,
+    });
   });
 });

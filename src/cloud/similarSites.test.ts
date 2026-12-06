@@ -46,6 +46,7 @@ const SHARK_POINT = {
   min_depth_m: null,
   research: null,
   notice: null,
+  source: null,
   altitude_m: null,
   created_by: 'someone',
   status: 'active',
