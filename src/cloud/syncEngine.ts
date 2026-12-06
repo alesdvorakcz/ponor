@@ -51,11 +51,12 @@ import { cloud } from './supabase';
  * A download is many requests, and on a weak signal they can take minutes. Exclusive work does not
  * wait for them all: the download in front of it stops after the page in hand (`StopDownload`,
  * `cloud/sync.ts`). A push in parts stops the same way after the part in hand, and its cycle then
- * does not pull; the rows it had not sent keep their flags. It matters most to an account that is being deleted, because the server's half
- * is done by then, and an app closed in the wait would keep the logbook. A guest's download stops
- * the same way when another cycle is waiting, which is how a diver who has just signed in gets
- * their logbook first. Where it got to is stored, so nothing is lost; and nothing is armed, because
- * what comes right after the erase must not be a pull.
+ * does not pull; the rows it had not sent keep their flags. It matters most to an account that is
+ * being deleted, because the server's half is done by then, and an app closed in the wait would
+ * keep the logbook. A guest's download stops the same way when another cycle is waiting, which is
+ * how a diver who has just signed in gets their logbook first. Where it got to is stored, so
+ * nothing is lost; and nothing is armed, because what comes right after the erase must not be a
+ * pull.
  *
  * ── A failure is not an error the diver must dismiss ──────────────────────────────────────
  *

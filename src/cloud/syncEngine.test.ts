@@ -364,11 +364,6 @@ describe('one cycle at a time (§7.5)', () => {
   });
 });
 
-/**
- * **What must not wait for a long download (#76, review of PR #111).** A download is many requests, and
- * on a weak signal they can take minutes. Where the next page starts is stored, so it can stop between
- * two pages and lose nothing.
- */
 describe('a push in parts gives way between two parts (#114)', () => {
   beforeEach(() => {
     jest.useFakeTimers({ advanceTimers: true });
@@ -419,6 +414,11 @@ describe('a push in parts gives way between two parts (#114)', () => {
   });
 });
 
+/**
+ * **What must not wait for a long download (#76, review of PR #111).** A download is many requests, and
+ * on a weak signal they can take minutes. Where the next page starts is stored, so it can stop between
+ * two pages and lose nothing.
+ */
 describe('a download gives way between two pages (#76)', () => {
   const PAGES = 4;
 
