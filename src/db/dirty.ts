@@ -19,9 +19,10 @@ import type { Db } from './types';
  * `applyPulledRows` is §7.2's upsert (a row that came down is a row that does not have to go
  * up), and `countPendingRows` is what §7.4's wipe is gated on. M3j added a fourth,
  * `tombstoneAllRows` — §7.4's *start over*, which is a deletion that has to travel and is
- * therefore a stamp and a flag like any other write. They are here rather than copied into
- * three repositories for this file's whole reason: the rules are identical on all four synced
- * tables, and the copy that got one wrong would be the one nobody looked at.
+ * therefore a stamp and a flag like any other write. #54 added `applyPushedRows`, the same
+ * upsert as a pull's for a push's answer, with one rule changed. They are here rather than
+ * copied into three repositories for this file's whole reason: the rules are identical on all
+ * four synced tables, and the copy that got one wrong would be the one nobody looked at.
  *
  * **Every failure this file exists to prevent is silent.** A write that forgets the flag is a
  * row that never reaches the server and raises nothing, on one device, possibly for months. A
@@ -423,6 +424,51 @@ export async function applyPulledRows(
   table: PushableTable,
   rows: readonly Record<string, unknown>[],
 ): Promise<string[]> {
+  return writeServerRows(
+    db,
+    table,
+    rows,
+    and(sql`${sql.raw(`excluded.${table.updatedAt.name}`)} > ${table.updatedAt}`, eq(table.dirty, false)),
+  );
+}
+
+/**
+ * Writes a push's answer (#54): **each row whose flag this push just cleared (`cleared`, the ids
+ * `clearDirtyFlags` returned) takes the server's copy, whatever its `updated_at`**, and still only
+ * while the local row is clean. Every other row is left alone.
+ *
+ * `applyPulledRows`' rule 2 is wrong for these rows, and only for these. A push's answer is the
+ * server's row *after* that push — the newest copy there is — but its clock is the server's, and a
+ * row the server did not write carries the stamp it already had. A place held public comes back that
+ * way (file 4 files the edit as a suggestion and answers the held row), and so does a place in review
+ * the server decided differently from the phone (a position removed makes it private): both usually
+ * older than the edit the phone pushed. Under rule 2 the phone would keep its own edit, now clean,
+ * and show a state the server does not hold — and each further edit of a public place would file
+ * another suggestion. For a row the server wrote, the answer is also the server's clock, which is
+ * what §7.2's next pull would compare against anyway.
+ *
+ * Rules 1 and 3 hold as they are: never dirty, and never over a row edited again since the push read
+ * it — that edit made the row dirty, so its flag was not cleared or is set again, and the next push
+ * sends it. A row the answer carries that this push did not clear is dirty for the same reason.
+ */
+export async function applyPushedRows(
+  db: Db,
+  table: PushableTable,
+  rows: readonly Record<string, unknown>[],
+  cleared: ReadonlySet<string>,
+): Promise<string[]> {
+  const taken = rows.filter((row) => typeof row[ID_KEY] === 'string' && cleared.has(row[ID_KEY]));
+  return writeServerRows(db, table, taken, eq(table.dirty, false));
+}
+
+/** The upsert both writers share: every column from the server's row but the flag, which is written
+ * clean, and the row replaced only where `replaceWhere` holds. */
+async function writeServerRows(
+  db: Db,
+  table: PushableTable,
+  rows: readonly Record<string, unknown>[],
+  replaceWhere: SQL | undefined,
+): Promise<string[]> {
   if (rows.length === 0) return [];
 
   const columns = getTableColumns(table);
@@ -438,14 +484,7 @@ export async function applyPulledRows(
     const written = await db
       .insert(table)
       .values(batch.map((row) => ({ ...row, [DIRTY_KEY]: false })))
-      .onConflictDoUpdate({
-        target: table.id,
-        set,
-        setWhere: and(
-          sql`${sql.raw(`excluded.${table.updatedAt.name}`)} > ${table.updatedAt}`,
-          eq(table.dirty, false),
-        ),
-      })
+      .onConflictDoUpdate({ target: table.id, set, setWhere: replaceWhere })
       .returning({ id: table.id });
 
     return written.flatMap((row) => (typeof row.id === 'string' ? [row.id] : []));

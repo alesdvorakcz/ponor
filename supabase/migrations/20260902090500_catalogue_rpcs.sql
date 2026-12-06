@@ -811,8 +811,8 @@ $$;
 --     of `merged_into` (a merge makes no more, since `merge_place` refuses a survivor that is not public);
 --   * refuse `latitude`/`longitude` set to null: a suggestion may move a public place but never
 --     remove its position (22023);
---   * read the allow-list from `suggestible_fields`, the one copy a later push and the catalogue
---     import read too.
+--   * read the allow-list from `suggestible_fields`, the one copy the push's late edits (file 4) and
+--     the catalogue import read too.
 -- The old signature goes: no build calls it, because the app had no suggest page before #54.
 drop function if exists public.suggest_site_edit(uuid, jsonb, text);
 

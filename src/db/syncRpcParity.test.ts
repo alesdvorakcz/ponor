@@ -513,18 +513,21 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
     );
     expect([...new Set(payloadReads)].sort()).toEqual(PUSHED_TABLES);
 
-    // Twice each: the unknown-key check, and the CTE that reads the rows. **`dive_sites` is
-    // read a third time and that is M2q's arrival query** — the one that asks which of these
-    // sites the catalogue does not already hold, before the upsert makes the answer "none".
-    // Counted per table rather than as one total, so that a third read of some OTHER table
-    // cannot hide inside a sum that happens to still add up.
+    // Twice each: the unknown-key check, and the CTE that reads the rows. **The two place tables
+    // are read once more, by the statement that sorts out the rows the push may not change**
+    // (#54: the places held public, which file late edits, and the ones the caller may not see).
+    // **`dive_sites` is read a fourth time and that is M2q's arrival query** — the one that asks
+    // which of these sites the catalogue does not already hold, before the upsert makes the
+    // answer "none". Counted per table rather than as one total, so that an extra read of some
+    // OTHER table cannot hide inside a sum that happens to still add up.
     const readCounts = new Map<string, number>();
     for (const table of payloadReads) readCounts.set(table, (readCounts.get(table) ?? 0) + 1);
     expect(
       [...readCounts.entries()]
         .filter(([, count]) => count !== 2)
-        .map(([table, count]) => `${table}: ${count}`),
-    ).toEqual(['dive_sites: 3']);
+        .map(([table, count]) => `${table}: ${count}`)
+        .sort(),
+    ).toEqual(['dive_centers: 3', 'dive_sites: 4']);
 
     // The allow-list push refuses an unknown table against, and the per-table key checks.
     const allowList = /keys\.key not in \(([^)]*)\)/.exec(push.body)?.[1];
@@ -708,8 +711,10 @@ describe('a pushed row changes only the columns it carries (#91)', () => {
     const from =
       `from jsonb_array_elements(coalesce(v_changes->'${table}', '[]'::jsonb)) as pushed(value) ` +
       `left join public.${table} as held on ${heldJoin(table)}`;
+    // #54: a place's set leaves out the rows the push may not change (see the late edits below).
     const expected = schemaColumns(table).includes('location')
-      ? `select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value as payload ${from}`
+      ? `select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value as payload ${from} ` +
+        `where (pushed.value->>'id')::uuid <> all (v_held || v_hidden)`
       : `select merged.* ${from} cross join lateral jsonb_populate_record(null::public.${table}, ` +
         `coalesce(to_jsonb(held), '{}'::jsonb) || pushed.value) as merged`;
     expect(incomingSets.get(table)).toBe(expected);
@@ -1088,7 +1093,7 @@ describe("§5's second look at a site created offline (M2q)", () => {
     // tables a payload may name, it is never read back, it is not a key of the response, and
     // `pull_changes` does not know it exists. A device that received these rows could do
     // nothing with them — a merge writes community columns no client may push.
-    expect(Object.keys(SYNC_SIDE_EFFECT_TABLES)).toEqual([SUSPICIONS]);
+    expect(Object.keys(SYNC_SIDE_EFFECT_TABLES)).toContain(SUSPICIONS);
     expect(SCHEMA_TABLES).not.toContain(SUSPICIONS);
     expect(pull.body).not.toContain(SUSPICIONS);
     expect(push.body).not.toContain(`v_changes->'${SUSPICIONS}'`);
@@ -1151,6 +1156,99 @@ describe("§5's second look at a site created offline (M2q)", () => {
     // No UPDATE and no DELETE for a client: resolving a suspicion means writing community
     // columns file 4 refuses on push, so both halves belong to the merge task's own RPC.
     expect(policies.filter((statement) => /\bfor (update|delete)\b/i.test(statement))).toEqual([]);
+  });
+});
+
+/**
+ * **A place the push may not change is never a failed push** (#54). File 3's UPDATE policy refuses an
+ * upsert on a place held public and on one the pusher may not see, and it refuses by raising: one
+ * such row in a payload failed the whole push. So each place block sorts them out before its upsert,
+ * in one statement: a place held public files the suggestible fields the push changes as one `late
+ * edit` (unless the row is a tombstone) and goes back in the answer as the server holds it; one the
+ * pusher may not see is left out and answered nowhere. `supabase/tests/review.sql` runs both.
+ */
+describe('a place the push may not change (#54)', () => {
+  const PLACES = [
+    { place: 'dive_sites', edits: 'site_edits', target: 'site_id', kind: 'site', alias: 's' },
+    { place: 'dive_centers', edits: 'center_edits', target: 'center_id', kind: 'centre', alias: 'c' },
+  ] as const;
+
+  /** Each place table's sorting statement, read whole out of the body and keyed by the payload it reads. */
+  const sortings = new Map<string, string>();
+  for (const match of push.body.matchAll(/with sent as \(.*?into v_held, v_hidden from held;/g)) {
+    const table = /v_changes->'([a-z_]+)'/.exec(match[0])?.[1];
+    if (table === undefined) throw new Error(`a sorting statement that reads no payload table: ${match[0]}`);
+    sortings.set(table, match[0]);
+  }
+  const sorting = (place: string): string => {
+    const found = sortings.get(place);
+    if (found === undefined) throw new Error(`no sorting statement for ${place}`);
+    return found;
+  };
+
+  it('sorts the two place tables and no other', () => {
+    expect([...sortings.keys()].sort()).toEqual(['dive_centers', 'dive_sites']);
+  });
+
+  it.each(PLACES)('$place: a place held public is the one the trigger keeps its status for', ({ place, alias }) => {
+    // One rule asked in two places: file 10's trigger keeps the status of exactly these rows.
+    const trigger = parseFunctionSql(readMigrationFile('20260902090900_review.sql')).functions.find(
+      (declared) => declared.name === 'public.place_review_status',
+    );
+    expect(trigger?.body).toContain("if old.approved_at is not null or old.status in ('merged', 'hidden') then");
+    expect(sorting(place)).toContain(
+      `from sent join public.${place} as ${alias} on ${alias}.id = sent.id ` +
+        `where ${alias}.approved_at is not null or ${alias}.status in ('merged', 'hidden')`,
+    );
+  });
+
+  it.each(PLACES)("$place: files only the facts a suggestion may propose that the row carries and changes", ({ place, kind, alias }) => {
+    // File 6's allow-list, never a copy; a key the row leaves out keeps the held value (rule 5) and
+    // is no change; the held row is compared as the phone holds it, so a position is the pair.
+    expect(sorting(place)).toContain(
+      `from unnest(public.suggestible_fields('${kind}')) as f(key) where sent.value ? f.key ` +
+        `and sent.value->f.key is distinct from public.sync_site(to_jsonb(${alias}), ${alias}.location)->f.key`,
+    );
+    expect(sorting(place)).toContain("sent.value->>'deleted_at' is not null as tombstone");
+  });
+
+  it.each(PLACES)('$place: files a late edit under its pusher, with no note, and nothing for a tombstone', ({ place, edits, target }) => {
+    // `suggested_by` is what the INSERT policy checks (file 5), so it is written as `v_uid`, the
+    // expression the policy compares, as `suggest_site_edit` writes it.
+    expect(sorting(place)).toContain(
+      `insert into public.${edits} (${target}, suggested_by, fields, note, origin) ` +
+        `select held.id, v_uid, held.fields, null, 'late edit' from held where held.fields is not null and not held.tombstone`,
+    );
+    const columns = schema.tables.find((table) => table.name === edits)?.columns.map((column) => column.name) ?? [];
+    expect([target, 'suggested_by', 'fields', 'note', 'origin'].filter((column) => !columns.includes(column))).toEqual([]);
+    // Never read back, never a key of the payload or the answer: it takes no part in §7.
+    expect(push.body).not.toContain(`from public.${edits}`);
+    expect(pull.body).not.toContain(edits);
+    expect(push.body).not.toContain(`v_changes->'${edits}'`);
+    expect(push.body).not.toContain(`jsonb_build_object('${edits}'`);
+    expect(parseReads(push.body).map((read) => read.source)).not.toContain(edits);
+  });
+
+  it.each(PLACES)('$place: leaves out the places held public and the ones the pusher may not see', ({ place }) => {
+    expect(sorting(place)).toContain(
+      `select coalesce(array_agg(held.id), '{}'::uuid[]), public.sync_hidden_place_ids('${place}', array(select sent.id from sent)) ` +
+        'into v_held, v_hidden from held;',
+    );
+    // Before the upsert: the sorting statement precedes the insert that would meet the policy.
+    expect(push.body.indexOf(sorting(place))).toBeLessThan(push.body.indexOf(`insert into public.${place} as t (`));
+    // The filter itself is held where `incoming` is read (#91's test above).
+  });
+
+  it.each(PLACES)('$place: answers a place held public as the server holds it, and nothing for one hidden', ({ place }) => {
+    const answer =
+      "select v_rows || coalesce(jsonb_agg(public.sync_site(to_jsonb(h), h.location)), '[]'::jsonb) " +
+      `into v_rows from public.${place} as h where h.id = any (v_held);`;
+    const rendered = push.body.indexOf(`insert into public.${place} as t (`);
+    const at = push.body.indexOf(answer, rendered);
+    expect(at).toBeGreaterThan(rendered);
+    expect(at).toBeLessThan(push.body.indexOf(`jsonb_build_object('${place}', v_rows)`));
+    expect(push.body.indexOf(answer, at + 1)).toBe(-1);
+    expect(push.body).not.toMatch(/any \(v_hidden\)/);
   });
 });
 

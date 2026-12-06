@@ -186,8 +186,9 @@ create policy dive_samples_update_own on public.dive_samples
 -- `hidden` or tombstoned: §7's pull has to deliver a merge and a deletion for the client to act
 -- on, and a policy that hid them would leave every device holding the row forever. That is why
 -- the rule reads `approved_at` and not `status`. Which of those rows a diver is *shown* is the
--- client's question, not the database's. `pull_changes`, `pull_catalogue` and the searches run
--- as the caller and follow this; `site_details` (file 9) runs as its owner and asks it itself.
+-- client's question, not the database's. `push_changes`, `pull_changes`, `pull_catalogue` and the
+-- searches run as the caller and follow this; `site_details` (file 9) and `sync_hidden_place_ids`
+-- (file 10, which tells the push what it hides) run as their owner and ask it themselves.
 --
 -- INSERT is open to any signed-in user (§5) but pins `created_by` to the inserter, so
 -- nobody can file a site under someone else's name — which matters because that column

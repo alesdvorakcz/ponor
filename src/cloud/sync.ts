@@ -22,6 +22,7 @@ import {
   tombstoneAllCertifications,
 } from '../db/certifications';
 import {
+  applyPushedRows,
   stampLocalWrite,
   type LocalWriteStamp,
   type PushableTable,
@@ -75,7 +76,8 @@ import type { DiveRegion } from '../domain/types';
  * written first; every rule below is the client's side of a sentence stated there. §4.1 makes
  * this module the owner of *a sync cycle* — what goes up, what comes down, in what order, and
  * what is written down afterwards. It owns no row: every write goes through `db/dives.ts`,
- * `db/catalogue.ts` and `db/syncState.ts`, which own their tables.
+ * `db/catalogue.ts` and `db/syncState.ts`, which own their tables, or — for a push's answer (#54)
+ * — through `db/dirty.ts`'s `applyPushedRows`, the flag mechanism those owners share.
  *
  * ── **No round trip has ever been performed from this repository** ────────────────────────
  *
@@ -492,13 +494,15 @@ async function call(
 }
 
 /**
- * Writes canonical rows into the tables they belong to, and reports how many landed.
+ * Writes a pull's canonical rows into the tables they belong to, and reports how many landed.
  *
- * **One writer for both directions**, which is what the RPCs' shared response shape was built
- * for (M2b: "the same shape both RPCs return, so the client has ONE writer for canonical rows
+ * **One writer per table for both directions**, which is what the RPCs' shared response shape was
+ * built for (M2b: "the same shape both RPCs return, so the client has ONE writer for canonical rows
  * instead of one per direction"). A push's answer and a pull's answer are the same thing — the
- * server's copy of a row — and a second path for one of them is a second set of rules about
- * flags and clocks, differing exactly where nobody looks.
+ * server's copy of a row — and are written by the same upsert under the same flag rule (db/dirty.ts).
+ * They differ in one rule only, and on purpose (#54): a push's answer is the server's row *after*
+ * that push, so a row whose flag the push just cleared takes it whatever the clocks say
+ * (`applyPushedRows`, in `pushPart`), where a pull's row must be the newer.
  *
  * The count is rows *written*, not rows delivered: `applyPulledRows` declines a row that is
  * older than the local copy or that this device still owes the server, and both of those are
@@ -564,10 +568,11 @@ export interface SyncReport {
  * else happened, and its flag stays. Nothing in the SQL can produce that today; what it costs
  * to defend against is one `Set`, and what it costs not to is a dive that exists on one phone.
  *
- * *Then write the canonical rows.* After the clear, not before: `applyPulledRows` refuses to
- * overwrite a row this device still owes the server, so a dive edited while the push was in
- * flight keeps both its flag and the diver's edit, and every other row takes the server's
- * clock — which is what stops the next pull's overlap window from having anything to do.
+ * *Then write the canonical rows.* After the clear, not before, and only over the rows it cleared
+ * (`applyPushedRows`, #54): a dive edited while the push was in flight keeps both its flag and the
+ * diver's edit, and every row the push cleared takes the server's copy whatever the clocks say — a
+ * place held public as the server holds it, and every other row the server's clock, which is what
+ * stops the next pull's overlap window from having anything to do.
  */
 export async function pushPendingRows(
   db: Db,
@@ -645,12 +650,18 @@ interface PushPart {
 }
 
 /** Sends one part, clears the flags of what came back, and writes the canonical rows. Returns how
- * many rows the server acknowledged. */
+ * many rows the server acknowledged.
+ *
+ * The answer is written with `applyPushedRows` (#54), not as a pull's: a row whose flag this part just
+ * cleared takes the server's copy whatever the clocks say, because the answer is the server's row
+ * after this push. A place held public comes back unchanged and older than the edit that went up
+ * (file 4 filed the edit as a suggestion), and the phone must show what the server holds. */
 async function pushPart(db: Db, client: SupabaseClient, part: PushPart): Promise<number> {
   const envelope = await call(client, PUSH_RPC, { changes: part.changes });
   const canonical = readChangeSet(envelope.changes);
 
   let acknowledged = 0;
+  const cleared = new Map<string, ReadonlySet<string>>();
   for (const synced of SYNCED_TABLES) {
     const name = wireTableName(synced.table);
     const wentUp = part.sent.get(name);
@@ -658,10 +669,15 @@ async function pushPart(db: Db, client: SupabaseClient, part: PushPart): Promise
     const cameBack = new Set((canonical.get(name) ?? []).map((row) => rowId(synced.table, row)));
     const took = wentUp.filter((row) => cameBack.has(row.id));
     acknowledged += took.length;
-    await synced.clear(db, took);
+    cleared.set(name, new Set(await synced.clear(db, took)));
   }
 
-  await applyChanges(db, canonical);
+  for (const synced of SYNCED_TABLES) {
+    const name = wireTableName(synced.table);
+    const rows = canonical.get(name);
+    if (rows === undefined || rows.length === 0) continue;
+    await applyPushedRows(db, synced.table, rows, cleared.get(name) ?? new Set());
+  }
   return acknowledged;
 }
 

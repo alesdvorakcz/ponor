@@ -812,3 +812,183 @@ do $$ begin
   exception when sqlstate '22023' then null;
   end;
 end $$;
+
+-- ─── Task 6: a push never fails on a place it may not change ─────────────────────────────
+-- Diver E1 holds a place in review that the owner then approves, a private place and a private
+-- centre; the owner adds a public site and a public centre of E1's as the import would. E2 pushes
+-- edits of them. `test.late_edits` reads the late edits filed on one place, as the owner.
+create function test.late_edits(p_place uuid) returns jsonb language sql as $$
+  select coalesce(jsonb_agg(jsonb_build_object('fields', e.fields, 'note', e.note, 'by', e.suggested_by, 'status', e.status)
+                            order by e.created_at), '[]'::jsonb)
+    from (select site_id as place, fields, note, suggested_by, status, origin, created_at from public.site_edits
+          union all
+          select center_id, fields, note, suggested_by, status, origin, created_at from public.center_edits) as e
+   where e.place = p_place and e.origin = 'late edit';
+$$;
+grant execute on all functions in schema test to anon, authenticated;
+
+\echo case: task 6 setup: an approved place, a private one, and public ones of the import
+do $$ declare e1 uuid := test.diver('e6000000-0000-0000-0000-000000000001'); begin
+  perform test.diver('e6000000-0000-0000-0000-000000000002');
+  perform test.as_user(e1);
+  perform test.pushed(jsonb_build_object(
+    'dive_sites', jsonb_build_array(
+      test.place('e6100000-0000-0000-0000-000000000001', 'pending', 45.1, 14.2) || '{"name": "Vela Draga", "description": "A drop-off"}',
+      test.place('e6100000-0000-0000-0000-000000000002', 'private', 45.2, 14.3) || '{"name": "Mala Draga"}'),
+    'dive_centers', jsonb_build_array(
+      test.place('e6200000-0000-0000-0000-000000000002', 'private', 45.2, 14.3) || '{"name": "Mala Diving"}')));
+  perform test.as_owner();
+  update public.dive_sites set status = 'active', approved_at = now(), approved_via = 'review'
+   where id = 'e6100000-0000-0000-0000-000000000001';
+  insert into public.dive_sites (id, name, location, created_by, status, approved_at, approved_via) values
+    ('e6100000-0000-0000-0000-000000000003', 'Plava Grota',
+     extensions.st_setsrid(extensions.st_makepoint(14.4, 45.4), 4326)::extensions.geography, e1, 'active', now(), 'import'),
+    ('e6100000-0000-0000-0000-000000000004', 'Siva Grota',
+     extensions.st_setsrid(extensions.st_makepoint(14.5, 45.5), 4326)::extensions.geography, e1, 'active', now(), 'import');
+  insert into public.dive_centers (id, name, location, created_by, status, approved_at, approved_via) values
+    ('e6200000-0000-0000-0000-000000000001', 'Plava Diving',
+     extensions.st_setsrid(extensions.st_makepoint(14.4, 45.4), 4326)::extensions.geography, e1, 'active', now(), 'import');
+  assert (select count(*) from public.dive_sites where id::text like 'e61%' and approved_at is not null) = 3,
+    'the setup did not make three public sites';
+end $$;
+
+\echo case: a late edit of an approved place files a late edit suggestion with only the changed fields and the push answers the held row
+do $$ declare s uuid := 'e6100000-0000-0000-0000-000000000001'; c uuid := 'e6200000-0000-0000-0000-000000000001';
+  before timestamptz; answer jsonb; begin
+  before := (select updated_at from public.dive_sites where id = s);
+  perform test.as_user('e6000000-0000-0000-0000-000000000001');
+  answer := test.pushed(jsonb_build_object(
+    'dive_sites', jsonb_build_array(test.place(s, 'pending', 45.1, 14.2) || '{"name": "Vela Draga Jug", "description": "A wall"}'),
+    'dive_centers', jsonb_build_array(test.place(c, 'active', 45.4, 14.4) || '{"name": "Plava Diving", "phone": "+385 1"}')));
+  perform test.as_owner();
+  assert test.late_edits(s) = jsonb_build_array(jsonb_build_object(
+      'fields', '{"name": "Vela Draga Jug", "description": "A wall"}'::jsonb, 'note', null,
+      'by', 'e6000000-0000-0000-0000-000000000001', 'status', 'open')),
+    format('the late edit of an approved site was filed as %s', test.late_edits(s));
+  assert test.late_edits(c) = jsonb_build_array(jsonb_build_object(
+      'fields', '{"phone": "+385 1"}'::jsonb, 'note', null, 'by', 'e6000000-0000-0000-0000-000000000001', 'status', 'open')),
+    format('the late edit of a public centre was filed as %s', test.late_edits(c));
+  assert (select name = 'Vela Draga' and description = 'A drop-off' and status = 'active' and updated_at = before
+            from public.dive_sites where id = s), 'the push changed an approved site';
+  assert (select name = 'Plava Diving' and phone is null from public.dive_centers where id = c), 'the push changed a public centre';
+  assert answer #> '{changes,dive_sites}' = jsonb_build_array(public.sync_site(to_jsonb(h), h.location))
+           from public.dive_sites as h where h.id = s,
+    format('the push did not answer the held site: %s', answer #> '{changes,dive_sites}');
+  assert test.ids(answer #> '{changes,dive_centers}') = array[c], 'the push did not answer the held centre';
+end $$;
+
+\echo case: an edit of someone elses public place does the same
+do $$ declare s uuid := 'e6100000-0000-0000-0000-000000000003'; answer jsonb; begin
+  perform test.as_user('e6000000-0000-0000-0000-000000000002');
+  answer := test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(
+    test.place(s, 'active', 45.4, 14.4) || '{"name": "Plava Grota", "max_depth_m": 32, "entry": ["boat"]}')));
+  perform test.as_owner();
+  assert test.late_edits(s) = jsonb_build_array(jsonb_build_object(
+      'fields', '{"max_depth_m": 32, "entry": ["boat"]}'::jsonb, 'note', null,
+      'by', 'e6000000-0000-0000-0000-000000000002', 'status', 'open')),
+    format('an edit of someone elses public site was filed as %s', test.late_edits(s));
+  assert (select max_depth_m is null and entry = '[]'::jsonb and created_by = 'e6000000-0000-0000-0000-000000000001'
+            from public.dive_sites where id = s), 'an edit of someone elses public site changed it';
+  assert test.ids(answer #> '{changes,dive_sites}') = array[s], 'the push did not answer the held site';
+end $$;
+
+\echo case: a tombstone or status-only change of a public place files nothing
+do $$ declare s uuid := 'e6100000-0000-0000-0000-000000000004'; tombstone jsonb; status_only jsonb; begin
+  perform test.as_user('e6000000-0000-0000-0000-000000000001');
+  tombstone := test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(
+    test.place(s, 'active', 45.5, 14.5) || jsonb_build_object('name', 'Renamed on the way out', 'deleted_at', now()))));
+  status_only := test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(
+    test.place(s, 'private', 45.5, 14.5) || '{"name": "Siva Grota"}')));
+  perform test.as_owner();
+  assert test.late_edits(s) = '[]'::jsonb, format('a tombstone or a status-only change filed %s', test.late_edits(s));
+  assert (select status = 'active' and deleted_at is null and name = 'Siva Grota' from public.dive_sites where id = s),
+    'a tombstone or a status-only change reached a public site';
+  assert test.ids(tombstone #> '{changes,dive_sites}') = array[s] and test.ids(status_only #> '{changes,dive_sites}') = array[s],
+    'the push did not answer the held site for a tombstone or a status-only change';
+end $$;
+
+\echo case: an edit of a place the admin hid before it was ever public does the same for its creator
+do $$ declare s uuid := 'e6100000-0000-0000-0000-000000000007'; answer jsonb; begin
+  insert into public.dive_sites (id, name, location, created_by, status) values
+    (s, 'Skrivena', extensions.st_setsrid(extensions.st_makepoint(14.7, 45.7), 4326)::extensions.geography,
+     'e6000000-0000-0000-0000-000000000001', 'hidden');
+  perform test.as_user('e6000000-0000-0000-0000-000000000001');
+  answer := test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(
+    test.place(s, 'pending', 45.7, 14.7) || '{"name": "Skrivena Uvala"}')));
+  perform test.as_owner();
+  assert test.late_edits(s) -> 0 -> 'fields' = '{"name": "Skrivena Uvala"}'::jsonb,
+    format('an edit of a hidden place was filed as %s', test.late_edits(s));
+  assert (select name = 'Skrivena' and status = 'hidden' and approved_at is null from public.dive_sites where id = s),
+    'an edit changed a hidden place';
+  assert answer #>> '{changes,dive_sites,0,status}' = 'hidden', 'the push did not answer the hidden place as the server holds it';
+end $$;
+
+\echo case: a forged id of someone elses private place is left out and the push succeeds
+do $$ declare s uuid := 'e6100000-0000-0000-0000-000000000002'; c uuid := 'e6200000-0000-0000-0000-000000000002'; answer jsonb; begin
+  perform test.as_user('e6000000-0000-0000-0000-000000000002');
+  answer := test.pushed(jsonb_build_object(
+    'dive_sites', jsonb_build_array(test.place(s, 'pending', 45.2, 14.3) || '{"name": "Taken"}'),
+    'dive_centers', jsonb_build_array(test.place(c, 'pending', 45.2, 14.3) || '{"name": "Taken"}')));
+  perform test.as_owner();
+  assert answer #> '{changes,dive_sites}' = '[]'::jsonb and answer #> '{changes,dive_centers}' = '[]'::jsonb,
+    format('the push answered a forged id: %s', answer #> '{changes}');
+  assert (select name = 'Mala Draga' and status = 'private' and created_by = 'e6000000-0000-0000-0000-000000000001'
+            from public.dive_sites where id = s), 'a forged id changed someone elses private site';
+  assert (select name = 'Mala Diving' and status = 'private' from public.dive_centers where id = c),
+    'a forged id changed someone elses private centre';
+  assert test.late_edits(s) = '[]'::jsonb and test.late_edits(c) = '[]'::jsonb, 'a forged id filed a suggestion';
+end $$;
+
+\echo case: one push with a late edit, a new place, a forged id and a tombstone succeeds
+do $$ declare
+  edited uuid := 'e6100000-0000-0000-0000-000000000003'; fresh uuid := 'e6100000-0000-0000-0000-000000000005';
+  forged uuid := 'e6100000-0000-0000-0000-000000000002'; gone uuid := 'e6100000-0000-0000-0000-000000000004';
+  filed_before integer; answer jsonb; begin
+  filed_before := (select count(*) from public.site_edits where origin = 'late edit');
+  perform test.as_user('e6000000-0000-0000-0000-000000000002');
+  answer := test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(
+    test.place(edited, 'active', 45.4, 14.4) || '{"name": "Plava Grota Sjever"}',
+    test.place(fresh, 'private', 45.6, 14.6) || '{"name": "Nova Uvala"}',
+    test.place(forged, 'pending', 45.2, 14.3) || '{"name": "Taken"}',
+    test.place(gone, 'active', 45.5, 14.5) || jsonb_build_object('name', 'Siva Grota Stara', 'deleted_at', now()))));
+  perform test.as_owner();
+  assert (select count(*) from public.site_edits where origin = 'late edit') = filed_before + 1,
+    format('the push filed %s late edits, not one', (select count(*) from public.site_edits where origin = 'late edit') - filed_before);
+  assert test.late_edits(edited) -> -1 -> 'fields' = '{"name": "Plava Grota Sjever"}'::jsonb, 'the late edit is not the edited name';
+  assert (select array_agg(x order by x) from unnest(test.ids(answer #> '{changes,dive_sites}')) as x) = array[edited, gone, fresh],
+    format('the push answered %s, not the edited, the deleted and the new site', test.ids(answer #> '{changes,dive_sites}'));
+  assert (select status = 'private' and created_by = 'e6000000-0000-0000-0000-000000000002' from public.dive_sites where id = fresh),
+    'the new private site was not stored as its creators';
+  assert (select name = 'Mala Draga' from public.dive_sites where id = forged), 'the forged id changed a place';
+  assert (select deleted_at is null and name = 'Plava Grota' from public.dive_sites where id = edited)
+     and (select deleted_at is null and name = 'Siva Grota' from public.dive_sites where id = gone), 'the push changed a public site';
+end $$;
+
+\echo case: sync_hidden_place_ids names the ids that exist but the caller cannot see
+do $$ declare mine uuid[]; theirs uuid[]; centres uuid[]; begin
+  insert into public.dive_sites (id, name, created_by, status) values
+    ('e6100000-0000-0000-0000-000000000006', 'Orphan in review', null, 'pending');
+  perform test.as_user('e6000000-0000-0000-0000-000000000002');
+  theirs := public.sync_hidden_place_ids('dive_sites', array['e6100000-0000-0000-0000-000000000001', 'e6100000-0000-0000-0000-000000000002',
+    'e6100000-0000-0000-0000-000000000005', 'e6100000-0000-0000-0000-000000000006', 'e6199999-0000-0000-0000-000000000009']::uuid[]);
+  centres := public.sync_hidden_place_ids('dive_centers', array['e6200000-0000-0000-0000-000000000001', 'e6200000-0000-0000-0000-000000000002']::uuid[]);
+  perform test.as_user('e6000000-0000-0000-0000-000000000001');
+  mine := public.sync_hidden_place_ids('dive_sites', array['e6100000-0000-0000-0000-000000000002', 'e6100000-0000-0000-0000-000000000005']::uuid[]);
+  perform test.as_owner();
+  assert (select array_agg(x order by x) from unnest(theirs) as x) = array['e6100000-0000-0000-0000-000000000002', 'e6100000-0000-0000-0000-000000000006']::uuid[],
+    format('another diver is told %s are hidden', theirs);
+  assert centres = array['e6200000-0000-0000-0000-000000000002']::uuid[], format('another diver is told the centres %s are hidden', centres);
+  assert mine = array['e6100000-0000-0000-0000-000000000005']::uuid[], format('the creator is told %s are hidden', mine);
+  begin
+    perform public.sync_hidden_place_ids('dives', array[]::uuid[]);
+    assert false, 'an unknown table was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+end $$;
+
+\echo case: only a signed-in diver may run sync_hidden_place_ids
+do $$ begin
+  assert not has_function_privilege('anon', 'public.sync_hidden_place_ids(text, uuid[])', 'execute'), 'anon may run sync_hidden_place_ids';
+  assert has_function_privilege('authenticated', 'public.sync_hidden_place_ids(text, uuid[])', 'execute'),
+    'authenticated may not run sync_hidden_place_ids';
+end $$;

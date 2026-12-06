@@ -125,8 +125,11 @@ async function aSyncedLogbook() {
   const dive = await createDive(db, { date: '2026-08-16', maxDepthM: 18 });
   const card = await createCertification(db, { agency: 'PADI', course: 'Rescue Diver' });
   const kit = await createGearItem(db, { name: 'Apeks MTX', type: 'regulator' });
-  const site = await createDiveSite(db, { name: 'Blue Hole' });
-  const centre = await createDiveCenter(db, { name: 'Emperor' });
+  // #54: the phone keeps the push's answer, and a trusted diver's places with a position come back
+  // `active`, which every list offers.
+  server.trusted.add(server.uid);
+  const site = await createDiveSite(db, { name: 'Blue Hole', latitude: 36.05, longitude: 14.19 });
+  const centre = await createDiveCenter(db, { name: 'Emperor', latitude: 27.25, longitude: 33.82 });
   await pushPendingRows(db, client);
   expect(await countUnsyncedRows(db)).toBe(0);
 

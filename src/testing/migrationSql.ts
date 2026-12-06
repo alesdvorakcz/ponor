@@ -45,14 +45,14 @@ import path from 'node:path';
 export const UNSYNCED_TABLES: Record<string, string> = {
   center_edits:
     "#54's suggestions for dive centres, the twin of `site_edits` and unsynced for the same reasons: " +
-    'filed online by `suggest_center_edit`, read by an admin, never pushed or pulled, no SQLite ' +
-    'counterpart and no `deleted_at`.',
+    'filed online by `suggest_center_edit` or by the push as a late edit, read by an admin, never ' +
+    'pushed or pulled, no SQLite counterpart and no `deleted_at`.',
   site_edits:
     "§5's review queue (M2c). A suggestion is made online by an RPC call, about a row the " +
-    'device already has, and is read by an admin in Studio — so it is never pushed, never ' +
-    'pulled, and has no SQLite counterpart. That is also why it carries no `deleted_at`: §6 ' +
-    'gives the tombstone column to synced tables, and here `status` already says whether a ' +
-    'suggestion is open, applied or rejected.',
+    'device already has, or filed by the push from an edit of a public place (#54), and is read ' +
+    'by an admin in Studio — so it is never pushed, never pulled, and has no SQLite counterpart. ' +
+    'That is also why it carries no `deleted_at`: §6 gives the tombstone column to synced tables, ' +
+    'and here `status` already says whether a suggestion is open, applied or rejected.',
   site_duplicate_suspicions:
     "§5's duplicate flag (M2q): \"the server reruns the fuzzy check and flags likely " +
     'duplicates for a one-tap merge by the creator". Written by `push_changes` as a side ' +
@@ -90,10 +90,11 @@ export const UNSYNCED_TABLES: Record<string, string> = {
  *
  * It exists because "unsynced" and "unmentioned" were one idea until M2q and are two now. The
  * check `syncRpcParity` runs over the first list is that the sync file does not so much as name
- * such a table — which is the right rule for `site_edits`, where a read added to `pull_changes`
- * would sync a queue nobody may read. `site_duplicate_suspicions` is named there on purpose:
- * §5 puts the recheck at the moment a site is pushed, and only the server can tell an arrival
- * from a retry. So the guard is narrowed rather than dropped — a table here may be written, and
+ * such a table — which is the right rule for `dive_site_details`, which a phone reads one site at
+ * a time and a pull must never carry. `site_duplicate_suspicions` is named there on purpose: §5
+ * puts the recheck at the moment a site is pushed, and only the server can tell an arrival from a
+ * retry. #54 added the two suggestion tables, where the push files an edit of a public place it
+ * may not write. So the guard is narrowed rather than dropped — a table here may be written, and
  * must still take no part in the protocol: not in push's table allow-list, not a payload key,
  * not read back into a response, not handed to `sync_reject_unknown_keys`.
  *
@@ -101,6 +102,14 @@ export const UNSYNCED_TABLES: Record<string, string> = {
  * client would be told about, and the reason each of these is unsynced is that it must not be.
  */
 export const SYNC_SIDE_EFFECT_TABLES: Record<string, string> = {
+  center_edits:
+    "#54's late edits of a centre, as `site_edits`: `push_changes` files one when it meets an edit of " +
+    'a centre held public, outside the upsert, and never reads it back or mentions it in the response.',
+  site_edits:
+    '#54: an edit of a place held public (approved, merged or hidden) is not written to it. ' +
+    '`push_changes` files the fields it changes as one `late edit` suggestion here instead, before ' +
+    'the upsert, and answers the held row — so the push never fails on a place it may not change, ' +
+    'and the suggestion itself never travels back.',
   site_duplicate_suspicions:
     '§5: "when a site created offline is pushed, the server reruns the fuzzy check and flags ' +
     'likely duplicates" (M2q). `push_changes` inserts into it for the sites this server has ' +

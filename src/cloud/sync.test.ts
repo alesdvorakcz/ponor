@@ -21,7 +21,7 @@ import {
   listCertifications,
   softDeleteCertification,
 } from '../db/certifications';
-import { onLocalWrite, type PushableTable, type PushPage } from '../db/dirty';
+import { onLocalWrite, stampLocalWrite, type PushableTable, type PushPage } from '../db/dirty';
 import { getDiveSamples, putDiveSamples } from '../db/diveSamples';
 import { createDive, getDive, listDives, pendingDives, softDeleteDive, updateDive } from '../db/dives';
 import { createGearItem, listGearItems, softDeleteGearItem } from '../db/gearItems';
@@ -316,23 +316,20 @@ describe('push (§7.1)', () => {
   });
 
   /**
-   * The canonical rows a push returns are written back through the same writer a pull's are
-   * (M2b: "the same shape both RPCs return, so the client has ONE writer"), which converges
-   * this device's clock on the server's and leaves the next pull's overlap window nothing to
-   * do. It is `applyPulledRows`, so it happens exactly when §7 says it should — when the
-   * server's stamp is the later one, which here means a server whose clock is ahead of this
-   * machine's, stated rather than assumed.
+   * The canonical rows a push returns are written back, which converges this device's clock on
+   * the server's and leaves the next pull's overlap window nothing to do. Since #54 a row whose
+   * flag the push just cleared takes the answer **whatever the clocks say** (`applyPushedRows`):
+   * the answer is the server's row after this push. So it holds here, where the fake's clock is
+   * behind this machine's and the answer is the older of the two — the case a pull would decline.
    */
   it('takes the server’s stamp for the rows it pushed, so the next pull has nothing to do', async () => {
-    const ahead = new FakeSyncServer({ startAt: '2099-01-01T00:00:00.000Z' });
-    const aheadClient = fakeSupabaseClient(ahead) as unknown as SupabaseClient;
     const dive = await createDive(db, { date: '2026-08-16' });
 
-    await pushPendingRows(db, aheadClient);
+    await pushPendingRows(db, client);
 
     const stored = await storedRow(dives, dive.id);
-    expect(stored.updatedAt).toBe(ahead.row('dives', dive.id)?.updated_at);
-    expect(stored.updatedAt).not.toBe(dive.updatedAt);
+    expect(stored.updatedAt).toBe(server.row('dives', dive.id)?.updated_at);
+    expect(String(stored.updatedAt) < dive.updatedAt).toBe(true);
     expect(await isDirty(dives, dive.id)).toBe(false);
   });
 
@@ -344,22 +341,20 @@ describe('push (§7.1)', () => {
    * the column out would keep `'planned'` there — and hand it back here in the canonical row, over
    * the `'logged'` the edit wrote. So the push carries the stored column (`pendingDives`).
    *
-   * A server whose clock is ahead, so that canonical row really is applied here (as in "takes the
-   * server's stamp" above), and a legacy row that arrives the way one does: pulled.
+   * The canonical row is applied here whatever the clocks say (as in "takes the server's stamp"
+   * above), and a legacy row arrives the way one does: pulled.
    */
   it('ends a legacy plan on the server and on the device when the dive is edited (#40)', async () => {
-    const ahead = new FakeSyncServer({ startAt: '2099-01-01T00:00:00.000Z' });
-    const aheadClient = fakeSupabaseClient(ahead) as unknown as SupabaseClient;
-    ahead.seed('dives', wireRow('dives', { id: 'legacy', status: 'planned', date: '2026-08-16' }));
-    await pullChanges(db, aheadClient);
+    server.seed('dives', wireRow('dives', { id: 'legacy', status: 'planned', date: '2026-08-16' }));
+    await pullChanges(db, client);
     expect((await storedRow(dives, 'legacy')).status).toBe('planned');
 
     await updateDive(db, 'legacy', { notes: 'boat at 8' });
-    expect(await pushPendingRows(db, aheadClient)).toBe(1);
+    expect(await pushPendingRows(db, client)).toBe(1);
 
-    expect(ahead.row('dives', 'legacy')?.status).toBe('logged');
+    expect(server.row('dives', 'legacy')?.status).toBe('logged');
     expect((await storedRow(dives, 'legacy')).status).toBe('logged');
-    expect((await storedRow(dives, 'legacy')).updatedAt).toBe(ahead.row('dives', 'legacy')?.updated_at);
+    expect((await storedRow(dives, 'legacy')).updatedAt).toBe(server.row('dives', 'legacy')?.updated_at);
   });
 
   /** The other half: a legacy plan nobody touched is not a pending row, so nothing rewrites it. */
@@ -391,7 +386,7 @@ describe('push (§7.1)', () => {
 
   /**
    * **The edit made while the push was in flight.** `clearDirtyFlags` keeps the flag, and
-   * `applyPulledRows` refuses to write the server's echo over it — so the diver keeps both the
+   * `applyPushedRows` refuses to write the server's echo over it — so the diver keeps both the
    * edit and the thing that will send it. Either half missing loses the edit silently.
    */
   it('keeps the flag and the edit on a row edited mid-push', async () => {
@@ -1031,6 +1026,9 @@ describe('a whole cycle (§4.1, §7)', () => {
   });
 
   it('carries a site created on the boat up, and the catalogue down, in one cycle', async () => {
+    // #54: the push's answer is what the phone keeps, and a trusted diver's place with a position
+    // comes back `active`, which every list offers.
+    server.trusted.add(server.uid);
     await createDiveSite(db, { name: 'Shark Point', latitude: 27.85, longitude: 34.31 });
     server.seed('dive_sites', wireRow('dive_sites', { id: 's-community', name: 'Blue Hole', status: 'active' }));
 
@@ -1681,14 +1679,8 @@ describe('a site’s and a centre’s #31 facts (§6)', () => {
  * trigger; `supabase/tests/review.sql` runs the same cases against Postgres.
  */
 describe('what a pushed place becomes (#54)', () => {
-  // The server's clock is ahead of the phone's here, so a push's answer lands under today's
-  // newer-wins rule (`applyPulledRows`). Writing the answer over the row whatever the clocks say is
-  // the push's own #54 change (the spec's *Late edits*).
-  beforeEach(() => {
-    server = new FakeSyncServer({ startAt: '2099-01-01T00:00:00.000Z' });
-    client = fakeSupabaseClient(server) as unknown as SupabaseClient;
-  });
-
+  // The fake's clock is behind this machine's, so each answer here is older than the row it
+  // answers: the phone takes it because its push just cleared that row's flag (`applyPushedRows`).
   it("a trusted diver's new site comes back active", async () => {
     server.trusted.add(server.uid);
     const site = await createDiveSite(db, { name: 'Shark Point', latitude: 27.85, longitude: 34.31 });
@@ -1745,10 +1737,104 @@ describe('what a pushed place becomes (#54)', () => {
     expect(server.row('dive_sites', site.id)).toMatchObject({ status: 'private', approved_at: null, approved_via: null });
   });
 
+  it('the answer for a position removed in review reads private', async () => {
+    // Review Focus 4: the creator clears the position of their place in review. The server keeps a
+    // place nobody can find on a map to its creator, and the phone writes that answer over its own
+    // newer row.
+    const site = await createDiveSite(db, { name: 'Vela Draga', latitude: 45.1, longitude: 14.2 });
+    await pushPendingRows(db, client);
+    expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'pending', dirty: false });
+
+    await db.update(diveSites).set({ latitude: null, longitude: null, ...stampLocalWrite() }).where(eq(diveSites.id, site.id));
+    const edited = await storedRow(diveSites, site.id);
+    await pushPendingRows(db, client);
+
+    expect(server.row('dive_sites', site.id)?.status).toBe('private');
+    expect(String(server.row('dive_sites', site.id)?.updated_at) < String(edited.updatedAt)).toBe(true);
+    expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'private', latitude: null, dirty: false });
+  });
+
   it('answers my_standing with whether the caller is trusted, and nothing else', async () => {
     expect(await client.rpc('my_standing')).toEqual({ data: { trusted: false }, error: null });
     server.trusted.add(server.uid);
     expect(await client.rpc('my_standing')).toEqual({ data: { trusted: true }, error: null });
+  });
+});
+
+/**
+ * **A place the push may not change is never a failed push** (#54). A place held public takes the
+ * push's changes as a `late edit` suggestion and comes back as the server holds it; one the diver
+ * may not see is left out of the answer. The fake does what file 4 does, which
+ * `supabase/tests/review.sql` runs against Postgres.
+ */
+describe('a place the push may not change (#54)', () => {
+  const someoneElse = '22222222-2222-7222-8222-222222222222';
+  const edit = (id: string, change: Record<string, unknown>) =>
+    db.update(diveSites).set({ ...change, ...stampLocalWrite() }).where(eq(diveSites.id, id));
+
+  it("a late edit comes back as the server's row and clears", async () => {
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'approved', name: 'Vela Draga', created_by: server.uid, latitude: 45.1, longitude: 14.2 }));
+    await pullChanges(db, client);
+    await edit('approved', { name: 'Vela Draga Jug', description: 'A wall' });
+    const held = { ...server.row('dive_sites', 'approved') };
+
+    expect(await pushPendingRows(db, client)).toBe(1);
+
+    expect(server.row('dive_sites', 'approved')).toEqual(held);
+    expect(server.edits('site')).toEqual([
+      expect.objectContaining({
+        target: 'approved',
+        suggested_by: server.uid,
+        fields: { name: 'Vela Draga Jug', description: 'A wall' },
+        note: null,
+        origin: 'late edit',
+      }),
+    ]);
+    expect(await storedRow(diveSites, 'approved')).toMatchObject({ name: 'Vela Draga', description: null, dirty: false });
+    // Nothing is owed any more, so the next sync files nothing twice.
+    expect(await pushPendingRows(db, client)).toBe(0);
+    expect(server.edits('site')).toHaveLength(1);
+  });
+
+  it('a centre held public does the same, and a status-only change files nothing', async () => {
+    server.seed('dive_centers', wireRow('dive_centers', { id: 'emperor', name: 'Emperor', created_by: someoneElse }));
+    await pullChanges(db, client);
+    await db.update(diveCenters).set({ phone: '+20 1', ...stampLocalWrite() }).where(eq(diveCenters.id, 'emperor'));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'public', name: 'Shark Point', created_by: someoneElse }));
+    await pullChanges(db, client);
+    await edit('public', { status: 'private' });
+
+    expect(await pushPendingRows(db, client)).toBe(2);
+
+    expect(server.edits('center')).toEqual([expect.objectContaining({ target: 'emperor', fields: { phone: '+20 1' }, origin: 'late edit' })]);
+    expect(server.edits('site')).toEqual([]);
+    expect(await storedRow(diveCenters, 'emperor')).toMatchObject({ phone: null, dirty: false });
+    expect(await storedRow(diveSites, 'public')).toMatchObject({ status: 'active', dirty: false });
+  });
+
+  it('one push with a late edit, a new place, a forged id and a tombstone succeeds', async () => {
+    // Review Focus 2.
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'edited', name: 'Plava Grota', created_by: someoneElse }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'gone', name: 'Siva Grota', created_by: someoneElse }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'forged', name: 'Mala Draga', status: 'private', created_by: someoneElse }));
+    await pullChanges(db, client);
+    await edit('edited', { name: 'Plava Grota Sjever' });
+    await edit('gone', { name: 'Siva Grota Stara', deletedAt: new Date().toISOString() });
+    const fresh = await createDiveSite(db, { name: 'Nova Uvala', latitude: 45.6, longitude: 14.6 });
+    await db.update(diveSites).set({ status: 'private' }).where(eq(diveSites.id, fresh.id));
+    const taken = await createDiveSite(db, { name: 'Taken' });
+    await db.update(diveSites).set({ id: 'forged' }).where(eq(diveSites.id, taken.id));
+
+    expect(await pushPendingRows(db, client)).toBe(3);
+
+    expect(server.edits('site')).toEqual([expect.objectContaining({ target: 'edited', fields: { name: 'Plava Grota Sjever' } })]);
+    expect(server.row('dive_sites', 'forged')).toMatchObject({ name: 'Mala Draga', status: 'private', created_by: someoneElse });
+    expect(server.row('dive_sites', 'gone')).toMatchObject({ name: 'Siva Grota', deleted_at: null });
+    expect(server.row('dive_sites', fresh.id)).toMatchObject({ status: 'private', created_by: server.uid });
+    expect(await isDirty(diveSites, 'forged')).toBe(true);
+    expect(await storedRow(diveSites, 'edited')).toMatchObject({ name: 'Plava Grota', dirty: false });
+    expect(await storedRow(diveSites, 'gone')).toMatchObject({ name: 'Siva Grota', deletedAt: null, dirty: false });
+    expect(await storedRow(diveSites, fresh.id)).toMatchObject({ status: 'private', dirty: false });
   });
 });
 

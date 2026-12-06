@@ -38,6 +38,10 @@ import { PULL_ONLY_TABLES, readMigrationFile, readMigrations } from './migration
  *   whose `approved_at` is null unless the caller created it, and a guest's download every such
  *   place, as file 3's SELECT policies do. `seed` makes a place public (stamps `approved_at`)
  *   unless the row says otherwise, so a test seeding the community catalogue sees it.
+ * · **A push never writes a place it may not change** (#54), as file 4 sorts its rows: one the
+ *   caller may not see is left out of the store and the answer; one held public (approved, merged
+ *   or hidden) files the suggestible fields the push changes as a `late edit` (not for a
+ *   tombstone) and comes back in the answer as the server holds it.
  * · **The watermark is deliberately a minute early** (§7.3, M2b), and `server_time` is the
  *   un-shifted clock beside it.
  * · **Tombstones travel as rows.** Nothing filters `deleted_at`.
@@ -58,8 +62,9 @@ import { PULL_ONLY_TABLES, readMigrationFile, readMigrations } from './migration
  * It also does not model `coalesce(incoming.status, 'logged')` for an explicit null `status`,
  * because this build never sends one.
  *
- * What it does not model: RLS beyond that one rule in its pulls, transactions, the unknown-key
- * refusal, PostGIS. Those are the server's own correctness and are checked by reading the SQL
+ * What it does not model: RLS beyond that one rule in its pulls and the sorting of its pushes (it
+ * never raises the UPDATE policy's 42501), transactions, the unknown-key refusal, PostGIS. Those
+ * are the server's own correctness and are checked by reading the SQL
  * (`src/db/syncRpcParity.test.ts`) and by running it (`supabase/tests/review.sql`).
  *
  * ── Where its column lists come from, and why not from `src/db/schema.ts` ─────────────────
@@ -193,8 +198,10 @@ export class FakeSyncServer {
   /** `site_details`' documents, by site id (#91) — what file 9's `dive_site_details` renders,
    *  answered as put, so a `field_sources` key (#93) comes back too. */
   private readonly details = new Map<string, unknown>();
-  /** Suggestions filed by `suggest_site_edit` / `suggest_center_edit`, by the phone's id (#54). */
+  /** Suggestions filed by `suggest_site_edit` / `suggest_center_edit`, by the phone's id, and by the
+   * push as late edits, by a number of the fake's own (#54). */
   private readonly filed = { site: new Map<string, FiledEdit>(), center: new Map<string, FiledEdit>() };
+  private lateEdits = 0;
   private clock: number;
   /** Whose session the caller holds — a test signs somebody else in by setting it. */
   uid = '11111111-1111-7111-8111-111111111111';
@@ -381,10 +388,21 @@ export class FakeSyncServer {
     for (const table of SERVER_TABLES.filter((name) => !PULL_ONLY.includes(name))) {
       const rows = incoming[table];
       const taken: WireRow[] = [];
+      // File 4's answer: the rows it wrote, then the places held public it would not write (#54).
+      const answered: WireRow[] = [];
       if (Array.isArray(rows)) {
         for (const raw of rows as WireRow[]) {
           const id = table === 'profiles' ? this.uid : String(raw.id);
           const existing = this.table(table).get(id);
+          if (REVIEWED_TABLES.has(table) && existing !== undefined) {
+            // A place the caller may not see is left out and answered nowhere.
+            if (!readableBy(table, existing, this.uid)) continue;
+            if (heldPublic(existing)) {
+              this.fileLateEdit(table, existing, raw);
+              answered.push({ ...existing });
+              continue;
+            }
+          }
           // The held row as it was, before the overlay below writes into it: what the trigger's `old` is.
           const held = existing === undefined ? undefined : { ...existing };
           const stored = existing ?? this.blank(table);
@@ -405,10 +423,36 @@ export class FakeSyncServer {
           taken.push({ ...stored });
         }
       }
-      out[table] = taken;
+      out[table] = [...taken, ...answered];
     }
 
     return { server_time: now, changes: out };
+  }
+
+  /**
+   * File 4's late edit (#54): the suggestible fields a pushed row carries and changes in a place held
+   * public, filed as one suggestion under the pusher — nothing for a tombstone, or for a row that
+   * changes none of them. Compared as JSON, as the SQL compares `jsonb`.
+   */
+  private fileLateEdit(table: string, existing: WireRow, raw: WireRow): void {
+    if (raw.deleted_at != null) return;
+    const kind = table === 'dive_sites' ? 'site' : 'center';
+    const fields: Record<string, unknown> = {};
+    for (const key of suggestibleFields(kind === 'site' ? 'site' : 'centre')) {
+      if (key in raw && JSON.stringify(raw[key]) !== JSON.stringify(existing[key])) fields[key] = raw[key];
+    }
+    if (Object.keys(fields).length === 0) return;
+    this.lateEdits += 1;
+    const id = `late edit ${this.lateEdits}`;
+    this.filed[kind].set(id, {
+      id,
+      target: String(existing.id),
+      suggested_by: this.uid,
+      fields,
+      note: null,
+      origin: 'late edit',
+      status: 'open',
+    });
   }
 
   /**
@@ -595,6 +639,12 @@ const keyOf = (row: WireRow): readonly [string, string] => [String(row.updated_a
 function readableBy(table: string, row: WireRow, reader: string | null): boolean {
   if (!REVIEWED_TABLES.has(table) || row.approved_at != null) return true;
   return reader !== null && row.created_by === reader;
+}
+
+/** A place file 4 never writes from a push (#54): public, or merged or hidden — the rows file 10's
+ * trigger keeps the status of. */
+function heldPublic(row: WireRow): boolean {
+  return row.approved_at != null || row.status === 'merged' || row.status === 'hidden';
 }
 
 function isAfter(row: WireRow, [at, id]: readonly [string, string]): boolean {

@@ -2,8 +2,9 @@
 --
 -- §5: "the creator and the admin edit its facts (pin, entry, salinity, site depth);
 -- everyone else taps *suggest a correction*, which lands in a **review queue**." That
--- queue is a table, `suggest_site_edit` is the only thing that writes to it, and **§6's
--- table list does not mention it** — M2a created six tables and none of them is this one.
+-- queue is a table, `suggest_site_edit` writes to it (and since #54 the push, which files an
+-- edit of a public place there as a `late edit`), and **§6's table list does not mention it** —
+-- M2a created six tables and none of them is this one.
 -- So it is a gap in the plan rather than an omission from the schema, and the M2c report
 -- says what §6 should be given to say about it. The four questions that gap left open are
 -- answered here, in the order a reader will ask them:

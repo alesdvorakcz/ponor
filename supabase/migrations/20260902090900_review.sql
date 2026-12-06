@@ -10,6 +10,8 @@
 --   caller_is_trusted()    the same answer for the caller alone — the one door to it a diver has
 --   my_standing()          `{ "trusted": … }` for the phone, which words its sharing sheet by it
 --   place_review_status()  the trigger that reads a pushed `status` as a wish
+--   sync_hidden_place_ids  which pushed ids are places the pusher may not see, so the push leaves
+--                          them out instead of failing on them
 --
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 -- WHY A TRIGGER DECIDES THE STATUS, AND NOT push_changes
@@ -32,8 +34,9 @@
 --    rejection; a trusted diver's share is public at once; any other share is `pending`.
 --
 -- 4. A PUBLIC PLACE IS NEVER CHANGED BY A CLIENT'S STATUS. A held row that is public
---    (`approved_at` set) or was merged or hidden keeps the status the server holds. The push never
---    sends such a row to its upsert, and the UPDATE policy refuses it too; this is the third guard.
+--    (`approved_at` set) or was merged or hidden keeps the status the server holds. push_changes
+--    (file 4) leaves such a row out of its upsert and files the edit as a suggestion instead, and
+--    file 3's UPDATE policy refuses it too; this is the third guard.
 --
 -- 5. THE REVIEW COLUMNS ARE THE SERVER'S. A client's write keeps the held row's `approved_at`,
 --    `approved_via`, `rejected_at` and `rejection_note` (a new row starts with none), whatever the
@@ -217,17 +220,53 @@ create or replace trigger dive_centers_review_status
   for each row execute function public.place_review_status();
 
 
+-- ─── sync_hidden_place_ids — the pushed ids a diver may not see ──────────────────────────
+--
+-- Of `p_ids`, the places in `p_table` (`dive_sites` or `dive_centers`) that exist and that file 3's
+-- SELECT policy hides from the caller: never public (`approved_at` null), and not theirs. A null
+-- `created_by` (an account deleted while its place waited) is nobody's, so it is hidden too.
+--
+-- push_changes runs as the caller, so such a row is invisible to it and looks new; its upsert
+-- would then meet the held row and the UPDATE policy would refuse it, taking the diver's whole
+-- push down. In practice only a forged id gets here. So the push asks this, leaves those rows out
+-- and says nothing of them in its answer: the phone keeps them flagged, as any row the server did
+-- not take. `security definer` because RLS is exactly what hides them; it answers only the ids it
+-- was handed, and tells the caller nothing about a place but that one with that id exists and is
+-- not theirs to see — of a UUIDv7 nobody was given, which a caller cannot guess.
+create or replace function public.sync_hidden_place_ids(p_table text, p_ids uuid[])
+  returns uuid[]
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+as $$
+begin
+  if p_table = 'dive_sites' then
+    return (select coalesce(array_agg(p.id), '{}'::uuid[]) from public.dive_sites as p
+             where p.id = any (p_ids) and p.approved_at is null and p.created_by is distinct from (select auth.uid()));
+  elsif p_table = 'dive_centers' then
+    return (select coalesce(array_agg(p.id), '{}'::uuid[]) from public.dive_centers as p
+             where p.id = any (p_ids) and p.approved_at is null and p.created_by is distinct from (select auth.uid()));
+  end if;
+  raise exception 'sync_hidden_place_ids: unknown table %', p_table using errcode = '22023';
+end;
+$$;
+
+
 -- ─── Who may run them ────────────────────────────────────────────────────────────────────
 --
 -- Revoked by name from both client roles as well as PUBLIC: on Supabase the project's default
 -- privileges grant `anon` and `authenticated` EXECUTE on every new function, and `revoke … from
--- public` does not take that away (#60). Then two grants, both to a signed-in diver:
--- `caller_is_trusted`, because the trigger calls it as the pushing diver, and `my_standing`.
--- Firing a trigger needs no EXECUTE on its function, and `is_trusted` stays the owner's.
+-- public` does not take that away (#60). Then three grants, all to a signed-in diver:
+-- `caller_is_trusted`, because the trigger calls it as the pushing diver, `sync_hidden_place_ids`,
+-- because push_changes calls it as the pushing diver, and `my_standing`. Firing a trigger needs no
+-- EXECUTE on its function, and `is_trusted` stays the owner's.
 revoke all on function public.is_trusted(uuid) from public, anon, authenticated;
 revoke all on function public.caller_is_trusted() from public, anon, authenticated;
 revoke all on function public.my_standing() from public, anon, authenticated;
 revoke all on function public.place_review_status() from public, anon, authenticated;
+revoke all on function public.sync_hidden_place_ids(text, uuid[]) from public, anon, authenticated;
 
 grant execute on function public.caller_is_trusted() to authenticated;
 grant execute on function public.my_standing() to authenticated;
+grant execute on function public.sync_hidden_place_ids(text, uuid[]) to authenticated;

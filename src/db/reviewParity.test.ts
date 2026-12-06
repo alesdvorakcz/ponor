@@ -27,6 +27,7 @@ const FUNCTIONS: Record<string, string> = {
   'public.caller_is_trusted': '',
   'public.my_standing': '',
   'public.place_review_status': '',
+  'public.sync_hidden_place_ids': 'text, uuid[]',
 };
 
 function fn(name: string) {
@@ -40,7 +41,7 @@ function column(table: string, name: string): string | undefined {
 }
 
 describe('file 10 keeps the review on the server (#54)', () => {
-  it('declares the four functions, each with an empty search_path', () => {
+  it('declares the five functions, each with an empty search_path', () => {
     expect(sql.functions.map((declared) => declared.name).sort()).toEqual(Object.keys(FUNCTIONS).sort());
     for (const declared of sql.functions) {
       expect(`${declared.name}: ${declared.attributes}`).toContain("set search_path = ''");
@@ -68,12 +69,14 @@ describe('file 10 keeps the review on the server (#54)', () => {
     }
   });
 
-  it('grants caller_is_trusted and my_standing to a signed-in diver, and nothing else to anyone', () => {
+  it('grants caller_is_trusted, my_standing and sync_hidden_place_ids to a signed-in diver, and nothing else to anyone', () => {
     // `is_trusted` takes any diver's id, so it is granted to nobody; the trigger function needs no
-    // grant to fire. `caller_is_trusted` is granted because the trigger calls it as the diver.
+    // grant to fire. `caller_is_trusted` is granted because the trigger calls it as the diver, and
+    // `sync_hidden_place_ids` because push_changes does (#54).
     expect(statements.filter((statement) => statement.startsWith('grant '))).toEqual([
       'grant execute on function public.caller_is_trusted() to authenticated',
       'grant execute on function public.my_standing() to authenticated',
+      'grant execute on function public.sync_hidden_place_ids(text, uuid[]) to authenticated',
     ]);
     expect(everywhere.filter((statement) => /^grant\b/.test(statement) && statement.includes('public.is_trusted('))).toEqual([]);
   });
@@ -143,5 +146,33 @@ describe('the trigger is what decides a client-written status (#54)', () => {
   it('approves a trusted share and nothing else', () => {
     expect(trigger.body.match(/new\.approved_at := now\(\)/g)).toHaveLength(1);
     expect(trigger.body).toContain("elsif public.caller_is_trusted() then new.status := 'active'; new.approved_at := now(); new.approved_via := 'trusted';");
+  });
+});
+
+describe('the push asks which pushed places the diver may not see (#54)', () => {
+  const hidden = fn('public.sync_hidden_place_ids');
+  const rls = splitStatements(readMigrationFile('20260902090200_rls.sql'));
+
+  it('runs as its owner, because RLS is what hides those places from the caller', () => {
+    expect(hidden.attributes).toContain('security definer');
+    expect(hidden.attributes).toMatch(/^returns uuid\[\]/);
+    expect(hidden.args).toBe('p_table text, p_ids uuid[]');
+  });
+
+  it.each(PLACE_TABLES)("%s: answers exactly the handed ids file 3's SELECT policy hides from the caller", (table) => {
+    // The policy shows a place once it has been public, or before that to its creator. Its
+    // complement, with a null creator (an account deleted while the place waited) hidden too: the
+    // policy reads `created_by = auth.uid()` as not true for it.
+    expect(rls).toContain(
+      `create policy ${table}_select_signed_in on public.${table} for select to authenticated ` +
+        'using (approved_at is not null or created_by = (select auth.uid()))',
+    );
+    expect(hidden.body).toContain(
+      `from public.${table} as p where p.id = any (p_ids) and p.approved_at is null and p.created_by is distinct from (select auth.uid())`,
+    );
+  });
+
+  it('refuses a table it does not know rather than answering nothing', () => {
+    expect(hidden.body).toContain("raise exception 'sync_hidden_place_ids: unknown table %', p_table using errcode = '22023';");
   });
 });
