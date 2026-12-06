@@ -1346,7 +1346,10 @@ What a throwaway cannot settle, and still stands:
   `similar_sites` call with an other name took about 140 ms: a figure about that machine, not
   the project.) If a `statement_timeout` cuts the push short, Postgres raises `query_canceled`,
   which the recheck's `when others` does **not** catch, so the whole push fails rather than the
-  recheck alone being skipped.
+  recheck alone being skipped. **Measured on the project on 2026-12-06** (#114), with 3,735 sites
+  in the catalogue and each push rolled back: 50 arriving sites took 1.1 s, 100 took 3.4 s and
+  200 took 10.7 s, past the 8 s a signed-in call may take. Since #114 a push carries at most 50
+  sites a call (DESIGN.md §7.1).
 - **That the project behaves as the throwaway did.** Anything that is Supabase's rather than
   Postgres's — its own `auth` schema and roles, settings made on the project — is proven only by
   applying the files there.

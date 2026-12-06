@@ -556,7 +556,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
   it('stores an unknown vocabulary value rather than rejecting it (§10)', () => {
     // §10: a value from a client this build does not know is stored and flagged, never
     // refused. An enum type or a CHECK would make that a rejected push — and, under §7's
-    // one transactional push, would take the diver's whole sync down for one strange chip.
+    // transactional push calls, would stop the diver's whole sync for one strange chip.
     //
     // **The type allow-list is the assertion that carries this, and it replaced a weaker
     // one that read the same.** Banning `create type … as enum` was mutation-tested and

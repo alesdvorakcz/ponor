@@ -137,6 +137,24 @@ export const PULL_CATALOGUE_RPC = 'pull_catalogue';
 export const PULL_PAGE_SIZE = 500;
 
 /**
+ * How much one push call carries (#114): the rows' own JSON, in characters, and new sites.
+ *
+ * Measured on the project on 2026-12-06, each push rolled back. A signed-in call may take 8 s there,
+ * and the server's time grows faster than the request: 2 MB of profiles took 0.9 s, 4 MB 3.3–6.2 s,
+ * 8 MB 15 s, and 4.5 MB of dives with their profiles 8.7 s. Reading the request comes on top: through
+ * the REST gateway a 2 MB body reached the function within an anonymous call's 3 s and an 8 MB one did
+ * not. A part of a million characters takes the server about half a second, which leaves room for a
+ * busy server and for reading the request.
+ */
+export const PUSH_PART_CHARS = 1_000_000;
+
+/**
+ * A site arriving is checked for duplicates one by one (§5, M2q), so sites cost the server by number
+ * rather than by size: on the project 50 new sites took 1.1 s, 100 took 3.4 s and 200 took 10.7 s.
+ */
+export const PUSH_PART_SITES = 50;
+
+/**
  * A table the protocol carries, and the four things a cycle does with it — read the push set,
  * clear the flags afterwards, apply what came back, and count what is still owed.
  *
@@ -489,12 +507,21 @@ export interface SyncReport {
 }
 
 /**
- * §7.1: "rows flagged dirty go up in one transactional `push_changes` call… the server stamps
+ * §7.1: "rows flagged dirty go up in transactional `push_changes` calls… the server stamps
  * `updated_at` and returns canonical rows; the client clears its flags."
  *
  * Returns how many rows the server acknowledged. **Zero dirty rows means no call at all** —
  * there is nothing to be transactional about, and a device with a full logbook and nothing
  * pending should cost a diver on a boat no round trip.
+ *
+ * ── In parts, and each part finished before the next is sent (#114) ───────────────────────
+ *
+ * The push set is read once, then sent in parts no bigger than `PUSH_PART_CHARS` and
+ * `PUSH_PART_SITES`; an ordinary sync is one part and one call. Each part is its own transaction
+ * on the server, and is cleared and applied here before the next one goes. So a part that fails
+ * stops the push and throws, while what earlier parts stored stays stored and cleared, and the next
+ * sync sends only the rest. Nothing on the server ties two rows of one push together — no
+ * foreign key runs between the tables a push carries — so a part needs no particular neighbour.
  *
  * ── The order of the last three steps is the whole safety argument ────────────────────────
  *
@@ -513,33 +540,63 @@ export interface SyncReport {
  * clock — which is what stops the next pull's overlap window from having anything to do.
  */
 export async function pushPendingRows(db: Db, client: SupabaseClient): Promise<number> {
-  const changes: Record<string, Record<string, unknown>[]> = {};
-  const sent = new Map<string, PushedRow[]>();
+  let acknowledged = 0;
+  for (const part of await readPushParts(db)) acknowledged += await pushPart(db, client, part);
+  return acknowledged;
+}
+
+/** One `push_changes` call's worth: the payload by table, and each row as it went up. */
+interface PushPart {
+  readonly changes: Record<string, Record<string, unknown>[]>;
+  readonly sent: Map<string, PushedRow[]>;
+}
+
+/**
+ * Reads the push set and cuts it into parts, in `SYNCED_TABLES`' order. A part closes when the next
+ * row would take it past either limit. A row bigger than a whole part goes up alone, because a row
+ * cannot be split; the push still moves on.
+ */
+async function readPushParts(db: Db): Promise<PushPart[]> {
+  const parts: PushPart[] = [];
+  let part: PushPart | null = null;
+  let chars = 0;
+  let sites = 0;
 
   for (const synced of SYNCED_TABLES) {
     const rows = await synced.pending(db);
-    if (rows.length === 0) continue;
     const name = wireTableName(synced.table);
-    const payload = rows.map((row) => toWireRow(synced.table, row));
-    changes[name] = payload;
-    sent.set(
-      name,
-      payload.map((row) => ({
-        id: rowId(synced.table, row),
-        updatedAt: pushedClock(synced.table, row),
-      })),
-    );
+    const site = synced.table === diveSites ? 1 : 0;
+    for (const row of rows) {
+      const payload = toWireRow(synced.table, row);
+      const size = JSON.stringify(payload).length;
+      if (part === null || chars + size > PUSH_PART_CHARS || sites + site > PUSH_PART_SITES) {
+        part = { changes: {}, sent: new Map() };
+        parts.push(part);
+        chars = 0;
+        sites = 0;
+      }
+      (part.changes[name] ??= []).push(payload);
+      const sent = part.sent.get(name) ?? [];
+      sent.push({ id: rowId(synced.table, payload), updatedAt: pushedClock(synced.table, payload) });
+      part.sent.set(name, sent);
+      chars += size;
+      sites += site;
+    }
   }
 
-  if (sent.size === 0) return 0;
+  return parts;
+}
 
-  const envelope = await call(client, PUSH_RPC, { changes });
+/** Sends one part, clears the flags of what came back, and writes the canonical rows. Returns how
+ * many rows the server acknowledged. */
+async function pushPart(db: Db, client: SupabaseClient, part: PushPart): Promise<number> {
+  const envelope = await call(client, PUSH_RPC, { changes: part.changes });
   const canonical = readChangeSet(envelope.changes);
 
   let acknowledged = 0;
   for (const synced of SYNCED_TABLES) {
     const name = wireTableName(synced.table);
-    const wentUp = sent.get(name);
+    const wentUp = part.sent.get(name);
     if (wentUp === undefined) continue;
     const cameBack = new Set((canonical.get(name) ?? []).map((row) => rowId(synced.table, row)));
     const took = wentUp.filter((row) => cameBack.has(row.id));

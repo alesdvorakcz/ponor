@@ -209,6 +209,12 @@ export interface PushedRow {
  * and `.where(undefined)` is an UPDATE with no WHERE clause — every row in the table,
  * silently. The early return is that hazard, closed; it is tested.
  *
+ * **Cleared a batch at a time** (`inBatches`, #114). Each row is one more `or` in the condition,
+ * and SQLite refuses a condition deeper than 1,000: in one statement, a push of 998 rows of one
+ * table was stored by the server and never cleared here, so the phone sent it again on every sync
+ * and never pulled. The comparison above is what makes the pause between two batches safe — a row
+ * the diver edits in it has a new clock by the time its batch comes, and keeps its flag.
+ *
  * Returns the ids actually cleared, so a caller can tell what changed under it rather than
  * assuming its own list.
  */
@@ -219,14 +225,16 @@ export async function clearDirtyFlags(
 ): Promise<string[]> {
   if (pushed.length === 0) return [];
 
-  const matches = pushed.map((row) => and(eq(table.id, row.id), eq(table.updatedAt, row.updatedAt)));
-  const cleared = await db
-    .update(table)
-    .set({ dirty: false } as Record<string, unknown>)
-    .where(or(...matches))
-    .returning({ id: table.id });
+  return inBatches(pushed, async (batch) => {
+    const matches = batch.map((row) => and(eq(table.id, row.id), eq(table.updatedAt, row.updatedAt)));
+    const cleared = await db
+      .update(table)
+      .set({ dirty: false } as Record<string, unknown>)
+      .where(or(...matches))
+      .returning({ id: table.id });
 
-  return cleared.flatMap((row) => (typeof row.id === 'string' ? [row.id] : []));
+    return cleared.flatMap((row) => (typeof row.id === 'string' ? [row.id] : []));
+  });
 }
 
 /**

@@ -26,7 +26,7 @@ import {
   wipeDiveCenters,
   wipeDiveSites,
 } from './catalogue';
-import { clearDirtyFlags, onLocalWrite, stampLocalWrite, type PushableTable } from './dirty';
+import { clearDirtyFlags, countPendingRows, onLocalWrite, stampLocalWrite, type PushableTable } from './dirty';
 import * as diveSamplesModule from './diveSamples';
 import {
   adoptDiveSamples,
@@ -1156,7 +1156,46 @@ describe('clearing a flag (§7.1, "the client clears its flags")', () => {
     expect(await isDirty(dives, first.id)).toBe(false);
     expect(await isDirty(dives, second.id)).toBe(true);
   });
+
+  /**
+   * **#114.** One condition per row in a single `or(...)` is one level of SQLite's expression tree
+   * per row, and SQLite stops at a depth of 1,000: at 998 rows the clear threw, the server already
+   * held every row, and the phone sent them all again on every sync and never pulled.
+   */
+  it('clears thousands of rows of one table', async () => {
+    const pushed = await manyDives(3000);
+
+    const cleared = await clearDiveDirtyFlags(db, pushed);
+
+    expect(cleared.length).toBe(3000);
+    expect(await countPendingRows(db, dives)).toBe(0);
+  });
+
+  it('keeps the flag on a row edited mid-push among thousands', async () => {
+    const pushed = await manyDives(3000);
+    const edited = pushed[2500];
+    if (edited === undefined) throw new Error('no row 2500');
+    await tick();
+    await updateDive(db, edited.id, { notes: 'edited mid-push' });
+
+    const cleared = await clearDiveDirtyFlags(db, pushed);
+
+    expect(cleared.length).toBe(2999);
+    expect(cleared).not.toContain(edited.id);
+    expect(await isDirty(dives, edited.id)).toBe(true);
+    expect(await countPendingRows(db, dives)).toBe(1);
+  });
 });
+
+/** `count` dirty dives, and each as a push would remember it: its id and its clock. */
+async function manyDives(count: number): Promise<{ id: string; updatedAt: string }[]> {
+  const pushed: { id: string; updatedAt: string }[] = [];
+  for (let n = 0; n < count; n++) {
+    const dive = await createDive(db, { date: '2026-08-16' });
+    pushed.push({ id: dive.id, updatedAt: dive.updatedAt });
+  }
+  return pushed;
+}
 
 describe('the owners are the only writers, and every write of theirs carries the stamp', () => {
   const SRC = path.join(__dirname, '..');

@@ -2,7 +2,8 @@
 --
 -- §7 is four sentences and a protocol. This file is the protocol:
 --
---   push_changes(changes)          dirty rows go up in ONE transactional call; RLS validates
+--   push_changes(changes)          dirty rows go up in transactional calls, one per part of a
+--                                  push (#114); RLS validates
 --                                  ownership; the server stamps updated_at; canonical rows
 --                                  come back and the client clears its flags.
 --   pull_changes(last_pulled_at)   the user's changed rows plus the compact community
@@ -60,7 +61,7 @@
 --    the nullable side of the outer join, and §7 already calls the case last-push-wins.
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 --
--- ONE TRANSACTION, BY CONSTRUCTION. §7 says the push is one transactional call and has no
+-- ONE TRANSACTION, BY CONSTRUCTION. §7 says each push call is one transaction and has no
 -- repair for a partial one — the client would clear flags for rows the server never took.
 -- A Postgres function body runs inside its caller's transaction, and PostgREST wraps one
 -- request in one transaction, so this is free PROVIDED no subtransaction can swallow the
