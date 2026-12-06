@@ -694,7 +694,7 @@ do $$ begin
     perform public.suggest_site_edit(gen_random_uuid(), 'd5000000-0000-0000-0000-000000000001', '{}', 'x');
     perform test.as_owner();
     assert false, 'a guest filed a suggestion';
-  exception when sqlstate '42501' or sqlstate '28000' then null;
+  exception when sqlstate '42501' then null;
   end;
   perform test.as_owner();
 end $$;
@@ -785,7 +785,7 @@ do $$ begin
     perform public.suggest_center_edit(gen_random_uuid(), 'd6000000-0000-0000-0000-000000000001', '{}', 'x');
     perform test.as_owner();
     assert false, 'a guest filed a suggestion';
-  exception when sqlstate '42501' or sqlstate '28000' then null;
+  exception when sqlstate '42501' then null;
   end;
   perform test.as_owner();
 end $$;

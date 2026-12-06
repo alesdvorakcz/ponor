@@ -309,7 +309,10 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
         .join(', ');
       const signature = `${declared.name}(${types})`;
       const to = GUEST_CALLABLE.includes(declared.name) ? 'anon, authenticated' : 'authenticated';
-      expect(statements).toContain(`revoke all on function ${signature} from public`);
+      // #54's three are revoked by name from every client role, then granted back: Supabase's default
+      // privileges give `anon` EXECUTE on a new function, which `from public` alone does not remove.
+      const revokedFrom = BY_NAME_REVOKED.includes(declared.name) ? 'public, anon, authenticated' : 'public';
+      expect(statements).toContain(`revoke all on function ${signature} from ${revokedFrom}`);
       expect(statements).toContain(`grant execute on function ${signature} to ${to}`);
     }
 
@@ -346,6 +349,8 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
  * **What file 6 lets a guest call** (#28): the three catalogue reads and every helper they call as
  * the invoker, which needs EXECUTE of its own.
  */
+const BY_NAME_REVOKED = ['public.suggestible_fields', 'public.suggest_site_edit', 'public.suggest_center_edit'];
+
 const GUEST_CALLABLE = [
   'public.name_fold',
   'public.folded_names',

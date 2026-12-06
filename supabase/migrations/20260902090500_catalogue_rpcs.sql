@@ -786,7 +786,8 @@ $$;
 -- decides it should be. The list is the facts §5 names, the two the site's identity needs and
 -- every fact issue #31 gave a site (#54's edit and suggestion pages build on it) — and it
 -- deliberately excludes `status` and `merged_into` (§5 gives those to the admin, and
--- file 4 already refuses to let a client push them), `created_by` (ownership is never a
+-- a push's `status` is only a wish that file 10's trigger decides, and `merged_into` is never
+-- pushed), `created_by` (ownership is never a
 -- client's to propose), and the three bookkeeping timestamps. `latitude`/`longitude` are on it
 -- although they are not columns of the table: §6 puts the pair on the wire and the point in
 -- the database, so the pair is what a diver can actually propose. src/db/catalogueRpcParity
@@ -798,7 +799,7 @@ $$;
 -- the jetty" — and §1's rule is that the app never stands between a person and recording
 -- something.
 --
--- It returns the new row's id and nothing else. There is no reason to hand back a row the
+-- It returns the id the phone sent (the row's id) and nothing else. There is no reason to hand back a row the
 -- client already has in its hand, and a timestamp going out would have to be re-spelled
 -- through §7's `iso_z`; not returning one keeps that rule where it belongs.
 -- #54 (the phone's id, one list, centres). Both suggest functions below:
@@ -1125,9 +1126,9 @@ revoke all on function public.best_alt_name(jsonb, text) from public;
 revoke all on function public.search_sites(text, double precision, double precision, double precision, integer) from public;
 revoke all on function public.search_centers(text, double precision, double precision, double precision, integer) from public;
 revoke all on function public.similar_sites(text, jsonb, double precision, double precision, double precision, uuid, integer) from public;
-revoke all on function public.suggestible_fields(text) from public;
-revoke all on function public.suggest_site_edit(uuid, uuid, jsonb, text) from public;
-revoke all on function public.suggest_center_edit(uuid, uuid, jsonb, text) from public;
+revoke all on function public.suggestible_fields(text) from public, anon, authenticated;
+revoke all on function public.suggest_site_edit(uuid, uuid, jsonb, text) from public, anon, authenticated;
+revoke all on function public.suggest_center_edit(uuid, uuid, jsonb, text) from public, anon, authenticated;
 revoke all on function public.delete_account() from public;
 
 grant execute on function public.name_fold(text) to anon, authenticated;

@@ -913,7 +913,7 @@ create policy dive_centers_update_creator on public.dive_centers
 
 **Suggestions.** `site_edits` gains `origin` (`null` for a diver's suggestion, `'late edit'` from the
 push, `'import'` from the catalogue import), and a dive centre gets its own queue, `center_edits`, with
-the same two policies and the same grant. **Paste this alter first, then file 4 (it creates `center_edits`
+the same two policies and the same grant. **Paste this alter first, then file 5 (it creates `center_edits`
 and its policies) and file 6** (it drops the old three-argument `suggest_site_edit` and creates
 `suggestible_fields`, the new `suggest_site_edit` and `suggest_center_edit`, with their grants). No
 build before this one calls the old signature.
