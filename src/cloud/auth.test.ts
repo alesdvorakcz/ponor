@@ -769,7 +769,8 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
   /**
    * #54, pick B, against the fake server's model of the SQL: what stays — and is counted in the
    * sentence a departing diver reads — is what they shared, public or still in review. What nobody
-   * else ever saw (kept to themselves, taken back, turned down) is erased with the account.
+   * else ever saw (kept to themselves, taken back, turned down, or deleted while it waited) is
+   * erased with the account.
    */
   it('counts places still in review among those kept, and not the ones nobody else saw (#54)', async () => {
     const server = new FakeSyncServer();
@@ -782,6 +783,8 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
     server.seed('dive_centers', { id: id(5), status: 'pending', ...mine });
     server.seed('dive_centers', { id: id(6), status: 'private', ...mine });
     server.seed('dive_sites', { id: id(7), status: 'private', created_by: 'someone else', name: 'Theirs' });
+    server.seed('dive_sites', { id: id(8), status: 'pending', deleted_at: server.now(), ...mine });
+    server.seed('dive_centers', { id: id(9), status: 'pending', deleted_at: server.now(), ...mine });
     const { client, rpc } = fakeClient();
     rpc.mockImplementation((name: string, args?: Record<string, unknown>) => server.call(name, args));
 
@@ -797,6 +800,8 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
     expect(server.row('dive_sites', id(3))).toMatchObject(erased);
     expect(server.row('dive_sites', id(4))).toMatchObject({ ...erased, rejection_note: null });
     expect(server.row('dive_centers', id(6))).toMatchObject(erased);
+    expect(server.row('dive_sites', id(8))).toMatchObject(erased);
+    expect(server.row('dive_centers', id(9))).toMatchObject(erased);
     expect(server.row('dive_sites', id(7))).toMatchObject({ name: 'Theirs', created_by: 'someone else' });
   });
 

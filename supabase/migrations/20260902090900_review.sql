@@ -289,6 +289,10 @@ $$;
 -- by `updated_at`, and an approval nobody stamped would never reach them. A refusal says why:
 -- P0002 for an id that is not there, 55000 for a place or a suggestion not in the state the
 -- action needs, 22023 for a value it cannot take.
+--
+-- IN REVIEW means `pending`, never approved, and not deleted. A place its creator deleted while it
+-- waited keeps the status `pending` (the trigger never reads a tombstone as a wish), but it is
+-- withdrawn, not waiting: approving it would publish a deleted place, so both refuse it.
 
 -- pending → public. The note goes: it was for the creator, and a public row reaches every phone.
 -- `rejected_at` stays, as the trigger keeps it when the place is shared again.
@@ -302,6 +306,7 @@ as $$
 declare
   v_status text;
   v_approved_at timestamptz;
+  v_deleted_at timestamptz;
   v_located boolean;
 begin
   if coalesce(p_kind, '') not in ('site', 'centre') then
@@ -309,16 +314,16 @@ begin
   end if;
 
   if p_kind = 'site' then
-    select p.status, p.approved_at, p.location is not null into v_status, v_approved_at, v_located
+    select p.status, p.approved_at, p.deleted_at, p.location is not null into v_status, v_approved_at, v_deleted_at, v_located
       from public.dive_sites as p where p.id = p_id;
   else
-    select p.status, p.approved_at, p.location is not null into v_status, v_approved_at, v_located
+    select p.status, p.approved_at, p.deleted_at, p.location is not null into v_status, v_approved_at, v_deleted_at, v_located
       from public.dive_centers as p where p.id = p_id;
   end if;
   if not found then
     raise exception 'approve_place: no % %', p_kind, p_id using errcode = 'P0002';
   end if;
-  if v_status <> 'pending' or v_approved_at is not null then
+  if v_status <> 'pending' or v_approved_at is not null or v_deleted_at is not null then
     raise exception 'approve_place: the % % is not in review (%)', p_kind, p_id, v_status using errcode = '55000';
   end if;
   if not v_located then
@@ -352,6 +357,7 @@ declare
   v_note text := nullif(btrim(coalesce(p_note, '')), '');
   v_status text;
   v_approved_at timestamptz;
+  v_deleted_at timestamptz;
   v_creator uuid;
 begin
   if coalesce(p_kind, '') not in ('site', 'centre') then
@@ -362,16 +368,16 @@ begin
   end if;
 
   if p_kind = 'site' then
-    select p.status, p.approved_at, p.created_by into v_status, v_approved_at, v_creator
+    select p.status, p.approved_at, p.deleted_at, p.created_by into v_status, v_approved_at, v_deleted_at, v_creator
       from public.dive_sites as p where p.id = p_id;
   else
-    select p.status, p.approved_at, p.created_by into v_status, v_approved_at, v_creator
+    select p.status, p.approved_at, p.deleted_at, p.created_by into v_status, v_approved_at, v_deleted_at, v_creator
       from public.dive_centers as p where p.id = p_id;
   end if;
   if not found then
     raise exception 'reject_place: no % %', p_kind, p_id using errcode = 'P0002';
   end if;
-  if v_status <> 'pending' or v_approved_at is not null then
+  if v_status <> 'pending' or v_approved_at is not null or v_deleted_at is not null then
     raise exception 'reject_place: the % % is not in review (%)', p_kind, p_id, v_status using errcode = '55000';
   end if;
 

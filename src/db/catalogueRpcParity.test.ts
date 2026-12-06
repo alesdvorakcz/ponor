@@ -391,7 +391,8 @@ describe('delete_account — what goes, what stays (DESIGN.md §5, §8)', () => 
 
   it('erases, after the delete, the places nobody else saw, and counts the rest as kept (#54, pick B)', () => {
     // A place never shared, taken back or rejected goes with the account; one shared — public, or
-    // still in review — stays and is counted. The two conditions are each other's complement, so a
+    // still in review — stays and is counted. One its creator deleted while it waited is not in
+    // review, whatever its status says (R10), so it goes. The two conditions are each other's complement, so a
     // place is either counted or erased, never both and never neither. The erase is file 10's own
     // (`erase_place`, which refuses a place that still has a creator), so it runs after the delete
     // has severed `created_by`, over ids collected before it, while `created_by` still said whose.
@@ -401,8 +402,12 @@ describe('delete_account — what goes, what stays (DESIGN.md §5, §8)', () => 
       ['dive_sites', 's', 'v_erased_sites'],
       ['dive_centers', 'c', 'v_erased_centers'],
     ] as const) {
-      const kept = `from public.${table} as ${alias} where ${alias}.created_by = v_uid and (${alias}.approved_at is not null or ${alias}.status = '')`;
-      const erased = `select coalesce(array_agg(${alias}.id), ''::uuid[]) into ${list} from public.${table} as ${alias} where ${alias}.created_by = v_uid and ${alias}.approved_at is null and ${alias}.status <> ''`;
+      const kept =
+        `from public.${table} as ${alias} where ${alias}.created_by = v_uid ` +
+        `and (${alias}.approved_at is not null or (${alias}.status = '' and ${alias}.deleted_at is null))`;
+      const erased =
+        `select coalesce(array_agg(${alias}.id), ''::uuid[]) into ${list} from public.${table} as ${alias} ` +
+        `where ${alias}.created_by = v_uid and ${alias}.approved_at is null and (${alias}.status <> '' or ${alias}.deleted_at is not null)`;
       expect(statements.filter((statement) => statement.endsWith(kept))).toHaveLength(1);
       expect(statements.indexOf(erased)).toBeGreaterThan(-1);
       expect(statements.indexOf(erased)).toBeLessThan(deleteIndex);

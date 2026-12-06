@@ -1120,7 +1120,7 @@ do $$ declare call text; begin
   end loop;
 end $$;
 
-\echo case: reject keeps the place its creators with rejected_at and the note
+\echo case: reject leaves the place with its creator, rejected, with the note
 do $$ declare u uuid := test.diver('a7000000-0000-0000-0000-000000000003');
   s uuid := 'b7000000-0000-0000-0000-000000000031'; c uuid := 'c7000000-0000-0000-0000-000000000031'; seen integer; begin
   perform test.as_user(u);
@@ -1156,6 +1156,23 @@ do $$ declare u uuid := test.diver('a7000000-0000-0000-0000-000000000004'); s uu
   perform public.reject_place('site', s, repeat('x', 500));
   assert (select length(rejection_note) = 500 and status = 'private' from public.dive_sites where id = s), 'a note of 500 characters was refused';
   assert test.refuses(format('select public.reject_place(%L, %L, null)', 'site', s), '55000'), 'a site no longer in review was rejected again';
+end $$;
+
+\echo case: approve and reject refuse a place deleted while in review
+do $$ declare u uuid := test.diver('a7000000-0000-0000-0000-000000000016');
+  s uuid := 'b7000000-0000-0000-0000-000000000161'; c uuid := 'c7000000-0000-0000-0000-000000000161'; begin
+  insert into public.dive_sites (id, name, location, created_by, status, deleted_at, updated_at)
+    values (s, 'Gone Bay', test.spot(46.6, 15.6), u, 'pending', now(), '2026-01-01');
+  insert into public.dive_centers (id, name, location, created_by, status, deleted_at, updated_at)
+    values (c, 'Gone Diving', test.spot(46.6, 15.6), u, 'pending', now(), '2026-01-01');
+  assert test.refuses(format('select public.approve_place(%L, %L)', 'site', s), '55000'), 'a site deleted while in review was approved';
+  assert test.refuses(format('select public.approve_place(%L, %L)', 'centre', c), '55000'), 'a centre deleted while in review was approved';
+  assert test.refuses(format('select public.reject_place(%L, %L, %L)', 'site', s, 'No'), '55000'), 'a site deleted while in review was rejected';
+  assert test.refuses(format('select public.reject_place(%L, %L)', 'centre', c), '55000'), 'a centre deleted while in review was rejected';
+  assert (select status = 'pending' and approved_at is null and rejected_at is null and updated_at = '2026-01-01' from public.dive_sites where id = s),
+    'a refused approval or rejection changed the deleted site';
+  assert (select status = 'pending' and approved_at is null and rejected_at is null and updated_at = '2026-01-01' from public.dive_centers where id = c),
+    'a refused approval or rejection changed the deleted centre';
 end $$;
 
 \echo case: reject erases a place whose creator is gone
@@ -1337,6 +1354,7 @@ do $$ declare d uuid := test.diver('a7000000-0000-0000-0000-000000000013'); othe
   rejected uuid := 'b7000000-0000-0000-0000-000000000133'; shared uuid := 'b7000000-0000-0000-0000-000000000134';
   hidden uuid := 'b7000000-0000-0000-0000-000000000135'; theirs uuid := 'b7000000-0000-0000-0000-000000000136';
   centre_waiting uuid := 'c7000000-0000-0000-0000-000000000131'; centre_kept uuid := 'c7000000-0000-0000-0000-000000000132';
+  withdrawn uuid := 'b7000000-0000-0000-0000-000000000137'; centre_withdrawn uuid := 'c7000000-0000-0000-0000-000000000133';
   answer jsonb; place uuid; begin
   perform test.as_user(d);
   perform test.pushed(jsonb_build_object(
@@ -1350,6 +1368,11 @@ do $$ declare d uuid := test.diver('a7000000-0000-0000-0000-000000000013'); othe
     (shared, 'Everyones', test.spot(46.4, 15.4), d, 'active', now(), 'review', null, null),
     (hidden, 'Hidden Early', test.spot(46.4, 15.4), d, 'hidden', null, null, null, null),
     (theirs, 'Someone Elses', test.spot(46.4, 15.4), other, 'private', null, null, null, null);
+  -- Deleted by the diver while in review: the status stays `pending`, but it is not in review (R10).
+  insert into public.dive_sites (id, name, location, created_by, status, deleted_at) values
+    (withdrawn, 'Withdrawn Bay', test.spot(46.4, 15.4), d, 'pending', now());
+  insert into public.dive_centers (id, name, location, created_by, status, deleted_at) values
+    (centre_withdrawn, 'Withdrawn Diving', test.spot(46.4, 15.4), d, 'pending', now());
   insert into public.dive_site_details (site_id, research_version) values (kept, 1);
   insert into public.dive_site_facts (site_id, field, value) values (kept, 'max_depth_m', '12');
   insert into public.dive_site_review_notes (site_id, kind, note) values (kept, 'pin', 'Off by a bay');
@@ -1359,7 +1382,7 @@ do $$ declare d uuid := test.diver('a7000000-0000-0000-0000-000000000013'); othe
   answer := public.delete_account();
   perform test.as_owner();
   assert answer = '{"deleted": true, "dive_sites_kept": 2, "dive_centers_kept": 1}'::jsonb,
-    format('delete_account answered %s, not two sites and one centre kept (in review and public)', answer);
+    format('delete_account answered %s, not two sites and one centre kept (in review and public, not deleted)', answer);
   assert not exists (select 1 from auth.users where id = d), 'the account was not deleted';
   assert not exists (select 1 from public.dives where user_id = d), 'the dives were not deleted';
   assert (select status = 'pending' and created_by is null and name = 'Waiting Bay' and deleted_at is null from public.dive_sites where id = waiting),
@@ -1368,13 +1391,15 @@ do $$ declare d uuid := test.diver('a7000000-0000-0000-0000-000000000013'); othe
     'a centre in review did not stay, without its creator';
   assert (select status = 'active' and created_by is null and name = 'Everyones' and deleted_at is null from public.dive_sites where id = shared),
     'a public site did not stay';
-  foreach place in array array[kept, rejected, hidden] loop
+  foreach place in array array[kept, rejected, hidden, withdrawn] loop
     assert (select deleted_at is not null from public.dive_sites where id = place), format('the site %s was not erased', place);
     assert test.facts_left((select to_jsonb(p) from public.dive_sites as p where p.id = place)) = '{}'::jsonb,
       format('the erased site %s still holds %s', place, test.facts_left((select to_jsonb(p) from public.dive_sites as p where p.id = place)));
   end loop;
   assert (select deleted_at is not null from public.dive_centers where id = centre_kept)
      and test.facts_left((select to_jsonb(p) from public.dive_centers as p where p.id = centre_kept)) = '{}'::jsonb, 'the private centre was not erased';
+  assert test.facts_left((select to_jsonb(p) from public.dive_centers as p where p.id = centre_withdrawn)) = '{}'::jsonb,
+    'a centre deleted while in review was not erased';
   assert (select count(*) from public.dive_site_details where site_id = kept) + (select count(*) from public.dive_site_facts where site_id = kept)
        + (select count(*) from public.dive_site_review_notes where site_id = kept) = 0, 'an erased site kept its research rows';
   assert (select count(*) from public.site_duplicate_suspicions where kept in (site_id, candidate_id)) = 0, 'an erased site kept its suspicions';

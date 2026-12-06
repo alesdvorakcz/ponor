@@ -1011,8 +1011,10 @@ $$;
 -- public ones, and those still in review, which stay in the admin's queue without a creator.
 --
 -- WHAT IS ERASED (#54): a place never shared, taken back or rejected (`approved_at` null and not
--- `pending`). Nobody else ever saw it, and the diver's own dives that pointed at it go with the
--- account, so nothing of what they wrote should stay. They are collected BEFORE the delete, while
+-- `pending`), and one the diver deleted while it was in review (still `pending`, since a tombstone
+-- keeps its status, but withdrawn: the queue no longer lists it). Nobody else ever saw it, and the
+-- diver's own dives that pointed at it go with the account, so nothing of what they wrote should
+-- stay. They are collected BEFORE the delete, while
 -- `created_by` still says whose they are, and erased after it by `erase_place` (file 10), which
 -- refuses a place that still has a creator: its research rows, duplicate suspicions and
 -- suggestions go, and the row becomes a tombstone with every fact cleared, never a hard delete.
@@ -1089,19 +1091,23 @@ begin
   -- this function runs as its owner and RLS adds no `where` of its own. They are returned so
   -- the app can tell a departing diver what it is leaving behind — "3 sites you added stay in
   -- the community catalogue" — which turns §5's promise into something they can see. What
-  -- stays is what was shared, public or in review (#54); the rest is collected to be erased,
-  -- by the exact complement of the same condition.
+  -- stays is what was shared, public or in review — `pending` and not deleted (#54); the rest is
+  -- collected to be erased, by the exact complement of the same condition.
   select count(*) into v_dive_sites_kept
-    from public.dive_sites as s where s.created_by = v_uid and (s.approved_at is not null or s.status = 'pending');
+    from public.dive_sites as s
+   where s.created_by = v_uid and (s.approved_at is not null or (s.status = 'pending' and s.deleted_at is null));
 
   select count(*) into v_dive_centers_kept
-    from public.dive_centers as c where c.created_by = v_uid and (c.approved_at is not null or c.status = 'pending');
+    from public.dive_centers as c
+   where c.created_by = v_uid and (c.approved_at is not null or (c.status = 'pending' and c.deleted_at is null));
 
   select coalesce(array_agg(s.id), '{}'::uuid[]) into v_erased_sites
-    from public.dive_sites as s where s.created_by = v_uid and s.approved_at is null and s.status <> 'pending';
+    from public.dive_sites as s
+   where s.created_by = v_uid and s.approved_at is null and (s.status <> 'pending' or s.deleted_at is not null);
 
   select coalesce(array_agg(c.id), '{}'::uuid[]) into v_erased_centers
-    from public.dive_centers as c where c.created_by = v_uid and c.approved_at is null and c.status <> 'pending';
+    from public.dive_centers as c
+   where c.created_by = v_uid and c.approved_at is null and (c.status <> 'pending' or c.deleted_at is not null);
 
   -- The only statement in this function that writes anything itself, and the only one that names
   -- a table outside `public`. Everything in the block above happens because of it.

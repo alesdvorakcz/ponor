@@ -259,8 +259,17 @@ describe("the admin's functions (Studio, until #56)", () => {
         `update public.${table} as p set status = 'active', approved_at = now(), approved_via = 'review', rejection_note = null, updated_at = now() where p.id = p_id;`,
       );
     }
-    expect(body).toContain("if v_status <> 'pending' or v_approved_at is not null then raise exception");
     expect(body).toContain('if not v_located then raise exception');
+  });
+
+  it.each(['public.approve_place', 'public.reject_place'])('%s acts on a place in review only: pending, never approved, not deleted (R10b)', (name) => {
+    // A place its creator deleted while it waited keeps `pending` (a tombstone is never a wish), so
+    // the status alone would let a deleted place be published.
+    const body = fn(name).body;
+    expect(body).toContain('p.status, p.approved_at, p.deleted_at,');
+    expect(body).toContain(
+      `if v_status <> 'pending' or v_approved_at is not null or v_deleted_at is not null then raise exception '${name.replace(/^public\./, '')}: the % % is not in review (%)'`,
+    );
   });
 
   it("refuses a rejection note past the column's cap, and erases a place nobody holds", () => {

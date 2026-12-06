@@ -505,8 +505,8 @@ export class FakeSyncServer {
    *                                                                       `created_by` null
    *
    * …and since #54 (pick B) one step after it: a place nobody else ever saw — never shared, taken
-   * back or rejected (`approved_at` null and not `pending`) — is erased, as file 10's `erase_place`
-   * does it. A place shared, public or still in review, stays.
+   * back or rejected (`approved_at` null and not `pending`), or deleted while it was in review — is
+   * erased, as file 10's `erase_place` does it. A place shared, public or still in review, stays.
    *
    * **It answers with the two counts taken BEFORE the delete**, as the SQL does — they are the
    * sentence a departing diver reads, and counted afterwards they would both be whatever a
@@ -541,7 +541,7 @@ export class FakeSyncServer {
 
     const mine = (table: ServerTable, owner: string) =>
       this.rows(table).filter((row) => row[owner] === this.uid);
-    const unseen = (row: WireRow) => row.approved_at == null && row.status !== 'pending';
+    const unseen = (row: WireRow) => row.approved_at == null && (row.status !== 'pending' || row.deleted_at != null);
 
     const sitesKept = mine('dive_sites', 'created_by').filter((row) => !unseen(row)).length;
     const centersKept = mine('dive_centers', 'created_by').filter((row) => !unseen(row)).length;
