@@ -46,11 +46,12 @@ import { cloud } from './supabase';
  * the logbook back on a device that is being signed out, which is precisely the outcome §7.4
  * calls "the only way a second account could ever see them".
  *
- * ── A download gives way between two pages (#76) ──────────────────────────────────────────
+ * ── A download gives way between two pages (#76), and a push between two parts (#114) ──────
  *
  * A download is many requests, and on a weak signal they can take minutes. Exclusive work does not
  * wait for them all: the download in front of it stops after the page in hand (`StopDownload`,
- * `cloud/sync.ts`). It matters most to an account that is being deleted, because the server's half
+ * `cloud/sync.ts`). A push in parts stops the same way after the part in hand, and its cycle then
+ * does not pull; the rows it had not sent keep their flags. It matters most to an account that is being deleted, because the server's half
  * is done by then, and an app closed in the wait would keep the logbook. A guest's download stops
  * the same way when another cycle is waiting, which is how a diver who has just signed in gets
  * their logbook first. Where it got to is stored, so nothing is lost; and nothing is armed, because
@@ -59,11 +60,11 @@ import { cloud } from './supabase';
  * ── A failure is not an error the diver must dismiss ──────────────────────────────────────
  *
  * §1: "sync failures never block logging." Nothing here throws. A cycle that fails reports
- * `failed`, leaves every flag where it was, never moves a watermark forward, and arms a
- * retry. What — if anything — a diver reads about that is the *caller's* decision and not this
- * module's: an automatic cycle says nothing, because the pending indicator is already the
- * honest account of it (`usePendingChanges.ts`), and only the diver who *asked*, by pulling
- * the list down, is answered in words (`DivesScreen.tsx`).
+ * `failed`, leaves the flag of every row the server has not acknowledged, never moves a watermark
+ * forward, and arms a retry. What — if anything — a diver reads about that is the *caller's*
+ * decision and not this module's: an automatic cycle says nothing, because the pending indicator
+ * is already the honest account of it (`usePendingChanges.ts`), and only the diver who *asked*,
+ * by pulling the list down, is answered in words (`DivesScreen.tsx`).
  */
 
 /**

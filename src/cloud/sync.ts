@@ -138,16 +138,21 @@ export const PULL_CATALOGUE_RPC = 'pull_catalogue';
 export const PULL_PAGE_SIZE = 500;
 
 /**
- * How much one push call carries (#114): the rows' own JSON, in characters, and new sites.
+ * How much one push call carries (#114): the rows' own JSON in bytes as it travels (UTF-8), and new
+ * sites.
  *
  * Measured on the project on 2026-12-06, each push rolled back. A signed-in call may take 8 s there,
  * and the server's time grows faster than the request: 2 MB of profiles took 0.9 s, 4 MB 3.3–6.2 s,
  * 8 MB 15 s, and 4.5 MB of dives with their profiles 8.7 s. Reading the request comes on top: through
  * the REST gateway a 2 MB body reached the function within an anonymous call's 3 s and an 8 MB one did
- * not. A part of a million characters takes the server about half a second, which leaves room for a
- * busy server and for reading the request.
+ * not. A part of a million bytes takes the server about half a second, which leaves room for a busy
+ * server and for reading the request.
+ *
+ * **Bytes, not characters** (`utf8Bytes`): a letter with a diacritic travels as two bytes and one in
+ * another script as three, so a count of characters would let a part of notes in Japanese grow to
+ * three times the size it was measured at.
  */
-export const PUSH_PART_CHARS = 1_000_000;
+export const PUSH_PART_BYTES = 1_000_000;
 
 /**
  * A site arriving is checked for duplicates one by one (§5, M2q), so sites cost the server by number
@@ -527,7 +532,7 @@ export interface SyncReport {
  *
  * ── In parts, and each part finished before the next is sent (#114) ───────────────────────
  *
- * The push set goes up in parts no bigger than `PUSH_PART_CHARS` and `PUSH_PART_SITES`; an
+ * The push set goes up in parts no bigger than `PUSH_PART_BYTES` and `PUSH_PART_SITES`; an
  * ordinary sync is one part and one call. A part closes when the next row would take it past
  * either limit, and a row bigger than a whole part goes up alone, because a row cannot be split;
  * the push still moves on after it. Each part is its own transaction on the server, and is cleared
@@ -541,6 +546,12 @@ export interface SyncReport {
  * part it is filling and one page. (While a part is in the air its request and the server's answer
  * are held too, each about a part.) A row written while the push runs goes up in it if the reading
  * has not passed it yet, and in the next push if it has, or if the push is done with its table.
+ *
+ * **It gives way between two parts**, as a download gives way between two pages (#76,
+ * `cloud/syncEngine.ts`): asked to stop, it stops after the part in hand, which is cleared and
+ * applied, and the rows it had not sent keep their flags for the next push. A push in one call never
+ * needed that; one in parts can take minutes on a weak signal, and the sign-out erase and the
+ * deletion of an account must not wait for all of them.
  *
  * ── The order of the last three steps is the whole safety argument ────────────────────────
  *
@@ -558,10 +569,14 @@ export interface SyncReport {
  * flight keeps both its flag and the diver's edit, and every other row takes the server's
  * clock — which is what stops the next pull's overlap window from having anything to do.
  */
-export async function pushPendingRows(db: Db, client: SupabaseClient): Promise<number> {
+export async function pushPendingRows(
+  db: Db,
+  client: SupabaseClient,
+  stop: StopDownload = NEVER_STOP,
+): Promise<number> {
   let acknowledged = 0;
   let part: PushPart | null = null;
-  let chars = 0;
+  let bytes = 0;
   let sites = 0;
 
   for (const synced of SYNCED_TABLES) {
@@ -573,21 +588,22 @@ export async function pushPendingRows(db: Db, client: SupabaseClient): Promise<n
       for (const row of rows) {
         const payload = toWireRow(synced.table, row);
         const id = rowId(synced.table, payload);
-        const size = JSON.stringify(payload).length;
-        if (part !== null && (chars + size > PUSH_PART_CHARS || sites + site > PUSH_PART_SITES)) {
+        const size = utf8Bytes(JSON.stringify(payload));
+        if (part !== null && (bytes + size > PUSH_PART_BYTES || sites + site > PUSH_PART_SITES)) {
           acknowledged += await pushPart(db, client, part);
           part = null;
+          if (stop()) return acknowledged;
         }
         if (part === null) {
           part = { changes: {}, sent: new Map() };
-          chars = 0;
+          bytes = 0;
           sites = 0;
         }
         (part.changes[name] ??= []).push(payload);
         const sent = part.sent.get(name) ?? [];
         sent.push({ id, updatedAt: pushedClock(synced.table, payload) });
         part.sent.set(name, sent);
-        chars += size;
+        bytes += size;
         sites += site;
         page = { after: id, size: PUSH_PAGE_ROWS };
       }
@@ -597,6 +613,29 @@ export async function pushPendingRows(db: Db, client: SupabaseClient): Promise<n
 
   if (part !== null) acknowledged += await pushPart(db, client, part);
   return acknowledged;
+}
+
+/**
+ * How many bytes `text` takes as UTF-8, the unit `PUSH_PART_BYTES` was measured in. Counted rather
+ * than encoded, so sizing a part makes no copy of it. `JSON.stringify` escapes a lone surrogate, so a
+ * high one here always starts a pair: one code point past the first 65,536, four bytes.
+ */
+function utf8Bytes(text: string): number {
+  let bytes = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const unit = text.charCodeAt(index);
+    if (unit < 0x80) {
+      bytes += 1;
+    } else if (unit < 0x800) {
+      bytes += 2;
+    } else if (unit >= 0xd800 && unit < 0xdc00) {
+      bytes += 4;
+      index += 1;
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
 }
 
 /** One `push_changes` call's worth: the payload by table, and each row as it went up. */
@@ -685,8 +724,9 @@ export async function followCatalogueMerges(db: Db): Promise<number> {
 }
 
 /**
- * Asked between two requests of a download: should it stop here? The engine says when
- * (`cloud/syncEngine.ts`). What has arrived stays, and the next pull carries on.
+ * Asked between two requests of a download, or two parts of a push (#114): should it stop here? The
+ * engine says when (`cloud/syncEngine.ts`). What has arrived stays, what went up stays cleared, and
+ * the next cycle carries on.
  */
 export type StopDownload = () => boolean;
 
@@ -956,13 +996,18 @@ function catalogueOnly(payload: unknown): unknown {
  * logbook survives, not something the app pretends did not happen. A failed push leaves the flags
  * of every part it did not get through (#114) and never reaches the pull; a failed pull never moves the watermark forward, and leaves
  * the place it got to for the next one (`pullPages`).
+ *
+ * Asked to stop once the push is done, or when the push gave way between two parts, the cycle does not
+ * start the pull: what waits is exclusive work, and what comes right after the erase must not be a
+ * pull (`cloud/syncEngine.ts`).
  */
 export async function syncNow(
   db: Db,
   client: SupabaseClient,
   stop: StopDownload = NEVER_STOP,
 ): Promise<SyncReport> {
-  const pushed = await pushPendingRows(db, client);
+  const pushed = await pushPendingRows(db, client, stop);
+  if (stop()) return { pushed, pulled: 0 };
   const pulled = await pullChanges(db, client, stop);
   return { pushed, pulled };
 }

@@ -64,7 +64,7 @@ import {
   PULL_PAGE_SIZE,
   PULL_RPC,
   PUSH_PAGE_ROWS,
-  PUSH_PART_CHARS,
+  PUSH_PART_BYTES,
   PUSH_PART_SITES,
   PUSH_RPC,
   pullCatalogue,
@@ -490,11 +490,11 @@ describe('a push too big for one call (#114)', () => {
   /** Each row a part carries, as `table:id` — a profile has its dive's id. */
   const idsIn = (args: Record<string, unknown>) =>
     Object.entries(changesOf(args)).flatMap(([table, rows]) => rows.map((row) => `${table}:${row.id}`));
-  /** What a part carries, counted the way the limit is: each row's own JSON. */
-  const charsIn = (args: Record<string, unknown>) =>
+  /** What a part carries, counted the way the limit is: each row's own JSON, in bytes as it travels. */
+  const bytesIn = (args: Record<string, unknown>) =>
     Object.values(changesOf(args))
       .flat()
-      .reduce((sum, row) => sum + JSON.stringify(row).length, 0);
+      .reduce((sum, row) => sum + Buffer.byteLength(JSON.stringify(row), 'utf8'), 0);
 
   async function manyDives(count: number): Promise<Dive[]> {
     const made: Dive[] = [];
@@ -547,7 +547,7 @@ describe('a push too big for one call (#114)', () => {
   }, MANY_ROWS_MS);
 
   it('sends no part over the limit, and every row exactly once', async () => {
-    // Thirty hour-long profiles at one sample a second: about 2.7 million characters.
+    // Thirty hour-long profiles at one sample a second: about 2.7 MB.
     for (let n = 0; n < 30; n++) {
       const dive = await createDive(db, { date: '2026-08-16' });
       await putDiveSamples(db, dive.id, profile(3600));
@@ -556,7 +556,7 @@ describe('a push too big for one call (#114)', () => {
     expect(await pushPendingRows(db, client)).toBe(60);
 
     expect(pushes().length).toBeGreaterThan(2);
-    for (const call of pushes()) expect(charsIn(call.args)).toBeLessThanOrEqual(PUSH_PART_CHARS);
+    for (const call of pushes()) expect(bytesIn(call.args)).toBeLessThanOrEqual(PUSH_PART_BYTES);
     const sent = pushes().flatMap((call) => idsIn(call.args));
     expect(sent.length).toBe(60);
     expect(new Set(sent).size).toBe(60);
@@ -579,9 +579,23 @@ describe('a push too big for one call (#114)', () => {
       [`dive_sites:${after.id}`],
     ]);
     expect(changesOf(pushes()[1]?.args ?? {}).dive_samples?.length).toBe(1);
-    expect(charsIn(pushes()[1]?.args ?? {})).toBeGreaterThan(PUSH_PART_CHARS);
+    expect(bytesIn(pushes()[1]?.args ?? {})).toBeGreaterThan(PUSH_PART_BYTES);
     expect(await countUnsyncedRows(db)).toBe(0);
   });
+
+  it('counts a part in bytes, so text in another script does not make it bigger than the limit', async () => {
+    // Three hundred dives whose notes are 3,000 characters of a script three bytes a character, and a
+    // fish four: under a million characters in all, about 2.7 MB as they travel.
+    for (let n = 0; n < 300; n++) {
+      await createDive(db, { date: '2026-08-16', notes: `${'水'.repeat(3000)}🐠` });
+    }
+
+    expect(await pushPendingRows(db, client)).toBe(300);
+
+    expect(pushes().length).toBeGreaterThan(2);
+    for (const call of pushes()) expect(bytesIn(call.args)).toBeLessThanOrEqual(PUSH_PART_BYTES);
+    expect(await countUnsyncedRows(db)).toBe(0);
+  }, MANY_ROWS_MS);
 
   it(`sends at most ${PUSH_PART_SITES} sites in one call`, async () => {
     // A site that arrives is checked for duplicates one by one, so sites cost the server by number:
@@ -610,6 +624,27 @@ describe('a push too big for one call (#114)', () => {
     expect(await countUnsyncedRows(db)).toBe(0);
     expect(server.rows('dives').length).toBe(3000);
   }, MANY_ROWS_MS);
+
+  it('gives way after the part in hand when asked to stop, and leaves the rest flagged', async () => {
+    // Sites go up at most 50 a call, so 120 are three parts.
+    for (let n = 0; n < 120; n++) await createDiveSite(db, { name: `Site ${n}` });
+
+    expect(await pushPendingRows(db, client, () => true)).toBe(50);
+
+    expect(pushes().length).toBe(1);
+    expect(await countUnsyncedRows(db)).toBe(70);
+    expect(await pushPendingRows(db, client)).toBe(70);
+    expect(await countUnsyncedRows(db)).toBe(0);
+  });
+
+  it('does not go on to the pull when the cycle is asked to stop after its push', async () => {
+    for (let n = 0; n < 120; n++) await createDiveSite(db, { name: `Site ${n}` });
+
+    const report = await syncNow(db, client, () => true);
+
+    expect(report).toEqual({ pushed: 50, pulled: 0 });
+    expect(server.calls.map((call) => call.rpc)).toEqual([PUSH_RPC]);
+  });
 
   describe('read a page at a time', () => {
     afterEach(() => jest.restoreAllMocks());
