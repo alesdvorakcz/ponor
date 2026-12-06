@@ -101,7 +101,7 @@ const overlaps = (a: Rect, b: Rect): boolean =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 /** Web Mercator's y for a latitude — what a map's vertical axis is linear in. */
-function mercatorY(latitude: number): number {
+export function mercatorY(latitude: number): number {
   const radians = (Math.max(-85, Math.min(85, latitude)) * Math.PI) / 180;
   return Math.log(Math.tan(Math.PI / 4 + radians / 2));
 }

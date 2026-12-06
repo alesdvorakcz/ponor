@@ -1190,6 +1190,12 @@ export const en = {
      */
     map: {
       title: 'Map',
+      /** The sheet of what the map shows (issue #113): its button, its title and a row per kind. */
+      layersOpen: 'Choose what the map shows',
+      layersTitle: 'On the map',
+      kindMine: 'Your dives',
+      kindCommunity: 'Community sites',
+      kindCenters: 'Dive centres',
       showMine: 'Show your dives',
       hideMine: 'Hide your dives',
       showCommunity: 'Show community sites',
@@ -1239,7 +1245,7 @@ export const en = {
       noCentrePositions_other:
         'None of your {{count, figure}} centres has a position yet. Tap “All centres” to browse them.',
       nothingSelected:
-        'Nothing selected. Switch on your dives, community sites or dive centres to put them on the map.',
+        'Nothing selected. Use the filter at the top right to put your dives, community sites or dive centres on the map.',
       /** The browser build, which has no cartography (`DiveMap.web.tsx`). */
       webUnavailable: 'The map itself needs the Ponor app — the browser build has no cartography to draw on.',
       webPlaces_one: '{{count, figure}} place would be pinned here.',
