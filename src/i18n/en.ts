@@ -629,7 +629,7 @@ export const en = {
       deleteAccount: 'Delete account',
       deleteAccountTitle: 'Delete your account?',
       deleteAccountBody:
-        'Your account and everything in it — dives, certifications, gear — is deleted for good, on every device. The dive sites and centres you added stay in the community catalogue, and nobody can edit them again, including you if you sign up afresh. This can’t be undone.',
+        'Your account and everything in it — dives, certifications, gear, and the places you kept to yourself or we didn’t add — is deleted for good, on every device. The dive sites and centres you shared stay in the community catalogue, those still in review too. This can’t be undone.',
       /** Said afterwards, to someone who no longer has an account — §7.4's adoption sentence's
        * own shape: a statement about what already happened, with nothing to dismiss. */
       accountDeleted: 'Your account is deleted, and its logbook with it.',

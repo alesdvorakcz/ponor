@@ -58,12 +58,13 @@
 -- that follows from that is treated as a hazard rather than a convenience:
 --   · it takes NO ARGUMENTS AT ALL, so there is no parameter through which another diver's
 --     account could be named. The account it deletes is `auth.uid()` and can be nothing else.
---   · every statement in it carries `= v_uid` in its own `where`, because RLS is not there to
---     add one. A count with a missing `where` would report the whole catalogue back to the
---     caller; a DELETE with one missing would be somebody else's logbook.
---   · it contains exactly one statement that writes anything, and that statement names
+--   · every statement in it that reads a table carries `= v_uid` in its own `where`, because
+--     RLS is not there to add one. A count with a missing `where` would report the whole
+--     catalogue back to the caller; a DELETE with one missing would be somebody else's logbook.
+--   · it contains exactly one statement that writes anything itself, and that statement names
 --     `auth.users`. What happens to the other seven tables is decided by their foreign keys
---     in file 2, not by a list here — see the block above the function.
+--     in file 2, not by a list here — see the block above the function. The places nobody else
+--     ever saw are erased after it by file 10's `erase_place` (#54), for the ids it collected.
 --
 -- Every function is `set search_path = ''` with `public.`, `auth.` and `extensions.` names
 -- spelled out; unqualified names are `pg_catalog` built-ins, which are searched implicitly
@@ -1006,7 +1007,15 @@ $$;
 -- WHAT STAYS: the sites and centres they contributed. Those are not theirs. Other divers' dives
 -- carry `site_id` references to them, and §6's name snapshot softens that without removing it — a
 -- site row that vanishes takes its pin, its defaults and everyone's map marker with it. §5's
--- "history never breaks" is that sentence.
+-- "history never breaks" is that sentence. Since #54 (pick B) that is the places they shared:
+-- public ones, and those still in review, which stay in the admin's queue without a creator.
+--
+-- WHAT IS ERASED (#54): a place never shared, taken back or rejected (`approved_at` null and not
+-- `pending`). Nobody else ever saw it, and the diver's own dives that pointed at it go with the
+-- account, so nothing of what they wrote should stay. They are collected BEFORE the delete, while
+-- `created_by` still says whose they are, and erased after it by `erase_place` (file 10), which
+-- refuses a place that still has a creator: its research rows, duplicate suspicions and
+-- suggestions go, and the row becomes a tombstone with every fact cleared, never a hard delete.
 --
 -- HOW BOTH HAPPEN AT ONCE, AND WHY THERE IS NO LIST HERE: the whole policy is already written in
 -- file 2's foreign keys, and this function's single DELETE sets it off.
@@ -1068,6 +1077,9 @@ declare
   v_uid uuid := (select auth.uid());
   v_dive_sites_kept bigint;
   v_dive_centers_kept bigint;
+  v_erased_sites uuid[];
+  v_erased_centers uuid[];
+  v_id uuid;
 begin
   if v_uid is null then
     raise exception 'delete_account: no authenticated user' using errcode = '28000';
@@ -1076,20 +1088,37 @@ begin
   -- Counted BEFORE the delete, while `created_by` still says so, and scoped by hand because
   -- this function runs as its owner and RLS adds no `where` of its own. They are returned so
   -- the app can tell a departing diver what it is leaving behind — "3 sites you added stay in
-  -- the community catalogue" — which turns §5's promise into something they can see.
+  -- the community catalogue" — which turns §5's promise into something they can see. What
+  -- stays is what was shared, public or in review (#54); the rest is collected to be erased,
+  -- by the exact complement of the same condition.
   select count(*) into v_dive_sites_kept
-    from public.dive_sites as s where s.created_by = v_uid;
+    from public.dive_sites as s where s.created_by = v_uid and (s.approved_at is not null or s.status = 'pending');
 
   select count(*) into v_dive_centers_kept
-    from public.dive_centers as c where c.created_by = v_uid;
+    from public.dive_centers as c where c.created_by = v_uid and (c.approved_at is not null or c.status = 'pending');
 
-  -- The only statement in this function that writes anything, and the only one that names a
-  -- table outside `public`. Everything in the block above happens because of it.
+  select coalesce(array_agg(s.id), '{}'::uuid[]) into v_erased_sites
+    from public.dive_sites as s where s.created_by = v_uid and s.approved_at is null and s.status <> 'pending';
+
+  select coalesce(array_agg(c.id), '{}'::uuid[]) into v_erased_centers
+    from public.dive_centers as c where c.created_by = v_uid and c.approved_at is null and c.status <> 'pending';
+
+  -- The only statement in this function that writes anything itself, and the only one that names
+  -- a table outside `public`. Everything in the block above happens because of it.
   delete from auth.users as u where u.id = v_uid;
 
   if not found then
     raise exception 'delete_account: no such account' using errcode = '28000';
   end if;
+
+  -- After the delete, so the places have no creator, which is what `erase_place` asks of them.
+  foreach v_id in array v_erased_sites loop
+    perform public.erase_place('site', v_id);
+  end loop;
+
+  foreach v_id in array v_erased_centers loop
+    perform public.erase_place('centre', v_id);
+  end loop;
 
   return jsonb_build_object(
     'deleted', true,
@@ -1111,7 +1140,8 @@ $$;
 -- function, and one who could reach `suggest_site_edit` would be an unauthenticated writer into a
 -- queue a human reads. (On Supabase, `anon` also holds EXECUTE on every function here through the
 -- project's default privileges, which `revoke … from public` does not remove — #60 revokes those
--- by name and leaves the nine below.)
+-- by name and leaves the nine below. #54 revokes four by name already: its three suggestion
+-- functions, and `delete_account`, the one that runs as its owner.)
 -- `name_fold` needs the same treatment as the rest, and for a reason worth stating: the
 -- functions that call it are `security invoker`, so it runs as the caller and the caller
 -- needs EXECUTE on it. Without the grant, every search would raise `permission denied for
@@ -1129,7 +1159,7 @@ revoke all on function public.similar_sites(text, jsonb, double precision, doubl
 revoke all on function public.suggestible_fields(text) from public, anon, authenticated;
 revoke all on function public.suggest_site_edit(uuid, uuid, jsonb, text) from public, anon, authenticated;
 revoke all on function public.suggest_center_edit(uuid, uuid, jsonb, text) from public, anon, authenticated;
-revoke all on function public.delete_account() from public;
+revoke all on function public.delete_account() from public, anon, authenticated;
 
 grant execute on function public.name_fold(text) to anon, authenticated;
 grant execute on function public.name_match_floor() to anon, authenticated;

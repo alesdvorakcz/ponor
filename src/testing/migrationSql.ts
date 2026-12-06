@@ -229,6 +229,10 @@ const IGNORED_STATEMENT_HEADS = [
   'create type ',
   'create or replace function ',
   'create function ',
+  // #54: file 10's `review_queue`, the admin's view. A view has no columns of its own to check
+  // against the device; it stays in `statements`, where reviewParity pins it as the only view and
+  // holds it to `security_invoker`. `create view` and `create materialized view` still throw.
+  'create or replace view ',
   'grant ',
   'revoke ',
   'comment on ',
@@ -607,6 +611,8 @@ const IGNORED_FUNCTION_FILE_HEADS = [
   // siteResearchParity holds to RLS on and everything revoked.
   'create table',
   'alter table',
+  // #54: file 10's `review_queue`, kept as a statement for reviewParity to pin.
+  'create or replace view',
 ];
 
 export interface ParsedFunctionSql {

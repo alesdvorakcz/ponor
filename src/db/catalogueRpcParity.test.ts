@@ -50,10 +50,12 @@ import {
 const CATALOGUE_FILE = '20260902090500_catalogue_rpcs.sql';
 const SYNC_FILE = '20260902090300_sync_rpcs.sql';
 const SCHEMA_FILE = '20260902090100_schema.sql';
+const REVIEW_FILE = '20260902090900_review.sql';
 const EXTENSIONS_FILE = '20260902090000_extensions.sql';
 
 const rpc = parseFunctionSql(readMigrationFile(CATALOGUE_FILE));
 const sync = parseFunctionSql(readMigrationFile(SYNC_FILE));
+const review = parseFunctionSql(readMigrationFile(REVIEW_FILE));
 const schema = readMigrations();
 
 function fn(name: string): ParsedFunction {
@@ -309,8 +311,9 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
         .join(', ');
       const signature = `${declared.name}(${types})`;
       const to = GUEST_CALLABLE.includes(declared.name) ? 'anon, authenticated' : 'authenticated';
-      // #54's three are revoked by name from every client role, then granted back: Supabase's default
-      // privileges give `anon` EXECUTE on a new function, which `from public` alone does not remove.
+      // #54's four are revoked by name from every client role, then granted back: Supabase's default
+      // privileges give `anon` EXECUTE on a new function, which `from public` alone does not remove —
+      // and one of them, `delete_account`, is a definer.
       const revokedFrom = BY_NAME_REVOKED.includes(declared.name) ? 'public, anon, authenticated' : 'public';
       expect(statements).toContain(`revoke all on function ${signature} from ${revokedFrom}`);
       expect(statements).toContain(`grant execute on function ${signature} to ${to}`);
@@ -349,7 +352,7 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
  * **What file 6 lets a guest call** (#28): the three catalogue reads and every helper they call as
  * the invoker, which needs EXECUTE of its own.
  */
-const BY_NAME_REVOKED = ['public.suggestible_fields', 'public.suggest_site_edit', 'public.suggest_center_edit'];
+const BY_NAME_REVOKED = ['public.suggestible_fields', 'public.suggest_site_edit', 'public.suggest_center_edit', 'public.delete_account'];
 
 const GUEST_CALLABLE = [
   'public.name_fold',
@@ -384,6 +387,32 @@ describe('delete_account — what goes, what stays (DESIGN.md §5, §8)', () => 
       /^(insert|update|delete)\b/.test(statement),
     );
     expect(dml).toEqual(['delete from auth.users as u where u.id = v_uid']);
+  });
+
+  it('erases, after the delete, the places nobody else saw, and counts the rest as kept (#54, pick B)', () => {
+    // A place never shared, taken back or rejected goes with the account; one shared — public, or
+    // still in review — stays and is counted. The two conditions are each other's complement, so a
+    // place is either counted or erased, never both and never neither. The erase is file 10's own
+    // (`erase_place`, which refuses a place that still has a creator), so it runs after the delete
+    // has severed `created_by`, over ids collected before it, while `created_by` still said whose.
+    const statements = statementsOf(deleteAccount.body);
+    const deleteIndex = statements.indexOf('delete from auth.users as u where u.id = v_uid');
+    for (const [table, alias, list] of [
+      ['dive_sites', 's', 'v_erased_sites'],
+      ['dive_centers', 'c', 'v_erased_centers'],
+    ] as const) {
+      const kept = `from public.${table} as ${alias} where ${alias}.created_by = v_uid and (${alias}.approved_at is not null or ${alias}.status = '')`;
+      const erased = `select coalesce(array_agg(${alias}.id), ''::uuid[]) into ${list} from public.${table} as ${alias} where ${alias}.created_by = v_uid and ${alias}.approved_at is null and ${alias}.status <> ''`;
+      expect(statements.filter((statement) => statement.endsWith(kept))).toHaveLength(1);
+      expect(statements.indexOf(erased)).toBeGreaterThan(-1);
+      expect(statements.indexOf(erased)).toBeLessThan(deleteIndex);
+      const erase = statements.findIndex((statement) => statement === `foreach v_id in array ${list} loop perform public.erase_place('', v_id)`);
+      expect(erase).toBeGreaterThan(deleteIndex);
+    }
+    expect(deleteAccount.body).toContain("perform public.erase_place('site', v_id);");
+    expect(deleteAccount.body).toContain("perform public.erase_place('centre', v_id);");
+    expect(deleteAccount.body.match(/s\.status = 'pending'|s\.status <> 'pending'/g)).toHaveLength(2);
+    expect(deleteAccount.body.match(/c\.status = 'pending'|c\.status <> 'pending'/g)).toHaveLength(2);
   });
 
   it('destroys no community row — the failure that cannot be undone (§5)', () => {
@@ -1159,9 +1188,10 @@ describe('the names these functions use exist (DESIGN.md §6)', () => {
     // nobody here can reach, and `public.sync_sites` instead of `public.sync_site` would take
     // the whole migration with it. Both sides are read: the names come out of these bodies, and
     // what they are checked against comes out of the schema migration and file 4.
+    // File 10's functions are known too: `delete_account` erases through its `erase_place` (#54).
     const known = new Set([
       ...schema.tables.map((table) => table.name),
-      ...[...rpc.functions, ...sync.functions].map((declared) => declared.name.replace(/^public\./, '')),
+      ...[...rpc.functions, ...sync.functions, ...review.functions].map((declared) => declared.name.replace(/^public\./, '')),
     ]);
     const referenced = rpc.functions.flatMap((declared) =>
       qualifiedReferences(withoutLiterals(declared.body), 'public'),

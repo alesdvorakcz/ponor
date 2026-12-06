@@ -140,12 +140,19 @@ describe('the tables file 9 keeps on the server (#91)', () => {
 
   it('reads the server-only tables from no function at all', () => {
     // Provenance, facts and review notes are the import's and the admin's (Studio). A function that
-    // named one would be a door to it, whatever its grants say.
+    // named one would be a door to it, whatever its grants say. The one function that names two of
+    // them is file 10's `erase_place` (#54), and it reads nothing from them: it deletes an erased
+    // site's rows, by that site's id, and is granted to nobody (reviewParity.test.ts).
     const bodies = schema.statements.filter((statement) => /^create (or replace )?function\b/i.test(statement));
     expect(bodies.length).toBeGreaterThan(10);
+    const erase = bodies.filter((statement) => statement.startsWith('create or replace function public.erase_place('));
+    expect(erase).toHaveLength(1);
     for (const table of SERVER_ONLY) {
-      expect(bodies.filter((statement) => statement.includes(table))).toEqual([]);
+      expect(bodies.filter((statement) => statement.includes(table) && !erase.includes(statement))).toEqual([]);
+      const named = (erase[0] ?? '').split(';').filter((statement) => statement.includes(table));
+      expect(named.every((statement) => statement.trim().startsWith(`delete from public.${table} as `))).toBe(true);
     }
+    expect((erase[0] ?? '').split(';').filter((statement) => /dive_site_facts|dive_site_review_notes/.test(statement))).toHaveLength(2);
   });
 
   it('indexes a site\'s region, for the filter', () => {

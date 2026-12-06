@@ -536,7 +536,7 @@ export const cs = {
       deleteAccount: 'Smazat účet',
       deleteAccountTitle: 'Smazat váš účet?',
       deleteAccountBody:
-        'Váš účet a všechno v něm — ponory, certifikace, výbava — se nenávratně smaže, ve všech zařízeních. Lokality a centra, která jste přidali, zůstanou v komunitním katalogu a nikdo je už nebude moct upravit, ani vy, pokud si založíte účet znovu. Nejde to vzít zpět.',
+        'Váš účet a všechno v něm — ponory, certifikace, výbava i místa, která jste si nechali pro sebe nebo jsme je nepřidali — se nenávratně smaže, ve všech zařízeních. Lokality a centra, která jste sdíleli, zůstanou v komunitním katalogu, i ta, která jsou ještě v kontrole. Nejde to vzít zpět.',
       accountDeleted: 'Váš účet je smazaný a s ním i jeho deník.',
       /** All four forms. *Lokalita* is feminine, so the verb and the relative pronoun move
        * with the count as well as the noun — `account.adopted`'s own rule. */

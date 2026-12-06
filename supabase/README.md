@@ -847,7 +847,11 @@ After the paste, on the fresh database and the upgraded one:
 writes `status`, and `authenticated` needs INSERT and UPDATE on it on both catalogue tables: file
 3's grants, now with `status`. **Paste them and file 10 as one query, between one `begin;` and one
 `commit;`**: file 10 holds the trigger, and the grant without it would let a diver write `active` on
-their own place through REST. Pasted again it changes nothing, as #93's fourth block.
+their own place through REST. Pasted again it changes nothing, as #93's fourth block. File 10's
+`review_queue` view names `center_edits` and `site_edits.origin` when it is created, so **the
+*Suggestions* `alter` and file 5 below go before it**. File 6's `delete_account` erases through file
+10's `erase_place`, but a function body finds what it calls when it runs, so file 6 only has to be
+followed by file 10 before anyone deletes an account.
 
 ```sql
 revoke insert, update on table public.dive_sites from authenticated;

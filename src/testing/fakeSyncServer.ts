@@ -504,9 +504,13 @@ export class FakeSyncServer {
    *                                                                     → the rows stay,
    *                                                                       `created_by` null
    *
+   * …and since #54 (pick B) one step after it: a place nobody else ever saw — never shared, taken
+   * back or rejected (`approved_at` null and not `pending`) — is erased, as file 10's `erase_place`
+   * does it. A place shared, public or still in review, stays.
+   *
    * **It answers with the two counts taken BEFORE the delete**, as the SQL does — they are the
    * sentence a departing diver reads, and counted afterwards they would both be whatever a
-   * severed `created_by` counts as.
+   * severed `created_by` counts as. They count what stays: public places and those in review.
    *
    * **What it does not model, and neither does anything else here:** whether Postgres will
    * allow the delete at all. `auth.users` is owned by `supabase_auth_admin`, and the migration
@@ -537,9 +541,10 @@ export class FakeSyncServer {
 
     const mine = (table: ServerTable, owner: string) =>
       this.rows(table).filter((row) => row[owner] === this.uid);
+    const unseen = (row: WireRow) => row.approved_at == null && row.status !== 'pending';
 
-    const sitesKept = mine('dive_sites', 'created_by').length;
-    const centersKept = mine('dive_centers', 'created_by').length;
+    const sitesKept = mine('dive_sites', 'created_by').filter((row) => !unseen(row)).length;
+    const centersKept = mine('dive_centers', 'created_by').filter((row) => !unseen(row)).length;
 
     for (const table of ['dives', 'certifications', 'gear_items', 'dive_samples', 'profiles'] as const) {
       for (const row of mine(table, table === 'profiles' ? 'id' : 'user_id')) {
@@ -547,13 +552,29 @@ export class FakeSyncServer {
       }
     }
     for (const table of ['dive_sites', 'dive_centers'] as const) {
-      for (const row of mine(table, 'created_by')) row.created_by = null;
+      for (const row of mine(table, 'created_by')) {
+        row.created_by = null;
+        if (unseen(row)) this.erase(table, row);
+      }
     }
 
     return {
       data: { deleted: true, dive_sites_kept: sitesKept, dive_centers_kept: centersKept },
       error: null,
     };
+  }
+
+  /** File 10's `erase_place`: a place's researched detail and its suggestions go, and the row becomes
+   * a tombstone stamped now that keeps only its id, `created_at`, its status and `merged_into` —
+   * every other column back to its blank (null, or `[]` for a set). */
+  private erase(table: 'dive_sites' | 'dive_centers', row: WireRow): void {
+    const id = String(row.id);
+    if (table === 'dive_sites') this.details.delete(id);
+    const filed = this.filed[table === 'dive_sites' ? 'site' : 'center'];
+    for (const [key, edit] of filed) if (edit.target === id) filed.delete(key);
+    const now = this.now();
+    const kept = { id: row.id, created_at: row.created_at, status: row.status, merged_into: row.merged_into };
+    this.table(table).set(id, { ...this.blank(table), ...kept, updated_at: now, deleted_at: now });
   }
 
   /** File 4's two pulls, which are one shape: `uid` is null for the one that has no account. It

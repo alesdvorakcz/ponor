@@ -7,9 +7,11 @@ import { parseFunctionSql, readMigrationFile, readMigrations, splitStatements, s
  * (`contributors`, the admin's word on a diver; `review_settings`, how many approvals make one
  * trusted), the trust rule (`is_trusted`, run as its owner because it counts every diver's places),
  * the two doors a signed-in diver has to it (`caller_is_trusted`, `my_standing`) and the trigger that
- * reads a pushed `status` as a wish (`place_review_status`). Like the other parity suites this
- * executes nothing: `supabase/tests/review.sql` runs the SQL on a throwaway Postgres. This file holds
- * the text to the properties that make a definer function and a closed table safe.
+ * reads a pushed `status` as a wish (`place_review_status`), and the admin's side: six functions run
+ * in Studio (approve, reject, merge, apply or reject a suggestion, erase) and the `review_queue` view.
+ * Like the other parity suites this executes nothing: `supabase/tests/review.sql` runs the SQL on a
+ * throwaway Postgres. This file holds the text to the properties that make a definer function and a
+ * closed table safe.
  */
 
 const FILE = '20260902090900_review.sql';
@@ -23,12 +25,29 @@ const PLACE_TABLES = ['dive_sites', 'dive_centers'];
 
 /** Each function file 10 declares, with its argument types as a revoke or grant names them. */
 const FUNCTIONS: Record<string, string> = {
+  'public.approvals_through_review': 'uuid',
   'public.is_trusted': 'uuid',
   'public.caller_is_trusted': '',
   'public.my_standing': '',
   'public.place_review_status': '',
   'public.sync_hidden_place_ids': 'text, uuid[]',
+  'public.approve_place': 'text, uuid',
+  'public.reject_place': 'text, uuid, text',
+  'public.merge_place': 'text, uuid, uuid',
+  'public.apply_place_edit': 'text, uuid, jsonb',
+  'public.reject_place_edit': 'text, uuid',
+  'public.erase_place': 'text, uuid',
 };
+
+/** The admin's six (Studio, until #56): each takes the kind first, `site` or `centre`. */
+const ADMIN = [
+  'public.approve_place',
+  'public.reject_place',
+  'public.merge_place',
+  'public.apply_place_edit',
+  'public.reject_place_edit',
+  'public.erase_place',
+];
 
 function fn(name: string) {
   const found = sql.functions.find((candidate) => candidate.name === name);
@@ -40,8 +59,35 @@ function column(table: string, name: string): string | undefined {
   return schema.tables.find((candidate) => candidate.name === table)?.columns.find((c) => c.name === name)?.definition;
 }
 
+function columnsOf(table: string): string[] {
+  const found = schema.tables.find((candidate) => candidate.name === table);
+  if (!found) throw new Error(`No create table for ${table}`);
+  return found.columns.map((c) => c.name);
+}
+
+/** The assignments of each `update public.<table> as p set … where p.id = …` in `body`, in order. */
+function setLists(body: string, table: string): string[][] {
+  const head = `update public.${table} as p set `;
+  const lists: string[][] = [];
+  for (let at = body.indexOf(head); at !== -1; at = body.indexOf(head, at + head.length)) {
+    const start = at + head.length;
+    lists.push(splitTopLevel(body.slice(start, body.indexOf(' where p.id = ', start))));
+  }
+  return lists;
+}
+
+/** File 6's allow-list for a kind, read out of `suggestible_fields` rather than copied. */
+function suggestible(kind: 'site' | 'centre'): string[] {
+  const body = parseFunctionSql(readMigrationFile('20260902090500_catalogue_rpcs.sql')).functions.find(
+    (candidate) => candidate.name === 'public.suggestible_fields',
+  )?.body;
+  const list = new RegExp(`p_kind = '${kind}' then return array\\[([^\\]]*)\\]`).exec(body ?? '')?.[1];
+  if (list === undefined) throw new Error(`No suggestible_fields list for ${kind}`);
+  return [...list.matchAll(/'([a-z_]+)'/g)].map((match) => match[1] as string);
+}
+
 describe('file 10 keeps the review on the server (#54)', () => {
-  it('declares the five functions, each with an empty search_path', () => {
+  it('declares its twelve functions, each with an empty search_path', () => {
     expect(sql.functions.map((declared) => declared.name).sort()).toEqual(Object.keys(FUNCTIONS).sort());
     for (const declared of sql.functions) {
       expect(`${declared.name}: ${declared.attributes}`).toContain("set search_path = ''");
@@ -99,11 +145,16 @@ describe('file 10 keeps the review on the server (#54)', () => {
   });
 
   it('counts approvals through review on both place tables, and lets the admin override the count', () => {
-    const body = fn('public.is_trusted').body;
+    // The count has one owner, read by the rule and by the admin's queue alike.
+    const count = fn('public.approvals_through_review').body;
     for (const table of PLACE_TABLES) {
-      expect(body).toContain(`from public.${table} as p where p.created_by = p_user and p.approved_at is not null and p.approved_via = 'review'`);
+      expect(count).toContain(`from public.${table} as p where p.created_by = p_user and p.approved_at is not null and p.approved_via = 'review'`);
     }
+    const body = fn('public.is_trusted').body;
     expect(body).toContain("when 'always' then true when 'never' then false");
+    expect(body).toContain('else public.approvals_through_review(p_user) >=');
+    expect(body).not.toContain('approved_via');
+    expect(sql.statements.filter((statement) => statement.includes(".approved_via = 'review'"))).toHaveLength(1);
   });
 });
 
@@ -174,5 +225,156 @@ describe('the push asks which pushed places the diver may not see (#54)', () => 
 
   it('refuses a table it does not know rather than answering nothing', () => {
     expect(hidden.body).toContain("raise exception 'sync_hidden_place_ids: unknown table %', p_table using errcode = '22023';");
+  });
+});
+
+describe("the admin's functions (Studio, until #56)", () => {
+  it.each(ADMIN)('%s runs as its owner, is granted to nobody and refuses a kind it does not know first', (name) => {
+    // Owner-only is the whole access rule until #56: revoked by name above, and no grant anywhere.
+    const declared = fn(name);
+    expect(declared.attributes).toContain('security definer');
+    expect(declared.attributes).toMatch(/^returns void\b/);
+    expect(declared.args).toMatch(/^p_kind text, /);
+    const short = name.replace(/^public\./, '');
+    expect(declared.body).toMatch(
+      new RegExp(`^(declare .*? )?begin if coalesce\\(p_kind, ''\\) not in \\('site', 'centre'\\) then raise exception '${short}: unknown kind %', p_kind using errcode = '22023'; end if;`),
+    );
+    expect(everywhere.filter((statement) => /^grant\b/.test(statement) && statement.includes(`${name}(`))).toEqual([]);
+  });
+
+  it('stamps updated_at on every row it changes, a suggestion included, so phones pull it', () => {
+    const updates = ADMIN.flatMap((name) =>
+      [...fn(name).body.matchAll(/update public\.[a-z_]+ as [a-z] set [^;]*;/g)].map((match) => `${name}: ${match[0]}`),
+    );
+    // approve, reject, merge, reject_place_edit and erase write one row per kind; apply writes the
+    // place and the suggestion.
+    expect(updates).toHaveLength(14);
+    expect(updates.filter((update) => !update.includes('updated_at = now()'))).toEqual([]);
+  });
+
+  it('approves through review, and clears the note only the creator was told (Review Focus 3)', () => {
+    const body = fn('public.approve_place').body;
+    for (const table of PLACE_TABLES) {
+      expect(body).toContain(
+        `update public.${table} as p set status = 'active', approved_at = now(), approved_via = 'review', rejection_note = null, updated_at = now() where p.id = p_id;`,
+      );
+    }
+    expect(body).toContain("if v_status <> 'pending' or v_approved_at is not null then raise exception");
+    expect(body).toContain('if not v_located then raise exception');
+  });
+
+  it("refuses a rejection note past the column's cap, and erases a place nobody holds", () => {
+    // A note longer than file 8 keeps would be cut without a word; the admin is told instead.
+    const body = fn('public.reject_place').body;
+    const cap = /new\.rejection_note := left\(new\.rejection_note, (\d+)\)/.exec(readMigrationFile('20260902090700_text_caps.sql'))?.[1];
+    expect(cap).toBe('500');
+    expect(body).toContain(`if length(v_note) > ${cap ?? ''} then raise exception`);
+    expect(body).toContain("using errcode = '22001'");
+    expect(body).toContain('if v_creator is null then perform public.erase_place(p_kind, p_id); return; end if;');
+    for (const table of PLACE_TABLES) {
+      expect(body).toContain(
+        `update public.${table} as p set status = 'private', rejected_at = now(), rejection_note = v_note, updated_at = now() where p.id = p_id;`,
+      );
+    }
+  });
+
+  it('merges only into a public place of the same kind, and approves nothing', () => {
+    // A survivor every phone receives is the only one two divers can both follow; a merge is not an
+    // approval, so it never counts toward trust.
+    const body = fn('public.merge_place').body;
+    for (const table of PLACE_TABLES) {
+      expect(body).toContain(
+        `from public.${table} as p where p.id = p_into and p.approved_at is not null and p.status = 'active' and p.deleted_at is null`,
+      );
+      expect(body).toContain(`update public.${table} as p set status = 'merged', merged_into = p_into, updated_at = now() where p.id = p_id;`);
+    }
+    expect(body).toContain('if p_id = p_into then raise exception');
+    expect(body).not.toMatch(/approved_(at|via) =/);
+  });
+
+  it("applies only what a suggestion may say, to the columns it names, and never removes a position", () => {
+    const body = fn('public.apply_place_edit').body;
+    expect(body).toContain('where k.key <> all (public.suggestible_fields(p_kind))');
+    expect(body).toContain(
+      "if v_fields ? 'latitude' and jsonb_typeof(v_fields -> 'latitude') = 'null' or v_fields ? 'longitude' and jsonb_typeof(v_fields -> 'longitude') = 'null' then raise exception",
+    );
+    for (const [table, kind] of [['dive_sites', 'site'], ['dive_centers', 'centre']] as const) {
+      // Laid over the place as `sync_site` renders it, so a field not named keeps its value.
+      expect(body).toContain(`select public.sync_site(to_jsonb(p), p.location) || v_fields into v_row from public.${table} as p where p.id = v_place;`);
+      const written = (setLists(body, table)[0] ?? []).map((assignment) => assignment.split(' = ')[0]).sort();
+      const fields = suggestible(kind).filter((field) => field !== 'latitude' && field !== 'longitude');
+      expect(written).toEqual([...fields, 'location', 'updated_at'].sort());
+    }
+  });
+
+  it.each(PLACE_TABLES)('erase_place: %s — every row that points at the place goes, and the row keeps no fact (R9)', (table) => {
+    const body = fn('public.erase_place').body;
+    expect(body).toContain('if v_approved_at is not null or v_creator is not null then raise exception');
+    // Read from the schema: a table that comes to point at a place is one the erase has to answer
+    // for. The place's own `merged_into` is the one reference kept: nothing points at a place that
+    // was never public, since `merge_place` refuses such a survivor.
+    const pointing = schema.tables.flatMap((candidate) =>
+      candidate.columns
+        .filter((c) => c.definition.includes(`references public.${table} (id)`))
+        .map((c) => [candidate.name, c.name] as const),
+    );
+    expect(pointing.filter(([name]) => name !== table).length).toBeGreaterThan(0);
+    for (const [name, pointer] of pointing) {
+      if (name === table) {
+        expect(pointer).toBe('merged_into');
+        continue;
+      }
+      expect(body).toMatch(new RegExp(`delete from public\\.${name} as (\\w) where [^;]*\\b\\1\\.${pointer} = p_id`));
+    }
+    // Every column but the id, `created_at`, the status and `merged_into` is cleared — a set to
+    // `'[]'`, its default — and the row is a tombstone stamped now. `created_by` and `approved_at`
+    // are null already: the function refuses a place with either.
+    const cleared = setLists(body, table)[0] ?? [];
+    const kept = ['id', 'created_at', 'status', 'merged_into', 'created_by', 'approved_at'];
+    expect(cleared.map((assignment) => assignment.split(' = ')[0]).sort()).toEqual(
+      columnsOf(table).filter((name) => !kept.includes(name)).sort(),
+    );
+    for (const assignment of cleared) {
+      const [name = '', value] = assignment.split(' = ');
+      const expected = ['updated_at', 'deleted_at'].includes(name)
+        ? 'now()'
+        : column(table, name)?.includes("default '[]'::jsonb")
+          ? "'[]'::jsonb"
+          : 'null';
+      expect(`${name} = ${value ?? ''}`).toBe(`${name} = ${expected}`);
+    }
+  });
+});
+
+describe('the review queue (#54)', () => {
+  const views = everywhere.filter((statement) => /^create (or replace )?view\b/.test(statement));
+  const view = views[0] ?? '';
+
+  it('is the only view, reads as whoever reads it, and is closed to every client', () => {
+    // A view runs as its owner unless told otherwise, past RLS: `security_invoker` is the second
+    // guard behind the revoke (#60), and no grant names it.
+    expect(views.map((statement) => /^create (?:or replace )?view (\S+)/.exec(statement)?.[1])).toEqual(['public.review_queue']);
+    expect(view).toMatch(/^create or replace view public\.review_queue with \(security_invoker = true\) as /);
+    expect(statements).toContain('revoke all on table public.review_queue from anon, authenticated');
+    expect(everywhere.filter((statement) => /^grant\b/.test(statement) && statement.includes('review_queue'))).toEqual([]);
+  });
+
+  it('lists the places in review oldest first, each with its creator\'s approvals and what lies within 2 km', () => {
+    for (const [alias, table] of [['s', 'dive_sites'], ['c', 'dive_centers']] as const) {
+      expect(view).toContain(`from public.${table} as ${alias} where ${alias}.status = 'pending' and ${alias}.approved_at is null and ${alias}.deleted_at is null`);
+      expect(view).toContain(`public.approvals_through_review(${alias}.created_by)`);
+      expect(view).toContain(`from public.${table} as n where n.id <> ${alias}.id and n.deleted_at is null and (n.status = 'pending' or n.status = 'active' and n.approved_at is not null) and extensions.st_dwithin(n.location, ${alias}.location, 2000)`);
+    }
+    expect(view).toMatch(/order by q\.item, q\.created_at, q\.kind, q\.place_id$/);
+  });
+
+  it('lists the open suggestions with the place\'s current values beside the proposed ones', () => {
+    for (const [edits, table, alias, key] of [
+      ['site_edits', 'dive_sites', 's', 'site_id'],
+      ['center_edits', 'dive_centers', 'c', 'center_id'],
+    ] as const) {
+      expect(view).toContain(`from public.${edits} as e join public.${table} as ${alias} on ${alias}.id = e.${key} where e.status = 'open'`);
+      expect(view).toContain(`jsonb_object_agg(k.key, public.sync_site(to_jsonb(${alias}), ${alias}.location) -> k.key)`);
+    }
   });
 });
