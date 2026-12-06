@@ -565,8 +565,9 @@ export interface SyncReport {
  * ever clear — every row re-pushed on every cycle, for ever, with nothing raised.
  *
  * *Clear only what came back.* A row the response does not mention was not stored, whatever
- * else happened, and its flag stays. Nothing in the SQL can produce that today; what it costs
- * to defend against is one `Set`, and what it costs not to is a dive that exists on one phone.
+ * else happened, and its flag stays. Since #54 the SQL leaves one out on purpose: a place the
+ * diver may not see (in practice a forged id) is neither stored nor answered. What it costs to
+ * defend against is one `Set`, and what it costs not to is a dive that exists on one phone.
  *
  * *Then write the canonical rows.* After the clear, not before, and only over the rows it cleared
  * (`applyPushedRows`, #54): a dive edited while the push was in flight keeps both its flag and the

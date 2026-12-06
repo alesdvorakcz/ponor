@@ -104,9 +104,9 @@ export const UNSYNCED_TABLES: Record<string, string> = {
 export const SYNC_SIDE_EFFECT_TABLES: Record<string, string> = {
   center_edits:
     "#54's late edits of a centre, as `site_edits`: `push_changes` files one when it meets an edit of " +
-    'a centre held public, outside the upsert, and never reads it back or mentions it in the response.',
+    'a centre it may not write, outside the upsert, and never reads it back or mentions it in the response.',
   site_edits:
-    '#54: an edit of a place held public (approved, merged or hidden) is not written to it. ' +
+    '#54: an edit of a place held (approved, or any status but pending or private) is not written to it. ' +
     '`push_changes` files the fields it changes as one `late edit` suggestion here instead, before ' +
     'the upsert, and answers the held row — so the push never fails on a place it may not change, ' +
     'and the suggestion itself never travels back.',

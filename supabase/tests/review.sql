@@ -992,3 +992,53 @@ do $$ begin
   assert has_function_privilege('authenticated', 'public.sync_hidden_place_ids(text, uuid[])', 'execute'),
     'authenticated may not run sync_hidden_place_ids';
 end $$;
+
+\echo case: a late edit that clears a position files nothing for it
+do $$ declare e1 uuid := 'e6000000-0000-0000-0000-000000000001'; s uuid := 'e6100000-0000-0000-0000-000000000008';
+  c uuid := 'e6200000-0000-0000-0000-000000000003'; cleared jsonb; renamed jsonb; begin
+  -- The creator cleared the position offline while the place waited; the admin approved it meanwhile.
+  perform test.as_user(e1);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.8, 14.8) || '{"name": "Duboka"}')));
+  perform test.as_owner();
+  update public.dive_sites set status = 'active', approved_at = now(), approved_via = 'review' where id = s;
+  insert into public.dive_centers (id, name, location, created_by, status, approved_at, approved_via) values
+    (c, 'Duboka Diving', extensions.st_setsrid(extensions.st_makepoint(14.8, 45.8), 4326)::extensions.geography, e1, 'active', now(), 'import');
+  perform test.as_user(e1);
+  cleared := test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', null, null) || '{"name": "Duboka"}')));
+  perform test.as_owner();
+  assert test.late_edits(s) = '[]'::jsonb, format('clearing the position of a public site filed %s', test.late_edits(s));
+  assert test.ids(cleared #> '{changes,dive_sites}') = array[s], 'the push did not answer the held site';
+  perform test.as_user(e1);
+  renamed := test.pushed(jsonb_build_object(
+    'dive_sites', jsonb_build_array(test.place(s, 'pending', null, 14.9) || '{"name": "Duboka Jug"}'),
+    'dive_centers', jsonb_build_array(test.place(c, 'active', null, null) || '{"name": "Duboka Diving", "phone": "+385 2"}')));
+  perform test.as_owner();
+  assert test.late_edits(s) -> 0 -> 'fields' = '{"name": "Duboka Jug", "longitude": 14.9}'::jsonb and jsonb_array_length(test.late_edits(s)) = 1,
+    format('a late edit that clears a latitude was filed as %s', test.late_edits(s));
+  assert test.late_edits(c) -> 0 -> 'fields' = '{"phone": "+385 2"}'::jsonb and jsonb_array_length(test.late_edits(c)) = 1,
+    format('a late edit that clears a centre''s position was filed as %s', test.late_edits(c));
+  assert (select location is not null from public.dive_sites where id = s) and (select location is not null from public.dive_centers where id = c),
+    'a late edit removed a position';
+  assert test.ids(renamed #> '{changes,dive_sites}') = array[s] and test.ids(renamed #> '{changes,dive_centers}') = array[c],
+    'the push did not answer the held places';
+end $$;
+
+\echo case: an own place the owner set active without approving it takes a late edit and the push succeeds
+do $$ declare e1 uuid := 'e6000000-0000-0000-0000-000000000001'; s uuid := 'e6100000-0000-0000-0000-000000000009';
+  c uuid := 'e6200000-0000-0000-0000-000000000004'; answer jsonb; begin
+  insert into public.dive_sites (id, name, location, created_by, status) values
+    (s, 'Rucno', extensions.st_setsrid(extensions.st_makepoint(14.9, 45.9), 4326)::extensions.geography, e1, 'active');
+  insert into public.dive_centers (id, name, location, created_by, status) values
+    (c, 'Rucno Diving', extensions.st_setsrid(extensions.st_makepoint(14.9, 45.9), 4326)::extensions.geography, e1, 'active');
+  perform test.as_user(e1);
+  answer := test.pushed(jsonb_build_object(
+    'dive_sites', jsonb_build_array(test.place(s, 'pending', 45.9, 14.9) || '{"name": "Rucno Jug"}'),
+    'dive_centers', jsonb_build_array(test.place(c, 'pending', 45.9, 14.9) || '{"name": "Rucno Diving"}')));
+  perform test.as_owner();
+  assert test.late_edits(s) -> 0 -> 'fields' = '{"name": "Rucno Jug"}'::jsonb, format('the edit was filed as %s', test.late_edits(s));
+  assert test.late_edits(c) = '[]'::jsonb, format('a status-only change filed %s', test.late_edits(c));
+  assert (select name = 'Rucno' and status = 'active' and approved_at is null from public.dive_sites where id = s),
+    'the push changed a place the owner set active';
+  assert answer #>> '{changes,dive_sites,0,status}' = 'active' and answer #>> '{changes,dive_centers,0,status}' = 'active',
+    format('the push did not answer the held places: %s', answer #> '{changes}');
+end $$;

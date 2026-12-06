@@ -515,7 +515,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
 
     // Twice each: the unknown-key check, and the CTE that reads the rows. **The two place tables
     // are read once more, by the statement that sorts out the rows the push may not change**
-    // (#54: the places held public, which file late edits, and the ones the caller may not see).
+    // (#54: the places held, which file late edits, and the ones the caller may not see).
     // **`dive_sites` is read a fourth time and that is M2q's arrival query** — the one that asks
     // which of these sites the catalogue does not already hold, before the upsert makes the
     // answer "none". Counted per table rather than as one total, so that an extra read of some
@@ -1161,11 +1161,12 @@ describe("§5's second look at a site created offline (M2q)", () => {
 
 /**
  * **A place the push may not change is never a failed push** (#54). File 3's UPDATE policy refuses an
- * upsert on a place held public and on one the pusher may not see, and it refuses by raising: one
- * such row in a payload failed the whole push. So each place block sorts them out before its upsert,
- * in one statement: a place held public files the suggestible fields the push changes as one `late
- * edit` (unless the row is a tombstone) and goes back in the answer as the server holds it; one the
- * pusher may not see is left out and answered nowhere. `supabase/tests/review.sql` runs both.
+ * upsert on a place held (public, or not `pending`/`private`) and on one the pusher may not see, and
+ * it refuses by raising: one such row in a payload failed the whole push. So each place block sorts
+ * them out before its upsert, in one statement: a place held files the suggestible fields the push
+ * changes as one `late edit` (unless the row is a tombstone, and never a cleared position) and goes
+ * back in the answer as the server holds it; one the pusher may not see is left out and answered
+ * nowhere. `supabase/tests/review.sql` runs both.
  */
 describe('a place the push may not change (#54)', () => {
   const PLACES = [
@@ -1190,23 +1191,32 @@ describe('a place the push may not change (#54)', () => {
     expect([...sortings.keys()].sort()).toEqual(['dive_centers', 'dive_sites']);
   });
 
-  it.each(PLACES)('$place: a place held public is the one the trigger keeps its status for', ({ place, alias }) => {
-    // One rule asked in two places: file 10's trigger keeps the status of exactly these rows.
-    const trigger = parseFunctionSql(readMigrationFile('20260902090900_review.sql')).functions.find(
-      (declared) => declared.name === 'public.place_review_status',
+  it.each(PLACES)("$place: holds every row file 3's UPDATE policy would refuse its creator", ({ place, alias }) => {
+    // The policy lets a creator update their own place while it is never public and in one of the
+    // statuses it lists. Held is that clause turned round, read from the policy rather than
+    // restated, so no row the push can see meets the policy and fails the push — an `active` the
+    // owner set by hand without approving it included. (Rows it cannot see are the hidden ones.)
+    const policy = splitStatements(readMigrationFile('20260902090200_rls.sql')).find((statement) =>
+      statement.startsWith(`create policy ${place}_update_creator `),
     );
-    expect(trigger?.body).toContain("if old.approved_at is not null or old.status in ('merged', 'hidden') then");
+    const statuses = /using \(created_by = \(select auth\.uid\(\)\) and approved_at is null and status in \(([^)]*)\)\)/.exec(
+      policy ?? '',
+    )?.[1];
+    expect(statuses).toBe("'pending', 'private'");
     expect(sorting(place)).toContain(
       `from sent join public.${place} as ${alias} on ${alias}.id = sent.id ` +
-        `where ${alias}.approved_at is not null or ${alias}.status in ('merged', 'hidden')`,
+        `where ${alias}.approved_at is not null or ${alias}.status not in (${statuses ?? ''})`,
     );
   });
 
   it.each(PLACES)("$place: files only the facts a suggestion may propose that the row carries and changes", ({ place, kind, alias }) => {
     // File 6's allow-list, never a copy; a key the row leaves out keeps the held value (rule 5) and
     // is no change; the held row is compared as the phone holds it, so a position is the pair.
+    // A position the row clears is no correction: a suggestion may move a public place but never
+    // remove its position, which `suggest_site_edit` refuses with 22023 (file 6).
     expect(sorting(place)).toContain(
       `from unnest(public.suggestible_fields('${kind}')) as f(key) where sent.value ? f.key ` +
+        "and not (f.key in ('latitude', 'longitude') and jsonb_typeof(sent.value->f.key) = 'null') " +
         `and sent.value->f.key is distinct from public.sync_site(to_jsonb(${alias}), ${alias}.location)->f.key`,
     );
     expect(sorting(place)).toContain("sent.value->>'deleted_at' is not null as tombstone");
@@ -1229,7 +1239,7 @@ describe('a place the push may not change (#54)', () => {
     expect(parseReads(push.body).map((read) => read.source)).not.toContain(edits);
   });
 
-  it.each(PLACES)('$place: leaves out the places held public and the ones the pusher may not see', ({ place }) => {
+  it.each(PLACES)('$place: leaves out the places held and the ones the pusher may not see', ({ place }) => {
     expect(sorting(place)).toContain(
       `select coalesce(array_agg(held.id), '{}'::uuid[]), public.sync_hidden_place_ids('${place}', array(select sent.id from sent)) ` +
         'into v_held, v_hidden from held;',
@@ -1239,7 +1249,7 @@ describe('a place the push may not change (#54)', () => {
     // The filter itself is held where `incoming` is read (#91's test above).
   });
 
-  it.each(PLACES)('$place: answers a place held public as the server holds it, and nothing for one hidden', ({ place }) => {
+  it.each(PLACES)('$place: answers a place held as the server holds it, and nothing for one hidden', ({ place }) => {
     const answer =
       "select v_rows || coalesce(jsonb_agg(public.sync_site(to_jsonb(h), h.location)), '[]'::jsonb) " +
       `into v_rows from public.${place} as h where h.id = any (v_held);`;

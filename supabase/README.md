@@ -922,9 +922,9 @@ build before this one calls the old signature.
 alter table public.site_edits add column if not exists origin text;
 ```
 
-**The push.** File 4 changes too: an edit of a place held public (approved, merged or hidden) becomes a
-`late edit` suggestion and the held row is answered, and a place the diver may not see is left out,
-so neither fails the push any more. It calls `sync_hidden_place_ids` (file 10) and `suggestible_fields`
+**The push.** File 4 changes too: an edit of a place the diver may not change (approved, or any status
+but `pending` or `private`) becomes a `late edit` suggestion and the held row is answered, and a place
+the diver may not see is left out, so neither fails the push any more. It calls `sync_hidden_place_ids` (file 10) and `suggestible_fields`
 (file 6), and writes `site_edits.origin` and `center_edits` (file 5). **Paste it after file 10 and the
 suggestions above**: pasted before them, every diver's push fails until they exist (42883 or 42703),
 because a function body finds what it calls when it runs. Pasted again it changes nothing.

@@ -299,20 +299,20 @@ $$;
 -- updatable only by their creator, and only until the place is public (file 3). An `on conflict do
 -- update` on any other place is refused by the UPDATE policy, which raises, so one such row in a
 -- payload used to fail the whole push. So each place block sorts its rows before the upsert, and
--- only the creator's own place that has never been public reaches it:
---   · A place held public (`approved_at` set, or `merged`/`hidden`) is not written. The suggestible
---     fields the push changes in it become one `late edit` suggestion (`site_edits`/`center_edits`,
---     file 5), unless the row is a tombstone, and the held row goes back in the answer, so the phone
---     clears its flag and takes the server's copy. Its creator's edit and anyone else's alike: a
---     public place takes corrections as suggestions (§5).
+-- only what the policy lets through reaches it: the creator's own place, never public, `pending` or
+-- `private`.
+--   · A place HELD — public (`approved_at` set) or with any other status (`merged`, `hidden`, or an
+--     `active` the owner set by hand without approving it): the complement of the policy's own-row
+--     clause — is not written. The suggestible fields the push changes in it become one `late edit`
+--     suggestion (`site_edits`/`center_edits`, file 5), unless the row is a tombstone, and the held
+--     row goes back in the answer, so the phone clears its flag and takes the server's copy. Its
+--     creator's edit and anyone else's alike: a public place takes corrections as suggestions (§5).
+--     A position the row clears is left out of the suggestion, as `suggest_site_edit` refuses one:
+--     a suggestion may move a public place but never remove its position.
 --   · A place the pusher may not see (someone else's that has never been public; in practice a
 --     forged id) is left out and filed nowhere. It is not in the answer, so it stays dirty on the
 --     phone, as any row the server did not take (§7). `sync_hidden_place_ids` (file 10) names them,
 --     because RLS hides them from this function.
---   What still meets the policy is a creator's own place that is `active` (or a word the policy
---   does not list) without `approved_at`: no client write and no review function makes one, so
---   only an owner's hand edit could, and *Applying #54* gives every place public before #54 its
---   `approved_at` first.
 --
 -- WHAT IT DELIBERATELY DOES NOT DO: it does not decide whether a row really changed. §6 gives
 -- that rule to the client ("a write changing nothing must not advance updated_at") and
@@ -364,9 +364,9 @@ declare
   -- convenience: after the insert every pushed site exists, so this question has exactly one
   -- moment in which it can be asked.
   v_arriving uuid[] := '{}'::uuid[];
-  -- Per place table, the pushed rows the upsert leaves alone (#54): the places held public, which
-  -- go back in the answer as the server holds them, and the ones the caller may not see, which
-  -- do not.
+  -- Per place table, the pushed rows the upsert leaves alone (#54): the places held, which go
+  -- back in the answer as the server holds them, and the ones the caller may not see, which do
+  -- not.
   v_held uuid[];
   v_hidden uuid[];
 begin
@@ -595,13 +595,15 @@ begin
    where pushed.id is not null
      and not exists (select 1 from public.dive_sites as held where held.id = pushed.id);
 
-  -- THE ROWS THIS PUSH MAY NOT CHANGE (#54; the header says why). A site held public files the
-  -- suggestible fields the push changes in it as one `late edit`, unless the row is a tombstone:
-  -- only the keys the row carries (a key it leaves out keeps the held value, rule 5), compared
-  -- with the held row as `sync_site` renders it, so a site's pair is compared as the pair. The
-  -- diff is against the server's copy, so it can propose back a value the server changed since
-  -- the phone's copy (a description research wrote at approval); the admin applies what makes
-  -- sense. `suggestible_fields` is file 6's one allow-list, as for a diver's own suggestion.
+  -- THE ROWS THIS PUSH MAY NOT CHANGE (#54; the header says why). Held is the UPDATE policy's
+  -- own-row clause turned round (file 3), so no row this function can see is refused by that
+  -- policy. A site held files the suggestible fields the push changes in it as one `late edit`,
+  -- unless the row is a tombstone: only the keys the row carries (a key it leaves out keeps the
+  -- held value, rule 5), and not a position it clears, compared with the held row as `sync_site`
+  -- renders it, so a site's pair is compared as the pair. The diff is against the server's copy,
+  -- so it can propose back a value the server changed since the phone's copy (a description
+  -- research wrote at approval); the admin applies what makes sense. `suggestible_fields` is
+  -- file 6's one allow-list, as for a diver's own suggestion.
   with sent as (
     select (pushed.value->>'id')::uuid as id, pushed.value
       from jsonb_array_elements(coalesce(v_changes->'dive_sites', '[]'::jsonb)) as pushed(value)
@@ -611,10 +613,11 @@ begin
            (select jsonb_object_agg(f.key, sent.value->f.key)
               from unnest(public.suggestible_fields('site')) as f(key)
              where sent.value ? f.key
+               and not (f.key in ('latitude', 'longitude') and jsonb_typeof(sent.value->f.key) = 'null')
                and sent.value->f.key is distinct from public.sync_site(to_jsonb(s), s.location)->f.key) as fields
       from sent
       join public.dive_sites as s on s.id = sent.id
-     where s.approved_at is not null or s.status in ('merged', 'hidden')
+     where s.approved_at is not null or s.status not in ('pending', 'private')
   ),
   filed as (
     insert into public.site_edits (site_id, suggested_by, fields, note, origin)
@@ -669,7 +672,7 @@ begin
     returning t.*
   )
   select coalesce(jsonb_agg(public.sync_site(to_jsonb(u), u.location)), '[]'::jsonb) into v_rows from upserted as u;
-  -- The sites held public go back as the server holds them (#54): the phone clears their flags and
+  -- The sites held go back as the server holds them (#54): the phone clears their flags and
   -- writes them over its own copy, whatever the clocks say.
   select v_rows || coalesce(jsonb_agg(public.sync_site(to_jsonb(h), h.location)), '[]'::jsonb)
     into v_rows
@@ -748,7 +751,7 @@ begin
   -- decision at the other end.
   perform public.sync_reject_unknown_keys('dive_centers', v_changes->'dive_centers', array['latitude', 'longitude']);
 
-  -- The rows this push may not change, as for sites: a late edit of a centre held public goes to
+  -- The rows this push may not change, as for sites: a late edit of a centre held goes to
   -- `center_edits` (#54).
   with sent as (
     select (pushed.value->>'id')::uuid as id, pushed.value
@@ -759,10 +762,11 @@ begin
            (select jsonb_object_agg(f.key, sent.value->f.key)
               from unnest(public.suggestible_fields('centre')) as f(key)
              where sent.value ? f.key
+               and not (f.key in ('latitude', 'longitude') and jsonb_typeof(sent.value->f.key) = 'null')
                and sent.value->f.key is distinct from public.sync_site(to_jsonb(c), c.location)->f.key) as fields
       from sent
       join public.dive_centers as c on c.id = sent.id
-     where c.approved_at is not null or c.status in ('merged', 'hidden')
+     where c.approved_at is not null or c.status not in ('pending', 'private')
   ),
   filed as (
     insert into public.center_edits (center_id, suggested_by, fields, note, origin)

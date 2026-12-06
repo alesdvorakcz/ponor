@@ -1812,6 +1812,37 @@ describe('a place the push may not change (#54)', () => {
     expect(await storedRow(diveSites, 'public')).toMatchObject({ status: 'active', dirty: false });
   });
 
+  it('a late edit that clears a position files nothing for it', async () => {
+    // A suggestion may move a public place but never remove its position: the creator cleared it
+    // offline while the place waited, and the admin approved it meanwhile.
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'approved', name: 'Duboka', created_by: server.uid, latitude: 45.8, longitude: 14.8 }));
+    await pullChanges(db, client);
+    await edit('approved', { latitude: null, longitude: null });
+
+    expect(await pushPendingRows(db, client)).toBe(1);
+    expect(server.edits('site')).toEqual([]);
+    expect(await storedRow(diveSites, 'approved')).toMatchObject({ latitude: 45.8, longitude: 14.8, dirty: false });
+
+    await edit('approved', { name: 'Duboka Jug', latitude: null, longitude: null });
+    await pushPendingRows(db, client);
+    expect(server.edits('site')).toEqual([expect.objectContaining({ target: 'approved', fields: { name: 'Duboka Jug' } })]);
+  });
+
+  it('an own place the owner set active without approving it takes a late edit, and the push succeeds', async () => {
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'by-hand', name: 'Rucno', created_by: server.uid, latitude: 45.9, longitude: 14.9 }));
+    await pullChanges(db, client);
+    const held = server.row('dive_sites', 'by-hand');
+    if (held === undefined) throw new Error('no row by-hand');
+    held.approved_at = null; // the owner's hand edit: `active`, never approved
+    await edit('by-hand', { name: 'Rucno Jug' });
+
+    expect(await pushPendingRows(db, client)).toBe(1);
+
+    expect(server.edits('site')).toEqual([expect.objectContaining({ target: 'by-hand', fields: { name: 'Rucno Jug' } })]);
+    expect(server.row('dive_sites', 'by-hand')).toMatchObject({ name: 'Rucno', status: 'active', approved_at: null });
+    expect(await storedRow(diveSites, 'by-hand')).toMatchObject({ name: 'Rucno', status: 'active', dirty: false });
+  });
+
   it('one push with a late edit, a new place, a forged id and a tombstone succeeds', async () => {
     // Review Focus 2.
     server.seed('dive_sites', wireRow('dive_sites', { id: 'edited', name: 'Plava Grota', created_by: someoneElse }));
