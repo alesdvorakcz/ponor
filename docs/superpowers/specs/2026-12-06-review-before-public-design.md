@@ -1,11 +1,18 @@
 # New places checked before they go public (#54) — design
 
-Issue #54. The owner approved the canvas board `b54` (page *Work in progress*, strips 1, 2, 2b, 3–9) on 2026-12-06.
-The issue body records the rules (rewritten 2026-12-01) and, under *Decided on the design board*, the picks
-and calls of 2026-12-06. After the builder check the owner made three more calls the same day: a guest's
-own place says what a signed-in diver's says (strip 3b), a suggestion made without signal waits on the
-phone and goes with the next sync (strip 5b), and the catalogue import files its disagreements as
-suggestions here, in #54. This document is what a builder plans from. Where the issue's rules and the board's
+Issue #54. The owner approved the canvas board `b54` (page *Work in progress*, strips 1, 2, 2b, 3–9) on 2026-12-06,
+and strips 3b, 3c and 3d on 2026-12-07. The issue body records the rules (rewritten 2026-12-01) and, under
+*Decided on the design board*, the picks and calls. After the builder check the owner made these calls:
+
+- a suggestion made without signal waits on the phone and goes with the next sync (strip 5b);
+- the catalogue import files its disagreements as suggestions here, in #54;
+- **a guest does not choose**: every place a guest creates is *Only me* (strip 3b);
+- **an *Only yours* place shares from its page**: a button in its card, which says what sharing gives, and a
+  confirmation sheet (strip 3c, pick B, card text A);
+- **a place we did not add** says we looked at it and chose not to add it, has no share button (it goes back
+  to review only through Edit's chips, unexplained), and shows the admin's note when he wrote one (strip 3d,
+  pick A);
+- sharing several places at once is #126, after the release. This document is what a builder plans from. Where the issue's rules and the board's
 decisions disagree, the board's decisions win. Where this document makes a call of its own, it says so
 (*my call*), and the owner may still correct it.
 
@@ -32,18 +39,21 @@ Both catalogue tables are in scope (sites and centres). The work runs on the ser
 ## Goals
 
 - **Sharing on the form.** The *Who sees it* chips (*Everyone* / *Only me*) on New dive site and New dive
-  centre, with the line under them telling each diver the truth: a diver, a trusted diver, *Only me*, or a guest.
+  centre, with the line under them telling each diver the truth: a diver, a trusted diver, or *Only me*. A
+  guest gets no chips: every place a guest creates is *Only me*.
 - **Position before sharing.** Save stays quiet while *Everyone* is chosen and there is no position.
 - **The place page while the place is yours.** A card under the name says the state (*In review* / *Only
-  yours* / *Not added to the community*), and *Edit* sits in the top row.
+  yours* / *Not added to the community*), and *Edit* sits in the top row. *Only yours* carries *Share with
+  the community*, which asks first in a sheet. *Not added* shows the admin's note, if he wrote one.
 - **Edit.** An edit mode of the New place page. The same chips carry sharing: they take a place out of
   review, share it later, or share a rejected place again.
 - **Suggest a correction** on a public place's page. The note comes first, a changed field shows what it
   was (*was …*), and the page has two more states: nothing to send, and sent. *Send* never needs signal:
   the suggestion waits on the phone and goes with the next sync (owner, 2026-12-06).
-- **Guests.** A guest sees *Suggest a correction*, and pressing it offers *Sign in or create an account*.
+- **Guests.** A guest sees *Suggest a correction* and *Share with the community*, and pressing either offers
+  *Sign in or create an account*.
 - **Lists.** The meta words *in review* / *only yours* in the picker, the Sites and Centres directories and
-  the map's card. *On this phone only* drops *not shared yet*.
+  the map's card.
 - **Account deletion.** Places in review stay in the admin's queue. Every other place only you see goes
   with the account. The alert's sentence changes to say so.
 - **Server.** The review states, the visibility rules, a push that reads the row's status as a wish and
@@ -116,16 +126,17 @@ The owner decided the look on the board and handed me the build. These are my ca
 | Server state | Who sees it | Who changes it | The page says | Meta word |
 |---|---|---|---|---|
 | `pending`, `approved_at` null | its creator | its creator, every field | *In review* card · *Edit* | *in review* |
-| `private`, `rejected_at` null | its creator | its creator | *Only yours* card · *Edit* | *only yours* |
-| `private`, `rejected_at` set | its creator | its creator | *Not added to the community* card · *Edit* | *only yours* |
+| `private`, `rejected_at` null | its creator | its creator | *Only yours* card with *Share with the community* · *Edit* | *only yours* |
+| `private`, `rejected_at` set | its creator | its creator | *Not added to the community* card, the admin's note if any, no button · *Edit* | *only yours* |
 | `active` (public) | everyone, guests too | nobody: suggestions only | no card · *Suggest a correction* | as today |
 | `merged` / `hidden` | everyone if it was ever public (`approved_at` set), otherwise its creator only | the admin | as today (not found / hidden) | — |
 
-On the phone, a guest's own places are never pushed. Their *Only me* or *Everyone* choice is held in the
-local `status` and goes up at sign-in. **The page and the lists say the same as for a signed-in diver**:
-*In review* for *Everyone*, *Only yours* for *Only me* (owner, 2026-12-06, strip 3b: that the place has not
-reached the queue yet is a detail not worth its own words). A signed-in diver's place saved without signal
-reads the same way before its push.
+On the phone, a guest's own places are never pushed. **Every place a guest creates is `private`** (strip 3b):
+the guest's form has no choice. At the first sign-in it goes up with the logbook as that diver's, still
+only theirs, and they share it from its page. *My call:* a guest place made on a build before this one has
+the local status `active`, and the server reads that as *share*, which is what that build told the guest
+(*it joins the community map when you sign in*). A signed-in diver's place saved without signal reads
+*In review* or *Only yours* before its push, as it will after.
 
 ### What decides a pushed place's status (one function, `place_review_status`)
 
@@ -245,10 +256,13 @@ signed-in user. That departs from the issue's "the admin is marked in the databa
 from the owner's no-in-app-editing call, and §10 records it.
 
 - **`approve_place(kind, id)`:** `pending` → `active`, `approved_at = now()`, `approved_by_review = true`,
-  `updated_at = now()`. It refuses a place with no position, or one that is not `pending`.
-- **`reject_place(kind, id)`:** `pending` → `private`, `rejected_at = now()`, `updated_at = now()`. If the
-  place has no creator (the account was deleted while it waited), it is **erased** (below). Nobody holds
-  it, so nothing of it should stay readable.
+  `rejection_note = null`, `updated_at = now()`. It refuses a place with no position, or one that is not
+  `pending`. Clearing the note matters: a public row reaches every phone, and the note was for its creator.
+- **`reject_place(kind, id, note text default null)`:** `pending` → `private`, `rejected_at = now()`,
+  `rejection_note = note`, `updated_at = now()` (strip 3d, pick A). The note is one or two sentences in
+  the language the diver wrote the place in; it refuses one over 500 characters *(my call)*. A later
+  rejection replaces it. If the place has no creator (the account was deleted while it waited), it is
+  **erased** (below). Nobody holds it, so nothing of it should stay readable.
 - **`apply_place_edit(kind, edit_id, fields jsonb default null)`:** writes the suggestion's fields (or the
   admin's own `fields`, so a note-only suggestion can be acted on), stamps `updated_at`, and marks the edit
   `applied`. It refuses to remove a position.
@@ -398,14 +412,17 @@ before the new build reaches TestFlight.
 ### Local data
 
 - `CATALOGUE_STATUS_VALUES` gains `pending` and `private`.
-- Both local catalogue tables gain `rejected_at`, pulled and never pushed (server-authored, like `source`).
+- Both local catalogue tables gain `rejected_at` and `rejection_note`, pulled and never pushed
+  (server-authored, like `source`). On the server both are new columns of both place tables, written only
+  by the admin functions; the push's column list leaves them out, and an erase clears the note.
   `approved_at` and `approved_by_review` are not needed on the phone *(my call)*: public means the status is
   neither `pending` nor `private`.
 - `pickable` becomes "live and `status` in active, pending, private". The server sends `pending`/`private`
   only to their creator, and a guest's own places are on their phone only.
+- **A guest's create writes `private`**; a signed-in diver's writes what the chips say.
 - **The share choice is written to the local `status`.** That is the one server-authored column the
   catalogue repository now writes, and only through a dedicated `setPlaceSharing(id, 'pending' |
-  'private')` path or the create/edit writes. `SERVER_AUTHORED` keeps stripping it from every other write.
+  'private')` path (the page's button, below) or the create/edit writes. `SERVER_AUTHORED` keeps stripping it from every other write.
 - The settings table holds the last `my_standing` answer.
 - **A new local table holds suggestions waiting to be sent** (owner, 2026-12-06, strip 5b). Called
   `queued_suggestions` here; the builder names it. Its columns: `id` (UUIDv7, made at *Send*), `kind`
@@ -423,12 +440,13 @@ before the new build reaches TestFlight.
   | diver, *Everyone* | `cap_everyone` |
   | trusted, *Everyone* | `cap_trusted` |
   | *Only me* | `cap_only` |
-  | guest, *Everyone* | `cap_guest` |
-  | guest, *Only me* | `cap_guest_only` |
   | *Everyone* with no position | `cap_needpos`, in ink, which outranks the others |
 
-- **The head note** becomes *the name is required, and the position to share it*. The guest's head note
-  goes.
+- **The head note** becomes *the name is required, and the position to share it*.
+- **A guest's form has no chips** (strip 3b). Its head keeps today's `required` (*the name is the only thing
+  required*), and today's guest line (`guestNote`) becomes the board's `guest_head`: only yours, on this
+  phone, shared from its page once signed in. Save needs the name alone. The *Create* row's guest meta
+  (*kept on this phone until you sign in*) stays as it is.
 - **Save.** It is quiet (the existing `newPlaceSaveUnavailable`) while the name is empty, *or* while
   *Everyone* is chosen and there is no position. *Only me* saves with the name alone.
 - **The write.** `status` is `pending` for *Everyone* and `private` for *Only me*. A trusted diver's place
@@ -440,12 +458,23 @@ before the new build reaches TestFlight.
 
 - **Own places.** For the viewer's own place (`createdBy` is the viewer, or a guest's phone-only row) with
   status `pending`/`private`: a surface card under the name with the title and sentence for the state
-  (table above, with a centre variant of each sentence), and *Edit* in the top row. A guest's place gets
-  the same card as a signed-in diver's: *In review* or *Only yours*, by the chosen status (strip 3b).
+  (table above, with a centre variant of each sentence), and *Edit* in the top row.
+- ***Only yours* shares from the card** (strip 3c). The sentence says what sharing gives (`st_only_t`, text
+  A), and under it an outlined *Share with the community* button, monochrome like every control.
+  - **Signed in:** pressing it opens an action sheet: the line the form shows for this diver (`cap_everyone`,
+    or `cap_trusted` for a trusted diver), *Share with the community* and *Cancel* (pick B). Sharing writes
+    `pending` through `setPlaceSharing`, and the card becomes *In review* (or, for a trusted diver, the place
+    turns public after the sync answers).
+  - **Without a position** the button is quiet (0.35, as Save) and `share_needpos` sits under it, in ink.
+  - **A guest** gets the sign-in sheet instead: `guest_share`, *Sign in or create an account*, *Cancel*.
+- ***Not added to the community*** (strip 3d) says we looked at the place and chose not to add it
+  (`st_no_t`), and has **no button**. When the place has a `rejection_note`, a block under the sentence shows
+  it, labelled `reason_note` (*Our note*), as the admin wrote it.
 - **Public places.** *Suggest a correction* in the top row.
 - **Guests.** For a guest on a public place, *Suggest a correction* opens the sign-in sheet (strip 6, pick
   B): the note line *Suggestions come from signed-in divers.*, the app's *Sign in or create an account*
-  action, and *Cancel*.
+  action, and *Cancel*. The share button's sheet is the same sheet with its own line. One sheet component
+  serves both, and the share confirmation too.
 - **After a suggestion is sent**, the page shows the one-time sent line at its top until the diver leaves.
 - **Merged places** stay "not found", as today.
 
@@ -457,8 +486,12 @@ before the new build reaches TestFlight.
   - The near-match offer is not shown *(my call)*: the place exists, and duplicates are now the admin's to merge.
 - **The chips hold the current sharing.** In review, they show *Everyone* with the line `cap_review`.
   Choosing *Only me* shows `cap_leave`, and saving takes the place out of review. For a place that is only
-  yours or was not added, the chips show *Only me*, and choosing *Everyone* sends it to review, with the
+  yours, the chips show *Only me* with `cap_only`, and choosing *Everyone* sends it to review, with the
   position rule.
+- **A place we did not add** shows *Only me* with `cap_only_short` (*Only you see it.*), which says nothing
+  about sharing again (owner, 2026-12-07). Choosing *Everyone* still sends it to review, and its line is
+  `cap_everyone` even for a trusted diver, because a rejected place always goes to review.
+- **A guest's Edit has no chips**, as their form.
 - **The write** marks the row dirty with the new status. It is an ordinary local write, and the push
   carries it.
 
@@ -475,8 +508,8 @@ before the new build reaches TestFlight.
   closes, and the place page shows `sent`. The write asks for a sync as any save does (`onLocalWrite`, so the
   10-second debounce of §7.5). Online, the suggestion reaches the queue within seconds; without signal it
   waits, and the screen looks the same either way. *My call:* `sent` keeps its words (*Suggestion sent*) for
-  a suggestion still on the phone, as a guest's place reads *In review* before it is sent (the owner's
-  3b call). The pending-changes indicator counts it until it is out.
+  a suggestion still on the phone, as a signed-in diver's place saved without signal reads *In review*
+  before its push. The pending-changes indicator counts it until it is out.
 - **The sync sends the queue** after its push and before its pull, oldest first, one call each to
   `suggest_site_edit` or `suggest_center_edit` with the row's id. A row the server took is deleted.
   - **A failure that a retry can fix** (no signal, a paused server, a timeout, an expired session) leaves
@@ -501,10 +534,9 @@ before the new build reaches TestFlight.
   `private`, rejected or not). On a place the diver has dived, that word leads the meta line, as #93's marks do.
 - The same words appear in the Sites and Centres directories and on the map's card, wherever those show a
   place's provenance or #93's marks *(the builder finds each place where provenance is shown)*.
-- **A guest's own place reads like anyone's** (strip 3b): *in review* for `pending`, *only yours* for
-  `private`. The status decides before the guest/signed-in split, so `phoneOnly` is left only for a guest's
-  place made on a build before this one (its local status is `active`).
-- `phoneOnly` becomes *on this phone only* / *jen v tomto telefonu*.
+- **A guest's own place reads *only yours*** (strip 3b): the status decides before the guest/signed-in split.
+  `phoneOnly` (*on this phone only · not shared yet*) is left, unchanged, for a guest's place made on a build
+  before this one, which still goes up shared.
 - Map marks do not change.
 
 ### Account deletion (strip 8, pick B)
@@ -516,8 +548,11 @@ deletion still reads `dive_sites_kept` and `dive_centers_kept`, which now count 
 
 The site strings are in the board's strip 9 and in `gen54.py`'s `W` table, kept in
 `.superpowers/kept/issue-54/canvas/`. The builder copies them from there into `en.ts` and `cs.ts`, and
-retypes none. *We* is Ponor. Strips 3b and 5b were redrawn after the owner's answers, and the words they
-asked about (`st_phone`, `offline`, `failed`) are gone from the table: nothing uses them. The board
+retypes none. *We* is Ponor. Keys of options not picked stay in `W` because the board still draws them,
+and are **not** copied: `share_switch` and `cap_switch_on` (1B), `line_review` (3B), `pos_missing` (2bB),
+`st_only_tB` (3c, text B), `reason_why` and `reason_code` (3dB), and `w_phone` (unused). New keys from
+3b–3d: `required_guest` (today's `required`), `guest_head`, `share`, `share_needpos`, `guest_share`,
+`cap_only_short`, `reason_note`; changed: `cap_only`, `st_only_t`, `st_no_t`. The board
 draws one centre sentence (`st_review_tc`), so the remaining centre
 versions are written here, for the builder to copy as they are.
 
@@ -525,19 +560,19 @@ versions are written here, for the builder to copy as they are.
 |---|---|---|
 | `cap_everyone` | as the site's | Ostatní ho uvidí po kontrole. Do té doby ho vidíte jen vy a můžete na něm cokoli změnit. |
 | `cap_trusted` | as the site's | Ostatní ho uvidí hned po synchronizaci. |
-| `cap_only` | as the site's | Uvidíte ho jen vy. Sdílet ho můžete později přes Upravit na jeho stránce. |
-| `cap_guest` | as the site's | Zůstane v tomto telefonu, dokud se nepřihlásíte. Pak ho ostatní uvidí po kontrole. |
-| `cap_guest_only` | as the site's | Zůstane v tomto telefonu a po přihlášení i ve vašem účtu. Uvidíte ho jen vy. |
+| `cap_only` | as the site's | Uvidíte ho jen vy. Sdílet ho můžete později z jeho stránky. |
+| `cap_only_short` | as the site's | Uvidíte ho jen vy. |
+| `share_needpos` | as the site's | Ostatní potřebují vědět, kde je. Nejdřív mu přes Upravit doplňte polohu. |
 | `cap_review` | as the site's | V kontrole. Ostatní ho uvidí, až ho schválíme. |
 | `cap_leave` | as the site's | Už nebude v kontrole. Uvidíte ho jen vy. |
-| `st_only_t` | Nobody else sees this centre. To share it with the community, open Edit. | Toto centrum nikdo jiný nevidí. Sdílet ho s komunitou můžete přes Upravit. |
-| `st_no_t` | We didn’t add this centre to the community. It stays yours — only you see it — and your dives keep it. Under Edit you can change it and share it again. | Toto centrum jsme do komunity nepřidali. Zůstává vaše — vidíte ho jen vy — a vaše ponory ho mají dál. Přes Upravit ho můžete změnit a nasdílet znovu. |
+| `st_only_t` | Nobody else sees this centre. Share it, and other divers can find it and name it on their dives. | Toto centrum nikdo jiný nevidí. Když ho nasdílíte, najdou ho i ostatní potápěči a budou ho moct uvádět u svých ponorů. |
+| `st_no_t` | We looked at this centre and decided not to add it to the community. It stays yours: only you see it, and your dives keep it. | Toto centrum jsme posoudili a rozhodli se ho do komunity nepřidat. Zůstává vaše: vidíte ho jen vy a vaše ponory ho mají dál. |
 | `suggest_head` | Only what you change is sent, with your note. The centre stays as it is until we accept it. | Odešle se jen to, co změníte, a vaše poznámka. Centrum zůstane, jak je, dokud opravu nepřijmeme. |
 | `sent` | Suggestion sent. Thank you — the centre changes once we accept it. | Návrh odeslán. Děkujeme — centrum se změní, až ho přijmeme. |
 | `edit_centre` | Edit centre | Upravit centrum |
 
-The English site lines say *it*, which fits a centre too. `cap_needpos`, the card titles and the meta
-words read the same for both.
+The English site lines say *it*, which fits a centre too. `cap_needpos`, `guest_head`, `share`,
+`guest_share`, `reason_note`, the card titles and the meta words read the same for both.
 
 ### Tokens
 
@@ -570,21 +605,27 @@ exists (`captionText` in `fg`, the surface card #93 uses without its outline). A
   - search and `similar_sites` show a pending place to its creator only;
   - `delete_account` keeps places in review and deletes the other private ones;
   - each admin function stamps `updated_at`;
+  - `reject_place`'s note reaches only the creator, and `approve_place` clears it;
+  - a place pushed as `private` from a guest's first sign-in stays private;
   - a suggestion sent twice with one id is filed once, and one on a merged place lands on the survivor;
   - both the fresh install and the upgrade path work.
 - **On the iPhone simulator**, dark and light, en and cs: create a place shared and kept, the position
-  rule, the page card in each state (a guest's place too), edit, take back, share again, suggest (the
+  rule, the page card in each state (a guest's place too), sharing from the card (the sheet for a diver and
+  for a trusted one, the quiet button without a position, a guest's sign-in sheet), a rejected place with
+  and without a note, edit, take back, share again through Edit, a guest's form without chips, suggest (the
   *was …* line, nothing to send, sent, and a suggestion made in airplane mode that goes once signal is
   back), a guest's sheet, and the list words. The admin's side runs against the local stack
   or the project, with the owner's OK.
 
 ## DESIGN.md
 
-- **§2.3:** the new-place flow, with the chips and the position rule.
+- **§2.3:** the new-place flow, with the chips and the position rule; a guest's form without them, and
+  today's guest lines (*joins the community map when you sign in*) rewritten.
 - **§5:** the community model rewritten as review → public → suggestions, with trusted divers, rejection and
   re-sharing, and the admin in Studio until #56. Its import paragraph says the disagreements are now filed
   as suggestions, not promised to #54.
-- **§6:** the new columns, `contributors`, `review_settings`, `center_edits` and `review_queue`.
+- **§6:** the new columns (`rejection_note` among them), `contributors`, `review_settings`, `center_edits`
+  and `review_queue`.
 - **§7:** the push reads `status` as a wish, late edits become suggestions, and the cycle sends the
   queued suggestions between its push and its pull.
 - **§8:** account deletion under pick B.
@@ -597,9 +638,13 @@ exists (`captionText` in `fg`, the surface card #93 uses without its outline). A
   - `approved_by_review`;
   - old builds ≤ 16 and paste-with-build;
   - suggestions queued on the phone (the owner's 5b call, which replaces the issue's "signed-in and online
-    only"), and a guest's place saying *In review* before it is sent (3b);
+    only");
+  - a guest's places always *Only me* (3b), which reverses #19's "they reach the community at sign-in";
+  - sharing from the page through a sheet (3c), and a rejected place with no share button but the admin's
+    note (3d);
   - the import filing its disagreements, which keeps the promise §5 and §10 made to #54.
-- **§9:** the shelf entry for sharing a place in review with a buddy stays as it is.
+- **§9:** the shelf entry for sharing a place in review with a buddy stays as it is; #126 (sharing several
+  own places at once) joins the shelf.
 
 ## Order of work, and collisions
 
