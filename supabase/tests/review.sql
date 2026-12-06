@@ -305,3 +305,62 @@ do $$ declare t text; r text; begin
   assert has_function_privilege('authenticated', 'public.caller_is_trusted()', 'execute'), 'authenticated may not run caller_is_trusted';
   assert has_function_privilege('authenticated', 'public.my_standing()', 'execute'), 'authenticated may not run my_standing';
 end $$;
+
+-- A pushed tombstone (`deleted_at` set) is never a share: a held place keeps its status, a new one
+-- is `private`, and neither is approved.
+\echo case: a trusted creator's tombstone of a place in review keeps it in review, unapproved
+do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000013'); s uuid := 'b3000000-0000-0000-0000-000000000131'; begin
+  perform test.as_user(u);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.1, 14.2))));
+  perform test.as_owner();
+  assert (select status from public.dive_sites where id = s) = 'pending', 'the place did not start in review';
+  insert into public.contributors (user_id, trust) values (u, 'always');
+  perform test.as_user(u);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(
+    test.place(s, 'pending', 45.1, 14.2) || jsonb_build_object('deleted_at', now()))));
+  perform test.as_owner();
+  assert (select deleted_at is not null from public.dive_sites where id = s), 'the tombstone was not stored';
+  assert (select status = 'pending' and approved_at is null and approved_via is null from public.dive_sites where id = s),
+    'a trusted creator''s tombstone of a place in review was shared or approved';
+end $$;
+
+\echo case: a place made and deleted before its first push stays private
+do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000014'); t uuid := 'a3000000-0000-0000-0000-000000000004'; begin
+  perform test.as_user(u);
+  perform test.pushed(jsonb_build_object(
+    'dive_sites', jsonb_build_array(test.place('b3000000-0000-0000-0000-000000000141', 'pending', 45.1, 14.2) || jsonb_build_object('deleted_at', now())),
+    'dive_centers', jsonb_build_array(test.place('c3000000-0000-0000-0000-000000000141', 'active', 45.1, 14.2) || jsonb_build_object('deleted_at', now()))));
+  perform test.as_user(t);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(
+    test.place('b3000000-0000-0000-0000-000000000142', 'active', 45.1, 14.2) || jsonb_build_object('deleted_at', now()))));
+  perform test.as_owner();
+  assert (select status = 'private' and approved_at is null from public.dive_sites where id = 'b3000000-0000-0000-0000-000000000141'),
+    'a site made and deleted offline went to review';
+  assert (select status = 'private' and approved_at is null from public.dive_centers where id = 'c3000000-0000-0000-0000-000000000141'),
+    'a centre made and deleted offline went to review';
+  assert (select status = 'private' and approved_at is null and approved_via is null from public.dive_sites where id = 'b3000000-0000-0000-0000-000000000142'),
+    'a trusted diver''s place made and deleted offline went public';
+end $$;
+
+\echo case: a tombstone of a place in review keeps its status whatever it carries
+do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000015'); s uuid := 'b3000000-0000-0000-0000-000000000151'; answer jsonb; begin
+  perform test.as_user(u);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.1, 14.2))));
+  answer := test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(
+    test.place(s, 'private', 45.1, 14.2) || jsonb_build_object('deleted_at', now()))));
+  perform test.as_owner();
+  assert answer #>> '{changes,dive_sites,0,status}' = 'pending', 'the push did not answer the held status for a tombstone';
+  assert (select status = 'pending' and deleted_at is not null from public.dive_sites where id = s),
+    'a tombstone carrying private changed a place in review';
+end $$;
+
+\echo case: a tombstone of a private place stays private whatever it carries
+do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000016'); s uuid := 'b3000000-0000-0000-0000-000000000161'; begin
+  perform test.as_user(u);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'private', 45.1, 14.2))));
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(
+    test.place(s, 'pending', 45.1, 14.2) || jsonb_build_object('deleted_at', now()))));
+  perform test.as_owner();
+  assert (select status = 'private' and deleted_at is not null from public.dive_sites where id = s),
+    'a tombstone carrying a share put a private place in review';
+end $$;

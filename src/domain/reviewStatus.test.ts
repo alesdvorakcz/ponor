@@ -22,21 +22,22 @@ const PUBLIC = { status: 'active', approve: true } as const;
 
 describe('reviewStatusOf — what a pushed place becomes (#54)', () => {
   it.each([
-    ['pending wish stays pending', null, 'pending', false, true, PENDING],
-    ['private wish stays private', null, 'private', true, true, PRIVATE],
-    ["an old build's active is a share", null, 'active', false, true, PENDING],
-    ['a word the server does not know is a share', null, 'published', false, true, PENDING],
-    ['a place pushed with no status is a share', null, null, false, true, PENDING],
-    ['trusted share is public', null, 'pending', true, true, PUBLIC],
-    ["trusted share is public, an old build's active too", null, 'active', true, true, PUBLIC],
-    ['share without a position stays private', null, 'pending', false, false, PRIVATE],
-    ["share without a position stays private, a trusted diver's too", null, 'active', true, false, PRIVATE],
+    ['pending wish stays pending', null, 'pending', false, true, false, PENDING],
+    ['private wish stays private', null, 'private', true, true, false, PRIVATE],
+    ["an old build's active is a share", null, 'active', false, true, false, PENDING],
+    ['a word the server does not know is a share', null, 'published', false, true, false, PENDING],
+    ['a place pushed with no status is a share', null, null, false, true, false, PENDING],
+    ['trusted share is public', null, 'pending', true, true, false, PUBLIC],
+    ["trusted share is public, an old build's active too", null, 'active', true, true, false, PUBLIC],
+    ['share without a position stays private', null, 'pending', false, false, false, PRIVATE],
+    ["share without a position stays private, a trusted diver's too", null, 'active', true, false, false, PRIVATE],
     [
       'a rejected place shared again by a trusted diver goes to review',
       held('private', { rejectedAt: WHEN }),
       'pending',
       true,
       true,
+      false,
       PENDING,
     ],
     [
@@ -45,19 +46,34 @@ describe('reviewStatusOf — what a pushed place becomes (#54)', () => {
       'private',
       false,
       true,
+      false,
       PRIVATE,
     ],
-    ['removing the position of a place in review makes it private', held('pending'), 'pending', false, false, PRIVATE],
-    ['a place in review stays in review', held('pending'), 'pending', false, true, PENDING],
-    ['a place in review is taken back', held('pending'), 'private', false, true, PRIVATE],
-    ['a private place is shared', held('private'), 'pending', false, true, PENDING],
-    ['a place in review goes public once its creator is trusted', held('pending'), 'pending', true, true, PUBLIC],
+    ['removing the position of a place in review makes it private', held('pending'), 'pending', false, false, false, PRIVATE],
+    ['a place in review stays in review', held('pending'), 'pending', false, true, false, PENDING],
+    ['a place in review is taken back', held('pending'), 'private', false, true, false, PRIVATE],
+    ['a private place is shared', held('private'), 'pending', false, true, false, PENDING],
+    ['a place in review goes public once its creator is trusted', held('pending'), 'pending', true, true, false, PUBLIC],
     // Review Focus 1: a guest's first push — one place from a build ≤ 16, two from this one.
-    ["a guest's first push shares a legacy active place", null, 'active', false, true, PENDING],
-    ["a guest's first push keeps a private place private", null, 'private', false, true, PRIVATE],
-    ["a guest's first push keeps a private place without a position private", null, 'private', false, false, PRIVATE],
-  ] as const)('%s', (_case, place, wish, trusted, hasPosition, expected) => {
-    expect(reviewStatusOf({ held: place, wish, trusted, hasPosition })).toEqual(expected);
+    ["a guest's first push shares a legacy active place", null, 'active', false, true, false, PENDING],
+    ["a guest's first push keeps a private place private", null, 'private', false, true, false, PRIVATE],
+    ["a guest's first push keeps a private place without a position private", null, 'private', false, false, false, PRIVATE],
+    // A pushed tombstone is never a share: a held place keeps its status, a new one is private.
+    [
+      "a trusted creator's tombstone of a place in review keeps it in review, unapproved",
+      held('pending'),
+      'pending',
+      true,
+      true,
+      true,
+      PENDING,
+    ],
+    ['a place made and deleted before its first push stays private', null, 'pending', false, true, true, PRIVATE],
+    ["a trusted diver's place made and deleted before its first push stays private", null, 'active', true, true, true, PRIVATE],
+    ['a tombstone of a place in review keeps its status whatever it carries', held('pending'), 'private', false, true, true, PENDING],
+    ['a tombstone of a private place stays private', held('private'), 'pending', true, true, true, PRIVATE],
+  ] as const)('%s', (_case, place, wish, trusted, hasPosition, deleted, expected) => {
+    expect(reviewStatusOf({ held: place, wish, trusted, hasPosition, deleted })).toEqual(expected);
   });
 
   it.each([
@@ -69,7 +85,9 @@ describe('reviewStatusOf — what a pushed place becomes (#54)', () => {
     for (const wish of ['private', 'pending', 'active', null]) {
       for (const trusted of [false, true]) {
         for (const hasPosition of [false, true]) {
-          expect(reviewStatusOf({ held: place, wish, trusted, hasPosition })).toBe('held');
+          for (const deleted of [false, true]) {
+            expect(reviewStatusOf({ held: place, wish, trusted, hasPosition, deleted })).toBe('held');
+          }
         }
       }
     }

@@ -11,6 +11,8 @@
  *
  * - A held place that is public (`approvedAt` set), merged or hidden is never changed by a push:
  *   `'held'`, and the server keeps its status.
+ * - A tombstone (`deleted`) is never a share: a held place keeps its status, a new one is `private`,
+ *   and neither is approved.
  * - Otherwise: keep → `private`; share without a position → `private`; share a place the admin
  *   rejected → `pending`, trusted or not (a trusted diver does not overrule a rejection); share,
  *   trusted → `active`, approved now; share → `pending`.
@@ -35,6 +37,8 @@ export interface ReviewInput {
   readonly trusted: boolean;
   /** Whether the row, as it will be stored, has a position. */
   readonly hasPosition: boolean;
+  /** Whether the row, as it will be stored, is a tombstone (`deleted_at` set). */
+  readonly deleted: boolean;
 }
 
 export interface ReviewOutcome {
@@ -47,8 +51,9 @@ const KEEP = 'private';
 const SETTLED = ['merged', 'hidden'];
 
 export function reviewStatusOf(input: ReviewInput): ReviewOutcome | 'held' {
-  const { held, wish, trusted, hasPosition } = input;
+  const { held, wish, trusted, hasPosition, deleted } = input;
   if (held !== null && (held.approvedAt !== null || SETTLED.includes(held.status))) return 'held';
+  if (deleted) return { status: held?.status ?? KEEP, approve: false };
   if (wish === KEEP || !hasPosition) return { status: 'private', approve: false };
   if (held?.rejectedAt != null) return { status: 'pending', approve: false };
   if (trusted) return { status: 'active', approve: true };

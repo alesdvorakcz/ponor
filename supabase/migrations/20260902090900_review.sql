@@ -42,6 +42,11 @@
 --    A rejected place keeps `rejected_at` when it is shared again, so the admin sees it was
 --    rejected once.
 --
+-- 6. A DELETION IS NEVER A SHARE. A tombstone (`deleted_at` set) carries the place's last wish, and
+--    read as one it would put a deleted place in review, or make it public for a creator trusted
+--    since. So a held place keeps the status the server holds, a place made and deleted before its
+--    first push is `private`, and neither is approved.
+--
 -- TRUST COUNTS APPROVALS THROUGH REVIEW (the owner, 2026-12-06): places in both tables whose
 -- creator is the diver, `approved_at` set and `approved_via = 'review'`. A merge is not an
 -- approval, and a trusted diver's own instant-public places (`'trusted'`), imported ones
@@ -146,7 +151,7 @@ $$;
 
 -- ─── place_review_status — a client's status is a wish ───────────────────────────────────
 --
--- Points 2–5 of the header, in order. On an upsert's conflict Postgres fires the BEFORE INSERT
+-- Points 2–6 of the header, in order. On an upsert's conflict Postgres fires the BEFORE INSERT
 -- trigger on the proposed row and then the BEFORE UPDATE trigger on the update; the second sees
 -- the held row as `old` and decides, and the first's answer only reaches it as the wish (a share
 -- stays a share and a keep a keep, so it decides the same). A null status is a share.
@@ -175,6 +180,15 @@ begin
     new.approved_via := null;
     new.rejected_at := null;
     new.rejection_note := null;
+  end if;
+
+  if new.deleted_at is not null then
+    if tg_op = 'UPDATE' then
+      new.status := old.status;
+    else
+      new.status := 'private';
+    end if;
+    return new;
   end if;
 
   if new.status = 'private' or new.location is null then

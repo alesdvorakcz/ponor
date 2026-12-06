@@ -1734,6 +1734,17 @@ describe('what a pushed place becomes (#54)', () => {
     expect((await listDives(db)).map((dive) => dive.siteId).sort()).toEqual(places.map((site) => site.id).sort());
   });
 
+  it("a place made and deleted before its first push goes up private, a trusted diver's too", async () => {
+    // A deletion is never a share: the tombstone's last wish is not read.
+    server.trusted.add(server.uid);
+    const site = await createDiveSite(db, { name: 'Gone', latitude: 45.1, longitude: 14.2 });
+    await db.update(diveSites).set({ deletedAt: '2026-12-07T10:00:00.000Z' }).where(eq(diveSites.id, site.id));
+
+    await pushPendingRows(db, client);
+
+    expect(server.row('dive_sites', site.id)).toMatchObject({ status: 'private', approved_at: null, approved_via: null });
+  });
+
   it('answers my_standing with whether the caller is trusted, and nothing else', async () => {
     expect(await client.rpc('my_standing')).toEqual({ data: { trusted: false }, error: null });
     server.trusted.add(server.uid);

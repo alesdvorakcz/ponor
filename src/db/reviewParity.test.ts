@@ -131,6 +131,15 @@ describe('the trigger is what decides a client-written status (#54)', () => {
     expect(trigger.body).toContain("if old.approved_at is not null or old.status in ('merged', 'hidden') then new.status := old.status; return new; end if;");
   });
 
+  it('reads a tombstone as no share, before the wish: the held status, or private, never approved', () => {
+    const tombstone =
+      "if new.deleted_at is not null then if tg_op = 'UPDATE' then new.status := old.status; else new.status := 'private'; end if; return new; end if;";
+    const wish = trigger.body.indexOf("if new.status = 'private' or new.location is null then");
+    expect(wish).toBeGreaterThan(-1);
+    expect(trigger.body).toContain(tombstone);
+    expect(trigger.body.indexOf(tombstone)).toBeLessThan(wish);
+  });
+
   it('approves a trusted share and nothing else', () => {
     expect(trigger.body.match(/new\.approved_at := now\(\)/g)).toHaveLength(1);
     expect(trigger.body).toContain("elsif public.caller_is_trusted() then new.status := 'active'; new.approved_at := now(); new.approved_via := 'trusted';");

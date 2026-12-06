@@ -340,6 +340,7 @@ export class FakeSyncServer {
       wish: text(stored.status),
       trusted: this.trusted.has(this.uid),
       hasPosition: stored.latitude != null && stored.longitude != null,
+      deleted: stored.deleted_at != null,
     });
     if (outcome === 'held') {
       stored.status = held?.status;
