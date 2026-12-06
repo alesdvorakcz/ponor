@@ -1,0 +1,31 @@
+-- Minimal Supabase shim for a plain postgis/postgis image.
+-- Fakes ONLY what the seven migration files reference (grep: auth.uid(), auth.users,
+-- roles anon + authenticated), plus the two grants Supabase itself ships that a
+-- security-invoker function body needs to reach those objects at all.
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin noinherit; end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin noinherit; end if;
+end $$;
+
+create schema if not exists auth;
+grant usage on schema auth to anon, authenticated;            -- Supabase grants this
+
+create table if not exists auth.users (id uuid primary key);
+
+create or replace function auth.uid() returns uuid
+  language sql stable
+as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+-- (execute on auth.uid() stays with PUBLIC, as on Supabase)
+
+-- File 1 does `create schema if not exists extensions`; Supabase pre-creates it and grants
+-- usage to the API roles. Without this grant every security-invoker call to
+-- extensions.similarity / st_* / unaccent would raise "permission denied for schema extensions".
+create schema if not exists extensions;
+grant usage on schema extensions to anon, authenticated;      -- Supabase grants this
+
+-- Supabase's default privileges on the public schema: every new table and function is
+-- open to the API roles until a migration revokes it, so revokes are tested for real.
+alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant all on sequences to anon, authenticated;
+alter default privileges in schema public grant all on functions to anon, authenticated;
+grant usage on schema public to anon, authenticated;

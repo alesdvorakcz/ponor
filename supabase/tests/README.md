@@ -1,0 +1,43 @@
+# SQL tests for the Supabase migrations
+
+A local harness for the server side of #54 (and anything after it): it builds a
+database from the migrations in a throwaway Postgres and runs plain-SQL test cases
+against it. **CI does not run it**; a PR that changes `supabase/` records its run
+in the PR body.
+
+## Setup
+
+```sh
+docker run -d --name ponor-pg54 -p 55454:5432 -e POSTGRES_PASSWORD=pg postgis/postgis:16-3.4
+```
+
+## Run
+
+```sh
+supabase/tests/run.sh fresh supabase/tests/review.sql
+```
+
+`fresh` drops and creates database `ponor54_fresh`, applies `shim.sql` (fake
+`auth.uid()` / `auth.users`, roles `anon` + `authenticated`, Supabase's schema grants
+and default privileges, so revokes are tested for real), then every
+`supabase/migrations/*.sql` in name order, each in one transaction, then the test
+file. It stops on the first failure, names the file, and exits non-zero. `upgrade`
+is not implemented yet (Task 8).
+
+## Writing cases
+
+One block per case, with a `-- case: <name>` comment so a failure names it:
+
+```sql
+-- case: guests cannot read pending sites
+do $$ begin
+  perform test.as_guest();
+  assert (select count(*) from public.dive_sites) = 0, 'guest sees rows';
+  perform test.as_owner();
+end $$;
+```
+
+`review.sql` defines the helpers `test.as_user(uuid)`, `test.as_guest()` and
+`test.as_owner()`. They are plain functions: `set role` inside a function persists
+for the session, so call them with `perform` / `select`. Always end a case with
+`test.as_owner()` (also on the way out of a failed assert the session stops anyway).

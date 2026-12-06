@@ -1,0 +1,51 @@
+-- Server-side tests for #54 (review before public). One `-- case:` comment per block;
+-- a failing assert names the case. Run: supabase/tests/run.sh fresh supabase/tests/review.sql
+-- Later tasks add their cases below the marker at the end.
+
+create schema test;
+grant usage on schema test to anon, authenticated;
+
+-- Helpers are plain functions: `set role` inside a function persists for the session
+-- (checked in the harness), so tests can write `select test.as_user('...')`.
+create function test.as_user(uid uuid) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', uid::text, false);
+  set role authenticated;
+end $$;
+create function test.as_guest() returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', '', false);
+  set role anon;
+end $$;
+create function test.as_owner() returns void language plpgsql as $$
+begin
+  reset role;
+  perform set_config('request.jwt.claim.sub', '', false);
+end $$;
+grant execute on all functions in schema test to anon, authenticated;
+
+-- case: fresh install applies
+do $$ begin
+  assert to_regclass('public.dive_sites') is not null, 'public.dive_sites is missing';
+  assert to_regprocedure('public.site_details(uuid)') is not null, 'public.site_details(uuid) is missing';
+end $$;
+
+-- case: default privileges are live
+do $$ begin
+  create table public.t_probe (id int);
+  assert has_table_privilege('anon', 'public.t_probe', 'select'), 'anon has no default select on a new table';
+  drop table public.t_probe;
+end $$;
+
+-- case: helpers switch role and identity
+do $$ declare u uuid := '00000000-0000-0000-0000-0000000000a1'; begin
+  perform test.as_user(u);
+  assert current_user = 'authenticated', 'as_user did not set role';
+  assert auth.uid() = u, 'as_user did not set auth.uid()';
+  perform test.as_guest();
+  assert current_user = 'anon' and auth.uid() is null, 'as_guest wrong';
+  perform test.as_owner();
+  assert current_user = 'postgres', 'as_owner did not reset role';
+end $$;
+
+-- (later tasks: cases below)
