@@ -20,6 +20,10 @@ import {
 import { getDiveSamples, putDiveSamples } from './diveSamples';
 import { dives } from './schema';
 import { createTestDb, type TestDb } from './testDb';
+import type { PushPage } from './dirty';
+
+/** The first page of a push set, big enough for any test here that reads one directly. */
+const FIRST_PAGE: PushPage = { after: null, size: 100 };
 
 let db: TestDb;
 beforeEach(() => {
@@ -1223,11 +1227,11 @@ describe('a row stored as planned reads as an ordinary dive', () => {
   it('goes up with its stored status, so the push tells the server the edit ended the plan', async () => {
     // Dirty, as a row an older build wrote and had not yet pushed: it goes up as it was stored.
     const id = await seedLegacyPlan({ dirty: true });
-    expect((await pendingDives(db)).find((d) => d.id === id)?.status).toBe('planned');
+    expect((await pendingDives(db, FIRST_PAGE)).find((d) => d.id === id)?.status).toBe('planned');
 
     await updateDive(db, id, { title: 'Filled in' });
 
-    expect((await pendingDives(db)).find((d) => d.id === id)?.status).toBe('logged');
+    expect((await pendingDives(db, FIRST_PAGE)).find((d) => d.id === id)?.status).toBe('logged');
   });
 
   it('is written as logged by a create', async () => {

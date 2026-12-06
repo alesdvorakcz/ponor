@@ -6,10 +6,11 @@ import {
   clearDirtyFlags,
   countPendingRows,
   flagAllRows,
-  pendingRows,
+  pendingPage,
   stampLocalWrite,
   tombstoneAllRows,
   type LocalWriteStamp,
+  type PushPage,
   type PushedRow,
 } from './dirty';
 import { diveSamples, dives, type DiveSample } from './schema';
@@ -257,9 +258,10 @@ export async function tombstoneSamplesOfDeletedDives(db: Db): Promise<string[]> 
  * id, carried exactly as a dive is by §7's whole-row last-write-wins.
  */
 
-/** The series this device still owes the server — `pendingRows` (db/dirty.ts). */
-export async function pendingDiveSamples(db: Db): Promise<DiveSampleRow[]> {
-  return db.select().from(diveSamples).where(pendingRows(diveSamples));
+/** The series this device still owes the server, one page at a time — `pendingPage` (db/dirty.ts,
+ * #114). The page matters most here: a profile is the biggest row a phone holds. */
+export async function pendingDiveSamples(db: Db, page: PushPage): Promise<DiveSampleRow[]> {
+  return pendingPage(db, diveSamples, page);
 }
 
 /** Clears the flag on series that have gone up, and only where the row has not been re-written

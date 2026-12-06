@@ -8,8 +8,9 @@ import {
   applyPulledRows,
   clearDirtyFlags,
   countPendingRows,
-  pendingRows,
+  pendingPage,
   stampLocalWrite,
+  type PushPage,
   type PushableTable,
   type PushedRow,
 } from './dirty';
@@ -335,14 +336,15 @@ export async function applyPulledDiveCenters(db: Db, rows: readonly PulledCenter
  * The sites this device created and has not sent yet (§7.1: "any sites or centers created
  * offline"). Tombstoned rows are not excluded, for the reason `pendingRows` (db/dirty.ts)
  * gives — though nothing on a device tombstones a community row, since §5 gives deletion to
- * nobody at all.
+ * nobody at all. One page at a time (`pendingPage`, #114).
  */
-export async function pendingDiveSites(db: Db): Promise<DiveSite[]> {
-  return db.select().from(diveSites).where(pendingRows(diveSites));
+export async function pendingDiveSites(db: Db, page: PushPage): Promise<DiveSite[]> {
+  return pendingPage(db, diveSites, page);
 }
 
-export async function pendingDiveCenters(db: Db): Promise<DiveCenter[]> {
-  return db.select().from(diveCenters).where(pendingRows(diveCenters));
+/** The centres this device created and has not sent yet — `pendingDiveSites`' counterpart. */
+export async function pendingDiveCenters(db: Db, page: PushPage): Promise<DiveCenter[]> {
+  return pendingPage(db, diveCenters, page);
 }
 
 /** Clears the flag on sites that have gone up — see `clearDirtyFlags` (db/dirty.ts). */

@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, gt, or, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { inBatches } from './batches';
 import { liveRows } from './tombstone';
@@ -183,6 +183,33 @@ function announceLocalWrite(): void {
  */
 export function pendingRows(table: PushableTable): SQL {
   return eq(table.dirty, true);
+}
+
+/** Where a push is in reading one table's rows still owed (#114). */
+export interface PushPage {
+  /** The id the previous page ended on; `null` for a table's first page. */
+  readonly after: string | null;
+  /** How many rows this page holds at most. */
+  readonly size: number;
+}
+
+/**
+ * One page of a table's push set (#114): the rows still owed (`pendingRows`), past `page.after` in
+ * id order, at most `page.size` of them. A push reads its set this way so a phone has read no more
+ * than the part it is filling and one page, rather than every row and every profile it owes at once.
+ *
+ * **By position, not by the flag alone.** A row the server did not acknowledge keeps its flag, so
+ * "the next rows still owed" would hand it back in the same push — for ever, if the server kept
+ * leaving it out. Past the id the last page ended on, no page meets a row an earlier page held. A
+ * row written behind that position while the push is running (a profile added to an older dive)
+ * waits for the next push, flagged, as a row written after the whole set was read always did.
+ *
+ * The order and the comparison are both SQLite's on the id's text, so no row falls between two
+ * pages, whatever the ids look like.
+ */
+export function pendingPage<T extends PushableTable>(db: Db, table: T, page: PushPage) {
+  const owed = page.after === null ? pendingRows(table) : and(pendingRows(table), gt(table.id, page.after));
+  return db.select().from(table).where(owed).orderBy(asc(table.id)).limit(page.size);
 }
 
 /** A row as it was when it went up: the id that was pushed, and the clock it was pushed at. */

@@ -21,7 +21,7 @@ import {
   listCertifications,
   softDeleteCertification,
 } from '../db/certifications';
-import { onLocalWrite, type PushableTable } from '../db/dirty';
+import { onLocalWrite, type PushableTable, type PushPage } from '../db/dirty';
 import { getDiveSamples, putDiveSamples } from '../db/diveSamples';
 import { createDive, getDive, listDives, pendingDives, softDeleteDive, updateDive } from '../db/dives';
 import { createGearItem, listGearItems, softDeleteGearItem } from '../db/gearItems';
@@ -63,6 +63,7 @@ import {
   PULL_CATALOGUE_RPC,
   PULL_PAGE_SIZE,
   PULL_RPC,
+  PUSH_PAGE_ROWS,
   PUSH_PART_CHARS,
   PUSH_PART_SITES,
   PUSH_RPC,
@@ -116,6 +117,9 @@ beforeEach(() => {
 
 /** Long enough for `new Date().toISOString()` to move — the repositories' own `tick`. */
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+/** The first page of a push set, big enough for any test here that reads one directly. */
+const FIRST_PAGE: PushPage = { after: null, size: 100 };
 
 /** What a pull asks for before it has a place to go on from (#76). */
 const firstPage = (lastPulledAt: string | null) => ({
@@ -308,7 +312,7 @@ describe('push (§7.1)', () => {
 
     expect(await isDirty(dives, dive.id)).toBe(false);
     expect(await isDirty(diveSites, site.id)).toBe(false);
-    expect(await pendingDives(db)).toEqual([]);
+    expect(await pendingDives(db, FIRST_PAGE)).toEqual([]);
   });
 
   /**
@@ -514,26 +518,32 @@ describe('a push too big for one call (#114)', () => {
     expect(server.calls.at(-1)?.rpc).toBe(PULL_RPC);
   }, MANY_ROWS_MS);
 
-  it('keeps the flag and the edit on a dive edited while an earlier part is in the air', async () => {
-    const last = (await manyDives(3000)).at(-1);
-    if (last === undefined) throw new Error('no dives');
+  it('keeps the flag and the edit on a dive edited while its part is in the air', async () => {
+    const made = await manyDives(3000);
+    const first = made[0];
+    const last = made.at(-1);
+    if (first === undefined || last === undefined) throw new Error('no dives');
 
     const pushed = await pushPendingRows(
       db,
       clientWith(async (n) => {
-        if (n !== 2) return;
+        if (n !== 1) return;
         await tick();
-        await updateDive(db, last.id, { notes: 'edited mid-push' });
+        await updateDive(db, first.id, { notes: 'edited mid-push' });
+        await updateDive(db, last.id, { notes: 'edited before it was read' });
       }),
     );
 
-    // It went up in a part after the edit, carrying the dive as it was read before it.
-    expect(idsIn(pushes()[0]?.args ?? {})).not.toContain(`dives:${last.id}`);
+    // The first dive went up in the first part, as it was read before the edit.
+    expect(idsIn(pushes()[0]?.args ?? {})).toContain(`dives:${first.id}`);
     // The server took all of them; the edited one keeps its flag all the same.
     expect(pushed).toBe(3000);
-    expect(await isDirty(dives, last.id)).toBe(true);
-    expect((await getDive(db, last.id))?.notes).toBe('edited mid-push');
+    expect(await isDirty(dives, first.id)).toBe(true);
+    expect((await getDive(db, first.id))?.notes).toBe('edited mid-push');
     expect(await countUnsyncedRows(db)).toBe(1);
+    // The last had not been read yet, so it went up later in the same push, edit and all.
+    expect(await isDirty(dives, last.id)).toBe(false);
+    expect(server.rows('dives').find((row) => row.id === last.id)?.notes).toBe('edited before it was read');
   }, MANY_ROWS_MS);
 
   it('sends no part over the limit, and every row exactly once', async () => {
@@ -600,6 +610,111 @@ describe('a push too big for one call (#114)', () => {
     expect(await countUnsyncedRows(db)).toBe(0);
     expect(server.rows('dives').length).toBe(3000);
   }, MANY_ROWS_MS);
+
+  describe('read a page at a time', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('has read no more than the first part and one page when the first part goes', async () => {
+      await manyDives(3000);
+      let read = 0;
+      for (const synced of SYNCED_TABLES) {
+        const pending = synced.pending;
+        jest.spyOn(synced, 'pending').mockImplementation(async (database, page) => {
+          const rows = await pending(database, page);
+          read += rows.length;
+          return rows;
+        });
+      }
+      const readBefore: number[] = [];
+
+      const pushed = await pushPendingRows(
+        db,
+        clientWith(async () => {
+          readBefore.push(read);
+        }),
+      );
+
+      expect(pushed).toBe(3000);
+      // Not the whole push set: what the first call carries, and at most a page it had begun on.
+      const first = idsIn(pushes()[0]?.args ?? {}).length;
+      expect(first).toBeLessThan(3000);
+      expect(readBefore[0]).toBeLessThanOrEqual(first + PUSH_PAGE_ROWS);
+      // And every row read once.
+      expect(read).toBe(3000);
+    }, MANY_ROWS_MS);
+
+    it('does not send a row again in the same push when the server leaves it out of its answer', async () => {
+      const made = await manyDives(3000);
+      const left = made[0];
+      if (left === undefined) throw new Error('no dives');
+      const leaving = {
+        rpc: async (rpc: string, args: Record<string, unknown>) => {
+          const answer = (await server.call(rpc, args)) as { data: { changes: Record<string, { id: string }[]> } };
+          const changes = answer.data.changes;
+          const dives_ = (changes.dives ?? []).filter((row) => row.id !== left.id);
+          return { data: { ...answer.data, changes: { ...changes, dives: dives_ } }, error: null };
+        },
+      } as unknown as SupabaseClient;
+
+      expect(await pushPendingRows(db, leaving)).toBe(2999);
+
+      const sent = pushes().flatMap((call) => idsIn(call.args));
+      expect(sent.length).toBe(3000);
+      expect(new Set(sent).size).toBe(3000);
+      // Unacknowledged, so still owed — the next push's to send.
+      expect(await isDirty(dives, left.id)).toBe(true);
+      expect(await countUnsyncedRows(db)).toBe(1);
+    }, MANY_ROWS_MS);
+
+    it('leaves a row written behind where the push has read flagged for the next push', async () => {
+      const early = await createDive(db, { date: '2026-08-15' });
+      // Thirty hour-long profiles at a sample a second: several parts of profiles.
+      for (let n = 0; n < 30; n++) {
+        const dive = await createDive(db, { date: '2026-08-16' });
+        await putDiveSamples(db, dive.id, profile(3600));
+      }
+
+      // Before the second call the push is reading profiles, past the earliest dive's id.
+      const pushed = await pushPendingRows(
+        db,
+        clientWith(async (n) => {
+          if (n === 2) await putDiveSamples(db, early.id, profile(60));
+        }),
+      );
+
+      expect(pushed).toBe(61);
+      expect(pushes().flatMap((call) => idsIn(call.args))).not.toContain(`dive_samples:${early.id}`);
+      expect(await isDirty(diveSamples, early.id)).toBe(true);
+
+      await pushPendingRows(db, client);
+      expect(idsIn(pushes().at(-1)?.args ?? {})).toContain(`dive_samples:${early.id}`);
+      expect(await countUnsyncedRows(db)).toBe(0);
+    }, MANY_ROWS_MS);
+
+    /** What a row of the table needs beyond `wireRow`'s defaults to be stored at all. */
+    const STORABLE: Record<string, WireRow> = { dive_samples: { series: [] } };
+
+    it.each(SYNCED_TABLES.map((synced) => [wireTableName(synced.table), synced] as const))(
+      '%s reads its rows still owed a page at a time, in id order, from past where the last page ended',
+      async (name, synced) => {
+        // Stored out of their id order, as rows pulled from another device are, so the table's own
+        // order is no guide: a reader that left the order out would start its first page at p-c.
+        const stored = ['p-c', 'p-a', 'p-b'];
+        await synced.apply(
+          db,
+          stored.map((id) => fromWireRow(synced.table, wireRow(name, { ...STORABLE[name], id }))),
+        );
+        await db.update(synced.table).set({ dirty: true } as Record<string, unknown>);
+        const idOf = (row: object) => (row as { id: string }).id;
+
+        const first = (await synced.pending(db, { after: null, size: 2 })).map(idOf);
+        const rest = (await synced.pending(db, { after: first.at(-1) ?? null, size: 2 })).map(idOf);
+
+        expect(first).toEqual(['p-a', 'p-b']);
+        expect(rest).toEqual(['p-c']);
+      },
+    );
+  });
 });
 
 describe('pull (§7.2, §7.3)', () => {
@@ -675,7 +790,7 @@ describe('pull (§7.2, §7.3)', () => {
     expect(await pullChanges(db, client)).toBe(1);
 
     expect(await isDirty(dives, 'd1')).toBe(false);
-    expect(await pendingDives(db)).toEqual([]);
+    expect(await pendingDives(db, FIRST_PAGE)).toEqual([]);
     expect((await listDives(db)).map((dive) => dive.id)).toEqual(['d1']);
   });
 
@@ -887,7 +1002,7 @@ describe('a whole cycle (§4.1, §7)', () => {
     await syncNow(db, client);
 
     expect((await listDiveSites(db)).map((site) => site.name).sort()).toEqual(['Blue Hole', 'Shark Point']);
-    expect(await pendingDiveSites(db)).toEqual([]);
+    expect(await pendingDiveSites(db, FIRST_PAGE)).toEqual([]);
     // The pair travelled and came back as the pair (§6), not as a point and not swapped.
     expect(server.rows('dive_sites').find((row) => row.name === 'Shark Point')).toMatchObject({
       latitude: 27.85,
@@ -2403,7 +2518,7 @@ describe('a merge that is newer than the dives beside it (#76)', () => {
     });
 
     await syncNow(db, later);
-    expect(await pendingDives(db)).toEqual([]);
+    expect(await pendingDives(db, FIRST_PAGE)).toEqual([]);
 
     await syncNow(db, client);
     await syncNow(db, client);

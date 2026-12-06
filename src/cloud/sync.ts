@@ -26,6 +26,7 @@ import {
   type LocalWriteStamp,
   type PushableTable,
   type PushedRow,
+  type PushPage,
 } from '../db/dirty';
 import {
   applyPulledDiveSamples,
@@ -155,6 +156,16 @@ export const PUSH_PART_CHARS = 1_000_000;
 export const PUSH_PART_SITES = 50;
 
 /**
+ * How many rows still owed a push reads at a time (#114), so the phone has read no more than the part
+ * it is filling and one page, rather than its whole push set: a guest signing in with years of
+ * imported dives would otherwise hold every row and every profile at once.
+ *
+ * Ten, because the biggest row a phone holds is a profile, and ten hour-long profiles at a sample a
+ * second come to about a part. Each page is one read along the id's index (`pendingPage`).
+ */
+export const PUSH_PAGE_ROWS = 10;
+
+/**
  * A table the protocol carries, and the four things a cycle does with it — read the push set,
  * clear the flags afterwards, apply what came back, and count what is still owed.
  *
@@ -165,7 +176,7 @@ export const PUSH_PART_SITES = 50;
  */
 interface SyncedTable {
   readonly table: PushableTable;
-  readonly pending: (db: Db) => Promise<readonly object[]>;
+  readonly pending: (db: Db, page: PushPage) => Promise<readonly object[]>;
   readonly clear: (db: Db, pushed: readonly PushedRow[]) => Promise<string[]>;
   readonly apply: (db: Db, rows: readonly Record<string, unknown>[]) => Promise<string[]>;
   readonly countPending: (db: Db) => Promise<number>;
@@ -203,7 +214,7 @@ interface SyncedTable {
  */
 function synced<Pending extends object, Pulled extends object>(spec: {
   readonly table: PushableTable;
-  readonly pending: (db: Db) => Promise<readonly Pending[]>;
+  readonly pending: (db: Db, page: PushPage) => Promise<readonly Pending[]>;
   readonly clear: (db: Db, pushed: readonly PushedRow[]) => Promise<string[]>;
   readonly apply: (db: Db, rows: readonly Pulled[]) => Promise<string[]>;
   readonly countPending: (db: Db) => Promise<number>;
@@ -516,16 +527,24 @@ export interface SyncReport {
  *
  * ── In parts, and each part finished before the next is sent (#114) ───────────────────────
  *
- * The push set is read once, then sent in parts no bigger than `PUSH_PART_CHARS` and
- * `PUSH_PART_SITES`; an ordinary sync is one part and one call. Each part is its own transaction
- * on the server, and is cleared and applied here before the next one goes. So a part that fails
- * stops the push and throws, while what earlier parts stored stays stored and cleared, and the next
- * sync sends only the rest. Nothing on the server ties two rows of one push together — no
- * foreign key runs between the tables a push carries — so a part needs no particular neighbour.
+ * The push set goes up in parts no bigger than `PUSH_PART_CHARS` and `PUSH_PART_SITES`; an
+ * ordinary sync is one part and one call. A part closes when the next row would take it past
+ * either limit, and a row bigger than a whole part goes up alone, because a row cannot be split;
+ * the push still moves on after it. Each part is its own transaction on the server, and is cleared
+ * and applied here before the next one goes. So a part that fails stops the push and throws, while
+ * what earlier parts stored stays stored and cleared, and the next sync sends only the rest.
+ * Nothing on the server ties two rows of one push together — no foreign key runs between the
+ * tables a push carries — so a part needs no particular neighbour.
+ *
+ * **Read a page at a time** (`PUSH_PAGE_ROWS`, `pendingPage`), table by table in `SYNCED_TABLES`'
+ * order, and sent as soon as a part is full, so the phone has read no more of its push set than the
+ * part it is filling and one page. (While a part is in the air its request and the server's answer
+ * are held too, each about a part.) A row written while the push runs goes up in it if the reading
+ * has not passed it yet, and in the next push if it has, or if the push is done with its table.
  *
  * ── The order of the last three steps is the whole safety argument ────────────────────────
  *
- * *Read the push set first, and remember each row's clock as it was read.* That value, not the
+ * *Read each row before it is sent, and remember its clock as it was read.* That value, not the
  * one the server sends back, is what `clearDirtyFlags` compares against: the server restamps
  * `updated_at`, so clearing against the canonical row would match nothing and no flag would
  * ever clear — every row re-pushed on every cycle, for ever, with nothing raised.
@@ -541,7 +560,42 @@ export interface SyncReport {
  */
 export async function pushPendingRows(db: Db, client: SupabaseClient): Promise<number> {
   let acknowledged = 0;
-  for (const part of await readPushParts(db)) acknowledged += await pushPart(db, client, part);
+  let part: PushPart | null = null;
+  let chars = 0;
+  let sites = 0;
+
+  for (const synced of SYNCED_TABLES) {
+    const name = wireTableName(synced.table);
+    const site = synced.table === diveSites ? 1 : 0;
+    let page: PushPage = { after: null, size: PUSH_PAGE_ROWS };
+    for (;;) {
+      const rows = await synced.pending(db, page);
+      for (const row of rows) {
+        const payload = toWireRow(synced.table, row);
+        const id = rowId(synced.table, payload);
+        const size = JSON.stringify(payload).length;
+        if (part !== null && (chars + size > PUSH_PART_CHARS || sites + site > PUSH_PART_SITES)) {
+          acknowledged += await pushPart(db, client, part);
+          part = null;
+        }
+        if (part === null) {
+          part = { changes: {}, sent: new Map() };
+          chars = 0;
+          sites = 0;
+        }
+        (part.changes[name] ??= []).push(payload);
+        const sent = part.sent.get(name) ?? [];
+        sent.push({ id, updatedAt: pushedClock(synced.table, payload) });
+        part.sent.set(name, sent);
+        chars += size;
+        sites += site;
+        page = { after: id, size: PUSH_PAGE_ROWS };
+      }
+      if (rows.length < PUSH_PAGE_ROWS) break;
+    }
+  }
+
+  if (part !== null) acknowledged += await pushPart(db, client, part);
   return acknowledged;
 }
 
@@ -549,42 +603,6 @@ export async function pushPendingRows(db: Db, client: SupabaseClient): Promise<n
 interface PushPart {
   readonly changes: Record<string, Record<string, unknown>[]>;
   readonly sent: Map<string, PushedRow[]>;
-}
-
-/**
- * Reads the push set and cuts it into parts, in `SYNCED_TABLES`' order. A part closes when the next
- * row would take it past either limit. A row bigger than a whole part goes up alone, because a row
- * cannot be split; the push still moves on.
- */
-async function readPushParts(db: Db): Promise<PushPart[]> {
-  const parts: PushPart[] = [];
-  let part: PushPart | null = null;
-  let chars = 0;
-  let sites = 0;
-
-  for (const synced of SYNCED_TABLES) {
-    const rows = await synced.pending(db);
-    const name = wireTableName(synced.table);
-    const site = synced.table === diveSites ? 1 : 0;
-    for (const row of rows) {
-      const payload = toWireRow(synced.table, row);
-      const size = JSON.stringify(payload).length;
-      if (part === null || chars + size > PUSH_PART_CHARS || sites + site > PUSH_PART_SITES) {
-        part = { changes: {}, sent: new Map() };
-        parts.push(part);
-        chars = 0;
-        sites = 0;
-      }
-      (part.changes[name] ??= []).push(payload);
-      const sent = part.sent.get(name) ?? [];
-      sent.push({ id: rowId(synced.table, payload), updatedAt: pushedClock(synced.table, payload) });
-      part.sent.set(name, sent);
-      chars += size;
-      sites += site;
-    }
-  }
-
-  return parts;
 }
 
 /** Sends one part, clears the flags of what came back, and writes the canonical rows. Returns how

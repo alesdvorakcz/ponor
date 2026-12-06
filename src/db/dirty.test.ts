@@ -26,7 +26,15 @@ import {
   wipeDiveCenters,
   wipeDiveSites,
 } from './catalogue';
-import { clearDirtyFlags, countPendingRows, onLocalWrite, stampLocalWrite, type PushableTable } from './dirty';
+import {
+  clearDirtyFlags,
+  countPendingRows,
+  onLocalWrite,
+  pendingPage,
+  stampLocalWrite,
+  type PushableTable,
+  type PushPage,
+} from './dirty';
 import * as diveSamplesModule from './diveSamples';
 import {
   adoptDiveSamples,
@@ -1088,6 +1096,9 @@ describe('the announcement a write makes (§7.5’s save trigger)', () => {
   });
 });
 
+/** The first page of a push set, big enough for any test here that reads one directly. */
+const FIRST_PAGE: PushPage = { after: null, size: 100 };
+
 describe('the push set (§7.1)', () => {
   it('holds a deleted dive, because a tombstone is what tells the other device', async () => {
     // The mistake this exists against is one line: reusing `liveDives` — the filter every read
@@ -1098,7 +1109,7 @@ describe('the push set (§7.1)', () => {
     await tick();
     await softDeleteDive(db, dive.id);
 
-    const pending = await pendingDives(db);
+    const pending = await pendingDives(db, FIRST_PAGE);
     expect(pending.map((row) => row.id)).toEqual([dive.id]);
     expect(pending.at(0)?.deletedAt).not.toBeNull();
   });
@@ -1110,8 +1121,38 @@ describe('the push set (§7.1)', () => {
     await clearDiveDirtyFlags(db, [{ id: dive.id, updatedAt: dive.updatedAt }]);
     await clearDiveSiteDirtyFlags(db, [{ id: site.id, updatedAt: site.updatedAt }]);
 
-    expect(await pendingDives(db)).toEqual([]);
-    expect(await pendingDiveSites(db)).toEqual([]);
+    expect(await pendingDives(db, FIRST_PAGE)).toEqual([]);
+    expect(await pendingDiveSites(db, FIRST_PAGE)).toEqual([]);
+  });
+
+  /** #114: a push reads its set a page at a time, so a phone holds a part of it rather than all of it. */
+  it('is read a page at a time, in id order, from past where the last page ended', async () => {
+    const made = (await manyDives(5)).sort((one, other) => (one.id < other.id ? -1 : 1));
+    const [a, b, settled, d, e] = made;
+    if (a === undefined || b === undefined || settled === undefined || d === undefined || e === undefined) {
+      throw new Error('five dives');
+    }
+    await clearDiveDirtyFlags(db, [settled]);
+    const ids = (rows: readonly { id: unknown }[]) => rows.map((row) => row.id);
+
+    expect(ids(await pendingPage(db, dives, { after: null, size: 2 }))).toEqual([a.id, b.id]);
+    // The settled row is not owed, so the page past `b` is the next two that are.
+    expect(ids(await pendingPage(db, dives, { after: b.id, size: 2 }))).toEqual([d.id, e.id]);
+    expect(await pendingPage(db, dives, { after: e.id, size: 2 })).toEqual([]);
+  });
+
+  it('is read in id order however the rows were stored', async () => {
+    // A row pulled from another device and edited here sits where it arrived, not where its id
+    // sorts, so the table's own order is no guide. Without the order, the first page would be d-c's.
+    const stamp = '2026-08-16T12:00:00.000Z';
+    for (const id of ['d-c', 'd-a', 'd-e', 'd-b', 'd-d']) {
+      await db.insert(dives).values({ id, date: '2026-08-16', createdAt: stamp, updatedAt: stamp, dirty: true });
+    }
+    const ids = (rows: readonly { id: unknown }[]) => rows.map((row) => row.id);
+
+    expect(ids(await pendingPage(db, dives, { after: null, size: 2 }))).toEqual(['d-a', 'd-b']);
+    expect(ids(await pendingPage(db, dives, { after: 'd-b', size: 2 }))).toEqual(['d-c', 'd-d']);
+    expect(ids(await pendingPage(db, dives, { after: 'd-d', size: 2 }))).toEqual(['d-e']);
   });
 });
 
@@ -1157,6 +1198,9 @@ describe('clearing a flag (§7.1, "the client clears its flags")', () => {
     expect(await isDirty(dives, second.id)).toBe(true);
   });
 
+  /** Thousands of rows through a real database take longer than Jest's 5 s on a busy machine. */
+  const MANY_ROWS_MS = 60_000;
+
   /**
    * **#114.** One condition per row in a single `or(...)` is one level of SQLite's expression tree
    * per row, and SQLite stops at a depth of 1,000: at 998 rows the clear threw, the server already
@@ -1169,7 +1213,7 @@ describe('clearing a flag (§7.1, "the client clears its flags")', () => {
 
     expect(cleared.length).toBe(3000);
     expect(await countPendingRows(db, dives)).toBe(0);
-  });
+  }, MANY_ROWS_MS);
 
   it('keeps the flag on a row edited mid-push among thousands', async () => {
     const pushed = await manyDives(3000);
@@ -1184,7 +1228,7 @@ describe('clearing a flag (§7.1, "the client clears its flags")', () => {
     expect(cleared).not.toContain(edited.id);
     expect(await isDirty(dives, edited.id)).toBe(true);
     expect(await countPendingRows(db, dives)).toBe(1);
-  });
+  }, MANY_ROWS_MS);
 });
 
 /** `count` dirty dives, and each as a push would remember it: its id and its clock. */

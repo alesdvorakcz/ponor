@@ -13,10 +13,13 @@ import {
   tombstoneDiveSamples,
   tombstoneSamplesOfDeletedDives,
 } from './diveSamples';
-import { onLocalWrite } from './dirty';
+import { onLocalWrite, type PushPage } from './dirty';
 import { createDive, softDeleteDive } from './dives';
 import { dives, type DiveSample } from './schema';
 import { createTestDb, type TestDb } from './testDb';
+
+/** The first page of a push set, big enough for any test here that reads one directly. */
+const FIRST_PAGE: PushPage = { after: null, size: 100 };
 
 /**
  * **`dive_samples`, at the repository (DESIGN.md §6, and the import spec).**
@@ -106,7 +109,7 @@ it('restores a tombstoned series it writes over, rather than leaving it hidden',
 it('offers a freshly written series to the push, and stops once it has gone up', async () => {
   await putDiveSamples(db, 'dive-1', [[0, 1.27, 27.7, 188.9]]);
 
-  const pending = await pendingDiveSamples(db);
+  const pending = await pendingDiveSamples(db, FIRST_PAGE);
   expect(pending.map((row) => row.id)).toEqual(['dive-1']);
   expect(await countPendingDiveSamples(db)).toBe(1);
 
@@ -168,13 +171,13 @@ describe('tombstoneSamplesOfDeletedDives', () => {
   it('tombstones a live series whose dive is deleted, and owes that deletion to the server', async () => {
     const dive = await createDive(db, { date: '2026-08-16' });
     await putDiveSamples(db, dive.id, [[0, 1.27, 27.7, 188.9]]);
-    await clearDiveSampleDirtyFlags(db, await pendingDiveSamples(db));
+    await clearDiveSampleDirtyFlags(db, await pendingDiveSamples(db, FIRST_PAGE));
     await deleteDiveRow(dive.id);
 
     expect(await tombstoneSamplesOfDeletedDives(db)).toEqual([dive.id]);
 
     expect(await getDiveSamples(db, dive.id)).toBeNull();
-    expect((await pendingDiveSamples(db)).map((row) => row.id)).toEqual([dive.id]);
+    expect((await pendingDiveSamples(db, FIRST_PAGE)).map((row) => row.id)).toEqual([dive.id]);
   });
 
   it('leaves every other series alone, and writes and announces nothing when nothing matches', async () => {
@@ -186,7 +189,7 @@ describe('tombstoneSamplesOfDeletedDives', () => {
     const gone = await createDive(db, { date: '2026-08-17' });
     await putDiveSamples(db, gone.id, [[0, 3, null, null]]);
     await softDeleteDive(db, gone.id);
-    await clearDiveSampleDirtyFlags(db, await pendingDiveSamples(db));
+    await clearDiveSampleDirtyFlags(db, await pendingDiveSamples(db, FIRST_PAGE));
     const heard: number[] = [];
     const stop = onLocalWrite(() => heard.push(1));
 
@@ -197,7 +200,7 @@ describe('tombstoneSamplesOfDeletedDives', () => {
     } finally {
       stop();
     }
-    expect(await pendingDiveSamples(db)).toEqual([]);
+    expect(await pendingDiveSamples(db, FIRST_PAGE)).toEqual([]);
     expect((await listDiveSamples(db)).map((row) => row.id).sort()).toEqual([live.id, 'no-dive-here'].sort());
   });
 });

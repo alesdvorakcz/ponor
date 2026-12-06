@@ -36,8 +36,8 @@ import { cloud } from './supabase';
  * `request()` is the trigger's verb, and asking twice does not mean syncing twice. A request
  * made while a cycle is *waiting to start* joins it — the cycle has not read anything yet, so
  * it will see whatever the second caller wanted seen. A request made while a cycle is
- * *running* gets one of its own, queued behind: that cycle has already read its push set, and
- * a save made a moment later would otherwise wait for the next trigger. So a burst of four
+ * *running* gets one of its own, queued behind: that cycle may already have read past what the save
+ * wrote, and the save would otherwise wait for the next trigger. So a burst of four
  * triggers costs one cycle, and a save landing mid-cycle is never dropped.
  *
  * `runExclusive` is the other half, and it is for the one other thing in this app that touches
