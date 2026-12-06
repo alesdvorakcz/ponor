@@ -26,10 +26,10 @@ is not implemented yet (Task 8).
 
 ## Writing cases
 
-One block per case, with a `-- case: <name>` comment so a failure names it:
+One block per case, preceded by an `\echo case: <name>` line. psql prints it, and run.sh shows the captured output when a file fails, so the last `case:` line above the error names the failing case (psql never prints SQL comments, so a `-- case:` comment would not). Give each assert a specific message too:
 
 ```sql
--- case: guests cannot read pending sites
+\echo case: guests cannot read pending sites
 do $$ begin
   perform test.as_guest();
   assert (select count(*) from public.dive_sites) = 0, 'guest sees rows';

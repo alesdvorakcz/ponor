@@ -1,5 +1,5 @@
--- Server-side tests for #54 (review before public). One `-- case:` comment per block;
--- a failing assert names the case. Run: supabase/tests/run.sh fresh supabase/tests/review.sql
+-- Server-side tests for #54 (review before public). One `\echo case: <name>` line before each
+-- block; run.sh prints it, so the last one above a failure names the case. Run: supabase/tests/run.sh fresh supabase/tests/review.sql
 -- Later tasks add their cases below the marker at the end.
 
 create schema test;
@@ -24,20 +24,20 @@ begin
 end $$;
 grant execute on all functions in schema test to anon, authenticated;
 
--- case: fresh install applies
+\echo case: fresh install applies
 do $$ begin
   assert to_regclass('public.dive_sites') is not null, 'public.dive_sites is missing';
   assert to_regprocedure('public.site_details(uuid)') is not null, 'public.site_details(uuid) is missing';
 end $$;
 
--- case: default privileges are live
+\echo case: default privileges are live
 do $$ begin
   create table public.t_probe (id int);
   assert has_table_privilege('anon', 'public.t_probe', 'select'), 'anon has no default select on a new table';
   drop table public.t_probe;
 end $$;
 
--- case: helpers switch role and identity
+\echo case: helpers switch role and identity
 do $$ declare u uuid := '00000000-0000-0000-0000-0000000000a1'; begin
   perform test.as_user(u);
   assert current_user = 'authenticated', 'as_user did not set role';
