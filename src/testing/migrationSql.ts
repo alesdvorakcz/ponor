@@ -72,6 +72,13 @@ export const UNSYNCED_TABLES: Record<string, string> = {
   dive_site_review_notes:
     "#91: research's doubts about a place's identity and the conflicts between its sources, for " +
     "the admin's queue. `status` carries open · resolved, so it needs no tombstone.",
+  contributors:
+    "#54: the admin's word on a diver's trust, set in Studio and read only by `is_trusted` (file " +
+    '10). A phone learns the one answer it needs through `my_standing`, so the row never travels. ' +
+    'No `deleted_at`: it goes with the account, and a null `trust` is the absence of a word.',
+  review_settings:
+    '#54: how many approvals through review make a diver trusted, one row the admin edits in ' +
+    'Studio. Server-only: nothing on a phone reads the number, only `my_standing`\'s answer.',
 };
 
 /**

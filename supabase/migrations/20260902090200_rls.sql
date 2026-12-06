@@ -192,7 +192,11 @@ create policy dive_samples_update_own on public.dive_samples
 -- a row is born with and keeps (`id`, `created_at`, `created_by`). File 8's caps trigger assigns
 -- `new.research`, `new.notice` and `new.source` on every write, the diver's push included, and
 -- needs no grant on them: Postgres checks the columns a statement names, not what a BEFORE trigger
--- assigns.
+-- assigns. The same holds for file 10's review trigger and the review columns it stamps.
+--
+-- `status` is granted since #54 because the push carries the creator's wish in it (keep the place to
+-- me, or share it). What is stored is file 10's trigger's answer, on this grant's every write, the
+-- push's and a direct one through REST alike, so the grant cannot make a place public.
 
 alter table public.dive_sites enable row level security;
 revoke all on table public.dive_sites from anon, authenticated;
@@ -200,10 +204,10 @@ grant select on table public.dive_sites to authenticated;
 grant
   insert (id, name, country, location, salinity, water_body, entry, max_depth_m, altitude_m,
           site_types, suitable_for, alt_names, description, wreck_name, wreck_sunk_year, min_depth_m,
-          created_by, created_at, updated_at, deleted_at),
+          status, created_by, created_at, updated_at, deleted_at),
   update (name, country, location, salinity, water_body, entry, max_depth_m, altitude_m,
           site_types, suitable_for, alt_names, description, wreck_name, wreck_sunk_year, min_depth_m,
-          updated_at, deleted_at)
+          status, updated_at, deleted_at)
   on table public.dive_sites to authenticated;
 
 drop policy if exists dive_sites_select_signed_in on public.dive_sites;
@@ -236,17 +240,17 @@ create policy dive_sites_update_creator on public.dive_sites
   with check (created_by = (select auth.uid()));
 
 -- ─── dive_centers — community, identical model to dive_sites ─────────────────────────
--- Column grants too, the push's two lists for centres, so `source`, `status` and `merged_into`
--- stay the import's and the admin's (decision 4).
+-- Column grants too, the push's two lists for centres, so `source`, `merged_into` and the review
+-- columns stay the import's and the admin's (decision 4), and `status` is file 10's trigger's.
 
 alter table public.dive_centers enable row level security;
 revoke all on table public.dive_centers from anon, authenticated;
 grant select on table public.dive_centers to authenticated;
 grant
   insert (id, name, country, location, website, address, phone, email, opening_hours, services,
-          agencies, description, created_by, created_at, updated_at, deleted_at),
+          agencies, description, status, created_by, created_at, updated_at, deleted_at),
   update (name, country, location, website, address, phone, email, opening_hours, services,
-          agencies, description, updated_at, deleted_at)
+          agencies, description, status, updated_at, deleted_at)
   on table public.dive_centers to authenticated;
 
 drop policy if exists dive_centers_select_signed_in on public.dive_centers;

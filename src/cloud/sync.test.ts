@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { eq, getTableColumns, getTableName, is } from 'drizzle-orm';
+import { eq, getTableColumns, getTableName, inArray, is } from 'drizzle-orm';
 import { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1606,8 +1606,13 @@ describe('a gear item’s own columns (#58)', () => {
 
 describe('a site’s and a centre’s #31 facts (§6)', () => {
   it('carries a site’s and a centre’s #31 facts to the server and back', async () => {
+    // #54: a trusted diver's place with a position is public at once, so it comes back `active` and
+    // the second phone's catalogue offers it.
+    server.trusted.add(server.uid);
     const site = await createDiveSite(db, {
       name: 'Vrak Teti',
+      latitude: 43.05,
+      longitude: 16.18,
       entry: ['shore', 'boat'],
       siteTypes: ['wreck'],
       suitableFor: 'advanced',
@@ -1619,6 +1624,8 @@ describe('a site’s and a centre’s #31 facts (§6)', () => {
     });
     const centre = await createDiveCenter(db, {
       name: 'Nautica Vis',
+      latitude: 43.06,
+      longitude: 16.19,
       address: 'Otok Vis, Kut 12',
       phone: '+385 21 555 0123',
       email: 'dive@nautica-vis.example',
@@ -1665,6 +1672,72 @@ describe('a site’s and a centre’s #31 facts (§6)', () => {
     await pullChanges(db, client);
 
     expect(await getDiveSite(db, 's9')).toMatchObject({ entry: [], siteTypes: [], altNames: [] });
+  });
+});
+
+/**
+ * **A pushed place's status is a wish, and the server's answer is what the phone keeps** (#54).
+ * File 10's trigger decides it, and the fake decides it with `reviewStatusOf`, its copy of that
+ * trigger; `supabase/tests/review.sql` runs the same cases against Postgres.
+ */
+describe('what a pushed place becomes (#54)', () => {
+  // The server's clock is ahead of the phone's here, so a push's answer lands under today's
+  // newer-wins rule (`applyPulledRows`). Writing the answer over the row whatever the clocks say is
+  // the push's own #54 change (the spec's *Late edits*).
+  beforeEach(() => {
+    server = new FakeSyncServer({ startAt: '2099-01-01T00:00:00.000Z' });
+    client = fakeSupabaseClient(server) as unknown as SupabaseClient;
+  });
+
+  it("a trusted diver's new site comes back active", async () => {
+    server.trusted.add(server.uid);
+    const site = await createDiveSite(db, { name: 'Shark Point', latitude: 27.85, longitude: 34.31 });
+
+    await pushPendingRows(db, client);
+
+    expect(server.row('dive_sites', site.id)).toMatchObject({
+      status: 'active',
+      approved_at: server.now(),
+      approved_via: 'trusted',
+    });
+    expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'active', dirty: false });
+  });
+
+  it("an untrusted diver's new site comes back in review", async () => {
+    const site = await createDiveSite(db, { name: 'Shark Point', latitude: 27.85, longitude: 34.31 });
+
+    await pushPendingRows(db, client);
+
+    expect(server.row('dive_sites', site.id)).toMatchObject({ status: 'pending', approved_at: null, approved_via: null });
+    expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'pending', dirty: false });
+  });
+
+  it("a guest's first push keeps private places private and shares a legacy active one", async () => {
+    // Review Focus 1: one place made on a build ≤ 16 (stored `active`), two made on this one
+    // (`private`), a dive at each, all going up at the first sign-in.
+    const legacy = await createDiveSite(db, { name: 'Legacy', latitude: 45.1, longitude: 14.2 });
+    const kept = await createDiveSite(db, { name: 'Kept', latitude: 45.2, longitude: 14.3 });
+    const unpinned = await createDiveSite(db, { name: 'Unpinned' });
+    await db.update(diveSites).set({ status: 'private' }).where(inArray(diveSites.id, [kept.id, unpinned.id]));
+    const places = [legacy, kept, unpinned];
+    const logged = await Promise.all(
+      places.map((site, index) => createDive(db, { date: `2026-11-0${index + 1}`, siteId: site.id, siteName: site.name })),
+    );
+
+    await pushPendingRows(db, client);
+
+    expect(places.map((site) => server.row('dive_sites', site.id)?.status)).toEqual(['pending', 'private', 'private']);
+    expect(logged.map((dive) => server.row('dives', dive.id)?.site_id)).toEqual(places.map((site) => site.id));
+    for (const [index, site] of places.entries()) {
+      expect(await storedRow(diveSites, site.id)).toMatchObject({ status: ['pending', 'private', 'private'][index], dirty: false });
+    }
+    expect((await listDives(db)).map((dive) => dive.siteId).sort()).toEqual(places.map((site) => site.id).sort());
+  });
+
+  it('answers my_standing with whether the caller is trusted, and nothing else', async () => {
+    expect(await client.rpc('my_standing')).toEqual({ data: { trusted: false }, error: null });
+    server.trusted.add(server.uid);
+    expect(await client.rpc('my_standing')).toEqual({ data: { trusted: true }, error: null });
   });
 });
 

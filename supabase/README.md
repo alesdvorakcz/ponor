@@ -840,6 +840,35 @@ After the paste, on the fresh database and the upgraded one:
 - `anon` can neither insert nor update a site or a centre.
 - The checks in the list above pass again, and so do the catalogue scripts' integration tests.
 
+### Applying #54 to a project that already has files 1–9
+
+\#54 checks a new place before it goes public. A pushed place's `status` is now the creator's wish
+(keep it to me, or share it), and file 10's trigger decides what is stored from it. So the push
+writes `status`, and `authenticated` needs INSERT and UPDATE on it on both catalogue tables: file
+3's grants, now with `status`. **Paste them and file 10 as one query, between one `begin;` and one
+`commit;`**: file 10 holds the trigger, and the grant without it would let a diver write `active` on
+their own place through REST. Pasted again it changes nothing, as #93's fourth block.
+
+```sql
+revoke insert, update on table public.dive_sites from authenticated;
+grant
+  insert (id, name, country, location, salinity, water_body, entry, max_depth_m, altitude_m,
+          site_types, suitable_for, alt_names, description, wreck_name, wreck_sunk_year, min_depth_m,
+          status, created_by, created_at, updated_at, deleted_at),
+  update (name, country, location, salinity, water_body, entry, max_depth_m, altitude_m,
+          site_types, suitable_for, alt_names, description, wreck_name, wreck_sunk_year, min_depth_m,
+          status, updated_at, deleted_at)
+  on table public.dive_sites to authenticated;
+
+revoke insert, update on table public.dive_centers from authenticated;
+grant
+  insert (id, name, country, location, website, address, phone, email, opening_hours, services,
+          agencies, description, status, created_by, created_at, updated_at, deleted_at),
+  update (name, country, location, website, address, phone, email, opening_hours, services,
+          agencies, description, status, updated_at, deleted_at)
+  on table public.dive_centers to authenticated;
+```
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its

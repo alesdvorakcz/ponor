@@ -1,3 +1,4 @@
+import { reviewStatusOf } from '../domain/reviewStatus';
 import { PULL_ONLY_TABLES, readMigrations } from './migrationSql';
 
 /**
@@ -29,8 +30,10 @@ import { PULL_ONLY_TABLES, readMigrations } from './migrationSql';
  *   insert, untouchable afterwards.
  * · **The owner columns are the server's.** `user_id` / `created_by` come from `auth.uid()`
  *   and the payload's are never read, which is why the device has no such column at all.
- * · **`status` / `merged_into` are refused from a client** (§5's merge queue is the admin's), and
- *   so are #91's `region_id`, `research` and `notice` (research's and the admin's).
+ * · **`merged_into` is refused from a client** (§5's merge queue is the admin's), and so are #91's
+ *   `region_id`, `research` and `notice` (research's and the admin's) and #54's review columns.
+ * · **A place's pushed `status` is a wish** (#54): `reviewStatusOf` decides what is stored, as file
+ *   10's trigger does, from the held row, the position and whether the caller is in `trusted`.
  * · **The watermark is deliberately a minute early** (§7.3, M2b), and `server_time` is the
  *   un-shifted clock beside it.
  * · **Tombstones travel as rows.** Nothing filters `deleted_at`.
@@ -84,17 +87,19 @@ const OWNER_COLUMNS: Record<string, string> = {
 const REVIEW_COLUMNS = ['approved_at', 'approved_via', 'rejected_at', 'rejection_note'] as const;
 
 /**
- * Columns the server writes and `push_changes` never takes from a device, **by table**: §5's merge
- * pair on the two community tables, #91's research columns on a site, and #54's review columns on both. A new row gets the column
- * default (`active`, or null), as in the SQL. By table because `status` is also a DIVE's column, and
- * that one push takes from the device, on insert and on update, laid over the held row like any
- * other key. Nothing on the phone reads it since #40; every write there stores `'logged'` and the
- * push carries it (`pendingDives`), so an edited legacy `'planned'` row ends as `'logged'` here too.
+ * Columns the server writes and `push_changes` never takes from a device, **by table**: §5's
+ * `merged_into` on the two community tables, #91's research columns on a site, and #54's review
+ * columns on both. A new row gets the column default (null), as in the SQL. A place's `status` is
+ * not here since #54: the push carries it as a wish and `REVIEWED_TABLES` decides it.
  */
 const SERVER_OWNED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
-  dive_sites: ['status', 'merged_into', 'region_id', 'research', 'notice', ...REVIEW_COLUMNS],
-  dive_centers: ['status', 'merged_into', ...REVIEW_COLUMNS],
+  dive_sites: ['merged_into', 'region_id', 'research', 'notice', ...REVIEW_COLUMNS],
+  dive_centers: ['merged_into', ...REVIEW_COLUMNS],
 };
+
+/** The tables whose pushed `status` file 10's trigger reads as a wish (#54). A dive's `status` is
+ * the device's, laid over the held row like any other key (#40). */
+const REVIEWED_TABLES = new Set(['dive_sites', 'dive_centers']);
 
 /** The tables `pull_changes` returns: the seven `push_changes` also takes, and #91's region list. */
 export const SERVER_TABLES = [
@@ -164,6 +169,9 @@ export class FakeSyncServer {
   private clock: number;
   /** Whose session the caller holds — a test signs somebody else in by setting it. */
   uid = '11111111-1111-7111-8111-111111111111';
+
+  /** The divers `is_trusted` says yes for (#54) — whatever the count or the admin's word made them. */
+  readonly trusted = new Set<string>();
 
   /**
    * `startAt` is the server's clock, and it is a knob because **§7's outcome genuinely depends
@@ -242,6 +250,8 @@ export class FakeSyncServer {
     if (rpc === 'delete_account') return this.deleteAccount(args);
     // #91: one site's document, or null — to a guest as to a diver, as the real one is granted.
     if (rpc === 'site_details') return { data: this.details.get(String(args.p_site_id)) ?? null, error: null };
+    // #54: the caller's standing, and nothing else.
+    if (rpc === 'my_standing') return { data: { trusted: this.trusted.has(this.uid) }, error: null };
     return { data: null, error: { message: `no function ${rpc}`, code: '42883' } };
   }
 
@@ -284,6 +294,8 @@ export class FakeSyncServer {
         for (const raw of rows as WireRow[]) {
           const id = table === 'profiles' ? this.uid : String(raw.id);
           const existing = this.table(table).get(id);
+          // The held row as it was, before the overlay below writes into it: what the trigger's `old` is.
+          const held = existing === undefined ? undefined : { ...existing };
           const stored = existing ?? this.blank(table);
           for (const [key, value] of Object.entries(raw)) {
             // What a client does not get to decide (M2b), each refused here as the SQL does.
@@ -297,6 +309,7 @@ export class FakeSyncServer {
           stored.updated_at = now;
           const owner = OWNER_COLUMNS[table];
           if (owner !== undefined) stored[owner] = this.uid;
+          if (REVIEWED_TABLES.has(table)) this.decideStatus(stored, held, now);
           this.table(table).set(id, stored);
           taken.push({ ...stored });
         }
@@ -305,6 +318,38 @@ export class FakeSyncServer {
     }
 
     return { server_time: now, changes: out };
+  }
+
+  /**
+   * File 10's trigger, on the row the push is about to store: the status it carries (the held one,
+   * or the pushed one laid over it) is the wish. `held` is the row as it was before this push. A
+   * position is the pair the SQL makes a point of: both halves, or none.
+   */
+  private decideStatus(stored: WireRow, held: WireRow | undefined, now: string): void {
+    const text = (value: unknown) => (typeof value === 'string' ? value : null);
+    const outcome = reviewStatusOf({
+      held:
+        held === undefined
+          ? null
+          : {
+              status: String(held.status),
+              approvedAt: text(held.approved_at),
+              rejectedAt: text(held.rejected_at),
+              createdBy: text(held.created_by),
+            },
+      wish: text(stored.status),
+      trusted: this.trusted.has(this.uid),
+      hasPosition: stored.latitude != null && stored.longitude != null,
+    });
+    if (outcome === 'held') {
+      stored.status = held?.status;
+      return;
+    }
+    stored.status = outcome.status;
+    if (outcome.approve) {
+      stored.approved_at = now;
+      stored.approved_via = 'trusted';
+    }
   }
 
   /**

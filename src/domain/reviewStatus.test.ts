@@ -1,0 +1,77 @@
+import { reviewStatusOf, type HeldPlace } from './reviewStatus';
+
+/**
+ * The fake server's copy of file 10's `place_review_status`, held to the same cases as
+ * `supabase/tests/review.sql` (#54). The names match that file's `\echo case:` lines, so a case
+ * changed on one side is easy to find on the other. The owner's own writes (Studio, the import)
+ * pass the trigger untouched and never reach this function, so that case has no row here.
+ */
+
+const WHEN = '2026-12-01T09:00:00.000Z';
+const held = (status: string, more: Partial<HeldPlace> = {}): HeldPlace => ({
+  status,
+  approvedAt: null,
+  rejectedAt: null,
+  createdBy: 'a-diver',
+  ...more,
+});
+
+const PENDING = { status: 'pending', approve: false } as const;
+const PRIVATE = { status: 'private', approve: false } as const;
+const PUBLIC = { status: 'active', approve: true } as const;
+
+describe('reviewStatusOf — what a pushed place becomes (#54)', () => {
+  it.each([
+    ['pending wish stays pending', null, 'pending', false, true, PENDING],
+    ['private wish stays private', null, 'private', true, true, PRIVATE],
+    ["an old build's active is a share", null, 'active', false, true, PENDING],
+    ['a word the server does not know is a share', null, 'published', false, true, PENDING],
+    ['a place pushed with no status is a share', null, null, false, true, PENDING],
+    ['trusted share is public', null, 'pending', true, true, PUBLIC],
+    ["trusted share is public, an old build's active too", null, 'active', true, true, PUBLIC],
+    ['share without a position stays private', null, 'pending', false, false, PRIVATE],
+    ["share without a position stays private, a trusted diver's too", null, 'active', true, false, PRIVATE],
+    [
+      'a rejected place shared again by a trusted diver goes to review',
+      held('private', { rejectedAt: WHEN }),
+      'pending',
+      true,
+      true,
+      PENDING,
+    ],
+    [
+      'a rejected place kept to its creator stays private',
+      held('private', { rejectedAt: WHEN }),
+      'private',
+      false,
+      true,
+      PRIVATE,
+    ],
+    ['removing the position of a place in review makes it private', held('pending'), 'pending', false, false, PRIVATE],
+    ['a place in review stays in review', held('pending'), 'pending', false, true, PENDING],
+    ['a place in review is taken back', held('pending'), 'private', false, true, PRIVATE],
+    ['a private place is shared', held('private'), 'pending', false, true, PENDING],
+    ['a place in review goes public once its creator is trusted', held('pending'), 'pending', true, true, PUBLIC],
+    // Review Focus 1: a guest's first push — one place from a build ≤ 16, two from this one.
+    ["a guest's first push shares a legacy active place", null, 'active', false, true, PENDING],
+    ["a guest's first push keeps a private place private", null, 'private', false, true, PRIVATE],
+    ["a guest's first push keeps a private place without a position private", null, 'private', false, false, PRIVATE],
+  ] as const)('%s', (_case, place, wish, trusted, hasPosition, expected) => {
+    expect(reviewStatusOf({ held: place, wish, trusted, hasPosition })).toEqual(expected);
+  });
+
+  it.each([
+    ['a public place', held('active', { approvedAt: WHEN })],
+    ['a merged place', held('merged')],
+    ['a hidden place', held('hidden')],
+    ['a merged place that was public', held('merged', { approvedAt: WHEN })],
+  ])('keeps %s as the server holds it, whatever is pushed', (_case, place) => {
+    for (const wish of ['private', 'pending', 'active', null]) {
+      for (const trusted of [false, true]) {
+        for (const hasPosition of [false, true]) {
+          expect(reviewStatusOf({ held: place, wish, trusted, hasPosition })).toBe('held');
+        }
+      }
+    }
+  });
+});

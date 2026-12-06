@@ -261,20 +261,25 @@ $$;
 --     place's region, verdict and notice. The rule below (a column changes only when the row
 --     carries its key) protects a column from a build that does not know it, not from one that
 --     does: a diver's unsent edit of their own site holds the null the phone had before research
---     ran, and would overwrite what research set. So push leaves all three alone, as `status`.
+--     ran, and would overwrite what research set. So push leaves all three alone.
 --   · dive_sites.source and dive_centers.source (#93) — where an imported place came from (`osm`).
 --     The import writes it; a phone never does, for the reason above, so push leaves it alone.
---   · dive_sites.status / merged_into and the same pair on dive_centers — §5 makes the merge
---     queue the ADMIN's, worked in Studio: "an admin setting status to merged with
---     merged_into pointing at the survivor". A device holding a stale catalogue copy must not
---     be able to undo that by pushing an unrelated edit to the same site, which is what
---     whole-row last-write-wins would otherwise do. §7's LWW is about one diver's own devices
---     disagreeing; these two columns have a third author. New rows get `status = 'active'`
---     from the column default.
+--   · dive_sites.merged_into and dive_centers.merged_into — §5 makes the merge queue the ADMIN's,
+--     worked in Studio: "an admin setting status to merged with merged_into pointing at the
+--     survivor". A device holding a stale catalogue copy must not be able to undo that by pushing
+--     an unrelated edit to the same site, which is what whole-row last-write-wins would otherwise
+--     do. §7's LWW is about one diver's own devices disagreeing; this column has a third author.
+--   · the review columns (#54) — `approved_at`, `approved_via`, `rejected_at`, `rejection_note`
+--     are the admin's and file 10's trigger's.
+--   · dive_sites.status and dive_centers.status ARE pushed since #54, and are not what is stored:
+--     the pushed value is the creator's WISH (keep it to me, or share it), and file 10's trigger
+--     decides the status from it, the diver's standing and the row the server holds. It keeps a
+--     public, merged or hidden place's status as the server holds it, so the admin's merge stands.
 --   Since #93 the grants enforce this list on the two community tables as well as the push's
 --   leaving it out: file 3 gives `authenticated` INSERT and UPDATE there only on the columns the
 --   two upserts below write, so a direct write of `source`, `research`, `notice`, `region_id`,
---   `status` or `merged_into` through REST is refused (42501). A column added to either upsert
+--   `merged_into` or a review column through REST is refused (42501), and a direct write of
+--   `status` meets the same trigger as the push. A column added to either upsert
 --   needs its grant in file 3 too, and src/db/syncRpcParity.test.ts fails until it has one.
 --   **On `dive_sites`/`dive_centers`, a column the push writes also needs its `grant insert (…),
 --   update (…) … to authenticated` in the issue's *Applying* paste, ahead of file 4.** A new column
@@ -577,7 +582,7 @@ begin
     insert into public.dive_sites as t (
       id, name, country, location, salinity, water_body, entry, max_depth_m,
       altitude_m, site_types, suitable_for, alt_names, description, wreck_name, wreck_sunk_year,
-      min_depth_m, created_by, created_at, updated_at, deleted_at
+      min_depth_m, status, created_by, created_at, updated_at, deleted_at
     )
     select
       (incoming.payload->>'id')::uuid, incoming.payload->>'name', incoming.payload->>'country',
@@ -593,7 +598,7 @@ begin
       public.sync_json_array(incoming.payload->'site_types'), incoming.payload->>'suitable_for',
       public.sync_json_array(incoming.payload->'alt_names'), incoming.payload->>'description',
       incoming.payload->>'wreck_name', (incoming.payload->>'wreck_sunk_year')::integer,
-      (incoming.payload->>'min_depth_m')::double precision,
+      (incoming.payload->>'min_depth_m')::double precision, incoming.payload->>'status',
       v_uid, coalesce((incoming.payload->>'created_at')::timestamptz, v_now), v_now,
       (incoming.payload->>'deleted_at')::timestamptz
     from incoming
@@ -604,7 +609,7 @@ begin
       site_types = excluded.site_types, suitable_for = excluded.suitable_for,
       alt_names = excluded.alt_names, description = excluded.description,
       wreck_name = excluded.wreck_name, wreck_sunk_year = excluded.wreck_sunk_year,
-      min_depth_m = excluded.min_depth_m,
+      min_depth_m = excluded.min_depth_m, status = excluded.status,
       updated_at = v_now, deleted_at = excluded.deleted_at
     returning t.*
   )
@@ -690,7 +695,7 @@ begin
   upserted as (
     insert into public.dive_centers as t (
       id, name, country, location, website,
-      address, phone, email, opening_hours, services, agencies, description,
+      address, phone, email, opening_hours, services, agencies, description, status,
       created_by, created_at, updated_at, deleted_at
     )
     select
@@ -706,7 +711,7 @@ begin
       incoming.payload->>'opening_hours',
       public.sync_json_array(incoming.payload->'services'),
       public.sync_json_array(incoming.payload->'agencies'),
-      incoming.payload->>'description',
+      incoming.payload->>'description', incoming.payload->>'status',
       v_uid, coalesce((incoming.payload->>'created_at')::timestamptz, v_now), v_now,
       (incoming.payload->>'deleted_at')::timestamptz
     from incoming
@@ -715,7 +720,7 @@ begin
       website = excluded.website,
       address = excluded.address, phone = excluded.phone, email = excluded.email,
       opening_hours = excluded.opening_hours, services = excluded.services,
-      agencies = excluded.agencies, description = excluded.description,
+      agencies = excluded.agencies, description = excluded.description, status = excluded.status,
       updated_at = v_now, deleted_at = excluded.deleted_at
     returning t.*
   )

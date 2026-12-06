@@ -171,7 +171,7 @@ create table if not exists public.dive_regions (
 -- (the shallowest depth, pairing with `max_depth_m`), `research` (verified · unclear · null, not
 -- researched yet) and `notice` (sensitive · prohibited · null). All nullable, words stored and never
 -- checked (§10). **`region_id`, `research` and `notice` are written by the research import and the
--- admin, never by a phone**: `push_changes` leaves them out as it leaves out `status`, and whoever
+-- admin, never by a phone**: `push_changes` leaves them out as it leaves out `merged_into`, and whoever
 -- writes one stamps `updated_at = now()` in the same update so every phone pulls it.
 --
 -- #93's `source` (on this table and `dive_centers`): `osm` for a place imported from OpenStreetMap,

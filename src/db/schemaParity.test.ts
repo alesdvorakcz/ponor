@@ -157,6 +157,8 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
   catalogue_provenance: "#91, for #76's import: where each imported place came from. See UNSYNCED_TABLES.",
   dive_site_facts: "#91: research's facts and evidence, for the admin. See UNSYNCED_TABLES.",
   dive_site_review_notes: "#91: research's doubts, for the admin's queue. See UNSYNCED_TABLES.",
+  contributors: "#54: the admin's word on a diver's trust, read by `is_trusted` alone. See UNSYNCED_TABLES.",
+  review_settings: '#54: how many approvals make a diver trusted, the admin\'s. See UNSYNCED_TABLES.',
 };
 
 /**
@@ -169,6 +171,8 @@ const CLOSED_TABLES: Record<string, string> = {
   catalogue_provenance: "The import's and the admin's, as the owner; no client has a reason to read it.",
   dive_site_facts: "The admin's (#56), as the owner. Its quotes are evidence, never content.",
   dive_site_review_notes: "The admin's queue, as the owner.",
+  contributors: "The admin's, in Studio. A diver learns their own standing through `my_standing` (file 10) alone.",
+  review_settings: "The admin's, in Studio; `is_trusted` reads it as the owner.",
 };
 
 /**
@@ -191,8 +195,8 @@ const GUEST_READ_TABLES: Record<string, string> = {
  * Which columns is src/db/syncRpcParity.test.ts's to check, against the push itself.
  */
 const COLUMN_GRANT_TABLES: Record<string, string> = {
-  dive_sites: '`source`, `research`, `notice`, `region_id`, `status`, `merged_into`, `approved_at`, `approved_via`, `rejected_at` and `rejection_note` are the import\'s and the admin\'s.',
-  dive_centers: '`source`, `status`, `merged_into`, `approved_at`, `approved_via`, `rejected_at` and `rejection_note` are the import\'s and the admin\'s.',
+  dive_sites: '`source`, `research`, `notice`, `region_id`, `merged_into`, `approved_at`, `approved_via`, `rejected_at` and `rejection_note` are the import\'s and the admin\'s; `status` is file 10\'s trigger\'s (#54).',
+  dive_centers: '`source`, `merged_into`, `approved_at`, `approved_via`, `rejected_at` and `rejection_note` are the import\'s and the admin\'s; `status` is file 10\'s trigger\'s (#54).',
 };
 
 /**
@@ -233,6 +237,11 @@ const ACCOUNT_DELETION: Record<string, { readonly action: 'cascade' | 'set null'
     action: 'set null',
     why: 'A suggestion is about a SITE, not about its author, and an admin may already have ' +
       'acted on it. Severing the author is the reversible choice; deleting the queue is not.',
+  },
+  'contributors.user_id': {
+    action: 'cascade',
+    why: "#54: the admin's word on one diver's trust is about that person alone, and an " +
+      'account that is gone has no standing left to keep.',
   },
 };
 
@@ -511,13 +520,14 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       columnDefinitions.filter((column) => /generated\s+(always|by default)\s+as\s+identity/.test(column.definition)),
     ).toEqual([]);
     // The only triggers are #59's two, which cut the community text to its caps and assign
-    // nothing else; textCapsParity.test.ts pins what they may touch, so ids and timestamps stay
-    // the client's and push_changes'. Any other trigger is refused here by name.
+    // nothing else (textCapsParity.test.ts pins what they may touch), and #54's two, which decide a
+    // place's status and its review columns and nothing else (reviewParity.test.ts). Ids and
+    // timestamps stay the client's and push_changes'. Any other trigger is refused here by name.
     expect(
       postgres.statements
         .filter((statement) => /^create (or replace )?trigger\b/i.test(statement))
         .map((statement) => /^create (?:or replace )?trigger (\S+)/i.exec(statement)?.[1]?.toLowerCase()),
-    ).toEqual(['dive_sites_text_caps', 'dive_centers_text_caps']);
+    ).toEqual(['dive_sites_text_caps', 'dive_centers_text_caps', 'dive_sites_review_status', 'dive_centers_review_status']);
   });
 
   it('lets a client-supplied created_at and updated_at stand (§2.5, §6)', () => {
@@ -720,7 +730,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // it, so created_by is nulled rather than cascaded — which is also why that column is
     // nullable while dives.user_id is not. M2c's `delete_account` is one `delete from
     // auth.users`, so THIS is the rule it fires: there is no second list of DELETE statements
-    // in the RPC, deliberately (§4.1), which makes these eight definitions load-bearing.
+    // in the RPC, deliberately (§4.1), which makes these nine definitions load-bearing.
     //
     // Read exhaustively out of the schema rather than from a hand list of tables. The version
     // this replaced named five tables and missed `profiles.id` entirely — its cascade could

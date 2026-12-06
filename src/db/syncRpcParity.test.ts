@@ -167,14 +167,14 @@ function exceptionHandler(): string {
 /** Schema columns `push_changes` deliberately does not let a client write. */
 const PUSH_WRITES_NEITHER: Record<string, Record<string, string>> = {
   dive_sites: {
-    status:
+    // `status` is pushed since #54, as the creator's wish; file 10's trigger decides what is stored,
+    // and keeps a merged or hidden place's status, so the admin's merge still stands.
+    merged_into:
       '§5 gives the merge queue to the ADMIN, worked in Supabase Studio: "an admin setting ' +
       '`status` to `merged` with `merged_into` pointing at the survivor". A device holding a ' +
       'stale catalogue copy must not undo that by pushing an unrelated edit to the same site, ' +
       "which is exactly what §7's whole-row last-write-wins would otherwise do — §7's LWW is " +
-      'about one diver\'s own devices disagreeing, and this column has a third author. A new ' +
-      "row still gets 'active' from the column default.",
-    merged_into: 'As `status`: the other half of §5\'s admin merge, and meaningless without it.',
+      "about one diver's own devices disagreeing, and this column has a third author.",
     region_id:
       "#91: research and the admin set a place's region, and a phone never does. The key rule " +
       "protects a column from a build that does not know it, but not from one that does: a diver's " +
@@ -195,8 +195,7 @@ const PUSH_WRITES_NEITHER: Record<string, Record<string, string>> = {
       'a made-up reason as the admin\'s own.',
   },
   dive_centers: {
-    status: 'As dive_sites.status — §5 covers "a site or center" in one sentence.',
-    merged_into: 'As dive_sites.merged_into.',
+    merged_into: 'As dive_sites.merged_into — §5 covers "a site or center" in one sentence.',
     source: 'As dive_sites.source — the import writes it, a phone never does.',
     approved_at: 'As dive_sites.approved_at.',
     approved_via: 'As dive_sites.approved_via.',
@@ -670,7 +669,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
       ...Object.values(PUSH_WRITES_NEITHER).flatMap((columns) => Object.values(columns)),
       ...Object.values(PAYLOAD_EXTRAS).flatMap((columns) => Object.values(columns)),
     ];
-    expect(reasons.length).toBe(21);
+    expect(reasons.length).toBe(19);
     expect(reasons.filter((reason) => reason.trim().length < 20)).toEqual([]);
   });
 });
@@ -1347,8 +1346,10 @@ describe("pull_catalogue — a guest's catalogue download (#28)", () => {
  * UPDATE on what it writes — and before #93 file 3 granted them on the whole table, which let a
  * creator write their own place's server-authored columns straight through REST: `source`,
  * `research`, `notice`, `region_id`, `status`, `merged_into`, the very columns the push leaves to
- * the import and the admin (`PUSH_WRITES_NEITHER`). File 3 now grants INSERT and UPDATE on exactly
- * the push's two column lists, and these tests hold the grant to the push from both ends: a column
+ * the import and the admin (`PUSH_WRITES_NEITHER`; `status` left that list in #54, when the push
+ * began carrying the creator's wish and file 10's trigger began deciding what is stored). File 3
+ * now grants INSERT and UPDATE on exactly the push's two column lists, and these tests hold the
+ * grant to the push from both ends: a column
  * added to the push without a grant fails here (and on the server, where the push would be
  * refused), and a column granted without being pushed fails here (and is a direct write nobody
  * reviews).
