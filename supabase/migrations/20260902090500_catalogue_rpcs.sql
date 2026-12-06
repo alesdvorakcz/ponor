@@ -22,7 +22,8 @@
 --                           and re-created there), and says which other name a match came
 --                           through (`matched_name`, beside each row).
 --   suggest_site_edit(...)  §5's "everyone else taps *suggest a correction*", landing in the
---                           review queue file 5 creates.
+--                           review queue file 5 creates; suggest_center_edit is the same for a
+--                           centre, and suggestible_fields(kind) is the one allow-list (#54).
 --   delete_account()        §8's in-app account deletion, "a hard App Store requirement".
 --
 -- It also carries the GIN trigram indexes: the two over names, which file 2 used to hold, and
@@ -800,7 +801,45 @@ $$;
 -- It returns the new row's id and nothing else. There is no reason to hand back a row the
 -- client already has in its hand, and a timestamp going out would have to be re-spelled
 -- through §7's `iso_z`; not returning one keeps that rule where it belongs.
+-- #54 (the phone's id, one list, centres). Both suggest functions below:
+--   * take `p_id`, the UUIDv7 the phone made when the diver pressed Send, and insert with `on conflict
+--     (id) do nothing`; a send whose answer was lost is sent again by the next sync and files once;
+--   * accept a public place only (`approved_at` set, status `active`, not deleted), so a place in
+--     review or hidden is refused with 23503: nobody but its creator can see it, and its creator
+--     edits it; a place merged since the diver wrote the suggestion files it on the survivor, one hop
+--     of `merged_into` (a merge makes no more, since `merge_place` refuses a survivor that is not public);
+--   * refuse `latitude`/`longitude` set to null: a suggestion may move a public place but never
+--     remove its position (22023);
+--   * read the allow-list from `suggestible_fields`, the one copy a later push and the catalogue
+--     import read too.
+-- The old signature goes: no build calls it, because the app had no suggest page before #54.
+drop function if exists public.suggest_site_edit(uuid, jsonb, text);
+
+create or replace function public.suggestible_fields(p_kind text)
+  returns text[]
+  language plpgsql
+  immutable
+  security invoker
+  set search_path = ''
+as $$
+begin
+  if p_kind = 'site' then
+    return array[
+      'name', 'country', 'latitude', 'longitude', 'salinity', 'water_body', 'entry', 'max_depth_m',
+      'altitude_m', 'site_types', 'suitable_for', 'alt_names', 'description', 'wreck_name', 'wreck_sunk_year'
+    ];
+  elsif p_kind = 'centre' then
+    return array[
+      'name', 'country', 'latitude', 'longitude', 'website', 'address', 'phone', 'email',
+      'opening_hours', 'services', 'agencies', 'description'
+    ];
+  end if;
+  raise exception 'suggestible_fields: unknown kind %', p_kind using errcode = '22023';
+end;
+$$;
+
 create or replace function public.suggest_site_edit(
+  p_id uuid,
   p_site_id uuid,
   p_fields jsonb default '{}'::jsonb,
   p_note text default null
@@ -815,12 +854,9 @@ declare
   v_uid uuid := (select auth.uid());
   v_fields jsonb := coalesce(p_fields, '{}'::jsonb);
   v_note text := nullif(btrim(coalesce(p_note, '')), '');
-  v_allowed constant text[] := array[
-    'name', 'country', 'latitude', 'longitude', 'salinity', 'water_body', 'entry', 'max_depth_m',
-    'altitude_m', 'site_types', 'suitable_for', 'alt_names', 'description', 'wreck_name', 'wreck_sunk_year'
-  ];
+  v_allowed constant text[] := public.suggestible_fields('site');
   v_unknown text;
-  v_id uuid;
+  v_target uuid;
 begin
   if v_uid is null then
     raise exception 'suggest_site_edit: no authenticated user' using errcode = '28000';
@@ -828,6 +864,11 @@ begin
 
   if jsonb_typeof(v_fields) <> 'object' then
     raise exception 'suggest_site_edit: fields must be a JSON object' using errcode = '22023';
+  end if;
+
+  if v_fields ? 'latitude' and jsonb_typeof(v_fields -> 'latitude') = 'null'
+     or v_fields ? 'longitude' and jsonb_typeof(v_fields -> 'longitude') = 'null' then
+    raise exception 'suggest_site_edit: a suggestion cannot remove a position' using errcode = '22023';
   end if;
 
   if v_fields = '{}'::jsonb and v_note is null then
@@ -844,12 +885,18 @@ begin
       using errcode = '42703';
   end if;
 
-  -- The site has to exist and be worth correcting. A suggestion against a merged or hidden
-  -- row is work an admin cannot act on: the row it names is not the one anybody sees.
-  if not exists (
+  -- The site has to exist and be public. A suggestion against a place in review or hidden is work
+  -- an admin cannot act on, and a merged one files on its survivor.
+  select case when s.status = 'merged' then s.merged_into else s.id end
+    into v_target
+    from public.dive_sites as s
+   where s.id = p_site_id;
+
+  if v_target is null or not exists (
     select 1
       from public.dive_sites as s
-     where s.id = p_site_id
+     where s.id = v_target
+       and s.approved_at is not null
        and s.status = 'active'
        and s.deleted_at is null
   ) then
@@ -858,11 +905,87 @@ begin
 
   -- `suggested_by` is written here rather than left to the column default so that the value
   -- the INSERT policy checks and the value this function intends are the same expression.
-  insert into public.site_edits (site_id, suggested_by, fields, note)
-    values (p_site_id, v_uid, v_fields, v_note)
-    returning id into v_id;
+  insert into public.site_edits (id, site_id, suggested_by, fields, note)
+    values (p_id, v_target, v_uid, v_fields, v_note)
+    on conflict (id) do nothing;
 
-  return jsonb_build_object('id', v_id);
+  return jsonb_build_object('id', p_id);
+end;
+$$;
+
+
+-- ─── suggest_center_edit — the same, for a dive centre (#54) ──────────────────────────────
+--
+-- Mirrors suggest_site_edit: the allow-list is `suggestible_fields('centre')`, the centre facts the
+-- push writes minus the server-authored columns; `latitude`/`longitude` are the wire pair, as there.
+create or replace function public.suggest_center_edit(
+  p_id uuid,
+  p_center_id uuid,
+  p_fields jsonb default '{}'::jsonb,
+  p_note text default null
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_fields jsonb := coalesce(p_fields, '{}'::jsonb);
+  v_note text := nullif(btrim(coalesce(p_note, '')), '');
+  v_allowed constant text[] := public.suggestible_fields('centre');
+  v_unknown text;
+  v_target uuid;
+begin
+  if v_uid is null then
+    raise exception 'suggest_center_edit: no authenticated user' using errcode = '28000';
+  end if;
+
+  if jsonb_typeof(v_fields) <> 'object' then
+    raise exception 'suggest_center_edit: fields must be a JSON object' using errcode = '22023';
+  end if;
+
+  if v_fields ? 'latitude' and jsonb_typeof(v_fields -> 'latitude') = 'null'
+     or v_fields ? 'longitude' and jsonb_typeof(v_fields -> 'longitude') = 'null' then
+    raise exception 'suggest_center_edit: a suggestion cannot remove a position' using errcode = '22023';
+  end if;
+
+  if v_fields = '{}'::jsonb and v_note is null then
+    raise exception 'suggest_center_edit: a suggestion needs a field or a note' using errcode = '22023';
+  end if;
+
+  select string_agg(distinct k.key, ', ' order by k.key)
+    into v_unknown
+    from jsonb_object_keys(v_fields) as k(key)
+   where k.key <> all (v_allowed);
+
+  if v_unknown is not null then
+    raise exception 'suggest_center_edit: % is not a fact a suggestion may propose', v_unknown
+      using errcode = '42703';
+  end if;
+
+  select case when c.status = 'merged' then c.merged_into else c.id end
+    into v_target
+    from public.dive_centers as c
+   where c.id = p_center_id;
+
+  if v_target is null or not exists (
+    select 1
+      from public.dive_centers as c
+     where c.id = v_target
+       and c.approved_at is not null
+       and c.status = 'active'
+       and c.deleted_at is null
+  ) then
+    raise exception 'suggest_center_edit: no active centre %', p_center_id using errcode = '23503';
+  end if;
+
+  insert into public.center_edits (id, center_id, suggested_by, fields, note)
+    values (p_id, v_target, v_uid, v_fields, v_note)
+    on conflict (id) do nothing;
+
+  return jsonb_build_object('id', p_id);
 end;
 $$;
 
@@ -1002,7 +1125,9 @@ revoke all on function public.best_alt_name(jsonb, text) from public;
 revoke all on function public.search_sites(text, double precision, double precision, double precision, integer) from public;
 revoke all on function public.search_centers(text, double precision, double precision, double precision, integer) from public;
 revoke all on function public.similar_sites(text, jsonb, double precision, double precision, double precision, uuid, integer) from public;
-revoke all on function public.suggest_site_edit(uuid, jsonb, text) from public;
+revoke all on function public.suggestible_fields(text) from public;
+revoke all on function public.suggest_site_edit(uuid, uuid, jsonb, text) from public;
+revoke all on function public.suggest_center_edit(uuid, uuid, jsonb, text) from public;
 revoke all on function public.delete_account() from public;
 
 grant execute on function public.name_fold(text) to anon, authenticated;
@@ -1014,5 +1139,7 @@ grant execute on function public.best_alt_name(jsonb, text) to anon, authenticat
 grant execute on function public.search_sites(text, double precision, double precision, double precision, integer) to anon, authenticated;
 grant execute on function public.search_centers(text, double precision, double precision, double precision, integer) to anon, authenticated;
 grant execute on function public.similar_sites(text, jsonb, double precision, double precision, double precision, uuid, integer) to anon, authenticated;
-grant execute on function public.suggest_site_edit(uuid, jsonb, text) to authenticated;
+grant execute on function public.suggestible_fields(text) to authenticated;
+grant execute on function public.suggest_site_edit(uuid, uuid, jsonb, text) to authenticated;
+grant execute on function public.suggest_center_edit(uuid, uuid, jsonb, text) to authenticated;
 grant execute on function public.delete_account() to authenticated;

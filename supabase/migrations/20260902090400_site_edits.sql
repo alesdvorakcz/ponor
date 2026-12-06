@@ -77,6 +77,9 @@ create table if not exists public.site_edits (
   suggested_by uuid default auth.uid() references auth.users (id) on delete set null,
   fields jsonb not null default '{}'::jsonb,
   note text,
+  -- #54: where a suggestion came from. null = a diver pressed Send; 'late edit' = the push turned
+  -- an edit of a public place into one; 'import' = the catalogue import filed a disagreement.
+  origin text,
   status text not null default 'open',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -88,6 +91,24 @@ create table if not exists public.site_edits (
 create index if not exists site_edits_status_created_at_idx on public.site_edits (status, created_at);
 create index if not exists site_edits_site_id_idx on public.site_edits (site_id);
 create index if not exists site_edits_suggested_by_idx on public.site_edits (suggested_by);
+
+-- #54: the same table for dive centres, the same decisions (the header's, above), the same
+-- shape. `fields` is keyed by the `dive_centers` columns `suggestible_fields('centre')` names.
+create table if not exists public.center_edits (
+  id uuid primary key default gen_random_uuid(),
+  center_id uuid not null references public.dive_centers (id),
+  suggested_by uuid default auth.uid() references auth.users (id) on delete set null,
+  fields jsonb not null default '{}'::jsonb,
+  note text,
+  origin text,
+  status text not null default 'open',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists center_edits_status_created_at_idx on public.center_edits (status, created_at);
+create index if not exists center_edits_center_id_idx on public.center_edits (center_id);
+create index if not exists center_edits_suggested_by_idx on public.center_edits (suggested_by);
 
 -- ─── Row-Level Security ──────────────────────────────────────────────────────────────
 -- The same three moves file 3 makes on every other table: enable RLS, revoke everything
@@ -103,6 +124,10 @@ alter table public.site_edits enable row level security;
 revoke all on table public.site_edits from anon, authenticated;
 grant select, insert on table public.site_edits to authenticated;
 
+alter table public.center_edits enable row level security;
+revoke all on table public.center_edits from anon, authenticated;
+grant select, insert on table public.center_edits to authenticated;
+
 -- Your own suggestions, and only ever your own. A site's creator sees nothing here; see
 -- decision 1 in the header for why that is a decision rather than an oversight.
 drop policy if exists site_edits_select_own on public.site_edits;
@@ -115,6 +140,16 @@ create policy site_edits_select_own on public.site_edits
 -- an admin reads these to decide whether to change a public record.
 drop policy if exists site_edits_insert_own on public.site_edits;
 create policy site_edits_insert_own on public.site_edits
+  for insert to authenticated
+  with check (suggested_by = (select auth.uid()));
+
+drop policy if exists center_edits_select_own on public.center_edits;
+create policy center_edits_select_own on public.center_edits
+  for select to authenticated
+  using (suggested_by = (select auth.uid()));
+
+drop policy if exists center_edits_insert_own on public.center_edits;
+create policy center_edits_insert_own on public.center_edits
   for insert to authenticated
   with check (suggested_by = (select auth.uid()));
 

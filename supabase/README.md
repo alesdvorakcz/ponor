@@ -911,6 +911,17 @@ create policy dive_centers_update_creator on public.dive_centers
   with check (created_by = (select auth.uid()));
 ```
 
+**Suggestions.** `site_edits` gains `origin` (`null` for a diver's suggestion, `'late edit'` from the
+push, `'import'` from the catalogue import), and a dive centre gets its own queue, `center_edits`, with
+the same two policies and the same grant. **Paste this alter first, then file 4 (it creates `center_edits`
+and its policies) and file 6** (it drops the old three-argument `suggest_site_edit` and creates
+`suggestible_fields`, the new `suggest_site_edit` and `suggest_center_edit`, with their grants). No
+build before this one calls the old signature.
+
+```sql
+alter table public.site_edits add column if not exists origin text;
+```
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its

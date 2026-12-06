@@ -146,6 +146,9 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
     'queue" — created by M2c, which also found that §6\'s table list never mentioned it. ' +
     'Written by `suggest_site_edit`, read by an admin in Studio, and never synced: a ' +
     'suggestion is made online about a row the device already has. See UNSYNCED_TABLES.',
+  center_edits:
+    "#54's suggestions for dive centres, the twin of `site_edits`: written by `suggest_center_edit`, " +
+    'read by an admin in Studio, never synced. See UNSYNCED_TABLES.',
   site_duplicate_suspicions:
     "§5's \"flags likely duplicates for a one-tap merge by the creator\", created by M2q — " +
     'the place a SUSPICION lives, which §6 gave `dive_sites` no room for: `status` and ' +
@@ -247,6 +250,11 @@ const ACCOUNT_DELETION: Record<string, { readonly action: 'cascade' | 'set null'
     action: 'set null',
     why: 'A suggestion is about a SITE, not about its author, and an admin may already have ' +
       'acted on it. Severing the author is the reversible choice; deleting the queue is not.',
+  },
+  'center_edits.suggested_by': {
+    action: 'set null',
+    why: "As site_edits.suggested_by: a suggestion is about a centre, not about its author, and an admin " +
+      'may already have acted on it.',
   },
   'contributors.user_id': {
     action: 'cascade',

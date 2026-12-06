@@ -1,5 +1,5 @@
 import { reviewStatusOf } from '../domain/reviewStatus';
-import { PULL_ONLY_TABLES, readMigrations } from './migrationSql';
+import { PULL_ONLY_TABLES, readMigrationFile, readMigrations } from './migrationSql';
 
 /**
  * **A fake `push_changes`/`pull_changes`, because there is no real one anybody here can reach.**
@@ -163,6 +163,25 @@ export interface RpcCall {
 /** A row as it travels: every column of the table, nulls included. */
 export type WireRow = Record<string, unknown>;
 
+/** The two allow-lists `suggestible_fields` answers (#54), read out of file 6 so the fake has no copy. */
+function suggestibleFields(kind: 'site' | 'centre'): readonly string[] {
+  const body = readMigrationFile('20260902090500_catalogue_rpcs.sql');
+  const list = new RegExp(`p_kind = '${kind}' then\\s*return array\\[([^\\]]*)\\]`).exec(body)?.[1];
+  if (list === undefined) throw new Error(`fakeSyncServer: no suggestible_fields list for ${kind}`);
+  return [...list.matchAll(/'([a-z_]+)'/g)].map((match) => match[1] as string);
+}
+
+/** A suggestion as the server files it (#54): `site_edits` and `center_edits` in one shape. */
+export interface FiledEdit {
+  readonly id: string;
+  readonly target: string;
+  readonly suggested_by: string;
+  readonly fields: Record<string, unknown>;
+  readonly note: string | null;
+  readonly origin: string | null;
+  readonly status: 'open';
+}
+
 export class FakeSyncServer {
   /** Every call made to it, in order — what a test asserts a client did rather than inferred. */
   readonly calls: RpcCall[] = [];
@@ -174,6 +193,8 @@ export class FakeSyncServer {
   /** `site_details`' documents, by site id (#91) — what file 9's `dive_site_details` renders,
    *  answered as put, so a `field_sources` key (#93) comes back too. */
   private readonly details = new Map<string, unknown>();
+  /** Suggestions filed by `suggest_site_edit` / `suggest_center_edit`, by the phone's id (#54). */
+  private readonly filed = { site: new Map<string, FiledEdit>(), center: new Map<string, FiledEdit>() };
   private clock: number;
   /** Whose session the caller holds — a test signs somebody else in by setting it. */
   uid = '11111111-1111-7111-8111-111111111111';
@@ -226,6 +247,11 @@ export class FakeSyncServer {
     return [...this.table(table).values()];
   }
 
+  /** The suggestions filed so far, oldest first — what a test asserts a send actually filed (#54). */
+  edits(kind: 'site' | 'center'): FiledEdit[] {
+    return [...this.filed[kind].values()];
+  }
+
   row(table: ServerTable, id: string): WireRow | undefined {
     return this.table(table).get(id);
   }
@@ -263,7 +289,61 @@ export class FakeSyncServer {
     if (rpc === 'site_details') return { data: this.details.get(String(args.p_site_id)) ?? null, error: null };
     // #54: the caller's standing, and nothing else.
     if (rpc === 'my_standing') return { data: { trusted: this.trusted.has(this.uid) }, error: null };
+    if (rpc === 'suggest_site_edit') return this.suggest('site', args);
+    if (rpc === 'suggest_center_edit') return this.suggest('center', args);
     return { data: null, error: { message: `no function ${rpc}`, code: '42883' } };
+  }
+
+  /** `suggest_site_edit` and `suggest_center_edit` (#54): the same rules and errors, in the same
+   * order. Idempotent by the phone's id; a merged place files on its survivor, one hop. */
+  private suggest(kind: 'site' | 'center', args: Record<string, unknown>): RpcResult {
+    const name = kind === 'site' ? 'suggest_site_edit' : 'suggest_center_edit';
+    const refuse = (code: string, message: string): RpcResult => ({ data: null, error: { code, message: `${name}: ${message}` } });
+    if (this.noAccount) return refuse('28000', 'no authenticated user');
+    const fields = (args.p_fields ?? {}) as unknown;
+    if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) {
+      return refuse('22023', 'fields must be a JSON object');
+    }
+    const record = fields as Record<string, unknown>;
+    if (record.latitude === null || record.longitude === null) {
+      return refuse('22023', 'a suggestion cannot remove a position');
+    }
+    const note = typeof args.p_note === 'string' && args.p_note.trim() !== '' ? args.p_note.trim() : null;
+    if (Object.keys(record).length === 0 && note === null) return refuse('22023', 'a suggestion needs a field or a note');
+    const allowed = suggestibleFields(kind === 'site' ? 'site' : 'centre');
+    const unknown = Object.keys(record).filter((key) => !allowed.includes(key)).sort();
+    if (unknown.length > 0) return refuse('42703', `${unknown.join(', ')} is not a fact a suggestion may propose`);
+
+    const table = kind === 'site' ? 'dive_sites' : 'dive_centers';
+    const asked = String(args[kind === 'site' ? 'p_site_id' : 'p_center_id']);
+    const held = this.row(table, asked);
+    // A place only its creator may see is as good as absent to everyone else.
+    const seen = (row: WireRow | undefined): WireRow | undefined =>
+      row !== undefined && (row.approved_at != null || row.created_by === this.uid) ? row : undefined;
+    const first = seen(held);
+    const target = first?.status === 'merged' && first.merged_into != null ? seen(this.row(table, String(first.merged_into))) : first;
+    if (
+      target === undefined ||
+      target.approved_at == null ||
+      target.status !== 'active' ||
+      target.deleted_at != null
+    ) {
+      return refuse('23503', `no active ${kind === 'site' ? 'site' : 'centre'} ${asked}`);
+    }
+
+    const id = String(args.p_id);
+    if (!this.filed[kind].has(id)) {
+      this.filed[kind].set(id, {
+        id,
+        target: String(target.id),
+        suggested_by: this.uid,
+        fields: record,
+        note,
+        origin: null,
+        status: 'open',
+      });
+    }
+    return { data: { id }, error: null };
   }
 
   private table(name: string): Map<string, WireRow> {

@@ -618,3 +618,197 @@ do $$ declare
     'a hidden place that was never public reached someone other than its creator';
   assert never = any (test.ids(mine #> '{changes,dive_sites}')), 'a hidden place that was never public did not reach its creator';
 end $$;
+
+\echo case: setup for site suggestions
+do $$ declare a uuid := test.diver('a6000000-0000-0000-0000-000000000002'); begin
+  insert into public.dive_sites (id, name, created_by, status, approved_at, approved_via, merged_into) values
+    ('d5000000-0000-0000-0000-000000000001', 'Public site', a, 'active', now(), 'import', null),
+    ('d5000000-0000-0000-0000-000000000002', 'Merged site', a, 'merged', now(), 'import', 'd5000000-0000-0000-0000-000000000001'),
+    ('d5000000-0000-0000-0000-000000000003', 'Pending site', a, 'pending', null, null, null),
+    ('d5000000-0000-0000-0000-000000000004', 'Hidden site', a, 'hidden', now(), 'import', null);
+  perform test.diver('a6000000-0000-0000-0000-000000000001');
+end $$;
+
+\echo case: a site suggestion sent twice with one id is filed once
+do $$ declare r1 jsonb; r2 jsonb; n integer; begin
+  perform test.as_user('a6000000-0000-0000-0000-000000000001');
+  r1 := public.suggest_site_edit('d5100000-0000-0000-0000-000000000001', 'd5000000-0000-0000-0000-000000000001', '{"name": "Better"}', 'note');
+  r2 := public.suggest_site_edit('d5100000-0000-0000-0000-000000000001', 'd5000000-0000-0000-0000-000000000001', '{"name": "Better"}', 'note');
+  n := (select count(*) from public.site_edits where site_id = 'd5000000-0000-0000-0000-000000000001');
+  perform test.as_owner();
+  assert r1 = r2 and r1 ->> 'id' = 'd5100000-0000-0000-0000-000000000001', 'the answer is not the id the phone sent';
+  assert n = 1, format('a suggestion sent twice was filed %s times', n);
+end $$;
+
+\echo case: a site suggestion on a merged place lands on the survivor
+do $$ declare t uuid; begin
+  perform test.as_user('a6000000-0000-0000-0000-000000000001');
+  perform public.suggest_site_edit('d5100000-0000-0000-0000-000000000002', 'd5000000-0000-0000-0000-000000000002', '{}', 'late');
+  perform test.as_owner();
+  t := (select site_id from public.site_edits where id = 'd5100000-0000-0000-0000-000000000002');
+  assert t = 'd5000000-0000-0000-0000-000000000001', 'a suggestion on a merged place did not land on the survivor';
+end $$;
+
+\echo case: a hidden or never-public site refuses with 23503
+do $$ declare c text; begin
+  perform test.as_user('a6000000-0000-0000-0000-000000000001');
+  foreach c in array array['d5000000-0000-0000-0000-000000000003', 'd5000000-0000-0000-0000-000000000004', 'd5999999-0000-0000-0000-000000000009'] loop
+    begin
+      perform public.suggest_site_edit(gen_random_uuid(), c::uuid, '{}', 'x');
+      perform test.as_owner();
+      assert false, format('a suggestion on %s was accepted', c);
+    exception when sqlstate '23503' then null;
+    end;
+  end loop;
+  perform test.as_owner();
+end $$;
+
+\echo case: a null latitude on a site suggestion refuses with 22023
+do $$ begin
+  perform test.as_user('a6000000-0000-0000-0000-000000000001');
+  begin
+    perform public.suggest_site_edit(gen_random_uuid(), 'd5000000-0000-0000-0000-000000000001', '{"latitude": null, "longitude": 1}', null);
+    perform test.as_owner();
+    assert false, 'a null latitude was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+  perform test.as_owner();
+end $$;
+
+\echo case: an unknown field on a site suggestion refuses with 42703
+do $$ begin
+  perform test.as_user('a6000000-0000-0000-0000-000000000001');
+  begin
+    perform public.suggest_site_edit(gen_random_uuid(), 'd5000000-0000-0000-0000-000000000001', '{"status": 1}', null);
+    perform test.as_owner();
+    assert false, 'an unknown field was accepted';
+  exception when sqlstate '42703' then null;
+  end;
+  perform test.as_owner();
+end $$;
+
+\echo case: a guest cannot suggest a site edit
+do $$ begin
+  perform test.as_guest();
+  begin
+    perform public.suggest_site_edit(gen_random_uuid(), 'd5000000-0000-0000-0000-000000000001', '{}', 'x');
+    perform test.as_owner();
+    assert false, 'a guest filed a suggestion';
+  exception when sqlstate '42501' or sqlstate '28000' then null;
+  end;
+  perform test.as_owner();
+end $$;
+
+\echo case: another diver cannot read my site suggestion
+do $$ declare mine integer; theirs integer; begin
+  perform test.as_user('a6000000-0000-0000-0000-000000000001');
+  mine := (select count(*) from public.site_edits);
+  perform test.as_user('a6000000-0000-0000-0000-000000000002');
+  theirs := (select count(*) from public.site_edits);
+  perform test.as_owner();
+  assert mine = 2, format('the author sees %s of their two suggestions', mine);
+  assert theirs = 0, format('another diver reads %s suggestions', theirs);
+end $$;
+
+\echo case: setup for centre suggestions
+do $$ declare a uuid := test.diver('a6000000-0000-0000-0000-000000000004'); begin
+  insert into public.dive_centers (id, name, created_by, status, approved_at, approved_via, merged_into) values
+    ('d6000000-0000-0000-0000-000000000001', 'Public centre', a, 'active', now(), 'import', null),
+    ('d6000000-0000-0000-0000-000000000002', 'Merged centre', a, 'merged', now(), 'import', 'd6000000-0000-0000-0000-000000000001'),
+    ('d6000000-0000-0000-0000-000000000003', 'Pending centre', a, 'pending', null, null, null),
+    ('d6000000-0000-0000-0000-000000000004', 'Hidden centre', a, 'hidden', now(), 'import', null);
+  perform test.diver('a6000000-0000-0000-0000-000000000003');
+end $$;
+
+\echo case: a centre suggestion sent twice with one id is filed once
+do $$ declare r1 jsonb; r2 jsonb; n integer; begin
+  perform test.as_user('a6000000-0000-0000-0000-000000000003');
+  r1 := public.suggest_center_edit('d6100000-0000-0000-0000-000000000001', 'd6000000-0000-0000-0000-000000000001', '{"name": "Better"}', 'note');
+  r2 := public.suggest_center_edit('d6100000-0000-0000-0000-000000000001', 'd6000000-0000-0000-0000-000000000001', '{"name": "Better"}', 'note');
+  n := (select count(*) from public.center_edits where center_id = 'd6000000-0000-0000-0000-000000000001');
+  perform test.as_owner();
+  assert r1 = r2 and r1 ->> 'id' = 'd6100000-0000-0000-0000-000000000001', 'the answer is not the id the phone sent';
+  assert n = 1, format('a suggestion sent twice was filed %s times', n);
+end $$;
+
+\echo case: a centre suggestion on a merged place lands on the survivor
+do $$ declare t uuid; begin
+  perform test.as_user('a6000000-0000-0000-0000-000000000003');
+  perform public.suggest_center_edit('d6100000-0000-0000-0000-000000000002', 'd6000000-0000-0000-0000-000000000002', '{}', 'late');
+  perform test.as_owner();
+  t := (select center_id from public.center_edits where id = 'd6100000-0000-0000-0000-000000000002');
+  assert t = 'd6000000-0000-0000-0000-000000000001', 'a suggestion on a merged place did not land on the survivor';
+end $$;
+
+\echo case: a hidden or never-public centre refuses with 23503
+do $$ declare c text; begin
+  perform test.as_user('a6000000-0000-0000-0000-000000000003');
+  foreach c in array array['d6000000-0000-0000-0000-000000000003', 'd6000000-0000-0000-0000-000000000004', 'd6999999-0000-0000-0000-000000000009'] loop
+    begin
+      perform public.suggest_center_edit(gen_random_uuid(), c::uuid, '{}', 'x');
+      perform test.as_owner();
+      assert false, format('a suggestion on %s was accepted', c);
+    exception when sqlstate '23503' then null;
+    end;
+  end loop;
+  perform test.as_owner();
+end $$;
+
+\echo case: a null latitude on a centre suggestion refuses with 22023
+do $$ begin
+  perform test.as_user('a6000000-0000-0000-0000-000000000003');
+  begin
+    perform public.suggest_center_edit(gen_random_uuid(), 'd6000000-0000-0000-0000-000000000001', '{"latitude": null, "longitude": 1}', null);
+    perform test.as_owner();
+    assert false, 'a null latitude was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+  perform test.as_owner();
+end $$;
+
+\echo case: an unknown field on a centre suggestion refuses with 42703
+do $$ begin
+  perform test.as_user('a6000000-0000-0000-0000-000000000003');
+  begin
+    perform public.suggest_center_edit(gen_random_uuid(), 'd6000000-0000-0000-0000-000000000001', '{"status": 1}', null);
+    perform test.as_owner();
+    assert false, 'an unknown field was accepted';
+  exception when sqlstate '42703' then null;
+  end;
+  perform test.as_owner();
+end $$;
+
+\echo case: a guest cannot suggest a centre edit
+do $$ begin
+  perform test.as_guest();
+  begin
+    perform public.suggest_center_edit(gen_random_uuid(), 'd6000000-0000-0000-0000-000000000001', '{}', 'x');
+    perform test.as_owner();
+    assert false, 'a guest filed a suggestion';
+  exception when sqlstate '42501' or sqlstate '28000' then null;
+  end;
+  perform test.as_owner();
+end $$;
+
+\echo case: another diver cannot read my centre suggestion
+do $$ declare mine integer; theirs integer; begin
+  perform test.as_user('a6000000-0000-0000-0000-000000000003');
+  mine := (select count(*) from public.center_edits);
+  perform test.as_user('a6000000-0000-0000-0000-000000000004');
+  theirs := (select count(*) from public.center_edits);
+  perform test.as_owner();
+  assert mine = 2, format('the author sees %s of their two suggestions', mine);
+  assert theirs = 0, format('another diver reads %s suggestions', theirs);
+end $$;
+
+\echo case: suggestible_fields names the allow-lists and refuses an unknown kind
+do $$ begin
+  assert cardinality(public.suggestible_fields('site')) = 15, 'the site list is not 15 keys';
+  assert public.suggestible_fields('centre') = array['name', 'country', 'latitude', 'longitude', 'website', 'address',
+    'phone', 'email', 'opening_hours', 'services', 'agencies', 'description'], 'the centre list differs from the spec';
+  begin
+    perform public.suggestible_fields('dive');
+    assert false, 'an unknown kind was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+end $$;

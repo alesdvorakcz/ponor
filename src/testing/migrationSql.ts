@@ -43,6 +43,10 @@ import path from 'node:path';
  * fails as loudly as a missing one — an exception list you have to edit deliberately.
  */
 export const UNSYNCED_TABLES: Record<string, string> = {
+  center_edits:
+    "#54's suggestions for dive centres, the twin of `site_edits` and unsynced for the same reasons: " +
+    'filed online by `suggest_center_edit`, read by an admin, never pushed or pulled, no SQLite ' +
+    'counterpart and no `deleted_at`.',
   site_edits:
     "§5's review queue (M2c). A suggestion is made online by an RPC call, about a row the " +
     'device already has, and is read by an admin in Studio — so it is never pushed, never ' +

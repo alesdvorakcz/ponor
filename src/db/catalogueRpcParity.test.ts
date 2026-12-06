@@ -72,6 +72,8 @@ const search = fn('public.search_sites');
 const searchCenters = fn('public.search_centers');
 const similar = fn('public.similar_sites');
 const suggest = fn('public.suggest_site_edit');
+const suggestCentre = fn('public.suggest_center_edit');
+const suggestible = fn('public.suggestible_fields');
 const deleteAccount = fn('public.delete_account');
 
 /**
@@ -130,6 +132,8 @@ const TABLE_ALIASES: Record<string, Record<string, string>> = {
   'public.search_centers': { c: 'dive_centers' },
   'public.similar_sites': { s: 'dive_sites' },
   'public.suggest_site_edit': { s: 'dive_sites' },
+  'public.suggest_center_edit': { c: 'dive_centers' },
+  'public.suggestible_fields': {},
   'public.delete_account': { s: 'dive_sites', c: 'dive_centers' },
 };
 
@@ -155,6 +159,10 @@ const OTHER_ALIASES: Record<string, Record<string, string>> = {
     k: '`jsonb_object_keys(v_fields) as k(key)` — the payload\'s own keys, checked against the ' +
       'allow-list rather than against a table.',
   },
+  'public.suggest_center_edit': {
+    k: '`jsonb_object_keys(v_fields) as k(key)`, as in suggest_site_edit — the payload\'s own keys.',
+  },
+  'public.suggestible_fields': {},
   'public.delete_account': {
     u: '`auth.users`, Supabase\'s own table. Its columns are not in these migrations and this ' +
       'repository must never assume more about it than `id`.',
@@ -235,7 +243,9 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
       'public.search_centers',
       'public.search_sites',
       'public.similar_sites',
+      'public.suggest_center_edit',
       'public.suggest_site_edit',
+      'public.suggestible_fields',
     ]);
 
     const defined = [...rpc.functions, ...sync.functions].map((declared) =>
@@ -258,7 +268,7 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
     // does not apply, and the catalogue is then readable by anyone who can call the function —
     // which is the decision M2a deliberately took the other way, on the grounds that opening it
     // later is two statements and closing it after a scrape is not possible at all.
-    for (const declared of [...CATALOGUE_READS, suggest, floor, nameFold, foldedNames, altNamesFold, altNameSimilarity, bestAltName]) {
+    for (const declared of [...CATALOGUE_READS, suggest, suggestCentre, suggestible, floor, nameFold, foldedNames, altNamesFold, altNameSimilarity, bestAltName]) {
       expect(`${declared.name}: ${declared.attributes}`).toContain('security invoker');
       expect(`${declared.name}: ${declared.attributes}`).not.toContain('security definer');
     }
@@ -312,6 +322,8 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
         .sort(),
     ).toEqual([...GUEST_CALLABLE].sort());
     expect(GUEST_CALLABLE).not.toContain('public.suggest_site_edit');
+    expect(GUEST_CALLABLE).not.toContain('public.suggest_center_edit');
+    expect(GUEST_CALLABLE).not.toContain('public.suggestible_fields');
     expect(GUEST_CALLABLE).not.toContain('public.delete_account');
   });
 
@@ -323,7 +335,7 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
       expect(`${declared.name}: ${declared.body}`).not.toContain('28000');
     }
     // A suggestion and an account deletion still need an account, and refuse loudly without one.
-    for (const declared of [suggest, deleteAccount]) {
+    for (const declared of [suggest, suggestCentre, deleteAccount]) {
       expect(`${declared.name}: ${declared.body}`).toMatch(/if v_uid is null then raise exception/);
       expect(declared.body).toMatch(/v_uid uuid := \(select auth\.uid\(\)\)/);
     }
@@ -375,7 +387,7 @@ describe('delete_account — what goes, what stays (DESIGN.md §5, §8)', () => 
     // defaults and everyone's map marker with it. The tables are read from the schema — they
     // are the ones whose `auth.users` reference is `on delete set null` — so this cannot pass
     // by checking a table that no longer needs checking.
-    expect(COMMUNITY_TABLES).toEqual(['dive_centers', 'dive_sites', 'site_edits']);
+    expect(COMMUNITY_TABLES).toEqual(['center_edits', 'dive_centers', 'dive_sites', 'site_edits']);
 
     const statements = statementsOf(deleteAccount.body);
     const dml = statements.filter((statement) => /^(insert|update|delete|truncate)\b/.test(statement));
@@ -467,8 +479,12 @@ describe('search_sites and similar_sites (DESIGN.md §2.3, §5)', () => {
       expect(`${declared.name}: ${declared.body}`).not.toContain(`${alias}.status = 'active'`);
     }
     // The site a suggestion names has to be one an admin can act on, for the same reason.
-    expect(suggest.body).toContain("s.status = 'active'");
-    expect(suggest.body).toContain('s.deleted_at is null');
+    // And a public one (#54): its creator edits a place in review, so a suggestion on it is no one's to read.
+    for (const [declared, alias] of [[suggest, 's'], [suggestCentre, 'c']] as const) {
+      expect(declared.body).toContain(`${alias}.status = 'active'`);
+      expect(declared.body).toContain(`${alias}.deleted_at is null`);
+      expect(declared.body).toContain(`${alias}.approved_at is not null`);
+    }
   });
 
   it('writes the fuzzy cut-off exactly once, for both of its readers (§4.1)', () => {
@@ -599,7 +615,11 @@ describe('search_sites and similar_sites (DESIGN.md §2.3, §5)', () => {
     const OLD = 'public.similar_sites(text, double precision, double precision, double precision, uuid, integer)';
     const statements = rpc.statements.map((statement) => statement.toLowerCase());
     const drops = statements.filter((statement) => statement.startsWith('drop function'));
-    expect(drops).toEqual([`drop function if exists ${OLD}`]);
+    // #54: the other drop is the old three-argument `suggest_site_edit`, replaced by the one that takes the phone's id.
+    expect(drops).toEqual([
+      `drop function if exists ${OLD}`,
+      'drop function if exists public.suggest_site_edit(uuid, jsonb, text)',
+    ]);
     const created = statements.findIndex((statement) =>
       statement.startsWith('create or replace function public.similar_sites('),
     );
@@ -693,6 +713,7 @@ describe('the accent fold, on both sides and in the index (DESIGN.md §10, §2.3
       'public.folded_names',
       'public.name_fold',
       'public.name_match_floor',
+      'public.suggestible_fields',
     ]);
     for (const declared of [foldedNames, altNamesFold, altNameSimilarity, bestAltName]) {
       expect(`${declared.name}: ${declared.attributes}`).toContain('parallel safe');
@@ -920,9 +941,12 @@ describe('the accent fold, on both sides and in the index (DESIGN.md §10, §2.3
 
 describe('suggest_site_edit and the review queue (DESIGN.md §5)', () => {
   /** The allow-list, read out of the SQL rather than restated here. */
-  const allowed = splitTopLevel(
-    /v_allowed constant text\[\] := array\[([\s\S]*?)\]/.exec(suggest.body)?.[1] ?? '',
-  ).map((entry) => entry.replace(/'/g, '').trim());
+  const listOf = (kind: string): string[] =>
+    splitTopLevel(
+      new RegExp(`p_kind = '${kind}' then\\s*return array\\[([\\s\\S]*?)\\]`).exec(suggestible.body)?.[1] ?? '',
+    ).map((entry) => entry.replace(/'/g, '').trim());
+  const allowed = listOf('site');
+  const allowedCentre = listOf('centre');
 
   /**
    * Everything a suggestion may NOT propose, with the reason each. Together with `allowed`
@@ -972,6 +996,52 @@ describe('suggest_site_edit and the review queue (DESIGN.md §5)', () => {
     // And the list is enforced rather than decorative.
     expect(suggest.body).toContain('where k.key <> all (v_allowed)');
     expect(suggest.body).toMatch(/if v_unknown is not null then\s*raise exception/);
+    // One copy of each list: both functions read theirs from `suggestible_fields`.
+    expect(suggest.body).toContain("v_allowed constant text[] := public.suggestible_fields('site')");
+    expect(suggestCentre.body).toContain("v_allowed constant text[] := public.suggestible_fields('centre')");
+    expect(suggestCentre.body).toContain('where k.key <> all (v_allowed)');
+    expect(suggestible.body).toMatch(/raise exception[^;]*using errcode = '22023'/);
+  });
+
+  /** What a suggestion for a centre may not propose, with the reason; as REFUSED, for `dive_centers`. */
+  const REFUSED_CENTRE: Record<string, string> = {
+    id: 'Identity. A suggestion proposes facts about a centre, never which centre it is.',
+    location: 'The pair `latitude`/`longitude` is on the wire; the geometry is composed server-side.',
+    source: "#93: where an imported place came from, the import's and never a diver's to propose.",
+    created_by: "Ownership is never a client's to propose.",
+    status: "The admin's, as for a site: a suggestion must not hide or merge a centre.",
+    merged_into: 'As `status`, the other half of the admin merge.',
+    approved_at: "#54: when the place went public, the review functions' to stamp.",
+    approved_via: "#54: how the place went public, the server's.",
+    rejected_at: "#54: when an admin turned the place down, the admin's alone.",
+    rejection_note: "#54: the admin's words to the creator, never a suggestion's to write.",
+    created_at: 'Bookkeeping (§6), owned by the server.',
+    updated_at: 'Bookkeeping (§6): the push alone stamps it.',
+    deleted_at: "A tombstone is §7's, not a fact about a centre.",
+  };
+
+  it('may propose exactly the centre facts the push writes, and every column is accounted for', () => {
+    expect(allowedCentre.length).toBeGreaterThan(5);
+    expect([...allowedCentre, ...Object.keys(REFUSED_CENTRE)].sort()).toEqual(
+      [...schemaColumns('dive_centers'), 'latitude', 'longitude'].sort(),
+    );
+    expect(allowedCentre.filter((key) => key in REFUSED_CENTRE)).toEqual([]);
+    expect(Object.values(REFUSED_CENTRE).filter((reason) => reason.trim().length < 20)).toEqual([]);
+  });
+
+  it('answers the phone\'s id, files once, and follows a merge one hop (#54)', () => {
+    for (const [declared, table, target] of [
+      [suggest, 'site_edits', 'site_id'],
+      [suggestCentre, 'center_edits', 'center_id'],
+    ] as const) {
+      expect(declared.args).toMatch(/^\s*p_id uuid,/);
+      expect(declared.body).toContain(`insert into public.${table} (id, ${target}, suggested_by, fields, note)`);
+      expect(declared.body).toContain('on conflict (id) do nothing');
+      expect(declared.body).toContain("jsonb_build_object('id', p_id)");
+      expect(declared.body).toContain('case when');
+      expect(declared.body).toContain('merged_into');
+      expect(declared.body).toMatch(/jsonb_typeof\(v_fields -> 'latitude'\) = 'null'/);
+    }
   });
 
   it('lets a suggestion propose every fact #31 adds to a site', () => {
@@ -987,8 +1057,9 @@ describe('suggest_site_edit and the review queue (DESIGN.md §5)', () => {
     // The INSERT policy checks `suggested_by = auth.uid()`; writing `v_uid` here rather than
     // leaning on the column default means the value the policy checks and the value this
     // function intends are the same expression.
-    expect(suggest.body).toContain('insert into public.site_edits (site_id, suggested_by, fields, note)');
-    expect(suggest.body).toContain('values (p_site_id, v_uid, v_fields, v_note)');
+    expect(suggest.body).toContain('insert into public.site_edits (id, site_id, suggested_by, fields, note)');
+    expect(suggest.body).toContain('values (p_id, v_target, v_uid, v_fields, v_note)');
+    expect(suggestCentre.body).toContain('values (p_id, v_target, v_uid, v_fields, v_note)');
   });
 
   it('takes a note or a field, and refuses neither-of-them (§1)', () => {
@@ -1024,6 +1095,20 @@ describe('suggest_site_edit and the review queue (DESIGN.md §5)', () => {
       (statement) => /^grant\b/i.test(statement) && /public\.site_edits\b/.test(statement),
     );
     expect(grants).toEqual(['grant select, insert on table public.site_edits to authenticated']);
+
+    // The centres' twin, the same two policies and the same grant.
+    const centrePolicies = schema.statements.filter(
+      (statement) => /^create policy\b/i.test(statement) && /public\.center_edits\b/.test(statement),
+    );
+    expect(centrePolicies).toEqual([
+      'create policy center_edits_select_own on public.center_edits for select to authenticated ' +
+        'using (suggested_by = (select auth.uid()))',
+      'create policy center_edits_insert_own on public.center_edits for insert to authenticated ' +
+        'with check (suggested_by = (select auth.uid()))',
+    ]);
+    expect(
+      schema.statements.filter((statement) => /^grant\b/i.test(statement) && /public\.center_edits\b/.test(statement)),
+    ).toEqual(['grant select, insert on table public.center_edits to authenticated']);
   });
 });
 
@@ -1108,10 +1193,10 @@ describe('the names these functions use exist (DESIGN.md §6)', () => {
     }
   });
 
-  it('leaves the id of a suggestion to the column default (§6)', () => {
-    // §6: ids are client-generated UUIDv7 so that an offline row never needs re-mapping. A
-    // suggestion cannot be made offline — it is an RPC call — so its id comes from the table's
-    // own default and this file generates none, which keeps one owner for that rule.
+  it('takes the id of a suggestion from the phone and generates none (§6, #54)', () => {
+    // §6: ids are client-generated UUIDv7. Since #54 a suggestion is queued on the phone and sent
+    // when there is signal, so the phone makes its id and the function files it once
+    // (`on conflict (id) do nothing`); this file generates none, which keeps one owner for that rule.
     expect(rpc.statements.join(' ')).not.toMatch(/gen_random_uuid|uuid_generate/i);
   });
 });
