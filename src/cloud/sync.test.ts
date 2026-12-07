@@ -13,6 +13,7 @@ import {
   listDiveCenters,
   listDiveSites,
   pendingDiveSites,
+  setPlaceSharing,
   wipeDiveCenters,
   wipeDiveSites,
 } from '../db/catalogue';
@@ -1826,6 +1827,43 @@ describe('what a pushed place becomes (#54)', () => {
     expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'private', latitude: null, dirty: false });
   });
 
+  it('an edit made offline while the admin rejected the place comes back not added, with the note', async () => {
+    // PR #127's review: the phone pushes before it pulls, so its edit still says `pending`. Without
+    // the rejection on the row that share is stale, and the place stays as the admin left it.
+    const site = await createDiveSite(db, { name: 'Vela Draga', latitude: 45.1, longitude: 14.2 }, 'pending');
+    await pushPendingRows(db, client);
+    const rejected = server.now();
+    server.seed('dive_sites', { ...server.row('dive_sites', site.id), status: 'private', rejected_at: rejected, rejection_note: 'Wrong lake', updated_at: rejected });
+
+    await db.update(diveSites).set({ name: 'Vela Draga Bay', ...stampLocalWrite() }).where(eq(diveSites.id, site.id));
+    await pushPendingRows(db, client);
+
+    expect(server.row('dive_sites', site.id)).toMatchObject({ name: 'Vela Draga Bay', status: 'private', rejection_note: 'Wrong lake' });
+    expect(await storedRow(diveSites, site.id)).toMatchObject({
+      name: 'Vela Draga Bay',
+      status: 'private',
+      rejectedAt: rejected,
+      rejectionNote: 'Wrong lake',
+      dirty: false,
+    });
+  });
+
+  it('a share of a rejected place from a phone that has pulled the rejection goes back to review', async () => {
+    const site = await createDiveSite(db, { name: 'Vela Draga', latitude: 45.1, longitude: 14.2 }, 'pending');
+    await pushPendingRows(db, client);
+    // Later than the phone's own write, which this machine's clock stamped, so the pull takes it.
+    const rejected = new Date(Date.parse((await storedRow(diveSites, site.id)).updatedAt) + 60_000).toISOString();
+    server.seed('dive_sites', { ...server.row('dive_sites', site.id), status: 'private', rejected_at: rejected, rejection_note: 'Wrong lake', updated_at: rejected });
+    await pullChanges(db, client);
+    expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'private', rejectedAt: rejected });
+
+    await setPlaceSharing(db, 'site', site.id, 'pending');
+    await pushPendingRows(db, client);
+
+    expect(server.row('dive_sites', site.id)).toMatchObject({ status: 'pending', rejected_at: rejected, approved_at: null });
+    expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'pending', dirty: false });
+  });
+
   it('answers my_standing with whether the caller is trusted, and nothing else', async () => {
     expect(await client.rpc('my_standing')).toEqual({ data: { trusted: false }, error: null });
     server.trusted.add(server.uid);
@@ -1980,9 +2018,10 @@ describe('who sees a place (#54)', () => {
 
   it('no place reaches a phone with its approval stamps: a pull, a guest download, a push answer', async () => {
     // `approved_via` would tell every phone which divers are trusted; `sync_site` keeps both stamps
-    // on the server. `rejected_at` goes: the creator's phone needs it (a bare time, accepted, §10).
+    // on the server. `rejected_at` goes: the creator's phone needs it while the place is not public,
+    // and the approval clears it (§10).
     server.seed('dive_sites', wireRow('dive_sites', { id: 'trusted', name: 'Shark Point', created_by: someoneElse, approved_via: 'trusted' }));
-    server.seed('dive_sites', wireRow('dive_sites', { id: 'mine', name: 'Our Reef', created_by: server.uid, approved_via: 'review', rejected_at: '2026-12-01T10:00:00.000Z' }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'mine', name: 'Our Reef', created_by: server.uid, approved_via: 'review' }));
     server.seed('dive_centers', wireRow('dive_centers', { id: 'emperor', name: 'Emperor', created_by: someoneElse, approved_via: 'import' }));
     const guest = fakeSupabaseClient(server, { session: null }) as unknown as SupabaseClient;
 
@@ -2001,7 +2040,7 @@ describe('who sees a place (#54)', () => {
     }
     // Stored on the server all the same, and still what holds the late edit back.
     expect(server.row('dive_sites', 'mine')).toMatchObject({ name: 'Our Reef', approved_via: 'review' });
-    expect(answered.changes.dive_sites?.[0]).toMatchObject({ id: 'mine', name: 'Our Reef', rejected_at: '2026-12-01T10:00:00.000Z' });
+    expect(answered.changes.dive_sites?.[0]).toMatchObject({ id: 'mine', name: 'Our Reef', rejected_at: null });
   });
 });
 

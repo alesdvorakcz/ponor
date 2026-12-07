@@ -449,7 +449,7 @@ export class FakeSyncServer {
           stored.updated_at = now;
           const owner = OWNER_COLUMNS[table];
           if (owner !== undefined) stored[owner] = this.uid;
-          if (REVIEWED_TABLES.has(table)) this.decideStatus(stored, held, now);
+          if (REVIEWED_TABLES.has(table)) this.decideStatus(stored, held, raw, now);
           this.table(table).set(id, stored);
           taken.push(onWire(table, stored));
         }
@@ -490,9 +490,11 @@ export class FakeSyncServer {
   /**
    * File 10's trigger, on the row the push is about to store: the status it carries (the held one,
    * or the pushed one laid over it) is the wish. `held` is the row as it was before this push. A
-   * position is the pair the SQL makes a point of: both halves, or none.
+   * position is the pair the SQL makes a point of: both halves, or none. `pushed` is the row as the
+   * phone sent it, whose `rejected_at` says which rejection it has seen (file 4's step before the
+   * trigger).
    */
-  private decideStatus(stored: WireRow, held: WireRow | undefined, now: string): void {
+  private decideStatus(stored: WireRow, held: WireRow | undefined, pushed: WireRow, now: string): void {
     const text = (value: unknown) => (typeof value === 'string' ? value : null);
     const outcome = reviewStatusOf({
       held:
@@ -508,6 +510,7 @@ export class FakeSyncServer {
       trusted: this.trusted.has(this.uid),
       hasPosition: stored.latitude != null && stored.longitude != null,
       deleted: stored.deleted_at != null,
+      seenRejectedAt: text(pushed.rejected_at),
     });
     if (outcome === 'held') {
       stored.status = held?.status;

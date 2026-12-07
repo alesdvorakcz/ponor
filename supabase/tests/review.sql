@@ -101,6 +101,14 @@ $$;
 create function test.pushed(p_changes jsonb) returns jsonb language sql as $$
   select public.push_changes(p_changes);
 $$;
+-- The rejection a phone holds once it has pulled the place, as the pull renders it (`to_jsonb`), for
+-- the caller's own place: a push that shares a rejected place counts only with it (file 4).
+create function test.seen(p_id uuid) returns jsonb language sql as $$
+  select jsonb_build_object('rejected_at', coalesce(
+    (select to_jsonb(s.rejected_at) from public.dive_sites as s where s.id = p_id),
+    (select to_jsonb(c.rejected_at) from public.dive_centers as c where c.id = p_id),
+    'null'::jsonb));
+$$;
 grant execute on all functions in schema test to anon, authenticated;
 
 \echo case: pending wish stays pending
@@ -174,11 +182,78 @@ do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000006'); s uu
     values (s, 'Turned down', extensions.st_setsrid(extensions.st_makepoint(14.2, 45.1), 4326)::extensions.geography,
             u, 'private', rejected, 'Not a dive site');
   perform test.as_user(u);
-  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.1, 14.2))));
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.1, 14.2) || test.seen(s))));
   perform test.as_owner();
   assert (select status from public.dive_sites where id = s) = 'pending', 'a rejected place shared again by a trusted diver did not go to review';
   assert (select approved_at is null and rejected_at = rejected and rejection_note = 'Not a dive site' from public.dive_sites where id = s),
     'sharing a rejected place again lost its rejection or approved it';
+end $$;
+
+\echo case: a share from a phone that has not seen the rejection keeps the place private
+do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000061');
+  s uuid := 'b3000000-0000-0000-0000-000000000061'; c uuid := 'c3000000-0000-0000-0000-000000000061'; answer jsonb; begin
+  perform test.as_user(u);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.6, 14.6)),
+                                         'dive_centers', jsonb_build_array(test.place(c, 'pending', 45.6, 14.6))));
+  perform test.as_owner();
+  perform public.reject_place('site', s, 'Wrong lake');
+  perform public.reject_place('centre', c, 'Closed');
+  -- The phone renamed both offline, chips untouched: its rows still say `pending` and hold no rejection.
+  perform test.as_user(u);
+  answer := test.pushed(jsonb_build_object(
+    'dive_sites', jsonb_build_array(test.place(s, 'pending', 45.6, 14.6) || '{"name": "Renamed offline", "rejected_at": null}'),
+    'dive_centers', jsonb_build_array(test.place(c, 'pending', 45.6, 14.6) || '{"name": "Renamed offline"}')));
+  perform test.as_owner();
+  assert (select status = 'private' and rejected_at is not null and rejection_note = 'Wrong lake' and name = 'Renamed offline'
+            from public.dive_sites where id = s), 'a stale share undid the rejection of a site, or the edit was lost';
+  assert (select status = 'private' and rejected_at is not null and rejection_note = 'Closed' and name = 'Renamed offline'
+            from public.dive_centers where id = c), 'a stale share undid the rejection of a centre, or the edit was lost';
+  assert (select e ->> 'status' = 'private' and e ->> 'rejection_note' = 'Wrong lake'
+            from jsonb_array_elements(answer #> '{changes,dive_sites}') as e where (e ->> 'id')::uuid = s),
+    'the push''s answer does not tell the phone its site was rejected';
+end $$;
+
+\echo case: a rejected place shared again and taken back keeps its rejection, and trust does not skip it
+do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000063'); s uuid := 'b3000000-0000-0000-0000-000000000063'; begin
+  perform test.as_user(u);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.8, 14.8))));
+  perform test.as_owner();
+  perform public.reject_place('site', s, 'Wrong lake');
+  perform test.as_user(u);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.8, 14.8) || test.seen(s))));
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'private', 45.8, 14.8) || test.seen(s))));
+  perform test.as_owner();
+  assert (select status = 'private' and rejected_at is not null and rejection_note = 'Wrong lake' from public.dive_sites where id = s),
+    'taking back a rejected place shared again lost its rejection';
+  -- Were it cleared, sharing, taking back and sharing again would let a trusted diver past a rejection.
+  insert into public.contributors (user_id, trust) values (u, 'always');
+  perform test.as_user(u);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.8, 14.8) || test.seen(s))));
+  perform test.as_owner();
+  assert (select status = 'pending' and approved_at is null from public.dive_sites where id = s),
+    'a trusted diver got a rejected place past the review by taking it back first';
+end $$;
+
+\echo case: a share from a phone that has seen only an earlier rejection keeps the place private
+do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000062'); s uuid := 'b3000000-0000-0000-0000-000000000062';
+  first jsonb; begin
+  perform test.as_user(u);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.7, 14.7))));
+  perform test.as_owner();
+  perform public.reject_place('site', s, 'Where is the entry?');
+  -- One transaction has one now(): the first rejection is backdated so the second differs from it.
+  update public.dive_sites set rejected_at = now() - interval '1 day' where id = s;
+  perform test.as_user(u);
+  first := test.seen(s);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.7, 14.7) || first)));
+  perform test.as_owner();
+  assert (select status from public.dive_sites where id = s) = 'pending', 'a share after seeing the rejection did not go to review';
+  perform public.reject_place('site', s, 'Still no entry');
+  perform test.as_user(u);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.7, 14.7) || first)));
+  perform test.as_owner();
+  assert (select status = 'private' and rejection_note = 'Still no entry' from public.dive_sites where id = s),
+    'a share that had seen only the first rejection undid the second';
 end $$;
 
 \echo case: removing the position of a place in review makes it private
@@ -1138,7 +1213,7 @@ do $$ declare u uuid := test.diver('a7000000-0000-0000-0000-000000000003');
             from public.dive_centers where id = c), 'a centre rejected without a note is not private with no note';
   perform test.as_user(u);
   seen := (select count(*) from public.dive_sites where id = s and rejection_note is not null);
-  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.3, 14.3))));
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 45.3, 14.3) || test.seen(s))));
   perform test.as_owner();
   assert seen = 1, 'the creator cannot read the note on their rejected site';
   assert (select status from public.dive_sites where id = s) = 'pending', 'a rejected site shared again is not in review';
@@ -1333,7 +1408,7 @@ do $$ declare a uuid := test.diver('a7000000-0000-0000-0000-000000000011'); b uu
   perform test.as_owner();
   perform public.reject_place('site', s, 'Please add the entry point.');
   perform test.as_user(a);
-  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 46.3, 15.3) || '{"description": "Entry from the jetty"}')));
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 46.3, 15.3) || test.seen(s) || '{"description": "Entry from the jetty"}')));
   perform test.as_owner();
   assert (select status = 'pending' and rejection_note = 'Please add the entry point.' from public.dive_sites where id = s),
     'the re-shared place is not in review with its note';
@@ -1503,7 +1578,7 @@ do $$ declare a uuid := test.diver('a8000000-0000-0000-0000-000000000001'); b uu
   perform test.as_owner();
   perform public.reject_place('site', s, 'Where is the entry?');
   perform test.as_user(a);
-  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 46.5, 15.5) || '{"name": "Stamp Reef"}')));
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 46.5, 15.5) || test.seen(s) || '{"name": "Stamp Reef"}')));
   perform test.as_owner();
   perform public.approve_place('site', s);
   perform public.approve_place('centre', c);

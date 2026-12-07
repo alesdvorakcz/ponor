@@ -73,7 +73,29 @@ describe('reviewStatusOf — what a pushed place becomes (#54)', () => {
     ['a tombstone of a place in review keeps its status whatever it carries', held('pending'), 'private', false, true, true, PENDING],
     ['a tombstone of a private place stays private', held('private'), 'pending', true, true, true, PRIVATE],
   ] as const)('%s', (_case, place, wish, trusted, hasPosition, deleted, expected) => {
-    expect(reviewStatusOf({ held: place, wish, trusted, hasPosition, deleted })).toEqual(expected);
+    // The phone has pulled what the server holds, so it has seen any rejection there is.
+    const seenRejectedAt = place?.rejectedAt ?? null;
+    expect(reviewStatusOf({ held: place, wish, trusted, hasPosition, deleted, seenRejectedAt })).toEqual(expected);
+  });
+
+  // file 4's step before the trigger: a share of a rejected place counts only from a phone that has seen the rejection.
+  const EARLIER = '2026-11-30T09:00:00.000Z';
+  it.each([
+    ['a share from a phone that has not seen the rejection keeps the place private', null, false],
+    ["a share from a phone that has not seen the rejection keeps the place private, a trusted diver's too", null, true],
+    ['a share from a phone that has seen only an earlier rejection keeps the place private', EARLIER, false],
+  ] as const)('%s', (_case, seenRejectedAt, trusted) => {
+    const place = held('private', { rejectedAt: WHEN });
+    expect(reviewStatusOf({ held: place, wish: 'pending', trusted, hasPosition: true, deleted: false, seenRejectedAt })).toEqual(
+      PRIVATE,
+    );
+  });
+
+  it('counts a share from a phone holding the rejection in another spelling of the same instant', () => {
+    const place = held('private', { rejectedAt: '2026-12-01T09:00:00.000+00:00' });
+    expect(
+      reviewStatusOf({ held: place, wish: 'pending', trusted: false, hasPosition: true, deleted: false, seenRejectedAt: WHEN }),
+    ).toEqual(PENDING);
   });
 
   it.each([
@@ -86,7 +108,7 @@ describe('reviewStatusOf — what a pushed place becomes (#54)', () => {
       for (const trusted of [false, true]) {
         for (const hasPosition of [false, true]) {
           for (const deleted of [false, true]) {
-            expect(reviewStatusOf({ held: place, wish, trusted, hasPosition, deleted })).toBe('held');
+            expect(reviewStatusOf({ held: place, wish, trusted, hasPosition, deleted, seenRejectedAt: null })).toBe('held');
           }
         }
       }

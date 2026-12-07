@@ -640,8 +640,20 @@ begin
   perform public.file_late_edit('site', (late.value->>'id')::uuid, late.value->'fields')
      from jsonb_array_elements(v_late) as late(value);
 
+  -- A SHARE COUNTS ON A REJECTED PLACE ONLY FROM A PHONE THAT HAS SEEN THE REJECTION (#54, found
+  -- in PR #127's review). A phone pushes before it pulls, so an edit made offline while the admin
+  -- turned the place down still carries the `pending` the phone last knew — a stale share, which
+  -- file 10's trigger would read as sharing the place again: back in review, its note never seen.
+  -- The pushed row carries the `rejected_at` the phone holds (it is pulled, so it is on the wire,
+  -- and never written: file 3 grants it to no client). Unless it is the held one, the place stays
+  -- `private` and the trigger sees no share. The phone stores the value `to_jsonb` gave it, to the
+  -- microsecond, so the two compare as instants; a phone that holds none (a build ≤ 16 among
+  -- them) has seen no rejection.
   with incoming as (
-    select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value as payload
+    select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value
+           || case when held.status = 'private' and held.rejected_at is not null
+                        and (pushed.value->>'rejected_at')::timestamptz is distinct from held.rejected_at
+                   then '{"status": "private"}'::jsonb else '{}'::jsonb end as payload
       from jsonb_array_elements(coalesce(v_changes->'dive_sites', '[]'::jsonb)) as pushed(value)
       left join public.dive_sites as held on held.id = (pushed.value->>'id')::uuid
      where (pushed.value->>'id')::uuid <> all (v_held || v_hidden)
@@ -788,8 +800,12 @@ begin
   perform public.file_late_edit('centre', (late.value->>'id')::uuid, late.value->'fields')
      from jsonb_array_elements(v_late) as late(value);
 
+  -- A share of a rejected centre counts only from a phone that has seen the rejection, as for sites.
   with incoming as (
-    select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value as payload
+    select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value
+           || case when held.status = 'private' and held.rejected_at is not null
+                        and (pushed.value->>'rejected_at')::timestamptz is distinct from held.rejected_at
+                   then '{"status": "private"}'::jsonb else '{}'::jsonb end as payload
       from jsonb_array_elements(coalesce(v_changes->'dive_centers', '[]'::jsonb)) as pushed(value)
       left join public.dive_centers as held on held.id = (pushed.value->>'id')::uuid
      where (pushed.value->>'id')::uuid <> all (v_held || v_hidden)
