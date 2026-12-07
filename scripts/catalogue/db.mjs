@@ -190,7 +190,8 @@ export const readState = async (client) => {
       `select id, ${columns.join(', ')},
               extensions.st_y(location::extensions.geometry) as lat,
               extensions.st_x(location::extensions.geometry) as lon,
-              merged_into, deleted_at, updated_at::text as read_at
+              merged_into, deleted_at, updated_at::text as read_at,
+              (approved_at is null or approved_via is null or rejected_at is not null or rejection_note is not null) as unreviewed
          from public.${table}
         where id in (select place_id from public.catalogue_provenance where place_table = $1)`,
       [table],
@@ -200,7 +201,7 @@ export const readState = async (client) => {
       values.location = row.lat === null ? null : { latitude: row.lat, longitude: row.lon };
       // `readAt` is `updated_at` as Postgres spells it, microseconds and all, so a write can check the
       // row is still the one this run read (a JS Date would drop the microseconds).
-      places.set(row.id, { table, values, merged_into: row.merged_into, deleted_at: row.deleted_at, readAt: row.read_at });
+      places.set(row.id, { table, values, merged_into: row.merged_into, deleted_at: row.deleted_at, unreviewed: row.unreviewed, readAt: row.read_at });
     }
   }
 
@@ -311,8 +312,8 @@ export const inTransaction = async (client, write) => {
 const insertPlaces = (table, rows) => {
   const columns = Object.keys(TYPES[table]);
   return [
-    `insert into public.${table} (id, location, ${columns.join(', ')}, created_by, created_at, updated_at)
-     select r.id, ${POINT}, ${columns.map((c) => `r.${c}`).join(', ')}, null, clock_timestamp(), clock_timestamp()
+    `insert into public.${table} (id, location, ${columns.join(', ')}, created_by, created_at, updated_at, approved_at, approved_via)
+     select r.id, ${POINT}, ${columns.map((c) => `r.${c}`).join(', ')}, null, clock_timestamp(), clock_timestamp(), clock_timestamp(), 'import'
        from ${recordset({ id: 'uuid', lat: 'double precision', lon: 'double precision', ...TYPES[table] })}`,
     rows,
   ];
@@ -344,12 +345,38 @@ const updatePlaces = async (run, table, rows, extra = '') => {
 /** A planned update or restore as the record `updatePlaces` sends. */
 const updateRecord = (row) => ({ ...placeRecord(row.id, row.values), read_at: row.readAt ?? null });
 
+const QUEUES = [
+  ['dive_sites', 'site_edits', 'site_id'],
+  ['dive_centers', 'center_edits', 'center_id'],
+];
+
+/**
+ * The run's suggestions (plan.mjs) into the review queue (#54): one row per place, nobody's
+ * (`suggested_by` null), `origin` `import`, the place's source key as its note, open. No phone pulls
+ * these tables, so they take no part in the stamps.
+ */
+const insertSuggestions = async (run, suggestions) => {
+  for (const [table, queue, column] of QUEUES) {
+    const rows = suggestions
+      .filter((suggestion) => suggestion.table === table)
+      .map((suggestion) => ({ place_id: suggestion.placeId, fields: suggestion.fields, note: suggestion.sourceKey }));
+    for (const chunk of chunks(rows)) {
+      await run(
+        `insert into public.${queue} (${column}, suggested_by, fields, note, origin)
+         select r.place_id, null, r.fields, r.note, 'import'
+           from ${recordset({ place_id: 'uuid', fields: 'jsonb', note: 'text' })}`,
+        JSON.stringify(chunk),
+      );
+    }
+  }
+};
+
 /** Writes an import plan (plan.mjs) and a region plan (regions.mjs). Returns what it wrote. */
 export const applyImport = async (client, plan, regionPlan) => {
   const nothing =
-    plan.inserts.length + plan.updates.length + plan.provenance.length + plan.layers.length === 0 &&
+    plan.inserts.length + plan.updates.length + plan.provenance.length + plan.layers.length + plan.suggestions.length === 0 &&
     regionPlan.upserts.length + regionPlan.retire.length === 0;
-  if (nothing) return { inserted: 0, updated: 0, provenance: 0, layers: 0, regions: 0, ms: 0 };
+  if (nothing) return { inserted: 0, updated: 0, provenance: 0, layers: 0, suggestions: 0, regions: 0, ms: 0 };
 
   return inTransaction(client, async (run, stamp) => {
     // Regions first: a site may point at a region this run brings.
@@ -376,6 +403,9 @@ export const applyImport = async (client, plan, regionPlan) => {
       for (const chunk of chunks(inserts)) await run(...insertPlaces(table, JSON.stringify(chunk)));
       await updatePlaces(run, table, plan.updates.filter((row) => row.table === table).map(updateRecord));
     }
+    // After the places, which a suggestion on a new one points at; in the transaction, so a run refused
+    // whole files none.
+    await insertSuggestions(run, plan.suggestions);
 
     // A key never moves to another place. A row this run would point elsewhere means the catalogue
     // changed after this run read it — another import, most likely — and the whole run is refused,
@@ -451,6 +481,7 @@ export const applyImport = async (client, plan, regionPlan) => {
       updated: plan.updates.length,
       provenance: plan.provenance.length,
       layers: plan.layers.length,
+      suggestions: plan.suggestions.length,
       regions: regionPlan.upserts.length + regionPlan.retire.length,
     };
   });
@@ -463,11 +494,13 @@ export const NOT_A_TEST_PROJECT =
   'This project is not marked as a test project, and the reset runs only on one that is. Nothing was changed.';
 
 const IMPORTED_SITES = "select place_id from public.catalogue_provenance where source = 'osm' and place_table = 'dive_sites'";
+const IMPORTED_CENTERS = "select place_id from public.catalogue_provenance where source = 'osm' and place_table = 'dive_centers'";
 
 /** The test state the reset clears on imported sites, counted (what a dry run reports). */
 export const countResetRows = async (client) => {
   const { rows } = await client.query(`select
       (select count(*) from public.site_edits where site_id in (${IMPORTED_SITES}))
+    + (select count(*) from public.center_edits where center_id in (${IMPORTED_CENTERS}))
     + (select count(*) from public.site_duplicate_suspicions
         where site_id in (${IMPORTED_SITES}) or candidate_id in (${IMPORTED_SITES})) as queue_rows,
       (select count(*) from public.dive_site_facts where site_id in (${IMPORTED_SITES}))
@@ -477,7 +510,8 @@ export const countResetRows = async (client) => {
 
 /**
  * Writes a reset plan (reset.mjs): imported places back to their sources' last values, un-merged,
- * un-deleted; the review queues' rows on imported sites and research's server-only rows of imported
+ * un-deleted, approved (a place put back into review or turned down is public again, its note gone);
+ * the review queues' rows on imported sites and research's server-only rows of imported
  * sites deleted (server-only, never on a phone). Refuses inside the transaction when the project is
  * not marked. Divers' own places, dives, the rich detail and the regions are not touched.
  */
@@ -489,12 +523,13 @@ export const applyReset = async (client, plan) =>
         run,
         table,
         plan.restores.filter((row) => row.table === table).map(updateRecord),
-        ', merged_into = null, deleted_at = null',
+        ', merged_into = null, deleted_at = null, approved_at = coalesce(t.approved_at, clock_timestamp()), approved_via = coalesce(t.approved_via, \'import\'), rejected_at = null, rejection_note = null',
       );
     }
     const counted = async (sql) => (await run(sql)).rowCount;
     const queueRows =
       (await counted(`delete from public.site_edits where site_id in (${IMPORTED_SITES})`)) +
+      (await counted(`delete from public.center_edits where center_id in (${IMPORTED_CENTERS})`)) +
       (await counted(
         `delete from public.site_duplicate_suspicions
           where (site_id in (${IMPORTED_SITES}) or candidate_id in (${IMPORTED_SITES}))`,

@@ -257,6 +257,8 @@ export const cs = {
     },
 
     place: {
+      edit: 'Upravit',
+      suggest: 'Navrhnout opravu',
       unnamedSite: 'Nepojmenovaná lokalita',
       unnamedCenter: 'Nepojmenované centrum',
       siteMark: '{{name}}, potápěčská lokalita',
@@ -536,7 +538,7 @@ export const cs = {
       deleteAccount: 'Smazat účet',
       deleteAccountTitle: 'Smazat váš účet?',
       deleteAccountBody:
-        'Váš účet a všechno v něm — ponory, certifikace, výbava — se nenávratně smaže, ve všech zařízeních. Lokality a centra, která jste přidali, zůstanou v komunitním katalogu a nikdo je už nebude moct upravit, ani vy, pokud si založíte účet znovu. Nejde to vzít zpět.',
+        'Váš účet a všechno v něm — ponory, certifikace, výbava i místa, která jste si nechali pro sebe nebo jsme je nepřidali — se nenávratně smaže, ve všech zařízeních. Lokality a centra, která jste sdíleli, zůstanou v komunitním katalogu, i ta, která jsou ještě v kontrole. Nejde to vzít zpět.',
       accountDeleted: 'Váš účet je smazaný a s ním i jeho deník.',
       /** All four forms. *Lokalita* is feminine, so the verb and the relative pronoun move
        * with the count as well as the noun — `account.adopted`'s own rule. */
@@ -582,7 +584,21 @@ export const cs = {
     suggest: {
       buddy: 'Vaši buddy',
       guide: 'Vaši průvodci',
-    } satisfies Record<InlineSuggestedField, string>,
+      guestSheet: 'Opravy navrhují přihlášení potápěči.',
+      head: {
+        site: 'Odešle se jen to, co změníte, a vaše poznámka. Lokalita zůstane, jak je, dokud opravu nepřijmeme.',
+        center: 'Odešle se jen to, co změníte, a vaše poznámka. Centrum zůstane, jak je, dokud opravu nepřijmeme.',
+      },
+      note: 'Poznámka',
+      noteHint: 'čte ji jen Ponor',
+      was: 'původně {{value}}',
+      send: 'Odeslat návrh',
+      nothing: 'Něco změňte nebo napište poznámku, ať je co odeslat.',
+      sent: {
+        site: 'Návrh odeslán. Děkujeme — lokalita se změní, až ho přijmeme.',
+        center: 'Návrh odeslán. Děkujeme — centrum se změní, až ho přijmeme.',
+      },
+    } satisfies Record<InlineSuggestedField, string> & Record<string, unknown>,
 
     /** Vysvětlivky z issue #46 — viz `en.ts`. */
     info: {
@@ -1210,6 +1226,8 @@ export const cs = {
       provenance: {
         community: 'komunitní',
         yours: 'přidáno vámi',
+        inReview: 'v kontrole',
+        onlyYours: 'jen vaše',
         phoneOnly: 'jen v tomto telefonu · zatím nesdíleno',
       } satisfies Record<Provenance, string>,
       dived: 'navštíveno',
@@ -1239,8 +1257,34 @@ export const cs = {
     newPlace: {
       titleSite: 'Nová potápěčská lokalita',
       titleCenter: 'Nové potápěčské centrum',
-      required: 'povinný je jen název',
-      guestNote: 'Zůstane v tomto telefonu. Do komunitní mapy se dostane, až se přihlásíte.',
+      required: 'povinný je název, a ke sdílení i poloha',
+      requiredGuest: 'povinný je jen název',
+      guestNote: 'Zůstane jen vaše, v tomto telefonu. Sdílet s komunitou můžete po přihlášení, na stránce místa.',
+      /** The chips' label, their two words, and the line under them (#54). A centre is *he* in Czech. */
+      whoSees: { site: 'Kdo ji uvidí', center: 'Kdo ho uvidí' },
+      everyone: 'Všichni',
+      onlyMe: 'Jen já',
+      sharing: {
+        needsPosition: 'Ostatní potřebují vědět, kde je. Doplňte výše polohu, nebo zvolte Jen já.',
+        site: {
+          everyone: 'Ostatní ji uvidí po kontrole. Do té doby ji vidíte jen vy a můžete na ní cokoli změnit.',
+          trusted: 'Ostatní ji uvidí hned po synchronizaci.',
+          onlyMe: 'Uvidíte ji jen vy. Sdílet ji můžete později z její stránky.',
+          onlyMeShort: 'Uvidíte ji jen vy.',
+          inReview: 'V kontrole. Ostatní ji uvidí, až ji schválíme.',
+          leaveReview: 'Už nebude v kontrole. Uvidíte ji jen vy.',
+        },
+        center: {
+          everyone: 'Ostatní ho uvidí po kontrole. Do té doby ho vidíte jen vy a můžete na něm cokoli změnit.',
+          trusted: 'Ostatní ho uvidí hned po synchronizaci.',
+          onlyMe: 'Uvidíte ho jen vy. Sdílet ho můžete později z jeho stránky.',
+          onlyMeShort: 'Uvidíte ho jen vy.',
+          inReview: 'V kontrole. Ostatní ho uvidí, až ho schválíme.',
+          leaveReview: 'Už nebude v kontrole. Uvidíte ho jen vy.',
+        },
+      },
+      edit: { site: 'Upravit lokalitu', center: 'Upravit centrum' },
+      saveChanges: 'Uložit změny',
       name: 'Název',
       position: 'Poloha',
       useCurrentPosition: 'Použít aktuální polohu',
@@ -1269,6 +1313,36 @@ export const cs = {
       altNamesHint: 'jak se jí ještě říká',
       contactHint: 'web, telefon, e-mail, hodiny',
       servicesHint: 'služby, agentury',
+    },
+
+    /** Stav místa na jeho stránce (#54) — viz `en.ts`. */
+    placeState: {
+      title: { inReview: 'V kontrole', onlyYours: 'Jen vaše', notAdded: 'Nepřidáno do komunity' },
+      text: {
+        site: {
+          inReview:
+            'Dokud ji neschválíme, vidíte ji jen vy. Do té doby na ní můžete přes Upravit cokoli změnit.',
+          onlyYours:
+            'Tuto lokalitu nikdo jiný nevidí. Když ji nasdílíte, najdou ji i ostatní potápěči a budou si sem moct zapisovat ponory.',
+          notAdded:
+            'Tuto lokalitu jsme posoudili a rozhodli se ji do komunity nepřidat. Zůstává vaše: vidíte ji jen vy a vaše ponory ji mají dál.',
+        },
+        center: {
+          inReview:
+            'Dokud ho neschválíme, vidíte ho jen vy. Do té doby na něm můžete přes Upravit cokoli změnit.',
+          onlyYours:
+            'Toto centrum nikdo jiný nevidí. Když ho nasdílíte, najdou ho i ostatní potápěči a budou ho moct uvádět u svých ponorů.',
+          notAdded:
+            'Toto centrum jsme posoudili a rozhodli se ho do komunity nepřidat. Zůstává vaše: vidíte ho jen vy a vaše ponory ho mají dál.',
+        },
+      },
+      share: 'Sdílet s komunitou',
+      shareNeedsPosition: {
+        site: 'Ostatní potřebují vědět, kde je. Nejdřív jí přes Upravit doplňte polohu.',
+        center: 'Ostatní potřebují vědět, kde je. Nejdřív mu přes Upravit doplňte polohu.',
+      },
+      guestShare: 'Místa sdílejí přihlášení potápěči.',
+      ourNote: 'Naše poznámka',
     },
 
     accountOffer: {

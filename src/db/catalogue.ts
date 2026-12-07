@@ -1,9 +1,17 @@
-import { and, eq, isNotNull, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, or, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import { newId } from '../domain/ids';
 import { resolveMergeTargets, type MergeRow } from '../domain/merges';
-import { ACTIVE_CATALOGUE_STATUS, type DiveCenter, type DiveSite } from '../domain/types';
+import type { PlaceKind } from '../domain/placePicker';
+import {
+  ACTIVE_CATALOGUE_STATUS,
+  PENDING_CATALOGUE_STATUS,
+  PRIVATE_CATALOGUE_STATUS,
+  type CatalogueStatus,
+  type DiveCenter,
+  type DiveSite,
+} from '../domain/types';
 import {
   applyPulledRows,
   clearDirtyFlags,
@@ -48,7 +56,8 @@ import { EVERY_ROW } from './wipe';
  *
  * ── What a read offers ────────────────────────────────────────────────────────────────────
  *
- * Every read here applies `pickable`: live (`db/tombstone.ts`) **and** `status = 'active'`.
+ * Every read here applies `pickable`: live (`db/tombstone.ts`) **and** `status` `active`, or since
+ * #54 the diver's own `pending` or `private` (the server sends those to their creator alone).
  * That is the local half of the line M2c drew on the server — "a pull delivers tombstoned,
  * merged and hidden rows because the device has to be told about them; a search offers
  * something to pick" — and offering a merged duplicate would re-create the duplicate an admin
@@ -69,8 +78,14 @@ type CatalogueTable = PushableTable & {
   readonly mergedInto: SQLiteColumn;
 };
 
+const OFFERED_STATUSES: CatalogueStatus[] = [ACTIVE_CATALOGUE_STATUS, PENDING_CATALOGUE_STATUS, PRIVATE_CATALOGUE_STATUS];
+
 /**
- * What a read may offer a diver: not tombstoned, and `active`.
+ * What a read may offer a diver: not tombstoned, and `active` — or one of the diver's own
+ * places that is not public yet (#54): `pending` (shared, waiting for review) and `private`
+ * (kept to themselves). The server only ever sends a diver their own such rows, and the phone
+ * keeps the push's answer, so a `pending` or `private` row here is always this diver's; `merged`
+ * and `hidden` stay out for the reason above.
  *
  * Built rather than written twice, and it **throws rather than returning `undefined`** for a
  * reason worth stating: Drizzle's `and()` is `SQL | undefined`, and `.where(undefined)` is not
@@ -79,7 +94,7 @@ type CatalogueTable = PushableTable & {
  * are), so the throw is unreachable; what it buys is that it cannot become reachable quietly.
  */
 function pickable(table: CatalogueTable): SQL {
-  const condition = and(liveRows(table), eq(table.status, ACTIVE_CATALOGUE_STATUS));
+  const condition = and(liveRows(table), inArray(table.status, OFFERED_STATUSES));
   if (condition === undefined) throw new Error('pickable: empty condition');
   return condition;
 }
@@ -110,6 +125,10 @@ function newLocalRow() {
  *                              #91: research and the admin write them, and `push_changes`
  *                              leaves them alone, as it leaves `status`.
  *   · `source`                #93: the import writes where a place came from, `push_changes` leaves it alone.
+ *   · `rejectedAt` / `rejectionNote`
+ *                              #54: an admin's rejection and the words given with it. The server
+ *                              writes them and `push_changes` never stores them; it reads the pushed
+ *                              `rejected_at` only as the rejection this phone has seen.
  *   · id / the stamps / dirty  as everywhere else: consequences of a write, never its subject.
  */
 const SERVER_AUTHORED = [
@@ -125,6 +144,8 @@ const SERVER_AUTHORED = [
   'research',
   'notice',
   'source',
+  'rejectedAt',
+  'rejectionNote',
 ] as const;
 type ServerAuthored = (typeof SERVER_AUTHORED)[number];
 
@@ -133,6 +154,12 @@ function withoutServerAuthored<T extends object>(input: T): Omit<T, ServerAuthor
   for (const field of SERVER_AUTHORED) delete safe[field];
   return safe as Omit<T, ServerAuthored>;
 }
+
+/**
+ * What a diver may ask of a place they make: share it (it is then `pending`, or `active` once the
+ * server says so) or keep it to themselves. The wish is all a phone ever writes into `status`.
+ */
+export type PlaceSharing = 'pending' | 'private';
 
 /**
  * What §2.3 collects when a diver adds a site from the boat: "creating a new site asks only
@@ -290,10 +317,10 @@ export async function diveCenterMergeTargets(db: Db): Promise<ReadonlyMap<string
  *
  * The row is **dirty**: it exists nowhere else, and until it goes up it is on one phone.
  */
-export async function createDiveSite(db: Db, input: NewDiveSiteInput): Promise<DiveSite> {
+export async function createDiveSite(db: Db, input: NewDiveSiteInput, sharing: PlaceSharing): Promise<DiveSite> {
   const rows = await db
     .insert(diveSites)
-    .values({ ...withStoredIntegers(SITE_INTEGER_COLUMNS, withoutServerAuthored(input)), ...newLocalRow() })
+    .values({ ...withStoredIntegers(SITE_INTEGER_COLUMNS, withoutServerAuthored(input)), ...newLocalRow(), status: sharing })
     .returning();
   const created = rows.at(0);
   if (created === undefined) throw new Error('createDiveSite: insert returned no row');
@@ -301,14 +328,91 @@ export async function createDiveSite(db: Db, input: NewDiveSiteInput): Promise<D
 }
 
 /** `createDiveSite` for a centre — §5 covers "a site or center" in one sentence. */
-export async function createDiveCenter(db: Db, input: NewDiveCenterInput): Promise<DiveCenter> {
+export async function createDiveCenter(db: Db, input: NewDiveCenterInput, sharing: PlaceSharing): Promise<DiveCenter> {
   const rows = await db
     .insert(diveCenters)
-    .values({ ...withStoredIntegers(CENTER_INTEGER_COLUMNS, withoutServerAuthored(input)), ...newLocalRow() })
+    .values({ ...withStoredIntegers(CENTER_INTEGER_COLUMNS, withoutServerAuthored(input)), ...newLocalRow(), status: sharing })
     .returning();
   const created = rows.at(0);
   if (created === undefined) throw new Error('createDiveCenter: insert returned no row');
   return created;
+}
+
+/**
+ * The rows an Edit may write (#54): the diver's `pending` or `private` place, or their `active` one
+ * still owed to the server (`dirty`, from a build ≤ 16). Never a pulled `active` row, which is clean.
+ */
+function editable(table: typeof diveSites | typeof diveCenters): SQL | undefined {
+  return or(
+    inArray(table.status, [PENDING_CATALOGUE_STATUS, PRIVATE_CATALOGUE_STATUS]),
+    and(eq(table.status, ACTIVE_CATALOGUE_STATUS), eq(table.dirty, true)),
+  );
+}
+
+/**
+ * Saves the diver's edit of a place they made (#54, *Edit*): the fields given replace the row's,
+ * through `stampLocalWrite` so the row is dirty and the clock moves. A tombstoned or missing row is refused, and so is one that is no longer the diver's to edit (`active`: a pull made it public while a save was out — a public place takes suggestions only, and the status could be demoted); whose place it is
+ * (`createdBy` against the signed-in diver) is for the screens to check. `sharing` is the diver's
+ * wish when the edit changes it, `null` when the edit leaves it alone — the status then stays as
+ * it is, because the server's decision (`active`, `pending`) is not the phone's to restate.
+ *
+ * One `active` row is still the diver's: a **dirty** one, which a build ≤ 16 wrote for a place its
+ * guest made and which has not gone up yet (`editable`). A pulled row is clean, so the refusal above
+ * still holds; with `sharing` null it stays `active`, which the server reads as a share, as that
+ * build promised.
+ */
+export async function updateDiveSite(db: Db, id: string, input: NewDiveSiteInput, sharing: PlaceSharing | null): Promise<DiveSite> {
+  const rows = await db
+    .update(diveSites)
+    .set({
+      ...withStoredIntegers(SITE_INTEGER_COLUMNS, withoutServerAuthored(input)),
+      ...stampLocalWrite(),
+      ...(sharing === null ? {} : { status: sharing }),
+    })
+    .where(and(eq(diveSites.id, id), liveRows(diveSites), editable(diveSites)))
+    .returning();
+  const updated = rows.at(0);
+  if (updated === undefined) throw new Error('updateDiveSite: no such site');
+  return updated;
+}
+
+/** `updateDiveSite` for a centre. */
+export async function updateDiveCenter(
+  db: Db,
+  id: string,
+  input: NewDiveCenterInput,
+  sharing: PlaceSharing | null,
+): Promise<DiveCenter> {
+  const rows = await db
+    .update(diveCenters)
+    .set({
+      ...withStoredIntegers(CENTER_INTEGER_COLUMNS, withoutServerAuthored(input)),
+      ...stampLocalWrite(),
+      ...(sharing === null ? {} : { status: sharing }),
+    })
+    .where(and(eq(diveCenters.id, id), liveRows(diveCenters), editable(diveCenters)))
+    .returning();
+  const updated = rows.at(0);
+  if (updated === undefined) throw new Error('updateDiveCenter: no such centre');
+  return updated;
+}
+
+/**
+ * Changes only whom a place is shared with — *Share* on a private place, *Leave review* on a
+ * pending one. The status written is the wish; the push's answer replaces it with the decision.
+ */
+export async function setPlaceSharing(db: Db, kind: PlaceKind, id: string, sharing: PlaceSharing): Promise<void> {
+  const table = kind === 'site' ? diveSites : diveCenters;
+  // The repository owns the state guards: sharing only moves between `pending` and `private` on a
+  // live row. An `active` place is published and not the phone's to demote, and a tombstone is not
+  // to be revived into a push. Whose place it is (`createdBy` against the signed-in diver) is the
+  // screens' to check, not this layer's.
+  const rows = await db
+    .update(table)
+    .set({ status: sharing, ...stampLocalWrite() })
+    .where(and(eq(table.id, id), liveRows(table), inArray(table.status, [PENDING_CATALOGUE_STATUS, PRIVATE_CATALOGUE_STATUS])))
+    .returning({ id: table.id });
+  if (rows.length === 0) throw new Error(`setPlaceSharing: no live pending or private ${kind} ${id}`);
 }
 
 // ──────────────────────────────────────────────────────────────────────────────────────
@@ -389,7 +493,7 @@ export async function countPendingDiveCenters(db: Db): Promise<number> {
  *
  * The catalogue tables go too, every row, and since #28 for one reason: **a signed-out phone keeps
  * nothing that came from the account** (the owner's call, 2026-12-01). Keeping the community's rows
- * would save one download, but once #54 lands the account's rows include the diver's own places in
+ * would save one download, but since #54 the account's rows include the diver's own places in
  * review, which nobody else may see — and a rule with an exception list is the one that fails. The
  * next guest cycle downloads the catalogue again from scratch (both watermarks go with
  * `sync_state`, `db/syncState.ts`). Before #28 the erase also guarded adoption, which flagged

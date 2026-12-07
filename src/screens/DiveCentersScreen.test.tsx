@@ -63,6 +63,8 @@ const centre = (over: Partial<DiveCenter> = {}): DiveCenter => ({
   agencies: [],
   description: null,
   source: null,
+  rejectedAt: null,
+  rejectionNote: null,
   createdBy: null,
   status: 'active',
   mergedInto: null,
@@ -156,6 +158,21 @@ it('says what the catalogue knows and how many dives the diver has there', async
     ]),
   );
   expect(textIn(await show())).toContain('CZ · 2 dives');
+});
+
+it('says in review or only yours for the signed-in diver\u2019s own centres, before the country', async () => {
+  mockUseAuthSession.mockReturnValue({ session: { user: { id: 'me' } } as never, resolved: true });
+  mockUseDiveCenters.mockReturnValue(
+    catalogueState([
+      centre({ name: 'Alfa', country: 'CZ', createdBy: 'me', status: 'pending' }),
+      centre({ name: 'Beta', createdBy: 'me', status: 'private' }),
+      centre({ name: 'Gama', country: 'CZ', createdBy: 'someone', status: 'active' }),
+    ]),
+  );
+  const text = textIn(await show());
+  expect(text).toContain('in review · CZ');
+  expect(text).toContain('only yours');
+  expect(text).toContain('CZ');
 });
 
 /**

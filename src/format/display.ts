@@ -15,6 +15,7 @@ import type { MapPoint, WaterTempRange } from '../domain/mapSites';
 // A value this time, and safe as one: `domain/geo.ts` imports nothing from the app but a type.
 import { distanceKm } from '../domain/geo';
 import { altNamesIn } from '../domain/search';
+import { placeStateOf, type PlaceState, type PlaceViewer } from '../domain/placeState';
 import type { Setup } from '../domain/setups';
 import { wordsOf } from '../domain/words';
 // Types again, and for the same reason: `domain/placePicker.ts` reaches this module through
@@ -494,6 +495,31 @@ export function formatPlaceProvenance(provenance: Provenance): string {
   return t(`picker.provenance.${provenance}`);
 }
 
+/** What a site's facts line reads: the catalogue's facts, research's mark, and the state (#54). */
+type SiteFactsSource = Pick<
+  DiveSite,
+  | 'country' | 'entry' | 'salinity' | 'waterBody' | 'maxDepthM' | 'research' | 'notice'
+  | 'status' | 'rejectedAt' | 'createdBy' | 'dirty'
+>;
+
+/**
+ * **A place's state as one word on its facts line** (#54) — *in review* or *only yours* — or null
+ * for a place in the catalogue, which says nothing. The words are the picker's provenance words,
+ * so a directory row and a picker row never name one state two ways; `notAdded` reads *only yours*
+ * on a list (its reason is on the place's page).
+ */
+export function formatPlaceStateWord(state: PlaceState): string | null {
+  switch (state) {
+    case 'inReview':
+      return t('picker.provenance.inReview');
+    case 'onlyYours':
+    case 'notAdded':
+      return t('picker.provenance.onlyYours');
+    case 'public':
+      return null;
+  }
+}
+
 /**
  * **Research's one word on a list row** (#93, strip 5) — `unconfirmed` or `diving prohibited`, lower
  * case, as the meta line's other words are. `listMark` (domain/sitePage.ts) decides which, and that
@@ -583,6 +609,9 @@ export function formatPickerMeta(
     switch (group) {
       case 'dived':
         return metaLine([
+          // The diver's own place in review or kept private says so first, as #93's mark does;
+          // `provenanceOf` already worded it through `placeStateOf`, and a community row says nothing.
+          row.provenance === 'inReview' || row.provenance === 'onlyYours' ? formatPlaceProvenance(row.provenance) : null,
           mark,
           row.dived === null ? null : formatSuggestionMeta(row.dived, kind === 'site' ? 'siteName' : 'centerName'),
         ]);
@@ -670,10 +699,13 @@ export function formatCreatePlaceMeta(kind: PlaceKind, signedIn: boolean): strin
  * page itself, which has the card.
  */
 export function formatSiteFacts(
-  site: Pick<DiveSite, 'country' | 'entry' | 'salinity' | 'waterBody' | 'maxDepthM' | 'research' | 'notice'>,
+  site: SiteFactsSource,
   system: UnitSystem,
+  viewer: PlaceViewer,
 ): string | null {
   const parts: string[] = [];
+  const state = formatPlaceStateWord(placeStateOf(site, viewer));
+  if (state !== null) parts.push(state);
   const mark = listMark(site);
   if (mark !== null) parts.push(formatMarkWord(mark));
   if (site.country !== null && site.country !== '') parts.push(site.country);
@@ -1736,8 +1768,14 @@ export function formatCenterCount(count: number): string {
  * Null rather than `''`, so a caller draws no line at all instead of an empty one — the same
  * contract `formatSiteFacts` and `formatCylinderSpec` keep.
  */
-export function formatCenterRow(center: Pick<DiveCenter, 'country'>, dives: number): string | null {
+export function formatCenterRow(
+  center: Pick<DiveCenter, 'country' | 'status' | 'rejectedAt' | 'createdBy' | 'dirty'>,
+  dives: number,
+  viewer: PlaceViewer,
+): string | null {
   const parts: string[] = [];
+  const state = formatPlaceStateWord(placeStateOf(center, viewer));
+  if (state !== null) parts.push(state);
   if (center.country !== null && center.country !== '') parts.push(center.country);
   if (dives > 0) parts.push(formatDiveCount(dives));
   return parts.length === 0 ? null : parts.join(METADATA_SEPARATOR);
@@ -1775,11 +1813,12 @@ export function formatCenterRow(center: Pick<DiveCenter, 'country'>, dives: numb
  * has no provenance word for it to follow — `unconfirmed · CZ · Shore · 3 dives`.
  */
 export function formatSiteRow(
-  site: Pick<DiveSite, 'country' | 'entry' | 'salinity' | 'waterBody' | 'maxDepthM' | 'research' | 'notice'>,
+  site: SiteFactsSource,
   dives: number,
   system: UnitSystem,
+  viewer: PlaceViewer,
 ): string | null {
-  const facts = formatSiteFacts(site, system);
+  const facts = formatSiteFacts(site, system, viewer);
   const parts: string[] = facts === null ? [] : [facts];
   if (dives > 0) parts.push(formatDiveCount(dives));
   return parts.length === 0 ? null : parts.join(METADATA_SEPARATOR);

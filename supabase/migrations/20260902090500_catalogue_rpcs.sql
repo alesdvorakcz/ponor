@@ -22,7 +22,8 @@
 --                           and re-created there), and says which other name a match came
 --                           through (`matched_name`, beside each row).
 --   suggest_site_edit(...)  §5's "everyone else taps *suggest a correction*", landing in the
---                           review queue file 5 creates.
+--                           review queue file 5 creates; suggest_center_edit is the same for a
+--                           centre, and suggestible_fields(kind) is the one allow-list (#54).
 --   delete_account()        §8's in-app account deletion, "a hard App Store requirement".
 --
 -- It also carries the GIN trigram indexes: the two over names, which file 2 used to hold, and
@@ -38,7 +39,7 @@
 -- unprovable from here in particular; they are called out where they occur.
 --
 -- ─────────────────────────────────────────────────────────────────────────────────────────
--- WHY EVERYTHING HERE IS `security invoker` EXCEPT ONE FUNCTION.
+-- WHY EVERYTHING HERE IS `security invoker` EXCEPT THREE FUNCTIONS.
 --
 -- `dive_sites` is a community table with RLS on it, and file 3 decides who may read it: every
 -- signed-in user, and since #28 a guest too (`anon`, SELECT only, through policies of its own).
@@ -46,23 +47,31 @@
 -- closing it after a scrape impossible; #28 is that opening, made in file 3, where it can be
 -- read. **A `security definer` function over that table is how such a decision quietly
 -- changes without being made there**: the function would run as its owner, RLS would not apply
--- to it, and every row — a place in review included, once #54 has them — would be readable by
--- anyone who could call it. So the catalogue functions run as the caller, file 3's SELECT
+-- to it, and every row — a place in review included (#54) — would be readable by anyone who
+-- could call it. So the catalogue functions run as the caller, file 3's SELECT
 -- policies apply to every statement in them, and the decision stays in file 3. `dive_centers` is the same
 -- table under a different name (file 2 gives it the same shape and file 3 the same policy),
 -- so `search_centers` inherits the decision rather than reopening it.
 --
--- `delete_account` is the exception and it is the only one. It has to delete a row from
+-- `delete_account` is the first exception. It has to delete a row from
 -- `auth.users`, which no client role may touch, so it runs as its owner — and everything
 -- that follows from that is treated as a hazard rather than a convenience:
 --   · it takes NO ARGUMENTS AT ALL, so there is no parameter through which another diver's
 --     account could be named. The account it deletes is `auth.uid()` and can be nothing else.
---   · every statement in it carries `= v_uid` in its own `where`, because RLS is not there to
---     add one. A count with a missing `where` would report the whole catalogue back to the
---     caller; a DELETE with one missing would be somebody else's logbook.
---   · it contains exactly one statement that writes anything, and that statement names
+--   · every statement in it that reads a table carries `= v_uid` in its own `where`, because
+--     RLS is not there to add one. A count with a missing `where` would report the whole
+--     catalogue back to the caller; a DELETE with one missing would be somebody else's logbook.
+--   · it contains exactly one statement that writes anything itself, and that statement names
 --     `auth.users`. What happens to the other seven tables is decided by their foreign keys
---     in file 2, not by a list here — see the block above the function.
+--     in file 2, not by a list here — see the block above the function. The places nobody else
+--     ever saw are erased after it by file 10's `erase_place` (#54), for the ids it collected.
+--
+-- `suggest_site_edit` and `suggest_center_edit` run as their owner too, since #54 (the owner's
+-- call of 2026-12-07): no client role may insert into the suggestion tables (file 5), so the
+-- checks below are the only way in. They read the catalogue only to find their target, and that
+-- read says what file 3 would: the place the phone named must be one the caller can see (public
+-- once, or theirs), and the place filed on must be public now. A hidden place is the same 23503
+-- as no place, and the answer is the id the phone sent and nothing else.
 --
 -- Every function is `set search_path = ''` with `public.`, `auth.` and `extensions.` names
 -- spelled out; unqualified names are `pg_catalog` built-ins, which are searched implicitly
@@ -393,9 +402,11 @@ $$;
 --
 -- WHAT IT WILL NOT SHOW, and the contrast with `pull_changes` is deliberate. A pull delivers
 -- tombstoned, `merged` and `hidden` rows because the device has to be TOLD about them. A
--- search offers a diver something to pick, so it offers only `status = 'active'` rows that are
--- not tombstoned — offering a merged duplicate would re-create the duplicate an admin has just
--- merged away.
+-- search offers a diver something to pick, so it offers only rows that are not tombstoned and
+-- whose status a place can be picked in — offering a merged duplicate would re-create the
+-- duplicate an admin has just merged away. Those are `active`, and since #54 `pending` and
+-- `private` too: file 3's SELECT policy leaves a place in review or kept private to its
+-- creator, and their own place has to be found as they type. Nobody else's is.
 --
 -- THE TWO CRITERIA ARE INDEPENDENT AND AT LEAST ONE IS REQUIRED. A query filters by name; a
 -- position filters by radius (and excludes sites with no pin, which cannot be near anything).
@@ -471,7 +482,7 @@ begin
            end as distance_m
       from public.dive_sites as s
      where s.deleted_at is null
-       and s.status = 'active'
+       and s.status in ('active', 'pending', 'private')
        and (
          v_query is null
          or (
@@ -576,7 +587,7 @@ begin
            end as distance_m
       from public.dive_centers as c
      where c.deleted_at is null
-       and c.status = 'active'
+       and c.status in ('active', 'pending', 'private')
        and (
          v_query is null
          or (
@@ -732,7 +743,9 @@ begin
                (select max(extensions.similarity(public.name_fold(s.name), mine)) from unnest(v_mine) as mine) as by_new_other_name
       ) as scores
      where s.deleted_at is null
-       and s.status = 'active'
+       -- `search_sites`' statuses (see there): a diver's own place in review counts in their own
+       -- duplicate check, and file 3 keeps everybody else's out of it.
+       and s.status in ('active', 'pending', 'private')
        and (p_exclude_id is null or s.id <> p_exclude_id)
        -- Each arm keeps its trigram operator, which is what lets the planner reach the index, and
        -- then holds the score from `scores` to the floor — the same column the rank reads.
@@ -781,7 +794,8 @@ $$;
 -- decides it should be. The list is the facts §5 names, the two the site's identity needs and
 -- every fact issue #31 gave a site (#54's edit and suggestion pages build on it) — and it
 -- deliberately excludes `status` and `merged_into` (§5 gives those to the admin, and
--- file 4 already refuses to let a client push them), `created_by` (ownership is never a
+-- a push's `status` is only a wish that file 10's trigger decides, and `merged_into` is never
+-- pushed), `created_by` (ownership is never a
 -- client's to propose), and the three bookkeeping timestamps. `latitude`/`longitude` are on it
 -- although they are not columns of the table: §6 puts the pair on the wire and the point in
 -- the database, so the pair is what a diver can actually propose. src/db/catalogueRpcParity
@@ -793,10 +807,51 @@ $$;
 -- the jetty" — and §1's rule is that the app never stands between a person and recording
 -- something.
 --
--- It returns the new row's id and nothing else. There is no reason to hand back a row the
+-- It returns the id the phone sent (the row's id) and nothing else. There is no reason to hand back a row the
 -- client already has in its hand, and a timestamp going out would have to be re-spelled
 -- through §7's `iso_z`; not returning one keeps that rule where it belongs.
+-- #54 (the phone's id, one list, centres). Both suggest functions below:
+--   * take `p_id`, the UUIDv7 the phone made when the diver pressed Send, and insert with `on conflict
+--     (id) do nothing`; a send whose answer was lost is sent again by the next sync and files once;
+--   * accept a public place only (`approved_at` set, status `active`, not deleted), so a place in
+--     review or hidden is refused with 23503: nobody but its creator can see it, and its creator
+--     edits it; a place merged since the diver wrote the suggestion files it on the survivor, one hop
+--     of `merged_into` (a merge makes no more, since `merge_place` refuses a survivor that is not public);
+--   * run as their owner (the owner's call of 2026-12-07; the file header says why), so the place the
+--     phone named is looked up only among those file 3 shows the caller — public once, or theirs — and
+--     one it hides answers 23503, as no place does;
+--   * refuse `latitude`/`longitude` set to null: a suggestion may move a public place but never
+--     remove its position (22023);
+--   * read the allow-list from `suggestible_fields`, the one copy the push's late edits (file 4) and
+--     the catalogue import read too.
+-- The old signature goes: no build calls it, because the app had no suggest page before #54.
+drop function if exists public.suggest_site_edit(uuid, jsonb, text);
+
+create or replace function public.suggestible_fields(p_kind text)
+  returns text[]
+  language plpgsql
+  immutable
+  security invoker
+  set search_path = ''
+as $$
+begin
+  if p_kind = 'site' then
+    return array[
+      'name', 'country', 'latitude', 'longitude', 'salinity', 'water_body', 'entry', 'max_depth_m',
+      'altitude_m', 'site_types', 'suitable_for', 'alt_names', 'description', 'wreck_name', 'wreck_sunk_year'
+    ];
+  elsif p_kind = 'centre' then
+    return array[
+      'name', 'country', 'latitude', 'longitude', 'website', 'address', 'phone', 'email',
+      'opening_hours', 'services', 'agencies', 'description'
+    ];
+  end if;
+  raise exception 'suggestible_fields: unknown kind %', p_kind using errcode = '22023';
+end;
+$$;
+
 create or replace function public.suggest_site_edit(
+  p_id uuid,
   p_site_id uuid,
   p_fields jsonb default '{}'::jsonb,
   p_note text default null
@@ -804,19 +859,16 @@ create or replace function public.suggest_site_edit(
   returns jsonb
   language plpgsql
   volatile
-  security invoker
+  security definer
   set search_path = ''
 as $$
 declare
   v_uid uuid := (select auth.uid());
   v_fields jsonb := coalesce(p_fields, '{}'::jsonb);
   v_note text := nullif(btrim(coalesce(p_note, '')), '');
-  v_allowed constant text[] := array[
-    'name', 'country', 'latitude', 'longitude', 'salinity', 'water_body', 'entry', 'max_depth_m',
-    'altitude_m', 'site_types', 'suitable_for', 'alt_names', 'description', 'wreck_name', 'wreck_sunk_year'
-  ];
+  v_allowed constant text[] := public.suggestible_fields('site');
   v_unknown text;
-  v_id uuid;
+  v_target uuid;
 begin
   if v_uid is null then
     raise exception 'suggest_site_edit: no authenticated user' using errcode = '28000';
@@ -824,6 +876,11 @@ begin
 
   if jsonb_typeof(v_fields) <> 'object' then
     raise exception 'suggest_site_edit: fields must be a JSON object' using errcode = '22023';
+  end if;
+
+  if v_fields ? 'latitude' and jsonb_typeof(v_fields -> 'latitude') = 'null'
+     or v_fields ? 'longitude' and jsonb_typeof(v_fields -> 'longitude') = 'null' then
+    raise exception 'suggest_site_edit: a suggestion cannot remove a position' using errcode = '22023';
   end if;
 
   if v_fields = '{}'::jsonb and v_note is null then
@@ -840,25 +897,111 @@ begin
       using errcode = '42703';
   end if;
 
-  -- The site has to exist and be worth correcting. A suggestion against a merged or hidden
-  -- row is work an admin cannot act on: the row it names is not the one anybody sees.
-  if not exists (
+  -- The site has to exist and be public. A suggestion against a place in review or hidden is work
+  -- an admin cannot act on, and a merged one files on its survivor. Read as the owner, so the
+  -- site the phone named is looked for only where file 3's SELECT policy would let the caller look.
+  select case when s.status = 'merged' then s.merged_into else s.id end
+    into v_target
+    from public.dive_sites as s
+   where s.id = p_site_id
+     and (s.approved_at is not null or s.created_by = v_uid);
+
+  if v_target is null or not exists (
     select 1
       from public.dive_sites as s
-     where s.id = p_site_id
+     where s.id = v_target
+       and s.approved_at is not null
        and s.status = 'active'
        and s.deleted_at is null
   ) then
     raise exception 'suggest_site_edit: no active site %', p_site_id using errcode = '23503';
   end if;
 
-  -- `suggested_by` is written here rather than left to the column default so that the value
-  -- the INSERT policy checks and the value this function intends are the same expression.
-  insert into public.site_edits (site_id, suggested_by, fields, note)
-    values (p_site_id, v_uid, v_fields, v_note)
-    returning id into v_id;
+  -- `suggested_by` is the caller, written out: the function runs as its owner, and whose
+  -- suggestion it is must not rest on a column default. `origin` stays null, `status` its default.
+  insert into public.site_edits (id, site_id, suggested_by, fields, note)
+    values (p_id, v_target, v_uid, v_fields, v_note)
+    on conflict (id) do nothing;
 
-  return jsonb_build_object('id', v_id);
+  return jsonb_build_object('id', p_id);
+end;
+$$;
+
+
+-- ─── suggest_center_edit — the same, for a dive centre (#54) ──────────────────────────────
+--
+-- Mirrors suggest_site_edit, its owner's rights and its look-up included: the allow-list is
+-- `suggestible_fields('centre')`, the centre facts the push writes minus the server-authored columns;
+-- `latitude`/`longitude` are the wire pair, as there.
+create or replace function public.suggest_center_edit(
+  p_id uuid,
+  p_center_id uuid,
+  p_fields jsonb default '{}'::jsonb,
+  p_note text default null
+)
+  returns jsonb
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_fields jsonb := coalesce(p_fields, '{}'::jsonb);
+  v_note text := nullif(btrim(coalesce(p_note, '')), '');
+  v_allowed constant text[] := public.suggestible_fields('centre');
+  v_unknown text;
+  v_target uuid;
+begin
+  if v_uid is null then
+    raise exception 'suggest_center_edit: no authenticated user' using errcode = '28000';
+  end if;
+
+  if jsonb_typeof(v_fields) <> 'object' then
+    raise exception 'suggest_center_edit: fields must be a JSON object' using errcode = '22023';
+  end if;
+
+  if v_fields ? 'latitude' and jsonb_typeof(v_fields -> 'latitude') = 'null'
+     or v_fields ? 'longitude' and jsonb_typeof(v_fields -> 'longitude') = 'null' then
+    raise exception 'suggest_center_edit: a suggestion cannot remove a position' using errcode = '22023';
+  end if;
+
+  if v_fields = '{}'::jsonb and v_note is null then
+    raise exception 'suggest_center_edit: a suggestion needs a field or a note' using errcode = '22023';
+  end if;
+
+  select string_agg(distinct k.key, ', ' order by k.key)
+    into v_unknown
+    from jsonb_object_keys(v_fields) as k(key)
+   where k.key <> all (v_allowed);
+
+  if v_unknown is not null then
+    raise exception 'suggest_center_edit: % is not a fact a suggestion may propose', v_unknown
+      using errcode = '42703';
+  end if;
+
+  select case when c.status = 'merged' then c.merged_into else c.id end
+    into v_target
+    from public.dive_centers as c
+   where c.id = p_center_id
+     and (c.approved_at is not null or c.created_by = v_uid);
+
+  if v_target is null or not exists (
+    select 1
+      from public.dive_centers as c
+     where c.id = v_target
+       and c.approved_at is not null
+       and c.status = 'active'
+       and c.deleted_at is null
+  ) then
+    raise exception 'suggest_center_edit: no active centre %', p_center_id using errcode = '23503';
+  end if;
+
+  insert into public.center_edits (id, center_id, suggested_by, fields, note)
+    values (p_id, v_target, v_uid, v_fields, v_note)
+    on conflict (id) do nothing;
+
+  return jsonb_build_object('id', p_id);
 end;
 $$;
 
@@ -878,7 +1021,17 @@ $$;
 -- WHAT STAYS: the sites and centres they contributed. Those are not theirs. Other divers' dives
 -- carry `site_id` references to them, and §6's name snapshot softens that without removing it — a
 -- site row that vanishes takes its pin, its defaults and everyone's map marker with it. §5's
--- "history never breaks" is that sentence.
+-- "history never breaks" is that sentence. Since #54 (pick B) that is the places they shared:
+-- public ones, and those still in review, which stay in the admin's queue without a creator.
+--
+-- WHAT IS ERASED (#54): a place never shared, taken back or rejected (`approved_at` null and not
+-- `pending`), and one the diver deleted while it was in review (still `pending`, since a tombstone
+-- keeps its status, but withdrawn: the queue no longer lists it). Nobody else ever saw it, and the
+-- diver's own dives that pointed at it go with the account, so nothing of what they wrote should
+-- stay. They are collected BEFORE the delete, while
+-- `created_by` still says whose they are, and erased after it by `erase_place` (file 10), which
+-- refuses a place that still has a creator: its research rows, duplicate suspicions and
+-- suggestions go, and the row becomes a tombstone with every fact cleared, never a hard delete.
 --
 -- HOW BOTH HAPPEN AT ONCE, AND WHY THERE IS NO LIST HERE: the whole policy is already written in
 -- file 2's foreign keys, and this function's single DELETE sets it off.
@@ -940,6 +1093,9 @@ declare
   v_uid uuid := (select auth.uid());
   v_dive_sites_kept bigint;
   v_dive_centers_kept bigint;
+  v_erased_sites uuid[];
+  v_erased_centers uuid[];
+  v_id uuid;
 begin
   if v_uid is null then
     raise exception 'delete_account: no authenticated user' using errcode = '28000';
@@ -948,20 +1104,41 @@ begin
   -- Counted BEFORE the delete, while `created_by` still says so, and scoped by hand because
   -- this function runs as its owner and RLS adds no `where` of its own. They are returned so
   -- the app can tell a departing diver what it is leaving behind — "3 sites you added stay in
-  -- the community catalogue" — which turns §5's promise into something they can see.
+  -- the community catalogue" — which turns §5's promise into something they can see. What
+  -- stays is what was shared, public or in review — `pending` and not deleted (#54); the rest is
+  -- collected to be erased, by the exact complement of the same condition.
   select count(*) into v_dive_sites_kept
-    from public.dive_sites as s where s.created_by = v_uid;
+    from public.dive_sites as s
+   where s.created_by = v_uid and (s.approved_at is not null or (s.status = 'pending' and s.deleted_at is null));
 
   select count(*) into v_dive_centers_kept
-    from public.dive_centers as c where c.created_by = v_uid;
+    from public.dive_centers as c
+   where c.created_by = v_uid and (c.approved_at is not null or (c.status = 'pending' and c.deleted_at is null));
 
-  -- The only statement in this function that writes anything, and the only one that names a
-  -- table outside `public`. Everything in the block above happens because of it.
+  select coalesce(array_agg(s.id), '{}'::uuid[]) into v_erased_sites
+    from public.dive_sites as s
+   where s.created_by = v_uid and s.approved_at is null and (s.status <> 'pending' or s.deleted_at is not null);
+
+  select coalesce(array_agg(c.id), '{}'::uuid[]) into v_erased_centers
+    from public.dive_centers as c
+   where c.created_by = v_uid and c.approved_at is null and (c.status <> 'pending' or c.deleted_at is not null);
+
+  -- The only statement in this function that writes anything itself, and the only one that names
+  -- a table outside `public`. Everything in the block above happens because of it.
   delete from auth.users as u where u.id = v_uid;
 
   if not found then
     raise exception 'delete_account: no such account' using errcode = '28000';
   end if;
+
+  -- After the delete, so the places have no creator, which is what `erase_place` asks of them.
+  foreach v_id in array v_erased_sites loop
+    perform public.erase_place('site', v_id);
+  end loop;
+
+  foreach v_id in array v_erased_centers loop
+    perform public.erase_place('centre', v_id);
+  end loop;
 
   return jsonb_build_object(
     'deleted', true,
@@ -983,7 +1160,8 @@ $$;
 -- function, and one who could reach `suggest_site_edit` would be an unauthenticated writer into a
 -- queue a human reads. (On Supabase, `anon` also holds EXECUTE on every function here through the
 -- project's default privileges, which `revoke … from public` does not remove — #60 revokes those
--- by name and leaves the nine below.)
+-- by name and leaves the nine below. #54 revokes four by name already: its three suggestion
+-- functions, and `delete_account`; three of the four run as their owner.)
 -- `name_fold` needs the same treatment as the rest, and for a reason worth stating: the
 -- functions that call it are `security invoker`, so it runs as the caller and the caller
 -- needs EXECUTE on it. Without the grant, every search would raise `permission denied for
@@ -998,8 +1176,10 @@ revoke all on function public.best_alt_name(jsonb, text) from public;
 revoke all on function public.search_sites(text, double precision, double precision, double precision, integer) from public;
 revoke all on function public.search_centers(text, double precision, double precision, double precision, integer) from public;
 revoke all on function public.similar_sites(text, jsonb, double precision, double precision, double precision, uuid, integer) from public;
-revoke all on function public.suggest_site_edit(uuid, jsonb, text) from public;
-revoke all on function public.delete_account() from public;
+revoke all on function public.suggestible_fields(text) from public, anon, authenticated;
+revoke all on function public.suggest_site_edit(uuid, uuid, jsonb, text) from public, anon, authenticated;
+revoke all on function public.suggest_center_edit(uuid, uuid, jsonb, text) from public, anon, authenticated;
+revoke all on function public.delete_account() from public, anon, authenticated;
 
 grant execute on function public.name_fold(text) to anon, authenticated;
 grant execute on function public.name_match_floor() to anon, authenticated;
@@ -1010,5 +1190,7 @@ grant execute on function public.best_alt_name(jsonb, text) to anon, authenticat
 grant execute on function public.search_sites(text, double precision, double precision, double precision, integer) to anon, authenticated;
 grant execute on function public.search_centers(text, double precision, double precision, double precision, integer) to anon, authenticated;
 grant execute on function public.similar_sites(text, jsonb, double precision, double precision, double precision, uuid, integer) to anon, authenticated;
-grant execute on function public.suggest_site_edit(uuid, jsonb, text) to authenticated;
+grant execute on function public.suggestible_fields(text) to authenticated;
+grant execute on function public.suggest_site_edit(uuid, uuid, jsonb, text) to authenticated;
+grant execute on function public.suggest_center_edit(uuid, uuid, jsonb, text) to authenticated;
 grant execute on function public.delete_account() to authenticated;

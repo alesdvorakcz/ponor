@@ -159,7 +159,7 @@ create table if not exists public.dive_regions (
 -- Community dive sites. Server-authoritative, and the one place a dive site's position lives:
 -- the PostGIS `location` §6 gives it (since #39 a dive keeps no pair of its own).
 --
--- `status` is active·merged·hidden (§6) and `merged_into` names the survivor: §5's whole
+-- `status` is active·merged·hidden·pending·private (§6; #54 added the last two) and `merged_into` names the survivor: §5's whole
 -- repair model is an admin setting those two, never a delete. Rows are never hard-deleted
 -- here, so the self-reference is safe and worth having.
 --
@@ -171,7 +171,7 @@ create table if not exists public.dive_regions (
 -- (the shallowest depth, pairing with `max_depth_m`), `research` (verified · unclear · null, not
 -- researched yet) and `notice` (sensitive · prohibited · null). All nullable, words stored and never
 -- checked (§10). **`region_id`, `research` and `notice` are written by the research import and the
--- admin, never by a phone**: `push_changes` leaves them out as it leaves out `status`, and whoever
+-- admin, never by a phone**: `push_changes` leaves them out as it leaves out `merged_into`, and whoever
 -- writes one stamps `updated_at = now()` in the same update so every phone pulls it.
 --
 -- #93's `source` (on this table and `dive_centers`): `osm` for a place imported from OpenStreetMap,
@@ -208,6 +208,13 @@ create table if not exists public.dive_sites (
   created_by uuid default auth.uid() references auth.users (id) on delete set null,
   status text not null default 'active',
   merged_into uuid references public.dive_sites (id),
+  -- #54, server-authored: written only by the review functions (file 10) and the status trigger,
+  -- never granted to a client role. `approved_via` is 'review' · 'trusted' · 'import' · 'existing',
+  -- stored and never checked; `rejection_note` is the admin's words, shown to the creator alone.
+  approved_at timestamptz,
+  approved_via text,
+  rejected_at timestamptz,
+  rejection_note text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz
@@ -235,6 +242,13 @@ create table if not exists public.dive_centers (
   created_by uuid default auth.uid() references auth.users (id) on delete set null,
   status text not null default 'active',
   merged_into uuid references public.dive_centers (id),
+  -- #54, server-authored: written only by the review functions (file 10) and the status trigger,
+  -- never granted to a client role. `approved_via` is 'review' · 'trusted' · 'import' · 'existing',
+  -- stored and never checked; `rejection_note` is the admin's words, shown to the creator alone.
+  approved_at timestamptz,
+  approved_via text,
+  rejected_at timestamptz,
+  rejection_note text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz

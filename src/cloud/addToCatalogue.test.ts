@@ -1,8 +1,8 @@
-import { applyPulledDiveSites, createDiveCenter, createDiveSite, listDiveSites, type PulledSite } from '../db/catalogue';
+import { applyPulledDiveSites, createDiveCenter, createDiveSite, listDiveSites, updateDiveCenter, updateDiveSite, type PulledSite } from '../db/catalogue';
 import { type Suggestion } from '../domain/suggest';
 import { type DiveSite } from '../domain/types';
 import { countryFor, countryForAddress } from '../platform/geocode';
-import { addCenter, addSite, findSiteTwins, TWIN_CHECK_TIMEOUT_MS } from './addToCatalogue';
+import { addCenter, addSite, editCenter, editSite, findSiteTwins, TWIN_CHECK_TIMEOUT_MS } from './addToCatalogue';
 import { similarSites, type SimilarSite } from './similarSites';
 
 // The collaborators are mocked at the boundaries the form's own test mocks them at, for the same
@@ -16,6 +16,8 @@ jest.mock('../db/catalogue', () => ({
   createDiveSite: jest.fn(),
   createDiveCenter: jest.fn(),
   listDiveSites: jest.fn(),
+  updateDiveSite: jest.fn(),
+  updateDiveCenter: jest.fn(),
 }));
 jest.mock('./similarSites', () => ({ similarSites: jest.fn() }));
 jest.mock('../platform/geocode', () => ({ countryFor: jest.fn(), countryForAddress: jest.fn() }));
@@ -25,6 +27,8 @@ const storeSites = jest.mocked(applyPulledDiveSites);
 const askServer = jest.mocked(similarSites);
 const makeSite = jest.mocked(createDiveSite);
 const makeCenter = jest.mocked(createDiveCenter);
+const changeSite = jest.mocked(updateDiveSite);
+const changeCenter = jest.mocked(updateDiveCenter);
 const country = jest.mocked(countryFor);
 const addressCountry = jest.mocked(countryForAddress);
 
@@ -309,36 +313,44 @@ describe('addSite', () => {
   it('stamps the country before the insert', async () => {
     country.mockResolvedValue('HR');
 
-    const id = await addSite({ name: 'Kotelna', latitude: 45.1, longitude: 14.2, ...NO_FACTS });
+    const id = await addSite({ name: 'Kotelna', latitude: 45.1, longitude: 14.2, ...NO_FACTS }, 'pending');
 
     expect(country).toHaveBeenCalledWith(45.1, 14.2);
     expect(makeSite).toHaveBeenCalledTimes(1);
-    expect(makeSite).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ name: 'Kotelna', country: 'HR' }));
+    expect(makeSite).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ name: 'Kotelna', country: 'HR' }), 'pending');
     expect(id).toBe('new-site');
   });
 
-  it('without a pin creates with country null', async () => {
-    await addSite({ name: 'Kotelna', latitude: null, longitude: null, ...NO_FACTS });
+  it('hands the sharing it was given to the create', async () => {
+    await addSite({ name: 'Kotelna', latitude: null, longitude: null, ...NO_FACTS }, 'private');
+    await addCenter({ name: 'Shop', latitude: null, longitude: null, website: null }, 'private');
 
-    expect(makeSite).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: null }));
+    expect(makeSite).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'private');
+    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'private');
+  });
+
+  it('without a pin creates with country null', async () => {
+    await addSite({ name: 'Kotelna', latitude: null, longitude: null, ...NO_FACTS }, 'pending');
+
+    expect(makeSite).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: null }), 'pending');
   });
 
   it('rejects when the write fails', async () => {
     makeSite.mockRejectedValue(new Error('disk'));
 
-    await expect(addSite({ name: 'Kotelna', latitude: null, longitude: null, ...NO_FACTS })).rejects.toThrow('disk');
+    await expect(addSite({ name: 'Kotelna', latitude: null, longitude: null, ...NO_FACTS }, 'pending')).rejects.toThrow('disk');
   });
 
   // The create page has already asked about the position it shows; asking again on Save cost a
   // second geocode — up to four more seconds of *Saving…* offline — for the answer on screen.
   it('takes a country already looked up for the same point, and asks nothing', async () => {
     await addSite(
-      { name: 'Kotelna', latitude: 45.1, longitude: 14.2, ...NO_FACTS },
+      { name: 'Kotelna', latitude: 45.1, longitude: 14.2, ...NO_FACTS }, 'pending',
       { latitude: 45.1, longitude: 14.2, country: 'HR' },
     );
 
     expect(country).not.toHaveBeenCalled();
-    expect(makeSite).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: 'HR' }));
+    expect(makeSite).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: 'HR' }), 'pending');
   });
 
   // `null` is an answer too: the page shows `—`, and the row is saved as shown.
@@ -346,24 +358,24 @@ describe('addSite', () => {
     country.mockResolvedValue('HR');
 
     await addSite(
-      { name: 'Kotelna', latitude: 45.1, longitude: 14.2, ...NO_FACTS },
+      { name: 'Kotelna', latitude: 45.1, longitude: 14.2, ...NO_FACTS }, 'pending',
       { latitude: 45.1, longitude: 14.2, country: null },
     );
 
     expect(country).not.toHaveBeenCalled();
-    expect(makeSite).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: null }));
+    expect(makeSite).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: null }), 'pending');
   });
 
   it('asks for itself when the known answer is about another point', async () => {
     country.mockResolvedValue('SI');
 
     await addSite(
-      { name: 'Kotelna', latitude: 45.1, longitude: 14.2, ...NO_FACTS },
+      { name: 'Kotelna', latitude: 45.1, longitude: 14.2, ...NO_FACTS }, 'pending',
       { latitude: 46.0, longitude: 14.5, country: 'HR' },
     );
 
     expect(country).toHaveBeenCalledWith(45.1, 14.2);
-    expect(makeSite).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: 'SI' }));
+    expect(makeSite).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: 'SI' }), 'pending');
   });
 
   // Issue #31: what the create page asks beyond the three a dive hands on travels beside them
@@ -381,7 +393,7 @@ describe('addSite', () => {
       wreckName: 'Teti',
       wreckSunkYear: 1930,
       altNames: ['Teti wreck'],
-    });
+    }, 'pending');
 
     expect(makeSite).toHaveBeenCalledWith(
       expect.anything(),
@@ -394,6 +406,7 @@ describe('addSite', () => {
         wreckSunkYear: 1930,
         altNames: ['Teti wreck'],
       }),
+      'pending',
     );
   });
 });
@@ -402,7 +415,7 @@ describe('addCenter', () => {
   it('derives the country from its own pin and keeps the website', async () => {
     country.mockResolvedValue('EG');
 
-    const id = await addCenter({ name: 'Blue Hole Divers', latitude: 28.57, longitude: 34.54, website: 'https://example.test' });
+    const id = await addCenter({ name: 'Blue Hole Divers', latitude: 28.57, longitude: 34.54, website: 'https://example.test' }, 'pending');
 
     expect(country).toHaveBeenCalledWith(28.57, 34.54);
     expect(makeCenter).toHaveBeenCalledWith(expect.anything(), {
@@ -411,73 +424,73 @@ describe('addCenter', () => {
       longitude: 34.54,
       website: 'https://example.test',
       country: 'EG',
-    });
+    }, 'pending');
     expect(id).toBe('new-center');
   });
 
   it('has no country without a pin', async () => {
-    await addCenter({ name: 'Shop', latitude: null, longitude: null, website: null });
+    await addCenter({ name: 'Shop', latitude: null, longitude: null, website: null }, 'pending');
 
-    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: null }));
+    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: null }), 'pending');
   });
 
   it('takes a country already looked up for its own pin, and asks nothing', async () => {
     await addCenter(
-      { name: 'Blue Hole Divers', latitude: 28.57, longitude: 34.54, website: null },
+      { name: 'Blue Hole Divers', latitude: 28.57, longitude: 34.54, website: null }, 'pending',
       { latitude: 28.57, longitude: 34.54, country: 'EG' },
     );
 
     expect(country).not.toHaveBeenCalled();
-    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: 'EG' }));
+    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: 'EG' }), 'pending');
   });
 
   it('asks for itself when the known answer is about another point', async () => {
     country.mockResolvedValue('EG');
 
     await addCenter(
-      { name: 'Blue Hole Divers', latitude: 28.57, longitude: 34.54, website: null },
+      { name: 'Blue Hole Divers', latitude: 28.57, longitude: 34.54, website: null }, 'pending',
       { latitude: 27.9, longitude: 34.3, country: 'XX' },
     );
 
     expect(country).toHaveBeenCalledWith(28.57, 34.54);
-    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: 'EG' }));
+    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: 'EG' }), 'pending');
   });
 
   // Issue #31: the address gives a country, never a pin; a pin's own country wins.
   it('without a pin, takes the country from the address', async () => {
     addressCountry.mockResolvedValue('HR');
-    await addCenter({ name: 'Nautica Vis', latitude: null, longitude: null, website: null, address: ' Otok Vis, Kut 12 ' });
+    await addCenter({ name: 'Nautica Vis', latitude: null, longitude: null, website: null, address: ' Otok Vis, Kut 12 ' }, 'pending');
     expect(addressCountry).toHaveBeenCalledWith('Otok Vis, Kut 12');
-    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ latitude: null, country: 'HR' }));
+    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ latitude: null, country: 'HR' }), 'pending');
   });
 
   it('lets the pin’s country win over the address’s', async () => {
     country.mockResolvedValue('EG');
     addressCountry.mockResolvedValue('HR');
-    await addCenter({ name: 'Shop', latitude: 28.57, longitude: 34.54, website: null, address: 'Otok Vis, Kut 12' });
+    await addCenter({ name: 'Shop', latitude: 28.57, longitude: 34.54, website: null, address: 'Otok Vis, Kut 12' }, 'pending');
     expect(addressCountry).not.toHaveBeenCalled();
-    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: 'EG' }));
+    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: 'EG' }), 'pending');
   });
 
   it('takes an address answer already looked up for the same address, and asks nothing', async () => {
     await addCenter(
-      { name: 'Nautica Vis', latitude: null, longitude: null, website: null, address: ' Otok Vis, Kut 12 ' },
+      { name: 'Nautica Vis', latitude: null, longitude: null, website: null, address: ' Otok Vis, Kut 12 ' }, 'pending',
       undefined,
       { address: 'Otok Vis, Kut 12', country: 'HR' },
     );
     expect(addressCountry).not.toHaveBeenCalled();
-    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: 'HR' }));
+    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: 'HR' }), 'pending');
   });
 
   it('asks for itself when the known answer is about another address', async () => {
     addressCountry.mockResolvedValue('SI');
     await addCenter(
-      { name: 'Nautica Vis', latitude: null, longitude: null, website: null, address: 'Piran 3' },
+      { name: 'Nautica Vis', latitude: null, longitude: null, website: null, address: 'Piran 3' }, 'pending',
       undefined,
       { address: 'Otok Vis, Kut 12', country: 'HR' },
     );
     expect(addressCountry).toHaveBeenCalledWith('Piran 3');
-    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: 'SI' }));
+    expect(makeCenter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ country: 'SI' }), 'pending');
   });
 
   it('carries a centre’s contact and services into the row it makes', async () => {
@@ -493,7 +506,7 @@ describe('addCenter', () => {
       description: 'Family centre in Kut bay.',
       services: ['air', 'nitrox'],
       agencies: ['padi', 'other'],
-    });
+    }, 'pending');
 
     expect(makeCenter).toHaveBeenCalledWith(expect.anything(), {
       name: 'Nautica Vis',
@@ -508,6 +521,43 @@ describe('addCenter', () => {
       services: ['air', 'nitrox'],
       agencies: ['padi', 'other'],
       country: null,
-    });
+    }, 'pending');
+  });
+});
+
+// Edit (#54): the same country rules as the adds, written to the row that exists.
+describe('editSite / editCenter', () => {
+  it('asks the country again for the position it is given and hands the sharing on', async () => {
+    country.mockResolvedValue('HR');
+
+    await editSite('s1', { name: 'Kotelna', latitude: 45.1, longitude: 14.2, ...NO_FACTS }, 'pending');
+
+    expect(country).toHaveBeenCalledWith(45.1, 14.2);
+    expect(changeSite).toHaveBeenCalledWith(expect.anything(), 's1', expect.objectContaining({ name: 'Kotelna', country: 'HR' }), 'pending');
+    expect(makeSite).not.toHaveBeenCalled();
+  });
+
+  it('leaves the status alone with null, and rejects when the write is refused', async () => {
+    await editSite('s1', { name: 'Kotelna', latitude: null, longitude: null, ...NO_FACTS }, null);
+    expect(changeSite).toHaveBeenCalledWith(expect.anything(), 's1', expect.objectContaining({ country: null }), null);
+
+    changeSite.mockRejectedValue(new Error('no such site'));
+    await expect(editSite('s1', { name: 'Kotelna', latitude: null, longitude: null, ...NO_FACTS }, null)).rejects.toThrow('no such site');
+  });
+
+  it('a centre takes its pin\'s country, else its address\'s', async () => {
+    country.mockResolvedValue('EG');
+    await editCenter('c1', { name: 'Shop', latitude: 28.57, longitude: 34.54, website: null }, 'private');
+    expect(changeCenter).toHaveBeenCalledWith(expect.anything(), 'c1', expect.objectContaining({ country: 'EG' }), 'private');
+
+    addressCountry.mockResolvedValue('CZ');
+    await editCenter('c1', { name: 'Shop', latitude: null, longitude: null, website: null, address: 'Praha' }, null);
+    expect(changeCenter).toHaveBeenLastCalledWith(expect.anything(), 'c1', expect.objectContaining({ country: 'CZ' }), null);
+  });
+
+  it('takes the stored country handed over for an unmoved position, and asks nothing', async () => {
+    await editSite('s1', { name: 'Kotelna', latitude: 45.1, longitude: 14.2, ...NO_FACTS }, null, { latitude: 45.1, longitude: 14.2, country: 'HR' });
+    expect(country).not.toHaveBeenCalled();
+    expect(changeSite).toHaveBeenLastCalledWith(expect.anything(), 's1', expect.objectContaining({ country: 'HR' }), null);
   });
 });

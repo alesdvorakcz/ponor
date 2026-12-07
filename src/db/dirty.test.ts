@@ -27,6 +27,8 @@ import {
   wipeDiveSites,
 } from './catalogue';
 import {
+  applyPulledRows,
+  applyPushedRows,
   clearDirtyFlags,
   countPendingRows,
   onLocalWrite,
@@ -174,7 +176,7 @@ const aDive = async (database: TestDb): Promise<Subject> => {
 };
 
 const aSite = async (database: TestDb): Promise<Subject> => {
-  const site = await createDiveSite(database, { name: 'Blue Hole' });
+  const site = await createDiveSite(database, { name: 'Blue Hole' }, 'pending');
   return { table: diveSites, id: site.id, updatedAt: site.updatedAt };
 };
 
@@ -189,7 +191,7 @@ const aGearItem = async (database: TestDb): Promise<Subject> => {
 };
 
 const aCenter = async (database: TestDb): Promise<Subject> => {
-  const centre = await createDiveCenter(database, { name: 'Aquarius' });
+  const centre = await createDiveCenter(database, { name: 'Aquarius' }, 'pending');
   return { table: diveCenters, id: centre.id, updatedAt: centre.updatedAt };
 };
 
@@ -638,6 +640,8 @@ const pulledSite = (id: string, updatedAt: string) => ({
   research: null,
   notice: null,
   source: null,
+  rejectedAt: null,
+  rejectionNote: null,
   createdBy: 'e5b0…',
   status: 'active' as const,
   mergedInto: null,
@@ -661,6 +665,8 @@ const pulledCenter = (id: string, updatedAt: string) => ({
   agencies: [],
   description: null,
   source: null,
+  rejectedAt: null,
+  rejectionNote: null,
   createdBy: 'e5b0…',
   status: 'active' as const,
   mergedInto: null,
@@ -673,15 +679,43 @@ const CATALOGUE: Record<keyof typeof catalogueModule, WritePath> = {
   createDiveSite: {
     leaves: 'dirty',
     when: async (database) => {
-      const site = await createDiveSite(database, { name: 'Shark Point' });
+      const site = await createDiveSite(database, { name: 'Shark Point' }, 'pending');
       return { table: diveSites, id: site.id };
     },
   },
   createDiveCenter: {
     leaves: 'dirty',
     when: async (database) => {
-      const centre = await createDiveCenter(database, { name: 'Emperor' });
+      const centre = await createDiveCenter(database, { name: 'Emperor' }, 'pending');
       return { table: diveCenters, id: centre.id };
+    },
+  },
+  // #54: an edit and a sharing change are local writes of a synced row like any other.
+  updateDiveSite: {
+    leaves: 'dirty',
+    when: async (database) => {
+      const site = await createDiveSite(database, { name: 'Shark Point' }, 'private');
+      await clearDiveSiteDirtyFlags(database, [{ id: site.id, updatedAt: site.updatedAt }]);
+      await catalogueModule.updateDiveSite(database, site.id, { name: 'Shark Pt' }, null);
+      return { table: diveSites, id: site.id };
+    },
+  },
+  updateDiveCenter: {
+    leaves: 'dirty',
+    when: async (database) => {
+      const centre = await createDiveCenter(database, { name: 'Emperor' }, 'private');
+      await clearDiveCenterDirtyFlags(database, [{ id: centre.id, updatedAt: centre.updatedAt }]);
+      await catalogueModule.updateDiveCenter(database, centre.id, { name: 'Emperor 2' }, null);
+      return { table: diveCenters, id: centre.id };
+    },
+  },
+  setPlaceSharing: {
+    leaves: 'dirty',
+    when: async (database) => {
+      const site = await createDiveSite(database, { name: 'Shark Point' }, 'private');
+      await clearDiveSiteDirtyFlags(database, [{ id: site.id, updatedAt: site.updatedAt }]);
+      await catalogueModule.setPlaceSharing(database, 'site', site.id, 'pending');
+      return { table: diveSites, id: site.id };
     },
   },
   applyPulledDiveSites: {
@@ -802,10 +836,10 @@ describe('every write path is classified, and the classification is exhaustive (
       // put (create+update in one) · tombstone · clear · adopt · apply-pulled · tombstone-all ·
       // tombstone the profiles of deleted dives (#9)
       'db/diveSamples.ts': 7,
-      // create ×2 · apply-pulled ×2 · clear ×2 — no adopt since #28: adoption no longer visits the
+      // create ×2 · update ×2 · set sharing (#54) · apply-pulled ×2 · clear ×2 — no adopt since #28: adoption no longer visits the
       // catalogue (a guest's own places are already dirty; the rest are the community's). A
       // deliberate decrease, not a lost write path.
-      'db/catalogue.ts': 6,
+      'db/catalogue.ts': 9,
     };
     expect(Object.keys(FLOORS).sort()).toEqual(Object.keys(OWNERS).sort());
     for (const [owner, floor] of Object.entries(FLOORS)) {
@@ -814,7 +848,7 @@ describe('every write path is classified, and the classification is exhaustive (
       );
     }
     // 38 until #28 took the catalogue's two adopt paths away.
-    expect(writePaths.length).toBe(36);
+    expect(writePaths.length).toBe(39);
 
     // §7.4's erases, counted the same way and for the same reason: one filed as a read would
     // never be run, and a sign-out that quietly left a table behind is a device holding one
@@ -964,8 +998,8 @@ describe('the announcement a write makes (§7.5’s save trigger)', () => {
     const stop = onLocalWrite(() => heard.push(1));
 
     await createCertification(db, { agency: 'PADI' });
-    await createDiveSite(db, { name: 'Blue Hole' });
-    await createDiveCenter(db, { name: 'Dahab Divers' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
+    await createDiveCenter(db, { name: 'Dahab Divers' }, 'pending');
 
     expect(heard.length).toBe(3);
     stop();
@@ -1009,7 +1043,7 @@ describe('the announcement a write makes (§7.5’s save trigger)', () => {
    * a pulled row is a row that does not have to go up, adoption must not advance a clock, and
    * clearing a flag is the server's word rather than this device's.
    */
-  it('says nothing for a pulled row, an adoption or a cleared flag', async () => {
+  it("says nothing for a pulled row, an adoption, a cleared flag or a push's answer", async () => {
     const dive = await createDive(db, { date: '2026-08-16' });
     const heard: number[] = [];
     const stop = onLocalWrite(() => heard.push(1));
@@ -1025,6 +1059,9 @@ describe('the announcement a write makes (§7.5’s save trigger)', () => {
     ]);
     await adoptDives(db);
     await clearDiveDirtyFlags(db, [{ id: dive.id, updatedAt: '2099-01-01T00:00:00.000Z' }]);
+    const cleared = await clearDiveDirtyFlags(db, [{ id: dive.id, updatedAt: dive.updatedAt }]);
+    const answer = { ...(await getDive(db, dive.id)), date: '2026-08-18', updatedAt: '2001-01-01T00:00:00.000Z' };
+    expect(await applyPushedRows(db, dives, [answer], new Set(cleared))).toEqual([dive.id]);
 
     expect(heard).toEqual([]);
     stop();
@@ -1116,7 +1153,7 @@ describe('the push set (§7.1)', () => {
 
   it('holds nothing once everything has gone up', async () => {
     const dive = await createDive(db, { date: '2026-08-16' });
-    const site = await createDiveSite(db, { name: 'Blue Hole' });
+    const site = await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
 
     await clearDiveDirtyFlags(db, [{ id: dive.id, updatedAt: dive.updatedAt }]);
     await clearDiveSiteDirtyFlags(db, [{ id: site.id, updatedAt: site.updatedAt }]);
@@ -1231,6 +1268,61 @@ describe('clearing a flag (§7.1, "the client clears its flags")', () => {
   }, MANY_ROWS_MS);
 });
 
+/**
+ * **A push's answer is the server's row after that push, the newest copy there is** (#54). A place
+ * held public comes back as the server holds it, usually older than the edit the phone pushed, and
+ * the phone must take it: otherwise it keeps its edit, clean, and every further edit files another
+ * suggestion. So a row whose flag this push just cleared takes the answer whatever the clocks say;
+ * a row edited again meanwhile is dirty, and keeps the diver's edit.
+ */
+describe("writing a push's answer (#54)", () => {
+  /** The answer for a site as the server holds it: its own name, and a clock older than the phone's. */
+  const answerFor = (site: Awaited<ReturnType<typeof createDiveSite>>) => {
+    const { dirty: _flag, ...row } = site;
+    return { ...row, name: 'Vela Draga', status: 'active', updatedAt: '2001-01-01T00:00:00.000Z' };
+  };
+
+  it('applyPushedRows writes an older answer over a row its push cleared', async () => {
+    const site = await createDiveSite(db, { name: 'Vela Draga Jug' }, 'pending');
+    const cleared = await clearDiveSiteDirtyFlags(db, [{ id: site.id, updatedAt: site.updatedAt }]);
+    const answer = answerFor(site);
+
+    // The pull's rule declines it, the clock being older: that is the case the push must not leave.
+    expect(await applyPulledRows(db, diveSites, [answer])).toEqual([]);
+    expect(await applyPushedRows(db, diveSites, [answer], new Set(cleared))).toEqual([site.id]);
+
+    const [stored] = await db.select().from(diveSites).where(eq(diveSites.id, site.id));
+    expect(stored).toMatchObject({ name: 'Vela Draga', status: 'active', updatedAt: '2001-01-01T00:00:00.000Z', dirty: false });
+  });
+
+  it('writes only the rows this push cleared', async () => {
+    // A clean row this push did not clear is the pull's to update, by its clock.
+    const site = await createDiveSite(db, { name: 'Vela Draga Jug' }, 'pending');
+    await setFlag(diveSites, site.id, false);
+
+    expect(await applyPushedRows(db, diveSites, [answerFor(site)], new Set())).toEqual([]);
+    const [stored] = await db.select().from(diveSites).where(eq(diveSites.id, site.id));
+    expect(stored?.name).toBe('Vela Draga Jug');
+  });
+
+  it('leaves a row edited again during the push', async () => {
+    const site = await createDiveSite(db, { name: 'Vela Draga Jug' }, 'pending');
+    const cleared = await clearDiveSiteDirtyFlags(db, [{ id: site.id, updatedAt: site.updatedAt }]);
+    await tick();
+    // The edit lands between the clear and the answer being written.
+    await db.update(diveSites).set({ name: 'Edited mid-push', ...stampLocalWrite() }).where(eq(diveSites.id, site.id));
+
+    expect(await applyPushedRows(db, diveSites, [answerFor(site)], new Set(cleared))).toEqual([]);
+
+    const [stored] = await db.select().from(diveSites).where(eq(diveSites.id, site.id));
+    expect(stored).toMatchObject({ name: 'Edited mid-push', dirty: true });
+  });
+
+  it('writes nothing when handed nothing', async () => {
+    expect(await applyPushedRows(db, diveSites, [], new Set(['anything']))).toEqual([]);
+  });
+});
+
 /** `count` dirty dives, and each as a push would remember it: its id and its clock. */
 async function manyDives(count: number): Promise<{ id: string; updatedAt: string }[]> {
   const pushed: { id: string; updatedAt: string }[] = [];
@@ -1283,8 +1375,9 @@ describe('the owners are the only writers, and every write of theirs carries the
     'db/catalogue.ts': { role: 'synced', why: '§4.1, M2d: every write to a site or a centre.' },
     'db/dirty.ts': {
       role: 'mechanism',
-      why: 'The shared mechanism the owners reach the flag through — reached from an owner ' +
-        'and from nowhere else, which the classification matrix above is what pins.',
+      why: 'The shared mechanism the owners reach the flag through — reached from an owner, and ' +
+        "for a push's answer from cloud/sync.ts (`applyPushedRows`, #54, exercised in this file), which " +
+        'writes the server\'s row clean and never sets a flag.',
     },
     'db/settings.ts': {
       role: 'local',
@@ -1297,6 +1390,11 @@ describe('the owners are the only writers, and every write of theirs carries the
     'db/siteDetailsCache.ts': {
       role: 'local',
       why: "#91's cache of researched site detail: device-only, public and never synced, so " +
+        'there is no flag to set.',
+    },
+    'db/suggestionQueue.ts': {
+      role: 'local',
+      why: "#54's suggestions waiting to be sent: device-only, deleted once the server has them, so " +
         'there is no flag to set.',
     },
     'db/regions.ts': {

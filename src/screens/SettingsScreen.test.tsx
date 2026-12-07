@@ -2210,12 +2210,12 @@ describe('start over and delete account', () => {
 
   describe('deleting the account', () => {
     /**
-     * **§5's permanence, stated before rather than after** — "those sites become editable by
-     * nobody through the app, including the same person signing up again". It is the surprising
-     * half of what deletion does, it cannot be undone by anybody, and afterwards there is no
+     * **What goes and what stays, stated before rather than after** (#54, pick B): the places the
+     * diver kept to themselves or that were not added go with the account; the ones they shared
+     * stay, those still in review too. It cannot be undone by anybody, and afterwards there is no
      * account left to be told it in.
      */
-    it('says what is destroyed, what survives it, and that nobody can edit it again', async () => {
+    it('says what is destroyed and what survives it, places in review included', async () => {
       stubSettings();
       stubSession();
       const t = await render(<SettingsScreen />);
@@ -2226,8 +2226,8 @@ describe('start over and delete account', () => {
       expect(alertSpy.mock.calls[0]?.[1]).toBe(deleteAccountBody());
       expect(deleteAccountBody()).toContain('deleted for good');
       expect(deleteAccountBody()).toContain('stay in the community catalogue');
-      expect(deleteAccountBody()).toContain('nobody can edit them again');
-      expect(deleteAccountBody()).toContain('if you sign up afresh');
+      expect(deleteAccountBody()).toContain('the places you kept to yourself');
+      expect(deleteAccountBody()).toContain('those still in review too');
       expect(alertButtons().map((button) => button.style)).toEqual(['cancel', 'destructive']);
     });
 

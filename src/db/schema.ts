@@ -405,6 +405,10 @@ export const diveSites = sqliteTable('dive_sites', {
   /** #93: where an imported place came from (`osm`); null for a diver's own. The import's, never this
    * device's (`SERVER_AUTHORED` in db/catalogue.ts). A word, shown as stored when unknown (§10). */
   source: text('source'),
+  /** #54: when an admin rejected the place and the note given, the creator's alone. The server's:
+   * a pull writes them, a create never does (`SERVER_AUTHORED` in db/catalogue.ts). */
+  rejectedAt: text('rejected_at'),
+  rejectionNote: text('rejection_note'),
   createdBy: text('created_by'),
   status: text('status').$type<CatalogueStatus>().notNull().default(ACTIVE_CATALOGUE_STATUS),
   mergedInto: text('merged_into'),
@@ -436,6 +440,10 @@ export const diveCenters = sqliteTable('dive_centers', {
   description: text('description'),
   /** #93: as `diveSites.source`. */
   source: text('source'),
+  /** #54: when an admin rejected the place and the note given, the creator's alone. The server's:
+   * a pull writes them, a create never does (`SERVER_AUTHORED` in db/catalogue.ts). */
+  rejectedAt: text('rejected_at'),
+  rejectionNote: text('rejection_note'),
   createdBy: text('created_by'),
   status: text('status').$type<CatalogueStatus>().notNull().default(ACTIVE_CATALOGUE_STATUS),
   mergedInto: text('merged_into'),
@@ -478,6 +486,23 @@ export const siteDetailsCache = sqliteTable('site_details_cache', {
   document: text('document').notNull(),
   /** When this phone fetched it, by this phone's clock — for "last updated", never for sync. */
   fetchedAt: text('fetched_at').notNull(),
+});
+
+/**
+ * Suggestions waiting to go to the server (#54, strip 5): *Send suggestion* writes one row here and the
+ * sync sends it after its push. **Device-only and not one of §7's synced tables** — no clock, no dirty
+ * flag, no tombstone: a row is there until the server has it, then it is deleted. `fields` is JSON text
+ * of the changed fields only.
+ */
+export const queuedSuggestions = sqliteTable('queued_suggestions', {
+  /** UUIDv7 made at *Send*: the server files by it, so a resend after a lost answer files once. */
+  id: text('id').primaryKey(),
+  /** `site` or `center` (`PlaceKind`). */
+  kind: text('kind').notNull(),
+  placeId: text('place_id').notNull(),
+  fields: text('fields').notNull(),
+  note: text('note'),
+  createdAt: text('created_at').notNull(),
 });
 
 /** Local-only key/value settings: units, locale, hidden field groups, dives_before. */

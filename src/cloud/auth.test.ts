@@ -48,6 +48,7 @@ import {
   type AuthMode,
 } from './auth';
 import { localLogbook, type LocalLogbook } from './localLogbook';
+import { FakeSyncServer } from '../testing/fakeSyncServer';
 
 /**
  * **No real sign-in has ever been performed from this tree, and none can be.** There are no
@@ -763,6 +764,45 @@ describe('deleteAccount — §8’s App Store requirement (M3j)', () => {
       sitesKept: 3,
       centresKept: 1,
     });
+  });
+
+  /**
+   * #54, pick B, against the fake server's model of the SQL: what stays — and is counted in the
+   * sentence a departing diver reads — is what they shared, public or still in review. What nobody
+   * else ever saw (kept to themselves, taken back, turned down, or deleted while it waited) is
+   * erased with the account.
+   */
+  it('counts places still in review among those kept, and not the ones nobody else saw (#54)', async () => {
+    const server = new FakeSyncServer();
+    const id = (n: number) => `01900000-0000-7000-8000-00000000000${n}`;
+    const mine = { created_by: server.uid, name: 'Mine', description: 'Written by the diver' };
+    server.seed('dive_sites', { id: id(1), ...mine });
+    server.seed('dive_sites', { id: id(2), status: 'pending', ...mine });
+    server.seed('dive_sites', { id: id(3), status: 'private', ...mine });
+    server.seed('dive_sites', { id: id(4), status: 'private', rejected_at: server.now(), rejection_note: 'A harbour', ...mine });
+    server.seed('dive_centers', { id: id(5), status: 'pending', ...mine });
+    server.seed('dive_centers', { id: id(6), status: 'private', ...mine });
+    server.seed('dive_sites', { id: id(7), status: 'private', created_by: 'someone else', name: 'Theirs' });
+    server.seed('dive_sites', { id: id(8), status: 'pending', deleted_at: server.now(), ...mine });
+    server.seed('dive_centers', { id: id(9), status: 'pending', deleted_at: server.now(), ...mine });
+    const { client, rpc } = fakeClient();
+    rpc.mockImplementation((name: string, args?: Record<string, unknown>) => server.call(name, args));
+
+    await expect(deleteAccount(client, wiredLogbook().logbook)).resolves.toEqual({
+      kind: 'deleted',
+      sitesKept: 2,
+      centresKept: 1,
+    });
+
+    expect(server.row('dive_sites', id(2))).toMatchObject({ status: 'pending', created_by: null, name: 'Mine', deleted_at: null });
+    expect(server.row('dive_centers', id(5))).toMatchObject({ status: 'pending', created_by: null, deleted_at: null });
+    const erased = { name: null, description: null, deleted_at: server.now() };
+    expect(server.row('dive_sites', id(3))).toMatchObject(erased);
+    expect(server.row('dive_sites', id(4))).toMatchObject({ ...erased, rejection_note: null });
+    expect(server.row('dive_centers', id(6))).toMatchObject(erased);
+    expect(server.row('dive_sites', id(8))).toMatchObject(erased);
+    expect(server.row('dive_centers', id(9))).toMatchObject(erased);
+    expect(server.row('dive_sites', id(7))).toMatchObject({ name: 'Theirs', created_by: 'someone else' });
   });
 
   /** A server answering in a shape this build does not know still deleted an account. The

@@ -1,4 +1,4 @@
-import { applyPulledDiveSites, createDiveCenter, createDiveSite, listDiveSites } from '../db/catalogue';
+import { applyPulledDiveSites, createDiveCenter, createDiveSite, listDiveSites, updateDiveCenter, updateDiveSite, type PlaceSharing } from '../db/catalogue';
 import { db } from '../db/client';
 import { type NewSiteFacts } from '../domain/diveFormSchema';
 import { pointOf, type MapPoint } from '../domain/mapSites';
@@ -203,6 +203,7 @@ function countryAt(latitude: number | null, longitude: number | null, known: Kno
  */
 export async function addSite(
   facts: NewSiteFacts & NewSitePosition & NewSiteDetails,
+  sharing: PlaceSharing,
   known?: KnownCountry,
 ): Promise<string> {
   // Country is inferred from the row's own pin (§2.3), so this is awaited before the insert
@@ -211,7 +212,7 @@ export async function addSite(
   // `null` for every failure, so a site created on a boat with no signal is created — without a
   // country, and with the pin that is the evidence for one.
   const country = await countryAt(facts.latitude, facts.longitude, known);
-  const created = await createDiveSite(db, { ...facts, country });
+  const created = await createDiveSite(db, { ...facts, country }, sharing);
   return created.id;
 }
 
@@ -249,8 +250,42 @@ function hasPin(input: NewCenterInput): boolean {
  * geocoder's otherwise. A pin, when there is one, wins and the address is not asked; no pin is
  * ever made from an address.
  */
-export async function addCenter(input: NewCenterInput, known?: KnownCountry, fromAddress?: KnownAddressCountry): Promise<string> {
+export async function addCenter(
+  input: NewCenterInput,
+  sharing: PlaceSharing,
+  known?: KnownCountry,
+  fromAddress?: KnownAddressCountry,
+): Promise<string> {
   const country = hasPin(input) ? await countryAt(input.latitude, input.longitude, known) : await countryAtAddress(input.address, fromAddress);
-  const created = await createDiveCenter(db, { ...input, country });
+  const created = await createDiveCenter(db, { ...input, country }, sharing);
   return created.id;
+}
+
+/**
+ * **Saves an edit of a site the diver made** (#54) — `addSite`'s write on an existing row. The
+ * country is asked again for the position the page now holds (an edit may move the pin), by the
+ * same rule `addSite` uses, so a row never keeps the country of a place it no longer marks.
+ * `sharing` is `null` when the diver left *Who sees it* alone: the status is then not restated.
+ * A refusal (a row gone or tombstoned) rejects, and the page says so.
+ */
+export async function editSite(
+  id: string,
+  facts: NewSiteFacts & NewSitePosition & NewSiteDetails,
+  sharing: PlaceSharing | null,
+  known?: KnownCountry,
+): Promise<void> {
+  const country = await countryAt(facts.latitude, facts.longitude, known);
+  await updateDiveSite(db, id, { ...facts, country }, sharing);
+}
+
+/** `editSite` for a centre, with `addCenter`'s country rule (the pin's, else the address's). */
+export async function editCenter(
+  id: string,
+  input: NewCenterInput,
+  sharing: PlaceSharing | null,
+  known?: KnownCountry,
+  fromAddress?: KnownAddressCountry,
+): Promise<void> {
+  const country = hasPin(input) ? await countryAt(input.latitude, input.longitude, known) : await countryAtAddress(input.address, fromAddress);
+  await updateDiveCenter(db, id, { ...input, country }, sharing);
 }

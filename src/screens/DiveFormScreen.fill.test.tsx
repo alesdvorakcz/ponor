@@ -128,6 +128,8 @@ const catalogued = (name: string, id: string, says: Partial<DiveSite> = {}): Div
   research: null,
   notice: null,
   source: null,
+  rejectedAt: null,
+  rejectionNote: null,
   altitudeM: null,
   createdBy: null,
   status: 'active',

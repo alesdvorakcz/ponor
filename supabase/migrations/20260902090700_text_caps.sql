@@ -95,6 +95,8 @@ begin
   new.research := left(new.research, 40);
   new.notice := left(new.notice, 40);
   new.source := left(new.source, 40);
+  new.approved_via := left(new.approved_via, 40);
+  new.rejection_note := left(new.rejection_note, 500);
   new.alt_names := public.cap_text_set(new.alt_names, 10, 255);
   new.entry := public.cap_text_set(new.entry, 20, 40);
   new.site_types := public.cap_text_set(new.site_types, 20, 40);
@@ -118,6 +120,8 @@ begin
   new.opening_hours := left(new.opening_hours, 255);
   new.description := left(new.description, 2000);
   new.source := left(new.source, 40);
+  new.approved_via := left(new.approved_via, 40);
+  new.rejection_note := left(new.rejection_note, 500);
   new.services := public.cap_text_set(new.services, 20, 40);
   new.agencies := public.cap_text_set(new.agencies, 20, 40);
   return new;

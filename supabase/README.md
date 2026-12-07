@@ -1,6 +1,6 @@
 # Supabase — the Postgres half of Ponor
 
-DESIGN.md §5, §6 and §7 in SQL. Nine files, applied in order, on the project the owner owns.
+DESIGN.md §5, §6 and §7 in SQL. Ten files, applied in order, on the project the owner owns.
 
 The owner runs them on his own project, and [Applied](#applied) below logs each run. M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
@@ -27,7 +27,10 @@ makes the two pulls answer in pages; what to paste is
 [Applying #76's paged pulls](#applying-76s-paged-pulls-to-a-project-that-already-has-files-19).
 \#93 adds `field_sources` to file 9's detail and to `site_details`, and `source` to both catalogue
 tables, filled in for the imported places and capped by file 8; what to paste is
-[Applying #93](#applying-93-to-a-project-that-already-has-files-19). **No one working in this repository has credentials for
+[Applying #93](#applying-93-to-a-project-that-already-has-files-19).
+\#54 checks a new place before it goes public: four review columns on both catalogue tables,
+`center_edits`, file 10, and new rules in files 3, 4, 6, 8 and 9; what to paste, with the places the
+project already holds, is [Applying #54](#applying-54-to-a-project-that-already-has-files-19). **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
 the CLI is supported but not required, and nothing assumes a linked project.
@@ -42,31 +45,36 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 2 | `migrations/20260902090100_schema.sql` | The eight tables of §6 (#91's `dive_regions` among them), plus the `updated_at` and GiST indexes §5 and §7 need |
 | 3 | `migrations/20260902090200_rls.sql` | Row-Level Security on every table, and every policy |
 | 4 | `migrations/20260902090300_sync_rpcs.sql` | `push_changes` and `pull_changes` — §7's whole protocol — and `pull_catalogue`, a guest's catalogue download (#28); both pulls answer in pages when asked (#76) |
-| 5 | `migrations/20260902090400_site_edits.sql` | The review queue §5 requires and §6 never listed, and its policies |
-| 6 | `migrations/20260902090500_catalogue_rpcs.sql` | `name_fold`, the four helpers that fold a site's other names (#31), `search_sites`, `search_centers`, `similar_sites`, `suggest_site_edit`, `delete_account`, and the three trigram indexes |
+| 5 | `migrations/20260902090400_site_edits.sql` | The suggestions §5 requires and §6 never listed — `site_edits`, and `center_edits` for a centre (#54) — and their policies |
+| 6 | `migrations/20260902090500_catalogue_rpcs.sql` | `name_fold`, the four helpers that fold a site's other names (#31), `search_sites`, `search_centers`, `similar_sites`, `suggestible_fields`, `suggest_site_edit`, `suggest_center_edit`, `delete_account`, and the three trigram indexes |
 | 7 | `migrations/20260902090600_site_duplicates.sql` | `site_duplicate_suspicions` — where §5's "flags likely duplicates" puts the flag — and its policies |
 | 8 | `migrations/20260902090700_text_caps.sql` | `cap_text_set` and the two triggers that cut `dive_sites` and `dive_centers` text to its caps (#59) |
 | 9 | `migrations/20260902090800_site_research.sql` | #91's researched detail: `dive_site_details`, the server-only `catalogue_provenance`, `dive_site_facts` and `dive_site_review_notes`, the region index, and `site_details`, the one door a phone reads a site's detail through |
+| 10 | `migrations/20260902090900_review.sql` | #54's review of a new place: `contributors` and `review_settings`, the trust rule, `my_standing`, the trigger that reads a pushed `status` as a wish, `sync_hidden_place_ids` and `file_late_edit` for the push, the admin's six functions and `review_queue` |
 
-Order matters eight times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
+Order matters nine times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
 indexes two of file 2's tables, and file 7's table references `dive_sites` as well. File 8
 puts its triggers on file 2's two community tables and needs nothing from files 3–7. File 9's
 tables reference `dive_sites`, its index reads `region_id` (file 2), and `site_details` calls
-`public.iso_z` (file 4). Run each one whole — file 2 begins with a `set search_path` that the
-statements after it rely on.
+`public.iso_z` (file 4). File 10 puts its trigger on file 2's two community tables, and its
+`review_queue` view names file 5's two tables and calls `sync_site` (file 4) when it is created. Run
+each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 
-**File 4 now depends on files 6 and 7 at run time, which is the one backward arrow here.**
+**File 4 depends on files 6, 7 and 10 at run time, and file 6 on file 10: the backward arrows here.**
 `push_changes` calls `public.similar_sites` (file 6) and writes into file 7's
 `site_duplicate_suspicions`. A `create or replace function` does not resolve those names, so file 4
 still applies on its own — but a push before file 7 exists would find the table missing,
 which the recheck's `exception` block would swallow into a server-log warning rather than a
-failed sync. On a fresh project the numbered order handles it; on the owner's, see below.
+failed sync. Since #54 it also calls `suggestible_fields` (file 6) and `sync_hidden_place_ids` (file
+10) outside that block, so a push before either exists fails, and `delete_account` (file 6) calls file
+10's `erase_place`. On a fresh project the numbered order handles it; on the owner's, see below.
 
-**File 4 in this repository is always the newest one**, today #76's, whose two pulls
-answer in pages (it still reads #91's `dive_regions`, writes `dive_sites.min_depth_m`, lays each pushed row
+**File 4 in this repository is always the newest one**, today #54's, which pushes `status` as the
+creator's wish and turns an edit of a public place into a suggestion (its two pulls still answer in
+pages, #76's; it still reads #91's `dive_regions`, writes `dive_sites.min_depth_m`, lays each pushed row
 over the held one, and reads and writes #58's `gear_items` and `dives.gear`). Each *Applying* section below says "the whole of file 4" because,
 when it was written, file 4 was that issue's. So a project several issues behind does not paste
 the sections one by one: it pastes what each section it is missing adds besides file 4 — its table
@@ -74,8 +82,9 @@ and column statements, its grants (#93's fourth block is file 3's), and file 6 o
 section names it — in the sections' order, and then the
 current file 4 once, all in one `begin … commit`. Inside one transaction no push runs between a
 statement and file 4, so #44's `drop table` may come before it (nothing in file 4 is `begin atomic`,
-so no function body pins the table). **Applying #58's and #91's statements must be on the project
-before the current file 4 is**, or every push fails on a table or a column that does not exist.
+so no function body pins the table). **Applying #58's and #91's statements, and #54's
+blocks 1–3, must be on the project before the current file 4 is**, or every push fails on a table, a
+column or a function that does not exist.
 
 ### Applying #31 to a project that already has files 1–7
 
@@ -489,6 +498,9 @@ commit;
 
 The nine statements are file 3's own, so pasting the whole of file 3 instead does the same. **Keep the
 `drop policy if exists` lines**: without them a second paste fails on a policy that already exists.
+**Superseded by [Applying #54](#applying-54-to-a-project-that-already-has-files-19)** for the two place
+tables: do not paste this block again once #54's is on the project, since its `using (true)` would show
+a guest every place in review and kept private.
 **Then install the build that has #28 in it.** Order inside the paste does not matter — nothing in it reads what another
 part creates — but the build comes after: before the paste, its guest download finds no
 `pull_catalogue`, fails quietly and retries, which is today's behaviour and harmless.
@@ -609,6 +621,12 @@ timestamp and rows a microsecond apart:
   else's, and an old build's call answers as it did.
 
 ### Applying #93 to a project that already has files 1–9
+
+**Superseded in part by [Applying #54](#applying-54-to-a-project-that-already-has-files-19)**: once #54's
+blocks are on the project, do not paste the first, third or fourth block below again. #54's file 9, file 8
+and third block replace them, and each of these would undo #54: the first shows anyone the research of a
+place that has never been public, the third stops capping #54's two text columns, and the fourth's grants
+lack `status`, so every diver's push would fail (42501).
 
 \#93 is the site page (DESIGN.md §0.6). On the project it is four blocks, pasted in this order, and
 then the import once. **Run the import before any reset**: a reset first leaves `source` empty on
@@ -834,11 +852,410 @@ After the paste, on the fresh database and the upgraded one:
   `merged_into`, `id`, `created_at` or `created_by` is refused by the privilege check (42501,
   *permission denied*), and so is an insert naming any of the first six. The same holds for a centre's
   `source`, `status`, `merged_into` and `created_by`. An update of the name and an insert naming none
-  of them are allowed, and file 8's caps still cut the name.
+  of them are allowed, and file 8's caps still cut the name. (#54 changes this for `status`: since
+  [Applying #54](#applying-54-to-a-project-that-already-has-files-19) the creator may write it, as the
+  push does, and file 10's trigger decides what is stored.)
 - A push creating a site and a centre and updating the diver's own, twice, with every server-authored
   key in the payload, stores the facts and leaves those columns as they were.
 - `anon` can neither insert nor update a site or a centre.
 - The checks in the list above pass again, and so do the catalogue scripts' integration tests.
+
+### Applying #54 to a project that already has files 1–9
+
+\#54 checks a new place before it goes public (DESIGN.md §5). A pushed place's `status` is now its
+creator's wish — keep it to me, or share it — and file 10's trigger decides what is stored from it. A
+place that has never been public is its creator's alone, to read and to edit; a public one is the
+admin's, and a diver's edit of it, its creator's included, becomes a suggestion. On the project it is
+five blocks, each pasted as one query, in this order, and three queries to read on the way:
+
+1. four review columns on `dive_sites` and `dive_centers`, and file 8, which caps two of them;
+2. `origin` on `site_edits`, and file 5, which creates `center_edits` and takes a diver's INSERT on both;
+3. file 10, new, with file 3's grants, which now include `status`;
+4. the places the project already holds: a list for the owner to read, then the block that sorts them;
+5. file 3's new policies, and files 9, 6 and 4 (it refuses to run before block 4).
+
+**The order is load-bearing.** Each block needs the ones before it:
+
+- Block 1 comes first: file 8, file 10 and blocks 4 and 5 all name the four columns.
+- Block 2 before block 3: file 10's `review_queue` is a view, and a view names its tables when it is
+  created (`center_edits`, `site_edits.origin`); a function body, by contrast, finds what it calls only
+  when it runs.
+- **A diver stops writing the suggestion tables directly in block 2**, before the functions that file
+  suggestions as their owner arrive: `file_late_edit` in block 3 (file 10), the suggest functions in
+  block 5 (file 6). Nothing in between needs the direct write: the old push files no suggestion, and the
+  old `suggest_site_edit` is called by no build. So the revoke is file 5's own `revoke all` and `grant
+  select`, and the two policies that let a diver insert are dropped beside it.
+- Block 3 before block 4: from the trigger on, no push makes a live place `active` without approving
+  it, so the list the owner reads in block 4 cannot grow behind his back.
+- **Block 4 before block 5, never the other way round.** The new policies show a place to anyone but
+  its creator only once its `approved_at` is set, and block 4 sets it without stamping `updated_at`.
+  Pasted before block 4, the policies take every place that was public, every imported one included, from
+  everyone but its creator: searches and `site_details` leave it out, and a phone that holds it keeps its
+  copy (a pull never removes a row) but hears of no change to it. **Block 4 pasted afterwards does not
+  mend all of it**: a phone or a guest whose first download falls between the two never receives those
+  places, since every later pull asks only for rows changed since the last. So block 5 refuses to run
+  until block 4 has: it stops, changing nothing, while no place is approved as `existing` and some
+  `active`, `merged` or `hidden` one has no `approved_at`.
+- Block 5 last, and in one piece. File 4 calls file 10's `sync_hidden_place_ids` and `file_late_edit`
+  and file 6's `suggestible_fields`, and writes `status`; `file_late_edit` writes `center_edits` and
+  `site_edits.origin`. A function body finds those only when it runs, so a file 4 pasted ahead of blocks
+  2 and 3 fails every diver's push (42883 or 42703). The new policies and the new file 4 need each
+  other: under the new policies the old file 4 fails a push that edits a public place, the diver's own
+  included (42501). And file 6's searches need the new
+  policies: under the old ones they would offer every diver everyone's places in review.
+
+**Paste it before the build with #54 is installed on any phone, as #93's was: just before the build
+reaches TestFlight, and install it straight after.** On a project without the paste that build's sync
+fails, but only after its push has gone through. The old `push_changes` does not read `status`, so it
+stores every place the diver adds as `active`, public at once: ***Only me* is not honoured**, and a
+shared place skips the review. Only then does the answer fail to read, because it lacks `rejected_at` and
+`rejection_note`, columns the project has only from block 1 on (as #93's build needed `source`); the
+phone keeps its rows unsent and pushes them again on every try. So the paste comes first, and no phone
+runs the build before it. After the paste, builds ≤ 16 keep syncing, and the server reads their
+`active` as a share. But they show only `active` places, so a place their diver adds from then on, or one
+block 4 takes off the list, leaves that diver's lists once it comes back `pending` or `private`. It stays on
+the phone, and the build with #54 shows it. Such a build also keeps a diver's own edit of a public place
+after the push has filed it as a suggestion, and files another with each further edit; the build with #54
+takes the server's row back instead. **Run the catalogue import only after the paste**: from #54 on it
+writes the review columns and files suggestions into `center_edits`, which exist only from blocks 1 and 2
+on.
+
+The first block adds the four columns. Every place starts with them null: approved by nobody yet, never
+rejected. They are the server's: file 3 grants a diver INSERT and UPDATE column by column (#93), and none
+of the four, and a build ≤ 16 drops keys it has no column for. File 8 then caps `approved_via` at 40
+characters and `rejection_note` at 500, after the `alter table`s, since a function naming
+`new.approved_via` fails on a row without the column.
+
+```sql
+begin;
+alter table public.dive_sites
+  add column if not exists approved_at timestamptz,
+  add column if not exists approved_via text,
+  add column if not exists rejected_at timestamptz,
+  add column if not exists rejection_note text;
+alter table public.dive_centers
+  add column if not exists approved_at timestamptz,
+  add column if not exists approved_via text,
+  add column if not exists rejected_at timestamptz,
+  add column if not exists rejection_note text;
+-- the whole of migrations/20260902090700_text_caps.sql (file 8)
+commit;
+```
+
+Pasted again it changes nothing: `add column if not exists` skips what exists, and file 8 replaces its
+functions and triggers with themselves.
+
+The second block is where suggestions go. `site_edits` gains `origin`: null for a diver's suggestion,
+`late edit` when the push turns an edit of a public place into one, `import` from the catalogue import.
+File 5 creates `center_edits` beside it, a centre's suggestions with the same shape, the same policy and
+the same grant: a diver reads their own. **And no diver writes either table directly any more**: file 5
+grants SELECT alone, so its `revoke all` takes back the INSERT it granted before, and the block drops the
+two INSERT policies file 5 no longer creates. Through REST a diver could file a suggestion no function
+had checked — `origin = 'import'`, `status = 'applied'`, a key off the allow-list, a place hidden from
+them; from block 5 on a suggestion arrives only through the suggest functions and the push's
+`file_late_edit`, which check it and file it as their owner. File 5's `create table if not exists` does
+not alter `site_edits`, so `origin` goes in by hand. A suggestion filed before #54 keeps `origin` null,
+as a diver's.
+
+```sql
+begin;
+alter table public.site_edits add column if not exists origin text;
+-- the whole of migrations/20260902090400_site_edits.sql (file 5)
+drop policy if exists site_edits_insert_own on public.site_edits;
+drop policy if exists center_edits_insert_own on public.center_edits;
+commit;
+```
+
+Pasted again it changes nothing: `add column if not exists` skips the column, file 5 is written to be
+pasted twice, and a policy already dropped is skipped.
+
+The third block is file 10, the review itself: `contributors` and `review_settings` (the admin's, closed to
+every client), the trust rule (`is_trusted`: three approvals through review, by default), `my_standing` for
+the phone, the trigger that reads a pushed `status` as a wish, `sync_hidden_place_ids` and
+`file_late_edit` for the push, the admin's six functions and `review_queue`; the file's header says how
+each works. With it go file 3's grants on both catalogue tables, which now give a signed-in diver INSERT
+and UPDATE on `status`, since block 5's push sends it. **The grant and the trigger go in together**: the
+trigger is what makes the grant safe, because it decides the status of every write a diver makes, the
+push's and a direct one through REST alike.
+
+```sql
+begin;
+revoke insert, update on table public.dive_sites from authenticated;
+grant
+  insert (id, name, country, location, salinity, water_body, entry, max_depth_m, altitude_m,
+          site_types, suitable_for, alt_names, description, wreck_name, wreck_sunk_year, min_depth_m,
+          status, created_by, created_at, updated_at, deleted_at),
+  update (name, country, location, salinity, water_body, entry, max_depth_m, altitude_m,
+          site_types, suitable_for, alt_names, description, wreck_name, wreck_sunk_year, min_depth_m,
+          status, updated_at, deleted_at)
+  on table public.dive_sites to authenticated;
+
+revoke insert, update on table public.dive_centers from authenticated;
+grant
+  insert (id, name, country, location, website, address, phone, email, opening_hours, services,
+          agencies, description, status, created_by, created_at, updated_at, deleted_at),
+  update (name, country, location, website, address, phone, email, opening_hours, services,
+          agencies, description, status, updated_at, deleted_at)
+  on table public.dive_centers to authenticated;
+-- the whole of migrations/20260902090900_review.sql (file 10)
+commit;
+```
+
+From here a push is read as a wish, from every build. A build ≤ 16 sends `active`, which is a share, so a
+place it adds goes to review (or stays its diver's, without a position), and so does a place of the
+diver's own that it sends an edit of: none has `approved_at` until block 4. **So paste block 4 soon after
+this one.** A place that went to review in between waits in the queue; `select
+public.approve_place('site', '<id>');` (or `'centre'`) makes it public again, and counts it among its
+diver's approvals. Pasted again the block changes nothing, as #93's fourth: revoking the table-level
+privileges takes the column ones with them and the grants put them back, and file 10 is written to be
+pasted twice.
+
+The fourth block sorts the places the project already holds. Until now every place was public, and none has
+`approved_at`, so the new policies would hide them all. It makes:
+
+- every place that is `merged` or `hidden`, and every deleted one, public as it was, so the phones that
+  hold it keep hearing of its merge, its hiding or its deletion;
+- every `active` place imported from OpenStreetMap (`source = 'osm'`) public;
+- every other `active` place with a position (a diver's, or one the admin made in Studio) public, **unless
+  the owner takes it off the list**, which sends it to review: it waits in the queue like a new place, its
+  creator still sees it as theirs, and nobody else sees it until it is approved;
+- every `active` place without a position its creator's alone (`private`): a place nobody can find on a
+  map is not offered to everyone, and its creator can share it from its page once it has one.
+
+Each one made public gets `approved_at` = its `created_at` and `approved_via = 'existing'`, which trust does
+not count, **and keeps its `updated_at`**. No phone holds either column, and every phone could read the
+place all along, so a pull has nothing to bring; file 4's rule that a place which becomes readable later is
+stamped then does not apply to these, and a stamp would make every phone download the whole catalogue
+again. A place whose status changes, to review or to its creator alone, does get `updated_at = now()`, so
+its creator's phone pulls the change. **A place that stops being public stays on the phones that already
+hold it**: a pull never tells them. These are test places; accept that, or delete such a place in Studio.
+
+**First read the list** — the places of the third point, each with its creator's email and when it was
+made — in the same editor:
+
+```sql
+select now() as listed_at, p.kind, p.id, p.name, u.email as creator, p.created_at
+  from (select 1) as one
+  left join (
+    select 'site' as kind, s.id, s.name, s.created_by, s.created_at
+      from public.dive_sites as s
+     where s.approved_at is null and s.status = 'active' and s.deleted_at is null
+       and s.location is not null and s.source is distinct from 'osm'
+    union all
+    select 'centre', c.id, c.name, c.created_by, c.created_at
+      from public.dive_centers as c
+     where c.approved_at is null and c.status = 'active' and c.deleted_at is null
+       and c.location is not null and c.source is distinct from 'osm'
+  ) as p on true
+  left join auth.users as u on u.id = p.created_by
+ order by p.kind desc, p.created_at;
+```
+
+**Then edit the block in two places, and paste it.** ① Copy `listed_at`, the same in every row of the
+list, between the quotes. ② Put the `id` of each place you take off the list between the brackets of
+`array[]`, each in single quotes, separated by commas; to take none off, leave it as it is. **The block
+changes only rows nobody has changed since `listed_at`**, so of the places the list covers it approves
+none you have not seen, and a later paste of it changes nothing. It refuses, and changes nothing, when
+pasted unedited (the quotes hold no time), with a time later than now, or with an id no site or centre
+has.
+
+```sql
+begin;
+do $$
+declare
+  -- ① The list's listed_at, between the quotes:
+  listed_at constant timestamptz := 'paste listed_at here';
+  -- ② The id of each place you take off the list, in single quotes, separated by commas, between the
+  --    brackets: array['…', '…']::uuid[]. To take none off, leave it as it is.
+  taken_off constant uuid[] := array[]::uuid[];
+  missing uuid;
+begin
+  if listed_at > now() then
+    raise exception 'listed_at % is later than now: copy it from the list', listed_at;
+  end if;
+  select t.id into missing from unnest(taken_off) as t(id)
+   where not exists (select 1 from public.dive_sites as s where s.id = t.id)
+     and not exists (select 1 from public.dive_centers as c where c.id = t.id)
+   limit 1;
+  if missing is not null then
+    raise exception 'no site or centre has the id %: copy it from the list', missing;
+  end if;
+
+  -- Merged, hidden or deleted: public, as it was.
+  update public.dive_sites set approved_at = created_at, approved_via = 'existing'
+   where approved_at is null and updated_at <= listed_at
+     and (status in ('merged', 'hidden') or status = 'active' and deleted_at is not null);
+  update public.dive_centers set approved_at = created_at, approved_via = 'existing'
+   where approved_at is null and updated_at <= listed_at
+     and (status in ('merged', 'hidden') or status = 'active' and deleted_at is not null);
+
+  -- Imported from OpenStreetMap: public.
+  update public.dive_sites set approved_at = created_at, approved_via = 'existing'
+   where approved_at is null and updated_at <= listed_at and status = 'active' and source = 'osm';
+  update public.dive_centers set approved_at = created_at, approved_via = 'existing'
+   where approved_at is null and updated_at <= listed_at and status = 'active' and source = 'osm';
+
+  -- The list: public, unless taken off it.
+  update public.dive_sites set approved_at = created_at, approved_via = 'existing'
+   where approved_at is null and updated_at <= listed_at and status = 'active' and deleted_at is null
+     and location is not null and source is distinct from 'osm' and id <> all (taken_off);
+  update public.dive_centers set approved_at = created_at, approved_via = 'existing'
+   where approved_at is null and updated_at <= listed_at and status = 'active' and deleted_at is null
+     and location is not null and source is distinct from 'osm' and id <> all (taken_off);
+
+  -- Taken off the list: in review.
+  update public.dive_sites set status = 'pending', updated_at = now()
+   where approved_at is null and updated_at <= listed_at and status = 'active' and deleted_at is null
+     and location is not null;
+  update public.dive_centers set status = 'pending', updated_at = now()
+   where approved_at is null and updated_at <= listed_at and status = 'active' and deleted_at is null
+     and location is not null;
+
+  -- Without a position: its creator's alone.
+  update public.dive_sites set status = 'private', updated_at = now()
+   where approved_at is null and updated_at <= listed_at and status = 'active' and deleted_at is null
+     and location is null;
+  update public.dive_centers set status = 'private', updated_at = now()
+   where approved_at is null and updated_at <= listed_at and status = 'active' and deleted_at is null
+     and location is null;
+end $$;
+commit;
+```
+
+**Then check**, in the same editor, before block 5:
+
+```sql
+select 'dive_sites' as places, status, approved_via, count(*) from public.dive_sites group by status, approved_via
+union all
+select 'dive_centers', status, approved_via, count(*) from public.dive_centers group by status, approved_via
+ order by 1 desc, 2, 3;
+```
+
+It is meant to show `existing` beside every `active`, `merged` and `hidden` row, and nothing beside
+`pending` and `private`. An `active`, `merged` or `hidden` row with nothing beside it is a place changed
+after the list was read: read the list again and paste the block again with the new `listed_at`. Pasted again with the same one, the
+block changes nothing: every row it changed has `approved_at` or is no longer `active`, and its
+`updated_at <= listed_at` keeps out every row changed since, so a later paste is no change either.
+
+The fifth block is who sees a place, and everything that reads a place that way:
+
+- file 3's policies on both catalogue tables read `approved_at`: a signed-in diver reads a place that has
+  been public, or their own; a guest only the first; and the creator updates their place while it has
+  never been public and is `pending` or `private`;
+- file 9's `site_details` asks the same question as the SELECT policy, since it runs as its owner, past RLS;
+- file 6's searches (`search_sites`, `search_centers`, `similar_sites`) offer a diver their own places in
+  review or kept to themselves beside the public ones; `suggestible_fields` is the one list of what a
+  suggestion may propose; `suggest_site_edit` takes the phone's id for the suggestion, a new signature, so
+  the file drops the old one, which no build calls; `suggest_center_edit` is new; both run as their owner,
+  since block 2 took a diver's INSERT; and `delete_account` erases the places nobody else ever saw;
+- file 4's push sends `status` as the wish; an edit of a place the diver may not change becomes a `late
+  edit` suggestion, filed through block 3's `file_late_edit`, and that place goes back in the answer as the
+  server holds it, and a place the diver may not see is left out, so neither fails the push any more.
+
+```sql
+begin;
+-- Block 4 first: until it has run, these policies would hide every place that was public.
+do $$ begin
+  if not exists (select 1 from public.dive_sites where approved_via = 'existing')
+     and not exists (select 1 from public.dive_centers where approved_via = 'existing')
+     and (exists (select 1 from public.dive_sites where approved_at is null and status in ('active', 'merged', 'hidden'))
+          or exists (select 1 from public.dive_centers where approved_at is null and status in ('active', 'merged', 'hidden'))) then
+    raise exception 'no place is approved as existing yet: paste block 4, the places the project holds, first';
+  end if;
+end $$;
+
+drop policy if exists dive_sites_select_signed_in on public.dive_sites;
+create policy dive_sites_select_signed_in on public.dive_sites
+  for select to authenticated
+  using (approved_at is not null or created_by = (select auth.uid()));
+
+drop policy if exists dive_sites_select_guest on public.dive_sites;
+create policy dive_sites_select_guest on public.dive_sites
+  for select to anon
+  using (approved_at is not null);
+
+drop policy if exists dive_sites_update_creator on public.dive_sites;
+create policy dive_sites_update_creator on public.dive_sites
+  for update to authenticated
+  using (created_by = (select auth.uid()) and approved_at is null and status in ('pending', 'private'))
+  with check (created_by = (select auth.uid()));
+
+drop policy if exists dive_centers_select_signed_in on public.dive_centers;
+create policy dive_centers_select_signed_in on public.dive_centers
+  for select to authenticated
+  using (approved_at is not null or created_by = (select auth.uid()));
+
+drop policy if exists dive_centers_select_guest on public.dive_centers;
+create policy dive_centers_select_guest on public.dive_centers
+  for select to anon
+  using (approved_at is not null);
+
+drop policy if exists dive_centers_update_creator on public.dive_centers;
+create policy dive_centers_update_creator on public.dive_centers
+  for update to authenticated
+  using (created_by = (select auth.uid()) and approved_at is null and status in ('pending', 'private'))
+  with check (created_by = (select auth.uid()));
+-- the whole of migrations/20260902090800_site_research.sql (file 9)
+-- the whole of migrations/20260902090500_catalogue_rpcs.sql (file 6)
+-- the whole of migrations/20260902090300_sync_rpcs.sql (file 4)
+commit;
+```
+
+Pasted again it changes nothing: its first statement only reads, each policy is dropped by name just
+before it is created, and the three files are written to be pasted twice. The six policies are file 3's
+own, so pasting the whole of file 3 instead of them does the same, but only here, after block 4: file 3
+has no such guard.
+
+**Then check**, in the same editor:
+
+```sql
+select (select count(*) from pg_policies
+         where schemaname = 'public' and tablename in ('dive_sites', 'dive_centers')
+           and qual like '%approved_at%') as policies_reading_approval,
+       to_regprocedure('public.suggest_site_edit(uuid, jsonb, text)') is null as old_suggest_gone,
+       has_column_privilege('authenticated', 'public.dive_sites', 'status', 'update') as status_pushed,
+       has_function_privilege('authenticated', 'public.my_standing()', 'execute') as standing_for_divers,
+       has_function_privilege('anon', 'public.delete_account()', 'execute') as guests_delete_accounts,
+       has_table_privilege('authenticated', 'public.site_edits', 'insert') as suggestions_written_directly;
+```
+
+It is meant to answer one row: **6, true, true, true, false, false**. The fifth is new: file 6 now revokes
+`delete_account` from `anon` by name, which the project's default privileges had granted (#60). The sixth
+says a diver files a suggestion only through the functions, since block 2. Supabase tells its API about
+new functions by itself; if a call to `my_standing`, `suggest_site_edit` or `suggest_center_edit` still
+answers `PGRST202` (no such function), run `notify pgrst, 'reload schema';` once.
+
+**Proven on a throwaway Postgres 16 + PostGIS 3.4** (2026-12-07; the PR records the run), by
+`supabase/tests/run.sh` (its README says how): files 1–10 as a fresh project; and `origin/main`'s files
+1–9 with a place of every kind block 4 sorts, sites and centres — merged, hidden, deleted, imported from
+OpenStreetMap, a diver's with and without a position, one the admin made, two the run takes off the list,
+research on two of them and a suggestion from before #54 — then this section's `sql` blocks as written
+here, in order, each pasted twice. Every point below is a step of that script. On it:
+
+- The upgraded schema came out identical to the fresh one: columns, defaults, policies and their
+  expressions, RLS, table and column grants and their raw ACLs, function privileges and bodies, views,
+  constraints, indexes and triggers. The second paste of every block changed no row, no stamp and nothing
+  in the schema.
+- Block 4 refused, changing nothing, when pasted unedited, with an id no place has, and with a time later
+  than now. Edited as the owner would, it made the merged, hidden, deleted, imported and listed places
+  public with `approved_at` their `created_at` and `approved_via = 'existing'`, each keeping its
+  `updated_at`; sent the two taken off the list to review (stamped), where `review_queue` lists them; made the two without a position
+  their creator's; and left no `active` place unapproved. The two checks answered as described above.
+- Another diver and a guest then read the public places and not the four others, in a table read, a pull
+  and `site_details`; the creator reads all of theirs, edits the one in review, and a push of their edit
+  of a public one files a `late edit` and leaves the place as it was. The suggestion from before #54 is
+  still open, its `origin` null.
+- `supabase/tests/review.sql`, the whole of #54's server tests, passes on the upgraded database as on the
+  fresh one. The whole section pasted once more after it, over its 100 sites (25 in review, 22 kept
+  private, and 15 merged, hidden or deleted that were never public), changed nothing: block 4 touches
+  only rows nobody has changed since its `listed_at`.
+- The order, tried the other way: block 5 pasted after block 3 and before block 4 refused, changing
+  nothing. Without its guard, inside a transaction rolled back, it left another diver and a guest none of
+  the eight seeded sites, in a read, a search, `site_details` and a first download.
+- Between blocks 3 and 4, inside a transaction rolled back, `origin/main`'s push sent a diver's edit of
+  their own existing site to review, made a new site `pending` and one without a position `private`, and
+  kept a deleted one `active` for block 4's first statement to approve: no live place became public
+  unapproved.
 
 ### Marking a project as a test project
 
@@ -889,7 +1306,8 @@ The filenames are already in the CLI's `<timestamp>_name.sql` form and sort into
 
 Every statement is `create … if not exists`, `enable row level security` (idempotent), a
 `drop policy if exists` immediately followed by its `create policy`, a `create or replace
-function`, a `create or replace trigger` (file 8), or — once in file 6 and twice in file 4 — a `drop function if exists` of a signature that no longer
+function`, a `create or replace trigger` (files 8 and 10), a `create or replace view` (file 10), or —
+twice in file 6 and twice in file 4 — a `drop function if exists` of a signature that no longer
 exists after the first paste. **Pasting any file a second time is a no-op and cannot half-apply.**
 
 The one thing `create or replace function` cannot do is change a **signature**: it refuses a
@@ -899,14 +1317,15 @@ did it first**, to give `similar_sites` the new site's other names: file 6 drops
 `similar_sites(text, double precision, double precision, double precision, uuid, integer)`
 immediately before it creates the version with `p_alt_names`, and grants and revokes only the new one
 (`catalogueRpcParity` pins all three). **#76 did it the same way** for the two pulls' `page_size` and
-`page_after` in file 4 (`syncRpcParity` pins it). The country scope `pull_changes` is shaped for is the
-likely next one.
+`page_after` in file 4 (`syncRpcParity` pins it), and **#54** for `suggest_site_edit`'s `p_id`, the
+phone's id for a suggestion, in file 6 (`catalogueRpcParity` pins it). The country scope `pull_changes`
+is shaped for is the likely next one.
 
 The one thing to know, because it is the opposite of what "idempotent" suggests: `create
 table if not exists` does **not** alter a table that already exists. If you edit file 2
 after applying it, re-running changes nothing. On a throwaway project, `drop table` all
-fourteen this directory creates and start over. On a project with real dives in it, edit the file in place
-(as #31, #39, #44, #63 and #58 did) and put the `alter table` only in the README's *Applying* paste, never in a
+seventeen this directory creates and start over. On a project with real dives in it, edit the file in place
+(as #31, #39, #44, #63, #58 and #54 did) and put the `alter table` only in the README's *Applying* paste, never in a
 file: the parity readers refuse an `alter table` that is not RLS. Add the column to `src/db/schema.ts` in the
 same commit, or the parity test below goes red, which is what it is for.
 
@@ -954,17 +1373,22 @@ that opening (the owner's call, 2026-12-01): a guest trying the app sees the com
 centres rather than an empty picker, and the wall was thin anyway — sign-up is free. The accepted cost:
 anyone holding the publishable key reads those three tables through REST, `created_by` (an opaque account
 id per place) included, which is what any free account reads already. The guest policies are separate
-from the signed-in ones because #54 will give the two roles different rules.
+from the signed-in ones because #54 gave the two roles different rules: a guest reads a place once it is
+public (`approved_at` set) and no other, and a signed-in diver their own never-public places as well.
 
-**The creator may edit their own site; nobody else may.** §5 verbatim — everyone else taps
-*suggest a correction*, which `suggest_site_edit` (file 6) routes into `site_edits` (file 5).
-The admin half of that sentence needs no policy and no `is_admin` column: §5 makes Supabase
-Studio the v1 admin, and Studio connects as the table owner, which bypasses RLS. That is
-also why RLS is enabled but **not** `force`d — forcing it would lock the admin out of the
-merge queue that §5 hands them. What the creator may write is the site's facts and no more: since
-#93 file 3 grants INSERT and UPDATE on both catalogue tables column by column, the columns
-`push_changes` writes, so `status`, `merged_into`, `region_id`, `research`, `notice` and `source`
-stay the admin's and the import's even through REST.
+**The creator may edit their own place until it is public; after that only the admin does** (#54). §5
+said "the creator and the admin edit its facts, everyone else taps *suggest a correction*", which
+`suggest_site_edit` and `suggest_center_edit` (file 6) route into `site_edits` and `center_edits` (file
+5). #54 narrowed the first half: a place is its creator's alone while it has never been public (in
+review, kept to themselves or turned down), and once it is public its creator suggests like anyone else;
+a pushed edit of it becomes a suggestion (`late edit`). The admin half needs no policy and no `is_admin`
+column: §5 makes Supabase Studio the v1 admin, and Studio connects as the table owner, which bypasses
+RLS. That is also why RLS is enabled but **not** `force`d — forcing it would lock the admin out of the
+merge queue that §5 hands them. What the creator may write is the place's facts and their wish for it,
+and no more: since #93 file 3 grants INSERT and UPDATE on both catalogue tables column by column, the
+columns `push_changes` writes, so `merged_into`, `region_id`, `research`, `notice`, `source` and #54's
+four review columns stay the admin's and the import's even through REST. `status` is granted since #54,
+and file 10's trigger decides what is stored from it.
 
 **A duplicate suspicion is readable by the creator of the site that arrived, and by nobody
 else** (M2q). §5 gives the one-tap merge to "the creator", so that is the audience; the creator
@@ -984,7 +1408,10 @@ the queue in Studio, as the owner, which needs no policy. The author's own read 
 because §8 promises an export of what a diver has written and because it exposes nobody
 else — which is why M2a's ratchet argument for `anon` does not reach it. There is no client
 UPDATE at all, so a suggestion cannot be withdrawn in v1; the two statements that would
-change that are written out at the bottom of file 5.
+change that are written out at the bottom of file 5. Since #54 there is no client INSERT
+either: a suggestion arrives only through the suggest functions (file 6) and the push's
+`file_late_edit` (file 10), which check it and file it as their owner, so nothing a diver
+sends through REST lands in the queue unchecked.
 
 ## Keys: what may never appear here
 
@@ -1014,10 +1441,13 @@ whatever calls them rather than on the SQL:
   sends it back unread as `page_after` for the next page, and records `last_pulled_at` only after the
   last one. `page_size` counts rows of all tables together. A position the server refuses with a class-22
   code is dropped with the watermark beside it, and the download starts over from nothing.
-- **A community row is only ever pushed by the person who created it.** RLS refuses an update
-  to somebody else's site by raising, and §7's push is one transaction, so a dirty row nobody
-  is allowed to write would freeze that device's sync. §5 already routes everyone else through
-  *suggest a correction*.
+- **A community row the diver may not change does not fail the push** (#54). RLS refuses an
+  update to a place that is public, or somebody else's, by raising, and §7's push is one
+  transaction, so before #54 such a dirty row froze that device's sync. Now the push sorts those
+  rows out before its upsert: an edit of a place the diver may not change is filed as a `late edit`
+  suggestion and the place comes back in the answer as the server holds it, which the client
+  writes over its own copy whatever the clocks say; a place the diver may not see is left out of
+  the answer and stays dirty. A client still marks a community row dirty only for its own edits.
 
 **A push now also reruns §5's duplicate check, and a diver never sees it happen** (M2q). When a
 pushed site is one this server has not held before, `push_changes` asks `similar_sites` about it
@@ -1079,6 +1509,15 @@ migration would, and refusing it would refuse that diver's whole push every time
   combining marks and Postgres applies `unaccent`'s rule table, which also rewrites `ø`, `ß`,
   `æ` and `ł`. Where the two disagree, the on-device answer and the online supplement disagree,
   and §2.3 shows both — so the merged list is the union, which is the failure mode to prefer.
+- **A suggestion goes with the phone's own id, and its refusal says whether to send it again** (#54).
+  `suggest_site_edit` and `suggest_center_edit` take `p_id`, the UUIDv7 the phone made when the diver
+  pressed *Send*, insert `on conflict (id) do nothing` and answer that id, so a suggestion whose answer
+  was lost is sent again and filed once. Three SQLSTATEs refuse the same call for ever, and a client drops
+  the suggestion on them: `23503` (no public place to suggest on), `22023` (bad fields, nothing to send,
+  or a cleared position) and `42703` (a field a suggestion may not propose). Anything else — `28000`
+  with no user, a timeout, `PGRST202` before the paste — is worth sending again, and the phone stops its
+  cycle there, so while a suggestion waits, a suggest function missing from the project holds every
+  pull until it is pasted (DESIGN.md §7); an empty queue makes no call.
 - **`delete_account` does not sign anybody out.** A JWT is stateless and stays valid until it
   expires, so the client signs out immediately after the call returns — and wipes the local
   database, for the reason §7.4 already gives for sign-out. It returns how many sites and
@@ -1087,13 +1526,14 @@ migration would, and refusing it would refuse that diver's whole push every time
 ### The one statement worth testing on a throwaway account first
 
 `delete_account` deletes a row from `auth.users`, which is owned by `supabase_auth_admin`.
-That is why it is the **only** `security definer` function in this directory — and whether the
+That is why it was the first `security definer` function in this directory — and whether the
 role that ran file 6 may delete from that table is a fact about the project, not about this
 SQL. If it raises `permission denied for table users`, the function exists but §8's App Store
 requirement is unmet, and finding that out from a reviewer would be an expensive way to learn
 it. Sign up a throwaway account, call `select public.delete_account();` as that user, and
-check that the diver's rows are gone and that any site they created is still there with
-`created_by` null.
+check that the diver's rows are gone, that any place they shared (public, or still in review) is
+still there with `created_by` null, and that one they kept to themselves is a tombstone with every
+fact cleared (#54).
 
 ## The parity checks
 
@@ -1163,9 +1603,12 @@ towards the three failures there that are silent: that `delete_account` writes e
 and what it writes is the auth user (so no community row can be destroyed, which cannot be
 undone); that every table's `auth.users` reference is classified cascade-or-severed
 deliberately, since that classification — not a list in the RPC — is what decides what an
-account deletion takes; and that no catalogue function is `security definer`, which is how a
-table with RLS quietly becomes public. It also pins what a suggestion may propose, against
-`dive_sites`' own columns in both directions.
+account deletion takes; and that no catalogue read is `security definer`, which is how a
+table with RLS quietly becomes public. The three that are — `delete_account`, and since #54 the
+two suggest functions — are pinned to what keeps them inside file 3: every read of the first
+scoped to the caller, and the other two looking a place up only where the SELECT policy would
+let them. It also pins what a suggestion may propose, against `dive_sites`' own columns in both
+directions.
 
 M2j added a fourth silent failure to that list, and it is the one with no wrong answer
 attached: **the accent fold and the trigram indexes must be the same expression.** A fold the
@@ -1218,7 +1661,8 @@ never run.
 pastes an *Applying* block after its PR merges, when no PR is open to record it, so a line saying
 "not on the project yet" turns false the day it is pasted and nobody is there to change it. A run
 is logged here when a later change to this directory learns of it from the owner. Every *Applying*
-block is safe to paste twice, so when in doubt whether one went up, paste it again. The runs
+block is safe to paste twice, so when in doubt whether one went up, paste it again — unless a later
+section says it supersedes that block (#54 supersedes #28's and three of #93's). The runs
 follow in the order they happened, oldest first.
 
 **All seven, in two runs.** Files 1–6 went up 2026-09-02 to 09-04; M2q's `push_changes`, the

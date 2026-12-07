@@ -7,6 +7,7 @@ import { createCertification } from '../db/certifications';
 import { createGearItem } from '../db/gearItems';
 import { putDiveSamples } from '../db/diveSamples';
 import { createDive, softDeleteDive } from '../db/dives';
+import { queueSuggestion } from '../db/suggestionQueue';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { SYNCED_TABLES } from './sync';
 import { PENDING_TABLES, usePendingChanges } from './usePendingChanges';
@@ -73,6 +74,15 @@ async function count(): Promise<number> {
 }
 
 describe('the count', () => {
+  /** #54: a suggestion waiting to be sent is owed like a dirty row, and is not one of the six tables. */
+  it('the indicator counts a queued suggestion', async () => {
+    await queueSuggestion(mockDb, { kind: 'site', placeId: 's1', fields: {}, note: 'Closed' });
+    expect(await count()).toBe(1);
+
+    await createDive(mockDb, { date: '2026-08-16' });
+    expect(await count()).toBe(2);
+  });
+
   it('is zero on a device that has written nothing', async () => {
     expect(await count()).toBe(0);
   });
@@ -92,11 +102,11 @@ describe('the count', () => {
     await createDive(mockDb, { date: '2026-08-16' });
     await createDive(mockDb, { date: '2026-08-17' });
     await createDive(mockDb, { date: '2026-08-18' });
-    await createDiveSite(mockDb, { name: 'Blue Hole' });
-    await createDiveCenter(mockDb, { name: 'Dahab Divers' });
-    await createDiveCenter(mockDb, { name: 'Nautilus' });
-    await createDiveCenter(mockDb, { name: 'Poseidon' });
-    await createDiveCenter(mockDb, { name: 'Triton' });
+    await createDiveSite(mockDb, { name: 'Blue Hole' }, 'pending');
+    await createDiveCenter(mockDb, { name: 'Dahab Divers' }, 'pending');
+    await createDiveCenter(mockDb, { name: 'Nautilus' }, 'pending');
+    await createDiveCenter(mockDb, { name: 'Poseidon' }, 'pending');
+    await createDiveCenter(mockDb, { name: 'Triton' }, 'pending');
     for (const course of ['Open Water', 'Advanced', 'Rescue', 'Nitrox', 'EFR']) {
       await createCertification(mockDb, { agency: 'PADI', course });
     }

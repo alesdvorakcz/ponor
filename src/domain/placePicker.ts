@@ -4,11 +4,12 @@ import { compareDiveOrder } from './diveNumber';
 import { distanceKm } from './geo';
 import { hasHappened } from './logbookStats';
 import { pointOf, type MapPoint } from './mapSites';
+import { isOwnPlace, placeStateOf } from './placeState';
 import { alsoCalled, browseCatalogue, foldForMatching } from './search';
 import { siteDiveLookup } from './siteDives';
 import { listMark, type ListMark } from './sitePage';
 import { historyOf, type SuggestionHistory } from './suggest';
-import { type Dive, type DiveSite } from './types';
+import { ACTIVE_CATALOGUE_STATUS, type Dive, type DiveSite } from './types';
 
 /**
  * **What the site and centre picker lists, and under which heading** (the site-picker design,
@@ -57,10 +58,11 @@ export type PlaceKind = 'site' | 'center';
 
 /**
  * Where a row came from, in the terms the diver reads on its meta line: `'community'` (the
- * shared catalogue), `'yours'` (this diver contributed it — pushed or still waiting), or
- * `'phoneOnly'` (a guest's row, which nothing pushes until they sign in).
+ * shared catalogue), `'yours'` (this diver contributed it and it is in the catalogue),
+ * `'inReview'` / `'onlyYours'` (their own place waiting for an admin, or kept private — #54), or
+ * `'phoneOnly'` (a guest's legacy row, which nothing pushes until they sign in).
  */
-export type Provenance = 'community' | 'yours' | 'phoneOnly';
+export type Provenance = 'community' | 'yours' | 'inReview' | 'onlyYours' | 'phoneOnly';
 
 /** Near me's radius (the design: **NEAR YOU · WITHIN 50 KM**). */
 export const NEAR_ME_RADIUS_KM = 50;
@@ -78,7 +80,7 @@ export const NEAR_SITE_RADIUS_KM = 10;
  */
 export type PickerPlace = Pick<
   DiveSite,
-  'id' | 'name' | 'country' | 'latitude' | 'longitude' | 'createdBy' | 'dirty'
+  'id' | 'name' | 'country' | 'latitude' | 'longitude' | 'createdBy' | 'dirty' | 'status' | 'rejectedAt'
 > & {
   altNames?: readonly string[];
   research?: DiveSite['research'];
@@ -147,25 +149,20 @@ export interface PickerInput {
 export const NO_REGION_NAMES: ReadonlyMap<string, string> = new Map();
 
 /**
- * Where a row came from, for the viewer looking at it.
- *
- * A pending row (`dirty`) is the viewer's own in both cases — a signed-in diver's will be
- * pushed, a guest's will not until they sign in, and that difference is the only reason the
- * third word exists. Otherwise it is *yours* only when the creator is the viewer; a null
- * `createdBy` (an account since deleted, §5) never equals a viewer without a user id.
+ * Where a row came from, for the viewer looking at it. What the place's state is belongs to
+ * `placeStateOf` (#54); this only words it for a meta line — *not added* reads *only yours*, the
+ * place being private again. A guest's own row that is still `active` (made before sharing was a
+ * choice) keeps the third word, the only one that says nothing is shared yet.
  */
 export function provenanceOf(
   place: PickerPlace,
   viewer: PickerInput['viewer'],
 ): Provenance {
-  if (place.dirty) return viewer.signedIn ? 'yours' : 'phoneOnly';
-  if (
-    viewer.signedIn &&
-    viewer.userId !== null &&
-    place.createdBy === viewer.userId
-  )
-    return 'yours';
-  return 'community';
+  const state = placeStateOf(place, viewer);
+  if (state === 'inReview' && !viewer.signedIn && place.status === ACTIVE_CATALOGUE_STATUS) return 'phoneOnly';
+  if (state === 'inReview') return 'inReview';
+  if (state === 'onlyYours' || state === 'notAdded') return 'onlyYours';
+  return isOwnPlace(place, viewer) ? 'yours' : 'community';
 }
 
 /** A catalogue row we can read: an object with a string id. Anything else is skipped. */

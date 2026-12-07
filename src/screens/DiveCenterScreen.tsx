@@ -5,6 +5,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DiveRow } from '../components/DiveRow';
 import { MapCard } from '../components/MapCard';
 import { CreditLines } from '../components/site/CreditLines';
+import { PlaceStateSection } from '../components/place/PlaceStateSection';
+import { PlaceTopWord } from '../components/place/PlaceTopWord';
+import { SuggestionSentLine } from '../components/place/SuggestionSentLine';
+import { usePlaceViewer } from '../cloud/usePlaceViewer';
+import { placeStateOf } from '../domain/placeState';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
@@ -156,6 +161,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   const routeId = Array.isArray(params.id) ? params.id[0] : params.id;
   const id = idProp ?? routeId;
 
+  const viewer = usePlaceViewer();
   const catalogue = useDiveCenters();
   const { dives, numbers, resolved: logbookResolved, error: logbookError } = useDives();
   // Task 6's row sparkline map — its own hook, read alongside `useDives()` with neither of its
@@ -224,11 +230,27 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   // a catalogue that surveyed it, or a diver pressing *Use current position* on the create page —
   // the same reason the Map tab draws so few of them.
   const point = pointOf(center);
+  const state = placeStateOf(center, viewer);
   const coordinates = formatCoordinates(center.latitude, center.longitude);
 
   const header = (
     <View>
       <Text style={styles.centerHeading}>{centerLabel(center)}</Text>
+      {/* After *Send suggestion* (#54): under the head, once, until the diver leaves. */}
+      <SuggestionSentLine scheme={scheme} kind="center" placeId={center.id} />
+      {/* **Where it stands** (#54): the diver's own place that is not public yet says so, under the
+          name, and a public place has no card. */}
+      {state !== 'public' && (
+        <PlaceStateSection
+          scheme={scheme}
+          kind="center"
+          id={center.id}
+          state={state}
+          signedIn={viewer.signedIn}
+          hasPosition={pointOf(center) !== null}
+          rejectionNote={center.rejectionNote}
+        />
+      )}
       {summary !== null && <Text style={styles.centerSummary}>{summary}</Text>}
       {/* The one failure that has to be said here: the centre is on screen and readable, and it
           is the logbook underneath it that could not be opened — `logbookUnreadable()`
@@ -307,7 +329,12 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
 
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      <BackButton styles={styles} />
+      <View style={styles.detailTopBar}>
+        <BackButton styles={styles} />
+        <View style={styles.detailTopActions}>
+          <PlaceTopWord scheme={scheme} kind="center" id={center.id} state={state} signedIn={viewer.signedIn} />
+        </View>
+      </View>
       <FlatList
         style={styles.centerScroll}
         data={myDives}

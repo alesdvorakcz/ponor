@@ -54,7 +54,8 @@
 --    (`held || pushed`): a missing key carries the held value into `excluded`, and `do update
 --    set col = excluded.col` writes it back unchanged. A key sent as `null` is still a key and
 --    still clears. `held` is read under the caller's RLS, so a row the caller cannot see is
---    no row, and the upsert meets the same UPDATE policy it always did. The rest of each upsert
+--    no row, and the upsert meets the same UPDATE policy it always did — except on the two place
+--    tables, where #54 leaves such a row out before the upsert (below). The rest of each upsert
 --    — lists, casts, the clock — is untouched. `held` is read without a lock: two pushes of one row
 --    at the same moment (one diver's two phones) can each write back the other's older value for a
 --    key it did not send. Before rule 5 that race wrote a null instead; `for update` cannot reach
@@ -164,6 +165,12 @@ $$;
 -- Emphatically NOT `strict`: a site with no pin has a null `location`, and a strict function
 -- would return null for the entire row rather than a row with two null coordinates — i.e.
 -- every unpinned site would vanish from the catalogue.
+--
+-- #54's approval stamps stay on the server: every pull, guest download, push answer and search
+-- renders a place here, and `approved_via` would tell every phone which divers are trusted (a
+-- creator's `trusted`). No phone has a column for either (`fromWireRow` drops a key it has none
+-- for, and requires neither). `rejected_at` and `rejection_note` still go, because the creator's
+-- phone needs them; only a place that is not public has them, as the approval clears both.
 create or replace function public.sync_site(row_json jsonb, geo extensions.geography)
   returns jsonb
   language sql
@@ -172,7 +179,7 @@ create or replace function public.sync_site(row_json jsonb, geo extensions.geogr
   security invoker
   set search_path = ''
 as $$
-  select (public.sync_row(row_json) - 'location'::text) || jsonb_build_object(
+  select (public.sync_row(row_json) - array['location', 'approved_at', 'approved_via']) || jsonb_build_object(
     'latitude', extensions.st_y(geo::extensions.geometry),
     'longitude', extensions.st_x(geo::extensions.geometry)
   );
@@ -261,20 +268,25 @@ $$;
 --     place's region, verdict and notice. The rule below (a column changes only when the row
 --     carries its key) protects a column from a build that does not know it, not from one that
 --     does: a diver's unsent edit of their own site holds the null the phone had before research
---     ran, and would overwrite what research set. So push leaves all three alone, as `status`.
+--     ran, and would overwrite what research set. So push leaves all three alone.
 --   · dive_sites.source and dive_centers.source (#93) — where an imported place came from (`osm`).
 --     The import writes it; a phone never does, for the reason above, so push leaves it alone.
---   · dive_sites.status / merged_into and the same pair on dive_centers — §5 makes the merge
---     queue the ADMIN's, worked in Studio: "an admin setting status to merged with
---     merged_into pointing at the survivor". A device holding a stale catalogue copy must not
---     be able to undo that by pushing an unrelated edit to the same site, which is what
---     whole-row last-write-wins would otherwise do. §7's LWW is about one diver's own devices
---     disagreeing; these two columns have a third author. New rows get `status = 'active'`
---     from the column default.
+--   · dive_sites.merged_into and dive_centers.merged_into — §5 makes the merge queue the ADMIN's,
+--     worked in Studio: "an admin setting status to merged with merged_into pointing at the
+--     survivor". A device holding a stale catalogue copy must not be able to undo that by pushing
+--     an unrelated edit to the same site, which is what whole-row last-write-wins would otherwise
+--     do. §7's LWW is about one diver's own devices disagreeing; this column has a third author.
+--   · the review columns (#54) — `approved_at`, `approved_via`, `rejected_at`, `rejection_note`
+--     are the admin's and file 10's trigger's.
+--   · dive_sites.status and dive_centers.status ARE pushed since #54, and are not what is stored:
+--     the pushed value is the creator's WISH (keep it to me, or share it), and file 10's trigger
+--     decides the status from it, the diver's standing and the row the server holds. It keeps a
+--     public, merged or hidden place's status as the server holds it, so the admin's merge stands.
 --   Since #93 the grants enforce this list on the two community tables as well as the push's
 --   leaving it out: file 3 gives `authenticated` INSERT and UPDATE there only on the columns the
 --   two upserts below write, so a direct write of `source`, `research`, `notice`, `region_id`,
---   `status` or `merged_into` through REST is refused (42501). A column added to either upsert
+--   `merged_into` or a review column through REST is refused (42501), and a direct write of
+--   `status` meets the same trigger as the push. A column added to either upsert
 --   needs its grant in file 3 too, and src/db/syncRpcParity.test.ts fails until it has one.
 --   **On `dive_sites`/`dive_centers`, a column the push writes also needs its `grant insert (…),
 --   update (…) … to authenticated` in the issue's *Applying* paste, ahead of file 4.** A new column
@@ -283,16 +295,31 @@ $$;
 --   fails every diver's push, from every build (42501). syncRpcParity also holds supabase/README.md's
 --   grant statements to both upserts.
 --
--- TWO OBLIGATIONS THIS PUTS ON THE CLIENT, because RLS enforces them by raising rather than
--- by ignoring, and a push call is one transaction — so either one failing takes the diver's
--- whole sync down until the row stops being dirty:
---   · Do not mark a community row dirty unless you created it. `dive_sites`/`dive_centers`
---     are readable by every signed-in user but updatable only by their creator (§5), and an
---     `on conflict do update` on somebody else's site is refused by the UPDATE policy. §5
---     already says everyone else taps *suggest a correction*; this is that sentence with
---     teeth.
+-- ONE OBLIGATION THIS PUTS ON THE CLIENT, because the schema enforces it by raising rather than
+-- by ignoring, and a push call is one transaction — so it failing takes the diver's whole sync
+-- down until the row stops being dirty:
 --   · A dive with no `date` cannot be pushed. The column is NOT NULL in both schemas (§6),
 --     so this is the same rule the device already enforces, arriving one layer down.
+--
+-- A PLACE THE PUSH MAY NOT CHANGE IS NEVER A FAILED PUSH (#54). `dive_sites`/`dive_centers` are
+-- updatable only by their creator, and only until the place is public (file 3). An `on conflict do
+-- update` on any other place is refused by the UPDATE policy, which raises, so one such row in a
+-- payload used to fail the whole push. So each place block sorts its rows before the upsert, and
+-- only what the policy lets through reaches it: the creator's own place, never public, `pending` or
+-- `private`.
+--   · A place HELD — public (`approved_at` set) or with any other status (`merged`, `hidden`, or an
+--     `active` the owner set by hand without approving it): the complement of the policy's own-row
+--     clause — is not written. The suggestible fields the push changes in it become one `late edit`
+--     suggestion, unless the row is a tombstone, filed by file 10's `file_late_edit` as its owner,
+--     since no client role writes the suggestion tables (file 5); and the held row goes back in the
+--     answer, so the phone clears its flag and takes the server's copy. Its creator's edit and
+--     anyone else's alike: a public place takes corrections as suggestions (§5).
+--     A position the row clears is left out of the suggestion, as `suggest_site_edit` refuses one:
+--     a suggestion may move a public place but never remove its position.
+--   · A place the pusher may not see (someone else's that has never been public; in practice a
+--     forged id) is left out and filed nowhere. It is not in the answer, so it stays dirty on the
+--     phone, as any row the server did not take (§7). `sync_hidden_place_ids` (file 10) names them,
+--     because RLS hides them from this function.
 --
 -- WHAT IT DELIBERATELY DOES NOT DO: it does not decide whether a row really changed. §6 gives
 -- that rule to the client ("a write changing nothing must not advance updated_at") and
@@ -344,6 +371,13 @@ declare
   -- convenience: after the insert every pushed site exists, so this question has exactly one
   -- moment in which it can be asked.
   v_arriving uuid[] := '{}'::uuid[];
+  -- Per place table, the pushed rows the upsert leaves alone (#54): the places held, which go
+  -- back in the answer as the server holds them, and the ones the caller may not see, which do
+  -- not.
+  v_held uuid[];
+  v_hidden uuid[];
+  -- …and the late edits of the places held, `{id, fields}` each, which file_late_edit files.
+  v_late jsonb;
 begin
   if v_uid is null then
     raise exception 'push_changes: no authenticated user' using errcode = '28000';
@@ -555,10 +589,12 @@ begin
   -- the server can establish: a client cannot tell its first push from a retry whose response
   -- was lost, nor from a second device of the same diver pushing the same row.
   --
-  -- Reading `public.dive_sites` here is under file 3's SELECT policy, which lets a signed-in
-  -- reader see the whole catalogue — so a site somebody ELSE created is correctly not
-  -- arriving. Duplicate ids inside one payload collapse below, because the recheck reads the
-  -- table rather than the payload.
+  -- Reading `public.dive_sites` here is under file 3's SELECT policy, which shows a signed-in
+  -- reader every place that has been public — so a public site somebody ELSE created is
+  -- correctly not arriving. One they have never made public is invisible and looks new here,
+  -- but the upsert leaves it out (#54, below) and the recheck reads the table under the same
+  -- policy, so nothing is flagged for it. Duplicate ids inside one payload collapse below,
+  -- because the recheck reads the table rather than the payload.
   select coalesce(array_agg(distinct pushed.id), '{}'::uuid[])
     into v_arriving
     from (
@@ -568,16 +604,65 @@ begin
    where pushed.id is not null
      and not exists (select 1 from public.dive_sites as held where held.id = pushed.id);
 
+  -- THE ROWS THIS PUSH MAY NOT CHANGE (#54; the header says why). Held is the UPDATE policy's
+  -- own-row clause turned round (file 3), so no row this function can see is refused by that
+  -- policy. A site held files the suggestible fields the push changes in it as one `late edit`,
+  -- unless the row is a tombstone: only the keys the row carries (a key it leaves out keeps the
+  -- held value, rule 5), and not a position it clears, compared with the held row as `sync_site`
+  -- renders it, so a site's pair is compared as the pair. The diff is against the server's copy,
+  -- so it can propose back a value the server changed since the phone's copy (a description
+  -- research wrote at approval); the admin applies what makes sense. `suggestible_fields` is
+  -- file 6's one allow-list, as for a diver's own suggestion.
+  with sent as (
+    select (pushed.value->>'id')::uuid as id, pushed.value
+      from jsonb_array_elements(coalesce(v_changes->'dive_sites', '[]'::jsonb)) as pushed(value)
+  ),
+  held as (
+    select s.id, sent.value->>'deleted_at' is not null as tombstone,
+           (select jsonb_object_agg(f.key, sent.value->f.key)
+              from unnest(public.suggestible_fields('site')) as f(key)
+             where sent.value ? f.key
+               and not (f.key in ('latitude', 'longitude') and jsonb_typeof(sent.value->f.key) = 'null')
+               and sent.value->f.key is distinct from public.sync_site(to_jsonb(s), s.location)->f.key) as fields
+      from sent
+      join public.dive_sites as s on s.id = sent.id
+     where s.approved_at is not null or s.status not in ('pending', 'private')
+  )
+  select coalesce(array_agg(held.id), '{}'::uuid[]),
+         public.sync_hidden_place_ids('dive_sites', array(select sent.id from sent)),
+         coalesce(jsonb_agg(jsonb_build_object('id', held.id, 'fields', held.fields))
+                    filter (where held.fields is not null and not held.tombstone), '[]'::jsonb)
+    into v_held, v_hidden, v_late
+    from held;
+
+  -- One call per late edit. No client role writes the suggestion tables (file 5, the owner's call
+  -- of 2026-12-07), so file 10's `file_late_edit` files each as its owner, under this diver.
+  perform public.file_late_edit('site', (late.value->>'id')::uuid, late.value->'fields')
+     from jsonb_array_elements(v_late) as late(value);
+
+  -- A SHARE COUNTS ON A REJECTED PLACE ONLY FROM A PHONE THAT HAS SEEN THE REJECTION (#54, found
+  -- in PR #127's review). A phone pushes before it pulls, so an edit made offline while the admin
+  -- turned the place down still carries the `pending` the phone last knew — a stale share, which
+  -- file 10's trigger would read as sharing the place again: back in review, its note never seen.
+  -- The pushed row carries the `rejected_at` the phone holds (it is pulled, so it is on the wire,
+  -- and never written: file 3 grants it to no client). Unless it is the held one, the place stays
+  -- `private` and the trigger sees no share. The phone stores the value `to_jsonb` gave it, to the
+  -- microsecond, so the two compare as instants; a phone that holds none (a build ≤ 16 among
+  -- them) has seen no rejection.
   with incoming as (
-    select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value as payload
+    select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value
+           || case when held.status = 'private' and held.rejected_at is not null
+                        and (pushed.value->>'rejected_at')::timestamptz is distinct from held.rejected_at
+                   then '{"status": "private"}'::jsonb else '{}'::jsonb end as payload
       from jsonb_array_elements(coalesce(v_changes->'dive_sites', '[]'::jsonb)) as pushed(value)
       left join public.dive_sites as held on held.id = (pushed.value->>'id')::uuid
+     where (pushed.value->>'id')::uuid <> all (v_held || v_hidden)
   ),
   upserted as (
     insert into public.dive_sites as t (
       id, name, country, location, salinity, water_body, entry, max_depth_m,
       altitude_m, site_types, suitable_for, alt_names, description, wreck_name, wreck_sunk_year,
-      min_depth_m, created_by, created_at, updated_at, deleted_at
+      min_depth_m, status, created_by, created_at, updated_at, deleted_at
     )
     select
       (incoming.payload->>'id')::uuid, incoming.payload->>'name', incoming.payload->>'country',
@@ -593,7 +678,7 @@ begin
       public.sync_json_array(incoming.payload->'site_types'), incoming.payload->>'suitable_for',
       public.sync_json_array(incoming.payload->'alt_names'), incoming.payload->>'description',
       incoming.payload->>'wreck_name', (incoming.payload->>'wreck_sunk_year')::integer,
-      (incoming.payload->>'min_depth_m')::double precision,
+      (incoming.payload->>'min_depth_m')::double precision, incoming.payload->>'status',
       v_uid, coalesce((incoming.payload->>'created_at')::timestamptz, v_now), v_now,
       (incoming.payload->>'deleted_at')::timestamptz
     from incoming
@@ -604,11 +689,17 @@ begin
       site_types = excluded.site_types, suitable_for = excluded.suitable_for,
       alt_names = excluded.alt_names, description = excluded.description,
       wreck_name = excluded.wreck_name, wreck_sunk_year = excluded.wreck_sunk_year,
-      min_depth_m = excluded.min_depth_m,
+      min_depth_m = excluded.min_depth_m, status = excluded.status,
       updated_at = v_now, deleted_at = excluded.deleted_at
     returning t.*
   )
   select coalesce(jsonb_agg(public.sync_site(to_jsonb(u), u.location)), '[]'::jsonb) into v_rows from upserted as u;
+  -- The sites held go back as the server holds them (#54): the phone clears their flags and
+  -- writes them over its own copy, whatever the clocks say.
+  select v_rows || coalesce(jsonb_agg(public.sync_site(to_jsonb(h), h.location)), '[]'::jsonb)
+    into v_rows
+    from public.dive_sites as h
+   where h.id = any (v_held);
   v_out := v_out || jsonb_build_object('dive_sites', v_rows);
 
   -- ── §5's second look at a site created offline (M2q) ───────────────────────────────────
@@ -682,15 +773,47 @@ begin
   -- decision at the other end.
   perform public.sync_reject_unknown_keys('dive_centers', v_changes->'dive_centers', array['latitude', 'longitude']);
 
+  -- The rows this push may not change, as for sites: a late edit of a centre held goes to
+  -- `center_edits` (#54), through `file_late_edit` as well.
+  with sent as (
+    select (pushed.value->>'id')::uuid as id, pushed.value
+      from jsonb_array_elements(coalesce(v_changes->'dive_centers', '[]'::jsonb)) as pushed(value)
+  ),
+  held as (
+    select c.id, sent.value->>'deleted_at' is not null as tombstone,
+           (select jsonb_object_agg(f.key, sent.value->f.key)
+              from unnest(public.suggestible_fields('centre')) as f(key)
+             where sent.value ? f.key
+               and not (f.key in ('latitude', 'longitude') and jsonb_typeof(sent.value->f.key) = 'null')
+               and sent.value->f.key is distinct from public.sync_site(to_jsonb(c), c.location)->f.key) as fields
+      from sent
+      join public.dive_centers as c on c.id = sent.id
+     where c.approved_at is not null or c.status not in ('pending', 'private')
+  )
+  select coalesce(array_agg(held.id), '{}'::uuid[]),
+         public.sync_hidden_place_ids('dive_centers', array(select sent.id from sent)),
+         coalesce(jsonb_agg(jsonb_build_object('id', held.id, 'fields', held.fields))
+                    filter (where held.fields is not null and not held.tombstone), '[]'::jsonb)
+    into v_held, v_hidden, v_late
+    from held;
+
+  perform public.file_late_edit('centre', (late.value->>'id')::uuid, late.value->'fields')
+     from jsonb_array_elements(v_late) as late(value);
+
+  -- A share of a rejected centre counts only from a phone that has seen the rejection, as for sites.
   with incoming as (
-    select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value as payload
+    select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value
+           || case when held.status = 'private' and held.rejected_at is not null
+                        and (pushed.value->>'rejected_at')::timestamptz is distinct from held.rejected_at
+                   then '{"status": "private"}'::jsonb else '{}'::jsonb end as payload
       from jsonb_array_elements(coalesce(v_changes->'dive_centers', '[]'::jsonb)) as pushed(value)
       left join public.dive_centers as held on held.id = (pushed.value->>'id')::uuid
+     where (pushed.value->>'id')::uuid <> all (v_held || v_hidden)
   ),
   upserted as (
     insert into public.dive_centers as t (
       id, name, country, location, website,
-      address, phone, email, opening_hours, services, agencies, description,
+      address, phone, email, opening_hours, services, agencies, description, status,
       created_by, created_at, updated_at, deleted_at
     )
     select
@@ -706,7 +829,7 @@ begin
       incoming.payload->>'opening_hours',
       public.sync_json_array(incoming.payload->'services'),
       public.sync_json_array(incoming.payload->'agencies'),
-      incoming.payload->>'description',
+      incoming.payload->>'description', incoming.payload->>'status',
       v_uid, coalesce((incoming.payload->>'created_at')::timestamptz, v_now), v_now,
       (incoming.payload->>'deleted_at')::timestamptz
     from incoming
@@ -715,11 +838,15 @@ begin
       website = excluded.website,
       address = excluded.address, phone = excluded.phone, email = excluded.email,
       opening_hours = excluded.opening_hours, services = excluded.services,
-      agencies = excluded.agencies, description = excluded.description,
+      agencies = excluded.agencies, description = excluded.description, status = excluded.status,
       updated_at = v_now, deleted_at = excluded.deleted_at
     returning t.*
   )
   select coalesce(jsonb_agg(public.sync_site(to_jsonb(u), u.location)), '[]'::jsonb) into v_rows from upserted as u;
+  select v_rows || coalesce(jsonb_agg(public.sync_site(to_jsonb(h), h.location)), '[]'::jsonb)
+    into v_rows
+    from public.dive_centers as h
+   where h.id = any (v_held);
   v_out := v_out || jsonb_build_object('dive_centers', v_rows);
 
   return jsonb_build_object('server_time', public.iso_z(v_now), 'changes', v_out);
@@ -752,7 +879,10 @@ $$;
 -- young, country-scoped once it isn't). Tombstoned, `merged` and `hidden` rows are all
 -- included, which is deliberate and is file 3's stated reading of the SELECT policy: a pull
 -- has to deliver a merge and a deletion for the client to act on, and which rows a diver is
--- SHOWN is the client's question.
+-- SHOWN is the client's question. The catalogue is every place that has been public, and the
+-- caller's own that have not (#54): file 3's policy narrows these reads, and nothing here
+-- filters on status. Leaving rows out changes no page: the order and the position are a row's
+-- `(updated_at, id)`, and a place that becomes readable later (an approval) is stamped then.
 --
 -- IN PAGES, WHEN ASKED (#76). The catalogue is thousands of rows, so a phone asks for
 -- `page_size` rows at a time. `page_size` counts ALL tables together: the rows come table by
@@ -1021,8 +1151,9 @@ $$;
 --
 -- IT ASKS FOR NO SESSION, AND THAT IS THE POINT. There is no `auth.uid()` here and no `28000`.
 -- It runs as the caller (`security invoker`), so file 3's policies decide what it returns: the
--- `*_select_guest` policies for `anon`, the signed-in ones for anybody else. When #54 hides a place
--- in review from everyone but its creator, it does so in those policies and this function follows.
+-- `*_select_guest` policies for `anon`, the signed-in ones for anybody else. A place in review or
+-- kept private is its creator's alone (#54), and that is decided in those policies: a guest's
+-- download brings every place that has been public and no other, with no filter of its own.
 --
 -- THE THREE READS ARE `pull_changes`' THREE, VERBATIM — the same tables, the same `where`, the
 -- same rendering through `sync_site` / `sync_row`, and so the same wire rows a signed-in phone

@@ -119,6 +119,8 @@ const site = (over: Partial<DiveSite> = {}): DiveSite => ({
   research: null,
   notice: null,
   source: null,
+  rejectedAt: null,
+  rejectionNote: null,
   altitudeM: null,
   createdBy: null,
   status: 'active',
@@ -145,6 +147,8 @@ const center = (over: Partial<DiveCenter> = {}): DiveCenter => ({
   agencies: [],
   description: null,
   source: null,
+  rejectedAt: null,
+  rejectionNote: null,
   createdBy: null,
   status: 'active',
   mergedInto: null,
@@ -493,16 +497,16 @@ it('shows a site found by its other name, saying so', async () => {
   expect(metaOf(rowFor(t, 'Kamena vrata'))).toBe('also called Stone Gate · community');
 });
 
-it('a site created on this phone moments ago is found and reads added by you', async () => {
+it('a site created on this phone moments ago is found and reads in review (#54)', async () => {
   signedIn();
   const t = await showSite();
   // The live read after the create page's write: the row is local and waiting to go up. A live
   // read re-renders the component that holds it, so the swapped mock is delivered by a re-render.
-  mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-new', name: 'Nová stěna', dirty: true, createdBy: 'me' })]));
+  mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-new', name: 'Nová stěna', dirty: true, createdBy: 'me', status: 'pending' })]));
   await t.rerender(<PlacePickerScreen kind="site" />);
   await type(t, 'nova');
   expect(rowNames(t)).toEqual(['Nová stěna', 'Create “nova”']);
-  expect(metaOf(rowFor(t, 'Nová stěna'))).toBe('added by you');
+  expect(metaOf(rowFor(t, 'Nová stěna'))).toBe('in review');
 });
 
 it('a row’s meta and figure', async () => {

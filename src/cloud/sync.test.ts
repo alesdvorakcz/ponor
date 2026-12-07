@@ -13,6 +13,7 @@ import {
   listDiveCenters,
   listDiveSites,
   pendingDiveSites,
+  setPlaceSharing,
   wipeDiveCenters,
   wipeDiveSites,
 } from '../db/catalogue';
@@ -21,7 +22,7 @@ import {
   listCertifications,
   softDeleteCertification,
 } from '../db/certifications';
-import { onLocalWrite, type PushableTable, type PushPage } from '../db/dirty';
+import { onLocalWrite, stampLocalWrite, type PushableTable, type PushPage } from '../db/dirty';
 import { getDiveSamples, putDiveSamples } from '../db/diveSamples';
 import { createDive, getDive, listDives, pendingDives, softDeleteDive, updateDive } from '../db/dives';
 import { createGearItem, listGearItems, softDeleteGearItem } from '../db/gearItems';
@@ -45,6 +46,8 @@ import {
   recordPull,
   recordPullPosition,
 } from '../db/syncState';
+import { readTrusted, setTrusted, trustedQuery } from '../db/settings';
+import { dropQueuedSuggestion, queueSuggestion, queuedSuggestions } from '../db/suggestionQueue';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { groupDivesByPlace } from '../domain/mapSites';
 import type { Dive } from '../domain/types';
@@ -204,7 +207,7 @@ describe('the wire shape, against the server’s own column lists (§6, §7)', (
   });
 
   it('sends the community tables as the pair, not as a point (§6)', async () => {
-    const site = await createDiveSite(db, { name: 'Blue Hole', latitude: 1.5, longitude: 2.5 });
+    const site = await createDiveSite(db, { name: 'Blue Hole', latitude: 1.5, longitude: 2.5 }, 'pending');
     const sent = Object.keys(toWireRow(diveSites, site));
 
     expect(sent).toContain('latitude');
@@ -279,7 +282,7 @@ describe('push (§7.1)', () => {
     await createDive(db, { date: '2026-08-16' });
     await createCertification(db, { agency: 'PADI', course: 'Rescue Diver' });
     await createGearItem(db, { name: 'Apeks MTX', type: 'regulator' });
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
 
     expect(await pushPendingRows(db, client)).toBe(4);
 
@@ -306,7 +309,7 @@ describe('push (§7.1)', () => {
    */
   it('clears the flag of every row the server took', async () => {
     const dive = await createDive(db, { date: '2026-08-16' });
-    const site = await createDiveSite(db, { name: 'Blue Hole' });
+    const site = await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
 
     await pushPendingRows(db, client);
 
@@ -316,23 +319,20 @@ describe('push (§7.1)', () => {
   });
 
   /**
-   * The canonical rows a push returns are written back through the same writer a pull's are
-   * (M2b: "the same shape both RPCs return, so the client has ONE writer"), which converges
-   * this device's clock on the server's and leaves the next pull's overlap window nothing to
-   * do. It is `applyPulledRows`, so it happens exactly when §7 says it should — when the
-   * server's stamp is the later one, which here means a server whose clock is ahead of this
-   * machine's, stated rather than assumed.
+   * The canonical rows a push returns are written back, which converges this device's clock on
+   * the server's and leaves the next pull's overlap window nothing to do. Since #54 a row whose
+   * flag the push just cleared takes the answer **whatever the clocks say** (`applyPushedRows`):
+   * the answer is the server's row after this push. So it holds here, where the fake's clock is
+   * behind this machine's and the answer is the older of the two — the case a pull would decline.
    */
   it('takes the server’s stamp for the rows it pushed, so the next pull has nothing to do', async () => {
-    const ahead = new FakeSyncServer({ startAt: '2099-01-01T00:00:00.000Z' });
-    const aheadClient = fakeSupabaseClient(ahead) as unknown as SupabaseClient;
     const dive = await createDive(db, { date: '2026-08-16' });
 
-    await pushPendingRows(db, aheadClient);
+    await pushPendingRows(db, client);
 
     const stored = await storedRow(dives, dive.id);
-    expect(stored.updatedAt).toBe(ahead.row('dives', dive.id)?.updated_at);
-    expect(stored.updatedAt).not.toBe(dive.updatedAt);
+    expect(stored.updatedAt).toBe(server.row('dives', dive.id)?.updated_at);
+    expect(String(stored.updatedAt) < dive.updatedAt).toBe(true);
     expect(await isDirty(dives, dive.id)).toBe(false);
   });
 
@@ -344,22 +344,20 @@ describe('push (§7.1)', () => {
    * the column out would keep `'planned'` there — and hand it back here in the canonical row, over
    * the `'logged'` the edit wrote. So the push carries the stored column (`pendingDives`).
    *
-   * A server whose clock is ahead, so that canonical row really is applied here (as in "takes the
-   * server's stamp" above), and a legacy row that arrives the way one does: pulled.
+   * The canonical row is applied here whatever the clocks say (as in "takes the server's stamp"
+   * above), and a legacy row arrives the way one does: pulled.
    */
   it('ends a legacy plan on the server and on the device when the dive is edited (#40)', async () => {
-    const ahead = new FakeSyncServer({ startAt: '2099-01-01T00:00:00.000Z' });
-    const aheadClient = fakeSupabaseClient(ahead) as unknown as SupabaseClient;
-    ahead.seed('dives', wireRow('dives', { id: 'legacy', status: 'planned', date: '2026-08-16' }));
-    await pullChanges(db, aheadClient);
+    server.seed('dives', wireRow('dives', { id: 'legacy', status: 'planned', date: '2026-08-16' }));
+    await pullChanges(db, client);
     expect((await storedRow(dives, 'legacy')).status).toBe('planned');
 
     await updateDive(db, 'legacy', { notes: 'boat at 8' });
-    expect(await pushPendingRows(db, aheadClient)).toBe(1);
+    expect(await pushPendingRows(db, client)).toBe(1);
 
-    expect(ahead.row('dives', 'legacy')?.status).toBe('logged');
+    expect(server.row('dives', 'legacy')?.status).toBe('logged');
     expect((await storedRow(dives, 'legacy')).status).toBe('logged');
-    expect((await storedRow(dives, 'legacy')).updatedAt).toBe(ahead.row('dives', 'legacy')?.updated_at);
+    expect((await storedRow(dives, 'legacy')).updatedAt).toBe(server.row('dives', 'legacy')?.updated_at);
   });
 
   /** The other half: a legacy plan nobody touched is not a pending row, so nothing rewrites it. */
@@ -391,7 +389,7 @@ describe('push (§7.1)', () => {
 
   /**
    * **The edit made while the push was in flight.** `clearDirtyFlags` keeps the flag, and
-   * `applyPulledRows` refuses to write the server's echo over it — so the diver keeps both the
+   * `applyPushedRows` refuses to write the server's echo over it — so the diver keeps both the
    * edit and the thing that will send it. Either half missing loses the edit silently.
    */
   it('keeps the flag and the edit on a row edited mid-push', async () => {
@@ -568,7 +566,7 @@ describe('a push too big for one call (#114)', () => {
     const huge = await createDive(db, { date: '2026-08-17' });
     await putDiveSamples(db, huge.id, profile(50_000));
     // Sites go after profiles, so this one comes after the huge row.
-    const after = await createDiveSite(db, { name: 'Blue Hole' });
+    const after = await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
 
     expect(await pushPendingRows(db, client)).toBe(4);
 
@@ -600,7 +598,7 @@ describe('a push too big for one call (#114)', () => {
   it(`sends at most ${PUSH_PART_SITES} sites in one call`, async () => {
     // A site that arrives is checked for duplicates one by one, so sites cost the server by number:
     // 200 new sites took it 10.7 s.
-    for (let n = 0; n < 120; n++) await createDiveSite(db, { name: `Site ${n}` });
+    for (let n = 0; n < 120; n++) await createDiveSite(db, { name: `Site ${n}` }, 'pending');
 
     expect(await pushPendingRows(db, client)).toBe(120);
 
@@ -627,7 +625,7 @@ describe('a push too big for one call (#114)', () => {
 
   it('gives way after the part in hand when asked to stop, and leaves the rest flagged', async () => {
     // Sites go up at most 50 a call, so 120 are three parts.
-    for (let n = 0; n < 120; n++) await createDiveSite(db, { name: `Site ${n}` });
+    for (let n = 0; n < 120; n++) await createDiveSite(db, { name: `Site ${n}` }, 'pending');
 
     expect(await pushPendingRows(db, client, () => true)).toBe(50);
 
@@ -638,7 +636,7 @@ describe('a push too big for one call (#114)', () => {
   });
 
   it('does not go on to the pull when the cycle is asked to stop after its push', async () => {
-    for (let n = 0; n < 120; n++) await createDiveSite(db, { name: `Site ${n}` });
+    for (let n = 0; n < 120; n++) await createDiveSite(db, { name: `Site ${n}` }, 'pending');
 
     const report = await syncNow(db, client, () => true);
 
@@ -882,7 +880,7 @@ describe('pull (§7.2, §7.3)', () => {
     ]);
 
     // A site created here goes up; the region list, which no phone writes, never does.
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
     expect(await pushPendingRows(db, client)).toBe(1);
     const sent = server.calls.filter((call) => call.rpc === PUSH_RPC).flatMap((call) => Object.keys(call.args.changes as object));
     expect(sent).toContain('dive_sites');
@@ -993,7 +991,74 @@ describe('a whole cycle (§4.1, §7)', () => {
 
     await syncNow(db, client);
 
-    expect(server.calls.map((call) => call.rpc)).toEqual([PUSH_RPC, PULL_RPC]);
+    expect(server.calls.map((call) => call.rpc)).toEqual([PUSH_RPC, 'my_standing', PULL_RPC]);
+  });
+
+  /** #54: the queue goes after the push (a place the push just made public can take it) and before the
+   * standing and the pull. */
+  it('a queued suggestion goes with the next sync and leaves the queue', async () => {
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna', status: 'active', created_by: 'someone-else' });
+    await createDive(db, { date: '2026-08-16' });
+    const id = await queueSuggestion(db, { kind: 'site', placeId: 'public-site', fields: { name: 'Kotelna 2' }, note: null });
+
+    await syncNow(db, client);
+
+    expect(server.calls.map((call) => call.rpc)).toEqual([PUSH_RPC, 'suggest_site_edit', 'my_standing', PULL_RPC]);
+    expect(server.edits('site').map((edit) => edit.id)).toEqual([id]);
+    expect(await queuedSuggestions(db)).toEqual([]);
+  });
+
+  it('a retryable failure of the queue keeps it, fails the cycle and never reaches the pull', async () => {
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna', status: 'active', created_by: 'someone-else' });
+    await queueSuggestion(db, { kind: 'site', placeId: 'public-site', fields: { name: 'Kotelna 2' }, note: null });
+    // Nothing is waiting to go up, so the one refused call is the suggestion's.
+    server.refusal = { message: 'fetch failed' };
+
+    await expect(syncNow(db, client)).rejects.toThrow();
+
+    expect(server.calls.map((call) => call.rpc)).toEqual(['suggest_site_edit']);
+    expect(await queuedSuggestions(db)).toHaveLength(1);
+  });
+
+  /** Review Focus 5, through the cycle. */
+  it('a suggestion on a since-hidden place is dropped, the next is filed and the cycle succeeds', async () => {
+    server.seed('dive_sites', { id: 'gone', name: 'Lom', status: 'hidden', created_by: 'someone-else', approved_at: '2026-09-01T00:00:00.000Z' });
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna', status: 'active', created_by: 'someone-else' });
+    await queueSuggestion(db, { kind: 'site', placeId: 'gone', fields: { name: 'x' }, note: null });
+    await tick();
+    const good = await queueSuggestion(db, { kind: 'site', placeId: 'public-site', fields: { name: 'y' }, note: null });
+
+    await expect(syncNow(db, client)).resolves.toMatchObject({ pushed: 0 });
+
+    expect(server.edits('site').map((edit) => edit.id)).toEqual([good]);
+    expect(await queuedSuggestions(db)).toEqual([]);
+  });
+
+  /** #54: the New place form and the share sheet say whether a place goes public on sync or is
+   * checked first, so the phone keeps the server's answer. */
+  it('syncNow stores the standing', async () => {
+    await syncNow(db, client);
+    expect(readTrusted(await trustedQuery(db))).toBe(false);
+
+    server.trusted.add(server.uid);
+    await syncNow(db, client);
+    expect(readTrusted(await trustedQuery(db))).toBe(true);
+
+    server.trusted.delete(server.uid);
+    await syncNow(db, client);
+    expect(readTrusted(await trustedQuery(db))).toBe(false);
+  });
+
+  it('a failed standing call keeps the last answer and does not fail the cycle', async () => {
+    await setTrusted(db, true);
+    server.seed('dives', wireRow('dives', { id: 'from-the-tablet', date: '2026-08-15' }));
+    // Nothing is waiting to go up, so the one refused call is the standing's.
+    server.refusal = { message: 'fetch failed' };
+
+    await expect(syncNow(db, client)).resolves.toEqual({ pushed: 0, pulled: 1 });
+
+    expect(server.calls.map((call) => call.rpc)).toEqual(['my_standing', PULL_RPC]);
+    expect(readTrusted(await trustedQuery(db))).toBe(true);
   });
 
   /**
@@ -1004,7 +1069,7 @@ describe('a whole cycle (§4.1, §7)', () => {
    */
   it('settles: a second cycle with nothing new pushes and writes nothing', async () => {
     await createDive(db, { date: '2026-08-16' });
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
     server.seed('dives', wireRow('dives', { id: 'from-the-tablet', date: '2026-08-15' }));
 
     const first = await syncNow(db, client);
@@ -1031,7 +1096,7 @@ describe('a whole cycle (§4.1, §7)', () => {
   });
 
   it('carries a site created on the boat up, and the catalogue down, in one cycle', async () => {
-    await createDiveSite(db, { name: 'Shark Point', latitude: 27.85, longitude: 34.31 });
+    await createDiveSite(db, { name: 'Shark Point', latitude: 27.85, longitude: 34.31 }, 'pending');
     server.seed('dive_sites', wireRow('dive_sites', { id: 's-community', name: 'Blue Hole', status: 'active' }));
 
     await syncNow(db, client);
@@ -1057,8 +1122,12 @@ describe('what this device still owes (§7.4’s gate)', () => {
     expect(await countUnsyncedRows(db)).toBe(2);
 
     await createDive(db, { date: '2026-08-16' });
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
     expect(await countUnsyncedRows(db)).toBe(4);
+
+    await queueSuggestion(db, { kind: 'site', placeId: 'public-site', fields: {}, note: 'Closed' });
+    expect(await countUnsyncedRows(db)).toBe(5);
+    await dropQueuedSuggestion(db, (await queuedSuggestions(db))[0]?.id ?? '');
 
     await pushPendingRows(db, client);
     expect(await countUnsyncedRows(db)).toBe(0);
@@ -1108,8 +1177,8 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
     const kit = await createGearItem(db, { name: 'Apeks MTX', type: 'regulator' });
     // A profile is one dive's (§6), so it is swept exactly as the dive it belongs to is.
     await putDiveSamples(db, dive.id, [[0, 1.27, 27.7, 188.9]]);
-    const site = await createDiveSite(db, { name: 'Blue Hole' });
-    const centre = await createDiveCenter(db, { name: 'Emperor' });
+    const site = await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
+    const centre = await createDiveCenter(db, { name: 'Emperor' }, 'pending');
 
     expect(await tombstonePersonalRows(db)).toBe(4);
 
@@ -1393,8 +1462,8 @@ describe('the tables the loop covers', () => {
     await createCertification(db, { agency: 'PADI' });
     await createGearItem(db, { name: 'Apeks MTX' });
     await putDiveSamples(db, dive.id, [[0, 1.27, 27.7, 188.9]]);
-    await createDiveSite(db, { name: 'Blue Hole' });
-    await createDiveCenter(db, { name: 'Emperor' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
+    await createDiveCenter(db, { name: 'Emperor' }, 'pending');
 
     expect(await countUnsyncedRows(db)).toBe(6);
     await pushPendingRows(db, client);
@@ -1608,6 +1677,8 @@ describe('a site’s and a centre’s #31 facts (§6)', () => {
   it('carries a site’s and a centre’s #31 facts to the server and back', async () => {
     const site = await createDiveSite(db, {
       name: 'Vrak Teti',
+      latitude: 43.05,
+      longitude: 16.18,
       entry: ['shore', 'boat'],
       siteTypes: ['wreck'],
       suitableFor: 'advanced',
@@ -1616,9 +1687,11 @@ describe('a site’s and a centre’s #31 facts (§6)', () => {
       wreckName: 'Teti',
       wreckSunkYear: 1930,
       altitudeM: 313,
-    });
+    }, 'pending');
     const centre = await createDiveCenter(db, {
       name: 'Nautica Vis',
+      latitude: 43.06,
+      longitude: 16.19,
       address: 'Otok Vis, Kut 12',
       phone: '+385 21 555 0123',
       email: 'dive@nautica-vis.example',
@@ -1626,7 +1699,7 @@ describe('a site’s and a centre’s #31 facts (§6)', () => {
       services: ['air'],
       agencies: ['padi', 'other'],
       description: 'Boat dives to the wrecks off the island.',
-    });
+    }, 'pending');
 
     await pushPendingRows(db, client);
 
@@ -1665,6 +1738,309 @@ describe('a site’s and a centre’s #31 facts (§6)', () => {
     await pullChanges(db, client);
 
     expect(await getDiveSite(db, 's9')).toMatchObject({ entry: [], siteTypes: [], altNames: [] });
+  });
+});
+
+/**
+ * **A pushed place's status is a wish, and the server's answer is what the phone keeps** (#54).
+ * File 10's trigger decides it, and the fake decides it with `reviewStatusOf`, its copy of that
+ * trigger; `supabase/tests/review.sql` runs the same cases against Postgres.
+ */
+describe('what a pushed place becomes (#54)', () => {
+  // The fake's clock is behind this machine's, so each answer here is older than the row it
+  // answers: the phone takes it because its push just cleared that row's flag (`applyPushedRows`).
+  it("a trusted diver's new site comes back active", async () => {
+    server.trusted.add(server.uid);
+    const site = await createDiveSite(db, { name: 'Shark Point', latitude: 27.85, longitude: 34.31 }, 'pending');
+
+    await pushPendingRows(db, client);
+
+    expect(server.row('dive_sites', site.id)).toMatchObject({
+      status: 'active',
+      approved_at: server.now(),
+      approved_via: 'trusted',
+    });
+    expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'active', dirty: false });
+  });
+
+  it("an untrusted diver's new site comes back in review", async () => {
+    const site = await createDiveSite(db, { name: 'Shark Point', latitude: 27.85, longitude: 34.31 }, 'pending');
+
+    await pushPendingRows(db, client);
+
+    expect(server.row('dive_sites', site.id)).toMatchObject({ status: 'pending', approved_at: null, approved_via: null });
+    expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'pending', dirty: false });
+  });
+
+  it("a guest's first push keeps private places private and shares a legacy active one", async () => {
+    // Review Focus 1: one place made on a build ≤ 16 (stored `active`), two made on this one
+    // (`private`), a dive at each, all going up at the first sign-in.
+    // `createDiveSite` takes only this build's two wishes, so the legacy row is set as that build
+    // wrote it: `active`, and dirty, since a guest never pushes.
+    const legacy = await createDiveSite(db, { name: 'Legacy', latitude: 45.1, longitude: 14.2 }, 'pending');
+    await db.update(diveSites).set({ status: 'active' }).where(eq(diveSites.id, legacy.id));
+    const kept = await createDiveSite(db, { name: 'Kept', latitude: 45.2, longitude: 14.3 }, 'private');
+    const unpinned = await createDiveSite(db, { name: 'Unpinned' }, 'private');
+    const places = [legacy, kept, unpinned];
+    const logged = await Promise.all(
+      places.map((site, index) => createDive(db, { date: `2026-11-0${index + 1}`, siteId: site.id, siteName: site.name })),
+    );
+
+    await pushPendingRows(db, client);
+
+    // What went up is what each build stored: the legacy place's `active`, read as a share.
+    const sent = server.calls.filter((call) => call.rpc === PUSH_RPC).flatMap((call) => (call.args.changes as Record<string, WireRow[]>).dive_sites ?? []);
+    expect(places.map((site) => sent.find((row) => row.id === site.id)?.status)).toEqual(['active', 'private', 'private']);
+    expect(places.map((site) => server.row('dive_sites', site.id)?.status)).toEqual(['pending', 'private', 'private']);
+    expect(logged.map((dive) => server.row('dives', dive.id)?.site_id)).toEqual(places.map((site) => site.id));
+    for (const [index, site] of places.entries()) {
+      expect(await storedRow(diveSites, site.id)).toMatchObject({ status: ['pending', 'private', 'private'][index], dirty: false });
+    }
+    expect((await listDives(db)).map((dive) => dive.siteId).sort()).toEqual(places.map((site) => site.id).sort());
+  });
+
+  it("a place made and deleted before its first push goes up private, a trusted diver's too", async () => {
+    // A deletion is never a share: the tombstone's last wish is not read.
+    server.trusted.add(server.uid);
+    const site = await createDiveSite(db, { name: 'Gone', latitude: 45.1, longitude: 14.2 }, 'pending');
+    await db.update(diveSites).set({ deletedAt: '2026-12-07T10:00:00.000Z' }).where(eq(diveSites.id, site.id));
+
+    await pushPendingRows(db, client);
+
+    expect(server.row('dive_sites', site.id)).toMatchObject({ status: 'private', approved_at: null, approved_via: null });
+  });
+
+  it('the answer for a position removed in review reads private', async () => {
+    // Review Focus 4: the creator clears the position of their place in review. The server keeps a
+    // place nobody can find on a map to its creator, and the phone writes that answer over its own
+    // newer row.
+    const site = await createDiveSite(db, { name: 'Vela Draga', latitude: 45.1, longitude: 14.2 }, 'pending');
+    await pushPendingRows(db, client);
+    expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'pending', dirty: false });
+
+    await db.update(diveSites).set({ latitude: null, longitude: null, ...stampLocalWrite() }).where(eq(diveSites.id, site.id));
+    const edited = await storedRow(diveSites, site.id);
+    await pushPendingRows(db, client);
+
+    expect(server.row('dive_sites', site.id)?.status).toBe('private');
+    expect(String(server.row('dive_sites', site.id)?.updated_at) < String(edited.updatedAt)).toBe(true);
+    expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'private', latitude: null, dirty: false });
+  });
+
+  it('an edit made offline while the admin rejected the place comes back not added, with the note', async () => {
+    // PR #127's review: the phone pushes before it pulls, so its edit still says `pending`. Without
+    // the rejection on the row that share is stale, and the place stays as the admin left it.
+    const site = await createDiveSite(db, { name: 'Vela Draga', latitude: 45.1, longitude: 14.2 }, 'pending');
+    await pushPendingRows(db, client);
+    const rejected = server.now();
+    server.seed('dive_sites', { ...server.row('dive_sites', site.id), status: 'private', rejected_at: rejected, rejection_note: 'Wrong lake', updated_at: rejected });
+
+    await db.update(diveSites).set({ name: 'Vela Draga Bay', ...stampLocalWrite() }).where(eq(diveSites.id, site.id));
+    await pushPendingRows(db, client);
+
+    expect(server.row('dive_sites', site.id)).toMatchObject({ name: 'Vela Draga Bay', status: 'private', rejection_note: 'Wrong lake' });
+    expect(await storedRow(diveSites, site.id)).toMatchObject({
+      name: 'Vela Draga Bay',
+      status: 'private',
+      rejectedAt: rejected,
+      rejectionNote: 'Wrong lake',
+      dirty: false,
+    });
+  });
+
+  it('a share of a rejected place from a phone that has pulled the rejection goes back to review', async () => {
+    const site = await createDiveSite(db, { name: 'Vela Draga', latitude: 45.1, longitude: 14.2 }, 'pending');
+    await pushPendingRows(db, client);
+    // Later than the phone's own write, which this machine's clock stamped, so the pull takes it.
+    const rejected = new Date(Date.parse(String((await storedRow(diveSites, site.id)).updatedAt)) + 60_000).toISOString();
+    server.seed('dive_sites', { ...server.row('dive_sites', site.id), status: 'private', rejected_at: rejected, rejection_note: 'Wrong lake', updated_at: rejected });
+    await pullChanges(db, client);
+    expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'private', rejectedAt: rejected });
+
+    await setPlaceSharing(db, 'site', site.id, 'pending');
+    await pushPendingRows(db, client);
+
+    expect(server.row('dive_sites', site.id)).toMatchObject({ status: 'pending', rejected_at: rejected, approved_at: null });
+    expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'pending', dirty: false });
+  });
+
+  it('answers my_standing with whether the caller is trusted, and nothing else', async () => {
+    expect(await client.rpc('my_standing')).toEqual({ data: { trusted: false }, error: null });
+    server.trusted.add(server.uid);
+    expect(await client.rpc('my_standing')).toEqual({ data: { trusted: true }, error: null });
+  });
+});
+
+/**
+ * **A place the push may not change is never a failed push** (#54). A place held public takes the
+ * push's changes as a `late edit` suggestion and comes back as the server holds it; one the diver
+ * may not see is left out of the answer. The fake does what file 4 does, which
+ * `supabase/tests/review.sql` runs against Postgres.
+ */
+describe('a place the push may not change (#54)', () => {
+  const someoneElse = '22222222-2222-7222-8222-222222222222';
+  const edit = (id: string, change: Record<string, unknown>) =>
+    db.update(diveSites).set({ ...change, ...stampLocalWrite() }).where(eq(diveSites.id, id));
+
+  it("a late edit comes back as the server's row and clears", async () => {
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'approved', name: 'Vela Draga', created_by: server.uid, latitude: 45.1, longitude: 14.2 }));
+    await pullChanges(db, client);
+    await edit('approved', { name: 'Vela Draga Jug', description: 'A wall' });
+    const held = { ...server.row('dive_sites', 'approved') };
+
+    expect(await pushPendingRows(db, client)).toBe(1);
+
+    expect(server.row('dive_sites', 'approved')).toEqual(held);
+    expect(server.edits('site')).toEqual([
+      expect.objectContaining({
+        target: 'approved',
+        suggested_by: server.uid,
+        fields: { name: 'Vela Draga Jug', description: 'A wall' },
+        note: null,
+        origin: 'late edit',
+      }),
+    ]);
+    expect(await storedRow(diveSites, 'approved')).toMatchObject({ name: 'Vela Draga', description: null, dirty: false });
+    // Nothing is owed any more, so the next sync files nothing twice.
+    expect(await pushPendingRows(db, client)).toBe(0);
+    expect(server.edits('site')).toHaveLength(1);
+  });
+
+  it('a centre held public does the same, and a status-only change files nothing', async () => {
+    server.seed('dive_centers', wireRow('dive_centers', { id: 'emperor', name: 'Emperor', created_by: someoneElse }));
+    await pullChanges(db, client);
+    await db.update(diveCenters).set({ phone: '+20 1', ...stampLocalWrite() }).where(eq(diveCenters.id, 'emperor'));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'public', name: 'Shark Point', created_by: someoneElse }));
+    await pullChanges(db, client);
+    await edit('public', { status: 'private' });
+
+    expect(await pushPendingRows(db, client)).toBe(2);
+
+    expect(server.edits('center')).toEqual([expect.objectContaining({ target: 'emperor', fields: { phone: '+20 1' }, origin: 'late edit' })]);
+    expect(server.edits('site')).toEqual([]);
+    expect(await storedRow(diveCenters, 'emperor')).toMatchObject({ phone: null, dirty: false });
+    expect(await storedRow(diveSites, 'public')).toMatchObject({ status: 'active', dirty: false });
+  });
+
+  it('a late edit that clears a position files nothing for it', async () => {
+    // A suggestion may move a public place but never remove its position: the creator cleared it
+    // offline while the place waited, and the admin approved it meanwhile.
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'approved', name: 'Duboka', created_by: server.uid, latitude: 45.8, longitude: 14.8 }));
+    await pullChanges(db, client);
+    await edit('approved', { latitude: null, longitude: null });
+
+    expect(await pushPendingRows(db, client)).toBe(1);
+    expect(server.edits('site')).toEqual([]);
+    expect(await storedRow(diveSites, 'approved')).toMatchObject({ latitude: 45.8, longitude: 14.8, dirty: false });
+
+    await edit('approved', { name: 'Duboka Jug', latitude: null, longitude: null });
+    await pushPendingRows(db, client);
+    expect(server.edits('site')).toEqual([expect.objectContaining({ target: 'approved', fields: { name: 'Duboka Jug' } })]);
+  });
+
+  it('an own place the owner set active without approving it takes a late edit, and the push succeeds', async () => {
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'by-hand', name: 'Rucno', created_by: server.uid, latitude: 45.9, longitude: 14.9 }));
+    await pullChanges(db, client);
+    const held = server.row('dive_sites', 'by-hand');
+    if (held === undefined) throw new Error('no row by-hand');
+    held.approved_at = null; // the owner's hand edit: `active`, never approved
+    await edit('by-hand', { name: 'Rucno Jug' });
+
+    expect(await pushPendingRows(db, client)).toBe(1);
+
+    expect(server.edits('site')).toEqual([expect.objectContaining({ target: 'by-hand', fields: { name: 'Rucno Jug' } })]);
+    expect(server.row('dive_sites', 'by-hand')).toMatchObject({ name: 'Rucno', status: 'active', approved_at: null });
+    expect(await storedRow(diveSites, 'by-hand')).toMatchObject({ name: 'Rucno', status: 'active', dirty: false });
+  });
+
+  it('one push with a late edit, a new place, a forged id and a tombstone succeeds', async () => {
+    // Review Focus 2.
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'edited', name: 'Plava Grota', created_by: someoneElse }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'gone', name: 'Siva Grota', created_by: someoneElse }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'forged', name: 'Mala Draga', status: 'private', created_by: someoneElse }));
+    await pullChanges(db, client);
+    await edit('edited', { name: 'Plava Grota Sjever' });
+    await edit('gone', { name: 'Siva Grota Stara', deletedAt: new Date().toISOString() });
+    const fresh = await createDiveSite(db, { name: 'Nova Uvala', latitude: 45.6, longitude: 14.6 }, 'pending');
+    await db.update(diveSites).set({ status: 'private' }).where(eq(diveSites.id, fresh.id));
+    const taken = await createDiveSite(db, { name: 'Taken' }, 'pending');
+    await db.update(diveSites).set({ id: 'forged' }).where(eq(diveSites.id, taken.id));
+
+    expect(await pushPendingRows(db, client)).toBe(3);
+
+    expect(server.edits('site')).toEqual([expect.objectContaining({ target: 'edited', fields: { name: 'Plava Grota Sjever' } })]);
+    expect(server.row('dive_sites', 'forged')).toMatchObject({ name: 'Mala Draga', status: 'private', created_by: someoneElse });
+    expect(server.row('dive_sites', 'gone')).toMatchObject({ name: 'Siva Grota', deleted_at: null });
+    expect(server.row('dive_sites', fresh.id)).toMatchObject({ status: 'private', created_by: server.uid });
+    expect(await isDirty(diveSites, 'forged')).toBe(true);
+    expect(await storedRow(diveSites, 'edited')).toMatchObject({ name: 'Plava Grota', dirty: false });
+    expect(await storedRow(diveSites, 'gone')).toMatchObject({ name: 'Siva Grota', deletedAt: null, dirty: false });
+    expect(await storedRow(diveSites, fresh.id)).toMatchObject({ status: 'private', dirty: false });
+  });
+});
+
+/**
+ * **Who sees a place** (#54): one that has never been public (`approved_at` null) reaches its
+ * creator and nobody else, as file 3's SELECT policies say; `supabase/tests/review.sql` runs the
+ * same cases against Postgres.
+ */
+describe('who sees a place (#54)', () => {
+  const someoneElse = '22222222-2222-7222-8222-222222222222';
+  /** Every row the phone holds, whatever its status: the lists themselves offer only some. */
+  const held = async (table: typeof diveSites | typeof diveCenters) =>
+    (await db.select({ id: table.id }).from(table)).map((row) => row.id).sort();
+
+  it("another diver's pull does not bring a place in review", async () => {
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'their-review', name: 'Their Reef', status: 'pending', created_by: someoneElse }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'their-kept', name: 'Their Cove', status: 'private', created_by: someoneElse }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'public', name: 'Shark Point', created_by: someoneElse }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'mine', name: 'Our Reef', status: 'pending', created_by: server.uid }));
+    server.seed('dive_centers', wireRow('dive_centers', { id: 'their-centre', name: 'Their Dive', status: 'pending', created_by: someoneElse }));
+    server.seed('dive_centers', wireRow('dive_centers', { id: 'emperor', name: 'Emperor', created_by: someoneElse }));
+
+    await pullChanges(db, client);
+
+    expect(await held(diveSites)).toEqual(['mine', 'public']);
+    expect(await held(diveCenters)).toEqual(['emperor']);
+  });
+
+  it("a guest's download brings only the places that are public", async () => {
+    const guest = fakeSupabaseClient(server, { session: null }) as unknown as SupabaseClient;
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'in-review', name: 'Their Reef', status: 'pending', created_by: server.uid }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'public', name: 'Shark Point' }));
+    server.seed('dive_centers', wireRow('dive_centers', { id: 'kept', name: 'Their Dive', status: 'private', created_by: server.uid }));
+
+    await pullCatalogue(db, guest);
+
+    expect(await held(diveSites)).toEqual(['public']);
+    expect(await held(diveCenters)).toEqual([]);
+  });
+
+  it('no place reaches a phone with its approval stamps: a pull, a guest download, a push answer', async () => {
+    // `approved_via` would tell every phone which divers are trusted; `sync_site` keeps both stamps
+    // on the server. `rejected_at` goes: the creator's phone needs it while the place is not public,
+    // and the approval clears it (§10).
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'trusted', name: 'Shark Point', created_by: someoneElse, approved_via: 'trusted' }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'mine', name: 'Our Reef', created_by: server.uid, approved_via: 'review' }));
+    server.seed('dive_centers', wireRow('dive_centers', { id: 'emperor', name: 'Emperor', created_by: someoneElse, approved_via: 'import' }));
+    const guest = fakeSupabaseClient(server, { session: null }) as unknown as SupabaseClient;
+
+    const pulled = (await client.rpc(PULL_RPC, {})).data as { changes: Record<string, WireRow[]> };
+    const downloaded = (await guest.rpc(PULL_CATALOGUE_RPC, {})).data as { changes: Record<string, WireRow[]> };
+    const answered = (await client.rpc(PUSH_RPC, { changes: { dive_sites: [{ id: 'mine', name: 'Our Reef Late' }] } })).data as {
+      changes: Record<string, WireRow[]>;
+    };
+
+    const places = [pulled, downloaded, answered].flatMap((answer) => [...(answer.changes.dive_sites ?? []), ...(answer.changes.dive_centers ?? [])]);
+    expect(places.length).toBe(7);
+    for (const row of places) {
+      expect(Object.keys(row)).not.toContain('approved_at');
+      expect(Object.keys(row)).not.toContain('approved_via');
+      expect(Object.keys(row)).toContain('rejected_at');
+    }
+    // Stored on the server all the same, and still what holds the late edit back.
+    expect(server.row('dive_sites', 'mine')).toMatchObject({ name: 'Our Reef', approved_via: 'review' });
+    expect(answered.changes.dive_sites?.[0]).toMatchObject({ id: 'mine', name: 'Our Reef', rejected_at: null });
   });
 });
 
@@ -1889,7 +2265,7 @@ describe('a merge arriving in a pull (§5, M2r)', () => {
         id: 'folded', name: 'Blue Hole', country: null, latitude: null, longitude: null,
         salinity: null, waterBody: null, entry: [], maxDepthM: null,
         siteTypes: [], suitableFor: null, altNames: [], description: null, wreckName: null,
-        wreckSunkYear: null, regionId: null, minDepthM: null, research: null, notice: null, source: null, altitudeM: null, createdBy: null,
+        wreckSunkYear: null, regionId: null, minDepthM: null, research: null, notice: null, source: null, rejectedAt: null, rejectionNote: null, altitudeM: null, createdBy: null,
         status: 'merged', mergedInto: 'survivor',
         createdAt: '2026-09-02T09:00:00.000Z', updatedAt: '2026-09-02T09:00:00.000Z',
         deletedAt: null,
@@ -2096,7 +2472,7 @@ describe("pullCatalogue — a guest's download (#28)", () => {
   it('cannot reach the account’s first pull or push, even when it lands after the sign-in', async () => {
     server.seed('dive_sites', wireRow('dive_sites', { id: 'shark-point', name: 'Shark Point' }));
     await pullCatalogue(db, guest);
-    const own = await createDiveSite(db, { name: 'Our Reef' });
+    const own = await createDiveSite(db, { name: 'Our Reef' }, 'pending');
 
     const logbook = createLocalLogbook({ db, client: () => client, exclusive: (work) => work() });
     if (!logbook.wired) throw new Error('the seam under test is not wired');

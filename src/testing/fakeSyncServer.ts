@@ -1,4 +1,5 @@
-import { PULL_ONLY_TABLES, readMigrations } from './migrationSql';
+import { reviewStatusOf } from '../domain/reviewStatus';
+import { PULL_ONLY_TABLES, readMigrationFile, readMigrations } from './migrationSql';
 
 /**
  * **A fake `push_changes`/`pull_changes`, because there is no real one anybody here can reach.**
@@ -29,8 +30,19 @@ import { PULL_ONLY_TABLES, readMigrations } from './migrationSql';
  *   insert, untouchable afterwards.
  * · **The owner columns are the server's.** `user_id` / `created_by` come from `auth.uid()`
  *   and the payload's are never read, which is why the device has no such column at all.
- * · **`status` / `merged_into` are refused from a client** (§5's merge queue is the admin's), and
- *   so are #91's `region_id`, `research` and `notice` (research's and the admin's).
+ * · **`merged_into` is refused from a client** (§5's merge queue is the admin's), and so are #91's
+ *   `region_id`, `research` and `notice` (research's and the admin's) and #54's review columns.
+ * · **A place's pushed `status` is a wish** (#54): `reviewStatusOf` decides what is stored, as file
+ *   10's trigger does, from the held row, the position and whether the caller is in `trusted`.
+ * · **A place that has never been public is its creator's** (#54). Both pulls leave out a place
+ *   whose `approved_at` is null unless the caller created it, and a guest's download every such
+ *   place, as file 3's SELECT policies do. `seed` makes a place public (stamps `approved_at`)
+ *   unless the row says otherwise, so a test seeding the community catalogue sees it.
+ * · **A push never writes a place it may not change** (#54), as file 4 sorts its rows: one the
+ *   caller may not see is left out of the store and the answer; one held (approved, or any status
+ *   but `pending`/`private`) files the suggestible fields the push changes as a `late edit` (not
+ *   for a tombstone, and never a cleared position) and comes back in the answer as the server
+ *   holds it.
  * · **The watermark is deliberately a minute early** (§7.3, M2b), and `server_time` is the
  *   un-shifted clock beside it.
  * · **Tombstones travel as rows.** Nothing filters `deleted_at`.
@@ -38,7 +50,9 @@ import { PULL_ONLY_TABLES, readMigrations } from './migrationSql';
  *   value, an explicit null included, and a key it leaves out keeps the held one. The request
  *   body is JSON, so `call` sends its arguments through JSON first: a key the client holds as
  *   `undefined` is a key left out, as it is on the wire.
- * · **Every column is rendered, including the nulls**, because `to_jsonb(row)` does.
+ * · **Every column is rendered, including the nulls**, because `to_jsonb(row)` does — but a place's
+ *   two approval stamps, which `sync_site` keeps on the server (#54): it stores them, and no row it
+ *   answers with carries them (`onWire`).
  * · **A column the schema defaults to `'[]'::jsonb` starts as `[]`, not null** (#31): a row
  *   written without one — by an admin, or before the column existed — holds the default.
  * · **A pull answers in pages** (#76) when it is asked for one: `page_size` rows across all tables,
@@ -51,8 +65,10 @@ import { PULL_ONLY_TABLES, readMigrations } from './migrationSql';
  * It also does not model `coalesce(incoming.status, 'logged')` for an explicit null `status`,
  * because this build never sends one.
  *
- * What it does not model: RLS, transactions, the unknown-key refusal, PostGIS. Those are the
- * server's own correctness and are checked by reading the SQL (`src/db/syncRpcParity.test.ts`).
+ * What it does not model: RLS beyond that one rule in its pulls and the sorting of its pushes (it
+ * never raises the UPDATE policy's 42501), transactions, the unknown-key refusal, PostGIS. Those
+ * are the server's own correctness and are checked by reading the SQL
+ * (`src/db/syncRpcParity.test.ts`) and by running it (`supabase/tests/review.sql`).
  *
  * ── Where its column lists come from, and why not from `src/db/schema.ts` ─────────────────
  *
@@ -80,18 +96,26 @@ const OWNER_COLUMNS: Record<string, string> = {
   dive_centers: 'created_by',
 };
 
+/** #54's four review columns, on both place tables: the review functions write them, a push never does. */
+const REVIEW_COLUMNS = ['approved_at', 'approved_via', 'rejected_at', 'rejection_note'] as const;
+
 /**
- * Columns the server writes and `push_changes` never takes from a device, **by table**: §5's merge
- * pair on the two community tables, and #91's research columns on a site. A new row gets the column
- * default (`active`, or null), as in the SQL. By table because `status` is also a DIVE's column, and
- * that one push takes from the device, on insert and on update, laid over the held row like any
- * other key. Nothing on the phone reads it since #40; every write there stores `'logged'` and the
- * push carries it (`pendingDives`), so an edited legacy `'planned'` row ends as `'logged'` here too.
+ * Columns the server writes and `push_changes` never takes from a device, **by table**: §5's
+ * `merged_into` on the two community tables, #91's research columns on a site, and #54's review
+ * columns on both. A new row gets the column default (null), as in the SQL. A place's `status` is
+ * not here since #54: the push carries it as a wish and `REVIEWED_TABLES` decides it.
  */
 const SERVER_OWNED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
-  dive_sites: ['status', 'merged_into', 'region_id', 'research', 'notice'],
-  dive_centers: ['status', 'merged_into'],
+  dive_sites: ['merged_into', 'region_id', 'research', 'notice', ...REVIEW_COLUMNS],
+  dive_centers: ['merged_into', ...REVIEW_COLUMNS],
 };
+
+/** The tables whose pushed `status` file 10's trigger reads as a wish (#54). A dive's `status` is
+ * the device's, laid over the held row like any other key (#40). */
+const REVIEWED_TABLES = new Set(['dive_sites', 'dive_centers']);
+
+/** The statuses of a place that has never been public (#54): in review, or kept to its creator. */
+const NEVER_PUBLIC = new Set(['pending', 'private']);
 
 /** The tables `pull_changes` returns: the seven `push_changes` also takes, and #91's region list. */
 export const SERVER_TABLES = [
@@ -118,13 +142,27 @@ const CATALOGUE_TABLES: readonly ServerTable[] = ['dive_sites', 'dive_centers', 
 const schema = readMigrations();
 
 /**
- * The columns a row of this table carries **on the wire**, read out of the Postgres migrations
- * and adjusted by the one documented substitution above.
+ * What `public.sync_site` takes off a place besides its point (#54): read out of file 4, so the fake
+ * holds no copy of the list — `approved_at` and `approved_via`, which stay on the server.
+ */
+function keptOnServer(): readonly string[] {
+  const body = readMigrationFile('20260902090300_sync_rpcs.sql');
+  const site = body.slice(body.indexOf('create or replace function public.sync_site('));
+  const list = /public\.sync_row\(row_json\) - array\[([^\]]*)\]/.exec(site)?.[1];
+  if (list === undefined) throw new Error('fakeSyncServer: no list of columns sync_site takes off');
+  return [...list.matchAll(/'([a-z_]+)'/g)].map((match) => match[1] as string).filter((column) => column !== LOCATION_COLUMN);
+}
+
+const KEPT_ON_SERVER = keptOnServer();
+
+/**
+ * The columns the fake **stores** for a row of this table: the Postgres migrations' list, with a
+ * place's point as the pair (the one documented substitution above).
  *
  * Throws on a table it cannot find rather than returning an empty list: a silently empty column
  * set would make every row in this fake `{}` and every assertion built on one vacuous.
  */
-export function wireColumnsOf(table: string): string[] {
+function storedColumnsOf(table: string): string[] {
   const found = schema.tables.filter((candidate) => candidate.name === table);
   const last = found.at(-1);
   if (last === undefined) throw new Error(`fakeSyncServer: no table ${table} in the migrations`);
@@ -132,6 +170,20 @@ export function wireColumnsOf(table: string): string[] {
   if (columns.length < 5) throw new Error(`fakeSyncServer: ${table} parsed as ${columns.length} columns`);
   if (!GEOGRAPHIC_TABLES.has(table)) return columns;
   return [...columns.filter((column) => column !== LOCATION_COLUMN), ...COORDINATE_COLUMNS];
+}
+
+/** The columns a row of this table carries **on the wire**: what is stored, less what `sync_site`
+ * keeps on the server for a place (#54). */
+export function wireColumnsOf(table: string): string[] {
+  const stored = storedColumnsOf(table);
+  return GEOGRAPHIC_TABLES.has(table) ? stored.filter((column) => !KEPT_ON_SERVER.includes(column)) : stored;
+}
+
+/** A stored row as an answer carries it: a copy, without a place's approval stamps (#54). */
+function onWire(table: string, row: WireRow): WireRow {
+  const copy = { ...row };
+  if (GEOGRAPHIC_TABLES.has(table)) for (const column of KEPT_ON_SERVER) delete copy[column];
+  return copy;
 }
 
 export interface RpcResult {
@@ -147,6 +199,25 @@ export interface RpcCall {
 /** A row as it travels: every column of the table, nulls included. */
 export type WireRow = Record<string, unknown>;
 
+/** The two allow-lists `suggestible_fields` answers (#54), read out of file 6 so the fake has no copy. */
+function suggestibleFields(kind: 'site' | 'centre'): readonly string[] {
+  const body = readMigrationFile('20260902090500_catalogue_rpcs.sql');
+  const list = new RegExp(`p_kind = '${kind}' then\\s*return array\\[([^\\]]*)\\]`).exec(body)?.[1];
+  if (list === undefined) throw new Error(`fakeSyncServer: no suggestible_fields list for ${kind}`);
+  return [...list.matchAll(/'([a-z_]+)'/g)].map((match) => match[1] as string);
+}
+
+/** A suggestion as the server files it (#54): `site_edits` and `center_edits` in one shape. */
+export interface FiledEdit {
+  readonly id: string;
+  readonly target: string;
+  readonly suggested_by: string;
+  readonly fields: Record<string, unknown>;
+  readonly note: string | null;
+  readonly origin: string | null;
+  readonly status: 'open';
+}
+
 export class FakeSyncServer {
   /** Every call made to it, in order — what a test asserts a client did rather than inferred. */
   readonly calls: RpcCall[] = [];
@@ -158,9 +229,16 @@ export class FakeSyncServer {
   /** `site_details`' documents, by site id (#91) — what file 9's `dive_site_details` renders,
    *  answered as put, so a `field_sources` key (#93) comes back too. */
   private readonly details = new Map<string, unknown>();
+  /** Suggestions filed by `suggest_site_edit` / `suggest_center_edit`, by the phone's id, and by the
+   * push as late edits, by a number of the fake's own (#54). */
+  private readonly filed = { site: new Map<string, FiledEdit>(), center: new Map<string, FiledEdit>() };
+  private lateEdits = 0;
   private clock: number;
   /** Whose session the caller holds — a test signs somebody else in by setting it. */
   uid = '11111111-1111-7111-8111-111111111111';
+
+  /** The divers `is_trusted` says yes for (#54) — whatever the count or the admin's word made them. */
+  readonly trusted = new Set<string>();
 
   /**
    * `startAt` is the server's clock, and it is a knob because **§7's outcome genuinely depends
@@ -183,12 +261,15 @@ export class FakeSyncServer {
     return new Date(this.clock).toISOString();
   }
 
-  /** Puts a row on the server without a push — the other device, or an older sync. */
+  /** Puts a row on the server without a push — the other device, or an older sync. A place is
+   * public, approved now, unless the row says otherwise: an `approved_at` of its own, or a status
+   * a place that has never been public is in (#54). */
   seed(table: ServerTable, row: WireRow): WireRow {
     const full = this.blank(table);
     for (const [key, value] of Object.entries(row)) full[key] = value;
     full.updated_at ??= this.now();
     full.created_at ??= this.now();
+    if (REVIEWED_TABLES.has(table) && !NEVER_PUBLIC.has(String(full.status))) full.approved_at ??= this.now();
     const id = String(full.id);
     this.table(table).set(id, full);
     return full;
@@ -202,6 +283,11 @@ export class FakeSyncServer {
   /** What the server holds, for an assertion about what a push actually stored. */
   rows(table: ServerTable): WireRow[] {
     return [...this.table(table).values()];
+  }
+
+  /** The suggestions filed so far, oldest first — what a test asserts a send actually filed (#54). */
+  edits(kind: 'site' | 'center'): FiledEdit[] {
+    return [...this.filed[kind].values()];
   }
 
   row(table: ServerTable, id: string): WireRow | undefined {
@@ -239,7 +325,63 @@ export class FakeSyncServer {
     if (rpc === 'delete_account') return this.deleteAccount(args);
     // #91: one site's document, or null — to a guest as to a diver, as the real one is granted.
     if (rpc === 'site_details') return { data: this.details.get(String(args.p_site_id)) ?? null, error: null };
+    // #54: the caller's standing, and nothing else.
+    if (rpc === 'my_standing') return { data: { trusted: this.trusted.has(this.uid) }, error: null };
+    if (rpc === 'suggest_site_edit') return this.suggest('site', args);
+    if (rpc === 'suggest_center_edit') return this.suggest('center', args);
     return { data: null, error: { message: `no function ${rpc}`, code: '42883' } };
+  }
+
+  /** `suggest_site_edit` and `suggest_center_edit` (#54): the same rules and errors, in the same
+   * order. Idempotent by the phone's id; a merged place files on its survivor, one hop. */
+  private suggest(kind: 'site' | 'center', args: Record<string, unknown>): RpcResult {
+    const name = kind === 'site' ? 'suggest_site_edit' : 'suggest_center_edit';
+    const refuse = (code: string, message: string): RpcResult => ({ data: null, error: { code, message: `${name}: ${message}` } });
+    if (this.noAccount) return refuse('28000', 'no authenticated user');
+    const fields = (args.p_fields ?? {}) as unknown;
+    if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) {
+      return refuse('22023', 'fields must be a JSON object');
+    }
+    const record = fields as Record<string, unknown>;
+    if (record.latitude === null || record.longitude === null) {
+      return refuse('22023', 'a suggestion cannot remove a position');
+    }
+    const note = typeof args.p_note === 'string' && args.p_note.trim() !== '' ? args.p_note.trim() : null;
+    if (Object.keys(record).length === 0 && note === null) return refuse('22023', 'a suggestion needs a field or a note');
+    const allowed = suggestibleFields(kind === 'site' ? 'site' : 'centre');
+    const unknown = Object.keys(record).filter((key) => !allowed.includes(key)).sort();
+    if (unknown.length > 0) return refuse('42703', `${unknown.join(', ')} is not a fact a suggestion may propose`);
+
+    const table = kind === 'site' ? 'dive_sites' : 'dive_centers';
+    const asked = String(args[kind === 'site' ? 'p_site_id' : 'p_center_id']);
+    const held = this.row(table, asked);
+    // A place only its creator may see is as good as absent to everyone else.
+    const seen = (row: WireRow | undefined): WireRow | undefined =>
+      row !== undefined && (row.approved_at != null || row.created_by === this.uid) ? row : undefined;
+    const first = seen(held);
+    const target = first?.status === 'merged' && first.merged_into != null ? seen(this.row(table, String(first.merged_into))) : first;
+    if (
+      target === undefined ||
+      target.approved_at == null ||
+      target.status !== 'active' ||
+      target.deleted_at != null
+    ) {
+      return refuse('23503', `no active ${kind === 'site' ? 'site' : 'centre'} ${asked}`);
+    }
+
+    const id = String(args.p_id);
+    if (!this.filed[kind].has(id)) {
+      this.filed[kind].set(id, {
+        id,
+        target: String(target.id),
+        suggested_by: this.uid,
+        fields: record,
+        note,
+        origin: null,
+        status: 'open',
+      });
+    }
+    return { data: { id }, error: null };
   }
 
   private table(name: string): Map<string, WireRow> {
@@ -258,7 +400,7 @@ export class FakeSyncServer {
         (column) => [column.name, column.definition] as const,
       ),
     );
-    for (const column of wireColumnsOf(table)) {
+    for (const column of storedColumnsOf(table)) {
       const definition = defined.get(column) ?? '';
       // A set's `'[]'`, and a text default such as `status`' `'active'` — which a new row now gets
       // from here rather than from the payload, as it does from the column default in Postgres.
@@ -277,10 +419,23 @@ export class FakeSyncServer {
     for (const table of SERVER_TABLES.filter((name) => !PULL_ONLY.includes(name))) {
       const rows = incoming[table];
       const taken: WireRow[] = [];
+      // File 4's answer: the rows it wrote, then the places held it would not write (#54).
+      const answered: WireRow[] = [];
       if (Array.isArray(rows)) {
         for (const raw of rows as WireRow[]) {
           const id = table === 'profiles' ? this.uid : String(raw.id);
           const existing = this.table(table).get(id);
+          if (REVIEWED_TABLES.has(table) && existing !== undefined) {
+            // A place the caller may not see is left out and answered nowhere.
+            if (!readableBy(table, existing, this.uid)) continue;
+            if (heldFromPush(existing)) {
+              this.fileLateEdit(table, existing, raw);
+              answered.push(onWire(table, existing));
+              continue;
+            }
+          }
+          // The held row as it was, before the overlay below writes into it: what the trigger's `old` is.
+          const held = existing === undefined ? undefined : { ...existing };
           const stored = existing ?? this.blank(table);
           for (const [key, value] of Object.entries(raw)) {
             // What a client does not get to decide (M2b), each refused here as the SQL does.
@@ -294,14 +449,78 @@ export class FakeSyncServer {
           stored.updated_at = now;
           const owner = OWNER_COLUMNS[table];
           if (owner !== undefined) stored[owner] = this.uid;
+          if (REVIEWED_TABLES.has(table)) this.decideStatus(stored, held, raw, now);
           this.table(table).set(id, stored);
-          taken.push({ ...stored });
+          taken.push(onWire(table, stored));
         }
       }
-      out[table] = taken;
+      out[table] = [...taken, ...answered];
     }
 
     return { server_time: now, changes: out };
+  }
+
+  /**
+   * File 4's late edit (#54): the suggestible fields a pushed row carries and changes in a place held,
+   * filed as one suggestion under the pusher — nothing for a tombstone, or for a row that changes none
+   * of them, and never a position it clears. Compared as JSON, as the SQL compares `jsonb`.
+   */
+  private fileLateEdit(table: string, existing: WireRow, raw: WireRow): void {
+    if (raw.deleted_at != null) return;
+    const kind = table === 'dive_sites' ? 'site' : 'center';
+    const fields: Record<string, unknown> = {};
+    for (const key of suggestibleFields(kind === 'site' ? 'site' : 'centre')) {
+      if (!(key in raw) || (COORDINATE_COLUMNS.some((coordinate) => coordinate === key) && raw[key] === null)) continue;
+      if (JSON.stringify(raw[key]) !== JSON.stringify(existing[key])) fields[key] = raw[key];
+    }
+    if (Object.keys(fields).length === 0) return;
+    this.lateEdits += 1;
+    const id = `late edit ${this.lateEdits}`;
+    this.filed[kind].set(id, {
+      id,
+      target: String(existing.id),
+      suggested_by: this.uid,
+      fields,
+      note: null,
+      origin: 'late edit',
+      status: 'open',
+    });
+  }
+
+  /**
+   * File 10's trigger, on the row the push is about to store: the status it carries (the held one,
+   * or the pushed one laid over it) is the wish. `held` is the row as it was before this push. A
+   * position is the pair the SQL makes a point of: both halves, or none. `pushed` is the row as the
+   * phone sent it, whose `rejected_at` says which rejection it has seen (file 4's step before the
+   * trigger).
+   */
+  private decideStatus(stored: WireRow, held: WireRow | undefined, pushed: WireRow, now: string): void {
+    const text = (value: unknown) => (typeof value === 'string' ? value : null);
+    const outcome = reviewStatusOf({
+      held:
+        held === undefined
+          ? null
+          : {
+              status: String(held.status),
+              approvedAt: text(held.approved_at),
+              rejectedAt: text(held.rejected_at),
+              createdBy: text(held.created_by),
+            },
+      wish: text(stored.status),
+      trusted: this.trusted.has(this.uid),
+      hasPosition: stored.latitude != null && stored.longitude != null,
+      deleted: stored.deleted_at != null,
+      seenRejectedAt: text(pushed.rejected_at),
+    });
+    if (outcome === 'held') {
+      stored.status = held?.status;
+      return;
+    }
+    stored.status = outcome.status;
+    if (outcome.approve) {
+      stored.approved_at = now;
+      stored.approved_via = 'trusted';
+    }
   }
 
   /**
@@ -318,9 +537,13 @@ export class FakeSyncServer {
    *                                                                     → the rows stay,
    *                                                                       `created_by` null
    *
+   * …and since #54 (pick B) one step after it: a place nobody else ever saw — never shared, taken
+   * back or rejected (`approved_at` null and not `pending`), or deleted while it was in review — is
+   * erased, as file 10's `erase_place` does it. A place shared, public or still in review, stays.
+   *
    * **It answers with the two counts taken BEFORE the delete**, as the SQL does — they are the
    * sentence a departing diver reads, and counted afterwards they would both be whatever a
-   * severed `created_by` counts as.
+   * severed `created_by` counts as. They count what stays: public places and those in review.
    *
    * **What it does not model, and neither does anything else here:** whether Postgres will
    * allow the delete at all. `auth.users` is owned by `supabase_auth_admin`, and the migration
@@ -351,9 +574,10 @@ export class FakeSyncServer {
 
     const mine = (table: ServerTable, owner: string) =>
       this.rows(table).filter((row) => row[owner] === this.uid);
+    const unseen = (row: WireRow) => row.approved_at == null && (row.status !== 'pending' || row.deleted_at != null);
 
-    const sitesKept = mine('dive_sites', 'created_by').length;
-    const centersKept = mine('dive_centers', 'created_by').length;
+    const sitesKept = mine('dive_sites', 'created_by').filter((row) => !unseen(row)).length;
+    const centersKept = mine('dive_centers', 'created_by').filter((row) => !unseen(row)).length;
 
     for (const table of ['dives', 'certifications', 'gear_items', 'dive_samples', 'profiles'] as const) {
       for (const row of mine(table, table === 'profiles' ? 'id' : 'user_id')) {
@@ -361,7 +585,10 @@ export class FakeSyncServer {
       }
     }
     for (const table of ['dive_sites', 'dive_centers'] as const) {
-      for (const row of mine(table, 'created_by')) row.created_by = null;
+      for (const row of mine(table, 'created_by')) {
+        row.created_by = null;
+        if (unseen(row)) this.erase(table, row);
+      }
     }
 
     return {
@@ -370,7 +597,21 @@ export class FakeSyncServer {
     };
   }
 
-  /** File 4's two pulls, which are one shape: `uid` is null for the one that has no account. */
+  /** File 10's `erase_place`: a place's researched detail and its suggestions go, and the row becomes
+   * a tombstone stamped now that keeps only its id, `created_at`, its status and `merged_into` —
+   * every other column back to its blank (null, or `[]` for a set). */
+  private erase(table: 'dive_sites' | 'dive_centers', row: WireRow): void {
+    const id = String(row.id);
+    if (table === 'dive_sites') this.details.delete(id);
+    const filed = this.filed[table === 'dive_sites' ? 'site' : 'center'];
+    for (const [key, edit] of filed) if (edit.target === id) filed.delete(key);
+    const now = this.now();
+    const kept = { id: row.id, created_at: row.created_at, status: row.status, merged_into: row.merged_into };
+    this.table(table).set(id, { ...this.blank(table), ...kept, updated_at: now, deleted_at: now });
+  }
+
+  /** File 4's two pulls, which are one shape: `uid` is null for the one that has no account. It
+   * says whose download a position belongs to, and who is reading (`readableBy`). */
   private pull(args: Record<string, unknown>, tables: readonly ServerTable[], uid: string | null): RpcResult {
     const refused = (message: string): RpcResult => ({ data: null, error: { message, code: '22023' } });
     const size = typeof args.page_size === 'number' ? args.page_size : null;
@@ -397,12 +638,13 @@ export class FakeSyncServer {
     let next: FakePosition | null = null;
     for (const table of tables.slice(step)) {
       // §7.2's comparison, on the server's side of it: a plain string comparison in the ISO-Z
-      // spelling, and nothing filtering `deleted_at`.
+      // spelling, and nothing filtering `deleted_at`. File 3's SELECT policies first, as RLS
+      // narrows a table before the page is counted.
       const rows = this.rows(table)
-        .filter((row) => isAfter(row, after))
+        .filter((row) => readableBy(table, row, uid) && isAfter(row, after))
         .sort((one, other) => (isAfter(one, keyOf(other)) ? 1 : -1))
         .slice(0, left);
-      out[table] = rows.map((row) => ({ ...row }));
+      out[table] = rows.map((row) => onWire(table, row));
       left -= rows.length;
       const last = rows.at(-1);
       if (last !== undefined) next = { uid, since, until, table, at: keyOf(last)[0], id: keyOf(last)[1] };
@@ -446,6 +688,20 @@ function readPosition(text: string): FakePosition | null {
 }
 
 const keyOf = (row: WireRow): readonly [string, string] => [String(row.updated_at), String(row.id)];
+
+/** File 3's SELECT policies on the two place tables (#54): a place once it has been public, or
+ * before that its creator's alone. `reader` is null for a guest, who is nobody's creator. The fake
+ * reads every other table whole, as it always has. */
+function readableBy(table: string, row: WireRow, reader: string | null): boolean {
+  if (!REVIEWED_TABLES.has(table) || row.approved_at != null) return true;
+  return reader !== null && row.created_by === reader;
+}
+
+/** A place file 4 never writes from a push (#54): public, or with any status but the two a creator
+ * may change — file 3's UPDATE policy's own-row clause, turned round. */
+function heldFromPush(row: WireRow): boolean {
+  return row.approved_at != null || !NEVER_PUBLIC.has(String(row.status));
+}
 
 function isAfter(row: WireRow, [at, id]: readonly [string, string]): boolean {
   const [rowAt, rowId] = keyOf(row);

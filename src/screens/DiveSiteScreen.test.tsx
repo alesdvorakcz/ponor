@@ -4,7 +4,7 @@
 // `jest.mock()` call is hoisted above every import regardless.
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
-import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, type RenderResult } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useDives, type DiveListState } from '../db/useDives';
@@ -22,7 +22,12 @@ import { type SiteDetailsState } from '../domain/sitePage';
 import { type Dive, type DiveRegion, type DiveSite } from '../domain/types';
 import { useSiteDetails } from '../hooks/useSiteDetails';
 import { openWebsite } from '../platform/openWebsite';
+import { en } from '../i18n/en';
 import { setActiveLanguage } from '../i18n';
+import { usePlaceViewer } from '../cloud/usePlaceViewer';
+import { setPlaceSharing } from '../db/catalogue';
+import { markSuggestionSent } from '../domain/suggestion';
+import { useTrusted } from '../db/useTrusted';
 import { completePlacePick, placePickRequest, type PlacePickRequest } from '../navigation/placePick';
 import { unnamedSite } from '../format/display';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
@@ -30,6 +35,11 @@ import { makeStyles } from '../theme/styles';
 import DiveSiteScreen from './DiveSiteScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+// #54: who is looking, whether the server trusts them and the one write the card's *Share* asks for,
+// each at its own seam — `usePlaceViewer`, `useTrusted` and `setPlaceSharing` have suites of their own.
+jest.mock('../cloud/usePlaceViewer', () => ({ usePlaceViewer: jest.fn() }));
+jest.mock('../db/useTrusted', () => ({ useTrusted: jest.fn() }));
+jest.mock('../db/catalogue', () => ({ setPlaceSharing: jest.fn() }));
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 // Task 6's row sparkline map — its own hook, mocked on its own for the same reason `useDives`
@@ -54,9 +64,16 @@ jest.mock('../navigation/placePick', () => ({
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
   useLocalSearchParams: jest.fn(),
+  // The page's one focus effect (the *Suggestion sent* line) runs once, on mount, in a test.
+  useFocusEffect: (callback: () => void | (() => void)) => jest.requireActual('react').useEffect(callback, [callback]),
 }));
 
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
+const mockViewer = usePlaceViewer as jest.MockedFunction<typeof usePlaceViewer>;
+const mockTrusted = useTrusted as jest.MockedFunction<typeof useTrusted>;
+const mockSetSharing = setPlaceSharing as jest.MockedFunction<typeof setPlaceSharing>;
+const GUEST = { signedIn: false, userId: null };
+const ME = { signedIn: true, userId: 'u1' };
 const mockUseDives = useDives as jest.MockedFunction<typeof useDives>;
 const mockUseDiveSampleShapes = useDiveSampleShapes as jest.MockedFunction<typeof useDiveSampleShapes>;
 const mockUseUnitSystem = useUnitSystem as jest.MockedFunction<typeof useUnitSystem>;
@@ -103,6 +120,8 @@ const rock = (over: Partial<DiveSite> = {}): DiveSite => ({
   research: null,
   notice: null,
   source: null,
+  rejectedAt: null,
+  rejectionNote: null,
   altitudeM: null,
   createdBy: null,
   status: 'active',
@@ -144,6 +163,10 @@ beforeEach(() => {
   mockUseSiteDetails.mockReturnValue({ kind: 'fresh', details: null });
   mockUseDiveRegions.mockReturnValue(regionsState([]));
   mockOpenWebsite.mockReset();
+  mockViewer.mockReturnValue(GUEST);
+  mockTrusted.mockReturnValue(false);
+  mockSetSharing.mockReset();
+  mockSetSharing.mockResolvedValue(undefined);
 });
 
 // Task 6's row sparkline: a small hand-rolled series, enough to prove the wiring reaches the
@@ -402,7 +425,7 @@ it('draws no entry row for a site that records none', async () => {
 it('names the country under the name, and draws no cluster, when it knows only the place', async () => {
   mockUseDiveSites.mockReturnValue(catalogueState([rock({ country: 'CZ' })]));
   const t = await show();
-  expect(textIn(t)).toEqual(['‹ Back', 'Kotelna', 'Czechia']);
+  expect(textIn(t)).toEqual(['‹ Back', 'Suggest a correction', 'Kotelna', 'Czechia']);
   expect(noteIn(t)).toBeUndefined();
 });
 
@@ -1624,5 +1647,118 @@ describe('the researched page in Czech', () => {
   it('says all of five or more in the other form', async () => {
     mockUseDives.mockReturnValue(divesState(['a', 'b', 'c', 'd', 'e'].map((id) => atKotelna({ id }))));
     expect(textsIn(await show(), 'allRowLabel')).toEqual(['Všech 5 ponorů tady']);
+  });
+});
+
+// --- #54: where the place stands, sharing it, and the top row's word -------------------------
+
+describe('a site’s state and the top row', () => {
+  const mine = (over: Partial<DiveSite> = {}) =>
+    rock({ createdBy: 'u1', status: 'private', latitude: 47.5, longitude: 8.1, ...over });
+  const press = async (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+
+  it('shows an own site in review with its card and Edit', async () => {
+    mockViewer.mockReturnValue(ME);
+    mockUseDiveSites.mockReturnValue(catalogueState([mine({ status: 'pending' })]));
+    await show();
+    expect(screen.getByText('In review')).toBeTruthy();
+    await press('Edit');
+    expect(router.push).toHaveBeenCalledWith('/site/s1/edit');
+    expect(screen.queryByRole('button', { name: 'Suggest a correction' })).toBeNull();
+  });
+
+  it('shows a public site Suggest a correction and no card', async () => {
+    mockViewer.mockReturnValue(ME);
+    await show();
+    expect(screen.queryByText('In review')).toBeNull();
+    expect(screen.queryByText('Only yours')).toBeNull();
+    await press('Suggest a correction');
+    expect(router.push).toHaveBeenCalledWith('/site/s1/suggest');
+  });
+
+  it('shows the sent line once, after a suggestion, and not on the next visit', async () => {
+    mockViewer.mockReturnValue(ME);
+    const sent = 'Suggestion sent. Thank you — the site changes once we accept it.';
+    await show();
+    expect(screen.queryByText(sent)).toBeNull();
+    await cleanup();
+
+    markSuggestionSent('s1');
+    await show();
+    expect(screen.getByText(sent)).toBeTruthy();
+    await cleanup();
+
+    await show();
+    expect(screen.queryByText(sent)).toBeNull();
+    await cleanup();
+
+    // A suggestion for another place is not this one's to say.
+    markSuggestionSent('elsewhere');
+    await show();
+    expect(screen.queryByText(sent)).toBeNull();
+  });
+
+  it('asks before sharing, then the card reads In review', async () => {
+    mockViewer.mockReturnValue(ME);
+    mockUseDiveSites.mockReturnValue(catalogueState([mine()]));
+    const view = await show();
+    expect(screen.getByText('Only yours')).toBeTruthy();
+    await press('Share with the community');
+    expect(mockSetSharing).not.toHaveBeenCalled();
+    expect(screen.getByText(en.translation.newPlace.sharing.site.everyone)).toBeTruthy();
+    // The sheet's action is the last button of that name: the card's own sits before the modal.
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Share with the community' }).at(-1)!);
+    expect(mockSetSharing).toHaveBeenCalledWith(expect.anything(), 'site', 's1', 'pending');
+    mockUseDiveSites.mockReturnValue(catalogueState([mine({ status: 'pending' })]));
+    await view.rerender(<DiveSiteScreen />);
+    expect(screen.getByText('In review')).toBeTruthy();
+  });
+
+  it('says in the sheet that a trusted diver’s site goes public on sync', async () => {
+    mockViewer.mockReturnValue(ME);
+    mockTrusted.mockReturnValue(true);
+    mockUseDiveSites.mockReturnValue(catalogueState([mine()]));
+    await show();
+    await press('Share with the community');
+    expect(screen.getByText(en.translation.newPlace.sharing.site.trusted)).toBeTruthy();
+  });
+
+  it('keeps Share quiet without a position and writes nothing', async () => {
+    mockViewer.mockReturnValue(ME);
+    mockUseDiveSites.mockReturnValue(catalogueState([mine({ latitude: null, longitude: null })]));
+    await show();
+    await press('Share with the community');
+    expect(screen.getByText(en.translation.placeState.shareNeedsPosition.site)).toBeTruthy();
+    expect(mockSetSharing).not.toHaveBeenCalled();
+  });
+
+  it('shows a declined site its note and no Share', async () => {
+    mockViewer.mockReturnValue(ME);
+    mockUseDiveSites.mockReturnValue(
+      catalogueState([mine({ rejectedAt: '2026-12-01T00:00:00.000Z', rejectionNote: 'No water here.' })]),
+    );
+    await show();
+    expect(screen.getByText('Not added to the community')).toBeTruthy();
+    expect(screen.getByText('No water here.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Share with the community' })).toBeNull();
+  });
+
+  it('sends a guest who presses Share to the sign-in sheet', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([mine({ dirty: true })]));
+    await show();
+    await press('Share with the community');
+    expect(screen.getByText(en.translation.placeState.guestShare)).toBeTruthy();
+    await press('Sign in or create an account');
+    expect(router.push).toHaveBeenCalledWith('/account');
+    expect(mockSetSharing).not.toHaveBeenCalled();
+  });
+
+  it('sends a guest who presses Suggest a correction to the sign-in sheet', async () => {
+    await show();
+    await press('Suggest a correction');
+    expect(screen.getByText(en.translation.suggest.guestSheet)).toBeTruthy();
+    expect(router.push).not.toHaveBeenCalledWith('/site/s1/suggest');
+    await press('Sign in or create an account');
+    expect(router.push).toHaveBeenCalledWith('/account');
   });
 });

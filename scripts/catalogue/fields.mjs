@@ -42,6 +42,46 @@ export const CENTRE_FIELDS = [
   'status',
 ];
 
+/**
+ * What a suggestion may propose (#54): file 6's `suggestible_fields`, in the import's names, so
+ * `location` stands for its `latitude`/`longitude` pair. A disagreement on any other field is listed
+ * and held, never filed. `salinity` is on the server's list but is not the import's (above), so it
+ * never comes up. plan.test.mjs reads file 6 and holds these to it.
+ */
+export const SITE_SUGGESTIBLE = [
+  'name',
+  'country',
+  'location',
+  'salinity',
+  'water_body',
+  'entry',
+  'max_depth_m',
+  'altitude_m',
+  'site_types',
+  'suitable_for',
+  'alt_names',
+  'description',
+  'wreck_name',
+  'wreck_sunk_year',
+];
+
+export const CENTRE_SUGGESTIBLE = [
+  'name',
+  'country',
+  'location',
+  'website',
+  'address',
+  'phone',
+  'email',
+  'opening_hours',
+  'services',
+  'agencies',
+  'description',
+];
+
+/** @param {'dive_sites' | 'dive_centers'} table */
+export const suggestibleOf = (table) => (table === 'dive_sites' ? SITE_SUGGESTIBLE : CENTRE_SUGGESTIBLE);
+
 /** Where a place is — research never changes these (DESIGN.md §5: it writes a review note instead). */
 export const IDENTITY_FIELDS = ['location', 'country'];
 

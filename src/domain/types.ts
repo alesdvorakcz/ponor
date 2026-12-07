@@ -75,14 +75,15 @@ export const GEAR_TYPE_VALUES = [
   'other',
 ] as const;
 /**
- * What a community site or centre may be in (§5, §6): `active` is the ordinary state,
+ * What a community site or centre may be in (§5, §6, #54): `active` is the ordinary state,
+ * `pending` is a place shared and waiting for review, `private` one kept to its creator,
  * `merged` says an admin has folded it into the row `mergedInto` names, and `hidden` is a
  * bad entry taken out of circulation. **The only vocabulary here no form ever offers** — §5
- * gives all three to the admin in Studio — but it is declared the same way as the rest,
+ * gives `merged` and `hidden` to the admin in Studio — but it is declared the same way as the rest,
  * because it is still a closed list a type is derived from rather than written twice, and
  * because a device now stores it (M2d).
  */
-export const CATALOGUE_STATUS_VALUES = ['active', 'merged', 'hidden'] as const;
+export const CATALOGUE_STATUS_VALUES = ['active', 'merged', 'hidden', 'pending', 'private'] as const;
 /**
  * The facts issue #31 gives a site and a centre (§6): what kind of site, who it suits, what a
  * centre offers and which agencies it trains with. A value of more than one word is spelled
@@ -208,12 +209,18 @@ export type DiveFeature = (typeof DIVE_FEATURE_VALUES)[number];
  */
 export const ACTIVE_CATALOGUE_STATUS: CatalogueStatus = 'active';
 
+/** #54: a place its creator shared and an admin has not yet checked — only its creator sees it. */
+export const PENDING_CATALOGUE_STATUS: CatalogueStatus = 'pending';
+
+/** #54: a place its creator keeps to themselves (a guest's, or one they chose not to share). */
+export const PRIVATE_CATALOGUE_STATUS: CatalogueStatus = 'private';
+
 /**
  * The one status that says **this row is another row** — §5's "an admin setting `status` to
  * `merged` with `merged_into` pointing at the survivor".
  *
  * Beside `ACTIVE_CATALOGUE_STATUS` because it decides one thing that must not be decided
- * twice: which of the three statuses `domain/merges.ts` follows. `hidden` is the third and it
+ * twice: which of the five statuses `domain/merges.ts` follows. `hidden` is one it
  * is deliberately **not** followed — a hidden row is a bad entry taken out of circulation, not
  * a claim to be somewhere else, and §6 gives `merged_into` its meaning only alongside this
  * word. A hidden row that arrives carrying a stray `merged_into` (the server is not this
@@ -523,6 +530,12 @@ export interface DiveSite {
   notice: SiteNotice | null;
   /** Where an imported place came from (#93): `osm`, or null for a diver's own. The import's, never this device's. */
   source: string | null;
+  /** #54: when an admin turned the place down, and the words they gave. They reach only the creator,
+   * since approval clears both. This device never writes either (`SERVER_AUTHORED`); the time goes
+   * back up with the row as the rejection this phone has seen, which a share of a rejected place
+   * needs (DESIGN.md §10). */
+  rejectedAt: string | null;
+  rejectionNote: string | null;
   /** The diver who contributed it — null once they delete their account (§5). */
   createdBy: string | null;
   status: CatalogueStatus;
@@ -572,6 +585,9 @@ export interface DiveCenter {
   description: string | null;
   /** Where an imported place came from (#93): `osm`, or null for a diver's own. The import's, never this device's. */
   source: string | null;
+  /** #54: as the site's `rejectedAt`. */
+  rejectedAt: string | null;
+  rejectionNote: string | null;
   createdBy: string | null;
   status: CatalogueStatus;
   mergedInto: string | null;

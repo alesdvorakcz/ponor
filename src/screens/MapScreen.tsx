@@ -23,6 +23,7 @@ import {
   type MapMarkRef,
 } from '../components/DiveMap';
 import { DiveRow } from '../components/DiveRow';
+import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
@@ -420,6 +421,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   const scheme = resolveScheme(useColorScheme());
   const styles = makeStyles(scheme);
   const units = useUnitSystem();
+  const viewer = usePlaceViewer();
   const insets = useSafeAreaInsets();
   const { dives, numbers, resolved, error } = useDives();
   // Task 6's row sparkline map — its own hook (see that file's own docblock for why), read
@@ -889,7 +891,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     selectedPlace === undefined
       ? undefined
       : catalogue.sites.find((row) => catalogueSiteIdentity(row.id) === selectedPlace.key);
-  const placeFacts = placeSite === undefined ? null : formatSiteFacts(placeSite, units);
+  const placeFacts = placeSite === undefined ? null : formatSiteFacts(placeSite, units, viewer);
 
   /**
    * **What a tapped mark does, and the rule is now one sentence: a catalogue row goes to its

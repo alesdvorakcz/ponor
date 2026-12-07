@@ -403,3 +403,40 @@ export async function setUnitSystem(db: Db, system: UnitSystem): Promise<void> {
 export async function forgetDivesBefore(db: Db): Promise<void> {
   await db.delete(settings).where(eq(settings.key, DIVES_BEFORE_KEY));
 }
+
+/**
+ * Whether the server counts this diver as trusted (#54) — the answer `my_standing` last gave,
+ * kept so the New place form and the share sheet can say, offline, whether a place goes public
+ * on sync or is checked first. A fact about the account, not a preference: `forgetTrusted`
+ * takes it with a sign-out.
+ */
+const TRUSTED_KEY = 'trusted';
+
+/** The `trusted` row as a builder, for `useLiveQuery` — the shape `unitSystemQuery` takes. */
+export function trustedQuery(db: Db) {
+  return db.select().from(settings).where(eq(settings.key, TRUSTED_KEY));
+}
+
+/**
+ * The standing out of `trustedQuery`'s rows. **Not trusted** when the row is absent or says
+ * anything but `'true'`: the safe reading is the one that tells the diver their place will be
+ * checked, and the server decides whatever the phone believes.
+ */
+export function readTrusted(rows: unknown[]): boolean {
+  const row = rows[0] as { value?: unknown } | undefined;
+  return row?.value === 'true';
+}
+
+/** Keeps the server's latest answer about this diver's standing. */
+export async function setTrusted(db: Db, trusted: boolean): Promise<void> {
+  const value = trusted ? 'true' : 'false';
+  await db
+    .insert(settings)
+    .values({ key: TRUSTED_KEY, value })
+    .onConflictDoUpdate({ target: settings.key, set: { value } });
+}
+
+/** Forgets the standing — it belongs to the account, so a sign-out takes it (§7.4). */
+export async function forgetTrusted(db: Db): Promise<void> {
+  await db.delete(settings).where(eq(settings.key, TRUSTED_KEY));
+}

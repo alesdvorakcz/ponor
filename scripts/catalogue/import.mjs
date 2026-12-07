@@ -127,11 +127,11 @@ async function main(argv, env) {
     );
     if (write) {
       const written = await applyImport(client, plan, regionPlan);
-      const total = written.inserted + written.updated + written.provenance + written.layers + written.regions;
+      const total = written.inserted + written.updated + written.provenance + written.layers + written.suggestions + written.regions;
       console.log(
         total === 0
           ? 'Nothing to write: the catalogue already says what the sources say.'
-          : `Written in ${(written.ms / 1000).toFixed(1)} s: ${written.inserted} new places, ${written.updated} updated, ${written.provenance} provenance rows, research layers for ${written.layers} sites, ${written.regions} regions.`,
+          : `Written in ${(written.ms / 1000).toFixed(1)} s: ${written.inserted} new places, ${written.updated} updated, ${written.provenance} provenance rows, research layers for ${written.layers} sites, ${written.regions} regions; ${written.suggestions} suggestions filed.`,
       );
     }
     return 0;

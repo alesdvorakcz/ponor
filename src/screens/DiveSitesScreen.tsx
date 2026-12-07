@@ -13,6 +13,8 @@ import { useDives } from '../db/useDives';
 import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { searchSites } from '../cloud/searchSites';
+import { usePlaceViewer } from '../cloud/usePlaceViewer';
+import { type PlaceViewer } from '../domain/placeState';
 import { catalogueUnreadable } from '../domain/logbook';
 import { foldedRegionNames as foldedRegionNamesOf, regionNames as regionNamesOf } from '../domain/regions';
 import { alsoCalled, browseCatalogue } from '../domain/search';
@@ -93,6 +95,7 @@ export default function DiveSitesScreen() {
   const styles = makeStyles(scheme);
   const insets = useSafeAreaInsets();
   const units = useUnitSystem();
+  const viewer = usePlaceViewer();
   const catalogue = useDiveSites();
   const regions = useDiveRegions();
   const { dives } = useDives();
@@ -192,6 +195,7 @@ export default function DiveSitesScreen() {
             dives={dives.reduce((count, dive) => count + (isDiveAtSite(dive, item) ? 1 : 0), 0)}
             foundBy={alsoCalled(item, query)}
             units={units}
+            viewer={viewer}
             styles={styles}
           />
         )}
@@ -293,6 +297,7 @@ function SiteRow({
   dives,
   foundBy,
   units,
+  viewer,
   styles,
 }: {
   site: DiveSite;
@@ -300,10 +305,11 @@ function SiteRow({
   /** The other name the query found this site by (`alsoCalled`), or null. */
   foundBy: string | null;
   units: UnitSystem;
+  viewer: PlaceViewer;
   styles: Styles;
 }) {
   const name = site.name ?? unnamedSite();
-  const summary = withAlsoCalled(foundBy, formatSiteRow(site, dives, units));
+  const summary = withAlsoCalled(foundBy, formatSiteRow(site, dives, units, viewer));
   return (
     <Pressable
       style={styles.formField}

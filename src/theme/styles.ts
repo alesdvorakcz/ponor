@@ -3536,6 +3536,52 @@ function build(scheme: ColorScheme) {
       fontSize: 13.5,
       color: theme.fgMuted,
     },
+    // Issue #54: the confirmation sheet, an iOS action sheet on the board — the ⋯ sheet's scrim
+    // and 8 inset (`recordSheet`), two separate rounded groups 8 apart: a muted mono line over a
+    // hairline and one 17 action, then *Cancel* (17, semibold). `bottom` is set in the component
+    // from the safe area, so the sheet clears the home indicator.
+    confirmSheetScrim: {
+      flex: 1,
+      backgroundColor: theme.scrim,
+    },
+    confirmSheet: {
+      position: 'absolute',
+      left: 8,
+      right: 8,
+      gap: 8,
+    },
+    confirmSheetGroup: {
+      borderRadius: 14,
+      backgroundColor: theme.sheet,
+      overflow: 'hidden',
+    },
+    confirmSheetLine: {
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      color: theme.fgMuted,
+      textAlign: 'center',
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+    },
+    confirmSheetDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: theme.border,
+    },
+    confirmSheetRow: {
+      minHeight: 56,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    confirmSheetActionLabel: {
+      fontFamily: fonts['sans-medium'],
+      fontSize: 17,
+      color: theme.fg,
+    },
+    confirmSheetCancelLabel: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 17,
+      color: theme.fg,
+    },
     // Issue #46: the sheet a field's ⓘ opens — the ⋯ sheet's ground and shape (`recordSheet`),
     // with the board's type. The body scrolls past 70 % of the screen (`infoSheetBody`'s
     // `maxHeight` is set from the window where it is drawn).
@@ -5610,6 +5656,95 @@ function build(scheme: ColorScheme) {
       lineHeight: 20,
       color: theme.fg,
     },
+    // **A place's state card** (#54, strip 3's pick A): `noticeCard`'s surface without its ink ring —
+    // a mark is a warning that outranks the page, a state is a fact about it. Same title and
+    // sentence faces; *Share* and the admin's note sit inside it.
+    placeStateCard: {
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 2,
+      paddingBottom: 14,
+    },
+    placeStateCardBox: {
+      gap: 4,
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+      borderRadius: 12,
+      backgroundColor: theme.surface,
+    },
+    placeStateCardTitle: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 15,
+      lineHeight: 20,
+      color: theme.fg,
+    },
+    placeStateCardText: {
+      fontFamily: fonts.sans,
+      fontSize: 14,
+      lineHeight: 20,
+      color: theme.fg,
+    },
+    // *Share with the community*: the one outlined button (`outlinedAction`), 10 under the sentence.
+    placeStateCardButton: {
+      ...outlinedAction,
+      marginTop: 10,
+    },
+    placeStateCardButtonLabel: outlinedActionLabel,
+    // While there is no position to share with: the opacity `newPlaceSaveUnavailable` uses.
+    placeStateCardButtonQuiet: {
+      opacity: 0.35,
+    },
+    // What the quiet button waits for, in ink so it outranks the muted captions (`newPlaceNoteInk`).
+    placeStateCardWhy: {
+      ...captionText,
+      color: theme.fg,
+      marginTop: 8,
+    },
+    // The admin's note on a place not added: a hairline, a tracked mono label, the note as written.
+    placeStateCardNote: {
+      marginTop: 8,
+      paddingTop: 10,
+      gap: 3,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    placeStateCardNoteLabel: {
+      fontFamily: fonts.mono,
+      fontSize: 10.5,
+      color: theme.fgMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 1.5,
+    },
+    // **The one-time *Suggestion sent* line** (#54, strip 5): a hairline block at the top of the place's
+    // page, a check in ink and the sentence in mono — a fact about this visit, not a card of the place.
+    suggestionSent: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 10,
+      marginHorizontal: CONTENT_INSET,
+      marginBottom: 12,
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.border,
+    },
+    // *was …* under a changed field (#54, strip 5): mono 11 on 14, muted, right-aligned in the column.
+    suggestionWas: {
+      fontFamily: fonts.mono,
+      fontSize: 11,
+      lineHeight: 14,
+      color: theme.fgMuted,
+      textAlign: 'right',
+      paddingHorizontal: CONTENT_INSET,
+      paddingBottom: 6,
+    },
+    suggestionSentText: {
+      flex: 1,
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      lineHeight: 17,
+      color: theme.fg,
+    },
     // **A text's raised source numbers** (strip 2): mono 9.5 muted, after the text's last word. A
     // nested `Text` cannot be offset on iOS, so the numbers ride in an inline `View` inside the
     // paragraph, raised by a transform that moves the drawing and not the line (`sourceRefText`
@@ -6178,6 +6313,11 @@ function build(scheme: ColorScheme) {
       paddingBottom: 6,
     },
     newPlaceNoteText: captionText,
+    // The line under *Who sees it* when it says what Save is waiting for (#54): the same caption in
+    // ink, so it outranks the muted ones without a colour of its own.
+    newPlaceNoteInk: { ...captionText, color: theme.fg },
+    // The chips and their line, in the footer above Save: the caption sits close under the chips.
+    newPlaceSharing: { paddingBottom: 8 },
     // The save while there is no name to save: the same inverted button, dimmed — the opacity
     // `reorderButtonDisabled` uses, rather than a second colour for "not now" (§0.1).
     newPlaceSaveUnavailable: {

@@ -1,5 +1,7 @@
 import { is } from 'drizzle-orm';
 import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import {
   DEVICE_ONLY_COLUMNS,
@@ -8,6 +10,7 @@ import {
   parseMigrationSql,
   PULL_ONLY_TABLES,
   readMigrations,
+  splitStatements,
   UNSYNCED_TABLES,
   type ParsedTable,
 } from '../testing/migrationSql';
@@ -141,8 +144,13 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
   site_edits:
     "§5's review queue — \"everyone else taps *suggest a correction*, which lands in a review " +
     'queue" — created by M2c, which also found that §6\'s table list never mentioned it. ' +
-    'Written by `suggest_site_edit`, read by an admin in Studio, and never synced: a ' +
-    'suggestion is made online about a row the device already has. See UNSYNCED_TABLES.',
+    'Written by `suggest_site_edit` and by `file_late_edit` for the push (#54), both as their owner ' +
+    'since no client role inserts, read by an admin in Studio, and never synced: a suggestion is ' +
+    'made online about a row the device already has. ' +
+    'See UNSYNCED_TABLES.',
+  center_edits:
+    "#54's suggestions for dive centres, the twin of `site_edits`: written by `suggest_center_edit` " +
+    'and by `file_late_edit` for the push, read by an admin in Studio, never synced. See UNSYNCED_TABLES.',
   site_duplicate_suspicions:
     "§5's \"flags likely duplicates for a one-tap merge by the creator\", created by M2q — " +
     'the place a SUSPICION lives, which §6 gave `dive_sites` no room for: `status` and ' +
@@ -157,6 +165,8 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
   catalogue_provenance: "#91, for #76's import: where each imported place came from. See UNSYNCED_TABLES.",
   dive_site_facts: "#91: research's facts and evidence, for the admin. See UNSYNCED_TABLES.",
   dive_site_review_notes: "#91: research's doubts, for the admin's queue. See UNSYNCED_TABLES.",
+  contributors: "#54: the admin's word on a diver's trust, read by `is_trusted` alone. See UNSYNCED_TABLES.",
+  review_settings: '#54: how many approvals make a diver trusted, the admin\'s. See UNSYNCED_TABLES.',
 };
 
 /**
@@ -169,6 +179,8 @@ const CLOSED_TABLES: Record<string, string> = {
   catalogue_provenance: "The import's and the admin's, as the owner; no client has a reason to read it.",
   dive_site_facts: "The admin's (#56), as the owner. Its quotes are evidence, never content.",
   dive_site_review_notes: "The admin's queue, as the owner.",
+  contributors: "The admin's, in Studio. A diver learns their own standing through `my_standing` (file 10) alone.",
+  review_settings: "The admin's, in Studio; `is_trusted` reads it as the owner.",
 };
 
 /**
@@ -184,6 +196,13 @@ const GUEST_READ_TABLES: Record<string, string> = {
   dive_regions: "The region list every site points into, pulled with the catalogue (#91, #28).",
 };
 
+/** What a guest's SELECT policy reads, where it is not every row: a place once it is public (#54).
+ * A place in review or kept private is its creator's, and a guest is nobody's creator. */
+const GUEST_READS: Record<string, string> = {
+  dive_sites: 'approved_at is not null',
+  dive_centers: 'approved_at is not null',
+};
+
 /**
  * **The tables a signed-in diver writes column by column** (#93, the owner's call of 2026-12-05):
  * SELECT on the whole table, and INSERT and UPDATE in a second grant naming exactly the columns
@@ -191,8 +210,8 @@ const GUEST_READ_TABLES: Record<string, string> = {
  * Which columns is src/db/syncRpcParity.test.ts's to check, against the push itself.
  */
 const COLUMN_GRANT_TABLES: Record<string, string> = {
-  dive_sites: '`source`, `research`, `notice`, `region_id`, `status` and `merged_into` are the import\'s and the admin\'s.',
-  dive_centers: '`source`, `status` and `merged_into` are the import\'s and the admin\'s.',
+  dive_sites: '`source`, `research`, `notice`, `region_id`, `merged_into`, `approved_at`, `approved_via`, `rejected_at` and `rejection_note` are the import\'s and the admin\'s; `status` is file 10\'s trigger\'s (#54).',
+  dive_centers: '`source`, `merged_into`, `approved_at`, `approved_via`, `rejected_at` and `rejection_note` are the import\'s and the admin\'s; `status` is file 10\'s trigger\'s (#54).',
 };
 
 /**
@@ -234,6 +253,16 @@ const ACCOUNT_DELETION: Record<string, { readonly action: 'cascade' | 'set null'
     why: 'A suggestion is about a SITE, not about its author, and an admin may already have ' +
       'acted on it. Severing the author is the reversible choice; deleting the queue is not.',
   },
+  'center_edits.suggested_by': {
+    action: 'set null',
+    why: "As site_edits.suggested_by: a suggestion is about a centre, not about its author, and an admin " +
+      'may already have acted on it.',
+  },
+  'contributors.user_id': {
+    action: 'cascade',
+    why: "#54: the admin's word on one diver's trust is about that person alone, and an " +
+      'account that is gone has no standing left to keep.',
+  },
 };
 
 const POSTGRES_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
@@ -263,9 +292,15 @@ const POSTGRES_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
       'sync payload carries the pair, and the server owns the geometry." The device holds ' +
       'the latitude/longitude pair below instead, which is the same rule a dive\'s own GPS ' +
       'point already follows, and `public.sync_site` is the one place the two forms meet.',
+    approved_at:
+      '#54: when a place went public. The server\'s alone (the review functions, the status trigger) and ' +
+      "no one's to read on a phone: nothing there shows it.",
+    approved_via: 'As dive_sites.approved_at — how it went public (review, trusted, import, existing), stored for the admin.',
   },
   dive_centers: {
     location: 'As dive_sites.location — the point is the server\'s, the pair is the device\'s.',
+    approved_at: 'As dive_sites.approved_at.',
+    approved_via: 'As dive_sites.approved_via.',
   },
   // #91: the region list is the same table on both sides. Nobody's account owns it and it has no
   // point, so neither of the two differences above applies.
@@ -505,13 +540,14 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       columnDefinitions.filter((column) => /generated\s+(always|by default)\s+as\s+identity/.test(column.definition)),
     ).toEqual([]);
     // The only triggers are #59's two, which cut the community text to its caps and assign
-    // nothing else; textCapsParity.test.ts pins what they may touch, so ids and timestamps stay
-    // the client's and push_changes'. Any other trigger is refused here by name.
+    // nothing else (textCapsParity.test.ts pins what they may touch), and #54's two, which decide a
+    // place's status and its review columns and nothing else (reviewParity.test.ts). Ids and
+    // timestamps stay the client's and push_changes'. Any other trigger is refused here by name.
     expect(
       postgres.statements
         .filter((statement) => /^create (or replace )?trigger\b/i.test(statement))
         .map((statement) => /^create (?:or replace )?trigger (\S+)/i.exec(statement)?.[1]?.toLowerCase()),
-    ).toEqual(['dive_sites_text_caps', 'dive_centers_text_caps']);
+    ).toEqual(['dive_sites_text_caps', 'dive_centers_text_caps', 'dive_sites_review_status', 'dive_centers_review_status']);
   });
 
   it('lets a client-supplied created_at and updated_at stand (§2.5, §6)', () => {
@@ -683,12 +719,35 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     const policies = postgres.statements.filter((statement) => /^create policy\b/i.test(statement));
     expect(policies.length).toBeGreaterThan(0);
     const guestPolicies = Object.keys(GUEST_READ_TABLES).map(
-      (table) => `create policy ${table}_select_guest on public.${table} for select to anon using (true)`,
+      (table) =>
+        `create policy ${table}_select_guest on public.${table} for select to anon using (${GUEST_READS[table] ?? 'true'})`,
     );
     for (const policy of guestPolicies) expect(policies).toContain(policy);
     const others = policies.filter((statement) => !guestPolicies.includes(statement));
     expect(others.filter((statement) => !/\bto authenticated\b/i.test(statement))).toEqual([]);
     expect(others.filter((statement) => /\banon\b/i.test(statement))).toEqual([]);
+  });
+
+  it('keeps a place that was never public to its creator, and a public one to the admin (#54)', () => {
+    // CI does not run supabase/tests/review.sql, so the three rules are held to their text here.
+    // A place is public once `approved_at` is set, and stays readable after a merge, a hiding or a
+    // deletion, which is why the rule reads `approved_at` and not `status`: a phone holding the row
+    // has to be told. Before that it is its creator's alone, to read and to edit; after it, nobody
+    // edits it but the admin, who writes as the owner and needs no policy.
+    const placePolicies = ['dive_sites', 'dive_centers'].flatMap((table) => [
+      `create policy ${table}_select_signed_in on public.${table} for select to authenticated ` +
+        'using (approved_at is not null or created_by = (select auth.uid()))',
+      `create policy ${table}_select_guest on public.${table} for select to anon using (approved_at is not null)`,
+      `create policy ${table}_update_creator on public.${table} for update to authenticated ` +
+        "using (created_by = (select auth.uid()) and approved_at is null and status in ('pending', 'private')) " +
+        'with check (created_by = (select auth.uid()))',
+    ]);
+    for (const policy of placePolicies) expect(postgres.statements).toContain(policy);
+    // …and *Applying #54* puts the same text on a project that has file 3 already (supabase/README.md).
+    const pasted = [
+      ...fs.readFileSync(path.join(MIGRATIONS_DIR, '..', 'README.md'), 'utf8').matchAll(/```sql\n([\s\S]*?)```/g),
+    ].flatMap((block) => splitStatements(block[1] ?? ''));
+    for (const policy of placePolicies) expect(pasted).toContain(policy);
   });
 
   it('grants anon SELECT on the three guest-read tables and nothing on any other (#28)', () => {
@@ -714,7 +773,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // it, so created_by is nulled rather than cascaded — which is also why that column is
     // nullable while dives.user_id is not. M2c's `delete_account` is one `delete from
     // auth.users`, so THIS is the rule it fires: there is no second list of DELETE statements
-    // in the RPC, deliberately (§4.1), which makes these eight definitions load-bearing.
+    // in the RPC, deliberately (§4.1), which makes these nine definitions load-bearing.
     //
     // Read exhaustively out of the schema rather than from a hand list of tables. The version
     // this replaced named five tables and missed `profiles.id` entirely — its cascade could

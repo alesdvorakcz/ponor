@@ -157,6 +157,21 @@ test('an import is read back as it was planned, and planning again from the data
   }
 });
 
+test('an imported place is approved', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    await applyImport(client, planImport(desired(), await readState(client), uuidv7), noRegions);
+    for (const table of ['dive_sites', 'dive_centers']) {
+      const { rows } = await client.query(`select approved_at, approved_via, rejected_at from public.${table}`);
+      assert.equal(rows.length, 1);
+      assert.ok(rows[0].approved_at instanceof Date, table);
+      assert.deepEqual([rows[0].approved_via, rows[0].rejected_at], ['import', null]);
+    }
+  } finally {
+    await client.end();
+  }
+});
+
 test('an update stamps only the rows it writes', integration, async () => {
   const client = await freshCatalogue();
   try {
@@ -225,6 +240,51 @@ test('an edit made after the run read the catalogue is not overwritten: the run 
     await assert.rejects(applyImport(client, plan, noRegions), /changed since this run read it/);
     const { rows } = await client.query('select max_depth_m, altitude_m from public.dive_sites where id = $1', [siteId]);
     assert.deepEqual(rows[0], { max_depth_m: 77, altitude_m: null });
+  } finally {
+    await client.end();
+  }
+});
+
+test('suggestions go in with the run and a refused run files none', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    await applyImport(client, planImport(desired(), await readState(client), uuidv7), noRegions);
+    // The admin corrects both places in Studio, and then OpenStreetMap changes the same two fields.
+    await client.query('update public.dive_sites set altitude_m = 5, updated_at = now()');
+    await client.query("update public.dive_centers set website = 'https://ours.example', updated_at = now()");
+    const changed = desired();
+    changed[0].osm = { ...changed[0].osm, altitude_m: 3 };
+    changed[1].osm = { ...changed[1].osm, website: 'https://osm.example' };
+    const plan = planImport(changed, await readState(client), uuidv7);
+    assert.equal(plan.suggestions.length, 2);
+    const queued = async () =>
+      (
+        await client.query(`select 'site' as kind, site_id as place_id, suggested_by, fields, note, origin, status from public.site_edits
+                            union all
+                            select 'centre', center_id, suggested_by, fields, note, origin, status from public.center_edits
+                            order by kind desc`)
+      ).rows;
+
+    // A provenance row another run moved after this one read it refuses the run, after its suggestions went in.
+    const { rows: moved } = await client.query(
+      "update public.catalogue_provenance set place_id = gen_random_uuid() where source = 'osm' and place_table = 'dive_centers' returning source_id",
+    );
+    assert.equal(moved.length, 1);
+    await assert.rejects(applyImport(client, plan, noRegions), /changed since this run read it/);
+    assert.deepEqual(await queued(), []);
+
+    const [site, centre] = ['dive_sites', 'dive_centers'].map((table) => plan.suggestions.find((s) => s.table === table).placeId);
+    await client.query("update public.catalogue_provenance set place_id = $1 where source = 'osm' and place_table = 'dive_centers'", [centre]);
+    const written = await applyImport(client, plan, noRegions);
+    assert.equal(written.suggestions, 2);
+    assert.deepEqual(await queued(), [
+      { kind: 'site', place_id: site, suggested_by: null, fields: { altitude_m: 3 }, note: 'node/1', origin: 'import', status: 'open' },
+      { kind: 'centre', place_id: centre, suggested_by: null, fields: { website: 'https://osm.example' }, note: 'node/2', origin: 'import', status: 'open' },
+    ]);
+    // Planned again from the database: the last values advanced, so nothing more is filed.
+    const again = planImport(changed, await readState(client), uuidv7);
+    assert.deepEqual(again.suggestions, []);
+    assert.deepEqual(again.listed.keptCorrections.map((item) => item.field), ['altitude_m', 'website']);
   } finally {
     await client.end();
   }

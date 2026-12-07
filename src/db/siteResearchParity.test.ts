@@ -8,7 +8,8 @@ import { matchParen, parseFunctionSql, qualifiedReferences, readMigrationFile, r
  * review notes) and `site_details`, the one door a phone reads the rich row through. Guests use
  * that door too (#28), so it runs as its owner — the second `security definer` function in this
  * schema, after `delete_account` — and everything that makes that safe is a property of its text:
- * it reads one table, by its one argument, and names every key it returns. This file holds the SQL
+ * it reads one table, by its one argument, asks the site's own row whether the caller may see it
+ * (#54), and names every key it returns. This file holds the SQL
  * to those properties. Like the other parity suites it executes nothing; the throwaway Postgres run
  * in #91's PR is what showed the SQL runs and refuses what it says.
  */
@@ -87,10 +88,18 @@ describe('site_details serves one site\'s researched detail (#91)', () => {
     expect(details.body).toContain("'updated_at', public.iso_z(d.updated_at)");
   });
 
-  it('reads one table, by its one argument', () => {
+  it('reads one table, by its one argument, and the site only to ask whether the caller may see it (#54)', () => {
     expect(details.args).toBe('p_site_id uuid');
-    expect([...new Set(qualifiedReferences(details.body, 'public'))].sort()).toEqual([DETAILS, 'iso_z']);
-    expect(details.body).toMatch(/from public\.dive_site_details as d where d\.site_id = p_site_id;?$/);
+    expect([...new Set(qualifiedReferences(details.body, 'public'))].sort()).toEqual([DETAILS, 'dive_sites', 'iso_z']);
+    // It runs as its owner, so file 3's SELECT policy does not narrow it: the policy's own test does,
+    // on the one site asked for. Research can reach a place while it is in review (#92), and until it
+    // is public that place, its research included, is its creator's alone.
+    const tail = details.body.slice(details.body.lastIndexOf('from public.dive_site_details')).replace(/;$/, '');
+    expect(tail).toBe(
+      'from public.dive_site_details as d where d.site_id = p_site_id ' +
+        'and exists (select 1 from public.dive_sites as s where s.id = p_site_id ' +
+        'and (s.approved_at is not null or s.created_by = (select auth.uid())))',
+    );
   });
 
   it('runs as its owner, with an empty search_path, called the way every client RPC is', () => {
@@ -131,12 +140,19 @@ describe('the tables file 9 keeps on the server (#91)', () => {
 
   it('reads the server-only tables from no function at all', () => {
     // Provenance, facts and review notes are the import's and the admin's (Studio). A function that
-    // named one would be a door to it, whatever its grants say.
+    // named one would be a door to it, whatever its grants say. The one function that names two of
+    // them is file 10's `erase_place` (#54), and it reads nothing from them: it deletes an erased
+    // site's rows, by that site's id, and is granted to nobody (reviewParity.test.ts).
     const bodies = schema.statements.filter((statement) => /^create (or replace )?function\b/i.test(statement));
     expect(bodies.length).toBeGreaterThan(10);
+    const erase = bodies.filter((statement) => statement.startsWith('create or replace function public.erase_place('));
+    expect(erase).toHaveLength(1);
     for (const table of SERVER_ONLY) {
-      expect(bodies.filter((statement) => statement.includes(table))).toEqual([]);
+      expect(bodies.filter((statement) => statement.includes(table) && !erase.includes(statement))).toEqual([]);
+      const named = (erase[0] ?? '').split(';').filter((statement) => statement.includes(table));
+      expect(named.every((statement) => statement.trim().startsWith(`delete from public.${table} as `))).toBe(true);
     }
+    expect((erase[0] ?? '').split(';').filter((statement) => /dive_site_facts|dive_site_review_notes/.test(statement))).toHaveLength(2);
   });
 
   it('indexes a site\'s region, for the filter', () => {

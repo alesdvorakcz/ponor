@@ -7,9 +7,11 @@ import { db } from '../db/client';
 import { adoptDiveSamples, wipeDiveSamples } from '../db/diveSamples';
 import { adoptDives, wipeDives } from '../db/dives';
 import { adoptGearItems, wipeGearItems } from '../db/gearItems';
-import { forgetDivesBefore } from '../db/settings';
+import { forgetDivesBefore, forgetTrusted } from '../db/settings';
 import { forgetLastPulledAt } from '../db/syncState';
+import { wipeQueuedSuggestions } from '../db/suggestionQueue';
 import type { Db } from '../db/types';
+import { sendQueuedSuggestions } from './suggestions';
 import { countUnsyncedRows, pushPendingRows, tombstonePersonalRows } from './sync';
 import { cloud } from './supabase';
 import { syncEngine } from './syncEngine';
@@ -228,6 +230,9 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
     await wipeDiveRegions(deps.db);
     await forgetLastPulledAt(deps.db);
     await forgetDivesBefore(deps.db);
+    await forgetTrusted(deps.db);
+    // Empty by now for the gated acts (the gate sends it first); account deletion is the ungated one.
+    await wipeQueuedSuggestions(deps.db);
   };
 
   /**
@@ -251,6 +256,7 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
     if (client !== null) {
       try {
         await pushPendingRows(deps.db, client);
+        await sendQueuedSuggestions(deps.db, client);
       } catch {
         // Deliberately not reported: the count below is what decides, and it is unaffected
         // by why the push did not happen.

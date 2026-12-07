@@ -2,7 +2,9 @@
 // times against an in-memory catalogue (testing.mjs `stateAfter`): no Postgres here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
+import { CENTRE_SUGGESTIBLE, SITE_SUGGESTIBLE } from './fields.mjs';
 import { planImport } from './plan.mjs';
 import { emptyState, result, stateAfter } from './testing.mjs';
 import { osmValues, researchValues } from './values.mjs';
@@ -43,6 +45,7 @@ const nothingPlanned = (plan) => {
   assert.deepEqual(plan.updates, []);
   assert.deepEqual(plan.provenance, []);
   assert.deepEqual(plan.layers, []);
+  assert.deepEqual(plan.suggestions, []);
 };
 
 const depthSite = (depth, extra = {}) => element(1, { 'scuba_diving:maxdepth': String(depth), ...extra });
@@ -98,19 +101,31 @@ test('a corrected field is kept and listed while the source is unchanged', () =>
   assert.deepEqual(plan.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
 });
 
-test('both changed: ours is kept and listed, and the source’s last value is held so a later run lists it again', () => {
+/** The one suggestion a run files on place `placeId`, as plan.suggestions holds it. */
+const filed = (fields, { table = 'dive_sites', placeId = 'id-1', sourceKey = 'node/1' } = {}) => ({ table, placeId, sourceKey, fields });
+
+test('a both-changed field is filed as a suggestion with the sources’ value', () => {
   const state = stateAfter(run([want(depthSite(30, { description: 'old' }))]));
   state.places.get('id-1').values.max_depth_m = 32;
   const plan = run([want(depthSite(35, { description: 'new' }))], state);
   assert.deepEqual(plan.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  assert.deepEqual(plan.suggestions, [filed({ max_depth_m: 35 })]);
   assert.equal(plan.updates[0].values.max_depth_m, 32);
   assert.equal(plan.updates[0].values.description, 'new');
-  const osm = plan.provenance.find((row) => row.source === 'osm');
-  assert.equal(osm.last_values.max_depth_m, 30);
-  assert.equal(osm.last_values.description, 'new');
-  const third = run([want(depthSite(35, { description: 'new' }))], stateAfter(plan, state));
-  assert.deepEqual(third.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
-  nothingPlanned(third);
+
+  // The sources' value is the one the run would have written: research's, where research decides it.
+  const researched = stateAfter(run([want(depthSite(30), 'site', result())]));
+  researched.places.get('id-1').values.max_depth_m = 18;
+  const newer = result({ compact: { ...result().compact, max_depth_m: 20 }, researched_at: '2026-12-03T00:00:00.000Z' });
+  assert.deepEqual(run([want(depthSite(30), 'site', newer)], researched).suggestions, [filed({ max_depth_m: 20 })]);
+
+  // A centre's goes the same way, to its own queue.
+  const centre = (website) => want(element(2, { website }, 'centre'), 'centre');
+  const centres = stateAfter(run([centre('https://a.example')]));
+  centres.places.get('id-1').values.website = 'https://ours.example';
+  assert.deepEqual(run([centre('https://b.example')], centres).suggestions, [
+    filed({ website: 'https://b.example' }, { table: 'dive_centers', sourceKey: 'node/2' }),
+  ]);
 });
 
 test('when the source comes round to our correction, nothing is listed and the last value advances', () => {
@@ -123,13 +138,19 @@ test('when the source comes round to our correction, nothing is listed and the l
   assert.equal(plan.provenance[0].last_values.max_depth_m, 32);
 });
 
-test('OSM changed under research: research’s value stays, the change is listed, OSM’s last value is held', () => {
+test('an OSM change under a research value is filed with OSM’s value', () => {
   const state = stateAfter(run([want(depthSite(30), 'site', result())]));
   assert.equal(state.places.get('id-1').values.max_depth_m, 16);
   const plan = run([want(depthSite(35), 'site', result())], state);
   assert.deepEqual(plan.updates, []);
   assert.deepEqual(plan.listed.osmUnderResearch, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
-  assert.deepEqual(plan.provenance, []);
+  assert.deepEqual(plan.suggestions, [filed({ max_depth_m: 35 })]);
+
+  // A corrected name OSM changed since: OSM's new name, at the first import and on a place imported before.
+  const renamed = [want(siteNamed('Cannon Bay'), 'site', corrected('Cannon Reef'))];
+  assert.deepEqual(run(renamed).suggestions, [filed({ name: 'Cannon Bay' })]);
+  const imported = stateAfter(run([want(siteNamed('Cannon Ref'), 'site', corrected('Cannon Reef'))]));
+  assert.deepEqual(run(renamed, imported).suggestions, [filed({ name: 'Cannon Bay' })]);
 });
 
 test('a mapper dropping the dive-links source under research’s verdict lists nothing', () => {
@@ -163,7 +184,7 @@ test('a region the admin changed stays when the list is redrawn', () => {
   state.places.get('id-1').values.region_id = B;
   const plan = run([inRegion(null)], state);
   assert.deepEqual(plan.updates, []);
-  assert.deepEqual(plan.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'region_id' }]);
+  assert.deepEqual(plan.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'region_id', held: true }]);
 });
 
 test('a site the admin moved takes the country and region of where it is now', () => {
@@ -564,31 +585,36 @@ test('a corrected name never takes the place of one the admin gave', () => {
   assert.deepEqual(plan.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'name' }]);
 });
 
-test('OSM renaming a place under a corrected name is listed, and the corrected name stays', () => {
+test('OSM renaming a place under a corrected name is filed once, and the corrected name stays', () => {
   const state = stateAfter(run([want(siteNamed('Cannon Ref'), 'site', corrected('Cannon Reef'))]));
   const plan = run([want(siteNamed('Cannon Bay'), 'site', corrected('Cannon Reef'))], state);
   assert.deepEqual(plan.listed.osmUnderResearch, NAME);
+  assert.deepEqual(plan.suggestions, [filed({ name: 'Cannon Bay' })]);
   assert.equal(plan.updates[0].values.name, 'Cannon Reef');
   assert.deepEqual(plan.updates[0].values.alt_names, ['Cannon Bay']);
+  assert.equal(plan.provenance.find((row) => row.source === 'osm').last_values.name, 'Cannon Bay');
   const again = run([want(siteNamed('Cannon Bay'), 'site', corrected('Cannon Reef'))], stateAfter(plan, state));
   nothingPlanned(again);
-  assert.deepEqual(again.listed.osmUnderResearch, NAME);
-  // Researched again, under the new name: the disagreement is settled.
+  assert.deepEqual([again.listed.osmUnderResearch, again.suggestions], [[], []]);
+  // Researched again, under the new name: nothing to say either.
   const settled = run([want(siteNamed('Cannon Bay'), 'site', corrected('Cannon Reef', { seen: 'Cannon Bay' }))], stateAfter(plan, state));
-  assert.deepEqual(settled.listed.osmUnderResearch, []);
-  assert.equal(settled.provenance.find((row) => row.source === 'osm').last_values.name, 'Cannon Bay');
+  assert.deepEqual([settled.listed.osmUnderResearch, settled.suggestions], [[], []]);
+  // OSM renames it once more: that is filed in its turn.
+  const point = run([want(siteNamed('Cannon Point'), 'site', corrected('Cannon Reef'))], stateAfter(plan, state));
+  assert.deepEqual(point.suggestions, [filed({ name: 'Cannon Point' })]);
 });
 
-test('a correction of a name OSM has changed since the research is listed on every run', () => {
+test('a correction of a name OSM has changed since the research is filed once', () => {
   const desired = [want(siteNamed('Cannon Point'), 'site', corrected('Cannon Reef'))];
   const imported = stateAfter(run([want(siteNamed('Cannon Ref'))]));
   for (const before of [emptyState(), imported, stateAfter(run([want(siteNamed('Cannon Point'))]))]) {
     const plan = run(desired, before);
     assert.deepEqual(plan.listed.osmUnderResearch, NAME);
+    assert.deepEqual(plan.suggestions, [filed({ name: 'Cannon Point' })]);
     assert.equal((plan.inserts[0] ?? plan.updates[0]).values.name, 'Cannon Reef');
     const again = run(desired, stateAfter(plan, before));
     nothingPlanned(again);
-    assert.deepEqual(again.listed.osmUnderResearch, NAME);
+    assert.deepEqual([again.listed.osmUnderResearch, again.suggestions], [[], []]);
   }
   // What research saw, spelled with spaces around it, is the same name.
   assert.deepEqual(run([want(siteNamed('Cannon Ref'), 'site', corrected('Cannon Reef', { seen: ' Cannon Ref ' }))]).listed.osmUnderResearch, []);
@@ -765,7 +791,7 @@ test('a description the admin corrected keeps no description sources', () => {
   nothingPlanned(run(desired, stateAfter(plan, state)));
 });
 
-test('a field both the admin and a newer research changed keeps no sources, on every run while it is listed', () => {
+test('a field both the admin and a newer research changed keeps no sources, then or once it is filed', () => {
   const state = stateAfter(run([want(element(1), 'site', sourced(ALL_FIELDS))]));
   state.places.get('id-1').values.max_depth_m = 18;
   const newer = [
@@ -775,8 +801,9 @@ test('a field both the admin and a newer research changed keeps no sources, on e
   assert.deepEqual(plan.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
   assert.equal('max_depth_m' in sourcesOf(plan), false);
   assert.deepEqual(keysOf(plan), EVERY_KEY.filter((key) => key !== 'max_depth_m'));
+  // Filed, research's last value advanced: the admin's value is a kept correction from then on.
   const again = run(newer, stateAfter(plan, state));
-  assert.deepEqual(again.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  assert.deepEqual(again.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
   nothingPlanned(again);
 });
 
@@ -802,4 +829,137 @@ test('other names the import merges with OSM’s keep research’s sources', () 
   assert.deepEqual(plan.updates[0].values.alt_names, ['Cannon Bay', 'The Old Wreck']);
   assert.deepEqual(plan.layers, []);
   assert.deepEqual(state.details.get('id-1').field_sources.alt_name, [7]);
+});
+
+// ---- #54: disagreements are filed as suggestions --------------------------------------------------
+
+const RPCS = readFileSync(new URL('../../supabase/migrations/20260902090500_catalogue_rpcs.sql', import.meta.url), 'utf8');
+
+/** What file 6's `suggestible_fields(kind)` lets a suggestion propose, in the import's names. */
+const allowList = (kind) => {
+  const body = RPCS.slice(RPCS.indexOf('function public.suggestible_fields('));
+  const branch = body.slice(body.indexOf(`p_kind = '${kind}'`));
+  const keys = [...branch.slice(branch.indexOf('array['), branch.indexOf('];')).matchAll(/'(\w+)'/g)].map(([, key]) => key);
+  return [...new Set(keys.map((key) => (key === 'latitude' || key === 'longitude' ? 'location' : key)))].sort();
+};
+
+test('the fields the import may file are file 6’s suggestible_fields, a position as one', () => {
+  assert.ok(allowList('site').includes('max_depth_m') && allowList('centre').includes('website'));
+  assert.deepEqual([...SITE_SUGGESTIBLE].sort(), allowList('site'));
+  assert.deepEqual([...CENTRE_SUGGESTIBLE].sort(), allowList('centre'));
+});
+
+test('one suggestion per place holds all its fields', () => {
+  // On the first place OSM's elevation changed under the admin's (both changed) and its depth under
+  // research's; on the second, its depth under the admin's.
+  const state = stateAfter(run([want(depthSite(30), 'site', result()), want(element(2, { 'scuba_diving:maxdepth': '10' }))]));
+  state.places.get('id-1').values.altitude_m = 5;
+  state.places.get('id-2').values.max_depth_m = 12;
+  const plan = run([want(depthSite(35, { ele: '7' }), 'site', result()), want(element(2, { 'scuba_diving:maxdepth': '14' }))], state);
+  assert.deepEqual(plan.listed.bothChanged.map((item) => [item.id, item.field]), [['id-1', 'altitude_m'], ['id-2', 'max_depth_m']]);
+  assert.deepEqual(plan.listed.osmUnderResearch.map((item) => [item.id, item.field]), [['id-1', 'max_depth_m']]);
+  assert.deepEqual(plan.suggestions, [
+    filed({ altitude_m: 7, max_depth_m: 35 }),
+    filed({ max_depth_m: 14 }, { placeId: 'id-2', sourceKey: 'node/2' }),
+  ]);
+});
+
+test('a filed field’s last value advances, so the next run files nothing', () => {
+  // Both changed: from the next run on, the admin's value is a kept correction.
+  const state = stateAfter(run([want(depthSite(30))]));
+  state.places.get('id-1').values.max_depth_m = 32;
+  const plan = run([want(depthSite(35))], state);
+  assert.equal(plan.provenance.find((row) => row.source === 'osm').last_values.max_depth_m, 35);
+  const next = run([want(depthSite(35))], stateAfter(plan, state));
+  nothingPlanned(next);
+  assert.deepEqual([next.suggestions, next.listed.bothChanged], [[], []]);
+  assert.deepEqual(next.listed.keptCorrections, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  // … until the source changes it again.
+  assert.deepEqual(run([want(depthSite(40))], stateAfter(plan, state)).suggestions, [filed({ max_depth_m: 40 })]);
+
+  // OSM under research: the next run lists nothing.
+  const researched = stateAfter(run([want(depthSite(30), 'site', result())]));
+  const under = run([want(depthSite(35), 'site', result())], researched);
+  assert.equal(under.provenance.find((row) => row.source === 'osm').last_values.max_depth_m, 35);
+  const after = run([want(depthSite(35), 'site', result())], stateAfter(under, researched));
+  nothingPlanned(after);
+  assert.deepEqual([after.suggestions, after.listed.osmUnderResearch], [[], []]);
+});
+
+test('a field outside the allow-list is listed and held as before', () => {
+  // The admin's region over a redrawn list: `region_id` is the region list's to say, not a suggestion's.
+  const state = stateAfter(run([inRegion(A)]));
+  state.places.get('id-1').values.region_id = B;
+  const plan = run([inRegion(null)], state);
+  const region = [{ id: 'id-1', sourceId: 'node/1', field: 'region_id', held: true }];
+  assert.deepEqual(plan.listed.bothChanged, region);
+  assert.deepEqual(plan.suggestions, []);
+  nothingPlanned(plan); // OSM's last region is held, so its provenance row stays as it is
+  assert.deepEqual(run([inRegion(null)], stateAfter(plan, state)).listed.bothChanged, region);
+
+  // Research's minimum depth, the admin's over a newer result's.
+  const researched = stateAfter(run([want(element(1), 'site', result())]));
+  researched.places.get('id-1').values.min_depth_m = 10;
+  const newer = [want(element(1), 'site', result({ compact: { ...result().compact, min_depth_m: 14 }, researched_at: '2026-12-03T00:00:00.000Z' }))];
+  const held = run(newer, researched);
+  const depth = [{ id: 'id-1', sourceId: 'node/1', field: 'min_depth_m', held: true }];
+  assert.deepEqual(held.listed.bothChanged, depth);
+  assert.deepEqual(held.suggestions, []);
+  const after = stateAfter(held, researched);
+  assert.equal(after.provenance.get('research:node/1').last_values.min_depth_m, 12);
+  assert.deepEqual(run(newer, after).listed.bothChanged, depth);
+});
+
+test('OSM’s change to a field the run files as both changed is held, and filed by the next run', () => {
+  // The admin's depth over research's and OSM's new ones: one value per field per suggestion.
+  const state = stateAfter(run([want(depthSite(30), 'site', result())]));
+  state.places.get('id-1').values.max_depth_m = 18;
+  const newer = [want(depthSite(35), 'site', result({ compact: { ...result().compact, max_depth_m: 20 }, researched_at: '2026-12-03T00:00:00.000Z' }))];
+  const plan = run(newer, state);
+  assert.deepEqual(plan.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' }]);
+  assert.deepEqual(plan.listed.osmUnderResearch, [{ id: 'id-1', sourceId: 'node/1', field: 'max_depth_m', held: true }]);
+  assert.deepEqual(plan.suggestions, [filed({ max_depth_m: 20 })]);
+  const after = stateAfter(plan, state);
+  const next = run(newer, after);
+  assert.deepEqual(next.suggestions, [filed({ max_depth_m: 35 })]);
+  assert.deepEqual(run(newer, stateAfter(next, after)).suggestions, []);
+});
+
+test('OSM renaming a place whose corrected name the run files as both changed is held, and filed by the next run', () => {
+  // Imported under a result that corrected nothing; the admin renames it; then, in one run, a newer
+  // result corrects the name OSM had, and OSM renames the place.
+  const state = stateAfter(run([want(siteNamed('Cannon Ref'), 'site', result())]));
+  state.places.get('id-1').values.name = 'The Cannons';
+  const desired = [want(siteNamed('Cannon Bay'), 'site', corrected('Cannon Reef'))];
+  const plan = run(desired, state);
+  assert.deepEqual(plan.listed.bothChanged, NAME);
+  assert.deepEqual(plan.listed.osmUnderResearch, [{ ...NAME[0], held: true }]);
+  assert.deepEqual(plan.suggestions, [filed({ name: 'Cannon Reef' })]);
+  const after = stateAfter(plan, state);
+  assert.equal(after.provenance.get('osm:node/1').last_values.name, 'Cannon Ref');
+  const next = run(desired, after);
+  assert.deepEqual(next.listed.keptCorrections.filter((item) => item.field === 'name'), NAME);
+  assert.deepEqual(next.suggestions, [filed({ name: 'Cannon Bay' })]);
+  const settled = run(desired, stateAfter(next, after));
+  nothingPlanned(settled);
+  assert.deepEqual(settled.listed.osmUnderResearch, []);
+});
+
+test('a position goes as latitude and longitude', () => {
+  // The admin moved the site; OSM moved its node too.
+  const state = stateAfter(run([inRegion(A)]));
+  state.places.get('id-1').values.location = BALI;
+  const nudged = inRegion(A);
+  nudged.osm = { ...nudged.osm, location: { latitude: 35.91, longitude: 14.52 } };
+  const plan = run([nudged], state);
+  assert.deepEqual(plan.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'location' }]);
+  assert.deepEqual(plan.suggestions, [filed({ latitude: 35.91, longitude: 14.52 })]);
+  assert.deepEqual(plan.updates[0].values.location, BALI);
+
+  // A suggestion never removes a position: one the sources no longer give is held, as before.
+  const lost = inRegion(A);
+  lost.osm = { ...lost.osm, location: null };
+  const none = run([lost], state);
+  assert.deepEqual(none.listed.bothChanged, [{ id: 'id-1', sourceId: 'node/1', field: 'location', held: true }]);
+  assert.deepEqual(none.suggestions, []);
 });

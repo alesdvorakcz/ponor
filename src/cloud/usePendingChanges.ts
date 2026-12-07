@@ -1,6 +1,7 @@
 import { db } from '../db/client';
 import { pendingRowsQuery, type PushableTable } from '../db/dirty';
 import { certifications, diveCenters, diveSamples, diveSites, dives, gearItems } from '../db/schema';
+import { queuedSuggestionsCountQuery } from '../db/suggestionQueue';
 import { useLiveQuery } from '../db/useLiveQuery';
 
 /**
@@ -69,6 +70,8 @@ export function usePendingChanges(): number {
   const pendingSamples = useLiveQuery(pendingRowsQuery(db, diveSamples));
   const pendingSites = useLiveQuery(pendingRowsQuery(db, diveSites));
   const pendingCenters = useLiveQuery(pendingRowsQuery(db, diveCenters));
+  // Not a synced table, so not in `PENDING_TABLES`: a suggestion still to be sent is owed all the same (#54).
+  const pendingSuggestions = useLiveQuery(queuedSuggestionsCountQuery(db));
 
   return (
     pendingDives.data.length +
@@ -76,6 +79,7 @@ export function usePendingChanges(): number {
     pendingGear.data.length +
     pendingSamples.data.length +
     pendingSites.data.length +
-    pendingCenters.data.length
+    pendingCenters.data.length +
+    pendingSuggestions.data.length
   );
 }

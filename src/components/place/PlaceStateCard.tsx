@@ -1,0 +1,67 @@
+import { Pressable, Text, View } from 'react-native';
+
+import { type PlaceState } from '../../domain/placeState';
+import { type PlaceKind } from '../../domain/placePicker';
+import { t } from '../../i18n';
+import { makeStyles } from '../../theme/styles';
+import { type ColorScheme } from '../../theme/tokens';
+
+/**
+ * **Where a diver's own place stands, on its page** (#54, strip 3's pick A): `NoticeCard`'s surface
+ * without the ink ring, under the name — a title and one sentence, and by state:
+ *
+ * - *In review* — the sentence only; the top row's *Edit* is the way to change it.
+ * - *Only yours* — *Share with the community*. Quiet (0.35, and not pressable) while the place has
+ *   no position, with what it waits for under it in ink: nobody can find a place nobody can locate.
+ * - *Not added* — the sentence, and the admin's note as written when there is one. No button: the
+ *   decision stands, and the place stays the diver's.
+ *
+ * A public place has no card, so `state` excludes it; the page decides whether to draw one.
+ */
+export function PlaceStateCard({
+  scheme,
+  kind,
+  state,
+  hasPosition,
+  rejectionNote,
+  onShare,
+}: {
+  scheme: ColorScheme;
+  kind: PlaceKind;
+  state: Exclude<PlaceState, 'public'>;
+  hasPosition: boolean;
+  rejectionNote: string | null;
+  onShare: () => void;
+}) {
+  const styles = makeStyles(scheme);
+  const note = state === 'notAdded' && rejectionNote !== null && rejectionNote.trim() !== '' ? rejectionNote : null;
+  return (
+    <View style={styles.placeStateCard}>
+      <View style={styles.placeStateCardBox}>
+        <Text style={styles.placeStateCardTitle}>{t(`placeState.title.${state}`)}</Text>
+        <Text style={styles.placeStateCardText}>{t(`placeState.text.${kind}.${state}`)}</Text>
+        {state === 'onlyYours' && (
+          <>
+            <Pressable
+              style={[styles.placeStateCardButton, !hasPosition && styles.placeStateCardButtonQuiet]}
+              onPress={onShare}
+              disabled={!hasPosition}
+              accessibilityRole="button"
+              accessibilityLabel={t('placeState.share')}
+              accessibilityState={{ disabled: !hasPosition }}
+            >
+              <Text style={styles.placeStateCardButtonLabel}>{t('placeState.share')}</Text>
+            </Pressable>
+            {!hasPosition && <Text style={styles.placeStateCardWhy}>{t(`placeState.shareNeedsPosition.${kind}`)}</Text>}
+          </>
+        )}
+        {note !== null && (
+          <View style={styles.placeStateCardNote}>
+            <Text style={styles.placeStateCardNoteLabel}>{t('placeState.ourNote')}</Text>
+            <Text style={styles.placeStateCardText}>{note}</Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}

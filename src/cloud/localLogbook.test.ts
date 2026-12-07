@@ -27,15 +27,19 @@ import {
   settings,
 } from '../db/schema';
 import { getLastPulledAt, recordPull } from '../db/syncState';
+import { countQueuedSuggestions, queueSuggestion } from '../db/suggestionQueue';
 import {
   divesBeforeQuery,
   readDivesBefore,
   readOpenFormGroups,
+  readTrusted,
   readUnitSystem,
   openFormGroupsQuery,
   setDivesBefore,
   setOpenFormGroups,
+  setTrusted,
   setUnitSystem,
+  trustedQuery,
   unitSystemQuery,
 } from '../db/settings';
 import { createTestDb, type TestDb } from '../db/testDb';
@@ -125,8 +129,8 @@ async function aSyncedLogbook() {
   const dive = await createDive(db, { date: '2026-08-16', maxDepthM: 18 });
   const card = await createCertification(db, { agency: 'PADI', course: 'Rescue Diver' });
   const kit = await createGearItem(db, { name: 'Apeks MTX', type: 'regulator' });
-  const site = await createDiveSite(db, { name: 'Blue Hole' });
-  const centre = await createDiveCenter(db, { name: 'Emperor' });
+  const site = await createDiveSite(db, { name: 'Blue Hole', latitude: 36.05, longitude: 14.19 }, 'pending');
+  const centre = await createDiveCenter(db, { name: 'Emperor', latitude: 27.25, longitude: 33.82 }, 'pending');
   await pushPendingRows(db, client);
   expect(await countUnsyncedRows(db)).toBe(0);
 
@@ -184,8 +188,8 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
     const searched = server.seed('dive_sites', { id: '0193f0a0-0000-7000-8000-00000000c003', name: 'Ras Mohammed' });
     await applyPulledDiveSites(db, [fromWireRow(diveSites, searched) as unknown as PulledSite]);
     // The guest's own two, created on the phone.
-    const ownSite = await createDiveSite(db, { name: 'Our Reef' });
-    const ownCentre = await createDiveCenter(db, { name: 'Our Shop' });
+    const ownSite = await createDiveSite(db, { name: 'Our Reef' }, 'pending');
+    const ownCentre = await createDiveCenter(db, { name: 'Our Shop' }, 'pending');
     expect((await listDiveSites(db)).length).toBe(3);
 
     await wired(seam()).adopt();
@@ -240,7 +244,7 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
     await softDeleteDive(db, deleted.id);
     await createCertification(db, { agency: 'PADI' });
     await createGearItem(db, { name: 'Apeks MTX' });
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
 
     expect(await wired(seam()).adopt()).toBe(2);
 
@@ -259,7 +263,7 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
 describe('wipe — §7.4’s erase, and the rule that gates it', () => {
   it('pushes what this device owes before it looks at anything', async () => {
     await createDive(db, { date: '2026-08-16' });
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
 
     expect(await wired(seam()).wipe()).toEqual({ done: true });
 
@@ -267,6 +271,35 @@ describe('wipe — §7.4’s erase, and the rule that gates it', () => {
     expect(server.rows('dives').length).toBe(1);
     expect(server.rows('dive_sites').length).toBe(1);
     expect(await listDives(db)).toEqual([]);
+  });
+
+  /** #54: a suggestion waiting on the phone is something the server has not got, so it counts as owed. */
+  it('sends a waiting suggestion before it counts, and erases once it is filed', async () => {
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna', status: 'active', created_by: 'someone-else' });
+    await queueSuggestion(db, { kind: 'site', placeId: 'public-site', fields: { name: 'Kotelna 2' }, note: null });
+
+    expect(await wired(seam()).wipe()).toEqual({ done: true });
+
+    expect(server.edits('site')).toHaveLength(1);
+    expect(await countQueuedSuggestions(db)).toBe(0);
+  });
+
+  it('sign-out refuses while one waits and cannot be sent', async () => {
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna', status: 'active', created_by: 'someone-else' });
+    await queueSuggestion(db, { kind: 'site', placeId: 'public-site', fields: { name: 'Kotelna 2' }, note: null });
+    server.refusal = { message: 'fetch failed' };
+
+    expect(await wired(seam()).wipe()).toEqual({ done: false, pending: 1 });
+
+    expect(await countQueuedSuggestions(db)).toBe(1);
+  });
+
+  it('the erase empties the queue with the rest', async () => {
+    await queueSuggestion(db, { kind: 'site', placeId: 'public-site', fields: {}, note: 'x' });
+
+    await wired(seam()).erase();
+
+    expect(await countQueuedSuggestions(db)).toBe(0);
   });
 
   /**
@@ -358,6 +391,17 @@ describe('wipe — §7.4’s erase, and the rule that gates it', () => {
     // And it is a keyed delete rather than a cleared table: two keys survive, one goes.
     expect((await db.select().from(settings)).length).toBe(2);
     expect(await db.select().from(settings).where(eq(settings.key, 'dives_before'))).toEqual([]);
+  });
+
+  /** #54: a standing belongs to the account, so the next sign-in starts from "not trusted". */
+  it('signing out forgets it', async () => {
+    await aSyncedLogbook();
+    await setTrusted(db, true);
+
+    await wired(seam()).wipe();
+
+    expect(readTrusted(await trustedQuery(db))).toBe(false);
+    expect(await db.select().from(settings).where(eq(settings.key, 'trusted'))).toEqual([]);
   });
 
   /**
@@ -580,7 +624,7 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
    * the server has not seen.
    */
   it('refuses over an unsent community row, which it never tombstoned', async () => {
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
     server.refusal = { message: 'fetch failed' };
 
     expect(await wired(seam()).startOver()).toEqual({ done: false, pending: 1 });

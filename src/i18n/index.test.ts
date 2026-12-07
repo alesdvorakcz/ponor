@@ -396,7 +396,7 @@ describe('closed-group hints', () => {
     ['en', en],
     ['cs', cs],
   ] as const)('are short enough to fit (%s)', (_name, resource) => {
-    const newPlace = resource.translation.newPlace as Record<string, string>;
+    const newPlace = resource.translation.newPlace as unknown as Record<string, string>;
     for (const key of keys) {
       expect(newPlace[key]?.length).toBeLessThanOrEqual(28);
     }

@@ -2,7 +2,8 @@
 --
 -- §5: "the creator and the admin edit its facts (pin, entry, salinity, site depth);
 -- everyone else taps *suggest a correction*, which lands in a **review queue**." That
--- queue is a table, `suggest_site_edit` is the only thing that writes to it, and **§6's
+-- queue is a table, `suggest_site_edit` writes to it (and since #54 the push, which files an
+-- edit of a public place there as a `late edit` through file 10's `file_late_edit`), and **§6's
 -- table list does not mention it** — M2a created six tables and none of them is this one.
 -- So it is a gap in the plan rather than an omission from the schema, and the M2c report
 -- says what §6 should be given to say about it. The four questions that gap left open are
@@ -77,6 +78,9 @@ create table if not exists public.site_edits (
   suggested_by uuid default auth.uid() references auth.users (id) on delete set null,
   fields jsonb not null default '{}'::jsonb,
   note text,
+  -- #54: where a suggestion came from. null = a diver pressed Send; 'late edit' = the push turned
+  -- an edit of a public place into one; 'import' = the catalogue import filed a disagreement.
+  origin text,
   status text not null default 'open',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -89,19 +93,48 @@ create index if not exists site_edits_status_created_at_idx on public.site_edits
 create index if not exists site_edits_site_id_idx on public.site_edits (site_id);
 create index if not exists site_edits_suggested_by_idx on public.site_edits (suggested_by);
 
+-- #54: the same table for dive centres, the same decisions (the header's, above), the same
+-- shape. `fields` is keyed by the `dive_centers` columns `suggestible_fields('centre')` names.
+create table if not exists public.center_edits (
+  id uuid primary key default gen_random_uuid(),
+  center_id uuid not null references public.dive_centers (id),
+  suggested_by uuid default auth.uid() references auth.users (id) on delete set null,
+  fields jsonb not null default '{}'::jsonb,
+  note text,
+  origin text,
+  status text not null default 'open',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists center_edits_status_created_at_idx on public.center_edits (status, created_at);
+create index if not exists center_edits_center_id_idx on public.center_edits (center_id);
+create index if not exists center_edits_suggested_by_idx on public.center_edits (suggested_by);
+
 -- ─── Row-Level Security ──────────────────────────────────────────────────────────────
 -- The same three moves file 3 makes on every other table: enable RLS, revoke everything
 -- from both client roles, then grant back only what a policy will also allow. `anon` is
 -- named by no policy and granted nothing, as everywhere else — the publishable key ships
 -- inside a downloadable app and an anonymous caller has no business in a review queue.
 --
--- SELECT and INSERT only. There is no UPDATE policy (resolution is the admin's, in Studio)
--- and no DELETE policy or privilege (§5, §7: nothing in this schema is hard-deleted by a
--- client), so the two statements that are missing are as deliberate as the two that are here.
+-- SELECT only. There is no UPDATE policy (resolution is the admin's, in Studio) and no DELETE
+-- policy or privilege (§5, §7: nothing in this schema is hard-deleted by a client).
+--
+-- And since #54 no INSERT either (the owner's call of 2026-12-07). With it a signed-in diver could
+-- file a row through REST that no function checked: `origin = 'import'`, `status = 'applied'`, keys
+-- off the allow-list, a removed position, a target RLS hides from them — and the foreign key would
+-- tell them whether a hidden place's id exists. So a suggestion arrives only through a function that
+-- runs as its owner and checks it first: `suggest_site_edit` and `suggest_center_edit` (file 6) for
+-- a diver's, `file_late_edit` (file 10) for the push's late edits. The import and Studio write as
+-- the owner. What is missing here is as deliberate as what is here.
 
 alter table public.site_edits enable row level security;
 revoke all on table public.site_edits from anon, authenticated;
-grant select, insert on table public.site_edits to authenticated;
+grant select on table public.site_edits to authenticated;
+
+alter table public.center_edits enable row level security;
+revoke all on table public.center_edits from anon, authenticated;
+grant select on table public.center_edits to authenticated;
 
 -- Your own suggestions, and only ever your own. A site's creator sees nothing here; see
 -- decision 1 in the header for why that is a decision rather than an oversight.
@@ -110,13 +143,10 @@ create policy site_edits_select_own on public.site_edits
   for select to authenticated
   using (suggested_by = (select auth.uid()));
 
--- Pins the author to the inserter, so nobody can file a suggestion under someone else's
--- name — which matters because that column is what the SELECT policy trusts, and because
--- an admin reads these to decide whether to change a public record.
-drop policy if exists site_edits_insert_own on public.site_edits;
-create policy site_edits_insert_own on public.site_edits
-  for insert to authenticated
-  with check (suggested_by = (select auth.uid()));
+drop policy if exists center_edits_select_own on public.center_edits;
+create policy center_edits_select_own on public.center_edits
+  for select to authenticated
+  using (suggested_by = (select auth.uid()));
 
 -- To let an author withdraw a suggestion later — the one opening this file's decisions
 -- leave obvious — is exactly two statements, and they belong in a migration of their own

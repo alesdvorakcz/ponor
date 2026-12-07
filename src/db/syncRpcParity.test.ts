@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { getTableColumns } from 'drizzle-orm';
+
+import { diveCenters, diveSites } from './schema';
 import {
   DEVICE_ONLY_COLUMNS,
   DEVICE_ONLY_TABLES,
@@ -167,14 +170,14 @@ function exceptionHandler(): string {
 /** Schema columns `push_changes` deliberately does not let a client write. */
 const PUSH_WRITES_NEITHER: Record<string, Record<string, string>> = {
   dive_sites: {
-    status:
+    // `status` is pushed since #54, as the creator's wish; file 10's trigger decides what is stored,
+    // and keeps a merged or hidden place's status, so the admin's merge still stands.
+    merged_into:
       '§5 gives the merge queue to the ADMIN, worked in Supabase Studio: "an admin setting ' +
       '`status` to `merged` with `merged_into` pointing at the survivor". A device holding a ' +
       'stale catalogue copy must not undo that by pushing an unrelated edit to the same site, ' +
       "which is exactly what §7's whole-row last-write-wins would otherwise do — §7's LWW is " +
-      'about one diver\'s own devices disagreeing, and this column has a third author. A new ' +
-      "row still gets 'active' from the column default.",
-    merged_into: 'As `status`: the other half of §5\'s admin merge, and meaningless without it.',
+      "about one diver's own devices disagreeing, and this column has a third author.",
     region_id:
       "#91: research and the admin set a place's region, and a phone never does. The key rule " +
       "protects a column from a build that does not know it, but not from one that does: a diver's " +
@@ -185,11 +188,22 @@ const PUSH_WRITES_NEITHER: Record<string, Record<string, string>> = {
     source:
       "#93: the import writes where a place came from (`osm`), a diver's or the admin's place has " +
       'none. As region_id: a phone never authors it, and its unsent edit would overwrite the word.',
+    approved_at:
+      '#54: the moment a place went public, stamped by the review functions and the status trigger. ' +
+      'A phone that wrote it could mark its own place approved.',
+    approved_via: "#54: how a place went public (review, trusted, import, existing). As approved_at: the server's alone.",
+    rejected_at: "#54: when an admin turned the place down. As approved_at: the admin's, never the phone's.",
+    rejection_note:
+      "#54: the admin's words to the creator. As rejected_at, and a phone that wrote it could show " +
+      'a made-up reason as the admin\'s own.',
   },
   dive_centers: {
-    status: 'As dive_sites.status — §5 covers "a site or center" in one sentence.',
-    merged_into: 'As dive_sites.merged_into.',
+    merged_into: 'As dive_sites.merged_into — §5 covers "a site or center" in one sentence.',
     source: 'As dive_sites.source — the import writes it, a phone never does.',
+    approved_at: 'As dive_sites.approved_at.',
+    approved_via: 'As dive_sites.approved_via.',
+    rejected_at: 'As dive_sites.rejected_at.',
+    rejection_note: 'As dive_sites.rejection_note.',
   },
 };
 
@@ -206,6 +220,20 @@ const PAYLOAD_EXTRAS: Record<string, Record<string, string>> = {
     latitude: 'As dive_sites.latitude.',
     longitude: 'As dive_sites.longitude.',
   },
+};
+
+/**
+ * What `public.sync_site` takes off a place on its way to any phone — a pull, a guest's download, a
+ * push's answer, a search — each with its reason. Everything else on the row travels.
+ */
+const SYNC_SITE_DROPS: Record<string, string> = {
+  location: '§6: SQLite has no point type, so the pair goes instead, taken apart by ST_Y and ST_X.',
+  approved_at:
+    '#54: when a place went public. No phone has a column for it (on a phone public is a status), ' +
+    'and it is the server\'s alone.',
+  approved_via:
+    "#54: how a place went public. `trusted` on a diver's own place would tell every phone that " +
+    'its creator is trusted, and no phone has a column for it.',
 };
 
 /**
@@ -502,18 +530,21 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
     );
     expect([...new Set(payloadReads)].sort()).toEqual(PUSHED_TABLES);
 
-    // Twice each: the unknown-key check, and the CTE that reads the rows. **`dive_sites` is
-    // read a third time and that is M2q's arrival query** — the one that asks which of these
-    // sites the catalogue does not already hold, before the upsert makes the answer "none".
-    // Counted per table rather than as one total, so that a third read of some OTHER table
-    // cannot hide inside a sum that happens to still add up.
+    // Twice each: the unknown-key check, and the CTE that reads the rows. **The two place tables
+    // are read once more, by the statement that sorts out the rows the push may not change**
+    // (#54: the places held, which file late edits, and the ones the caller may not see).
+    // **`dive_sites` is read a fourth time and that is M2q's arrival query** — the one that asks
+    // which of these sites the catalogue does not already hold, before the upsert makes the
+    // answer "none". Counted per table rather than as one total, so that an extra read of some
+    // OTHER table cannot hide inside a sum that happens to still add up.
     const readCounts = new Map<string, number>();
     for (const table of payloadReads) readCounts.set(table, (readCounts.get(table) ?? 0) + 1);
     expect(
       [...readCounts.entries()]
         .filter(([, count]) => count !== 2)
-        .map(([table, count]) => `${table}: ${count}`),
-    ).toEqual(['dive_sites: 3']);
+        .map(([table, count]) => `${table}: ${count}`)
+        .sort(),
+    ).toEqual(['dive_centers: 3', 'dive_sites: 4']);
 
     // The allow-list push refuses an unknown table against, and the per-table key checks.
     const allowList = /keys\.key not in \(([^)]*)\)/.exec(push.body)?.[1];
@@ -658,7 +689,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
       ...Object.values(PUSH_WRITES_NEITHER).flatMap((columns) => Object.values(columns)),
       ...Object.values(PAYLOAD_EXTRAS).flatMap((columns) => Object.values(columns)),
     ];
-    expect(reasons.length).toBe(13);
+    expect(reasons.length).toBe(19);
     expect(reasons.filter((reason) => reason.trim().length < 20)).toEqual([]);
   });
 });
@@ -697,8 +728,14 @@ describe('a pushed row changes only the columns it carries (#91)', () => {
     const from =
       `from jsonb_array_elements(coalesce(v_changes->'${table}', '[]'::jsonb)) as pushed(value) ` +
       `left join public.${table} as held on ${heldJoin(table)}`;
+    // #54: a place's set leaves out the rows the push may not change (see the late edits below),
+    // and keeps a rejected place private unless the phone has seen that rejection (PR #127's review).
     const expected = schemaColumns(table).includes('location')
-      ? `select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value as payload ${from}`
+      ? `select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value ` +
+        `|| case when held.status = 'private' and held.rejected_at is not null ` +
+        `and (pushed.value->>'rejected_at')::timestamptz is distinct from held.rejected_at ` +
+        `then '{"status": "private"}'::jsonb else '{}'::jsonb end as payload ${from} ` +
+        `where (pushed.value->>'id')::uuid <> all (v_held || v_hidden)`
       : `select merged.* ${from} cross join lateral jsonb_populate_record(null::public.${table}, ` +
         `coalesce(to_jsonb(held), '{}'::jsonb) || pushed.value) as merged`;
     expect(incomingSets.get(table)).toBe(expected);
@@ -882,6 +919,20 @@ describe('the guarantees that fail without an error (DESIGN.md §6, §7)', () =>
     // And a site with no pin must still reach the client: a STRICT function would return null
     // for the whole row instead of a row with two null coordinates.
     expect(syncSite.attributes).not.toMatch(/\bstrict\b/);
+  });
+
+  it('sends a place without its approval stamps, and with everything else (#54)', () => {
+    const list = /public\.sync_row\(row_json\) - array\[([^\]]*)\]/.exec(syncSite.body)?.[1];
+    expect(list).toBeDefined();
+    const dropped = [...(list ?? '').matchAll(/'([a-z_]+)'/g)].map((match) => match[1]).sort();
+    expect(dropped).toEqual(Object.keys(SYNC_SITE_DROPS).sort());
+    // No phone column is left unfilled by it: the phone has none of the three (the pair stands in
+    // for `location`), and it keeps the rejection, which the creator's phone reads.
+    for (const table of [diveSites, diveCenters]) {
+      const phone = Object.values(getTableColumns(table)).map((column) => column.name);
+      for (const column of dropped) expect(phone).not.toContain(column);
+      expect(phone).toEqual(expect.arrayContaining(['rejected_at', 'rejection_note', 'latitude', 'longitude']));
+    }
   });
 
   it('pushes in one transaction, with nothing that could swallow a row (§7)', () => {
@@ -1077,7 +1128,7 @@ describe("§5's second look at a site created offline (M2q)", () => {
     // tables a payload may name, it is never read back, it is not a key of the response, and
     // `pull_changes` does not know it exists. A device that received these rows could do
     // nothing with them — a merge writes community columns no client may push.
-    expect(Object.keys(SYNC_SIDE_EFFECT_TABLES)).toEqual([SUSPICIONS]);
+    expect(Object.keys(SYNC_SIDE_EFFECT_TABLES)).toContain(SUSPICIONS);
     expect(SCHEMA_TABLES).not.toContain(SUSPICIONS);
     expect(pull.body).not.toContain(SUSPICIONS);
     expect(push.body).not.toContain(`v_changes->'${SUSPICIONS}'`);
@@ -1140,6 +1191,114 @@ describe("§5's second look at a site created offline (M2q)", () => {
     // No UPDATE and no DELETE for a client: resolving a suspicion means writing community
     // columns file 4 refuses on push, so both halves belong to the merge task's own RPC.
     expect(policies.filter((statement) => /\bfor (update|delete)\b/i.test(statement))).toEqual([]);
+  });
+});
+
+/**
+ * **A place the push may not change is never a failed push** (#54). File 3's UPDATE policy refuses an
+ * upsert on a place held (public, or not `pending`/`private`) and on one the pusher may not see, and
+ * it refuses by raising: one such row in a payload failed the whole push. So each place block sorts
+ * them out before its upsert, in one statement: a place held collects the suggestible fields the push
+ * changes as one `late edit` (unless the row is a tombstone, and never a cleared position) and goes
+ * back in the answer as the server holds it; one the pusher may not see is left out and answered
+ * nowhere. The late edits are filed right after, through file 10's `file_late_edit`, since no client
+ * role writes the suggestion tables (file 5). `supabase/tests/review.sql` runs both.
+ */
+describe('a place the push may not change (#54)', () => {
+  const PLACES = [
+    { place: 'dive_sites', edits: 'site_edits', kind: 'site', alias: 's' },
+    { place: 'dive_centers', edits: 'center_edits', kind: 'centre', alias: 'c' },
+  ] as const;
+
+  /** Each place table's sorting statement, read whole out of the body and keyed by the payload it reads. */
+  const sortings = new Map<string, string>();
+  for (const match of push.body.matchAll(/with sent as \(.*?into v_held, v_hidden, v_late from held;/g)) {
+    const table = /v_changes->'([a-z_]+)'/.exec(match[0])?.[1];
+    if (table === undefined) throw new Error(`a sorting statement that reads no payload table: ${match[0]}`);
+    sortings.set(table, match[0]);
+  }
+  const sorting = (place: string): string => {
+    const found = sortings.get(place);
+    if (found === undefined) throw new Error(`no sorting statement for ${place}`);
+    return found;
+  };
+
+  it('sorts the two place tables and no other', () => {
+    expect([...sortings.keys()].sort()).toEqual(['dive_centers', 'dive_sites']);
+  });
+
+  it.each(PLACES)("$place: holds every row file 3's UPDATE policy would refuse its creator", ({ place, alias }) => {
+    // The policy lets a creator update their own place while it is never public and in one of the
+    // statuses it lists. Held is that clause turned round, read from the policy rather than
+    // restated, so no row the push can see meets the policy and fails the push — an `active` the
+    // owner set by hand without approving it included. (Rows it cannot see are the hidden ones.)
+    const policy = splitStatements(readMigrationFile('20260902090200_rls.sql')).find((statement) =>
+      statement.startsWith(`create policy ${place}_update_creator `),
+    );
+    const statuses = /using \(created_by = \(select auth\.uid\(\)\) and approved_at is null and status in \(([^)]*)\)\)/.exec(
+      policy ?? '',
+    )?.[1];
+    expect(statuses).toBe("'pending', 'private'");
+    expect(sorting(place)).toContain(
+      `from sent join public.${place} as ${alias} on ${alias}.id = sent.id ` +
+        `where ${alias}.approved_at is not null or ${alias}.status not in (${statuses ?? ''})`,
+    );
+  });
+
+  it.each(PLACES)("$place: files only the facts a suggestion may propose that the row carries and changes", ({ place, kind, alias }) => {
+    // File 6's allow-list, never a copy; a key the row leaves out keeps the held value (rule 5) and
+    // is no change; the held row is compared as the phone holds it, so a position is the pair.
+    // A position the row clears is no correction: a suggestion may move a public place but never
+    // remove its position, which `suggest_site_edit` refuses with 22023 (file 6).
+    expect(sorting(place)).toContain(
+      `from unnest(public.suggestible_fields('${kind}')) as f(key) where sent.value ? f.key ` +
+        "and not (f.key in ('latitude', 'longitude') and jsonb_typeof(sent.value->f.key) = 'null') " +
+        `and sent.value->f.key is distinct from public.sync_site(to_jsonb(${alias}), ${alias}.location)->f.key`,
+    );
+    expect(sorting(place)).toContain("sent.value->>'deleted_at' is not null as tombstone");
+  });
+
+  it.each(PLACES)('$place: files each late edit through file_late_edit, and nothing for a tombstone', ({ place, edits, kind }) => {
+    // The sorting collects one `{id, fields}` per held row that changes a suggestible fact and is not
+    // a tombstone; one call per row then files it, after the sorting and before the upsert.
+    expect(sorting(place)).toContain(
+      "coalesce(jsonb_agg(jsonb_build_object('id', held.id, 'fields', held.fields)) " +
+        "filter (where held.fields is not null and not held.tombstone), '[]'::jsonb)",
+    );
+    const filing =
+      `perform public.file_late_edit('${kind}', (late.value->>'id')::uuid, late.value->'fields') ` +
+      'from jsonb_array_elements(v_late) as late(value);';
+    const at = push.body.indexOf(filing);
+    expect(at).toBeGreaterThan(push.body.indexOf(sorting(place)));
+    expect(at).toBeLessThan(push.body.indexOf(`insert into public.${place} as t (`));
+    expect(push.body.indexOf(filing, at + 1)).toBe(-1);
+    // The function files as its owner, under the pusher (reviewParity holds it): no client role
+    // writes the suggestion tables (file 5), so this file names neither of them at all.
+    expect(push.body).not.toContain(edits);
+    expect(pull.body).not.toContain(edits);
+    expect(rpc.statements.join(' ')).not.toContain(edits);
+  });
+
+  it.each(PLACES)('$place: leaves out the places held and the ones the pusher may not see', ({ place }) => {
+    expect(sorting(place)).toContain(
+      `select coalesce(array_agg(held.id), '{}'::uuid[]), public.sync_hidden_place_ids('${place}', array(select sent.id from sent)), `,
+    );
+    expect(sorting(place)).toContain(' into v_held, v_hidden, v_late from held;');
+    // Before the upsert: the sorting statement precedes the insert that would meet the policy.
+    expect(push.body.indexOf(sorting(place))).toBeLessThan(push.body.indexOf(`insert into public.${place} as t (`));
+    // The filter itself is held where `incoming` is read (#91's test above).
+  });
+
+  it.each(PLACES)('$place: answers a place held as the server holds it, and nothing for one hidden', ({ place }) => {
+    const answer =
+      "select v_rows || coalesce(jsonb_agg(public.sync_site(to_jsonb(h), h.location)), '[]'::jsonb) " +
+      `into v_rows from public.${place} as h where h.id = any (v_held);`;
+    const rendered = push.body.indexOf(`insert into public.${place} as t (`);
+    const at = push.body.indexOf(answer, rendered);
+    expect(at).toBeGreaterThan(rendered);
+    expect(at).toBeLessThan(push.body.indexOf(`jsonb_build_object('${place}', v_rows)`));
+    expect(push.body.indexOf(answer, at + 1)).toBe(-1);
+    expect(push.body).not.toMatch(/any \(v_hidden\)/);
   });
 });
 
@@ -1335,8 +1494,10 @@ describe("pull_catalogue — a guest's catalogue download (#28)", () => {
  * UPDATE on what it writes — and before #93 file 3 granted them on the whole table, which let a
  * creator write their own place's server-authored columns straight through REST: `source`,
  * `research`, `notice`, `region_id`, `status`, `merged_into`, the very columns the push leaves to
- * the import and the admin (`PUSH_WRITES_NEITHER`). File 3 now grants INSERT and UPDATE on exactly
- * the push's two column lists, and these tests hold the grant to the push from both ends: a column
+ * the import and the admin (`PUSH_WRITES_NEITHER`; `status` left that list in #54, when the push
+ * began carrying the creator's wish and file 10's trigger began deciding what is stored). File 3
+ * now grants INSERT and UPDATE on exactly the push's two column lists, and these tests hold the
+ * grant to the push from both ends: a column
  * added to the push without a grant fails here (and on the server, where the push would be
  * refused), and a column granted without being pushed fails here (and is a direct write nobody
  * reviews).

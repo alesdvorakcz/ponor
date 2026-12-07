@@ -43,12 +43,17 @@ import path from 'node:path';
  * fails as loudly as a missing one — an exception list you have to edit deliberately.
  */
 export const UNSYNCED_TABLES: Record<string, string> = {
+  center_edits:
+    "#54's suggestions for dive centres, the twin of `site_edits` and unsynced for the same reasons: " +
+    'filed online by `suggest_center_edit` or by `file_late_edit` for the push, read by an admin, never ' +
+    'pushed or pulled, no SQLite counterpart and no `deleted_at`.',
   site_edits:
     "§5's review queue (M2c). A suggestion is made online by an RPC call, about a row the " +
-    'device already has, and is read by an admin in Studio — so it is never pushed, never ' +
-    'pulled, and has no SQLite counterpart. That is also why it carries no `deleted_at`: §6 ' +
-    'gives the tombstone column to synced tables, and here `status` already says whether a ' +
-    'suggestion is open, applied or rejected.',
+    'device already has, or filed by `file_late_edit` (file 10) from a pushed edit of a public ' +
+    'place (#54), and is read by an admin in Studio — so it is never pushed, never pulled, and has ' +
+    'no SQLite counterpart. ' +
+    'That is also why it carries no `deleted_at`: §6 gives the tombstone column to synced tables, ' +
+    'and here `status` already says whether a suggestion is open, applied or rejected.',
   site_duplicate_suspicions:
     "§5's duplicate flag (M2q): \"the server reruns the fuzzy check and flags likely " +
     'duplicates for a one-tap merge by the creator". Written by `push_changes` as a side ' +
@@ -72,6 +77,13 @@ export const UNSYNCED_TABLES: Record<string, string> = {
   dive_site_review_notes:
     "#91: research's doubts about a place's identity and the conflicts between its sources, for " +
     "the admin's queue. `status` carries open · resolved, so it needs no tombstone.",
+  contributors:
+    "#54: the admin's word on a diver's trust, set in Studio and read only by `is_trusted` (file " +
+    '10). A phone learns the one answer it needs through `my_standing`, so the row never travels. ' +
+    'No `deleted_at`: it goes with the account, and a null `trust` is the absence of a word.',
+  review_settings:
+    '#54: how many approvals through review make a diver trusted, one row the admin edits in ' +
+    'Studio. Server-only: nothing on a phone reads the number, only `my_standing`\'s answer.',
 };
 
 /**
@@ -79,12 +91,14 @@ export const UNSYNCED_TABLES: Record<string, string> = {
  *
  * It exists because "unsynced" and "unmentioned" were one idea until M2q and are two now. The
  * check `syncRpcParity` runs over the first list is that the sync file does not so much as name
- * such a table — which is the right rule for `site_edits`, where a read added to `pull_changes`
- * would sync a queue nobody may read. `site_duplicate_suspicions` is named there on purpose:
- * §5 puts the recheck at the moment a site is pushed, and only the server can tell an arrival
- * from a retry. So the guard is narrowed rather than dropped — a table here may be written, and
- * must still take no part in the protocol: not in push's table allow-list, not a payload key,
- * not read back into a response, not handed to `sync_reject_unknown_keys`.
+ * such a table — which is the right rule for `dive_site_details`, which a phone reads one site at
+ * a time and a pull must never carry. `site_duplicate_suspicions` is named there on purpose: §5
+ * puts the recheck at the moment a site is pushed, and only the server can tell an arrival from a
+ * retry. (#54's late edits are not here: the push files them through file 10's `file_late_edit`,
+ * because no client role writes the suggestion tables, so the sync file names neither.) So the
+ * guard is narrowed rather than dropped — a table here may be written, and must still take no
+ * part in the protocol: not in push's table allow-list, not a payload key, not read back into a
+ * response, not handed to `sync_reject_unknown_keys`.
  *
  * Keep it that way. A table that appears on this list *and* in the protocol is a table the
  * client would be told about, and the reason each of these is unsynced is that it must not be.
@@ -139,6 +153,10 @@ export const DEVICE_ONLY_TABLES: Record<string, string> = {
     "#91: the last copy of a site's researched detail this phone fetched through `site_details`, " +
     "kept as the RPC's JSON document so a page opened once works offline. The server's own table " +
     '(`dive_site_details`) has another shape and is never synced; this is a cache, not a mirror.',
+  queued_suggestions:
+    "#54: corrections the diver sent while maybe offline, waiting for the sync to file them through " +
+    "`suggest_site_edit` / `suggest_center_edit`. The server's copy is `site_edits` / `center_edits`, " +
+    'filed by the RPC; the phone keeps no mirror of it, only what is still to go.',
 };
 
 /**
@@ -209,6 +227,10 @@ const IGNORED_STATEMENT_HEADS = [
   'create type ',
   'create or replace function ',
   'create function ',
+  // #54: file 10's `review_queue`, the admin's view. A view has no columns of its own to check
+  // against the device; it stays in `statements`, where reviewParity pins it as the only view and
+  // holds it to `security_invoker`. `create view` and `create materialized view` still throw.
+  'create or replace view ',
   'grant ',
   'revoke ',
   'comment on ',
@@ -587,6 +609,8 @@ const IGNORED_FUNCTION_FILE_HEADS = [
   // siteResearchParity holds to RLS on and everything revoked.
   'create table',
   'alter table',
+  // #54: file 10's `review_queue`, kept as a statement for reviewParity to pin.
+  'create or replace view',
 ];
 
 export interface ParsedFunctionSql {

@@ -13,14 +13,22 @@ import { OptionChips } from '../components/OptionChips';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
 import { TokenChips } from '../components/TokenChips';
 import { drawnIcon } from '../components/ConditionIcon';
-import { addCenter, addSite, findSiteTwins, type KnownAddressCountry, type KnownCountry, type SiteTwin } from '../cloud/addToCatalogue';
+import { addCenter, addSite, editCenter, editSite, findSiteTwins, type KnownAddressCountry, type KnownCountry, type SiteTwin } from '../cloud/addToCatalogue';
 import { useAuthSession } from '../cloud/useAuthSession';
+import { usePlaceViewer } from '../cloud/usePlaceViewer';
+import { db } from '../db/client';
+import { queueSuggestion } from '../db/suggestionQueue';
+import { usePlaceRow } from '../db/usePlaceRow';
+import { useTrusted } from '../db/useTrusted';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { toFormNumber } from '../domain/diveFormSchema';
 import { type MapPoint } from '../domain/mapSites';
 import { type PlaceKind } from '../domain/placePicker';
+import { canSave, sharingLine, type SharingChoice } from '../domain/placeSharing';
+import { placeStateOf, type PlaceState } from '../domain/placeState';
 import { ALT_NAMES_MAX, capText, DESCRIPTION_CAP, ONE_LINE_CAP } from '../domain/catalogueCaps';
 import { cleanAltNames } from '../domain/search';
+import { markSuggestionSent, suggestionFields } from '../domain/suggestion';
 import { isOcean, salinityFor, type InheritedValues } from '../domain/siteDefaults';
 import {
   AGENCY_VALUES,
@@ -30,7 +38,10 @@ import {
   SITE_TYPE_VALUES,
   SUITABLE_FOR_VALUES,
   WATER_BODY_VALUES,
+  ACTIVE_CATALOGUE_STATUS,
   type Agency,
+  type DiveCenter,
+  type DiveSite,
   type Entry,
   type Salinity,
   type Service,
@@ -41,7 +52,9 @@ import {
 import {
   formatAltitude,
   formatCoordinates,
+  formatDepth,
   formatPlaceToken,
+  formatPlaceTokens,
   formatSalinity,
   formatSiteTwinMeta,
   formatSuitableFor,
@@ -50,7 +63,7 @@ import {
   NO_FIGURE,
 } from '../format/display';
 import { positionRefusalSentence } from '../format/positionRefusal';
-import { displayNumber, parseAltitudeMetres, storedValueFor, unitLabel } from '../format/units';
+import { displayNumber, displayValueFor, parseAltitudeMetres, storedValueFor, unitLabel } from '../format/units';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { t, useT } from '../i18n';
 import { completePlacePick, firstParam, placePickRequest, pointFromParams, type PlacePick } from '../navigation/placePick';
@@ -194,7 +207,66 @@ function twinHref(id: string, token: string): Href {
  * a wreck's name and year are saved only while *Wreck* is a type (and kept on the page should it
  * be chosen again); other names are saved clean (`cleanAltNames`).
  */
-export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
+export default function NewPlaceScreen({ kind, mode = 'new', id }: { kind: PlaceKind; mode?: 'new' | 'edit' | 'suggest'; id?: string }) {
+  return mode === 'new' ? <PlaceForm kind={kind} mode="new" /> : <PlaceGate kind={kind} mode={mode} id={id ?? null} />;
+}
+
+/** The states a diver can still edit: their own place while it is in review, private, or declined. */
+const EDITABLE: readonly PlaceState[] = ['inReview', 'onlyYours', 'notAdded'];
+
+/**
+ * **The gate of the two pages that open on an existing place** (#54). The route is reachable by URL,
+ * so the page decides for itself whether it is a form. *Edit*: only the viewer's own place that is in
+ * review, only theirs, or not added. *Suggest a correction*: only a live public place, and only for a
+ * signed-in diver — a guest who gets here by URL meets the place's *not found*, the place's own page
+ * being where the sign-in sheet is offered. Anything else — someone else's place in review, a missing
+ * or tombstoned one — is *not found* too, never a writable form, and a read that has not answered yet
+ * says nothing (§10), as `DiveSiteScreen` does.
+ */
+function PlaceGate({ kind, mode, id }: { kind: PlaceKind; mode: 'edit' | 'suggest'; id: string | null }) {
+  useT();
+  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const insets = useSafeAreaInsets();
+  const viewer = usePlaceViewer();
+  const { resolved: authResolved } = useAuthSession();
+  const { place, resolved } = usePlaceRow(kind, id);
+  const state = place === null ? null : placeStateOf(place, viewer);
+  const allowed =
+    place !== null && state !== null && (mode === 'edit' ? EDITABLE.includes(state) : state === 'public' && place.status === ACTIVE_CATALOGUE_STATUS && viewer.signedIn);
+  if (allowed) return <PlaceForm kind={kind} mode={mode} place={place} placeState={state} />;
+  return (
+    <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
+      <Pressable style={styles.newPlaceBack} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
+        <Text style={styles.newPlaceBackLabel}>{t('back.any')}</Text>
+      </Pressable>
+      <View style={styles.centerFill}>{resolved && authResolved && <Text style={styles.messageText}>{t(kind === 'site' ? 'site.notFound' : 'centre.notFound')}</Text>}</View>
+    </View>
+  );
+}
+
+function PlaceForm({
+  kind,
+  mode,
+  place: livePlace = null,
+  placeState = null,
+}: {
+  kind: PlaceKind;
+  mode: 'new' | 'edit' | 'suggest';
+  /** Edit: the row the fields start from. */
+  place?: DiveSite | DiveCenter | null;
+  /** Edit: its state, which the chips and the line under them start from. */
+  placeState?: PlaceState | null;
+}) {
+  // The row as the page opened on it, once: `usePlaceRow` is live, so a pull during the visit must not
+  // move what the fields, the *was* lines and a suggestion are measured against.
+  const [place] = useState(livePlace);
+  const editing = mode === 'edit';
+  const suggesting = mode === 'suggest';
+  // Edit and Suggest both open on an existing row: seeded from it, no hand-back to answer.
+  const existing = place !== null;
+  // The row's own fields, by kind — `place` is a site exactly when `kind` is `site`.
+  const siteRow = kind === 'site' ? (place as DiveSite | null) : null;
+  const centreRow = kind === 'center' ? (place as DiveCenter | null) : null;
   // The subscription that repaints this screen when the diver changes the language (src/i18n).
   useT();
   const scheme = resolveScheme(useColorScheme());
@@ -211,15 +283,20 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
   }>();
   const token = firstParam(params.token) ?? '';
   // Read once, as the picker reads it: completing forgets the token.
-  const [request] = useState(() => placePickRequest(token));
+  // Edit answers no pick: the page is opened from the place's own page.
+  const [request] = useState(() => (existing ? null : placePickRequest(token)));
   const dive = request?.dive ?? null;
 
   // Held to the field's cap (#59): the picker's search takes any length, and `maxLength` cuts no
   // value it is handed, only what is typed.
-  const [name, setName] = useState(() => capText(firstParam(params.name) ?? '', ONE_LINE_CAP));
+  const [name, setName] = useState(() => capText(place?.name ?? firstParam(params.name) ?? '', ONE_LINE_CAP));
   // Empty until the diver asks: a dive hands no position over since #39. Opened from a pin on the
   // picker's map (#30), it starts on that point — one the diver chose, never the phone's unasked.
-  const [openedAt] = useState(() => pointFromParams(firstParam(params.latitude), firstParam(params.longitude)));
+  const [openedAt] = useState(() =>
+    place?.latitude != null && place.longitude != null
+      ? { latitude: place.latitude, longitude: place.longitude }
+      : pointFromParams(firstParam(params.latitude), firstParam(params.longitude)),
+  );
   const [position, setPosition] = useState<MapPoint | null>(openedAt);
   // **Which way the position came** (#30): the phone's fix (*Use current position*) or a point on
   // the map (*Choose on map*, or a pin on the picker's map) — the row that set it shows it.
@@ -227,45 +304,63 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
   // **The water body sets the salinity** (#53), here as on the dive form: the dive's own pair
   // when it handed one over, salt for the ocean, and otherwise fresh *from the water body*.
   const handed: InheritedValues = { waterBody: dive?.waterBody ?? null, salinity: dive?.salinity ?? null };
+  // An edited site starts from its own salinity: nothing is inherited, so none is *from the water body*.
   const [startingSalinity] = useState(() =>
-    salinityFor({ waterBody: dive?.waterBody ?? null, typed: undefined, site: null, inherited: handed }),
+    siteRow !== null
+      ? { value: siteRow.salinity, source: null }
+      : salinityFor({ waterBody: dive?.waterBody ?? null, typed: undefined, site: null, inherited: handed }),
   );
   const [salinity, setSalinity] = useState<Salinity | null>(startingSalinity.value as Salinity | null);
   const [salinityFromWaterBody, setSalinityFromWaterBody] = useState(startingSalinity.source === 'waterBody');
-  const [waterBody, setWaterBody] = useState<WaterBody | null>(dive?.waterBody ?? null);
+  const [waterBody, setWaterBody] = useState<WaterBody | null>(siteRow?.waterBody ?? dive?.waterBody ?? null);
   // A set (#31): every way in the site offers, seeded with the dive's one (`siteFactsFrom`).
-  const [entry, setEntry] = useState<Entry[]>(dive?.entry ?? []);
-  const [description, setDescription] = useState('');
+  const [entry, setEntry] = useState<Entry[]>(siteRow?.entry ?? dive?.entry ?? []);
+  const [description, setDescription] = useState(place?.description ?? '');
   // A site's facts beyond the dive's three.
-  const [siteTypes, setSiteTypes] = useState<SiteType[]>([]);
-  const [suitableFor, setSuitableFor] = useState<SuitableFor | null>(null);
-  const [depth, setDepth] = useState('');
+  const [siteTypes, setSiteTypes] = useState<SiteType[]>(siteRow?.siteTypes ?? []);
+  const [suitableFor, setSuitableFor] = useState<SuitableFor | null>(siteRow?.suitableFor ?? null);
+  const [depth, setDepth] = useState(() => {
+    const shown = displayValueFor('depth', siteRow?.maxDepthM ?? null, units);
+    return shown === null ? '' : String(shown);
+  });
   // Typed in the diver's units, or filled from the GPS offer below; stored as whole metres.
-  const [altitude, setAltitude] = useState('');
+  const [seededAltitude] = useState(() =>
+    siteRow?.altitudeM == null ? '' : String(displayNumber('altitude', siteRow.altitudeM, units)),
+  );
+  const [altitude, setAltitude] = useState(seededAltitude);
   // The last fix's altitude in metres, offered under the row until tapped — never written into it
   // unasked (the owner's call: a diver often logs a dive somewhere else than the site). Null for a
   // fix that carried none (always on Android), and before any press.
   const [altitudeOffer, setAltitudeOffer] = useState<number | null>(null);
-  const [wreckName, setWreckName] = useState('');
-  const [wreckYear, setWreckYear] = useState('');
+  const [wreckName, setWreckName] = useState(siteRow?.wreckName ?? '');
+  const [wreckYear, setWreckYear] = useState(siteRow?.wreckSunkYear == null ? '' : String(siteRow.wreckSunkYear));
   // One empty row to type into; *+ Add a name* appends another. Rows are never removed or
   // reordered — a blank one is simply not saved — so a row's index is its identity.
-  const [altNames, setAltNames] = useState<string[]>(['']);
+  const [altNames, setAltNames] = useState<string[]>(siteRow !== null && siteRow.altNames.length > 0 ? [...siteRow.altNames] : ['']);
   // A centre's.
-  const [address, setAddress] = useState('');
-  const [website, setWebsite] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [openingHours, setOpeningHours] = useState('');
-  const [services, setServices] = useState<Service[]>([]);
-  const [agencies, setAgencies] = useState<Agency[]>([]);
+  const [address, setAddress] = useState(centreRow?.address ?? '');
+  const [website, setWebsite] = useState(centreRow?.website ?? '');
+  const [phone, setPhone] = useState(centreRow?.phone ?? '');
+  const [email, setEmail] = useState(centreRow?.email ?? '');
+  const [openingHours, setOpeningHours] = useState(centreRow?.openingHours ?? '');
+  const [services, setServices] = useState<Service[]>(centreRow?.services ?? []);
+  const [agencies, setAgencies] = useState<Agency[]>(centreRow?.agencies ?? []);
   // §2.2: open exactly when the group holds a value, decided as the page opens. Everything starts
   // empty but what the dive handed *The site*, so that is the one group that can open.
   const [opened, setOpened] = useState<Record<PlaceGroup, boolean>>(() => ({
-    site: salinity !== null || waterBody !== null || entry.length > 0,
-    otherNames: false,
-    contact: false,
-    services: false,
+    site:
+      salinity !== null ||
+      waterBody !== null ||
+      entry.length > 0 ||
+      siteTypes.length > 0 ||
+      suitableFor !== null ||
+      depth !== '' ||
+      altitude !== '' ||
+      wreckName !== '' ||
+      wreckYear !== '',
+    otherNames: siteRow !== null && siteRow.altNames.length > 0,
+    contact: [website, phone, email, openingHours].some((text) => text !== ''),
+    services: services.length > 0 || agencies.length > 0,
   }));
   const [locating, setLocating] = useState(false);
   const [positionNote, setPositionNote] = useState<string | null>(null);
@@ -298,9 +393,15 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
   // has closed.
   const latitude = position?.latitude ?? null;
   const longitude = position?.longitude ?? null;
-  const [looked, setLooked] = useState<KnownCountry | null>(null);
+  // Edit starts from the row's own country for its own position, so an unanswered geocode (no
+  // signal) never replaces it with nothing; moving the pin asks again.
+  const [looked, setLooked] = useState<KnownCountry | null>(() =>
+    existing && openedAt !== null ? { ...openedAt, country: place.country ?? null } : null,
+  );
   useEffect(() => {
     if (latitude === null || longitude === null) return;
+    // The edited row's own point is answered already (above).
+    if (existing && place?.latitude === latitude && place?.longitude === longitude) return;
     let current = true;
     void countryFor(latitude, longitude).then((country) => {
       if (current) setLooked({ latitude, longitude, country });
@@ -308,7 +409,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
     return () => {
       current = false;
     };
-  }, [latitude, longitude]);
+  }, [latitude, longitude, existing, place]);
   // The answer for the position on screen, or none while that position has not been answered for:
   // what the *Country* row reads, and what Save hands on.
   const shown = looked !== null && looked.latitude === latitude && looked.longitude === longitude ? looked : null;
@@ -319,8 +420,11 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
   // text. Never for a site, never while there is a position (the pin's answer wins), and the page
   // closing drops an answer still out (`alive`).
   const trimmedAddress = address.trim();
-  const [addressLooked, setAddressLooked] = useState<KnownAddressCountry | null>(null);
-  const addressAsked = useRef<string | null>(null);
+  // Edit: a centre with an address and no pin starts from the row's own country for that address.
+  const [addressLooked, setAddressLooked] = useState<KnownAddressCountry | null>(() =>
+    existing && centreRow !== null && openedAt === null && trimmedAddress !== '' ? { address: trimmedAddress, country: centreRow.country ?? null } : null,
+  );
+  const addressAsked = useRef<string | null>(addressLooked?.address ?? null);
   // The lookup still out, so Save waits for it rather than asking a second time.
   const addressPending = useRef<{ address: string; answer: Promise<string | null> } | null>(null);
   const askAddress = () => {
@@ -339,6 +443,16 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
 
   const trimmed = capText(name.trim(), ONE_LINE_CAP).trimEnd();
   const guest = resolved && session === null;
+  // Who sees it (#54): only a signed-in diver has the choice, *Everyone* by default. A guest has none
+  // and shares nothing — their place is private until they sign in and share it from its page. While
+  // the session resolves nobody knows which of the two this is, so Save waits (`unavailable`).
+  const diver = resolved && session !== null;
+  const trusted = useTrusted();
+  // New: *Everyone*. Edit: what the place is now — in review is shared; private (declined or not) is not.
+  const startingChoice: SharingChoice = editing && placeState !== 'inReview' ? 'onlyMe' : 'everyone';
+  const [choice, setChoice] = useState<SharingChoice>(startingChoice);
+  // A suggestion has no chips: sharing is not its business.
+  const sharing: SharingChoice | null = diver && !suggesting ? choice : null;
   const wreck = siteTypes.includes('wreck');
 
   const groupProps = (group: PlaceGroup) => ({
@@ -453,10 +567,97 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
     });
   };
 
+  // The other names as the row will hold them — and so as the question is asked about them.
+  // Each cut first, then cleaned (#59): two names that differ only past the cap, or one that is
+  // the name itself once cut, are the same name to the server, so they are to this list too.
+  const othersNow = () =>
+    cleanAltNames(
+      trimmed,
+      altNames.map((other) => capText(other.trim(), ONE_LINE_CAP)),
+    ).slice(0, ALT_NAMES_MAX);
+  // The row as the page holds it now: what Save writes, and what a suggestion is measured against.
+  const siteFactsFor = (at: MapPoint | null, others: string[]) => ({
+    name: trimmed,
+    latitude: at?.latitude ?? null,
+    longitude: at?.longitude ?? null,
+    entry,
+    salinity,
+    waterBody,
+    description: textOrNull(description, DESCRIPTION_CAP),
+    siteTypes,
+    suitableFor,
+    // Typed in the diver's units, stored in metres (§6): an imperial diver's 100 is 30.48 m. An
+    // edited depth the diver left alone keeps its stored figure, not its rounded display.
+    maxDepthM: storedValueFor('depth', toFormNumber(depth), siteRow?.maxDepthM, units),
+    // Left as seeded, the stored figure stands: the field shows it rounded (an imported 412.5), and a
+    // rounded figure is not a change.
+    altitudeM: altitude === seededAltitude && siteRow?.altitudeM != null ? siteRow.altitudeM : parseAltitudeMetres(altitude, units),
+    // Asked only while *Wreck* is a type, and so saved only then.
+    wreckName: wreck ? textOrNull(wreckName, ONE_LINE_CAP) : null,
+    wreckSunkYear: wreck && wreckYear !== '' ? Number(wreckYear) : null,
+    altNames: others,
+  });
+  const centreInputFor = (at: MapPoint | null) => ({
+    name: trimmed,
+    latitude: at?.latitude ?? null,
+    longitude: at?.longitude ?? null,
+    website: textOrNull(website, ONE_LINE_CAP),
+    address: textOrNull(address, ONE_LINE_CAP),
+    phone: textOrNull(phone, ONE_LINE_CAP),
+    email: textOrNull(email, ONE_LINE_CAP),
+    openingHours: textOrNull(openingHours, ONE_LINE_CAP),
+    description: textOrNull(description, DESCRIPTION_CAP),
+    services,
+    agencies,
+  });
+
+  // **Suggest a correction** (#54, strip 5): the note, and the fields the page now holds that differ
+  // from the public row. The country is the page's answer for its position, so a moved pin can carry
+  // the new one; an unanswered lookup says nothing rather than clearing it.
+  const [note, setNote] = useState('');
+  const changed: Record<string, unknown> =
+    suggesting && place !== null
+      ? suggestionFields(kind, place, {
+          ...(kind === 'site' ? siteFactsFor(position, othersNow()) : centreInputFor(position)),
+          // A field the page hides keeps its stored value: never proposed as cleared.
+          ...(kind === 'site' && !wreck ? { wreckName: undefined, wreckSunkYear: undefined } : {}),
+          country: country ?? undefined,
+        })
+      : {};
+  const nothingToSend = Object.keys(changed).length === 0 && note.trim() === '';
+  // *was …* under a field the diver changed, with the old value as the page would have shown it.
+  const was = (wire: string, shown: string | null | undefined): string | undefined => (wire in changed ? t('suggest.was', { value: shown ?? NO_FIGURE }) : undefined);
+  const wasText = (shown: string | null | undefined) => (shown === null || shown === undefined || shown.trim() === '' ? null : shown);
+
+  const send = async () => {
+    if (leaving.current || inFlight.current || place === null || nothingToSend) return;
+    inFlight.current = true;
+    setSaving(true);
+    setFailed(false);
+    try {
+      await queueSuggestion(db, {
+        kind,
+        placeId: place.id,
+        fields: changed,
+        note: textOrNull(note, DESCRIPTION_CAP),
+      });
+    } catch {
+      if (!alive.current || leaving.current) return;
+      setFailed(true);
+      return release();
+    }
+    // The place's page says *sent* when it comes back into view, even if this one was left meanwhile.
+    markSuggestionSent(place.id);
+    if (!alive.current) return;
+    leave(() => router.back());
+  };
+
   const save = async () => {
     // Not while the device is still answering *Use current position*: the row would be written
     // without the position the diver asked for, and the fix would land on a page already closing.
-    if (leaving.current || inFlight.current || asking.current || trimmed === '') return;
+    // Nor while the session is still resolving: a signed-in diver would have no chips yet, and the
+    // place would be written *Only me* without their choosing it (PR #127's review).
+    if (!resolved || leaving.current || inFlight.current || asking.current || !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null })) return;
     inFlight.current = true;
     setSaving(true);
     setFailed(false);
@@ -465,12 +666,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
     // The *Country* row's answer, about exactly `at` (the position cannot move while Save is out).
     const known = shown ?? undefined;
     // The other names as the row will hold them — and so as the question is asked about them.
-    // Each cut first, then cleaned (#59): two names that differ only past the cap, or one that is
-    // the name itself once cut, are the same name to the server, so they are to this list too.
-    const others = cleanAltNames(
-      trimmed,
-      altNames.map((other) => capText(other.trim(), ONE_LINE_CAP)),
-    ).slice(0, ALT_NAMES_MAX);
+    const others = othersNow();
     // An address answer still out for the very address on screen is waited for (the geocoder bounds it).
     let addressAnswer = fromAddress;
     if (kind === 'center' && addressAnswer === null && latitude === null && addressPending.current?.address === trimmedAddress) {
@@ -480,7 +676,8 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
       if (!alive.current || leaving.current) return;
     }
 
-    if (kind === 'site' && matches.length === 0) {
+    // Not in Edit: the place exists, and duplicates are the admin's to merge (§10).
+    if (!editing && kind === 'site' && matches.length === 0) {
       const found = await findSiteTwins(trimmed, others, at);
       // Closed, or `‹ Back` pressed while the check was out: nothing is written.
       if (!alive.current || leaving.current) return;
@@ -490,48 +687,30 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
       }
     }
 
+    // *Everyone* goes up to be checked (a trusted diver's answers `active`); anything else stays private.
+    const placeStatus = sharing === 'everyone' ? 'pending' : 'private';
+    // Edit restates the status only when the chips moved — the server's decision (`active`,
+    // `pending`) is not the phone's to restate — and a guest has no chips, so never.
+    const editSharing = sharing === null || sharing === startingChoice ? null : placeStatus;
     let id: string;
     try {
-      id =
-        kind === 'site'
-          ? await addSite(
-              {
-                name: trimmed,
-                latitude: at?.latitude ?? null,
-                longitude: at?.longitude ?? null,
-                entry,
-                salinity,
-                waterBody,
-                description: textOrNull(description, DESCRIPTION_CAP),
-                siteTypes,
-                suitableFor,
-                // Typed in the diver's units, stored in metres (§6): an imperial diver's 100 is 30.48 m.
-                maxDepthM: storedValueFor('depth', toFormNumber(depth), null, units),
-                altitudeM: parseAltitudeMetres(altitude, units),
-                // Asked only while *Wreck* is a type, and so saved only then.
-                wreckName: wreck ? textOrNull(wreckName, ONE_LINE_CAP) : null,
-                wreckSunkYear: wreck && wreckYear !== '' ? Number(wreckYear) : null,
-                altNames: others,
-              },
-              known,
-            )
-          : await addCenter(
-              {
-                name: trimmed,
-                latitude: at?.latitude ?? null,
-                longitude: at?.longitude ?? null,
-                website: textOrNull(website, ONE_LINE_CAP),
-                address: textOrNull(address, ONE_LINE_CAP),
-                phone: textOrNull(phone, ONE_LINE_CAP),
-                email: textOrNull(email, ONE_LINE_CAP),
-                openingHours: textOrNull(openingHours, ONE_LINE_CAP),
-                description: textOrNull(description, DESCRIPTION_CAP),
-                services,
-                agencies,
-              },
-              known,
-              addressAnswer ?? undefined,
-            );
+      if (kind === 'site') {
+        const facts = siteFactsFor(at, others);
+        if (editing && place !== null) {
+          id = place.id;
+          await editSite(id, facts, editSharing, known);
+        } else {
+          id = await addSite(facts, placeStatus, known);
+        }
+      } else {
+        const input = centreInputFor(at);
+        if (editing && place !== null) {
+          id = place.id;
+          await editCenter(id, input, editSharing, known, addressAnswer ?? undefined);
+        } else {
+          id = await addCenter(input, placeStatus, known, addressAnswer ?? undefined);
+        }
+      }
     } catch {
       if (!alive.current || leaving.current) return;
       setFailed(true);
@@ -550,11 +729,17 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
     leave(() => router.push(twinHref(match.id, token)));
   };
 
-  const unavailable = trimmed === '';
+  const unavailable =
+    !resolved || (suggesting ? nothingToSend : !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null }));
   const shut = saving || locating || unavailable;
+  const sharingNote = sharingLine({ kind, mode: editing ? 'edit' : 'new', state: placeState, choice, trusted, hasPosition: position !== null });
   const saveLabel = saving
     ? t('newPlace.saving')
-    : matches.length > 0
+    : suggesting
+      ? t('suggest.send')
+      : editing
+      ? t('newPlace.saveChanges')
+      : matches.length > 0
       ? t('newPlace.saveAnyway')
       : t(kind === 'site' ? 'newPlace.saveSite' : 'newPlace.saveCenter');
 
@@ -565,8 +750,8 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
       style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <Pressable style={styles.newPlaceBack} onPress={back} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
-        <Text style={styles.newPlaceBackLabel}>{t('back.any')}</Text>
+      <Pressable style={styles.newPlaceBack} onPress={back} accessibilityRole="button" accessibilityLabel={t(editing || suggesting ? 'back.cancelLabel' : 'back.anyLabel')}>
+        <Text style={styles.newPlaceBackLabel}>{t(editing || suggesting ? 'back.cancel' : 'back.any')}</Text>
       </Pressable>
       <RevealingScrollView
         style={styles.newPlaceScroll}
@@ -575,11 +760,32 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
       >
         <View style={styles.newPlaceHeader}>
           <Text style={styles.newPlaceHeading} accessibilityRole="header">
-            {t(kind === 'site' ? 'newPlace.titleSite' : 'newPlace.titleCenter')}
+            {suggesting ? t('place.suggest') : editing ? t(`newPlace.edit.${kind}`) : t(kind === 'site' ? 'newPlace.titleSite' : 'newPlace.titleCenter')}
           </Text>
-          <Text style={styles.newPlaceHeaderNote}>{t('newPlace.required')}</Text>
-          {guest && <Text style={styles.newPlaceHeaderNote}>{t('newPlace.guestNote')}</Text>}
+          {suggesting ? (
+            <Text style={styles.newPlaceHeaderNote}>{t(`suggest.head.${kind}`)}</Text>
+          ) : (
+            <>
+              <Text style={styles.newPlaceHeaderNote}>{t(guest ? 'newPlace.requiredGuest' : 'newPlace.required')}</Text>
+              {guest && <Text style={styles.newPlaceHeaderNote}>{t('newPlace.guestNote')}</Text>}
+            </>
+          )}
         </View>
+        {/* The note comes first (strip 5): what the diver knows that no field holds. Only Ponor reads it. */}
+        {suggesting && (
+          <FormField
+            label={t('suggest.note')}
+            value={note}
+            onChange={setNote}
+            scheme={scheme}
+            multiline
+            caption={t('suggest.noteHint')}
+            placeholder={t('newPlace.optional')}
+            autoCapitalize="sentences"
+            editable={!saving}
+            maxLength={DESCRIPTION_CAP}
+          />
+        )}
         <FormField
           label={t('newPlace.name')}
           value={name}
@@ -594,23 +800,27 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
           // limit here instead of losing text when the server cuts it; Save holds to it as well.
           maxLength={ONE_LINE_CAP}
         />
+        <WasLine message={was('name', place?.name)} styles={styles} />
         {kind === 'center' && (
-          // One free-text line, directly under the name as the canvas draws it. Never corrected: a
-          // street the keyboard does not know is still the street (M3n's finding about names).
-          <FormField
-            label={t('field.address')}
-            value={address}
-            onChange={setAddress}
-            onBlur={askAddress}
-            scheme={scheme}
-            placeholder={t('newPlace.optional')}
-            autoCapitalize="words"
-            autoCorrect={false}
-            spellCheck={false}
-            {...NOT_THE_DIVERS}
-            editable={!saving}
-            maxLength={ONE_LINE_CAP}
-          />
+          <>
+            {/* One free-text line, directly under the name as the canvas draws it. Never corrected: a
+                street the keyboard does not know is still the street (M3n's finding about names). */}
+            <FormField
+              label={t('field.address')}
+              value={address}
+              onChange={setAddress}
+              onBlur={askAddress}
+              scheme={scheme}
+              placeholder={t('newPlace.optional')}
+              autoCapitalize="words"
+              autoCorrect={false}
+              spellCheck={false}
+              {...NOT_THE_DIVERS}
+              editable={!saving}
+              maxLength={ONE_LINE_CAP}
+            />
+            <WasLine message={was('address', wasText(centreRow?.address))} styles={styles} />
+          </>
         )}
         {/* Public, and said so: what a diver opens a place to learn. 2,000 characters at most (#59). */}
         <FormField
@@ -625,6 +835,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
           editable={!saving}
           maxLength={DESCRIPTION_CAP}
         />
+        <WasLine message={was('description', wasText(place?.description))} styles={styles} />
         <View style={styles.newPlaceSectionHeader}>
           <Text style={styles.newPlaceSectionTitle}>{t('newPlace.position')}</Text>
         </View>
@@ -649,6 +860,14 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
           onChooseOnMap={Platform.OS === 'web' ? null : chooseOnMap}
         />
         <FieldNote message={positionNote ?? undefined} scheme={scheme} />
+        <WasLine
+          message={
+            place !== null && 'latitude' in changed
+              ? t('suggest.was', { value: formatCoordinates(place.latitude, place.longitude) ?? NO_FIGURE })
+              : undefined
+          }
+          styles={styles}
+        />
         {/* Read-only: what the position says, in the stored ISO code a site's own page shows. */}
         <View style={styles.formField}>
           <View style={styles.formFieldRow}>
@@ -683,22 +902,26 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 layout="tiles"
                 icon={drawnIcon('waterBody')}
               />
+              <WasLine message={was('water_body', formatWaterBody(siteRow?.waterBody ?? null))} styles={styles} />
               {/* After the water body, and not at all for the ocean, whose salinity is salt
                   (#53, as on the dive form): the value is still the page's, and saved. */}
               {!isOcean(waterBody) && (
-                <OptionChips
-                  label={t('field.salinity')}
-                  value={salinity}
-                  options={SALINITY_VALUES}
-                  displayLabel={(option) => formatSalinity(option) ?? option}
-                  onChange={(chosen) => {
-                    setSalinity(chosen === '' ? null : chosen);
-                    setSalinityFromWaterBody(false);
-                  }}
-                  scheme={scheme}
-                  caption={salinityFromWaterBody ? t('field.fromWaterBody') : fromDive(salinity, dive?.salinity)}
-                  disabled={saving}
-                />
+                <>
+                  <OptionChips
+                    label={t('field.salinity')}
+                    value={salinity}
+                    options={SALINITY_VALUES}
+                    displayLabel={(option) => formatSalinity(option) ?? option}
+                    onChange={(chosen) => {
+                      setSalinity(chosen === '' ? null : chosen);
+                      setSalinityFromWaterBody(false);
+                    }}
+                    scheme={scheme}
+                    caption={salinityFromWaterBody ? t('field.fromWaterBody') : fromDive(salinity, dive?.salinity)}
+                    disabled={saving}
+                  />
+                  <WasLine message={was('salinity', formatSalinity(siteRow?.salinity ?? null))} styles={styles} />
+                </>
               )}
               {/* Every way in the site offers (#31): a set, as *Site type* is. Tiles with their
                   drawings since issue #6, as the dive form's single entry is; *other* is a word. */}
@@ -714,6 +937,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 layout="tiles"
                 icon={drawnIcon('entry')}
               />
+              <WasLine message={was('entry', formatPlaceTokens('entry', siteRow?.entry))} styles={styles} />
               <TokenChips
                 label={t('field.siteTypes')}
                 values={siteTypes}
@@ -726,6 +950,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 layout="tiles"
                 icon={drawnIcon('siteType')}
               />
+              <WasLine message={was('site_types', formatPlaceTokens('siteTypes', siteRow?.siteTypes))} styles={styles} />
               <OptionChips
                 label={t('field.suitableFor')}
                 value={suitableFor}
@@ -735,6 +960,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 scheme={scheme}
                 disabled={saving}
               />
+              <WasLine message={was('suitable_for', formatSuitableFor(siteRow?.suitableFor ?? null))} styles={styles} />
               {/* The site's own depth, never the dive's (§2.3): typed, in the diver's units. A
                   figure, so mono — and in ink, as the site page draws it. */}
               <FormField
@@ -747,6 +973,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 unit={unitLabel('depth', units)}
                 editable={!saving}
               />
+              <WasLine message={was('max_depth_m', formatDepth(siteRow?.maxDepthM ?? null, units))} styles={styles} />
               {/* A height above sea level, never a depth: typed, or taken from the fix's offer below,
                   in the diver's units, below sea level allowed (so the minus is on the keypad). */}
               <FormField
@@ -759,6 +986,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 unit={unitLabel('altitude', units)}
                 editable={!saving}
               />
+              <WasLine message={was('altitude_m', formatAltitude(siteRow?.altitudeM ?? null, units))} styles={styles} />
               {/* The GPS altitude, offered rather than written (#31, round 4): + Add a name's quiet
                   pill at the row's trailing end, a button labelled by its own words. */}
               {offering && offerLabel !== null && (
@@ -792,6 +1020,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                     editable={!saving}
                     maxLength={ONE_LINE_CAP}
                   />
+                  <WasLine message={was('wreck_name', wasText(siteRow?.wreckName))} styles={styles} />
                   <FormField
                     label={t('field.wreckSunkYear')}
                     value={wreckYear}
@@ -802,6 +1031,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                     mono
                     editable={!saving}
                   />
+                  <WasLine message={was('wreck_sunk_year', siteRow?.wreckSunkYear == null ? null : String(siteRow.wreckSunkYear))} styles={styles} />
                 </>
               )}
             </FormGroup>
@@ -822,6 +1052,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                   maxLength={ONE_LINE_CAP}
                 />
               ))}
+              <WasLine message={was('alt_names', wasText(siteRow?.altNames.join(', ')))} styles={styles} />
               {/* Ten other names at most (#59): the server keeps no more, so the tenth row is the last. */}
               {altNames.length < ALT_NAMES_MAX && (
                 <View style={styles.newPlaceAddNames}>
@@ -858,6 +1089,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 editable={!saving}
                 maxLength={ONE_LINE_CAP}
               />
+              <WasLine message={was('website', wasText(centreRow?.website))} styles={styles} />
               {/* The shop's number and email, not the diver's: both opt out of AutoFill, as the
                   address does (`NOT_THE_DIVERS`). */}
               <FormField
@@ -871,6 +1103,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 editable={!saving}
                 maxLength={ONE_LINE_CAP}
               />
+              <WasLine message={was('phone', wasText(centreRow?.phone))} styles={styles} />
               <FormField
                 label={t('field.email')}
                 value={email}
@@ -885,6 +1118,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 editable={!saving}
                 maxLength={ONE_LINE_CAP}
               />
+              <WasLine message={was('email', wasText(centreRow?.email))} styles={styles} />
               <FormField
                 label={t('field.openingHours')}
                 value={openingHours}
@@ -894,6 +1128,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 editable={!saving}
                 maxLength={ONE_LINE_CAP}
               />
+              <WasLine message={was('opening_hours', wasText(centreRow?.openingHours))} styles={styles} />
             </FormGroup>
             <FormGroup title={t('place.services')} hint={t('newPlace.servicesHint')} {...groupProps('services')}>
               <TokenChips
@@ -905,6 +1140,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 scheme={scheme}
                 disabled={saving}
               />
+              <WasLine message={was('services', formatPlaceTokens('services', centreRow?.services))} styles={styles} />
               <TokenChips
                 label={t('field.agencies')}
                 values={agencies}
@@ -914,6 +1150,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 scheme={scheme}
                 disabled={saving}
               />
+              <WasLine message={was('agencies', formatPlaceTokens('agencies', centreRow?.agencies))} styles={styles} />
             </FormGroup>
           </>
         )}
@@ -953,9 +1190,29 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
       )}
 
       <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}>
+        {sharing !== null && (
+          <View style={styles.newPlaceSharing}>
+            <OptionChips
+              label={t(`newPlace.whoSees.${kind}`)}
+              value={sharing}
+              options={SHARING_CHOICES}
+              displayLabel={(option) => t(option === 'everyone' ? 'newPlace.everyone' : 'newPlace.onlyMe')}
+              // Pressing the chosen chip clears it; there is no cleared state here, so it stays.
+              onChange={(chosen) => chosen !== '' && setChoice(chosen)}
+              scheme={scheme}
+              disabled={saving}
+            />
+            <Text style={sharingNote.ink ? styles.newPlaceNoteInk : styles.newPlaceNoteText}>{t(sharingNote.key)}</Text>
+          </View>
+        )}
+        {suggesting && nothingToSend && (
+          <View style={styles.newPlaceNote}>
+            <Text style={styles.newPlaceNoteText}>{t('suggest.nothing')}</Text>
+          </View>
+        )}
         <Pressable
           style={[styles.action, unavailable && styles.newPlaceSaveUnavailable]}
-          onPress={() => void save()}
+          onPress={() => void (suggesting ? send() : save())}
           disabled={shut}
           accessibilityRole="button"
           accessibilityLabel={saveLabel}
@@ -967,6 +1224,13 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
     </KeyboardAvoidingView>
   );
 }
+
+/** *was …* under a field the diver changed (strip 5): mono, muted, at the row's trailing edge. */
+function WasLine({ message, styles }: { message: string | undefined; styles: Styles }) {
+  return message === undefined ? null : <Text style={styles.suggestionWas}>{message}</Text>;
+}
+
+const SHARING_CHOICES: readonly SharingChoice[] = ['everyone', 'onlyMe'];
 
 /**
  * *Use current position* — drawn as the *Show on map* card (`MapCard`, on the dive detail, site and

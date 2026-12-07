@@ -280,6 +280,10 @@ export const en = {
     /** What a row is called when the thing behind it has no name of its own, plus what a screen
      * reader is told a map mark is. */
     place: {
+      /** The top row's trailing word on a place's page: *Edit* on the diver's own place that is not
+       * public, *Suggest a correction* on a public one (#54). */
+      edit: 'Edit',
+      suggest: 'Suggest a correction',
       unnamedSite: 'Unnamed site',
       unnamedCenter: 'Unnamed centre',
       siteMark: '{{name}}, dive site',
@@ -629,7 +633,7 @@ export const en = {
       deleteAccount: 'Delete account',
       deleteAccountTitle: 'Delete your account?',
       deleteAccountBody:
-        'Your account and everything in it — dives, certifications, gear — is deleted for good, on every device. The dive sites and centres you added stay in the community catalogue, and nobody can edit them again, including you if you sign up afresh. This can’t be undone.',
+        'Your account and everything in it — dives, certifications, gear, and the places you kept to yourself or we didn’t add — is deleted for good, on every device. The dive sites and centres you shared stay in the community catalogue, those still in review too. This can’t be undone.',
       /** Said afterwards, to someone who no longer has an account — §7.4's adoption sentence's
        * own shape: a statement about what already happened, with nothing to dismiss. */
       accountDeleted: 'Your account is deleted, and its logbook with it.',
@@ -690,7 +694,24 @@ export const en = {
     suggest: {
       buddy: 'Your buddies',
       guide: 'Your guides',
-    } satisfies Record<InlineSuggestedField, string>,
+      /** The sheet a guest meets on *Suggest a correction* (#54): suggestions need an account. */
+      guestSheet: 'Suggestions come from signed-in divers.',
+      /** *Suggest a correction* (#54, strip 5): the note comes first, a changed field says what it was. */
+      head: {
+        site: 'Only what you change is sent, with your note. The site stays as it is until we accept it.',
+        center: 'Only what you change is sent, with your note. The centre stays as it is until we accept it.',
+      },
+      note: 'Note',
+      noteHint: 'only Ponor reads it',
+      was: 'was {{value}}',
+      send: 'Send suggestion',
+      nothing: 'Change something or write a note to send it.',
+      /** The one-time line at the top of the place's page after *Send suggestion*. */
+      sent: {
+        site: 'Suggestion sent. Thank you — the site changes once we accept it.',
+        center: 'Suggestion sent. Thank you — the centre changes once we accept it.',
+      },
+    } satisfies Record<InlineSuggestedField, string> & Record<string, unknown>,
 
     /**
      * Issue #46's explanations: the sheet a field's ⓘ opens, and the working a computed figure on
@@ -1435,6 +1456,8 @@ export const en = {
       provenance: {
         community: 'community',
         yours: 'added by you',
+        inReview: 'in review',
+        onlyYours: 'only yours',
         phoneOnly: 'on this phone only · not shared yet',
       } satisfies Record<Provenance, string>,
       dived: 'dived',
@@ -1483,8 +1506,34 @@ export const en = {
     newPlace: {
       titleSite: 'New dive site',
       titleCenter: 'New dive centre',
-      required: 'the name is the only thing required',
-      guestNote: 'Kept on this phone. It joins the community map when you sign in.',
+      required: 'the name is required, and the position to share it',
+      requiredGuest: 'the name is the only thing required',
+      guestNote: 'Only yours, on this phone. You can share it with the community from its page once you sign in.',
+      /** The chips' label, their two words, and the line under them (#54). A centre is *he* in Czech. */
+      whoSees: { site: 'Who sees it', center: 'Who sees it' },
+      everyone: 'Everyone',
+      onlyMe: 'Only me',
+      sharing: {
+        needsPosition: 'Others need to know where it is. Add its position above, or choose Only me.',
+        site: {
+          everyone: 'Others see it once it’s checked. Until then only you do, and you can change anything.',
+          trusted: 'Others see it as soon as it syncs.',
+          onlyMe: 'Only you see it. You can share it later from its page.',
+          onlyMeShort: 'Only you see it.',
+          inReview: 'In review. Others see it once we approve it.',
+          leaveReview: 'It comes out of review. Only you see it.',
+        },
+        center: {
+          everyone: 'Others see it once it’s checked. Until then only you do, and you can change anything.',
+          trusted: 'Others see it as soon as it syncs.',
+          onlyMe: 'Only you see it. You can share it later from its page.',
+          onlyMeShort: 'Only you see it.',
+          inReview: 'In review. Others see it once we approve it.',
+          leaveReview: 'It comes out of review. Only you see it.',
+        },
+      },
+      edit: { site: 'Edit dive site', center: 'Edit centre' },
+      saveChanges: 'Save changes',
       name: 'Name',
       position: 'Position',
       useCurrentPosition: 'Use current position',
@@ -1537,6 +1586,37 @@ export const en = {
     /** Issue #24's offer — the card on the empty logbook and at the top of Settings while nobody
      * is signed in. Its title promises no backup: where it first appears there is nothing to back
      * up yet. */
+    /**
+     * A place's own page says where it stands (#54): the card's title and sentence per state, the
+     * *Share* button and what it waits for, a guest's sheet, and the admin's note on a declined place.
+     */
+    placeState: {
+      title: { inReview: 'In review', onlyYours: 'Only yours', notAdded: 'Not added to the community' },
+      text: {
+        site: {
+          inReview: 'Only you see this site until we approve it. Until then you can change anything under Edit.',
+          onlyYours:
+            'Nobody else sees this site. Share it, and other divers can find it and log their dives here.',
+          notAdded:
+            'We looked at this site and decided not to add it to the community. It stays yours: only you see it, and your dives keep it.',
+        },
+        center: {
+          inReview: 'Only you see this centre until we approve it. Until then you can change anything under Edit.',
+          onlyYours:
+            'Nobody else sees this centre. Share it, and other divers can find it and name it on their dives.',
+          notAdded:
+            'We looked at this centre and decided not to add it to the community. It stays yours: only you see it, and your dives keep it.',
+        },
+      },
+      share: 'Share with the community',
+      shareNeedsPosition: {
+        site: 'Others need to know where it is. Add its position under Edit first.',
+        center: 'Others need to know where it is. Add its position under Edit first.',
+      },
+      guestShare: 'Places are shared by signed-in divers.',
+      ourNote: 'Our note',
+    },
+
     accountOffer: {
       title: 'Better with an account',
       optional: 'Totally optional — Ponor works fully without one.',

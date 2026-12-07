@@ -79,6 +79,8 @@ const rock = (over: Partial<DiveSite> = {}): DiveSite => ({
   research: null,
   notice: null,
   source: null,
+  rejectedAt: null,
+  rejectionNote: null,
   altitudeM: null,
   createdBy: null,
   status: 'active',
@@ -298,6 +300,21 @@ it('says when nothing matches, which is not the same as having none', async () =
 // --- Marks and regions (#93) ---------------------------------------------------------------------
 
 /** Research's mark leads a row's line: the directory has no provenance word to stand after. */
+it('says in review or only yours for the signed-in diver\u2019s own places, and nothing for a guest\u2019s view of the community\u2019s', async () => {
+  mockUseAuthSession.mockReturnValue({ session: { user: { id: 'me' } } as never, resolved: true });
+  mockUseDiveSites.mockReturnValue(
+    catalogueState([
+      rock({ name: 'Alfa', country: 'CZ', createdBy: 'me', status: 'pending' }),
+      rock({ name: 'Beta', country: 'CZ', createdBy: 'me', status: 'private' }),
+      rock({ name: 'Gama', country: 'CZ', createdBy: 'someone', status: 'active' }),
+    ]),
+  );
+  const text = textIn(await show());
+  expect(text).toContain('in review · CZ');
+  expect(text).toContain('only yours · CZ');
+  expect(text).toContain('CZ');
+});
+
 it('says a place is unconfirmed or diving prohibited, first in its line', async () => {
   mockUseDiveSites.mockReturnValue(
     catalogueState([

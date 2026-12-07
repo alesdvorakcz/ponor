@@ -8,6 +8,8 @@ const place = (over: Partial<PickerPlace> & { id: string }): PickerPlace => ({
   longitude: null,
   createdBy: null,
   dirty: false,
+  status: 'active',
+  rejectedAt: null,
   ...over,
 });
 
@@ -509,13 +511,27 @@ describe('marks, regions and ranking', () => {
 describe('provenanceOf', () => {
   it('signed in: your own and your pending rows are yours, the rest community', () => {
     expect(provenanceOf(place({ id: 'a', createdBy: 'me' }), me)).toBe('yours');
-    expect(provenanceOf(place({ id: 'a', dirty: true }), me)).toBe('yours');
+    expect(provenanceOf(place({ id: 'a', dirty: true, status: 'pending' }), me)).toBe('inReview');
     expect(provenanceOf(place({ id: 'a', createdBy: 'someone' }), me)).toBe('community');
   });
 
   it('guest: a pending row is on this phone only, the rest community', () => {
     expect(provenanceOf(place({ id: 'a', dirty: true }), guest)).toBe('phoneOnly');
     expect(provenanceOf(place({ id: 'a', createdBy: 'someone' }), guest)).toBe('community');
+  });
+
+  it('own places in review and private ones read their words, a legacy guest row reads phoneOnly', () => {
+    expect(provenanceOf(place({ id: 'a', createdBy: 'me', status: 'pending' }), me)).toBe('inReview');
+    expect(provenanceOf(place({ id: 'a', createdBy: 'me', status: 'private' }), me)).toBe('onlyYours');
+    // Declined: private again, said the same on a list (the reason is on the page).
+    expect(
+      provenanceOf(place({ id: 'a', createdBy: 'me', status: 'private', rejectedAt: '2026-12-01T00:00:00Z' }), me),
+    ).toBe('onlyYours');
+    // A guest's place on this build is private; one made on an older build is still `active` and dirty.
+    expect(provenanceOf(place({ id: 'a', dirty: true, status: 'private' }), guest)).toBe('onlyYours');
+    expect(provenanceOf(place({ id: 'a', dirty: true, status: 'active' }), guest)).toBe('phoneOnly');
+    // Someone else's row is community whatever its status says.
+    expect(provenanceOf(place({ id: 'a', createdBy: 'someone', status: 'pending' }), me)).toBe('community');
   });
 
   it('a signed-in viewer with no user id never matches a null creator', () => {

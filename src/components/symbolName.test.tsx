@@ -7,6 +7,7 @@ import { type ReactElement } from 'react';
 import * as ts from 'typescript';
 
 import { jsTabItems, nativeTabItems, TAB_ROUTES } from '../navigation/tabs';
+import { SUGGESTION_SENT_GLYPH } from './place/SuggestionSentLine';
 import { PAIRING_CHOSEN_GLYPH } from '../screens/AddProfileGas';
 import { PROFILE_NOTICE_GLYPH } from '../screens/AddProfileScreen';
 import { ADD_PROFILE_GLYPH, DELETE_DIVE_GLYPH } from '../screens/DiveDetailScreen';
@@ -219,6 +220,7 @@ const NAMED_GLYPHS = [
   // Android's picker with no magnifier, no check on the chosen row and no `+` on *Create*.
   ['picker’s magnifier', PICKER_SEARCH_GLYPH, 'search'],
   ['picker’s chosen-row check', PICKED_PLACE_GLYPH, 'check'],
+  ['place page’s suggestion-sent check', SUGGESTION_SENT_GLYPH, 'check'],
   ['picker’s create plus', CREATE_PLACE_GLYPH, 'add'],
   // The *New dive site* page's *Use current position* card.
   ['new place’s current-position arrow', CURRENT_POSITION_GLYPH, 'near_me'],
