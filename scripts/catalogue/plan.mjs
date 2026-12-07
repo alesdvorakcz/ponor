@@ -252,9 +252,8 @@ export const planImport = (desired, state, newId, lookUp) => {
     const final = {};
     const at = { table, id, sourceId };
     const proposed = {};
-    // `disputed`: the both-changed fields. `held` and `heldOsm`: the disagreements not filed, whose last
-    // values are held — both sources' for a both-changed field, OSM's for its change under research.
-    const disputed = new Set();
+    // The disagreements not filed, whose last values are held: both sources' for a both-changed field,
+    // OSM's for its change under research.
     const held = new Set();
     const heldOsm = new Set();
     for (const f of inOrder(table)) {
@@ -276,17 +275,16 @@ export const planImport = (desired, state, newId, lookUp) => {
       else if (sameValue(target[f], current)) {
         // The sources say what the place already holds.
       } else if (sameValue(target[f], expected[f])) plan.listed.keptCorrections.push({ id, sourceId, field: f });
-      else {
-        disputed.add(f);
-        if (!disagree('bothChanged', at, proposed, f, target[f])) held.add(f);
-      }
+      else if (!disagree('bothChanged', at, proposed, f, target[f])) held.add(f);
       // What OSM said before: for a corrected name, the name research saw, and — once a run has applied
       // the correction (research's last values give it) — OSM's last name too, which a filing advanced.
+      // A corrected name is under research even where this run files it as both changed: OSM's change
+      // is then held, and the next run files it, as for any other field.
       const correctsName = f === 'name' && nameSeen !== undefined;
       const osmEarlier = correctsName
         ? [nameSeen, ...(sameValue(resLast?.name, resInEffect?.name) ? [osmLast.name] : [])]
         : [osmLast[f]];
-      const underResearch = correctsName ? !disputed.has(f) : researchWins(f, resLast) && researchWins(f, resInEffect);
+      const underResearch = correctsName || (researchWins(f, resLast) && researchWins(f, resInEffect));
       if (!derived.includes(f) && underResearch && differsFromAll(osmNew[f], [...osmEarlier, target[f], final[f]])) {
         if (!disagree('osmUnderResearch', at, proposed, f, osmNew[f])) heldOsm.add(f);
       }

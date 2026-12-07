@@ -45,6 +45,7 @@ const nothingPlanned = (plan) => {
   assert.deepEqual(plan.updates, []);
   assert.deepEqual(plan.provenance, []);
   assert.deepEqual(plan.layers, []);
+  assert.deepEqual(plan.suggestions, []);
 };
 
 const depthSite = (depth, extra = {}) => element(1, { 'scuba_diving:maxdepth': String(depth), ...extra });
@@ -922,6 +923,26 @@ test('OSM’s change to a field the run files as both changed is held, and filed
   const next = run(newer, after);
   assert.deepEqual(next.suggestions, [filed({ max_depth_m: 35 })]);
   assert.deepEqual(run(newer, stateAfter(next, after)).suggestions, []);
+});
+
+test('OSM renaming a place whose corrected name the run files as both changed is held, and filed by the next run', () => {
+  // Imported under a result that corrected nothing; the admin renames it; then, in one run, a newer
+  // result corrects the name OSM had, and OSM renames the place.
+  const state = stateAfter(run([want(siteNamed('Cannon Ref'), 'site', result())]));
+  state.places.get('id-1').values.name = 'The Cannons';
+  const desired = [want(siteNamed('Cannon Bay'), 'site', corrected('Cannon Reef'))];
+  const plan = run(desired, state);
+  assert.deepEqual(plan.listed.bothChanged, NAME);
+  assert.deepEqual(plan.listed.osmUnderResearch, [{ ...NAME[0], held: true }]);
+  assert.deepEqual(plan.suggestions, [filed({ name: 'Cannon Reef' })]);
+  const after = stateAfter(plan, state);
+  assert.equal(after.provenance.get('osm:node/1').last_values.name, 'Cannon Ref');
+  const next = run(desired, after);
+  assert.deepEqual(next.listed.keptCorrections.filter((item) => item.field === 'name'), NAME);
+  assert.deepEqual(next.suggestions, [filed({ name: 'Cannon Bay' })]);
+  const settled = run(desired, stateAfter(next, after));
+  nothingPlanned(settled);
+  assert.deepEqual(settled.listed.osmUnderResearch, []);
 });
 
 test('a position goes as latitude and longitude', () => {
