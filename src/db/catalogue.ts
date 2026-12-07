@@ -154,6 +154,12 @@ function withoutServerAuthored<T extends object>(input: T): Omit<T, ServerAuthor
 }
 
 /**
+ * What a diver may ask of a place they make: share it (it is then `pending`, or `active` once the
+ * server says so) or keep it to themselves. The wish is all a phone ever writes into `status`.
+ */
+export type PlaceSharing = 'pending' | 'private';
+
+/**
  * What §2.3 collects when a diver adds a site from the boat: "creating a new site asks only
  * for a name; country is inferred, and a GPS pin can be set from the map or *use my
  * location*".
@@ -163,12 +169,6 @@ function withoutServerAuthored<T extends object>(input: T): Omit<T, ServerAuthor
  * push can never reject a diver's whole sync over one row (§1) — and nothing in this app has
  * any business creating a site nobody can see the name of.
  */
-/**
- * What a diver may ask of a place they make: share it (it is then `pending`, or `active` once the
- * server says so) or keep it to themselves. The wish is all a phone ever writes into `status`.
- */
-export type PlaceSharing = typeof PENDING_CATALOGUE_STATUS | typeof PRIVATE_CATALOGUE_STATUS;
-
 export type NewDiveSiteInput = Partial<Omit<DiveSite, ServerAuthored | 'name'>> & { name: string };
 export type NewDiveCenterInput = Partial<Omit<DiveCenter, ServerAuthored | 'name'>> & { name: string };
 
@@ -338,7 +338,8 @@ export async function createDiveCenter(db: Db, input: NewDiveCenterInput, sharin
 
 /**
  * Saves the diver's edit of a place they made (#54, *Edit*): the fields given replace the row's,
- * through `stampLocalWrite` so the row is dirty and the clock moves. `sharing` is the diver's
+ * through `stampLocalWrite` so the row is dirty and the clock moves. A tombstoned or missing row is refused; whose place it is
+ * (`createdBy` against the signed-in diver) is for the screens to check. `sharing` is the diver's
  * wish when the edit changes it, `null` when the edit leaves it alone — the status then stays as
  * it is, because the server's decision (`active`, `pending`) is not the phone's to restate.
  */
@@ -350,7 +351,7 @@ export async function updateDiveSite(db: Db, id: string, input: NewDiveSiteInput
       ...stampLocalWrite(),
       ...(sharing === null ? {} : { status: sharing }),
     })
-    .where(eq(diveSites.id, id))
+    .where(and(eq(diveSites.id, id), liveRows(diveSites)))
     .returning();
   const updated = rows.at(0);
   if (updated === undefined) throw new Error('updateDiveSite: no such site');
@@ -371,7 +372,7 @@ export async function updateDiveCenter(
       ...stampLocalWrite(),
       ...(sharing === null ? {} : { status: sharing }),
     })
-    .where(eq(diveCenters.id, id))
+    .where(and(eq(diveCenters.id, id), liveRows(diveCenters)))
     .returning();
   const updated = rows.at(0);
   if (updated === undefined) throw new Error('updateDiveCenter: no such centre');
@@ -384,10 +385,16 @@ export async function updateDiveCenter(
  */
 export async function setPlaceSharing(db: Db, kind: PlaceKind, id: string, sharing: PlaceSharing): Promise<void> {
   const table = kind === 'site' ? diveSites : diveCenters;
-  await db
+  // The repository owns the state guards: sharing only moves between `pending` and `private` on a
+  // live row. An `active` place is published and not the phone's to demote, and a tombstone is not
+  // to be revived into a push. Whose place it is (`createdBy` against the signed-in diver) is the
+  // screens' to check, not this layer's.
+  const rows = await db
     .update(table)
     .set({ status: sharing, ...stampLocalWrite() })
-    .where(eq(table.id, id));
+    .where(and(eq(table.id, id), liveRows(table), inArray(table.status, [PENDING_CATALOGUE_STATUS, PRIVATE_CATALOGUE_STATUS])))
+    .returning({ id: table.id });
+  if (rows.length === 0) throw new Error(`setPlaceSharing: no live pending or private ${kind} ${id}`);
 }
 
 // ──────────────────────────────────────────────────────────────────────────────────────

@@ -279,6 +279,41 @@ describe('a place’s sharing and the diver’s own edits (#54)', () => {
     expect(storedCentre).toMatchObject({ status: 'private', dirty: true });
   });
 
+  it('refuses setPlaceSharing on a missing id, a tombstoned row, or an active one, for sites and centres', async () => {
+    await applyPulledDiveSites(db, [
+      site({ id: 'live-active' }),
+      site({ id: 'gone', status: 'private', deletedAt: '2026-08-17T00:00:00.000Z' }),
+    ]);
+    await applyPulledDiveCenters(db, [
+      centre({ id: 'c-active' }),
+      centre({ id: 'c-gone', status: 'pending', deletedAt: '2026-08-17T00:00:00.000Z' }),
+    ]);
+
+    for (const id of ['missing', 'gone', 'live-active']) {
+      await expect(setPlaceSharing(db, 'site', id, 'pending')).rejects.toThrow('setPlaceSharing');
+    }
+    for (const id of ['missing', 'c-gone', 'c-active']) {
+      await expect(setPlaceSharing(db, 'center', id, 'private')).rejects.toThrow('setPlaceSharing');
+    }
+    // Nothing was demoted, revived or flagged.
+    expect(await storedSite('live-active')).toMatchObject({ status: 'active', dirty: false });
+    expect(await storedSite('gone')).toMatchObject({ status: 'private', dirty: false });
+  });
+
+  it('refuses to edit a tombstoned place, site or centre', async () => {
+    await applyPulledDiveSites(db, [site({ id: 'gone', deletedAt: '2026-08-17T00:00:00.000Z' })]);
+    await applyPulledDiveCenters(db, [centre({ id: 'c-gone', deletedAt: '2026-08-17T00:00:00.000Z' })]);
+
+    await expect(updateDiveSite(db, 'gone', { name: 'X' }, null)).rejects.toThrow('no such site');
+    await expect(updateDiveCenter(db, 'c-gone', { name: 'X' }, null)).rejects.toThrow('no such centre');
+  });
+
+  it('only pending and private are a sharing: merged does not compile', () => {
+    // @ts-expect-error 'merged' is not a PlaceSharing
+    const refused: Promise<unknown> = createDiveSite(db, { name: 'X' }, 'merged');
+    refused.catch(() => undefined);
+  });
+
   it('the picker offers pending and private places and never merged or hidden ones', async () => {
     await applyPulledDiveSites(db, [
       site({ id: 'active' }),
