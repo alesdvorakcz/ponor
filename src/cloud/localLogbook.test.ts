@@ -27,6 +27,7 @@ import {
   settings,
 } from '../db/schema';
 import { getLastPulledAt, recordPull } from '../db/syncState';
+import { countQueuedSuggestions, queueSuggestion } from '../db/suggestionQueue';
 import {
   divesBeforeQuery,
   readDivesBefore,
@@ -270,6 +271,35 @@ describe('wipe — §7.4’s erase, and the rule that gates it', () => {
     expect(server.rows('dives').length).toBe(1);
     expect(server.rows('dive_sites').length).toBe(1);
     expect(await listDives(db)).toEqual([]);
+  });
+
+  /** #54: a suggestion waiting on the phone is something the server has not got, so it counts as owed. */
+  it('sends a waiting suggestion before it counts, and erases once it is filed', async () => {
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna', status: 'active', created_by: 'someone-else' });
+    await queueSuggestion(db, { kind: 'site', placeId: 'public-site', fields: { name: 'Kotelna 2' }, note: null });
+
+    expect(await wired(seam()).wipe()).toEqual({ done: true });
+
+    expect(server.edits('site')).toHaveLength(1);
+    expect(await countQueuedSuggestions(db)).toBe(0);
+  });
+
+  it('sign-out refuses while one waits and cannot be sent', async () => {
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna', status: 'active', created_by: 'someone-else' });
+    await queueSuggestion(db, { kind: 'site', placeId: 'public-site', fields: { name: 'Kotelna 2' }, note: null });
+    server.refusal = { message: 'fetch failed' };
+
+    expect(await wired(seam()).wipe()).toEqual({ done: false, pending: 1 });
+
+    expect(await countQueuedSuggestions(db)).toBe(1);
+  });
+
+  it('the erase empties the queue with the rest', async () => {
+    await queueSuggestion(db, { kind: 'site', placeId: 'public-site', fields: {}, note: 'x' });
+
+    await wired(seam()).erase();
+
+    expect(await countQueuedSuggestions(db)).toBe(0);
   });
 
   /**

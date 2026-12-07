@@ -514,3 +514,28 @@ describe('0017: a place keeps when and why it was rejected (#54)', () => {
     expect(sqlite.prepare('select last_pulled_at from sync_state').all()).toEqual([{ last_pulled_at: stamp }]);
   });
 });
+
+describe('0018: suggestions wait on the phone (#54)', () => {
+  it('adds the queue and keeps every place', () => {
+    const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0018_'));
+    expect(target).toBeGreaterThan(0);
+    expect(journal.entries[target - 1]?.tag).toBe('0017_review');
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-12-07T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dive_sites (id, name, created_at, updated_at, dirty) values ('s1', 'Kotelna', '${stamp}', '${stamp}', 0)`,
+    );
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(sqlite.prepare('select id, name from dive_sites').all()).toEqual([{ id: 's1', name: 'Kotelna' }]);
+    expect(sqlite.prepare('select * from queued_suggestions').all()).toEqual([]);
+    sqlite
+      .prepare(`insert into queued_suggestions (id, kind, place_id, fields, note, created_at) values (?, ?, ?, ?, ?, ?)`)
+      .run('q1', 'site', 's1', '{}', null, stamp);
+    expect(sqlite.prepare('select id, kind, place_id, fields, note from queued_suggestions').all()).toEqual([
+      { id: 'q1', kind: 'site', place_id: 's1', fields: '{}', note: null },
+    ]);
+  });
+});

@@ -488,6 +488,23 @@ export const siteDetailsCache = sqliteTable('site_details_cache', {
   fetchedAt: text('fetched_at').notNull(),
 });
 
+/**
+ * Suggestions waiting to go to the server (#54, strip 5): *Send suggestion* writes one row here and the
+ * sync sends it after its push. **Device-only and not one of §7's synced tables** — no clock, no dirty
+ * flag, no tombstone: a row is there until the server has it, then it is deleted. `fields` is JSON text
+ * of the changed fields only.
+ */
+export const queuedSuggestions = sqliteTable('queued_suggestions', {
+  /** UUIDv7 made at *Send*: the server files by it, so a resend after a lost answer files once. */
+  id: text('id').primaryKey(),
+  /** `site` or `center` (`PlaceKind`). */
+  kind: text('kind').notNull(),
+  placeId: text('place_id').notNull(),
+  fields: text('fields').notNull(),
+  note: text('note'),
+  createdAt: text('created_at').notNull(),
+});
+
 /** Local-only key/value settings: units, locale, hidden field groups, dives_before. */
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),

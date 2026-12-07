@@ -7,6 +7,7 @@ import { createCertification } from '../db/certifications';
 import { createGearItem } from '../db/gearItems';
 import { putDiveSamples } from '../db/diveSamples';
 import { createDive, softDeleteDive } from '../db/dives';
+import { queueSuggestion } from '../db/suggestionQueue';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { SYNCED_TABLES } from './sync';
 import { PENDING_TABLES, usePendingChanges } from './usePendingChanges';
@@ -73,6 +74,15 @@ async function count(): Promise<number> {
 }
 
 describe('the count', () => {
+  /** #54: a suggestion waiting to be sent is owed like a dirty row, and is not one of the six tables. */
+  it('the indicator counts a queued suggestion', async () => {
+    await queueSuggestion(mockDb, { kind: 'site', placeId: 's1', fields: {}, note: 'Closed' });
+    expect(await count()).toBe(1);
+
+    await createDive(mockDb, { date: '2026-08-16' });
+    expect(await count()).toBe(2);
+  });
+
   it('is zero on a device that has written nothing', async () => {
     expect(await count()).toBe(0);
   });

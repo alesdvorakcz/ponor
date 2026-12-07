@@ -46,6 +46,7 @@ import {
   recordPullPosition,
 } from '../db/syncState';
 import { readTrusted, setTrusted, trustedQuery } from '../db/settings';
+import { dropQueuedSuggestion, queueSuggestion, queuedSuggestions } from '../db/suggestionQueue';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { groupDivesByPlace } from '../domain/mapSites';
 import type { Dive } from '../domain/types';
@@ -992,6 +993,46 @@ describe('a whole cycle (§4.1, §7)', () => {
     expect(server.calls.map((call) => call.rpc)).toEqual([PUSH_RPC, 'my_standing', PULL_RPC]);
   });
 
+  /** #54: the queue goes after the push (a place the push just made public can take it) and before the
+   * standing and the pull. */
+  it('a queued suggestion goes with the next sync and leaves the queue', async () => {
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna', status: 'active', created_by: 'someone-else' });
+    await createDive(db, { date: '2026-08-16' });
+    const id = await queueSuggestion(db, { kind: 'site', placeId: 'public-site', fields: { name: 'Kotelna 2' }, note: null });
+
+    await syncNow(db, client);
+
+    expect(server.calls.map((call) => call.rpc)).toEqual([PUSH_RPC, 'suggest_site_edit', 'my_standing', PULL_RPC]);
+    expect(server.edits('site').map((edit) => edit.id)).toEqual([id]);
+    expect(await queuedSuggestions(db)).toEqual([]);
+  });
+
+  it('a retryable failure of the queue keeps it, fails the cycle and never reaches the pull', async () => {
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna', status: 'active', created_by: 'someone-else' });
+    await queueSuggestion(db, { kind: 'site', placeId: 'public-site', fields: { name: 'Kotelna 2' }, note: null });
+    // Nothing is waiting to go up, so the one refused call is the suggestion's.
+    server.refusal = { message: 'fetch failed' };
+
+    await expect(syncNow(db, client)).rejects.toThrow();
+
+    expect(server.calls.map((call) => call.rpc)).toEqual(['suggest_site_edit']);
+    expect(await queuedSuggestions(db)).toHaveLength(1);
+  });
+
+  /** Review Focus 5, through the cycle. */
+  it('a suggestion on a since-hidden place is dropped, the next is filed and the cycle succeeds', async () => {
+    server.seed('dive_sites', { id: 'gone', name: 'Lom', status: 'hidden', created_by: 'someone-else', approved_at: '2026-09-01T00:00:00.000Z' });
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna', status: 'active', created_by: 'someone-else' });
+    await queueSuggestion(db, { kind: 'site', placeId: 'gone', fields: { name: 'x' }, note: null });
+    await tick();
+    const good = await queueSuggestion(db, { kind: 'site', placeId: 'public-site', fields: { name: 'y' }, note: null });
+
+    await expect(syncNow(db, client)).resolves.toMatchObject({ pushed: 0 });
+
+    expect(server.edits('site').map((edit) => edit.id)).toEqual([good]);
+    expect(await queuedSuggestions(db)).toEqual([]);
+  });
+
   /** #54: the New place form and the share sheet say whether a place goes public on sync or is
    * checked first, so the phone keeps the server's answer. */
   it('syncNow stores the standing', async () => {
@@ -1082,6 +1123,10 @@ describe('what this device still owes (§7.4’s gate)', () => {
     await createDive(db, { date: '2026-08-16' });
     await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
     expect(await countUnsyncedRows(db)).toBe(4);
+
+    await queueSuggestion(db, { kind: 'site', placeId: 'public-site', fields: {}, note: 'Closed' });
+    expect(await countUnsyncedRows(db)).toBe(5);
+    await dropQueuedSuggestion(db, (await queuedSuggestions(db))[0]?.id ?? '');
 
     await pushPendingRows(db, client);
     expect(await countUnsyncedRows(db)).toBe(0);

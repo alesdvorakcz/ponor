@@ -54,6 +54,7 @@ import {
 } from '../db/gearItems';
 import { applyPulledRegions } from '../db/regions';
 import { setTrusted } from '../db/settings';
+import { countQueuedSuggestions } from '../db/suggestionQueue';
 import { certifications, diveCenters, diveRegions, diveSamples, diveSites, dives, gearItems } from '../db/schema';
 import {
   forgetGuestCataloguePull,
@@ -68,6 +69,7 @@ import {
   recordPullPosition,
 } from '../db/syncState';
 import type { Db } from '../db/types';
+import { sendQueuedSuggestions } from './suggestions';
 import type { DiveRegion } from '../domain/types';
 
 /**
@@ -1041,6 +1043,9 @@ export async function syncNow(
 ): Promise<SyncReport> {
   const pushed = await pushPendingRows(db, client, stop);
   if (stop()) return { pushed, pulled: 0 };
+  // After the push, so a place it just made public takes a suggestion at once, and before the pull. A
+  // retryable failure throws here: the cycle fails as a failed push does and the back-off retries (#54).
+  await sendQueuedSuggestions(db, client);
   // After the push so a place the diver just sent is judged by the standing they hold now;
   // a failed call keeps the last answer rather than failing the cycle.
   const trusted = await fetchStanding(client);
@@ -1067,7 +1072,8 @@ export async function syncNow(
 export async function countUnsyncedRows(db: Db): Promise<number> {
   let pending = 0;
   for (const synced of SYNCED_TABLES) pending += await synced.countPending(db);
-  return pending;
+  // A suggestion waiting to be sent is owed too (#54); it is not a synced table, so the list misses it.
+  return pending + (await countQueuedSuggestions(db));
 }
 
 /**

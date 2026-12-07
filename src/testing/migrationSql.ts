@@ -159,6 +159,10 @@ export const DEVICE_ONLY_TABLES: Record<string, string> = {
     "#91: the last copy of a site's researched detail this phone fetched through `site_details`, " +
     "kept as the RPC's JSON document so a page opened once works offline. The server's own table " +
     '(`dive_site_details`) has another shape and is never synced; this is a cache, not a mirror.',
+  queued_suggestions:
+    "#54: corrections the diver sent while maybe offline, waiting for the sync to file them through " +
+    "`suggest_site_edit` / `suggest_center_edit`. The server's copy is `site_edits` / `center_edits`, " +
+    'filed by the RPC; the phone keeps no mirror of it, only what is still to go.',
 };
 
 /**

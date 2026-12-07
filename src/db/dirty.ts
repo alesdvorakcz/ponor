@@ -159,7 +159,7 @@ export function onLocalWrite(listener: LocalWriteListener): () => void {
  * copy it is called anyway. Called-after-unsubscribing is the wrong answer, and a copy taken
  * "for safety" would have been a line no test could ever have failed over.
  */
-function announceLocalWrite(): void {
+export function announceLocalWrite(): void {
   for (const listener of localWriteListeners) {
     try {
       listener();
