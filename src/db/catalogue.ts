@@ -475,7 +475,7 @@ export async function countPendingDiveCenters(db: Db): Promise<number> {
  *
  * The catalogue tables go too, every row, and since #28 for one reason: **a signed-out phone keeps
  * nothing that came from the account** (the owner's call, 2026-12-01). Keeping the community's rows
- * would save one download, but once #54 lands the account's rows include the diver's own places in
+ * would save one download, but since #54 the account's rows include the diver's own places in
  * review, which nobody else may see — and a rule with an exception list is the one that fails. The
  * next guest cycle downloads the catalogue again from scratch (both watermarks go with
  * `sync_state`, `db/syncState.ts`). Before #28 the erase also guarded adoption, which flagged

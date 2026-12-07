@@ -76,8 +76,8 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
 - **A new place** (an OSM element with no provenance row) is inserted with a new UUIDv7, a provenance
   row for OpenStreetMap, and one for research when it has a result. It has no creator
   (`created_by` null) and is approved at once (`approved_at` set, `approved_via` `import`), so every
-  diver sees it without a review (#54); it is corrected the way a departed diver's places are until #54 (§5). Its
-  `source` is `osm`, which is how a phone knows to credit OpenStreetMap (#93).
+  diver sees it without a review (#54); like every public place it is corrected through suggestions the
+  admin applies (§5). Its `source` is `osm`, which is how a phone knows to credit OpenStreetMap (#93).
 - **A place imported before** is decided field by field, against what the last run wrote:
 
   | The place now | The sources now | The run |

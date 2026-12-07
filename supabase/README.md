@@ -1488,6 +1488,15 @@ migration would, and refusing it would refuse that diver's whole push every time
   combining marks and Postgres applies `unaccent`'s rule table, which also rewrites `ø`, `ß`,
   `æ` and `ł`. Where the two disagree, the on-device answer and the online supplement disagree,
   and §2.3 shows both — so the merged list is the union, which is the failure mode to prefer.
+- **A suggestion goes with the phone's own id, and its refusal says whether to send it again** (#54).
+  `suggest_site_edit` and `suggest_center_edit` take `p_id`, the UUIDv7 the phone made when the diver
+  pressed *Send*, insert `on conflict (id) do nothing` and answer that id, so a suggestion whose answer
+  was lost is sent again and filed once. Three SQLSTATEs refuse the same call for ever, and a client drops
+  the suggestion on them: `23503` (no public place to suggest on), `22023` (bad fields, nothing to send,
+  or a cleared position) and `42703` (a field a suggestion may not propose). Anything else — `28000`
+  with no user, a timeout, `PGRST202` before the paste — is worth sending again, and the phone stops its
+  cycle there, so a suggest function missing from the project holds every pull until it is pasted
+  (DESIGN.md §7).
 - **`delete_account` does not sign anybody out.** A JWT is stateless and stays valid until it
   expires, so the client signs out immediately after the call returns — and wipes the local
   database, for the reason §7.4 already gives for sign-out. It returns how many sites and
