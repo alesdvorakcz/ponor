@@ -157,6 +157,21 @@ test('an import is read back as it was planned, and planning again from the data
   }
 });
 
+test('an imported place is approved', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    await applyImport(client, planImport(desired(), await readState(client), uuidv7), noRegions);
+    for (const table of ['dive_sites', 'dive_centers']) {
+      const { rows } = await client.query(`select approved_at, approved_via, rejected_at from public.${table}`);
+      assert.equal(rows.length, 1);
+      assert.ok(rows[0].approved_at instanceof Date, table);
+      assert.deepEqual([rows[0].approved_via, rows[0].rejected_at], ['import', null]);
+    }
+  } finally {
+    await client.end();
+  }
+});
+
 test('an update stamps only the rows it writes', integration, async () => {
   const client = await freshCatalogue();
   try {

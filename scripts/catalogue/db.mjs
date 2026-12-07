@@ -190,7 +190,8 @@ export const readState = async (client) => {
       `select id, ${columns.join(', ')},
               extensions.st_y(location::extensions.geometry) as lat,
               extensions.st_x(location::extensions.geometry) as lon,
-              merged_into, deleted_at, updated_at::text as read_at
+              merged_into, deleted_at, updated_at::text as read_at,
+              (approved_at is null or approved_via is null or rejected_at is not null or rejection_note is not null) as unreviewed
          from public.${table}
         where id in (select place_id from public.catalogue_provenance where place_table = $1)`,
       [table],
@@ -200,7 +201,7 @@ export const readState = async (client) => {
       values.location = row.lat === null ? null : { latitude: row.lat, longitude: row.lon };
       // `readAt` is `updated_at` as Postgres spells it, microseconds and all, so a write can check the
       // row is still the one this run read (a JS Date would drop the microseconds).
-      places.set(row.id, { table, values, merged_into: row.merged_into, deleted_at: row.deleted_at, readAt: row.read_at });
+      places.set(row.id, { table, values, merged_into: row.merged_into, deleted_at: row.deleted_at, unreviewed: row.unreviewed, readAt: row.read_at });
     }
   }
 
@@ -311,8 +312,8 @@ export const inTransaction = async (client, write) => {
 const insertPlaces = (table, rows) => {
   const columns = Object.keys(TYPES[table]);
   return [
-    `insert into public.${table} (id, location, ${columns.join(', ')}, created_by, created_at, updated_at)
-     select r.id, ${POINT}, ${columns.map((c) => `r.${c}`).join(', ')}, null, clock_timestamp(), clock_timestamp()
+    `insert into public.${table} (id, location, ${columns.join(', ')}, created_by, created_at, updated_at, approved_at, approved_via)
+     select r.id, ${POINT}, ${columns.map((c) => `r.${c}`).join(', ')}, null, clock_timestamp(), clock_timestamp(), clock_timestamp(), 'import'
        from ${recordset({ id: 'uuid', lat: 'double precision', lon: 'double precision', ...TYPES[table] })}`,
     rows,
   ];
@@ -463,11 +464,13 @@ export const NOT_A_TEST_PROJECT =
   'This project is not marked as a test project, and the reset runs only on one that is. Nothing was changed.';
 
 const IMPORTED_SITES = "select place_id from public.catalogue_provenance where source = 'osm' and place_table = 'dive_sites'";
+const IMPORTED_CENTERS = "select place_id from public.catalogue_provenance where source = 'osm' and place_table = 'dive_centers'";
 
 /** The test state the reset clears on imported sites, counted (what a dry run reports). */
 export const countResetRows = async (client) => {
   const { rows } = await client.query(`select
       (select count(*) from public.site_edits where site_id in (${IMPORTED_SITES}))
+    + (select count(*) from public.center_edits where center_id in (${IMPORTED_CENTERS}))
     + (select count(*) from public.site_duplicate_suspicions
         where site_id in (${IMPORTED_SITES}) or candidate_id in (${IMPORTED_SITES})) as queue_rows,
       (select count(*) from public.dive_site_facts where site_id in (${IMPORTED_SITES}))
@@ -477,7 +480,8 @@ export const countResetRows = async (client) => {
 
 /**
  * Writes a reset plan (reset.mjs): imported places back to their sources' last values, un-merged,
- * un-deleted; the review queues' rows on imported sites and research's server-only rows of imported
+ * un-deleted, approved (a place put back into review or turned down is public again, its note gone);
+ * the review queues' rows on imported sites and research's server-only rows of imported
  * sites deleted (server-only, never on a phone). Refuses inside the transaction when the project is
  * not marked. Divers' own places, dives, the rich detail and the regions are not touched.
  */
@@ -489,12 +493,13 @@ export const applyReset = async (client, plan) =>
         run,
         table,
         plan.restores.filter((row) => row.table === table).map(updateRecord),
-        ', merged_into = null, deleted_at = null',
+        ', merged_into = null, deleted_at = null, approved_at = coalesce(t.approved_at, clock_timestamp()), approved_via = coalesce(t.approved_via, \'import\'), rejected_at = null, rejection_note = null',
       );
     }
     const counted = async (sql) => (await run(sql)).rowCount;
     const queueRows =
       (await counted(`delete from public.site_edits where site_id in (${IMPORTED_SITES})`)) +
+      (await counted(`delete from public.center_edits where center_id in (${IMPORTED_CENTERS})`)) +
       (await counted(
         `delete from public.site_duplicate_suspicions
           where (site_id in (${IMPORTED_SITES}) or candidate_id in (${IMPORTED_SITES}))`,

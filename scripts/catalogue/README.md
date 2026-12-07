@@ -75,7 +75,8 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
 
 - **A new place** (an OSM element with no provenance row) is inserted with a new UUIDv7, a provenance
   row for OpenStreetMap, and one for research when it has a result. It has no creator
-  (`created_by` null), and is corrected the way a departed diver's places are until #54 (§5). Its
+  (`created_by` null) and is approved at once (`approved_at` set, `approved_via` `import`), so every
+  diver sees it without a review (#54); it is corrected the way a departed diver's places are until #54 (§5). Its
   `source` is `osm`, which is how a phone knows to credit OpenStreetMap (#93).
 - **A place imported before** is decided field by field, against what the last run wrote:
 
@@ -182,10 +183,11 @@ and it asks again inside its transaction. On a marked project it:
 
 - **puts every imported place back** to its sources' last values, as the import wrote them (`status`
   included). It undoes merges and tombstones (`merged_into`, `deleted_at` cleared). A place's id
-  never changes. Dives a merge moved to the survivor stay there (§5: there is no un-merge). Only rows
+  never changes. A place is also approved again (`approved_at` kept where set, `approved_via` `import` where
+  none), and `rejected_at` and `rejection_note` are cleared. Dives a merge moved to the survivor stay there (§5: there is no un-merge). Only rows
   that differ get a new `updated_at`;
-- **deletes the review-queue rows on imported sites**: `site_edits` and `site_duplicate_suspicions`.
-  #54, #55, #56 and #57 add their own tables to this list as they land;
+- **deletes the review-queue rows on imported places**: `site_edits`, `center_edits` (#54) and
+  `site_duplicate_suspicions`. #55, #56 and #57 add their own tables to this list as they land;
 - **deletes research's server-only rows of imported sites**: `dive_site_facts` and every
   `dive_site_review_notes` row, the admin's too, so #56's queue can be tested more than once per
   research batch.

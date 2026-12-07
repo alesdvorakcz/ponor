@@ -20,7 +20,7 @@ export const freshCatalogue = async () => {
   await client.connect();
   await client.query(`truncate public.dive_sites, public.dive_centers, public.dive_regions, public.catalogue_provenance,
     public.dive_site_details, public.dive_site_facts, public.dive_site_review_notes, public.site_edits,
-    public.site_duplicate_suspicions, public.dives cascade`);
+    public.site_duplicate_suspicions, public.center_edits, public.contributors, public.dives cascade`);
   await client.query('drop table if exists public.ponor_test_project');
   return client;
 };

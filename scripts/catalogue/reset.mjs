@@ -21,7 +21,7 @@ import { describeError } from './summary.mjs';
 import { overlay } from './values.mjs';
 
 /**
- * Which imported places differ from their sources' last values — a field, a merge or a tombstone —
+ * Which imported places differ from their sources' last values — a field, a merge, a tombstone or the review's state —
  * and what they go back to: OSM's last values with research's laid over them, as the import wrote
  * them, `status` included (hidden where research found no dive site). Only places with provenance.
  */
@@ -44,7 +44,8 @@ export const planReset = (state) => {
     const differs =
       fieldsOf(table).some((f) => !sameValue(values[f], place.values[f])) ||
       (place.merged_into !== null && place.merged_into !== undefined) ||
-      (place.deleted_at !== null && place.deleted_at !== undefined);
+      (place.deleted_at !== null && place.deleted_at !== undefined) ||
+      place.unreviewed === true;
     if (differs) restores.push({ table, id: row.place_id, values, readAt: place.readAt });
     else unchanged += 1;
   }

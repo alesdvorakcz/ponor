@@ -135,6 +135,12 @@ test('the reset: refused without the marker; on a marked project it undoes the t
     await q("update public.dive_sites set status = 'merged', merged_into = $2, updated_at = now() where id = $1", [cove, reef]);
     await q("update public.dive_sites set deleted_at = now(), updated_at = now() where id = $1", [wreck]);
     await q("insert into public.site_edits (site_id, fields) values ($1, '{\"max_depth_m\": 50}')", [reef]);
+    // … a place put back into review, one turned down, and a suggestion on an imported centre.
+    await q('update public.dive_sites set approved_at = null, approved_via = null where id = $1', [cove]);
+    await q("update public.dive_sites set rejected_at = now(), rejection_note = 'Not a site.' where id = $1", [wreck]);
+    const centre = (await q('select id from public.dive_centers limit 1'))[0].id;
+    await q('update public.dive_centers set approved_at = null, approved_via = null where id = $1', [centre]);
+    await q("insert into public.center_edits (center_id, fields) values ($1, '{\"name\": \"X\"}')", [centre]);
     await q('insert into public.site_duplicate_suspicions (site_id, candidate_id) values ($1, $2)', [cove, reef]);
     await q("insert into public.dive_site_review_notes (site_id, kind, note) values ($1, 'conflict', 'An admin note.')", [reef]);
     // … a diver's own place, and a dive a merge repointed to the survivor.
@@ -157,7 +163,7 @@ test('the reset: refused without the marker; on a marked project it undoes the t
     await q('insert into public.ponor_test_project default values');
     const dry = node('reset.mjs', []);
     assert.equal(dry.status, 0, dry.stderr);
-    assert.match(dry.stdout, /3 imported places to put back/);
+    assert.match(dry.stdout, /4 imported places to put back/);
     assert.deepEqual(await stamps(), before);
 
     const reset = node('reset.mjs', ['--write']);
@@ -168,6 +174,14 @@ test('the reset: refused without the marker; on a marked project it undoes the t
     assert.equal(sites.get(wreck).deleted_at, null);
     assert.equal((await q('select count(*)::int as n from public.site_edits'))[0].n, 0);
     assert.equal((await q('select count(*)::int as n from public.site_duplicate_suspicions'))[0].n, 0);
+    assert.equal((await q('select count(*)::int as n from public.center_edits'))[0].n, 0);
+    const unapproved = await q(
+      `select (select count(*)::int from public.dive_sites where created_by is null and (approved_at is null or approved_via is distinct from 'import'
+                 or rejected_at is not null or rejection_note is not null))
+            + (select count(*)::int from public.dive_centers where approved_at is null or approved_via is distinct from 'import') as n`,
+    );
+    assert.equal(unapproved[0].n, 0);
+    assert.equal((await q('select approved_at from public.dive_sites where id = $1', [mine]))[0].approved_at, null);
     assert.equal((await q('select count(*)::int as n from public.dive_site_review_notes'))[0].n, 0);
     assert.equal((await q('select count(*)::int as n from public.dive_site_facts'))[0].n, 0);
     assert.equal((await q("select site_id from public.dives where id = '019ad000-0000-7000-8000-0000000000d1'"))[0].site_id, reef);
