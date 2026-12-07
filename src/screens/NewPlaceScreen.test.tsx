@@ -2402,3 +2402,32 @@ it('a place that is public, someone else’s, missing or still being read is nev
   expect(textIn(centre)).toContain('Centre not found.');
   expect(has(centre, 'Save changes')).toBe(false);
 });
+
+it('an unanswered geocode keeps the stored country of an unmoved position; a moved one asks again', async () => {
+  signIn();
+  mockCountry.mockResolvedValue(null);
+  const t = await showEdit(siteRow({ country: 'HR' }));
+  await press(t, 'Save changes');
+  expect(mockCountry).not.toHaveBeenCalled();
+  expect(mockEditSite).toHaveBeenLastCalledWith('site-1', expect.anything(), null, { latitude: 43.06, longitude: 16.18, country: 'HR' });
+  await cleanup();
+
+  const moved = await showEdit(siteRow({ country: 'HR' }));
+  await locateAt(moved, { latitude: 10, longitude: 20 });
+  expect(mockCountry).toHaveBeenCalledWith(10, 20);
+  await press(moved, 'Save changes');
+  expect(mockEditSite).toHaveBeenLastCalledWith('site-1', expect.anything(), null, { latitude: 10, longitude: 20, country: null });
+});
+
+it('a centre keeps its country too: by its pin, or by its address when it has no pin', async () => {
+  signIn();
+  const pinned = await showEdit(centreRow({ country: 'EG' }), 'center');
+  await press(pinned, 'Save changes');
+  expect(mockEditCenter).toHaveBeenLastCalledWith('centre-1', expect.anything(), null, { latitude: 43.06, longitude: 16.18, country: 'EG' }, undefined);
+  await cleanup();
+
+  const pinless = await showEdit(centreRow({ country: 'EG', latitude: null, longitude: null, status: 'private' }), 'center');
+  await press(pinless, 'Save changes');
+  expect(mockAddressCountry).not.toHaveBeenCalled();
+  expect(mockEditCenter).toHaveBeenLastCalledWith('centre-1', expect.anything(), null, undefined, { address: 'Harbour 1', country: 'EG' });
+});

@@ -554,4 +554,10 @@ describe('editSite / editCenter', () => {
     await editCenter('c1', { name: 'Shop', latitude: null, longitude: null, website: null, address: 'Praha' }, null);
     expect(changeCenter).toHaveBeenLastCalledWith(expect.anything(), 'c1', expect.objectContaining({ country: 'CZ' }), null);
   });
+
+  it('takes the stored country handed over for an unmoved position, and asks nothing', async () => {
+    await editSite('s1', { name: 'Kotelna', latitude: 45.1, longitude: 14.2, ...NO_FACTS }, null, { latitude: 45.1, longitude: 14.2, country: 'HR' });
+    expect(country).not.toHaveBeenCalled();
+    expect(changeSite).toHaveBeenLastCalledWith(expect.anything(), 's1', expect.objectContaining({ country: 'HR' }), null);
+  });
 });

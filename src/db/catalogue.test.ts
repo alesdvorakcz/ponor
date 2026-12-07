@@ -308,6 +308,17 @@ describe('a place’s sharing and the diver’s own edits (#54)', () => {
     await expect(updateDiveCenter(db, 'c-gone', { name: 'X' }, null)).rejects.toThrow('no such centre');
   });
 
+  it('refuses to edit a place that became public, and demotes nothing', async () => {
+    await applyPulledDiveSites(db, [site({ id: 'live-active', name: 'Public' })]);
+    await applyPulledDiveCenters(db, [centre({ id: 'c-active', name: 'Public' })]);
+
+    await expect(updateDiveSite(db, 'live-active', { name: 'X' }, 'private')).rejects.toThrow('no such site');
+    await expect(updateDiveCenter(db, 'c-active', { name: 'X' }, null)).rejects.toThrow('no such centre');
+    expect(await storedSite('live-active')).toMatchObject({ name: 'Public', status: 'active', dirty: false });
+    const [kept] = await db.select().from(diveCenters).where(eq(diveCenters.id, 'c-active'));
+    expect(kept).toMatchObject({ name: 'Public', status: 'active', dirty: false });
+  });
+
   it('only pending and private are a sharing: merged does not compile', () => {
     // Compile-only: the function is never called, so the test writes nothing.
     const neverCalled = () =>

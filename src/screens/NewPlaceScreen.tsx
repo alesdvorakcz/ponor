@@ -378,9 +378,15 @@ function PlaceForm({
   // has closed.
   const latitude = position?.latitude ?? null;
   const longitude = position?.longitude ?? null;
-  const [looked, setLooked] = useState<KnownCountry | null>(null);
+  // Edit starts from the row's own country for its own position, so an unanswered geocode (no
+  // signal) never replaces it with nothing; moving the pin asks again.
+  const [looked, setLooked] = useState<KnownCountry | null>(() =>
+    editing && place !== null && openedAt !== null ? { ...openedAt, country: place.country ?? null } : null,
+  );
   useEffect(() => {
     if (latitude === null || longitude === null) return;
+    // The edited row's own point is answered already (above).
+    if (editing && place?.latitude === latitude && place?.longitude === longitude) return;
     let current = true;
     void countryFor(latitude, longitude).then((country) => {
       if (current) setLooked({ latitude, longitude, country });
@@ -388,7 +394,7 @@ function PlaceForm({
     return () => {
       current = false;
     };
-  }, [latitude, longitude]);
+  }, [latitude, longitude, editing, place]);
   // The answer for the position on screen, or none while that position has not been answered for:
   // what the *Country* row reads, and what Save hands on.
   const shown = looked !== null && looked.latitude === latitude && looked.longitude === longitude ? looked : null;
@@ -399,8 +405,11 @@ function PlaceForm({
   // text. Never for a site, never while there is a position (the pin's answer wins), and the page
   // closing drops an answer still out (`alive`).
   const trimmedAddress = address.trim();
-  const [addressLooked, setAddressLooked] = useState<KnownAddressCountry | null>(null);
-  const addressAsked = useRef<string | null>(null);
+  // Edit: a centre with an address and no pin starts from the row's own country for that address.
+  const [addressLooked, setAddressLooked] = useState<KnownAddressCountry | null>(() =>
+    editing && centreRow !== null && openedAt === null && trimmedAddress !== '' ? { address: trimmedAddress, country: centreRow.country ?? null } : null,
+  );
+  const addressAsked = useRef<string | null>(addressLooked?.address ?? null);
   // The lookup still out, so Save waits for it rather than asking a second time.
   const addressPending = useRef<{ address: string; answer: Promise<string | null> } | null>(null);
   const askAddress = () => {
