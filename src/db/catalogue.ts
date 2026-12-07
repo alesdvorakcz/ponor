@@ -1,9 +1,17 @@
-import { and, eq, isNotNull, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import { newId } from '../domain/ids';
 import { resolveMergeTargets, type MergeRow } from '../domain/merges';
-import { ACTIVE_CATALOGUE_STATUS, type DiveCenter, type DiveSite } from '../domain/types';
+import type { PlaceKind } from '../domain/placePicker';
+import {
+  ACTIVE_CATALOGUE_STATUS,
+  PENDING_CATALOGUE_STATUS,
+  PRIVATE_CATALOGUE_STATUS,
+  type CatalogueStatus,
+  type DiveCenter,
+  type DiveSite,
+} from '../domain/types';
 import {
   applyPulledRows,
   clearDirtyFlags,
@@ -69,8 +77,14 @@ type CatalogueTable = PushableTable & {
   readonly mergedInto: SQLiteColumn;
 };
 
+const OFFERED_STATUSES: CatalogueStatus[] = [ACTIVE_CATALOGUE_STATUS, PENDING_CATALOGUE_STATUS, PRIVATE_CATALOGUE_STATUS];
+
 /**
- * What a read may offer a diver: not tombstoned, and `active`.
+ * What a read may offer a diver: not tombstoned, and `active` — or one of the diver's own
+ * places that is not public yet (#54): `pending` (shared, waiting for review) and `private`
+ * (kept to themselves). The server only ever sends a diver their own such rows, and the phone
+ * keeps the push's answer, so a `pending` or `private` row here is always this diver's; `merged`
+ * and `hidden` stay out for the reason above.
  *
  * Built rather than written twice, and it **throws rather than returning `undefined`** for a
  * reason worth stating: Drizzle's `and()` is `SQL | undefined`, and `.where(undefined)` is not
@@ -79,7 +93,7 @@ type CatalogueTable = PushableTable & {
  * are), so the throw is unreachable; what it buys is that it cannot become reachable quietly.
  */
 function pickable(table: CatalogueTable): SQL {
-  const condition = and(liveRows(table), eq(table.status, ACTIVE_CATALOGUE_STATUS));
+  const condition = and(liveRows(table), inArray(table.status, OFFERED_STATUSES));
   if (condition === undefined) throw new Error('pickable: empty condition');
   return condition;
 }
@@ -149,6 +163,12 @@ function withoutServerAuthored<T extends object>(input: T): Omit<T, ServerAuthor
  * push can never reject a diver's whole sync over one row (§1) — and nothing in this app has
  * any business creating a site nobody can see the name of.
  */
+/**
+ * What a diver may ask of a place they make: share it (it is then `pending`, or `active` once the
+ * server says so) or keep it to themselves. The wish is all a phone ever writes into `status`.
+ */
+export type PlaceSharing = typeof PENDING_CATALOGUE_STATUS | typeof PRIVATE_CATALOGUE_STATUS;
+
 export type NewDiveSiteInput = Partial<Omit<DiveSite, ServerAuthored | 'name'>> & { name: string };
 export type NewDiveCenterInput = Partial<Omit<DiveCenter, ServerAuthored | 'name'>> & { name: string };
 
@@ -295,10 +315,10 @@ export async function diveCenterMergeTargets(db: Db): Promise<ReadonlyMap<string
  *
  * The row is **dirty**: it exists nowhere else, and until it goes up it is on one phone.
  */
-export async function createDiveSite(db: Db, input: NewDiveSiteInput): Promise<DiveSite> {
+export async function createDiveSite(db: Db, input: NewDiveSiteInput, sharing: PlaceSharing): Promise<DiveSite> {
   const rows = await db
     .insert(diveSites)
-    .values({ ...withStoredIntegers(SITE_INTEGER_COLUMNS, withoutServerAuthored(input)), ...newLocalRow() })
+    .values({ ...withStoredIntegers(SITE_INTEGER_COLUMNS, withoutServerAuthored(input)), ...newLocalRow(), status: sharing })
     .returning();
   const created = rows.at(0);
   if (created === undefined) throw new Error('createDiveSite: insert returned no row');
@@ -306,14 +326,68 @@ export async function createDiveSite(db: Db, input: NewDiveSiteInput): Promise<D
 }
 
 /** `createDiveSite` for a centre — §5 covers "a site or center" in one sentence. */
-export async function createDiveCenter(db: Db, input: NewDiveCenterInput): Promise<DiveCenter> {
+export async function createDiveCenter(db: Db, input: NewDiveCenterInput, sharing: PlaceSharing): Promise<DiveCenter> {
   const rows = await db
     .insert(diveCenters)
-    .values({ ...withStoredIntegers(CENTER_INTEGER_COLUMNS, withoutServerAuthored(input)), ...newLocalRow() })
+    .values({ ...withStoredIntegers(CENTER_INTEGER_COLUMNS, withoutServerAuthored(input)), ...newLocalRow(), status: sharing })
     .returning();
   const created = rows.at(0);
   if (created === undefined) throw new Error('createDiveCenter: insert returned no row');
   return created;
+}
+
+/**
+ * Saves the diver's edit of a place they made (#54, *Edit*): the fields given replace the row's,
+ * through `stampLocalWrite` so the row is dirty and the clock moves. `sharing` is the diver's
+ * wish when the edit changes it, `null` when the edit leaves it alone — the status then stays as
+ * it is, because the server's decision (`active`, `pending`) is not the phone's to restate.
+ */
+export async function updateDiveSite(db: Db, id: string, input: NewDiveSiteInput, sharing: PlaceSharing | null): Promise<DiveSite> {
+  const rows = await db
+    .update(diveSites)
+    .set({
+      ...withStoredIntegers(SITE_INTEGER_COLUMNS, withoutServerAuthored(input)),
+      ...stampLocalWrite(),
+      ...(sharing === null ? {} : { status: sharing }),
+    })
+    .where(eq(diveSites.id, id))
+    .returning();
+  const updated = rows.at(0);
+  if (updated === undefined) throw new Error('updateDiveSite: no such site');
+  return updated;
+}
+
+/** `updateDiveSite` for a centre. */
+export async function updateDiveCenter(
+  db: Db,
+  id: string,
+  input: NewDiveCenterInput,
+  sharing: PlaceSharing | null,
+): Promise<DiveCenter> {
+  const rows = await db
+    .update(diveCenters)
+    .set({
+      ...withStoredIntegers(CENTER_INTEGER_COLUMNS, withoutServerAuthored(input)),
+      ...stampLocalWrite(),
+      ...(sharing === null ? {} : { status: sharing }),
+    })
+    .where(eq(diveCenters.id, id))
+    .returning();
+  const updated = rows.at(0);
+  if (updated === undefined) throw new Error('updateDiveCenter: no such centre');
+  return updated;
+}
+
+/**
+ * Changes only whom a place is shared with — *Share* on a private place, *Leave review* on a
+ * pending one. The status written is the wish; the push's answer replaces it with the decision.
+ */
+export async function setPlaceSharing(db: Db, kind: PlaceKind, id: string, sharing: PlaceSharing): Promise<void> {
+  const table = kind === 'site' ? diveSites : diveCenters;
+  await db
+    .update(table)
+    .set({ status: sharing, ...stampLocalWrite() })
+    .where(eq(table.id, id));
 }
 
 // ──────────────────────────────────────────────────────────────────────────────────────

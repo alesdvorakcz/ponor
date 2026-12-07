@@ -513,6 +513,8 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 wreckSunkYear: wreck && wreckYear !== '' ? Number(wreckYear) : null,
                 altNames: others,
               },
+              // Until the form offers the choice (#54), a new place is shared.
+              'pending',
               known,
             )
           : await addCenter(
@@ -529,6 +531,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 services,
                 agencies,
               },
+              'pending',
               known,
               addressAnswer ?? undefined,
             );

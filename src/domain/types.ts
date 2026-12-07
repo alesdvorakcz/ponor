@@ -75,10 +75,11 @@ export const GEAR_TYPE_VALUES = [
   'other',
 ] as const;
 /**
- * What a community site or centre may be in (§5, §6): `active` is the ordinary state,
+ * What a community site or centre may be in (§5, §6, #54): `active` is the ordinary state,
+ * `pending` is a place shared and waiting for review, `private` one kept to its creator,
  * `merged` says an admin has folded it into the row `mergedInto` names, and `hidden` is a
  * bad entry taken out of circulation. **The only vocabulary here no form ever offers** — §5
- * gives all three to the admin in Studio — but it is declared the same way as the rest,
+ * gives `merged` and `hidden` to the admin in Studio — but it is declared the same way as the rest,
  * because it is still a closed list a type is derived from rather than written twice, and
  * because a device now stores it (M2d).
  */
@@ -219,7 +220,7 @@ export const PRIVATE_CATALOGUE_STATUS: CatalogueStatus = 'private';
  * `merged` with `merged_into` pointing at the survivor".
  *
  * Beside `ACTIVE_CATALOGUE_STATUS` because it decides one thing that must not be decided
- * twice: which of the three statuses `domain/merges.ts` follows. `hidden` is the third and it
+ * twice: which of the five statuses `domain/merges.ts` follows. `hidden` is one it
  * is deliberately **not** followed — a hidden row is a bad entry taken out of circulation, not
  * a claim to be somewhere else, and §6 gives `merged_into` its meaning only alongside this
  * word. A hidden row that arrives carrying a stray `merged_into` (the server is not this

@@ -228,7 +228,7 @@ const SITES: Record<string, WipeSite> = {
     seed: async (database) => {
       // One created on the boat — dirty, live — and one pulled and already tombstoned by the
       // admin, which arrives clean. The two states a site can be in on a device (§5, §7.2).
-      await createDiveSite(database, { name: 'Blue Hole' });
+      await createDiveSite(database, { name: 'Blue Hole' }, 'pending');
       await applyPulledDiveSites(database, [pulledSite('pulled-site', STAMP)]);
     },
     tombstones: (database) => tombstonesIn(database, diveSites),
@@ -238,7 +238,7 @@ const SITES: Record<string, WipeSite> = {
     table: diveCenters,
     seeded: 2,
     seed: async (database) => {
-      await createDiveCenter(database, { name: 'Dahab Divers' });
+      await createDiveCenter(database, { name: 'Dahab Divers' }, 'pending');
       await applyPulledDiveCenters(database, [pulledCenter('pulled-center', STAMP)]);
     },
     tombstones: (database) => tombstonesIn(database, diveCenters),

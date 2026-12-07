@@ -125,11 +125,8 @@ async function aSyncedLogbook() {
   const dive = await createDive(db, { date: '2026-08-16', maxDepthM: 18 });
   const card = await createCertification(db, { agency: 'PADI', course: 'Rescue Diver' });
   const kit = await createGearItem(db, { name: 'Apeks MTX', type: 'regulator' });
-  // #54: the phone keeps the push's answer, and a trusted diver's places with a position come back
-  // `active`, which every list offers.
-  server.trusted.add(server.uid);
-  const site = await createDiveSite(db, { name: 'Blue Hole', latitude: 36.05, longitude: 14.19 });
-  const centre = await createDiveCenter(db, { name: 'Emperor', latitude: 27.25, longitude: 33.82 });
+  const site = await createDiveSite(db, { name: 'Blue Hole', latitude: 36.05, longitude: 14.19 }, 'pending');
+  const centre = await createDiveCenter(db, { name: 'Emperor', latitude: 27.25, longitude: 33.82 }, 'pending');
   await pushPendingRows(db, client);
   expect(await countUnsyncedRows(db)).toBe(0);
 
@@ -187,8 +184,8 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
     const searched = server.seed('dive_sites', { id: '0193f0a0-0000-7000-8000-00000000c003', name: 'Ras Mohammed' });
     await applyPulledDiveSites(db, [fromWireRow(diveSites, searched) as unknown as PulledSite]);
     // The guest's own two, created on the phone.
-    const ownSite = await createDiveSite(db, { name: 'Our Reef' });
-    const ownCentre = await createDiveCenter(db, { name: 'Our Shop' });
+    const ownSite = await createDiveSite(db, { name: 'Our Reef' }, 'pending');
+    const ownCentre = await createDiveCenter(db, { name: 'Our Shop' }, 'pending');
     expect((await listDiveSites(db)).length).toBe(3);
 
     await wired(seam()).adopt();
@@ -243,7 +240,7 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
     await softDeleteDive(db, deleted.id);
     await createCertification(db, { agency: 'PADI' });
     await createGearItem(db, { name: 'Apeks MTX' });
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
 
     expect(await wired(seam()).adopt()).toBe(2);
 
@@ -262,7 +259,7 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
 describe('wipe — §7.4’s erase, and the rule that gates it', () => {
   it('pushes what this device owes before it looks at anything', async () => {
     await createDive(db, { date: '2026-08-16' });
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
 
     expect(await wired(seam()).wipe()).toEqual({ done: true });
 
@@ -583,7 +580,7 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
    * the server has not seen.
    */
   it('refuses over an unsent community row, which it never tombstoned', async () => {
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
     server.refusal = { message: 'fetch failed' };
 
     expect(await wired(seam()).startOver()).toEqual({ done: false, pending: 1 });

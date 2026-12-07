@@ -371,7 +371,7 @@ describe('a push in parts gives way between two parts (#114)', () => {
 
   it('lets exclusive work in after the part in hand, and sends the rest afterwards', async () => {
     // Sites go up at most 50 a call, so 120 are three parts.
-    for (let n = 0; n < 120; n += 1) await createDiveSite(db, { name: `Site ${n}` });
+    for (let n = 0; n < 120; n += 1) await createDiveSite(db, { name: `Site ${n}` }, 'pending');
     let release = () => {};
     const held = new Promise<void>((resolve) => {
       release = resolve;

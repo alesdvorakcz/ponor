@@ -92,11 +92,11 @@ describe('the count', () => {
     await createDive(mockDb, { date: '2026-08-16' });
     await createDive(mockDb, { date: '2026-08-17' });
     await createDive(mockDb, { date: '2026-08-18' });
-    await createDiveSite(mockDb, { name: 'Blue Hole' });
-    await createDiveCenter(mockDb, { name: 'Dahab Divers' });
-    await createDiveCenter(mockDb, { name: 'Nautilus' });
-    await createDiveCenter(mockDb, { name: 'Poseidon' });
-    await createDiveCenter(mockDb, { name: 'Triton' });
+    await createDiveSite(mockDb, { name: 'Blue Hole' }, 'pending');
+    await createDiveCenter(mockDb, { name: 'Dahab Divers' }, 'pending');
+    await createDiveCenter(mockDb, { name: 'Nautilus' }, 'pending');
+    await createDiveCenter(mockDb, { name: 'Poseidon' }, 'pending');
+    await createDiveCenter(mockDb, { name: 'Triton' }, 'pending');
     for (const course of ['Open Water', 'Advanced', 'Rescue', 'Nitrox', 'EFR']) {
       await createCertification(mockDb, { agency: 'PADI', course });
     }

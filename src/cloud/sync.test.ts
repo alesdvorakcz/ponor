@@ -204,7 +204,7 @@ describe('the wire shape, against the server’s own column lists (§6, §7)', (
   });
 
   it('sends the community tables as the pair, not as a point (§6)', async () => {
-    const site = await createDiveSite(db, { name: 'Blue Hole', latitude: 1.5, longitude: 2.5 });
+    const site = await createDiveSite(db, { name: 'Blue Hole', latitude: 1.5, longitude: 2.5 }, 'pending');
     const sent = Object.keys(toWireRow(diveSites, site));
 
     expect(sent).toContain('latitude');
@@ -279,7 +279,7 @@ describe('push (§7.1)', () => {
     await createDive(db, { date: '2026-08-16' });
     await createCertification(db, { agency: 'PADI', course: 'Rescue Diver' });
     await createGearItem(db, { name: 'Apeks MTX', type: 'regulator' });
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
 
     expect(await pushPendingRows(db, client)).toBe(4);
 
@@ -306,7 +306,7 @@ describe('push (§7.1)', () => {
    */
   it('clears the flag of every row the server took', async () => {
     const dive = await createDive(db, { date: '2026-08-16' });
-    const site = await createDiveSite(db, { name: 'Blue Hole' });
+    const site = await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
 
     await pushPendingRows(db, client);
 
@@ -563,7 +563,7 @@ describe('a push too big for one call (#114)', () => {
     const huge = await createDive(db, { date: '2026-08-17' });
     await putDiveSamples(db, huge.id, profile(50_000));
     // Sites go after profiles, so this one comes after the huge row.
-    const after = await createDiveSite(db, { name: 'Blue Hole' });
+    const after = await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
 
     expect(await pushPendingRows(db, client)).toBe(4);
 
@@ -595,7 +595,7 @@ describe('a push too big for one call (#114)', () => {
   it(`sends at most ${PUSH_PART_SITES} sites in one call`, async () => {
     // A site that arrives is checked for duplicates one by one, so sites cost the server by number:
     // 200 new sites took it 10.7 s.
-    for (let n = 0; n < 120; n++) await createDiveSite(db, { name: `Site ${n}` });
+    for (let n = 0; n < 120; n++) await createDiveSite(db, { name: `Site ${n}` }, 'pending');
 
     expect(await pushPendingRows(db, client)).toBe(120);
 
@@ -622,7 +622,7 @@ describe('a push too big for one call (#114)', () => {
 
   it('gives way after the part in hand when asked to stop, and leaves the rest flagged', async () => {
     // Sites go up at most 50 a call, so 120 are three parts.
-    for (let n = 0; n < 120; n++) await createDiveSite(db, { name: `Site ${n}` });
+    for (let n = 0; n < 120; n++) await createDiveSite(db, { name: `Site ${n}` }, 'pending');
 
     expect(await pushPendingRows(db, client, () => true)).toBe(50);
 
@@ -633,7 +633,7 @@ describe('a push too big for one call (#114)', () => {
   });
 
   it('does not go on to the pull when the cycle is asked to stop after its push', async () => {
-    for (let n = 0; n < 120; n++) await createDiveSite(db, { name: `Site ${n}` });
+    for (let n = 0; n < 120; n++) await createDiveSite(db, { name: `Site ${n}` }, 'pending');
 
     const report = await syncNow(db, client, () => true);
 
@@ -877,7 +877,7 @@ describe('pull (§7.2, §7.3)', () => {
     ]);
 
     // A site created here goes up; the region list, which no phone writes, never does.
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
     expect(await pushPendingRows(db, client)).toBe(1);
     const sent = server.calls.filter((call) => call.rpc === PUSH_RPC).flatMap((call) => Object.keys(call.args.changes as object));
     expect(sent).toContain('dive_sites');
@@ -999,7 +999,7 @@ describe('a whole cycle (§4.1, §7)', () => {
    */
   it('settles: a second cycle with nothing new pushes and writes nothing', async () => {
     await createDive(db, { date: '2026-08-16' });
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
     server.seed('dives', wireRow('dives', { id: 'from-the-tablet', date: '2026-08-15' }));
 
     const first = await syncNow(db, client);
@@ -1026,10 +1026,7 @@ describe('a whole cycle (§4.1, §7)', () => {
   });
 
   it('carries a site created on the boat up, and the catalogue down, in one cycle', async () => {
-    // #54: the push's answer is what the phone keeps, and a trusted diver's place with a position
-    // comes back `active`, which every list offers.
-    server.trusted.add(server.uid);
-    await createDiveSite(db, { name: 'Shark Point', latitude: 27.85, longitude: 34.31 });
+    await createDiveSite(db, { name: 'Shark Point', latitude: 27.85, longitude: 34.31 }, 'pending');
     server.seed('dive_sites', wireRow('dive_sites', { id: 's-community', name: 'Blue Hole', status: 'active' }));
 
     await syncNow(db, client);
@@ -1055,7 +1052,7 @@ describe('what this device still owes (§7.4’s gate)', () => {
     expect(await countUnsyncedRows(db)).toBe(2);
 
     await createDive(db, { date: '2026-08-16' });
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
     expect(await countUnsyncedRows(db)).toBe(4);
 
     await pushPendingRows(db, client);
@@ -1106,8 +1103,8 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
     const kit = await createGearItem(db, { name: 'Apeks MTX', type: 'regulator' });
     // A profile is one dive's (§6), so it is swept exactly as the dive it belongs to is.
     await putDiveSamples(db, dive.id, [[0, 1.27, 27.7, 188.9]]);
-    const site = await createDiveSite(db, { name: 'Blue Hole' });
-    const centre = await createDiveCenter(db, { name: 'Emperor' });
+    const site = await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
+    const centre = await createDiveCenter(db, { name: 'Emperor' }, 'pending');
 
     expect(await tombstonePersonalRows(db)).toBe(4);
 
@@ -1391,8 +1388,8 @@ describe('the tables the loop covers', () => {
     await createCertification(db, { agency: 'PADI' });
     await createGearItem(db, { name: 'Apeks MTX' });
     await putDiveSamples(db, dive.id, [[0, 1.27, 27.7, 188.9]]);
-    await createDiveSite(db, { name: 'Blue Hole' });
-    await createDiveCenter(db, { name: 'Emperor' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
+    await createDiveCenter(db, { name: 'Emperor' }, 'pending');
 
     expect(await countUnsyncedRows(db)).toBe(6);
     await pushPendingRows(db, client);
@@ -1604,9 +1601,6 @@ describe('a gear item’s own columns (#58)', () => {
 
 describe('a site’s and a centre’s #31 facts (§6)', () => {
   it('carries a site’s and a centre’s #31 facts to the server and back', async () => {
-    // #54: a trusted diver's place with a position is public at once, so it comes back `active` and
-    // the second phone's catalogue offers it.
-    server.trusted.add(server.uid);
     const site = await createDiveSite(db, {
       name: 'Vrak Teti',
       latitude: 43.05,
@@ -1619,7 +1613,7 @@ describe('a site’s and a centre’s #31 facts (§6)', () => {
       wreckName: 'Teti',
       wreckSunkYear: 1930,
       altitudeM: 313,
-    });
+    }, 'pending');
     const centre = await createDiveCenter(db, {
       name: 'Nautica Vis',
       latitude: 43.06,
@@ -1631,7 +1625,7 @@ describe('a site’s and a centre’s #31 facts (§6)', () => {
       services: ['air'],
       agencies: ['padi', 'other'],
       description: 'Boat dives to the wrecks off the island.',
-    });
+    }, 'pending');
 
     await pushPendingRows(db, client);
 
@@ -1683,7 +1677,7 @@ describe('what a pushed place becomes (#54)', () => {
   // answers: the phone takes it because its push just cleared that row's flag (`applyPushedRows`).
   it("a trusted diver's new site comes back active", async () => {
     server.trusted.add(server.uid);
-    const site = await createDiveSite(db, { name: 'Shark Point', latitude: 27.85, longitude: 34.31 });
+    const site = await createDiveSite(db, { name: 'Shark Point', latitude: 27.85, longitude: 34.31 }, 'pending');
 
     await pushPendingRows(db, client);
 
@@ -1696,7 +1690,7 @@ describe('what a pushed place becomes (#54)', () => {
   });
 
   it("an untrusted diver's new site comes back in review", async () => {
-    const site = await createDiveSite(db, { name: 'Shark Point', latitude: 27.85, longitude: 34.31 });
+    const site = await createDiveSite(db, { name: 'Shark Point', latitude: 27.85, longitude: 34.31 }, 'pending');
 
     await pushPendingRows(db, client);
 
@@ -1707,9 +1701,9 @@ describe('what a pushed place becomes (#54)', () => {
   it("a guest's first push keeps private places private and shares a legacy active one", async () => {
     // Review Focus 1: one place made on a build ≤ 16 (stored `active`), two made on this one
     // (`private`), a dive at each, all going up at the first sign-in.
-    const legacy = await createDiveSite(db, { name: 'Legacy', latitude: 45.1, longitude: 14.2 });
-    const kept = await createDiveSite(db, { name: 'Kept', latitude: 45.2, longitude: 14.3 });
-    const unpinned = await createDiveSite(db, { name: 'Unpinned' });
+    const legacy = await createDiveSite(db, { name: 'Legacy', latitude: 45.1, longitude: 14.2 }, 'pending');
+    const kept = await createDiveSite(db, { name: 'Kept', latitude: 45.2, longitude: 14.3 }, 'pending');
+    const unpinned = await createDiveSite(db, { name: 'Unpinned' }, 'pending');
     await db.update(diveSites).set({ status: 'private' }).where(inArray(diveSites.id, [kept.id, unpinned.id]));
     const places = [legacy, kept, unpinned];
     const logged = await Promise.all(
@@ -1729,7 +1723,7 @@ describe('what a pushed place becomes (#54)', () => {
   it("a place made and deleted before its first push goes up private, a trusted diver's too", async () => {
     // A deletion is never a share: the tombstone's last wish is not read.
     server.trusted.add(server.uid);
-    const site = await createDiveSite(db, { name: 'Gone', latitude: 45.1, longitude: 14.2 });
+    const site = await createDiveSite(db, { name: 'Gone', latitude: 45.1, longitude: 14.2 }, 'pending');
     await db.update(diveSites).set({ deletedAt: '2026-12-07T10:00:00.000Z' }).where(eq(diveSites.id, site.id));
 
     await pushPendingRows(db, client);
@@ -1741,7 +1735,7 @@ describe('what a pushed place becomes (#54)', () => {
     // Review Focus 4: the creator clears the position of their place in review. The server keeps a
     // place nobody can find on a map to its creator, and the phone writes that answer over its own
     // newer row.
-    const site = await createDiveSite(db, { name: 'Vela Draga', latitude: 45.1, longitude: 14.2 });
+    const site = await createDiveSite(db, { name: 'Vela Draga', latitude: 45.1, longitude: 14.2 }, 'pending');
     await pushPendingRows(db, client);
     expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'pending', dirty: false });
 
@@ -1851,9 +1845,9 @@ describe('a place the push may not change (#54)', () => {
     await pullChanges(db, client);
     await edit('edited', { name: 'Plava Grota Sjever' });
     await edit('gone', { name: 'Siva Grota Stara', deletedAt: new Date().toISOString() });
-    const fresh = await createDiveSite(db, { name: 'Nova Uvala', latitude: 45.6, longitude: 14.6 });
+    const fresh = await createDiveSite(db, { name: 'Nova Uvala', latitude: 45.6, longitude: 14.6 }, 'pending');
     await db.update(diveSites).set({ status: 'private' }).where(eq(diveSites.id, fresh.id));
-    const taken = await createDiveSite(db, { name: 'Taken' });
+    const taken = await createDiveSite(db, { name: 'Taken' }, 'pending');
     await db.update(diveSites).set({ id: 'forged' }).where(eq(diveSites.id, taken.id));
 
     expect(await pushPendingRows(db, client)).toBe(3);
@@ -2335,7 +2329,7 @@ describe("pullCatalogue — a guest's download (#28)", () => {
   it('cannot reach the account’s first pull or push, even when it lands after the sign-in', async () => {
     server.seed('dive_sites', wireRow('dive_sites', { id: 'shark-point', name: 'Shark Point' }));
     await pullCatalogue(db, guest);
-    const own = await createDiveSite(db, { name: 'Our Reef' });
+    const own = await createDiveSite(db, { name: 'Our Reef' }, 'pending');
 
     const logbook = createLocalLogbook({ db, client: () => client, exclusive: (work) => work() });
     if (!logbook.wired) throw new Error('the seam under test is not wired');

@@ -1,4 +1,4 @@
-import { applyPulledDiveSites, createDiveCenter, createDiveSite, listDiveSites } from '../db/catalogue';
+import { applyPulledDiveSites, createDiveCenter, createDiveSite, listDiveSites, type PlaceSharing } from '../db/catalogue';
 import { db } from '../db/client';
 import { type NewSiteFacts } from '../domain/diveFormSchema';
 import { pointOf, type MapPoint } from '../domain/mapSites';
@@ -203,6 +203,7 @@ function countryAt(latitude: number | null, longitude: number | null, known: Kno
  */
 export async function addSite(
   facts: NewSiteFacts & NewSitePosition & NewSiteDetails,
+  sharing: PlaceSharing,
   known?: KnownCountry,
 ): Promise<string> {
   // Country is inferred from the row's own pin (§2.3), so this is awaited before the insert
@@ -211,7 +212,7 @@ export async function addSite(
   // `null` for every failure, so a site created on a boat with no signal is created — without a
   // country, and with the pin that is the evidence for one.
   const country = await countryAt(facts.latitude, facts.longitude, known);
-  const created = await createDiveSite(db, { ...facts, country });
+  const created = await createDiveSite(db, { ...facts, country }, sharing);
   return created.id;
 }
 
@@ -249,8 +250,13 @@ function hasPin(input: NewCenterInput): boolean {
  * geocoder's otherwise. A pin, when there is one, wins and the address is not asked; no pin is
  * ever made from an address.
  */
-export async function addCenter(input: NewCenterInput, known?: KnownCountry, fromAddress?: KnownAddressCountry): Promise<string> {
+export async function addCenter(
+  input: NewCenterInput,
+  sharing: PlaceSharing,
+  known?: KnownCountry,
+  fromAddress?: KnownAddressCountry,
+): Promise<string> {
   const country = hasPin(input) ? await countryAt(input.latitude, input.longitude, known) : await countryAtAddress(input.address, fromAddress);
-  const created = await createDiveCenter(db, { ...input, country });
+  const created = await createDiveCenter(db, { ...input, country }, sharing);
   return created.id;
 }

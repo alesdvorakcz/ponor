@@ -67,7 +67,7 @@ const sitesOf = (on: TestDb) => on.select().from(diveSites).orderBy(diveSites.na
 
 describe('a live read (#76)', () => {
   it('reads once when it appears, and says when it did', async () => {
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
     reads = 0;
 
     const { result } = await renderHook(() => useLiveQuery(sitesOf(db)));
@@ -81,7 +81,7 @@ describe('a live read (#76)', () => {
 
   it('shows the first change at once — a saved dive does not wait', async () => {
     const { result } = await renderHook(() => useLiveQuery(sitesOf(db)));
-    await createDiveSite(db, { name: 'Blue Hole' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
     await changed('dive_sites');
 
     expect(names(result.current.data)).toEqual(['Blue Hole']);
@@ -94,7 +94,7 @@ describe('a live read (#76)', () => {
     await changed('dive_sites', 500);
     expect(reads).toBe(1);
 
-    await createDiveSite(db, { name: 'The last of them' });
+    await createDiveSite(db, { name: 'The last of them' }, 'pending');
     reads = 0;
     await advance(LIVE_READ_WINDOW_MS);
     expect(reads).toBe(1);
@@ -149,8 +149,8 @@ describe('a live read (#76)', () => {
   });
 
   it('follows its deps: the new query, and no timer left from the old one', async () => {
-    await createDiveSite(db, { name: 'Blue Hole' });
-    await createDiveSite(db, { name: 'Shark Point' });
+    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
+    await createDiveSite(db, { name: 'Shark Point' }, 'pending');
     const { result, rerender } = await renderHook(
       ({ name }: { name: string }) => useLiveQuery(db.select().from(diveSites).where(eq(diveSites.name, name)), [name]),
       { initialProps: { name: 'Blue Hole' } },

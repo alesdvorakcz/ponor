@@ -158,8 +158,8 @@ describe('readExportSource', () => {
   it('exports a site created on this device that has not been pushed yet', async () => {
     // `created_by` is the server's (db/catalogue.ts's SERVER_AUTHORED), so this row has none —
     // and it is the one an export would most obviously lose.
-    const local = await createDiveSite(db, { name: 'Divoká Šárka' });
-    await createDiveCenter(db, { name: 'Nový Klub' });
+    const local = await createDiveSite(db, { name: 'Divoká Šárka' }, 'pending');
+    await createDiveCenter(db, { name: 'Nový Klub' }, 'pending');
     await applyPulledDiveSites(db, [pulledSite({ id: 'theirs', createdBy: 'someone-else' })]);
 
     const source = await readExportSource(db, 'me');

@@ -13,8 +13,11 @@ import {
   listDiveSites,
   type PulledCenter,
   type PulledSite,
+  setPlaceSharing,
+  updateDiveCenter,
+  updateDiveSite,
 } from './catalogue';
-import { diveSites } from './schema';
+import { diveCenters, diveSites } from './schema';
 import { createTestDb, type TestDb } from './testDb';
 
 /**
@@ -101,16 +104,16 @@ async function storedSite(id: string) {
 
 describe('creating a site on the boat (§2.3, §5)', () => {
   it('asks only for a name, and fills the rest itself', async () => {
-    const created = await createDiveSite(db, { name: 'Shark Point' });
+    const created = await createDiveSite(db, { name: 'Shark Point' }, 'pending');
 
     expect(created.name).toBe('Shark Point');
     // §6: client-generated UUIDv7, so an offline row never needs re-mapping.
     expect(created.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(created.createdAt).toBe(created.updatedAt);
     expect(created.deletedAt).toBeNull();
-    // §5 gives status and merged_into to the admin; a new row is active by the column default
-    // and `push_changes` refuses both columns from a client outright.
-    expect(created.status).toBe('active');
+    // §5 gives merged_into to the admin; the only status a device writes is the sharing it was
+    // given (#54), a wish the server answers with its decision.
+    expect(created.status).toBe('pending');
     expect(created.mergedInto).toBeNull();
     // The server writes it from auth.uid(); a locally invented one would be fiction.
     expect(created.createdBy).toBeNull();
@@ -129,7 +132,7 @@ describe('creating a site on the boat (§2.3, §5)', () => {
       waterBody: 'ocean',
       entry: ['boat'],
       maxDepthM: 30,
-    });
+    }, 'pending');
 
     expect(created.latitude).toBe(27.85);
     expect(created.longitude).toBe(34.31);
@@ -152,10 +155,11 @@ describe('creating a site on the boat (§2.3, §5)', () => {
       createdAt: '2000-01-01T00:00:00.000Z',
     } as unknown as Parameters<typeof createDiveSite>[1];
 
-    const created = await createDiveSite(db, forged);
+    const created = await createDiveSite(db, forged, 'pending');
 
     expect(created.id).not.toBe('forged-id');
-    expect(created.status).toBe('active');
+    // The forged 'merged' is stripped; the status is the sharing handed in, nothing else.
+    expect(created.status).toBe('pending');
     expect(created.mergedInto).toBeNull();
     expect(created.createdBy).toBeNull();
     expect(created.createdAt).not.toBe('2000-01-01T00:00:00.000Z');
@@ -172,7 +176,7 @@ describe('creating a site on the boat (§2.3, §5)', () => {
       research: 'verified',
       notice: 'sensitive',
       minDepthM: 4,
-    } as unknown as Parameters<typeof createDiveSite>[1]);
+    } as unknown as Parameters<typeof createDiveSite>[1], 'pending');
 
     expect(created.regionId).toBeNull();
     expect(created.research).toBeNull();
@@ -183,11 +187,20 @@ describe('creating a site on the boat (§2.3, §5)', () => {
   it('cannot set where a place came from on a create, site or centre (#93)', async () => {
     // `source` is the import's: push_changes never takes it, so a create that stored one would read
     // back different from the server.
-    const site = await createDiveSite(db, { name: 'Shark Point', source: 'osm' } as unknown as Parameters<typeof createDiveSite>[1]);
-    const centre = await createDiveCenter(db, { name: 'Emperor', source: 'osm' } as unknown as Parameters<typeof createDiveCenter>[1]);
+    const site = await createDiveSite(db, { name: 'Shark Point', source: 'osm' } as unknown as Parameters<typeof createDiveSite>[1], 'pending');
+    const centre = await createDiveCenter(db, { name: 'Emperor', source: 'osm' } as unknown as Parameters<typeof createDiveCenter>[1], 'pending');
 
     expect(site.source).toBeNull();
     expect(centre.source).toBeNull();
+  });
+
+  it('cannot set a rejection on a create, site or centre (#54)', async () => {
+    // The admin's rejection and the words given with it are the server's; push_changes ignores them.
+    const forged = { rejectedAt: '2026-01-01T00:00:00.000Z', rejectionNote: 'no' };
+    const site = await createDiveSite(db, { name: 'Shark Point', ...forged } as unknown as Parameters<typeof createDiveSite>[1], 'pending');
+    const centre = await createDiveCenter(db, { name: 'Emperor', ...forged } as unknown as Parameters<typeof createDiveCenter>[1], 'pending');
+
+    expect([site.rejectedAt, site.rejectionNote, centre.rejectedAt, centre.rejectionNote]).toEqual([null, null, null, null]);
   });
 
   it('stores the source a pull delivers, on a site and on a centre (#93)', async () => {
@@ -199,12 +212,88 @@ describe('creating a site on the boat (§2.3, §5)', () => {
   });
 
   it('creates a centre the same way, with its own facts', async () => {
-    const created = await createDiveCenter(db, { name: 'Emperor', website: 'https://e.test' });
+    const created = await createDiveCenter(db, { name: 'Emperor', website: 'https://e.test' }, 'pending');
 
     expect(created.name).toBe('Emperor');
     expect(created.website).toBe('https://e.test');
-    expect(created.status).toBe('active');
+    expect(created.status).toBe('pending');
     expect(created.dirty).toBe(true);
+  });
+});
+
+describe('a place’s sharing and the diver’s own edits (#54)', () => {
+  it('a new site is written with the sharing it was given, a centre too', async () => {
+    expect((await createDiveSite(db, { name: 'A' }, 'pending')).status).toBe('pending');
+    expect((await createDiveSite(db, { name: 'B' }, 'private')).status).toBe('private');
+    expect((await createDiveCenter(db, { name: 'C' }, 'pending')).status).toBe('pending');
+    expect((await createDiveCenter(db, { name: 'D' }, 'private')).status).toBe('private');
+  });
+
+  it('status stays stripped from every other input: creates, edits, and the server fields', async () => {
+    const forged = { name: 'Shark Point', status: 'active', rejectedAt: '2026-01-01T00:00:00.000Z', rejectionNote: 'x' };
+    const created = await createDiveSite(db, forged as unknown as Parameters<typeof createDiveSite>[1], 'private');
+    expect(created).toMatchObject({ status: 'private', rejectedAt: null, rejectionNote: null });
+
+    const edited = await updateDiveSite(db, created.id, forged as unknown as Parameters<typeof createDiveSite>[1], null);
+    expect(edited).toMatchObject({ status: 'private', rejectedAt: null, rejectionNote: null });
+    const centre = await createDiveCenter(db, { name: 'Emperor' }, 'pending');
+    const editedCentre = await updateDiveCenter(db, centre.id, { name: 'Emperor', status: 'active' } as unknown as Parameters<typeof createDiveCenter>[1], null);
+    expect(editedCentre.status).toBe('pending');
+  });
+
+  it('an edit keeps the status unless sharing is given, and marks the row dirty', async () => {
+    const created = await createDiveSite(db, { name: 'Shark Point', maxDepthM: 20 }, 'private');
+    await db.update(diveSites).set({ dirty: false }).where(eq(diveSites.id, created.id));
+
+    const kept = await updateDiveSite(db, created.id, { name: 'Shark Pt', maxDepthM: 25.4 }, null);
+    expect(kept).toMatchObject({ name: 'Shark Pt', maxDepthM: 25.4, status: 'private', dirty: true });
+    expect(kept.updatedAt >= created.updatedAt).toBe(true);
+
+    const shared = await updateDiveSite(db, created.id, { name: 'Shark Pt' }, 'pending');
+    expect(shared.status).toBe('pending');
+    expect(shared.maxDepthM).toBe(25.4);
+  });
+
+  it('edits a centre the same way', async () => {
+    const created = await createDiveCenter(db, { name: 'Emperor' }, 'pending');
+    const edited = await updateDiveCenter(db, created.id, { name: 'Emperor Divers', website: 'https://e.test' }, 'private');
+    expect(edited).toMatchObject({ name: 'Emperor Divers', website: 'https://e.test', status: 'private', dirty: true });
+  });
+
+  it('refuses to edit a place that is not here', async () => {
+    await expect(updateDiveSite(db, 'nope', { name: 'X' }, null)).rejects.toThrow('no such site');
+    await expect(updateDiveCenter(db, 'nope', { name: 'X' }, null)).rejects.toThrow('no such centre');
+  });
+
+  it('setPlaceSharing marks the row dirty with the new status, for a site and a centre', async () => {
+    const created = await createDiveSite(db, { name: 'Shark Point' }, 'private');
+    const centre = await createDiveCenter(db, { name: 'Emperor' }, 'pending');
+    await db.update(diveSites).set({ dirty: false }).where(eq(diveSites.id, created.id));
+    await db.update(diveCenters).set({ dirty: false }).where(eq(diveCenters.id, centre.id));
+
+    await setPlaceSharing(db, 'site', created.id, 'pending');
+    await setPlaceSharing(db, 'center', centre.id, 'private');
+
+    expect(await storedSite(created.id)).toMatchObject({ status: 'pending', dirty: true });
+    const [storedCentre] = await db.select().from(diveCenters).where(eq(diveCenters.id, centre.id));
+    expect(storedCentre).toMatchObject({ status: 'private', dirty: true });
+  });
+
+  it('the picker offers pending and private places and never merged or hidden ones', async () => {
+    await applyPulledDiveSites(db, [
+      site({ id: 'active' }),
+      site({ id: 'pending', status: 'pending' }),
+      site({ id: 'private', status: 'private' }),
+      site({ id: 'merged', status: 'merged' }),
+      site({ id: 'hidden', status: 'hidden' }),
+      site({ id: 'gone', status: 'pending', deletedAt: '2026-08-17T00:00:00.000Z' }),
+    ]);
+    await applyPulledDiveCenters(db, [centre({ id: 'c-pending', status: 'pending' }), centre({ id: 'c-hidden', status: 'hidden' })]);
+
+    expect((await listDiveSites(db)).map((row) => row.id).sort()).toEqual(['active', 'pending', 'private']);
+    expect(await getDiveSite(db, 'pending')).not.toBeNull();
+    expect(await getDiveSite(db, 'hidden')).toBeNull();
+    expect((await listDiveCenters(db)).map((row) => row.id)).toEqual(['c-pending']);
   });
 });
 
@@ -219,7 +308,7 @@ describe('the facts #31 gives a site and a centre (§6)', () => {
       wreckName: 'Teti',
       wreckSunkYear: 1930,
       altitudeM: 313,
-    });
+    }, 'pending');
 
     expect(await getDiveSite(db, created.id)).toMatchObject({
       altitudeM: 313,
@@ -235,7 +324,7 @@ describe('the facts #31 gives a site and a centre (§6)', () => {
   it('rounds a fractional wreck year rather than storing one the server cannot take', async () => {
     // §10's rule for every INTEGER column (db/integers.ts): SQLite would keep 1930.4 as a REAL,
     // and `push_changes` casts the year to `integer`, which raises and fails the whole push (§7).
-    const created = await createDiveSite(db, { name: 'Vrak Teti', wreckSunkYear: 1930.4 });
+    const created = await createDiveSite(db, { name: 'Vrak Teti', wreckSunkYear: 1930.4 }, 'pending');
 
     expect((await getDiveSite(db, created.id))?.wreckSunkYear).toBe(1930);
   });
@@ -243,7 +332,7 @@ describe('the facts #31 gives a site and a centre (§6)', () => {
   it('gives a site created with a name only empty sets and no facts', async () => {
     // §1: a sparse row is normal. The two sets are `[]` rather than null for the reason §6 gives
     // `dives.tanks` — an empty set already means "nothing recorded".
-    const created = await createDiveSite(db, { name: 'Kamena vrata' });
+    const created = await createDiveSite(db, { name: 'Kamena vrata' }, 'pending');
 
     expect(await getDiveSite(db, created.id)).toMatchObject({
       siteTypes: [],
@@ -257,7 +346,7 @@ describe('the facts #31 gives a site and a centre (§6)', () => {
   });
 
   it('keeps a site below sea level as it is given', async () => {
-    const created = await createDiveSite(db, { name: 'Mrtvo more', altitudeM: -430 });
+    const created = await createDiveSite(db, { name: 'Mrtvo more', altitudeM: -430 }, 'pending');
 
     expect((await getDiveSite(db, created.id))?.altitudeM).toBe(-430);
   });
@@ -272,7 +361,7 @@ describe('the facts #31 gives a site and a centre (§6)', () => {
       services: ['air', 'nitrox'],
       agencies: ['padi', 'other'],
       description: 'Boat dives to the wrecks off the island.',
-    });
+    }, 'pending');
 
     expect(await getDiveCenter(db, created.id)).toMatchObject({
       address: 'Otok Vis, Kut 12',
@@ -286,7 +375,7 @@ describe('the facts #31 gives a site and a centre (§6)', () => {
   });
 
   it('gives a centre created with a name only empty sets and no facts', async () => {
-    const created = await createDiveCenter(db, { name: 'Nautica Vis' });
+    const created = await createDiveCenter(db, { name: 'Nautica Vis' }, 'pending');
 
     expect(await getDiveCenter(db, created.id)).toMatchObject({
       address: null,
@@ -486,7 +575,7 @@ describe('applying what a pull returned (§7.2)', () => {
   it('leaves a newer local row alone, and leaves its flag on', async () => {
     // The silent loss: a stale echo of a row the diver has just edited would otherwise
     // overwrite the edit — and clear the flag, so it would never be sent either.
-    const created = await createDiveSite(db, { name: 'Shark Point' });
+    const created = await createDiveSite(db, { name: 'Shark Point' }, 'pending');
 
     const written = await applyPulledDiveSites(db, [
       site({ id: created.id, name: 'Stale Name', updatedAt: '2000-01-01T00:00:00.000Z' }),
@@ -526,7 +615,7 @@ describe('applying what a pull returned (§7.2)', () => {
     // So a dirty row is left alone until it has gone up, and the server resolves the conflict on
     // the next push, which is where §7 puts that decision. `clearDirtyFlags` protects the flag
     // through a push; this protects the row it points at.
-    const created = await createDiveSite(db, { name: 'Shark Point' });
+    const created = await createDiveSite(db, { name: 'Shark Point' }, 'pending');
 
     const written = await applyPulledDiveSites(db, [
       site({ id: created.id, name: 'Server echo', updatedAt: '2099-01-01T00:00:00.000Z' }),
@@ -551,7 +640,7 @@ describe('applying what a pull returned (§7.2)', () => {
   });
 
   it('writes nothing at all when a pull returned nothing', async () => {
-    const created = await createDiveSite(db, { name: 'Shark Point' });
+    const created = await createDiveSite(db, { name: 'Shark Point' }, 'pending');
 
     expect(await applyPulledDiveSites(db, [])).toEqual([]);
     expect(await applyPulledDiveCenters(db, [])).toEqual([]);
