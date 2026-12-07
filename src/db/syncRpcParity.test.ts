@@ -1194,20 +1194,21 @@ describe("§5's second look at a site created offline (M2q)", () => {
  * **A place the push may not change is never a failed push** (#54). File 3's UPDATE policy refuses an
  * upsert on a place held (public, or not `pending`/`private`) and on one the pusher may not see, and
  * it refuses by raising: one such row in a payload failed the whole push. So each place block sorts
- * them out before its upsert, in one statement: a place held files the suggestible fields the push
+ * them out before its upsert, in one statement: a place held collects the suggestible fields the push
  * changes as one `late edit` (unless the row is a tombstone, and never a cleared position) and goes
  * back in the answer as the server holds it; one the pusher may not see is left out and answered
- * nowhere. `supabase/tests/review.sql` runs both.
+ * nowhere. The late edits are filed right after, through file 10's `file_late_edit`, since no client
+ * role writes the suggestion tables (file 5). `supabase/tests/review.sql` runs both.
  */
 describe('a place the push may not change (#54)', () => {
   const PLACES = [
-    { place: 'dive_sites', edits: 'site_edits', target: 'site_id', kind: 'site', alias: 's' },
-    { place: 'dive_centers', edits: 'center_edits', target: 'center_id', kind: 'centre', alias: 'c' },
+    { place: 'dive_sites', edits: 'site_edits', kind: 'site', alias: 's' },
+    { place: 'dive_centers', edits: 'center_edits', kind: 'centre', alias: 'c' },
   ] as const;
 
   /** Each place table's sorting statement, read whole out of the body and keyed by the payload it reads. */
   const sortings = new Map<string, string>();
-  for (const match of push.body.matchAll(/with sent as \(.*?into v_held, v_hidden from held;/g)) {
+  for (const match of push.body.matchAll(/with sent as \(.*?into v_held, v_hidden, v_late from held;/g)) {
     const table = /v_changes->'([a-z_]+)'/.exec(match[0])?.[1];
     if (table === undefined) throw new Error(`a sorting statement that reads no payload table: ${match[0]}`);
     sortings.set(table, match[0]);
@@ -1253,28 +1254,32 @@ describe('a place the push may not change (#54)', () => {
     expect(sorting(place)).toContain("sent.value->>'deleted_at' is not null as tombstone");
   });
 
-  it.each(PLACES)('$place: files a late edit under its pusher, with no note, and nothing for a tombstone', ({ place, edits, target }) => {
-    // `suggested_by` is what the INSERT policy checks (file 5), so it is written as `v_uid`, the
-    // expression the policy compares, as `suggest_site_edit` writes it.
+  it.each(PLACES)('$place: files each late edit through file_late_edit, and nothing for a tombstone', ({ place, edits, kind }) => {
+    // The sorting collects one `{id, fields}` per held row that changes a suggestible fact and is not
+    // a tombstone; one call per row then files it, after the sorting and before the upsert.
     expect(sorting(place)).toContain(
-      `insert into public.${edits} (${target}, suggested_by, fields, note, origin) ` +
-        `select held.id, v_uid, held.fields, null, 'late edit' from held where held.fields is not null and not held.tombstone`,
+      "coalesce(jsonb_agg(jsonb_build_object('id', held.id, 'fields', held.fields)) " +
+        "filter (where held.fields is not null and not held.tombstone), '[]'::jsonb)",
     );
-    const columns = schema.tables.find((table) => table.name === edits)?.columns.map((column) => column.name) ?? [];
-    expect([target, 'suggested_by', 'fields', 'note', 'origin'].filter((column) => !columns.includes(column))).toEqual([]);
-    // Never read back, never a key of the payload or the answer: it takes no part in §7.
-    expect(push.body).not.toContain(`from public.${edits}`);
+    const filing =
+      `perform public.file_late_edit('${kind}', (late.value->>'id')::uuid, late.value->'fields') ` +
+      'from jsonb_array_elements(v_late) as late(value);';
+    const at = push.body.indexOf(filing);
+    expect(at).toBeGreaterThan(push.body.indexOf(sorting(place)));
+    expect(at).toBeLessThan(push.body.indexOf(`insert into public.${place} as t (`));
+    expect(push.body.indexOf(filing, at + 1)).toBe(-1);
+    // The function files as its owner, under the pusher (reviewParity holds it): no client role
+    // writes the suggestion tables (file 5), so this file names neither of them at all.
+    expect(push.body).not.toContain(edits);
     expect(pull.body).not.toContain(edits);
-    expect(push.body).not.toContain(`v_changes->'${edits}'`);
-    expect(push.body).not.toContain(`jsonb_build_object('${edits}'`);
-    expect(parseReads(push.body).map((read) => read.source)).not.toContain(edits);
+    expect(rpc.statements.join(' ')).not.toContain(edits);
   });
 
   it.each(PLACES)('$place: leaves out the places held and the ones the pusher may not see', ({ place }) => {
     expect(sorting(place)).toContain(
-      `select coalesce(array_agg(held.id), '{}'::uuid[]), public.sync_hidden_place_ids('${place}', array(select sent.id from sent)) ` +
-        'into v_held, v_hidden from held;',
+      `select coalesce(array_agg(held.id), '{}'::uuid[]), public.sync_hidden_place_ids('${place}', array(select sent.id from sent)), `,
     );
+    expect(sorting(place)).toContain(' into v_held, v_hidden, v_late from held;');
     // Before the upsert: the sorting statement precedes the insert that would meet the policy.
     expect(push.body.indexOf(sorting(place))).toBeLessThan(push.body.indexOf(`insert into public.${place} as t (`));
     // The filter itself is held where `incoming` is read (#91's test above).

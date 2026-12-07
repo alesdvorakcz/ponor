@@ -271,20 +271,24 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
     // does not apply, and the catalogue is then readable by anyone who can call the function —
     // which is the decision M2a deliberately took the other way, on the grounds that opening it
     // later is two statements and closing it after a scrape is not possible at all.
-    for (const declared of [...CATALOGUE_READS, suggest, suggestCentre, suggestible, floor, nameFold, foldedNames, altNamesFold, altNameSimilarity, bestAltName]) {
+    for (const declared of [...CATALOGUE_READS, suggestible, floor, nameFold, foldedNames, altNamesFold, altNameSimilarity, bestAltName]) {
       expect(`${declared.name}: ${declared.attributes}`).toContain('security invoker');
       expect(`${declared.name}: ${declared.attributes}`).not.toContain('security definer');
     }
     expect(CATALOGUE_READS.length).toBe(3);
 
-    // And `delete_account` is the ONE exception, stated from both ends so neither a lost
-    // `definer` there nor a stray one anywhere else can pass.
-    expect(deleteAccount.attributes).toContain('security definer');
+    // And three exceptions, stated from both ends so neither a lost `definer` there nor a stray
+    // one anywhere else can pass: `delete_account`, and since #54 the two suggest functions, because
+    // no client role may write the suggestion tables (the owner's call of 2026-12-07). What keeps
+    // them from widening file 3 is asserted in the suggest block below.
+    for (const declared of [suggest, suggestCentre, deleteAccount]) {
+      expect(`${declared.name}: ${declared.attributes}`).toContain('security definer');
+    }
     expect(
       rpc.functions
         .filter((declared) => declared.attributes.includes('security definer'))
         .map((declared) => declared.name),
-    ).toEqual(['public.delete_account']);
+    ).toEqual(['public.suggest_site_edit', 'public.suggest_center_edit', 'public.delete_account']);
 
     // Supabase's own linter calls a mutable search_path on a function a defect, and it matters
     // most on the definer: with an empty path there is no schema left for a shadowing function
@@ -314,7 +318,7 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
       const to = GUEST_CALLABLE.includes(declared.name) ? 'anon, authenticated' : 'authenticated';
       // #54's four are revoked by name from every client role, then granted back: Supabase's default
       // privileges give `anon` EXECUTE on a new function, which `from public` alone does not remove —
-      // and one of them, `delete_account`, is a definer.
+      // and three of them, `delete_account` and the two suggest functions, are definers.
       const revokedFrom = BY_NAME_REVOKED.includes(declared.name) ? 'public, anon, authenticated' : 'public';
       expect(statements).toContain(`revoke all on function ${signature} from ${revokedFrom}`);
       expect(statements).toContain(`grant execute on function ${signature} to ${to}`);
@@ -1094,12 +1098,36 @@ describe('suggest_site_edit and the review queue (DESIGN.md §5)', () => {
   });
 
   it('files a suggestion under its author and nobody else (§5)', () => {
-    // The INSERT policy checks `suggested_by = auth.uid()`; writing `v_uid` here rather than
-    // leaning on the column default means the value the policy checks and the value this
-    // function intends are the same expression.
+    // The function runs as its owner and no policy checks the insert, so whose the suggestion is
+    // is the caller, written out as `v_uid` rather than left to the column default. `origin` and
+    // `status` are not named: a diver's suggestion is null and open, never the import's or applied.
     expect(suggest.body).toContain('insert into public.site_edits (id, site_id, suggested_by, fields, note)');
     expect(suggest.body).toContain('values (p_id, v_target, v_uid, v_fields, v_note)');
     expect(suggestCentre.body).toContain('values (p_id, v_target, v_uid, v_fields, v_note)');
+  });
+
+  it('runs as its owner without showing the caller a place file 3 hides (#54)', () => {
+    // No client role writes the suggestion tables (file 5), so the suggest functions run as their
+    // owner, past RLS. The place the phone named is looked up only where file 3's SELECT policy lets
+    // a signed-in diver look, and the place filed on must be public now: a hidden place answers what
+    // no place answers (23503). Both read from the policy's own text rather than restated.
+    for (const [declared, table, alias, arg] of [
+      [suggest, 'dive_sites', 's', 'p_site_id'],
+      [suggestCentre, 'dive_centers', 'c', 'p_center_id'],
+    ] as const) {
+      const seen = new RegExp(
+        `^create policy ${table}_select_signed_in on public\\.${table} for select to authenticated using \\((.*)\\)$`,
+      ).exec(schema.statements.find((statement) => statement.startsWith(`create policy ${table}_select_signed_in `)) ?? '')?.[1];
+      expect(seen).toBe('approved_at is not null or created_by = (select auth.uid())');
+      expect(declared.body).toContain(
+        `from public.${table} as ${alias} where ${alias}.id = ${arg} and (${alias}.approved_at is not null or ${alias}.created_by = v_uid);`,
+      );
+      expect(declared.body).toContain(
+        `where ${alias}.id = v_target and ${alias}.approved_at is not null and ${alias}.status = 'active' and ${alias}.deleted_at is null`,
+      );
+      // It writes one row and nothing else.
+      expect(statementsOf(declared.body).filter((statement) => /^(insert|update|delete)\b/.test(statement))).toHaveLength(1);
+    }
   });
 
   it('takes a note or a field, and refuses neither-of-them (§1)', () => {
@@ -1122,33 +1150,31 @@ describe('suggest_site_edit and the review queue (DESIGN.md §5)', () => {
     const policies = schema.statements.filter(
       (statement) => /^create policy\b/i.test(statement) && /public\.site_edits\b/.test(statement),
     );
-    expect(policies.length).toBe(2);
-    expect(policies.filter((statement) => /\bfor select\b/i.test(statement))).toEqual([
+    expect(policies).toEqual([
       'create policy site_edits_select_own on public.site_edits for select to authenticated ' +
         'using (suggested_by = (select auth.uid()))',
     ]);
-    expect(policies.filter((statement) => /\bfor (update|delete)\b/i.test(statement))).toEqual([]);
 
-    // A client may add to the queue and read its own rows. It may not change one — resolution
-    // is the admin's — and it may not delete one, which is §5 and §7's rule everywhere else.
+    // A client may read its own rows and nothing more. It may not change one — resolution is the
+    // admin's — or delete one, which is §5 and §7's rule everywhere else; and since #54 it may not
+    // add one either: a suggestion arrives only through the suggest functions and file 10's
+    // `file_late_edit`, which check it and file it as their owner (the owner's call of 2026-12-07).
     const grants = schema.statements.filter(
       (statement) => /^grant\b/i.test(statement) && /public\.site_edits\b/.test(statement),
     );
-    expect(grants).toEqual(['grant select, insert on table public.site_edits to authenticated']);
+    expect(grants).toEqual(['grant select on table public.site_edits to authenticated']);
 
-    // The centres' twin, the same two policies and the same grant.
+    // The centres' twin, the same policy and the same grant.
     const centrePolicies = schema.statements.filter(
       (statement) => /^create policy\b/i.test(statement) && /public\.center_edits\b/.test(statement),
     );
     expect(centrePolicies).toEqual([
       'create policy center_edits_select_own on public.center_edits for select to authenticated ' +
         'using (suggested_by = (select auth.uid()))',
-      'create policy center_edits_insert_own on public.center_edits for insert to authenticated ' +
-        'with check (suggested_by = (select auth.uid()))',
     ]);
     expect(
       schema.statements.filter((statement) => /^grant\b/i.test(statement) && /public\.center_edits\b/.test(statement)),
-    ).toEqual(['grant select, insert on table public.center_edits to authenticated']);
+    ).toEqual(['grant select on table public.center_edits to authenticated']);
   });
 });
 

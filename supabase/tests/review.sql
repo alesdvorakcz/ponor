@@ -1594,3 +1594,136 @@ do $$ declare u uuid := test.diver('a8000000-0000-0000-0000-000000000004');
   perform public.apply_place_edit('site', 'e8000000-0000-0000-0000-000000000047');
   assert (select name from public.dive_sites where id = live) = 'Applied Live Bay', 'a suggestion on a live public site was not applied';
 end $$;
+
+-- ─── Task 22: suggestions reach the server only through its functions ────────────────────
+-- No client role writes `site_edits` or `center_edits` (the owner's call of 2026-12-07): the
+-- suggest functions (file 6) and `file_late_edit` (file 10) file as their owner, after their checks.
+-- G1 holds a site and a centre in review and a private site, and a site of theirs merged before it
+-- was ever public; G2 holds a public site and centre, a centre hidden before it was ever public, and
+-- a site and a centre merged before they were ever public, both into the public ones.
+\echo case: task 22 setup: public, never-public and merged places of two divers
+do $$ declare g1 uuid := test.diver('a9000000-0000-0000-0000-000000000001'); g2 uuid := test.diver('a9000000-0000-0000-0000-000000000002'); begin
+  insert into public.dive_sites (id, name, location, created_by, status, approved_at, approved_via, merged_into) values
+    ('b9000000-0000-0000-0000-000000000001', 'Javna Uvala', test.spot(47.1, 16.1), g2, 'active', now(), 'import', null),
+    ('b9000000-0000-0000-0000-000000000002', 'Moja Uvala', test.spot(47.2, 16.2), g1, 'pending', null, null, null),
+    ('b9000000-0000-0000-0000-000000000003', 'Tiha Uvala', test.spot(47.3, 16.3), g1, 'private', null, null, null),
+    ('b9000000-0000-0000-0000-000000000004', 'Njihova Uvala', test.spot(47.1, 16.1), g2, 'merged', null, null, 'b9000000-0000-0000-0000-000000000001'),
+    ('b9000000-0000-0000-0000-000000000005', 'Moja Stara Uvala', test.spot(47.1, 16.1), g1, 'merged', null, null, 'b9000000-0000-0000-0000-000000000001');
+  insert into public.dive_centers (id, name, location, created_by, status, approved_at, approved_via, merged_into) values
+    ('c9000000-0000-0000-0000-000000000001', 'Javna Diving', test.spot(47.1, 16.1), g2, 'active', now(), 'import', null),
+    ('c9000000-0000-0000-0000-000000000002', 'Moja Diving', test.spot(47.2, 16.2), g1, 'pending', null, null, null),
+    ('c9000000-0000-0000-0000-000000000003', 'Skrivena Diving', test.spot(47.3, 16.3), g2, 'hidden', null, null, null),
+    ('c9000000-0000-0000-0000-000000000004', 'Njihova Diving', test.spot(47.1, 16.1), g2, 'merged', null, null, 'c9000000-0000-0000-0000-000000000001');
+end $$;
+
+\echo case: a signed-in diver cannot write either suggestion table directly
+do $$ declare g1 uuid := 'a9000000-0000-0000-0000-000000000001'; r text; t text; begin
+  perform test.as_user(g1);
+  -- Under the diver's own name, as the old insert policy allowed: a forged import, already applied,
+  -- proposing a key off the allow-list.
+  assert test.refuses(format($q$insert into public.site_edits (site_id, suggested_by, fields, origin, status)
+                                values (%L, %L, '{"status": "hidden"}', 'import', 'applied')$q$,
+                             'b9000000-0000-0000-0000-000000000001', g1), '42501'),
+    'a diver inserted a forged import suggestion into site_edits';
+  -- A centre never public: the foreign key would tell the diver its id exists.
+  assert test.refuses(format($q$insert into public.center_edits (center_id, suggested_by, fields) values (%L, %L, '{"name": "Probe"}')$q$,
+                             'c9000000-0000-0000-0000-000000000003', g1), '42501'),
+    'a diver inserted a suggestion on a never-public centre into center_edits';
+  perform test.as_owner();
+  assert not exists (select 1 from public.site_edits where site_id = 'b9000000-0000-0000-0000-000000000001')
+     and not exists (select 1 from public.center_edits where center_id = 'c9000000-0000-0000-0000-000000000003'),
+    'a refused direct insert left a suggestion behind';
+  foreach t in array array['public.site_edits', 'public.center_edits'] loop
+    foreach r in array array['anon', 'authenticated'] loop
+      assert not has_table_privilege(r, t, 'insert'), format('%s may insert into %s', r, t);
+      assert not has_table_privilege(r, t, 'update'), format('%s may update %s', r, t);
+    end loop;
+    assert has_table_privilege('authenticated', t, 'select'), format('a diver may not read their own rows of %s', t);
+    assert not exists (select 1 from pg_policies where schemaname = 'public' and tablename = split_part(t, '.', 2) and cmd <> 'SELECT'),
+      format('%s still has a policy for a write', t);
+  end loop;
+end $$;
+
+\echo case: the suggest functions still file a site and a centre suggestion under the caller
+do $$ declare g1 uuid := 'a9000000-0000-0000-0000-000000000001'; begin
+  perform test.as_user(g1);
+  perform public.suggest_site_edit('d9100000-0000-0000-0000-000000000001', 'b9000000-0000-0000-0000-000000000001', '{"max_depth_m": 30}', 'deeper');
+  perform public.suggest_center_edit('d9200000-0000-0000-0000-000000000001', 'c9000000-0000-0000-0000-000000000001', '{"phone": "+385 3"}', null);
+  perform test.as_owner();
+  assert (select site_id = 'b9000000-0000-0000-0000-000000000001' and suggested_by = g1 and origin is null and status = 'open'
+                 and fields = '{"max_depth_m": 30}'::jsonb and note = 'deeper'
+            from public.site_edits where id = 'd9100000-0000-0000-0000-000000000001'),
+    'the site suggestion was not filed as the diver''s, open, with no origin';
+  assert (select center_id = 'c9000000-0000-0000-0000-000000000001' and suggested_by = g1 and origin is null and status = 'open'
+                 and fields = '{"phone": "+385 3"}'::jsonb and note is null
+            from public.center_edits where id = 'd9200000-0000-0000-0000-000000000001'),
+    'the centre suggestion was not filed as the diver''s, open, with no origin';
+end $$;
+
+\echo case: a suggestion follows a merge only from a place the caller can see
+do $$ declare g1 uuid := 'a9000000-0000-0000-0000-000000000001'; begin
+  perform test.as_user(g1);
+  -- Someone else's places merged before they were ever public are hidden from the caller: the same
+  -- answer as no place at all, though the function reads the table as its owner.
+  assert test.refuses(format('select public.suggest_site_edit(%L, %L, %L)', gen_random_uuid(), 'b9000000-0000-0000-0000-000000000004', '{"name": "Probe"}'), '23503'),
+    'a suggestion on someone elses never-public merged site was filed on its survivor';
+  assert test.refuses(format('select public.suggest_center_edit(%L, %L, %L)', gen_random_uuid(), 'c9000000-0000-0000-0000-000000000004', '{"name": "Probe"}'), '23503'),
+    'a suggestion on someone elses never-public merged centre was filed on its survivor';
+  -- The caller's own place in review, and someone else's centre never public, take none either.
+  assert test.refuses(format('select public.suggest_site_edit(%L, %L, %L)', gen_random_uuid(), 'b9000000-0000-0000-0000-000000000002', '{"name": "Probe"}'), '23503'),
+    'a suggestion on the callers own site in review was filed';
+  assert test.refuses(format('select public.suggest_center_edit(%L, %L, %L)', gen_random_uuid(), 'c9000000-0000-0000-0000-000000000003', '{"name": "Probe"}'), '23503'),
+    'a suggestion on someone elses never-public centre was filed';
+  -- The caller's own place, merged before it was public, is theirs to see: it lands on the survivor.
+  perform public.suggest_site_edit('d9100000-0000-0000-0000-000000000002', 'b9000000-0000-0000-0000-000000000005', '{}', 'moved');
+  perform test.as_owner();
+  assert (select site_id from public.site_edits where id = 'd9100000-0000-0000-0000-000000000002') = 'b9000000-0000-0000-0000-000000000001',
+    'a suggestion on the callers own merged site did not land on the survivor';
+  assert (select count(*) from public.site_edits where suggested_by = g1) = 2 and (select count(*) from public.center_edits where suggested_by = g1) = 1,
+    'a refused suggestion was filed';
+end $$;
+
+\echo case: file_late_edit files a genuine late edit under the caller and nothing else
+do $$ declare g1 uuid := 'a9000000-0000-0000-0000-000000000001'; s uuid := 'b9000000-0000-0000-0000-000000000001';
+  c uuid := 'c9000000-0000-0000-0000-000000000001'; call text := 'select public.file_late_edit(%L, %L, %L)'; begin
+  assert not has_function_privilege('anon', 'public.file_late_edit(text, uuid, jsonb)', 'execute'), 'anon may run file_late_edit';
+  assert has_function_privilege('authenticated', 'public.file_late_edit(text, uuid, jsonb)', 'execute'), 'authenticated may not run file_late_edit';
+  assert test.refuses(format(call, 'site', s, '{"name": "Probe"}'), '28000'), 'file_late_edit filed without a signed-in caller';
+  perform test.as_guest();
+  assert test.refuses(format(call, 'site', s, '{"name": "Probe"}'), '42501'), 'a guest ran file_late_edit';
+  perform test.as_user(g1);
+  -- A place the caller may update is not a late edit: their own in review, or kept private.
+  assert test.refuses(format(call, 'site', 'b9000000-0000-0000-0000-000000000002', '{"name": "Probe"}'), '23503'),
+    'a late edit of the callers own site in review was filed';
+  assert test.refuses(format(call, 'site', 'b9000000-0000-0000-0000-000000000003', '{"name": "Probe"}'), '23503'),
+    'a late edit of the callers own private site was filed';
+  assert test.refuses(format(call, 'centre', 'c9000000-0000-0000-0000-000000000002', '{"name": "Probe"}'), '23503'),
+    'a late edit of the callers own centre in review was filed';
+  -- A place the caller cannot see is the same answer as no place.
+  assert test.refuses(format(call, 'centre', 'c9000000-0000-0000-0000-000000000003', '{"name": "Probe"}'), '23503'),
+    'a late edit of someone elses never-public centre was filed';
+  assert test.refuses(format(call, 'site', 'b9000000-0000-0000-0000-000000000004', '{"name": "Probe"}'), '23503'),
+    'a late edit of someone elses never-public merged site was filed';
+  assert test.refuses(format(call, 'site', 'b9999999-0000-0000-0000-000000000009', '{"name": "Probe"}'), '23503'),
+    'a late edit of no site was filed';
+  -- What a suggestion may not say, on a place that does take late edits.
+  assert test.refuses(format(call, 'site', s, '{"status": "hidden"}'), '42703'), 'a late edit proposing status was filed';
+  assert test.refuses(format(call, 'centre', c, '{"origin": "import"}'), '42703'), 'a late edit proposing origin was filed';
+  assert test.refuses(format(call, 'site', s, '{"latitude": null, "longitude": 16.1}'), '22023'), 'a late edit removing a position was filed';
+  assert test.refuses(format(call, 'site', s, '{}'), '22023'), 'an empty late edit was filed';
+  assert test.refuses(format(call, 'site', s, '[]'), '22023'), 'a late edit that is not an object was filed';
+  assert test.refuses(format(call, 'dive', s, '{"name": "Probe"}'), '22023'), 'a late edit of an unknown kind was filed';
+  -- Someone else's public site and centre: filed under the caller, as the push files them.
+  perform public.file_late_edit('site', s, '{"name": "Javna Uvala Sjever"}');
+  perform public.file_late_edit('centre', c, '{"phone": "+385 4"}');
+  perform test.as_owner();
+  assert test.late_edits(s) = jsonb_build_array(jsonb_build_object(
+      'fields', '{"name": "Javna Uvala Sjever"}'::jsonb, 'note', null, 'by', g1, 'status', 'open')),
+    format('the late edit of someone elses public site was filed as %s', test.late_edits(s));
+  assert test.late_edits(c) = jsonb_build_array(jsonb_build_object(
+      'fields', '{"phone": "+385 4"}'::jsonb, 'note', null, 'by', g1, 'status', 'open')),
+    format('the late edit of someone elses public centre was filed as %s', test.late_edits(c));
+  assert (select count(*) from public.site_edits where origin = 'late edit' and site_id::text like 'b9%') = 1
+     and (select count(*) from public.center_edits where origin = 'late edit' and center_id::text like 'c9%') = 1,
+    'a refused late edit was filed';
+end $$;

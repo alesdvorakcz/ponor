@@ -6,8 +6,9 @@ import { parseFunctionSql, readMigrationFile, readMigrations, splitStatements, s
  * `supabase/migrations/20260902090900_review.sql` keeps two tables no client may reach
  * (`contributors`, the admin's word on a diver; `review_settings`, how many approvals make one
  * trusted), the trust rule (`is_trusted`, run as its owner because it counts every diver's places),
- * the two doors a signed-in diver has to it (`caller_is_trusted`, `my_standing`) and the trigger that
- * reads a pushed `status` as a wish (`place_review_status`), and the admin's side: six functions run
+ * the two doors a signed-in diver has to it (`caller_is_trusted`, `my_standing`), the trigger that
+ * reads a pushed `status` as a wish (`place_review_status`), the push's two helpers
+ * (`sync_hidden_place_ids`, `file_late_edit`), and the admin's side: six functions run
  * in Studio (approve, reject, merge, apply or reject a suggestion, erase) and the `review_queue` view.
  * Like the other parity suites this executes nothing: `supabase/tests/review.sql` runs the SQL on a
  * throwaway Postgres. This file holds the text to the properties that make a definer function and a
@@ -31,6 +32,7 @@ const FUNCTIONS: Record<string, string> = {
   'public.my_standing': '',
   'public.place_review_status': '',
   'public.sync_hidden_place_ids': 'text, uuid[]',
+  'public.file_late_edit': 'text, uuid, jsonb',
   'public.approve_place': 'text, uuid',
   'public.reject_place': 'text, uuid, text',
   'public.merge_place': 'text, uuid, uuid',
@@ -87,7 +89,7 @@ function suggestible(kind: 'site' | 'centre'): string[] {
 }
 
 describe('file 10 keeps the review on the server (#54)', () => {
-  it('declares its twelve functions, each with an empty search_path', () => {
+  it('declares its thirteen functions, each with an empty search_path', () => {
     expect(sql.functions.map((declared) => declared.name).sort()).toEqual(Object.keys(FUNCTIONS).sort());
     for (const declared of sql.functions) {
       expect(`${declared.name}: ${declared.attributes}`).toContain("set search_path = ''");
@@ -115,14 +117,15 @@ describe('file 10 keeps the review on the server (#54)', () => {
     }
   });
 
-  it('grants caller_is_trusted, my_standing and sync_hidden_place_ids to a signed-in diver, and nothing else to anyone', () => {
+  it('grants caller_is_trusted, my_standing and the push\'s two helpers to a signed-in diver, and nothing else to anyone', () => {
     // `is_trusted` takes any diver's id, so it is granted to nobody; the trigger function needs no
     // grant to fire. `caller_is_trusted` is granted because the trigger calls it as the diver, and
-    // `sync_hidden_place_ids` because push_changes does (#54).
+    // `sync_hidden_place_ids` and `file_late_edit` because push_changes does (#54).
     expect(statements.filter((statement) => statement.startsWith('grant '))).toEqual([
       'grant execute on function public.caller_is_trusted() to authenticated',
       'grant execute on function public.my_standing() to authenticated',
       'grant execute on function public.sync_hidden_place_ids(text, uuid[]) to authenticated',
+      'grant execute on function public.file_late_edit(text, uuid, jsonb) to authenticated',
     ]);
     expect(everywhere.filter((statement) => /^grant\b/.test(statement) && statement.includes('public.is_trusted('))).toEqual([]);
   });
@@ -225,6 +228,74 @@ describe('the push asks which pushed places the diver may not see (#54)', () => 
 
   it('refuses a table it does not know rather than answering nothing', () => {
     expect(hidden.body).toContain("raise exception 'sync_hidden_place_ids: unknown table %', p_table using errcode = '22023';");
+  });
+});
+
+/**
+ * **No client role writes the suggestion tables** (the owner's call of 2026-12-07), so the push files
+ * a late edit through `file_late_edit`, which runs as its owner. Granted to every signed-in diver, it
+ * must file nothing the push would not: a place the caller sees and may not update, the allow-list,
+ * no removed position, under the caller's name. `supabase/tests/review.sql` calls it directly.
+ */
+describe('the push files its late edits through file_late_edit (#54)', () => {
+  const late = fn('public.file_late_edit');
+  const rls = splitStatements(readMigrationFile('20260902090200_rls.sql'));
+  const KINDS = [
+    { kind: 'site', table: 'dive_sites', edits: 'site_edits', target: 'site_id' },
+    { kind: 'centre', table: 'dive_centers', edits: 'center_edits', target: 'center_id' },
+  ] as const;
+
+  it('runs as its owner, for a signed-in caller, and refuses a kind it does not know', () => {
+    expect(late.attributes).toContain('security definer');
+    expect(late.attributes).toMatch(/^returns void\b/);
+    expect(late.args).toBe('p_kind text, p_place_id uuid, p_fields jsonb');
+    expect(late.body).toMatch(
+      /^declare v_uid uuid := \(select auth\.uid\(\)\); .*?begin if v_uid is null then raise exception 'file_late_edit: no authenticated user' using errcode = '28000'; end if; if coalesce\(p_kind, ''\) not in \('site', 'centre'\) then raise exception 'file_late_edit: unknown kind %', p_kind using errcode = '22023'; end if;/,
+    );
+  });
+
+  it('holds the fields to what a suggestion may say, as the suggest functions do', () => {
+    expect(late.body).toContain(
+      "if jsonb_typeof(p_fields) is distinct from 'object' or p_fields = '{}'::jsonb then raise exception",
+    );
+    expect(late.body).toContain(
+      "if p_fields ? 'latitude' and jsonb_typeof(p_fields -> 'latitude') = 'null' or p_fields ? 'longitude' and jsonb_typeof(p_fields -> 'longitude') = 'null' then raise exception 'file_late_edit: a suggestion cannot remove a position' using errcode = '22023';",
+    );
+    expect(late.body).toContain('where k.key <> all (public.suggestible_fields(p_kind));');
+    expect(late.body).toMatch(/if v_unknown is not null then raise exception [^;]* using errcode = '42703';/);
+  });
+
+  it.each(KINDS)("$kind: files only on a place file 3 shows the caller and its UPDATE policy refuses them", ({ table }) => {
+    // Seen: the signed-in SELECT policy, so a call tells a diver nothing RLS hides. Held: the push's
+    // rule, the UPDATE policy's own-row clause turned round, so a place they may edit is not a late
+    // edit. Both read from file 3 rather than restated.
+    const seen = /using \((.*)\)$/.exec(rls.find((statement) => statement.startsWith(`create policy ${table}_select_signed_in `)) ?? '')?.[1];
+    const statuses = /and status in \(([^)]*)\)\)/.exec(rls.find((statement) => statement.startsWith(`create policy ${table}_update_creator `)) ?? '')?.[1];
+    expect(seen).toBe('approved_at is not null or created_by = (select auth.uid())');
+    expect(statuses).toBe("'pending', 'private'");
+    expect(late.body).toContain(
+      `v_held := exists (select 1 from public.${table} as p where p.id = p_place_id ` +
+        'and (p.approved_at is not null or p.created_by = v_uid) ' +
+        `and (p.approved_at is not null or p.status not in (${statuses ?? ''})));`,
+    );
+    expect(late.body).toContain(
+      "if not v_held then raise exception 'file_late_edit: no % % held for the caller', p_kind, p_place_id using errcode = '23503'; end if;",
+    );
+  });
+
+  it.each(KINDS)("$kind: files a late edit under the caller, with no note, and writes nothing else", ({ edits, target }) => {
+    expect(late.body).toContain(
+      `insert into public.${edits} (${target}, suggested_by, fields, note, origin) values (p_place_id, v_uid, p_fields, null, 'late edit');`,
+    );
+    const columns = schema.tables.find((candidate) => candidate.name === edits)?.columns.map((c) => c.name) ?? [];
+    expect([target, 'suggested_by', 'fields', 'note', 'origin'].filter((name) => !columns.includes(name))).toEqual([]);
+  });
+
+  it('writes the two suggestion tables and nothing else', () => {
+    expect([...late.body.matchAll(/\b(insert into|update|delete from) public\.([a-z_]+)/g)].map((match) => match[2])).toEqual([
+      'site_edits',
+      'center_edits',
+    ]);
   });
 });
 

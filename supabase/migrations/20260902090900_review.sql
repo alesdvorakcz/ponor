@@ -14,6 +14,8 @@
 --   place_review_status()  the trigger that reads a pushed `status` as a wish
 --   sync_hidden_place_ids  which pushed ids are places the pusher may not see, so the push leaves
 --                          them out instead of failing on them
+--   file_late_edit         files the push's late edit of a place the pusher may not change, as the
+--                          owner: no client role writes the suggestion tables
 --   approve_place, reject_place, merge_place, apply_place_edit, reject_place_edit, erase_place
 --                          the admin's six actions, run in Studio until #56 — granted to nobody
 --   review_queue           the view the admin works from: places in review, open suggestions
@@ -273,6 +275,81 @@ begin
              where p.id = any (p_ids) and p.approved_at is null and p.created_by is distinct from (select auth.uid()));
   end if;
   raise exception 'sync_hidden_place_ids: unknown table %', p_table using errcode = '22023';
+end;
+$$;
+
+
+-- ─── file_late_edit — the push's late edit, filed as the owner ───────────────────────────
+--
+-- No client role writes `site_edits` or `center_edits` (file 5; the owner's call of 2026-12-07):
+-- with INSERT a diver could file a row through REST with any `origin`, any `status`, keys off the
+-- allow-list or a removed position, on a place RLS hides from them. So push_changes, which runs as
+-- the diver, files each late edit through this function, which runs as its owner and files only
+-- what the push would:
+--   · a place the caller can see — file 3's SELECT policy, public once or theirs — and may not
+--     update: held, the push's rule, which is file 3's UPDATE policy's own-row clause turned round.
+--     A place they may update is theirs to edit, not a late edit. Not there, hidden from them, or
+--     theirs to edit is one answer (23503), so a call tells a diver nothing RLS hides;
+--   · fields that are an object with at least one key, every key on `suggestible_fields` (42703),
+--     and never a removed position (22023), as the suggest functions hold a diver's suggestion;
+--   · under the caller's name, `origin = 'late edit'`, no note, `status` its default.
+-- A diver who calls it directly can file only that: an edit of a place held for them, as their own.
+create or replace function public.file_late_edit(p_kind text, p_place_id uuid, p_fields jsonb)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_unknown text;
+  v_held boolean;
+begin
+  if v_uid is null then
+    raise exception 'file_late_edit: no authenticated user' using errcode = '28000';
+  end if;
+  if coalesce(p_kind, '') not in ('site', 'centre') then
+    raise exception 'file_late_edit: unknown kind %', p_kind using errcode = '22023';
+  end if;
+  if jsonb_typeof(p_fields) is distinct from 'object' or p_fields = '{}'::jsonb then
+    raise exception 'file_late_edit: fields must be an object with at least one field' using errcode = '22023';
+  end if;
+  if p_fields ? 'latitude' and jsonb_typeof(p_fields -> 'latitude') = 'null'
+     or p_fields ? 'longitude' and jsonb_typeof(p_fields -> 'longitude') = 'null' then
+    raise exception 'file_late_edit: a suggestion cannot remove a position' using errcode = '22023';
+  end if;
+
+  select string_agg(distinct k.key, ', ' order by k.key)
+    into v_unknown
+    from jsonb_object_keys(p_fields) as k(key)
+   where k.key <> all (public.suggestible_fields(p_kind));
+  if v_unknown is not null then
+    raise exception 'file_late_edit: % is not a fact a suggestion may propose', v_unknown using errcode = '42703';
+  end if;
+
+  if p_kind = 'site' then
+    v_held := exists (select 1 from public.dive_sites as p
+                       where p.id = p_place_id
+                         and (p.approved_at is not null or p.created_by = v_uid)
+                         and (p.approved_at is not null or p.status not in ('pending', 'private')));
+  else
+    v_held := exists (select 1 from public.dive_centers as p
+                       where p.id = p_place_id
+                         and (p.approved_at is not null or p.created_by = v_uid)
+                         and (p.approved_at is not null or p.status not in ('pending', 'private')));
+  end if;
+  if not v_held then
+    raise exception 'file_late_edit: no % % held for the caller', p_kind, p_place_id using errcode = '23503';
+  end if;
+
+  if p_kind = 'site' then
+    insert into public.site_edits (site_id, suggested_by, fields, note, origin)
+      values (p_place_id, v_uid, p_fields, null, 'late edit');
+  else
+    insert into public.center_edits (center_id, suggested_by, fields, note, origin)
+      values (p_place_id, v_uid, p_fields, null, 'late edit');
+  end if;
 end;
 $$;
 
@@ -733,17 +810,18 @@ select q.item, q.kind, q.place_id, q.edit_id, q.name, q.diver, q.approvals, q.re
 --
 -- Revoked by name from both client roles as well as PUBLIC: on Supabase the project's default
 -- privileges grant `anon` and `authenticated` EXECUTE on every new function, and `revoke … from
--- public` does not take that away (#60). Then three grants, all to a signed-in diver:
--- `caller_is_trusted`, because the trigger calls it as the pushing diver, `sync_hidden_place_ids`,
--- because push_changes calls it as the pushing diver, and `my_standing`. Firing a trigger needs no
--- EXECUTE on its function; `is_trusted`, the count, the admin's six functions and the queue stay
--- the owner's.
+-- public` does not take that away (#60). Then four grants, all to a signed-in diver:
+-- `caller_is_trusted`, because the trigger calls it as the pushing diver, `sync_hidden_place_ids`
+-- and `file_late_edit`, because push_changes calls them as the pushing diver, and `my_standing`.
+-- Firing a trigger needs no EXECUTE on its function; `is_trusted`, the count, the admin's six
+-- functions and the queue stay the owner's.
 revoke all on function public.approvals_through_review(uuid) from public, anon, authenticated;
 revoke all on function public.is_trusted(uuid) from public, anon, authenticated;
 revoke all on function public.caller_is_trusted() from public, anon, authenticated;
 revoke all on function public.my_standing() from public, anon, authenticated;
 revoke all on function public.place_review_status() from public, anon, authenticated;
 revoke all on function public.sync_hidden_place_ids(text, uuid[]) from public, anon, authenticated;
+revoke all on function public.file_late_edit(text, uuid, jsonb) from public, anon, authenticated;
 revoke all on function public.approve_place(text, uuid) from public, anon, authenticated;
 revoke all on function public.reject_place(text, uuid, text) from public, anon, authenticated;
 revoke all on function public.merge_place(text, uuid, uuid) from public, anon, authenticated;
@@ -755,3 +833,4 @@ revoke all on table public.review_queue from anon, authenticated;
 grant execute on function public.caller_is_trusted() to authenticated;
 grant execute on function public.my_standing() to authenticated;
 grant execute on function public.sync_hidden_place_ids(text, uuid[]) to authenticated;
+grant execute on function public.file_late_edit(text, uuid, jsonb) to authenticated;

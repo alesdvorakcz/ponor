@@ -39,7 +39,7 @@
 -- unprovable from here in particular; they are called out where they occur.
 --
 -- ─────────────────────────────────────────────────────────────────────────────────────────
--- WHY EVERYTHING HERE IS `security invoker` EXCEPT ONE FUNCTION.
+-- WHY EVERYTHING HERE IS `security invoker` EXCEPT THREE FUNCTIONS.
 --
 -- `dive_sites` is a community table with RLS on it, and file 3 decides who may read it: every
 -- signed-in user, and since #28 a guest too (`anon`, SELECT only, through policies of its own).
@@ -53,7 +53,7 @@
 -- table under a different name (file 2 gives it the same shape and file 3 the same policy),
 -- so `search_centers` inherits the decision rather than reopening it.
 --
--- `delete_account` is the exception and it is the only one. It has to delete a row from
+-- `delete_account` is the first exception. It has to delete a row from
 -- `auth.users`, which no client role may touch, so it runs as its owner — and everything
 -- that follows from that is treated as a hazard rather than a convenience:
 --   · it takes NO ARGUMENTS AT ALL, so there is no parameter through which another diver's
@@ -65,6 +65,13 @@
 --     `auth.users`. What happens to the other seven tables is decided by their foreign keys
 --     in file 2, not by a list here — see the block above the function. The places nobody else
 --     ever saw are erased after it by file 10's `erase_place` (#54), for the ids it collected.
+--
+-- `suggest_site_edit` and `suggest_center_edit` run as their owner too, since #54 (the owner's
+-- call of 2026-12-07): no client role may insert into the suggestion tables (file 5), so the
+-- checks below are the only way in. They read the catalogue only to find their target, and that
+-- read says what file 3 would: the place the phone named must be one the caller can see (public
+-- once, or theirs), and the place filed on must be public now. A hidden place is the same 23503
+-- as no place, and the answer is the id the phone sent and nothing else.
 --
 -- Every function is `set search_path = ''` with `public.`, `auth.` and `extensions.` names
 -- spelled out; unqualified names are `pg_catalog` built-ins, which are searched implicitly
@@ -810,6 +817,9 @@ $$;
 --     review or hidden is refused with 23503: nobody but its creator can see it, and its creator
 --     edits it; a place merged since the diver wrote the suggestion files it on the survivor, one hop
 --     of `merged_into` (a merge makes no more, since `merge_place` refuses a survivor that is not public);
+--   * run as their owner (the owner's call of 2026-12-07; the file header says why), so the place the
+--     phone named is looked up only among those file 3 shows the caller — public once, or theirs — and
+--     one it hides answers 23503, as no place does;
 --   * refuse `latitude`/`longitude` set to null: a suggestion may move a public place but never
 --     remove its position (22023);
 --   * read the allow-list from `suggestible_fields`, the one copy the push's late edits (file 4) and
@@ -849,7 +859,7 @@ create or replace function public.suggest_site_edit(
   returns jsonb
   language plpgsql
   volatile
-  security invoker
+  security definer
   set search_path = ''
 as $$
 declare
@@ -888,11 +898,13 @@ begin
   end if;
 
   -- The site has to exist and be public. A suggestion against a place in review or hidden is work
-  -- an admin cannot act on, and a merged one files on its survivor.
+  -- an admin cannot act on, and a merged one files on its survivor. Read as the owner, so the
+  -- site the phone named is looked for only where file 3's SELECT policy would let the caller look.
   select case when s.status = 'merged' then s.merged_into else s.id end
     into v_target
     from public.dive_sites as s
-   where s.id = p_site_id;
+   where s.id = p_site_id
+     and (s.approved_at is not null or s.created_by = v_uid);
 
   if v_target is null or not exists (
     select 1
@@ -905,8 +917,8 @@ begin
     raise exception 'suggest_site_edit: no active site %', p_site_id using errcode = '23503';
   end if;
 
-  -- `suggested_by` is written here rather than left to the column default so that the value
-  -- the INSERT policy checks and the value this function intends are the same expression.
+  -- `suggested_by` is the caller, written out: the function runs as its owner, and whose
+  -- suggestion it is must not rest on a column default. `origin` stays null, `status` its default.
   insert into public.site_edits (id, site_id, suggested_by, fields, note)
     values (p_id, v_target, v_uid, v_fields, v_note)
     on conflict (id) do nothing;
@@ -918,8 +930,9 @@ $$;
 
 -- ─── suggest_center_edit — the same, for a dive centre (#54) ──────────────────────────────
 --
--- Mirrors suggest_site_edit: the allow-list is `suggestible_fields('centre')`, the centre facts the
--- push writes minus the server-authored columns; `latitude`/`longitude` are the wire pair, as there.
+-- Mirrors suggest_site_edit, its owner's rights and its look-up included: the allow-list is
+-- `suggestible_fields('centre')`, the centre facts the push writes minus the server-authored columns;
+-- `latitude`/`longitude` are the wire pair, as there.
 create or replace function public.suggest_center_edit(
   p_id uuid,
   p_center_id uuid,
@@ -929,7 +942,7 @@ create or replace function public.suggest_center_edit(
   returns jsonb
   language plpgsql
   volatile
-  security invoker
+  security definer
   set search_path = ''
 as $$
 declare
@@ -970,7 +983,8 @@ begin
   select case when c.status = 'merged' then c.merged_into else c.id end
     into v_target
     from public.dive_centers as c
-   where c.id = p_center_id;
+   where c.id = p_center_id
+     and (c.approved_at is not null or c.created_by = v_uid);
 
   if v_target is null or not exists (
     select 1
@@ -1147,7 +1161,7 @@ $$;
 -- queue a human reads. (On Supabase, `anon` also holds EXECUTE on every function here through the
 -- project's default privileges, which `revoke … from public` does not remove — #60 revokes those
 -- by name and leaves the nine below. #54 revokes four by name already: its three suggestion
--- functions, and `delete_account`, the one that runs as its owner.)
+-- functions, and `delete_account`; three of the four run as their owner.)
 -- `name_fold` needs the same treatment as the rest, and for a reason worth stating: the
 -- functions that call it are `security invoker`, so it runs as the caller and the caller
 -- needs EXECUTE on it. Without the grant, every search would raise `permission denied for

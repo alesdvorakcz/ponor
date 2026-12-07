@@ -144,12 +144,13 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
   site_edits:
     "§5's review queue — \"everyone else taps *suggest a correction*, which lands in a review " +
     'queue" — created by M2c, which also found that §6\'s table list never mentioned it. ' +
-    'Written by `suggest_site_edit` and by the push as a late edit (#54), read by an admin in ' +
-    'Studio, and never synced: a suggestion is made online about a row the device already has. ' +
+    'Written by `suggest_site_edit` and by `file_late_edit` for the push (#54), both as their owner ' +
+    'since no client role inserts, read by an admin in Studio, and never synced: a suggestion is ' +
+    'made online about a row the device already has. ' +
     'See UNSYNCED_TABLES.',
   center_edits:
     "#54's suggestions for dive centres, the twin of `site_edits`: written by `suggest_center_edit` " +
-    'and by the push as a late edit, read by an admin in Studio, never synced. See UNSYNCED_TABLES.',
+    'and by `file_late_edit` for the push, read by an admin in Studio, never synced. See UNSYNCED_TABLES.',
   site_duplicate_suspicions:
     "§5's \"flags likely duplicates for a one-tap merge by the creator\", created by M2q — " +
     'the place a SUSPICION lives, which §6 gave `dive_sites` no room for: `status` and ' +

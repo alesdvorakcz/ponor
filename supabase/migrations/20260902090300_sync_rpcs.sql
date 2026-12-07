@@ -311,9 +311,10 @@ $$;
 --   · A place HELD — public (`approved_at` set) or with any other status (`merged`, `hidden`, or an
 --     `active` the owner set by hand without approving it): the complement of the policy's own-row
 --     clause — is not written. The suggestible fields the push changes in it become one `late edit`
---     suggestion (`site_edits`/`center_edits`, file 5), unless the row is a tombstone, and the held
---     row goes back in the answer, so the phone clears its flag and takes the server's copy. Its
---     creator's edit and anyone else's alike: a public place takes corrections as suggestions (§5).
+--     suggestion, unless the row is a tombstone, filed by file 10's `file_late_edit` as its owner,
+--     since no client role writes the suggestion tables (file 5); and the held row goes back in the
+--     answer, so the phone clears its flag and takes the server's copy. Its creator's edit and
+--     anyone else's alike: a public place takes corrections as suggestions (§5).
 --     A position the row clears is left out of the suggestion, as `suggest_site_edit` refuses one:
 --     a suggestion may move a public place but never remove its position.
 --   · A place the pusher may not see (someone else's that has never been public; in practice a
@@ -376,6 +377,8 @@ declare
   -- not.
   v_held uuid[];
   v_hidden uuid[];
+  -- …and the late edits of the places held, `{id, fields}` each, which file_late_edit files.
+  v_late jsonb;
 begin
   if v_uid is null then
     raise exception 'push_changes: no authenticated user' using errcode = '28000';
@@ -625,17 +628,18 @@ begin
       from sent
       join public.dive_sites as s on s.id = sent.id
      where s.approved_at is not null or s.status not in ('pending', 'private')
-  ),
-  filed as (
-    insert into public.site_edits (site_id, suggested_by, fields, note, origin)
-    select held.id, v_uid, held.fields, null, 'late edit'
-      from held
-     where held.fields is not null and not held.tombstone
   )
   select coalesce(array_agg(held.id), '{}'::uuid[]),
-         public.sync_hidden_place_ids('dive_sites', array(select sent.id from sent))
-    into v_held, v_hidden
+         public.sync_hidden_place_ids('dive_sites', array(select sent.id from sent)),
+         coalesce(jsonb_agg(jsonb_build_object('id', held.id, 'fields', held.fields))
+                    filter (where held.fields is not null and not held.tombstone), '[]'::jsonb)
+    into v_held, v_hidden, v_late
     from held;
+
+  -- One call per late edit. No client role writes the suggestion tables (file 5, the owner's call
+  -- of 2026-12-07), so file 10's `file_late_edit` files each as its owner, under this diver.
+  perform public.file_late_edit('site', (late.value->>'id')::uuid, late.value->'fields')
+     from jsonb_array_elements(v_late) as late(value);
 
   with incoming as (
     select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value as payload
@@ -759,7 +763,7 @@ begin
   perform public.sync_reject_unknown_keys('dive_centers', v_changes->'dive_centers', array['latitude', 'longitude']);
 
   -- The rows this push may not change, as for sites: a late edit of a centre held goes to
-  -- `center_edits` (#54).
+  -- `center_edits` (#54), through `file_late_edit` as well.
   with sent as (
     select (pushed.value->>'id')::uuid as id, pushed.value
       from jsonb_array_elements(coalesce(v_changes->'dive_centers', '[]'::jsonb)) as pushed(value)
@@ -774,17 +778,16 @@ begin
       from sent
       join public.dive_centers as c on c.id = sent.id
      where c.approved_at is not null or c.status not in ('pending', 'private')
-  ),
-  filed as (
-    insert into public.center_edits (center_id, suggested_by, fields, note, origin)
-    select held.id, v_uid, held.fields, null, 'late edit'
-      from held
-     where held.fields is not null and not held.tombstone
   )
   select coalesce(array_agg(held.id), '{}'::uuid[]),
-         public.sync_hidden_place_ids('dive_centers', array(select sent.id from sent))
-    into v_held, v_hidden
+         public.sync_hidden_place_ids('dive_centers', array(select sent.id from sent)),
+         coalesce(jsonb_agg(jsonb_build_object('id', held.id, 'fields', held.fields))
+                    filter (where held.fields is not null and not held.tombstone), '[]'::jsonb)
+    into v_held, v_hidden, v_late
     from held;
+
+  perform public.file_late_edit('centre', (late.value->>'id')::uuid, late.value->'fields')
+     from jsonb_array_elements(v_late) as late(value);
 
   with incoming as (
     select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value as payload

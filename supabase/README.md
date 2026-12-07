@@ -50,7 +50,7 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 7 | `migrations/20260902090600_site_duplicates.sql` | `site_duplicate_suspicions` — where §5's "flags likely duplicates" puts the flag — and its policies |
 | 8 | `migrations/20260902090700_text_caps.sql` | `cap_text_set` and the two triggers that cut `dive_sites` and `dive_centers` text to its caps (#59) |
 | 9 | `migrations/20260902090800_site_research.sql` | #91's researched detail: `dive_site_details`, the server-only `catalogue_provenance`, `dive_site_facts` and `dive_site_review_notes`, the region index, and `site_details`, the one door a phone reads a site's detail through |
-| 10 | `migrations/20260902090900_review.sql` | #54's review of a new place: `contributors` and `review_settings`, the trust rule, `my_standing`, the trigger that reads a pushed `status` as a wish, `sync_hidden_place_ids`, the admin's six functions and `review_queue` |
+| 10 | `migrations/20260902090900_review.sql` | #54's review of a new place: `contributors` and `review_settings`, the trust rule, `my_standing`, the trigger that reads a pushed `status` as a wish, `sync_hidden_place_ids` and `file_late_edit` for the push, the admin's six functions and `review_queue` |
 
 Order matters nine times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
@@ -869,7 +869,7 @@ admin's, and a diver's edit of it, its creator's included, becomes a suggestion.
 five blocks, each pasted as one query, in this order, and three queries to read on the way:
 
 1. four review columns on `dive_sites` and `dive_centers`, and file 8, which caps two of them;
-2. `origin` on `site_edits`, and file 5, which creates `center_edits`;
+2. `origin` on `site_edits`, and file 5, which creates `center_edits` and takes a diver's INSERT on both;
 3. file 10, new, with file 3's grants, which now include `status`;
 4. the places the project already holds: a list for the owner to read, then the block that sorts them;
 5. file 3's new policies, and files 9, 6 and 4 (it refuses to run before block 4).
@@ -880,6 +880,11 @@ five blocks, each pasted as one query, in this order, and three queries to read 
 - Block 2 before block 3: file 10's `review_queue` is a view, and a view names its tables when it is
   created (`center_edits`, `site_edits.origin`); a function body, by contrast, finds what it calls only
   when it runs.
+- **A diver stops writing the suggestion tables directly in block 2**, before the functions that file
+  suggestions as their owner arrive: `file_late_edit` in block 3 (file 10), the suggest functions in
+  block 5 (file 6). Nothing in between needs the direct write: the old push files no suggestion, and the
+  old `suggest_site_edit` is called by no build. So the revoke is file 5's own `revoke all` and `grant
+  select`, and the two policies that let a diver insert are dropped beside it.
 - Block 3 before block 4: from the trigger on, no push makes a live place `active` without approving
   it, so the list the owner reads in block 4 cannot grow behind his back.
 - **Block 4 before block 5, never the other way round.** The new policies show a place to anyone but
@@ -891,11 +896,12 @@ five blocks, each pasted as one query, in this order, and three queries to read 
   places, since every later pull asks only for rows changed since the last. So block 5 refuses to run
   until block 4 has: it stops, changing nothing, while no place is approved as `existing` and some
   `active`, `merged` or `hidden` one has no `approved_at`.
-- Block 5 last, and in one piece. File 4 calls file 10's `sync_hidden_place_ids` and file 6's
-  `suggestible_fields`, and writes `status`, `center_edits` and `site_edits.origin`; a function body finds
-  those only when it runs, so a file 4 pasted ahead of blocks 2 and 3 fails every diver's push (42883 or
-  42703). The new policies and the new file 4 need each other: under the new policies the old file 4 fails
-  a push that edits a public place, the diver's own included (42501). And file 6's searches need the new
+- Block 5 last, and in one piece. File 4 calls file 10's `sync_hidden_place_ids` and `file_late_edit`
+  and file 6's `suggestible_fields`, and writes `status`; `file_late_edit` writes `center_edits` and
+  `site_edits.origin`. A function body finds those only when it runs, so a file 4 pasted ahead of blocks
+  2 and 3 fails every diver's push (42883 or 42703). The new policies and the new file 4 need each
+  other: under the new policies the old file 4 fails a push that edits a public place, the diver's own
+  included (42501). And file 6's searches need the new
   policies: under the old ones they would offer every diver everyone's places in review.
 
 **Paste it before the build with #54 is installed on any phone, as #93's was: just before the build
@@ -941,29 +947,36 @@ functions and triggers with themselves.
 
 The second block is where suggestions go. `site_edits` gains `origin`: null for a diver's suggestion,
 `late edit` when the push turns an edit of a public place into one, `import` from the catalogue import.
-File 5 creates `center_edits` beside it, a centre's suggestions with the same shape, the same two policies
-and the same grant: a diver files their own and reads their own. File 5's `create table if not exists`
-does not alter `site_edits`, so `origin` goes in by hand. A suggestion filed before #54 keeps `origin`
-null, as a diver's.
+File 5 creates `center_edits` beside it, a centre's suggestions with the same shape, the same policy and
+the same grant: a diver reads their own. **And no diver writes either table directly any more**: file 5
+grants SELECT alone, so its `revoke all` takes back the INSERT it granted before, and the block drops the
+two INSERT policies file 5 no longer creates. Through REST a diver could file a suggestion no function
+had checked — `origin = 'import'`, `status = 'applied'`, a key off the allow-list, a place hidden from
+them; from block 5 on a suggestion arrives only through the suggest functions and the push's
+`file_late_edit`, which check it and file it as their owner. File 5's `create table if not exists` does
+not alter `site_edits`, so `origin` goes in by hand. A suggestion filed before #54 keeps `origin` null,
+as a diver's.
 
 ```sql
 begin;
 alter table public.site_edits add column if not exists origin text;
 -- the whole of migrations/20260902090400_site_edits.sql (file 5)
+drop policy if exists site_edits_insert_own on public.site_edits;
+drop policy if exists center_edits_insert_own on public.center_edits;
 commit;
 ```
 
-Pasted again it changes nothing: `add column if not exists` skips the column, and file 5 is written to be
-pasted twice.
+Pasted again it changes nothing: `add column if not exists` skips the column, file 5 is written to be
+pasted twice, and a policy already dropped is skipped.
 
 The third block is file 10, the review itself: `contributors` and `review_settings` (the admin's, closed to
 every client), the trust rule (`is_trusted`: three approvals through review, by default), `my_standing` for
-the phone, the trigger that reads a pushed `status` as a wish, `sync_hidden_place_ids` for the push, the
-admin's six functions and `review_queue`; the file's header says how each works. With it go file 3's
-grants on both catalogue tables, which now give a signed-in diver INSERT and UPDATE on `status`, since
-block 5's push sends it. **The grant and the trigger go in together**: the trigger is what makes the grant
-safe, because it decides the status of every write a diver makes, the push's and a direct one through REST
-alike.
+the phone, the trigger that reads a pushed `status` as a wish, `sync_hidden_place_ids` and
+`file_late_edit` for the push, the admin's six functions and `review_queue`; the file's header says how
+each works. With it go file 3's grants on both catalogue tables, which now give a signed-in diver INSERT
+and UPDATE on `status`, since block 5's push sends it. **The grant and the trigger go in together**: the
+trigger is what makes the grant safe, because it decides the status of every write a diver makes, the
+push's and a direct one through REST alike.
 
 ```sql
 begin;
@@ -1133,11 +1146,11 @@ The fifth block is who sees a place, and everything that reads a place that way:
 - file 6's searches (`search_sites`, `search_centers`, `similar_sites`) offer a diver their own places in
   review or kept to themselves beside the public ones; `suggestible_fields` is the one list of what a
   suggestion may propose; `suggest_site_edit` takes the phone's id for the suggestion, a new signature, so
-  the file drops the old one, which no build calls; `suggest_center_edit` is new; and `delete_account`
-  erases the places nobody else ever saw;
+  the file drops the old one, which no build calls; `suggest_center_edit` is new; both run as their owner,
+  since block 2 took a diver's INSERT; and `delete_account` erases the places nobody else ever saw;
 - file 4's push sends `status` as the wish; an edit of a place the diver may not change becomes a `late
-  edit` suggestion and that place goes back in the answer as the server holds it, and a place the diver may
-  not see is left out, so neither fails the push any more.
+  edit` suggestion, filed through block 3's `file_late_edit`, and that place goes back in the answer as the
+  server holds it, and a place the diver may not see is left out, so neither fails the push any more.
 
 ```sql
 begin;
@@ -1202,14 +1215,15 @@ select (select count(*) from pg_policies
        to_regprocedure('public.suggest_site_edit(uuid, jsonb, text)') is null as old_suggest_gone,
        has_column_privilege('authenticated', 'public.dive_sites', 'status', 'update') as status_pushed,
        has_function_privilege('authenticated', 'public.my_standing()', 'execute') as standing_for_divers,
-       has_function_privilege('anon', 'public.delete_account()', 'execute') as guests_delete_accounts;
+       has_function_privilege('anon', 'public.delete_account()', 'execute') as guests_delete_accounts,
+       has_table_privilege('authenticated', 'public.site_edits', 'insert') as suggestions_written_directly;
 ```
 
-It is meant to answer one row: **6, true, true, true, false**. The last is new: file 6 now revokes
-`delete_account` from `anon` by name, which the project's default privileges had granted (#60). Supabase
-tells its API about new functions by itself; if a call to `my_standing`, `suggest_site_edit` or
-`suggest_center_edit` still answers `PGRST202` (no such function), run `notify pgrst, 'reload schema';`
-once.
+It is meant to answer one row: **6, true, true, true, false, false**. The fifth is new: file 6 now revokes
+`delete_account` from `anon` by name, which the project's default privileges had granted (#60). The sixth
+says a diver files a suggestion only through the functions, since block 2. Supabase tells its API about
+new functions by itself; if a call to `my_standing`, `suggest_site_edit` or `suggest_center_edit` still
+answers `PGRST202` (no such function), run `notify pgrst, 'reload schema';` once.
 
 **Proven on a throwaway Postgres 16 + PostGIS 3.4** (2026-12-07; the PR records the run), by
 `supabase/tests/run.sh` (its README says how): files 1–10 as a fresh project; and `origin/main`'s files
@@ -1394,7 +1408,10 @@ the queue in Studio, as the owner, which needs no policy. The author's own read 
 because §8 promises an export of what a diver has written and because it exposes nobody
 else — which is why M2a's ratchet argument for `anon` does not reach it. There is no client
 UPDATE at all, so a suggestion cannot be withdrawn in v1; the two statements that would
-change that are written out at the bottom of file 5.
+change that are written out at the bottom of file 5. Since #54 there is no client INSERT
+either: a suggestion arrives only through the suggest functions (file 6) and the push's
+`file_late_edit` (file 10), which check it and file it as their owner, so nothing a diver
+sends through REST lands in the queue unchecked.
 
 ## Keys: what may never appear here
 
@@ -1586,9 +1603,12 @@ towards the three failures there that are silent: that `delete_account` writes e
 and what it writes is the auth user (so no community row can be destroyed, which cannot be
 undone); that every table's `auth.users` reference is classified cascade-or-severed
 deliberately, since that classification — not a list in the RPC — is what decides what an
-account deletion takes; and that no catalogue function is `security definer`, which is how a
-table with RLS quietly becomes public. It also pins what a suggestion may propose, against
-`dive_sites`' own columns in both directions.
+account deletion takes; and that no catalogue read is `security definer`, which is how a
+table with RLS quietly becomes public. The three that are — `delete_account`, and since #54 the
+two suggest functions — are pinned to what keeps them inside file 3: every read of the first
+scoped to the caller, and the other two looking a place up only where the SELECT policy would
+let them. It also pins what a suggestion may propose, against `dive_sites`' own columns in both
+directions.
 
 M2j added a fourth silent failure to that list, and it is the one with no wrong answer
 attached: **the accent fold and the trigram indexes must be the same expression.** A fold the
