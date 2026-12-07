@@ -36,6 +36,16 @@ const CENTRE_FIELDS: readonly (readonly [wire: string, key: keyof DiveCenter])[]
   ['description', 'description'],
 ];
 
+/**
+ * Every wire name a suggestion may carry, by kind: the column lists above plus the position pair, which
+ * `suggestionFields` adds itself. `catalogueRpcParity.test.ts` holds this to the server's
+ * `suggestible_fields`, since a name the server does not list refuses the whole suggestion (`42703`).
+ */
+export const SUGGESTIBLE_WIRE_NAMES: Record<PlaceKind, readonly string[]> = {
+  site: [...SITE_FIELDS.map(([wire]) => wire), 'latitude', 'longitude'],
+  center: [...CENTRE_FIELDS.map(([wire]) => wire), 'latitude', 'longitude'],
+};
+
 /** Fields that are sets: the order the diver tapped them in is not a change. */
 const SETS: ReadonlySet<string> = new Set(['entry', 'siteTypes', 'services', 'agencies']);
 

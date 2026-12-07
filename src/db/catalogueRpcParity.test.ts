@@ -1,3 +1,4 @@
+import { SUGGESTIBLE_WIRE_NAMES } from '../domain/suggestion';
 import {
   matchParen,
   parseFunctionSql,
@@ -1238,5 +1239,26 @@ describe('the names these functions use exist (DESIGN.md §6)', () => {
     // when there is signal, so the phone makes its id and the function files it once
     // (`on conflict (id) do nothing`); this file generates none, which keeps one owner for that rule.
     expect(rpc.statements.join(' ')).not.toMatch(/gen_random_uuid|uuid_generate/i);
+  });
+});
+
+describe('the phone’s suggestion fields (#54)', () => {
+  // `suggestible_fields` is the server's one list; the phone's copy is `domain/suggestion.ts`. A name
+  // the server does not list is refused whole (42703) and the queued suggestion dropped.
+  const body = readMigrationFile(CATALOGUE_FILE);
+  const listed = (branch: string): string[] => {
+    const at = body.indexOf(`p_kind = '${branch}'`);
+    const open = body.indexOf('array[', at);
+    const close = body.indexOf(']', open);
+    return [...body.slice(open, close).matchAll(/'([a-z_]+)'/g)].map((match) => match[1] as string);
+  };
+
+  it.each([
+    ['site', 'site'],
+    ['center', 'centre'],
+  ] as const)('holds the %s list to the server’s, as sets', (kind, branch) => {
+    const server = listed(branch);
+    expect(server.length).toBeGreaterThan(10);
+    expect([...SUGGESTIBLE_WIRE_NAMES[kind]].sort()).toEqual([...server].sort());
   });
 });
