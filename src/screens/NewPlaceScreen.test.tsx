@@ -499,6 +499,19 @@ it('Save is quiet with Everyone and no position', async () => {
   expect(saveButton(t).props.accessibilityState).toMatchObject({ disabled: false });
 });
 
+it('Save waits while the session resolves, so a signed-in diver is never saved Only me unasked', async () => {
+  // PR #127's review: the name comes prefilled from the picker, and the keychain is slow.
+  mockUseAuthSession.mockReturnValue({ session: null, resolved: false });
+  const t = await showSite();
+  await locateAt(t);
+  expect(saveButton(t).props.accessibilityState).toMatchObject({ disabled: true });
+  await act(async () => onPressOf(saveButton(t))());
+  expect(mockAddSite).not.toHaveBeenCalled();
+
+  // Once it resolves signed in, the chips are there and Save shares: 'saving writes pending for
+  // Everyone and private for Only me' below.
+});
+
 it('Only me saves with the name alone', async () => {
   signIn();
   const t = await showSite();

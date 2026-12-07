@@ -443,9 +443,9 @@ function PlaceForm({
 
   const trimmed = capText(name.trim(), ONE_LINE_CAP).trimEnd();
   const guest = resolved && session === null;
-  // Who sees it (#54): only a signed-in diver has the choice, *Everyone* by default. A guest, or a
-  // session still resolving, has none and shares nothing — their place is private until they sign
-  // in and share it from its page.
+  // Who sees it (#54): only a signed-in diver has the choice, *Everyone* by default. A guest has none
+  // and shares nothing — their place is private until they sign in and share it from its page. While
+  // the session resolves nobody knows which of the two this is, so Save waits (`unavailable`).
   const diver = resolved && session !== null;
   const trusted = useTrusted();
   // New: *Everyone*. Edit: what the place is now — in review is shared; private (declined or not) is not.
@@ -655,7 +655,9 @@ function PlaceForm({
   const save = async () => {
     // Not while the device is still answering *Use current position*: the row would be written
     // without the position the diver asked for, and the fix would land on a page already closing.
-    if (leaving.current || inFlight.current || asking.current || !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null })) return;
+    // Nor while the session is still resolving: a signed-in diver would have no chips yet, and the
+    // place would be written *Only me* without their choosing it (PR #127's review).
+    if (!resolved || leaving.current || inFlight.current || asking.current || !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null })) return;
     inFlight.current = true;
     setSaving(true);
     setFailed(false);
@@ -727,9 +729,8 @@ function PlaceForm({
     leave(() => router.push(twinHref(match.id, token)));
   };
 
-  const unavailable = suggesting
-    ? nothingToSend
-    : !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null });
+  const unavailable =
+    !resolved || (suggesting ? nothingToSend : !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null }));
   const shut = saving || locating || unavailable;
   const sharingNote = sharingLine({ kind, mode: editing ? 'edit' : 'new', state: placeState, choice, trusted, hasPosition: position !== null });
   const saveLabel = saving
