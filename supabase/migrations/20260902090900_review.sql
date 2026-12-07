@@ -50,7 +50,7 @@
 --    statement says — no client role is granted them either (file 3). The one exception is the
 --    trigger's own: a trusted share is stamped `approved_at = now()`, `approved_via = 'trusted'`.
 --    A rejected place keeps `rejected_at` when it is shared again, so the admin sees it was
---    rejected once.
+--    rejected once; the approval clears it with the note.
 --
 -- 6. A DELETION IS NEVER A SHARE. A tombstone (`deleted_at` set) carries the place's last wish, and
 --    read as one it would put a deleted place in review, or make it public for a creator trusted
@@ -373,8 +373,9 @@ $$;
 -- waited keeps the status `pending` (the trigger never reads a tombstone as a wish), but it is
 -- withdrawn, not waiting: approving it would publish a deleted place, so both refuse it.
 
--- pending → public. The note goes: it was for the creator, and a public row reaches every phone.
--- `rejected_at` stays, as the trigger keeps it when the place is shared again.
+-- pending → public. The rejection goes, its time and its note: both were for the creator and for the
+-- review, a public row reaches every phone, and nothing reads them on a public place (the owner,
+-- 2026-12-07). Until the approval the trigger keeps them when a rejected place is shared again.
 create or replace function public.approve_place(p_kind text, p_id uuid)
   returns void
   language plpgsql
@@ -411,11 +412,13 @@ begin
 
   if p_kind = 'site' then
     update public.dive_sites as p
-       set status = 'active', approved_at = now(), approved_via = 'review', rejection_note = null, updated_at = now()
+       set status = 'active', approved_at = now(), approved_via = 'review', rejected_at = null, rejection_note = null,
+           updated_at = now()
      where p.id = p_id;
   else
     update public.dive_centers as p
-       set status = 'active', approved_at = now(), approved_via = 'review', rejection_note = null, updated_at = now()
+       set status = 'active', approved_at = now(), approved_via = 'review', rejected_at = null, rejection_note = null,
+           updated_at = now()
      where p.id = p_id;
   end if;
 end;

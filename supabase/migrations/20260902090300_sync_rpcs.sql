@@ -169,9 +169,8 @@ $$;
 -- #54's approval stamps stay on the server: every pull, guest download, push answer and search
 -- renders a place here, and `approved_via` would tell every phone which divers are trusted (a
 -- creator's `trusted`). No phone has a column for either (`fromWireRow` drops a key it has none
--- for, and requires neither). `rejected_at` still goes, because the creator's phone needs it;
--- on a place rejected once and approved later every phone receives that bare time, without the
--- note approval cleared (accepted, DESIGN.md §10).
+-- for, and requires neither). `rejected_at` and `rejection_note` still go, because the creator's
+-- phone needs them; only a place that is not public has them, as the approval clears both.
 create or replace function public.sync_site(row_json jsonb, geo extensions.geography)
   returns jsonb
   language sql

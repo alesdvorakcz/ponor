@@ -1066,7 +1066,7 @@ create function test.facts_left(p_row jsonb) returns jsonb language sql as $$
 $$;
 grant execute on all functions in schema test to anon, authenticated;
 
-\echo case: approve stamps approved_at, approved_via review, updated_at and clears the note
+\echo case: approve stamps approved_at, approved_via review, updated_at and clears the rejection
 do $$ declare u uuid := test.diver('a7000000-0000-0000-0000-000000000001');
   s uuid := 'b7000000-0000-0000-0000-000000000001'; c uuid := 'c7000000-0000-0000-0000-000000000001'; rejected timestamptz := now() - interval '2 days'; begin
   insert into public.dive_sites (id, name, location, created_by, status, rejected_at, rejection_note, updated_at)
@@ -1077,7 +1077,7 @@ do $$ declare u uuid := test.diver('a7000000-0000-0000-0000-000000000001');
   perform public.approve_place('centre', c);
   assert (select status = 'active' and approved_at is not null and approved_via = 'review' and rejection_note is null
             from public.dive_sites where id = s), 'an approved site is not public through review with its note cleared';
-  assert (select rejected_at = rejected from public.dive_sites where id = s), 'approving a site lost when it was rejected';
+  assert (select rejected_at is null from public.dive_sites where id = s), 'approving a site kept when it was rejected';
   assert (select updated_at > '2026-01-01' from public.dive_sites where id = s), 'approving a site did not stamp updated_at';
   assert (select status = 'active' and approved_at is not null and approved_via = 'review' and updated_at > '2026-01-01'
             from public.dive_centers where id = c), 'an approved centre is not public through review, stamped';
@@ -1496,7 +1496,7 @@ grant execute on all functions in schema test to anon, authenticated;
 do $$ declare a uuid := test.diver('a8000000-0000-0000-0000-000000000001'); b uuid := test.diver('a8000000-0000-0000-0000-000000000002');
   s uuid := 'b8000000-0000-0000-0000-000000000001'; c uuid := 'c8000000-0000-0000-0000-000000000001';
   theirs jsonb; mine jsonb; guest jsonb; answer jsonb; found jsonb; again jsonb; begin
-  -- Turned down once, shared again and approved: public, `approved_via = 'review'`, `rejected_at` kept.
+  -- Turned down once, shared again and approved: public, `approved_via = 'review'`, `rejected_at` cleared.
   perform test.as_user(a);
   perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 46.5, 15.5) || '{"name": "Stamp Reef"}'),
                                          'dive_centers', jsonb_build_array(test.place(c, 'pending', 46.5, 15.5) || '{"name": "Stamp Diving"}')));
@@ -1507,7 +1507,7 @@ do $$ declare a uuid := test.diver('a8000000-0000-0000-0000-000000000001'); b uu
   perform test.as_owner();
   perform public.approve_place('site', s);
   perform public.approve_place('centre', c);
-  assert (select approved_via = 'review' and rejected_at is not null from public.dive_sites where id = s), 'the setup did not approve a place rejected once';
+  assert (select approved_via = 'review' and rejected_at is null from public.dive_sites where id = s), 'the setup did not approve a place rejected once';
   perform test.as_user(b);
   theirs := public.pull_changes();
   perform test.as_user(a);
@@ -1530,10 +1530,10 @@ do $$ declare a uuid := test.diver('a8000000-0000-0000-0000-000000000001'); b uu
     format('the push''s answer for a held place carries %s', test.stamped(answer #> '{changes,dive_sites}'));
   assert s = any (test.ids(found)) and test.stamped(found) || test.stamped(again) = '{}',
     format('search_sites or similar_sites carries %s', test.stamped(found) || test.stamped(again));
-  -- Accepted: a place rejected once still says when, as a bare time; its note went on approval.
-  assert (select e -> 'rejected_at' <> 'null'::jsonb and e -> 'rejection_note' = 'null'::jsonb
+  -- A place rejected once and approved later says nothing of the rejection (the owner, 2026-12-07).
+  assert (select e -> 'rejected_at' = 'null'::jsonb and e -> 'rejection_note' = 'null'::jsonb
             from jsonb_array_elements(theirs #> '{changes,dive_sites}') as e where (e ->> 'id')::uuid = s),
-    'another diver''s row of a place rejected once is not a time without its note';
+    'another diver''s row of a place rejected once still carries the rejection';
 end $$;
 
 \echo case: merge refuses a place other places are merged into
