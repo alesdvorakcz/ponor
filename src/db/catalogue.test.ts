@@ -309,9 +309,11 @@ describe('a place’s sharing and the diver’s own edits (#54)', () => {
   });
 
   it('only pending and private are a sharing: merged does not compile', () => {
-    // @ts-expect-error 'merged' is not a PlaceSharing
-    const refused: Promise<unknown> = createDiveSite(db, { name: 'X' }, 'merged');
-    refused.catch(() => undefined);
+    // Compile-only: the function is never called, so the test writes nothing.
+    const neverCalled = () =>
+      // @ts-expect-error 'merged' is not a PlaceSharing
+      createDiveSite(db, { name: 'X' }, 'merged');
+    expect(typeof neverCalled).toBe('function');
   });
 
   it('the picker offers pending and private places and never merged or hidden ones', async () => {
