@@ -5728,6 +5728,16 @@ function build(scheme: ColorScheme) {
       borderWidth: 1,
       borderColor: theme.border,
     },
+    // *was …* under a changed field (#54, strip 5): mono 11 on 14, muted, right-aligned in the column.
+    suggestionWas: {
+      fontFamily: fonts.mono,
+      fontSize: 11,
+      lineHeight: 14,
+      color: theme.fgMuted,
+      textAlign: 'right',
+      paddingHorizontal: CONTENT_INSET,
+      paddingBottom: 6,
+    },
     suggestionSentText: {
       flex: 1,
       fontFamily: fonts.mono,

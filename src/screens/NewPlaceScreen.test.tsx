@@ -2532,6 +2532,40 @@ describe('suggest a correction', () => {
     expect(mockQueue).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ fields: { latitude: 46, longitude: 14, country: 'SI' }, note: null }));
   });
 
+  it('an untouched altitude that is not a whole figure is not a change, in either unit system', async () => {
+    signIn();
+    const t = await showSuggest(publicSite({ altitudeM: 412.5, maxDepthM: 30.48 }));
+    expect(saveButton(t, 'Send suggestion').props.accessibilityState).toMatchObject({ disabled: true });
+    expect(textIn(t).some((line) => line.startsWith('was '))).toBe(false);
+    await cleanup();
+
+    mockUnits.mockReturnValue('imperial');
+    const imperial = await showSuggest(publicSite({ altitudeM: 412.5, maxDepthM: 30.48 }));
+    await type(imperial, 'Note', 'Check the entry.');
+    await press(imperial, 'Send suggestion');
+    expect(mockQueue).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ fields: {}, note: 'Check the entry.' }));
+    mockUnits.mockReturnValue('metric');
+  });
+
+  it('a field the page hides is never proposed as cleared', async () => {
+    signIn();
+    const t = await showSuggest(publicSite({ wreckSunkYear: 1944, wreckName: 'Maria', siteTypes: [] }));
+    await type(t, 'Note', 'x');
+    await press(t, 'Send suggestion');
+    expect(mockQueue).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ fields: {} }));
+  });
+
+  it('measures against the row as the page opened, not one a pull changed meanwhile', async () => {
+    signIn();
+    const t = await showSuggest(publicSite());
+    mockPlaceRow.mockReturnValue({ place: publicSite({ name: 'Blue Hole (renamed)', description: 'Pulled.' }), resolved: true });
+    await t.rerender(<NewPlaceScreen kind="site" mode="suggest" id="site-1" />);
+    expect(saveButton(t, 'Send suggestion').props.accessibilityState).toMatchObject({ disabled: true });
+    await type(t, 'Note', 'x');
+    await press(t, 'Send suggestion');
+    expect(mockQueue).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ fields: {} }));
+  });
+
   it('a failed write says so and stays', async () => {
     signIn();
     mockQueue.mockRejectedValue(new Error('disk'));

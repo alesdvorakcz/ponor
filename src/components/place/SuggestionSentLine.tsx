@@ -24,6 +24,8 @@ export function SuggestionSentLine({ scheme, kind, placeId }: { scheme: ColorSch
   useFocusEffect(
     useCallback(() => {
       if (takeSuggestionSent(placeId)) setSent(true);
+      // Gone once the diver leaves the page (another screen over it), not only on unmount.
+      return () => setSent(false);
     }, [placeId]),
   );
   if (!sent) return null;

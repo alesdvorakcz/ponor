@@ -247,7 +247,7 @@ function PlaceGate({ kind, mode, id }: { kind: PlaceKind; mode: 'edit' | 'sugges
 function PlaceForm({
   kind,
   mode,
-  place = null,
+  place: livePlace = null,
   placeState = null,
 }: {
   kind: PlaceKind;
@@ -257,6 +257,9 @@ function PlaceForm({
   /** Edit: its state, which the chips and the line under them start from. */
   placeState?: PlaceState | null;
 }) {
+  // The row as the page opened on it, once: `usePlaceRow` is live, so a pull during the visit must not
+  // move what the fields, the *was* lines and a suggestion are measured against.
+  const [place] = useState(livePlace);
   const editing = mode === 'edit';
   const suggesting = mode === 'suggest';
   // Edit and Suggest both open on an existing row: seeded from it, no hand-back to answer.
@@ -321,9 +324,10 @@ function PlaceForm({
     return shown === null ? '' : String(shown);
   });
   // Typed in the diver's units, or filled from the GPS offer below; stored as whole metres.
-  const [altitude, setAltitude] = useState(() =>
+  const [seededAltitude] = useState(() =>
     siteRow?.altitudeM == null ? '' : String(displayNumber('altitude', siteRow.altitudeM, units)),
   );
+  const [altitude, setAltitude] = useState(seededAltitude);
   // The last fix's altitude in metres, offered under the row until tapped — never written into it
   // unasked (the owner's call: a diver often logs a dive somewhere else than the site). Null for a
   // fix that carried none (always on Android), and before any press.
@@ -585,7 +589,9 @@ function PlaceForm({
     // Typed in the diver's units, stored in metres (§6): an imperial diver's 100 is 30.48 m. An
     // edited depth the diver left alone keeps its stored figure, not its rounded display.
     maxDepthM: storedValueFor('depth', toFormNumber(depth), siteRow?.maxDepthM, units),
-    altitudeM: parseAltitudeMetres(altitude, units),
+    // Left as seeded, the stored figure stands: the field shows it rounded (an imported 412.5), and a
+    // rounded figure is not a change.
+    altitudeM: altitude === seededAltitude && siteRow?.altitudeM != null ? siteRow.altitudeM : parseAltitudeMetres(altitude, units),
     // Asked only while *Wreck* is a type, and so saved only then.
     wreckName: wreck ? textOrNull(wreckName, ONE_LINE_CAP) : null,
     wreckSunkYear: wreck && wreckYear !== '' ? Number(wreckYear) : null,
@@ -613,6 +619,8 @@ function PlaceForm({
     suggesting && place !== null
       ? suggestionFields(kind, place, {
           ...(kind === 'site' ? siteFactsFor(position, othersNow()) : centreInputFor(position)),
+          // A field the page hides keeps its stored value: never proposed as cleared.
+          ...(kind === 'site' && !wreck ? { wreckName: undefined, wreckSunkYear: undefined } : {}),
           country: country ?? undefined,
         })
       : {};
@@ -791,7 +799,7 @@ function PlaceForm({
           // limit here instead of losing text when the server cuts it; Save holds to it as well.
           maxLength={ONE_LINE_CAP}
         />
-        <FieldNote message={was('name', place?.name)} scheme={scheme} />
+        <WasLine message={was('name', place?.name)} styles={styles} />
         {kind === 'center' && (
           <>
             {/* One free-text line, directly under the name as the canvas draws it. Never corrected: a
@@ -810,7 +818,7 @@ function PlaceForm({
               editable={!saving}
               maxLength={ONE_LINE_CAP}
             />
-            <FieldNote message={was('address', wasText(centreRow?.address))} scheme={scheme} />
+            <WasLine message={was('address', wasText(centreRow?.address))} styles={styles} />
           </>
         )}
         {/* Public, and said so: what a diver opens a place to learn. 2,000 characters at most (#59). */}
@@ -826,7 +834,7 @@ function PlaceForm({
           editable={!saving}
           maxLength={DESCRIPTION_CAP}
         />
-        <FieldNote message={was('description', wasText(place?.description))} scheme={scheme} />
+        <WasLine message={was('description', wasText(place?.description))} styles={styles} />
         <View style={styles.newPlaceSectionHeader}>
           <Text style={styles.newPlaceSectionTitle}>{t('newPlace.position')}</Text>
         </View>
@@ -850,14 +858,14 @@ function PlaceForm({
           // The web build's map is a stub, so it offers none.
           onChooseOnMap={Platform.OS === 'web' ? null : chooseOnMap}
         />
-        <FieldNote
+        <FieldNote message={positionNote ?? undefined} scheme={scheme} />
+        <WasLine
           message={
-            positionNote ??
-            (place !== null && 'latitude' in changed
+            place !== null && 'latitude' in changed
               ? t('suggest.was', { value: formatCoordinates(place.latitude, place.longitude) ?? NO_FIGURE })
-              : undefined)
+              : undefined
           }
-          scheme={scheme}
+          styles={styles}
         />
         {/* Read-only: what the position says, in the stored ISO code a site's own page shows. */}
         <View style={styles.formField}>
@@ -893,7 +901,7 @@ function PlaceForm({
                 layout="tiles"
                 icon={drawnIcon('waterBody')}
               />
-              <FieldNote message={was('water_body', formatWaterBody(siteRow?.waterBody ?? null))} scheme={scheme} />
+              <WasLine message={was('water_body', formatWaterBody(siteRow?.waterBody ?? null))} styles={styles} />
               {/* After the water body, and not at all for the ocean, whose salinity is salt
                   (#53, as on the dive form): the value is still the page's, and saved. */}
               {!isOcean(waterBody) && (
@@ -911,7 +919,7 @@ function PlaceForm({
                     caption={salinityFromWaterBody ? t('field.fromWaterBody') : fromDive(salinity, dive?.salinity)}
                     disabled={saving}
                   />
-                  <FieldNote message={was('salinity', formatSalinity(siteRow?.salinity ?? null))} scheme={scheme} />
+                  <WasLine message={was('salinity', formatSalinity(siteRow?.salinity ?? null))} styles={styles} />
                 </>
               )}
               {/* Every way in the site offers (#31): a set, as *Site type* is. Tiles with their
@@ -928,7 +936,7 @@ function PlaceForm({
                 layout="tiles"
                 icon={drawnIcon('entry')}
               />
-              <FieldNote message={was('entry', formatPlaceTokens('entry', siteRow?.entry))} scheme={scheme} />
+              <WasLine message={was('entry', formatPlaceTokens('entry', siteRow?.entry))} styles={styles} />
               <TokenChips
                 label={t('field.siteTypes')}
                 values={siteTypes}
@@ -941,7 +949,7 @@ function PlaceForm({
                 layout="tiles"
                 icon={drawnIcon('siteType')}
               />
-              <FieldNote message={was('site_types', formatPlaceTokens('siteTypes', siteRow?.siteTypes))} scheme={scheme} />
+              <WasLine message={was('site_types', formatPlaceTokens('siteTypes', siteRow?.siteTypes))} styles={styles} />
               <OptionChips
                 label={t('field.suitableFor')}
                 value={suitableFor}
@@ -951,7 +959,7 @@ function PlaceForm({
                 scheme={scheme}
                 disabled={saving}
               />
-              <FieldNote message={was('suitable_for', formatSuitableFor(siteRow?.suitableFor ?? null))} scheme={scheme} />
+              <WasLine message={was('suitable_for', formatSuitableFor(siteRow?.suitableFor ?? null))} styles={styles} />
               {/* The site's own depth, never the dive's (§2.3): typed, in the diver's units. A
                   figure, so mono — and in ink, as the site page draws it. */}
               <FormField
@@ -964,7 +972,7 @@ function PlaceForm({
                 unit={unitLabel('depth', units)}
                 editable={!saving}
               />
-              <FieldNote message={was('max_depth_m', formatDepth(siteRow?.maxDepthM ?? null, units))} scheme={scheme} />
+              <WasLine message={was('max_depth_m', formatDepth(siteRow?.maxDepthM ?? null, units))} styles={styles} />
               {/* A height above sea level, never a depth: typed, or taken from the fix's offer below,
                   in the diver's units, below sea level allowed (so the minus is on the keypad). */}
               <FormField
@@ -977,7 +985,7 @@ function PlaceForm({
                 unit={unitLabel('altitude', units)}
                 editable={!saving}
               />
-              <FieldNote message={was('altitude_m', formatAltitude(siteRow?.altitudeM ?? null, units))} scheme={scheme} />
+              <WasLine message={was('altitude_m', formatAltitude(siteRow?.altitudeM ?? null, units))} styles={styles} />
               {/* The GPS altitude, offered rather than written (#31, round 4): + Add a name's quiet
                   pill at the row's trailing end, a button labelled by its own words. */}
               {offering && offerLabel !== null && (
@@ -1011,7 +1019,7 @@ function PlaceForm({
                     editable={!saving}
                     maxLength={ONE_LINE_CAP}
                   />
-                  <FieldNote message={was('wreck_name', wasText(siteRow?.wreckName))} scheme={scheme} />
+                  <WasLine message={was('wreck_name', wasText(siteRow?.wreckName))} styles={styles} />
                   <FormField
                     label={t('field.wreckSunkYear')}
                     value={wreckYear}
@@ -1022,7 +1030,7 @@ function PlaceForm({
                     mono
                     editable={!saving}
                   />
-                  <FieldNote message={was('wreck_sunk_year', siteRow?.wreckSunkYear == null ? null : String(siteRow.wreckSunkYear))} scheme={scheme} />
+                  <WasLine message={was('wreck_sunk_year', siteRow?.wreckSunkYear == null ? null : String(siteRow.wreckSunkYear))} styles={styles} />
                 </>
               )}
             </FormGroup>
@@ -1043,7 +1051,7 @@ function PlaceForm({
                   maxLength={ONE_LINE_CAP}
                 />
               ))}
-              <FieldNote message={was('alt_names', wasText(siteRow?.altNames.join(', ')))} scheme={scheme} />
+              <WasLine message={was('alt_names', wasText(siteRow?.altNames.join(', ')))} styles={styles} />
               {/* Ten other names at most (#59): the server keeps no more, so the tenth row is the last. */}
               {altNames.length < ALT_NAMES_MAX && (
                 <View style={styles.newPlaceAddNames}>
@@ -1080,7 +1088,7 @@ function PlaceForm({
                 editable={!saving}
                 maxLength={ONE_LINE_CAP}
               />
-              <FieldNote message={was('website', wasText(centreRow?.website))} scheme={scheme} />
+              <WasLine message={was('website', wasText(centreRow?.website))} styles={styles} />
               {/* The shop's number and email, not the diver's: both opt out of AutoFill, as the
                   address does (`NOT_THE_DIVERS`). */}
               <FormField
@@ -1094,7 +1102,7 @@ function PlaceForm({
                 editable={!saving}
                 maxLength={ONE_LINE_CAP}
               />
-              <FieldNote message={was('phone', wasText(centreRow?.phone))} scheme={scheme} />
+              <WasLine message={was('phone', wasText(centreRow?.phone))} styles={styles} />
               <FormField
                 label={t('field.email')}
                 value={email}
@@ -1109,7 +1117,7 @@ function PlaceForm({
                 editable={!saving}
                 maxLength={ONE_LINE_CAP}
               />
-              <FieldNote message={was('email', wasText(centreRow?.email))} scheme={scheme} />
+              <WasLine message={was('email', wasText(centreRow?.email))} styles={styles} />
               <FormField
                 label={t('field.openingHours')}
                 value={openingHours}
@@ -1119,7 +1127,7 @@ function PlaceForm({
                 editable={!saving}
                 maxLength={ONE_LINE_CAP}
               />
-              <FieldNote message={was('opening_hours', wasText(centreRow?.openingHours))} scheme={scheme} />
+              <WasLine message={was('opening_hours', wasText(centreRow?.openingHours))} styles={styles} />
             </FormGroup>
             <FormGroup title={t('place.services')} hint={t('newPlace.servicesHint')} {...groupProps('services')}>
               <TokenChips
@@ -1131,7 +1139,7 @@ function PlaceForm({
                 scheme={scheme}
                 disabled={saving}
               />
-              <FieldNote message={was('services', formatPlaceTokens('services', centreRow?.services))} scheme={scheme} />
+              <WasLine message={was('services', formatPlaceTokens('services', centreRow?.services))} styles={styles} />
               <TokenChips
                 label={t('field.agencies')}
                 values={agencies}
@@ -1141,7 +1149,7 @@ function PlaceForm({
                 scheme={scheme}
                 disabled={saving}
               />
-              <FieldNote message={was('agencies', formatPlaceTokens('agencies', centreRow?.agencies))} scheme={scheme} />
+              <WasLine message={was('agencies', formatPlaceTokens('agencies', centreRow?.agencies))} styles={styles} />
             </FormGroup>
           </>
         )}
@@ -1214,6 +1222,11 @@ function PlaceForm({
       </View>
     </KeyboardAvoidingView>
   );
+}
+
+/** *was …* under a field the diver changed (strip 5): mono, muted, at the row's trailing edge. */
+function WasLine({ message, styles }: { message: string | undefined; styles: Styles }) {
+  return message === undefined ? null : <Text style={styles.suggestionWas}>{message}</Text>;
 }
 
 const SHARING_CHOICES: readonly SharingChoice[] = ['everyone', 'onlyMe'];

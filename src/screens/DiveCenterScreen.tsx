@@ -235,9 +235,9 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
 
   const header = (
     <View>
-      {/* After *Send suggestion* (#54): the line at the top, once, until the diver leaves. */}
-      <SuggestionSentLine scheme={scheme} kind="center" placeId={center.id} />
       <Text style={styles.centerHeading}>{centerLabel(center)}</Text>
+      {/* After *Send suggestion* (#54): under the head, once, until the diver leaves. */}
+      <SuggestionSentLine scheme={scheme} kind="center" placeId={center.id} />
       {/* **Where it stands** (#54): the diver's own place that is not public yet says so, under the
           name, and a public place has no card. */}
       {state !== 'public' && (

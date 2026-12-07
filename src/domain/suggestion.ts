@@ -94,8 +94,9 @@ export function markSuggestionSent(placeId: string): void {
   sentFor = placeId;
 }
 
+/** Taking clears the mark whoever it was for, so one never waits for a later, unrelated visit. */
 export function takeSuggestionSent(placeId: string): boolean {
-  if (sentFor !== placeId) return false;
+  const mine = sentFor === placeId;
   sentFor = null;
-  return true;
+  return mine;
 }

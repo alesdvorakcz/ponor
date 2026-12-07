@@ -65,7 +65,7 @@ jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
   useLocalSearchParams: jest.fn(),
   // The page's one focus effect (the *Suggestion sent* line) runs once, on mount, in a test.
-  useFocusEffect: (callback: () => void) => jest.requireActual('react').useEffect(callback, [callback]),
+  useFocusEffect: (callback: () => void | (() => void)) => jest.requireActual('react').useEffect(callback, [callback]),
 }));
 
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;

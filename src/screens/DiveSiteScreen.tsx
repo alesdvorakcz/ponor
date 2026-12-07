@@ -426,8 +426,6 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
 
   const header = (
     <View>
-      {/* After *Send suggestion* (#54): the line at the top, once, until the diver leaves. */}
-      <SuggestionSentLine scheme={scheme} kind="site" placeId={site.id} />
       <Text style={styles.siteHeading}>{siteLabel(site)}</Text>
       {/* **The region line** (#93): the country in the app's language and the region's English
           name. It opens the Sites directory filtered to the region — a 26 pt line made a 48 pt
@@ -448,6 +446,8 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
             <Text style={styles.siteRegion}>{regionLine}</Text>
           </View>
         ))}
+      {/* After *Send suggestion* (#54): under the head, once, until the diver leaves. */}
+      <SuggestionSentLine scheme={scheme} kind="site" placeId={site.id} />
       {/* **Where it stands** (#54): the diver's own place that is not public yet says so, under the
           name, and a public place has no card. */}
       {state !== 'public' && (

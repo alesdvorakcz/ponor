@@ -88,8 +88,13 @@ describe('the sent flag', () => {
   it('is taken once, for the place it was marked for', () => {
     expect(takeSuggestionSent('s1')).toBe(false);
     markSuggestionSent('s1');
-    expect(takeSuggestionSent('other')).toBe(false);
     expect(takeSuggestionSent('s1')).toBe(true);
+    expect(takeSuggestionSent('s1')).toBe(false);
+  });
+
+  it('is cleared by any take, so it never waits for a later visit to another place', () => {
+    markSuggestionSent('s1');
+    expect(takeSuggestionSent('other')).toBe(false);
     expect(takeSuggestionSent('s1')).toBe(false);
   });
 });
