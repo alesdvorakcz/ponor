@@ -530,8 +530,10 @@ export interface DiveSite {
   notice: SiteNotice | null;
   /** Where an imported place came from (#93): `osm`, or null for a diver's own. The import's, never this device's. */
   source: string | null;
-  /** #54: when an admin turned the place down, and the words they gave. The creator's alone: the server
-   * sends them to nobody else, and this device never writes them (`SERVER_AUTHORED`). */
+  /** #54: when an admin turned the place down, and the words they gave. The words reach only the
+   * creator: approval clears them. The time stays on a place turned down once and approved later, and
+   * then reaches every phone as a bare time (accepted, DESIGN.md §10). This device never writes
+   * either (`SERVER_AUTHORED`). */
   rejectedAt: string | null;
   rejectionNote: string | null;
   /** The diver who contributed it — null once they delete their account (§5). */

@@ -898,10 +898,14 @@ five blocks, each pasted as one query, in this order, and three queries to read 
   a push that edits a public place, the diver's own included (42501). And file 6's searches need the new
   policies: under the old ones they would offer every diver everyone's places in review.
 
-**Paste it just before the build with #54 reaches TestFlight, and install that build straight after.**
-Until the paste, that build's every sync fails: its pull reads `rejected_at` and `rejection_note` from
-every place row, columns the project has only from block 1 on, as #93's build needed `source`. Nothing is
-lost, and it tries again by itself. After the paste, builds ≤ 16 keep syncing, and the server reads their
+**Paste it before the build with #54 is installed on any phone, as #93's was: just before the build
+reaches TestFlight, and install it straight after.** On a project without the paste that build's sync
+fails, but only after its push has gone through. The old `push_changes` does not read `status`, so it
+stores every place the diver adds as `active`, public at once: ***Only me* is not honoured**, and a
+shared place skips the review. Only then does the answer fail to read, because it lacks `rejected_at` and
+`rejection_note`, columns the project has only from block 1 on (as #93's build needed `source`); the
+phone keeps its rows unsent and pushes them again on every try. So the paste comes first, and no phone
+runs the build before it. After the paste, builds ≤ 16 keep syncing, and the server reads their
 `active` as a share. But they show only `active` places, so a place their diver adds from then on, or one
 block 4 takes off the list, leaves that diver's lists once it comes back `pending` or `private`. It stays on
 the phone, and the build with #54 shows it. Such a build also keeps a diver's own edit of a public place
@@ -1228,7 +1232,7 @@ here, in order, each pasted twice. Every point below is a step of that script. O
   of a public one files a `late edit` and leaves the place as it was. The suggestion from before #54 is
   still open, its `origin` null.
 - `supabase/tests/review.sql`, the whole of #54's server tests, passes on the upgraded database as on the
-  fresh one. The whole section pasted once more after it, over its 91 sites (24 in review, 22 kept
+  fresh one. The whole section pasted once more after it, over its 100 sites (25 in review, 22 kept
   private, and 15 merged, hidden or deleted that were never public), changed nothing: block 4 touches
   only rows nobody has changed since its `listed_at`.
 - The order, tried the other way: block 5 pasted after block 3 and before block 4 refused, changing

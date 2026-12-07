@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { getTableColumns } from 'drizzle-orm';
+
+import { diveCenters, diveSites } from './schema';
 import {
   DEVICE_ONLY_COLUMNS,
   DEVICE_ONLY_TABLES,
@@ -217,6 +220,20 @@ const PAYLOAD_EXTRAS: Record<string, Record<string, string>> = {
     latitude: 'As dive_sites.latitude.',
     longitude: 'As dive_sites.longitude.',
   },
+};
+
+/**
+ * What `public.sync_site` takes off a place on its way to any phone — a pull, a guest's download, a
+ * push's answer, a search — each with its reason. Everything else on the row travels.
+ */
+const SYNC_SITE_DROPS: Record<string, string> = {
+  location: '§6: SQLite has no point type, so the pair goes instead, taken apart by ST_Y and ST_X.',
+  approved_at:
+    '#54: when a place went public. No phone has a column for it (on a phone public is a status), ' +
+    'and it is the server\'s alone.',
+  approved_via:
+    "#54: how a place went public. `trusted` on a diver's own place would tell every phone that " +
+    'its creator is trusted, and no phone has a column for it.',
 };
 
 /**
@@ -898,6 +915,20 @@ describe('the guarantees that fail without an error (DESIGN.md §6, §7)', () =>
     // And a site with no pin must still reach the client: a STRICT function would return null
     // for the whole row instead of a row with two null coordinates.
     expect(syncSite.attributes).not.toMatch(/\bstrict\b/);
+  });
+
+  it('sends a place without its approval stamps, and with everything else (#54)', () => {
+    const list = /public\.sync_row\(row_json\) - array\[([^\]]*)\]/.exec(syncSite.body)?.[1];
+    expect(list).toBeDefined();
+    const dropped = [...(list ?? '').matchAll(/'([a-z_]+)'/g)].map((match) => match[1]).sort();
+    expect(dropped).toEqual(Object.keys(SYNC_SITE_DROPS).sort());
+    // No phone column is left unfilled by it: the phone has none of the three (the pair stands in
+    // for `location`), and it keeps the rejection, which the creator's phone reads.
+    for (const table of [diveSites, diveCenters]) {
+      const phone = Object.values(getTableColumns(table)).map((column) => column.name);
+      for (const column of dropped) expect(phone).not.toContain(column);
+      expect(phone).toEqual(expect.arrayContaining(['rejected_at', 'rejection_note', 'latitude', 'longitude']));
+    }
   });
 
   it('pushes in one transaction, with nothing that could swallow a row (§7)', () => {

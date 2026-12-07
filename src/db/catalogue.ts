@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, or, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import { newId } from '../domain/ids';
@@ -338,11 +338,27 @@ export async function createDiveCenter(db: Db, input: NewDiveCenterInput, sharin
 }
 
 /**
+ * The rows an Edit may write (#54): the diver's `pending` or `private` place, or their `active` one
+ * still owed to the server (`dirty`, from a build ≤ 16). Never a pulled `active` row, which is clean.
+ */
+function editable(table: typeof diveSites | typeof diveCenters): SQL | undefined {
+  return or(
+    inArray(table.status, [PENDING_CATALOGUE_STATUS, PRIVATE_CATALOGUE_STATUS]),
+    and(eq(table.status, ACTIVE_CATALOGUE_STATUS), eq(table.dirty, true)),
+  );
+}
+
+/**
  * Saves the diver's edit of a place they made (#54, *Edit*): the fields given replace the row's,
  * through `stampLocalWrite` so the row is dirty and the clock moves. A tombstoned or missing row is refused, and so is one that is no longer the diver's to edit (`active`: a pull made it public while a save was out — a public place takes suggestions only, and the status could be demoted); whose place it is
  * (`createdBy` against the signed-in diver) is for the screens to check. `sharing` is the diver's
  * wish when the edit changes it, `null` when the edit leaves it alone — the status then stays as
  * it is, because the server's decision (`active`, `pending`) is not the phone's to restate.
+ *
+ * One `active` row is still the diver's: a **dirty** one, which a build ≤ 16 wrote for a place its
+ * guest made and which has not gone up yet (`editable`). A pulled row is clean, so the refusal above
+ * still holds; with `sharing` null it stays `active`, which the server reads as a share, as that
+ * build promised.
  */
 export async function updateDiveSite(db: Db, id: string, input: NewDiveSiteInput, sharing: PlaceSharing | null): Promise<DiveSite> {
   const rows = await db
@@ -352,7 +368,7 @@ export async function updateDiveSite(db: Db, id: string, input: NewDiveSiteInput
       ...stampLocalWrite(),
       ...(sharing === null ? {} : { status: sharing }),
     })
-    .where(and(eq(diveSites.id, id), liveRows(diveSites), inArray(diveSites.status, [PENDING_CATALOGUE_STATUS, PRIVATE_CATALOGUE_STATUS])))
+    .where(and(eq(diveSites.id, id), liveRows(diveSites), editable(diveSites)))
     .returning();
   const updated = rows.at(0);
   if (updated === undefined) throw new Error('updateDiveSite: no such site');
@@ -373,7 +389,7 @@ export async function updateDiveCenter(
       ...stampLocalWrite(),
       ...(sharing === null ? {} : { status: sharing }),
     })
-    .where(and(eq(diveCenters.id, id), liveRows(diveCenters), inArray(diveCenters.status, [PENDING_CATALOGUE_STATUS, PRIVATE_CATALOGUE_STATUS])))
+    .where(and(eq(diveCenters.id, id), liveRows(diveCenters), editable(diveCenters)))
     .returning();
   const updated = rows.at(0);
   if (updated === undefined) throw new Error('updateDiveCenter: no such centre');

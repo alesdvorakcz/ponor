@@ -1482,3 +1482,115 @@ do $$ declare f text; r text; begin
   assert test.refuses($q$select public.erase_place('site', 'b7000000-0000-0000-0000-000000000001')$q$, '42501'), 'a guest ran erase_place';
   perform test.as_owner();
 end $$;
+
+-- ─── The final review's fixes ────────────────────────────────────────────────────────────
+-- `test.stamped` names which of the two approval stamps a set of rows still carries as keys.
+create function test.stamped(p_rows jsonb) returns text[] language sql as $$
+  select coalesce(array_agg(distinct k.key order by k.key), '{}')
+    from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) as e, jsonb_object_keys(e) as k(key)
+   where k.key in ('approved_at', 'approved_via');
+$$;
+grant execute on all functions in schema test to anon, authenticated;
+
+\echo case: no row leaves the server with approved_at or approved_via
+do $$ declare a uuid := test.diver('a8000000-0000-0000-0000-000000000001'); b uuid := test.diver('a8000000-0000-0000-0000-000000000002');
+  s uuid := 'b8000000-0000-0000-0000-000000000001'; c uuid := 'c8000000-0000-0000-0000-000000000001';
+  theirs jsonb; mine jsonb; guest jsonb; answer jsonb; found jsonb; again jsonb; begin
+  -- Turned down once, shared again and approved: public, `approved_via = 'review'`, `rejected_at` kept.
+  perform test.as_user(a);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 46.5, 15.5) || '{"name": "Stamp Reef"}'),
+                                         'dive_centers', jsonb_build_array(test.place(c, 'pending', 46.5, 15.5) || '{"name": "Stamp Diving"}')));
+  perform test.as_owner();
+  perform public.reject_place('site', s, 'Where is the entry?');
+  perform test.as_user(a);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 46.5, 15.5) || '{"name": "Stamp Reef"}')));
+  perform test.as_owner();
+  perform public.approve_place('site', s);
+  perform public.approve_place('centre', c);
+  assert (select approved_via = 'review' and rejected_at is not null from public.dive_sites where id = s), 'the setup did not approve a place rejected once';
+  perform test.as_user(b);
+  theirs := public.pull_changes();
+  perform test.as_user(a);
+  mine := public.pull_changes();
+  answer := test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(s, 'pending', 46.5, 15.5) || '{"name": "Stamp Reef Late"}')));
+  found := public.search_sites(p_query => 'Stamp Reef');
+  again := public.similar_sites(p_name => 'Stamp Reef');
+  perform test.as_guest();
+  guest := public.pull_catalogue();
+  perform test.as_owner();
+  assert s = any (test.ids(theirs #> '{changes,dive_sites}')) and c = any (test.ids(guest #> '{changes,dive_centers}')),
+    'the approved places did not come down';
+  assert test.stamped(theirs #> '{changes,dive_sites}') || test.stamped(theirs #> '{changes,dive_centers}') = '{}',
+    format('another diver''s pull carries %s', test.stamped(theirs #> '{changes,dive_sites}') || test.stamped(theirs #> '{changes,dive_centers}'));
+  assert test.stamped(mine #> '{changes,dive_sites}') || test.stamped(mine #> '{changes,dive_centers}') = '{}',
+    format('the creator''s pull carries %s', test.stamped(mine #> '{changes,dive_sites}'));
+  assert test.stamped(guest #> '{changes,dive_sites}') || test.stamped(guest #> '{changes,dive_centers}') = '{}',
+    format('a guest''s download carries %s', test.stamped(guest #> '{changes,dive_sites}') || test.stamped(guest #> '{changes,dive_centers}'));
+  assert s = any (test.ids(answer #> '{changes,dive_sites}')) and test.stamped(answer #> '{changes,dive_sites}') = '{}',
+    format('the push''s answer for a held place carries %s', test.stamped(answer #> '{changes,dive_sites}'));
+  assert s = any (test.ids(found)) and test.stamped(found) || test.stamped(again) = '{}',
+    format('search_sites or similar_sites carries %s', test.stamped(found) || test.stamped(again));
+  -- Accepted: a place rejected once still says when, as a bare time; its note went on approval.
+  assert (select e -> 'rejected_at' <> 'null'::jsonb and e -> 'rejection_note' = 'null'::jsonb
+            from jsonb_array_elements(theirs #> '{changes,dive_sites}') as e where (e ->> 'id')::uuid = s),
+    'another diver''s row of a place rejected once is not a time without its note';
+end $$;
+
+\echo case: merge refuses a place other places are merged into
+do $$ declare u uuid := test.diver('a8000000-0000-0000-0000-000000000003');
+  b uuid := 'b8000000-0000-0000-0000-000000000031'; c uuid := 'b8000000-0000-0000-0000-000000000032'; d uuid := 'b8000000-0000-0000-0000-000000000033';
+  cb uuid := 'c8000000-0000-0000-0000-000000000031'; cc uuid := 'c8000000-0000-0000-0000-000000000032'; cd uuid := 'c8000000-0000-0000-0000-000000000033'; begin
+  insert into public.dive_sites (id, name, location, created_by, status, approved_at, approved_via) values
+    (b, 'Chain B', test.spot(46.6, 15.6), u, 'active', now(), 'import'),
+    (c, 'Chain C', test.spot(46.6, 15.6), u, 'active', now(), 'import'),
+    (d, 'Chain D', test.spot(46.6, 15.6), u, 'active', now(), 'import');
+  insert into public.dive_centers (id, name, location, created_by, status, approved_at, approved_via) values
+    (cb, 'Chain B Diving', test.spot(46.6, 15.6), u, 'active', now(), 'import'),
+    (cc, 'Chain C Diving', test.spot(46.6, 15.6), u, 'active', now(), 'import'),
+    (cd, 'Chain D Diving', test.spot(46.6, 15.6), u, 'active', now(), 'import');
+  perform public.merge_place('site', c, b);
+  perform public.merge_place('centre', cc, cb);
+  assert test.refuses(format('select public.merge_place(%L, %L, %L)', 'site', b, d), '55000'),
+    'a site other sites are merged into was merged, making a chain';
+  assert test.refuses(format('select public.merge_place(%L, %L, %L)', 'centre', cb, cd), '55000'),
+    'a centre other centres are merged into was merged, making a chain';
+  assert (select status = 'active' and merged_into is null from public.dive_sites where id = b), 'a refused merge changed the site';
+  assert (select status = 'active' and merged_into is null from public.dive_centers where id = cb), 'a refused merge changed the centre';
+  -- The way through: what was merged into it goes to the new survivor first.
+  perform public.merge_place('site', c, d);
+  perform public.merge_place('site', b, d);
+  assert (select count(*) from public.dive_sites where id in (b, c) and status = 'merged' and merged_into = d) = 2,
+    'the two sites do not both point straight at the survivor';
+end $$;
+
+\echo case: apply refuses a suggestion on a place that is merged, hidden, deleted or not active
+do $$ declare u uuid := test.diver('a8000000-0000-0000-0000-000000000004');
+  live uuid := 'b8000000-0000-0000-0000-000000000041'; merged uuid := 'b8000000-0000-0000-0000-000000000042';
+  hidden uuid := 'b8000000-0000-0000-0000-000000000043'; gone uuid := 'b8000000-0000-0000-0000-000000000044';
+  waiting uuid := 'b8000000-0000-0000-0000-000000000045'; centre uuid := 'c8000000-0000-0000-0000-000000000041';
+  target uuid; edit uuid; held jsonb; begin
+  insert into public.dive_sites (id, name, location, created_by, status, approved_at, approved_via, merged_into, deleted_at) values
+    (live, 'Applied Live', test.spot(46.7, 15.7), u, 'active', now(), 'import', null, null),
+    (merged, 'Applied Merged', test.spot(46.7, 15.7), u, 'merged', now(), 'import', live, null),
+    (hidden, 'Applied Hidden', test.spot(46.7, 15.7), u, 'hidden', now(), 'import', null, null),
+    (gone, 'Applied Gone', test.spot(46.7, 15.7), u, 'active', now(), 'import', null, now()),
+    (waiting, 'Applied Waiting', test.spot(46.7, 15.7), u, 'pending', null, null, null, null);
+  insert into public.dive_centers (id, name, location, created_by, status, approved_at, approved_via) values
+    (centre, 'Applied Hidden Diving', test.spot(46.7, 15.7), u, 'hidden', now(), 'import');
+  insert into public.center_edits (id, center_id, suggested_by, fields) values ('e8000000-0000-0000-0000-000000000046', centre, u, '{"name": "Renamed"}');
+  foreach target in array array[merged, hidden, gone, waiting] loop
+    edit := ('e8000000-0000-0000-0000-0000000000' || right(target::text, 2))::uuid;
+    insert into public.site_edits (id, site_id, suggested_by, fields) values (edit, target, u, '{"name": "Renamed"}');
+    held := (select to_jsonb(p) from public.dive_sites as p where p.id = target);
+    assert test.refuses(format('select public.apply_place_edit(%L, %L)', 'site', edit), '55000'),
+      format('a suggestion was applied to the %s site', (select status from public.dive_sites where id = target));
+    assert (select to_jsonb(p) from public.dive_sites as p where p.id = target) = held, 'a refused apply changed the site';
+    assert (select status from public.site_edits where id = edit) = 'open', 'a refused suggestion was not left open';
+  end loop;
+  assert test.refuses($q$select public.apply_place_edit('centre', 'e8000000-0000-0000-0000-000000000046')$q$, '55000'),
+    'a suggestion was applied to a hidden centre';
+  assert (select name from public.dive_centers where id = centre) = 'Applied Hidden Diving', 'a refused apply changed the centre';
+  insert into public.site_edits (id, site_id, suggested_by, fields) values ('e8000000-0000-0000-0000-000000000047', live, u, '{"name": "Applied Live Bay"}');
+  perform public.apply_place_edit('site', 'e8000000-0000-0000-0000-000000000047');
+  assert (select name from public.dive_sites where id = live) = 'Applied Live Bay', 'a suggestion on a live public site was not applied';
+end $$;

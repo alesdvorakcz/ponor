@@ -402,6 +402,10 @@ $$;
 -- public place of the same kind: two divers who added the same new place can both follow a merge
 -- only into a place every phone receives, so the admin approves one and merges the other into it.
 -- A merge is not an approval: `approved_at` stays as it was, and it does not count toward trust.
+-- **A merge is one hop.** A place other places are merged into is refused (55000): merging it would
+-- make a chain, and the suggest functions follow one hop of `merged_into`, so a suggestion queued
+-- on the first place would meet a merged place and be dropped (23503). The admin merges those
+-- places into the new survivor first, then this one.
 create or replace function public.merge_place(p_kind text, p_id uuid, p_into uuid)
   returns void
   language plpgsql
@@ -421,6 +425,9 @@ begin
     if not exists (select 1 from public.dive_sites as p where p.id = p_id) then
       raise exception 'merge_place: no site %', p_id using errcode = 'P0002';
     end if;
+    if exists (select 1 from public.dive_sites as p where p.merged_into = p_id) then
+      raise exception 'merge_place: other sites are merged into %; merge them into % first', p_id, p_into using errcode = '55000';
+    end if;
     if not exists (select 1 from public.dive_sites as p
                     where p.id = p_into and p.approved_at is not null and p.status = 'active' and p.deleted_at is null) then
       raise exception 'merge_place: % is not a public site', p_into using errcode = '55000';
@@ -429,6 +436,9 @@ begin
   else
     if not exists (select 1 from public.dive_centers as p where p.id = p_id) then
       raise exception 'merge_place: no centre %', p_id using errcode = 'P0002';
+    end if;
+    if exists (select 1 from public.dive_centers as p where p.merged_into = p_id) then
+      raise exception 'merge_place: other centres are merged into %; merge them into % first', p_id, p_into using errcode = '55000';
     end if;
     if not exists (select 1 from public.dive_centers as p
                     where p.id = p_into and p.approved_at is not null and p.status = 'active' and p.deleted_at is null) then
@@ -444,6 +454,11 @@ $$;
 -- They are held to what a suggestion may say — file 6's allow-list, and never a position removed
 -- — and laid over the place as `sync_site` renders it, the push's own move (file 4): a field not
 -- named keeps its value, the pair becomes the point, and a set that is not a list is `[]`.
+-- The place must be live and `active` (55000): a suggestion can wait while its place is merged,
+-- hidden or deleted, and writing to one of those changes a row no diver may act on any more —
+-- a merged place's suggestions are for its survivor, where the admin files them again if he wants
+-- them. An `active` place the owner set by hand without approving it takes one, as it takes a late
+-- edit (file 4).
 create or replace function public.apply_place_edit(p_kind text, p_edit_id uuid, p_fields jsonb default null)
   returns void
   language plpgsql
@@ -455,6 +470,8 @@ declare
   v_place uuid;
   v_proposed jsonb;
   v_status text;
+  v_place_status text;
+  v_place_gone boolean;
   v_fields jsonb;
   v_unknown text;
   v_row jsonb;
@@ -473,6 +490,15 @@ begin
   end if;
   if v_status <> 'open' then
     raise exception 'apply_place_edit: the suggestion % is %, not open', p_edit_id, v_status using errcode = '55000';
+  end if;
+  if p_kind = 'site' then
+    select p.status, p.deleted_at is not null into v_place_status, v_place_gone from public.dive_sites as p where p.id = v_place;
+  else
+    select p.status, p.deleted_at is not null into v_place_status, v_place_gone from public.dive_centers as p where p.id = v_place;
+  end if;
+  if v_place_status is distinct from 'active' or v_place_gone then
+    raise exception 'apply_place_edit: the % % is %, not a live active place', p_kind, v_place,
+      case when v_place_gone then 'deleted' else coalesce(v_place_status, 'missing') end using errcode = '55000';
   end if;
 
   v_fields := coalesce(p_fields, v_proposed);

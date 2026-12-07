@@ -50,7 +50,9 @@ import { PULL_ONLY_TABLES, readMigrationFile, readMigrations } from './migration
  *   value, an explicit null included, and a key it leaves out keeps the held one. The request
  *   body is JSON, so `call` sends its arguments through JSON first: a key the client holds as
  *   `undefined` is a key left out, as it is on the wire.
- * · **Every column is rendered, including the nulls**, because `to_jsonb(row)` does.
+ * · **Every column is rendered, including the nulls**, because `to_jsonb(row)` does — but a place's
+ *   two approval stamps, which `sync_site` keeps on the server (#54): it stores them, and no row it
+ *   answers with carries them (`onWire`).
  * · **A column the schema defaults to `'[]'::jsonb` starts as `[]`, not null** (#31): a row
  *   written without one — by an admin, or before the column existed — holds the default.
  * · **A pull answers in pages** (#76) when it is asked for one: `page_size` rows across all tables,
@@ -140,13 +142,27 @@ const CATALOGUE_TABLES: readonly ServerTable[] = ['dive_sites', 'dive_centers', 
 const schema = readMigrations();
 
 /**
- * The columns a row of this table carries **on the wire**, read out of the Postgres migrations
- * and adjusted by the one documented substitution above.
+ * What `public.sync_site` takes off a place besides its point (#54): read out of file 4, so the fake
+ * holds no copy of the list — `approved_at` and `approved_via`, which stay on the server.
+ */
+function keptOnServer(): readonly string[] {
+  const body = readMigrationFile('20260902090300_sync_rpcs.sql');
+  const site = body.slice(body.indexOf('create or replace function public.sync_site('));
+  const list = /public\.sync_row\(row_json\) - array\[([^\]]*)\]/.exec(site)?.[1];
+  if (list === undefined) throw new Error('fakeSyncServer: no list of columns sync_site takes off');
+  return [...list.matchAll(/'([a-z_]+)'/g)].map((match) => match[1] as string).filter((column) => column !== LOCATION_COLUMN);
+}
+
+const KEPT_ON_SERVER = keptOnServer();
+
+/**
+ * The columns the fake **stores** for a row of this table: the Postgres migrations' list, with a
+ * place's point as the pair (the one documented substitution above).
  *
  * Throws on a table it cannot find rather than returning an empty list: a silently empty column
  * set would make every row in this fake `{}` and every assertion built on one vacuous.
  */
-export function wireColumnsOf(table: string): string[] {
+function storedColumnsOf(table: string): string[] {
   const found = schema.tables.filter((candidate) => candidate.name === table);
   const last = found.at(-1);
   if (last === undefined) throw new Error(`fakeSyncServer: no table ${table} in the migrations`);
@@ -154,6 +170,20 @@ export function wireColumnsOf(table: string): string[] {
   if (columns.length < 5) throw new Error(`fakeSyncServer: ${table} parsed as ${columns.length} columns`);
   if (!GEOGRAPHIC_TABLES.has(table)) return columns;
   return [...columns.filter((column) => column !== LOCATION_COLUMN), ...COORDINATE_COLUMNS];
+}
+
+/** The columns a row of this table carries **on the wire**: what is stored, less what `sync_site`
+ * keeps on the server for a place (#54). */
+export function wireColumnsOf(table: string): string[] {
+  const stored = storedColumnsOf(table);
+  return GEOGRAPHIC_TABLES.has(table) ? stored.filter((column) => !KEPT_ON_SERVER.includes(column)) : stored;
+}
+
+/** A stored row as an answer carries it: a copy, without a place's approval stamps (#54). */
+function onWire(table: string, row: WireRow): WireRow {
+  const copy = { ...row };
+  if (GEOGRAPHIC_TABLES.has(table)) for (const column of KEPT_ON_SERVER) delete copy[column];
+  return copy;
 }
 
 export interface RpcResult {
@@ -370,7 +400,7 @@ export class FakeSyncServer {
         (column) => [column.name, column.definition] as const,
       ),
     );
-    for (const column of wireColumnsOf(table)) {
+    for (const column of storedColumnsOf(table)) {
       const definition = defined.get(column) ?? '';
       // A set's `'[]'`, and a text default such as `status`' `'active'` — which a new row now gets
       // from here rather than from the payload, as it does from the column default in Postgres.
@@ -400,7 +430,7 @@ export class FakeSyncServer {
             if (!readableBy(table, existing, this.uid)) continue;
             if (heldFromPush(existing)) {
               this.fileLateEdit(table, existing, raw);
-              answered.push({ ...existing });
+              answered.push(onWire(table, existing));
               continue;
             }
           }
@@ -421,7 +451,7 @@ export class FakeSyncServer {
           if (owner !== undefined) stored[owner] = this.uid;
           if (REVIEWED_TABLES.has(table)) this.decideStatus(stored, held, now);
           this.table(table).set(id, stored);
-          taken.push({ ...stored });
+          taken.push(onWire(table, stored));
         }
       }
       out[table] = [...taken, ...answered];
@@ -611,7 +641,7 @@ export class FakeSyncServer {
         .filter((row) => readableBy(table, row, uid) && isAfter(row, after))
         .sort((one, other) => (isAfter(one, keyOf(other)) ? 1 : -1))
         .slice(0, left);
-      out[table] = rows.map((row) => ({ ...row }));
+      out[table] = rows.map((row) => onWire(table, row));
       left -= rows.length;
       const last = rows.at(-1);
       if (last !== undefined) next = { uid, since, until, table, at: keyOf(last)[0], id: keyOf(last)[1] };

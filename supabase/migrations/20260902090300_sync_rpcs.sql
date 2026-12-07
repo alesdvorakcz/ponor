@@ -165,6 +165,13 @@ $$;
 -- Emphatically NOT `strict`: a site with no pin has a null `location`, and a strict function
 -- would return null for the entire row rather than a row with two null coordinates — i.e.
 -- every unpinned site would vanish from the catalogue.
+--
+-- #54's approval stamps stay on the server: every pull, guest download, push answer and search
+-- renders a place here, and `approved_via` would tell every phone which divers are trusted (a
+-- creator's `trusted`). No phone has a column for either (`fromWireRow` drops a key it has none
+-- for, and requires neither). `rejected_at` still goes, because the creator's phone needs it;
+-- on a place rejected once and approved later every phone receives that bare time, without the
+-- note approval cleared (accepted, DESIGN.md §10).
 create or replace function public.sync_site(row_json jsonb, geo extensions.geography)
   returns jsonb
   language sql
@@ -173,7 +180,7 @@ create or replace function public.sync_site(row_json jsonb, geo extensions.geogr
   security invoker
   set search_path = ''
 as $$
-  select (public.sync_row(row_json) - 'location'::text) || jsonb_build_object(
+  select (public.sync_row(row_json) - array['location', 'approved_at', 'approved_via']) || jsonb_build_object(
     'latitude', extensions.st_y(geo::extensions.geometry),
     'longitude', extensions.st_x(geo::extensions.geometry)
   );

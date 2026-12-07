@@ -319,6 +319,35 @@ describe('a place’s sharing and the diver’s own edits (#54)', () => {
     expect(kept).toMatchObject({ name: 'Public', status: 'active', dirty: false });
   });
 
+  it('edits the diver’s own unpushed active place — a guest’s from a build ≤ 16 — and keeps it active', async () => {
+    // Such a build wrote `active` and its guest never pushed, so the row is still dirty; a pulled
+    // row is clean, so the guard above still refuses a place a pull made public.
+    const legacy = await createDiveSite(db, { name: 'Legacy' }, 'pending');
+    await db.update(diveSites).set({ status: 'active' }).where(eq(diveSites.id, legacy.id));
+    const legacyCentre = await createDiveCenter(db, { name: 'Legacy Diving' }, 'pending');
+    await db.update(diveCenters).set({ status: 'active' }).where(eq(diveCenters.id, legacyCentre.id));
+
+    expect(await updateDiveSite(db, legacy.id, { name: 'Legacy Point' }, null)).toMatchObject({ name: 'Legacy Point', status: 'active', dirty: true });
+    expect(await updateDiveCenter(db, legacyCentre.id, { name: 'Legacy Divers' }, null)).toMatchObject({
+      name: 'Legacy Divers',
+      status: 'active',
+      dirty: true,
+    });
+    // A chip moved is the wish, as on any place of the diver's own.
+    expect((await updateDiveSite(db, legacy.id, { name: 'Legacy Point' }, 'private')).status).toBe('private');
+  });
+
+  it('still refuses an active place that is clean, and changes nothing', async () => {
+    const clean = await createDiveSite(db, { name: 'Pulled' }, 'pending');
+    await db.update(diveSites).set({ status: 'active', dirty: false }).where(eq(diveSites.id, clean.id));
+    const cleanCentre = await createDiveCenter(db, { name: 'Pulled Diving' }, 'pending');
+    await db.update(diveCenters).set({ status: 'active', dirty: false }).where(eq(diveCenters.id, cleanCentre.id));
+
+    await expect(updateDiveSite(db, clean.id, { name: 'X' }, null)).rejects.toThrow('no such site');
+    await expect(updateDiveCenter(db, cleanCentre.id, { name: 'X' }, null)).rejects.toThrow('no such centre');
+    expect(await storedSite(clean.id)).toMatchObject({ name: 'Pulled', status: 'active', dirty: false });
+  });
+
   it('only pending and private are a sharing: merged does not compile', () => {
     // Compile-only: the function is never called, so the test writes nothing.
     const neverCalled = () =>

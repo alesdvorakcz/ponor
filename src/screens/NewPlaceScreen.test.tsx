@@ -1,12 +1,16 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { eq } from 'drizzle-orm';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Platform } from 'react-native';
 
 import { addCenter, addSite, editCenter, editSite, findSiteTwins, type SiteTwin } from '../cloud/addToCatalogue';
 import { useAuthSession } from '../cloud/useAuthSession';
+import { createDiveSite, updateDiveSite } from '../db/catalogue';
+import { diveSites } from '../db/schema';
 import { queueSuggestion } from '../db/suggestionQueue';
+import { createTestDb } from '../db/testDb';
 import { usePlaceRow } from '../db/usePlaceRow';
 import { useTrusted } from '../db/useTrusted';
 import { useUnitSystem } from '../db/useUnitSystem';
@@ -2377,6 +2381,28 @@ it("a guest's edit has no chips and keeps the status", async () => {
   expect(has(t, 'Who sees it: Everyone')).toBe(false);
   await press(t, 'Save changes');
   expect(mockEditSite).toHaveBeenLastCalledWith('site-1', expect.anything(), null, expect.anything());
+});
+
+it("a guest's place from a build ≤ 16 saves, and stays active", async () => {
+  // Such a build stored the guest's place `active`, and a guest never pushes, so the row is still
+  // dirty. The page reads it *in review* and offers Edit; the repository must take the save. The
+  // write goes through the real repository here, on a database of its own, as `editSite` hands it on.
+  const local = createTestDb();
+  const made = await createDiveSite(local, { name: 'Blue Hole', latitude: 43.06, longitude: 16.18 }, 'pending');
+  await local.update(diveSites).set({ status: 'active' }).where(eq(diveSites.id, made.id));
+  const [legacy] = await local.select().from(diveSites).where(eq(diveSites.id, made.id));
+  mockEditSite.mockImplementation(async (id, facts, sharing, known) => {
+    await updateDiveSite(local, id, { ...facts, country: known?.country ?? null }, sharing);
+  });
+
+  const t = await showEdit(legacy as unknown as PlaceRow);
+  await type(t, 'Name', 'Blue Hole North');
+  await press(t, 'Save changes');
+
+  expect(textIn(t)).not.toContain("Couldn't save that just now. Nothing on the dive has changed.");
+  expect(router.back).toHaveBeenCalledTimes(1);
+  const [saved] = await local.select().from(diveSites).where(eq(diveSites.id, made.id));
+  expect(saved).toMatchObject({ name: 'Blue Hole North', status: 'active', dirty: true });
 });
 
 it('a failed edit says so and stays', async () => {

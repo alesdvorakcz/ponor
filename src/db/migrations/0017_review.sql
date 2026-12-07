@@ -1,11 +1,17 @@
 -- #54: a place an admin turned down keeps when and why (DESIGN.md §6). `rejected_at` and `rejection_note`
 -- are server-authored and nullable on both catalogue tables, so a device that already holds places takes
--- them with no data step. The server's `approved_at` and `approved_via` have no column here: nothing on a
--- phone reads them.
+-- them with no data step. The server's `approved_at` and `approved_via` have no column here: `sync_site`
+-- keeps them on the server, and nothing on a phone would read them.
 --
--- **No watermark reset, unlike 0014 and 0016.** Those had to re-pull rows the backfill had already stamped.
--- A rejection is written with a new `updated_at` (the review functions stamp it), so the delta pull after
--- the watermark brings every row whose `rejected_at` matters; the rows a phone holds now have none.
+-- **No watermark reset, unlike 0014 and 0016.** Those had to re-pull rows a server backfill had already
+-- stamped; here the server writes `rejected_at` only by rejecting, and stamps `updated_at` when it does,
+-- so a rejection made after this migration comes with the next pull. **One window is accepted, not
+-- mended:** a rejection pulled by this phone on a build ≤ 16 after the server paste arrived as `private`
+-- with `rejected_at` dropped, and the watermark moved past it. After the update that place has
+-- `rejected_at` null, so it reads *Only yours* with *Share* instead of *Not added*, without the note; the
+-- server still holds the rejection, so a share sends it to review (trust never overrules one), and any
+-- change to the row brings the stamp down. Only the owner's TestFlight phones run such a build, the
+-- window is from the paste to the update, and a reset would make every phone download the catalogue again.
 ALTER TABLE `dive_centers` ADD `rejected_at` text;--> statement-breakpoint
 ALTER TABLE `dive_centers` ADD `rejection_note` text;--> statement-breakpoint
 ALTER TABLE `dive_sites` ADD `rejected_at` text;--> statement-breakpoint

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { eq, getTableColumns, getTableName, inArray, is } from 'drizzle-orm';
+import { eq, getTableColumns, getTableName, is } from 'drizzle-orm';
 import { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1774,10 +1774,12 @@ describe('what a pushed place becomes (#54)', () => {
   it("a guest's first push keeps private places private and shares a legacy active one", async () => {
     // Review Focus 1: one place made on a build ≤ 16 (stored `active`), two made on this one
     // (`private`), a dive at each, all going up at the first sign-in.
+    // `createDiveSite` takes only this build's two wishes, so the legacy row is set as that build
+    // wrote it: `active`, and dirty, since a guest never pushes.
     const legacy = await createDiveSite(db, { name: 'Legacy', latitude: 45.1, longitude: 14.2 }, 'pending');
-    const kept = await createDiveSite(db, { name: 'Kept', latitude: 45.2, longitude: 14.3 }, 'pending');
-    const unpinned = await createDiveSite(db, { name: 'Unpinned' }, 'pending');
-    await db.update(diveSites).set({ status: 'private' }).where(inArray(diveSites.id, [kept.id, unpinned.id]));
+    await db.update(diveSites).set({ status: 'active' }).where(eq(diveSites.id, legacy.id));
+    const kept = await createDiveSite(db, { name: 'Kept', latitude: 45.2, longitude: 14.3 }, 'private');
+    const unpinned = await createDiveSite(db, { name: 'Unpinned' }, 'private');
     const places = [legacy, kept, unpinned];
     const logged = await Promise.all(
       places.map((site, index) => createDive(db, { date: `2026-11-0${index + 1}`, siteId: site.id, siteName: site.name })),
@@ -1785,6 +1787,9 @@ describe('what a pushed place becomes (#54)', () => {
 
     await pushPendingRows(db, client);
 
+    // What went up is what each build stored: the legacy place's `active`, read as a share.
+    const sent = server.calls.filter((call) => call.rpc === PUSH_RPC).flatMap((call) => (call.args.changes as Record<string, WireRow[]>).dive_sites ?? []);
+    expect(places.map((site) => sent.find((row) => row.id === site.id)?.status)).toEqual(['active', 'private', 'private']);
     expect(places.map((site) => server.row('dive_sites', site.id)?.status)).toEqual(['pending', 'private', 'private']);
     expect(logged.map((dive) => server.row('dives', dive.id)?.site_id)).toEqual(places.map((site) => site.id));
     for (const [index, site] of places.entries()) {
@@ -1971,6 +1976,32 @@ describe('who sees a place (#54)', () => {
 
     expect(await held(diveSites)).toEqual(['public']);
     expect(await held(diveCenters)).toEqual([]);
+  });
+
+  it('no place reaches a phone with its approval stamps: a pull, a guest download, a push answer', async () => {
+    // `approved_via` would tell every phone which divers are trusted; `sync_site` keeps both stamps
+    // on the server. `rejected_at` goes: the creator's phone needs it (a bare time, accepted, §10).
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'trusted', name: 'Shark Point', created_by: someoneElse, approved_via: 'trusted' }));
+    server.seed('dive_sites', wireRow('dive_sites', { id: 'mine', name: 'Our Reef', created_by: server.uid, approved_via: 'review', rejected_at: '2026-12-01T10:00:00.000Z' }));
+    server.seed('dive_centers', wireRow('dive_centers', { id: 'emperor', name: 'Emperor', created_by: someoneElse, approved_via: 'import' }));
+    const guest = fakeSupabaseClient(server, { session: null }) as unknown as SupabaseClient;
+
+    const pulled = (await client.rpc(PULL_RPC, {})).data as { changes: Record<string, WireRow[]> };
+    const downloaded = (await guest.rpc(PULL_CATALOGUE_RPC, {})).data as { changes: Record<string, WireRow[]> };
+    const answered = (await client.rpc(PUSH_RPC, { changes: { dive_sites: [{ id: 'mine', name: 'Our Reef Late' }] } })).data as {
+      changes: Record<string, WireRow[]>;
+    };
+
+    const places = [pulled, downloaded, answered].flatMap((answer) => [...(answer.changes.dive_sites ?? []), ...(answer.changes.dive_centers ?? [])]);
+    expect(places.length).toBe(7);
+    for (const row of places) {
+      expect(Object.keys(row)).not.toContain('approved_at');
+      expect(Object.keys(row)).not.toContain('approved_via');
+      expect(Object.keys(row)).toContain('rejected_at');
+    }
+    // Stored on the server all the same, and still what holds the late edit back.
+    expect(server.row('dive_sites', 'mine')).toMatchObject({ name: 'Our Reef', approved_via: 'review' });
+    expect(answered.changes.dive_sites?.[0]).toMatchObject({ id: 'mine', name: 'Our Reef', rejected_at: '2026-12-01T10:00:00.000Z' });
   });
 });
 
