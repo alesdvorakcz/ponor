@@ -127,7 +127,8 @@ function newLocalRow() {
  *   · `source`                #93: the import writes where a place came from, `push_changes` leaves it alone.
  *   · `rejectedAt` / `rejectionNote`
  *                              #54: an admin's rejection and the words given with it. The server
- *                              writes them and `push_changes` ignores them.
+ *                              writes them and `push_changes` never stores them; it reads the pushed
+ *                              `rejected_at` only as the rejection this phone has seen.
  *   · id / the stamps / dirty  as everywhere else: consequences of a write, never its subject.
  */
 const SERVER_AUTHORED = [
