@@ -14,6 +14,10 @@ import { SectionSources } from '../components/site/SectionSources';
 import { SourcedText } from '../components/site/SourceRefs';
 import { SourcesSection } from '../components/site/SourcesSection';
 import { TextListSection } from '../components/site/TextListSection';
+import { PlaceStateSection } from '../components/place/PlaceStateSection';
+import { PlaceTopWord } from '../components/place/PlaceTopWord';
+import { usePlaceViewer } from '../cloud/usePlaceViewer';
+import { placeStateOf } from '../domain/placeState';
 import { useDiveRegions } from '../db/useDiveRegions';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
@@ -348,6 +352,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
   // Only while picking is `‹ Back` claimed with *Use this site*; otherwise it is the page's own.
   const back = picking ? () => once(backToSites) : backToSites;
 
+  const viewer = usePlaceViewer();
   const catalogue = useDiveSites();
   const { dives, numbers, resolved: logbookResolved, error: logbookError } = useDives();
   // Task 6's row sparkline map — its own hook, read alongside `useDives()` with neither of its
@@ -396,6 +401,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
       : formatSiteSummary(logbookStats(myDives), waterTempRange(myDives), units);
 
   const point = pointOf(site);
+  const state = placeStateOf(site, viewer);
   const coordinates = formatCoordinates(site.latitude, site.longitude);
   const description = site.description !== null && site.description.trim() !== '' ? site.description : null;
 
@@ -439,6 +445,19 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
             <Text style={styles.siteRegion}>{regionLine}</Text>
           </View>
         ))}
+      {/* **Where it stands** (#54): the diver's own place that is not public yet says so, under the
+          name, and a public place has no card. */}
+      {state !== 'public' && (
+        <PlaceStateSection
+          scheme={scheme}
+          kind="site"
+          id={site.id}
+          state={state}
+          signedIn={viewer.signedIn}
+          hasPosition={pointOf(site) !== null}
+          rejectionNote={site.rejectionNote}
+        />
+      )}
       {summary !== null && <Text style={styles.siteSummary}>{summary}</Text>}
       {/* The one failure that has to be said here: the site is on screen and readable, and it is
           the logbook underneath it that could not be opened — `logbookUnreadable()`
@@ -538,7 +557,12 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
 
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      <BackButton styles={styles} onPress={back} />
+      <View style={styles.detailTopBar}>
+        <BackButton styles={styles} onPress={back} />
+        <View style={styles.detailTopActions}>
+          <PlaceTopWord scheme={scheme} kind="site" id={site.id} state={state} signedIn={viewer.signedIn} />
+        </View>
+      </View>
       {/* A scroll of one column since #93: the diver's dives are a capped block in it now, so the
           list the page used to be has nothing left to virtualise. */}
       <ScrollView

@@ -4,7 +4,7 @@
 // every `jest.mock()` call is hoisted above every import regardless.
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
-import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, type RenderResult } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useDiveCenters, type DiveCenterListState } from '../db/useDiveCenters';
@@ -16,7 +16,11 @@ import { dive } from '../domain/diveFixture';
 import { type ProfilePoint } from '../domain/profile';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { type Dive, type DiveCenter } from '../domain/types';
+import { en } from '../i18n/en';
 import { setActiveLanguage } from '../i18n';
+import { usePlaceViewer } from '../cloud/usePlaceViewer';
+import { setPlaceSharing } from '../db/catalogue';
+import { useTrusted } from '../db/useTrusted';
 import { unnamedCenter } from '../format/display';
 import { openAddressInMaps } from '../platform/mapsLink';
 import { openContactUrl } from '../platform/openContact';
@@ -26,6 +30,11 @@ import { makeStyles } from '../theme/styles';
 import DiveCenterScreen from './DiveCenterScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+// #54: who is looking, whether the server trusts them and the one write the card's *Share* asks for,
+// each at its own seam — `usePlaceViewer`, `useTrusted` and `setPlaceSharing` have suites of their own.
+jest.mock('../cloud/usePlaceViewer', () => ({ usePlaceViewer: jest.fn() }));
+jest.mock('../db/useTrusted', () => ({ useTrusted: jest.fn() }));
+jest.mock('../db/catalogue', () => ({ setPlaceSharing: jest.fn() }));
 jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 // Task 6's row sparkline map — its own hook, mocked on its own for the same reason `useDives`
@@ -57,6 +66,11 @@ jest.mock('../platform/mapsLink', () => ({
 }));
 
 const mockUseDiveCenters = useDiveCenters as jest.MockedFunction<typeof useDiveCenters>;
+const mockViewer = usePlaceViewer as jest.MockedFunction<typeof usePlaceViewer>;
+const mockTrusted = useTrusted as jest.MockedFunction<typeof useTrusted>;
+const mockSetSharing = setPlaceSharing as jest.MockedFunction<typeof setPlaceSharing>;
+const GUEST = { signedIn: false, userId: null };
+const ME = { signedIn: true, userId: 'u1' };
 const mockUseDives = useDives as jest.MockedFunction<typeof useDives>;
 const mockUseDiveSampleShapes = useDiveSampleShapes as jest.MockedFunction<typeof useDiveSampleShapes>;
 const mockUseUnitSystem = useUnitSystem as jest.MockedFunction<typeof useUnitSystem>;
@@ -126,6 +140,10 @@ beforeEach(() => {
   mockOpenWebsite.mockClear();
   mockOpenContactUrl.mockClear();
   mockOpenAddressInMaps.mockClear();
+  mockViewer.mockReturnValue(GUEST);
+  mockTrusted.mockReturnValue(false);
+  mockSetSharing.mockReset();
+  mockSetSharing.mockResolvedValue(undefined);
   (router.push as jest.Mock).mockClear();
 });
 
@@ -680,4 +698,95 @@ it('credits OpenStreetMap in Czech', async () => {
     await cleanup();
     setActiveLanguage('en');
   }
+});
+
+// --- #54: where the place stands, sharing it, and the top row's word -------------------------
+
+describe('a center’s state and the top row', () => {
+  const mine = (over: Partial<DiveCenter> = {}) =>
+    centre({ createdBy: 'u1', status: 'private', latitude: 47.5, longitude: 8.1, ...over });
+  const press = async (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+
+  it('shows an own center in review with its card and Edit', async () => {
+    mockViewer.mockReturnValue(ME);
+    mockUseDiveCenters.mockReturnValue(catalogueState([mine({ status: 'pending' })]));
+    await show();
+    expect(screen.getByText('In review')).toBeTruthy();
+    await press('Edit');
+    expect(router.push).toHaveBeenCalledWith('/center/c1/edit');
+    expect(screen.queryByRole('button', { name: 'Suggest a correction' })).toBeNull();
+  });
+
+  it('shows a public center Suggest a correction and no card', async () => {
+    mockViewer.mockReturnValue(ME);
+    await show();
+    expect(screen.queryByText('In review')).toBeNull();
+    expect(screen.queryByText('Only yours')).toBeNull();
+    await press('Suggest a correction');
+    expect(router.push).toHaveBeenCalledWith('/center/c1/suggest');
+  });
+
+  it('asks before sharing, then the card reads In review', async () => {
+    mockViewer.mockReturnValue(ME);
+    mockUseDiveCenters.mockReturnValue(catalogueState([mine()]));
+    const view = await show();
+    expect(screen.getByText('Only yours')).toBeTruthy();
+    await press('Share with the community');
+    expect(mockSetSharing).not.toHaveBeenCalled();
+    expect(screen.getByText(en.translation.newPlace.sharing.center.everyone)).toBeTruthy();
+    // The sheet's action is the last button of that name: the card's own sits before the modal.
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Share with the community' }).at(-1)!);
+    expect(mockSetSharing).toHaveBeenCalledWith(expect.anything(), 'center', 'c1', 'pending');
+    mockUseDiveCenters.mockReturnValue(catalogueState([mine({ status: 'pending' })]));
+    await view.rerender(<DiveCenterScreen />);
+    expect(screen.getByText('In review')).toBeTruthy();
+  });
+
+  it('says in the sheet that a trusted diver’s center goes public on sync', async () => {
+    mockViewer.mockReturnValue(ME);
+    mockTrusted.mockReturnValue(true);
+    mockUseDiveCenters.mockReturnValue(catalogueState([mine()]));
+    await show();
+    await press('Share with the community');
+    expect(screen.getByText(en.translation.newPlace.sharing.center.trusted)).toBeTruthy();
+  });
+
+  it('keeps Share quiet without a position and writes nothing', async () => {
+    mockViewer.mockReturnValue(ME);
+    mockUseDiveCenters.mockReturnValue(catalogueState([mine({ latitude: null, longitude: null })]));
+    await show();
+    await press('Share with the community');
+    expect(screen.getByText(en.translation.placeState.shareNeedsPosition.center)).toBeTruthy();
+    expect(mockSetSharing).not.toHaveBeenCalled();
+  });
+
+  it('shows a declined center its note and no Share', async () => {
+    mockViewer.mockReturnValue(ME);
+    mockUseDiveCenters.mockReturnValue(
+      catalogueState([mine({ rejectedAt: '2026-12-01T00:00:00.000Z', rejectionNote: 'No water here.' })]),
+    );
+    await show();
+    expect(screen.getByText('Not added to the community')).toBeTruthy();
+    expect(screen.getByText('No water here.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Share with the community' })).toBeNull();
+  });
+
+  it('sends a guest who presses Share to the sign-in sheet', async () => {
+    mockUseDiveCenters.mockReturnValue(catalogueState([mine({ dirty: true })]));
+    await show();
+    await press('Share with the community');
+    expect(screen.getByText(en.translation.placeState.guestShare)).toBeTruthy();
+    await press('Sign in or create an account');
+    expect(router.push).toHaveBeenCalledWith('/account');
+    expect(mockSetSharing).not.toHaveBeenCalled();
+  });
+
+  it('sends a guest who presses Suggest a correction to the sign-in sheet', async () => {
+    await show();
+    await press('Suggest a correction');
+    expect(screen.getByText(en.translation.suggest.guestSheet)).toBeTruthy();
+    expect(router.push).not.toHaveBeenCalledWith('/center/c1/suggest');
+    await press('Sign in or create an account');
+    expect(router.push).toHaveBeenCalledWith('/account');
+  });
 });

@@ -5656,6 +5656,64 @@ function build(scheme: ColorScheme) {
       lineHeight: 20,
       color: theme.fg,
     },
+    // **A place's state card** (#54, strip 3's pick A): `noticeCard`'s surface without its ink ring —
+    // a mark is a warning that outranks the page, a state is a fact about it. Same title and
+    // sentence faces; *Share* and the admin's note sit inside it.
+    placeStateCard: {
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 2,
+      paddingBottom: 14,
+    },
+    placeStateCardBox: {
+      gap: 4,
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+      borderRadius: 12,
+      backgroundColor: theme.surface,
+    },
+    placeStateCardTitle: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 15,
+      lineHeight: 20,
+      color: theme.fg,
+    },
+    placeStateCardText: {
+      fontFamily: fonts.sans,
+      fontSize: 14,
+      lineHeight: 20,
+      color: theme.fg,
+    },
+    // *Share with the community*: the one outlined button (`outlinedAction`), 10 under the sentence.
+    placeStateCardButton: {
+      ...outlinedAction,
+      marginTop: 10,
+    },
+    placeStateCardButtonLabel: outlinedActionLabel,
+    // While there is no position to share with: the opacity `newPlaceSaveUnavailable` uses.
+    placeStateCardButtonQuiet: {
+      opacity: 0.35,
+    },
+    // What the quiet button waits for, in ink so it outranks the muted captions (`newPlaceNoteInk`).
+    placeStateCardWhy: {
+      ...captionText,
+      color: theme.fg,
+      marginTop: 8,
+    },
+    // The admin's note on a place not added: a hairline, a tracked mono label, the note as written.
+    placeStateCardNote: {
+      marginTop: 8,
+      paddingTop: 10,
+      gap: 3,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    placeStateCardNoteLabel: {
+      fontFamily: fonts.mono,
+      fontSize: 10.5,
+      color: theme.fgMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 1.5,
+    },
     // **A text's raised source numbers** (strip 2): mono 9.5 muted, after the text's last word. A
     // nested `Text` cannot be offset on iOS, so the numbers ride in an inline `View` inside the
     // paragraph, raised by a transform that moves the drawing and not the line (`sourceRefText`

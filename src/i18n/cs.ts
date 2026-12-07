@@ -257,6 +257,8 @@ export const cs = {
     },
 
     place: {
+      edit: 'Upravit',
+      suggest: 'Navrhnout opravu',
       unnamedSite: 'Nepojmenovaná lokalita',
       unnamedCenter: 'Nepojmenované centrum',
       siteMark: '{{name}}, potápěčská lokalita',
@@ -582,7 +584,8 @@ export const cs = {
     suggest: {
       buddy: 'Vaši buddy',
       guide: 'Vaši průvodci',
-    } satisfies Record<InlineSuggestedField, string>,
+      guestSheet: 'Opravy navrhují přihlášení potápěči.',
+    } satisfies Record<InlineSuggestedField, string> & Record<string, unknown>,
 
     /** Vysvětlivky z issue #46 — viz `en.ts`. */
     info: {
@@ -1297,6 +1300,36 @@ export const cs = {
       altNamesHint: 'jak se jí ještě říká',
       contactHint: 'web, telefon, e-mail, hodiny',
       servicesHint: 'služby, agentury',
+    },
+
+    /** Stav místa na jeho stránce (#54) — viz `en.ts`. */
+    placeState: {
+      title: { inReview: 'V kontrole', onlyYours: 'Jen vaše', notAdded: 'Nepřidáno do komunity' },
+      text: {
+        site: {
+          inReview:
+            'Dokud ji neschválíme, vidíte ji jen vy. Do té doby na ní můžete přes Upravit cokoli změnit.',
+          onlyYours:
+            'Tuto lokalitu nikdo jiný nevidí. Když ji nasdílíte, najdou ji i ostatní potápěči a budou si sem moct zapisovat ponory.',
+          notAdded:
+            'Tuto lokalitu jsme posoudili a rozhodli se ji do komunity nepřidat. Zůstává vaše: vidíte ji jen vy a vaše ponory ji mají dál.',
+        },
+        center: {
+          inReview:
+            'Dokud ho neschválíme, vidíte ho jen vy. Do té doby na něm můžete přes Upravit cokoli změnit.',
+          onlyYours:
+            'Toto centrum nikdo jiný nevidí. Když ho nasdílíte, najdou ho i ostatní potápěči a budou ho moct uvádět u svých ponorů.',
+          notAdded:
+            'Toto centrum jsme posoudili a rozhodli se ho do komunity nepřidat. Zůstává vaše: vidíte ho jen vy a vaše ponory ho mají dál.',
+        },
+      },
+      share: 'Sdílet s komunitou',
+      shareNeedsPosition: {
+        site: 'Ostatní potřebují vědět, kde je. Nejdřív jí přes Upravit doplňte polohu.',
+        center: 'Ostatní potřebují vědět, kde je. Nejdřív mu přes Upravit doplňte polohu.',
+      },
+      guestShare: 'Místa sdílejí přihlášení potápěči.',
+      ourNote: 'Naše poznámka',
     },
 
     accountOffer: {
