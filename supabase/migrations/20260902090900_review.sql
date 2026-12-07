@@ -293,7 +293,9 @@ $$;
 --   · fields that are an object with at least one key, every key on `suggestible_fields` (42703),
 --     and never a removed position (22023), as the suggest functions hold a diver's suggestion;
 --   · under the caller's name, `origin = 'late edit'`, no note, `status` its default.
--- A diver who calls it directly can file only that: an edit of a place held for them, as their own.
+-- A direct call can do no more than a crafted push can — file a `late edit` under the caller's own
+-- name on a place held for them, which `apply_place_edit` writes only onto a live `active` place — so
+-- it adds noise to the queue at worst.
 create or replace function public.file_late_edit(p_kind text, p_place_id uuid, p_fields jsonb)
   returns void
   language plpgsql

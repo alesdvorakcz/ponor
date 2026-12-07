@@ -1727,3 +1727,48 @@ do $$ declare g1 uuid := 'a9000000-0000-0000-0000-000000000001'; s uuid := 'b900
      and (select count(*) from public.center_edits where origin = 'late edit' and center_id::text like 'c9%') = 1,
     'a refused late edit was filed';
 end $$;
+
+\echo case: one push of several held places files one late edit per edited row and answers every held row
+do $$ declare g1 uuid := 'a9000000-0000-0000-0000-000000000001'; g2 uuid := 'a9000000-0000-0000-0000-000000000002';
+  s1 uuid := 'b9000000-0000-0000-0000-000000000011'; s2 uuid := 'b9000000-0000-0000-0000-000000000012';
+  s3 uuid := 'b9000000-0000-0000-0000-000000000013'; s4 uuid := 'b9000000-0000-0000-0000-000000000014';
+  c1 uuid := 'c9000000-0000-0000-0000-000000000011'; c2 uuid := 'c9000000-0000-0000-0000-000000000012';
+  answer jsonb; begin
+  insert into public.dive_sites (id, name, location, created_by, status, approved_at, approved_via) values
+    (s1, 'Prva Stijena', test.spot(47.5, 16.5), g2, 'active', now(), 'import'),
+    (s2, 'Druga Stijena', test.spot(47.6, 16.6), g2, 'active', now(), 'import'),
+    (s3, 'Treca Stijena', test.spot(47.7, 16.7), g2, 'active', now(), 'import'),
+    (s4, 'Cetvrta Stijena', test.spot(47.8, 16.8), g2, 'active', now(), 'import');
+  insert into public.dive_centers (id, name, location, created_by, status, approved_at, approved_via) values
+    (c1, 'Prvi Centar', test.spot(47.5, 16.5), g2, 'active', now(), 'import'),
+    (c2, 'Drugi Centar', test.spot(47.6, 16.6), g2, 'active', now(), 'import');
+  perform test.as_user(g1);
+  answer := test.pushed(jsonb_build_object(
+    'dive_sites', jsonb_build_array(
+      test.place(s1, 'active', 47.5, 16.5) || '{"name": "Prva Stijena Jug"}',
+      test.place(s2, 'active', 47.6, 16.6) || '{"name": "Druga Stijena", "max_depth_m": 31}',
+      test.place(s3, 'private', 47.7, 16.7) || '{"name": "Treca Stijena"}',
+      test.place(s4, 'active', 47.8, 16.8) || jsonb_build_object('name', 'Cetvrta Stijena Stara', 'deleted_at', now())),
+    'dive_centers', jsonb_build_array(
+      test.place(c1, 'active', 47.5, 16.5) || '{"name": "Prvi Centar", "phone": "+385 5"}',
+      test.place(c2, 'active', 47.6, 16.6) || '{"name": "Drugi Centar Sjever"}')));
+  perform test.as_owner();
+  assert test.late_edits(s1) = jsonb_build_array(jsonb_build_object('fields', '{"name": "Prva Stijena Jug"}'::jsonb, 'note', null, 'by', g1, 'status', 'open')),
+    format('the first edited site was filed as %s', test.late_edits(s1));
+  assert test.late_edits(s2) = jsonb_build_array(jsonb_build_object('fields', '{"max_depth_m": 31}'::jsonb, 'note', null, 'by', g1, 'status', 'open')),
+    format('the second edited site was filed as %s', test.late_edits(s2));
+  assert test.late_edits(s3) = '[]'::jsonb, format('a status-only change filed %s', test.late_edits(s3));
+  assert test.late_edits(s4) = '[]'::jsonb, format('a tombstone filed %s', test.late_edits(s4));
+  assert test.late_edits(c1) = jsonb_build_array(jsonb_build_object('fields', '{"phone": "+385 5"}'::jsonb, 'note', null, 'by', g1, 'status', 'open')),
+    format('the first edited centre was filed as %s', test.late_edits(c1));
+  assert test.late_edits(c2) = jsonb_build_array(jsonb_build_object('fields', '{"name": "Drugi Centar Sjever"}'::jsonb, 'note', null, 'by', g1, 'status', 'open')),
+    format('the second edited centre was filed as %s', test.late_edits(c2));
+  assert (select array_agg(x order by x) from unnest(test.ids(answer -> 'changes' -> 'dive_sites')) as x) = array[s1, s2, s3, s4],
+    format('the push answered the sites %s, not the four held', test.ids(answer -> 'changes' -> 'dive_sites'));
+  assert (select array_agg(x order by x) from unnest(test.ids(answer -> 'changes' -> 'dive_centers')) as x) = array[c1, c2],
+    format('the push answered the centres %s, not the two held', test.ids(answer -> 'changes' -> 'dive_centers'));
+  assert (select count(*) from public.dive_sites where id in (s1, s2, s3, s4) and status = 'active' and deleted_at is null and max_depth_m is null
+            and name in ('Prva Stijena', 'Druga Stijena', 'Treca Stijena', 'Cetvrta Stijena')) = 4
+     and (select count(*) from public.dive_centers where id in (c1, c2) and phone is null and name in ('Prvi Centar', 'Drugi Centar')) = 2,
+    'the push changed a held place';
+end $$;
