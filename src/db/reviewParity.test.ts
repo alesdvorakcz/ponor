@@ -323,11 +323,11 @@ describe("the admin's functions (Studio, until #56)", () => {
     expect(updates.filter((update) => !update.includes('updated_at = now()'))).toEqual([]);
   });
 
-  it('approves through review, and clears the note only the creator was told (Review Focus 3)', () => {
+  it('approves through review, and clears the rejection only the creator was told, its time and its note (Review Focus 3)', () => {
     const body = fn('public.approve_place').body;
     for (const table of PLACE_TABLES) {
       expect(body).toContain(
-        `update public.${table} as p set status = 'active', approved_at = now(), approved_via = 'review', rejection_note = null, updated_at = now() where p.id = p_id;`,
+        `update public.${table} as p set status = 'active', approved_at = now(), approved_via = 'review', rejected_at = null, rejection_note = null, updated_at = now() where p.id = p_id;`,
       );
     }
     expect(body).toContain('if not v_located then raise exception');
