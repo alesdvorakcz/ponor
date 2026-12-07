@@ -4,8 +4,9 @@ import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-lib
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Platform } from 'react-native';
 
-import { addCenter, addSite, findSiteTwins, type SiteTwin } from '../cloud/addToCatalogue';
+import { addCenter, addSite, editCenter, editSite, findSiteTwins, type SiteTwin } from '../cloud/addToCatalogue';
 import { useAuthSession } from '../cloud/useAuthSession';
+import { usePlaceRow } from '../db/usePlaceRow';
 import { useTrusted } from '../db/useTrusted';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { setActiveLanguage } from '../i18n';
@@ -43,7 +44,11 @@ jest.mock('../cloud/addToCatalogue', () => ({
   findSiteTwins: jest.fn(),
   addSite: jest.fn(),
   addCenter: jest.fn(),
+  editSite: jest.fn(),
+  editCenter: jest.fn(),
 }));
+// The place an Edit page opens on, at its own seam: `usePlaceRow` is proven by the catalogue's reads.
+jest.mock('../db/usePlaceRow', () => ({ usePlaceRow: jest.fn() }));
 // The device's answer to "where am I" — the stored-pin request, unchanged — and its geocoder.
 jest.mock('../platform/location', () => ({
   ...jest.requireActual('../platform/location'),
@@ -62,6 +67,9 @@ const mockComplete = completePlacePick as jest.MockedFunction<typeof completePla
 const mockTwins = findSiteTwins as jest.MockedFunction<typeof findSiteTwins>;
 const mockAddSite = addSite as jest.MockedFunction<typeof addSite>;
 const mockAddCenter = addCenter as jest.MockedFunction<typeof addCenter>;
+const mockEditSite = editSite as jest.MockedFunction<typeof editSite>;
+const mockEditCenter = editCenter as jest.MockedFunction<typeof editCenter>;
+const mockPlaceRow = usePlaceRow as jest.MockedFunction<typeof usePlaceRow>;
 const mockPosition = currentPosition as jest.MockedFunction<typeof currentPosition>;
 const mockCountry = countryFor as jest.MockedFunction<typeof countryFor>;
 const mockAddressCountry = countryForAddress as jest.MockedFunction<typeof countryForAddress>;
@@ -125,6 +133,9 @@ beforeEach(() => {
   mockAddressCountry.mockResolvedValue(null);
   mockUnits.mockReturnValue('metric');
   mockTrusted.mockReturnValue(false);
+  mockPlaceRow.mockReturnValue({ place: null, resolved: true });
+  mockEditSite.mockResolvedValue(undefined);
+  mockEditCenter.mockResolvedValue(undefined);
 });
 
 // --- Reading what was drawn ---------------------------------------------------------------------
@@ -2193,4 +2204,201 @@ describe('Choose on map (#30)', () => {
       os.restore();
     }
   });
+});
+
+// --- Edit (#54) ---------------------------------------------------------------------------------
+
+type PlaceRow = NonNullable<ReturnType<typeof usePlaceRow>['place']>;
+
+/** A site row as the phone holds it: the diver's own (`me`), in review unless told. */
+const siteRow = (over: Record<string, unknown> = {}) =>
+  ({
+    id: 'site-1',
+    name: 'Blue Hole',
+    latitude: 43.06,
+    longitude: 16.18,
+    description: 'A deep sinkhole.',
+    entry: ['shore'],
+    salinity: 'fresh',
+    waterBody: 'lake',
+    siteTypes: [],
+    suitableFor: null,
+    maxDepthM: 30,
+    altitudeM: null,
+    wreckName: null,
+    wreckSunkYear: null,
+    altNames: ['Modrá díra'],
+    status: 'pending',
+    rejectedAt: null,
+    createdBy: 'me',
+    dirty: false,
+    ...over,
+  }) as unknown as PlaceRow;
+
+const centreRow = (over: Record<string, unknown> = {}) =>
+  ({
+    id: 'centre-1',
+    name: 'Dive Shop',
+    latitude: 43.06,
+    longitude: 16.18,
+    address: 'Harbour 1',
+    website: null,
+    phone: null,
+    email: null,
+    openingHours: null,
+    description: null,
+    services: [],
+    agencies: [],
+    status: 'pending',
+    rejectedAt: null,
+    createdBy: 'me',
+    dirty: false,
+    ...over,
+  }) as unknown as PlaceRow;
+
+const showEdit = (place: PlaceRow | null, kind: 'site' | 'center' = 'site', resolved = true) => {
+  mockPlaceRow.mockReturnValue({ place, resolved });
+  return render(<NewPlaceScreen kind={kind} mode="edit" id={place?.id ?? 'gone'} />);
+};
+
+const INREVIEW_LINE = 'In review. Others see it once we approve it.';
+const LEAVE_LINE = 'It comes out of review. Only you see it.';
+const ONLY_SHORT = 'Only you see it.';
+const SHARE_LINE = 'Others see it once it’s checked. Until then only you do, and you can change anything.';
+
+it('edit opens filled in, titled Edit dive site, with Cancel and Save changes', async () => {
+  signIn();
+  const t = await showEdit(siteRow());
+  expect(textIn(t)).toContain('Edit dive site');
+  expect(textIn(t)).not.toContain('New dive site');
+  expect(labelled(t, 'Name').props.value).toBe('Blue Hole');
+  expect(labelled(t, 'Description').props.value).toBe('A deep sinkhole.');
+  expect(labelled(t, 'Site depth').props.value).toBe('30');
+  expect(textIn(t)).toContain('‹ Cancel');
+  expect(has(t, 'Save changes')).toBe(true);
+  expect(has(t, 'Save site')).toBe(false);
+  expect(saveButton(t, 'Save changes').props.accessibilityState).toMatchObject({ disabled: false });
+
+  await press(t, 'Leave without saving');
+  expect(router.back).toHaveBeenCalledTimes(1);
+  expect(mockEditSite).not.toHaveBeenCalled();
+});
+
+it('a centre edits under its own title with its fields filled in', async () => {
+  signIn();
+  const t = await showEdit(centreRow(), 'center');
+  expect(textIn(t)).toContain('Edit centre');
+  expect(labelled(t, 'Name').props.value).toBe('Dive Shop');
+  expect(labelled(t, 'Address').props.value).toBe('Harbour 1');
+  await press(t, 'Save changes');
+  expect(mockEditCenter).toHaveBeenCalledWith(
+    'centre-1',
+    expect.objectContaining({ name: 'Dive Shop', address: 'Harbour 1', latitude: 43.06, longitude: 16.18 }),
+    null,
+    // The *Country* row's answer for the pin on screen, handed on as Save does when adding.
+    { latitude: 43.06, longitude: 16.18, country: null },
+    undefined,
+  );
+  expect(router.back).toHaveBeenCalledTimes(1);
+});
+
+it('in review the chips say Everyone with the review line; Only me shows the leave line and saving takes it out', async () => {
+  signIn();
+  const t = await showEdit(siteRow());
+  expect(labelled(t, 'Who sees it: Everyone').props.accessibilityState).toMatchObject({ selected: true });
+  expect(textIn(t)).toContain(INREVIEW_LINE);
+
+  // Unchanged chips keep the status: the write carries no sharing.
+  await press(t, 'Save changes');
+  expect(mockEditSite).toHaveBeenLastCalledWith('site-1', expect.objectContaining({ name: 'Blue Hole' }), null, expect.anything());
+  expect(router.back).toHaveBeenCalledTimes(1);
+  await cleanup();
+
+  const out = await showEdit(siteRow());
+  await press(out, 'Who sees it: Only me');
+  expect(textIn(out)).toContain(LEAVE_LINE);
+  expect(textIn(out)).not.toContain(INREVIEW_LINE);
+  await press(out, 'Save changes');
+  expect(mockEditSite).toHaveBeenLastCalledWith('site-1', expect.anything(), 'private', expect.anything());
+});
+
+it('a place that is only yours shows Only me, and Everyone sends it to review', async () => {
+  signIn();
+  const t = await showEdit(siteRow({ status: 'private' }));
+  expect(labelled(t, 'Who sees it: Only me').props.accessibilityState).toMatchObject({ selected: true });
+  expect(textIn(t)).toContain('Only you see it. You can share it later from its page.');
+  await press(t, 'Who sees it: Everyone');
+  expect(textIn(t)).toContain(SHARE_LINE);
+  await press(t, 'Save changes');
+  expect(mockEditSite).toHaveBeenLastCalledWith('site-1', expect.anything(), 'pending', expect.anything());
+});
+
+it('a place not added shows Only me with only who sees it, and Everyone sends it to review even for a trusted diver', async () => {
+  signIn();
+  mockTrusted.mockReturnValue(true);
+  const t = await showEdit(siteRow({ status: 'private', rejectedAt: '2026-12-01T10:00:00.000Z' }));
+  expect(labelled(t, 'Who sees it: Only me').props.accessibilityState).toMatchObject({ selected: true });
+  expect(textIn(t)).toContain(ONLY_SHORT);
+  await press(t, 'Who sees it: Everyone');
+  expect(textIn(t)).toContain(SHARE_LINE);
+  expect(textIn(t)).not.toContain('Others see it as soon as it syncs.');
+  await press(t, 'Save changes');
+  expect(mockEditSite).toHaveBeenLastCalledWith('site-1', expect.anything(), 'pending', expect.anything());
+});
+
+it('Everyone with no position keeps Save quiet in edit too', async () => {
+  signIn();
+  const t = await showEdit(siteRow({ status: 'private', latitude: null, longitude: null }));
+  await press(t, 'Who sees it: Everyone');
+  expect(textIn(t)).toContain('Others need to know where it is. Add its position above, or choose Only me.');
+  expect(saveButton(t, 'Save changes').props.accessibilityState).toMatchObject({ disabled: true });
+  await act(async () => onPressOf(saveButton(t, 'Save changes'))());
+  expect(mockEditSite).not.toHaveBeenCalled();
+});
+
+it('no near-match offer in edit', async () => {
+  signIn();
+  mockTwins.mockResolvedValue([sameName('Blue Hole', 'other')]);
+  const t = await showEdit(siteRow());
+  await press(t, 'Save changes');
+  expect(mockTwins).not.toHaveBeenCalled();
+  expect(mockEditSite).toHaveBeenCalledTimes(1);
+  expect(mockAddSite).not.toHaveBeenCalled();
+});
+
+it("a guest's edit has no chips and keeps the status", async () => {
+  const t = await showEdit(siteRow({ status: 'private', createdBy: null, dirty: true }));
+  expect(textIn(t)).not.toContain('Who sees it');
+  expect(has(t, 'Who sees it: Everyone')).toBe(false);
+  await press(t, 'Save changes');
+  expect(mockEditSite).toHaveBeenLastCalledWith('site-1', expect.anything(), null, expect.anything());
+});
+
+it('a failed edit says so and stays', async () => {
+  signIn();
+  mockEditSite.mockRejectedValue(new Error('no such site'));
+  const t = await showEdit(siteRow());
+  await press(t, 'Save changes');
+  expect(textIn(t)).toContain("Couldn't save that just now. Nothing on the dive has changed.");
+  expect(router.back).not.toHaveBeenCalled();
+});
+
+it('a place that is public, someone else’s, missing or still being read is never a form', async () => {
+  signIn();
+  for (const place of [siteRow({ status: 'active', createdBy: 'me' }), siteRow({ status: 'pending', createdBy: 'someone-else' }), null]) {
+    const t = await showEdit(place);
+    expect(textIn(t)).toContain('Site not found.');
+    expect(has(t, 'Save changes')).toBe(false);
+    expect(has(t, 'Name')).toBe(false);
+    await cleanup();
+  }
+
+  const reading = await showEdit(null, 'site', false);
+  expect(textIn(reading)).not.toContain('Site not found.');
+  expect(has(reading, 'Save changes')).toBe(false);
+  await cleanup();
+
+  const centre = await showEdit(centreRow({ status: 'active' }), 'center');
+  expect(textIn(centre)).toContain('Centre not found.');
+  expect(has(centre, 'Save changes')).toBe(false);
 });

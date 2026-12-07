@@ -1,4 +1,4 @@
-import { applyPulledDiveSites, createDiveCenter, createDiveSite, listDiveSites, type PlaceSharing } from '../db/catalogue';
+import { applyPulledDiveSites, createDiveCenter, createDiveSite, listDiveSites, updateDiveCenter, updateDiveSite, type PlaceSharing } from '../db/catalogue';
 import { db } from '../db/client';
 import { type NewSiteFacts } from '../domain/diveFormSchema';
 import { pointOf, type MapPoint } from '../domain/mapSites';
@@ -259,4 +259,33 @@ export async function addCenter(
   const country = hasPin(input) ? await countryAt(input.latitude, input.longitude, known) : await countryAtAddress(input.address, fromAddress);
   const created = await createDiveCenter(db, { ...input, country }, sharing);
   return created.id;
+}
+
+/**
+ * **Saves an edit of a site the diver made** (#54) — `addSite`'s write on an existing row. The
+ * country is asked again for the position the page now holds (an edit may move the pin), by the
+ * same rule `addSite` uses, so a row never keeps the country of a place it no longer marks.
+ * `sharing` is `null` when the diver left *Who sees it* alone: the status is then not restated.
+ * A refusal (a row gone or tombstoned) rejects, and the page says so.
+ */
+export async function editSite(
+  id: string,
+  facts: NewSiteFacts & NewSitePosition & NewSiteDetails,
+  sharing: PlaceSharing | null,
+  known?: KnownCountry,
+): Promise<void> {
+  const country = await countryAt(facts.latitude, facts.longitude, known);
+  await updateDiveSite(db, id, { ...facts, country }, sharing);
+}
+
+/** `editSite` for a centre, with `addCenter`'s country rule (the pin's, else the address's). */
+export async function editCenter(
+  id: string,
+  input: NewCenterInput,
+  sharing: PlaceSharing | null,
+  known?: KnownCountry,
+  fromAddress?: KnownAddressCountry,
+): Promise<void> {
+  const country = hasPin(input) ? await countryAt(input.latitude, input.longitude, known) : await countryAtAddress(input.address, fromAddress);
+  await updateDiveCenter(db, id, { ...input, country }, sharing);
 }

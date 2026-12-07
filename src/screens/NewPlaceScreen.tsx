@@ -13,14 +13,17 @@ import { OptionChips } from '../components/OptionChips';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
 import { TokenChips } from '../components/TokenChips';
 import { drawnIcon } from '../components/ConditionIcon';
-import { addCenter, addSite, findSiteTwins, type KnownAddressCountry, type KnownCountry, type SiteTwin } from '../cloud/addToCatalogue';
+import { addCenter, addSite, editCenter, editSite, findSiteTwins, type KnownAddressCountry, type KnownCountry, type SiteTwin } from '../cloud/addToCatalogue';
 import { useAuthSession } from '../cloud/useAuthSession';
+import { usePlaceViewer } from '../cloud/usePlaceViewer';
+import { usePlaceRow } from '../db/usePlaceRow';
 import { useTrusted } from '../db/useTrusted';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { toFormNumber } from '../domain/diveFormSchema';
 import { type MapPoint } from '../domain/mapSites';
 import { type PlaceKind } from '../domain/placePicker';
 import { canSave, sharingLine, type SharingChoice } from '../domain/placeSharing';
+import { placeStateOf, type PlaceState } from '../domain/placeState';
 import { ALT_NAMES_MAX, capText, DESCRIPTION_CAP, ONE_LINE_CAP } from '../domain/catalogueCaps';
 import { cleanAltNames } from '../domain/search';
 import { isOcean, salinityFor, type InheritedValues } from '../domain/siteDefaults';
@@ -33,6 +36,8 @@ import {
   SUITABLE_FOR_VALUES,
   WATER_BODY_VALUES,
   type Agency,
+  type DiveCenter,
+  type DiveSite,
   type Entry,
   type Salinity,
   type Service,
@@ -52,7 +57,7 @@ import {
   NO_FIGURE,
 } from '../format/display';
 import { positionRefusalSentence } from '../format/positionRefusal';
-import { displayNumber, parseAltitudeMetres, storedValueFor, unitLabel } from '../format/units';
+import { displayNumber, displayValueFor, parseAltitudeMetres, storedValueFor, unitLabel } from '../format/units';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { t, useT } from '../i18n';
 import { completePlacePick, firstParam, placePickRequest, pointFromParams, type PlacePick } from '../navigation/placePick';
@@ -196,7 +201,58 @@ function twinHref(id: string, token: string): Href {
  * a wreck's name and year are saved only while *Wreck* is a type (and kept on the page should it
  * be chosen again); other names are saved clean (`cleanAltNames`).
  */
-export default function NewPlaceScreen({ kind, mode = 'new' }: { kind: PlaceKind; mode?: 'new' | 'edit' | 'suggest'; id?: string }) {
+export default function NewPlaceScreen({ kind, mode = 'new', id }: { kind: PlaceKind; mode?: 'new' | 'edit' | 'suggest'; id?: string }) {
+  return mode === 'edit' ? <EditPlace kind={kind} id={id ?? null} /> : <PlaceForm kind={kind} mode={mode} />;
+}
+
+/** The states a diver can still edit: their own place while it is in review, private, or declined. */
+const EDITABLE: readonly PlaceState[] = ['inReview', 'onlyYours', 'notAdded'];
+
+/**
+ * **Edit's gate** (#54). The route is reachable by URL, so the page decides for itself whether it is
+ * a form: only the viewer's own place that is in review, only theirs, or not added. A public place,
+ * someone else's, a missing or tombstoned one is the place's *not found* — never a writable form —
+ * and a read that has not answered yet says nothing (§10), as `DiveSiteScreen` does.
+ */
+function EditPlace({ kind, id }: { kind: PlaceKind; id: string | null }) {
+  useT();
+  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const insets = useSafeAreaInsets();
+  const viewer = usePlaceViewer();
+  const { place, resolved } = usePlaceRow(kind, id);
+  const state = place === null ? null : placeStateOf(place, viewer);
+  if (place !== null && state !== null && EDITABLE.includes(state)) {
+    return <PlaceForm kind={kind} mode="edit" place={place} placeState={state} />;
+  }
+  return (
+    <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
+      <Pressable style={styles.newPlaceBack} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
+        <Text style={styles.newPlaceBackLabel}>{t('back.any')}</Text>
+      </Pressable>
+      <View style={styles.centerFill}>
+        {resolved && <Text style={styles.messageText}>{t(kind === 'site' ? 'site.notFound' : 'centre.notFound')}</Text>}
+      </View>
+    </View>
+  );
+}
+
+function PlaceForm({
+  kind,
+  mode,
+  place = null,
+  placeState = null,
+}: {
+  kind: PlaceKind;
+  mode: 'new' | 'edit' | 'suggest';
+  /** Edit: the row the fields start from. */
+  place?: DiveSite | DiveCenter | null;
+  /** Edit: its state, which the chips and the line under them start from. */
+  placeState?: PlaceState | null;
+}) {
+  const editing = mode === 'edit';
+  // The row's own fields, by kind — `place` is a site exactly when `kind` is `site`.
+  const siteRow = kind === 'site' ? (place as DiveSite | null) : null;
+  const centreRow = kind === 'center' ? (place as DiveCenter | null) : null;
   // The subscription that repaints this screen when the diver changes the language (src/i18n).
   useT();
   const scheme = resolveScheme(useColorScheme());
@@ -213,15 +269,20 @@ export default function NewPlaceScreen({ kind, mode = 'new' }: { kind: PlaceKind
   }>();
   const token = firstParam(params.token) ?? '';
   // Read once, as the picker reads it: completing forgets the token.
-  const [request] = useState(() => placePickRequest(token));
+  // Edit answers no pick: the page is opened from the place's own page.
+  const [request] = useState(() => (editing ? null : placePickRequest(token)));
   const dive = request?.dive ?? null;
 
   // Held to the field's cap (#59): the picker's search takes any length, and `maxLength` cuts no
   // value it is handed, only what is typed.
-  const [name, setName] = useState(() => capText(firstParam(params.name) ?? '', ONE_LINE_CAP));
+  const [name, setName] = useState(() => capText(place?.name ?? firstParam(params.name) ?? '', ONE_LINE_CAP));
   // Empty until the diver asks: a dive hands no position over since #39. Opened from a pin on the
   // picker's map (#30), it starts on that point — one the diver chose, never the phone's unasked.
-  const [openedAt] = useState(() => pointFromParams(firstParam(params.latitude), firstParam(params.longitude)));
+  const [openedAt] = useState(() =>
+    place?.latitude != null && place.longitude != null
+      ? { latitude: place.latitude, longitude: place.longitude }
+      : pointFromParams(firstParam(params.latitude), firstParam(params.longitude)),
+  );
   const [position, setPosition] = useState<MapPoint | null>(openedAt);
   // **Which way the position came** (#30): the phone's fix (*Use current position*) or a point on
   // the map (*Choose on map*, or a pin on the picker's map) — the row that set it shows it.
@@ -229,45 +290,62 @@ export default function NewPlaceScreen({ kind, mode = 'new' }: { kind: PlaceKind
   // **The water body sets the salinity** (#53), here as on the dive form: the dive's own pair
   // when it handed one over, salt for the ocean, and otherwise fresh *from the water body*.
   const handed: InheritedValues = { waterBody: dive?.waterBody ?? null, salinity: dive?.salinity ?? null };
+  // An edited site starts from its own salinity: nothing is inherited, so none is *from the water body*.
   const [startingSalinity] = useState(() =>
-    salinityFor({ waterBody: dive?.waterBody ?? null, typed: undefined, site: null, inherited: handed }),
+    siteRow !== null
+      ? { value: siteRow.salinity, source: null }
+      : salinityFor({ waterBody: dive?.waterBody ?? null, typed: undefined, site: null, inherited: handed }),
   );
   const [salinity, setSalinity] = useState<Salinity | null>(startingSalinity.value as Salinity | null);
   const [salinityFromWaterBody, setSalinityFromWaterBody] = useState(startingSalinity.source === 'waterBody');
-  const [waterBody, setWaterBody] = useState<WaterBody | null>(dive?.waterBody ?? null);
+  const [waterBody, setWaterBody] = useState<WaterBody | null>(siteRow?.waterBody ?? dive?.waterBody ?? null);
   // A set (#31): every way in the site offers, seeded with the dive's one (`siteFactsFrom`).
-  const [entry, setEntry] = useState<Entry[]>(dive?.entry ?? []);
-  const [description, setDescription] = useState('');
+  const [entry, setEntry] = useState<Entry[]>(siteRow?.entry ?? dive?.entry ?? []);
+  const [description, setDescription] = useState(place?.description ?? '');
   // A site's facts beyond the dive's three.
-  const [siteTypes, setSiteTypes] = useState<SiteType[]>([]);
-  const [suitableFor, setSuitableFor] = useState<SuitableFor | null>(null);
-  const [depth, setDepth] = useState('');
+  const [siteTypes, setSiteTypes] = useState<SiteType[]>(siteRow?.siteTypes ?? []);
+  const [suitableFor, setSuitableFor] = useState<SuitableFor | null>(siteRow?.suitableFor ?? null);
+  const [depth, setDepth] = useState(() => {
+    const shown = displayValueFor('depth', siteRow?.maxDepthM ?? null, units);
+    return shown === null ? '' : String(shown);
+  });
   // Typed in the diver's units, or filled from the GPS offer below; stored as whole metres.
-  const [altitude, setAltitude] = useState('');
+  const [altitude, setAltitude] = useState(() =>
+    siteRow?.altitudeM == null ? '' : String(displayNumber('altitude', siteRow.altitudeM, units)),
+  );
   // The last fix's altitude in metres, offered under the row until tapped — never written into it
   // unasked (the owner's call: a diver often logs a dive somewhere else than the site). Null for a
   // fix that carried none (always on Android), and before any press.
   const [altitudeOffer, setAltitudeOffer] = useState<number | null>(null);
-  const [wreckName, setWreckName] = useState('');
-  const [wreckYear, setWreckYear] = useState('');
+  const [wreckName, setWreckName] = useState(siteRow?.wreckName ?? '');
+  const [wreckYear, setWreckYear] = useState(siteRow?.wreckSunkYear == null ? '' : String(siteRow.wreckSunkYear));
   // One empty row to type into; *+ Add a name* appends another. Rows are never removed or
   // reordered — a blank one is simply not saved — so a row's index is its identity.
-  const [altNames, setAltNames] = useState<string[]>(['']);
+  const [altNames, setAltNames] = useState<string[]>(siteRow !== null && siteRow.altNames.length > 0 ? [...siteRow.altNames] : ['']);
   // A centre's.
-  const [address, setAddress] = useState('');
-  const [website, setWebsite] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [openingHours, setOpeningHours] = useState('');
-  const [services, setServices] = useState<Service[]>([]);
-  const [agencies, setAgencies] = useState<Agency[]>([]);
+  const [address, setAddress] = useState(centreRow?.address ?? '');
+  const [website, setWebsite] = useState(centreRow?.website ?? '');
+  const [phone, setPhone] = useState(centreRow?.phone ?? '');
+  const [email, setEmail] = useState(centreRow?.email ?? '');
+  const [openingHours, setOpeningHours] = useState(centreRow?.openingHours ?? '');
+  const [services, setServices] = useState<Service[]>(centreRow?.services ?? []);
+  const [agencies, setAgencies] = useState<Agency[]>(centreRow?.agencies ?? []);
   // §2.2: open exactly when the group holds a value, decided as the page opens. Everything starts
   // empty but what the dive handed *The site*, so that is the one group that can open.
   const [opened, setOpened] = useState<Record<PlaceGroup, boolean>>(() => ({
-    site: salinity !== null || waterBody !== null || entry.length > 0,
-    otherNames: false,
-    contact: false,
-    services: false,
+    site:
+      salinity !== null ||
+      waterBody !== null ||
+      entry.length > 0 ||
+      siteTypes.length > 0 ||
+      suitableFor !== null ||
+      depth !== '' ||
+      altitude !== '' ||
+      wreckName !== '' ||
+      wreckYear !== '',
+    otherNames: siteRow !== null && siteRow.altNames.length > 0,
+    contact: [website, phone, email, openingHours].some((text) => text !== ''),
+    services: services.length > 0 || agencies.length > 0,
   }));
   const [locating, setLocating] = useState(false);
   const [positionNote, setPositionNote] = useState<string | null>(null);
@@ -346,7 +424,9 @@ export default function NewPlaceScreen({ kind, mode = 'new' }: { kind: PlaceKind
   // in and share it from its page.
   const diver = resolved && session !== null;
   const trusted = useTrusted();
-  const [choice, setChoice] = useState<SharingChoice>('everyone');
+  // New: *Everyone*. Edit: what the place is now — in review is shared; private (declined or not) is not.
+  const startingChoice: SharingChoice = editing && placeState !== 'inReview' ? 'onlyMe' : 'everyone';
+  const [choice, setChoice] = useState<SharingChoice>(startingChoice);
   const sharing: SharingChoice | null = diver ? choice : null;
   const wreck = siteTypes.includes('wreck');
 
@@ -489,7 +569,8 @@ export default function NewPlaceScreen({ kind, mode = 'new' }: { kind: PlaceKind
       if (!alive.current || leaving.current) return;
     }
 
-    if (kind === 'site' && matches.length === 0) {
+    // Not in Edit: the place exists, and duplicates are the admin's to merge (§10).
+    if (!editing && kind === 'site' && matches.length === 0) {
       const found = await findSiteTwins(trimmed, others, at);
       // Closed, or `‹ Back` pressed while the check was out: nothing is written.
       if (!alive.current || leaving.current) return;
@@ -501,50 +582,58 @@ export default function NewPlaceScreen({ kind, mode = 'new' }: { kind: PlaceKind
 
     // *Everyone* goes up to be checked (a trusted diver's answers `active`); anything else stays private.
     const placeStatus = sharing === 'everyone' ? 'pending' : 'private';
+    // Edit restates the status only when the chips moved — the server's decision (`active`,
+    // `pending`) is not the phone's to restate — and a guest has no chips, so never.
+    const editSharing = sharing === null || sharing === startingChoice ? null : placeStatus;
     let id: string;
     try {
-      id =
-        kind === 'site'
-          ? await addSite(
-              {
-                name: trimmed,
-                latitude: at?.latitude ?? null,
-                longitude: at?.longitude ?? null,
-                entry,
-                salinity,
-                waterBody,
-                description: textOrNull(description, DESCRIPTION_CAP),
-                siteTypes,
-                suitableFor,
-                // Typed in the diver's units, stored in metres (§6): an imperial diver's 100 is 30.48 m.
-                maxDepthM: storedValueFor('depth', toFormNumber(depth), null, units),
-                altitudeM: parseAltitudeMetres(altitude, units),
-                // Asked only while *Wreck* is a type, and so saved only then.
-                wreckName: wreck ? textOrNull(wreckName, ONE_LINE_CAP) : null,
-                wreckSunkYear: wreck && wreckYear !== '' ? Number(wreckYear) : null,
-                altNames: others,
-              },
-              placeStatus,
-              known,
-            )
-          : await addCenter(
-              {
-                name: trimmed,
-                latitude: at?.latitude ?? null,
-                longitude: at?.longitude ?? null,
-                website: textOrNull(website, ONE_LINE_CAP),
-                address: textOrNull(address, ONE_LINE_CAP),
-                phone: textOrNull(phone, ONE_LINE_CAP),
-                email: textOrNull(email, ONE_LINE_CAP),
-                openingHours: textOrNull(openingHours, ONE_LINE_CAP),
-                description: textOrNull(description, DESCRIPTION_CAP),
-                services,
-                agencies,
-              },
-              placeStatus,
-              known,
-              addressAnswer ?? undefined,
-            );
+      if (kind === 'site') {
+        const facts = {
+          name: trimmed,
+          latitude: at?.latitude ?? null,
+          longitude: at?.longitude ?? null,
+          entry,
+          salinity,
+          waterBody,
+          description: textOrNull(description, DESCRIPTION_CAP),
+          siteTypes,
+          suitableFor,
+          // Typed in the diver's units, stored in metres (§6): an imperial diver's 100 is 30.48 m. An
+          // edited depth the diver left alone keeps its stored figure, not its rounded display.
+          maxDepthM: storedValueFor('depth', toFormNumber(depth), siteRow?.maxDepthM, units),
+          altitudeM: parseAltitudeMetres(altitude, units),
+          // Asked only while *Wreck* is a type, and so saved only then.
+          wreckName: wreck ? textOrNull(wreckName, ONE_LINE_CAP) : null,
+          wreckSunkYear: wreck && wreckYear !== '' ? Number(wreckYear) : null,
+          altNames: others,
+        };
+        if (editing && place !== null) {
+          id = place.id;
+          await editSite(id, facts, editSharing, known);
+        } else {
+          id = await addSite(facts, placeStatus, known);
+        }
+      } else {
+        const input = {
+          name: trimmed,
+          latitude: at?.latitude ?? null,
+          longitude: at?.longitude ?? null,
+          website: textOrNull(website, ONE_LINE_CAP),
+          address: textOrNull(address, ONE_LINE_CAP),
+          phone: textOrNull(phone, ONE_LINE_CAP),
+          email: textOrNull(email, ONE_LINE_CAP),
+          openingHours: textOrNull(openingHours, ONE_LINE_CAP),
+          description: textOrNull(description, DESCRIPTION_CAP),
+          services,
+          agencies,
+        };
+        if (editing && place !== null) {
+          id = place.id;
+          await editCenter(id, input, editSharing, known, addressAnswer ?? undefined);
+        } else {
+          id = await addCenter(input, placeStatus, known, addressAnswer ?? undefined);
+        }
+      }
     } catch {
       if (!alive.current || leaving.current) return;
       setFailed(true);
@@ -565,10 +654,12 @@ export default function NewPlaceScreen({ kind, mode = 'new' }: { kind: PlaceKind
 
   const unavailable = !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null });
   const shut = saving || locating || unavailable;
-  const sharingNote = sharingLine({ kind, mode: mode === 'edit' ? 'edit' : 'new', state: null, choice, trusted, hasPosition: position !== null });
+  const sharingNote = sharingLine({ kind, mode: editing ? 'edit' : 'new', state: placeState, choice, trusted, hasPosition: position !== null });
   const saveLabel = saving
     ? t('newPlace.saving')
-    : matches.length > 0
+    : editing
+      ? t('newPlace.saveChanges')
+      : matches.length > 0
       ? t('newPlace.saveAnyway')
       : t(kind === 'site' ? 'newPlace.saveSite' : 'newPlace.saveCenter');
 
@@ -579,8 +670,8 @@ export default function NewPlaceScreen({ kind, mode = 'new' }: { kind: PlaceKind
       style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <Pressable style={styles.newPlaceBack} onPress={back} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
-        <Text style={styles.newPlaceBackLabel}>{t('back.any')}</Text>
+      <Pressable style={styles.newPlaceBack} onPress={back} accessibilityRole="button" accessibilityLabel={t(editing ? 'back.cancelLabel' : 'back.anyLabel')}>
+        <Text style={styles.newPlaceBackLabel}>{t(editing ? 'back.cancel' : 'back.any')}</Text>
       </Pressable>
       <RevealingScrollView
         style={styles.newPlaceScroll}
@@ -589,7 +680,7 @@ export default function NewPlaceScreen({ kind, mode = 'new' }: { kind: PlaceKind
       >
         <View style={styles.newPlaceHeader}>
           <Text style={styles.newPlaceHeading} accessibilityRole="header">
-            {t(kind === 'site' ? 'newPlace.titleSite' : 'newPlace.titleCenter')}
+            {editing ? t(`newPlace.edit.${kind}`) : t(kind === 'site' ? 'newPlace.titleSite' : 'newPlace.titleCenter')}
           </Text>
           <Text style={styles.newPlaceHeaderNote}>{t(guest ? 'newPlace.requiredGuest' : 'newPlace.required')}</Text>
           {guest && <Text style={styles.newPlaceHeaderNote}>{t('newPlace.guestNote')}</Text>}

@@ -1,8 +1,8 @@
-import { applyPulledDiveSites, createDiveCenter, createDiveSite, listDiveSites, type PulledSite } from '../db/catalogue';
+import { applyPulledDiveSites, createDiveCenter, createDiveSite, listDiveSites, updateDiveCenter, updateDiveSite, type PulledSite } from '../db/catalogue';
 import { type Suggestion } from '../domain/suggest';
 import { type DiveSite } from '../domain/types';
 import { countryFor, countryForAddress } from '../platform/geocode';
-import { addCenter, addSite, findSiteTwins, TWIN_CHECK_TIMEOUT_MS } from './addToCatalogue';
+import { addCenter, addSite, editCenter, editSite, findSiteTwins, TWIN_CHECK_TIMEOUT_MS } from './addToCatalogue';
 import { similarSites, type SimilarSite } from './similarSites';
 
 // The collaborators are mocked at the boundaries the form's own test mocks them at, for the same
@@ -16,6 +16,8 @@ jest.mock('../db/catalogue', () => ({
   createDiveSite: jest.fn(),
   createDiveCenter: jest.fn(),
   listDiveSites: jest.fn(),
+  updateDiveSite: jest.fn(),
+  updateDiveCenter: jest.fn(),
 }));
 jest.mock('./similarSites', () => ({ similarSites: jest.fn() }));
 jest.mock('../platform/geocode', () => ({ countryFor: jest.fn(), countryForAddress: jest.fn() }));
@@ -25,6 +27,8 @@ const storeSites = jest.mocked(applyPulledDiveSites);
 const askServer = jest.mocked(similarSites);
 const makeSite = jest.mocked(createDiveSite);
 const makeCenter = jest.mocked(createDiveCenter);
+const changeSite = jest.mocked(updateDiveSite);
+const changeCenter = jest.mocked(updateDiveCenter);
 const country = jest.mocked(countryFor);
 const addressCountry = jest.mocked(countryForAddress);
 
@@ -518,5 +522,36 @@ describe('addCenter', () => {
       agencies: ['padi', 'other'],
       country: null,
     }, 'pending');
+  });
+});
+
+// Edit (#54): the same country rules as the adds, written to the row that exists.
+describe('editSite / editCenter', () => {
+  it('asks the country again for the position it is given and hands the sharing on', async () => {
+    country.mockResolvedValue('HR');
+
+    await editSite('s1', { name: 'Kotelna', latitude: 45.1, longitude: 14.2, ...NO_FACTS }, 'pending');
+
+    expect(country).toHaveBeenCalledWith(45.1, 14.2);
+    expect(changeSite).toHaveBeenCalledWith(expect.anything(), 's1', expect.objectContaining({ name: 'Kotelna', country: 'HR' }), 'pending');
+    expect(makeSite).not.toHaveBeenCalled();
+  });
+
+  it('leaves the status alone with null, and rejects when the write is refused', async () => {
+    await editSite('s1', { name: 'Kotelna', latitude: null, longitude: null, ...NO_FACTS }, null);
+    expect(changeSite).toHaveBeenCalledWith(expect.anything(), 's1', expect.objectContaining({ country: null }), null);
+
+    changeSite.mockRejectedValue(new Error('no such site'));
+    await expect(editSite('s1', { name: 'Kotelna', latitude: null, longitude: null, ...NO_FACTS }, null)).rejects.toThrow('no such site');
+  });
+
+  it('a centre takes its pin\'s country, else its address\'s', async () => {
+    country.mockResolvedValue('EG');
+    await editCenter('c1', { name: 'Shop', latitude: 28.57, longitude: 34.54, website: null }, 'private');
+    expect(changeCenter).toHaveBeenCalledWith(expect.anything(), 'c1', expect.objectContaining({ country: 'EG' }), 'private');
+
+    addressCountry.mockResolvedValue('CZ');
+    await editCenter('c1', { name: 'Shop', latitude: null, longitude: null, website: null, address: 'Praha' }, null);
+    expect(changeCenter).toHaveBeenLastCalledWith(expect.anything(), 'c1', expect.objectContaining({ country: 'CZ' }), null);
   });
 });
