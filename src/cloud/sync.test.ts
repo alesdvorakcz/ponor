@@ -1852,7 +1852,7 @@ describe('what a pushed place becomes (#54)', () => {
     const site = await createDiveSite(db, { name: 'Vela Draga', latitude: 45.1, longitude: 14.2 }, 'pending');
     await pushPendingRows(db, client);
     // Later than the phone's own write, which this machine's clock stamped, so the pull takes it.
-    const rejected = new Date(Date.parse((await storedRow(diveSites, site.id)).updatedAt) + 60_000).toISOString();
+    const rejected = new Date(Date.parse(String((await storedRow(diveSites, site.id)).updatedAt)) + 60_000).toISOString();
     server.seed('dive_sites', { ...server.row('dive_sites', site.id), status: 'private', rejected_at: rejected, rejection_note: 'Wrong lake', updated_at: rejected });
     await pullChanges(db, client);
     expect(await storedRow(diveSites, site.id)).toMatchObject({ status: 'private', rejectedAt: rejected });

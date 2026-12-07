@@ -728,9 +728,13 @@ describe('a pushed row changes only the columns it carries (#91)', () => {
     const from =
       `from jsonb_array_elements(coalesce(v_changes->'${table}', '[]'::jsonb)) as pushed(value) ` +
       `left join public.${table} as held on ${heldJoin(table)}`;
-    // #54: a place's set leaves out the rows the push may not change (see the late edits below).
+    // #54: a place's set leaves out the rows the push may not change (see the late edits below),
+    // and keeps a rejected place private unless the phone has seen that rejection (PR #127's review).
     const expected = schemaColumns(table).includes('location')
-      ? `select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value as payload ${from} ` +
+      ? `select coalesce(public.sync_site(to_jsonb(held), held.location), '{}'::jsonb) || pushed.value ` +
+        `|| case when held.status = 'private' and held.rejected_at is not null ` +
+        `and (pushed.value->>'rejected_at')::timestamptz is distinct from held.rejected_at ` +
+        `then '{"status": "private"}'::jsonb else '{}'::jsonb end as payload ${from} ` +
         `where (pushed.value->>'id')::uuid <> all (v_held || v_hidden)`
       : `select merged.* ${from} cross join lateral jsonb_populate_record(null::public.${table}, ` +
         `coalesce(to_jsonb(held), '{}'::jsonb) || pushed.value) as merged`;
