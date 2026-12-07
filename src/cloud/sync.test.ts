@@ -45,6 +45,7 @@ import {
   recordPull,
   recordPullPosition,
 } from '../db/syncState';
+import { readTrusted, setTrusted, trustedQuery } from '../db/settings';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { groupDivesByPlace } from '../domain/mapSites';
 import type { Dive } from '../domain/types';
@@ -988,7 +989,34 @@ describe('a whole cycle (§4.1, §7)', () => {
 
     await syncNow(db, client);
 
-    expect(server.calls.map((call) => call.rpc)).toEqual([PUSH_RPC, PULL_RPC]);
+    expect(server.calls.map((call) => call.rpc)).toEqual([PUSH_RPC, 'my_standing', PULL_RPC]);
+  });
+
+  /** #54: the New place form and the share sheet say whether a place goes public on sync or is
+   * checked first, so the phone keeps the server's answer. */
+  it('syncNow stores the standing', async () => {
+    await syncNow(db, client);
+    expect(readTrusted(await trustedQuery(db))).toBe(false);
+
+    server.trusted.add(server.uid);
+    await syncNow(db, client);
+    expect(readTrusted(await trustedQuery(db))).toBe(true);
+
+    server.trusted.delete(server.uid);
+    await syncNow(db, client);
+    expect(readTrusted(await trustedQuery(db))).toBe(false);
+  });
+
+  it('a failed standing call keeps the last answer and does not fail the cycle', async () => {
+    await setTrusted(db, true);
+    server.seed('dives', wireRow('dives', { id: 'from-the-tablet', date: '2026-08-15' }));
+    // Nothing is waiting to go up, so the one refused call is the standing's.
+    server.refusal = { message: 'fetch failed' };
+
+    await expect(syncNow(db, client)).resolves.toEqual({ pushed: 0, pulled: 1 });
+
+    expect(server.calls.map((call) => call.rpc)).toEqual(['my_standing', PULL_RPC]);
+    expect(readTrusted(await trustedQuery(db))).toBe(true);
   });
 
   /**

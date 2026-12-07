@@ -9,11 +9,14 @@ import {
   readDivesBefore,
   readLanguage,
   readOpenFormGroups,
+  readTrusted,
   readUnitSystem,
   setDivesBefore,
   setLanguage,
   setOpenFormGroups,
+  setTrusted,
   setUnitSystem,
+  trustedQuery,
   unitSystemQuery,
 } from './settings';
 import { createTestDb, type TestDb } from './testDb';
@@ -399,5 +402,22 @@ describe('setOpenFormGroups', () => {
     expect(await getDivesBefore(db)).toBe(247);
     expect(readUnitSystem(await unitSystemQuery(db))).toBe('imperial');
     expect(readOpenFormGroups(await openFormGroupsQuery(db))).toEqual({ gas: true });
+  });
+});
+
+describe('the diver’s standing (#54)', () => {
+  it('no answer yet reads not trusted', async () => {
+    expect(readTrusted(await trustedQuery(db))).toBe(false);
+  });
+
+  it('keeps the last answer, either way', async () => {
+    await setTrusted(db, true);
+    expect(readTrusted(await trustedQuery(db))).toBe(true);
+    await setTrusted(db, false);
+    expect(readTrusted(await trustedQuery(db))).toBe(false);
+  });
+
+  it('reads an unreadable value as not trusted', () => {
+    expect(readTrusted([{ key: 'trusted', value: 'maybe' }])).toBe(false);
   });
 });

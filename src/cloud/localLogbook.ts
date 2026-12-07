@@ -7,7 +7,7 @@ import { db } from '../db/client';
 import { adoptDiveSamples, wipeDiveSamples } from '../db/diveSamples';
 import { adoptDives, wipeDives } from '../db/dives';
 import { adoptGearItems, wipeGearItems } from '../db/gearItems';
-import { forgetDivesBefore } from '../db/settings';
+import { forgetDivesBefore, forgetTrusted } from '../db/settings';
 import { forgetLastPulledAt } from '../db/syncState';
 import type { Db } from '../db/types';
 import { countUnsyncedRows, pushPendingRows, tombstonePersonalRows } from './sync';
@@ -228,6 +228,7 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
     await wipeDiveRegions(deps.db);
     await forgetLastPulledAt(deps.db);
     await forgetDivesBefore(deps.db);
+    await forgetTrusted(deps.db);
   };
 
   /**

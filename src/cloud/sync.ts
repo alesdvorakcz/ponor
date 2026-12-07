@@ -53,6 +53,7 @@ import {
   tombstoneAllGearItems,
 } from '../db/gearItems';
 import { applyPulledRegions } from '../db/regions';
+import { setTrusted } from '../db/settings';
 import { certifications, diveCenters, diveRegions, diveSamples, diveSites, dives, gearItems } from '../db/schema';
 import {
   forgetGuestCataloguePull,
@@ -127,6 +128,7 @@ import type { DiveRegion } from '../domain/types';
 /** The two RPCs §5 lists, named once so a typo cannot reach two call sites differently. */
 export const PUSH_RPC = 'push_changes';
 export const PULL_RPC = 'pull_changes';
+export const STANDING_RPC = 'my_standing';
 /** A guest's catalogue download (#28) — `pullCatalogue` below. */
 export const PULL_CATALOGUE_RPC = 'pull_catalogue';
 
@@ -491,6 +493,20 @@ async function call(
     throw new Error(`${rpc}: the server refused the call`, { cause: error });
   }
   return readEnvelope(data, rpc);
+}
+
+/**
+ * Whether the server counts this diver as trusted (#54), or `null` when it could not say — any
+ * failure at all, because the answer is a convenience for a line of text and must never cost a
+ * sync cycle.
+ */
+export async function fetchStanding(client: SupabaseClient): Promise<boolean | null> {
+  try {
+    const envelope = await call(client, STANDING_RPC, {});
+    return typeof envelope.trusted === 'boolean' ? envelope.trusted : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -1025,6 +1041,10 @@ export async function syncNow(
 ): Promise<SyncReport> {
   const pushed = await pushPendingRows(db, client, stop);
   if (stop()) return { pushed, pulled: 0 };
+  // After the push so a place the diver just sent is judged by the standing they hold now;
+  // a failed call keeps the last answer rather than failing the cycle.
+  const trusted = await fetchStanding(client);
+  if (trusted !== null) await setTrusted(db, trusted);
   const pulled = await pullChanges(db, client, stop);
   return { pushed, pulled };
 }

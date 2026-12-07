@@ -31,11 +31,14 @@ import {
   divesBeforeQuery,
   readDivesBefore,
   readOpenFormGroups,
+  readTrusted,
   readUnitSystem,
   openFormGroupsQuery,
   setDivesBefore,
   setOpenFormGroups,
+  setTrusted,
   setUnitSystem,
+  trustedQuery,
   unitSystemQuery,
 } from '../db/settings';
 import { createTestDb, type TestDb } from '../db/testDb';
@@ -358,6 +361,17 @@ describe('wipe — §7.4’s erase, and the rule that gates it', () => {
     // And it is a keyed delete rather than a cleared table: two keys survive, one goes.
     expect((await db.select().from(settings)).length).toBe(2);
     expect(await db.select().from(settings).where(eq(settings.key, 'dives_before'))).toEqual([]);
+  });
+
+  /** #54: a standing belongs to the account, so the next sign-in starts from "not trusted". */
+  it('signing out forgets it', async () => {
+    await aSyncedLogbook();
+    await setTrusted(db, true);
+
+    await wired(seam()).wipe();
+
+    expect(readTrusted(await trustedQuery(db))).toBe(false);
+    expect(await db.select().from(settings).where(eq(settings.key, 'trusted'))).toEqual([]);
   });
 
   /**

@@ -85,9 +85,11 @@ async function advance(ms: number): Promise<void> {
   await settle();
 }
 
-/** The RPCs the server was actually asked for, in order. */
+/** The RPCs the server was actually asked for, in order — **without the standing question
+ * (#54)**, which every signed-in cycle asks between its push and its pull and whose failure
+ * costs the cycle nothing, so a test about the cycle's own calls reads them without it. */
 function calls(): string[] {
-  return server.calls.map((call) => call.rpc);
+  return server.calls.map((call) => call.rpc).filter((rpc) => rpc !== 'my_standing');
 }
 
 /** How many complete cycles reached the server. Each is one push (only when something is
@@ -337,10 +339,13 @@ describe('one cycle at a time (§7.5)', () => {
   /** A cycle that fails must not strand the queue behind it. */
   it('keeps running after a failed cycle rather than wedging the queue', async () => {
     const engine = engineOver();
+    // Something to push, so the refusal is the push's: the standing question (#54) would
+    // otherwise spend it and the cycle go through.
+    await createDive(db, { date: '2026-08-16' });
     server.refusal = { message: 'fetch failed' };
 
     expect(await engine.request()).toEqual({ kind: 'failed' });
-    expect(await engine.request()).toEqual({ kind: 'synced', report: { pushed: 0, pulled: 0 } });
+    expect(await engine.request()).toEqual({ kind: 'synced', report: { pushed: 1, pulled: 0 } });
   });
 
   /**
@@ -383,7 +388,7 @@ describe('a push in parts gives way between two parts (#114)', () => {
     let first = true;
     const backend = {
       rpc: async (rpc: string, args: Record<string, unknown>) => {
-        if (first) {
+        if (first && rpc !== 'my_standing') {
           first = false;
           asked();
           await held;
@@ -398,7 +403,7 @@ describe('a push in parts gives way between two parts (#114)', () => {
 
     let callsBeforeWork = -1;
     const work = engine.runExclusive(async () => {
-      callsBeforeWork = server.calls.length;
+      callsBeforeWork = calls().length;
     });
     release();
     await work;
@@ -444,7 +449,7 @@ describe('a download gives way between two pages (#76)', () => {
     let first = true;
     const backend = {
       rpc: async (rpc: string, args: Record<string, unknown>) => {
-        if (first) {
+        if (first && rpc !== 'my_standing') {
           first = false;
           asked();
           await held;
@@ -464,7 +469,7 @@ describe('a download gives way between two pages (#76)', () => {
 
     let callsBeforeWork = -1;
     const work = engine.runExclusive(async () => {
-      callsBeforeWork = server.calls.length;
+      callsBeforeWork = calls().length;
     });
     release();
     await work;
@@ -474,7 +479,7 @@ describe('a download gives way between two pages (#76)', () => {
     expect(await getPullPosition(db)).not.toBeNull();
     // Nothing is armed: what comes after the erase must not be a pull (§7.4).
     await advance(RETRY_CEILING_MS);
-    expect(server.calls).toHaveLength(1);
+    expect(calls()).toHaveLength(1);
 
     expect((await engine.request()).kind).toBe('synced');
     expect(await listDiveSites(db)).toHaveLength((PAGES - 1) * PULL_PAGE_SIZE + 1);
@@ -494,7 +499,7 @@ describe('a download gives way between two pages (#76)', () => {
     await erased;
     await download;
 
-    expect(server.calls).toHaveLength(1);
+    expect(calls()).toHaveLength(1);
     expect(await listDiveSites(db)).toEqual([]);
     expect(await getPullPosition(db)).toBeNull();
     expect(await getLastPulledAt(db)).toBeNull();
@@ -507,7 +512,7 @@ describe('a download gives way between two pages (#76)', () => {
       rpc: async (rpc: string, args: Record<string, unknown>) => {
         const answer = server.call(rpc, args);
         // While the last page is on its way.
-        if (server.calls.length === PAGES) work = engine.runExclusive(async () => undefined);
+        if (calls().length === PAGES) work = engine.runExclusive(async () => undefined);
         return answer;
       },
       auth: { getSession: async () => ({ data: { session: { user: {} } } }) },
@@ -515,7 +520,7 @@ describe('a download gives way between two pages (#76)', () => {
 
     expect(await engine.request()).toEqual({ kind: 'stopped' });
     await work;
-    expect(server.calls).toHaveLength(PAGES);
+    expect(calls()).toHaveLength(PAGES);
     expect(await getLastPulledAt(db)).not.toBeNull();
   });
 
@@ -625,8 +630,8 @@ describe('§7.5’s "connectivity restored", as a retry ladder', () => {
   function deadBackend() {
     const attempts = { count: 0 };
     const client = {
-      rpc: async () => {
-        attempts.count += 1;
+      rpc: async (rpc: string) => {
+        if (rpc !== 'my_standing') attempts.count += 1;
         return { data: null, error: { message: 'fetch failed' } };
       },
       auth: { getSession: async () => ({ data: { session: { user: {} } } }) },
@@ -693,29 +698,33 @@ describe('§7.5’s "connectivity restored", as a retry ladder', () => {
    */
   it('resets the ladder once a cycle succeeds', async () => {
     const engine = engineOver();
+    // Each failure needs something to push, so the refusal is the push's (see `calls`).
+    await createDive(db, { date: '2026-08-16' });
     server.refusal = { message: 'fetch failed' };
     expect(await engine.request()).toEqual({ kind: 'failed' });
 
     await advance(RETRY_FIRST_MS);
-    const afterRecovery = server.calls.length;
-    expect(afterRecovery).toBe(2);
+    const afterRecovery = calls().length;
+    expect(afterRecovery).toBe(3); // the refused push, then the retry's push and pull
 
+    await createDive(db, { date: '2026-08-17' });
     server.refusal = { message: 'fetch failed' };
     expect(await engine.request()).toEqual({ kind: 'failed' });
     await advance(RETRY_FIRST_MS);
-    expect(server.calls.length).toBe(afterRecovery + 2);
+    expect(calls().length).toBe(afterRecovery + 3);
   });
 
   it('drops the retry when the session ends (`stop`)', async () => {
     const engine = engineOver();
+    await createDive(db, { date: '2026-08-16' });
     server.refusal = { message: 'fetch failed' };
-    await engine.request();
-    const before = server.calls.length;
+    expect(await engine.request()).toEqual({ kind: 'failed' });
+    const before = calls().length;
 
     engine.stop();
     await advance(RETRY_CEILING_MS * 4);
 
-    expect(server.calls.length).toBe(before);
+    expect(calls().length).toBe(before);
   });
 
   it('drops an armed save window too', async () => {
