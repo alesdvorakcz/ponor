@@ -609,6 +609,9 @@ export function formatPickerMeta(
     switch (group) {
       case 'dived':
         return metaLine([
+          // The diver's own place in review or kept private says so first, as #93's mark does;
+          // `provenanceOf` already worded it through `placeStateOf`, and a community row says nothing.
+          row.provenance === 'inReview' || row.provenance === 'onlyYours' ? formatPlaceProvenance(row.provenance) : null,
           mark,
           row.dived === null ? null : formatSuggestionMeta(row.dived, kind === 'site' ? 'siteName' : 'centerName'),
         ]);

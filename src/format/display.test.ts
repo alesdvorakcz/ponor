@@ -2133,6 +2133,34 @@ describe('the place picker', () => {
     );
   });
 
+  it('a dived place of the diver\u2019s own says in review or only yours first, before the mark (#54)', () => {
+    const last = `last ${formatDiveDate('2026-05-18')}`;
+    expect(formatPickerMeta(row({ dived: visited, provenance: 'inReview' }), 'dived', 'site', wording)).toBe(
+      `in review · 4 dives · ${last}`,
+    );
+    expect(formatPickerMeta(row({ dived: visited, provenance: 'onlyYours' }), 'dived', 'site', wording)).toBe(
+      `only yours · 4 dives · ${last}`,
+    );
+    expect(formatPickerMeta(row({ dived: visited, provenance: 'onlyYours', mark: 'unclear' }), 'dived', 'site', wording)).toBe(
+      `only yours · unconfirmed · 4 dives · ${last}`,
+    );
+    // Community and plain own public places say nothing, as before.
+    expect(formatPickerMeta(row({ dived: visited, provenance: 'community' }), 'dived', 'site', wording)).toBe(
+      `4 dives · ${last}`,
+    );
+    expect(formatPickerMeta(row({ dived: visited, provenance: 'yours' }), 'dived', 'site', wording)).toBe(
+      `4 dives · ${last}`,
+    );
+    setActiveLanguage('cs');
+    try {
+      expect(formatPickerMeta(row({ dived: visited, provenance: 'inReview' }), 'dived', 'site', wording)).toMatch(
+        /^v kontrole · /,
+      );
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+
   it('says where any other row came from, in words, and its country when it has one', () => {
     expect(formatPickerMeta(row({ country: 'HR' }), 'other', 'site', wording)).toBe('community · HR');
     expect(formatPickerMeta(row({ provenance: 'yours', country: 'HR' }), 'other', 'site', wording)).toBe(
