@@ -56,7 +56,8 @@ import { EVERY_ROW } from './wipe';
  *
  * ── What a read offers ────────────────────────────────────────────────────────────────────
  *
- * Every read here applies `pickable`: live (`db/tombstone.ts`) **and** `status = 'active'`.
+ * Every read here applies `pickable`: live (`db/tombstone.ts`) **and** `status` `active`, or since
+ * #54 the diver's own `pending` or `private` (the server sends those to their creator alone).
  * That is the local half of the line M2c drew on the server — "a pull delivers tombstoned,
  * merged and hidden rows because the device has to be told about them; a search offers
  * something to pick" — and offering a merged duplicate would re-create the duplicate an admin
