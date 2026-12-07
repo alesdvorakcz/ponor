@@ -345,12 +345,38 @@ const updatePlaces = async (run, table, rows, extra = '') => {
 /** A planned update or restore as the record `updatePlaces` sends. */
 const updateRecord = (row) => ({ ...placeRecord(row.id, row.values), read_at: row.readAt ?? null });
 
+const QUEUES = [
+  ['dive_sites', 'site_edits', 'site_id'],
+  ['dive_centers', 'center_edits', 'center_id'],
+];
+
+/**
+ * The run's suggestions (plan.mjs) into the review queue (#54): one row per place, nobody's
+ * (`suggested_by` null), `origin` `import`, the place's source key as its note, open. No phone pulls
+ * these tables, so they take no part in the stamps.
+ */
+const insertSuggestions = async (run, suggestions) => {
+  for (const [table, queue, column] of QUEUES) {
+    const rows = suggestions
+      .filter((suggestion) => suggestion.table === table)
+      .map((suggestion) => ({ place_id: suggestion.placeId, fields: suggestion.fields, note: suggestion.sourceKey }));
+    for (const chunk of chunks(rows)) {
+      await run(
+        `insert into public.${queue} (${column}, suggested_by, fields, note, origin)
+         select r.place_id, null, r.fields, r.note, 'import'
+           from ${recordset({ place_id: 'uuid', fields: 'jsonb', note: 'text' })}`,
+        JSON.stringify(chunk),
+      );
+    }
+  }
+};
+
 /** Writes an import plan (plan.mjs) and a region plan (regions.mjs). Returns what it wrote. */
 export const applyImport = async (client, plan, regionPlan) => {
   const nothing =
-    plan.inserts.length + plan.updates.length + plan.provenance.length + plan.layers.length === 0 &&
+    plan.inserts.length + plan.updates.length + plan.provenance.length + plan.layers.length + plan.suggestions.length === 0 &&
     regionPlan.upserts.length + regionPlan.retire.length === 0;
-  if (nothing) return { inserted: 0, updated: 0, provenance: 0, layers: 0, regions: 0, ms: 0 };
+  if (nothing) return { inserted: 0, updated: 0, provenance: 0, layers: 0, suggestions: 0, regions: 0, ms: 0 };
 
   return inTransaction(client, async (run, stamp) => {
     // Regions first: a site may point at a region this run brings.
@@ -377,6 +403,9 @@ export const applyImport = async (client, plan, regionPlan) => {
       for (const chunk of chunks(inserts)) await run(...insertPlaces(table, JSON.stringify(chunk)));
       await updatePlaces(run, table, plan.updates.filter((row) => row.table === table).map(updateRecord));
     }
+    // After the places, which a suggestion on a new one points at; in the transaction, so a run refused
+    // whole files none.
+    await insertSuggestions(run, plan.suggestions);
 
     // A key never moves to another place. A row this run would point elsewhere means the catalogue
     // changed after this run read it — another import, most likely — and the whole run is refused,
@@ -452,6 +481,7 @@ export const applyImport = async (client, plan, regionPlan) => {
       updated: plan.updates.length,
       provenance: plan.provenance.length,
       layers: plan.layers.length,
+      suggestions: plan.suggestions.length,
       regions: regionPlan.upserts.length + regionPlan.retire.length,
     };
   });

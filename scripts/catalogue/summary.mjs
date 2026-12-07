@@ -1,5 +1,7 @@
 // What the catalogue scripts print (#76 step 3): counts, then what a run declined and lists for the
-// owner — places by our id and their source key, never anything from the connection.
+// owner — places by our id and their source key, never anything from the connection. Of the two
+// disagreement lists, every item is filed as a suggestion (#54) but one marked held: plan.mjs holds its
+// last value instead, so the next run lists it again.
 
 const SHOWN = 20;
 
@@ -13,6 +15,7 @@ const itemText = (item) =>
         item.newSourceId === undefined ? undefined : `→ ${item.newSourceId}`,
         // Quoted as JSON, so a name from the web cannot put control codes on the terminal.
         item.from === undefined ? undefined : `${JSON.stringify(item.from)} → ${JSON.stringify(item.to)}`,
+        item.held ? '— held' : undefined,
       ]
         .filter((part) => part !== undefined)
         .join(' ');
@@ -27,8 +30,8 @@ export const formatList = (title, items) => {
 
 const LISTS = [
   ['keptCorrections', 'kept corrections — changed since the last import, kept'],
-  ['bothChanged', 'both changed — ours kept; #54 will file the source’s value as a suggestion'],
-  ['osmUnderResearch', 'OSM changed under a value research set — kept; #54 will file it'],
+  ['bothChanged', 'both changed — ours kept; the source’s value filed as a suggestion'],
+  ['osmUnderResearch', 'OSM changed under a value research set — kept; OSM’s value filed as a suggestion'],
   ['hiddenByResearch', 'hidden — research found no dive site here'],
   ['renamedByResearch', 'name corrected by research — OpenStreetMap’s stays as another name'],
   ['regionByResearch', 'region from research, not from the position'],
@@ -58,6 +61,7 @@ export const formatSummary = ({ plan, regionPlan, built, researchFiles, osmAsOf,
     counts('dive_sites', plan.counts.dive_sites),
     counts('dive_centers', plan.counts.dive_centers),
     `Research layers to write: ${plan.layers.length} sites · provenance rows: ${plan.provenance.length}`,
+    `Suggestions to file in the review queue: ${plan.suggestions.length}`,
     `Regions: ${regionPlan.upserts.length} to add or change, ${regionPlan.retire.length} to retire${
       regionPlan.stillReferenced.length ? `, ${regionPlan.stillReferenced.length} gone from the file but still used` : ''
     }`,

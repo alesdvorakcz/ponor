@@ -85,14 +85,31 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
   | as the last run wrote it | anything | takes the sources' value |
   | changed since | say what the place holds | nothing to do |
   | changed since | unchanged | keeps the place's value, lists it as a *kept correction* |
-  | changed since | changed too | keeps the place's value, lists it as *both changed* |
+  | changed since | changed too | keeps the place's value, lists it as *both changed*, and files the sources' value as a suggestion |
 
-  A both-changed field keeps the source's previous value as its last value, so it is listed again on
-  every run until #54 files it as a suggestion. `status` is one of the fields, so a place the admin
-  hid stays hidden. So is `source`: a place imported before #93 has none in its last values, and the
-  first run after it lists nothing for it. Where *Applying #93* already wrote `osm` the sources say
-  what the place holds; where the place holds none it takes the word. Either way its last values learn
-  it.
+  `status` is one of the fields, so a place the admin hid stays hidden. So is `source`: a place
+  imported before #93 has none in its last values, and the first run after it lists nothing for it.
+  Where *Applying #93* already wrote `osm` the sources say what the place holds; where the place holds
+  none it takes the word. Either way its last values learn it.
+- **A disagreement becomes a suggestion** in the review queue (#54): a both-changed field, and an
+  OpenStreetMap change under a value research set (below). The proposed value is the one the run would
+  have written: the sources' for a both-changed field, OSM's own for one under research. A run files at
+  most one suggestion per place, in `site_edits` or `center_edits`, holding every such field of that
+  place: nobody's (`suggested_by` null), `origin` `import`, and the source key (`node/123`) as its note.
+  A position goes as `latitude`/`longitude`, as a diver's would. It is written in the run's one
+  transaction, so a run refused whole files nothing, and a dry run counts what it would file. The
+  import files on any place it decides, whatever its status: a hidden one is still the admin's to
+  correct.
+  A filed field's last value advances to what the source said this run, like any other field's, so the
+  next run files nothing for it until the source changes it again. If the admin rejects the
+  suggestion, the place keeps its value, and the run lists it as a *kept correction* from then on; if he
+  applies it, the place, the sources and the last value agree.
+  **Only fields a suggestion may propose are filed** (`suggestible_fields`, file 6; `fields.mjs` holds
+  the same list, and a test holds the two together). A disagreement on any other field (`status`,
+  `region_id`, `research`, `notice`, `source`, `min_depth_m`), or a position the sources no longer give,
+  is listed and marked *held*: it keeps the source's previous value as its last value, so it is listed
+  again on every run. A source's word on those is the admin's to take in Studio. OSM's change to a
+  field whose both-changed value the same run files is held too, and the next run files it.
 - **A place merged into another, or deleted, since the last import is left as it is**, even when its
   sources change, and listed. Following its sources would only send every phone a changed copy of a
   row nobody sees. Only the reset brings it back.
@@ -103,10 +120,11 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
   place's other names when the place goes by its English one.
   Where research found nothing (a null, an empty list), OSM's value stays — except research's verdict
   word (`research`), which replaces OSM's dive-links mark once a site has a result, even where a `no`
-  gives none. An OSM change under a value research set is listed and kept for #54, like a both-changed
-  field, unless OSM came round to what the place or research says. A corrected name is measured from
-  the name OSM had when the site was researched, so a name OSM has changed since then is listed even at
-  the first import.
+  gives none. An OSM change under a value research set is listed and filed as a suggestion, like a
+  both-changed field, unless OSM came round to what the place or research says. A corrected name is
+  measured from the name OSM had when the site was researched, so a name OSM has changed since then is
+  filed even at the first import; once a run has applied the correction, from OSM's last name as well,
+  so the filing is not repeated.
 - **Unchanged inputs write nothing.** No `updated_at` moves, so no phone downloads anything again.
 
 ### Research results
@@ -148,12 +166,13 @@ while the commit is on its way, the run says the outcome is unknown; a dry run s
 
 ### What it lists
 
-Places are listed by our id and their source key (`node/123`), at most 20 per list:
+Before the lists it counts the suggestions it files. Places are listed by our id and their source key
+(`node/123`), at most 20 per list:
 
 - kept corrections;
-- both changed;
+- both changed, each filed as a suggestion unless marked *held*;
 - OSM changed under a research value (not counting `region_id`, `research`, `source` and `status`,
-  whose OSM values are our own, or what a corrected name built from OSM's values);
+  whose OSM values are our own, or what a corrected name built from OSM's values), filed the same way;
 - names corrected by research in this run, with the old and the new name;
 - imported sites whose region comes from research, not from their position;
 - hidden by research;
@@ -187,7 +206,8 @@ and it asks again inside its transaction. On a marked project it:
   none), and `rejected_at` and `rejection_note` are cleared. Dives a merge moved to the survivor stay there (§5: there is no un-merge). Only rows
   that differ get a new `updated_at`;
 - **deletes the review-queue rows on imported places**: `site_edits`, `center_edits` (#54) and
-  `site_duplicate_suspicions`. #55, #56 and #57 add their own tables to this list as they land;
+  `site_duplicate_suspicions` — the suggestions the import filed go with them. #55, #56 and #57 add
+  their own tables to this list as they land;
 - **deletes research's server-only rows of imported sites**: `dive_site_facts` and every
   `dive_site_review_notes` row, the admin's too, so #56's queue can be tested more than once per
   research batch.

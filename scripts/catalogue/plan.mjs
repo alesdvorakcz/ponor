@@ -8,15 +8,21 @@
 //   C = E            nobody touched it since → take T
 //   C ≠ E, T = C     the sources came round to the correction → nothing to do
 //   C ≠ E, T = E     a correction, the sources unchanged → keep C, list it
-//   C ≠ E, T ≠ both  both changed → keep C, list it; #54 will file T as a suggestion
+//   C ≠ E, T ≠ both  both changed → keep C, list it, and file T as a suggestion (#54)
 // For a place moved since, T's country and region are those of where it is now, not of OSM's position.
-// A source's last values then advance to what it said this run — except a both-changed field, and
-// an OSM change under a value research set, whose last value is held, so the disagreement is listed
-// again on every run until #54 files it rather than seen once and lost. An OSM change to what the place
-// or research already says is no disagreement. A corrected name (#118) is measured from the name OSM had
-// when the site was researched, so one OSM changed since is listed even at the first import.
+// An OSM change under a value research set is listed and filed too, with OSM's value; an OSM change to
+// what the place or research already says is no disagreement. A place's filed fields of one run go into
+// one suggestion in the review queue (`plan.suggestions`, in the queue's names: a position as
+// latitude/longitude), for the admin to apply or reject. A source's last values then advance to what it
+// said this run, a filed field's included: the next run files nothing for it until the source changes
+// it again, and a rejected suggestion is a kept correction from then on. A field no suggestion may
+// propose (fields.mjs `SITE_SUGGESTIBLE`), or a position the sources no longer give, is listed and
+// marked held instead: its last value is held, so it is listed again on every run rather than seen
+// once and lost. A corrected name (#118) is measured from the name OSM had when the site was
+// researched, so one OSM changed since is filed even at the first import; once a run has applied the
+// correction, from OSM's last value as well, which that filing advanced.
 import { capValues } from './caps.mjs';
-import { IDENTITY_FIELDS, fieldsOf, isCountryCode, sameValue } from './fields.mjs';
+import { IDENTITY_FIELDS, fieldsOf, isCountryCode, sameValue, suggestibleOf } from './fields.mjs';
 import { detailsDiffer, detailsRow, factRows, layersStale, noteRows } from './research.mjs';
 import { builtFromOsm, correctedFrom, overlay } from './values.mjs';
 
@@ -42,6 +48,19 @@ const sameRecord = (a, b) => {
 
 /** Whether a value is none of `others`. */
 const differsFromAll = (value, others) => others.every((other) => !sameValue(value, other));
+
+/** Whether a source's `value` for `f` may be filed: a field a suggestion may propose, never a position removed. */
+const fileable = (table, f, value) => suggestibleOf(table).includes(f) && !(f === 'location' && isEmpty(value));
+
+/** Filed values as a suggestion carries them: a position as `latitude`/`longitude`, as a diver's (file 6). */
+const asSuggested = (proposed) => {
+  const fields = {};
+  for (const [f, value] of Object.entries(proposed)) {
+    if (f === 'location') Object.assign(fields, { latitude: value.latitude, longitude: value.longitude });
+    else fields[f] = value ?? null;
+  }
+  return fields;
+};
 
 /** `values` with the fields in `held` put back to what `last` held for them. */
 const holding = (values, last, held) => {
@@ -97,6 +116,7 @@ export const planImport = (desired, state, newId, lookUp) => {
     updates: [],
     provenance: [],
     layers: [],
+    suggestions: [],
     listed: {
       keptCorrections: [],
       bothChanged: [],
@@ -126,6 +146,25 @@ export const planImport = (desired, state, newId, lookUp) => {
     else if (sameValue(held, research ?? null) && !sameValue(held, byPosition)) plan.listed.regionByResearch.push({ id, sourceId });
   };
 
+  /**
+   * One disagreement on field `f` of `place` ({ table, id, sourceId }), in `list`. `value` is filed in
+   * the place's suggestion (`proposed`, field → value) where a suggestion may propose it and this run
+   * files no other value for the field; otherwise the item is marked held. Returns whether it was
+   * filed: the caller holds the last value of one that was not.
+   */
+  const disagree = (list, place, proposed, f, value) => {
+    const files = !(f in proposed) && fileable(place.table, f, value);
+    if (files) proposed[f] = value;
+    plan.listed[list].push({ id: place.id, sourceId: place.sourceId, field: f, ...(files ? {} : { held: true }) });
+    return files;
+  };
+
+  /** The place's one suggestion of this run, when anything was filed for it. */
+  const fileFor = (place, proposed) => {
+    if (Object.keys(proposed).length === 0) return;
+    plan.suggestions.push({ table: place.table, placeId: place.id, sourceKey: place.sourceId, fields: asSuggested(proposed) });
+  };
+
   for (const want of desired) {
     const { table, sourceId, kind, osm, research, result } = want;
     if (osm === null || osm === undefined || typeof osm !== 'object') throw new Error(`${sourceId}: no OSM values`);
@@ -148,11 +187,13 @@ export const planImport = (desired, state, newId, lookUp) => {
       const values = capValues(table, overlay(osm, research));
       plan.inserts.push({ table, id, sourceId, values });
       if (table === 'dive_sites') reportRegion(id, sourceId, values.region_id, resNew?.region_id, osmNew.region_id);
+      const at = { table, id, sourceId };
+      const proposed = {};
       let osmFirst = osmNew;
       if (nameSeen !== undefined && differsFromAll(osmNew.name, [nameSeen, values.name])) {
-        plan.listed.osmUnderResearch.push({ id, sourceId, field: 'name' });
-        osmFirst = { ...osmNew, name: nameSeen };
+        if (!disagree('osmUnderResearch', at, proposed, 'name', osmNew.name)) osmFirst = { ...osmNew, name: nameSeen };
       }
+      fileFor(at, proposed);
       if (!sameValue(values.name, osmNew.name)) plan.listed.renamedByResearch.push({ id, sourceId, from: osmNew.name, to: values.name });
       plan.provenance.push({ source: 'osm', source_id: sourceId, place_table: table, place_id: id, last_values: osmFirst });
       if (resNew !== null) {
@@ -209,6 +250,11 @@ export const planImport = (desired, state, newId, lookUp) => {
       isEmpty(resLast.research) &&
       sameValue(current, osmLast.research);
     const final = {};
+    const at = { table, id, sourceId };
+    const proposed = {};
+    // `disputed`: the both-changed fields. `held` and `heldOsm`: the disagreements not filed, whose last
+    // values are held — both sources' for a both-changed field, OSM's for its change under research.
+    const disputed = new Set();
     const held = new Set();
     const heldOsm = new Set();
     for (const f of inOrder(table)) {
@@ -231,17 +277,21 @@ export const planImport = (desired, state, newId, lookUp) => {
         // The sources say what the place already holds.
       } else if (sameValue(target[f], expected[f])) plan.listed.keptCorrections.push({ id, sourceId, field: f });
       else {
-        plan.listed.bothChanged.push({ id, sourceId, field: f });
-        held.add(f);
+        disputed.add(f);
+        if (!disagree('bothChanged', at, proposed, f, target[f])) held.add(f);
       }
+      // What OSM said before: for a corrected name, the name research saw, and — once a run has applied
+      // the correction (research's last values give it) — OSM's last name too, which a filing advanced.
       const correctsName = f === 'name' && nameSeen !== undefined;
-      const osmBefore = correctsName ? nameSeen : osmLast[f];
-      const underResearch = correctsName ? !held.has(f) : researchWins(f, resLast) && researchWins(f, resInEffect);
-      if (!derived.includes(f) && underResearch && differsFromAll(osmNew[f], [osmBefore, target[f], final[f]])) {
-        plan.listed.osmUnderResearch.push({ id, sourceId, field: f });
-        heldOsm.add(f);
+      const osmEarlier = correctsName
+        ? [nameSeen, ...(sameValue(resLast?.name, resInEffect?.name) ? [osmLast.name] : [])]
+        : [osmLast[f]];
+      const underResearch = correctsName ? !disputed.has(f) : researchWins(f, resLast) && researchWins(f, resInEffect);
+      if (!derived.includes(f) && underResearch && differsFromAll(osmNew[f], [...osmEarlier, target[f], final[f]])) {
+        if (!disagree('osmUnderResearch', at, proposed, f, osmNew[f])) heldOsm.add(f);
       }
     }
+    fileFor(at, proposed);
 
     if (table === 'dive_sites') reportRegion(id, sourceId, final.region_id, resInEffect?.region_id, osmNew.region_id);
     if (fieldsOf(table).some((f) => !sameValue(final[f], place.values[f]))) {
@@ -255,6 +305,7 @@ export const planImport = (desired, state, newId, lookUp) => {
       plan.counts[table].unchanged += 1;
     }
 
+    // A corrected name held rather than filed is held at the name research saw, which it is measured from.
     const osmBefore = heldOsm.has('name') && nameSeen !== undefined ? { ...osmLast, name: nameSeen } : osmLast;
     const osmNext = holding(osmNew, osmBefore, new Set([...held, ...heldOsm]));
     if (!sameRecord(osmNext, osmLast)) {

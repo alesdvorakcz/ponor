@@ -9,6 +9,7 @@ const emptyPlan = () => ({
   updates: [],
   provenance: [],
   layers: [],
+  suggestions: [],
   listed: {
     keptCorrections: [],
     bothChanged: [],
@@ -49,6 +50,25 @@ test('the report names the places research renamed, with the old and the new nam
   plan.listed.renamedByResearch = [{ id: 'id-7', sourceId: 'node/7', from: 'Cannon Ref', to: 'Cannon\u001b[31m Reef' }];
   const text = formatSummary({ plan, regionPlan, built, researchFiles: 5, osmAsOf: null, write: false });
   assert.match(text, /name corrected by research[^\n]*\(1\):\n {4}id-7 node\/7 "Cannon Ref" → "Cannon\\u001b\[31m Reef"/);
+});
+
+test('the report counts suggestions and the list titles say filed', () => {
+  const plan = emptyPlan();
+  plan.suggestions = [
+    { table: 'dive_sites', placeId: 'id-1', sourceKey: 'node/1', fields: { max_depth_m: 35 } },
+    { table: 'dive_sites', placeId: 'id-3', sourceKey: 'node/3', fields: { name: 'Cannon Bay' } },
+  ];
+  plan.listed.bothChanged = [
+    { id: 'id-1', sourceId: 'node/1', field: 'max_depth_m' },
+    { id: 'id-2', sourceId: 'node/2', field: 'region_id', held: true },
+  ];
+  plan.listed.osmUnderResearch = [{ id: 'id-3', sourceId: 'node/3', field: 'name' }];
+  const text = formatSummary({ plan, regionPlan, built, researchFiles: 5, osmAsOf: null, write: false });
+  assert.match(text, /^Suggestions to file in the review queue: 2$/m);
+  assert.match(text, /both changed — ours kept; the source’s value filed as a suggestion \(2\):\n {4}id-1 node\/1 max_depth_m\n {4}id-2 node\/2 region_id — held/);
+  assert.match(text, /OSM changed under a value research set — kept; OSM’s value filed as a suggestion \(1\):\n {4}id-3 node\/3 name\n/);
+  assert.doesNotMatch(text, /#54/);
+  assert.match(formatSummary({ plan: emptyPlan(), regionPlan, built, researchFiles: 5, osmAsOf: null, write: false }), /review queue: 0/);
 });
 
 test('a long list shows twenty and says how many more', () => {
