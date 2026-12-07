@@ -1210,6 +1210,8 @@ export const cs = {
       provenance: {
         community: 'komunitní',
         yours: 'přidáno vámi',
+        inReview: 'v kontrole',
+        onlyYours: 'jen vaše',
         phoneOnly: 'jen v tomto telefonu · zatím nesdíleno',
       } satisfies Record<Provenance, string>,
       dived: 'navštíveno',

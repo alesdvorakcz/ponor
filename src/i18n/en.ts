@@ -1435,6 +1435,8 @@ export const en = {
       provenance: {
         community: 'community',
         yours: 'added by you',
+        inReview: 'in review',
+        onlyYours: 'only yours',
         phoneOnly: 'on this phone only · not shared yet',
       } satisfies Record<Provenance, string>,
       dived: 'dived',

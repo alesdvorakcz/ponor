@@ -27,6 +27,8 @@ const places: PickerPlace[] = Array.from({ length: PLACES }, (_, i) => ({
   longitude: null,
   createdBy: null,
   dirty: false,
+  status: 'active',
+  rejectedAt: null,
 }));
 
 /** Dives paired to ids the catalogue lacks, each counting reads of the kind's id column. */

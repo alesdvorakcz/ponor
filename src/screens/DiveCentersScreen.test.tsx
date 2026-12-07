@@ -160,6 +160,21 @@ it('says what the catalogue knows and how many dives the diver has there', async
   expect(textIn(await show())).toContain('CZ · 2 dives');
 });
 
+it('says in review or only yours for the signed-in diver\u2019s own centres, before the country', async () => {
+  mockUseAuthSession.mockReturnValue({ session: { user: { id: 'me' } } as never, resolved: true });
+  mockUseDiveCenters.mockReturnValue(
+    catalogueState([
+      centre({ name: 'Alfa', country: 'CZ', createdBy: 'me', status: 'pending' }),
+      centre({ name: 'Beta', createdBy: 'me', status: 'private' }),
+      centre({ name: 'Gama', country: 'CZ', createdBy: 'someone', status: 'active' }),
+    ]),
+  );
+  const text = textIn(await show());
+  expect(text).toContain('in review · CZ');
+  expect(text).toContain('only yours');
+  expect(text).toContain('CZ');
+});
+
 /**
  * **A centre the diver has never dived with shows no count**, which is the standing rule of
  * `format/display.ts` doing real work: most rows in a community directory are shops this diver

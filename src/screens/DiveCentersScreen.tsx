@@ -9,8 +9,10 @@ import { applyPulledDiveCenters } from '../db/catalogue';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
 import { searchCenters } from '../cloud/searchCenters';
+import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { isDiveWithCenter } from '../domain/centerDives';
 import { catalogueUnreadable } from '../domain/logbook';
+import { type PlaceViewer } from '../domain/placeState';
 import { browseCatalogue } from '../domain/search';
 import { useCatalogueSupplement } from '../hooks/useCatalogueSupplement';
 import { type DiveCenter } from '../domain/types';
@@ -66,6 +68,7 @@ export default function DiveCentersScreen() {
   const insets = useSafeAreaInsets();
   const catalogue = useDiveCenters();
   const { dives } = useDives();
+  const viewer = usePlaceViewer();
   const [query, setQuery] = useState('');
 
   /**
@@ -138,6 +141,7 @@ export default function DiveCentersScreen() {
           <CenterRow
             center={item}
             dives={dives.reduce((count, dive) => count + (isDiveWithCenter(dive, item) ? 1 : 0), 0)}
+            viewer={viewer}
             styles={styles}
           />
         )}
@@ -168,9 +172,19 @@ export default function DiveCentersScreen() {
  * what pressing it does rather than merely what the row is called — Settings' own rule for every
  * row that opens something.
  */
-function CenterRow({ center, dives, styles }: { center: DiveCenter; dives: number; styles: Styles }) {
+function CenterRow({
+  center,
+  dives,
+  viewer,
+  styles,
+}: {
+  center: DiveCenter;
+  dives: number;
+  viewer: PlaceViewer;
+  styles: Styles;
+}) {
   const name = center.name ?? unnamedCenter();
-  const summary = formatCenterRow(center, dives);
+  const summary = formatCenterRow(center, dives, viewer);
   return (
     <Pressable
       style={styles.formField}
