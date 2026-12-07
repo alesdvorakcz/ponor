@@ -271,6 +271,11 @@ const BELOW_THE_FLOOR: Record<string, string> = {
     'full-screen `Modal`, so its height is the display\'s and no number a style could state. It ' +
     'claims no floor because it is never smaller than the screen; the sheet\'s own actions are ' +
     '64 and its Cancel 52, and those are swept like every other control.',
+  confirmSheetScrim:
+    'The whole screen behind the confirmation sheet (issue #54): `flex: 1` inside a full-screen ' +
+    '`Modal`, the record-actions sheet\'s scrim over again, so its height is the display\'s and no ' +
+    'number a style could state. The sheet\'s own action and Cancel rows are 56 and are swept like ' +
+    'every other control.',
   reorderButton:
     'A 34 x 26 visible box that reaches 48 x 48 through `ARROW_HIT_SLOP` (ReorderControls.tsx), ' +
     'which is a prop and not a style — §0.6 wanted the arrows narrower than the row they sit ' +

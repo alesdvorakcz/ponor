@@ -3536,6 +3536,52 @@ function build(scheme: ColorScheme) {
       fontSize: 13.5,
       color: theme.fgMuted,
     },
+    // Issue #54: the confirmation sheet, an iOS action sheet on the board — the ⋯ sheet's scrim
+    // and 8 inset (`recordSheet`), two separate rounded groups 8 apart: a muted mono line over a
+    // hairline and one 17 action, then *Cancel* (17, semibold). `bottom` is set in the component
+    // from the safe area, so the sheet clears the home indicator.
+    confirmSheetScrim: {
+      flex: 1,
+      backgroundColor: theme.scrim,
+    },
+    confirmSheet: {
+      position: 'absolute',
+      left: 8,
+      right: 8,
+      gap: 8,
+    },
+    confirmSheetGroup: {
+      borderRadius: 14,
+      backgroundColor: theme.sheet,
+      overflow: 'hidden',
+    },
+    confirmSheetLine: {
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      color: theme.fgMuted,
+      textAlign: 'center',
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+    },
+    confirmSheetDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: theme.border,
+    },
+    confirmSheetRow: {
+      minHeight: 56,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    confirmSheetActionLabel: {
+      fontFamily: fonts['sans-medium'],
+      fontSize: 17,
+      color: theme.fg,
+    },
+    confirmSheetCancelLabel: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 17,
+      color: theme.fg,
+    },
     // Issue #46: the sheet a field's ⓘ opens — the ⋯ sheet's ground and shape (`recordSheet`),
     // with the board's type. The body scrolls past 70 % of the screen (`infoSheetBody`'s
     // `maxHeight` is set from the window where it is drawn).

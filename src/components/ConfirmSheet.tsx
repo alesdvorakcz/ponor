@@ -1,0 +1,71 @@
+import { Modal, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { t } from '../i18n';
+import { makeStyles } from '../theme/styles';
+import { type ColorScheme } from '../theme/tokens';
+
+/**
+ * **A confirmation as an iOS action sheet** (issue #54, the owner's board): over the dimmed page,
+ * one rounded group holding a muted mono line above a hairline and the one action, and under it a
+ * separate group with *Cancel*. The caller says what the line is and what the action is called —
+ * sharing a place says what sharing means, a guest's *Share* says why an account is needed — so
+ * the sheet adds no words of its own but the app's *Cancel*.
+ *
+ * The action calls `onAction`, then `onClose`; *Cancel*, the scrim and Android's back call
+ * `onClose` alone.
+ */
+export function ConfirmSheet({
+  scheme,
+  visible,
+  line,
+  actionLabel,
+  onAction,
+  onClose,
+}: {
+  scheme: ColorScheme;
+  visible: boolean;
+  line: string;
+  actionLabel: string;
+  onAction: () => void;
+  onClose: () => void;
+}) {
+  const styles = makeStyles(scheme);
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable
+        style={styles.confirmSheetScrim}
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityLabel={t('common.close')}
+      />
+      {/* 8 in from the sides as the sheet's neighbours are, and above the home indicator. */}
+      <View style={[styles.confirmSheet, { bottom: Math.max(8, insets.bottom) }]} accessibilityViewIsModal>
+        <View style={styles.confirmSheetGroup}>
+          <Text style={styles.confirmSheetLine}>{line}</Text>
+          <View style={styles.confirmSheetDivider} />
+          <Pressable
+            style={styles.confirmSheetRow}
+            onPress={() => {
+              onAction();
+              onClose();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={actionLabel}
+          >
+            <Text style={styles.confirmSheetActionLabel}>{actionLabel}</Text>
+          </Pressable>
+        </View>
+        <Pressable
+          style={[styles.confirmSheetGroup, styles.confirmSheetRow]}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.cancel')}
+        >
+          <Text style={styles.confirmSheetCancelLabel}>{t('common.cancel')}</Text>
+        </Pressable>
+      </View>
+    </Modal>
+  );
+}
