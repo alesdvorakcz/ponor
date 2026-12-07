@@ -30,9 +30,13 @@ file. It stops on the first failure, names the file, and exits non-zero.
 #54*, in order and as written there — a `-- the whole of migrations/<file>` line becomes
 that file, the list query's `listed_at` goes into the existing-places block, and two
 places are taken off the list. Each paste runs twice, and `state.sql` and `snapshot.sql`
-show the second changed no row and nothing in the schema; the existing-places block must
-first refuse three careless pastes. Then `check_upgrade.sql` reads what became of the
-seeded places, and the test file runs.
+show the second changed no row and nothing in the schema. On the way, each rolled back or
+refused and shown to change nothing: `between_blocks.sql` after block 3 (an old build's
+push once the trigger is in); block 5 before block 4, which must refuse, and block 5
+without its guard followed by `wrong_order.sql` (what the guard prevents); and three
+careless pastes of the existing-places block. Then `check_upgrade.sql` reads what became
+of the seeded places, the test file runs, and the whole section is pasted once more over
+the test's places, which must change nothing.
 
 Both modes dump the schema (`state.sql`) before the test file, to
 `${PONOR54_STATE_DIR:-$TMPDIR}/ponor54_<mode>.state`. `upgrade` compares its dump with

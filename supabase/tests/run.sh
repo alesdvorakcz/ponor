@@ -8,9 +8,12 @@
 #          supabase/README.md's *Applying #54*, in order and as the owner pastes them: a line
 #          `-- the whole of migrations/<file> …` becomes that file, the list query gives the
 #          existing-places block its time, and two places are taken off the list. Each paste runs
-#          twice, and the second must change no row and nothing in the schema. The existing-places
-#          block must first refuse three careless pastes, changing nothing. Then check_upgrade.sql,
-#          then the test file.
+#          twice, and the second must change no row and nothing in the schema. On the way:
+#          between_blocks.sql after block 3 (rolled back); before the existing-places block, block 5
+#          must refuse to run, and without its guard (rolled back) wrong_order.sql shows why; the
+#          existing-places block must refuse three careless pastes, changing nothing. Then
+#          check_upgrade.sql, the test file, and the whole section pasted again over the test's
+#          places, which must change nothing.
 #
 # Both modes dump the schema (state.sql) before the test file runs, to
 # ${PONOR54_STATE_DIR:-$TMPDIR}/ponor54_<mode>.state; upgrade compares its dump with fresh's
@@ -73,6 +76,10 @@ else
   blocks=("$work"/block-*.sql)
   [ -f "${blocks[0]}" ] || fail "no sql blocks in supabase/README.md's *Applying #54*"
   echo "     ${#blocks[@]} sql blocks in *Applying #54*"
+  policies=$(grep -l 'create policy dive_sites_select_signed_in' "${blocks[@]}" | head -1)
+  [ -n "$policies" ] || fail "no block with the new policies in *Applying #54*"
+  policies_name="block $(basename "$policies" .sql | sed 's/block-//')"
+  repaste=()
 
   listed_at=""
   taken_off="'5e540000-0000-0000-0000-000000000105', '5e540000-0000-0000-0000-000000000205'"
@@ -94,12 +101,25 @@ else
     after=$(snap --data) || fail "snapshot after the second paste of $1"
     [ "$before" = "$after" ] || fail "the second paste of $1 changed something" "$(diff <(echo "$before") <(echo "$after"))"
     echo "ok   the second paste changed nothing"
+    repaste+=("$2")
+  }
+  # Runs a file that ends in `rollback;`, and shows it left no row changed.
+  rolled_back() { # label file
+    local before after
+    before=$(snap --data) || fail "snapshot before $1"
+    apply "$1" "$2"
+    after=$(snap --data) || fail "snapshot after $1"
+    [ "$before" = "$after" ] || fail "$1 was not rolled back" "$(diff <(echo "$before") <(echo "$after"))"
   }
 
   for b in "${blocks[@]}"; do
     name="block $(basename "$b" .sql | sed 's/block-//')"
     if grep -q "'paste listed_at here'" "$b"; then
       [ -n "$listed_at" ] || fail "$name: the existing places come before the list query that times them"
+      refused "$policies_name (the policies) before $name (the existing places)" "$policies"
+      { echo "begin;"; sed -e '1d' -e '$d' "$policies" | sed '/^do \$\$ begin$/,/^end \$\$;$/d'; cat "$dir/wrong_order.sql"; echo "rollback;"; } > "$work/unguarded.sql"
+      grep -q "paste block 4" "$work/unguarded.sql" && fail "$policies_name: its guard was not taken out for the wrong-order run"
+      rolled_back "why: $policies_name without its guard, before $name, hides every seeded place (rolled back)" "$work/unguarded.sql"
       refused "$name unedited" "$b"
       sed "s/'paste listed_at here'/'$listed_at'/; s/taken_off constant uuid\[\] := array\[\]::uuid\[\];/taken_off constant uuid[] := array['00000000-0000-0000-0000-00000000dead']::uuid[];/" "$b" > "$work/typo.sql"
       grep -q "00000000dead" "$work/typo.sql" || fail "$name: no taken_off list to edit"
@@ -118,6 +138,9 @@ else
       echo "ok   $name, a query:"; echo "$out" | sed 's/^/       /'
     elif [ "$(head -1 "$b")" = "begin;" ] && [ "$(tail -1 "$b")" = "commit;" ]; then
       pasted_twice "$name" "$b"
+      if grep -q 'create or replace function public.place_review_status' "$b"; then
+        rolled_back "between $name and the existing places: an old build's push (rolled back)" "$dir/between_blocks.sql"
+      fi
     else
       fail "$name is neither a query nor one transaction (begin; … commit;)"
     fi
@@ -137,4 +160,13 @@ if [ "$mode" = upgrade ]; then
   apply "check: the places after the paste" "$dir/check_upgrade.sql"
 fi
 apply "test: $(basename "$test")" "$test"
+if [ "$mode" = upgrade ]; then
+  before=$(snap --data) || fail "snapshot before the section's second paste"
+  for b in "${repaste[@]}"; do
+    out=$(psqlc -d "$db" -v ON_ERROR_STOP=1 -f - < "$b" 2>&1) || fail "the section pasted again: $(basename "$b")" "$out"
+  done
+  after=$(snap --data) || fail "snapshot after the section's second paste"
+  [ "$before" = "$after" ] || fail "the section pasted again over the test's places changed something" "$(diff <(echo "$before") <(echo "$after"))"
+  echo "ok   the whole section pasted again over the test's places ($(psqlc -d "$db" -At -c "select count(*) from public.dive_sites") sites) changed nothing"
+fi
 echo "PASS ($mode)"

@@ -2,7 +2,7 @@
 -- upgraded project answers as a fresh one does for them. One `\echo case:` line per block, as in
 -- review.sql. 105 and 205 are the two the run took off the list.
 
-\echo case: every place that was public before #54 is public, approved as existing, and stamped
+\echo case: every place that was public before #54 is public, approved as existing, and keeps its stamp
 do $$ declare r record; begin
   for r in
     select 'site' as kind, id, status, approved_at, approved_via, created_at, updated_at from public.dive_sites
@@ -14,7 +14,9 @@ do $$ declare r record; begin
   loop
     assert r.approved_at = r.created_at and r.approved_via = 'existing',
       format('%s %s (%s) reads approved_at %s, approved_via %s', r.kind, r.id, r.status, r.approved_at, r.approved_via);
-    assert r.updated_at > '2026-12-01', format('%s %s was not stamped', r.kind, r.id);
+    -- No phone holds approved_at or approved_via, and every phone could read the place already, so
+    -- an approval is not stamped: a stamp would send the whole catalogue to every phone again.
+    assert r.updated_at = '2026-11-01', format('%s %s was stamped %s by its approval', r.kind, r.id, r.updated_at);
   end loop;
   assert (select count(*) from public.dive_sites where id::text like '5e540000-%' and approved_at is not null) = 6, 'not six sites approved';
   assert (select count(*) from public.dive_centers where id::text like '5e540000-%' and approved_at is not null) = 3, 'not three centres approved';

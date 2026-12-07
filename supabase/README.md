@@ -872,7 +872,7 @@ five blocks, each pasted as one query, in this order, and three queries to read 
 2. `origin` on `site_edits`, and file 5, which creates `center_edits`;
 3. file 10, new, with file 3's grants, which now include `status`;
 4. the places the project already holds: a list for the owner to read, then the block that sorts them;
-5. file 3's new policies, and files 9, 6 and 4.
+5. file 3's new policies, and files 9, 6 and 4 (it refuses to run before block 4).
 
 **The order is load-bearing.** Each block needs the ones before it:
 
@@ -882,11 +882,15 @@ five blocks, each pasted as one query, in this order, and three queries to read 
   when it runs.
 - Block 3 before block 4: from the trigger on, no push makes a live place `active` without approving
   it, so the list the owner reads in block 4 cannot grow behind his back.
-- **Block 4 before block 5.** The new policies show a place to anyone but its creator only once its
-  `approved_at` is set. Pasted before block 4, they take every place that was public, every imported one
-  included, from everyone but its creator: searches and `site_details` leave it out, a new phone's first
-  download does not bring it, and a phone that holds it keeps its copy (a pull never removes a row) but
-  hears of no change to it.
+- **Block 4 before block 5, never the other way round.** The new policies show a place to anyone but
+  its creator only once its `approved_at` is set, and block 4 sets it without stamping `updated_at`.
+  Pasted before block 4, the policies take every place that was public, every imported one included, from
+  everyone but its creator: searches and `site_details` leave it out, and a phone that holds it keeps its
+  copy (a pull never removes a row) but hears of no change to it. **Block 4 pasted afterwards does not
+  mend all of it**: a phone or a guest whose first download falls between the two never receives those
+  places, since every later pull asks only for rows changed since the last. So block 5 refuses to run
+  until block 4 has: it stops, changing nothing, while no place is approved as `existing` and some
+  `active`, `merged` or `hidden` one has no `approved_at`.
 - Block 5 last, and in one piece. File 4 calls file 10's `sync_hidden_place_ids` and file 6's
   `suggestible_fields`, and writes `status`, `center_edits` and `site_edits.origin`; a function body finds
   those only when it runs, so a file 4 pasted ahead of blocks 2 and 3 fails every diver's push (42883 or
@@ -1002,11 +1006,12 @@ The fourth block sorts the places the project already holds. Until now every pla
   map is not offered to everyone, and its creator can share it from its page once it has one.
 
 Each one made public gets `approved_at` = its `created_at` and `approved_via = 'existing'`, which trust does
-not count. Every row the block changes gets `updated_at = now()`, so every phone pulls it: a creator's
-phone learns that a place of theirs went to review or became theirs alone, and every phone downloads the
-catalogue once more, as after #93's backfill. **A place that stops being public stays on the phones that
-already hold it**: a pull never tells them. These are test places; accept that, or delete such a place in
-Studio.
+not count, **and keeps its `updated_at`**. No phone holds either column, and every phone could read the
+place all along, so a pull has nothing to bring; file 4's rule that a place which becomes readable later is
+stamped then does not apply to these, and a stamp would make every phone download the whole catalogue
+again. A place whose status changes, to review or to its creator alone, does get `updated_at = now()`, so
+its creator's phone pulls the change. **A place that stops being public stays on the phones that already
+hold it**: a pull never tells them. These are test places; accept that, or delete such a place in Studio.
 
 **First read the list** — the places of the third point, each with its creator's email and when it was
 made — in the same editor:
@@ -1060,24 +1065,24 @@ begin
   end if;
 
   -- Merged, hidden or deleted: public, as it was.
-  update public.dive_sites set approved_at = created_at, approved_via = 'existing', updated_at = now()
+  update public.dive_sites set approved_at = created_at, approved_via = 'existing'
    where approved_at is null and updated_at <= listed_at
      and (status in ('merged', 'hidden') or status = 'active' and deleted_at is not null);
-  update public.dive_centers set approved_at = created_at, approved_via = 'existing', updated_at = now()
+  update public.dive_centers set approved_at = created_at, approved_via = 'existing'
    where approved_at is null and updated_at <= listed_at
      and (status in ('merged', 'hidden') or status = 'active' and deleted_at is not null);
 
   -- Imported from OpenStreetMap: public.
-  update public.dive_sites set approved_at = created_at, approved_via = 'existing', updated_at = now()
+  update public.dive_sites set approved_at = created_at, approved_via = 'existing'
    where approved_at is null and updated_at <= listed_at and status = 'active' and source = 'osm';
-  update public.dive_centers set approved_at = created_at, approved_via = 'existing', updated_at = now()
+  update public.dive_centers set approved_at = created_at, approved_via = 'existing'
    where approved_at is null and updated_at <= listed_at and status = 'active' and source = 'osm';
 
   -- The list: public, unless taken off it.
-  update public.dive_sites set approved_at = created_at, approved_via = 'existing', updated_at = now()
+  update public.dive_sites set approved_at = created_at, approved_via = 'existing'
    where approved_at is null and updated_at <= listed_at and status = 'active' and deleted_at is null
      and location is not null and source is distinct from 'osm' and id <> all (taken_off);
-  update public.dive_centers set approved_at = created_at, approved_via = 'existing', updated_at = now()
+  update public.dive_centers set approved_at = created_at, approved_via = 'existing'
    where approved_at is null and updated_at <= listed_at and status = 'active' and deleted_at is null
      and location is not null and source is distinct from 'osm' and id <> all (taken_off);
 
@@ -1112,8 +1117,8 @@ select 'dive_centers', status, approved_via, count(*) from public.dive_centers g
 It is meant to show `existing` beside every `active`, `merged` and `hidden` row, and nothing beside
 `pending` and `private`. An `active`, `merged` or `hidden` row with nothing beside it is a place changed
 after the list was read: read the list again and paste the block again with the new `listed_at`. Pasted again with the same one, the
-block changes nothing: every row it changed now carries a later `updated_at`, and has `approved_at` or is
-no longer `active`.
+block changes nothing: every row it changed has `approved_at` or is no longer `active`, and its
+`updated_at <= listed_at` keeps out every row changed since, so a later paste is no change either.
 
 The fifth block is who sees a place, and everything that reads a place that way:
 
@@ -1132,6 +1137,16 @@ The fifth block is who sees a place, and everything that reads a place that way:
 
 ```sql
 begin;
+-- Block 4 first: until it has run, these policies would hide every place that was public.
+do $$ begin
+  if not exists (select 1 from public.dive_sites where approved_via = 'existing')
+     and not exists (select 1 from public.dive_centers where approved_via = 'existing')
+     and (exists (select 1 from public.dive_sites where approved_at is null and status in ('active', 'merged', 'hidden'))
+          or exists (select 1 from public.dive_centers where approved_at is null and status in ('active', 'merged', 'hidden'))) then
+    raise exception 'no place is approved as existing yet: paste block 4, the places the project holds, first';
+  end if;
+end $$;
+
 drop policy if exists dive_sites_select_signed_in on public.dive_sites;
 create policy dive_sites_select_signed_in on public.dive_sites
   for select to authenticated
@@ -1169,9 +1184,10 @@ create policy dive_centers_update_creator on public.dive_centers
 commit;
 ```
 
-Pasted again it changes nothing: each policy is dropped by name just before it is created, and the three
-files are written to be pasted twice. The six policies are file 3's own, so pasting the whole of file 3
-instead of them does the same, but only here, after block 4.
+Pasted again it changes nothing: its first statement only reads, each policy is dropped by name just
+before it is created, and the three files are written to be pasted twice. The six policies are file 3's
+own, so pasting the whole of file 3 instead of them does the same, but only here, after block 4: file 3
+has no such guard.
 
 **Then check**, in the same editor:
 
@@ -1196,7 +1212,7 @@ once.
 1–9 with a place of every kind block 4 sorts, sites and centres — merged, hidden, deleted, imported from
 OpenStreetMap, a diver's with and without a position, one the admin made, two the run takes off the list,
 research on two of them and a suggestion from before #54 — then this section's `sql` blocks as written
-here, in order, each pasted twice. On it:
+here, in order, each pasted twice. Every point below is a step of that script. On it:
 
 - The upgraded schema came out identical to the fresh one: columns, defaults, policies and their
   expressions, RLS, table and column grants and their raw ACLs, function privileges and bodies, views,
@@ -1204,8 +1220,8 @@ here, in order, each pasted twice. On it:
   in the schema.
 - Block 4 refused, changing nothing, when pasted unedited, with an id no place has, and with a time later
   than now. Edited as the owner would, it made the merged, hidden, deleted, imported and listed places
-  public with `approved_at` their `created_at`, `approved_via = 'existing'` and a new `updated_at`; sent
-  the two taken off the list to review, where `review_queue` lists them; made the two without a position
+  public with `approved_at` their `created_at` and `approved_via = 'existing'`, each keeping its
+  `updated_at`; sent the two taken off the list to review (stamped), where `review_queue` lists them; made the two without a position
   their creator's; and left no `active` place unapproved. The two checks answered as described above.
 - Another diver and a guest then read the public places and not the four others, in a table read, a pull
   and `site_details`; the creator reads all of theirs, edits the one in review, and a push of their edit
@@ -1215,11 +1231,13 @@ here, in order, each pasted twice. On it:
   fresh one. The whole section pasted once more after it, over its 91 sites (24 in review, 22 kept
   private, and 15 merged, hidden or deleted that were never public), changed nothing: block 4 touches
   only rows nobody has changed since its `listed_at`.
-- The order, tried the other way on the same seed: blocks 1–3 and then block 5 left another diver and a
-  guest with none of the eight seeded sites, in a read, a search and `site_details`. And between blocks 3
-  and 4, `origin/main`'s push sent a diver's edit of their own existing site to review, made a new site
-  `pending` and one without a position `private`, and a deleted one stayed `active` for block 4's first
-  statement to approve: no live place became public unapproved.
+- The order, tried the other way: block 5 pasted after block 3 and before block 4 refused, changing
+  nothing. Without its guard, inside a transaction rolled back, it left another diver and a guest none of
+  the eight seeded sites, in a read, a search, `site_details` and a first download.
+- Between blocks 3 and 4, inside a transaction rolled back, `origin/main`'s push sent a diver's edit of
+  their own existing site to review, made a new site `pending` and one without a position `private`, and
+  kept a deleted one `active` for block 4's first statement to approve: no live place became public
+  unapproved.
 
 ### Marking a project as a test project
 
