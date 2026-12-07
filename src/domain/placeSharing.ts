@@ -1,0 +1,46 @@
+import { type TranslationKey } from '../i18n';
+import { type PlaceKind } from './placePicker';
+import { type PlaceState } from './placeState';
+
+/** Who a new or edited place is for: *Everyone* sends it to review, *Only me* keeps it private. */
+export type SharingChoice = 'everyone' | 'onlyMe';
+
+/**
+ * The line under *Who sees it* (#54) — one function so the New and Edit forms say the same thing
+ * and a table can pin every row. `needsPosition` outranks the rest: a shared place without a
+ * position is of no use to anyone, and the line says why Save is quiet. `ink` is the one line
+ * that is not muted.
+ *
+ * Edit reads the place's current state: a place in review says so (and that Only me takes it out),
+ * and a place we did not add never offers the trusted line, because a declined place always goes
+ * back to review.
+ */
+export function sharingLine(input: {
+  kind: PlaceKind;
+  mode: 'new' | 'edit';
+  state: PlaceState | null;
+  choice: SharingChoice;
+  trusted: boolean;
+  hasPosition: boolean;
+}): { key: TranslationKey; ink: boolean } {
+  const { kind, mode, state, choice, trusted, hasPosition } = input;
+  const line = (name: 'everyone' | 'trusted' | 'onlyMe' | 'onlyMeShort' | 'inReview' | 'leaveReview') =>
+    ({ key: `newPlace.sharing.${kind}.${name}`, ink: false }) as const;
+
+  if (choice === 'everyone' && !hasPosition) return { key: 'newPlace.sharing.needsPosition', ink: true };
+  if (mode === 'edit') {
+    if (state === 'inReview') return line(choice === 'everyone' ? 'inReview' : 'leaveReview');
+    if (state === 'notAdded') return line(choice === 'everyone' ? 'everyone' : 'onlyMeShort');
+  }
+  if (choice === 'onlyMe') return line('onlyMe');
+  return line(trusted ? 'trusted' : 'everyone');
+}
+
+/**
+ * Whether Save is open. The name is always needed; *Everyone* also needs a position. A guest has
+ * no choice (`null`) and shares nothing, so the name alone is enough.
+ */
+export function canSave(input: { name: string; choice: SharingChoice | null; hasPosition: boolean }): boolean {
+  if (input.name.trim() === '') return false;
+  return input.choice !== 'everyone' || input.hasPosition;
+}

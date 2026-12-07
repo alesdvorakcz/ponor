@@ -6224,6 +6224,11 @@ function build(scheme: ColorScheme) {
       paddingBottom: 6,
     },
     newPlaceNoteText: captionText,
+    // The line under *Who sees it* when it says what Save is waiting for (#54): the same caption in
+    // ink, so it outranks the muted ones without a colour of its own.
+    newPlaceNoteInk: { ...captionText, color: theme.fg },
+    // The chips and their line, in the footer above Save: the caption sits close under the chips.
+    newPlaceSharing: { paddingBottom: 8 },
     // The save while there is no name to save: the same inverted button, dimmed — the opacity
     // `reorderButtonDisabled` uses, rather than a second colour for "not now" (§0.1).
     newPlaceSaveUnavailable: {

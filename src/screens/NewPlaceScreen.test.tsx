@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 
 import { addCenter, addSite, findSiteTwins, type SiteTwin } from '../cloud/addToCatalogue';
 import { useAuthSession } from '../cloud/useAuthSession';
+import { useTrusted } from '../db/useTrusted';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { setActiveLanguage } from '../i18n';
 import { completePlacePick, placePickRequest, type DiveContext, type PlacePickRequest } from '../navigation/placePick';
@@ -26,6 +27,7 @@ jest.mock('expo-router', () => ({
   useFocusEffect: jest.fn(),
 }));
 jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));
+jest.mock('../db/useTrusted', () => ({ useTrusted: jest.fn(() => false) }));
 // The hand-back registry at its own seam, as `PlacePickerScreen.test.tsx` mocks it: its suite proves
 // what completing does to the form and the stack; what is left here is when the page completes and
 // with what.
@@ -64,6 +66,7 @@ const mockPosition = currentPosition as jest.MockedFunction<typeof currentPositi
 const mockCountry = countryFor as jest.MockedFunction<typeof countryFor>;
 const mockAddressCountry = countryForAddress as jest.MockedFunction<typeof countryForAddress>;
 const mockFocusEffect = useFocusEffect as jest.MockedFunction<typeof useFocusEffect>;
+const mockTrusted = useTrusted as jest.MockedFunction<typeof useTrusted>;
 const mockUnits = useUnitSystem as jest.MockedFunction<typeof useUnitSystem>;
 
 const styles = makeStyles('light');
@@ -121,6 +124,7 @@ beforeEach(() => {
   mockCountry.mockResolvedValue(null);
   mockAddressCountry.mockResolvedValue(null);
   mockUnits.mockReturnValue('metric');
+  mockTrusted.mockReturnValue(false);
 });
 
 // --- Reading what was drawn ---------------------------------------------------------------------
@@ -332,7 +336,7 @@ it('a site created from a dive takes the phone’s position once asked, and save
   await press(t, 'Save site');
   expect(mockTwins).toHaveBeenCalledWith('Lom Leštinka', [], { latitude: 50.1, longitude: 14.4 });
   // The country handed on is the phone's position's.
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ latitude: 50.1, longitude: 14.4 }), 'pending', {
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ latitude: 50.1, longitude: 14.4 }), 'private', {
     latitude: 50.1,
     longitude: 14.4,
     country: null,
@@ -355,7 +359,7 @@ it('Save is shut while Locating…, and saves the fix once it lands', async () =
   expect(saveButton(t).props.accessibilityState).toMatchObject({ disabled: false });
   await press(t, 'Save site');
   expect(mockAddSite).toHaveBeenCalledWith(
-    expect.objectContaining({ latitude: 50.1, longitude: 14.4 }), 'pending',
+    expect.objectContaining({ latitude: 50.1, longitude: 14.4 }), 'private',
     { latitude: 50.1, longitude: 14.4, country: null },
   );
 });
@@ -412,15 +416,101 @@ it.each([
 
 // --- Who is creating ----------------------------------------------------------------------------
 
-it('the guest line shows only for a guest', async () => {
-  const guestLine = 'Kept on this phone. It joins the community map when you sign in.';
+it('a guest sees no chips and the guest head', async () => {
+  const guestLine = 'Only yours, on this phone. You can share it with the community from its page once you sign in.';
   const guest = await showSite();
+  expect(textIn(guest)).toContain('the name is the only thing required');
   expect(textIn(guest)).toContain(guestLine);
+  expect(has(guest, 'Who sees it: Everyone')).toBe(false);
+  expect(has(guest, 'Who sees it: Only me')).toBe(false);
+  expect(textIn(guest)).not.toContain('Who sees it');
   await cleanup();
 
   mockUseAuthSession.mockReturnValue({ session: { user: { id: 'me' } } as never, resolved: true });
   const diver = await showSite();
   expect(textIn(diver)).not.toContain(guestLine);
+  expect(textIn(diver)).toContain('the name is required, and the position to share it');
+});
+
+// --- Who sees it (#54) --------------------------------------------------------------------------
+
+const signIn = () => mockUseAuthSession.mockReturnValue({ session: { user: { id: 'me' } } as never, resolved: true });
+
+it('a signed-in diver sees the chips with Everyone chosen', async () => {
+  signIn();
+  const t = await showSite();
+  expect(textIn(t)).toContain('Who sees it');
+  expect(labelled(t, 'Who sees it: Everyone').props.accessibilityState).toMatchObject({ selected: true });
+  expect(labelled(t, 'Who sees it: Only me').props.accessibilityState).toMatchObject({ selected: false });
+  // No position yet, so the line that outranks the rest.
+  expect(textIn(t)).toContain('Others need to know where it is. Add its position above, or choose Only me.');
+});
+
+it('a centre asks who sees it in its own words and keeps the site line for a position', async () => {
+  signIn();
+  const t = await showCenter();
+  expect(textIn(t)).toContain('Who sees it');
+  await locateAt(t);
+  expect(textIn(t)).toContain('Others see it once it’s checked. Until then only you do, and you can change anything.');
+});
+
+it('the line under the chips follows the choice and whether the diver is trusted', async () => {
+  signIn();
+  const t = await showSite();
+  await locateAt(t);
+  expect(textIn(t)).toContain('Others see it once it’s checked. Until then only you do, and you can change anything.');
+  await cleanup();
+
+  mockTrusted.mockReturnValue(true);
+  const trusted = await showSite();
+  await locateAt(trusted);
+  expect(textIn(trusted)).toContain('Others see it as soon as it syncs.');
+  await press(trusted, 'Who sees it: Only me');
+  expect(textIn(trusted)).toContain('Only you see it. You can share it later from its page.');
+});
+
+it('Save is quiet with Everyone and no position', async () => {
+  signIn();
+  const t = await showSite();
+  expect(saveButton(t).props.accessibilityState).toMatchObject({ disabled: true });
+  await act(async () => onPressOf(saveButton(t))());
+  expect(mockAddSite).not.toHaveBeenCalled();
+  await locateAt(t);
+  expect(saveButton(t).props.accessibilityState).toMatchObject({ disabled: false });
+});
+
+it('Only me saves with the name alone', async () => {
+  signIn();
+  const t = await showSite();
+  await press(t, 'Who sees it: Only me');
+  expect(saveButton(t).props.accessibilityState).toMatchObject({ disabled: false });
+  expect(stylesOf(saveButton(t))).not.toContainEqual(styles.newPlaceSaveUnavailable);
+});
+
+it('saving writes pending for Everyone and private for Only me', async () => {
+  signIn();
+  const shared = await showSite();
+  await locateAt(shared);
+  await press(shared, 'Save site');
+  expect(mockAddSite).toHaveBeenLastCalledWith(expect.anything(), 'pending', expect.anything());
+  await cleanup();
+
+  const mine = await showSite();
+  await press(mine, 'Who sees it: Only me');
+  await press(mine, 'Save site');
+  expect(mockAddSite).toHaveBeenLastCalledWith(expect.anything(), 'private', undefined);
+  await cleanup();
+
+  const centre = await showCenter();
+  await press(centre, 'Who sees it: Only me');
+  await press(centre, 'Save centre');
+  expect(mockAddCenter).toHaveBeenLastCalledWith(expect.anything(), 'private', undefined, undefined);
+});
+
+it('a guest saves with the name alone and writes private', async () => {
+  const t = await showSite();
+  await press(t, 'Save site');
+  expect(mockAddSite).toHaveBeenLastCalledWith(expect.anything(), 'private', undefined);
 });
 
 // --- Saving a site ------------------------------------------------------------------------------
@@ -440,7 +530,7 @@ it('Save with no near match creates the site and returns its id and name to the 
       salinity: 'salt',
       waterBody: 'lake',
       ...NO_SITE_DETAILS,
-    }, 'pending',
+    }, 'private',
     // The *Country* row's answer for this very pin (`—`, here), so Save asks the geocoder nothing.
     { ...pin, country: null },
   );
@@ -463,7 +553,7 @@ it('saves the name as trimmed, and a site with no position and no water as nulls
       salinity: null,
       waterBody: null,
       ...NO_SITE_DETAILS,
-    }, 'pending',
+    }, 'private',
     // No position, so nothing was looked up and nothing is handed over.
     undefined,
   );
@@ -559,7 +649,7 @@ it('asks with the other names it will save', async () => {
   }
   await press(t, 'Save site');
   expect(mockTwins).toHaveBeenCalledWith('Stone Gate', ['Kamena vrata'], null);
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ altNames: ['Kamena vrata'] }), 'pending', undefined);
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ altNames: ['Kamena vrata'] }), 'private', undefined);
 });
 
 // The server's half was asked with the other names that were on the page, so changing one is a new
@@ -843,7 +933,7 @@ it('a centre saves straight away with its website and no check', async () => {
       longitude: null,
       website: 'https://ponorka.example',
       ...NO_CENTRE_DETAILS,
-    }, 'pending',
+    }, 'private',
     undefined,
     undefined,
   );
@@ -870,7 +960,7 @@ it('a centre with a position and no website saves both halves of the pin and a n
   await press(t, 'Use current position');
   await press(t, 'Save centre');
   expect(mockAddCenter).toHaveBeenCalledWith(
-    { name: 'Ponorka', latitude: 43.1, longitude: 16.2, website: null, ...NO_CENTRE_DETAILS }, 'pending',
+    { name: 'Ponorka', latitude: 43.1, longitude: 16.2, website: null, ...NO_CENTRE_DETAILS }, 'private',
     { latitude: 43.1, longitude: 16.2, country: null },
     undefined,
   );
@@ -937,7 +1027,7 @@ it('opens The site when the dive handed it a value, with the dive’s marks', as
   await press(t, 'Save site');
   // No position, so no country asked for one: `addSite` is handed nothing to reuse.
   expect(mockAddSite).toHaveBeenCalledWith(
-    expect.objectContaining({ salinity: 'salt', waterBody: 'lake', entry: ['boat'], latitude: null, longitude: null }), 'pending',
+    expect.objectContaining({ salinity: 'salt', waterBody: 'lake', entry: ['boat'], latitude: null, longitude: null }), 'private',
     undefined,
   );
 });
@@ -1057,7 +1147,7 @@ it('takes every way into the site, starting from the dive’s', async () => {
 
   await press(t, 'Save site');
   // The vocabulary's order, whichever was pressed first.
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ entry: ['shore', 'boat'] }), 'pending', undefined);
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ entry: ['shore', 'boat'] }), 'private', undefined);
 });
 
 it('says any that apply on the entry of a site no dive handed one, and saves none as an empty set', async () => {
@@ -1070,7 +1160,7 @@ it('says any that apply on the entry of a site no dive handed one, and saves non
   await press(t, 'Entry: Other');
   await press(t, 'Entry: Other');
   await press(t, 'Save site');
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ entry: [] }), 'pending', undefined);
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ entry: [] }), 'private', undefined);
 });
 
 it('saves every new fact of a site', async () => {
@@ -1105,7 +1195,7 @@ it('saves every new fact of a site', async () => {
       wreckSunkYear: 1930,
       altNames: ['Teti wreck'],
     },
-    'pending',
+    'private',
     undefined,
   );
 });
@@ -1355,7 +1445,7 @@ it('forgets the wreck’s name and year once Wreck is taken off', async () => {
   await press(t, 'Site type: Reef');
   await press(t, 'Save site');
   expect(mockAddSite).toHaveBeenCalledWith(
-    expect.objectContaining({ siteTypes: ['reef'], wreckName: null, wreckSunkYear: null }), 'pending',
+    expect.objectContaining({ siteTypes: ['reef'], wreckName: null, wreckSunkYear: null }), 'private',
     undefined,
   );
 });
@@ -1372,7 +1462,7 @@ it('takes only digits as the year sunk', async () => {
   await type(t, 'Year sunk', '1930.5');
   expect(labelled(t, 'Year sunk').props.value).toBe('1930');
   await press(t, 'Save site');
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ wreckSunkYear: 1930 }), 'pending', undefined);
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ wreckSunkYear: 1930 }), 'private', undefined);
 });
 
 // Review Focus 2: the saved list is clean — no blank, no repeat by fold, nothing that folds to the
@@ -1388,7 +1478,7 @@ it('saves other names without blanks, repeats or the site’s own name', async (
   }
   expect(otherNames(t)).toEqual([...typed, '']);
   await press(t, 'Save site');
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ altNames: ['Stone Gate'] }), 'pending', undefined);
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ altNames: ['Stone Gate'] }), 'private', undefined);
 });
 
 it('adds a row for another name', async () => {
@@ -1443,7 +1533,7 @@ it('saves every new fact of a centre', async () => {
       description: 'Family centre in Kut bay.',
       services: ['air', 'nitrox'],
       agencies: ['padi', 'other'],
-    }, 'pending',
+    }, 'private',
     undefined,
     undefined,
   );
@@ -1521,7 +1611,7 @@ it('saves a description of 2,000 characters whole', async () => {
   const t = await showSite();
   await type(t, 'Description', atCap);
   await press(t, 'Save site');
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ description: atCap }), 'pending', undefined);
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ description: atCap }), 'private', undefined);
 });
 
 // `maxLength` stops typing and pasting on a device; the test renderer does not, and neither does a
@@ -1530,14 +1620,14 @@ it('cuts a longer description at 2,000 characters when it saves', async () => {
   const t = await showSite();
   await type(t, 'Description', LONG.slice(0, 5000));
   await press(t, 'Save site');
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ description: LONG.slice(0, 2000) }), 'pending', undefined);
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ description: LONG.slice(0, 2000) }), 'private', undefined);
 });
 
 it('counts an emoji at the cap as one character and never saves half of it', async () => {
   const t = await showSite();
   await type(t, 'Description', `${'d'.repeat(1999)}😀 and more`);
   await press(t, 'Save site');
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ description: `${'d'.repeat(1999)}😀` }), 'pending', undefined);
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ description: `${'d'.repeat(1999)}😀` }), 'private', undefined);
 });
 
 it('holds every one-line field of a site to 255 characters', async () => {
@@ -1578,7 +1668,7 @@ it('cuts a site’s one-line fields at 255 characters when it saves', async () =
       name: `Lom ${OVER_CAP}`.slice(0, 255),
       wreckName: OVER_CAP.slice(0, 255),
       altNames: [OVER_CAP.slice(0, 255)],
-    }), 'pending',
+    }), 'private',
     undefined,
   );
 });
@@ -1618,7 +1708,7 @@ it('saves two other names that differ only past 255 characters once', async () =
   await press(t, 'Add another name');
   await typeOtherName(t, 1, `${'y'.repeat(255)}B`);
   await press(t, 'Save site');
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ altNames: ['y'.repeat(255)] }), 'pending', undefined);
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ altNames: ['y'.repeat(255)] }), 'private', undefined);
 });
 
 it('drops an other name that is the name itself once both are cut', async () => {
@@ -1627,7 +1717,7 @@ it('drops an other name that is the name itself once both are cut', async () => 
   await expand(t, 'Other names');
   await typeOtherName(t, 0, `${'n'.repeat(255)} and more`);
   await press(t, 'Save site');
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ name: 'n'.repeat(255), altNames: [] }), 'pending', undefined);
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ name: 'n'.repeat(255), altNames: [] }), 'private', undefined);
 });
 
 it('never saves a value its cut leaves ending in a space', async () => {
@@ -1640,7 +1730,7 @@ it('never saves a value its cut leaves ending in a space', async () => {
   await typeOtherName(t, 0, `${'o'.repeat(254)} tail`);
   await press(t, 'Save site');
   expect(mockAddSite).toHaveBeenCalledWith(
-    expect.objectContaining({ description: 'd'.repeat(1999), wreckName: 'w'.repeat(254), altNames: ['o'.repeat(254)] }), 'pending',
+    expect.objectContaining({ description: 'd'.repeat(1999), wreckName: 'w'.repeat(254), altNames: ['o'.repeat(254)] }), 'private',
     undefined,
   );
 });
@@ -1669,7 +1759,7 @@ it('Save hands on the country the page shows for the position it saves', async (
   expect(rowValue(t, 'Country')).toBe('HR');
   await press(t, 'Save site');
   expect(mockCountry).toHaveBeenCalledTimes(1);
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ latitude: 43.06, longitude: 16.18 }), 'pending', {
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ latitude: 43.06, longitude: 16.18 }), 'private', {
     ...pin,
     country: 'HR',
   });
@@ -1685,7 +1775,7 @@ it('a centre hands on the country shown for the position it asked for', async ()
   expect(rowValue(t, 'Country')).toBe('HR');
   await press(t, 'Save centre');
   expect(mockAddCenter).toHaveBeenCalledWith(
-    expect.objectContaining({ latitude: 43.1, longitude: 16.2 }), 'pending',
+    expect.objectContaining({ latitude: 43.1, longitude: 16.2 }), 'private',
     { latitude: 43.1, longitude: 16.2, country: 'HR' },
     undefined,
   );
@@ -1703,7 +1793,7 @@ it('hands on nothing while the position on screen has no answer yet', async () =
   await locateAt(t, { latitude: 50.1, longitude: 14.4 });
   expect(rowValue(t, 'Country')).toBe('—');
   await press(t, 'Save site');
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ latitude: 50.1, longitude: 14.4 }), 'pending', undefined);
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ latitude: 50.1, longitude: 14.4 }), 'private', undefined);
   await act(async () => forPhone.resolve('CZ'));
 });
 
@@ -1782,7 +1872,7 @@ it('hands the address answer to addCenter with the address it is for', async () 
   await enterAddress(t, ' Otok Vis, Kut 12 ');
   await press(t, 'Save centre');
   expect(mockAddCenter).toHaveBeenCalledWith(
-    expect.objectContaining({ address: 'Otok Vis, Kut 12', latitude: null, longitude: null }), 'pending',
+    expect.objectContaining({ address: 'Otok Vis, Kut 12', latitude: null, longitude: null }), 'private',
     undefined,
     { address: 'Otok Vis, Kut 12', country: 'HR' },
   );
@@ -1799,7 +1889,7 @@ it('Save waits for an address lookup still out instead of asking again', async (
   expect(mockAddCenter).not.toHaveBeenCalled();
   await act(async () => answer.resolve('HR'));
   expect(mockAddressCountry).toHaveBeenCalledTimes(1);
-  expect(mockAddCenter).toHaveBeenCalledWith(expect.anything(), 'pending', undefined, { address: 'Otok Vis, Kut 12', country: 'HR' });
+  expect(mockAddCenter).toHaveBeenCalledWith(expect.anything(), 'private', undefined, { address: 'Otok Vis, Kut 12', country: 'HR' });
 });
 
 // As a site's twin check: `‹ Back` while Save waits is a way off, and a community row cannot be
@@ -1827,7 +1917,7 @@ it('hands on no address answer once the address has changed', async () => {
   await enterAddress(t, 'Otok Vis, Kut 12');
   await type(t, 'Address', 'Piran 3');
   await press(t, 'Save centre');
-  expect(mockAddCenter).toHaveBeenCalledWith(expect.anything(), 'pending', undefined, undefined);
+  expect(mockAddCenter).toHaveBeenCalledWith(expect.anything(), 'private', undefined, undefined);
 });
 
 it('never asks a site’s country from anything but its pin', async () => {
@@ -1879,7 +1969,7 @@ it('hides Salinity for an ocean dive and saves salt', async () => {
   expect(has(t, 'Salinity: Salt')).toBe(false);
   expect(textIn(t)).not.toContain('Salinity');
   await press(t, 'Save site');
-  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ salinity: 'salt', waterBody: 'ocean' }), 'pending', undefined);
+  expect(mockAddSite).toHaveBeenCalledWith(expect.objectContaining({ salinity: 'salt', waterBody: 'ocean' }), 'private', undefined);
 });
 
 it('brings Fresh, from the water body, when the diver taps Lake on an ocean dive’s site', async () => {

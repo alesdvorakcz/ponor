@@ -15,10 +15,12 @@ import { TokenChips } from '../components/TokenChips';
 import { drawnIcon } from '../components/ConditionIcon';
 import { addCenter, addSite, findSiteTwins, type KnownAddressCountry, type KnownCountry, type SiteTwin } from '../cloud/addToCatalogue';
 import { useAuthSession } from '../cloud/useAuthSession';
+import { useTrusted } from '../db/useTrusted';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { toFormNumber } from '../domain/diveFormSchema';
 import { type MapPoint } from '../domain/mapSites';
 import { type PlaceKind } from '../domain/placePicker';
+import { canSave, sharingLine, type SharingChoice } from '../domain/placeSharing';
 import { ALT_NAMES_MAX, capText, DESCRIPTION_CAP, ONE_LINE_CAP } from '../domain/catalogueCaps';
 import { cleanAltNames } from '../domain/search';
 import { isOcean, salinityFor, type InheritedValues } from '../domain/siteDefaults';
@@ -194,7 +196,7 @@ function twinHref(id: string, token: string): Href {
  * a wreck's name and year are saved only while *Wreck* is a type (and kept on the page should it
  * be chosen again); other names are saved clean (`cleanAltNames`).
  */
-export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
+export default function NewPlaceScreen({ kind, mode = 'new' }: { kind: PlaceKind; mode?: 'new' | 'edit' | 'suggest'; id?: string }) {
   // The subscription that repaints this screen when the diver changes the language (src/i18n).
   useT();
   const scheme = resolveScheme(useColorScheme());
@@ -339,6 +341,13 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
 
   const trimmed = capText(name.trim(), ONE_LINE_CAP).trimEnd();
   const guest = resolved && session === null;
+  // Who sees it (#54): only a signed-in diver has the choice, *Everyone* by default. A guest, or a
+  // session still resolving, has none and shares nothing — their place is private until they sign
+  // in and share it from its page.
+  const diver = resolved && session !== null;
+  const trusted = useTrusted();
+  const [choice, setChoice] = useState<SharingChoice>('everyone');
+  const sharing: SharingChoice | null = diver ? choice : null;
   const wreck = siteTypes.includes('wreck');
 
   const groupProps = (group: PlaceGroup) => ({
@@ -456,7 +465,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
   const save = async () => {
     // Not while the device is still answering *Use current position*: the row would be written
     // without the position the diver asked for, and the fix would land on a page already closing.
-    if (leaving.current || inFlight.current || asking.current || trimmed === '') return;
+    if (leaving.current || inFlight.current || asking.current || !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null })) return;
     inFlight.current = true;
     setSaving(true);
     setFailed(false);
@@ -490,6 +499,8 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
       }
     }
 
+    // *Everyone* goes up to be checked (a trusted diver's answers `active`); anything else stays private.
+    const placeStatus = sharing === 'everyone' ? 'pending' : 'private';
     let id: string;
     try {
       id =
@@ -513,8 +524,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 wreckSunkYear: wreck && wreckYear !== '' ? Number(wreckYear) : null,
                 altNames: others,
               },
-              // Until the form offers the choice (#54), a new place is shared.
-              'pending',
+              placeStatus,
               known,
             )
           : await addCenter(
@@ -531,7 +541,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
                 services,
                 agencies,
               },
-              'pending',
+              placeStatus,
               known,
               addressAnswer ?? undefined,
             );
@@ -553,8 +563,9 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
     leave(() => router.push(twinHref(match.id, token)));
   };
 
-  const unavailable = trimmed === '';
+  const unavailable = !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null });
   const shut = saving || locating || unavailable;
+  const sharingNote = sharingLine({ kind, mode: mode === 'edit' ? 'edit' : 'new', state: null, choice, trusted, hasPosition: position !== null });
   const saveLabel = saving
     ? t('newPlace.saving')
     : matches.length > 0
@@ -580,7 +591,7 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
           <Text style={styles.newPlaceHeading} accessibilityRole="header">
             {t(kind === 'site' ? 'newPlace.titleSite' : 'newPlace.titleCenter')}
           </Text>
-          <Text style={styles.newPlaceHeaderNote}>{t('newPlace.required')}</Text>
+          <Text style={styles.newPlaceHeaderNote}>{t(guest ? 'newPlace.requiredGuest' : 'newPlace.required')}</Text>
           {guest && <Text style={styles.newPlaceHeaderNote}>{t('newPlace.guestNote')}</Text>}
         </View>
         <FormField
@@ -956,6 +967,21 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
       )}
 
       <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}>
+        {sharing !== null && (
+          <View style={styles.newPlaceSharing}>
+            <OptionChips
+              label={t(`newPlace.whoSees.${kind}`)}
+              value={sharing}
+              options={SHARING_CHOICES}
+              displayLabel={(option) => t(option === 'everyone' ? 'newPlace.everyone' : 'newPlace.onlyMe')}
+              // Pressing the chosen chip clears it; there is no cleared state here, so it stays.
+              onChange={(chosen) => chosen !== '' && setChoice(chosen)}
+              scheme={scheme}
+              disabled={saving}
+            />
+            <Text style={sharingNote.ink ? styles.newPlaceNoteInk : styles.newPlaceNoteText}>{t(sharingNote.key)}</Text>
+          </View>
+        )}
         <Pressable
           style={[styles.action, unavailable && styles.newPlaceSaveUnavailable]}
           onPress={() => void save()}
@@ -970,6 +996,8 @@ export default function NewPlaceScreen({ kind }: { kind: PlaceKind }) {
     </KeyboardAvoidingView>
   );
 }
+
+const SHARING_CHOICES: readonly SharingChoice[] = ['everyone', 'onlyMe'];
 
 /**
  * *Use current position* — drawn as the *Show on map* card (`MapCard`, on the dive detail, site and
