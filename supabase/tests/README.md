@@ -15,14 +15,28 @@ docker run -d --name ponor-pg54 -p 55454:5432 -e POSTGRES_PASSWORD=pg postgis/po
 
 ```sh
 supabase/tests/run.sh fresh supabase/tests/review.sql
+supabase/tests/run.sh upgrade supabase/tests/review.sql
 ```
 
 `fresh` drops and creates database `ponor54_fresh`, applies `shim.sql` (fake
 `auth.uid()` / `auth.users`, roles `anon` + `authenticated`, Supabase's schema grants
 and default privileges, so revokes are tested for real), then every
 `supabase/migrations/*.sql` in name order, each in one transaction, then the test
-file. It stops on the first failure, names the file, and exits non-zero. `upgrade`
-is not implemented yet (Task 8).
+file. It stops on the first failure, names the file, and exits non-zero.
+
+`upgrade` builds `ponor54_upgrade` the way the owner's project is: `shim.sql`, files
+1–9 as they are on `origin/main` (`PONOR54_BASE` names another ref), the places
+`seed_upgrade.sql` writes, then every `sql` block of `supabase/README.md`'s *Applying
+#54*, in order and as written there — a `-- the whole of migrations/<file>` line becomes
+that file, the list query's `listed_at` goes into the existing-places block, and two
+places are taken off the list. Each paste runs twice, and `state.sql` and `snapshot.sql`
+show the second changed no row and nothing in the schema; the existing-places block must
+first refuse three careless pastes. Then `check_upgrade.sql` reads what became of the
+seeded places, and the test file runs.
+
+Both modes dump the schema (`state.sql`) before the test file, to
+`${PONOR54_STATE_DIR:-$TMPDIR}/ponor54_<mode>.state`. `upgrade` compares its dump with
+fresh's and fails if they differ, so run `fresh` first.
 
 ## Writing cases
 
