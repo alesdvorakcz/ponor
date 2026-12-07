@@ -5714,6 +5714,27 @@ function build(scheme: ColorScheme) {
       textTransform: 'uppercase',
       letterSpacing: 1.5,
     },
+    // **The one-time *Suggestion sent* line** (#54, strip 5): a hairline block at the top of the place's
+    // page, a check in ink and the sentence in mono — a fact about this visit, not a card of the place.
+    suggestionSent: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 10,
+      marginHorizontal: CONTENT_INSET,
+      marginBottom: 12,
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.border,
+    },
+    suggestionSentText: {
+      flex: 1,
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      lineHeight: 17,
+      color: theme.fg,
+    },
     // **A text's raised source numbers** (strip 2): mono 9.5 muted, after the text's last word. A
     // nested `Text` cannot be offset on iOS, so the numbers ride in an inline `View` inside the
     // paragraph, raised by a transform that moves the drawing and not the line (`sourceRefText`

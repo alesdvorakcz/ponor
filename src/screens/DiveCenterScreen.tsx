@@ -7,6 +7,7 @@ import { MapCard } from '../components/MapCard';
 import { CreditLines } from '../components/site/CreditLines';
 import { PlaceStateSection } from '../components/place/PlaceStateSection';
 import { PlaceTopWord } from '../components/place/PlaceTopWord';
+import { SuggestionSentLine } from '../components/place/SuggestionSentLine';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { placeStateOf } from '../domain/placeState';
 import { useDiveCenters } from '../db/useDiveCenters';
@@ -234,6 +235,8 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
 
   const header = (
     <View>
+      {/* After *Send suggestion* (#54): the line at the top, once, until the diver leaves. */}
+      <SuggestionSentLine scheme={scheme} kind="center" placeId={center.id} />
       <Text style={styles.centerHeading}>{centerLabel(center)}</Text>
       {/* **Where it stands** (#54): the diver's own place that is not public yet says so, under the
           name, and a public place has no card. */}

@@ -16,6 +16,7 @@ import { SourcesSection } from '../components/site/SourcesSection';
 import { TextListSection } from '../components/site/TextListSection';
 import { PlaceStateSection } from '../components/place/PlaceStateSection';
 import { PlaceTopWord } from '../components/place/PlaceTopWord';
+import { SuggestionSentLine } from '../components/place/SuggestionSentLine';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { placeStateOf } from '../domain/placeState';
 import { useDiveRegions } from '../db/useDiveRegions';
@@ -425,6 +426,8 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
 
   const header = (
     <View>
+      {/* After *Send suggestion* (#54): the line at the top, once, until the diver leaves. */}
+      <SuggestionSentLine scheme={scheme} kind="site" placeId={site.id} />
       <Text style={styles.siteHeading}>{siteLabel(site)}</Text>
       {/* **The region line** (#93): the country in the app's language and the region's English
           name. It opens the Sites directory filtered to the region — a 26 pt line made a 48 pt

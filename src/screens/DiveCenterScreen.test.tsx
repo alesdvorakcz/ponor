@@ -44,6 +44,8 @@ jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric')
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
   useLocalSearchParams: jest.fn(),
+  // The page's one focus effect (the *Suggestion sent* line) runs once, on mount, in a test.
+  useFocusEffect: (callback: () => void) => jest.requireActual('react').useEffect(callback, [callback]),
 }));
 // The seam, not the platform: `platform/openWebsite.ts` owns what may be handed to the outside
 // world and is tested on its own. Mocking it here is what lets this file assert *which* string

@@ -585,6 +585,19 @@ export const cs = {
       buddy: 'Vaši buddy',
       guide: 'Vaši průvodci',
       guestSheet: 'Opravy navrhují přihlášení potápěči.',
+      head: {
+        site: 'Odešle se jen to, co změníte, a vaše poznámka. Lokalita zůstane, jak je, dokud opravu nepřijmeme.',
+        center: 'Odešle se jen to, co změníte, a vaše poznámka. Centrum zůstane, jak je, dokud opravu nepřijmeme.',
+      },
+      note: 'Poznámka',
+      noteHint: 'čte ji jen Ponor',
+      was: 'původně {{value}}',
+      send: 'Odeslat návrh',
+      nothing: 'Něco změňte nebo napište poznámku, ať je co odeslat.',
+      sent: {
+        site: 'Návrh odeslán. Děkujeme — lokalita se změní, až ho přijmeme.',
+        center: 'Návrh odeslán. Děkujeme — centrum se změní, až ho přijmeme.',
+      },
     } satisfies Record<InlineSuggestedField, string> & Record<string, unknown>,
 
     /** Vysvětlivky z issue #46 — viz `en.ts`. */

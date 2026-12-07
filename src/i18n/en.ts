@@ -696,6 +696,21 @@ export const en = {
       guide: 'Your guides',
       /** The sheet a guest meets on *Suggest a correction* (#54): suggestions need an account. */
       guestSheet: 'Suggestions come from signed-in divers.',
+      /** *Suggest a correction* (#54, strip 5): the note comes first, a changed field says what it was. */
+      head: {
+        site: 'Only what you change is sent, with your note. The site stays as it is until we accept it.',
+        center: 'Only what you change is sent, with your note. The centre stays as it is until we accept it.',
+      },
+      note: 'Note',
+      noteHint: 'only Ponor reads it',
+      was: 'was {{value}}',
+      send: 'Send suggestion',
+      nothing: 'Change something or write a note to send it.',
+      /** The one-time line at the top of the place's page after *Send suggestion*. */
+      sent: {
+        site: 'Suggestion sent. Thank you — the site changes once we accept it.',
+        center: 'Suggestion sent. Thank you — the centre changes once we accept it.',
+      },
     } satisfies Record<InlineSuggestedField, string> & Record<string, unknown>,
 
     /**

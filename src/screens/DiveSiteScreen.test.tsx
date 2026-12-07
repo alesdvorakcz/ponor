@@ -26,6 +26,7 @@ import { en } from '../i18n/en';
 import { setActiveLanguage } from '../i18n';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { setPlaceSharing } from '../db/catalogue';
+import { markSuggestionSent } from '../domain/suggestion';
 import { useTrusted } from '../db/useTrusted';
 import { completePlacePick, placePickRequest, type PlacePickRequest } from '../navigation/placePick';
 import { unnamedSite } from '../format/display';
@@ -63,6 +64,8 @@ jest.mock('../navigation/placePick', () => ({
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
   useLocalSearchParams: jest.fn(),
+  // The page's one focus effect (the *Suggestion sent* line) runs once, on mount, in a test.
+  useFocusEffect: (callback: () => void) => jest.requireActual('react').useEffect(callback, [callback]),
 }));
 
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
@@ -1671,6 +1674,28 @@ describe('a site’s state and the top row', () => {
     expect(screen.queryByText('Only yours')).toBeNull();
     await press('Suggest a correction');
     expect(router.push).toHaveBeenCalledWith('/site/s1/suggest');
+  });
+
+  it('shows the sent line once, after a suggestion, and not on the next visit', async () => {
+    mockViewer.mockReturnValue(ME);
+    const sent = 'Suggestion sent. Thank you — the site changes once we accept it.';
+    await show();
+    expect(screen.queryByText(sent)).toBeNull();
+    await cleanup();
+
+    markSuggestionSent('s1');
+    await show();
+    expect(screen.getByText(sent)).toBeTruthy();
+    await cleanup();
+
+    await show();
+    expect(screen.queryByText(sent)).toBeNull();
+    await cleanup();
+
+    // A suggestion for another place is not this one's to say.
+    markSuggestionSent('elsewhere');
+    await show();
+    expect(screen.queryByText(sent)).toBeNull();
   });
 
   it('asks before sharing, then the card reads In review', async () => {
