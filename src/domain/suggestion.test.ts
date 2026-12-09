@@ -1,4 +1,4 @@
-import { markSuggestionSent, suggestionFields, takeSuggestionSent } from './suggestion';
+import { fieldsUnlike, markSuggestionSent, suggestionFields, takeSuggestionSent } from './suggestion';
 import type { DiveCenter, DiveSite } from './types';
 
 const site = {
@@ -84,17 +84,36 @@ describe('suggestionFields', () => {
   });
 });
 
+describe('fieldsUnlike', () => {
+  it('keeps only the fields whose value is not the place’s, by the one rule of the same value', () => {
+    expect(
+      fieldsUnlike('site', { name: 'Blue Eye', description: ' A deep sinkhole. ', entry: ['boat', 'shore'], max_depth_m: 41 }, site),
+    ).toEqual({ name: 'Blue Eye', max_depth_m: 41 });
+    expect(fieldsUnlike('center', { address: 'Harbour 1', phone: '+385 1' }, centre)).toEqual({ phone: '+385 1' });
+    expect(fieldsUnlike('site', {}, site)).toEqual({});
+  });
+
+  it('keeps or drops the position as a pair', () => {
+    // Back on the place's own pin: neither half.
+    expect(fieldsUnlike('site', { latitude: 43.06, longitude: 16.18, name: 'Blue Eye' }, site)).toEqual({ name: 'Blue Eye' });
+    // One half moved: both go, so the pair is never split.
+    expect(fieldsUnlike('site', { latitude: 43.06, longitude: 17 }, site)).toEqual({ latitude: 43.06, longitude: 17 });
+  });
+});
+
 describe('the sent flag', () => {
-  it('is taken once, for the place it was marked for', () => {
-    expect(takeSuggestionSent('s1')).toBe(false);
-    markSuggestionSent('s1');
-    expect(takeSuggestionSent('s1')).toBe(true);
-    expect(takeSuggestionSent('s1')).toBe(false);
+  it('is taken once, for the place it was marked for, with what happened', () => {
+    expect(takeSuggestionSent('s1')).toBeNull();
+    markSuggestionSent('s1', 'sent');
+    expect(takeSuggestionSent('s1')).toBe('sent');
+    expect(takeSuggestionSent('s1')).toBeNull();
+    markSuggestionSent('s1', 'saved');
+    expect(takeSuggestionSent('s1')).toBe('saved');
   });
 
   it('is cleared by any take, so it never waits for a later visit to another place', () => {
-    markSuggestionSent('s1');
-    expect(takeSuggestionSent('other')).toBe(false);
-    expect(takeSuggestionSent('s1')).toBe(false);
+    markSuggestionSent('s1', 'sent');
+    expect(takeSuggestionSent('other')).toBeNull();
+    expect(takeSuggestionSent('s1')).toBeNull();
   });
 });

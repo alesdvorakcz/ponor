@@ -8,13 +8,17 @@ import { Platform } from 'react-native';
 import { addCenter, addSite, editCenter, editSite, findSiteTwins, type SiteTwin } from '../cloud/addToCatalogue';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { createDiveSite, updateDiveSite } from '../db/catalogue';
+import { saveOwnChanges } from '../db/placeVersions';
 import { diveSites } from '../db/schema';
 import { queueSuggestion } from '../db/suggestionQueue';
 import { createTestDb } from '../db/testDb';
 import { usePlaceRow } from '../db/usePlaceRow';
+import { usePlaceVersion } from '../db/usePlaceVersion';
 import { useTrusted } from '../db/useTrusted';
 import { useUnitSystem } from '../db/useUnitSystem';
+import { type OwnField, type OwnFieldState } from '../domain/ownVersion';
 import { takeSuggestionSent } from '../domain/suggestion';
+import { type OwnVersion } from '../domain/types';
 import { setActiveLanguage } from '../i18n';
 import { completePlacePick, placePickRequest, type DiveContext, type PlacePickRequest } from '../navigation/placePick';
 import { openPositionPicker, type PositionPickRequest } from '../navigation/positionPick';
@@ -53,10 +57,15 @@ jest.mock('../cloud/addToCatalogue', () => ({
   editSite: jest.fn(),
   editCenter: jest.fn(),
 }));
-// The place an Edit page opens on, at its own seam: `usePlaceRow` is proven by the catalogue's reads.
+// The places the gate opens on, at their own seams, each proven by its own suite: `usePlaceRow` is the
+// place as the diver sees it (Suggest), `usePlaceVersion` the place as held (Edit, and what a
+// suggestion is measured against), the diver's version of it and which fields are theirs.
 jest.mock('../db/usePlaceRow', () => ({ usePlaceRow: jest.fn() }));
+jest.mock('../db/usePlaceVersion', () => ({ usePlaceVersion: jest.fn() }));
 // The suggestion queue's write, at its own seam: `suggestionQueue.test.ts` proves the row it makes.
 jest.mock('../db/suggestionQueue', () => ({ queueSuggestion: jest.fn() }));
+// The diver's version's write, at its own seam: `placeVersions.test.ts` proves what it folds and keeps.
+jest.mock('../db/placeVersions', () => ({ ...jest.requireActual('../db/placeVersions'), saveOwnChanges: jest.fn() }));
 // The device's answer to "where am I" — the stored-pin request, unchanged — and its geocoder.
 jest.mock('../platform/location', () => ({
   ...jest.requireActual('../platform/location'),
@@ -79,6 +88,8 @@ const mockEditSite = editSite as jest.MockedFunction<typeof editSite>;
 const mockEditCenter = editCenter as jest.MockedFunction<typeof editCenter>;
 const mockQueue = queueSuggestion as jest.MockedFunction<typeof queueSuggestion>;
 const mockPlaceRow = usePlaceRow as jest.MockedFunction<typeof usePlaceRow>;
+const mockPlaceVersion = usePlaceVersion as jest.MockedFunction<typeof usePlaceVersion>;
+const mockSaveOwn = saveOwnChanges as jest.MockedFunction<typeof saveOwnChanges>;
 const mockPosition = currentPosition as jest.MockedFunction<typeof currentPosition>;
 const mockCountry = countryFor as jest.MockedFunction<typeof countryFor>;
 const mockAddressCountry = countryForAddress as jest.MockedFunction<typeof countryForAddress>;
@@ -143,6 +154,8 @@ beforeEach(() => {
   mockUnits.mockReturnValue('metric');
   mockTrusted.mockReturnValue(false);
   mockPlaceRow.mockReturnValue({ place: null, resolved: true });
+  mockPlaceVersion.mockReturnValue({ version: null, publicPlace: null, states: new Map(), resolved: true });
+  mockSaveOwn.mockResolvedValue(undefined);
   mockEditSite.mockResolvedValue(undefined);
   mockEditCenter.mockResolvedValue(undefined);
 });
@@ -2278,8 +2291,10 @@ const centreRow = (over: Record<string, unknown> = {}) =>
     ...over,
   }) as unknown as PlaceRow;
 
+/** Edit opens on the place as held (`usePlaceVersion`'s `publicPlace`); an own place has no version. */
 const showEdit = (place: PlaceRow | null, kind: 'site' | 'center' = 'site', resolved = true) => {
   mockPlaceRow.mockReturnValue({ place, resolved });
+  mockPlaceVersion.mockReturnValue({ version: null, publicPlace: place, states: new Map(), resolved });
   return render(<NewPlaceScreen kind={kind} mode="edit" id={place?.id ?? 'gone'} />);
 };
 
@@ -2322,6 +2337,31 @@ it('a centre edits under its own title with its fields filled in', async () => {
     undefined,
   );
   expect(router.back).toHaveBeenCalledTimes(1);
+});
+
+it('edit opens on, and saves, the place as held — never the diver’s version laid over it (#55)', async () => {
+  signIn();
+  const held = siteRow({ status: 'private' });
+  // What the place's pages read: the same row with a version of the diver's laid over it.
+  mockPlaceRow.mockReturnValue({ place: siteRow({ status: 'private', name: 'My Blue Hole', maxDepthM: 41 }), resolved: true });
+  mockPlaceVersion.mockReturnValue({
+    version: { id: 'site-1', kind: 'site', fields: { name: 'My Blue Hole', max_depth_m: 41 }, waiting: {} },
+    publicPlace: held,
+    states: new Map([
+      ['name', 'yours'],
+      ['max_depth_m', 'yours'],
+    ]),
+    resolved: true,
+  });
+  const t = await render(<NewPlaceScreen kind="site" mode="edit" id="site-1" />);
+  expect(labelled(t, 'Name').props.value).toBe('Blue Hole');
+  expect(labelled(t, 'Site depth').props.value).toBe('30');
+  // The Suggest page's lines are not Edit's: Edit changes the place itself.
+  expect(textIn(t)).not.toContain('yours');
+  await press(t, 'Save changes');
+  expect(mockEditSite).toHaveBeenLastCalledWith('site-1', expect.objectContaining({ name: 'Blue Hole', maxDepthM: 30 }), null, expect.anything());
+  expect(mockSaveOwn).not.toHaveBeenCalled();
+  expect(mockQueue).not.toHaveBeenCalled();
 });
 
 it('in review the chips say Everyone with the review line; Only me shows the leave line and saving takes it out', async () => {
@@ -2476,16 +2516,69 @@ it('a centre keeps its country too: by its pin, or by its address when it has no
   expect(mockEditCenter).toHaveBeenLastCalledWith('centre-1', expect.anything(), null, undefined, { address: 'Harbour 1', country: 'EG' });
 });
 
-// --- Suggest a correction (#54, strip 5) --------------------------------------------------------
+// --- Suggest a correction (#54, strip 5; #55, strips 1, 2, 4 and 6) -----------------------------
 
 /** A public place somebody else made. */
 const publicSite = (over: Record<string, unknown> = {}) => siteRow({ status: 'active', createdBy: 'someone-else', country: 'HR', ...over });
 const publicCentre = (over: Record<string, unknown> = {}) => centreRow({ status: 'active', createdBy: 'someone-else', country: 'HR', ...over });
 
-const showSuggest = (place: PlaceRow | null, kind: 'site' | 'center' = 'site', resolved = true) => {
+/** What `usePlaceVersion` answers beside the place: the place as held, the diver's version, its states. */
+interface Own {
+  publicPlace?: PlaceRow;
+  version?: OwnVersion | null;
+  states?: ReadonlyMap<OwnField, OwnFieldState>;
+}
+
+/**
+ * The Suggest page on `place` as the diver sees it (`usePlaceRow`), with `own` as `usePlaceVersion`
+ * answers it — by default the same place as held, and no version of the diver's.
+ */
+const showSuggest = (place: PlaceRow | null, kind: 'site' | 'center' = 'site', resolved = true, own: Own = {}) => {
   mockPlaceRow.mockReturnValue({ place, resolved });
+  mockPlaceVersion.mockReturnValue({
+    version: own.version ?? null,
+    publicPlace: own.publicPlace ?? place,
+    states: own.states ?? new Map(),
+    resolved,
+  });
   return render(<NewPlaceScreen kind={kind} mode="suggest" id={place?.id ?? 'gone'} />);
 };
+
+/**
+ * A public site with a version of the diver's: their own name, and their description, which they also
+ * suggested and which still waits for approval; their own pin too. The page opens on the overlay.
+ */
+const MY_PIN = { latitude: 43.1, longitude: 16.2 };
+const myVersion: OwnVersion = {
+  id: 'site-1',
+  kind: 'site',
+  fields: { name: 'My Blue Hole', description: 'Mine.', ...MY_PIN },
+  waiting: { description: 'sug-1' },
+};
+const showMine = (kind: 'site' | 'center' = 'site') =>
+  kind === 'site'
+    ? showSuggest(publicSite({ name: 'My Blue Hole', description: 'Mine.', ...MY_PIN }), 'site', true, {
+        publicPlace: publicSite(),
+        version: myVersion,
+        states: new Map<OwnField, OwnFieldState>([
+          ['name', 'yours'],
+          ['description', 'waiting'],
+          ['position', 'yours'],
+        ]),
+      })
+    : showSuggest(publicCentre({ name: 'My Shop' }), 'center', true, {
+        publicPlace: publicCentre(),
+        version: { id: 'centre-1', kind: 'center', fields: { name: 'My Shop' }, waiting: {} },
+        states: new Map<OwnField, OwnFieldState>([['name', 'yours']]),
+      });
+
+const HEAD = 'What you change shows for you at once.';
+const GUEST_HEAD = 'Only you see your changes, on this phone. Sign in to suggest them to everyone.';
+const EVERYONE_LINE = 'Others see them once we accept them. Only what you change is sent, with your note.';
+const ONLY_ME_SITE = 'Only you see them. Nothing is sent, and the site stays as it is for everyone else.';
+const ONLY_ME_CENTRE = 'Only you see them. Nothing is sent, and the centre stays as it is for everyone else.';
+const NOTHING = 'Change something or write a note to send it.';
+const NOTHING_MINE = 'Change something to save it.';
 
 describe('suggest a correction', () => {
   beforeEach(() => {
@@ -2495,45 +2588,237 @@ describe('suggest a correction', () => {
     takeSuggestionSent('centre-1');
   });
 
-  it('puts the note first, then the place’s fields filled in, with no chips and no near-match check', async () => {
+  it('puts the note first, then the place’s fields filled in, with no near-match check', async () => {
     signIn();
     const t = await showSuggest(publicSite());
     const lines = textIn(t);
     expect(lines).toContain('Suggest a correction');
     expect(lines).toContain('‹ Cancel');
-    expect(lines).toContain('Only what you change is sent, with your note. The site stays as it is until we accept it.');
+    expect(lines).toContain(HEAD);
     expect(lines.indexOf('Note')).toBeGreaterThan(-1);
     expect(lines.indexOf('Note')).toBeLessThan(lines.indexOf('Name'));
     expect(lines).toContain('only Ponor reads it');
     expect(labelled(t, 'Name').props.value).toBe('Blue Hole');
     expect(labelled(t, 'Site depth').props.value).toBe('30');
+    // The create page's chips are not this page's.
     expect(textIn(t)).not.toContain('Who sees it');
     expect(has(t, 'Save changes')).toBe(false);
   });
 
-  it('a changed field says what it was, and an unchanged one does not', async () => {
+  it('a signed-in diver sees Everyone chosen under Who sees your changes, with its line', async () => {
     signIn();
-    const t = await showSuggest(publicSite());
-    expect(textIn(t).some((line) => line.startsWith('was '))).toBe(false);
+    const t = await showMine();
+    expect(textIn(t)).toContain(HEAD);
+    expect(textIn(t)).toContain('Who sees your changes');
+    expect(labelled(t, 'Who sees your changes: Everyone').props.accessibilityState).toMatchObject({ selected: true });
+    expect(labelled(t, 'Who sees your changes: Only me').props.accessibilityState).toMatchObject({ selected: false });
+    expect(textIn(t)).toContain(EVERYONE_LINE);
+    expect(has(t, 'Note')).toBe(true);
+    expect(textIn(t)).toContain('everyone can read it');
+    expect(has(t, 'Send suggestion')).toBe(true);
+    // The chips sit at the foot, after every field.
+    const lines = textIn(t);
+    expect(lines.indexOf('Who sees your changes')).toBeGreaterThan(lines.indexOf('Country'));
+  });
+
+  it('Only me hides the Note and "everyone can read it" and reads Save for me', async () => {
+    signIn();
+    const t = await showMine();
+    await press(t, 'Who sees your changes: Only me');
+    expect(labelled(t, 'Who sees your changes: Only me').props.accessibilityState).toMatchObject({ selected: true });
+    expect(textIn(t)).toContain(ONLY_ME_SITE);
+    expect(textIn(t)).not.toContain(EVERYONE_LINE);
+    expect(has(t, 'Note')).toBe(false);
+    expect(textIn(t)).not.toContain('only Ponor reads it');
+    expect(textIn(t)).not.toContain('everyone can read it');
+    expect(has(t, 'Save for me')).toBe(true);
+    expect(has(t, 'Send suggestion')).toBe(false);
+    expect(textIn(t)).toContain(NOTHING_MINE);
+    expect(textIn(t)).not.toContain(NOTHING);
+
+    // And back: the note and the caption return.
+    await press(t, 'Who sees your changes: Everyone');
+    expect(has(t, 'Note')).toBe(true);
+    expect(textIn(t)).toContain('everyone can read it');
+    expect(has(t, 'Send suggestion')).toBe(true);
+  });
+
+  it('a guest gets the form with no chips, no Note, the guest’s head and Save for me', async () => {
+    const t = await showMine();
+    expect(textIn(t)).not.toContain('Site not found.');
+    expect(textIn(t)).toContain('Suggest a correction');
+    expect(textIn(t)).toContain(GUEST_HEAD);
+    expect(textIn(t)).not.toContain(HEAD);
+    expect(textIn(t)).not.toContain('Who sees your changes');
+    expect(has(t, 'Who sees your changes: Everyone')).toBe(false);
+    expect(has(t, 'Note')).toBe(false);
+    expect(textIn(t)).not.toContain('everyone can read it');
+    expect(labelled(t, 'Name').props.value).toBe('My Blue Hole');
+    expect(has(t, 'Save for me')).toBe(true);
+    expect(textIn(t)).toContain(NOTHING_MINE);
+
     await type(t, 'Name', 'Blue Eye');
-    expect(textIn(t)).toContain('was Blue Hole');
+    await press(t, 'Save for me');
+    expect(mockSaveOwn).toHaveBeenCalledWith(expect.anything(), 'site', 'site-1', { name: 'Blue Eye' }, publicSite());
+    expect(mockQueue).not.toHaveBeenCalled();
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(takeSuggestionSent('site-1')).toBe('saved');
+  });
+
+  it('an unchanged field of the diver’s says yours, a changed one says was …', async () => {
+    signIn();
+    const t = await showMine();
+    expect(count(t, 'yours')).toBe(1);
+    expect(count(t, 'yours · waiting for approval')).toBe(1);
+    expect(count(t, 'your position')).toBe(1);
+    // In the *was* line's place and style, under the field it is about.
+    const lines = textIn(t);
+    expect(lines.indexOf('yours')).toBeGreaterThan(lines.indexOf('Name'));
+    expect(lines.indexOf('yours')).toBeLessThan(lines.indexOf('Description'));
+    const line = allNodes(t).find((n) => n.type === 'Text' && textOf(n) === 'yours');
+    expect(stylesOf(line as Node)).toContain(styles.suggestionWas);
+    // A field that is the public one says nothing.
+    expect(textIn(t).some((text) => text.startsWith('was '))).toBe(false);
+
+    await type(t, 'Name', 'Blue Eye');
+    expect(textIn(t)).toContain('was My Blue Hole');
+    expect(count(t, 'yours')).toBe(0);
+    expect(count(t, 'yours · waiting for approval')).toBe(1);
+
+    await locateAt(t, { latitude: 44, longitude: 15 });
+    expect(count(t, 'your position')).toBe(0);
+    expect(textIn(t)).toContain('was 43.10000, 16.20000');
+  });
+
+  it('a waiting position says so, and a centre’s field its state', async () => {
+    signIn();
+    const waiting = await showSuggest(publicSite(MY_PIN), 'site', true, {
+      publicPlace: publicSite(),
+      version: { id: 'site-1', kind: 'site', fields: MY_PIN, waiting: { latitude: 's', longitude: 's' } },
+      states: new Map<OwnField, OwnFieldState>([['position', 'waiting']]),
+    });
+    expect(count(waiting, 'your position · waiting for approval')).toBe(1);
+    await cleanup();
+
+    const centre = await showMine('center');
+    expect(count(centre, 'yours')).toBe(1);
+    expect(labelled(centre, 'Name').props.value).toBe('My Shop');
+  });
+
+  it('a country of the diver’s says so under the Country row, until a moved pin answers another', async () => {
+    signIn();
+    const t = await showSuggest(publicSite({ country: 'SI' }), 'site', true, {
+      publicPlace: publicSite(),
+      version: { id: 'site-1', kind: 'site', fields: { country: 'SI' }, waiting: {} },
+      states: new Map<OwnField, OwnFieldState>([['country', 'yours']]),
+    });
+    expect(rowValue(t, 'Country')).toBe('SI');
+    expect(count(t, 'yours')).toBe(1);
+    const lines = textIn(t);
+    expect(lines.indexOf('yours')).toBeGreaterThan(lines.indexOf('Country'));
+
+    mockCountry.mockResolvedValue('HR');
+    await locateAt(t, { latitude: 44, longitude: 15 });
+    expect(rowValue(t, 'Country')).toBe('HR');
+    expect(count(t, 'yours')).toBe(0);
+  });
+
+  it('Only me saves the version and queues nothing', async () => {
+    signIn();
+    const t = await showMine();
+    await type(t, 'Note', 'Not sent.');
+    await press(t, 'Who sees your changes: Only me');
+    await type(t, 'Name', 'Blue Eye');
+    await press(t, 'Save for me');
+    expect(mockSaveOwn).toHaveBeenCalledTimes(1);
+    expect(mockSaveOwn).toHaveBeenCalledWith(expect.anything(), 'site', 'site-1', { name: 'Blue Eye' }, publicSite());
+    expect(mockQueue).not.toHaveBeenCalled();
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(takeSuggestionSent('site-1')).toBe('saved');
+  });
+
+  it('Everyone saves the version and queues only the fields that differ from the public value, with the note', async () => {
+    signIn();
+    const t = await showMine();
+    // Back to the public name, and a depth of the diver's own: only the depth is news to anyone.
     await type(t, 'Name', 'Blue Hole');
-    expect(textIn(t)).not.toContain('was Blue Hole');
-    // The group is open already: the place has facts.
     await type(t, 'Site depth', '41');
-    expect(textIn(t)).toContain('was 30.0 m');
+    await type(t, 'Note', 'Measured on the line.');
+    await press(t, 'Send suggestion');
+    expect(mockSaveOwn).toHaveBeenCalledWith(expect.anything(), 'site', 'site-1', { name: 'Blue Hole', max_depth_m: 41 }, publicSite());
+    expect(mockQueue).toHaveBeenCalledTimes(1);
+    expect(mockQueue).toHaveBeenCalledWith(expect.anything(), {
+      kind: 'site',
+      placeId: 'site-1',
+      fields: { max_depth_m: 41 },
+      note: 'Measured on the line.',
+    });
+    // The version first: a retry after a failed queue writes it again as nothing new.
+    expect(mockSaveOwn.mock.invocationCallOrder[0]).toBeLessThan(mockQueue.mock.invocationCallOrder[0] ?? 0);
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(takeSuggestionSent('site-1')).toBe('sent');
+  });
+
+  it('Everyone that only sets fields back to public queues nothing and reports saved', async () => {
+    signIn();
+    const t = await showMine();
+    await type(t, 'Name', 'Blue Hole');
+    // The public pin, as a pair: nothing of the position is suggested either.
+    await locateAt(t, { latitude: 43.06, longitude: 16.18 });
+    await press(t, 'Send suggestion');
+    expect(mockSaveOwn).toHaveBeenCalledWith(
+      expect.anything(),
+      'site',
+      'site-1',
+      { name: 'Blue Hole', latitude: 43.06, longitude: 16.18 },
+      publicSite(),
+    );
+    expect(mockQueue).not.toHaveBeenCalled();
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(takeSuggestionSent('site-1')).toBe('saved');
+  });
+
+  it('a moved position is suggested as a pair, never one half', async () => {
+    signIn();
+    const t = await showMine();
+    // The public latitude, the diver's own longitude: the pin is still not the public one.
+    await locateAt(t, { latitude: 43.06, longitude: 16.5 });
+    await press(t, 'Send suggestion');
+    expect(mockQueue).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ fields: { latitude: 43.06, longitude: 16.5 } }));
+  });
+
+  it('the button is quiet until a field changed; with Everyone a note alone opens it', async () => {
+    signIn();
+    const t = await showMine();
+    expect(textIn(t)).toContain(NOTHING);
+    expect(saveButton(t, 'Send suggestion').props.accessibilityState).toMatchObject({ disabled: true });
+    await act(async () => onPressOf(saveButton(t, 'Send suggestion'))());
+    expect(mockSaveOwn).not.toHaveBeenCalled();
+    expect(mockQueue).not.toHaveBeenCalled();
+
+    await type(t, 'Note', 'The entry is from the north.');
+    expect(saveButton(t, 'Send suggestion').props.accessibilityState).toMatchObject({ disabled: false });
+    // A note is not a change of the diver's own: with Only me it opens nothing.
+    await press(t, 'Who sees your changes: Only me');
+    expect(textIn(t)).toContain(NOTHING_MINE);
+    expect(saveButton(t, 'Save for me').props.accessibilityState).toMatchObject({ disabled: true });
+    await act(async () => onPressOf(saveButton(t, 'Save for me'))());
+    expect(mockSaveOwn).not.toHaveBeenCalled();
+    await type(t, 'Name', 'Blue Eye');
+    expect(textIn(t)).not.toContain(NOTHING_MINE);
+    expect(saveButton(t, 'Save for me').props.accessibilityState).toMatchObject({ disabled: false });
   });
 
   it('Send is quiet until a field changed or a note is written, and says why', async () => {
     signIn();
     const t = await showSuggest(publicSite());
-    expect(textIn(t)).toContain('Change something or write a note to send it.');
+    expect(textIn(t)).toContain(NOTHING);
     expect(saveButton(t, 'Send suggestion').props.accessibilityState).toMatchObject({ disabled: true });
     await act(async () => onPressOf(saveButton(t, 'Send suggestion'))());
     expect(mockQueue).not.toHaveBeenCalled();
 
     await type(t, 'Note', 'The entry is from the north.');
-    expect(textIn(t)).not.toContain('Change something or write a note to send it.');
+    expect(textIn(t)).not.toContain(NOTHING);
     expect(saveButton(t, 'Send suggestion').props.accessibilityState).toMatchObject({ disabled: false });
     await type(t, 'Note', '  ');
     expect(saveButton(t, 'Send suggestion').props.accessibilityState).toMatchObject({ disabled: true });
@@ -2541,25 +2826,29 @@ describe('suggest a correction', () => {
     expect(saveButton(t, 'Send suggestion').props.accessibilityState).toMatchObject({ disabled: false });
   });
 
-  it('Send queues only what changed with the note, marks it sent and closes', async () => {
+  it('Send queues only what changed with the note, saves it as the diver’s, marks it sent and closes', async () => {
     signIn();
     const t = await showSuggest(publicSite());
     await type(t, 'Name', 'Blue Eye');
     await type(t, 'Note', 'Local name.');
     await press(t, 'Send suggestion');
+    expect(mockSaveOwn).toHaveBeenCalledWith(expect.anything(), 'site', 'site-1', { name: 'Blue Eye' }, publicSite());
     expect(mockQueue).toHaveBeenCalledTimes(1);
     expect(mockQueue).toHaveBeenCalledWith(expect.anything(), { kind: 'site', placeId: 'site-1', fields: { name: 'Blue Eye' }, note: 'Local name.' });
     expect(router.back).toHaveBeenCalledTimes(1);
     expect(mockEditSite).not.toHaveBeenCalled();
-    expect(takeSuggestionSent('site-1')).toBe(true);
+    expect(takeSuggestionSent('site-1')).toBe('sent');
   });
 
-  it('a note alone is a suggestion with no fields; a moved position goes as a pair with its country', async () => {
+  it('a note alone is a suggestion with no fields and no version; a moved position goes as a pair with its country', async () => {
     signIn();
     const t = await showSuggest(publicSite());
     await type(t, 'Note', 'It is closed in winter.');
     await press(t, 'Send suggestion');
     expect(mockQueue).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ fields: {}, note: 'It is closed in winter.' }));
+    // Nothing changed, so nothing of the diver's to keep.
+    expect(mockSaveOwn).not.toHaveBeenCalled();
+    expect(takeSuggestionSent('site-1')).toBe('sent');
     await cleanup();
 
     mockCountry.mockResolvedValue('SI');
@@ -2569,6 +2858,7 @@ describe('suggest a correction', () => {
     expect(textIn(moved).filter((line) => line.startsWith('was '))).toHaveLength(1);
     await press(moved, 'Send suggestion');
     expect(mockQueue).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ fields: { latitude: 46, longitude: 14, country: 'SI' }, note: null }));
+    expect(mockSaveOwn).toHaveBeenLastCalledWith(expect.anything(), 'site', 'site-1', { latitude: 46, longitude: 14, country: 'SI' }, publicSite());
   });
 
   it('an untouched altitude that is not a whole figure is not a change, in either unit system', async () => {
@@ -2597,7 +2887,9 @@ describe('suggest a correction', () => {
   it('measures against the row as the page opened, not one a pull changed meanwhile', async () => {
     signIn();
     const t = await showSuggest(publicSite());
-    mockPlaceRow.mockReturnValue({ place: publicSite({ name: 'Blue Hole (renamed)', description: 'Pulled.' }), resolved: true });
+    const pulled = publicSite({ name: 'Blue Hole (renamed)', description: 'Pulled.' });
+    mockPlaceRow.mockReturnValue({ place: pulled, resolved: true });
+    mockPlaceVersion.mockReturnValue({ version: null, publicPlace: pulled, states: new Map(), resolved: true });
     await t.rerender(<NewPlaceScreen kind="site" mode="suggest" id="site-1" />);
     expect(saveButton(t, 'Send suggestion').props.accessibilityState).toMatchObject({ disabled: true });
     await type(t, 'Note', 'x');
@@ -2613,26 +2905,35 @@ describe('suggest a correction', () => {
     await press(t, 'Send suggestion');
     expect(textIn(t)).toContain("Couldn't save that just now. Nothing on the dive has changed.");
     expect(router.back).not.toHaveBeenCalled();
-    expect(takeSuggestionSent('site-1')).toBe(false);
+    expect(takeSuggestionSent('site-1')).toBeNull();
+    await cleanup();
+
+    mockSaveOwn.mockRejectedValue(new Error('disk'));
+    const mine = await showSuggest(publicSite());
+    await press(mine, 'Who sees your changes: Only me');
+    await type(mine, 'Name', 'Blue Eye');
+    await press(mine, 'Save for me');
+    expect(textIn(mine)).toContain("Couldn't save that just now. Nothing on the dive has changed.");
+    expect(router.back).not.toHaveBeenCalled();
+    expect(takeSuggestionSent('site-1')).toBeNull();
   });
 
   it('a centre suggests under its own words and wire names', async () => {
     signIn();
     const t = await showSuggest(publicCentre(), 'center');
-    expect(textIn(t)).toContain('Only what you change is sent, with your note. The centre stays as it is until we accept it.');
+    expect(textIn(t)).toContain(HEAD);
+    expect(textIn(t)).toContain(EVERYONE_LINE);
     await expand(t, 'Contact');
     await type(t, 'Opening hours', 'Daily 9-17');
+    await press(t, 'Who sees your changes: Only me');
+    expect(textIn(t)).toContain(ONLY_ME_CENTRE);
+    await press(t, 'Who sees your changes: Everyone');
     await press(t, 'Send suggestion');
     expect(mockQueue).toHaveBeenCalledWith(expect.anything(), { kind: 'center', placeId: 'centre-1', fields: { opening_hours: 'Daily 9-17' }, note: null });
+    expect(mockSaveOwn).toHaveBeenCalledWith(expect.anything(), 'center', 'centre-1', { opening_hours: 'Daily 9-17' }, publicCentre());
   });
 
-  it('is never a form for a guest, a place in review, a missing place, or one still being read', async () => {
-    // A guest who reaches the route by URL.
-    const guest = await showSuggest(publicSite());
-    expect(textIn(guest)).toContain('Site not found.');
-    expect(has(guest, 'Send suggestion')).toBe(false);
-    await cleanup();
-
+  it('is never a form for a place in review, a missing place, or one still being read', async () => {
     signIn();
     for (const place of [siteRow({ status: 'pending' }), publicSite({ status: 'hidden' }), null]) {
       const t = await showSuggest(place);
@@ -2644,7 +2945,56 @@ describe('suggest a correction', () => {
     expect(textIn(reading)).not.toContain('Site not found.');
     await cleanup();
 
+    // The place as held not read yet: no form, and no answer either.
+    mockPlaceRow.mockReturnValue({ place: publicSite(), resolved: true });
+    mockPlaceVersion.mockReturnValue({ version: null, publicPlace: null, states: new Map(), resolved: false });
+    const holding = await render(<NewPlaceScreen kind="site" mode="suggest" id="site-1" />);
+    expect(has(holding, 'Send suggestion')).toBe(false);
+    expect(textIn(holding)).not.toContain('Site not found.');
+    await cleanup();
+
     const centre = await showSuggest(centreRow(), 'center');
     expect(textIn(centre)).toContain('Centre not found.');
+  });
+
+  it('says nothing for a guest or a diver until the session has answered', async () => {
+    mockUseAuthSession.mockReturnValue({ session: null, resolved: false });
+    const t = await showSuggest(publicSite());
+    expect(has(t, 'Save for me')).toBe(false);
+    expect(has(t, 'Send suggestion')).toBe(false);
+    expect(textIn(t)).not.toContain('Site not found.');
+  });
+
+  it('words the page in Czech', async () => {
+    signIn();
+    setActiveLanguage('cs');
+    try {
+      const t = await showMine();
+      expect(textIn(t)).toContain('Co změníte, uvidíte hned.');
+      expect(textIn(t)).toContain('Kdo uvidí vaše změny');
+      expect(textIn(t)).toContain('Ostatní je uvidí, až je přijmeme. Odešle se jen to, co změníte, a vaše poznámka.');
+      expect(count(t, 'vaše verze')).toBe(1);
+      expect(count(t, 'vaše verze · čeká na schválení')).toBe(1);
+      expect(count(t, 'vaše poloha')).toBe(1);
+      await press(t, 'Kdo uvidí vaše změny: Jen já');
+      expect(textIn(t)).toContain('Uvidíte je jen vy. Nic se neodešle a ostatním lokalita zůstane, jak je.');
+      expect(textIn(t)).toContain('Něco změňte, ať je co uložit.');
+      expect(has(t, 'Uložit pro sebe')).toBe(true);
+      await cleanup();
+
+      mockUseAuthSession.mockReturnValue({ session: null, resolved: true });
+      const guest = await showMine('center');
+      expect(textIn(guest)).toContain('Změny uvidíte jen vy, v tomto telefonu. Navrhnout je všem můžete po přihlášení.');
+      await cleanup();
+
+      signIn();
+      const centre = await showMine('center');
+      await press(centre, 'Kdo uvidí vaše změny: Jen já');
+      expect(textIn(centre)).toContain('Uvidíte je jen vy. Nic se neodešle a ostatním centrum zůstane, jak je.');
+    } finally {
+      // Unmounted first: a language change repaints whatever is still on screen.
+      await cleanup();
+      setActiveLanguage('en');
+    }
   });
 });

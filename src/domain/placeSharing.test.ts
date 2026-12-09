@@ -1,4 +1,4 @@
-import { canSave, sharingLine, type SharingChoice } from './placeSharing';
+import { canSave, sharingLine, suggestLine, type SharingChoice } from './placeSharing';
 import { type PlaceKind } from './placePicker';
 import { type PlaceState } from './placeState';
 
@@ -51,6 +51,13 @@ describe('sharingLine, an edit', () => {
     expect(
       sharingLine({ kind: 'center', mode: 'edit', state: 'inReview', choice: 'onlyMe', trusted: false, hasPosition: true }),
     ).toEqual({ key: 'newPlace.sharing.center.leaveReview', ink: false });
+  });
+});
+
+describe('suggestLine, the Suggest page (#55)', () => {
+  test.each(kinds)('%s: each choice says who sees the changes, in the place’s own words', (kind) => {
+    expect(suggestLine(kind, 'everyone')).toBe(`suggest.sharing.${kind}.everyone`);
+    expect(suggestLine(kind, 'onlyMe')).toBe(`suggest.sharing.${kind}.onlyMe`);
   });
 });
 

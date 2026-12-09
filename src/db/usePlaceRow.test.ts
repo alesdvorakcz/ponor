@@ -11,7 +11,7 @@ import { usePlaceRow } from './usePlaceRow';
 
 /**
  * **One site or centre by id, and whether the read has answered** (#54), since #55 as the diver sees
- * it: the place pages and the Suggest page open on it. Real reads over a real database
+ * it: the Suggest page opens on it (Edit opens on the place as held). Real reads over a real database
  * (`testing/livePlaces.ts`); `placeVersionRowsQuery` is wrapped so a test can hold that read.
  */
 

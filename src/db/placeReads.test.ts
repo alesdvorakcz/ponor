@@ -35,6 +35,8 @@ const MAY_READ_HELD: Record<string, string> = {
   'db/useDiveSite.ts': 'Subscribes to the held row and lays the diver’s version over it in a memo.',
   'db/useDiveCenter.ts': 'Subscribes to the held row and lays the diver’s version over it in a memo.',
   'db/usePlaceRow.ts': 'Subscribes to the held row and lays the diver’s version over it in a memo.',
+  'db/usePlaceVersion.ts':
+    'The place as held beside the diver’s version: the public values a field is measured against, what the Suggest page saves against, and Edit’s own place.',
   'db/exportSource.ts': 'The export’s own catalogue rows are the places as held; the versions go beside them.',
 };
 

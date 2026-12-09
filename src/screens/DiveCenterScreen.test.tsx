@@ -783,12 +783,10 @@ describe('a center’s state and the top row', () => {
     expect(mockSetSharing).not.toHaveBeenCalled();
   });
 
-  it('sends a guest who presses Suggest a correction to the sign-in sheet', async () => {
+  it('opens the Suggest page for a guest too (#55): their changes stay theirs', async () => {
     await show();
     await press('Suggest a correction');
-    expect(screen.getByText(en.translation.suggest.guestSheet)).toBeTruthy();
-    expect(router.push).not.toHaveBeenCalledWith('/center/c1/suggest');
-    await press('Sign in or create an account');
-    expect(router.push).toHaveBeenCalledWith('/account');
+    expect(router.push).toHaveBeenCalledWith('/center/c1/suggest');
+    expect(screen.queryByRole('button', { name: 'Sign in or create an account' })).toBeNull();
   });
 });

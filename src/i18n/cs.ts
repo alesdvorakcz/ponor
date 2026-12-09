@@ -584,21 +584,46 @@ export const cs = {
     suggest: {
       buddy: 'Vaši buddy',
       guide: 'Vaši průvodci',
-      guestSheet: 'Opravy navrhují přihlášení potápěči.',
       head: {
-        site: 'Odešle se jen to, co změníte, a vaše poznámka. Lokalita zůstane, jak je, dokud opravu nepřijmeme.',
-        center: 'Odešle se jen to, co změníte, a vaše poznámka. Centrum zůstane, jak je, dokud opravu nepřijmeme.',
+        site: 'Co změníte, uvidíte hned.',
+        center: 'Co změníte, uvidíte hned.',
+      },
+      headGuest: 'Změny uvidíte jen vy, v tomto telefonu. Navrhnout je všem můžete po přihlášení.',
+      whoSees: 'Kdo uvidí vaše změny',
+      sharing: {
+        site: {
+          everyone: 'Ostatní je uvidí, až je přijmeme. Odešle se jen to, co změníte, a vaše poznámka.',
+          onlyMe: 'Uvidíte je jen vy. Nic se neodešle a ostatním lokalita zůstane, jak je.',
+        },
+        center: {
+          everyone: 'Ostatní je uvidí, až je přijmeme. Odešle se jen to, co změníte, a vaše poznámka.',
+          onlyMe: 'Uvidíte je jen vy. Nic se neodešle a ostatním centrum zůstane, jak je.',
+        },
       },
       note: 'Poznámka',
       noteHint: 'čte ji jen Ponor',
       was: 'původně {{value}}',
       send: 'Odeslat návrh',
+      saveMine: 'Uložit pro sebe',
       nothing: 'Něco změňte nebo napište poznámku, ať je co odeslat.',
+      nothingMine: 'Něco změňte, ať je co uložit.',
       sent: {
-        site: 'Návrh odeslán. Děkujeme — lokalita se změní, až ho přijmeme.',
-        center: 'Návrh odeslán. Děkujeme — centrum se změní, až ho přijmeme.',
+        site: 'Návrh odeslán. Děkujeme — změnu vidíte hned, ostatní ji uvidí, až ji přijmeme.',
+        center: 'Návrh odeslán. Děkujeme — změnu vidíte hned, ostatní ji uvidí, až ji přijmeme.',
+      },
+      saved: {
+        site: 'Uloženo pro vás. Ostatní lokalitu vidí dál tak, jak byla.',
+        center: 'Uloženo pro vás. Ostatní centrum vidí dál tak, jak bylo.',
       },
     } satisfies Record<InlineSuggestedField, string> & Record<string, unknown>,
+
+    /** Vlastní verze veřejného místa (#55) — viz `en.ts`. */
+    ownVersion: {
+      yours: 'vaše verze',
+      waiting: 'vaše verze · čeká na schválení',
+      positionYours: 'vaše poloha',
+      positionWaiting: 'vaše poloha · čeká na schválení',
+    },
 
     /** Vysvětlivky z issue #46 — viz `en.ts`. */
     info: {

@@ -1678,12 +1678,12 @@ describe('a site’s state and the top row', () => {
 
   it('shows the sent line once, after a suggestion, and not on the next visit', async () => {
     mockViewer.mockReturnValue(ME);
-    const sent = 'Suggestion sent. Thank you — the site changes once we accept it.';
+    const sent = 'Suggestion sent. Thank you — you see your change now, everyone else once we accept it.';
     await show();
     expect(screen.queryByText(sent)).toBeNull();
     await cleanup();
 
-    markSuggestionSent('s1');
+    markSuggestionSent('s1', 'sent');
     await show();
     expect(screen.getByText(sent)).toBeTruthy();
     await cleanup();
@@ -1693,7 +1693,7 @@ describe('a site’s state and the top row', () => {
     await cleanup();
 
     // A suggestion for another place is not this one's to say.
-    markSuggestionSent('elsewhere');
+    markSuggestionSent('elsewhere', 'sent');
     await show();
     expect(screen.queryByText(sent)).toBeNull();
   });
@@ -1753,12 +1753,10 @@ describe('a site’s state and the top row', () => {
     expect(mockSetSharing).not.toHaveBeenCalled();
   });
 
-  it('sends a guest who presses Suggest a correction to the sign-in sheet', async () => {
+  it('opens the Suggest page for a guest too (#55): their changes stay theirs', async () => {
     await show();
     await press('Suggest a correction');
-    expect(screen.getByText(en.translation.suggest.guestSheet)).toBeTruthy();
-    expect(router.push).not.toHaveBeenCalledWith('/site/s1/suggest');
-    await press('Sign in or create an account');
-    expect(router.push).toHaveBeenCalledWith('/account');
+    expect(router.push).toHaveBeenCalledWith('/site/s1/suggest');
+    expect(screen.queryByRole('button', { name: 'Sign in or create an account' })).toBeNull();
   });
 });

@@ -3,8 +3,10 @@ import {
   countQueuedSuggestions,
   dropQueuedSuggestion,
   queueSuggestion,
+  queuedSuggestionRowsQuery,
   queuedSuggestions,
   queuedSuggestionsCountQuery,
+  toQueuedSuggestions,
   wipeQueuedSuggestions,
 } from './suggestionQueue';
 import { createTestDb, type TestDb } from './testDb';
@@ -77,6 +79,17 @@ describe('the queue', () => {
   it('is counted by the live query the indicator watches', async () => {
     await queueSuggestion(db, suggestion);
     expect(await queuedSuggestionsCountQuery(db)).toHaveLength(1);
+  });
+
+  it('is read live by the builder the place hooks watch, decoded as the one-shot read decodes it (#55)', async () => {
+    await queueSuggestion(db, suggestion);
+    await queueSuggestion(db, { ...suggestion, placeId: 'site-2', fields: {} });
+    expect(toQueuedSuggestions(await queuedSuggestionRowsQuery(db))).toEqual(await queuedSuggestions(db));
+  });
+
+  it('reads a row whose fields are not an object as none', () => {
+    const row = { id: 'q1', kind: 'center', placeId: 'c1', fields: '[1]', note: null, createdAt: '2026-12-09T00:00:00.000Z' };
+    expect(toQueuedSuggestions([row, { ...row, id: 'q2', fields: 'not json' }]).map((entry) => entry.fields)).toEqual([{}, {}]);
   });
 
   it('wipes every row', async () => {

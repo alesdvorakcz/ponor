@@ -48,9 +48,16 @@ export async function queueSuggestion(db: Db, suggestion: NewSuggestion): Promis
   return id;
 }
 
-/** What is waiting, oldest first. */
-export async function queuedSuggestions(db: Db): Promise<QueuedSuggestion[]> {
-  const rows = await db.select().from(queue).orderBy(asc(queue.createdAt), asc(queue.id));
+/**
+ * What is waiting, oldest first, as a builder — `queuedSuggestions` awaits it, and a `useLiveQuery`
+ * caller (`usePlaceVersion`, #55: a field the diver suggested waits for approval) needs the builder.
+ */
+export function queuedSuggestionRowsQuery(db: Db) {
+  return db.select().from(queue).orderBy(asc(queue.createdAt), asc(queue.id));
+}
+
+/** Raw rows to suggestions — one decoder for the one-shot read and the live one. */
+export function toQueuedSuggestions(rows: readonly (typeof queue.$inferSelect)[]): QueuedSuggestion[] {
   return rows.map((row) => ({
     id: row.id,
     kind: row.kind === 'center' ? 'center' : 'site',
@@ -59,6 +66,11 @@ export async function queuedSuggestions(db: Db): Promise<QueuedSuggestion[]> {
     note: row.note,
     createdAt: row.createdAt,
   }));
+}
+
+/** What is waiting, oldest first. */
+export async function queuedSuggestions(db: Db): Promise<QueuedSuggestion[]> {
+  return toQueuedSuggestions(await queuedSuggestionRowsQuery(db));
 }
 
 /** A row that is not an object (it never is, since only this file writes it) reads as no fields. */

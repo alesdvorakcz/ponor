@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 
 import type { ExportedPlaceVersion } from '../domain/dataExport';
 import type { PlaceKind } from '../domain/placePicker';
-import { placeFieldKey, sameValue } from '../domain/suggestion';
+import { fieldsUnlike } from '../domain/suggestion';
 import type { DiveCenter, DiveSite, OwnVersion } from '../domain/types';
 import {
   applyPulledRows,
@@ -102,31 +102,6 @@ async function rowOf(db: Db, id: string) {
   return rows.at(0) ?? null;
 }
 
-/** `fields` with every field that equals the public place's dropped; the position goes as a pair. */
-function foldedFields(
-  kind: PlaceKind,
-  fields: Readonly<Record<string, unknown>>,
-  publicPlace: DiveSite | DiveCenter,
-): Record<string, unknown> {
-  const was = publicPlace as unknown as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  for (const [wire, value] of Object.entries(fields)) {
-    if ((POSITION as readonly string[]).includes(wire)) continue;
-    const key = placeFieldKey(kind, wire);
-    if (!sameValue(key, was[key], value)) out[wire] = value;
-  }
-  const [lat, lon] = POSITION;
-  const hasPosition = lat in fields || lon in fields;
-  if (hasPosition) {
-    const samePosition = fields[lat] === was[lat] && fields[lon] === was[lon];
-    if (!samePosition) {
-      out[lat] = fields[lat];
-      out[lon] = fields[lon];
-    }
-  }
-  return out;
-}
-
 /** Same document, key order aside — a save that arrives at what is already stored writes nothing. */
 function sameFields(a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>): boolean {
   const left = Object.keys(a).sort();
@@ -150,7 +125,9 @@ export async function saveOwnChanges(
 ): Promise<void> {
   const row = await rowOf(db, placeId);
   const held = row !== null && row.deletedAt === null && isPlainObject(row.fields) ? row.fields : {};
-  const next = foldedFields(kind, { ...held, ...changed }, publicPlace);
+  // Every field that now equals the public place's is dropped, the position as a pair (`fieldsUnlike`,
+  // the one rule the Suggest page also sends by).
+  const next = fieldsUnlike(kind, { ...held, ...changed }, publicPlace);
   await writeFields(db, kind, placeId, row, held, next);
 }
 
