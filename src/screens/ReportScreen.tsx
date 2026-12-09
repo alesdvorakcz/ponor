@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { KeyboardAvoidingView, Platform, Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -61,6 +61,10 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
   const [reason, setReason] = useState<ReportReason | ''>('');
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
+  // Set and read in the press itself: `shut` comes from the render that drew the button, so two
+  // taps before the next render would each queue the report and go back, and the second back
+  // would pop the place's page (the final review). Cleared only when the write fails.
+  const inFlight = useRef(false);
 
   const cancel = (
     <Pressable style={styles.newPlaceBack} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back.cancelLabel')}>
@@ -106,12 +110,14 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
   const name = place.name ?? (kind === 'site' ? unnamedSite() : unnamedCenter());
 
   const send = async () => {
-    if (shut || reason === '') return;
+    if (shut || reason === '' || inFlight.current) return;
+    inFlight.current = true;
     setSending(true);
     try {
       await queueReport(db, { kind, placeId: place.id, reason, note: noteText === '' ? null : noteText });
     } catch {
       // The write failed (a full disk): stay on the page with the choice kept, so Send can be pressed again.
+      inFlight.current = false;
       setSending(false);
       return;
     }

@@ -11,6 +11,7 @@ import { useSuspended } from '../db/useSuspended';
 import { SUPPORT_EMAIL } from '../domain/support';
 import { takeSuggestionSent } from '../domain/suggestion';
 import { setActiveLanguage } from '../i18n';
+import { doubleTap } from '../testing/doubleTap';
 import ReportScreen from './ReportScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -127,6 +128,34 @@ it('sends: queues the report, marks the place, goes back', async () => {
   // The place's page takes the mark once.
   expect(takeSuggestionSent('s1')).toBe('reported');
   expect(takeSuggestionSent('s1')).toBeNull();
+});
+
+/** Two taps before the first one's render: without the synchronous ref each queues the report and
+ * goes back, and the second back pops the place's page. The taps land with no render between them
+ * (`doubleTap`), so the second meets the button as the first found it, and only the ref turns it away. */
+it('sends once and goes back once for a double tap', async () => {
+  let resolve = () => {};
+  mockQueue.mockImplementation(() => new Promise<string>((r) => { resolve = () => { r('q1'); }; }));
+  await render(<ReportScreen kind="site" id="s1" />);
+  await fireEvent.press(screen.getByText('Spam or ads'));
+  await doubleTap(sendButton());
+  await act(async () => {
+    resolve();
+  });
+  expect(mockQueue).toHaveBeenCalledTimes(1);
+  expect(router.back).toHaveBeenCalledTimes(1);
+});
+
+it('a write that fails keeps the page, and Send can be pressed again', async () => {
+  mockQueue.mockRejectedValueOnce(new Error('disk full'));
+  await render(<ReportScreen kind="site" id="s1" />);
+  await fireEvent.press(screen.getByText('Spam or ads'));
+  await fireEvent.press(sendButton());
+  expect(router.back).not.toHaveBeenCalled();
+  expect(quiet()).toBe(false);
+  await fireEvent.press(sendButton());
+  expect(mockQueue).toHaveBeenCalledTimes(2);
+  expect(router.back).toHaveBeenCalledTimes(1);
 });
 
 it('an empty note goes as null', async () => {
