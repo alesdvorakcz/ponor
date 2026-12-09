@@ -223,7 +223,7 @@ export function validateDraft(draft, entry) {
         }
       }
       if (f.field === 'name') {
-        if (f.reason === 'translation') errors.push(`${at}.reason translation: a translation of a right name is an alt_name, not a name`);
+        if (f.reason === 'translation') errors.push(`${at}.reason translation: a translation of a right name is an alt_name, not a name (an entry's name that is itself a translation nobody uses has reason description)`);
         else if (!NAME_REASONS.includes(f.reason)) errors.push(`${at}.reason for name must be one of ${NAME_REASONS.join('/')}`);
         else if (f.reason === 'other_script' && inLatinLetters(entry.name ?? '')) {
           errors.push(`${at}.reason other_script does not fit: ${JSON.stringify(entry.name)} is in Latin letters`);

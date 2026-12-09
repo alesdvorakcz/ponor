@@ -135,12 +135,12 @@ changes nothing on the server, where the note stays until the admin closes it.
 
 | File | What it does |
 |---|---|
-| `page.mjs` | the page reader the researcher must use: robots.txt, refusals, HTML and PDF to text, a 30-day cache, `--part`, `--find` |
+| `page.mjs` | the page reader the researcher must use: robots.txt, refusals, HTML and PDF to text, a 30-day cache, `--part`, `--find`; with `--site <key>` it appends each page it cannot read, and why, to `work/<file>.reads.jsonl` (#129) |
 | `queue.mjs` | builds `queue.jsonl` from Overpass and `scripts/osm/classify.mjs`, in tier order |
 | `next.mjs` | picks and claims the next sites for a batch, each with the stage it resumes at; claims nothing when the agents' scripts cannot start |
 | `preflight.mjs` | loads the scripts the agents run, so a checkout missing a package (`npm install` not run after a pull) stops the batch before it claims a site |
-| `check.mjs` | checks a draft's quotes on their pages, applies the publishing rules, derives values and the verdict |
-| `finish.mjs` | validates the writer's texts (caps, sources, copy guard, schema) and writes `sites/<file>.json` |
+| `check.mjs` | checks a draft's quotes on their pages, applies the publishing rules, derives values and the verdict; a `name` fact must give its `reason`, may not be a translation of a right name, and keeps the part an entry names after its last comma (#129) |
+| `finish.mjs` | validates the writer's texts (caps, sources, copy guard, schema) and writes `sites/<file>.json`, with the site's unreadable pages in `effort.unreadable` (one per URL); removes the work files, the reads log included |
 | `fail.mjs` | records a site's failure and frees its claim; records nothing when the agents' scripts cannot start, as that is the machine's failure |
 | `release.mjs` | hands a site whose web search was refused back to the queue, with no failure logged |
 | `commit.mjs` | commits and pushes the waiting results in `ponor-research` |
