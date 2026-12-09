@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 
+import type { ExportedPlaceVersion } from '../domain/dataExport';
 import type { PlaceKind } from '../domain/placePicker';
 import { placeFieldKey, sameValue } from '../domain/suggestion';
 import type { DiveCenter, DiveSite, OwnVersion } from '../domain/types';
@@ -72,6 +73,17 @@ export function toOwnVersions(rows: unknown[]): OwnVersion[] {
 
 export async function listOwnVersions(db: Db): Promise<OwnVersion[]> {
   return toOwnVersions(await placeVersionRowsQuery(db));
+}
+
+/** Every live version as held, with its stamps and flag — what the export carries (#55). */
+export async function listHeldVersions(db: Db): Promise<ExportedPlaceVersion[]> {
+  const rows = await placeVersionRowsQuery(db);
+  return rows.flatMap((row) => {
+    const version = toOwnVersion(row);
+    return version === null
+      ? []
+      : [{ ...version, createdAt: row.createdAt, updatedAt: row.updatedAt, deletedAt: row.deletedAt, dirty: row.dirty }];
+  });
 }
 
 export async function getOwnVersion(db: Db, id: string): Promise<OwnVersion | null> {

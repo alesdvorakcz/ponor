@@ -45,6 +45,7 @@ const source = (over: Partial<ExportSource> = {}): ExportSource => ({
   gearItems: [],
   diveSites: [],
   diveCenters: [],
+  placeVersions: [],
   divesBefore: 0,
   exportedAt: '2026-09-06T08:30:00.000Z',
   exportedOn: '2026-09-06',
@@ -390,7 +391,7 @@ describe('jsonExport', () => {
       text.startsWith(
         '{\n' +
           '  "format": "ponor-logbook-export",\n' +
-          '  "version": 3,\n' +
+          '  "version": 4,\n' +
           '  "exportedAt": "2026-09-06T08:30:00.000Z",\n' +
           '  "units": "si",\n' +
           '  "divesBefore": 100,\n',
@@ -465,6 +466,28 @@ describe('jsonExport', () => {
     expect(parsed.diveSites[0]?.altNames).toEqual(['Teti wreck']);
     expect(parsed.diveSites[0]?.siteTypes).toEqual(['wreck']);
     expect(parsed.diveCenters[0]?.services).toEqual(['air']);
+  });
+
+  it('the export version is 4', () => {
+    expect(JSON.parse(jsonExport(source()).text).version).toBe(4);
+  });
+
+  it('carries each live place version as held, without the dirty flag (#55)', () => {
+    const version = {
+      id: 'place-1',
+      kind: 'site' as const,
+      fields: { name: 'Kotelna II', latitude: 50.1, longitude: 14.4 },
+      waiting: { name: 'suggestion-1' },
+      createdAt: '2026-08-01T00:00:00.000Z',
+      updatedAt: '2026-08-02T00:00:00.000Z',
+      deletedAt: null,
+      dirty: true,
+    };
+    const parsed = JSON.parse(jsonExport(source({ placeVersions: [version] })).text) as {
+      placeVersions: unknown[];
+    };
+    const { dirty: _dirty, ...expected } = version;
+    expect(parsed.placeVersions).toEqual([expected]);
   });
 
   it('carries the diver’s gear items, retired ones included, without the sync flag (#58)', () => {

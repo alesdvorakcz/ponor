@@ -5,6 +5,7 @@ import { listCertifications } from './certifications';
 import { listDiveSamples } from './diveSamples';
 import { listDives } from './dives';
 import { listGearItems } from './gearItems';
+import { listHeldVersions } from './placeVersions';
 import { divesBeforeQuery, readDivesBefore } from './settings';
 import type { Db } from './types';
 
@@ -26,7 +27,7 @@ import type { Db } from './types';
  *
  * ── One rejection loses the whole export, deliberately ────────────────────────────────────
  *
- * The seven reads go out together and **a single failure rejects all of them**. There is no
+ * The eight reads go out together and **a single failure rejects all of them**. There is no
  * per-table `catch`, no "export what we could", and no partial result: a file that is missing
  * a diver's certifications but looks like a complete logbook is worse than no file at all,
  * because they keep it and throw away the original. §1's "never block" binds on the *logging*
@@ -56,7 +57,7 @@ import type { Db } from './types';
  * (`softDeleteDive` tombstones both), so this needs no extra join to keep the two in step.
  */
 export async function readExportSource(db: Db, ownerId: string | null): Promise<ExportSource> {
-  const [dives, diveSamples, certifications, gearItems, diveSites, diveCenters, divesBeforeRows] =
+  const [dives, diveSamples, certifications, gearItems, diveSites, diveCenters, placeVersions, divesBeforeRows] =
     await Promise.all([
       listDives(db),
       listDiveSamples(db),
@@ -65,6 +66,8 @@ export async function readExportSource(db: Db, ownerId: string | null): Promise<
       listGearItems(db),
       listHeldDiveSites(db),
       listHeldDiveCenters(db),
+      // The diver's own versions of public places, live ones, as held (#55).
+      listHeldVersions(db),
       divesBeforeQuery(db),
     ]);
   return {
@@ -74,6 +77,7 @@ export async function readExportSource(db: Db, ownerId: string | null): Promise<
     gearItems,
     diveSites: diveSites.filter((site) => isOwnCatalogueRow(site, ownerId)),
     diveCenters: diveCenters.filter((center) => isOwnCatalogueRow(center, ownerId)),
+    placeVersions,
     divesBefore: readDivesBefore(divesBeforeRows),
     exportedAt: new Date().toISOString(),
     exportedOn: todayCalendarDate(),

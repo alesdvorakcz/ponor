@@ -170,6 +170,27 @@ describe('readExportSource', () => {
     expect(source.diveCenters.map((center) => center.name)).toEqual(['Ponorka']);
   });
 
+  it('carries each live version of the diver’s own as held, and leaves out an emptied one (#55)', async () => {
+    await applyPulledDiveSites(db, [pulledSite({ id: 'public-1', name: 'Kotelna' }), pulledSite({ id: 'public-2', name: 'Lom' })]);
+    await saveOwnChanges(db, 'site', 'public-1', { name: 'Kotelna II' }, { ...pulledSite({ id: 'public-1', name: 'Kotelna' }), dirty: false });
+    await saveOwnChanges(db, 'site', 'public-2', { name: 'Lom II' }, { ...pulledSite({ id: 'public-2', name: 'Lom' }), dirty: false });
+    await saveOwnChanges(db, 'site', 'public-2', { name: 'Lom' }, { ...pulledSite({ id: 'public-2', name: 'Lom' }), dirty: false });
+
+    const source = await readExportSource(db, 'me');
+
+    expect(source.placeVersions).toHaveLength(1);
+    expect(source.placeVersions[0]).toMatchObject({
+      id: 'public-1',
+      kind: 'site',
+      fields: { name: 'Kotelna II' },
+      waiting: {},
+      deletedAt: null,
+      dirty: true,
+    });
+    expect(typeof source.placeVersions[0]?.createdAt).toBe('string');
+    expect(typeof source.placeVersions[0]?.updatedAt).toBe('string');
+  });
+
   it('exports a site created on this device that has not been pushed yet', async () => {
     // `created_by` is the server's (db/catalogue.ts's SERVER_AUTHORED), so this row has none —
     // and it is the one an export would most obviously lose.

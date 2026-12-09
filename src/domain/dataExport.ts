@@ -9,6 +9,7 @@ import type {
   DiveCenter,
   DiveSite,
   GearItem,
+  OwnVersion,
   Tank,
 } from './types';
 import { wordsOf } from './words';
@@ -78,7 +79,8 @@ import { wordsOf } from './words';
  *
  * ── What is exported at all ───────────────────────────────────────────────────────────────
  *
- * The diver's own data: dives, certifications, gear items (#58), and the community sites and
+ * The diver's own data: dives, certifications, gear items (#58), their own versions of public
+ * places (#55), and the community sites and
  * centres **they created** (`isOwnCatalogueRow` below). Not the rest of the catalogue — those
  * rows are everybody's, and a copy of them is not this diver's data under Art. 20.
  *
@@ -115,6 +117,18 @@ export interface ExportedDiveSample {
 }
 
 /**
+ * One of the diver's own versions of a public place (#55), as held: the `OwnVersion` plus the
+ * three stamps and the sync flag, the same way `ExportedDiveSample` carries its row. Live rows
+ * only, like every other private table here; `dirty` goes at `jsonExport`'s boundary.
+ */
+export interface ExportedPlaceVersion extends OwnVersion {
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly deletedAt: string | null;
+  readonly dirty: boolean;
+}
+
+/**
  * Everything an export is made of, already read. `db/exportSource.ts` builds it.
  *
  * `divesBefore` is deliberately `unknown` rather than `number`, for `assignDiveNumbers`' own
@@ -132,6 +146,9 @@ export interface ExportSource {
   readonly gearItems: readonly GearItem[];
   readonly diveSites: readonly DiveSite[];
   readonly diveCenters: readonly DiveCenter[];
+  /** The diver's own versions of public places (#55), live ones, as held — beside the places
+   * of theirs that are in `diveSites` / `diveCenters`, and not laid over them. */
+  readonly placeVersions: readonly ExportedPlaceVersion[];
   readonly divesBefore: unknown;
   /** The instant the export was taken, in `stampLocalWrite`'s own spelling. */
   readonly exportedAt: string;
@@ -455,8 +472,9 @@ function withStableStatus(dive: Dive) {
 /** What the JSON says it is, so a tool reading one in five years knows what it has. */
 const EXPORT_FORMAT = 'ponor-logbook-export';
 /** 2: the `gearPresets` collection is gone (#44) — a v1 file carries one a v2 reader must ignore.
- * 3: the `gearItems` collection arrives, and a dive's `equipment` words become `gear` ids (#58). */
-const EXPORT_VERSION = 3;
+ * 3: the `gearItems` collection arrives, and a dive's `equipment` words become `gear` ids (#58).
+ * 4: the `placeVersions` collection arrives — the diver's own versions of public places (#55). */
+const EXPORT_VERSION = 4;
 
 /**
  * **The faithful file: every row of the diver's own data, every column, SI as stored.**
@@ -489,6 +507,7 @@ export function jsonExport(source: ExportSource): ExportFile {
     gearItems: source.gearItems.map(withoutDirtyFlag),
     diveSites: source.diveSites.map(withoutDirtyFlag),
     diveCenters: source.diveCenters.map(withoutDirtyFlag),
+    placeVersions: source.placeVersions.map(withoutDirtyFlag),
   };
   return {
     name: `${JSON_NAME}-${source.exportedOn}.json`,
