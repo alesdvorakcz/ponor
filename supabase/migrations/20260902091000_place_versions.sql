@@ -2,10 +2,17 @@
 --
 -- A diver may keep their own values for a public site or centre ("Only me") without asking anyone:
 -- the place stays as everyone sees it, and the diver reads their own values over it. This file holds
--- the table those values live in, its rules, and the one comparison the rest of #55 shares.
+-- the table those values live in, its rules, the one comparison the rest of #55 shares, and what
+-- keeps a version right when a suggestion is filed or closed and when a public place changes.
 --
 --   place_versions      one row per diver per place they hold a version of — private
 --   place_value_equal   whether two values of one field are the same value, by the phone's rule
+--   mark_version_waiting, clear_version_marks, write_late_version, move_place_versions
+--                       a suggestion marks the sender's version, closing it clears the marks, a late
+--                       edit becomes a version, a merge moves versions — for files 6 and 10
+--   forget_suggestion_marks, fold_place_versions
+--                       the triggers: a deleted suggestion takes its marks; a value that now
+--                       matches the public place folds away
 --
 -- THE TABLE. The key is `(user_id, id)`: `id` is the PLACE's own id (a site's or a centre's), so two
 -- divers may hold a version of one place and each row is found by who and which place, with no id of
@@ -116,3 +123,306 @@ end $$;
 -- the push runs as its caller and calls this.
 revoke all on function public.place_value_equal(text, jsonb, jsonb) from public, anon, authenticated;
 grant execute on function public.place_value_equal(text, jsonb, jsonb) to authenticated;
+
+
+-- ─── The server keeps a version right (#55) ──────────────────────────────────────────────────
+--
+-- `waiting` is the server's word (the phone never writes it), so the server says how a suggestion
+-- ended: a suggestion marks the fields of the sender's version it proposes (file 6), applying or
+-- declining it takes its marks away (file 10), and so does deleting it (a trigger below). A late
+-- edit of a place that went public becomes the editor's version, waiting (file 10's
+-- `file_late_edit`), and a merge moves versions to the survivor (`merge_place`). Whenever a public
+-- place changes, by any of those or by hand, a version's field that now equals the place's value
+-- folds away (the trigger at the end).
+--
+-- THE POSITION IS ONE VALUE. A version holds it as the `latitude` / `longitude` pair, and the
+-- phone reads a version holding one of the two as no position of the diver's. So the pair is
+-- marked together (both the suggestion's), folded together (both equal to the place's), gained
+-- together in a merge (when the survivor's version holds neither), and a late edit of one
+-- coordinate is completed with the place's other one, which is the one the diver kept.
+--
+-- Every function here runs as its owner: each writes a row of a diver the caller is not (the
+-- suggester's, every holder's), and the client roles have no grant on any of them. They are
+-- called by file 6's and file 10's `security definer` functions and fired by the two triggers.
+-- None raises on a version it cannot read (`fields` or `waiting` that is not an object, written by
+-- hand): a version must never fail a diver's push, an import, or the admin's action.
+
+-- The fields of `p_fields` that `p_user`'s live version of `p_place` holds with the same value get
+-- `waiting[field] = p_edit`. A field the version does not hold, or holds with another value (the
+-- diver changed it after sending), is not marked; no version, or a tombstone, marks nothing.
+create or replace function public.mark_version_waiting(p_user uuid, p_place uuid, p_fields jsonb, p_edit uuid)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_marks jsonb;
+begin
+  if jsonb_typeof(p_fields) is distinct from 'object' then
+    return;
+  end if;
+
+  select coalesce(jsonb_object_agg(f.key, to_jsonb(p_edit)), '{}'::jsonb)
+    into v_marks
+    from public.place_versions as v
+    cross join lateral jsonb_each(p_fields) as f
+   where v.user_id = p_user and v.id = p_place and v.deleted_at is null
+     and case when f.key in ('latitude', 'longitude')
+              then v.fields ? 'latitude' and v.fields ? 'longitude'
+               and p_fields ? 'latitude' and p_fields ? 'longitude'
+               and public.place_value_equal('latitude', v.fields -> 'latitude', p_fields -> 'latitude')
+               and public.place_value_equal('longitude', v.fields -> 'longitude', p_fields -> 'longitude')
+              else v.fields ? f.key and public.place_value_equal(f.key, v.fields -> f.key, f.value) end;
+
+  if v_marks <> '{}'::jsonb then
+    update public.place_versions as v
+       set waiting = (case when jsonb_typeof(v.waiting) = 'object' then v.waiting else '{}'::jsonb end)
+                     || v_marks,
+           updated_at = now()
+     where v.user_id = p_user and v.id = p_place and v.deleted_at is null;
+  end if;
+end;
+$$;
+
+-- Every mark carrying `p_edit` leaves `p_user`'s version of `p_place`, which is stamped when one
+-- did. The suggestion was applied, declined or deleted; the field stays the diver's, no longer
+-- waiting, unless the place now holds the same value (the fold takes it then).
+create or replace function public.clear_version_marks(p_user uuid, p_place uuid, p_edit uuid)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  update public.place_versions as v
+     set waiting = coalesce((select jsonb_object_agg(w.key, w.value)
+                               from jsonb_each(v.waiting) as w
+                              where w.value is distinct from to_jsonb(p_edit)), '{}'::jsonb),
+         updated_at = now()
+   where v.user_id = p_user and v.id = p_place
+     and exists (select 1
+                   from jsonb_each(case when jsonb_typeof(v.waiting) = 'object'
+                                        then v.waiting else '{}'::jsonb end) as w
+                  where w.value = to_jsonb(p_edit));
+end;
+$$;
+
+-- A late edit (#54) becomes `p_user`'s version of `p_place`, waiting on it: the version is made,
+-- or its tombstone revived (holding the late fields alone), or a live one takes the late fields
+-- over its own; each late field is marked with `p_edit`. `p_kind` is the version's word, `site` or
+-- `center`; `file_late_edit` translates its `centre`. Its fields are already held to the allow-list.
+create or replace function public.write_late_version(
+  p_user uuid, p_kind text, p_place uuid, p_fields jsonb, p_edit uuid
+)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_fields jsonb := p_fields;
+  v_place jsonb;
+  v_marks jsonb;
+begin
+  if jsonb_typeof(v_fields) is distinct from 'object' or v_fields = '{}'::jsonb then
+    return;
+  end if;
+
+  -- One coordinate changed: the other is the place's, which the diver's push left as it was.
+  if (v_fields ? 'latitude') <> (v_fields ? 'longitude') then
+    if p_kind = 'site' then
+      select public.sync_site(to_jsonb(p), p.location) into v_place from public.dive_sites as p where p.id = p_place;
+    else
+      select public.sync_site(to_jsonb(p), p.location) into v_place from public.dive_centers as p where p.id = p_place;
+    end if;
+    v_fields := v_fields || jsonb_build_object(
+      'latitude', coalesce(v_fields -> 'latitude', v_place -> 'latitude'),
+      'longitude', coalesce(v_fields -> 'longitude', v_place -> 'longitude'));
+  end if;
+
+  select jsonb_object_agg(k.key, to_jsonb(p_edit)) into v_marks from jsonb_object_keys(v_fields) as k(key);
+
+  insert into public.place_versions as t (id, user_id, kind, fields, waiting)
+    values (p_place, p_user, p_kind, v_fields, v_marks)
+    on conflict (user_id, id) do update set
+      kind = excluded.kind,
+      fields = (case when t.deleted_at is null and jsonb_typeof(t.fields) = 'object' then t.fields else '{}'::jsonb end)
+               || excluded.fields,
+      waiting = (case when t.deleted_at is null and jsonb_typeof(t.waiting) = 'object' then t.waiting else '{}'::jsonb end)
+                || excluded.waiting,
+      updated_at = now(),
+      deleted_at = null;
+end;
+$$;
+
+-- `merge_place` moved `p_from` into `p_into`. For each diver with a live version of `p_from`: with
+-- no live version of the survivor, theirs is made (or its tombstone revived) holding the merged
+-- version's fields; with one, it gains every field it does not hold (the position only when it
+-- holds neither coordinate) and keeps its own. No mark moves: the merged place's suggestions stay
+-- where they are (#54). Every version of `p_from` then becomes a tombstone holding nothing.
+create or replace function public.move_place_versions(p_from uuid, p_into uuid)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v record;
+  v_held jsonb;
+  v_live boolean;
+  v_gained jsonb;
+begin
+  for v in
+    select f.user_id, f.kind, f.fields
+      from public.place_versions as f
+     where f.id = p_from and f.deleted_at is null and jsonb_typeof(f.fields) = 'object'
+  loop
+    v_held := null;
+    v_live := null;
+    select t.fields, t.deleted_at is null into v_held, v_live
+      from public.place_versions as t where t.user_id = v.user_id and t.id = p_into;
+
+    if v_live is not true or jsonb_typeof(v_held) is distinct from 'object' then
+      insert into public.place_versions as t (id, user_id, kind, fields, waiting)
+        values (p_into, v.user_id, v.kind, v.fields, '{}'::jsonb)
+        on conflict (user_id, id) do update set
+          kind = excluded.kind, fields = excluded.fields, waiting = '{}'::jsonb, updated_at = now(), deleted_at = null;
+    else
+      select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
+        into v_gained
+        from jsonb_each(v.fields) as e
+       where not v_held ? e.key
+         and not (e.key in ('latitude', 'longitude') and (v_held ? 'latitude' or v_held ? 'longitude'));
+      if v_gained <> '{}'::jsonb then
+        update public.place_versions as t
+           set fields = t.fields || v_gained, updated_at = now()
+         where t.user_id = v.user_id and t.id = p_into;
+      end if;
+    end if;
+  end loop;
+
+  update public.place_versions as t
+     set fields = '{}'::jsonb, waiting = '{}'::jsonb, updated_at = now(), deleted_at = now()
+   where t.id = p_from and t.deleted_at is null;
+end;
+$$;
+
+-- ─── forget_suggestion_marks — a suggestion deleted takes its marks ──────────────────────────
+--
+-- A suggestion deleted rather than closed — by `erase_place`, the catalogue reset, or by hand in
+-- Studio — would otherwise leave its sender's field *waiting* for ever, and a waiting field offers
+-- no *Use the public version*. A suggestion of nobody's (the import's, a departed diver's) has no
+-- version to clear, so the trigger does not fire for it.
+create or replace function public.forget_suggestion_marks()
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+as $$
+begin
+  if tg_table_name = 'site_edits' then
+    perform public.clear_version_marks(old.suggested_by, old.site_id, old.id);
+  else
+    perform public.clear_version_marks(old.suggested_by, old.center_id, old.id);
+  end if;
+  return null;
+end;
+$$;
+
+create or replace trigger site_edits_forget_marks
+  after delete on public.site_edits
+  for each row when (old.suggested_by is not null)
+  execute function public.forget_suggestion_marks();
+
+create or replace trigger center_edits_forget_marks
+  after delete on public.center_edits
+  for each row when (old.suggested_by is not null)
+  execute function public.forget_suggestion_marks();
+
+-- ─── fold_place_versions — a value that now matches folds away ──────────────────────────────
+--
+-- Whenever a public place's suggestible column or position changes — an applied suggestion or late
+-- edit, the catalogue import and its reset, a hand edit in Studio — every live version of that place
+-- drops each field that now equals the place's value, with its mark, and is stamped; a version left
+-- with no field becomes a tombstone. It reaches every diver who held that value, not only the one who
+-- suggested it. The place is rendered by `sync_site`, so its keys are the push's (the position as the
+-- pair, a site's sets as `site_types`), and compared by `place_value_equal`. `security definer`: the
+-- rows it changes are other divers'. The trigger's `when` names the columns `suggestible_fields`
+-- allows (`location` for the pair; own_versions.sql ties the two), so an update of anything else
+-- — a status, a stamp, research — does not run it; on a place nobody holds a live version of, which
+-- is nearly every place an import run changes, it is one probe of `place_versions (id)`.
+create or replace function public.fold_place_versions()
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_kind constant text := case tg_table_name when 'dive_sites' then 'site' else 'center' end;
+  v_place jsonb;
+begin
+  if not exists (select 1 from public.place_versions as v where v.id = new.id and v.deleted_at is null) then
+    return null;
+  end if;
+  v_place := public.sync_site(to_jsonb(new), new.location);
+
+  with matched as (
+    select v.user_id, array_agg(f.key) as keys
+      from public.place_versions as v
+      cross join lateral jsonb_each(case when jsonb_typeof(v.fields) = 'object'
+                                         then v.fields else '{}'::jsonb end) as f
+     where v.id = new.id and v.kind = v_kind and v.deleted_at is null
+       and case when f.key in ('latitude', 'longitude')
+                then public.place_value_equal('latitude', v.fields -> 'latitude', v_place -> 'latitude')
+                 and public.place_value_equal('longitude', v.fields -> 'longitude', v_place -> 'longitude')
+                else public.place_value_equal(f.key, f.value, v_place -> f.key) end
+     group by v.user_id
+  )
+  update public.place_versions as v
+     set fields = v.fields - m.keys,
+         waiting = case when v.fields - m.keys = '{}'::jsonb
+                          or jsonb_typeof(v.waiting) is distinct from 'object' then '{}'::jsonb
+                        else v.waiting - m.keys end,
+         updated_at = now(),
+         deleted_at = case when v.fields - m.keys = '{}'::jsonb then now() end
+    from matched as m
+   where v.id = new.id and v.user_id = m.user_id;
+  return null;
+end;
+$$;
+
+create or replace trigger dive_sites_fold_versions
+  after update on public.dive_sites
+  for each row when (
+    (old.name, old.country, old.location, old.salinity, old.water_body, old.entry, old.max_depth_m,
+     old.altitude_m, old.site_types, old.suitable_for, old.alt_names, old.description, old.wreck_name,
+     old.wreck_sunk_year)
+    is distinct from
+    (new.name, new.country, new.location, new.salinity, new.water_body, new.entry, new.max_depth_m,
+     new.altitude_m, new.site_types, new.suitable_for, new.alt_names, new.description, new.wreck_name,
+     new.wreck_sunk_year))
+  execute function public.fold_place_versions();
+
+create or replace trigger dive_centers_fold_versions
+  after update on public.dive_centers
+  for each row when (
+    (old.name, old.country, old.location, old.website, old.address, old.phone, old.email,
+     old.opening_hours, old.services, old.agencies, old.description)
+    is distinct from
+    (new.name, new.country, new.location, new.website, new.address, new.phone, new.email,
+     new.opening_hours, new.services, new.agencies, new.description))
+  execute function public.fold_place_versions();
+
+-- None of these is a client's to call: revoked by name from both client roles as well as PUBLIC
+-- (#60), and granted to nobody. A trigger function needs no grant to fire.
+revoke all on function public.mark_version_waiting(uuid, uuid, jsonb, uuid) from public, anon, authenticated;
+revoke all on function public.clear_version_marks(uuid, uuid, uuid) from public, anon, authenticated;
+revoke all on function public.write_late_version(uuid, text, uuid, jsonb, uuid) from public, anon, authenticated;
+revoke all on function public.move_place_versions(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.forget_suggestion_marks() from public, anon, authenticated;
+revoke all on function public.fold_place_versions() from public, anon, authenticated;

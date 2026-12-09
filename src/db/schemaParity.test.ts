@@ -549,14 +549,26 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       columnDefinitions.filter((column) => /generated\s+(always|by default)\s+as\s+identity/.test(column.definition)),
     ).toEqual([]);
     // The only triggers are #59's two, which cut the community text to its caps and assign
-    // nothing else (textCapsParity.test.ts pins what they may touch), and #54's two, which decide a
-    // place's status and its review columns and nothing else (reviewParity.test.ts). Ids and
-    // timestamps stay the client's and push_changes'. Any other trigger is refused here by name.
+    // nothing else (textCapsParity.test.ts pins what they may touch), #54's two, which decide a
+    // place's status and its review columns and nothing else (reviewParity.test.ts), and #55's
+    // four, AFTER triggers that write only `place_versions` rows: a deleted suggestion takes its
+    // `waiting` marks, and a public place's change folds the versions' matching fields
+    // (supabase/tests/own_versions.sql). The row that fires them keeps its ids and timestamps,
+    // which stay the client's and push_changes'. Any other trigger is refused here by name.
     expect(
       postgres.statements
         .filter((statement) => /^create (or replace )?trigger\b/i.test(statement))
         .map((statement) => /^create (?:or replace )?trigger (\S+)/i.exec(statement)?.[1]?.toLowerCase()),
-    ).toEqual(['dive_sites_text_caps', 'dive_centers_text_caps', 'dive_sites_review_status', 'dive_centers_review_status']);
+    ).toEqual([
+      'dive_sites_text_caps',
+      'dive_centers_text_caps',
+      'dive_sites_review_status',
+      'dive_centers_review_status',
+      'site_edits_forget_marks',
+      'center_edits_forget_marks',
+      'dive_sites_fold_versions',
+      'dive_centers_fold_versions',
+    ]);
   });
 
   it('lets a client-supplied created_at and updated_at stand (§2.5, §6)', () => {

@@ -52,11 +52,17 @@ const CATALOGUE_FILE = '20260902090500_catalogue_rpcs.sql';
 const SYNC_FILE = '20260902090300_sync_rpcs.sql';
 const SCHEMA_FILE = '20260902090100_schema.sql';
 const REVIEW_FILE = '20260902090900_review.sql';
+const VERSIONS_FILE = '20260902091000_place_versions.sql';
 const EXTENSIONS_FILE = '20260902090000_extensions.sql';
 
 const rpc = parseFunctionSql(readMigrationFile(CATALOGUE_FILE));
 const sync = parseFunctionSql(readMigrationFile(SYNC_FILE));
 const review = parseFunctionSql(readMigrationFile(REVIEW_FILE));
+// File 11's function names only: its `place_value_equal` holds an E'' literal this reader is not
+// taught, and the names are all the sweep below needs of it.
+const versionFunctions = [...readMigrationFile(VERSIONS_FILE).matchAll(/^create or replace function public\.([a-z_]+)\(/gm)].map(
+  (match) => match[1] as string,
+);
 const schema = readMigrations();
 
 function fn(name: string): ParsedFunction {
@@ -1220,11 +1226,14 @@ describe('the names these functions use exist (DESIGN.md §6)', () => {
     // nobody here can reach, and `public.sync_sites` instead of `public.sync_site` would take
     // the whole migration with it. Both sides are read: the names come out of these bodies, and
     // what they are checked against comes out of the schema migration and file 4.
-    // File 10's functions are known too: `delete_account` erases through its `erase_place` (#54).
+    // File 10's functions are known too: `delete_account` erases through its `erase_place` (#54);
+    // and file 11's: the suggest functions mark the sender's version through `mark_version_waiting` (#55).
     const known = new Set([
       ...schema.tables.map((table) => table.name),
       ...[...rpc.functions, ...sync.functions, ...review.functions].map((declared) => declared.name.replace(/^public\./, '')),
+      ...versionFunctions,
     ]);
+    expect(versionFunctions).toContain('mark_version_waiting');
     const referenced = rpc.functions.flatMap((declared) =>
       qualifiedReferences(withoutLiterals(declared.body), 'public'),
     );
