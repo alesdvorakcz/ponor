@@ -1,4 +1,4 @@
-import { SUGGESTIBLE_WIRE_NAMES } from '../domain/suggestion';
+import { PLACE_FIELDS, SUGGESTIBLE_WIRE_NAMES, sameValue } from '../domain/suggestion';
 import {
   matchParen,
   parseFunctionSql,
@@ -1295,5 +1295,45 @@ describe('the phone’s suggestion fields (#54)', () => {
     const server = listed(branch);
     expect(server.length).toBeGreaterThan(10);
     expect([...SUGGESTIBLE_WIRE_NAMES[kind]].sort()).toEqual([...server].sort());
+  });
+});
+
+describe('place_value_equal and sameValue (#55)', () => {
+  const body = readMigrationFile(VERSIONS_FILE);
+  const fnText = body.slice(body.indexOf('function public.place_value_equal('), body.indexOf('revoke all on function public.place_value_equal'));
+
+  it('place_value_equal’s set fields are sameValue’s sets', () => {
+    const listed = fnText.match(/p_field in \(([^)]*)\)/);
+    expect(listed).not.toBeNull();
+    const server = [...(listed?.[1] ?? '').matchAll(/'([A-Za-z_]+)'/g)].map((match) => match[1] as string).sort();
+    const phone = new Set<string>();
+    for (const kind of ['site', 'center'] as const) {
+      for (const [wire, key] of PLACE_FIELDS[kind]) {
+        if (sameValue(key, ['a', 'b'], ['b', 'a'])) {
+          phone.add(wire);
+          phone.add(key);
+        }
+      }
+    }
+    expect(phone.size).toBeGreaterThan(3);
+    expect(server).toEqual([...phone].sort());
+  });
+
+  it('place_value_equal trims the characters JavaScript’s trim does', () => {
+    // The class is spelled twice in the file (leading, trailing), as `[\\u0009-\\u000d...]` inside an E'' literal.
+    const classes = [...fnText.matchAll(/\[((?:\\\\u[0-9a-f]{4}(?:-\\\\u[0-9a-f]{4})?)+)\]\+/g)].map((match) => match[1] as string);
+    expect(classes).toHaveLength(2);
+    expect(classes[0]).toBe(classes[1]);
+    const server = new Set<number>();
+    for (const token of (classes[0] as string).matchAll(/\\\\u([0-9a-f]{4})(?:-\\\\u([0-9a-f]{4}))?/g)) {
+      const low = parseInt(token[1] as string, 16);
+      const high = token[2] ? parseInt(token[2], 16) : low;
+      for (let code = low; code <= high; code += 1) server.add(code);
+    }
+    const phone = new Set<number>();
+    for (let code = 0; code <= 0xffff; code += 1) {
+      if (String.fromCharCode(code).trim() === '') phone.add(code);
+    }
+    expect([...server].sort((x, y) => x - y)).toEqual([...phone].sort((x, y) => x - y));
   });
 });
