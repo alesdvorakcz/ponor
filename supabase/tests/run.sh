@@ -12,8 +12,9 @@
 #          there), seed_upgrade_<SECTION>.sql if it exists, then every ```sql block of
 #          supabase/README.md's *Applying #<SECTION>*, each pasted twice (the snapshot compared
 #          after the second), then the schema dump compared with fresh's, then the test file. Before
-#          that, the section's queries (its checks) run once more after a partial paste — the files
-#          it pastes whole put back as the base has them, rolled back — and must answer otherwise.
+#          that, the section's queries (its checks) run once more on ponor<SECTION>_partial, built
+#          the same way but with the section pasted partially — the files it pastes whole that the
+#          base has left out — and must answer otherwise.
 #          For SECTION=54 only, the #54 steps below are added: files 1–9 on the base, the places
 #          seed_upgrade.sql writes, then the blocks of *Applying #54*, in order and as the owner pastes them: a line
 #          `-- the whole of migrations/<file> …` becomes that file, the list query gives the
@@ -43,7 +44,8 @@ work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 psqlc() { docker exec -i -e PGOPTIONS='-c client_min_messages=warning' "$container" psql -X -q -U postgres "$@"; }
 fail() { echo "FAILED: $1" >&2; [ -n "$2" ] && echo "$2" | sed 's/^/    /' >&2; exit 1; }
 
-psqlc -d postgres -v ON_ERROR_STOP=1 -c "drop database if exists $db with (force)" -c "create database $db" >/dev/null || fail "creating $db"
+fresh_db() { psqlc -d postgres -v ON_ERROR_STOP=1 -c "drop database if exists $db with (force)" -c "create database $db" >/dev/null || fail "creating $db"; }
+fresh_db
 
 apply() { # label file flags...
   local label="$1" f="$2"; shift 2
@@ -64,31 +66,40 @@ else
   base="${PONOR_BASE:-origin/main}"
   files=$(git -C "$root" ls-tree --name-only "$base" supabase/migrations/ | grep '\.sql$' | sort)
   [ -n "$files" ] || fail "no migrations on $base"
-  for f in $files; do
-    git -C "$root" show "$base:$f" > "$work/base.sql" || fail "reading $f on $base"
-    apply "$base: $(basename "$f")" "$work/base.sql" -1
-  done
-  if [ "$section" = 54 ]; then
-    apply "seed: places from before #54" "$dir/seed_upgrade.sql"
-  elif [ -f "$dir/seed_upgrade_$section.sql" ]; then
-    apply "seed: from before #$section" "$dir/seed_upgrade_$section.sql"
-  fi
+  # The project as it stands before the section: the base's files and the seed, on $db.
+  build_base() {
+    for f in $files; do
+      git -C "$root" show "$base:$f" > "$work/base.sql" || fail "reading $f on $base"
+      apply "$base: $(basename "$f")" "$work/base.sql" -1
+    done
+    if [ "$section" = 54 ]; then
+      apply "seed: places from before #54" "$dir/seed_upgrade.sql"
+    elif [ -f "$dir/seed_upgrade_$section.sql" ]; then
+      apply "seed: from before #$section" "$dir/seed_upgrade_$section.sql"
+    fi
+  }
+  build_base
 
-  # The section's ```sql blocks, one file each, a whole-file line replaced by the file.
-  awk -v out="$work/block" -v root="$root" '
-    /^### Applying #'"$section"' / { on = 1; next }
-    on && /^##/ { on = 0 }
-    !on { next }
-    /^```sql$/ { n++; f = sprintf("%s-%02d.sql", out, n); inside = 1; next }
-    inside && /^```$/ { inside = 0; close(f); next }
-    inside && /^-- the whole of migrations\// {
-      file = root "/supabase/" $5
-      if ((getline line < file) <= 0) { print "no such file: " file > "/dev/stderr"; exit 1 }
-      print line > f; while ((getline line < file) > 0) print line > f
-      close(file); next
-    }
-    inside { print > f }
-  ' "$root/supabase/README.md" || fail "reading the sql blocks of *Applying #$section*"
+  # The section's ```sql blocks, one file each, a whole-file line replaced by the file — or, for a
+  # file named in `leave` (space-separated, as `migrations/<file>`), by nothing.
+  cut_blocks() { # out leave
+    awk -v out="$1" -v leave=" $2 " -v root="$root" '
+      /^### Applying #'"$section"' / { on = 1; next }
+      on && /^##/ { on = 0 }
+      !on { next }
+      /^```sql$/ { n++; f = sprintf("%s-%02d.sql", out, n); printf "" > f; inside = 1; next }
+      inside && /^```$/ { inside = 0; close(f); next }
+      inside && /^-- the whole of migrations\// {
+        if (index(leave, " " $5 " ") > 0) next
+        file = root "/supabase/" $5
+        if ((getline line < file) <= 0) { print "no such file: " file > "/dev/stderr"; exit 1 }
+        print line > f; while ((getline line < file) > 0) print line > f
+        close(file); next
+      }
+      inside { print > f }
+    ' "$root/supabase/README.md"
+  }
+  cut_blocks "$work/block" "" || fail "reading the sql blocks of *Applying #$section*"
   blocks=("$work"/block-*.sql)
   [ -f "${blocks[0]}" ] || fail "no sql blocks in supabase/README.md's *Applying #$section*"
   echo "     ${#blocks[@]} sql blocks in *Applying #$section*"
@@ -178,27 +189,33 @@ else
   if [ "$section" = 54 ]; then
     [ -n "$listed_at" ] || fail "no list query in *Applying #54* (its first column is listed_at)"
   elif [ ${#queries[@]} -gt 0 ]; then
-    # The checks must see a partial paste: with the files the section pastes whole put back as the
-    # base has them (a file new in the section stays, as if pasted alone), they must answer
-    # otherwise than after the whole section. Rolled back, and shown to change nothing.
+    # The checks must see a partial paste: on a database built as this one was, the section pasted
+    # without the files it pastes whole that the base has (a file new in the section stays, as if
+    # pasted alone) must answer them otherwise than the whole section does. A database of its own,
+    # because putting a file back as the base has it cannot undo what the section revoked (#60).
     wholes=$(awk '/^### Applying #'"$section"' /{on=1;next} on&&/^##/{on=0} on&&/^-- the whole of migrations\//{print $5}' "$root/supabase/README.md")
-    put_back=()
+    left_out=()
     for f in $wholes; do
-      if git -C "$root" cat-file -e "$base:supabase/$f" 2>/dev/null; then put_back+=("$(basename "$f")"); fi
+      if git -C "$root" cat-file -e "$base:supabase/$f" 2>/dev/null; then left_out+=("$f"); fi
     done
-    [ ${#put_back[@]} -gt 0 ] || fail "*Applying #$section* pastes no file whole that $base has, so there is no partial paste to show"
-    {
-      echo "begin;"; echo '\o /dev/null'
-      for f in "${put_back[@]}"; do git -C "$root" show "$base:supabase/migrations/$f"; done
-      echo '\o'; cat "${queries[@]}"; echo "rollback;"
-    } > "$work/partial.sql"
+    [ ${#left_out[@]} -gt 0 ] || fail "*Applying #$section* pastes no file whole that $base has, so there is no partial paste to show"
     whole=$(cat "${queries[@]}" | psqlc -d "$db" -v ON_ERROR_STOP=1 --csv -f - 2>&1) || fail "the checks after the whole section" "$whole"
-    before=$(snap --data) || fail "snapshot before the partial paste"
-    partial=$(psqlc -d "$db" -v ON_ERROR_STOP=1 --csv -f - < "$work/partial.sql" 2>&1) || fail "the checks after a partial paste" "$partial"
-    after=$(snap --data) || fail "snapshot after the partial paste"
-    [ "$before" = "$after" ] || fail "the partial paste was not rolled back" "$(diff <(echo "$before") <(echo "$after"))"
+    upgraded="$db"; db="ponor${section}_partial"
+    echo "     a partial paste, on $db: *Applying #$section* without ${left_out[*]}"
+    fresh_db
+    apply "shim" "$dir/shim.sql"
+    build_base
+    cut_blocks "$work/partial" "${left_out[*]}" || fail "reading the sql blocks of *Applying #$section* for a partial paste"
+    for b in "${blocks[@]}"; do
+      p="$work/partial-${b##*/block-}"
+      if printf '%s\n' "${queries[@]}" | grep -qxF "$b"; then continue; fi
+      apply "block $(basename "$b" .sql | sed 's/block-//'), partially" "$p"
+    done
+    partial=$(cat "${queries[@]}" | psqlc -d "$db" -v ON_ERROR_STOP=1 --csv -f - 2>&1) || fail "the checks after a partial paste" "$partial"
+    psqlc -d postgres -c "drop database $db with (force)" >/dev/null
+    db="$upgraded"
     [ "$whole" != "$partial" ] || fail "the checks of *Applying #$section* answer a partial paste as they answer the whole one"
-    echo "ok   the checks see a partial paste (${put_back[*]} as on $base, rolled back):"
+    echo "ok   the checks see a partial paste (${left_out[*]} left out):"
     diff <(echo "$whole") <(echo "$partial") | grep '^[<>]' | sed -e 's/^</       whole  /' -e 's/^>/       partial/'
   fi
 fi

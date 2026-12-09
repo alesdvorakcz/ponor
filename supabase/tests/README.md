@@ -17,6 +17,8 @@ docker run -d --name ponor-pg55 -p 55455:5432 -e POSTGRES_PASSWORD=pg postgis/po
 supabase/tests/run.sh fresh supabase/tests/own_versions.sql
 SECTION=55 supabase/tests/run.sh upgrade supabase/tests/own_versions.sql
 SECTION=54 PONOR_PG_CONTAINER=ponor-pg54 supabase/tests/run.sh upgrade supabase/tests/review.sql
+SECTION=60 supabase/tests/run.sh fresh supabase/tests/function_grants.sql
+SECTION=60 supabase/tests/run.sh upgrade supabase/tests/function_grants.sql
 ```
 
 Two environment variables choose what runs: `PONOR_PG_CONTAINER` (default `ponor-pg55`) is the
@@ -37,11 +39,14 @@ the files present there), `seed_upgrade_<SECTION>.sql` if it exists, then every 
 `-- the whole of migrations/<file>` line becomes that file). A block that is a query is run and
 shown; any other must be one transaction (`begin;` … `commit;`) and is pasted twice, and `state.sql`
 and `snapshot.sql` show the second changed no row and nothing in the schema. The section's queries
-— its checks — then run once more after a partial paste: in one transaction, rolled back and shown
-to change nothing, each file the section pastes whole is put back as the base has it (a file new in
-the section stays, as if pasted alone), and the checks must answer otherwise than after the whole
-section, so a check that cannot tell a partial paste fails the run. Then the schema dump is compared
-with fresh's, and the test file runs.
+— its checks — then run once more after a partial paste, on a database of their own,
+`ponor<SECTION>_partial`, built the same way but with the section's blocks pasted without the files
+they paste whole that the base has (a file new in the section stays, as if pasted alone). The checks
+must answer otherwise than after the whole section, so a check that cannot tell a partial paste fails
+the run. (Until #60 the partial paste put those files back as the base has them on the upgraded
+database, rolled back; that cannot undo a revoke, since an older file's `revoke … from public`
+restores nothing, so a section that only revokes could never pass it.) Then the schema dump is
+compared with fresh's, and the test file runs.
 
 `SECTION=54` keeps the extra steps #54 needed: files 1–9 on the base, the places `seed_upgrade.sql`
 writes, the list query's `listed_at` going into the existing-places block with two places taken off
