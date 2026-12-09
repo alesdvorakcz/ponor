@@ -539,3 +539,45 @@ describe('0018: suggestions wait on the phone (#54)', () => {
     ]);
   });
 });
+
+describe('0020: the diver’s own place versions arrive (#55)', () => {
+  it('adds place_versions and keeps every row', () => {
+    const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0020_'));
+    expect(target).toBeGreaterThan(0);
+    expect(journal.entries[target - 1]?.tag).toBe('0019_logbook_owner');
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-12-09T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dive_sites (id, name, created_at, updated_at, dirty) values ('s1', 'Kotelna', '${stamp}', '${stamp}', 0);
+       insert into sync_state (id, last_pulled_at) values ('sync_state', '${stamp}')`,
+    );
+    expect(columnsOf(sqlite, 'place_versions')).toEqual([]);
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(columnsOf(sqlite, 'place_versions')).toEqual([
+      'id',
+      'kind',
+      'fields',
+      'waiting',
+      'created_at',
+      'updated_at',
+      'deleted_at',
+      'dirty',
+    ]);
+    expect(sqlite.prepare('select id, name from dive_sites').all()).toEqual([{ id: 's1', name: 'Kotelna' }]);
+    // No watermark reset: a pull from before the server half was pasted brought no versions, and the
+    // next one after it brings them all.
+    expect(sqlite.prepare('select last_pulled_at from sync_state').all()).toEqual([{ last_pulled_at: stamp }]);
+    sqlite.exec(
+      `insert into place_versions (id, kind, created_at, updated_at, dirty) values ('s1', 'site', '${stamp}', '${stamp}', 1)`,
+    );
+    expect(sqlite.prepare('select fields, waiting, deleted_at from place_versions').get()).toEqual({
+      fields: '{}',
+      waiting: '{}',
+      deleted_at: null,
+    });
+  });
+});

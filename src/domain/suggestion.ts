@@ -36,6 +36,12 @@ const CENTRE_FIELDS: readonly (readonly [wire: string, key: keyof DiveCenter])[]
   ['description', 'description'],
 ];
 
+/** The two field lists by kind — `[wire name, row key]` — without the position pair. */
+export const PLACE_FIELDS: Record<PlaceKind, readonly (readonly [wire: string, key: string])[]> = {
+  site: SITE_FIELDS,
+  center: CENTRE_FIELDS,
+};
+
 /**
  * Every wire name a suggestion may carry, by kind: the column lists above plus the position pair, which
  * `suggestionFields` adds itself. `catalogueRpcParity.test.ts` holds this to the server's
@@ -55,7 +61,7 @@ function plain(value: unknown): unknown {
   return value ?? null;
 }
 
-function sameValue(key: string, a: unknown, b: unknown): boolean {
+export function sameValue(key: string, a: unknown, b: unknown): boolean {
   const left = plain(a);
   const right = plain(b);
   if (Array.isArray(left) && Array.isArray(right)) {

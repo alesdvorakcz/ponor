@@ -70,6 +70,31 @@ const jsonArray = <T>() =>
     },
   });
 
+/**
+ * `jsonArray`'s twin for a JSON **object** (#55's `place_versions.fields` and `.waiting`): stored as
+ * `text`, and anything that is not a JSON object — unparseable, an array, a scalar, `null` — reads
+ * as `{}`, so one corrupt row is a version with nothing in it and the logbook still opens.
+ */
+const jsonObject = <T extends object>() =>
+  customType<{ data: T; driverData: string }>({
+    dataType() {
+      return 'text';
+    },
+    toDriver(value: T): string {
+      return JSON.stringify(value);
+    },
+    fromDriver(value: string): T {
+      try {
+        const parsed: unknown = JSON.parse(value);
+        return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as T) : ({} as T);
+      } catch {
+        return {} as T;
+      }
+    },
+  });
+
+const ownFieldsJson = jsonObject<Record<string, unknown>>();
+const waitingJson = jsonObject<Record<string, string>>();
 const tanksJson = jsonArray<Tank>();
 /** #58: the ids of the diver's own gear items, unchecked (`Dive.gear`). */
 const gearJson = jsonArray<string>();
@@ -313,6 +338,25 @@ export const gearItems = sqliteTable('gear_items', {
   name: text('name'),
   type: text('type'),
   retiredAt: text('retired_at'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+  deletedAt: text('deleted_at'),
+  dirty: dirtyFlag(),
+});
+
+/**
+ * A diver's own values for a public site or centre (#55), private and synced, in `gear_items`'
+ * shape. **`id` IS the place's id** (one version per place per diver, so there is no key of its
+ * own), and `kind` says which table that id is in. `fields` holds only what the diver changed,
+ * keyed by wire name (`domain/suggestion.ts`); `waiting` is `{ wire field: suggestion id }`, the
+ * server's word, which the phone never writes (a pull lays it down, a push sends it and the
+ * server ignores it). Both are JSON objects behind `jsonObject`, `'{}'` when empty.
+ */
+export const placeVersions = sqliteTable('place_versions', {
+  id: text('id').primaryKey(),
+  kind: text('kind').notNull(),
+  fields: ownFieldsJson('fields').notNull().default(sql`'{}'`),
+  waiting: waitingJson('waiting').notNull().default(sql`'{}'`),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
   deletedAt: text('deleted_at'),

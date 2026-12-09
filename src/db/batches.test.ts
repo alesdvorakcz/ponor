@@ -5,7 +5,7 @@ import { APPLY_BATCH_ROWS, inBatches } from './batches';
 import { applyPulledDiveSites, type PulledSite } from './catalogue';
 import { applyPulledDives, createDive, getDive, updateDive } from './dives';
 import { applyPulledRegions } from './regions';
-import { certifications, diveCenters, diveRegions, diveSamples, diveSites, dives, gearItems } from './schema';
+import { certifications, diveCenters, diveRegions, diveSamples, diveSites, dives, gearItems, placeVersions } from './schema';
 import { createTestDb } from './testDb';
 
 /**
@@ -130,6 +130,7 @@ describe('writing in batches (#76)', () => {
     ['dives', dives],
     ['certifications', certifications],
     ['gear_items', gearItems],
+    ['place_versions', placeVersions],
     ['dive_samples', diveSamples],
     ['dive_sites', diveSites],
     ['dive_centers', diveCenters],

@@ -27,8 +27,10 @@ import {
   diveSites,
   dives,
   gearItems,
+  placeVersions,
   syncState,
 } from './schema';
+import { applyPulledPlaceVersions, saveOwnChanges, wipePlaceVersions } from './placeVersions';
 import { applyPulledRegions, wipeDiveRegions } from './regions';
 import { forgetLastPulledAt, recordPull } from './syncState';
 import { createTestDb, type TestDb } from './testDb';
@@ -202,6 +204,27 @@ const SITES: Record<string, WipeSite> = {
     tombstones: (database) => tombstonesIn(database, gearItems),
     wipe: (database) => wipeGearItems(database),
   },
+  'db/placeVersions.ts wipePlaceVersions': {
+    table: placeVersions,
+    seeded: 2,
+    seed: async (database) => {
+      // One saved on the boat — dirty, live — and one pulled and already tombstoned on another device.
+      await saveOwnChanges(database, 'site', 'place-1', { name: 'Mine' }, { name: 'Blue Hole' } as never);
+      await applyPulledPlaceVersions(database, [
+        {
+          id: 'place-2',
+          kind: 'site',
+          fields: {},
+          waiting: {},
+          createdAt: STAMP,
+          updatedAt: STAMP,
+          deletedAt: STAMP,
+        },
+      ]);
+    },
+    tombstones: (database) => tombstonesIn(database, placeVersions),
+    wipe: (database) => wipePlaceVersions(database),
+  },
   'db/diveSamples.ts wipeDiveSamples': {
     table: diveSamples,
     seeded: 2,
@@ -289,7 +312,8 @@ describe('§7.4’s wipe emits a statement that visits every row (M2i)', () => {
     // screen drawing a logbook that has been erased. Six since the dive-import task's depth
     // profiles — "start over" silently leaving a diver's profiles behind is exactly this — and
     // eight since #91's region list, which sign-out forgets with the rest of the catalogue.
-    expect(sites.length).toBe(8);
+    // nine since #55's place versions, which are the account's and go at sign-out with the rest.
+    expect(sites.length).toBe(9);
   });
 
   it.each(sites)('%s', async (_name, site) => {

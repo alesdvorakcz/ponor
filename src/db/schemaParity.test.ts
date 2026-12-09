@@ -123,6 +123,7 @@ const SYNCED_TABLES = [
   'dives',
   'certifications',
   'gear_items',
+  'place_versions',
   'dive_samples',
   'dive_sites',
   'dive_centers',
@@ -167,10 +168,6 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
   dive_site_review_notes: "#91: research's doubts, for the admin's queue. See UNSYNCED_TABLES.",
   contributors: "#54: the admin's word on a diver's trust, read by `is_trusted` alone. See UNSYNCED_TABLES.",
   review_settings: '#54: how many approvals make a diver trusted, the admin\'s. See UNSYNCED_TABLES.',
-  // TEMPORARY, until Task 6 of #55 adds the phone's table: `place_versions` is a synced table, and
-  // Task 6 moves it to SYNCED_TABLES and deletes this entry.
-  place_versions:
-    'Until Task 6 of #55 adds the phone\'s table: a diver\'s own version of a public place, private and synced.',
 };
 
 /**
@@ -291,6 +288,10 @@ const POSTGRES_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
     user_id: 'As dives.user_id — ownership is a server-side fact, and §5 cascades this one so a ' +
       "departed diver's gear goes with the account.",
   },
+  place_versions: {
+    user_id: 'As dives.user_id — ownership is a server-side fact, and §5 cascades this one so ' +
+      "a departed diver's own versions of public places go with the account.",
+  },
   dive_samples: {
     user_id: 'As dives.user_id — ownership is a server-side fact, and §5 cascades this one so ' +
       "a departed diver's depth profiles go with the account, and with the dives they belong to.",
@@ -330,6 +331,7 @@ const LOCAL_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
   dives: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
   certifications: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
   gear_items: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
+  place_versions: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
   dive_samples: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
   dive_sites: {
     latitude: '§6: the pair the device holds in place of the server\'s PostGIS point; it is on ' +
@@ -599,9 +601,7 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     const syncColumns = columnDefinitions.filter((column) =>
       ['created_at', 'updated_at', 'deleted_at'].includes(column.name),
     );
-    // TEMPORARY, until Task 6 of #55 adds the phone's table: place_versions is synced by design and has
-    // its tombstone column, but sits on UNSYNCED_TABLES until the push and pull carry it.
-    const tombstoned = syncedTables.length + ('place_versions' in UNSYNCED_TABLES ? 1 : 0);
+    const tombstoned = syncedTables.length;
     expect(syncColumns.length).toBe(allTables.length * 2 + tombstoned);
     expect(columnDefinitions.filter((column) => column.name === 'deleted_at').length).toBe(tombstoned);
     expect(
@@ -670,10 +670,20 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // nullable by being left off it. Synced tables only: `site_edits.fields` is a server-only
     // JSON object (`'{}'`), which no device decodes as an array.
     const synced: readonly string[] = SYNCED_TABLES;
+    // `place_versions.fields` and `.waiting` (#55) are the two JSON-**object** columns of a synced
+    // table, named here as their own exception: objects, so `'{}'` not `'[]'`, decoded by
+    // `jsonObject` (schema.ts) rather than `jsonArray`.
+    const OBJECTS = ['place_versions.fields', 'place_versions.waiting'];
+    const objects = columnDefinitions.filter((column) => OBJECTS.includes(`${column.table}.${column.name}`));
+    expect(objects.map((column) => `${column.table}.${column.name}`).sort()).toEqual(OBJECTS);
+    for (const column of objects) {
+      expect(column.notNull).toBe(true);
+      expect(column.definition).toMatch(/jsonb not null default '\{\}'/);
+    }
     expect(
       columnDefinitions
         .filter((column) => synced.includes(column.table) && /^jsonb\b/.test(column.definition))
-        .filter((column) => !arrays.includes(column))
+        .filter((column) => !arrays.includes(column) && !objects.includes(column))
         .map((column) => `${column.table}.${column.name}`),
     ).toEqual([]);
   });

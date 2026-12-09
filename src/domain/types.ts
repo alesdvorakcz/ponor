@@ -1,3 +1,5 @@
+import type { PlaceKind } from './placePicker';
+
 /**
  * The closed vocabularies a dive form offers as a fixed list of chips, as **values**
  * — and each one's type derived from its own list rather than written beside it.
@@ -479,6 +481,19 @@ export interface GearItem {
   deletedAt: string | null;
   /** Waiting to go up (§7.1) — see `Dive['dirty']`. */
   dirty: boolean;
+}
+
+/**
+ * A diver's own values for one public site or centre (#55): only the fields they changed, by the
+ * server's wire names (`domain/suggestion.ts`; the position is `latitude` + `longitude`), and
+ * `waiting`, `{ wire field: suggestion id }`, the server's word on which of them wait for
+ * approval. The row's `dirty`/stamps stay in `db/`.
+ */
+export interface OwnVersion {
+  readonly id: string;
+  readonly kind: PlaceKind;
+  readonly fields: Readonly<Record<string, unknown>>;
+  readonly waiting: Readonly<Record<string, string>>;
 }
 
 /**
