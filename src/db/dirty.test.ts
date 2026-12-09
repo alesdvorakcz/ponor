@@ -1489,6 +1489,11 @@ describe('the owners are the only writers, and every write of theirs carries the
       why: "#54's suggestions waiting to be sent: device-only, deleted once the server has them, so " +
         'there is no flag to set.',
     },
+    'db/reportQueue.ts': {
+      role: 'local',
+      why: "#57's reports waiting to be sent: device-only, deleted once the server has them, so " +
+        'there is no flag to set.',
+    },
     'db/regions.ts': {
       role: 'pulled',
       why: "#91's curated region list: written by a pull and by the sign-out wipe, never by the " +

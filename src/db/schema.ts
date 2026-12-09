@@ -550,6 +550,24 @@ export const queuedSuggestions = sqliteTable('queued_suggestions', {
   createdAt: text('created_at').notNull(),
 });
 
+/**
+ * Reports waiting to go to the server (#57): *Send report* writes one row here and the sync sends it
+ * after the suggestions. **Device-only and not one of §7's synced tables**, as `queued_suggestions` is:
+ * no clock, no dirty flag, no tombstone, and a row is deleted once the server has it. One row per place
+ * (`reportQueue.ts` replaces a second report for the same place).
+ */
+export const queuedReports = sqliteTable('queued_reports', {
+  /** UUIDv7 made at *Send*: the server files by it, so a resend after a lost answer files once. */
+  id: text('id').primaryKey(),
+  /** `site` or `center` (`PlaceKind`). */
+  kind: text('kind').notNull(),
+  placeId: text('place_id').notNull(),
+  /** One of `REPORT_REASONS`; a word this build does not know reads as `other`. */
+  reason: text('reason').notNull(),
+  note: text('note'),
+  createdAt: text('created_at').notNull(),
+});
+
 /** Local-only key/value settings: units, locale, hidden field groups, dives_before. */
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),

@@ -10,6 +10,7 @@ import { adoptPlaceVersions, wipePlaceVersions } from '../db/placeVersions';
 import { wipeDiveRegions } from '../db/regions';
 import { forgetDivesBefore, forgetTrusted } from '../db/settings';
 import { certifications, diveSamples, dives, gearItems, placeVersions } from '../db/schema';
+import { wipeQueuedReports } from '../db/reportQueue';
 import { wipeQueuedSuggestions } from '../db/suggestionQueue';
 import {
   forgetLastPulledAt,
@@ -134,6 +135,7 @@ export async function eraseLocalLogbook(db: Db): Promise<void> {
   await forgetTrusted(db);
   // Empty by now for the gated acts (the gate sends it first); the ungated ones take it as it is.
   await wipeQueuedSuggestions(db);
+  await wipeQueuedReports(db);
 }
 
 /**

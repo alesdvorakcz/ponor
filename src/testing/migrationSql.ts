@@ -165,6 +165,10 @@ export const DEVICE_ONLY_TABLES: Record<string, string> = {
     "#54: corrections the diver sent while maybe offline, waiting for the sync to file them through " +
     "`suggest_site_edit` / `suggest_center_edit`. The server's copy is `site_edits` / `center_edits`, " +
     'filed by the RPC; the phone keeps no mirror of it, only what is still to go.',
+  queued_reports:
+    '#57: reports of a public place the diver sent while maybe offline, waiting for the sync to file ' +
+    "them through `report_place`. The server's copy is `reports`, filed by the RPC; the phone keeps " +
+    'no mirror of it, only what is still to go.',
 };
 
 /**

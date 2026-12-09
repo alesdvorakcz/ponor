@@ -581,3 +581,30 @@ describe('0020: the diver’s own place versions arrive (#55)', () => {
     });
   });
 });
+
+describe('0021: reports wait on the phone (#57)', () => {
+  it('adds queued_reports and keeps every row', () => {
+    const target = journal.entries.findIndex((entry) => entry.tag.startsWith('0021_'));
+    expect(target).toBeGreaterThan(0);
+    expect(journal.entries[target - 1]?.tag).toBe('0020_place_versions');
+
+    const sqlite = new Database(':memory:');
+    for (const entry of journal.entries.slice(0, target)) apply(sqlite, entry);
+    const stamp = '2026-12-10T09:00:00.000Z';
+    sqlite.exec(
+      `insert into dive_sites (id, name, created_at, updated_at, dirty) values ('s1', 'Kotelna', '${stamp}', '${stamp}', 0)`,
+    );
+    expect(columnsOf(sqlite, 'queued_reports')).toEqual([]);
+
+    for (const entry of journal.entries.slice(target)) apply(sqlite, entry);
+
+    expect(columnsOf(sqlite, 'queued_reports')).toEqual(['id', 'kind', 'place_id', 'reason', 'note', 'created_at']);
+    expect(sqlite.prepare('select id, name from dive_sites').all()).toEqual([{ id: 's1', name: 'Kotelna' }]);
+    sqlite
+      .prepare(`insert into queued_reports (id, kind, place_id, reason, note, created_at) values (?, ?, ?, ?, ?, ?)`)
+      .run('r1', 'site', 's1', 'spam', null, stamp);
+    expect(sqlite.prepare('select id, kind, place_id, reason, note from queued_reports').all()).toEqual([
+      { id: 'r1', kind: 'site', place_id: 's1', reason: 'spam', note: null },
+    ]);
+  });
+});
