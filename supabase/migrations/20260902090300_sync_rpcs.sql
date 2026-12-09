@@ -568,7 +568,7 @@ begin
   -- beside it, that row as it now stands. The survivor's own row reaches the phone with the pull.
   select coalesce(array_agg((pushed.value->>'id')::uuid), '{}'::uuid[]) into v_version_ids
     from jsonb_array_elements(coalesce(v_changes->'place_versions', '[]'::jsonb)) as pushed(value);
-  if public.move_late_versions(v_version_ids, v_now) > 0 then
+  if public.move_late_versions(v_version_ids) > 0 then
     select coalesce(jsonb_agg(public.sync_row(to_jsonb(t))), '[]'::jsonb) into v_rows
       from public.place_versions as t
      where t.user_id = v_uid and t.id = any (v_version_ids);

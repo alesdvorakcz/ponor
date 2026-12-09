@@ -185,10 +185,12 @@ $$;
 -- fields alone. This is a late edit's rule (`write_late_version`, below), not the merge's: the
 -- merge kept the survivor's own value because both were there at once, while this one came after,
 -- and the survivor's value may be the merged place's own older one that the merge moved on. What
--- it lays over was stored by the push, so it is already held to the allow-list. Stamped `p_now`,
--- the push's time. `security invoker`, as the push is: it reads and writes the caller's own rows
--- under file 11's policies, so a diver calling it does nothing a push of theirs could not.
-create or replace function public.move_late_versions(p_ids uuid[], p_now timestamptz)
+-- it lays over was stored by the push, so it is already held to the allow-list. Stamped `now()`,
+-- which inside the push's transaction is the push's own `v_now`; the caller names no time, so no
+-- row of theirs takes a stamp the server did not make (file 4's rule). `security invoker`, as the
+-- push is: it reads and writes the caller's own rows under file 11's policies, so a diver calling it
+-- does nothing a push of theirs could not.
+create or replace function public.move_late_versions(p_ids uuid[])
   returns integer
   language plpgsql
   volatile
@@ -237,13 +239,13 @@ begin
      where public.place_value_equal(w.key, v_held -> w.key, v_fields -> w.key);
 
     insert into public.place_versions as t (id, user_id, kind, fields, waiting, created_at, updated_at)
-      values (v.home, v_uid, v.kind, v_fields, v_waiting, p_now, p_now)
+      values (v.home, v_uid, v.kind, v_fields, v_waiting, now(), now())
       on conflict (user_id, id) do update set
         kind = excluded.kind, fields = excluded.fields, waiting = excluded.waiting,
         updated_at = excluded.updated_at, deleted_at = null;
 
     update public.place_versions as t
-       set fields = '{}'::jsonb, waiting = '{}'::jsonb, deleted_at = p_now, updated_at = p_now
+       set fields = '{}'::jsonb, waiting = '{}'::jsonb, deleted_at = now(), updated_at = now()
      where t.user_id = v_uid and t.id = v.id;
     v_moved := v_moved + 1;
   end loop;
@@ -609,5 +611,5 @@ revoke all on function public.fold_version_at_write() from public, anon, authent
 -- signed-in diver, as `place_value_equal` is.
 revoke all on function public.version_home(uuid) from public, anon, authenticated;
 grant execute on function public.version_home(uuid) to authenticated;
-revoke all on function public.move_late_versions(uuid[], timestamptz) from public, anon, authenticated;
-grant execute on function public.move_late_versions(uuid[], timestamptz) to authenticated;
+revoke all on function public.move_late_versions(uuid[]) from public, anon, authenticated;
+grant execute on function public.move_late_versions(uuid[]) to authenticated;

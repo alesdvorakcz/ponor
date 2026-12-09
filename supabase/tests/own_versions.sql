@@ -1129,8 +1129,9 @@ begin
   v := test.version(a, dup);
   assert v -> 'fields' = '{}' and v ->> 'deleted_at' is not null, format('the merged place''s version is %s', v);
   v := test.version(a, survivor);
+  -- Stamped with the push's own time (the block is one transaction, so `now()` is the push's `v_now`).
   assert v -> 'fields' = '{"name": "N2", "description": "late"}' and v ->> 'deleted_at' is null
-         and (v ->> 'updated_at')::timestamptz > '2026-01-01',
+         and (v ->> 'updated_at')::timestamptz = now() and (test.version(a, dup) ->> 'updated_at')::timestamptz = now(),
     format('the survivor''s version is %s', v);
 
   -- The suggestion queued with it goes to the survivor (one hop) and finds the value there.
@@ -1236,7 +1237,7 @@ end $$;
 \echo case: the two helpers the push calls run as their caller, for a signed-in diver only
 do $$ declare
   fn text;
-  fns constant text[] := array['public.version_home(uuid)', 'public.move_late_versions(uuid[], timestamptz)'];
+  fns constant text[] := array['public.version_home(uuid)', 'public.move_late_versions(uuid[])'];
 begin
   foreach fn in array fns loop
     assert to_regprocedure(fn) is not null, format('%s is missing', fn);
