@@ -5388,6 +5388,13 @@ function build(scheme: ColorScheme) {
       ...outlinedAction,
       marginTop: 18,
     },
+    // *Remove it from this phone* (#115) — the way out of a refused sign-in, under the card the
+    // refusal stands in, or inside the notice a mail link's refusal stands in. Outlined like *Sign
+    // out*, the other act here that removes something; the platform's dialog carries the weight.
+    accountRemoveKept: {
+      ...outlinedAction,
+      marginTop: 12,
+    },
     // `outlinedAction` above, under a name that does not belong to any one screen: the account
     // screen's second button and the offer card's button are the same object.
     secondaryAction: outlinedAction,

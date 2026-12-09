@@ -1666,6 +1666,27 @@ export const en = {
        * participle too, which is why it reaches all four forms. */
       adopted_one: '{{count, figure}} dive from this phone was added to your logbook.',
       adopted_other: '{{count, figure}} dives from this phone were added to your logbook.',
+      /** #115: the line under the heading on a phone that keeps an account's logbook while nobody
+       * is signed in — everything in it sent, or some of it not. */
+      keptLogbook: 'This phone holds the logbook of {{account}}. Signing in to another account replaces it here — it stays in that account.',
+      keptLogbookUnsent_one:
+        'This phone holds the logbook of {{account}}, and {{count, figure}} change in it hasn’t been sent. Sign in as {{account}} to send it.',
+      keptLogbookUnsent_other:
+        'This phone holds the logbook of {{account}}, and {{count, figure}} changes in it haven’t been sent. Sign in as {{account}} to send them.',
+      /** #115: the way out of a refused sign-in, and the platform dialog in front of it. */
+      removeKept: 'Remove it from this phone',
+      removeKeptTitle: 'Remove this logbook?',
+      removeKeptBody_one: '{{count, figure}} change in it was never sent and will be lost.',
+      removeKeptBody_other: '{{count, figure}} changes in it were never sent and will be lost.',
+      removeKeptRest: 'The rest stays in the account of {{account}}.',
+      removeKeptRestUnnamed: 'The rest stays in that account.',
+      removeKeptConfirm: 'Remove',
+      removeKeptFailed: 'Couldn’t remove that logbook from this phone. Try again.',
+      /** #115: said once signed in, where the adoption count stands, when another account's logbook
+       * — all of it sent — was erased to make room. */
+      replacedLogbook: 'The logbook of {{account}} was removed from this phone. It stays in that account.',
+      replacedLogbookUnnamed:
+        'The logbook of the account signed in before was removed from this phone. It stays in that account.',
       signOut: 'Sign out',
       signOutTitle: 'Sign out?',
       signOutBody:
@@ -1701,6 +1722,15 @@ export const en = {
       resetFailed: 'Couldn’t send the reset email. Try again.',
       linkExpired: 'That link has expired. Ask for a new one.',
       linkFailed: 'That link can’t be used on this phone. Sign in with your email and password instead.',
+      /** #115: the phone keeps another account's logbook with rows it has not sent. */
+      keptLogbookRefused_one:
+        'Not signed in: {{count, figure}} change in the logbook of {{account}} hasn’t been sent. Sign in as {{account}} first to send it.',
+      keptLogbookRefused_other:
+        'Not signed in: {{count, figure}} changes in the logbook of {{account}} haven’t been sent. Sign in as {{account}} first to send them.',
+      keptLogbookRefusedUnnamed_one:
+        'Not signed in: {{count, figure}} change in the logbook on this phone hasn’t been sent. Sign in to the account it came from first to send it.',
+      keptLogbookRefusedUnnamed_other:
+        'Not signed in: {{count, figure}} changes in the logbook on this phone haven’t been sent. Sign in to the account it came from first to send them.',
       samePassword: 'That’s your current password. Choose a different one.',
       passwordChangeFailed: 'Couldn’t save the new password. Try again.',
       signOutUnavailable: 'Sign-out can’t clear this device yet, so nothing was signed out.',

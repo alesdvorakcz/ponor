@@ -1,7 +1,10 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Session, SupabaseClient } from '@supabase/supabase-js';
 
 import { db } from '../db/client';
+import type { LogbookOwner } from '../db/syncState';
 import type { Db } from '../db/types';
+import { setAuthLinkState } from './authLinkState';
+import { claimLogbook, sessionAccount } from './claim';
 import { pullCatalogue, syncNow, type SyncReport } from './sync';
 import { cloud } from './supabase';
 
@@ -116,7 +119,11 @@ export type SyncOutcome =
   | { readonly kind: 'downloaded'; readonly pulled: number }
   | { readonly kind: 'stopped' }
   | { readonly kind: 'failed' }
-  | { readonly kind: 'skipped' };
+  | { readonly kind: 'skipped' }
+  /** The session is another account's, and the phone keeps a logbook with rows the first one has
+   * not sent (#115): nothing ran, and the session was ended on this phone. Whose logbook, and how
+   * much of it waits, for the sentence (`keptLogbookRefused`, cloud/auth.ts). */
+  | { readonly kind: 'refused'; readonly previous: LogbookOwner; readonly pending: number };
 
 export interface SyncEngine {
   /**
@@ -149,6 +156,19 @@ export interface SyncEngineDeps {
    * reason: a function, so that building the engine reads nothing at module scope.
    */
   readonly client: () => SupabaseClient | null;
+  /**
+   * Told when a cycle refuses a session (#115) — whose logbook the phone keeps, how much of it
+   * waits, and the address of the account turned away. A sign-in refused at the form says so
+   * itself; this is for the sessions that reach a cycle without that answer — a sign-in whose claim
+   * threw, a sign-in the app was closed in the middle of — so the account screen can still say why
+   * the diver is signed out, and offer the way out. Optional: the tests that are not about it leave
+   * it out.
+   */
+  readonly onRefused?: (refusal: {
+    readonly previous: LogbookOwner;
+    readonly pending: number;
+    readonly email: string | null;
+  }) => void;
 }
 
 /**
@@ -229,13 +249,14 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     const client = deps.client();
     if (client === null) return { kind: 'skipped' };
 
-    let signedIn: boolean;
+    let session: Session | null;
     try {
       const { data } = await client.auth.getSession();
-      signedIn = data.session !== null;
+      session = data.session;
     } catch {
       return { kind: 'skipped' };
     }
+    const signedIn = session !== null;
 
     let stopped = false;
     const stop = () => {
@@ -244,6 +265,24 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     };
 
     try {
+      if (session !== null) {
+        // **Whose logbook this is, before anything goes up or comes down** (#115, `cloud/claim.ts`).
+        // A sign-in claims it first, under this lock; this is the same claim for every session that
+        // reaches a cycle without one — a phone signed in when the update arrived, a sign-in the app
+        // was closed in the middle of — so no cycle ever pushes or pulls for an account the phone's
+        // logbook is not. A refusal ends the session here, as the sign-in would have.
+        const account = sessionAccount(session);
+        const claimed = await claimLogbook(deps.db, account, 'cycle');
+        if (claimed.kind === 'refused') {
+          try {
+            await client.auth.signOut({ scope: 'local' });
+          } catch {
+            // Nothing ran either way; the next cycle asks again.
+          }
+          deps.onRefused?.({ previous: claimed.previous, pending: claimed.pending, email: account.email });
+          return { kind: 'refused', previous: claimed.previous, pending: claimed.pending };
+        }
+      }
       const outcome: SyncOutcome = signedIn
         ? { kind: 'synced', report: await syncNow(deps.db, client, stop) }
         : { kind: 'downloaded', pulled: await pullCatalogue(deps.db, client, stop) };
@@ -334,4 +373,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 export const syncEngine: SyncEngine = createSyncEngine({
   db,
   client: () => (cloud.configured ? cloud.client : null),
+  // A cycle's refusal goes where a mail link's does (#115): the account screen reads it and says it
+  // over the form, with the way out. Never a reset link's — a cycle did not consume one.
+  onRefused: (refusal) => setAuthLinkState({ kind: 'refused', ...refusal, recovery: false }),
 });

@@ -27,7 +27,10 @@ import {
 } from '../cloud/auth';
 import { authLinkState, setAuthLinkState } from '../cloud/authLinkState';
 import { localLogbook } from '../cloud/localLogbook';
+import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession } from '../cloud/useAuthSession';
+import { useLogbookOwner } from '../cloud/useLogbookOwner';
+import { usePendingChanges } from '../cloud/usePendingChanges';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { setActiveLanguage } from '../i18n';
 import { doubleTap } from '../testing/doubleTap';
@@ -55,6 +58,15 @@ jest.mock('../cloud/auth', () => ({
   setNewPassword: jest.fn(),
 }));
 jest.mock('../cloud/useAuthSession', () => ({ useAuthSession: jest.fn() }));
+// #115: whose logbook the phone keeps and how much of it is unsent — live reads of the database,
+// nobody's and none unless a test says otherwise. And the seam itself, whose `erase` is the way out.
+jest.mock('../cloud/useLogbookOwner', () => ({ useLogbookOwner: jest.fn() }));
+jest.mock('../cloud/usePendingChanges', () => ({ usePendingChanges: jest.fn() }));
+jest.mock('../cloud/localLogbook', () => ({
+  localLogbook: { wired: true, claim: jest.fn(), wipe: jest.fn(), startOver: jest.fn(), erase: jest.fn() },
+}));
+// The cycle the way out asks for once the logbook is gone — the catalogue went with it.
+jest.mock('../cloud/syncEngine', () => ({ syncEngine: { request: jest.fn() } }));
 // The keyboard, as a switch: down unless a test raises it, so every older test sees the screen
 // at rest exactly as it did.
 jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
@@ -82,6 +94,10 @@ const mockSetNewPassword = setNewPassword as unknown as jest.Mock;
 const mockEndSession = endSession as unknown as jest.Mock;
 const mockUseAuthSession = useAuthSession as unknown as jest.Mock;
 const mockKeyboardShown = useKeyboardShown as unknown as jest.Mock;
+const mockLogbookOwner = useLogbookOwner as unknown as jest.Mock;
+const mockPendingChanges = usePendingChanges as unknown as jest.Mock;
+const mockErase = (localLogbook as unknown as { erase: jest.Mock }).erase;
+const mockSyncRequest = syncEngine.request as jest.Mock;
 
 const CLIENT = { itIsTheFakeClient: true };
 const SESSION = { access_token: 'fake', user: { id: 'u1', email: 'ales@example.com' } };
@@ -105,10 +121,15 @@ function stubSession({
 beforeEach(() => {
   mockCloud = { configured: true, client: CLIENT };
   stubSession();
-  mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', adopted: 0 }));
+  mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', adopted: 0, replaced: null }));
   mockEndSession.mockImplementation(async (): Promise<SignOutOutcome> => ({ ok: true }));
   mockRequestReset.mockImplementation(async (_c: unknown, email: string): Promise<ResetOutcome> => ({ kind: 'resetSent', email: email.trim() }));
   mockSetNewPassword.mockImplementation(async () => ({ ok: true }));
+  mockLogbookOwner.mockImplementation(() => null);
+  mockPendingChanges.mockImplementation(() => 0);
+  mockErase.mockReset();
+  mockErase.mockImplementation(async () => undefined);
+  mockSyncRequest.mockClear();
   setAuthLinkState({ kind: 'idle' });
 });
 
@@ -444,7 +465,7 @@ describe('signed out', () => {
     mockAuthenticate.mockImplementation(async (_c: unknown, _m: unknown, credentials: Credentials): Promise<AuthOutcome> => {
       const refusal = credentialRefusal(credentials);
       return refusal === null
-        ? { kind: 'signedIn', adopted: 0 }
+        ? { kind: 'signedIn', adopted: 0, replaced: null }
         : { kind: 'failed', message: refusal.message, field: refusal.field };
     });
     const t = await render(<AccountScreen />);
@@ -545,7 +566,7 @@ describe('signed out', () => {
     expect(findControl(t, 'Sign in')?.props.accessibilityState).toEqual({ disabled: true });
 
     await act(async () => {
-      settle?.({ kind: 'signedIn', adopted: 0 });
+      settle?.({ kind: 'signedIn', adopted: 0, replaced: null });
     });
   });
 
@@ -629,7 +650,7 @@ describe('signed in', () => {
    * this screen into the signed-in state, so the number has to survive that re-render.
    */
   it('states what the sign-in did with this phone’s dives, afterwards and without blocking', async () => {
-    mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', adopted: 4 }));
+    mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', adopted: 4, replaced: null }));
     const t = await render(<AccountScreen />);
     await typeCredentials(t, 'ales@example.com', 'hunter2');
     await pressControl(t, 'Sign in');
@@ -645,7 +666,7 @@ describe('signed in', () => {
   });
 
   it('says nothing about adoption when there was nothing to adopt', async () => {
-    mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', adopted: 0 }));
+    mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', adopted: 0, replaced: null }));
     const t = await render(<AccountScreen />);
     await typeCredentials(t, 'ales@example.com', 'hunter2');
     await pressControl(t, 'Sign in');
@@ -1130,7 +1151,7 @@ describe('a link from one of the mails', () => {
 
   it('signs in from a confirmation link and says the address is confirmed', async () => {
     stubSession({ session: SESSION });
-    setAuthLinkState({ kind: 'signedIn', adopted: 2 });
+    setAuthLinkState({ kind: 'signedIn', adopted: 2, replaced: null });
     const t = await render(<AccountScreen />);
     expect(screenText(t)).toContain('Your email is confirmed');
     expect(screenText(t)).toContain('2 dives from this phone were added to your logbook.');
@@ -1164,7 +1185,7 @@ describe('a link from one of the mails', () => {
   describe('after a reset link', () => {
     beforeEach(() => {
       stubSession({ session: SESSION });
-      setAuthLinkState({ kind: 'recovery', adopted: 0 });
+      setAuthLinkState({ kind: 'recovery', adopted: 0, replaced: null });
     });
 
     it('asks for a new password, and lets AutoFill suggest a strong one', async () => {
@@ -1204,7 +1225,7 @@ describe('a link from one of the mails', () => {
   // A link's news is about the sign-in it made, and must not outlive the account it was about.
   it('forgets what the last link said once the diver signs out', async () => {
     stubSession({ session: SESSION });
-    setAuthLinkState({ kind: 'signedIn', adopted: 0 });
+    setAuthLinkState({ kind: 'signedIn', adopted: 0, replaced: null });
     const t = await render(<AccountScreen />);
     await pressControl(t, 'Sign out');
     await act(async () => {
@@ -1276,5 +1297,280 @@ describe('in Czech', () => {
     });
     expect(textIn(t)).toContain('Přihlásit se');
     expect(textIn(t)).not.toContain('Sign in');
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// #115: a phone that keeps another account's logbook
+// ---------------------------------------------------------------------------------------
+
+describe('a phone that keeps an account’s logbook (#115)', () => {
+  const JANA = { id: 'u0', email: 'jana@example.com' };
+  const REFUSED: AuthOutcome = {
+    kind: 'refused',
+    previous: JANA,
+    pending: 3,
+    email: 'petr@example.com',
+    message: 'Not signed in: 3 changes in the logbook of jana@example.com haven’t been sent. Sign in as jana@example.com first to send them.',
+  };
+
+  it('says whose logbook it is under the heading, and that another account replaces it here', async () => {
+    mockLogbookOwner.mockImplementation(() => JANA);
+    const t = await render(<AccountScreen />);
+
+    expect(screenText(t)).toContain(
+      'This phone holds the logbook of jana@example.com. Signing in to another account replaces it here — it stays in that account.',
+    );
+    expect(screenText(t)).not.toContain('Dives already on this phone come with you.');
+  });
+
+  it('says how much of it waits, and whose sign-in sends it', async () => {
+    mockLogbookOwner.mockImplementation(() => JANA);
+    mockPendingChanges.mockImplementation(() => 3);
+    const t = await render(<AccountScreen />);
+
+    expect(screenText(t)).toContain(
+      'This phone holds the logbook of jana@example.com, and 3 changes in it haven’t been sent. Sign in as jana@example.com to send them.',
+    );
+  });
+
+  it('says today’s line for a guest’s logbook, and for a kept one with no address', async () => {
+    const t = await render(<AccountScreen />);
+    expect(screenText(t)).toContain('Dives already on this phone come with you.');
+
+    mockLogbookOwner.mockImplementation(() => ({ id: 'u0', email: null }));
+    await t.rerender(<AccountScreen />);
+    expect(screenText(t)).toContain('Dives already on this phone come with you.');
+  });
+
+  it('says the refusal under the card, keeps the form and what was typed, and offers the way out', async () => {
+    mockLogbookOwner.mockImplementation(() => JANA);
+    mockPendingChanges.mockImplementation(() => 3);
+    mockAuthenticate.mockImplementation(async () => REFUSED);
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'petr@example.com', 'hunter2');
+
+    await pressControl(t, 'Sign in');
+
+    expect(screenText(t)).toContain(REFUSED.kind === 'refused' ? REFUSED.message : '');
+    expect(buttonLabels(t)).toContain('Remove it from this phone');
+    expect(buttonLabels(t)).toContain('Sign in');
+    expect(findField(t, 'Password').props.value).toBe('hunter2');
+  });
+
+  it('drops the way out with the sentence when the form switches to a new account (review of PR #128)', async () => {
+    mockAuthenticate.mockImplementation(async () => REFUSED);
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'petr@example.com', 'hunter2');
+    await pressControl(t, 'Sign in');
+
+    await pressControl(t, 'Create an account');
+
+    expect(screenText(t)).not.toContain('Not signed in');
+    expect(buttonLabels(t)).not.toContain('Remove it from this phone');
+  });
+
+  it('drops the way out the moment either row is edited', async () => {
+    mockAuthenticate.mockImplementation(async () => REFUSED);
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'petr@example.com', 'hunter2');
+    await pressControl(t, 'Sign in');
+
+    await fireEvent.changeText(findField(t, 'Email'), 'jana@example.com');
+
+    expect(buttonLabels(t)).not.toContain('Remove it from this phone');
+  });
+
+  it('asks first, through the platform’s dialog, saying what is lost and where the rest is', async () => {
+    mockLogbookOwner.mockImplementation(() => JANA);
+    mockAuthenticate.mockImplementation(async () => REFUSED);
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'petr@example.com', 'hunter2');
+    await pressControl(t, 'Sign in');
+
+    await pressControl(t, 'Remove it from this phone');
+
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+    const [title, body] = alertSpy.mock.calls[0] as unknown[];
+    expect(title).toBe('Remove this logbook?');
+    expect(body).toBe('3 changes in it were never sent and will be lost. The rest stays in the account of jana@example.com.');
+    expect(alertButtons().map((b) => b.text)).toEqual(['Cancel', 'Remove']);
+    expect(mockErase).not.toHaveBeenCalled();
+  });
+
+  it('erases once confirmed, signs in with what is in the fields, and says whose logbook went', async () => {
+    mockLogbookOwner.mockImplementation(() => JANA);
+    mockAuthenticate.mockImplementationOnce(async () => REFUSED);
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'petr@example.com', 'hunter2');
+    await pressControl(t, 'Sign in');
+    await pressControl(t, 'Remove it from this phone');
+    mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', adopted: 0, replaced: null }));
+
+    await act(async () => {
+      alertButtons().find((b) => b.style === 'destructive')?.onPress?.();
+    });
+
+    expect(mockErase).toHaveBeenCalledTimes(1);
+    expect(mockAuthenticate).toHaveBeenCalledTimes(2);
+    expect(mockAuthenticate.mock.calls[1]?.[2]).toEqual({ email: 'petr@example.com', password: 'hunter2' });
+    // The catalogue went with the logbook; a cycle brings it back whatever the sign-in did.
+    expect(mockSyncRequest).toHaveBeenCalledTimes(1);
+    stubSession({ session: SESSION });
+    await t.rerender(<AccountScreen />);
+    expect(screenText(t)).toContain('The logbook of jana@example.com was removed from this phone. It stays in that account.');
+  });
+
+  /**
+   * Review of PR #128: a refused sign-up had made its account (the claim only ever sees a session),
+   * so a second sign-up after the erase would be told the address is taken.
+   */
+  it('signs in through the way out, even from the new-account form', async () => {
+    mockAuthenticate.mockImplementationOnce(async () => REFUSED);
+    const t = await render(<AccountScreen />);
+    await pressControl(t, 'Create an account');
+    await typeCredentials(t, 'petr@example.com', 'hunter2');
+    await pressControl(t, 'Create account');
+    expect(mockAuthenticate.mock.calls[0]?.[1]).toBe('signUp');
+    await pressControl(t, 'Remove it from this phone');
+
+    await act(async () => {
+      alertButtons().find((b) => b.style === 'destructive')?.onPress?.();
+    });
+
+    expect(mockAuthenticate.mock.calls[1]?.[1]).toBe('signIn');
+  });
+
+  it('asks for no cycle when the erase itself failed, and says so', async () => {
+    mockAuthenticate.mockImplementation(async () => REFUSED);
+    mockErase.mockImplementation(async () => {
+      throw new Error('disk');
+    });
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'petr@example.com', 'hunter2');
+    await pressControl(t, 'Sign in');
+    await pressControl(t, 'Remove it from this phone');
+
+    await act(async () => {
+      alertButtons().find((b) => b.style === 'destructive')?.onPress?.();
+    });
+
+    expect(screenText(t)).toContain('Couldn’t remove that logbook from this phone. Try again.');
+    expect(mockSyncRequest).not.toHaveBeenCalled();
+    expect(mockAuthenticate).toHaveBeenCalledTimes(1);
+  });
+
+  // Review of PR #128: a dive logged between the refusal and the press is lost too.
+  it('counts what the erase would lose now, not what the refusal counted', async () => {
+    mockLogbookOwner.mockImplementation(() => JANA);
+    mockPendingChanges.mockImplementation(() => 3);
+    mockAuthenticate.mockImplementation(async () => REFUSED);
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'petr@example.com', 'hunter2');
+    await pressControl(t, 'Sign in');
+    mockPendingChanges.mockImplementation(() => 4);
+    await t.rerender(<AccountScreen />);
+
+    await pressControl(t, 'Remove it from this phone');
+
+    expect(alertSpy.mock.calls[0]?.[1]).toBe('4 changes in it were never sent and will be lost. The rest stays in the account of jana@example.com.');
+  });
+
+  it('says whose logbook was erased to make room, where the adoption count stands', async () => {
+    mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', adopted: 0, replaced: JANA }));
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'petr@example.com', 'hunter2');
+    await pressControl(t, 'Sign in');
+    stubSession({ session: SESSION });
+    await t.rerender(<AccountScreen />);
+
+    expect(screenText(t)).toContain('The logbook of jana@example.com was removed from this phone. It stays in that account.');
+    expect(screenText(t)).not.toContain('added to your logbook');
+  });
+
+  /**
+   * A session arrives before the claim answers, and a refused one leaves again a moment later: the
+   * form stays on screen in between, so "Signed in as" never flashes up for an account the phone
+   * turns away.
+   */
+  it('keeps the form on screen while the claim is still answering', async () => {
+    let answer: ((outcome: AuthOutcome) => void) | undefined;
+    mockAuthenticate.mockImplementation(() => new Promise<AuthOutcome>((resolve) => (answer = resolve)));
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'petr@example.com', 'hunter2');
+    await pressControl(t, 'Sign in');
+
+    stubSession({ session: SESSION });
+    await t.rerender(<AccountScreen />);
+    expect(screenText(t)).not.toContain('Signed in as');
+
+    stubSession();
+    await act(async () => answer?.(REFUSED));
+    expect(screenText(t)).toContain('Not signed in');
+  });
+
+  it('gives a mail link’s refusal the same way out, over the form', async () => {
+    mockLogbookOwner.mockImplementation(() => JANA);
+    setAuthLinkState({ kind: 'refused', previous: JANA, pending: 2, email: null, recovery: false });
+    const t = await render(<AccountScreen />);
+
+    expect(screenText(t)).toContain(
+      'Not signed in: 2 changes in the logbook of jana@example.com haven’t been sent. Sign in as jana@example.com first to send them.',
+    );
+    await pressControl(t, 'Remove it from this phone');
+    expect(alertSpy.mock.calls[0]?.[1]).toBe('2 changes in it were never sent and will be lost. The rest stays in the account of jana@example.com.');
+
+    await act(async () => {
+      alertButtons().find((b) => b.style === 'destructive')?.onPress?.();
+    });
+    expect(mockErase).toHaveBeenCalledTimes(1);
+    // Nothing typed, so nothing is tried: the form is there to sign in with.
+    expect(mockAuthenticate).not.toHaveBeenCalled();
+    expect(authLinkState()).toEqual({ kind: 'idle' });
+    // No session changed hands, so nothing else would bring the catalogue back.
+    expect(mockSyncRequest).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * A sync cycle that refuses a session tells this screen the way a link does (`onRefused`,
+   * cloud/syncEngine.ts) — a sign-in whose own claim never answered, a sign-in the app was closed
+   * in the middle of (review of PR #128). After the way out, the address of the account turned
+   * away is in its row.
+   */
+  it('says a sync’s refusal over the form, and leaves the address in its row after the way out', async () => {
+    mockLogbookOwner.mockImplementation(() => JANA);
+    setAuthLinkState({ kind: 'refused', previous: JANA, pending: 1, email: 'petr@example.com', recovery: false });
+    const t = await render(<AccountScreen />);
+    expect(screenText(t)).toContain('Not signed in: 1 change in the logbook of jana@example.com hasn’t been sent.');
+
+    await pressControl(t, 'Remove it from this phone');
+    await act(async () => {
+      alertButtons().find((b) => b.style === 'destructive')?.onPress?.();
+    });
+
+    expect(findField(t, 'Email').props.value).toBe('petr@example.com');
+    expect(screenText(t)).not.toContain('Not signed in');
+    expect(screenText(t)).not.toContain('That link has expired');
+  });
+
+  /**
+   * Review of PR #128: the refusal used the reset link up, and its diver has no password to type.
+   * So the form says the link no longer works — the words for any link that does not — with the
+   * address in its row, above *Forgot password?*.
+   */
+  it('after a reset link’s refusal, says the link is used up and leaves the address for a new one', async () => {
+    mockLogbookOwner.mockImplementation(() => JANA);
+    setAuthLinkState({ kind: 'refused', previous: JANA, pending: 2, email: 'petr@example.com', recovery: true });
+    const t = await render(<AccountScreen />);
+
+    await pressControl(t, 'Remove it from this phone');
+    await act(async () => {
+      alertButtons().find((b) => b.style === 'destructive')?.onPress?.();
+    });
+
+    expect(findField(t, 'Email').props.value).toBe('petr@example.com');
+    expect(screenText(t)).toContain('That link has expired. Ask for a new one.');
+    expect(buttonLabels(t)).toContain('Forgot password?');
+    expect(mockAuthenticate).not.toHaveBeenCalled();
   });
 });

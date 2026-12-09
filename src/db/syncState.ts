@@ -66,13 +66,20 @@ import { EVERY_ROW } from './wipe';
  */
 const SYNC_STATE_ROW = 'sync_state';
 const GUEST_CATALOGUE_ROW = 'guest_catalogue';
+/**
+ * Whose logbook the phone keeps (#115) — a row of its own rather than two more columns read off the
+ * account's watermark row, because `forgetPull` deletes that row whenever the server refuses a
+ * position, and an owner forgotten there would make the next sign-in read a kept logbook as a
+ * guest's.
+ */
+const ACCOUNT_ROW = 'account';
 
 function watermarkQuery(db: Db, key: string) {
   return db.select().from(syncState).where(eq(syncState.id, key));
 }
 
 /** A stored string, or null for "nothing here" — a blank one is nothing too. */
-function storedString(rows: unknown[], key: 'lastPulledAt' | 'position'): string | null {
+function storedString(rows: unknown[], key: 'lastPulledAt' | 'position' | 'userId' | 'email'): string | null {
   const row = Array.isArray(rows) ? rows.at(0) : undefined;
   const value =
     row !== null && typeof row === 'object' ? (row as Partial<Record<typeof key, unknown>>)[key] : undefined;
@@ -169,6 +176,62 @@ export async function recordPullPosition(db: Db, position: string): Promise<void
  */
 export async function forgetPull(db: Db): Promise<void> {
   await db.delete(syncState).where(eq(syncState.id, SYNC_STATE_ROW));
+}
+
+/**
+ * Whether this phone has downloaded as an account at all: a finished pull's watermark, or a position
+ * of one under way. Read by the claim (`cloud/claim.ts`, #115) to tell a guest's logbook from one an
+ * installed build pulled for an account before the owner was kept — the only phones whose owner
+ * the claim has to infer.
+ */
+export async function hasAccountDownload(db: Db): Promise<boolean> {
+  const rows = await watermarkQuery(db, SYNC_STATE_ROW);
+  return storedString(rows, 'lastPulledAt') !== null || storedString(rows, 'position') !== null;
+}
+
+/** The account a phone's logbook belongs to (#115): its user id, and the address its session gave. */
+export interface LogbookOwner {
+  readonly id: string;
+  readonly email: string | null;
+}
+
+/** The owner's row as a builder, for `useLiveQuery` — the account screen names a kept logbook. */
+export function logbookOwnerQuery(db: Db) {
+  return watermarkQuery(db, ACCOUNT_ROW);
+}
+
+/**
+ * **Whose logbook this phone keeps, or `null` for nobody's** (#115) — a guest's logbook, an empty
+ * phone, or one an installed build kept before the owner was stored. Degrades like the watermark:
+ * an unreadable row is nobody's, and the claim then treats the logbook as a guest's or infers its
+ * owner, never as somebody else's — a refusal the diver could do nothing about would be the
+ * worse wrong answer. Never throws.
+ */
+export function readLogbookOwner(rows: unknown[]): LogbookOwner | null {
+  const id = storedString(rows, 'userId');
+  if (id === null) return null;
+  return { id, email: storedString(rows, 'email')?.trim() ?? null };
+}
+
+/** The awaited form of the read above. */
+export async function getLogbookOwner(db: Db): Promise<LogbookOwner | null> {
+  return readLogbookOwner(await logbookOwnerQuery(db));
+}
+
+/**
+ * Records the account a phone's logbook now belongs to — written by the claim alone
+ * (`cloud/claim.ts`), and forgotten by every erase with the rest of this table. Refuses an account
+ * with no id, `recordPull`'s reason: a blank id and "nobody" are one fact, and storing the first
+ * would be a second way to say the second.
+ */
+export async function recordLogbookOwner(db: Db, owner: LogbookOwner): Promise<void> {
+  const id = owner.id.trim();
+  if (id === '') throw new Error('recordLogbookOwner: an account with no id; refusing to store one');
+  const email = owner.email?.trim() || null;
+  await db
+    .insert(syncState)
+    .values({ id: ACCOUNT_ROW, userId: id, email })
+    .onConflictDoUpdate({ target: syncState.id, set: { userId: id, email } });
 }
 
 /** `getPullPosition` for a guest's catalogue download — its own row. */

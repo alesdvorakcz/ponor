@@ -2084,12 +2084,29 @@ it('says nothing when the sync worked', async () => {
   expect(textIn(t)).not.toContain(syncFailedMessage());
 });
 
-// A refused cycle is not a failure — it is the engine correctly declining, and there is no
+// #115: a pull that ended the session — another account's, while this phone keeps a logbook with
+// changes the first one has not sent — says why, in the account screen's own sentence.
+it('says why a pull signed the diver out, when the cycle refused the session (#115)', async () => {
+  aLogbook();
+  mockSignedIn();
+  mockSyncRequest.mockResolvedValue({ kind: 'refused', previous: { id: 'u0', email: 'jana@example.com' }, pending: 2 });
+
+  const t = await render(<DivesScreen />);
+  const [control] = findRefreshControls(t);
+  await fireEvent(control!, 'refresh');
+
+  expect(textIn(t)).toContain(
+    'Not signed in: 2 changes in the logbook of jana@example.com haven’t been sent. Sign in as jana@example.com first to send them.',
+  );
+  expect(textIn(t)).not.toContain(syncFailedMessage());
+});
+
+// A skipped cycle is not a failure — it is the engine correctly declining, and there is no
 // sentence for it because there is nothing wrong. Unreachable from this control today, since
 // it does not exist unless a session does; asserted because "anything that is not `synced`"
 // is the obvious wrong reading of the outcome, and it would put a failure notice on screen
-// every time the keychain was slow.
-it('says nothing when the engine refused the cycle', async () => {
+// every time the keychain was slow. (Not #115's `refused`, which is the test above.)
+it('says nothing when the engine skipped the cycle', async () => {
   aLogbook();
   mockSignedIn();
   mockSyncRequest.mockResolvedValue({ kind: 'skipped' });

@@ -213,6 +213,16 @@ export function pendingPage<T extends PushableTable>(db: Db, table: T, page: Pus
   return db.select().from(table).where(owed).orderBy(asc(table.id)).limit(page.size);
 }
 
+/**
+ * Whether any row of `table` is one the server has seen — pulled, or pushed and cleared since. Read
+ * by the claim (#115, `cloud/claim.ts`) on the four personal tables, where a guest's rows are
+ * flagged from the moment they are written and a clean one can only have come through an account.
+ */
+export async function hasSyncedRow<T extends PushableTable>(db: Db, table: T): Promise<boolean> {
+  const seen = await db.select({ id: table.id }).from(table).where(eq(table.dirty, false)).limit(1);
+  return seen.length > 0;
+}
+
 /** A row as it was when it went up: the id that was pushed, and the clock it was pushed at. */
 export interface PushedRow {
   readonly id: string;

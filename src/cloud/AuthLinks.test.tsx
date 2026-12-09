@@ -42,7 +42,7 @@ beforeEach(() => {
   mockCloud = { configured: true, client: { itIsTheFakeClient: true } };
   getInitialURL.mockResolvedValue(null);
   addEventListener.mockReturnValue({ remove });
-  complete.mockResolvedValue({ kind: 'signedIn', adopted: 2 } satisfies LinkOutcome);
+  complete.mockResolvedValue({ kind: 'signedIn', adopted: 2, replaced: null } satisfies LinkOutcome);
   setAuthLinkState({ kind: 'idle' });
 });
 
@@ -59,7 +59,7 @@ it('takes a mail link the app was opened with to the account screen, and signs i
 
   expect(navigate).toHaveBeenCalledWith('/account');
   expect(complete).toHaveBeenCalledWith({ itIsTheFakeClient: true }, 'ponor://?code=abc', localLogbook);
-  expect(authLinkState()).toEqual({ kind: 'signedIn', adopted: 2 });
+  expect(authLinkState()).toEqual({ kind: 'signedIn', adopted: 2, replaced: null });
 });
 
 it('does the same for a link that arrives while the app is open', async () => {
@@ -72,11 +72,11 @@ it('does the same for a link that arrives while the app is open', async () => {
   // Said at once, before the network answers, so the screen the diver lands on is not a sign-in
   // form they might start typing into.
   expect(authLinkState()).toEqual({ kind: 'working' });
-  answer({ kind: 'recovery', adopted: 0 });
+  answer({ kind: 'recovery', adopted: 0, replaced: null });
   await settle();
 
   expect(navigate).toHaveBeenCalledWith('/account');
-  expect(authLinkState()).toEqual({ kind: 'recovery', adopted: 0 });
+  expect(authLinkState()).toEqual({ kind: 'recovery', adopted: 0, replaced: null });
 });
 
 // Every other link the app is opened with — its own routes, the development client's — is the

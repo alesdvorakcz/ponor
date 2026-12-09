@@ -1389,6 +1389,29 @@ export const cs = {
       adopted_few: 'Z tohoto telefonu byly do vašeho deníku přidány {{count, figure}} ponory.',
       adopted_many: 'Z tohoto telefonu bylo do vašeho deníku přidáno {{count, figure}} ponoru.',
       adopted_other: 'Z tohoto telefonu bylo do vašeho deníku přidáno {{count, figure}} ponorů.',
+      keptLogbook: 'V telefonu je deník účtu {{account}}. Přihlášení k jinému účtu ho tu nahradí — v tom účtu zůstane.',
+      /** *změna není odeslaná* · *změny nejsou odeslané* · *změn není odesláno*, and the verb at the
+       * end agrees too (*odešle se* · *odešlou se*). */
+      keptLogbookUnsent_one:
+        'V telefonu je deník účtu {{account}} a {{count, figure}} změna v něm není odeslaná. Přihlaste se jako {{account}} a odešle se.',
+      keptLogbookUnsent_few:
+        'V telefonu je deník účtu {{account}} a {{count, figure}} změny v něm nejsou odeslané. Přihlaste se jako {{account}} a odešlou se.',
+      keptLogbookUnsent_many:
+        'V telefonu je deník účtu {{account}} a {{count, figure}} změny v něm není odesláno. Přihlaste se jako {{account}} a odešlou se.',
+      keptLogbookUnsent_other:
+        'V telefonu je deník účtu {{account}} a {{count, figure}} změn v něm není odesláno. Přihlaste se jako {{account}} a odešlou se.',
+      removeKept: 'Odstranit ho z telefonu',
+      removeKeptTitle: 'Odstranit tento deník?',
+      removeKeptBody_one: '{{count, figure}} změna v něm nebyla nikdy odeslaná a ztratí se.',
+      removeKeptBody_few: '{{count, figure}} změny v něm nebyly nikdy odeslané a ztratí se.',
+      removeKeptBody_many: '{{count, figure}} změny v něm nebylo nikdy odesláno a ztratí se.',
+      removeKeptBody_other: '{{count, figure}} změn v něm nebylo nikdy odesláno a ztratí se.',
+      removeKeptRest: 'Zbytek zůstává v účtu {{account}}.',
+      removeKeptRestUnnamed: 'Zbytek zůstává v tom účtu.',
+      removeKeptConfirm: 'Odstranit',
+      removeKeptFailed: 'Ten deník se z telefonu nepodařilo odstranit. Zkuste to znovu.',
+      replacedLogbook: 'Deník účtu {{account}} byl z telefonu odstraněn. V tom účtu zůstává.',
+      replacedLogbookUnnamed: 'Deník účtu, který byl přihlášený předtím, byl z telefonu odstraněn. V tom účtu zůstává.',
       signOut: 'Odhlásit se',
       signOutTitle: 'Odhlásit se?',
       signOutBody:
@@ -1421,6 +1444,22 @@ export const cs = {
       resetFailed: 'E-mail pro obnovení hesla se nepodařilo odeslat. Zkuste to znovu.',
       linkExpired: 'Platnost odkazu vypršela. Požádejte o nový.',
       linkFailed: 'Tento odkaz na tomto telefonu použít nejde. Přihlaste se e-mailem a heslem.',
+      keptLogbookRefused_one:
+        'Nepřihlášeno: {{count, figure}} změna v deníku účtu {{account}} není odeslaná. Nejdřív se přihlaste jako {{account}}, aby se odeslala.',
+      keptLogbookRefused_few:
+        'Nepřihlášeno: {{count, figure}} změny v deníku účtu {{account}} nejsou odeslané. Nejdřív se přihlaste jako {{account}}, aby se odeslaly.',
+      keptLogbookRefused_many:
+        'Nepřihlášeno: {{count, figure}} změny v deníku účtu {{account}} není odesláno. Nejdřív se přihlaste jako {{account}}, aby se odeslaly.',
+      keptLogbookRefused_other:
+        'Nepřihlášeno: {{count, figure}} změn v deníku účtu {{account}} není odesláno. Nejdřív se přihlaste jako {{account}}, aby se odeslaly.',
+      keptLogbookRefusedUnnamed_one:
+        'Nepřihlášeno: {{count, figure}} změna v deníku v tomto telefonu není odeslaná. Nejdřív se přihlaste k účtu, ze kterého je, aby se odeslala.',
+      keptLogbookRefusedUnnamed_few:
+        'Nepřihlášeno: {{count, figure}} změny v deníku v tomto telefonu nejsou odeslané. Nejdřív se přihlaste k účtu, ze kterého je, aby se odeslaly.',
+      keptLogbookRefusedUnnamed_many:
+        'Nepřihlášeno: {{count, figure}} změny v deníku v tomto telefonu není odesláno. Nejdřív se přihlaste k účtu, ze kterého je, aby se odeslaly.',
+      keptLogbookRefusedUnnamed_other:
+        'Nepřihlášeno: {{count, figure}} změn v deníku v tomto telefonu není odesláno. Nejdřív se přihlaste k účtu, ze kterého je, aby se odeslaly.',
       samePassword: 'To je vaše současné heslo. Zvolte jiné.',
       passwordChangeFailed: 'Nové heslo se nepodařilo uložit. Zkuste to znovu.',
       signOutUnavailable: 'Odhlášení zatím neumí toto zařízení vyčistit, takže se nic neodhlásilo.',

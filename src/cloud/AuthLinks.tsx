@@ -35,7 +35,12 @@ export function AuthLinks() {
       router.navigate('/account');
       void completeAuthLink(client, url, localLogbook).then((outcome) => {
         if (!live) return;
-        setAuthLinkState(outcome.kind === 'notAuthLink' ? { kind: 'idle' } : outcome);
+        if (outcome.kind === 'notAuthLink') setAuthLinkState({ kind: 'idle' });
+        else if (outcome.kind === 'refused') {
+          // The sentence is the screen's to make (#115): the state keeps what it is about.
+          const { previous, pending, email, recovery } = outcome;
+          setAuthLinkState({ kind: 'refused', previous, pending, email, recovery });
+        } else setAuthLinkState(outcome);
       });
     };
 

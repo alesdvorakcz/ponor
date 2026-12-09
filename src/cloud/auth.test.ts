@@ -22,6 +22,7 @@ import {
   emailRequired,
   emailTaken,
   endSession,
+  keptLogbookRefused,
   messageFor,
   linkExpired,
   linkFailed,
@@ -101,14 +102,14 @@ function fakeClient(): { client: SupabaseClient; auth: FakeAuth; rpc: jest.Mock 
 /** A wired seam whose ports are spies, so the order and the fact of each call can be asserted
  * rather than inferred from a result. */
 function wiredLogbook(
-  over: { adopt?: jest.Mock; wipe?: jest.Mock; startOver?: jest.Mock; erase?: jest.Mock } = {},
+  over: { claim?: jest.Mock; wipe?: jest.Mock; startOver?: jest.Mock; erase?: jest.Mock } = {},
 ) {
-  const adopt = over.adopt ?? jest.fn().mockResolvedValue(0);
+  const claim = over.claim ?? jest.fn().mockResolvedValue({ kind: 'same' });
   const wipe = over.wipe ?? jest.fn().mockResolvedValue({ done: true });
   const startOver = over.startOver ?? jest.fn().mockResolvedValue({ done: true });
   const erase = over.erase ?? jest.fn().mockResolvedValue(undefined);
-  const logbook: LocalLogbook = { wired: true, adopt, wipe, startOver, erase };
-  return { logbook, adopt, wipe, startOver, erase };
+  const logbook: LocalLogbook = { wired: true, claim, wipe, startOver, erase };
+  return { logbook, claim, wipe, startOver, erase };
 }
 
 const UNWIRED: LocalLogbook = { wired: false };
@@ -275,7 +276,7 @@ describe('the password never comes back out', () => {
 
     try {
       const { client, auth } = fakeClient();
-      const { logbook } = wiredLogbook({ adopt: jest.fn().mockRejectedValue(new Error('nope')) });
+      const { logbook } = wiredLogbook({ claim: jest.fn().mockRejectedValue(new Error('nope')) });
 
       // A refusal, a rejection, a throw, a success with a failing adoption, and a sign-out —
       // every path out of this module, with the secret in hand on each of them.
@@ -331,7 +332,7 @@ describe('authenticate', () => {
 
     const outcome = await authenticate(client, 'signIn', { email: 'a@b.c', password: 'p' }, UNWIRED);
 
-    expect(outcome).toEqual({ kind: 'signedIn', adopted: 0 });
+    expect(outcome).toEqual({ kind: 'signedIn', adopted: 0, replaced: null });
     expect(auth.signUp).not.toHaveBeenCalled();
   });
 
@@ -379,12 +380,12 @@ describe('authenticate', () => {
    */
   it('adopts this phone’s rows on a sign-in and reports how many dives went', async () => {
     const { client } = fakeClient();
-    const { logbook, adopt } = wiredLogbook({ adopt: jest.fn().mockResolvedValue(4) });
+    const { logbook, claim } = wiredLogbook({ claim: jest.fn().mockResolvedValue({ kind: 'adopted', dives: 4 }) });
 
     const outcome = await authenticate(client, 'signIn', { email: 'a@b.c', password: 'p' }, logbook);
 
-    expect(adopt).toHaveBeenCalledTimes(1);
-    expect(outcome).toEqual({ kind: 'signedIn', adopted: 4 });
+    expect(claim).toHaveBeenCalledTimes(1);
+    expect(outcome).toEqual({ kind: 'signedIn', adopted: 4, replaced: null });
   });
 
   /**
@@ -394,12 +395,82 @@ describe('authenticate', () => {
    */
   it('signs the diver in even when the adoption rejects', async () => {
     const { client } = fakeClient();
-    const { logbook } = wiredLogbook({ adopt: jest.fn().mockRejectedValue(new Error('database is locked')) });
+    const { logbook } = wiredLogbook({ claim: jest.fn().mockRejectedValue(new Error('database is locked')) });
 
     await expect(authenticate(client, 'signIn', { email: 'a@b.c', password: 'p' }, logbook)).resolves.toEqual({
       kind: 'signedIn',
       adopted: 0,
+      replaced: null,
     });
+  });
+
+  /**
+   * **#115: the one sign-in that must be a wall.** The phone keeps another account's logbook with
+   * rows that account has not received, so the session that has just arrived is ended again on
+   * this phone, and the refusal names whose sign-in would send them.
+   */
+  it('ends the session on this phone and says whose changes wait, when the claim refuses (#115)', async () => {
+    const { client, auth } = fakeClient();
+    auth.signInWithPassword.mockResolvedValueOnce({
+      data: { session: { access_token: 'fake', user: { id: 'u1', email: 'petr@example.com' } }, user: USER },
+      error: null,
+    });
+    const previous = { id: 'u0', email: 'jana@example.com' };
+    const { logbook, claim } = wiredLogbook({ claim: jest.fn().mockResolvedValue({ kind: 'refused', previous, pending: 3 }) });
+
+    const outcome = await authenticate(client, 'signIn', { email: 'petr@example.com', password: 'p' }, logbook);
+
+    expect(claim).toHaveBeenCalledWith({ id: 'u1', email: 'petr@example.com' });
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(outcome).toEqual({
+      kind: 'refused',
+      previous,
+      pending: 3,
+      email: 'petr@example.com',
+      message: 'Not signed in: 3 changes in the logbook of jana@example.com haven’t been sent. Sign in as jana@example.com first to send them.',
+    });
+  });
+
+  it('refuses all the same when ending the session throws, and says the unnamed sentence for an account with no address', async () => {
+    const { client, auth } = fakeClient();
+    auth.signOut.mockRejectedValue(new Error('keychain'));
+    const { logbook } = wiredLogbook({
+      claim: jest.fn().mockResolvedValue({ kind: 'refused', previous: { id: 'u0', email: null }, pending: 1 }),
+    });
+
+    await expect(authenticate(client, 'signIn', { email: 'a@b.c', password: 'p' }, logbook)).resolves.toEqual({
+      kind: 'refused',
+      previous: { id: 'u0', email: null },
+      pending: 1,
+      email: null,
+      message: 'Not signed in: 1 change in the logbook on this phone hasn’t been sent. Sign in to the account it came from first to send it.',
+    });
+  });
+
+  it('reports whose logbook was erased to make room, and adopts nothing (#115)', async () => {
+    const { client, auth } = fakeClient();
+    const previous = { id: 'u0', email: 'jana@example.com' };
+    const { logbook } = wiredLogbook({ claim: jest.fn().mockResolvedValue({ kind: 'replaced', previous }) });
+
+    await expect(authenticate(client, 'signIn', { email: 'a@b.c', password: 'p' }, logbook)).resolves.toEqual({
+      kind: 'signedIn',
+      adopted: 0,
+      replaced: previous,
+    });
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+
+  it('hands the claim the account and the address its session reports (#115)', async () => {
+    const { client, auth } = fakeClient();
+    auth.signInWithPassword.mockResolvedValue({
+      data: { session: { access_token: 'fake', user: { id: 'u7', email: ' petr@example.com ' } }, user: USER },
+      error: null,
+    });
+    const { logbook, claim } = wiredLogbook();
+
+    await authenticate(client, 'signIn', { email: 'petr@example.com', password: 'p' }, logbook);
+
+    expect(claim).toHaveBeenCalledWith({ id: 'u7', email: 'petr@example.com' });
   });
 
   it('signs the diver in when the local-logbook seam is not wired at all', async () => {
@@ -408,6 +479,7 @@ describe('authenticate', () => {
     await expect(authenticate(client, 'signIn', { email: 'a@b.c', password: 'p' }, UNWIRED)).resolves.toEqual({
       kind: 'signedIn',
       adopted: 0,
+      replaced: null,
     });
   });
 
@@ -434,11 +506,11 @@ describe('authenticate', () => {
   it('adopts nothing when a sign-up only sent a confirmation', async () => {
     const { client, auth } = fakeClient();
     auth.signUp.mockResolvedValue({ data: { session: null, user: USER }, error: null });
-    const { logbook, adopt } = wiredLogbook({ adopt: jest.fn().mockResolvedValue(4) });
+    const { logbook, claim } = wiredLogbook({ claim: jest.fn().mockResolvedValue({ kind: 'adopted', dives: 4 }) });
 
     await authenticate(client, 'signUp', { email: 'a@b.c', password: 'p' }, logbook);
 
-    expect(adopt).not.toHaveBeenCalled();
+    expect(claim).not.toHaveBeenCalled();
   });
 
   /**
@@ -449,12 +521,12 @@ describe('authenticate', () => {
   it('treats a sign-up that DID return a session as a sign-in, adoption and all', async () => {
     const { client, auth } = fakeClient();
     auth.signUp.mockResolvedValue({ data: { session: SESSION, user: USER }, error: null });
-    const { logbook, adopt } = wiredLogbook({ adopt: jest.fn().mockResolvedValue(2) });
+    const { logbook, claim } = wiredLogbook({ claim: jest.fn().mockResolvedValue({ kind: 'adopted', dives: 2 }) });
 
     const outcome = await authenticate(client, 'signUp', { email: 'a@b.c', password: 'p' }, logbook);
 
-    expect(outcome).toEqual({ kind: 'signedIn', adopted: 2 });
-    expect(adopt).toHaveBeenCalledTimes(1);
+    expect(outcome).toEqual({ kind: 'signedIn', adopted: 2, replaced: null });
+    expect(claim).toHaveBeenCalledTimes(1);
   });
 
   it('reports a sign-in that came back with no session rather than believing it', async () => {
@@ -987,22 +1059,22 @@ describe('requestPasswordReset', () => {
 describe('completeAuthLink', () => {
   it('leaves alone a link that is not about signing in', async () => {
     const { client, auth } = fakeClient();
-    const { logbook, adopt } = wiredLogbook();
+    const { logbook, claim } = wiredLogbook();
     for (const url of ['ponor://account', 'ponor://', 'exp+ponor://expo-development-client/?url=http%3A%2F%2F192.168.1.2%3A8081']) {
       expect(await completeAuthLink(client, url, logbook)).toEqual({ kind: 'notAuthLink' });
     }
     expect(auth.exchangeCodeForSession).not.toHaveBeenCalled();
-    expect(adopt).not.toHaveBeenCalled();
+    expect(claim).not.toHaveBeenCalled();
   });
 
   // The confirmation mail's link signs the diver in, and their phone's dives go to the account
   // exactly as they do on a password sign-in (§7.4).
   it('signs in with a confirmation link, adopting this phone’s dives', async () => {
     const { client, auth } = fakeClient();
-    const { logbook } = wiredLogbook({ adopt: jest.fn().mockResolvedValue(3) });
+    const { logbook } = wiredLogbook({ claim: jest.fn().mockResolvedValue({ kind: 'adopted', dives: 3 }) });
     const outcome = await completeAuthLink(client, 'ponor://?code=abc-123', logbook);
     expect(auth.exchangeCodeForSession).toHaveBeenCalledWith('abc-123');
-    expect(outcome).toEqual({ kind: 'signedIn', adopted: 3 });
+    expect(outcome).toEqual({ kind: 'signedIn', adopted: 3, replaced: null });
   });
 
   // The reset mail's link signs in too — the diver has just proved they hold the address — and
@@ -1013,8 +1085,24 @@ describe('completeAuthLink', () => {
       data: { session: SESSION, user: USER, redirectType: 'recovery' },
       error: null,
     });
-    const { logbook } = wiredLogbook({ adopt: jest.fn().mockResolvedValue(1) });
-    expect(await completeAuthLink(client, 'ponor://?code=r-9', logbook)).toEqual({ kind: 'recovery', adopted: 1 });
+    const { logbook } = wiredLogbook({ claim: jest.fn().mockResolvedValue({ kind: 'adopted', dives: 1 }) });
+    expect(await completeAuthLink(client, 'ponor://?code=r-9', logbook)).toEqual({ kind: 'recovery', adopted: 1, replaced: null });
+  });
+
+  it('refuses a link’s sign-in as a form’s is refused, a reset link’s too, and ends the session (#115)', async () => {
+    const { client, auth } = fakeClient();
+    auth.exchangeCodeForSession.mockResolvedValueOnce({
+      data: { session: SESSION, user: USER, redirectType: 'recovery' },
+      error: null,
+    });
+    const previous = { id: 'u0', email: 'jana@example.com' };
+    const { logbook } = wiredLogbook({ claim: jest.fn().mockResolvedValue({ kind: 'refused', previous, pending: 2 }) });
+
+    const outcome = await completeAuthLink(client, 'ponor://?code=r-9', logbook);
+
+    // `recovery`: the refusal used the reset link up, and the account screen says so after the way out.
+    expect(outcome).toEqual({ kind: 'refused', previous, pending: 2, email: null, recovery: true, message: keptLogbookRefused(previous, 2) });
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
   });
 
   // What Supabase puts on the link when it will not honour it — query or fragment, both seen.
@@ -1032,7 +1120,7 @@ describe('completeAuthLink', () => {
   // the password still works, which is what the sentence says.
   it('says so when the code cannot be used here, and adopts nothing', async () => {
     const { client, auth } = fakeClient();
-    const { logbook, adopt } = wiredLogbook();
+    const { logbook, claim } = wiredLogbook();
     auth.exchangeCodeForSession.mockResolvedValueOnce({
       data: { session: null, user: null, redirectType: null },
       error: new AuthApiError('invalid flow state', 404, 'flow_state_not_found'),
@@ -1047,7 +1135,7 @@ describe('completeAuthLink', () => {
 
     auth.exchangeCodeForSession.mockRejectedValueOnce(new AuthRetryableFetchError('Network request failed', 0));
     expect(await completeAuthLink(client, 'ponor://?code=x', logbook)).toEqual({ kind: 'failed', message: serverUnreachable() });
-    expect(adopt).not.toHaveBeenCalled();
+    expect(claim).not.toHaveBeenCalled();
   });
 });
 

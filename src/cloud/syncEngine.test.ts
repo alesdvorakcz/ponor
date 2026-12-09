@@ -2,7 +2,15 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { createDiveSite, listDiveSites } from '../db/catalogue';
 import { createDive, listDives } from '../db/dives';
-import { getGuestCatalogueWatermark, getLastPulledAt, getPullPosition } from '../db/syncState';
+import {
+  getGuestCatalogueWatermark,
+  getLastPulledAt,
+  getLogbookOwner,
+  getPullPosition,
+  recordLogbookOwner,
+  recordPull,
+} from '../db/syncState';
+import { syncState } from '../db/schema';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
 import { createLocalLogbook } from './localLogbook';
@@ -62,6 +70,11 @@ afterEach(() => {
 function engineOver(backend: SupabaseClient | null = client): SyncEngine {
   return createSyncEngine({ db, client: () => backend });
 }
+
+function engineOverDb(other: TestDb): SyncEngine {
+  return createSyncEngine({ db: other, client: () => client });
+}
+
 
 /**
  * Lets every already-scheduled microtask run, without advancing a timer.
@@ -209,7 +222,7 @@ describe('what a cycle is, decided when it runs (§7.5, #28)', () => {
     let signedIn = true;
     const leaving = {
       rpc: (rpc: string, args: Record<string, unknown>) => server.call(rpc, args),
-      auth: { getSession: async () => ({ data: { session: signedIn ? { user: {} } : null } }) },
+      auth: { getSession: async () => ({ data: { session: signedIn ? { user: { id: server.uid } } : null } }) },
     } as unknown as SupabaseClient;
     const engine = engineOver(leaving);
 
@@ -280,7 +293,7 @@ describe('one cycle at a time (§7.5)', () => {
         }
         return server.call(rpc, args);
       },
-      auth: { getSession: async () => ({ data: { session: { user: {} } } }) },
+      auth: { getSession: async () => ({ data: { session: { user: { id: server.uid } } } }) },
     } as unknown as SupabaseClient;
     const engine = createSyncEngine({ db, client: () => slow });
 
@@ -395,7 +408,7 @@ describe('a push in parts gives way between two parts (#114)', () => {
         }
         return server.call(rpc, args);
       },
-      auth: { getSession: async () => ({ data: { session: { user: {} } } }) },
+      auth: { getSession: async () => ({ data: { session: { user: { id: server.uid } } } }) },
     } as unknown as SupabaseClient;
     const engine = engineOver(backend);
     const sync = engine.request();
@@ -462,7 +475,7 @@ describe('a download gives way between two pages (#76)', () => {
   }
 
   it('lets exclusive work in after the page in hand, and carries on afterwards', async () => {
-    const { backend, firstAsked, release } = holding(() => ({ user: {} }));
+    const { backend, firstAsked, release } = holding(() => ({ user: { id: server.uid } }));
     const engine = engineOver(backend);
     const download = engine.request();
     await firstAsked;
@@ -487,7 +500,7 @@ describe('a download gives way between two pages (#76)', () => {
   });
 
   it('erases what a stopped download brought, and where it got to', async () => {
-    const { backend, firstAsked, release } = holding(() => ({ user: {} }));
+    const { backend, firstAsked, release } = holding(() => ({ user: { id: server.uid } }));
     const engine = engineOver(backend);
     const logbook = createLocalLogbook({ db, client: () => backend, exclusive: engine.runExclusive });
     if (!logbook.wired) throw new Error('the seam under test is not wired');
@@ -515,7 +528,7 @@ describe('a download gives way between two pages (#76)', () => {
         if (calls().length === PAGES) work = engine.runExclusive(async () => undefined);
         return answer;
       },
-      auth: { getSession: async () => ({ data: { session: { user: {} } } }) },
+      auth: { getSession: async () => ({ data: { session: { user: { id: server.uid } } } }) },
     } as unknown as SupabaseClient;
 
     expect(await engine.request()).toEqual({ kind: 'stopped' });
@@ -531,7 +544,7 @@ describe('a download gives way between two pages (#76)', () => {
     const guests = engine.request();
     await firstAsked;
 
-    session = { user: {} };
+    session = { user: { id: server.uid } };
     const theirs = engine.request();
     release();
 
@@ -542,7 +555,7 @@ describe('a download gives way between two pages (#76)', () => {
   });
 
   it('does not stop a diver’s download for another request', async () => {
-    const { backend, firstAsked, release } = holding(() => ({ user: {} }));
+    const { backend, firstAsked, release } = holding(() => ({ user: { id: server.uid } }));
     const engine = engineOver(backend);
     const download = engine.request();
     await firstAsked;
@@ -634,7 +647,7 @@ describe('§7.5’s "connectivity restored", as a retry ladder', () => {
         if (rpc !== 'my_standing') attempts.count += 1;
         return { data: null, error: { message: 'fetch failed' } };
       },
-      auth: { getSession: async () => ({ data: { session: { user: {} } } }) },
+      auth: { getSession: async () => ({ data: { session: { user: { id: server.uid } } } }) },
     } as unknown as SupabaseClient;
     return { attempts, client };
   }
@@ -802,5 +815,67 @@ describe('the engine the app actually ships', () => {
     expect(SAVE_DEBOUNCE_MS).toBe(10_000);
     expect(RETRY_FIRST_MS).toBe(30_000);
     expect(RETRY_CEILING_MS).toBe(300_000);
+  });
+});
+
+describe('whose logbook a cycle runs for (#115)', () => {
+  const JANA = { id: '11111111-1111-7111-8111-111111111111', email: 'jana@example.com' };
+  const PETR = '22222222-2222-7222-8222-222222222222';
+
+  async function janasLogbookSent() {
+    server.uid = JANA.id;
+    server.email = JANA.email;
+    await recordLogbookOwner(db, JANA);
+    await createDive(db, { date: '2026-08-16', maxDepthM: 18 });
+    expect((await engineOver().request()).kind).toBe('synced');
+    expect(await countUnsyncedRows(db)).toBe(0);
+  }
+
+  it('names the account on a phone that was signed in when the update arrived, and marks nothing', async () => {
+    await createDive(db, { date: '2026-08-16', maxDepthM: 18 });
+    expect((await engineOver().request()).kind).toBe('synced');
+    // What a build before #115 leaves: the logbook and the watermark, and nobody named.
+    await db.delete(syncState);
+    await recordPull(db, server.now());
+    expect(await getLogbookOwner(db)).toBeNull();
+
+    expect((await engineOver().request()).kind).toBe('synced');
+    expect(await getLogbookOwner(db)).toEqual({ id: server.uid, email: server.email });
+    expect(calls().filter((rpc) => rpc === PUSH_RPC)).toHaveLength(1);
+  });
+
+  it('runs nothing for another account while the phone keeps unsent rows, ends that session, and says so', async () => {
+    await janasLogbookSent();
+    await createDive(db, { date: '2026-08-17', maxDepthM: 12 });
+    server.uid = PETR;
+    server.email = 'petr@example.com';
+    const before = server.calls.length;
+    // What the account screen is told (review of PR #128): a sign-in whose own claim never answered
+    // would otherwise end in a sign-out nobody explains.
+    const onRefused = jest.fn();
+
+    expect(await createSyncEngine({ db, client: () => client, onRefused }).request()).toEqual({
+      kind: 'refused',
+      previous: JANA,
+      pending: 1,
+    });
+    expect(onRefused).toHaveBeenCalledWith({ previous: JANA, pending: 1, email: 'petr@example.com' });
+    expect(server.calls.slice(before)).toEqual([]);
+    expect(server.signOuts).toBe(1);
+    expect(await listDives(db)).toHaveLength(2);
+    expect(await getLogbookOwner(db)).toEqual(JANA);
+  });
+
+  it('erases a logbook that is all in its own account, and downloads the new account’s', async () => {
+    server.uid = PETR;
+    const petrsPhone = createTestDb();
+    await createDive(petrsPhone, { date: '2025-05-01', maxDepthM: 9 });
+    await engineOverDb(petrsPhone).request();
+    await janasLogbookSent();
+    server.uid = PETR;
+
+    expect((await engineOver().request()).kind).toBe('synced');
+    expect((await listDives(db)).map((dive) => dive.date)).toEqual(['2025-05-01']);
+    expect((await getLogbookOwner(db))?.id).toBe(PETR);
   });
 });
