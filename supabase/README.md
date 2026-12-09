@@ -1412,6 +1412,12 @@ Run before the paste, it shows what #60 found: the first column also names `cap_
 `sync_reject_unknown_keys`, and the third answers 16. After it, a name in the first column beyond those
 fourteen, or in the second beyond those sixteen, is a function the files do not grant that role.
 
+**On the owner's project the first column also names `rls_auto_enable`**, before the paste and after
+it. No file here creates it: Supabase's documentation gives a function of that name, run by an event
+trigger, to turn row-level security on for every new table. A function that returns `event_trigger`
+cannot be called directly, so `anon`'s EXECUTE on it opens nothing, and it is left as Supabase made it
+(the owner's call, 2026-12-10).
+
 **Proven on a throwaway Postgres 16 + PostGIS 3.4 with Supabase's default privileges reproduced**
 (2026-12-09; the PR records the run). `supabase/tests/run.sh` built a project from files 1–11 as `main`
 had them, pasted this section twice (the second paste changed nothing), and the check answered as above;
@@ -2026,3 +2032,10 @@ false, false**. No place was taken off the list in block 4.
 **The fourteenth run, 2026-12-09 (#55).** [Applying #55](#applying-55-to-a-project-that-already-has-files-110),
 pasted by the owner after its PR merged: files 11, 4, 6 and 10 in one transaction. All four checks answered as
 the section says.
+
+**The fifteenth run, 2026-12-10 (#60).** [Applying #60](#applying-60-to-a-project-that-already-has-files-111),
+pasted by the owner before its PR merged, as one script built from the PR's files. The check ran before and
+after it. Before, the first column named the fourteen, the seven #60 is about and `rls_auto_enable`, and the
+third answered **16**. After, it named the fourteen and `rls_auto_enable`, the second the sixteen, and the
+third answered **18**: as the section says, `rls_auto_enable` aside (it explains why). From here `anon` holds
+EXECUTE on no function of these files that is not a guest's.
