@@ -15,6 +15,7 @@ import { freshCatalogue, integration } from './testing-db.mjs';
 import { fieldsOf, sameValue } from './fields.mjs';
 import { planImport } from './plan.mjs';
 import { planRegions } from './regions.mjs';
+import { planReset } from './reset.mjs';
 import { result } from './testing.mjs';
 import { osmValues, researchValues } from './values.mjs';
 
@@ -207,6 +208,87 @@ test('every row a write touches is stamped at its end, however long the upload b
     const { rows } = await client.query('select min(updated_at) as first_stamp, max(created_at) as last_written from public.dive_sites');
     assert.ok(rows[0].first_stamp >= rows[0].last_written, `${rows[0].first_stamp.toISOString()} < ${rows[0].last_written.toISOString()}`);
   } finally {
+    await client.end();
+  }
+});
+
+test('a diver\u2019s version an update folds is stamped at the end with the places, and no other version is', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    await applyImport(client, planImport(desired(), await readState(client), uuidv7), noRegions);
+    const { rows: imported } = await client.query(`select place_id, place_table from public.catalogue_provenance where source = 'osm'`);
+    const siteId = imported.find((row) => row.place_table === 'dive_sites').place_id;
+    const centerId = imported.find((row) => row.place_table === 'dive_centers').place_id;
+    const userId = uuidv7();
+    await client.query('insert into auth.users (id) values ($1) on conflict do nothing', [userId]);
+    await client.query(
+      `insert into public.place_versions (id, user_id, kind, fields, waiting, updated_at) values
+         ($1, $3, 'site', '{"altitude_m": 3, "description": "mine"}', '{}', '2020-01-01'),
+         ($2, $3, 'center', '{"name": "mine"}', '{}', '2020-01-01')`,
+      [siteId, centerId, userId],
+    );
+
+    const changed = desired();
+    changed[0].osm = { ...changed[0].osm, altitude_m: 3 }; // the public place comes to hold the diver's value
+    const plan = planImport(changed, await readState(client), uuidv7);
+    assert.equal(plan.updates.length, 1);
+    await applyImport(client, plan, noRegions);
+
+    const site = (await client.query('select updated_at from public.dive_sites where id = $1', [siteId])).rows[0];
+    const versions = new Map(
+      (await client.query('select id, fields, deleted_at, updated_at from public.place_versions')).rows.map((row) => [row.id, row]),
+    );
+    const folded = versions.get(siteId);
+    assert.deepEqual(folded.fields, { description: 'mine' });
+    assert.equal(folded.deleted_at, null);
+    // Stamped after the place, not at the transaction's start: a pull that read before the commit
+    // still comes back for it.
+    assert.ok(folded.updated_at >= site.updated_at, `${folded.updated_at.toISOString()} < ${site.updated_at.toISOString()}`);
+    assert.equal(versions.get(centerId).updated_at.toISOString(), '2020-01-01T00:00:00.000Z');
+  } finally {
+    await client.query('delete from public.place_versions');
+    await client.end();
+  }
+});
+
+test('a reset stamps the versions it tombstones and the ones its restores fold after the places', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    await applyImport(client, planImport(desired(), await readState(client), uuidv7), noRegions);
+    const { rows: imported } = await client.query(`select place_id, place_table from public.catalogue_provenance where source = 'osm'`);
+    const siteId = imported.find((row) => row.place_table === 'dive_sites').place_id;
+    const centerId = imported.find((row) => row.place_table === 'dive_centers').place_id;
+    const { rows: names } = await client.query('select name from public.dive_sites where id = $1', [siteId]);
+    await client.query(`update public.dive_sites set name = 'Edited by hand' where id = $1`, [siteId]);
+    const userId = uuidv7();
+    await client.query('insert into auth.users (id) values ($1) on conflict do nothing', [userId]);
+    // The site's version holds the name the restore puts back, so the restore folds it to a tombstone;
+    // the centre's is tombstoned by the reset itself.
+    await client.query(
+      `insert into public.place_versions (id, user_id, kind, fields, waiting, updated_at) values
+         ($1, $3, 'site', jsonb_build_object('name', $4::text), '{}', '2020-01-01'),
+         ($2, $3, 'center', '{"name": "mine"}', '{}', '2020-01-01')`,
+      [siteId, centerId, userId, names[0].name],
+    );
+    await client.query('create table public.ponor_test_project (marked_at timestamptz not null default now())');
+    await client.query('insert into public.ponor_test_project default values');
+
+    const plan = planReset(await readState(client));
+    assert.deepEqual(plan.restores.map((row) => row.id), [siteId]);
+    await applyReset(client, plan);
+
+    const site = (await client.query('select name, updated_at from public.dive_sites where id = $1', [siteId])).rows[0];
+    assert.equal(site.name, names[0].name);
+    const { rows } = await client.query('select id, fields, deleted_at, updated_at from public.place_versions');
+    assert.equal(rows.length, 2);
+    for (const row of rows) {
+      assert.deepEqual(row.fields, {});
+      assert.ok(row.deleted_at instanceof Date, row.id);
+      assert.ok(row.updated_at >= site.updated_at, `${row.id}: ${row.updated_at.toISOString()} < ${site.updated_at.toISOString()}`);
+    }
+  } finally {
+    await client.query('drop table if exists public.ponor_test_project');
+    await client.query('delete from public.place_versions');
     await client.end();
   }
 });

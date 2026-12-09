@@ -17,7 +17,9 @@
 // the stamps phones read are taken last: once everything is written, one statement per pulled table
 // stamps every row the run wrote with `clock_timestamp()`, and the transaction is rolled back if more
 // than 30 seconds pass between that stamp and sending the commit. The commit's own round trip comes on
-// top of that, which the 30 seconds leave well inside the pull's minute.
+// top of that, which the 30 seconds leave well inside the pull's minute. That includes the divers'
+// versions of a place the run changed (#55): the database's own trigger folds a value the place now
+// holds out of each, stamped with the transaction's start, so they are stamped again with the rest.
 import { readFileSync } from 'node:fs';
 
 import { fieldsOf } from './fields.mjs';
@@ -265,8 +267,10 @@ export const isTestProject = async (client) => {
 
 /**
  * Runs `write(run, stamp)` in one transaction. `run(sql, rows)` sends `rows` (when given) as one JSON
- * parameter; `stamp(table, ids)` sets `updated_at` on those rows of a pulled table, and is called last.
- * Sends the commit only if the first stamp is still under 30 seconds old, and returns what `write`
+ * parameter; `stamp(table, ids, writtenHere)` sets `updated_at` on those rows of a pulled table, and
+ * is called last. With `writtenHere`, only on the ones this transaction wrote (stamped at or after its
+ * start, `now()`): `place_versions`, whose `id` is a place's and whose rows a trigger writes, not the
+ * run. Sends the commit only if the first stamp is still under 30 seconds old, and returns what `write`
  * returned with `ms`, how long the whole write took. A connection lost after the commit was sent throws
  * an error marked `outcomeUnknown`: the commit may have landed.
  */
@@ -274,12 +278,12 @@ export const inTransaction = async (client, write) => {
   const started = Date.now();
   let firstStamp = null;
   const run = (sql, param) => client.query(sql, param === undefined ? [] : [param]);
-  const stamp = async (table, ids) => {
+  const stamp = async (table, ids, writtenHere = false) => {
     if (ids.length === 0) return;
     if (firstStamp === null) firstStamp = Date.now();
     await run(
       `update public.${table} set updated_at = clock_timestamp()
-        where id in (select value::uuid from jsonb_array_elements_text($1::jsonb))`,
+        where id in (select value::uuid from jsonb_array_elements_text($1::jsonb))${writtenHere ? ' and updated_at >= now()' : ''}`,
       JSON.stringify(ids),
     );
   };
@@ -475,6 +479,8 @@ export const applyImport = async (client, plan, regionPlan) => {
     for (const table of ['dive_sites', 'dive_centers']) {
       await stamp(table, [...plan.inserts, ...plan.updates].filter((row) => row.table === table).map((row) => row.id));
     }
+    // …and the divers' versions the run's updates folded (file 11's trigger, see the header).
+    await stamp('place_versions', plan.updates.map((row) => row.id), true);
 
     return {
       inserted: plan.inserts.length,
@@ -544,16 +550,22 @@ export const applyReset = async (client, plan) =>
       ));
     // Divers' versions of imported places are test state too: emptied and tombstoned (so a phone drops
     // them on its next pull), after the suggestion deletes above, whose trigger clears marks on them.
-    const versionRows = await counted(
+    const tombstoned = await run(
       `update public.place_versions
           set fields = '{}', waiting = '{}', deleted_at = clock_timestamp(), updated_at = clock_timestamp()
-        where deleted_at is null and id in (${IMPORTED_PLACES})`,
+        where deleted_at is null and id in (${IMPORTED_PLACES})
+        returning id`,
     );
+    const versionRows = tombstoned.rowCount;
     const researchRows =
       (await counted(`delete from public.dive_site_facts where site_id in (${IMPORTED_SITES})`)) +
       (await counted(`delete from public.dive_site_review_notes where site_id in (${IMPORTED_SITES})`));
     for (const table of ['dive_sites', 'dive_centers']) {
       await stamp(table, plan.restores.filter((row) => row.table === table).map((row) => row.id));
     }
+    // Last, the versions: the ones tombstoned above, and the ones a restore folded (file 11's trigger)
+    // before them, stamped again with the places (see the header).
+    const versionIds = new Set([...tombstoned.rows.map((row) => row.id), ...plan.restores.map((row) => row.id)]);
+    await stamp('place_versions', [...versionIds], true);
     return { restored: plan.restores.length, queueRows, researchRows, versionRows };
   });
