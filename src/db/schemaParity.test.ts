@@ -167,6 +167,10 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
   dive_site_review_notes: "#91: research's doubts, for the admin's queue. See UNSYNCED_TABLES.",
   contributors: "#54: the admin's word on a diver's trust, read by `is_trusted` alone. See UNSYNCED_TABLES.",
   review_settings: '#54: how many approvals make a diver trusted, the admin\'s. See UNSYNCED_TABLES.',
+  // TEMPORARY, until Task 6 of #55 adds the phone's table: `place_versions` is a synced table, and
+  // Task 6 moves it to SYNCED_TABLES and deletes this entry.
+  place_versions:
+    'Until Task 6 of #55 adds the phone\'s table: a diver\'s own version of a public place, private and synced.',
 };
 
 /**
@@ -262,6 +266,11 @@ const ACCOUNT_DELETION: Record<string, { readonly action: 'cascade' | 'set null'
     action: 'cascade',
     why: "#54: the admin's word on one diver's trust is about that person alone, and an " +
       'account that is gone has no standing left to keep.',
+  },
+  'place_versions.user_id': {
+    action: 'cascade',
+    why: "#55: a diver's own values for a public place are private to them, as their dives are, " +
+      "and go with the account; other divers' versions of the same place are their own rows and stay.",
   },
 };
 
@@ -578,10 +587,11 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     const syncColumns = columnDefinitions.filter((column) =>
       ['created_at', 'updated_at', 'deleted_at'].includes(column.name),
     );
-    expect(syncColumns.length).toBe(allTables.length * 2 + syncedTables.length);
-    expect(columnDefinitions.filter((column) => column.name === 'deleted_at').length).toBe(
-      syncedTables.length,
-    );
+    // TEMPORARY, until Task 6 of #55 adds the phone's table: place_versions is synced by design and has
+    // its tombstone column, but sits on UNSYNCED_TABLES until the push and pull carry it.
+    const tombstoned = syncedTables.length + ('place_versions' in UNSYNCED_TABLES ? 1 : 0);
+    expect(syncColumns.length).toBe(allTables.length * 2 + tombstoned);
+    expect(columnDefinitions.filter((column) => column.name === 'deleted_at').length).toBe(tombstoned);
     expect(
       syncColumns
         .filter((column) => !/^timestamptz\b/.test(column.definition))

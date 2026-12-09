@@ -1,11 +1,19 @@
 #!/bin/bash
 # usage: supabase/tests/run.sh fresh|upgrade <test.sql>
 #
-# fresh    database ponor54_fresh in the throwaway container ponor-pg54: shim.sql, then every
-#          supabase/migrations/*.sql in name order (each in one transaction), then the test file.
-# upgrade  database ponor54_upgrade: shim.sql, files 1–9 as they are on origin/main (PONOR54_BASE
-#          to name another ref), the places seed_upgrade.sql writes, then every ```sql block of
-#          supabase/README.md's *Applying #54*, in order and as the owner pastes them: a line
+# SECTION (default 55) names the issue whose *Applying #<SECTION>* the upgrade pastes; the
+# databases are ponor<SECTION>_fresh and ponor<SECTION>_upgrade, in the throwaway container named
+# by PONOR_PG_CONTAINER (default ponor-pg55).
+#
+# fresh    database ponor<SECTION>_fresh: shim.sql, then every supabase/migrations/*.sql in name
+#          order (each in one transaction), then the test file.
+# upgrade  database ponor<SECTION>_upgrade. For any SECTION but 54: shim.sql, the migration files
+#          as they are on origin/main (PONOR_BASE to name another ref; they are the files present
+#          there), seed_upgrade_<SECTION>.sql if it exists, then every ```sql block of
+#          supabase/README.md's *Applying #<SECTION>*, each pasted twice (the snapshot compared
+#          after the second), then the schema dump compared with fresh's, then the test file.
+#          For SECTION=54 only, the #54 steps below are added: files 1–9 on the base, the places
+#          seed_upgrade.sql writes, then the blocks of *Applying #54*, in order and as the owner pastes them: a line
 #          `-- the whole of migrations/<file> …` becomes that file, the list query gives the
 #          existing-places block its time, and two places are taken off the list. Each paste runs
 #          twice, and the second must change no row and nothing in the schema. On the way:
@@ -16,7 +24,7 @@
 #          places, which must change nothing.
 #
 # Both modes dump the schema (state.sql) before the test file runs, to
-# ${PONOR54_STATE_DIR:-$TMPDIR}/ponor54_<mode>.state; upgrade compares its dump with fresh's
+# ${PONOR_STATE_DIR:-$TMPDIR}/ponor<SECTION>_<mode>.state; upgrade compares its dump with fresh's
 # (run fresh first) and fails if they differ. Stops with a non-zero exit on the first failure.
 mode="$1"; test="$2"
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,10 +33,12 @@ if [ -z "$mode" ] || [ -z "$test" ]; then echo "usage: $0 fresh|upgrade <test.sq
 case "$test" in /*) ;; *) test="$PWD/$test" ;; esac
 [ -f "$test" ] || { echo "no such test file: $test" >&2; exit 2; }
 case "$mode" in fresh|upgrade) ;; *) echo "unknown mode: $mode" >&2; exit 2 ;; esac
-db="ponor54_$mode"
-statedir="${PONOR54_STATE_DIR:-${TMPDIR:-/tmp}}"; statedir="${statedir%/}"
+section="${SECTION:-55}"
+container="${PONOR_PG_CONTAINER:-ponor-pg55}"
+db="ponor${section}_$mode"
+statedir="${PONOR_STATE_DIR:-${TMPDIR:-/tmp}}"; statedir="${statedir%/}"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
-psqlc() { docker exec -i -e PGOPTIONS='-c client_min_messages=warning' ponor-pg54 psql -X -q -U postgres "$@"; }
+psqlc() { docker exec -i -e PGOPTIONS='-c client_min_messages=warning' "$container" psql -X -q -U postgres "$@"; }
 fail() { echo "FAILED: $1" >&2; [ -n "$2" ] && echo "$2" | sed 's/^/    /' >&2; exit 1; }
 
 psqlc -d postgres -v ON_ERROR_STOP=1 -c "drop database if exists $db with (force)" -c "create database $db" >/dev/null || fail "creating $db"
@@ -49,18 +59,22 @@ apply "shim" "$dir/shim.sql"
 if [ "$mode" = fresh ]; then
   for f in "$root"/supabase/migrations/*.sql; do apply "$(basename "$f")" "$f" -1; done
 else
-  base="${PONOR54_BASE:-origin/main}"
+  base="${PONOR_BASE:-origin/main}"
   files=$(git -C "$root" ls-tree --name-only "$base" supabase/migrations/ | grep '\.sql$' | sort)
   [ -n "$files" ] || fail "no migrations on $base"
   for f in $files; do
     git -C "$root" show "$base:$f" > "$work/base.sql" || fail "reading $f on $base"
     apply "$base: $(basename "$f")" "$work/base.sql" -1
   done
-  apply "seed: places from before #54" "$dir/seed_upgrade.sql"
+  if [ "$section" = 54 ]; then
+    apply "seed: places from before #54" "$dir/seed_upgrade.sql"
+  elif [ -f "$dir/seed_upgrade_$section.sql" ]; then
+    apply "seed: from before #$section" "$dir/seed_upgrade_$section.sql"
+  fi
 
   # The section's ```sql blocks, one file each, a whole-file line replaced by the file.
   awk -v out="$work/block" -v root="$root" '
-    /^### Applying #54 / { on = 1; next }
+    /^### Applying #'"$section"' / { on = 1; next }
     on && /^##/ { on = 0 }
     !on { next }
     /^```sql$/ { n++; f = sprintf("%s-%02d.sql", out, n); inside = 1; next }
@@ -72,14 +86,16 @@ else
       close(file); next
     }
     inside { print > f }
-  ' "$root/supabase/README.md" || fail "reading the sql blocks of *Applying #54*"
+  ' "$root/supabase/README.md" || fail "reading the sql blocks of *Applying #$section*"
   blocks=("$work"/block-*.sql)
-  [ -f "${blocks[0]}" ] || fail "no sql blocks in supabase/README.md's *Applying #54*"
-  echo "     ${#blocks[@]} sql blocks in *Applying #54*"
-  policies=$(grep -l 'create policy dive_sites_select_signed_in' "${blocks[@]}" | head -1)
-  [ -n "$policies" ] || fail "no block with the new policies in *Applying #54*"
-  policies_name="block $(basename "$policies" .sql | sed 's/block-//')"
+  [ -f "${blocks[0]}" ] || fail "no sql blocks in supabase/README.md's *Applying #$section*"
+  echo "     ${#blocks[@]} sql blocks in *Applying #$section*"
   repaste=()
+  if [ "$section" = 54 ]; then
+    policies=$(grep -l 'create policy dive_sites_select_signed_in' "${blocks[@]}" | head -1)
+    [ -n "$policies" ] || fail "no block with the new policies in *Applying #54*"
+    policies_name="block $(basename "$policies" .sql | sed 's/block-//')"
+  fi
 
   listed_at=""
   taken_off="'5e540000-0000-0000-0000-000000000105', '5e540000-0000-0000-0000-000000000205'"
@@ -114,7 +130,17 @@ else
 
   for b in "${blocks[@]}"; do
     name="block $(basename "$b" .sql | sed 's/block-//')"
-    if grep -q "'paste listed_at here'" "$b"; then
+    if [ "$section" != 54 ]; then
+      # Any other section: a query is run and shown, anything else is one transaction pasted twice.
+      if [ "$(grep -vE '^[[:space:]]*(--.*)?$' "$b" | head -1 | cut -d' ' -f1)" = select ]; then
+        out=$(psqlc -d "$db" -v ON_ERROR_STOP=1 --csv -f - < "$b" 2>&1) || fail "$name (a query)" "$out"
+        echo "ok   $name, a query:"; echo "$out" | sed 's/^/       /'
+      elif [ "$(head -1 "$b")" = "begin;" ] && [ "$(tail -1 "$b")" = "commit;" ]; then
+        pasted_twice "$name" "$b"
+      else
+        fail "$name is neither a query nor one transaction (begin; … commit;)"
+      fi
+    elif grep -q "'paste listed_at here'" "$b"; then
       [ -n "$listed_at" ] || fail "$name: the existing places come before the list query that times them"
       refused "$policies_name (the policies) before $name (the existing places)" "$policies"
       { echo "begin;"; sed -e '1d' -e '$d' "$policies" | sed '/^do \$\$ begin$/,/^end \$\$;$/d'; cat "$dir/wrong_order.sql"; echo "rollback;"; } > "$work/unguarded.sql"
@@ -145,22 +171,24 @@ else
       fail "$name is neither a query nor one transaction (begin; … commit;)"
     fi
   done
-  [ -n "$listed_at" ] || fail "no list query in *Applying #54* (its first column is listed_at)"
+  if [ "$section" = 54 ]; then
+    [ -n "$listed_at" ] || fail "no list query in *Applying #54* (its first column is listed_at)"
+  fi
 fi
 
 snap > "$statedir/$db.state" || fail "dumping the schema"
 echo "     schema dumped to $statedir/$db.state"
 if [ "$mode" = upgrade ]; then
-  if [ -f "$statedir/ponor54_fresh.state" ]; then
-    d=$(diff "$statedir/ponor54_fresh.state" "$statedir/$db.state") || fail "the upgraded schema differs from fresh (run fresh again if the files changed)" "$d"
+  if [ -f "$statedir/ponor${section}_fresh.state" ]; then
+    d=$(diff "$statedir/ponor${section}_fresh.state" "$statedir/$db.state") || fail "the upgraded schema differs from fresh (run fresh again if the files changed)" "$d"
     echo "ok   the upgraded schema is the fresh one ($(wc -l < "$statedir/$db.state" | tr -d ' ') lines)"
   else
     echo "     no fresh dump to compare with: run fresh first"
   fi
-  apply "check: the places after the paste" "$dir/check_upgrade.sql"
+  if [ "$section" = 54 ]; then apply "check: the places after the paste" "$dir/check_upgrade.sql"; fi
 fi
 apply "test: $(basename "$test")" "$test"
-if [ "$mode" = upgrade ]; then
+if [ "$mode" = upgrade ] && [ "$section" = 54 ]; then
   before=$(snap --data) || fail "snapshot before the section's second paste"
   for b in "${repaste[@]}"; do
     out=$(psqlc -d "$db" -v ON_ERROR_STOP=1 -f - < "$b" 2>&1) || fail "the section pasted again: $(basename "$b")" "$out"

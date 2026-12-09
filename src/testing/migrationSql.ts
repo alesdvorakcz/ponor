@@ -43,6 +43,11 @@ import path from 'node:path';
  * fails as loudly as a missing one — an exception list you have to edit deliberately.
  */
 export const UNSYNCED_TABLES: Record<string, string> = {
+  // TEMPORARY, until Task 6 of #55 adds the phone's table and Task 2 the push and pull: the table is
+  // synced by design, and Task 2 deletes this entry once push_changes and pull_changes carry it.
+  place_versions:
+    "Until Task 2 of #55 adds the push and pull and Task 6 the phone's table: a diver's own version " +
+    'of a public place, private and synced by design.',
   center_edits:
     "#54's suggestions for dive centres, the twin of `site_edits` and unsynced for the same reasons: " +
     'filed online by `suggest_center_edit` or by `file_late_edit` for the push, read by an admin, never ' +
