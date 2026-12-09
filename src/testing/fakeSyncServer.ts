@@ -122,16 +122,18 @@ const REVIEWED_TABLES = new Set(['dive_sites', 'dive_centers']);
 /** The statuses of a place that has never been public (#54): in review, or kept to its creator. */
 const NEVER_PUBLIC = new Set(['pending', 'private']);
 
-/** The tables `pull_changes` returns: the seven `push_changes` also takes, and #91's region list. */
+/** The tables `pull_changes` returns, in its order: the seven `push_changes` also takes, and #91's region
+ * list. A diver's place versions come after the places (#55), so a place lands before the version read
+ * over it. */
 export const SERVER_TABLES = [
   'dives',
   'certifications',
   'gear_items',
-  'place_versions',
   'dive_samples',
   'profiles',
   'dive_sites',
   'dive_centers',
+  'place_versions',
   'dive_regions',
 ] as const;
 
@@ -458,6 +460,8 @@ export class FakeSyncServer {
     const incoming = (changes ?? {}) as Record<string, unknown>;
     const out: Record<string, WireRow[]> = {};
 
+    // In the pull's order. File 4 stores a diver's versions before the places, which changes nothing
+    // here: a version folds only against a public place (`foldVersionAtWrite`), which a push never writes.
     for (const table of SERVER_TABLES.filter((name) => !PULL_ONLY.includes(name))) {
       const rows = incoming[table];
       const taken: WireRow[] = [];
@@ -521,6 +525,38 @@ export class FakeSyncServer {
     stored.waiting = Object.fromEntries(
       Object.entries(marks).filter(([key]) => sameWireValue(stored.kind, key, before[key], (stored.fields as Record<string, unknown>)[key])),
     );
+    this.foldVersionAtWrite(stored);
+  }
+
+  /**
+   * File 11's `fold_version_at_write` (#55), on a version as it is stored: each field equal to the public
+   * place's value (the position as the pair) goes, with its mark, and a version left with no field is a
+   * tombstone. A place the fake does not hold, or that was never public, folds nothing. The fake models
+   * this at the push, the one write of a version it makes besides a mark; a mark only adds to `waiting`.
+   */
+  private foldVersionAtWrite(version: WireRow): void {
+    if (!isPlainObject(version.fields)) return;
+    const table = version.kind === 'site' ? 'dive_sites' : version.kind === 'center' ? 'dive_centers' : null;
+    const place = table === null ? undefined : this.table(table).get(String(version.id));
+    const fields: Record<string, unknown> = { ...version.fields };
+    if (place !== undefined && place.deleted_at == null && place.approved_at != null) {
+      const same = (key: string) => sameWireValue(version.kind, key, fields[key], place[key]);
+      const position = same('latitude') && same('longitude');
+      const folded = Object.keys(fields).filter((key) => (key === 'latitude' || key === 'longitude' ? position : same(key)));
+      if (folded.length > 0) {
+        const marks: Record<string, unknown> = isPlainObject(version.waiting) ? { ...version.waiting } : {};
+        for (const key of folded) {
+          delete fields[key];
+          delete marks[key];
+        }
+        version.fields = fields;
+        version.waiting = marks;
+      }
+    }
+    if (Object.keys(fields).length === 0) {
+      version.waiting = {};
+      version.deleted_at ??= this.now();
+    }
   }
 
   /**

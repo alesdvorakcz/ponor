@@ -10,9 +10,10 @@
 --   mark_version_waiting, clear_version_marks, write_late_version, move_place_versions
 --                       a suggestion marks the sender's version, closing it clears the marks, a late
 --                       edit becomes a version, a merge moves versions — for files 6 and 10
---   forget_suggestion_marks, fold_place_versions
+--   forget_suggestion_marks, fold_place_versions, fold_version_at_write
 --                       the triggers: a deleted suggestion takes its marks; a value that now
---                       matches the public place folds away
+--                       matches the public place folds away, and a version written holding one
+--                       stores it without
 --
 -- THE TABLE. The key is `(user_id, id)`: `id` is the PLACE's own id (a site's or a centre's), so two
 -- divers may hold a version of one place and each row is found by who and which place, with no id of
@@ -20,9 +21,9 @@
 -- functions of file 10 say `centre`, and whatever calls them translates. `fields` holds only the
 -- values that are the diver's, keyed by the names the push uses (`suggestible_fields`' keys, the
 -- position as a `latitude` / `longitude` pair). `waiting` is `{ field: suggestion id }`: which of
--- those fields wait on a suggestion the diver sent, and which one. It is the server's word, and the
--- phone never writes it. A version with no field left is a tombstone (`deleted_at`) and is revived
--- under the same id when the diver makes another.
+-- those fields wait on a suggestion the diver sent, and which one. It is the server's word: the push
+-- never takes it from a phone. A version with no field left is a tombstone (`deleted_at`) and is
+-- revived under the same id when the diver makes another.
 --
 -- Private as `gear_items` is (file 3): a diver reads, inserts and updates their own rows, and
 -- nothing else. No client role deletes (the row becomes a tombstone), and a guest has no grant at all.
@@ -127,13 +128,14 @@ grant execute on function public.place_value_equal(text, jsonb, jsonb) to authen
 
 -- ─── The server keeps a version right (#55) ──────────────────────────────────────────────────
 --
--- `waiting` is the server's word (the phone never writes it), so the server says how a suggestion
--- ended: a suggestion marks the fields of the sender's version it proposes (file 6), applying or
--- declining it takes its marks away (file 10), and so does deleting it (a trigger below). A late
+-- `waiting` is the server's word (the push never takes it from a phone), so the server says how a
+-- suggestion ended: a suggestion marks the fields of the sender's version it proposes (file 6),
+-- applying or declining it takes its marks away (file 10), and so does deleting it (a trigger). A late
 -- edit of a place that went public becomes the editor's version, waiting (file 10's
 -- `file_late_edit`), and a merge moves versions to the survivor (`merge_place`). Whenever a public
 -- place changes, by any of those or by hand, a version's field that now equals the place's value
--- folds away (the trigger at the end).
+-- folds away, and whenever a version is written, a field it holds equal to the place's value is
+-- not stored (the two triggers at the end).
 --
 -- THE POSITION IS ONE VALUE. A version holds it as the `latitude` / `longitude` pair, and the
 -- phone reads a version holding one of the two as no position of the diver's. So the pair is
@@ -418,6 +420,75 @@ create or replace trigger dive_centers_fold_versions
      new.opening_hours, new.services, new.agencies, new.description))
   execute function public.fold_place_versions();
 
+-- ─── fold_version_at_write — a version never stores the public value ────────────────────────
+--
+-- The fold above runs when the PLACE changes. A version can also come to hold a field equal to
+-- the place's from its own side, and then that stale value would shadow the next public correction
+-- of the field for its diver: a push of a row the phone saved before the place changed (its copy
+-- goes up after an applied suggestion folded the server's), a merge giving the survivor's version a
+-- field the survivor already has, a hand edit. So EVERY write of a version — the push, a merge, a
+-- late edit, a mark, by hand — drops each field equal to the place's value (the position as the
+-- pair, as above) with its mark, and a version left with no field is a tombstone (`fields` and
+-- `waiting` `{}`, `deleted_at` set). The place is read as the fold above reads it (`sync_site`,
+-- `place_value_equal`): the live place, `site` in `dive_sites` and `center` in `dive_centers`. A
+-- place the server does not hold, or that was never public, has no public value and folds nothing
+-- (a version of it is stored as written, file 4's rule). It changes only the row being written and
+-- stamps nothing — whoever writes stamps `updated_at` — and on the fold above's own update it finds
+-- nothing more to drop. `security definer`: the place may be one the writer cannot read. A `fields`
+-- that is not an object is left as it is (a version never fails a write).
+create or replace function public.fold_version_at_write()
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_place jsonb;
+  v_keys text[];
+begin
+  if jsonb_typeof(new.fields) is distinct from 'object' then
+    return new;
+  end if;
+
+  if new.kind = 'site' then
+    select public.sync_site(to_jsonb(p), p.location) into v_place
+      from public.dive_sites as p
+     where p.id = new.id and p.deleted_at is null and p.approved_at is not null;
+  elsif new.kind = 'center' then
+    select public.sync_site(to_jsonb(p), p.location) into v_place
+      from public.dive_centers as p
+     where p.id = new.id and p.deleted_at is null and p.approved_at is not null;
+  end if;
+
+  if v_place is not null then
+    select array_agg(f.key) into v_keys
+      from jsonb_each(new.fields) as f
+     where case when f.key in ('latitude', 'longitude')
+                then public.place_value_equal('latitude', new.fields -> 'latitude', v_place -> 'latitude')
+                 and public.place_value_equal('longitude', new.fields -> 'longitude', v_place -> 'longitude')
+                else public.place_value_equal(f.key, f.value, v_place -> f.key) end;
+    if v_keys is not null then
+      new.fields := new.fields - v_keys;
+      new.waiting := case when jsonb_typeof(new.waiting) = 'object' then new.waiting - v_keys else '{}'::jsonb end;
+    end if;
+  end if;
+
+  -- Nothing of the diver's left, however it came to be empty: a tombstone. A write that empties a
+  -- live row before an upsert's update sets `deleted_at = null` again (a merge reviving the
+  -- survivor's tombstone) is caught here on that update.
+  if new.fields = '{}'::jsonb then
+    new.waiting := '{}'::jsonb;
+    new.deleted_at := coalesce(new.deleted_at, now());
+  end if;
+  return new;
+end;
+$$;
+
+create or replace trigger place_versions_fold_at_write
+  before insert or update on public.place_versions
+  for each row
+  execute function public.fold_version_at_write();
+
 -- None of these is a client's to call: revoked by name from both client roles as well as PUBLIC
 -- (#60), and granted to nobody. A trigger function needs no grant to fire.
 revoke all on function public.mark_version_waiting(uuid, uuid, jsonb, uuid) from public, anon, authenticated;
@@ -426,3 +497,4 @@ revoke all on function public.write_late_version(uuid, text, uuid, jsonb, uuid) 
 revoke all on function public.move_place_versions(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.forget_suggestion_marks() from public, anon, authenticated;
 revoke all on function public.fold_place_versions() from public, anon, authenticated;
+revoke all on function public.fold_version_at_write() from public, anon, authenticated;

@@ -11,7 +11,9 @@
 #          as they are on origin/main (PONOR_BASE to name another ref; they are the files present
 #          there), seed_upgrade_<SECTION>.sql if it exists, then every ```sql block of
 #          supabase/README.md's *Applying #<SECTION>*, each pasted twice (the snapshot compared
-#          after the second), then the schema dump compared with fresh's, then the test file.
+#          after the second), then the schema dump compared with fresh's, then the test file. Before
+#          that, the section's queries (its checks) run once more after a partial paste — the files
+#          it pastes whole put back as the base has them, rolled back — and must answer otherwise.
 #          For SECTION=54 only, the #54 steps below are added: files 1–9 on the base, the places
 #          seed_upgrade.sql writes, then the blocks of *Applying #54*, in order and as the owner pastes them: a line
 #          `-- the whole of migrations/<file> …` becomes that file, the list query gives the
@@ -91,6 +93,7 @@ else
   [ -f "${blocks[0]}" ] || fail "no sql blocks in supabase/README.md's *Applying #$section*"
   echo "     ${#blocks[@]} sql blocks in *Applying #$section*"
   repaste=()
+  queries=()
   if [ "$section" = 54 ]; then
     policies=$(grep -l 'create policy dive_sites_select_signed_in' "${blocks[@]}" | head -1)
     [ -n "$policies" ] || fail "no block with the new policies in *Applying #54*"
@@ -135,6 +138,7 @@ else
       if [ "$(grep -vE '^[[:space:]]*(--.*)?$' "$b" | head -1 | cut -d' ' -f1)" = select ]; then
         out=$(psqlc -d "$db" -v ON_ERROR_STOP=1 --csv -f - < "$b" 2>&1) || fail "$name (a query)" "$out"
         echo "ok   $name, a query:"; echo "$out" | sed 's/^/       /'
+        queries+=("$b")
       elif [ "$(head -1 "$b")" = "begin;" ] && [ "$(tail -1 "$b")" = "commit;" ]; then
         pasted_twice "$name" "$b"
       else
@@ -173,6 +177,29 @@ else
   done
   if [ "$section" = 54 ]; then
     [ -n "$listed_at" ] || fail "no list query in *Applying #54* (its first column is listed_at)"
+  elif [ ${#queries[@]} -gt 0 ]; then
+    # The checks must see a partial paste: with the files the section pastes whole put back as the
+    # base has them (a file new in the section stays, as if pasted alone), they must answer
+    # otherwise than after the whole section. Rolled back, and shown to change nothing.
+    wholes=$(awk '/^### Applying #'"$section"' /{on=1;next} on&&/^##/{on=0} on&&/^-- the whole of migrations\//{print $5}' "$root/supabase/README.md")
+    put_back=()
+    for f in $wholes; do
+      if git -C "$root" cat-file -e "$base:supabase/$f" 2>/dev/null; then put_back+=("$(basename "$f")"); fi
+    done
+    [ ${#put_back[@]} -gt 0 ] || fail "*Applying #$section* pastes no file whole that $base has, so there is no partial paste to show"
+    {
+      echo "begin;"; echo '\o /dev/null'
+      for f in "${put_back[@]}"; do git -C "$root" show "$base:supabase/migrations/$f"; done
+      echo '\o'; cat "${queries[@]}"; echo "rollback;"
+    } > "$work/partial.sql"
+    whole=$(cat "${queries[@]}" | psqlc -d "$db" -v ON_ERROR_STOP=1 --csv -f - 2>&1) || fail "the checks after the whole section" "$whole"
+    before=$(snap --data) || fail "snapshot before the partial paste"
+    partial=$(psqlc -d "$db" -v ON_ERROR_STOP=1 --csv -f - < "$work/partial.sql" 2>&1) || fail "the checks after a partial paste" "$partial"
+    after=$(snap --data) || fail "snapshot after the partial paste"
+    [ "$before" = "$after" ] || fail "the partial paste was not rolled back" "$(diff <(echo "$before") <(echo "$after"))"
+    [ "$whole" != "$partial" ] || fail "the checks of *Applying #$section* answer a partial paste as they answer the whole one"
+    echo "ok   the checks see a partial paste (${put_back[*]} as on $base, rolled back):"
+    diff <(echo "$whole") <(echo "$partial") | grep '^[<>]' | sed -e 's/^</       whole  /' -e 's/^>/       partial/'
   fi
 fi
 

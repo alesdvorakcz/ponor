@@ -26,6 +26,7 @@ import {
   type ParsedRead,
   type ParsedUpsert,
 } from '../testing/migrationSql';
+import { SERVER_TABLES } from '../testing/fakeSyncServer';
 
 /**
  * DESIGN.md §7 is a protocol, and `supabase/migrations/20260902090300_sync_rpcs.sql` is that
@@ -1410,6 +1411,17 @@ describe('a pull answers in pages (#76)', () => {
       const guards = [...declared.body.matchAll(/if v_step <= array_position\(v_tables, '([a-z_]+)'\) then/g)];
       expect(guards.map((match) => match[1])).toEqual(tables);
     }
+  });
+
+  // A version is read over its place, so the place comes down first: a value the place has just come
+  // to hold reads as matching on the phone until the folded version follows (#55; the spec's
+  // Approaches 4). The fake pulls in the same order, so the app's tests meet it.
+  it("pulls a diver's place versions after the places, as the fake does (#55)", () => {
+    const listed = /v_tables constant text\[\] := array\[([^\]]+)\]/.exec(pull.body)?.[1];
+    const tables = (listed ?? '').split(',').map((name) => name.trim().replace(/'/g, ''));
+    expect(tables.indexOf('place_versions')).toBeGreaterThan(tables.indexOf('dive_sites'));
+    expect(tables.indexOf('place_versions')).toBeGreaterThan(tables.indexOf('dive_centers'));
+    expect([...SERVER_TABLES]).toEqual(tables);
   });
 
   it('counts down one page across all tables, and remembers the last row sent', () => {

@@ -516,7 +516,10 @@ begin
   --   waiting  never taken from the push. It is the held row's, less every key whose pushed
   --            value is no longer the held one (the diver changed it, so its suggestion no longer
   --            speaks for it); a new row has none.
-  -- A `fields` that is not an object (an array, a scalar) is stored as `{}`: a version never fails a push.
+  -- A `fields` that is not an object (an array, a scalar) is stored as `{}`, and a held `waiting`
+  -- that is not one is read as none: a version never fails a push. What is stored never holds a
+  -- field equal to the public place's — file 11's trigger drops it as the row is written — so the
+  -- answer carries the row as stored back to the phone.
   perform public.sync_reject_unknown_keys('place_versions', v_changes->'place_versions');
 
   with incoming as (
@@ -541,7 +544,8 @@ begin
       ), '{}'::jsonb),
       coalesce((
         select jsonb_object_agg(w.key, w.value)
-          from public.place_versions as h, jsonb_each(h.waiting) as w
+          from public.place_versions as h,
+               jsonb_each(case when jsonb_typeof(h.waiting) = 'object' then h.waiting else '{}'::jsonb end) as w
          where h.user_id = v_uid and h.id = incoming.id
            and public.place_value_equal(w.key, h.fields -> w.key, (case when jsonb_typeof(incoming.fields) = 'object' then incoming.fields else '{}'::jsonb end) -> w.key)
       ), '{}'::jsonb),
@@ -923,7 +927,7 @@ $$;
 -- schema can do. `server_time` is the un-shifted clock, reported so the shift is visible
 -- rather than looking like a bug.
 --
--- WHAT COMES BACK: the caller's own rows from the five private tables, and the WHOLE
+-- WHAT COMES BACK: the caller's own rows from the six private tables, and the WHOLE
 -- community catalogue changed since the watermark (§5/§7: all of it while the community is
 -- young, country-scoped once it isn't). Tombstoned, `merged` and `hidden` rows are all
 -- included, which is deliberate and is file 3's stated reading of the SELECT policy: a pull
@@ -990,8 +994,8 @@ declare
   v_now timestamptz := now();
   v_overlap constant interval := interval '1 minute';
   v_tables constant text[] := array[
-    'dives', 'certifications', 'gear_items', 'place_versions', 'dive_samples', 'profiles',
-    'dive_sites', 'dive_centers', 'dive_regions'
+    'dives', 'certifications', 'gear_items', 'dive_samples', 'profiles',
+    'dive_sites', 'dive_centers', 'place_versions', 'dive_regions'
   ];
   -- The largest id there is: a bound of (a stamp, this) starts after every row with that stamp.
   v_last_id constant uuid := 'ffffffff-ffff-ffff-ffff-ffffffffffff';
@@ -1087,24 +1091,6 @@ begin
     v_id := v_last_id;
   end if;
 
-  if v_step <= array_position(v_tables, 'place_versions') then
-    select coalesce(jsonb_agg(public.sync_row(to_jsonb(pv)) order by pv.updated_at, pv.id), '[]'::jsonb),
-           max(pv.updated_at)
-      into v_rows, v_last
-      from (select t.* from public.place_versions as t
-             where t.user_id = v_uid
-              and (t.updated_at, t.id) > (v_at, v_id)
-             order by t.updated_at, t.id
-             limit v_left) as pv;
-    v_out := v_out || jsonb_build_object('place_versions', v_rows);
-    v_left := v_left - jsonb_array_length(v_rows);
-    if v_last is not null then
-      v_next := jsonb_build_object('table', 'place_versions', 'at', v_last, 'id', v_rows->-1->>'id');
-    end if;
-    v_at := v_since;
-    v_id := v_last_id;
-  end if;
-
   if v_step <= array_position(v_tables, 'dive_samples') then
     select coalesce(jsonb_agg(public.sync_row(to_jsonb(ds)) order by ds.updated_at, ds.id), '[]'::jsonb),
            max(ds.updated_at)
@@ -1175,6 +1161,28 @@ begin
     v_id := v_last_id;
   end if;
 
+  -- The diver's own versions of places (#55), after the places: a version is read over its place,
+  -- so the place lands first. A value the place has just come to hold then reads as matching on the
+  -- phone (it says nothing of a field equal to the public one) until the folded version follows,
+  -- perhaps a page later; the other way round, the old public value would show in between.
+  if v_step <= array_position(v_tables, 'place_versions') then
+    select coalesce(jsonb_agg(public.sync_row(to_jsonb(pv)) order by pv.updated_at, pv.id), '[]'::jsonb),
+           max(pv.updated_at)
+      into v_rows, v_last
+      from (select t.* from public.place_versions as t
+             where t.user_id = v_uid
+              and (t.updated_at, t.id) > (v_at, v_id)
+             order by t.updated_at, t.id
+             limit v_left) as pv;
+    v_out := v_out || jsonb_build_object('place_versions', v_rows);
+    v_left := v_left - jsonb_array_length(v_rows);
+    if v_last is not null then
+      v_next := jsonb_build_object('table', 'place_versions', 'at', v_last, 'id', v_rows->-1->>'id');
+    end if;
+    v_at := v_since;
+    v_id := v_last_id;
+  end if;
+
   -- The curated region list (#91), whole, as the catalogue is: nobody's rows, read by every phone.
   -- A pulled table only: `push_changes` names it nowhere, so no phone can write it.
   if v_step <= array_position(v_tables, 'dive_regions') then
@@ -1213,7 +1221,7 @@ $$;
 --
 -- WHY IT EXISTS. A guest — a phone with no account — reads the community catalogue since #28 (the
 -- owner's call: an empty site picker is what a stranger would otherwise meet). `pull_changes`
--- cannot serve it: it refuses a caller with no `auth.uid()`, and it reads five private tables
+-- cannot serve it: it refuses a caller with no `auth.uid()`, and it reads six private tables
 -- `anon` has no privilege on. So this is the catalogue half on its own.
 --
 -- IT ASKS FOR NO SESSION, AND THAT IS THE POINT. There is no `auth.uid()` here and no `28000`.

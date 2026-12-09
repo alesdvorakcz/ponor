@@ -291,11 +291,13 @@ begin
   delete from public.place_versions;
 end $$;
 
-\echo case: the pull pages versions by (updated_at, id) for the caller only
+\echo case: the pull pages versions by (updated_at, id) for the caller only, after the places
 do $$ declare
   a uuid := '55000000-0000-0000-0000-0000000000a1';
   b uuid := '55000000-0000-0000-0000-0000000000b2';
-  r jsonb; r2 jsonb; ids text[];
+  paged uuid := '55000000-0000-0000-0000-000000000398';
+  r jsonb; ids text[] := '{}';
+  pages integer := 0; version_pages integer := 0; first_version integer; last_place integer;
 begin
   perform test.as_owner();
   insert into public.place_versions (id, user_id, kind, fields, updated_at) values
@@ -303,20 +305,37 @@ begin
     ('55000000-0000-0000-0000-000000000301', a, 'site', '{"name":"1"}', '2026-01-01 10:00:00+00'),
     ('55000000-0000-0000-0000-000000000302', a, 'center', '{"name":"2"}', '2026-01-01 11:00:00+00'),
     ('55000000-0000-0000-0000-000000000399', b, 'site', '{"name":"B"}', '2026-01-01 10:00:00+00');
+  -- A place stamped later than every version still comes down first: a version is read over its place.
+  insert into public.dive_sites (id, name, status, approved_at, approved_via, updated_at) values
+    (paged, 'Paged', 'active', now(), 'import', '2026-06-01 10:00:00+00');
   perform test.as_user(a);
   r := public.pull_changes(null, 2);
-  ids := array(select e ->> 'id' from jsonb_array_elements(r #> '{changes,place_versions}') e);
-  assert ids = array['55000000-0000-0000-0000-000000000301', '55000000-0000-0000-0000-000000000303'],
-    'the first page is not ordered by (updated_at, id): ' || ids::text;
-  assert r ->> 'next' is not null, 'no cursor after a full page';
-  r2 := public.pull_changes(null, 2, r ->> 'next');
-  ids := array(select e ->> 'id' from jsonb_array_elements(r2 #> '{changes,place_versions}') e);
-  assert ids = array['55000000-0000-0000-0000-000000000302'], 'the second page is wrong: ' || ids::text;
+  loop
+    pages := pages + 1;
+    if jsonb_array_length(coalesce(r #> '{changes,place_versions}', '[]')) > 0 then
+      first_version := coalesce(first_version, pages);
+      version_pages := version_pages + 1;
+      ids := ids || array(select e ->> 'id' from jsonb_array_elements(r #> '{changes,place_versions}') e);
+    end if;
+    if jsonb_array_length(coalesce(r #> '{changes,dive_sites}', '[]'))
+       + jsonb_array_length(coalesce(r #> '{changes,dive_centers}', '[]')) > 0 then
+      last_place := pages;
+    end if;
+    exit when r ->> 'next' is null;
+    r := public.pull_changes(null, 2, r ->> 'next');
+  end loop;
+  assert ids = array['55000000-0000-0000-0000-000000000301', '55000000-0000-0000-0000-000000000303',
+                     '55000000-0000-0000-0000-000000000302'],
+    'the versions are not ordered by (updated_at, id): ' || ids::text;
+  assert version_pages = 2, format('three versions came over %s pages of two', version_pages);
+  assert last_place is not null and last_place <= first_version,
+    format('a place came after a version: the last place on page %s, the first version on page %s', last_place, first_version);
   perform test.as_user(b);
-  r := public.pull_changes(null, 50);
+  r := public.pull_changes(null);
   assert jsonb_array_length(r #> '{changes,place_versions}') = 1, 'B pulled A''s versions';
   perform test.as_owner();
   delete from public.place_versions;
+  delete from public.dive_sites where id = paged;
 end $$;
 
 \echo case: a tombstone pushes and pulls
@@ -329,7 +348,7 @@ begin
   perform test.pushv(test.pv(p, 'site', '{"name":"x"}'));
   r := test.pushv(test.pv(p, 'site', '{}') || jsonb_build_object('deleted_at', now()));
   assert r #> '{changes,place_versions,0}' ->> 'deleted_at' is not null, 'the answer has no deleted_at';
-  r := public.pull_changes(null, 50);
+  r := public.pull_changes(null);
   assert jsonb_array_length(r #> '{changes,place_versions}') = 1, 'the tombstone is not pulled';
   assert r #> '{changes,place_versions,0}' ->> 'deleted_at' is not null, 'the pulled row is not a tombstone';
   perform test.as_owner();
@@ -693,12 +712,15 @@ begin
     (s, 'Ručna', test.spot(45.1, 14.2), 'active', now(), 'import', 'salt');
   insert into public.dive_centers (id, name, location, status, approved_at, approved_via) values
     (c, 'Ručna Diving', test.spot(45.1, 14.2), 'active', now(), 'import');
-  -- `salinity` already equals the public value (a version pushed after the place changed): only a
-  -- change of a suggestible column folds it.
+  -- `salinity` already equals the public value: only a change of a suggestible column runs this fold.
+  -- Every write of a version folds such a field away (a case below), so this row is written past that
+  -- trigger, as one stored before it would be.
+  alter table public.place_versions disable trigger place_versions_fold_at_write;
   insert into public.place_versions (id, user_id, kind, fields, waiting, updated_at) values
     (s, a, 'site', '{"description": "Wall", "name": "Mine", "salinity": "salt", "latitude": 45.1, "longitude": 14.3}',
      jsonb_build_object('description', f, 'latitude', f, 'longitude', f), '2026-01-01'),
     (c, a, 'center', '{"phone": "+385 2", "website": "w"}', '{}', '2026-01-01');
+  alter table public.place_versions enable trigger place_versions_fold_at_write;
   update public.dive_sites set status = 'active', updated_at = now(), research = 'checked' where id = s;
   assert test.version(a, s) -> 'fields' ? 'salinity' and (test.version(a, s) ->> 'updated_at')::timestamptz = '2026-01-01',
     'a change of no suggestible column ran the fold';
@@ -750,7 +772,7 @@ begin
   end loop;
 end $$;
 
-\echo case: a late edit becomes the creator's version, waiting
+\echo 'case: a late edit becomes the creator''s version, waiting'
 do $$ declare
   e1 uuid := test.diver('55000000-0000-0000-0000-0000000000e1');
   s uuid := '55300000-0000-0000-0000-000000000901';
@@ -881,6 +903,7 @@ do $$ declare
     'public.write_late_version(uuid, text, uuid, jsonb, uuid)',
     'public.move_place_versions(uuid, uuid)',
     'public.fold_place_versions()',
+    'public.fold_version_at_write()',
     'public.forget_suggestion_marks()'];
 begin
   foreach fn in array fns loop
@@ -898,4 +921,178 @@ begin
   perform test.as_owner();
 end $$;
 
--- (later tasks: cases below)
+-- ─── The final review: a version never stores the public value; a malformed mark; the deletion ───
+
+\echo case: a pushed version stores no field equal to the public place
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  s uuid := '55300000-0000-0000-0000-000000001101';
+  secret uuid := '55300000-0000-0000-0000-000000001102';
+  e uuid := '55310000-0000-0000-0000-000000001101';
+  r jsonb; v jsonb;
+begin
+  perform test.as_owner();
+  -- The admin has applied 18 m; the phone's copy, saved before that, still holds it.
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via, max_depth_m, entry) values
+    (s, 'Kamenjak', test.spot(44.8, 13.9), 'active', now(), 'import', 18, '["shore", "boat"]');
+  insert into public.dive_sites (id, name, location, status, created_by) values
+    (secret, 'Secret', test.spot(44.8, 13.9), 'private', a);
+  perform test.as_user(a);
+  -- 18.0 is 18, a set in another order is the same set, and the position is one value: the latitude
+  -- alone equal to the place's folds nothing.
+  r := test.pushv(test.pv(s, 'site',
+    '{"max_depth_m": 18.0, "name": "Mine", "entry": ["boat", "shore"], "latitude": 44.8, "longitude": 13.95}'));
+  perform test.as_owner();
+  v := test.version(a, s);
+  assert v -> 'fields' = '{"name": "Mine", "latitude": 44.8, "longitude": 13.95}' and v ->> 'deleted_at' is null,
+    format('the push stored %s', v -> 'fields');
+  assert r #> '{changes,place_versions,0}' -> 'fields' = v -> 'fields', format('the answer carries %s', r #> '{changes,place_versions,0}');
+  -- Every field equal to the place's: a tombstone, and the answer says so.
+  perform test.as_user(a);
+  r := test.pushv(test.pv(s, 'site', '{"max_depth_m": 18, "name": " Kamenjak ", "latitude": 44.8, "longitude": 13.9}'));
+  perform test.as_owner();
+  v := test.version(a, s);
+  assert v -> 'fields' = '{}' and v -> 'waiting' = '{}' and v ->> 'deleted_at' is not null,
+    format('a push of only public values left %s', v);
+  assert r #> '{changes,place_versions,0}' ->> 'deleted_at' is not null, 'the answer is not a tombstone';
+  -- A mark kept by the push (the value did not change) goes with its field when the field folds: a row
+  -- stored before the fold at write, holding the value the admin since applied, pushed unchanged.
+  alter table public.place_versions disable trigger place_versions_fold_at_write;
+  update public.place_versions set fields = '{"max_depth_m": 18, "description": "Wall"}',
+         waiting = jsonb_build_object('max_depth_m', e, 'description', e), deleted_at = null
+   where id = s and user_id = a;
+  alter table public.place_versions enable trigger place_versions_fold_at_write;
+  perform test.as_user(a);
+  perform test.pushv(test.pv(s, 'site', '{"max_depth_m": 18, "description": "Wall"}'));
+  perform test.as_owner();
+  v := test.version(a, s);
+  assert v -> 'fields' = '{"description": "Wall"}' and v -> 'waiting' = jsonb_build_object('description', e),
+    format('the folded field kept its mark, or the other lost it: %s', v);
+  -- A place that was never public has no public value, so nothing folds.
+  perform test.as_user(a);
+  perform test.pushv(test.pv(secret, 'site', '{"name": "Secret"}'));
+  perform test.as_owner();
+  assert test.version(a, secret) -> 'fields' = '{"name": "Secret"}', format('a never-public place folded %s', test.version(a, secret));
+  delete from public.place_versions;
+end $$;
+
+\echo 'case: a merge gives the survivor''s version only fields unlike its public values'
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  b uuid := '55000000-0000-0000-0000-0000000000b2';
+  k uuid := '55000000-0000-0000-0000-0000000000c3';
+  dup uuid := '55300000-0000-0000-0000-000000001201';
+  survivor uuid := '55300000-0000-0000-0000-000000001202';
+  v jsonb;
+begin
+  perform test.as_owner();
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via, description, max_depth_m) values
+    (dup, 'Twin', test.spot(45.7, 14.7), 'active', now(), 'import', null, null),
+    (survivor, 'Twin Bay', test.spot(45.7, 14.7), 'active', now(), 'import', 'Bay', 25);
+  insert into public.place_versions (id, user_id, kind, fields, waiting, updated_at, deleted_at) values
+    -- A: no version of the survivor; the merged place's holds the survivor's own name and description.
+    (dup, a, 'site', '{"name": "Twin Bay", "description": "Bay", "max_depth_m": 18}', '{}', '2026-01-01', null),
+    -- B: every field the survivor's; their version of it is a tombstone, which stays one.
+    (dup, b, 'site', '{"name": "Twin Bay", "description": "Bay"}', '{}', '2026-01-01', null),
+    (survivor, b, 'site', '{}', '{}', '2026-01-01', '2026-01-02'),
+    -- K: a live version of the survivor gains the salinity, not the survivor's description.
+    (dup, k, 'site', '{"description": "Bay", "salinity": "fresh"}', '{}', '2026-01-01', null),
+    (survivor, k, 'site', '{"name": "k"}', '{}', '2026-01-01', null);
+  perform public.merge_place('site', dup, survivor);
+  v := test.version(a, survivor);
+  assert v -> 'fields' = '{"max_depth_m": 18}' and v ->> 'deleted_at' is null, format('A''s survivor version is %s', v);
+  v := test.version(b, survivor);
+  assert v -> 'fields' = '{}' and v -> 'waiting' = '{}' and v ->> 'deleted_at' is not null,
+    format('B''s survivor version, all public values, is %s', v);
+  v := test.version(k, survivor);
+  assert v -> 'fields' = '{"name": "k", "salinity": "fresh"}' and v ->> 'deleted_at' is null,
+    format('K''s survivor version is %s', v);
+  delete from public.place_versions;
+end $$;
+
+\echo case: a version written directly stores no field equal to the public place, and stamps nothing
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  s uuid := '55300000-0000-0000-0000-000000001301';
+  c uuid := '55300000-0000-0000-0000-000000001302';
+  gone uuid := '55300000-0000-0000-0000-000000001303';
+  e uuid := '55310000-0000-0000-0000-000000001301';
+  v jsonb;
+begin
+  perform test.as_owner();
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via, salinity) values
+    (s, 'Izravna', test.spot(45.2, 14.4), 'active', now(), 'import', 'salt');
+  insert into public.dive_centers (id, name, location, status, approved_at, approved_via, phone) values
+    (c, 'Izravna Diving', test.spot(45.2, 14.4), 'active', now(), 'import', '+385 7');
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via, deleted_at) values
+    (gone, 'Gone', test.spot(45.2, 14.5), 'active', now(), 'import', now());
+  insert into public.place_versions (id, user_id, kind, fields, waiting, updated_at) values
+    (s, a, 'site', '{"salinity": "salt", "name": "Mine", "latitude": 45.2, "longitude": 14.41}',
+     jsonb_build_object('salinity', e, 'name', e), '2026-01-01'),
+    (c, a, 'center', '{"phone": " +385 7 ", "website": "w"}', '{}', '2026-01-01'),
+    (gone, a, 'site', '{"name": "Gone"}', '{}', '2026-01-01');
+  v := test.version(a, s);
+  assert v -> 'fields' = '{"name": "Mine", "latitude": 45.2, "longitude": 14.41}' and v -> 'waiting' = jsonb_build_object('name', e)
+         and (v ->> 'updated_at')::timestamptz = '2026-01-01',
+    format('an insert stored %s', v);
+  assert test.version(a, c) -> 'fields' = '{"website": "w"}', format('a centre insert stored %s', test.version(a, c));
+  assert test.version(a, gone) -> 'fields' = '{"name": "Gone"}', 'a deleted place folded a version';
+  -- The pair equal to the place's folds as one value.
+  update public.place_versions set fields = fields || '{"longitude": 14.4}' where id = s;
+  v := test.version(a, s);
+  assert v -> 'fields' = '{"name": "Mine"}' and (v ->> 'updated_at')::timestamptz = '2026-01-01',
+    format('an update to the public position left %s', v);
+  -- The last field equal to the place's: a tombstone.
+  update public.place_versions set fields = '{"name": "Izravna"}' where id = s;
+  v := test.version(a, s);
+  assert v -> 'fields' = '{}' and v -> 'waiting' = '{}' and v ->> 'deleted_at' is not null,
+    format('a version left with nothing is %s', v);
+  delete from public.place_versions;
+end $$;
+
+\echo case: the fold at write is a before trigger on every write of a version
+do $$ declare def text; begin
+  def := pg_get_triggerdef((select oid from pg_trigger where tgname = 'place_versions_fold_at_write'));
+  assert def ~* 'before insert or update on public\.place_versions for each row execute function (public\.)?fold_version_at_write\(\)',
+    format('the fold at write is %s', def);
+end $$;
+
+\echo case: a held waiting that is not an object never fails the push
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  p uuid := '55000000-0000-0000-0000-000000001401';
+  w jsonb;
+begin
+  foreach w in array array['"oops"', '[1, 2]', '5', 'null']::jsonb[] loop
+    perform test.as_owner();
+    delete from public.place_versions;
+    insert into public.place_versions (id, user_id, kind, fields, waiting) values (p, a, 'site', '{"name": "a"}', w);
+    perform test.as_user(a);
+    perform test.pushv(test.pv(p, 'site', '{"name": "b"}'));
+    perform test.as_owner();
+    assert test.version(a, p) -> 'fields' = '{"name": "b"}' and test.version(a, p) -> 'waiting' = '{}',
+      format('a held waiting of %s left %s', w, test.version(a, p));
+  end loop;
+  delete from public.place_versions;
+end $$;
+
+\echo 'case: deleting the account takes the diver''s versions and leaves everyone else''s'
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  d uuid := test.diver('55000000-0000-0000-0000-0000000000d4');
+  p uuid := '55000000-0000-0000-0000-000000001501';
+  q uuid := '55000000-0000-0000-0000-000000001502';
+begin
+  perform test.as_owner();
+  insert into public.place_versions (id, user_id, kind, fields, deleted_at) values
+    (p, d, 'site', '{"name": "D''s"}', null),
+    (q, d, 'center', '{}', now()),
+    (p, a, 'site', '{"name": "A''s"}', null);
+  perform test.as_user(d);
+  perform public.delete_account();
+  perform test.as_owner();
+  assert not exists (select 1 from auth.users where id = d), 'the account is still there';
+  assert (select count(*) from public.place_versions where user_id = d) = 0, 'the diver''s versions, a tombstone among them, outlived the account';
+  assert test.version(a, p) -> 'fields' = '{"name": "A''s"}', 'another diver''s version of the same place went with it';
+  delete from public.place_versions;
+end $$;

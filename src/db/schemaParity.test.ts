@@ -553,10 +553,13 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // The only triggers are #59's two, which cut the community text to its caps and assign
     // nothing else (textCapsParity.test.ts pins what they may touch), #54's two, which decide a
     // place's status and its review columns and nothing else (reviewParity.test.ts), and #55's
-    // four, AFTER triggers that write only `place_versions` rows: a deleted suggestion takes its
-    // `waiting` marks, and a public place's change folds the versions' matching fields
-    // (supabase/tests/own_versions.sql). The row that fires them keeps its ids and timestamps,
-    // which stay the client's and push_changes'. Any other trigger is refused here by name.
+    // five, which write only `place_versions` rows: four AFTER triggers — a deleted suggestion takes
+    // its `waiting` marks, and a public place's change folds the versions' matching fields — and one
+    // BEFORE trigger on `place_versions` itself, which keeps a written version from storing a field
+    // equal to the public place's (supabase/tests/own_versions.sql). The row that fires them keeps its
+    // ids and timestamps, which stay the client's and push_changes'; the BEFORE trigger assigns only
+    // `fields`, `waiting` and, for a version left with nothing, `deleted_at` (below). Any other trigger
+    // is refused here by name.
     expect(
       postgres.statements
         .filter((statement) => /^create (or replace )?trigger\b/i.test(statement))
@@ -570,6 +573,16 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       'center_edits_forget_marks',
       'dive_sites_fold_versions',
       'dive_centers_fold_versions',
+      'place_versions_fold_at_write',
+    ]);
+    const atWrite = postgres.statements.find((statement) =>
+      statement.startsWith('create or replace function public.fold_version_at_write('),
+    );
+    expect(atWrite).toBeDefined();
+    expect([...new Set([...(atWrite ?? '').matchAll(/\bnew\.([a-z_]+) :=/g)].map((match) => match[1]))].sort()).toEqual([
+      'deleted_at',
+      'fields',
+      'waiting',
     ]);
   });
 

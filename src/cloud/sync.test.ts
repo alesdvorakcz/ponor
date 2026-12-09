@@ -1792,6 +1792,45 @@ describe('a diver’s own version of a place on the wire (#55)', () => {
     expect(Object.keys((await getOwnVersion(db, site.id))?.waiting ?? {})).toEqual(['description']);
   });
 
+  // File 11's fold at write (the final review of #55): a version saved against the place as it was, pushed
+  // after the place came to hold the same value, is stored without it — and the answer brings that back.
+  it('a value the place now holds is not stored, and the answer takes it off the phone too', async () => {
+    const site = await publicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2', description: 'Mine' }, site);
+    server.tick();
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna 2', status: 'active', created_by: OTHERS });
+
+    await pushPendingRows(db, client);
+
+    expect(server.row('place_versions', site.id)?.fields).toEqual({ description: 'Mine' });
+    expect((await getOwnVersion(db, site.id))?.fields).toEqual({ description: 'Mine' });
+    expect(await isDirty(placeVersions, site.id)).toBe(false);
+
+    // Every value the place's own: the server keeps a tombstone, and so does the phone.
+    await tick();
+    await saveOwnChanges(db, 'site', site.id, { description: 'Mine 2' }, site);
+    server.tick();
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna 2', description: 'Mine 2', status: 'active', created_by: OTHERS });
+    await pushPendingRows(db, client);
+
+    expect(server.row('place_versions', site.id)?.deleted_at).not.toBeNull();
+    expect(await getOwnVersion(db, site.id)).toBeNull();
+  });
+
+  it('the pull brings a place down before the version read over it (#55)', async () => {
+    const site = await publicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2' }, site);
+    await pushPendingRows(db, client);
+    server.tick();
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna 3', status: 'active', created_by: OTHERS });
+
+    const first = (await client.rpc('pull_changes', { last_pulled_at: null, page_size: 1 })) as {
+      data: { changes: Record<string, unknown[]> };
+    };
+    expect(first.data.changes.dive_sites).toHaveLength(1);
+    expect(first.data.changes.place_versions ?? []).toHaveLength(0);
+  });
+
   it('a version emptied here goes up as a tombstone', async () => {
     const site = await publicSite();
     await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2' }, site);
