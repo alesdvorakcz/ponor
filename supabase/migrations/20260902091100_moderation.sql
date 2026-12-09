@@ -410,10 +410,12 @@ grant execute on function public.report_place(uuid, text, uuid, text, text) to a
 -- ─── The admin's functions (Studio, until #56) ───────────────────────────────────────────
 --
 -- Six beside file 10's six, written as those are: each runs as its owner and is granted to nobody,
--- so only the owner — Studio — can run them; each refuses a kind it does not know first (22023),
--- answers P0002 for an id that is not there and 55000 for a place, a report or a diver not in the
--- state the action needs; and each stamps `updated_at = now()` on every row it changes, because
--- the phones pull by it and a hide nobody stamped would never leave a phone's map.
+-- so only the owner — Studio — can run them; the three that take a kind (`hide_place`,
+-- `unhide_place`, `edit_place`) refuse one they do not know first (22023), as `close_report` does an
+-- outcome other than its two; each answers P0002 for an id that is not there and 55000 for a place,
+-- a report or a diver not in the state the action needs; and each stamps `updated_at = now()` on
+-- every row it changes, because the phones pull by it and a hide nobody stamped would never leave a
+-- phone's map.
 --
 -- HIDING STOPS A PLACE BEING SHOWN; IT DOES NOT ERASE ITS TEXT. A hidden row still travels in
 -- `pull_changes` and `pull_catalogue`, and a guest's REST read reaches it (`approved_at` is set),
