@@ -26,6 +26,7 @@ import { onLocalWrite, stampLocalWrite, type PushableTable, type PushPage } from
 import { getDiveSamples, putDiveSamples } from '../db/diveSamples';
 import { createDive, getDive, listDives, pendingDives, softDeleteDive, updateDive } from '../db/dives';
 import { createGearItem, listGearItems, softDeleteGearItem } from '../db/gearItems';
+import { getOwnVersion, saveOwnChanges } from '../db/placeVersions';
 import * as localSchema from '../db/schema';
 import {
   certifications,
@@ -34,6 +35,7 @@ import {
   diveSites,
   dives,
   gearItems,
+  placeVersions,
   type DiveSample,
 } from '../db/schema';
 import {
@@ -163,6 +165,7 @@ const NOT_NULL_DEFAULTS: Record<string, WireRow> = {
   dives: { status: 'logged', date: '2026-08-16', tanks: [], gear: [], features: [] },
   certifications: {},
   gear_items: {},
+  place_versions: { kind: 'site', fields: {}, waiting: {} },
   profiles: {},
   dive_sites: { status: 'active', entry: [], site_types: [], alt_names: [] },
   dive_centers: { status: 'active', services: [], agencies: [] },
@@ -725,7 +728,7 @@ describe('a push too big for one call (#114)', () => {
     }, MANY_ROWS_MS);
 
     /** What a row of the table needs beyond `wireRow`'s defaults to be stored at all. */
-    const STORABLE: Record<string, WireRow> = { dive_samples: { series: [] } };
+    const STORABLE: Record<string, WireRow> = { dive_samples: { series: [] }, place_versions: { kind: 'site', fields: {} } };
 
     it.each(SYNCED_TABLES.map((synced) => [wireTableName(synced.table), synced] as const))(
       '%s reads its rows still owed a page at a time, in id order, from past where the last page ended',
@@ -1166,9 +1169,9 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
     );
 
     expect(excused.sort()).toEqual(['dive_centers', 'dive_sites']);
-    expect(swept.sort()).toEqual(['certifications', 'dive_samples', 'dives', 'gear_items']);
+    expect(swept.sort()).toEqual(['certifications', 'dive_samples', 'dives', 'gear_items', 'place_versions']);
     // Floored, because two empty lists are equal — the failure this file already records once.
-    expect(SYNCED_TABLES.length).toBe(6);
+    expect(SYNCED_TABLES.length).toBe(7);
   });
 
   it('tombstones every personal row and no community one', async () => {
@@ -1179,14 +1182,18 @@ describe('§7.4’s start over: which rows are the diver’s (M3j)', () => {
     await putDiveSamples(db, dive.id, [[0, 1.27, 27.7, 188.9]]);
     const site = await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
     const centre = await createDiveCenter(db, { name: 'Emperor' }, 'pending');
+    await saveOwnChanges(db, 'site', site.id, { name: 'Blue Hole 2' }, site);
 
-    expect(await tombstonePersonalRows(db)).toBe(4);
+    expect(await tombstonePersonalRows(db)).toBe(5);
 
     expect(await listDives(db)).toEqual([]);
     expect(await listCertifications(db)).toEqual([]);
     expect(await listGearItems(db)).toEqual([]);
     expect((await db.select().from(gearItems)).find((row) => row.id === kit.id)?.deletedAt).not.toBeNull();
     expect(await getDiveSamples(db, dive.id)).toBeNull();
+    // Start over takes the diver's own versions of places too (#55): the row stays, as a tombstone.
+    expect(await getOwnVersion(db, site.id)).toBeNull();
+    expect((await db.select().from(placeVersions))[0]?.deletedAt).not.toBeNull();
     // The row is still there, carrying the deletion — this is a tombstone, not a delete, and
     // the row IS the deletion (§7.2). Read past the repository, which hides it.
     expect(await getDive(db, dive.id)).toBeNull();
@@ -1456,16 +1463,17 @@ describe('the tables the loop covers', () => {
     expect(SYNCED_TABLES.map((synced) => wireTableName(synced.table)).sort()).toEqual(flagged);
     // Floored, because two empty lists are equal — and an extractor that matched nothing is
     // exactly how the version this replaced managed to assert nothing while looking finished.
-    expect(flagged.length).toBe(6);
+    expect(flagged.length).toBe(7);
 
     const dive = await createDive(db, { date: '2026-08-16' });
     await createCertification(db, { agency: 'PADI' });
     await createGearItem(db, { name: 'Apeks MTX' });
     await putDiveSamples(db, dive.id, [[0, 1.27, 27.7, 188.9]]);
-    await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
+    const place = await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
     await createDiveCenter(db, { name: 'Emperor' }, 'pending');
+    await saveOwnChanges(db, 'site', place.id, { name: 'Blue Hole 2' }, place);
 
-    expect(await countUnsyncedRows(db)).toBe(6);
+    expect(await countUnsyncedRows(db)).toBe(7);
     await pushPendingRows(db, client);
     expect(await countUnsyncedRows(db)).toBe(0);
     // The rows really reached the server, table by table — and the tables are the extracted
@@ -1670,6 +1678,170 @@ describe('a gear item’s own columns (#58)', () => {
     await pullChanges(db, client);
     expect(await listGearItems(db)).toEqual([]);
     expect((await storedRow(gearItems, 'g2')).deletedAt).not.toBeNull();
+  });
+});
+
+describe('a diver’s own version of a place on the wire (#55)', () => {
+  const OTHERS = 'someone-else';
+
+  async function publicSite() {
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna', status: 'active', created_by: OTHERS });
+    await pullChanges(db, client);
+    const site = (await listDiveSites(db)).find((row) => row.id === 'public-site');
+    if (site === undefined) throw new Error('the public site did not arrive');
+    return site;
+  }
+
+  it('a version saved offline pushes, and its answer clears the flag', async () => {
+    const site = await publicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2' }, site);
+    expect(await isDirty(placeVersions, site.id)).toBe(true);
+
+    await pushPendingRows(db, client);
+
+    expect(server.row('place_versions', site.id)).toMatchObject({
+      id: site.id,
+      user_id: server.uid,
+      kind: 'site',
+      fields: { name: 'Kotelna 2' },
+      waiting: {},
+    });
+    expect(await isDirty(placeVersions, site.id)).toBe(false);
+    expect(await countUnsyncedRows(db)).toBe(0);
+  });
+
+  it('keeps only the keys the kind may suggest, and never takes waiting from the push', async () => {
+    const site = await publicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2' }, site);
+    await db
+      .update(placeVersions)
+      .set({ fields: { name: 'Kotelna 2', status: 'removed' }, waiting: { name: 'forged' } } as never)
+      .where(eq(placeVersions.id, site.id));
+
+    await pushPendingRows(db, client);
+
+    const stored = server.row('place_versions', site.id);
+    expect(stored?.fields).toEqual({ name: 'Kotelna 2' });
+    expect(stored?.waiting).toEqual({});
+  });
+
+  it('a pulled version replaces a clean local row and never a dirty one', async () => {
+    const site = await publicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2' }, site);
+    await pushPendingRows(db, client);
+    server.tick();
+    server.seed('place_versions', wireRow('place_versions', {
+      id: site.id, user_id: server.uid, fields: { name: 'From the other phone' }, updated_at: server.now(),
+    }));
+
+    await pullChanges(db, client);
+    expect((await getOwnVersion(db, site.id))?.fields).toEqual({ name: 'From the other phone' });
+    expect(await isDirty(placeVersions, site.id)).toBe(false);
+
+    // Dirty here: the pull must leave it, and the push then carries it up.
+    await tick();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Edited here' }, site);
+    server.tick();
+    server.seed('place_versions', wireRow('place_versions', {
+      id: site.id, user_id: server.uid, fields: { name: 'Older elsewhere' }, updated_at: server.now(),
+    }));
+    await pullChanges(db, client);
+    expect((await getOwnVersion(db, site.id))?.fields).toEqual({ name: 'Edited here' });
+    expect(await isDirty(placeVersions, site.id)).toBe(true);
+  });
+
+  it('another diver’s version never reaches the phone', async () => {
+    server.seed('place_versions', wireRow('place_versions', { id: 'p1', user_id: OTHERS, fields: { name: 'Theirs' } }));
+    expect(await pullChanges(db, client)).toBe(0);
+    expect(await db.select().from(placeVersions)).toEqual([]);
+  });
+
+  it('two divers hold a version of one place under the key (owner, id)', async () => {
+    server.seed('place_versions', wireRow('place_versions', { id: 'p1', user_id: OTHERS, fields: { name: 'Theirs' } }));
+    const site = await publicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Mine' }, site);
+    server.seed('place_versions', wireRow('place_versions', { id: site.id, user_id: OTHERS, fields: { name: 'Theirs' } }));
+    await pushPendingRows(db, client);
+
+    expect(server.rows('place_versions').filter((row) => row.id === site.id)).toHaveLength(2);
+    expect(server.row('place_versions', site.id)?.fields).toEqual({ name: 'Mine' });
+  });
+
+  it('waiting comes back from the server after a queued suggestion is sent', async () => {
+    const site = await publicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2', description: 'Mine' }, site);
+    const id = await queueSuggestion(db, { kind: 'site', placeId: site.id, fields: { name: 'Kotelna 2' }, note: null });
+
+    await syncNow(db, client);
+
+    expect((await getOwnVersion(db, site.id))?.waiting).toEqual({ name: id });
+    expect(await isDirty(placeVersions, site.id)).toBe(false);
+  });
+
+  it('changing a waiting field drops its mark on the next push, and only its own', async () => {
+    const site = await publicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2', description: 'Mine' }, site);
+    await queueSuggestion(db, { kind: 'site', placeId: site.id, fields: { name: 'Kotelna 2', description: 'Mine' }, note: null });
+    await syncNow(db, client);
+    expect(Object.keys((await getOwnVersion(db, site.id))?.waiting ?? {}).sort()).toEqual(['description', 'name']);
+
+    await tick();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 3' }, site);
+    await syncNow(db, client);
+
+    expect(Object.keys((await getOwnVersion(db, site.id))?.waiting ?? {})).toEqual(['description']);
+  });
+
+  // File 11's fold at write (the final review of #55): a version saved against the place as it was, pushed
+  // after the place came to hold the same value, is stored without it — and the answer brings that back.
+  it('a value the place now holds is not stored, and the answer takes it off the phone too', async () => {
+    const site = await publicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2', description: 'Mine' }, site);
+    server.tick();
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna 2', status: 'active', created_by: OTHERS });
+
+    await pushPendingRows(db, client);
+
+    expect(server.row('place_versions', site.id)?.fields).toEqual({ description: 'Mine' });
+    expect((await getOwnVersion(db, site.id))?.fields).toEqual({ description: 'Mine' });
+    expect(await isDirty(placeVersions, site.id)).toBe(false);
+
+    // Every value the place's own: the server keeps a tombstone, and so does the phone.
+    await tick();
+    await saveOwnChanges(db, 'site', site.id, { description: 'Mine 2' }, site);
+    server.tick();
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna 2', description: 'Mine 2', status: 'active', created_by: OTHERS });
+    await pushPendingRows(db, client);
+
+    expect(server.row('place_versions', site.id)?.deleted_at).not.toBeNull();
+    expect(await getOwnVersion(db, site.id)).toBeNull();
+  });
+
+  it('the pull brings a place down before the version read over it (#55)', async () => {
+    const site = await publicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2' }, site);
+    await pushPendingRows(db, client);
+    server.tick();
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna 3', status: 'active', created_by: OTHERS });
+
+    const first = (await client.rpc('pull_changes', { last_pulled_at: null, page_size: 1 })) as {
+      data: { changes: Record<string, unknown[]> };
+    };
+    expect(first.data.changes.dive_sites).toHaveLength(1);
+    expect(first.data.changes.place_versions ?? []).toHaveLength(0);
+  });
+
+  it('a version emptied here goes up as a tombstone', async () => {
+    const site = await publicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2' }, site);
+    await pushPendingRows(db, client);
+    await tick();
+    await saveOwnChanges(db, 'site', site.id, { name: site.name }, site);
+
+    await pushPendingRows(db, client);
+
+    expect(server.row('place_versions', site.id)?.deleted_at).not.toBeNull();
+    expect(await getOwnVersion(db, site.id)).toBeNull();
   });
 });
 

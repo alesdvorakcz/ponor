@@ -26,6 +26,7 @@ import {
   type ParsedRead,
   type ParsedUpsert,
 } from '../testing/migrationSql';
+import { SERVER_TABLES } from '../testing/fakeSyncServer';
 
 /**
  * DESIGN.md §7 is a protocol, and `supabase/migrations/20260902090300_sync_rpcs.sql` is that
@@ -535,7 +536,9 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
     // (#54: the places held, which file late edits, and the ones the caller may not see).
     // **`dive_sites` is read a fourth time and that is M2q's arrival query** — the one that asks
     // which of these sites the catalogue does not already hold, before the upsert makes the
-    // answer "none". Counted per table rather than as one total, so that an extra read of some
+    // answer "none". **`place_versions` is read a third time for the ids of the rows it carries**
+    // (#55): the versions of a place merged away move on to its survivor, and the answer is read
+    // again when one did. Counted per table rather than as one total, so that an extra read of some
     // OTHER table cannot hide inside a sum that happens to still add up.
     const readCounts = new Map<string, number>();
     for (const table of payloadReads) readCounts.set(table, (readCounts.get(table) ?? 0) + 1);
@@ -544,7 +547,7 @@ describe('the sync RPCs and the schema describe the same rows (DESIGN.md §6, §
         .filter(([, count]) => count !== 2)
         .map(([table, count]) => `${table}: ${count}`)
         .sort(),
-    ).toEqual(['dive_centers: 3', 'dive_sites: 4']);
+    ).toEqual(['dive_centers: 3', 'dive_sites: 4', 'place_versions: 3']);
 
     // The allow-list push refuses an unknown table against, and the per-table key checks.
     const allowList = /keys\.key not in \(([^)]*)\)/.exec(push.body)?.[1];
@@ -710,8 +713,13 @@ describe('a pushed row changes only the columns it carries (#91)', () => {
   }
 
   // `profiles` is the caller's own row: its id is `auth.uid()`, never the payload's (§6).
+  // `place_versions` (#55) is the diver's own row of a PUBLIC place: its key is `(user_id, id)`, and `id` is the place's.
   const heldJoin = (table: string) =>
-    table === 'profiles' ? 'held.id = v_uid' : "held.id = (pushed.value->>'id')::uuid";
+    table === 'profiles'
+      ? 'held.id = v_uid'
+      : table === 'place_versions'
+        ? "held.user_id = v_uid and held.id = (pushed.value->>'id')::uuid"
+        : "held.id = (pushed.value->>'id')::uuid";
 
   /**
    * **The rule, in one place per table.** An old build does not send a column it does not know,
@@ -824,6 +832,16 @@ describe('the guarantees that fail without an error (DESIGN.md §6, §7)', () =>
     for (const body of [push.body, pull.body]) {
       expect(body).toMatch(/if v_uid is null then raise exception/);
     }
+  });
+
+  it('conflicts on the primary key: `id`, except place_versions, whose id is the place\'s and whose key is (user_id, id) (#55)', () => {
+    for (const upsert of upserts) {
+      expect([upsert.table, upsert.conflictTarget]).toEqual([
+        upsert.table,
+        upsert.table === 'place_versions' ? 'user_id,id' : 'id',
+      ]);
+    }
+    expect(upserts.map((upsert) => upsert.table)).toContain('place_versions');
   });
 
   it('keeps ids the client\'s UUIDv7, so an offline row needs no re-mapping (§6)', () => {
@@ -1395,6 +1413,17 @@ describe('a pull answers in pages (#76)', () => {
       const guards = [...declared.body.matchAll(/if v_step <= array_position\(v_tables, '([a-z_]+)'\) then/g)];
       expect(guards.map((match) => match[1])).toEqual(tables);
     }
+  });
+
+  // A version is read over its place, so the place comes down first: a value the place has just come
+  // to hold reads as matching on the phone until the folded version follows (#55; the spec's
+  // Approaches 4). The fake pulls in the same order, so the app's tests meet it.
+  it("pulls a diver's place versions after the places, as the fake does (#55)", () => {
+    const listed = /v_tables constant text\[\] := array\[([^\]]+)\]/.exec(pull.body)?.[1];
+    const tables = (listed ?? '').split(',').map((name) => name.trim().replace(/'/g, ''));
+    expect(tables.indexOf('place_versions')).toBeGreaterThan(tables.indexOf('dive_sites'));
+    expect(tables.indexOf('place_versions')).toBeGreaterThan(tables.indexOf('dive_centers'));
+    expect([...SERVER_TABLES]).toEqual(tables);
   });
 
   it('counts down one page across all tables, and remembers the last row sent', () => {

@@ -694,24 +694,82 @@ export const en = {
     suggest: {
       buddy: 'Your buddies',
       guide: 'Your guides',
-      /** The sheet a guest meets on *Suggest a correction* (#54): suggestions need an account. */
-      guestSheet: 'Suggestions come from signed-in divers.',
-      /** *Suggest a correction* (#54, strip 5): the note comes first, a changed field says what it was. */
+      /**
+       * *Suggest a correction* (#54, strip 5; #55, strips 1, 2 and 6): the note comes first, a changed
+       * field says what it was. What the diver changes is theirs at once, whoever else sees it — the
+       * same sentence for both kinds, since it names no place. A guest's head says the changes stay
+       * on the phone (strip 6: a guest gets the form without a choice).
+       */
       head: {
-        site: 'Only what you change is sent, with your note. The site stays as it is until we accept it.',
-        center: 'Only what you change is sent, with your note. The centre stays as it is until we accept it.',
+        site: 'What you change shows for you at once.',
+        center: 'What you change shows for you at once.',
+      },
+      headGuest: 'Only you see your changes, on this phone. Sign in to suggest them to everyone.',
+      /** The chips at the foot (strip 1 A), the create page's look, under their own label. */
+      whoSees: 'Who sees your changes',
+      /** The line under the chips (`suggestLine`). *Only me* names the place, so a centre says centre. */
+      sharing: {
+        site: {
+          everyone: 'Others see them once we accept them. Only what you change is sent, with your note.',
+          onlyMe: 'Only you see them. Nothing is sent, and the site stays as it is for everyone else.',
+        },
+        center: {
+          everyone: 'Others see them once we accept them. Only what you change is sent, with your note.',
+          onlyMe: 'Only you see them. Nothing is sent, and the centre stays as it is for everyone else.',
+        },
       },
       note: 'Note',
       noteHint: 'only Ponor reads it',
       was: 'was {{value}}',
       send: 'Send suggestion',
+      /** *Only me*'s button, and a guest's (strip 2). */
+      saveMine: 'Save for me',
       nothing: 'Change something or write a note to send it.',
-      /** The one-time line at the top of the place's page after *Send suggestion*. */
+      /** Why *Save for me* is quiet: a note is not a change of the diver's own. */
+      nothingMine: 'Change something to save it.',
+      /** The one-time line at the top of the place's page after a suggestion went (strip 5). */
       sent: {
-        site: 'Suggestion sent. Thank you — the site changes once we accept it.',
-        center: 'Suggestion sent. Thank you — the centre changes once we accept it.',
+        site: 'Suggestion sent. Thank you — you see your change now, everyone else once we accept it.',
+        center: 'Suggestion sent. Thank you — you see your change now, everyone else once we accept it.',
       },
+      /** …and after a save that sent nothing: *Only me*, a guest, or *Everyone* only setting fields back. */
+      saved: {
+        site: 'Saved for you. Everyone else still sees the site as it was.',
+        center: 'Saved for you. Everyone else still sees the centre as it was.',
+      },
+      /** *Everyone*, when the diver's version was saved and the suggestion could not be kept to send: the
+       * page stays, and pressing again queues it (the version is already saved). */
+      savedNotQueued: "Saved for you. The suggestion wasn't sent — press Send suggestion again.",
     } satisfies Record<InlineSuggestedField, string> & Record<string, unknown>,
+
+    /**
+     * **The diver's own version of a public place** (#55): the muted line under a field that is theirs
+     * — on the Suggest page under a field they left as it was, in the place of *was …* — saying whose
+     * value it is and whether a suggestion of it waits for approval. The position is one value, and
+     * says so in its own words.
+     */
+    ownVersion: {
+      yours: 'yours',
+      waiting: 'yours · waiting for approval',
+      positionYours: 'your position',
+      positionWaiting: 'your position · waiting for approval',
+      /** On the place's page where the line stands apart from its field — under the tiles (a tile field
+       * the diver emptied included) and under the region line: the line names it. */
+      field: '{{field}} · yours',
+      fieldWaiting: '{{field}} · yours · waiting for approval',
+      /** A field the diver emptied for themselves keeps its row (the owner's call, 2026-12-09): this, muted,
+       * in the value's place — the description's in the paragraph's — with the line under it as ever. A
+       * screen reader hears `hiddenHeard`, the field's name with the word and no brackets. */
+      hidden: '(hidden)',
+      hiddenHeard: '{{field}}, hidden',
+      /** The disclosure at the line's end, and what it opens: the public value as the page draws it
+       * (`—` when the public place has none), for the position with how far the public pin is. */
+      public: 'Public version',
+      publicValue: 'public {{value}}',
+      publicPosition: 'public {{position}} · {{distance}} away',
+      /** Opened, for a field that is the diver's and not waiting: drops their value at once. */
+      usePublic: 'Use the public version',
+    },
 
     /**
      * Issue #46's explanations: the sheet a field's ⓘ opens, and the working a computed figure on

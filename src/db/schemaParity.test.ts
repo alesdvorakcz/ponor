@@ -123,6 +123,7 @@ const SYNCED_TABLES = [
   'dives',
   'certifications',
   'gear_items',
+  'place_versions',
   'dive_samples',
   'dive_sites',
   'dive_centers',
@@ -263,6 +264,11 @@ const ACCOUNT_DELETION: Record<string, { readonly action: 'cascade' | 'set null'
     why: "#54: the admin's word on one diver's trust is about that person alone, and an " +
       'account that is gone has no standing left to keep.',
   },
+  'place_versions.user_id': {
+    action: 'cascade',
+    why: "#55: a diver's own values for a public place are private to them, as their dives are, " +
+      "and go with the account; other divers' versions of the same place are their own rows and stay.",
+  },
 };
 
 const POSTGRES_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
@@ -281,6 +287,10 @@ const POSTGRES_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
   gear_items: {
     user_id: 'As dives.user_id — ownership is a server-side fact, and §5 cascades this one so a ' +
       "departed diver's gear goes with the account.",
+  },
+  place_versions: {
+    user_id: 'As dives.user_id — ownership is a server-side fact, and §5 cascades this one so ' +
+      "a departed diver's own versions of public places go with the account.",
   },
   dive_samples: {
     user_id: 'As dives.user_id — ownership is a server-side fact, and §5 cascades this one so ' +
@@ -321,6 +331,7 @@ const LOCAL_ONLY_COLUMNS: Record<SyncedTable, Record<string, string>> = {
   dives: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
   certifications: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
   gear_items: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
+  place_versions: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
   dive_samples: { dirty: DEVICE_ONLY_COLUMNS.dirty ?? '' },
   dive_sites: {
     latitude: '§6: the pair the device holds in place of the server\'s PostGIS point; it is on ' +
@@ -540,14 +551,39 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
       columnDefinitions.filter((column) => /generated\s+(always|by default)\s+as\s+identity/.test(column.definition)),
     ).toEqual([]);
     // The only triggers are #59's two, which cut the community text to its caps and assign
-    // nothing else (textCapsParity.test.ts pins what they may touch), and #54's two, which decide a
-    // place's status and its review columns and nothing else (reviewParity.test.ts). Ids and
-    // timestamps stay the client's and push_changes'. Any other trigger is refused here by name.
+    // nothing else (textCapsParity.test.ts pins what they may touch), #54's two, which decide a
+    // place's status and its review columns and nothing else (reviewParity.test.ts), and #55's
+    // five, which write only `place_versions` rows: four AFTER triggers — a deleted suggestion takes
+    // its `waiting` marks, and a public place's change folds the versions' matching fields — and one
+    // BEFORE trigger on `place_versions` itself, which keeps a written version from storing a field
+    // equal to the public place's (supabase/tests/own_versions.sql). The row that fires them keeps its
+    // ids and timestamps, which stay the client's and push_changes'; the BEFORE trigger assigns only
+    // `fields`, `waiting` and, for a version left with nothing, `deleted_at` (below). Any other trigger
+    // is refused here by name.
     expect(
       postgres.statements
         .filter((statement) => /^create (or replace )?trigger\b/i.test(statement))
         .map((statement) => /^create (?:or replace )?trigger (\S+)/i.exec(statement)?.[1]?.toLowerCase()),
-    ).toEqual(['dive_sites_text_caps', 'dive_centers_text_caps', 'dive_sites_review_status', 'dive_centers_review_status']);
+    ).toEqual([
+      'dive_sites_text_caps',
+      'dive_centers_text_caps',
+      'dive_sites_review_status',
+      'dive_centers_review_status',
+      'site_edits_forget_marks',
+      'center_edits_forget_marks',
+      'dive_sites_fold_versions',
+      'dive_centers_fold_versions',
+      'place_versions_fold_at_write',
+    ]);
+    const atWrite = postgres.statements.find((statement) =>
+      statement.startsWith('create or replace function public.fold_version_at_write('),
+    );
+    expect(atWrite).toBeDefined();
+    expect([...new Set([...(atWrite ?? '').matchAll(/\bnew\.([a-z_]+) :=/g)].map((match) => match[1]))].sort()).toEqual([
+      'deleted_at',
+      'fields',
+      'waiting',
+    ]);
   });
 
   it('lets a client-supplied created_at and updated_at stand (§2.5, §6)', () => {
@@ -578,10 +614,9 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     const syncColumns = columnDefinitions.filter((column) =>
       ['created_at', 'updated_at', 'deleted_at'].includes(column.name),
     );
-    expect(syncColumns.length).toBe(allTables.length * 2 + syncedTables.length);
-    expect(columnDefinitions.filter((column) => column.name === 'deleted_at').length).toBe(
-      syncedTables.length,
-    );
+    const tombstoned = syncedTables.length;
+    expect(syncColumns.length).toBe(allTables.length * 2 + tombstoned);
+    expect(columnDefinitions.filter((column) => column.name === 'deleted_at').length).toBe(tombstoned);
     expect(
       syncColumns
         .filter((column) => !/^timestamptz\b/.test(column.definition))
@@ -648,10 +683,20 @@ describe('the guarantees the SQL text carries (DESIGN.md §5, §6, §10)', () =>
     // nullable by being left off it. Synced tables only: `site_edits.fields` is a server-only
     // JSON object (`'{}'`), which no device decodes as an array.
     const synced: readonly string[] = SYNCED_TABLES;
+    // `place_versions.fields` and `.waiting` (#55) are the two JSON-**object** columns of a synced
+    // table, named here as their own exception: objects, so `'{}'` not `'[]'`, decoded by
+    // `jsonObject` (schema.ts) rather than `jsonArray`.
+    const OBJECTS = ['place_versions.fields', 'place_versions.waiting'];
+    const objects = columnDefinitions.filter((column) => OBJECTS.includes(`${column.table}.${column.name}`));
+    expect(objects.map((column) => `${column.table}.${column.name}`).sort()).toEqual(OBJECTS);
+    for (const column of objects) {
+      expect(column.notNull).toBe(true);
+      expect(column.definition).toMatch(/jsonb not null default '\{\}'/);
+    }
     expect(
       columnDefinitions
         .filter((column) => synced.includes(column.table) && /^jsonb\b/.test(column.definition))
-        .filter((column) => !arrays.includes(column))
+        .filter((column) => !arrays.includes(column) && !objects.includes(column))
         .map((column) => `${column.table}.${column.name}`),
     ).toEqual([]);
   });

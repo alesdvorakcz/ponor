@@ -77,6 +77,7 @@ async function main(argv, env) {
     const rows = await countResetRows(client);
     console.log(`${plan.restores.length} imported places to put back, ${plan.unchanged} already as their sources say`);
     console.log(`Review-queue rows on imported sites to clear: ${rows.queueRows}`);
+    console.log(`Divers' versions of imported places to clear: ${rows.versionRows}`);
     console.log(`Research facts and review notes on imported sites to clear: ${rows.researchRows}`);
     if (!write) {
       console.log('Dry run — nothing changed. Run again with --write to apply.');
@@ -84,7 +85,7 @@ async function main(argv, env) {
     }
     const done = await applyReset(client, plan);
     console.log(
-      `Written in ${(done.ms / 1000).toFixed(1)} s: put back ${done.restored} places; cleared ${done.queueRows} queue rows and ${done.researchRows} research rows.`,
+      `Written in ${(done.ms / 1000).toFixed(1)} s: put back ${done.restored} places; cleared ${done.queueRows} queue rows, ${done.versionRows} versions and ${done.researchRows} research rows.`,
     );
     console.log("Run the import next: it reloads research's facts and notes, and the country and region of places that had been moved.");
     return 0;

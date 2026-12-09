@@ -669,6 +669,8 @@ export interface ParsedUpsert {
   readonly table: string;
   /** The alias the `returning` clause names, so the caller can check what is rendered. */
   readonly alias: string;
+  /** The `on conflict (...)` columns, without spaces: `id`, or `user_id,id` for #55's place_versions. */
+  readonly conflictTarget: string;
   /** Column name → the expression that supplies it on INSERT, in declaration order. */
   readonly inserted: ReadonlyMap<string, string>;
   /** Column name → the expression that supplies it in `do update set`. */
@@ -681,7 +683,7 @@ export interface ParsedUpsert {
  *
  *   insert into public.<table> as <alias> ( <columns> )
  *   select <values> from incoming
- *   on conflict (id) do update set <assignments>
+ *   on conflict (id) do update set <assignments>      (a table keyed by more than `id` names its key)
  *   returning <alias>.*
  *
  * Every other shape throws. The column list and the value list are **zipped**, and a length
@@ -703,13 +705,14 @@ export function parseUpserts(body: string): ParsedUpsert[] {
     const columns = splitTopLevel(body.slice(open + 1, close));
 
     const rest = body.slice(close + 1);
-    const CLAUSES = / select (.+?) from incoming on conflict \(id\) do update set (.+?) returning /i.exec(rest);
+    const CLAUSES = / select (.+?) from incoming on conflict \(([a-z_, ]+)\) do update set (.+?) returning /i.exec(rest);
     if (CLAUSES === null) {
       throw new Error(`Upsert on ${table} is not in the shape the RPC reader has been taught`);
     }
     const valuesText = CLAUSES[1];
-    const updatesText = CLAUSES[2];
-    if (valuesText === undefined || updatesText === undefined) throw new Error('Unreadable upsert clauses');
+    const conflictTarget = CLAUSES[2]?.replace(/\s+/g, '');
+    const updatesText = CLAUSES[3];
+    if (valuesText === undefined || conflictTarget === undefined || updatesText === undefined) throw new Error('Unreadable upsert clauses');
 
     const values = splitTopLevel(valuesText);
     if (values.length !== columns.length) {
@@ -736,7 +739,7 @@ export function parseUpserts(body: string): ParsedUpsert[] {
       updated.set(column, expression);
     }
 
-    upserts.push({ table, alias, inserted, updated });
+    upserts.push({ table, alias, conflictTarget, inserted, updated });
   }
 
   return upserts;

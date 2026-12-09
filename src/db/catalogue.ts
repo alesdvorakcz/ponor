@@ -3,6 +3,7 @@ import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import { newId } from '../domain/ids';
 import { resolveMergeTargets, type MergeRow } from '../domain/merges';
+import { overlayCenter, overlayPlaces, overlaySite } from '../domain/ownVersion';
 import type { PlaceKind } from '../domain/placePicker';
 import {
   ACTIVE_CATALOGUE_STATUS,
@@ -11,6 +12,7 @@ import {
   type CatalogueStatus,
   type DiveCenter,
   type DiveSite,
+  type OwnVersion,
 } from '../domain/types';
 import {
   applyPulledRows,
@@ -23,6 +25,7 @@ import {
   type PushedRow,
 } from './dirty';
 import { integerColumns, withStoredIntegers } from './integers';
+import { getOwnVersion, listOwnVersions } from './placeVersions';
 import { diveCenters, diveSites } from './schema';
 import { liveRows } from './tombstone';
 import type { Db } from './types';
@@ -68,6 +71,21 @@ import { EVERY_ROW } from './wipe';
  * The device is *told* about a merged row so that something can act on it; `pickable` hides
  * exactly the rows that question is about, so that read deliberately does not apply it. It
  * offers nothing to a diver — its answer is where a dive's `site_id` has to move to.
+ *
+ * ── The place as the diver sees it, and as it is held (#55) ───────────────────────────────
+ *
+ * A diver can keep their own version of a public place (`db/placeVersions.ts`), and **every read
+ * of a place for the diver reads it**: `getDiveSite`, `getDiveCenter`, `listDiveSites` and
+ * `listDiveCenters` read the diver's versions once per call and lay them over their rows
+ * (`domain/ownVersion.ts`), as the live hooks over the builders below do in a memo. So the picker,
+ * the directories, the duplicate check and a new dive's name snapshot read the diver's version
+ * without a change of their own.
+ *
+ * **The overlay is for reading, never writing.** What reads the place *as held*: the push
+ * (`pending…`, which must never send a diver's version as the place's own edit), the pull, merge
+ * targets, the query builders (`…RowsQuery` / `…RowQuery`, which the hooks overlay), and
+ * `listHeldDiveSites` / `listHeldDiveCenters` — the export's own catalogue rows, whose versions go
+ * beside them. `db/placeReads.test.ts` holds those names out of everything that draws a place.
  */
 
 /** A catalogue table: pushable (id, clock, flag) plus the two columns a read filters on and the
@@ -216,6 +234,9 @@ export type MutualDiveCenter = Assert<
  * `diveRowsQuery` and `certificationRowsQuery` take, and for the same reason: `listDiveSites`
  * awaits it and a `useLiveQuery` caller needs the builder. Ordering belongs to
  * `domain/suggest.ts`, which decides what autocomplete offers and in what order (§4.1).
+ *
+ * **The rows as held**: a caller that shows them lays the diver's versions over them, as
+ * `listDiveSites` and `useDiveSites` do (#55).
  */
 export function diveSiteRowsQuery(db: Db) {
   return db.select().from(diveSites).where(pickable(diveSites));
@@ -225,16 +246,39 @@ export function diveCenterRowsQuery(db: Db) {
   return db.select().from(diveCenters).where(pickable(diveCenters));
 }
 
+/** The diver's versions by place id, read once — what a one-shot read lays over its rows (#55). */
+async function ownVersionsById(db: Db): Promise<ReadonlyMap<string, OwnVersion>> {
+  return new Map((await listOwnVersions(db)).map((version) => [version.id, version] as const));
+}
+
+/** Every site that may be offered, as the diver sees it: their version laid over each (#55). */
 export async function listDiveSites(db: Db): Promise<DiveSite[]> {
-  return diveSiteRowsQuery(db);
+  const [rows, versions] = await Promise.all([diveSiteRowsQuery(db), ownVersionsById(db)]);
+  return overlayPlaces('site', rows, versions);
 }
 
 export async function listDiveCenters(db: Db): Promise<DiveCenter[]> {
+  const [rows, versions] = await Promise.all([diveCenterRowsQuery(db), ownVersionsById(db)]);
+  return overlayPlaces('center', rows, versions);
+}
+
+/**
+ * Every site that may be offered, **as held** — no version laid over it (#55). For the export's own
+ * catalogue rows and anything else that must not overlay; never for what a diver is shown
+ * (`db/placeReads.test.ts`).
+ */
+export async function listHeldDiveSites(db: Db): Promise<DiveSite[]> {
+  return diveSiteRowsQuery(db);
+}
+
+/** `listHeldDiveSites` for centres. */
+export async function listHeldDiveCenters(db: Db): Promise<DiveCenter[]> {
   return diveCenterRowsQuery(db);
 }
 
 /** One site by id, under the same `pickable` filter as the list — `getDiveSite` awaits it and
- * `useDiveSite` subscribes to it, so the two cannot read one row two ways. */
+ * `useDiveSite` subscribes to it, so the two cannot read one row two ways (and both lay the
+ * diver's version over it, #55). */
 export function diveSiteRowQuery(db: Db, id: string) {
   return db
     .select()
@@ -243,13 +287,16 @@ export function diveSiteRowQuery(db: Db, id: string) {
     .limit(1);
 }
 
+/** One site by id as the diver sees it — their version laid over it (#55); `null` if it may not be offered. */
 export async function getDiveSite(db: Db, id: string): Promise<DiveSite | null> {
-  const rows = await diveSiteRowQuery(db, id);
-  return rows.at(0) ?? null;
+  const [rows, version] = await Promise.all([diveSiteRowQuery(db, id), getOwnVersion(db, id)]);
+  const row = rows.at(0);
+  return row === undefined ? null : overlaySite(row, version);
 }
 
 /** One centre by id, under the same `pickable` filter as the list — `getDiveCenter` awaits it and
- * `useDiveCenter` subscribes to it (#36), so the two cannot read one row two ways. */
+ * `useDiveCenter` subscribes to it (#36), so the two cannot read one row two ways (and both lay
+ * the diver's version over it, #55). */
 export function diveCenterRowQuery(db: Db, id: string) {
   return db
     .select()
@@ -258,9 +305,11 @@ export function diveCenterRowQuery(db: Db, id: string) {
     .limit(1);
 }
 
+/** One centre by id as the diver sees it (#55). */
 export async function getDiveCenter(db: Db, id: string): Promise<DiveCenter | null> {
-  const rows = await diveCenterRowQuery(db, id);
-  return rows.at(0) ?? null;
+  const [rows, version] = await Promise.all([diveCenterRowQuery(db, id), getOwnVersion(db, id)]);
+  const row = rows.at(0);
+  return row === undefined ? null : overlayCenter(row, version);
 }
 
 /**
@@ -440,7 +489,9 @@ export async function applyPulledDiveCenters(db: Db, rows: readonly PulledCenter
  * The sites this device created and has not sent yet (§7.1: "any sites or centers created
  * offline"). Tombstoned rows are not excluded, for the reason `pendingRows` (db/dirty.ts)
  * gives — though nothing on a device tombstones a community row, since §5 gives deletion to
- * nobody at all. One page at a time (`pendingPage`, #114).
+ * nobody at all. One page at a time (`pendingPage`, #114). **The rows as held, never with the
+ * diver's version laid over them** (#55): a version goes up as itself, and sent here it would be
+ * an edit of the place for everyone.
  */
 export async function pendingDiveSites(db: Db, page: PushPage): Promise<DiveSite[]> {
   return pendingPage(db, diveSites, page);

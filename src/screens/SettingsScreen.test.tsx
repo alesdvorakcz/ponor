@@ -419,6 +419,7 @@ function exportSource(over: Partial<ExportSource> = {}): ExportSource {
     gearItems: [],
     diveSites: [],
     diveCenters: [],
+    placeVersions: [],
     divesBefore: 0,
     exportedAt: '2026-09-06T08:30:00.000Z',
     exportedOn: '2026-09-06',

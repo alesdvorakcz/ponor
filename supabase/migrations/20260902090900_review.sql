@@ -292,7 +292,9 @@ $$;
 --     theirs to edit is one answer (23503), so a call tells a diver nothing RLS hides;
 --   · fields that are an object with at least one key, every key on `suggestible_fields` (42703),
 --     and never a removed position (22023), as the suggest functions hold a diver's suggestion;
---   · under the caller's name, `origin = 'late edit'`, no note, `status` its default.
+--   · under the caller's name, `origin = 'late edit'`, no note, `status` its default;
+--   · and, since #55, as the caller's own version of the place, each field waiting on the late edit
+--     (file 11's `write_late_version`).
 -- A direct call can do no more than a crafted push can — file a `late edit` under the caller's own
 -- name on a place held for them, which `apply_place_edit` writes only onto a live `active` place — so
 -- it adds noise to the queue at worst.
@@ -307,6 +309,7 @@ declare
   v_uid uuid := (select auth.uid());
   v_unknown text;
   v_held boolean;
+  v_edit uuid;
 begin
   if v_uid is null then
     raise exception 'file_late_edit: no authenticated user' using errcode = '28000';
@@ -347,11 +350,16 @@ begin
 
   if p_kind = 'site' then
     insert into public.site_edits (site_id, suggested_by, fields, note, origin)
-      values (p_place_id, v_uid, p_fields, null, 'late edit');
+      values (p_place_id, v_uid, p_fields, null, 'late edit') returning id into v_edit;
   else
     insert into public.center_edits (center_id, suggested_by, fields, note, origin)
-      values (p_place_id, v_uid, p_fields, null, 'late edit');
+      values (p_place_id, v_uid, p_fields, null, 'late edit') returning id into v_edit;
   end if;
+
+  -- #55: the edit also becomes the caller's own version of the place, waiting on this suggestion
+  -- (file 11), so it does not vanish from their phone when the push answers the held row. The
+  -- version speaks the phone's word for a centre.
+  perform public.write_late_version(v_uid, case p_kind when 'centre' then 'center' else p_kind end, p_place_id, p_fields, v_edit);
 end;
 $$;
 
@@ -487,7 +495,8 @@ $$;
 -- **A merge is one hop.** A place other places are merged into is refused (55000): merging it would
 -- make a chain, and the suggest functions follow one hop of `merged_into`, so a suggestion queued
 -- on the first place would meet a merged place and be dropped (23503). The admin merges those
--- places into the new survivor first, then this one.
+-- places into the new survivor first, then this one. A diver's own version of the merged place
+-- (#55) moves to the survivor: theirs gains the fields it lacks, or becomes it.
 create or replace function public.merge_place(p_kind text, p_id uuid, p_into uuid)
   returns void
   language plpgsql
@@ -528,6 +537,9 @@ begin
     end if;
     update public.dive_centers as p set status = 'merged', merged_into = p_into, updated_at = now() where p.id = p_id;
   end if;
+
+  -- #55: a diver's own version of the merged place moves to the survivor (file 11).
+  perform public.move_place_versions(p_id, p_into);
 end;
 $$;
 
@@ -540,7 +552,8 @@ $$;
 -- hidden or deleted, and writing to one of those changes a row no diver may act on any more —
 -- a merged place's suggestions are for its survivor, where the admin files them again if he wants
 -- them. An `active` place the owner set by hand without approving it takes one, as it takes a late
--- edit (file 4).
+-- edit (file 4). Its sender's version (#55) stops waiting on it, and a field of any diver's version
+-- that the place now matches folds away (file 11's trigger).
 create or replace function public.apply_place_edit(p_kind text, p_edit_id uuid, p_fields jsonb default null)
   returns void
   language plpgsql
@@ -552,6 +565,7 @@ declare
   v_place uuid;
   v_proposed jsonb;
   v_status text;
+  v_by uuid;
   v_place_status text;
   v_place_gone boolean;
   v_fields jsonb;
@@ -563,9 +577,11 @@ begin
   end if;
 
   if p_kind = 'site' then
-    select e.site_id, e.fields, e.status into v_place, v_proposed, v_status from public.site_edits as e where e.id = p_edit_id;
+    select e.site_id, e.fields, e.status, e.suggested_by into v_place, v_proposed, v_status, v_by
+      from public.site_edits as e where e.id = p_edit_id;
   else
-    select e.center_id, e.fields, e.status into v_place, v_proposed, v_status from public.center_edits as e where e.id = p_edit_id;
+    select e.center_id, e.fields, e.status, e.suggested_by into v_place, v_proposed, v_status, v_by
+      from public.center_edits as e where e.id = p_edit_id;
   end if;
   if not found then
     raise exception 'apply_place_edit: no % suggestion %', p_kind, p_edit_id using errcode = 'P0002';
@@ -597,6 +613,12 @@ begin
    where k.key <> all (public.suggestible_fields(p_kind));
   if v_unknown is not null then
     raise exception 'apply_place_edit: % is not a fact a suggestion may propose', v_unknown using errcode = '42703';
+  end if;
+
+  -- #55: the sender's version no longer waits on this suggestion (file 11). Cleared before the place
+  -- is written: that write fires the fold, which drops every version's field the place now matches.
+  if v_by is not null then
+    perform public.clear_version_marks(v_by, v_place, p_edit_id);
   end if;
 
   if p_kind = 'site' then
@@ -637,7 +659,8 @@ begin
 end;
 $$;
 
--- An open suggestion turned down. Its place is not touched.
+-- An open suggestion turned down. Its place is not touched; its sender's version keeps the values,
+-- no longer waiting on it (#55).
 create or replace function public.reject_place_edit(p_kind text, p_edit_id uuid)
   returns void
   language plpgsql
@@ -647,21 +670,27 @@ create or replace function public.reject_place_edit(p_kind text, p_edit_id uuid)
 as $$
 declare
   v_status text;
+  v_place uuid;
+  v_by uuid;
 begin
   if coalesce(p_kind, '') not in ('site', 'centre') then
     raise exception 'reject_place_edit: unknown kind %', p_kind using errcode = '22023';
   end if;
 
   if p_kind = 'site' then
-    select e.status into v_status from public.site_edits as e where e.id = p_edit_id;
+    select e.status, e.site_id, e.suggested_by into v_status, v_place, v_by from public.site_edits as e where e.id = p_edit_id;
   else
-    select e.status into v_status from public.center_edits as e where e.id = p_edit_id;
+    select e.status, e.center_id, e.suggested_by into v_status, v_place, v_by from public.center_edits as e where e.id = p_edit_id;
   end if;
   if not found then
     raise exception 'reject_place_edit: no % suggestion %', p_kind, p_edit_id using errcode = 'P0002';
   end if;
   if v_status <> 'open' then
     raise exception 'reject_place_edit: the suggestion % is %, not open', p_edit_id, v_status using errcode = '55000';
+  end if;
+
+  if v_by is not null then
+    perform public.clear_version_marks(v_by, v_place, p_edit_id);
   end if;
 
   if p_kind = 'site' then

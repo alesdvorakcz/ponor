@@ -1,6 +1,6 @@
 import { db } from '../db/client';
 import { pendingRowsQuery, type PushableTable } from '../db/dirty';
-import { certifications, diveCenters, diveSamples, diveSites, dives, gearItems } from '../db/schema';
+import { certifications, diveCenters, diveSamples, diveSites, dives, gearItems, placeVersions } from '../db/schema';
 import { queuedSuggestionsCountQuery } from '../db/suggestionQueue';
 import { useLiveQuery } from '../db/useLiveQuery';
 
@@ -56,6 +56,7 @@ export const PENDING_TABLES: readonly PushableTable[] = [
   dives,
   certifications,
   gearItems,
+  placeVersions,
   diveSamples,
   diveSites,
   diveCenters,
@@ -67,6 +68,7 @@ export function usePendingChanges(): number {
   const pendingDives = useLiveQuery(pendingRowsQuery(db, dives));
   const pendingCards = useLiveQuery(pendingRowsQuery(db, certifications));
   const pendingGear = useLiveQuery(pendingRowsQuery(db, gearItems));
+  const pendingVersions = useLiveQuery(pendingRowsQuery(db, placeVersions));
   const pendingSamples = useLiveQuery(pendingRowsQuery(db, diveSamples));
   const pendingSites = useLiveQuery(pendingRowsQuery(db, diveSites));
   const pendingCenters = useLiveQuery(pendingRowsQuery(db, diveCenters));
@@ -77,6 +79,7 @@ export function usePendingChanges(): number {
     pendingDives.data.length +
     pendingCards.data.length +
     pendingGear.data.length +
+    pendingVersions.data.length +
     pendingSamples.data.length +
     pendingSites.data.length +
     pendingCenters.data.length +

@@ -64,6 +64,7 @@ import {
   wipeDives,
 } from './dives';
 import * as gearItemsModule from './gearItems';
+import * as placeVersionsModule from './placeVersions';
 import {
   adoptGearItems,
   applyPulledGearItems,
@@ -74,7 +75,7 @@ import {
   updateGearItem,
   wipeGearItems,
 } from './gearItems';
-import { certifications, diveCenters, diveSamples, diveSites, dives, gearItems } from './schema';
+import { certifications, diveCenters, diveSamples, diveSites, dives, gearItems, placeVersions } from './schema';
 import { createTestDb, type TestDb } from './testDb';
 
 /**
@@ -188,6 +189,13 @@ const aCard = async (database: TestDb): Promise<Subject> => {
 const aGearItem = async (database: TestDb): Promise<Subject> => {
   const item = await createGearItem(database, { name: 'Big Blue', type: 'torch' });
   return { table: gearItems, id: item.id, updatedAt: item.updatedAt };
+};
+
+const aPlaceVersion = async (database: TestDb): Promise<Subject> => {
+  await placeVersionsModule.saveOwnChanges(database, 'site', 'place-1', { name: 'Mine' }, { name: 'Blue Hole' } as never);
+  const [row] = await database.select().from(placeVersions);
+  if (row === undefined) throw new Error('the version was not written');
+  return { table: placeVersions, id: row.id, updatedAt: row.updatedAt };
 };
 
 const aCenter = async (database: TestDb): Promise<Subject> => {
@@ -495,6 +503,83 @@ const GEAR_ITEMS: Record<keyof typeof gearItemsModule, WritePath> = {
   pendingGearItems: { reads: 'The push set \u2014 reads the flag, never moves it.' },
 };
 
+/** `pulledGearItem` for a place version (#55). */
+async function pulledPlaceVersion(database: TestDb, id: string) {
+  const seed = await aPlaceVersion(database);
+  const [row] = await database.select().from(placeVersions).where(eq(placeVersions.id, seed.id));
+  const { dirty: _flag, ...rest } = row as typeof placeVersions.$inferSelect;
+  return { ...rest, id, updatedAt: '2099-01-01T00:00:00.000Z' };
+}
+
+/** The diver's own versions of public places (#55) — `GEAR_ITEMS`' matrix one table over. */
+const PLACE_VERSIONS: Record<keyof typeof placeVersionsModule, WritePath> = {
+  saveOwnChanges: {
+    leaves: 'dirty',
+    when: async (database) => {
+      await placeVersionsModule.saveOwnChanges(database, 'site', 'place-1', { name: 'Mine' }, { name: 'Blue Hole' } as never);
+      return { table: placeVersions, id: 'place-1' };
+    },
+  },
+  dropOwnField: {
+    // Taking the last field back is the tombstone, which is also a write that must flag.
+    leaves: 'dirty',
+    given: aPlaceVersion,
+    when: async (database, given) => {
+      const subject = required(given);
+      await placeVersionsModule.dropOwnField(database, 'site', subject.id, 'name');
+      return subject;
+    },
+  },
+  clearPlaceVersionDirtyFlags: {
+    leaves: 'clean',
+    given: aPlaceVersion,
+    when: async (database, given) => {
+      const subject = required(given);
+      await placeVersionsModule.clearPlaceVersionDirtyFlags(database, [{ id: subject.id, updatedAt: subject.updatedAt ?? '' }]);
+      return subject;
+    },
+  },
+  tombstoneAllPlaceVersions: {
+    leaves: 'dirty',
+    given: aPlaceVersion,
+    when: async (database, given) => {
+      const subject = required(given);
+      await placeVersionsModule.tombstoneAllPlaceVersions(database, stampLocalWrite());
+      return subject;
+    },
+  },
+  adoptPlaceVersions: {
+    leaves: 'dirty',
+    given: aPlaceVersion,
+    when: async (database, given) => {
+      const subject = required(given);
+      await placeVersionsModule.adoptPlaceVersions(database);
+      return subject;
+    },
+  },
+  applyPulledPlaceVersions: {
+    leaves: 'clean',
+    when: async (database) => {
+      await placeVersionsModule.applyPulledPlaceVersions(database, [await pulledPlaceVersion(database, 'pulled-version')]);
+      return { table: placeVersions, id: 'pulled-version' };
+    },
+  },
+  wipePlaceVersions: {
+    erases: '\u00a77.4\u2019s sign-out: the row goes, so there is no flag left to have a state.',
+    table: placeVersions,
+    seed: aPlaceVersion,
+    erase: (database) => placeVersionsModule.wipePlaceVersions(database),
+  },
+  getOwnVersion: { reads: 'A read.' },
+  listOwnVersions: { reads: 'A read.' },
+  listHeldVersions: { reads: 'A read.' },
+  placeVersionRowsQuery: { reads: 'A query builder for useLiveQuery.' },
+  toOwnVersions: { reads: 'Rows to domain versions \u2014 a mapper.' },
+  countPendingPlaceVersions: { reads: 'Counts the push set \u2014 reads the flag, never moves it.' },
+  hasUnsentVersion: { reads: 'Whether one place\u2019s version is in the push set \u2014 reads the flag, never moves it.' },
+  pendingPlaceVersions: { reads: 'The push set \u2014 reads the flag, never moves it.' },
+};
+
 /** A live series, prepared past every rule under test \u2014 `aDive`/`aCard`'s counterpart for the
  * sixth synced table. `putDiveSamples` does not return the row it wrote (unlike `createDive`
  * and `createCertification`), so its `updatedAt` is read back rather than taken off a result. */
@@ -770,10 +855,12 @@ const CATALOGUE: Record<keyof typeof catalogueModule, WritePath> = {
   diveCenterRowsQuery: { reads: 'A query builder for useLiveQuery.' },
   diveSiteRowQuery: { reads: 'A query builder for useLiveQuery — one row by id.' },
   diveCenterRowQuery: { reads: 'A query builder for useLiveQuery — one row by id.' },
-  listDiveSites: { reads: 'A read.' },
-  listDiveCenters: { reads: 'A read.' },
-  getDiveSite: { reads: 'A read.' },
-  getDiveCenter: { reads: 'A read.' },
+  listDiveSites: { reads: 'A read, with the diver\u2019s versions laid over it (#55).' },
+  listDiveCenters: { reads: 'A read, with the diver\u2019s versions laid over it (#55).' },
+  listHeldDiveSites: { reads: 'A read of the rows as held, for the export (#55).' },
+  listHeldDiveCenters: { reads: 'A read of the rows as held, for the export (#55).' },
+  getDiveSite: { reads: 'A read, with the diver\u2019s version laid over it (#55).' },
+  getDiveCenter: { reads: 'A read, with the diver\u2019s version laid over it (#55).' },
   pendingDiveSites: { reads: 'The push set — reads the flag, never moves it.' },
   pendingDiveCenters: { reads: 'The push set — reads the flag, never moves it.' },
   countPendingDiveSites: { reads: 'Counts the push set — reads the flag, never moves it.' },
@@ -790,6 +877,7 @@ const OWNERS: Record<string, { module: Record<string, unknown>; paths: Record<st
   'db/dives.ts': { module: divesModule, paths: DIVES },
   'db/certifications.ts': { module: certificationsModule, paths: CERTIFICATIONS },
   'db/gearItems.ts': { module: gearItemsModule, paths: GEAR_ITEMS },
+  'db/placeVersions.ts': { module: placeVersionsModule, paths: PLACE_VERSIONS },
   'db/diveSamples.ts': { module: diveSamplesModule, paths: DIVE_SAMPLES },
   'db/catalogue.ts': { module: catalogueModule, paths: CATALOGUE },
 };
@@ -833,6 +921,8 @@ describe('every write path is classified, and the classification is exhaustive (
       'db/certifications.ts': 7,
       // the same seven, for the gear list (#58)
       'db/gearItems.ts': 7,
+      // save · drop a field · clear · tombstone-all · adopt · apply-pulled (#55)
+      'db/placeVersions.ts': 6,
       // put (create+update in one) · tombstone · clear · adopt · apply-pulled · tombstone-all ·
       // tombstone the profiles of deleted dives (#9)
       'db/diveSamples.ts': 7,
@@ -847,14 +937,14 @@ describe('every write path is classified, and the classification is exhaustive (
         `${owner}: ${floor}`,
       );
     }
-    // 38 until #28 took the catalogue's two adopt paths away.
-    expect(writePaths.length).toBe(39);
+    // 38 until #28 took the catalogue's two adopt paths away, and 45 with #55's six (five flag paths and the erase).
+    expect(writePaths.length).toBe(45);
 
     // §7.4's erases, counted the same way and for the same reason: one filed as a read would
     // never be run, and a sign-out that quietly left a table behind is a device holding one
     // person's logbook after they have gone.
-    // dives · cards · gear · series · sites · centres
-    expect(erasePaths.length).toBe(6);
+    // dives · cards · gear · place versions (#55) · series · sites · centres
+    expect(erasePaths.length).toBe(7);
 
     // And a read is classified with a reason, not with an empty string.
     for (const { paths } of Object.values(OWNERS)) {
@@ -1339,6 +1429,7 @@ describe('the owners are the only writers, and every write of theirs carries the
     'dives.ts',
     'certifications.ts',
     'gearItems.ts',
+    'placeVersions.ts',
     'diveSamples.ts',
     'catalogue.ts',
     'dirty.ts',
@@ -1368,6 +1459,7 @@ describe('the owners are the only writers, and every write of theirs carries the
     'db/dives.ts': { role: 'synced', why: '§4.1: every write to a dive.' },
     'db/certifications.ts': { role: 'synced', why: "§4.1, M3b: every write to a diver's card." },
     'db/gearItems.ts': { role: 'synced', why: "§4.1, #58: every write to one of the diver's own gear items." },
+    'db/placeVersions.ts': { role: 'synced', why: "§4.1, #55: every write to the diver's own version of a public place." },
     'db/diveSamples.ts': {
       role: 'synced',
       why: 'The dive-import task: every write to a depth profile.',

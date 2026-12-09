@@ -285,7 +285,7 @@ describe('the push files its late edits through file_late_edit (#54)', () => {
 
   it.each(KINDS)("$kind: files a late edit under the caller, with no note, and writes nothing else", ({ edits, target }) => {
     expect(late.body).toContain(
-      `insert into public.${edits} (${target}, suggested_by, fields, note, origin) values (p_place_id, v_uid, p_fields, null, 'late edit');`,
+      `insert into public.${edits} (${target}, suggested_by, fields, note, origin) values (p_place_id, v_uid, p_fields, null, 'late edit') returning id into v_edit;`,
     );
     const columns = schema.tables.find((candidate) => candidate.name === edits)?.columns.map((c) => c.name) ?? [];
     expect([target, 'suggested_by', 'fields', 'note', 'origin'].filter((name) => !columns.includes(name))).toEqual([]);
@@ -296,6 +296,51 @@ describe('the push files its late edits through file_late_edit (#54)', () => {
       'site_edits',
       'center_edits',
     ]);
+  });
+
+  it("makes the late edit the caller's own version, waiting on it, in the version's word for a centre (#55)", () => {
+    expect(late.body).toContain(
+      "perform public.write_late_version(v_uid, case p_kind when 'centre' then 'center' else p_kind end, p_place_id, p_fields, v_edit);",
+    );
+  });
+});
+
+/**
+ * **The admin's actions keep a diver's own version right** (#55). The version's `waiting` marks are
+ * the server's word: applying or declining a suggestion takes its marks off its sender's version
+ * (file 11's `clear_version_marks`), before the place is written so the fold trigger meets no stale
+ * mark; a merge moves the merged place's versions to the survivor (`move_place_versions`).
+ * `supabase/tests/own_versions.sql` runs them.
+ */
+describe("the admin's functions keep a diver's version right (#55)", () => {
+  const CLEAR = 'if v_by is not null then perform public.clear_version_marks(v_by, v_place, p_edit_id); end if;';
+
+  it.each([
+    ['site_edits', 'site_id'],
+    ['center_edits', 'center_id'],
+  ] as const)('apply_place_edit reads the sender of %s and clears their marks before it writes the place', (edits, target) => {
+    const body = fn('public.apply_place_edit').body;
+    expect(body).toContain(
+      `select e.${target}, e.fields, e.status, e.suggested_by into v_place, v_proposed, v_status, v_by from public.${edits} as e where e.id = p_edit_id;`,
+    );
+    expect(body).toContain(CLEAR);
+    expect(body.indexOf(CLEAR)).toBeLessThan(body.indexOf('update public.dive_sites as p set'));
+  });
+
+  it.each([
+    ['site_edits', 'site_id'],
+    ['center_edits', 'center_id'],
+  ] as const)('reject_place_edit reads the sender of %s and clears their marks', (edits, target) => {
+    const body = fn('public.reject_place_edit').body;
+    expect(body).toContain(
+      `select e.status, e.${target}, e.suggested_by into v_status, v_place, v_by from public.${edits} as e where e.id = p_edit_id;`,
+    );
+    expect(body).toContain(CLEAR);
+  });
+
+  it('merge_place moves the versions after the merge', () => {
+    const body = fn('public.merge_place').body;
+    expect(body).toMatch(/ end if; perform public\.move_place_versions\(p_id, p_into\); end;$/);
   });
 });
 

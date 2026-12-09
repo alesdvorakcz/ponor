@@ -1,4 +1,4 @@
-import { SUGGESTIBLE_WIRE_NAMES } from '../domain/suggestion';
+import { PLACE_FIELDS, SUGGESTIBLE_WIRE_NAMES, sameValue } from '../domain/suggestion';
 import {
   matchParen,
   parseFunctionSql,
@@ -52,11 +52,17 @@ const CATALOGUE_FILE = '20260902090500_catalogue_rpcs.sql';
 const SYNC_FILE = '20260902090300_sync_rpcs.sql';
 const SCHEMA_FILE = '20260902090100_schema.sql';
 const REVIEW_FILE = '20260902090900_review.sql';
+const VERSIONS_FILE = '20260902091000_place_versions.sql';
 const EXTENSIONS_FILE = '20260902090000_extensions.sql';
 
 const rpc = parseFunctionSql(readMigrationFile(CATALOGUE_FILE));
 const sync = parseFunctionSql(readMigrationFile(SYNC_FILE));
 const review = parseFunctionSql(readMigrationFile(REVIEW_FILE));
+// File 11's function names only: its `place_value_equal` holds an E'' literal this reader is not
+// taught, and the names are all the sweep below needs of it.
+const versionFunctions = [...readMigrationFile(VERSIONS_FILE).matchAll(/^create or replace function public\.([a-z_]+)\(/gm)].map(
+  (match) => match[1] as string,
+);
 const schema = readMigrations();
 
 function fn(name: string): ParsedFunction {
@@ -1220,11 +1226,14 @@ describe('the names these functions use exist (DESIGN.md §6)', () => {
     // nobody here can reach, and `public.sync_sites` instead of `public.sync_site` would take
     // the whole migration with it. Both sides are read: the names come out of these bodies, and
     // what they are checked against comes out of the schema migration and file 4.
-    // File 10's functions are known too: `delete_account` erases through its `erase_place` (#54).
+    // File 10's functions are known too: `delete_account` erases through its `erase_place` (#54);
+    // and file 11's: the suggest functions mark the sender's version through `mark_version_waiting` (#55).
     const known = new Set([
       ...schema.tables.map((table) => table.name),
       ...[...rpc.functions, ...sync.functions, ...review.functions].map((declared) => declared.name.replace(/^public\./, '')),
+      ...versionFunctions,
     ]);
+    expect(versionFunctions).toContain('mark_version_waiting');
     const referenced = rpc.functions.flatMap((declared) =>
       qualifiedReferences(withoutLiterals(declared.body), 'public'),
     );
@@ -1286,5 +1295,45 @@ describe('the phone’s suggestion fields (#54)', () => {
     const server = listed(branch);
     expect(server.length).toBeGreaterThan(10);
     expect([...SUGGESTIBLE_WIRE_NAMES[kind]].sort()).toEqual([...server].sort());
+  });
+});
+
+describe('place_value_equal and sameValue (#55)', () => {
+  const body = readMigrationFile(VERSIONS_FILE);
+  const fnText = body.slice(body.indexOf('function public.place_value_equal('), body.indexOf('revoke all on function public.place_value_equal'));
+
+  it('place_value_equal’s set fields are sameValue’s sets', () => {
+    const listed = fnText.match(/p_field in \(([^)]*)\)/);
+    expect(listed).not.toBeNull();
+    const server = [...(listed?.[1] ?? '').matchAll(/'([A-Za-z_]+)'/g)].map((match) => match[1] as string).sort();
+    const phone = new Set<string>();
+    for (const kind of ['site', 'center'] as const) {
+      for (const [wire, key] of PLACE_FIELDS[kind]) {
+        if (sameValue(key, ['a', 'b'], ['b', 'a'])) {
+          phone.add(wire);
+          phone.add(key);
+        }
+      }
+    }
+    expect(phone.size).toBeGreaterThan(3);
+    expect(server).toEqual([...phone].sort());
+  });
+
+  it('place_value_equal trims the characters JavaScript’s trim does', () => {
+    // The class is spelled twice in the file (leading, trailing), as `[\\u0009-\\u000d...]` inside an E'' literal.
+    const classes = [...fnText.matchAll(/\[((?:\\\\u[0-9a-f]{4}(?:-\\\\u[0-9a-f]{4})?)+)\]\+/g)].map((match) => match[1] as string);
+    expect(classes).toHaveLength(2);
+    expect(classes[0]).toBe(classes[1]);
+    const server = new Set<number>();
+    for (const token of (classes[0] as string).matchAll(/\\\\u([0-9a-f]{4})(?:-\\\\u([0-9a-f]{4}))?/g)) {
+      const low = parseInt(token[1] as string, 16);
+      const high = token[2] ? parseInt(token[2], 16) : low;
+      for (let code = low; code <= high; code += 1) server.add(code);
+    }
+    const phone = new Set<number>();
+    for (let code = 0; code <= 0xffff; code += 1) {
+      if (String.fromCharCode(code).trim() === '') phone.add(code);
+    }
+    expect([...server].sort((x, y) => x - y)).toEqual([...phone].sort((x, y) => x - y));
   });
 });

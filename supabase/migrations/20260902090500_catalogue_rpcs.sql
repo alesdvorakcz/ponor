@@ -823,7 +823,9 @@ $$;
 --   * refuse `latitude`/`longitude` set to null: a suggestion may move a public place but never
 --     remove its position (22023);
 --   * read the allow-list from `suggestible_fields`, the one copy the push's late edits (file 4) and
---     the catalogue import read too.
+--     the catalogue import read too;
+--   * mark the caller's own version of the place (#55, file 11's `mark_version_waiting`): each field
+--     it holds with the value proposed waits on this suggestion, when this call filed it.
 -- The old signature goes: no build calls it, because the app had no suggest page before #54.
 drop function if exists public.suggest_site_edit(uuid, jsonb, text);
 
@@ -923,6 +925,13 @@ begin
     values (p_id, v_target, v_uid, v_fields, v_note)
     on conflict (id) do nothing;
 
+  -- #55: the fields the caller's own version holds with these values now wait on this suggestion
+  -- (file 11). Only when this call filed it: a send again marks nothing new. On the place it was
+  -- filed on, where applying, declining or deleting it clears the marks again.
+  if found then
+    perform public.mark_version_waiting(v_uid, v_target, v_fields, p_id);
+  end if;
+
   return jsonb_build_object('id', p_id);
 end;
 $$;
@@ -1001,6 +1010,10 @@ begin
     values (p_id, v_target, v_uid, v_fields, v_note)
     on conflict (id) do nothing;
 
+  if found then
+    perform public.mark_version_waiting(v_uid, v_target, v_fields, p_id);
+  end if;
+
   return jsonb_build_object('id', p_id);
 end;
 $$;
@@ -1044,10 +1057,13 @@ $$;
 --     dive_sites.created_by    references auth.users on delete SET NULL   → stays, unowned
 --     dive_centers.created_by  references auth.users on delete SET NULL   → stays, unowned
 --     site_edits.suggested_by  references auth.users on delete SET NULL   → stays, unowned
+--     center_edits.suggested_by references auth.users on delete SET NULL  → stays, unowned
+--     contributors.user_id     references auth.users on delete CASCADE    → goes
+--     place_versions.user_id   references auth.users on delete CASCADE    → goes
 --
 -- A list of DELETE statements here would be a second copy of that policy (§4.1), and the copy
 -- that got it wrong would be this one — running as its owner, with no RLS underneath to catch a
--- missing `where`. src/db/schemaParity.test.ts requires every one of those eight columns to be
+-- missing `where`. src/db/schemaParity.test.ts requires every one of those eleven columns to be
 -- classified deliberately as cascade or set-null, so a table added in a later migration whose
 -- rows are personal cannot silently survive an account deletion.
 --

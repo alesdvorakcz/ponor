@@ -2,18 +2,22 @@ import type { DiveSite } from './types';
 import type { SiteDetails } from './siteDetails';
 import {
   DIVES_SHOWN,
+  OWN_FIELD_ROWS,
   ROW_FIELDS,
   creditLines,
   diveSummaryShown,
   knownSources,
   listMark,
   markCards,
+  ownRows,
   regionLineParts,
   sectionSources,
   showsAllDivesRow,
   showsQuietLine,
   variantsFor,
+  withoutOwnRows,
 } from './sitePage';
+import { PLACE_FIELDS } from './suggestion';
 
 const libertyVariants: SiteDetails['variants'] = [
   { field: 'min_depth_m', values: [{ value: 5, sources: [1, 3, 4, 6] }, { value: 9, sources: [2] }] },
@@ -247,5 +251,65 @@ describe('dives here', () => {
     expect(DIVES_SHOWN).toBe(2);
     expect(showsAllDivesRow(2)).toBe(false);
     expect(showsAllDivesRow(3)).toBe(true);
+  });
+});
+
+// #55, strip 3b's pick A: research describes the public value, so a field that is the diver's carries
+// none of its marks — and this module is the one reader of which rows those are.
+describe('the diver’s own fields and research’s marks', () => {
+  it('names a row for every research-bearing field of a site, and only site fields', () => {
+    expect(OWN_FIELD_ROWS).toEqual({
+      site_types: 'siteTypes',
+      water_body: 'waterBody',
+      entry: 'entry',
+      suitable_for: 'suitableFor',
+      max_depth_m: 'siteDepth',
+      wreck_sunk_year: 'wreck',
+      alt_names: 'altNames',
+      description: 'description',
+    });
+    const siteWires = PLACE_FIELDS.site.map(([wire]) => wire);
+    for (const wire of Object.keys(OWN_FIELD_ROWS)) expect(siteWires).toContain(wire);
+  });
+
+  it('keeps every row when nothing is the diver’s', () => {
+    const rows = ['siteTypes', 'waterBody', 'entry', 'suitableFor', 'siteDepth', 'wreck', 'altNames'] as const;
+    expect(withoutOwnRows(rows, new Set())).toEqual([...rows]);
+  });
+
+  it('drops the rows a field of the diver’s stands on, and keeps the rest in their order', () => {
+    expect(withoutOwnRows(['siteTypes', 'entry', 'suitableFor', 'siteDepth'], new Set(['entry', 'max_depth_m']))).toEqual([
+      'siteTypes',
+      'suitableFor',
+    ]);
+  });
+
+  it('drops the wreck row for the diver’s year, and keeps it for their name alone, which research does not describe', () => {
+    expect(withoutOwnRows(['wreck', 'altNames'], new Set(['wreck_sunk_year']))).toEqual(['altNames']);
+    expect(withoutOwnRows(['wreck', 'altNames'], new Set(['wreck_name']))).toEqual(['wreck', 'altNames']);
+    expect(ROW_FIELDS.wreck).toEqual(['wreck_sunk_year']);
+  });
+
+  it('keeps every row for fields research does not describe, the position and a word this build does not know', () => {
+    const rows = ['siteTypes', 'siteDepth', 'visibility', 'current'] as const;
+    expect(withoutOwnRows(rows, new Set(['name', 'country', 'position', 'altitude_m', 'salinity', 'wreck_name', 'future_field']))).toEqual([
+      ...rows,
+    ]);
+  });
+
+  it('says which of the page’s places are the diver’s, the description among them', () => {
+    expect([...ownRows(new Set(['description', 'suitable_for', 'name', 'position']))].sort()).toEqual([
+      'description',
+      'suitableFor',
+    ]);
+    expect(ownRows(new Set()).size).toBe(0);
+  });
+
+  it('feeds a section’s Sources line without the rows that are the diver’s', () => {
+    const fieldSources = { entry: [2, 3], max_depth_m: [1, 4], site_types: [5] };
+    const shown = ['siteTypes', 'entry', 'siteDepth'] as const;
+    const listed = new Set([1, 2, 3, 4, 5]);
+    expect(sectionSources(fieldSources, shown, listed)).toEqual([1, 2, 3, 4, 5]);
+    expect(sectionSources(fieldSources, withoutOwnRows(shown, new Set(['max_depth_m', 'entry'])), listed)).toEqual([5]);
   });
 });

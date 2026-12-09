@@ -1,6 +1,6 @@
 # Supabase — the Postgres half of Ponor
 
-DESIGN.md §5, §6 and §7 in SQL. Ten files, applied in order, on the project the owner owns.
+DESIGN.md §5, §6 and §7 in SQL. Eleven files, applied in order, on the project the owner owns.
 
 The owner runs them on his own project, and [Applied](#applied) below logs each run. M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
@@ -30,7 +30,13 @@ tables, filled in for the imported places and capped by file 8; what to paste is
 [Applying #93](#applying-93-to-a-project-that-already-has-files-19).
 \#54 checks a new place before it goes public: four review columns on both catalogue tables,
 `center_edits`, file 10, and new rules in files 3, 4, 6, 8 and 9; what to paste, with the places the
-project already holds, is [Applying #54](#applying-54-to-a-project-that-already-has-files-19). **No one working in this repository has credentials for
+project already holds, is [Applying #54](#applying-54-to-a-project-that-already-has-files-19).
+\#55 lets a diver keep their own version of a public place without asking anyone: the private
+`place_versions` table, file 11, and changes to files 4, 6 and 10 that carry, mark and fold those
+versions; what to paste is [Applying #55](#applying-55-to-a-project-that-already-has-files-110).
+**Paste it before installing a build that has #55**: that build's push names the table, and a server
+without it refuses the whole push (42P01). Builds from before #55 are unaffected after it.
+**No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
 the CLI is supported but not required, and nothing assumes a linked project.
@@ -51,8 +57,9 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 8 | `migrations/20260902090700_text_caps.sql` | `cap_text_set` and the two triggers that cut `dive_sites` and `dive_centers` text to its caps (#59) |
 | 9 | `migrations/20260902090800_site_research.sql` | #91's researched detail: `dive_site_details`, the server-only `catalogue_provenance`, `dive_site_facts` and `dive_site_review_notes`, the region index, and `site_details`, the one door a phone reads a site's detail through |
 | 10 | `migrations/20260902090900_review.sql` | #54's review of a new place: `contributors` and `review_settings`, the trust rule, `my_standing`, the trigger that reads a pushed `status` as a wish, `sync_hidden_place_ids` and `file_late_edit` for the push, the admin's six functions and `review_queue` |
+| 11 | `migrations/20260902091000_place_versions.sql` | #55's own version of a place: `place_versions` and its policies, `place_value_equal` (the phone's comparison, in SQL), the helpers that mark, clear, write and move a version, and the triggers that fold a version away once the public place matches it, keep a version from ever storing the public value, and take a deleted suggestion's marks |
 
-Order matters nine times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
+Order matters ten times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
@@ -60,23 +67,28 @@ indexes two of file 2's tables, and file 7's table references `dive_sites` as we
 puts its triggers on file 2's two community tables and needs nothing from files 3–7. File 9's
 tables reference `dive_sites`, its index reads `region_id` (file 2), and `site_details` calls
 `public.iso_z` (file 4). File 10 puts its trigger on file 2's two community tables, and its
-`review_queue` view names file 5's two tables and calls `sync_site` (file 4) when it is created. Run
-each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
+`review_queue` view names file 5's two tables and calls `sync_site` (file 4) when it is created.
+File 11's table references only `auth.users`; its triggers go on file 2's two community tables, file
+5's two suggestion tables and its own table, and the one on its own table calls `sync_site` (file 4).
+Run each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 
-**File 4 depends on files 6, 7 and 10 at run time, and file 6 on file 10: the backward arrows here.**
+**File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10 and 11, and file 10 on file 11: the backward arrows here.**
 `push_changes` calls `public.similar_sites` (file 6) and writes into file 7's
 `site_duplicate_suspicions`. A `create or replace function` does not resolve those names, so file 4
 still applies on its own — but a push before file 7 exists would find the table missing,
 which the recheck's `exception` block would swallow into a server-log warning rather than a
 failed sync. Since #54 it also calls `suggestible_fields` (file 6) and `sync_hidden_place_ids` (file
 10) outside that block, so a push before either exists fails, and `delete_account` (file 6) calls file
-10's `erase_place`. On a fresh project the numbered order handles it; on the owner's, see below.
+10's `erase_place`. Since #55 files 4, 6 and 10 also call file 11's `place_value_equal` and helpers,
+so file 11 is pasted first. On a fresh project the numbered order handles it; on the owner's, see
+below.
 
-**File 4 in this repository is always the newest one**, today #54's, which pushes `status` as the
-creator's wish and turns an edit of a public place into a suggestion (its two pulls still answer in
-pages, #76's; it still reads #91's `dive_regions`, writes `dive_sites.min_depth_m`, lays each pushed row
-over the held one, and reads and writes #58's `gear_items` and `dives.gear`). Each *Applying* section below says "the whole of file 4" because,
-when it was written, file 4 was that issue's. So a project several issues behind does not paste
+**File 4 in this repository is always the newest one**, today #55's, which pushes and pulls a diver's
+`place_versions` (it still pushes `status` as the creator's wish and turns an edit of a public place
+into a suggestion, #54's; its two pulls still answer in pages, #76's; it still reads #91's
+`dive_regions`, writes `dive_sites.min_depth_m`, lays each pushed row over the held one, and reads and
+writes #58's `gear_items` and `dives.gear`). Each *Applying* section below says "the whole of file 4"
+because, when it was written, file 4 was that issue's. So a project several issues behind does not paste
 the sections one by one: it pastes what each section it is missing adds besides file 4 — its table
 and column statements, its grants (#93's fourth block is file 3's), and file 6 or file 8 where a
 section names it — in the sections' order, and then the
@@ -1257,6 +1269,83 @@ here, in order, each pasted twice. Every point below is a step of that script. O
   kept a deleted one `active` for block 4's first statement to approve: no live place became public
   unapproved.
 
+### Applying #55 to a project that already has files 1–10
+
+\#55 lets a diver keep their own version of a public place ("Only me"): the place stays as everyone
+sees it, and the diver reads their own values over it. On the project it is file 11 (new: the private
+`place_versions` table, `place_value_equal`, the helpers and the triggers) and the three files that
+call it: file 4's push and pull carry the versions, file 6's suggest functions mark the sender's
+version, and file 10's apply, reject, late edit and merge keep versions right. No existing table is
+altered, so the whole of it is one `begin … commit`:
+
+```sql
+begin;
+-- the whole of migrations/20260902091000_place_versions.sql (file 11)
+-- the whole of migrations/20260902090300_sync_rpcs.sql (file 4)
+-- the whole of migrations/20260902090500_catalogue_rpcs.sql (file 6)
+-- the whole of migrations/20260902090900_review.sql (file 10)
+commit;
+```
+
+**The order is load-bearing, and so is the timing.** File 11 comes first: files 4, 6 and 10 call its
+`place_value_equal` and helpers, and a function body finds what it calls only when it runs, so files
+pasted without file 11 fail at the first push or suggestion that reaches the call. All four go in one
+transaction so that no push runs between them.
+
+**Paste it before installing a build that has #55.** That build's push names `place_versions`, and a
+server without the table refuses it (42P01), which fails the whole push, dives included. After the
+paste, builds from before #55 are unaffected: they send no versions and keep syncing as they did.
+
+Every statement can be pasted again, so a second paste changes nothing: `create table if not exists`
+and `create index if not exists` skip what exists, `enable row level security` and `revoke`/`grant`
+are idempotent, each policy is a `drop policy if exists` followed by its `create policy`, the functions
+are `create or replace`, and the triggers are `create or replace trigger`. Four checks to run
+afterwards, each as its own query:
+
+```sql
+select c.relname, c.relrowsecurity as rls,
+       (select string_agg(a.attname, ', ' order by k.ord)
+          from pg_index i cross join lateral unnest(i.indkey) with ordinality as k(attnum, ord)
+          join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum
+         where i.indrelid = c.oid and i.indisprimary) as primary_key
+  from pg_class c
+ where c.oid = 'public.place_versions'::regclass;
+-- expected: place_versions, true, "user_id, id"
+```
+
+```sql
+select has_table_privilege('anon', 'public.place_versions', 'select') as anon_select,
+       has_table_privilege('authenticated', 'public.place_versions', 'select') as diver_select,
+       has_table_privilege('authenticated', 'public.place_versions', 'delete') as diver_delete,
+       has_function_privilege('anon', 'public.place_value_equal(text,jsonb,jsonb)', 'execute') as anon_equal;
+-- expected: false, true, false, false
+```
+
+```sql
+select tgrelid::regclass as on_table, tgname
+  from pg_trigger
+ where not tgisinternal
+   and tgname in ('dive_sites_fold_versions', 'dive_centers_fold_versions',
+                  'site_edits_forget_marks', 'center_edits_forget_marks',
+                  'place_versions_fold_at_write')
+ order by 1, 2;
+-- expected: five rows, one per trigger
+```
+
+The first three see file 11 alone. The fourth reads the bodies of three functions files 4, 6 and 10
+hold, each of which calls file 11 only in its #55 form — so it sees whether those files went up too
+(a paste of file 11 alone, or of part of the section, answers false):
+
+```sql
+select bool_and(p.prosrc like '%move_late_versions%') filter (where p.proname = 'push_changes') as file_4,
+       bool_and(p.prosrc like '%mark_version_waiting%') filter (where p.proname = 'suggest_site_edit') as file_6,
+       bool_and(p.prosrc like '%clear_version_marks%') filter (where p.proname = 'apply_place_edit') as file_10
+  from pg_proc as p
+ where p.pronamespace = 'public'::regnamespace
+   and p.proname in ('push_changes', 'suggest_site_edit', 'apply_place_edit');
+-- expected: true, true, true
+```
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its
@@ -1838,3 +1927,11 @@ the owner. Checked over HTTPS with the public key, as a guest: 17 pages brought 
 next pull brought none; a call without `page_size` still brought all 8,000; a position of nothing readable
 and a page of no rows were refused with `22P02` and `22023`. Then in a simulator, as a guest and signed in
 (DESIGN.md §10).
+
+**The twelfth run, 2026-12-06 (#93).** [Applying #93](#applying-93-to-a-project-that-already-has-files-19),
+pasted by the owner, then the import run: the researched texts, their sources and the marks for the places.
+
+**The thirteenth run, 2026-12-07 (#54).** [Applying #54](#applying-54-to-a-project-that-already-has-files-19),
+all five blocks pasted by the owner, block 4 before block 5. The checks answered as the section says: after
+block 4, `existing` beside every `active`, `merged` and `hidden` place; after block 5, **6, true, true, true,
+false, false**. No place was taken off the list in block 4.

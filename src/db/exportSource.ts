@@ -1,10 +1,11 @@
 import { isOwnCatalogueRow, type ExportSource } from '../domain/dataExport';
 import { todayCalendarDate } from '../domain/datetime';
-import { listDiveCenters, listDiveSites } from './catalogue';
+import { listHeldDiveCenters, listHeldDiveSites } from './catalogue';
 import { listCertifications } from './certifications';
 import { listDiveSamples } from './diveSamples';
 import { listDives } from './dives';
 import { listGearItems } from './gearItems';
+import { listHeldVersions } from './placeVersions';
 import { divesBeforeQuery, readDivesBefore } from './settings';
 import type { Db } from './types';
 
@@ -19,9 +20,14 @@ import type { Db } from './types';
  * and `pickable`'s active-and-live filter on the catalogue, applied here because they are
  * applied everywhere.
  *
+ * **The diver's own places are read as held** (`listHeldDiveSites` / `listHeldDiveCenters`, #55),
+ * not as the app shows them: a version the diver keeps of a place is their own record and goes
+ * beside it, and a place exported with that version laid over it would claim the catalogue held
+ * what only the diver did.
+ *
  * ── One rejection loses the whole export, deliberately ────────────────────────────────────
  *
- * The seven reads go out together and **a single failure rejects all of them**. There is no
+ * The eight reads go out together and **a single failure rejects all of them**. There is no
  * per-table `catch`, no "export what we could", and no partial result: a file that is missing
  * a diver's certifications but looks like a complete logbook is worse than no file at all,
  * because they keep it and throw away the original. §1's "never block" binds on the *logging*
@@ -51,15 +57,17 @@ import type { Db } from './types';
  * (`softDeleteDive` tombstones both), so this needs no extra join to keep the two in step.
  */
 export async function readExportSource(db: Db, ownerId: string | null): Promise<ExportSource> {
-  const [dives, diveSamples, certifications, gearItems, diveSites, diveCenters, divesBeforeRows] =
+  const [dives, diveSamples, certifications, gearItems, diveSites, diveCenters, placeVersions, divesBeforeRows] =
     await Promise.all([
       listDives(db),
       listDiveSamples(db),
       listCertifications(db),
       // Every live item, retired ones included (#58): a dive's `gear` names them by id.
       listGearItems(db),
-      listDiveSites(db),
-      listDiveCenters(db),
+      listHeldDiveSites(db),
+      listHeldDiveCenters(db),
+      // The diver's own versions of public places, live ones, as held (#55).
+      listHeldVersions(db),
       divesBeforeQuery(db),
     ]);
   return {
@@ -69,6 +77,7 @@ export async function readExportSource(db: Db, ownerId: string | null): Promise<
     gearItems,
     diveSites: diveSites.filter((site) => isOwnCatalogueRow(site, ownerId)),
     diveCenters: diveCenters.filter((center) => isOwnCatalogueRow(center, ownerId)),
+    placeVersions,
     divesBefore: readDivesBefore(divesBeforeRows),
     exportedAt: new Date().toISOString(),
     exportedOn: todayCalendarDate(),

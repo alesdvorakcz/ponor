@@ -6,6 +6,8 @@ import { createDiveCenter, createDiveSite } from '../db/catalogue';
 import { createCertification } from '../db/certifications';
 import { createGearItem } from '../db/gearItems';
 import { putDiveSamples } from '../db/diveSamples';
+import { saveOwnChanges } from '../db/placeVersions';
+import type { DiveSite } from '../domain/types';
 import { createDive, softDeleteDive } from '../db/dives';
 import { queueSuggestion } from '../db/suggestionQueue';
 import { createTestDb, type TestDb } from '../db/testDb';
@@ -117,7 +119,13 @@ describe('the count', () => {
       await putDiveSamples(mockDb, diveId, [[0, 1, null, null]]);
     }
 
-    expect(await count()).toBe(26);
+    // A diver's own versions of public places (#55): eight, a count no other table has. The place they
+    // are over is not a row of this device's own, so it is only the value they differ from.
+    for (let at = 1; at <= 8; at += 1) {
+      await saveOwnChanges(mockDb, 'site', `public-${String(at)}`, { name: `Mine ${String(at)}` }, { name: 'Public' } as DiveSite);
+    }
+
+    expect(await count()).toBe(34);
   });
 
   /**
@@ -161,12 +169,13 @@ describe('the tie to §7’s own list of synced tables', () => {
   });
 
   /** Floored, because two empty lists are equal. */
-  it('is six tables, not an empty agreement', () => {
-    expect(PENDING_TABLES.length).toBe(6);
+  it('is seven tables, not an empty agreement', () => {
+    expect(PENDING_TABLES.length).toBe(7);
     expect(PENDING_TABLES.map(getTableName)).toEqual([
       'dives',
       'certifications',
       'gear_items',
+      'place_versions',
       'dive_samples',
       'dive_sites',
       'dive_centers',

@@ -37,6 +37,15 @@ export function sharingLine(input: {
 }
 
 /**
+ * The line under *Who sees your changes* on the Suggest page (#55, strip 1) — `sharingLine`'s sibling,
+ * since the page asks nothing of a place's state, a trusted diver or a position: *Everyone* sends only
+ * what changed, *Only me* sends nothing, and the place keeps its own noun.
+ */
+export function suggestLine(kind: PlaceKind, choice: SharingChoice): TranslationKey {
+  return `suggest.sharing.${kind}.${choice}`;
+}
+
+/**
  * Whether Save is open. The name is always needed; *Everyone* also needs a position. A guest has
  * no choice (`null`) and shares nothing, so the name alone is enough.
  */

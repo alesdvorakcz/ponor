@@ -17,18 +17,21 @@ import { addCenter, addSite, editCenter, editSite, findSiteTwins, type KnownAddr
 import { useAuthSession } from '../cloud/useAuthSession';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { db } from '../db/client';
+import { saveOwnChanges } from '../db/placeVersions';
 import { queueSuggestion } from '../db/suggestionQueue';
 import { usePlaceRow } from '../db/usePlaceRow';
+import { usePlaceVersion } from '../db/usePlaceVersion';
 import { useTrusted } from '../db/useTrusted';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { toFormNumber } from '../domain/diveFormSchema';
 import { type MapPoint } from '../domain/mapSites';
+import { type OwnField, type OwnFieldState } from '../domain/ownVersion';
 import { type PlaceKind } from '../domain/placePicker';
-import { canSave, sharingLine, type SharingChoice } from '../domain/placeSharing';
+import { canSave, sharingLine, suggestLine, type SharingChoice } from '../domain/placeSharing';
 import { placeStateOf, type PlaceState } from '../domain/placeState';
 import { ALT_NAMES_MAX, capText, DESCRIPTION_CAP, ONE_LINE_CAP } from '../domain/catalogueCaps';
 import { cleanAltNames } from '../domain/search';
-import { markSuggestionSent, suggestionFields } from '../domain/suggestion';
+import { fieldsUnlike, markSuggestionSent, suggestionFields } from '../domain/suggestion';
 import { isOcean, salinityFor, type InheritedValues } from '../domain/siteDefaults';
 import {
   AGENCY_VALUES,
@@ -217,11 +220,16 @@ const EDITABLE: readonly PlaceState[] = ['inReview', 'onlyYours', 'notAdded'];
 /**
  * **The gate of the two pages that open on an existing place** (#54). The route is reachable by URL,
  * so the page decides for itself whether it is a form. *Edit*: only the viewer's own place that is in
- * review, only theirs, or not added. *Suggest a correction*: only a live public place, and only for a
- * signed-in diver — a guest who gets here by URL meets the place's *not found*, the place's own page
- * being where the sign-in sheet is offered. Anything else — someone else's place in review, a missing
- * or tombstoned one — is *not found* too, never a writable form, and a read that has not answered yet
+ * review, only theirs, or not added. *Suggest a correction*: only a live public place — for a
+ * signed-in diver and, since #55, a guest too (strip 6), once the session has said which of the two
+ * this is, since the form differs. Anything else — someone else's place in review, a missing or
+ * tombstoned one — is *not found* too, never a writable form, and a read that has not answered yet
  * says nothing (§10), as `DiveSiteScreen` does.
+ *
+ * **Which row each opens on** (#55): *Suggest* on the place as the diver sees it (`usePlaceRow`, their
+ * version laid over), with the place as held beside it (`usePlaceVersion`) for what is public and
+ * which fields are theirs. *Edit* on the place **as held** — it writes the place itself, and the
+ * overlay is for reading, never writing, so a version can never be saved into the place by Edit.
  */
 function PlaceGate({ kind, mode, id }: { kind: PlaceKind; mode: 'edit' | 'suggest'; id: string | null }) {
   useT();
@@ -229,11 +237,19 @@ function PlaceGate({ kind, mode, id }: { kind: PlaceKind; mode: 'edit' | 'sugges
   const insets = useSafeAreaInsets();
   const viewer = usePlaceViewer();
   const { resolved: authResolved } = useAuthSession();
-  const { place, resolved } = usePlaceRow(kind, id);
-  const state = place === null ? null : placeStateOf(place, viewer);
+  const seen = usePlaceRow(kind, id);
+  const { publicPlace: held, states, resolved: heldResolved } = usePlaceVersion(kind, id);
+  const resolved = seen.resolved && heldResolved;
+  const place = mode === 'edit' ? held : seen.place;
+  // Read off the row as held: the overlay lays fields over it, never its status or its maker.
+  const state = held === null ? null : placeStateOf(held, viewer);
   const allowed =
-    place !== null && state !== null && (mode === 'edit' ? EDITABLE.includes(state) : state === 'public' && place.status === ACTIVE_CATALOGUE_STATUS && viewer.signedIn);
-  if (allowed) return <PlaceForm kind={kind} mode={mode} place={place} placeState={state} />;
+    resolved &&
+    place !== null &&
+    held !== null &&
+    state !== null &&
+    (mode === 'edit' ? EDITABLE.includes(state) : authResolved && state === 'public' && held.status === ACTIVE_CATALOGUE_STATUS);
+  if (allowed) return <PlaceForm kind={kind} mode={mode} place={place} placeState={state} publicPlace={held} ownStates={states} />;
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
       <Pressable style={styles.newPlaceBack} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
@@ -249,17 +265,26 @@ function PlaceForm({
   mode,
   place: livePlace = null,
   placeState = null,
+  publicPlace: livePublicPlace = null,
+  ownStates: liveOwnStates = NO_OWN_STATES,
 }: {
   kind: PlaceKind;
   mode: 'new' | 'edit' | 'suggest';
-  /** Edit: the row the fields start from. */
+  /** Edit and Suggest: the row the fields start from — as held for Edit, as the diver sees it for Suggest. */
   place?: DiveSite | DiveCenter | null;
   /** Edit: its state, which the chips and the line under them start from. */
   placeState?: PlaceState | null;
+  /** Suggest (#55): the place as held — what the diver's version is saved against and a suggestion sent by. */
+  publicPlace?: DiveSite | DiveCenter | null;
+  /** Suggest (#55): which fields are the diver's, for the line under a field they leave as it is. */
+  ownStates?: ReadonlyMap<OwnField, OwnFieldState>;
 }) {
   // The row as the page opened on it, once: `usePlaceRow` is live, so a pull during the visit must not
-  // move what the fields, the *was* lines and a suggestion are measured against.
+  // move what the fields, the *was* lines and a suggestion are measured against. The place as held and
+  // the fields' states with it, so a line under a field speaks of the value the field shows.
   const [place] = useState(livePlace);
+  const [publicPlace] = useState(livePublicPlace);
+  const [ownStates] = useState(liveOwnStates);
   const editing = mode === 'edit';
   const suggesting = mode === 'suggest';
   // Edit and Suggest both open on an existing row: seeded from it, no hand-back to answer.
@@ -369,6 +394,9 @@ function PlaceForm({
   // asked", which is what makes the next press mean *anyway*.
   const [matches, setMatches] = useState<readonly SiteTwin[]>([]);
   const [failed, setFailed] = useState(false);
+  // The Suggest page's *Everyone* save that kept the diver's version but could not queue the suggestion
+  // (R18): its own line in the failure's place, since "nothing has changed" would be false.
+  const [savedNotQueued, setSavedNotQueued] = useState(false);
 
   const alive = useRef(true);
   const leaving = useRef(false);
@@ -451,8 +479,11 @@ function PlaceForm({
   // New: *Everyone*. Edit: what the place is now — in review is shared; private (declined or not) is not.
   const startingChoice: SharingChoice = editing && placeState !== 'inReview' ? 'onlyMe' : 'everyone';
   const [choice, setChoice] = useState<SharingChoice>(startingChoice);
-  // A suggestion has no chips: sharing is not its business.
+  // The create page's chips: a suggestion has its own (below), about the diver's changes.
   const sharing: SharingChoice | null = diver && !suggesting ? choice : null;
+  // **Who sees the changes** (#55, strip 1 A): a signed-in diver chooses, *Everyone* to begin with; a
+  // guest has no choice (strip 6) — their changes stay theirs, on this phone, as *Only me*'s do.
+  const everyone = suggesting && diver && choice === 'everyone';
   const wreck = siteTypes.includes('wreck');
 
   const groupProps = (group: PlaceGroup) => ({
@@ -612,8 +643,9 @@ function PlaceForm({
   });
 
   // **Suggest a correction** (#54, strip 5): the note, and the fields the page now holds that differ
-  // from the public row. The country is the page's answer for its position, so a moved pin can carry
-  // the new one; an unanswered lookup says nothing rather than clearing it.
+  // from the row it opened on — the diver's own version of it since #55. The country is the page's
+  // answer for its position, so a moved pin can carry the new one; an unanswered lookup says nothing
+  // rather than clearing it.
   const [note, setNote] = useState('');
   const changed: Record<string, unknown> =
     suggesting && place !== null
@@ -624,30 +656,63 @@ function PlaceForm({
           country: country ?? undefined,
         })
       : {};
-  const nothingToSend = Object.keys(changed).length === 0 && note.trim() === '';
-  // *was …* under a field the diver changed, with the old value as the page would have shown it.
-  const was = (wire: string, shown: string | null | undefined): string | undefined => (wire in changed ? t('suggest.was', { value: shown ?? NO_FIGURE }) : undefined);
+  const fieldChanged = Object.keys(changed).length > 0;
+  // Quiet until a field changed — or, with *Everyone*, a note is written (#54's rule): a note is not a
+  // change of the diver's own, so *Only me* and a guest need a field.
+  const nothingToSave = !fieldChanged && (!everyone || note.trim() === '');
+  // Under a field the diver left as it is, when it is theirs (#55): its state, in the *was* line's place
+  // and style. The position is one value, and says so in its own words.
+  const ownLine = (field: OwnField): string | undefined => {
+    const state = suggesting ? ownStates.get(field) : undefined;
+    if (state === undefined) return undefined;
+    if (field === 'position') return t(state === 'waiting' ? 'ownVersion.positionWaiting' : 'ownVersion.positionYours');
+    return t(state === 'waiting' ? 'ownVersion.waiting' : 'ownVersion.yours');
+  };
+  // *was …* under a field the diver changed, with the old value as the page would have shown it; its
+  // state otherwise.
+  const was = (wire: string, shown: string | null | undefined): string | undefined =>
+    wire in changed ? t('suggest.was', { value: shown ?? NO_FIGURE }) : ownLine(wire);
   const wasText = (shown: string | null | undefined) => (shown === null || shown === undefined || shown.trim() === '' ? null : shown);
 
+  /**
+   * **Saving a suggestion** (#55, strips 2 and 4): the changed fields become the diver's own version at
+   * once, whoever else sees them (`saveOwnChanges`, which folds a field set back to the public value
+   * away). With *Everyone*, the changed fields whose new value is not the public one go to everyone
+   * with the note — a field set back to the public value suggests nothing, the position as a pair —
+   * and nothing is queued when that leaves neither a field nor a note.
+   */
   const send = async () => {
-    if (leaving.current || inFlight.current || place === null || nothingToSend) return;
+    if (leaving.current || inFlight.current || place === null || publicPlace === null || nothingToSave) return;
     inFlight.current = true;
     setSaving(true);
     setFailed(false);
+    setSavedNotQueued(false);
+    let saved = false;
+    let queued = false;
     try {
-      await queueSuggestion(db, {
-        kind,
-        placeId: place.id,
-        fields: changed,
-        note: textOrNull(note, DESCRIPTION_CAP),
-      });
+      // The version first: a retry after a failed queue saves it again as nothing new, and queues once.
+      if (fieldChanged) {
+        await saveOwnChanges(db, kind, place.id, changed, publicPlace);
+        saved = true;
+      }
+      if (everyone) {
+        const fields = fieldsUnlike(kind, changed, publicPlace);
+        const sentNote = textOrNull(note, DESCRIPTION_CAP);
+        if (Object.keys(fields).length > 0 || sentNote !== null) {
+          await queueSuggestion(db, { kind, placeId: place.id, fields, note: sentNote });
+          queued = true;
+        }
+      }
     } catch {
       if (!alive.current || leaving.current) return;
+      // Saved for the diver but not queued (R18): the page stays, and pressing again queues it.
+      setSavedNotQueued(saved);
       setFailed(true);
       return release();
     }
-    // The place's page says *sent* when it comes back into view, even if this one was left meanwhile.
-    markSuggestionSent(place.id);
+    // The place's page says which happened when it comes back into view, even if this one was left
+    // meanwhile: *sent* when a suggestion was queued, *saved* when only the diver's version was.
+    markSuggestionSent(place.id, queued ? 'sent' : 'saved');
     if (!alive.current) return;
     leave(() => router.back());
   };
@@ -730,13 +795,21 @@ function PlaceForm({
   };
 
   const unavailable =
-    !resolved || (suggesting ? nothingToSend : !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null }));
+    !resolved || (suggesting ? nothingToSave : !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null }));
   const shut = saving || locating || unavailable;
   const sharingNote = sharingLine({ kind, mode: editing ? 'edit' : 'new', state: placeState, choice, trusted, hasPosition: position !== null });
+  // The chips at the foot: the create page's *Who sees it*, or the Suggest page's *Who sees your
+  // changes* for a signed-in diver (#55) — one look, each with its own label and line.
+  const chips =
+    sharing !== null
+      ? { label: t(`newPlace.whoSees.${kind}`), line: t(sharingNote.key), ink: sharingNote.ink }
+      : suggesting && diver
+        ? { label: t('suggest.whoSees'), line: t(suggestLine(kind, choice)), ink: false }
+        : null;
   const saveLabel = saving
     ? t('newPlace.saving')
     : suggesting
-      ? t('suggest.send')
+      ? t(everyone ? 'suggest.send' : 'suggest.saveMine')
       : editing
       ? t('newPlace.saveChanges')
       : matches.length > 0
@@ -763,7 +836,7 @@ function PlaceForm({
             {suggesting ? t('place.suggest') : editing ? t(`newPlace.edit.${kind}`) : t(kind === 'site' ? 'newPlace.titleSite' : 'newPlace.titleCenter')}
           </Text>
           {suggesting ? (
-            <Text style={styles.newPlaceHeaderNote}>{t(`suggest.head.${kind}`)}</Text>
+            <Text style={styles.newPlaceHeaderNote}>{t(guest ? 'suggest.headGuest' : `suggest.head.${kind}`)}</Text>
           ) : (
             <>
               <Text style={styles.newPlaceHeaderNote}>{t(guest ? 'newPlace.requiredGuest' : 'newPlace.required')}</Text>
@@ -771,8 +844,9 @@ function PlaceForm({
             </>
           )}
         </View>
-        {/* The note comes first (strip 5): what the diver knows that no field holds. Only Ponor reads it. */}
-        {suggesting && (
+        {/* The note comes first (strip 5): what the diver knows that no field holds. Only Ponor reads it,
+            and only when it is sent: *Only me* and a guest send nothing (#55, strip 2). */}
+        {everyone && (
           <FormField
             label={t('suggest.note')}
             value={note}
@@ -822,14 +896,15 @@ function PlaceForm({
             <WasLine message={was('address', wasText(centreRow?.address))} styles={styles} />
           </>
         )}
-        {/* Public, and said so: what a diver opens a place to learn. 2,000 characters at most (#59). */}
+        {/* Public, and said so: what a diver opens a place to learn. 2,000 characters at most (#59).
+            Not on a suggestion that stays the diver's (#55, strip 2): nobody else reads it. */}
         <FormField
           label={t('field.description')}
           value={description}
           onChange={setDescription}
           scheme={scheme}
           multiline
-          caption={t('newPlace.everyoneCanRead')}
+          caption={suggesting && !everyone ? undefined : t('newPlace.everyoneCanRead')}
           placeholder={t('newPlace.optional')}
           autoCapitalize="sentences"
           editable={!saving}
@@ -864,7 +939,7 @@ function PlaceForm({
           message={
             place !== null && 'latitude' in changed
               ? t('suggest.was', { value: formatCoordinates(place.latitude, place.longitude) ?? NO_FIGURE })
-              : undefined
+              : ownLine('position')
           }
           styles={styles}
         />
@@ -879,6 +954,9 @@ function PlaceForm({
             </Text>
           </View>
         </View>
+        {/* The country follows the position, so it has no *was* of its own; a country of the diver's
+            still says so while the position leaves it be. */}
+        <WasLine message={'country' in changed ? undefined : ownLine('country')} styles={styles} />
         {kind === 'site' ? (
           <>
             <FormGroup title={t('site.facts')} hint={t('newPlace.siteHint')} {...groupProps('site')}>
@@ -1185,16 +1263,16 @@ function PlaceForm({
       })}
       {failed && (
         <View style={styles.newPlaceNote}>
-          <Text style={styles.newPlaceNoteText}>{t('newPlace.saveFailed')}</Text>
+          <Text style={styles.newPlaceNoteText}>{t(savedNotQueued ? 'suggest.savedNotQueued' : 'newPlace.saveFailed')}</Text>
         </View>
       )}
 
       <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}>
-        {sharing !== null && (
+        {chips !== null && (
           <View style={styles.newPlaceSharing}>
             <OptionChips
-              label={t(`newPlace.whoSees.${kind}`)}
-              value={sharing}
+              label={chips.label}
+              value={choice}
               options={SHARING_CHOICES}
               displayLabel={(option) => t(option === 'everyone' ? 'newPlace.everyone' : 'newPlace.onlyMe')}
               // Pressing the chosen chip clears it; there is no cleared state here, so it stays.
@@ -1202,12 +1280,12 @@ function PlaceForm({
               scheme={scheme}
               disabled={saving}
             />
-            <Text style={sharingNote.ink ? styles.newPlaceNoteInk : styles.newPlaceNoteText}>{t(sharingNote.key)}</Text>
+            <Text style={chips.ink ? styles.newPlaceNoteInk : styles.newPlaceNoteText}>{chips.line}</Text>
           </View>
         )}
-        {suggesting && nothingToSend && (
+        {suggesting && nothingToSave && (
           <View style={styles.newPlaceNote}>
-            <Text style={styles.newPlaceNoteText}>{t('suggest.nothing')}</Text>
+            <Text style={styles.newPlaceNoteText}>{t(everyone ? 'suggest.nothing' : 'suggest.nothingMine')}</Text>
           </View>
         )}
         <Pressable
@@ -1231,6 +1309,9 @@ function WasLine({ message, styles }: { message: string | undefined; styles: Sty
 }
 
 const SHARING_CHOICES: readonly SharingChoice[] = ['everyone', 'onlyMe'];
+
+/** A place the diver keeps no version of: no field of it is theirs. */
+const NO_OWN_STATES: ReadonlyMap<OwnField, OwnFieldState> = new Map();
 
 /**
  * *Use current position* — drawn as the *Show on map* card (`MapCard`, on the dive detail, site and
