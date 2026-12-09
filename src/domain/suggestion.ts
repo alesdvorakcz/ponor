@@ -133,8 +133,8 @@ export function fieldsUnlike(
   return out;
 }
 
-/** How a visit to the Suggest page ended (#55): a suggestion queued, or only the diver's version saved. */
-export type SuggestOutcome = 'sent' | 'saved';
+/** How a visit to the Suggest page ended (#55): a suggestion queued, or only the diver's version saved; or, since #57, a report queued from the report page. */
+export type SuggestOutcome = 'sent' | 'saved' | 'reported';
 
 /**
  * **The one-time line back on the place's page** (#54, #55 strip 5): the Suggest page marks the place

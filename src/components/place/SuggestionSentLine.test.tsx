@@ -66,6 +66,25 @@ it('says saved for a site', async () => {
   expect(screen.getByText(SAVED_SITE)).toBeTruthy();
 });
 
+it('says Report sent after a report (#57), in both languages', async () => {
+  markSuggestionSent('s1', 'reported');
+  await render(<SuggestionSentLine scheme="light" kind="site" placeId="s1" />);
+  const blur = await focus();
+  expect(screen.getByText('Report sent. Thank you — we’ll look at it.')).toBeTruthy();
+  await act(async () => {
+    if (typeof blur === 'function') blur();
+  });
+
+  setActiveLanguage('cs');
+  try {
+    markSuggestionSent('s1', 'reported');
+    await focus();
+    expect(screen.getByText('Hlášení odesláno. Děkujeme — podíváme se na to.')).toBeTruthy();
+  } finally {
+    setActiveLanguage('en');
+  }
+});
+
 it('says both in Czech', async () => {
   setActiveLanguage('cs');
   try {

@@ -272,6 +272,15 @@ export const cs = {
     report: {
       action: { site: 'Nahlásit lokalitu', center: 'Nahlásit centrum' },
       guestLine: 'Hlásí přihlášení potápěči.',
+      head: 'Hlášení čte jen Ponor a podíváme se na každé.',
+      whatsWrong: 'Co je špatně',
+      reason: { offensive: 'Urážlivé', spam: 'Spam nebo reklama', personal: 'Osobní údaje', other: 'Něco jiného' },
+      factsHint: 'Nesedí údaje — špendlík, hloubka? Navrhněte raději opravu.',
+      send: 'Odeslat hlášení',
+      nothing: 'Vyberte, co je špatně, ať je co odeslat.',
+      needsNote: 'Napište do poznámky, o co jde, ať je co odeslat.',
+      off: 'Hlášení máte vypnutá. Pokud je tu něco špatně, napište na {{address}}.',
+      gone: 'Toto místo už v komunitním katalogu není, takže není co nahlásit.',
     },
 
     /** The diver's own gear (#58): what an item with neither name nor known type is called. */
@@ -620,6 +629,10 @@ export const cs = {
       saved: {
         site: 'Uloženo pro vás. Ostatní lokalitu vidí dál tak, jak byla.',
         center: 'Uloženo pro vás. Ostatní centrum vidí dál tak, jak bylo.',
+      },
+      reported: {
+        site: 'Hlášení odesláno. Děkujeme — podíváme se na to.',
+        center: 'Hlášení odesláno. Děkujeme — podíváme se na to.',
       },
       savedNotQueued: 'Uloženo pro vás. Návrh se neodeslal — stiskněte znovu Odeslat návrh.',
     } satisfies Record<InlineSuggestedField, string> & Record<string, unknown>,

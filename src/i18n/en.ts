@@ -303,6 +303,17 @@ export const en = {
       action: { site: 'Report this site', center: 'Report this centre' },
       /** What a guest's *Report* says, in the sign-in sheet. */
       guestLine: 'Reports come from signed-in divers.',
+      head: 'Only Ponor reads your report, and we look at every one.',
+      whatsWrong: 'What’s wrong',
+      reason: { offensive: 'Offensive', spam: 'Spam or ads', personal: 'Personal details', other: 'Something else' },
+      factsHint: 'The facts are wrong — the pin, the depth? Suggest a correction instead.',
+      send: 'Send report',
+      /** The reasons the quiet *Send report* gives, above it. */
+      nothing: 'Choose what’s wrong to send it.',
+      needsNote: 'Say what it is in the note to send it.',
+      off: 'Reports are off for your account. If something here is wrong, write to {{address}}.',
+      /** The page for a place that is not (or no longer) public. */
+      gone: 'This place is no longer in the community catalogue, so there is nothing to report.',
     },
 
     /** The diver's own gear (#58): what an item with neither name nor known type is called. */
@@ -745,6 +756,11 @@ export const en = {
       saved: {
         site: 'Saved for you. Everyone else still sees the site as it was.',
         center: 'Saved for you. Everyone else still sees the centre as it was.',
+      },
+      /** …and after a report (#57). */
+      reported: {
+        site: 'Report sent. Thank you — we’ll look at it.',
+        center: 'Report sent. Thank you — we’ll look at it.',
       },
       /** *Everyone*, when the diver's version was saved and the suggestion could not be kept to send: the
        * page stays, and pressing again queues it (the version is already saved). */
