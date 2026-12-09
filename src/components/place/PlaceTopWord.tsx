@@ -7,7 +7,7 @@ import { type PlaceState } from '../../domain/placeState';
 import { t } from '../../i18n';
 import { makeStyles } from '../../theme/styles';
 import { type ColorScheme } from '../../theme/tokens';
-import { ActionsSheet } from '../ActionsSheet';
+import { ActionsSheet, useActionsSheet } from '../ActionsSheet';
 import { ConfirmSheet } from '../ConfirmSheet';
 import { MoreButton } from '../MoreButton';
 import { type PlatformSymbol } from '../symbolName';
@@ -35,6 +35,11 @@ export const REPORT_GLYPH: PlatformSymbol = { ios: 'flag', android: 'flag' };
  * thing a guest cannot do: reports come from signed-in divers, so a guest's *Report* closes the
  * sheet and opens the sign-in sheet that *Share* already uses, as it does. The report page itself
  * is its own route (`/{kind}/{id}/report`).
+ *
+ * **Whatever a row leads to waits for the sheet to have gone** (`useActionsSheet`): on iOS a second
+ * `Modal` asked for while the first is still fading out can be dropped, so the sign-in sheet opens
+ * from the first one's `onDismiss`; the two pushes go through the same handshake so all three rows
+ * behave alike.
  */
 export function PlaceTopWord({
   scheme,
@@ -56,7 +61,7 @@ export function PlaceTopWord({
   signedIn: boolean;
 }) {
   const styles = makeStyles(scheme);
-  const [open, setOpen] = useState(false);
+  const sheet = useActionsSheet();
   const [asking, setAsking] = useState(false);
 
   if (state !== 'public') {
@@ -73,13 +78,12 @@ export function PlaceTopWord({
     );
   }
 
-  const close = () => setOpen(false);
   return (
     <>
-      <MoreButton scheme={scheme} label={t('place.moreActions')} onPress={() => setOpen(true)} />
+      <MoreButton scheme={scheme} label={t('place.moreActions')} onPress={sheet.open} />
       <ActionsSheet
         scheme={scheme}
-        visible={open}
+        visible={sheet.visible}
         title={name}
         meta={region ?? undefined}
         actions={[
@@ -87,23 +91,21 @@ export function PlaceTopWord({
             key: 'suggest',
             label: t('place.suggest'),
             glyph: SUGGEST_GLYPH,
-            onPress: () => {
-              close();
-              router.push(`/${kind}/${id}/suggest`);
-            },
+            onPress: () => sheet.closeThen(() => router.push(`/${kind}/${id}/suggest`)),
           },
           {
             key: 'report',
             label: t(`report.action.${kind}`),
             glyph: REPORT_GLYPH,
-            onPress: () => {
-              close();
-              if (signedIn) router.push(`/${kind}/${id}/report`);
-              else setAsking(true);
-            },
+            onPress: () =>
+              sheet.closeThen(() => {
+                if (signedIn) router.push(`/${kind}/${id}/report`);
+                else setAsking(true);
+              }),
           },
         ]}
-        onClose={close}
+        onClose={sheet.close}
+        onDismiss={sheet.dismissed}
       />
       <ConfirmSheet
         scheme={scheme}

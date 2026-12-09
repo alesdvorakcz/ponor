@@ -1,9 +1,9 @@
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { Platform, Pressable, ScrollView, Text, View, useColorScheme, type ColorValue } from 'react-native';
+import { Pressable, ScrollView, Text, View, useColorScheme, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ActionsSheet } from '../components/ActionsSheet';
+import { ActionsSheet, useActionsSheet } from '../components/ActionsSheet';
 import { conditionIconFor, DepthGlyph, FigureGlyph, gearIcon, type IconField } from '../components/ConditionIcon';
 import { ConditionTiles, type ConditionTile } from '../components/ConditionTiles';
 import { RatingDots } from '../components/RatingDots';
@@ -983,9 +983,8 @@ function DiveDetailScreenBody({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   // Whether the record's actions are open (issue #3). Declared with the others above the
   // not-found return, for the same reason they are.
-  const [sheetOpen, setSheetOpen] = useState(false);
-  // What to run once the sheet has finished leaving, on iOS (`closeSheetThen` below).
-  const afterSheetRef = useRef<(() => void) | null>(null);
+  // With what to run once it has finished leaving, on iOS (`useActionsSheet`).
+  const sheet = useActionsSheet();
   // *Add profile from a file* in flight — picking, reading or checking (#25). A ref, written and
   // read synchronously, for the reason `deletingRef` is one: a second press must be turned away
   // before the first has rendered anything.
@@ -1063,40 +1062,15 @@ function DiveDetailScreenBody({
       confirmLabel: t('common.delete'),
       cancelLabel: t('common.cancel'),
       onConfirm: () => {
-        setSheetOpen(false);
+        sheet.hide();
         void runDelete();
       },
     });
   };
 
-  // **Closes the sheet, and runs `next` only once it has gone.** On iOS the sheet is a presented
-  // view controller that fades out after `visible` turns false, and the system file picker is
-  // presented from whatever is on top: asked for during the fade, it is either presented on the
-  // sheet and dismissed with it, or refused outright, and in both cases the picker's promise never
-  // answers. So on iOS `next` waits for the Modal's `onDismiss`. Android and the browser report
-  // no such moment (React Native's `onDismiss` is iOS-only) and have no such conflict, so they go
-  // straight on.
-  const closeSheetThen = (next: () => void) => {
-    setSheetOpen(false);
-    if (Platform.OS === 'ios') afterSheetRef.current = next;
-    else next();
-  };
-  const sheetDismissed = () => {
-    const next = afterSheetRef.current;
-    afterSheetRef.current = null;
-    next?.();
-  };
-  // A sheet opened, or closed any way but `closeSheetThen`, cancels what a press of *Add profile*
-  // left waiting: reopened during that press's fade and then closed, the sheet's next `onDismiss`
-  // would otherwise open the picker nobody asked for.
-  const openSheet = () => {
-    afterSheetRef.current = null;
-    setSheetOpen(true);
-  };
-  const closeSheet = () => {
-    afterSheetRef.current = null;
-    setSheetOpen(false);
-  };
+  // The sheet's own handshake is `useActionsSheet`'s: `closeThen` runs *Add profile*'s picker only
+  // once the sheet has gone, since the system picker is presented from whatever is on top.
+  const closeSheetThen = sheet.closeThen;
 
   // **Add profile from a file** (#25, spec §1): one file, read and checked BEFORE anything opens,
   // so every refusal is an alert over this dive that writes nothing. Backing out of the picker is
@@ -1271,7 +1245,7 @@ function DiveDetailScreenBody({
         {showBackButton && <BackButton styles={styles} />}
         <View style={styles.detailTopActions}>
           <EditButton dive={dive} styles={styles} />
-          <MoreButton scheme={scheme} label={t('detail.moreActions')} onPress={openSheet} disabled={deleting} />
+          <MoreButton scheme={scheme} label={t('detail.moreActions')} onPress={sheet.open} disabled={deleting} />
         </View>
       </View>
       <ScrollView style={styles.detailScroll}>
@@ -1501,7 +1475,7 @@ function DiveDetailScreenBody({
       </ScrollView>
       <ActionsSheet
         scheme={scheme}
-        visible={sheetOpen}
+        visible={sheet.visible}
         title={recordTitle}
         meta={recordMeta}
         actions={[
@@ -1539,8 +1513,8 @@ function DiveDetailScreenBody({
             onPress: confirmDelete,
           },
         ]}
-        onClose={closeSheet}
-        onDismiss={sheetDismissed}
+        onClose={sheet.close}
+        onDismiss={sheet.dismissed}
       />
     </View>
   );

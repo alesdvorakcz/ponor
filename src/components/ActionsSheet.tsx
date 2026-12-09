@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
-import { Fragment } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Fragment, useRef, useState } from 'react';
+import { Modal, Platform, Pressable, Text, View } from 'react-native';
 
 import { t } from '../i18n';
 import { themeFor } from '../theme/resolve';
@@ -110,4 +110,45 @@ export function ActionsSheet({
       </View>
     </Modal>
   );
+}
+
+/**
+ * **The state an `ActionsSheet` needs, and the handshake for what follows it** (the dive detail's
+ * `closeSheetThen`, shared in #57 with the place pages). `closeThen(next)` closes the sheet and
+ * runs `next` only once it has gone. On iOS the sheet is a presented view controller that fades out
+ * after `visible` turns false, and whatever opens next — the system file picker, another `Modal` —
+ * is presented from whatever is on top: asked for during the fade, it is either presented on the
+ * sheet and dismissed with it, or refused outright. So on iOS `next` waits for the Modal's
+ * `onDismiss` (pass `dismissed` to it). Android and the browser report no such moment (React
+ * Native's `onDismiss` is iOS-only) and have no such conflict, so they go straight on.
+ *
+ * `open` and `close` cancel what a press left waiting: reopened during that press's fade and then
+ * closed, the sheet's next `onDismiss` would otherwise run what nobody asked for. `hide` only
+ * hides, for a caller that closes the sheet as the last step of its own flow (the dive's delete).
+ */
+export function useActionsSheet() {
+  const [visible, setVisible] = useState(false);
+  const afterRef = useRef<(() => void) | null>(null);
+  return {
+    visible,
+    open: () => {
+      afterRef.current = null;
+      setVisible(true);
+    },
+    close: () => {
+      afterRef.current = null;
+      setVisible(false);
+    },
+    hide: () => setVisible(false),
+    closeThen: (next: () => void) => {
+      setVisible(false);
+      if (Platform.OS === 'ios') afterRef.current = next;
+      else next();
+    },
+    dismissed: () => {
+      const next = afterRef.current;
+      afterRef.current = null;
+      next?.();
+    },
+  };
 }

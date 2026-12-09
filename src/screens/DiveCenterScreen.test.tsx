@@ -5,6 +5,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, screen, type RenderResult } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useDiveCenters, type DiveCenterListState } from '../db/useDiveCenters';
@@ -722,6 +723,13 @@ it('credits OpenStreetMap in Czech', async () => {
 // --- #54: where the place stands, sharing it, and the top row's word -------------------------
 
 describe('a center’s state and the top row', () => {
+  // Android reports no `onDismiss`, so the ⋯ sheet's rows act at once here; the iOS wait for the fade is
+  // `PlaceTopWord.test.tsx`'s, which has the Modal mock that holds it back.
+  let platform: { restore: () => void };
+  beforeEach(() => {
+    platform = jest.replaceProperty(Platform, 'OS', 'android');
+  });
+  afterEach(() => platform.restore());
   const mine = (over: Partial<DiveCenter> = {}) =>
     centre({ createdBy: 'u1', status: 'private', latitude: 47.5, longitude: 8.1, ...over });
   const press = async (name: string) => fireEvent.press(screen.getByRole('button', { name }));

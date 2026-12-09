@@ -5,6 +5,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, screen, type RenderResult } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useDives, type DiveListState } from '../db/useDives';
@@ -1669,6 +1670,13 @@ describe('the researched page in Czech', () => {
 // --- #54: where the place stands, sharing it, and the top row's word -------------------------
 
 describe('a site’s state and the top row', () => {
+  // Android reports no `onDismiss`, so the ⋯ sheet's rows act at once here; the iOS wait for the fade is
+  // `PlaceTopWord.test.tsx`'s, which has the Modal mock that holds it back.
+  let platform: { restore: () => void };
+  beforeEach(() => {
+    platform = jest.replaceProperty(Platform, 'OS', 'android');
+  });
+  afterEach(() => platform.restore());
   const mine = (over: Partial<DiveSite> = {}) =>
     rock({ createdBy: 'u1', status: 'private', latitude: 47.5, longitude: 8.1, ...over });
   const press = async (name: string) => fireEvent.press(screen.getByRole('button', { name }));
@@ -1785,7 +1793,6 @@ describe('a site’s state and the top row', () => {
     await press('More actions');
     await press('Report this site');
     expect(router.push).toHaveBeenCalledWith('/site/s1/report');
-    (router.push as jest.Mock).mockClear();
   });
 
   it('a guest’s Report opens the sign-in sheet (#57)', async () => {
