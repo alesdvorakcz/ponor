@@ -122,7 +122,7 @@ The owner chose 1 A on 2026-12-09; the others are my calls.
 
 ### Local data
 
-- **`place_versions`** in SQLite (Drizzle migration 0019), column for column with the server less `user_id`, plus
+- **`place_versions`** in SQLite (Drizzle migration 0020; 0019 is #115's), column for column with the server less `user_id`, plus
   the `dirty` flag: `id` (the place's id, primary key), `kind`, `fields` and `waiting` (JSON objects, text on
   the device), the three stamps. `fields` and `waiting` need a JSON-object column type of their own, beside
   `jsonArray`, that reads a corrupt value as `{}`. A §7 synced table: written dirty, pushed, pulled, swept by
@@ -324,7 +324,7 @@ it (*120 m away*, *120 m odtud*).
 - **`pull_changes`** pages it after `gear_items` (the table order array), `user_id = v_uid`, by
   `(updated_at, id)` as every private table is — the ids are unique within one diver, which is all the paging
   needs.
-- **The window after the paste** (my call, #54's precedent, §10): Drizzle migration 0019 does not reset the pull's
+- **The window after the paste** (my call, #54's precedent, §10): Drizzle migration 0020 does not reset the pull's
   watermark. A version the server makes while the diver is still on an older build — only `file_late_edit` does
   that — is pulled and dropped by that build, and reaches the phone after its update when the version next
   changes: at the latest when the admin applies or declines the late edit, which stamps it. A full pull of the

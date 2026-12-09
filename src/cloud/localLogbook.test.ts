@@ -361,17 +361,29 @@ describe('the diver’s own versions of places (#55)', () => {
     expect(server.rows('place_versions').map((row) => row.user_id)).toEqual(['someone-else']);
   });
 
-  it('adoption flags a clean version without moving its clock', async () => {
+  it('a guest’s version is adopted at sign-in without moving its clock', async () => {
     const site = await aPublicSite();
     await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2' }, site);
-    await pushPendingRows(db, client);
-    expect(await flags(placeVersions)).toEqual([false]);
     const before = await clocks(placeVersions);
 
-    await wired(seam()).adopt();
+    await adopt();
 
     expect(await flags(placeVersions)).toEqual([true]);
     expect(await clocks(placeVersions)).toEqual(before);
+  });
+
+  /** #115's rule for a logbook nobody named: a clean personal row came through an account, and a
+   * version is one (`cloud/claim.ts`' `PERSONAL_TABLES`), so the sign-in marks nothing. */
+  it('a clean version says the logbook came through an account, so a sign-in adopts nothing (#115)', async () => {
+    const site = await aPublicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2' }, site);
+    await pushPendingRows(db, client);
+    await forgetPull(db);
+    expect(await flags(placeVersions)).toEqual([false]);
+
+    expect(await wired(seam()).claim({ id: 'user-a', email: 'jana@example.com' })).toEqual({ kind: 'same' });
+
+    expect(await flags(placeVersions)).toEqual([false]);
   });
 
   it('a guest’s versions are adopted at sign-in and replace the account’s version of the same place', async () => {
@@ -381,11 +393,8 @@ describe('the diver’s own versions of places (#55)', () => {
       id: site.id, user_id: ACCOUNT, kind: 'site', fields: { description: 'From the account' }, waiting: {},
     });
     await saveOwnChanges(db, 'site', site.id, { name: 'Guest name' }, site);
-    // Sent once already, so the guest's version is clean and only adoption can make it owed again.
-    await db.update(placeVersions).set({ dirty: false } as Record<string, unknown>);
-    expect(await flags(placeVersions)).toEqual([false]);
 
-    await wired(seam()).adopt();
+    await adopt();
     expect(await flags(placeVersions)).toEqual([true]);
     await pushPendingRows(db, client);
 
