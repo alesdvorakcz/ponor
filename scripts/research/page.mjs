@@ -10,7 +10,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { isListed, loadDomainLists } from './domains.mjs';
+import { closedDomain, isListed, loadDomainLists } from './domains.mjs';
 import { readsFile, repoPaths, researchRepo } from './paths.mjs';
 import { pdfToText } from './pdf.mjs';
 import { parseRobots, robotsVerdict } from './robots.mjs';
@@ -196,6 +196,9 @@ async function robotsFor(origin, ctx) {
   for (let hop = 0; hop <= MAX_REDIRECTS && txt === null; hop++) {
     checkScheme(url);
     checkBlocked(url, ctx.lists);
+    // A closed domain is never asked, not even for robots.txt. The page's own domain is not closed,
+    // so the honest answer is that its rules could not be had.
+    if (closedDomain(url.href, ctx.lists.closed)) throw new Refuse('robots-unavailable');
     await checkAddress(url, ctx.lookup);
     await politely(url.host, ctx.gapMs);
     const deadline = withDeadline(ctx.timeoutMs);
@@ -232,6 +235,10 @@ function checkScheme(url) {
 function checkBlocked(url, lists) {
   if (isListed(url.href, lists.blocked)) throw new Refuse('blocked-domain');
 }
+// A domain that refused every page for a fixed reason is answered at once, with no request (#133).
+function checkClosed(url, lists) {
+  if (closedDomain(url.href, lists.closed)) throw new Refuse('closed-domain');
+}
 
 // --- reading --------------------------------------------------------------------------------
 
@@ -249,6 +256,7 @@ async function fetchPage(startUrl, ctx) {
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     checkScheme(url);
     checkBlocked(url, ctx.lists);
+    checkClosed(url, ctx.lists);
     await checkAddress(url, ctx.lookup);
     const verdict = robotsVerdict(await robotsFor(url.origin, ctx), url.pathname + url.search);
     if (!verdict.allowed) throw new Refuse('robots');
@@ -341,6 +349,8 @@ export async function readPage(url, {
     parsed = new URL(url);
     checkScheme(parsed);
     checkBlocked(parsed, lists);
+    // Before the cache: a closed domain is closed for every page, a copy read before included.
+    checkClosed(parsed, lists);
   } catch (err) {
     return { url, unreadable: err instanceof Refuse ? err.reason : 'not-http' };
   }

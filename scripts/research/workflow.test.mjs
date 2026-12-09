@@ -478,3 +478,17 @@ test('the brief asks for one search at least, as the check does', () => {
   const budget = /### Budget\n([\s\S]*?)\n### /.exec(read('scripts/research/brief.md'))[1].replace(/\s+/g, ' ');
   assert.match(budget, /at least \*\*one\*\* search|\*\*at least one search\*\*/i);
 });
+
+test('the brief names every closed domain and no other, and tells the researcher to skip them (#133)', () => {
+  const { closed } = JSON.parse(read('scripts/research/domains.json'));
+  const reading = /### Reading pages\n([\s\S]*?)\n### /.exec(read('scripts/research/brief.md'))[1];
+  const bullet = /^- \*\*Skip the closed domains\.\*\*([\s\S]*?)\n- /m.exec(reading)?.[1];
+  assert.ok(bullet, 'Reading pages has a bullet that starts "Skip the closed domains."');
+  const list = /The closed domains are ([\s\S]*?)\.\s*$/.exec(bullet)?.[1] ?? '';
+  const named = (list.match(/`[^`]+`/g) ?? []).map((d) => d.slice(1, -1));
+  assert.deepEqual(named.sort(), Object.keys(closed).sort(), 'the brief lists exactly the closed domains of domains.json');
+  assert.match(bullet.replace(/\s+/g, ' '), /answers `UNREADABLE: closed-domain` at once/);
+  assert.match(reading, /`blocked-domain`, `closed-domain`/, 'the reason is in the list of reader answers');
+  const steps = /### Steps\n([\s\S]*?)\n### /.exec(read('scripts/research/brief.md'))[1].replace(/\s+/g, ' ');
+  assert.match(steps, /Pass over search results on a closed domain/);
+});

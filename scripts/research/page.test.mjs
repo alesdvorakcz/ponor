@@ -138,6 +138,87 @@ test('a redirect to dive-links.com is refused', async () => {
   assert.equal(direct.unreadable, 'blocked-domain');
 });
 
+// --- closed domains (#133) ------------------------------------------------------------------
+
+const closedLists = { blocked: ['dive-links.com'], directory: [], closed: { 'padi.com': ['bot-protection'] } };
+
+test('a closed domain is refused at once: no lookup, no request, nothing cached', async () => {
+  const f = fakeFetch({});
+  let lookups = 0;
+  const lookup = async () => { lookups++; return [{ address: PUBLIC, family: 4 }]; };
+  const dir = cacheDir();
+  for (const u of ['https://www.padi.com/dive-site/x', 'https://travel.padi.com/d/y', 'https://PADI.com./z']) {
+    const page = await readPage(u, { ...base, cacheDir: dir, fetch: f, lookup, lists: closedLists });
+    assert.deepEqual(page, { url: u, unreadable: 'closed-domain' }, u);
+  }
+  assert.equal(f.calls.length, 0);
+  assert.equal(lookups, 0);
+  assert.deepEqual(readdirSync(dir), []);
+});
+
+test('a closed domain is refused even when the cache holds a readable copy', async () => {
+  const dir = cacheDir();
+  const url = 'https://www.padi.com/old';
+  const open = { ...closedLists, closed: {} };
+  await readPage(url, { ...base, cacheDir: dir, fetch: fakeFetch({ [url]: respond(html(para(900))) }), lookup: fakeLookup({ 'www.padi.com': PUBLIC }), lists: open });
+  assert.ok(cachedPage(url, dir).text, 'the copy is in the cache');
+  const page = await readPage(url, { ...base, cacheDir: dir, fetch: fakeFetch({}), lookup: fakeLookup({}), lists: closedLists });
+  assert.equal(page.unreadable, 'closed-domain');
+});
+
+// A lookup that records every host it is asked for.
+const lookupLog = (map) => {
+  const hosts = [];
+  const fn = async (host) => { hosts.push(host); return fakeLookup(map)(host); };
+  fn.hosts = hosts;
+  return fn;
+};
+
+test('a redirect to a closed domain is refused without a lookup or a request', async () => {
+  const f = fakeFetch({ 'https://a.example/x': redirect('https://www.padi.com/dive-site/x') });
+  const lookup = lookupLog({ 'a.example': PUBLIC, 'www.padi.com': PUBLIC });
+  const page = await readPage('https://a.example/x', { ...base, cacheDir: cacheDir(), fetch: f, lookup, lists: closedLists });
+  assert.equal(page.unreadable, 'closed-domain');
+  assert.ok(!f.calls.some((c) => c.url.includes('padi.com')));
+  assert.ok(!lookup.hosts.some((h) => h.includes('padi.com')));
+});
+
+test('a robots.txt that redirects to a closed domain is not followed there, so the rules are unavailable', async () => {
+  const f = fakeFetch({
+    'https://a.example/robots.txt': redirect('https://www.padi.com/robots.txt'),
+    'https://a.example/x': respond(html(para(900))),
+  });
+  const lookup = lookupLog({ 'a.example': PUBLIC, 'www.padi.com': PUBLIC });
+  const page = await readPage('https://a.example/x', { ...base, cacheDir: cacheDir(), fetch: f, lookup, lists: closedLists });
+  // The page's own domain is not closed; its rules are what could not be had.
+  assert.equal(page.unreadable, 'robots-unavailable');
+  assert.ok(!f.calls.some((c) => c.url.includes('padi.com')));
+  assert.ok(!lookup.hosts.some((h) => h.includes('padi.com')));
+});
+
+test('a blocked domain stays blocked when it is also closed', async () => {
+  const lists = { ...closedLists, closed: { 'dive-links.com': ['robots'] } };
+  const page = await readPage('https://dive-links.com/x', { ...base, cacheDir: cacheDir(), fetch: fakeFetch({}), lookup: fakeLookup({}), lists });
+  assert.equal(page.unreadable, 'blocked-domain');
+});
+
+test('lists without a closed part read as before', async () => {
+  const url = 'https://www.padi.com/x';
+  const page = await readPage(url, {
+    ...base, cacheDir: cacheDir(), fetch: fakeFetch({ [url]: respond(html(para(900))) }), lookup: fakeLookup({ 'www.padi.com': PUBLIC }),
+    lists: { blocked: [], directory: [] },
+  });
+  assert.equal(page.kind, 'html');
+});
+
+test('the CLI refuses a domain of the shipped closed list and logs it for the site, offline', () => {
+  const repo = mkdtempSync(path.join(tmpdir(), 'page-closed-'));
+  const r = spawnSync(process.execPath, [new URL('./page.mjs', import.meta.url).pathname, 'https://www.padi.com/dive-site/x', '--site', 'osm:node/9', '--repo', repo], { encoding: 'utf8' });
+  assert.equal(r.stdout, 'UNREADABLE: closed-domain\n');
+  assert.deepEqual(JSON.parse(readFileSync(readsFile(path.join(repo, 'work'), 'osm:node/9'), 'utf8')), { url: 'https://www.padi.com/dive-site/x', reason: 'closed-domain' });
+  assert.deepEqual(readdirSync(path.join(repo, '.cache', 'pages')), []);
+});
+
 test('a redirect to a path robots.txt refuses is refused', async () => {
   const f = fakeFetch({
     'https://a.example/x': redirect('https://b.example/secret/page'),

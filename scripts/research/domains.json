@@ -15,5 +15,26 @@
     "mapnook.com",
     "scubaearth.com",
     "divesitedirectory.co.uk"
-  ]
+  ],
+  "closed": {
+    "taucher.net": ["no-text"],
+    "padi.com": ["bot-protection"],
+    "scubadiving.com": ["bot-protection"],
+    "diveplannerpro.com": ["robots"],
+    "scubaboard.com": ["robots"],
+    "divebooker.com": ["bot-protection"],
+    "dive.site": ["robots"],
+    "travel.padi.com": ["robots", "bot-protection"],
+    "blog.padi.com": ["bot-protection"],
+    "diveagainstdebris.org": ["bot-protection"],
+    "zubludiving.com": ["bot-protection"],
+    "justgottadive.com": ["robots"],
+    "kreideseetaucher.de": ["bot-protection"],
+    "divers24.com": ["bot-protection"],
+    "underwaterphotography.com": ["robots-unavailable"],
+    "scubadiverlife.com": ["bot-protection"],
+    "maldives-magazine.com": ["robots"],
+    "cdws.travel": ["no-text"],
+    "volksstimme.de": ["robots"]
+  }
 }
