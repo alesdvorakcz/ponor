@@ -6,7 +6,7 @@ const kinds: PlaceKind[] = ['site', 'center'];
 
 describe('sharingLine, a new place', () => {
   const line = (kind: PlaceKind, choice: SharingChoice, trusted: boolean, hasPosition: boolean) =>
-    sharingLine({ kind, mode: 'new', state: null, choice, trusted, hasPosition });
+    sharingLine({ kind, mode: 'new', state: null, choice, trusted, hasPosition, suspended: false });
 
   test.each(kinds)('%s: the caption table, row by row', (kind) => {
     expect(line(kind, 'everyone', false, true)).toEqual({ key: `newPlace.sharing.${kind}.everyone`, ink: false });
@@ -23,7 +23,7 @@ describe('sharingLine, a new place', () => {
 
 describe('sharingLine, an edit', () => {
   const line = (state: PlaceState, choice: SharingChoice, trusted = false, hasPosition = true) =>
-    sharingLine({ kind: 'site', mode: 'edit', state, choice, trusted, hasPosition });
+    sharingLine({ kind: 'site', mode: 'edit', state, choice, trusted, hasPosition, suspended: false });
 
   test('a place in review: Everyone says in review, Only me says it leaves review', () => {
     expect(line('inReview', 'everyone')).toEqual({ key: 'newPlace.sharing.site.inReview', ink: false });
@@ -49,15 +49,38 @@ describe('sharingLine, an edit', () => {
 
   test('a centre builds its own keys', () => {
     expect(
-      sharingLine({ kind: 'center', mode: 'edit', state: 'inReview', choice: 'onlyMe', trusted: false, hasPosition: true }),
+      sharingLine({ kind: 'center', mode: 'edit', state: 'inReview', choice: 'onlyMe', trusted: false, hasPosition: true, suspended: false }),
     ).toEqual({ key: 'newPlace.sharing.center.leaveReview', ink: false });
   });
 });
 
 describe('suggestLine, the Suggest page (#55)', () => {
   test.each(kinds)('%s: each choice says who sees the changes, in the place’s own words', (kind) => {
-    expect(suggestLine(kind, 'everyone')).toBe(`suggest.sharing.${kind}.everyone`);
-    expect(suggestLine(kind, 'onlyMe')).toBe(`suggest.sharing.${kind}.onlyMe`);
+    expect(suggestLine(kind, 'everyone', false)).toEqual({ key: `suggest.sharing.${kind}.everyone`, ink: false });
+    expect(suggestLine(kind, 'onlyMe', false)).toEqual({ key: `suggest.sharing.${kind}.onlyMe`, ink: false });
+  });
+});
+
+describe('a suspended diver (#57)', () => {
+  test.each(kinds)('%s: suspended ranks above needsPosition, in ink, whatever the mode, state or choice', (kind) => {
+    for (const choice of ['everyone', 'onlyMe'] as const) {
+      for (const hasPosition of [true, false]) {
+        const base = { kind, choice, trusted: true, hasPosition, suspended: true };
+        const expected = { key: 'newPlace.sharing.suspended', ink: true };
+        expect(sharingLine({ ...base, mode: 'new', state: null })).toEqual(expected);
+        expect(sharingLine({ ...base, mode: 'edit', state: 'inReview' })).toEqual(expected);
+        expect(sharingLine({ ...base, mode: 'edit', state: 'onlyYours' })).toEqual(expected);
+      }
+    }
+  });
+
+  test.each(kinds)('%s: the Suggest page says the same in its own key', (kind) => {
+    expect(suggestLine(kind, 'everyone', true)).toEqual({ key: 'suggest.sharing.suspended', ink: true });
+    expect(suggestLine(kind, 'onlyMe', true)).toEqual({ key: 'suggest.sharing.suspended', ink: true });
+  });
+
+  test('a suspended diver can still save with Only me', () => {
+    expect(canSave({ name: 'Lake', choice: 'onlyMe', hasPosition: false })).toBe(true);
   });
 });
 

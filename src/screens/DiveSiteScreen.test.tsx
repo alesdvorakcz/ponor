@@ -43,6 +43,7 @@ jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 // each at its own seam — `usePlaceViewer`, `useTrusted` and `setPlaceSharing` have suites of their own.
 jest.mock('../cloud/usePlaceViewer', () => ({ usePlaceViewer: jest.fn() }));
 jest.mock('../db/useTrusted', () => ({ useTrusted: jest.fn() }));
+jest.mock('../db/useSuspended', () => ({ useSuspended: jest.fn(() => false) }));
 jest.mock('../db/catalogue', () => ({ setPlaceSharing: jest.fn() }));
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 // #55: the place as held beside the diver's version and its fields' states, and the one write *Use the

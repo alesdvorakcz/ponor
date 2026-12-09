@@ -729,6 +729,7 @@ export const en = {
       whoSees: 'Who sees your changes',
       /** The line under the chips (`suggestLine`). *Only me* names the place, so a centre says centre. */
       sharing: {
+        suspended: 'Sharing is off for your account, so only you see what you add or change. If you think it’s a mistake, write to {{address}}.',
         site: {
           everyone: 'Others see them once we accept them. Only what you change is sent, with your note.',
           onlyMe: 'Only you see them. Nothing is sent, and the site stays as it is for everyone else.',
@@ -1598,6 +1599,7 @@ export const en = {
       onlyMe: 'Only me',
       sharing: {
         needsPosition: 'Others need to know where it is. Add its position above, or choose Only me.',
+        suspended: 'Sharing is off for your account, so only you see what you add or change. If you think it’s a mistake, write to {{address}}.',
         site: {
           everyone: 'Others see it once it’s checked. Until then only you do, and you can change anything.',
           trusted: 'Others see it as soon as it syncs.',

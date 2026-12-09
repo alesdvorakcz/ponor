@@ -2,6 +2,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { type PlaceState } from '../../domain/placeState';
 import { type PlaceKind } from '../../domain/placePicker';
+import { SUPPORT_EMAIL } from '../../domain/support';
 import { t } from '../../i18n';
 import { makeStyles } from '../../theme/styles';
 import { type ColorScheme } from '../../theme/tokens';
@@ -16,6 +17,9 @@ import { type ColorScheme } from '../../theme/tokens';
  * - *Not added* — the sentence, and the admin's note as written when there is one. No button: the
  *   decision stands, and the place stays the diver's.
  *
+ * A suspended diver's *Share* (#57) is quiet the same way, with the suspended line in ink ahead of any
+ * position reason: the server would keep the place private whatever they pressed.
+ *
  * A public place has no card, so `state` excludes it; the page decides whether to draw one.
  */
 export function PlaceStateCard({
@@ -23,6 +27,7 @@ export function PlaceStateCard({
   kind,
   state,
   hasPosition,
+  suspended,
   rejectionNote,
   onShare,
 }: {
@@ -30,10 +35,13 @@ export function PlaceStateCard({
   kind: PlaceKind;
   state: Exclude<PlaceState, 'public'>;
   hasPosition: boolean;
+  /** Sharing is off for the account (#57): *Share* is quiet, and the line says why. */
+  suspended: boolean;
   rejectionNote: string | null;
   onShare: () => void;
 }) {
   const styles = makeStyles(scheme);
+  const canShare = hasPosition && !suspended;
   const note = state === 'notAdded' && rejectionNote !== null && rejectionNote.trim() !== '' ? rejectionNote : null;
   return (
     <View style={styles.placeStateCard}>
@@ -43,16 +51,20 @@ export function PlaceStateCard({
         {state === 'onlyYours' && (
           <>
             <Pressable
-              style={[styles.placeStateCardButton, !hasPosition && styles.placeStateCardButtonQuiet]}
+              style={[styles.placeStateCardButton, !canShare && styles.placeStateCardButtonQuiet]}
               onPress={onShare}
-              disabled={!hasPosition}
+              disabled={!canShare}
               accessibilityRole="button"
               accessibilityLabel={t('placeState.share')}
-              accessibilityState={{ disabled: !hasPosition }}
+              accessibilityState={{ disabled: !canShare }}
             >
               <Text style={styles.placeStateCardButtonLabel}>{t('placeState.share')}</Text>
             </Pressable>
-            {!hasPosition && <Text style={styles.placeStateCardWhy}>{t(`placeState.shareNeedsPosition.${kind}`)}</Text>}
+            {suspended ? (
+              <Text style={styles.placeStateCardWhy}>{t('newPlace.sharing.suspended', { address: SUPPORT_EMAIL })}</Text>
+            ) : (
+              !hasPosition && <Text style={styles.placeStateCardWhy}>{t(`placeState.shareNeedsPosition.${kind}`)}</Text>
+            )}
           </>
         )}
         {note !== null && (

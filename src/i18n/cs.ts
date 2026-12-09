@@ -606,6 +606,7 @@ export const cs = {
       headGuest: 'Změny uvidíte jen vy, v tomto telefonu. Navrhnout je všem můžete po přihlášení.',
       whoSees: 'Kdo uvidí vaše změny',
       sharing: {
+        suspended: 'Sdílení máte vypnuté, takže co přidáte nebo změníte, vidíte jen vy. Pokud jde podle vás o omyl, napište na {{address}}.',
         site: {
           everyone: 'Ostatní je uvidí, až je přijmeme. Odešle se jen to, co změníte, a vaše poznámka.',
           onlyMe: 'Uvidíte je jen vy. Nic se neodešle a ostatním lokalita zůstane, jak je.',
@@ -1319,6 +1320,7 @@ export const cs = {
       onlyMe: 'Jen já',
       sharing: {
         needsPosition: 'Ostatní potřebují vědět, kde je. Doplňte výše polohu, nebo zvolte Jen já.',
+        suspended: 'Sdílení máte vypnuté, takže co přidáte nebo změníte, vidíte jen vy. Pokud jde podle vás o omyl, napište na {{address}}.',
         site: {
           everyone: 'Ostatní ji uvidí po kontrole. Do té doby ji vidíte jen vy a můžete na ní cokoli změnit.',
           trusted: 'Ostatní ji uvidí hned po synchronizaci.',

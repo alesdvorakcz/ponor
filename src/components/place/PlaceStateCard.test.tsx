@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
+import { SUPPORT_EMAIL } from '../../domain/support';
 import { en } from '../../i18n/en';
 import { PlaceStateCard } from './PlaceStateCard';
 
@@ -13,6 +14,7 @@ async function card(over: Partial<React.ComponentProps<typeof PlaceStateCard>> =
       kind="site"
       state="onlyYours"
       hasPosition
+      suspended={false}
       rejectionNote={null}
       onShare={onShare}
       {...over}
@@ -71,4 +73,20 @@ it('shows the note as written under its label', async () => {
 it('shows no note on a state that was not declined', async () => {
   await card({ state: 'onlyYours', rejectionNote: 'stale' });
   expect(screen.queryByText('stale')).toBeNull();
+});
+
+it('keeps Share quiet for a suspended diver and says why, in ink, ahead of any position reason', async () => {
+  const { onShare } = await card({ suspended: true, hasPosition: false });
+  const button = screen.getByRole('button', { name: share });
+  expect(button.props.accessibilityState?.disabled).toBe(true);
+  await fireEvent.press(button);
+  expect(onShare).not.toHaveBeenCalled();
+  expect(screen.getByText(en.translation.newPlace.sharing.suspended.replace('{{address}}', SUPPORT_EMAIL))).toBeTruthy();
+  expect(screen.queryByText(en.translation.placeState.shareNeedsPosition.site)).toBeNull();
+});
+
+it('does the same with a position, and says nothing of it when not suspended', async () => {
+  await card({ suspended: true });
+  expect(screen.getByRole('button', { name: share }).props.accessibilityState?.disabled).toBe(true);
+  expect(screen.getByText(en.translation.newPlace.sharing.suspended.replace('{{address}}', SUPPORT_EMAIL))).toBeTruthy();
 });

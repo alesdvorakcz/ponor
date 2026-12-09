@@ -5719,6 +5719,10 @@ function build(scheme: ColorScheme) {
       marginTop: 10,
     },
     placeStateCardButtonLabel: outlinedActionLabel,
+    // An option that cannot be pressed (#57: *Everyone* for a suspended diver), at the app's quiet 0.35 like `newPlaceSaveUnavailable`.
+    optionChipQuiet: {
+      opacity: 0.35,
+    },
     // While there is no position to share with: the opacity `newPlaceSaveUnavailable` uses.
     placeStateCardButtonQuiet: {
       opacity: 0.35,

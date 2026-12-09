@@ -54,6 +54,8 @@ export interface ChoiceGridProps<T extends string | number> {
   columns: 3 | 4;
   icon?: (option: T, ink: ColorValue, ground: ColorValue) => ReactNode;
   disabled?: boolean;
+  /** Options drawn at the quiet opacity and shut (#57), the rest of the row as it was. */
+  quietOptions?: readonly T[];
   behaviour: (option: T) => ChoiceBehaviour;
   /** Drawn after the options as the grid's last cell, in tile layout. */
   extraTile?: ChoiceExtraTile;
@@ -80,6 +82,7 @@ export function ChoiceGrid<T extends string | number>({
   columns,
   icon,
   disabled,
+  quietOptions,
   behaviour,
   extraTile,
 }: ChoiceGridProps<T>) {
@@ -88,6 +91,7 @@ export function ChoiceGrid<T extends string | number>({
   const renderOption = (option: T) => {
     const { on, onPress, role, state, assumed, carried, hint, note } = behaviour(option);
     const word = displayLabel(option);
+    const quiet = quietOptions?.includes(option) === true;
     const noted = tiles && note !== undefined;
     // The ink the option's own label is about to wear, read off the style rather than from the
     // theme directly — the same "take the colour from the style you are matching" move
@@ -108,14 +112,15 @@ export function ChoiceGrid<T extends string | number>({
           tiles && columns === 4 && styles.formTileShort,
           assumed === true && !on && styles.formChipAssumed,
           on && boxOn,
+          quiet && styles.optionChipQuiet,
         ]}
         onPress={onPress}
         accessibilityRole={role}
         // Unchanged by the icon, deliberately: §0.6 makes the icon a supplement to the label, so
         // what a screen reader hears is exactly what the words say — the note's included.
         accessibilityLabel={t('field.labelValue', { label, value: noted ? `${word}, ${note}` : word })}
-        disabled={disabled}
-        accessibilityState={state}
+        disabled={quiet ? true : disabled}
+        accessibilityState={quiet ? { ...state, disabled: true } : state}
         accessibilityHint={hint}
       >
         {carried === true && on && (
