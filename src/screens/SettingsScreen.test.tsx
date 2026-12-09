@@ -51,6 +51,7 @@ import {
   requestLocationPermission,
   type LocationPermissionState,
 } from '../platform/locationPermission';
+import { openContactUrl } from '../platform/openContact';
 import { pickImportFiles } from '../platform/pickImportFiles';
 import { shareTextFile } from '../platform/shareFile';
 import { paint, paintOf } from '../testing/svgPaint';
@@ -147,6 +148,12 @@ jest.mock('../platform/shareFile', () => ({ shareTextFile: jest.fn() }));
  * which is the whole point of generating it rather than typing a list.
  */
 jest.mock('../platform/pickImportFiles', () => ({ pickImportFiles: jest.fn() }));
+// Settings' Help row (#57) hands the mail app its address; `mailtoUrl` stays real, so the test
+// asserts the address the row builds rather than a string retyped here.
+jest.mock('../platform/openContact', () => ({
+  ...jest.requireActual('../platform/openContact'),
+  openContactUrl: jest.fn(async () => {}),
+}));
 jest.mock('../db/importDives', () => ({ importFiles: jest.fn() }));
 /**
  * §7.4's other two destructive acts (M3j).
@@ -786,6 +793,7 @@ it('carries no delete of its own, so the list stays a list', async () => {
       'Export as CSV',
       'Export as JSON',
       'Import dives',
+      'Contact us, support@ponor.app',
     ]);
   });
 });
@@ -1207,8 +1215,8 @@ it('carries §3’s four labelled settings and no more', async () => {
 // "The form is the dive detail you can type into", and Settings is that same grammar asking
 // about the app. Both rows must be the form's own `formField` row — a screen that drew its
 // own boxes would look right in a screenshot and be a third vocabulary in the code.
-// Eleven rows with one card: Units, §3's language, Dives before Ponor, §3's location access, the card's own, *Add a certification*, *Add an item* (#58), §3's account &
-// sync, M3i's two export rows and Task 7's *Import dives* — every one of them the same
+// Twelve rows with one card: Units, §3's language, Dives before Ponor, §3's location access, the card's own, *Add a certification*, *Add an item* (#58), §3's account &
+// sync, M3i's two export rows, Task 7's *Import dives* and #57's *Contact us* — every one of them the same
 // `formField` row, so a card, a report, an action and a destination are rows of this
 // screen rather than new kinds of object drawn beside them.
 it('uses the form’s own row grammar rather than inventing a third one', async () => {
@@ -1217,7 +1225,7 @@ it('uses the form’s own row grammar rather than inventing a third one', async 
   });
   const t = await render(<SettingsScreen />);
   const rows = t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').formField)) : [];
-  expect(rows).toHaveLength(11);
+  expect(rows).toHaveLength(12);
 });
 
 // §0.6: "Figures in mono, names in sans." A dive count is a figure, and the keypad it asks
@@ -2703,5 +2711,44 @@ describe('the sections a row belongs to', () => {
     );
     expect(dataImport).toBeGreaterThan(dataExport);
     expect(importRow).toBeGreaterThan(dataImport);
+  });
+});
+
+// Settings' Help (#57, §6.7): one row, the support address, after Data import and before Delete.
+describe('help', () => {
+  it('sits after Data import and before Delete', async () => {
+    stubSettings();
+    stubSession();
+    const t = await render(<SettingsScreen />);
+    const lines = textIn(t);
+    const [dataImport = -1, help = -1, contact = -1, del = -1] = [
+      'Data import',
+      'Help',
+      'Contact us',
+      'Delete',
+    ].map((n) => lines.indexOf(n));
+    expect(help).toBeGreaterThan(dataImport);
+    expect(contact).toBeGreaterThan(help);
+    expect(del).toBeGreaterThan(contact);
+    expect(lines).toContain('Questions, problems, or something in the catalogue that shouldn’t be there.');
+  });
+
+  it('is the last section for a guest', async () => {
+    stubSettings();
+    stubSession({ session: null });
+    const t = await render(<SettingsScreen />);
+    const lines = textIn(t);
+    expect(lines.indexOf('Help')).toBeGreaterThan(lines.indexOf('Data import'));
+    expect(lines).not.toContain('Delete');
+    expect(lines.indexOf('Contact us')).toBeGreaterThan(lines.indexOf('Help'));
+  });
+
+  it('shows the address and opens a mail to it', async () => {
+    stubSettings();
+    stubSession({ session: null });
+    const t = await render(<SettingsScreen />);
+    expect(textIn(t)).toContain('support@ponor.app');
+    await pressRow(t, 'Contact us, support@ponor.app');
+    expect(openContactUrl).toHaveBeenCalledWith('mailto:support@ponor.app');
   });
 });

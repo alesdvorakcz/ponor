@@ -628,6 +628,15 @@ export const en = {
       importUnavailable: 'No file picker is available on this device.',
 
       /**
+       * Help (#57, §6.7): after Data import and before Delete — and so, for a guest, last. One
+       * row, the address as its value (the address itself is `SUPPORT_EMAIL`, never spelled in
+       * the words), and one caption naming what it is for.
+       */
+      helpSection: 'Help',
+      contactUs: 'Contact us',
+      helpNote: 'Questions, problems, or something in the catalogue that shouldn’t be there.',
+
+      /**
        * §7.4's other two destructive acts (M3j), in the place §3 lists the second of them:
        * straight after data export, which is §8 pairing Art. 20 with Art. 17 in one sentence.
        *

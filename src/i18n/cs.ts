@@ -542,6 +542,10 @@ export const cs = {
       importUnexpected: 'Import se nepodařilo dokončit, takže se nic nezapsalo. Zkuste to znovu.',
       importUnavailable: 'Na tomto zařízení není k dispozici výběr souborů.',
 
+      helpSection: 'Pomoc',
+      contactUs: 'Napište nám',
+      helpNote: 'Dotazy, potíže nebo něco v katalogu, co tam nemá být.',
+
       destructiveSection: 'Mazání',
       destructiveNote:
         'Nejdřív si deník vyexportujte — dva řádky nad tímto vám ho vydají. Ani jedno z toho nejde vzít zpět.',
