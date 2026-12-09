@@ -710,8 +710,13 @@ describe('a pushed row changes only the columns it carries (#91)', () => {
   }
 
   // `profiles` is the caller's own row: its id is `auth.uid()`, never the payload's (§6).
+  // `place_versions` (#55) is the diver's own row of a PUBLIC place: its key is `(user_id, id)`, and `id` is the place's.
   const heldJoin = (table: string) =>
-    table === 'profiles' ? 'held.id = v_uid' : "held.id = (pushed.value->>'id')::uuid";
+    table === 'profiles'
+      ? 'held.id = v_uid'
+      : table === 'place_versions'
+        ? "held.user_id = v_uid and held.id = (pushed.value->>'id')::uuid"
+        : "held.id = (pushed.value->>'id')::uuid";
 
   /**
    * **The rule, in one place per table.** An old build does not send a column it does not know,
@@ -824,6 +829,16 @@ describe('the guarantees that fail without an error (DESIGN.md §6, §7)', () =>
     for (const body of [push.body, pull.body]) {
       expect(body).toMatch(/if v_uid is null then raise exception/);
     }
+  });
+
+  it('conflicts on the primary key: `id`, except place_versions, whose id is the place\'s and whose key is (user_id, id) (#55)', () => {
+    for (const upsert of upserts) {
+      expect([upsert.table, upsert.conflictTarget]).toEqual([
+        upsert.table,
+        upsert.table === 'place_versions' ? 'user_id,id' : 'id',
+      ]);
+    }
+    expect(upserts.map((upsert) => upsert.table)).toContain('place_versions');
   });
 
   it('keeps ids the client\'s UUIDv7, so an offline row needs no re-mapping (§6)', () => {

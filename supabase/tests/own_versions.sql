@@ -163,4 +163,177 @@ do $$ begin
   assert not has_function_privilege('anon', 'public.place_value_equal(text, jsonb, jsonb)', 'execute'), 'anon can run it';
 end $$;
 
+-- ─── Task 2: the push and the pull carry versions ───────────────────────────────────────
+create function test.pv(p_id uuid, p_kind text, p_fields jsonb) returns jsonb language sql as $$
+  select jsonb_build_object('id', p_id, 'kind', p_kind, 'fields', p_fields);
+$$;
+create function test.pushv(p_row jsonb) returns jsonb language sql as $$
+  select public.push_changes(jsonb_build_object('place_versions', jsonb_build_array(p_row)));
+$$;
+grant execute on all functions in schema test to anon, authenticated;
+
+\echo case: a pushed version is stored for the caller
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  p uuid := '55000000-0000-0000-0000-000000000201';
+  r jsonb;
+begin
+  perform test.as_user(a);
+  r := test.pushv(test.pv(p, 'site', '{"name":"x"}'));
+  assert jsonb_array_length(r #> '{changes,place_versions}') = 1, 'no answer row';
+  assert r #> '{changes,place_versions,0}' ->> 'id' = p::text, 'the answer is not the row';
+  assert r #> '{changes,place_versions,0}' -> 'fields' ->> 'name' = 'x', 'fields not answered';
+  assert (select user_id from public.place_versions where id = p) = a, 'not stored for the caller';
+  perform test.as_owner();
+  delete from public.place_versions;
+end $$;
+
+\echo case: fields keep only suggestible keys
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  p uuid := '55000000-0000-0000-0000-000000000202';
+  q uuid := '55000000-0000-0000-0000-000000000203';
+begin
+  perform test.as_user(a);
+  perform test.pushv(test.pv(p, 'site', '{"name":"x","status":"active","zzz":1}'));
+  assert (select fields from public.place_versions where id = p) = '{"name":"x"}', 'a site kept a foreign key';
+  perform test.pushv(test.pv(q, 'center', '{"name":"c","website":"w","max_depth_m":9}'));
+  assert (select fields from public.place_versions where id = q) = '{"name":"c","website":"w"}', 'a centre kept a site key';
+  perform test.as_owner();
+  delete from public.place_versions;
+end $$;
+
+\echo case: an unknown kind stores no fields
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  p uuid := '55000000-0000-0000-0000-000000000204';
+begin
+  perform test.as_user(a);
+  perform test.pushv(test.pv(p, 'wreck', '{"name":"x"}'));
+  assert (select fields from public.place_versions where id = p) = '{}', 'an unknown kind kept fields';
+  perform test.as_owner();
+  delete from public.place_versions;
+end $$;
+
+\echo case: waiting is never taken from the push
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  p uuid := '55000000-0000-0000-0000-000000000205';
+begin
+  perform test.as_user(a);
+  perform test.pushv(test.pv(p, 'site', '{"name":"x"}') || '{"waiting":{"name":"55000000-0000-0000-0000-0000000000ff"}}');
+  assert (select waiting from public.place_versions where id = p) = '{}', 'a pushed waiting was stored';
+  perform test.as_owner();
+  delete from public.place_versions;
+end $$;
+
+\echo case: a pushed change to a field drops its mark
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  p uuid := '55000000-0000-0000-0000-000000000206';
+  e text := '55000000-0000-0000-0000-0000000000e1';
+  f text := '55000000-0000-0000-0000-0000000000e2';
+begin
+  perform test.as_owner();
+  insert into public.place_versions (id, user_id, kind, fields, waiting)
+    values (p, a, 'site', '{"name":"a","description":"d"}',
+            jsonb_build_object('name', e, 'description', f));
+  perform test.as_user(a);
+  perform test.pushv(test.pv(p, 'site', '{"name":"b","description":"d"}'));
+  assert (select waiting from public.place_versions where id = p) = jsonb_build_object('description', f),
+    'the changed field kept its mark or the other lost it';
+  -- the same value again changes nothing about the other field's mark
+  perform test.pushv(test.pv(p, 'site', '{"name":"b","description":" d "}'));
+  assert (select waiting from public.place_versions where id = p) = jsonb_build_object('description', f),
+    'a re-push lost the other field''s mark';
+  perform test.as_owner();
+  update public.place_versions set waiting = jsonb_build_object('name', e) where id = p;
+  perform test.as_user(a);
+  perform test.pushv(test.pv(p, 'site', '{"name":"b","description":"d"}'));
+  assert (select waiting from public.place_versions where id = p) = jsonb_build_object('name', e),
+    'pushing the same value dropped its mark';
+  perform test.pushv(test.pv(p, 'site', '{"description":"d"}'));
+  assert (select waiting from public.place_versions where id = p) = '{}', 'a removed field kept its mark';
+  perform test.as_owner();
+  delete from public.place_versions;
+end $$;
+
+\echo case: a version of a place the caller cannot see is stored
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  p uuid := '55000000-0000-0000-0000-000000000207';
+begin
+  perform test.as_user(a);
+  assert not exists (select 1 from public.dive_sites where id = p), 'the place is visible';
+  perform test.pushv(test.pv(p, 'site', '{"name":"x"}'));
+  assert (select count(*) from public.place_versions where id = p) = 1, 'a version of an unseen place was not stored';
+  perform test.as_owner();
+  delete from public.place_versions;
+end $$;
+
+\echo case: two divers push the same place id
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  b uuid := '55000000-0000-0000-0000-0000000000b2';
+  p uuid := '55000000-0000-0000-0000-000000000208';
+  ra jsonb; rb jsonb;
+begin
+  perform test.as_user(a);
+  ra := test.pushv(test.pv(p, 'site', '{"name":"A"}'));
+  perform test.as_user(b);
+  rb := test.pushv(test.pv(p, 'site', '{"name":"B"}'));
+  assert jsonb_array_length(rb #> '{changes,place_versions}') = 1, 'B''s answer carries more than one row';
+  assert rb #> '{changes,place_versions,0}' -> 'fields' ->> 'name' = 'B', 'B''s answer is not B''s row';
+  assert ra #> '{changes,place_versions,0}' -> 'fields' ->> 'name' = 'A', 'A''s answer is not A''s row';
+  perform test.as_owner();
+  assert (select count(*) from public.place_versions where id = p) = 2, 'both are not stored';
+  assert (select fields ->> 'name' from public.place_versions where id = p and user_id = a) = 'A', 'A''s row changed';
+  delete from public.place_versions;
+end $$;
+
+\echo case: the pull pages versions by (updated_at, id) for the caller only
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  b uuid := '55000000-0000-0000-0000-0000000000b2';
+  r jsonb; r2 jsonb; ids text[];
+begin
+  perform test.as_owner();
+  insert into public.place_versions (id, user_id, kind, fields, updated_at) values
+    ('55000000-0000-0000-0000-000000000303', a, 'site', '{"name":"3"}', '2026-01-01 10:00:00+00'),
+    ('55000000-0000-0000-0000-000000000301', a, 'site', '{"name":"1"}', '2026-01-01 10:00:00+00'),
+    ('55000000-0000-0000-0000-000000000302', a, 'center', '{"name":"2"}', '2026-01-01 11:00:00+00'),
+    ('55000000-0000-0000-0000-000000000399', b, 'site', '{"name":"B"}', '2026-01-01 10:00:00+00');
+  perform test.as_user(a);
+  r := public.pull_changes(null, 2);
+  ids := array(select e ->> 'id' from jsonb_array_elements(r #> '{changes,place_versions}') e);
+  assert ids = array['55000000-0000-0000-0000-000000000301', '55000000-0000-0000-0000-000000000303'],
+    'the first page is not ordered by (updated_at, id): ' || ids::text;
+  assert r ->> 'next' is not null, 'no cursor after a full page';
+  r2 := public.pull_changes(null, 2, r ->> 'next');
+  ids := array(select e ->> 'id' from jsonb_array_elements(r2 #> '{changes,place_versions}') e);
+  assert ids = array['55000000-0000-0000-0000-000000000302'], 'the second page is wrong: ' || ids::text;
+  perform test.as_user(b);
+  r := public.pull_changes(null, 50);
+  assert jsonb_array_length(r #> '{changes,place_versions}') = 1, 'B pulled A''s versions';
+  perform test.as_owner();
+  delete from public.place_versions;
+end $$;
+
+\echo case: a tombstone pushes and pulls
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  p uuid := '55000000-0000-0000-0000-000000000209';
+  r jsonb;
+begin
+  perform test.as_user(a);
+  perform test.pushv(test.pv(p, 'site', '{"name":"x"}'));
+  r := test.pushv(test.pv(p, 'site', '{}') || jsonb_build_object('deleted_at', now()));
+  assert r #> '{changes,place_versions,0}' ->> 'deleted_at' is not null, 'the answer has no deleted_at';
+  r := public.pull_changes(null, 50);
+  assert jsonb_array_length(r #> '{changes,place_versions}') = 1, 'the tombstone is not pulled';
+  assert r #> '{changes,place_versions,0}' ->> 'deleted_at' is not null, 'the pulled row is not a tombstone';
+  perform test.as_owner();
+  delete from public.place_versions;
+end $$;
+
 -- (later tasks: cases below)

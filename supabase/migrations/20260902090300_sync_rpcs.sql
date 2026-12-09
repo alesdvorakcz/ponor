@@ -389,7 +389,7 @@ begin
   select string_agg(distinct keys.key, ', ' order by keys.key)
     into v_unknown
     from jsonb_object_keys(v_changes) as keys(key)
-   where keys.key not in ('dives', 'certifications', 'gear_items', 'dive_samples', 'profiles', 'dive_sites', 'dive_centers');
+   where keys.key not in ('dives', 'certifications', 'gear_items', 'place_versions', 'dive_samples', 'profiles', 'dive_sites', 'dive_centers');
   if v_unknown is not null then
     raise exception 'push_changes: unknown table %', v_unknown using errcode = '42P01';
   end if;
@@ -505,6 +505,54 @@ begin
   )
   select coalesce(jsonb_agg(public.sync_row(to_jsonb(u))), '[]'::jsonb) into v_rows from upserted as u;
   v_out := v_out || jsonb_build_object('gear_items', v_rows);
+
+  -- ── place_versions ─────────────────────────────────────────────────────────────────────
+  -- A diver's own version of a public site or centre (#55), private as gear_items is, but keyed
+  -- by (user_id, id) where `id` is the PLACE's id: the held row is found by who and which place.
+  -- It sits before the place tables because the late edits of a pushed place (file 10) write
+  -- versions too, and those must land after the ones pushed here.
+  --   fields   only the keys the kind may suggest (`suggestible_fields`; 'center' is the phone's
+  --            word, the server's functions say 'centre'); an unknown kind stores none.
+  --   waiting  never taken from the push. It is the held row's, less every key whose pushed
+  --            value is no longer the held one (the diver changed it, so its suggestion no longer
+  --            speaks for it); a new row has none.
+  perform public.sync_reject_unknown_keys('place_versions', v_changes->'place_versions');
+
+  with incoming as (
+    select merged.*
+      from jsonb_array_elements(coalesce(v_changes->'place_versions', '[]'::jsonb)) as pushed(value)
+      left join public.place_versions as held on held.user_id = v_uid and held.id = (pushed.value->>'id')::uuid
+      cross join lateral jsonb_populate_record(null::public.place_versions, coalesce(to_jsonb(held), '{}'::jsonb) || pushed.value) as merged
+  ),
+  upserted as (
+    insert into public.place_versions as t (
+      id, user_id, kind, fields, waiting, created_at, updated_at, deleted_at
+    )
+    select
+      incoming.id, v_uid, incoming.kind,
+      coalesce((
+        select jsonb_object_agg(f.key, f.value)
+          from jsonb_each(coalesce(incoming.fields, '{}'::jsonb)) as f
+         where f.key = any (case incoming.kind
+                 when 'site' then public.suggestible_fields('site')
+                 when 'center' then public.suggestible_fields('centre')
+                 else '{}'::text[] end)
+      ), '{}'::jsonb),
+      coalesce((
+        select jsonb_object_agg(w.key, w.value)
+          from public.place_versions as h, jsonb_each(h.waiting) as w
+         where h.user_id = v_uid and h.id = incoming.id
+           and public.place_value_equal(w.key, h.fields -> w.key, incoming.fields -> w.key)
+      ), '{}'::jsonb),
+      coalesce(incoming.created_at, v_now), v_now, incoming.deleted_at
+    from incoming
+    on conflict (user_id, id) do update set
+      kind = excluded.kind, fields = excluded.fields, waiting = excluded.waiting,
+      updated_at = v_now, deleted_at = excluded.deleted_at
+    returning t.*
+  )
+  select coalesce(jsonb_agg(public.sync_row(to_jsonb(u))), '[]'::jsonb) into v_rows from upserted as u;
+  v_out := v_out || jsonb_build_object('place_versions', v_rows);
 
   -- ── dive_samples ───────────────────────────────────────────────────────────────────────
   -- A dive's depth profile (import spec §3), private and immutable: nothing in the app EDITS
@@ -941,7 +989,7 @@ declare
   v_now timestamptz := now();
   v_overlap constant interval := interval '1 minute';
   v_tables constant text[] := array[
-    'dives', 'certifications', 'gear_items', 'dive_samples', 'profiles',
+    'dives', 'certifications', 'gear_items', 'place_versions', 'dive_samples', 'profiles',
     'dive_sites', 'dive_centers', 'dive_regions'
   ];
   -- The largest id there is: a bound of (a stamp, this) starts after every row with that stamp.
@@ -1033,6 +1081,24 @@ begin
     v_left := v_left - jsonb_array_length(v_rows);
     if v_last is not null then
       v_next := jsonb_build_object('table', 'gear_items', 'at', v_last, 'id', v_rows->-1->>'id');
+    end if;
+    v_at := v_since;
+    v_id := v_last_id;
+  end if;
+
+  if v_step <= array_position(v_tables, 'place_versions') then
+    select coalesce(jsonb_agg(public.sync_row(to_jsonb(pv)) order by pv.updated_at, pv.id), '[]'::jsonb),
+           max(pv.updated_at)
+      into v_rows, v_last
+      from (select t.* from public.place_versions as t
+             where t.user_id = v_uid
+              and (t.updated_at, t.id) > (v_at, v_id)
+             order by t.updated_at, t.id
+             limit v_left) as pv;
+    v_out := v_out || jsonb_build_object('place_versions', v_rows);
+    v_left := v_left - jsonb_array_length(v_rows);
+    if v_last is not null then
+      v_next := jsonb_build_object('table', 'place_versions', 'at', v_last, 'id', v_rows->-1->>'id');
     end if;
     v_at := v_since;
     v_id := v_last_id;

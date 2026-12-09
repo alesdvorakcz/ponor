@@ -43,11 +43,6 @@ import path from 'node:path';
  * fails as loudly as a missing one — an exception list you have to edit deliberately.
  */
 export const UNSYNCED_TABLES: Record<string, string> = {
-  // TEMPORARY, until Task 6 of #55 adds the phone's table and Task 2 the push and pull: the table is
-  // synced by design, and Task 2 deletes this entry once push_changes and pull_changes carry it.
-  place_versions:
-    "Until Task 2 of #55 adds the push and pull and Task 6 the phone's table: a diver's own version " +
-    'of a public place, private and synced by design.',
   center_edits:
     "#54's suggestions for dive centres, the twin of `site_edits` and unsynced for the same reasons: " +
     'filed online by `suggest_center_edit` or by `file_late_edit` for the push, read by an admin, never ' +
@@ -674,6 +669,8 @@ export interface ParsedUpsert {
   readonly table: string;
   /** The alias the `returning` clause names, so the caller can check what is rendered. */
   readonly alias: string;
+  /** The `on conflict (...)` columns, without spaces: `id`, or `user_id,id` for #55's place_versions. */
+  readonly conflictTarget: string;
   /** Column name → the expression that supplies it on INSERT, in declaration order. */
   readonly inserted: ReadonlyMap<string, string>;
   /** Column name → the expression that supplies it in `do update set`. */
@@ -686,7 +683,7 @@ export interface ParsedUpsert {
  *
  *   insert into public.<table> as <alias> ( <columns> )
  *   select <values> from incoming
- *   on conflict (id) do update set <assignments>
+ *   on conflict (id) do update set <assignments>      (a table keyed by more than `id` names its key)
  *   returning <alias>.*
  *
  * Every other shape throws. The column list and the value list are **zipped**, and a length
@@ -708,13 +705,14 @@ export function parseUpserts(body: string): ParsedUpsert[] {
     const columns = splitTopLevel(body.slice(open + 1, close));
 
     const rest = body.slice(close + 1);
-    const CLAUSES = / select (.+?) from incoming on conflict \(id\) do update set (.+?) returning /i.exec(rest);
+    const CLAUSES = / select (.+?) from incoming on conflict \(([a-z_, ]+)\) do update set (.+?) returning /i.exec(rest);
     if (CLAUSES === null) {
       throw new Error(`Upsert on ${table} is not in the shape the RPC reader has been taught`);
     }
     const valuesText = CLAUSES[1];
-    const updatesText = CLAUSES[2];
-    if (valuesText === undefined || updatesText === undefined) throw new Error('Unreadable upsert clauses');
+    const conflictTarget = CLAUSES[2]?.replace(/\s+/g, '');
+    const updatesText = CLAUSES[3];
+    if (valuesText === undefined || conflictTarget === undefined || updatesText === undefined) throw new Error('Unreadable upsert clauses');
 
     const values = splitTopLevel(valuesText);
     if (values.length !== columns.length) {
@@ -741,7 +739,7 @@ export function parseUpserts(body: string): ParsedUpsert[] {
       updated.set(column, expression);
     }
 
-    upserts.push({ table, alias, inserted, updated });
+    upserts.push({ table, alias, conflictTarget, inserted, updated });
   }
 
   return upserts;
