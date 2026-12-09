@@ -204,8 +204,10 @@ test('the prompts name the key, file stem, absolute paths, name, position and th
   assert.match(researcher.prompt, /"from_dive_links":false/);
   assert.match(researcher.prompt, /"scuba_diving:maxdepth":"30"/);
   assert.ok(researcher.prompt.includes(`node scripts/research/check.mjs 'osm:node/7' --repo '${REPO}'`));
-  assert.ok(researcher.prompt.includes(`node scripts/research/page.mjs '<url>' --repo '${REPO}'`));
-  assert.ok(researcher.prompt.includes(`node scripts/research/page.mjs '<url>' --find '<words>' --repo '${REPO}'`));
+  assert.ok(researcher.prompt.includes(`node scripts/research/page.mjs '<url>' --site 'osm:node/7' --repo '${REPO}'`));
+  assert.ok(researcher.prompt.includes(`node scripts/research/page.mjs '<url>' --find '<words>' --site 'osm:node/7' --repo '${REPO}'`));
+  // Every page.mjs line names the site, so the reader can keep its unreadable pages (#129).
+  for (const line of researcher.prompt.split('\n').filter((l) => l.includes('node scripts/research/page.mjs'))) assert.match(line, /--site 'osm:node\/7'/);
   assert.ok(researcher.prompt.includes(`node scripts/research/fail.mjs 'osm:node/7' --reason '<why`));
   assert.ok(writer.prompt.includes(`${REPO}/work/osm_node_7.texts.json`));
   assert.ok(writer.prompt.includes(`${REPO}/regions.json`));
