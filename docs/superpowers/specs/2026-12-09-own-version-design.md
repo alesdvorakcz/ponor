@@ -4,7 +4,9 @@ Issue #55. The owner approved the canvas board `b55` (page *Work in progress*, s
 picking A on strips 1, 3 and 4; on 2026-12-07 he decided that a guest gets the form without a choice (strip 6).
 The issue body records the rules (from #31's design) and, under *Decided on the design board*, the picks and
 calls. On 2026-12-09 he chose how it is built: the diver's version is laid over the public place where places
-are read (*Approaches*, 1 A). This document is what a builder plans from. Where the issue's rules and the
+are read (*Approaches*, 1 A). A builder check then found that #93's research marks need a rule beside a field
+that is the diver's; that look is strip 3b, added to the board on 2026-12-09, **its pick still open** (I
+recommend A). This document is what a builder plans from. Where the issue's rules and the
 board's decisions disagree, the board's decisions win. Where this document makes a call of its own, it says so
 (*my call*), and the owner may still correct it.
 
@@ -221,12 +223,24 @@ this touches only older or imported dives without one; written into §10.
     name (*Entry · yours*);
   - every fact row (`FactRow` on both pages, and the centre's `LinkRow`s): inside the row, under its value —
     the centre's `FactRow` and `LinkRow` grow the slot the site's `FactRow` has (`under`).
-  - A field the page does not draw (a wreck's name while *Wreck* is not a type, salinity for the ocean) has no
-    line.
+  - **A field the diver emptied for themselves** (the form clears anything but the name and the position, #54)
+    keeps its line where the field stood, named as under the tiles (*Description · yours*), though the page
+    draws nothing else for it — so the diver sees it and can take the public version back (strip 3b's last
+    frame; my call).
+  - A field the page does not draw for another reason (a wreck's name while *Wreck* is not a type, salinity for
+    the ocean) has no line.
 - **Opened**, the line shows *public {value}* — the value as the page itself would draw it, `—` when the
   public place has none — set in from a 1.5 `border` rule (strip 3), and, when the field is **yours** (not
   waiting), ***Use the public version***, the outlined button (`outlinedAction`) 44 tall, full column width.
   The position opened adds how far the public pin is from the diver's (`formatDistance`).
+- **Research beside a field that is the diver's** (strip 3b, *pick asked 2026-12-09*; I recommend A). #93's
+  marks describe the public value: the source numbers after the description, a *sources give …* line under a
+  disputed figure, the sources' wording under *Suitable for*, and the section's *Sources* line (`fieldSources`,
+  `variantsFor`, `source_level`). **Either way the numbers leave the diver's own text.** A: a field that is the
+  diver's shows none of research's marks, and its sources leave the section's *Sources* line; they come back
+  when the field is public again. B: the numbers go, the *sources give …* line stays, above the own-version
+  line. One reader decides which marks a field may carry — `domain/sitePage.ts`, which already owns
+  `ROW_FIELDS` and the shown sources — told which fields are the diver's.
 - **Use the public version** writes at once (`usePublicValue`), with no question; the line goes and the field
   reads the public value.
 - **Back from the Suggest page**, the sent block (#54's `SuggestionSentLine`, outlined) says *Suggestion sent.
@@ -309,6 +323,11 @@ it (*120 m away*, *120 m odtud*).
 - **`pull_changes`** pages it after `gear_items` (the table order array), `user_id = v_uid`, by
   `(updated_at, id)` as every private table is — the ids are unique within one diver, which is all the paging
   needs.
+- **The window after the paste** (my call, #54's precedent, §10): Drizzle migration 0019 does not reset the pull's
+  watermark. A version the server makes while the diver is still on an older build — only `file_late_edit` does
+  that — is pulled and dropped by that build, and reaches the phone after its update when the version next
+  changes: at the latest when the admin applies or declines the late edit, which stamps it. A full pull of the
+  catalogue on every phone (#91's and #93's way) costs far more than that window.
 - **Older builds** never push it (they do not know it), and ignore it in a pull (`readChangeSet` drops a table
   it does not name, §7), so the paste can go up while they are in use. **The other way round fails**: a build
   with #55 pushes a table an unpasted server does not know, and `push_changes` refuses the whole push (42P01).
@@ -322,8 +341,9 @@ and the row's `updated_at` is stamped. No version, or a field the version does n
 (a build before #55, or a suggestion of a value the diver later changed). The sync sends the queue after its
 push (#54), so in one cycle the version reaches the server before the suggestion that marks it.
 
-"Equal" is one rule, written once on the server as `public.place_value_equal(a jsonb, b jsonb)` — sets compared
-without order, text trimmed with `''` as null — the server twin of `domain/suggestion.ts`'s comparison (`SETS`,
+"Equal" is one rule, written once on the server as `public.place_value_equal(p_field text, a jsonb, b jsonb)` —
+the field says whether a list is a set (compared without order) or ordered (`alt_names`), text trimmed with
+`''` as null — the server twin of `domain/suggestion.ts`'s comparison (`SETS`,
 `plain`), tied by a parity test as `suggestible_fields` is (my call).
 
 ### The review functions update the version (file 10)
@@ -340,7 +360,16 @@ without order, text trimmed with `''` as null — the server twin of `domain/sug
   version gains every field it does not already hold, with no `waiting` marks (a merged place's suggestions
   stay where they are, #54); the merged place's version becomes a tombstone. The survivor's id is the new
   version's id. My call: a diver's own pin must not vanish because the admin merged a duplicate.
-- `approve_place`, `reject_place`, `erase_place`: nothing. A version exists only for a public place, and
+- **A suggestion deleted rather than closed** — by `erase_place`, by the catalogue reset, or by hand in Studio —
+  takes its marks with it: an `after delete` trigger on `site_edits` and `center_edits` removes from the
+  suggester's version every `waiting` mark carrying the deleted id (my call; otherwise the field would read
+  *waiting* for ever, and a waiting field offers no *Use the public version*).
+- **The catalogue reset** (`scripts/catalogue/reset.mjs`, `applyReset`) already clears the test state on imported
+  places, their suggestions among them (§5). It also tombstones every version of an imported place, stamping
+  `updated_at` so the phones learn it (my call: a version is the same kind of test state as a suggestion, and the
+  reset runs only on a project marked as a test project, before the release). A test case in the import's DB
+  tests (`scripts/catalogue/db.test.mjs`, beside `applyReset`'s own) covers it.
+- `approve_place`, `reject_place`, `erase_place`: nothing more. A version exists only for a public place, and
   `erase_place` only ever erases places that were never public.
 
 ### Folding a matching value (file 11)
@@ -411,17 +440,25 @@ with it (my call — a comment the test does not read).
   `(user_id, id)` as the one exception to `on conflict (id)`; a guest's adopted version replacing the account's.
 - **§8**: the export carries the versions.
 - **§9**: #55 done.
-- **§10**: every *my call* above — the place's id as the key; `waiting` as the server's word; the fold on any
-  change of a public place; the late edit as a version; the merge moving a version; name-tier pairing by the
-  diver's name; a guest's form replacing #54's guest sheet (bending strip 6 B of #54 for *Suggest* only).
+- **§10**: every *my call* above — the place's id as the key; `waiting` as the server's word, and a deleted
+  suggestion taking its marks; the fold on any change of a public place; the late edit as a version; the merge
+  moving a version; the reset tombstoning versions on imported places; research's marks beside the diver's
+  field (strip 3b's pick); an emptied field keeping its line; name-tier pairing by the diver's name; the
+  window after the paste; #115 first; a guest's form replacing #54's guest sheet (bending strip 6 B of #54 for
+  *Suggest* only).
 
 ## Order of work, and collisions
 
-- Server first (file 11, then files 4, 6, 10, the README, the SQL tests), then the phone's table, owner and
-  reads, then the Suggest page and the place page, then the export and DESIGN.md.
-- **Another session is working on #115** (whose logbook the phone keeps), which reshapes sign-in, sign-out and
-  the local logbook — `cloud/localLogbook.ts`, which this issue also touches. Whichever PR merges second rebases
-  and adds its lines to the other's shape. DESIGN.md §10, `src/theme/styles.ts` and the i18n files collide with
+- Server first (file 11, then files 4, 6, 10, the README, the SQL tests, the reset's `applyReset`), then the
+  phone's table, owner and reads, then the Suggest page and the place page, then the export and DESIGN.md.
+- **#115 merges first** (another session is on it: whose logbook the phone keeps). Today a second account that
+  signs in on a phone still holding the first account's logbook re-flags every row and pushes it. Every other
+  private table is keyed by `id` alone, so the server's RLS refuses the first account's rows; a version is keyed
+  by `(user_id, id)`, so the second account's push would store the first account's versions **as its own** — a
+  private value reaching someone else (anti-goal). #115's decided fix (never push for an account that is not the
+  logbook's stored owner) closes it. So this PR is rebased on #115 and merges after it; if #115 is not merged when
+  this PR is ready, it waits (my call; the alternative is a guard of its own in this PR, duplicating #115's rule).
+  `cloud/localLogbook.ts` is touched by both. DESIGN.md §10, `src/theme/styles.ts` and the i18n files collide with
   any parallel session; rebase on `main` before the PR.
 
 ## Left to the builder
