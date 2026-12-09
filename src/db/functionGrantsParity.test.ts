@@ -79,6 +79,7 @@ const DIVER_CALLABLE = [
   'public.suggestible_fields',
   'public.suggest_site_edit',
   'public.suggest_center_edit',
+  'public.report_place',
   'public.delete_account',
   'public.cap_text_set',
   'public.caller_is_trusted',

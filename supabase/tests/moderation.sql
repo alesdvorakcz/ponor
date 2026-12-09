@@ -352,3 +352,269 @@ do $$ declare u uuid := '00000000-0000-0000-0000-0000000057d3';
            where id in (listed, plain) and status = 'pending' and approved_at is null and approved_via is null) = 2,
     'a share from a diver who is not trusted did not go to review';
 end $$;
+
+-- ─── Task 3: report_place and the admin's queue ──────────────────────────────────────────
+-- Places the reports point at: a public site and centre, a site in review, a hidden one, a deleted
+-- one, a merged one and the survivor it merged into. The divers are task 2's: d1 suspended, d2
+-- trusted, d3 neither.
+create function test.public_site(p_id uuid, p_name text default null) returns uuid language sql as $$
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via)
+    values (p_id, coalesce(p_name, 'Public ' || p_id::text), test.spot(46.1, 15.1), 'active', now(), 'review');
+  select p_id;
+$$;
+grant execute on all functions in schema test to anon, authenticated;
+
+\echo case: a diver reports a public site
+do $$ declare u uuid := '00000000-0000-0000-0000-0000000057d3';
+  s uuid := '00000000-0000-0000-0000-000000005771'; c uuid := '00000000-0000-0000-0000-000000005781';
+  r1 uuid := '00000000-0000-0000-0000-000000005791'; r2 uuid := '00000000-0000-0000-0000-000000005792';
+  answer jsonb; row public.reports; begin
+  perform test.public_site(s, 'Reported Reef');
+  insert into public.dive_centers (id, name, location, status, approved_at, approved_via)
+    values (c, 'Reported Diving', test.spot(46.1, 15.1), 'active', now(), 'review');
+  perform test.as_user(u);
+  answer := public.report_place(r1, 'site', s, 'spam', '  Ads for a shop  ');
+  assert answer = jsonb_build_object('id', r1), format('the report answered %s', answer);
+  answer := public.report_place(r2, 'centre', c, 'offensive');
+  assert answer = jsonb_build_object('id', r2), format('the centre report answered %s', answer);
+  perform test.as_owner();
+  select * into row from public.reports where id = r1;
+  assert row.kind = 'site' and row.target_id = s and row.reported_by = u and row.reason = 'spam'
+     and row.note = 'Ads for a shop' and row.status = 'open' and row.closed_at is null,
+    format('the report was filed as %s', to_jsonb(row));
+  assert (select kind = 'centre' and note is null from public.reports where id = r2), 'the centre report was filed wrong';
+  delete from public.reports;
+end $$;
+
+\echo case: a resend changes nothing
+do $$ declare u uuid := '00000000-0000-0000-0000-0000000057d3';
+  s uuid := '00000000-0000-0000-0000-000000005771'; r1 uuid := '00000000-0000-0000-0000-000000005791';
+  before_row jsonb; answer jsonb; begin
+  perform test.as_user(u);
+  perform public.report_place(r1, 'site', s, 'spam', 'first');
+  perform test.as_owner();
+  before_row := (select to_jsonb(r) from public.reports as r where id = r1);
+  perform test.as_user(u);
+  -- The same id with another reason: a resend of the killed app's call, not a new report.
+  answer := public.report_place(r1, 'site', s, 'personal', 'changed');
+  perform test.as_owner();
+  assert answer = jsonb_build_object('id', r1), format('the resend answered %s', answer);
+  assert (select count(*) from public.reports) = 1, 'a resend filed a second row';
+  assert (select to_jsonb(r) from public.reports as r where id = r1) = before_row, 'a resend changed the row';
+  delete from public.reports;
+end $$;
+
+\echo case: a second report replaces the open one
+do $$ declare u uuid := '00000000-0000-0000-0000-0000000057d3';
+  s uuid := '00000000-0000-0000-0000-000000005771';
+  r1 uuid := '00000000-0000-0000-0000-000000005791'; r2 uuid := '00000000-0000-0000-0000-000000005792';
+  answer jsonb; first_updated timestamptz; begin
+  perform test.as_user(u);
+  perform public.report_place(r1, 'site', s, 'spam', 'first note');
+  perform test.as_owner();
+  first_updated := (select updated_at from public.reports where id = r1);
+  perform test.as_user(u);
+  answer := public.report_place(r2, 'site', s, 'offensive', null);
+  perform test.as_owner();
+  assert answer = jsonb_build_object('id', r1), format('the replacing report answered %s, not the first id', answer);
+  assert (select count(*) from public.reports) = 1, 'two reports are open on one place';
+  assert (select reason = 'offensive' and note is null and status = 'open' and updated_at >= first_updated
+            from public.reports where id = r1), 'the open report did not take the new reason and note';
+  -- A closed report does not count: the next one is a new row.
+  update public.reports set status = 'dismissed', closed_at = now() where id = r1;
+  perform test.as_user(u);
+  answer := public.report_place(r2, 'site', s, 'spam', null);
+  perform test.as_owner();
+  assert answer = jsonb_build_object('id', r2), 'a report after a closed one did not file as new';
+  assert (select count(*) from public.reports) = 2, 'a report after a closed one was not a new row';
+  delete from public.reports;
+end $$;
+
+\echo case: a report on a merged place lands on the survivor
+do $$ declare u uuid := '00000000-0000-0000-0000-0000000057d3';
+  survivor uuid := '00000000-0000-0000-0000-000000005772'; gone uuid := '00000000-0000-0000-0000-000000005773';
+  gone_centre uuid := '00000000-0000-0000-0000-000000005782'; survivor_centre uuid := '00000000-0000-0000-0000-000000005783';
+  r1 uuid := '00000000-0000-0000-0000-000000005791'; r2 uuid := '00000000-0000-0000-0000-000000005792'; begin
+  perform test.public_site(survivor);
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via, merged_into)
+    values (gone, 'Merged away', test.spot(46.1, 15.1), 'merged', now(), 'review', survivor);
+  insert into public.dive_centers (id, name, location, status, approved_at, approved_via)
+    values (survivor_centre, 'Survivor Diving', test.spot(46.1, 15.1), 'active', now(), 'review');
+  insert into public.dive_centers (id, name, location, status, approved_at, approved_via, merged_into)
+    values (gone_centre, 'Merged Diving', test.spot(46.1, 15.1), 'merged', now(), 'review', survivor_centre);
+  perform test.as_user(u);
+  perform public.report_place(r1, 'site', gone, 'spam');
+  perform public.report_place(r2, 'centre', gone_centre, 'spam');
+  perform test.as_owner();
+  assert (select target_id from public.reports where id = r1) = survivor, 'the site report did not land on the survivor';
+  assert (select target_id from public.reports where id = r2) = survivor_centre, 'the centre report did not land on the survivor';
+  delete from public.reports;
+end $$;
+
+\echo case: on a place in review, a hidden one, a deleted one or none: 23503
+do $$ declare u uuid := '00000000-0000-0000-0000-0000000057d3';
+  waiting uuid := '00000000-0000-0000-0000-000000005774'; hidden uuid := '00000000-0000-0000-0000-000000005775';
+  deleted uuid := '00000000-0000-0000-0000-000000005776'; private_place uuid := '00000000-0000-0000-0000-000000005777';
+  merged_to_hidden uuid := '00000000-0000-0000-0000-000000005778';
+  waiting_centre uuid := '00000000-0000-0000-0000-000000005784';
+  t uuid; refused int := 0; begin
+  insert into public.dive_sites (id, name, location, status, created_by) values
+    (waiting, 'Waiting', test.spot(46.2, 15.2), 'pending', '00000000-0000-0000-0000-0000000057d2'),
+    (private_place, 'Private', test.spot(46.2, 15.2), 'private', '00000000-0000-0000-0000-0000000057d2');
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via) values
+    (hidden, 'Hidden', test.spot(46.2, 15.2), 'hidden', now(), 'review');
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via, deleted_at)
+    values (deleted, 'Deleted', test.spot(46.2, 15.2), 'active', now(), 'review', now());
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via, merged_into)
+    values (merged_to_hidden, 'Merged into hidden', test.spot(46.2, 15.2), 'merged', now(), 'review', hidden);
+  insert into public.dive_centers (id, name, location, status, created_by)
+    values (waiting_centre, 'Waiting Diving', test.spot(46.2, 15.2), 'pending', '00000000-0000-0000-0000-0000000057d2');
+  perform test.as_user(u);
+  foreach t in array array[waiting, hidden, deleted, private_place, merged_to_hidden, '00000000-0000-0000-0000-0000000057ef'::uuid] loop
+    begin perform public.report_place(gen_random_uuid(), 'site', t, 'spam');
+    exception when foreign_key_violation then refused := refused + 1; end;
+  end loop;
+  begin perform public.report_place(gen_random_uuid(), 'centre', waiting_centre, 'spam');
+  exception when foreign_key_violation then refused := refused + 1; end;
+  perform test.as_owner();
+  assert refused = 7, format('%s of 7 reports refused with 23503', refused);
+  assert (select count(*) from public.reports) = 0, 'a refused report was filed';
+  -- A diver's own place in review is theirs to see, and still not a thing to report.
+  perform test.as_user('00000000-0000-0000-0000-0000000057d2');
+  begin perform public.report_place(gen_random_uuid(), 'site', waiting, 'spam'); assert false, 'the creator reported their own place in review';
+  exception when foreign_key_violation then null; end;
+  perform test.as_owner();
+end $$;
+
+\echo case: an unknown kind: 22023
+do $$ declare s uuid := '00000000-0000-0000-0000-000000005771'; k text; refused int := 0; begin
+  perform test.as_user('00000000-0000-0000-0000-0000000057d3');
+  foreach k in array array['center', 'review', '', 'SITE'] loop
+    begin perform public.report_place(gen_random_uuid(), k, s, 'spam');
+    exception when invalid_parameter_value then refused := refused + 1; end;
+  end loop;
+  begin perform public.report_place(gen_random_uuid(), null, s, 'spam');
+  exception when invalid_parameter_value then refused := refused + 1; end;
+  perform test.as_owner();
+  assert refused = 5, format('%s of 5 kinds refused with 22023', refused);
+  assert (select count(*) from public.reports) = 0, 'a report of an unknown kind was filed';
+end $$;
+
+\echo case: an unknown reason is stored as other
+do $$ declare s uuid := '00000000-0000-0000-0000-000000005771'; a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); begin
+  perform test.as_user('00000000-0000-0000-0000-0000000057d3');
+  perform public.report_place(a, 'site', s, 'wrongly_placed');
+  perform test.as_user('00000000-0000-0000-0000-0000000057d2');
+  perform public.report_place(b, 'site', s, null);
+  perform test.as_owner();
+  assert (select reason from public.reports where id = a) = 'other', 'an unknown reason was not stored as other';
+  assert (select reason from public.reports where id = b) = 'other', 'a null reason was not stored as other';
+  delete from public.reports;
+end $$;
+
+\echo case: a 1,500-character note is cut to 1,000, and a blank one is null
+do $$ declare s uuid := '00000000-0000-0000-0000-000000005771'; a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); begin
+  perform test.as_user('00000000-0000-0000-0000-0000000057d3');
+  perform public.report_place(a, 'site', s, 'other', repeat('x', 1500));
+  perform test.as_user('00000000-0000-0000-0000-0000000057d2');
+  perform public.report_place(b, 'site', s, 'other', E' \n ');
+  perform test.as_owner();
+  assert (select length(note) from public.reports where id = a) = 1000, 'the note was not cut to 1,000';
+  assert (select note is null from public.reports where id = b), 'a blank note was not null';
+  delete from public.reports;
+end $$;
+
+\echo case: a guest cannot call report_place
+do $$ declare s uuid := '00000000-0000-0000-0000-000000005771'; begin
+  perform test.as_guest();
+  begin perform public.report_place(gen_random_uuid(), 'site', s, 'spam'); assert false, 'a guest reported';
+  exception when insufficient_privilege then null; end;
+  perform test.as_owner();
+  -- A signed-in call with no subject (the token of a deleted account) is a 28000, as a suggestion.
+  perform set_config('request.jwt.claim.sub', '', false);
+  set role authenticated;
+  begin perform public.report_place(gen_random_uuid(), 'site', s, 'spam'); assert false, 'a call with no session was filed';
+  exception when sqlstate '28000' then null; end;
+  perform test.as_owner();
+  assert not has_function_privilege('anon', 'public.report_place(uuid, text, uuid, text, text)', 'execute'), 'anon holds EXECUTE on report_place';
+  assert has_function_privilege('authenticated', 'public.report_place(uuid, text, uuid, text, text)', 'execute'), 'authenticated lacks EXECUTE on report_place';
+  assert (select count(*) from public.reports) = 0, 'a guest or a call with no session filed a report';
+end $$;
+
+\echo 'case: a suspended diver''s report answers its id and files nothing'
+do $$ declare u uuid := '00000000-0000-0000-0000-0000000057d1'; s uuid := '00000000-0000-0000-0000-000000005771';
+  r uuid := gen_random_uuid(); answer jsonb; begin
+  perform test.as_user(u);
+  answer := public.report_place(r, 'site', s, 'spam', 'note');
+  assert answer = jsonb_build_object('id', r), format('a suspended diver''s report answered %s', answer);
+  -- Nothing about the place refuses it either, whatever it names: no queue on any build stops on it.
+  answer := public.report_place(r, 'site', '00000000-0000-0000-0000-0000000057ef', 'spam');
+  assert answer = jsonb_build_object('id', r), format('a suspended diver''s report of nothing answered %s', answer);
+  perform test.as_owner();
+  assert (select count(*) from public.reports) = 0, 'a suspended diver filed a report';
+end $$;
+
+\echo case: the queue shows the report, oldest first, with its reason
+do $$ declare s uuid := '00000000-0000-0000-0000-000000005771'; c uuid := '00000000-0000-0000-0000-000000005781';
+  r1 uuid := '00000000-0000-0000-0000-0000000057a1'; r2 uuid := '00000000-0000-0000-0000-0000000057a2';
+  r3 uuid := '00000000-0000-0000-0000-0000000057a3'; got public.review_queue; ids uuid[]; begin
+  perform test.as_user('00000000-0000-0000-0000-0000000057d3');
+  perform public.report_place(r1, 'site', s, 'personal', 'A phone number');
+  perform public.report_place(r2, 'centre', c, 'spam');
+  perform test.as_user('00000000-0000-0000-0000-0000000057d2');
+  perform public.report_place(r3, 'site', s, 'offensive');
+  perform test.as_owner();
+  update public.reports set created_at = now() - interval '3 days' where id = r2;
+  update public.reports set created_at = now() - interval '2 days' where id = r1;
+  update public.reports set created_at = now() - interval '1 day' where id = r3;
+  -- The view's own order, read through a subquery that keeps it (ids of a view that sorts).
+  ids := (select array_agg(o.edit_id) from (select edit_id from public.review_queue where item = 'report') as o);
+  assert ids = array[r2, r1, r3], format('the reports came in the order %s', ids);
+  select * into got from public.review_queue where item = 'report' and edit_id = r1;
+  assert got.kind = 'site' and got.place_id = s and got.name = 'Reported Reef'
+     and got.diver = '00000000-0000-0000-0000-0000000057d3' and got.note = 'A phone number' and got.reason = 'personal'
+     and got.created_at is not null and not got.flagged and got.proposed is null and got.current is null,
+    format('the report row reads %s', to_jsonb(got));
+  select * into got from public.review_queue where item = 'report' and edit_id = r2;
+  assert got.kind = 'centre' and got.place_id = c and got.name = 'Reported Diving', format('the centre report row reads %s', to_jsonb(got));
+  -- A report on a place that is gone shows a null name; the report is still listed.
+  delete from public.dive_centers where id = c;
+  select * into got from public.review_queue where item = 'report' and edit_id = r2;
+  assert got.edit_id = r2 and got.name is null, 'a report on a place that is gone is missing or named';
+  -- The columns the view had before keep their places; the two new ones are appended.
+  assert (select array_agg(attname::text order by attnum) from pg_attribute
+           where attrelid = 'public.review_queue'::regclass and attnum > 0 and not attisdropped)
+       = array['item', 'kind', 'place_id', 'edit_id', 'name', 'diver', 'approvals', 'rejected_at', 'rejection_note',
+               'nearby', 'origin', 'note', 'proposed', 'current', 'created_at', 'reason', 'flagged'],
+    'the queue''s columns are not the old ones and then reason and flagged';
+  assert (select count(*) from public.review_queue where item <> 'report' and reason is not null) = 0, 'an item that is not a report has a reason';
+  delete from public.reports;
+end $$;
+
+\echo case: the queue flags a place in review, a suggestion and a report holding a listed word
+do $$ declare s uuid := '00000000-0000-0000-0000-000000005771';
+  waiting uuid := '00000000-0000-0000-0000-000000005791'; waiting_clean uuid := '00000000-0000-0000-0000-000000005792';
+  e1 uuid := '00000000-0000-0000-0000-0000000057a4'; e2 uuid := '00000000-0000-0000-0000-0000000057a5'; e3 uuid := '00000000-0000-0000-0000-0000000057a6';
+  r1 uuid := '00000000-0000-0000-0000-0000000057a7'; r2 uuid := '00000000-0000-0000-0000-0000000057a8'; begin
+  insert into public.dive_sites (id, name, location, status, created_by) values
+    (waiting, 'Kurvy Hole', test.spot(46.3, 15.3), 'pending', '00000000-0000-0000-0000-0000000057d3'),
+    (waiting_clean, 'Clean Hole', test.spot(46.3, 15.3), 'pending', '00000000-0000-0000-0000-0000000057d3');
+  perform test.as_user('00000000-0000-0000-0000-0000000057d3');
+  perform public.suggest_site_edit(e1, s, '{"description": "Na kurvě"}', null);
+  perform public.suggest_site_edit(e2, s, '{"name": "Pier Reef"}', 'This is Kurva');
+  perform public.suggest_site_edit(e3, s, '{"name": "Pier Two"}', 'Fine');
+  perform public.report_place(r1, 'site', s, 'other', 'Kurvy everywhere');
+  perform test.as_user('00000000-0000-0000-0000-0000000057d2');
+  perform public.report_place(r2, 'site', s, 'other', 'Fine');
+  perform test.as_owner();
+  assert (select flagged from public.review_queue where item = 'place' and place_id = waiting), 'a place in review with a listed word is not flagged';
+  assert not (select flagged from public.review_queue where item = 'place' and place_id = waiting_clean), 'a clean place in review is flagged';
+  assert (select flagged from public.review_queue where item = 'suggestion' and edit_id = e1), 'a suggestion with a listed word in a field is not flagged';
+  assert (select flagged from public.review_queue where item = 'suggestion' and edit_id = e2), 'a suggestion with a listed word in its note is not flagged';
+  assert not (select flagged from public.review_queue where item = 'suggestion' and edit_id = e3), 'a clean suggestion is flagged';
+  assert (select flagged from public.review_queue where item = 'report' and edit_id = r1), 'a report with a listed word is not flagged';
+  assert not (select flagged from public.review_queue where item = 'report' and edit_id = r2), 'a clean report is flagged';
+  assert (select count(*) from public.review_queue where flagged is null) = 0, 'a queue row has a null flagged';
+  delete from public.reports; delete from public.site_edits where id in (e1, e2, e3);
+  delete from public.dive_sites where id in (waiting, waiting_clean);
+end $$;

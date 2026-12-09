@@ -520,7 +520,7 @@ describe('the review queue (#54)', () => {
     // guard behind the revoke (#60), and no grant names it.
     expect(views.map((statement) => /^create (?:or replace )?view (\S+)/.exec(statement)?.[1])).toEqual(['public.review_queue']);
     expect(view).toMatch(/^create or replace view public\.review_queue with \(security_invoker = true\) as /);
-    expect(statements).toContain('revoke all on table public.review_queue from anon, authenticated');
+    expect(everywhere).toContain('revoke all on table public.review_queue from anon, authenticated');
     expect(everywhere.filter((statement) => /^grant\b/.test(statement) && statement.includes('review_queue'))).toEqual([]);
   });
 

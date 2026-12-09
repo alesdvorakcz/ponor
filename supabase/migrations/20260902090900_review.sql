@@ -22,7 +22,7 @@
 --                          (#57) files nothing and is only their own version
 --   approve_place, reject_place, merge_place, apply_place_edit, reject_place_edit, erase_place
 --                          the admin's six actions, run in Studio until #56 — granted to nobody
---   review_queue           the view the admin works from: places in review, open suggestions
+--   review_queue           (in file 12, with the tables it reads) the view the admin works from
 --
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 -- WHY A TRIGGER DECIDES THE STATUS, AND NOT push_changes
@@ -82,10 +82,9 @@
 -- push: *Applying #57* pastes the two in one transaction.
 --
 -- RE-RUNNING: `create table if not exists`, the idempotent RLS statements, `create or replace
--- function`, `create or replace trigger` and `create or replace view`, so pasting this file twice
--- changes nothing. It needs the review columns of file 2 (or *Applying #54*'s `alter table`), and
--- the queue view needs `center_edits` and `site_edits.origin` (file 5), because a view, unlike a
--- function body, names its tables when it is created.
+-- function` and `create or replace trigger`, so pasting this file twice changes nothing. It needs the
+-- review columns of file 2 (or *Applying #54*'s `alter table`). The queue view that needed
+-- `center_edits` and `site_edits.origin` (file 5) is in file 12 since #57.
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -827,73 +826,8 @@ end;
 $$;
 
 
--- ─── review_queue — what the admin works from ────────────────────────────────────────────
---
--- One list, read in Studio. `item` says what a row is:
---   place       a place in review (not deleted), oldest first: who made it (`diver`, null once
---               their account is gone) and how many of their places he approved before
---               (`approvals`), when it was rejected before (`rejected_at`, null if never) and
---               with what note, and `nearby`: the public places and the others in review of
---               the same kind within 2 km, nearest first, as `{id, name, status, distance_m}`;
---   suggestion  an open suggestion, oldest first: who sent it (`diver`), where it came from
---               (`origin`: null for a diver's, `late edit` from the push, `import`), its note,
---               and `proposed` beside `current`, the place's values for the same keys as
---               `sync_site` renders them (a position as its pair).
--- `security_invoker`, so a client role that reached it would read through RLS; it is revoked
--- from both anyway (#60), and the owner reads everything.
-create or replace view public.review_queue with (security_invoker = true) as
-select q.item, q.kind, q.place_id, q.edit_id, q.name, q.diver, q.approvals, q.rejected_at, q.rejection_note,
-       q.nearby, q.origin, q.note, q.proposed, q.current, q.created_at
-  from (
-    select 'place'::text as item, 'site'::text as kind, s.id as place_id, null::uuid as edit_id, s.name,
-           s.created_by as diver, public.approvals_through_review(s.created_by) as approvals,
-           s.rejected_at, s.rejection_note,
-           (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'name', n.name, 'status', n.status,
-                                                         'distance_m', round(extensions.st_distance(n.location, s.location)))
-                                      order by extensions.st_distance(n.location, s.location)), '[]'::jsonb)
-              from public.dive_sites as n
-             where n.id <> s.id and n.deleted_at is null
-               and (n.status = 'pending' or n.status = 'active' and n.approved_at is not null)
-               and extensions.st_dwithin(n.location, s.location, 2000)) as nearby,
-           null::text as origin, null::text as note, null::jsonb as proposed, null::jsonb as current, s.created_at
-      from public.dive_sites as s
-     where s.status = 'pending' and s.approved_at is null and s.deleted_at is null
-    union all
-    select 'place', 'centre', c.id, null, c.name,
-           c.created_by, public.approvals_through_review(c.created_by),
-           c.rejected_at, c.rejection_note,
-           (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'name', n.name, 'status', n.status,
-                                                         'distance_m', round(extensions.st_distance(n.location, c.location)))
-                                      order by extensions.st_distance(n.location, c.location)), '[]'::jsonb)
-              from public.dive_centers as n
-             where n.id <> c.id and n.deleted_at is null
-               and (n.status = 'pending' or n.status = 'active' and n.approved_at is not null)
-               and extensions.st_dwithin(n.location, c.location, 2000)),
-           null, null, null, null, c.created_at
-      from public.dive_centers as c
-     where c.status = 'pending' and c.approved_at is null and c.deleted_at is null
-    union all
-    -- `fields` is an object whenever a suggest function or the push filed it; anything else
-    -- (an insert by hand) shows no current values rather than failing the whole queue.
-    select 'suggestion', 'site', e.site_id, e.id, s.name, e.suggested_by, null, null, null, null,
-           e.origin, e.note, e.fields,
-           (select jsonb_object_agg(k.key, public.sync_site(to_jsonb(s), s.location) -> k.key)
-              from jsonb_object_keys(case when jsonb_typeof(e.fields) = 'object' then e.fields else '{}'::jsonb end) as k(key)),
-           e.created_at
-      from public.site_edits as e
-      join public.dive_sites as s on s.id = e.site_id
-     where e.status = 'open'
-    union all
-    select 'suggestion', 'centre', e.center_id, e.id, c.name, e.suggested_by, null, null, null, null,
-           e.origin, e.note, e.fields,
-           (select jsonb_object_agg(k.key, public.sync_site(to_jsonb(c), c.location) -> k.key)
-              from jsonb_object_keys(case when jsonb_typeof(e.fields) = 'object' then e.fields else '{}'::jsonb end) as k(key)),
-           e.created_at
-      from public.center_edits as e
-      join public.dive_centers as c on c.id = e.center_id
-     where e.status = 'open'
-  ) as q
- order by q.item, q.created_at, q.kind, q.place_id;
+-- review_queue — the admin's view — lives in file 12 (a view binds its tables when it is created, and
+-- file 12 creates `reports`).
 
 
 -- ─── Who may run them ────────────────────────────────────────────────────────────────────
@@ -919,7 +853,6 @@ revoke all on function public.merge_place(text, uuid, uuid) from public, anon, a
 revoke all on function public.apply_place_edit(text, uuid, jsonb) from public, anon, authenticated;
 revoke all on function public.reject_place_edit(text, uuid) from public, anon, authenticated;
 revoke all on function public.erase_place(text, uuid) from public, anon, authenticated;
-revoke all on table public.review_queue from anon, authenticated;
 
 grant execute on function public.caller_is_trusted() to authenticated;
 grant execute on function public.my_standing() to authenticated;
