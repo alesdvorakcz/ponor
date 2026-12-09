@@ -21,8 +21,12 @@
 --                          owner: no client role writes the suggestion tables; a suspended diver's
 --                          (#57) files nothing and is only their own version
 --   approve_place, reject_place, merge_place, apply_place_edit, reject_place_edit, erase_place
---                          the admin's six actions, run in Studio until #56 — granted to nobody
---   review_queue           (in file 12, with the tables it reads) the view the admin works from
+--                          the admin's six actions, run in Studio until #56 — granted to nobody;
+--                          since #57 `apply_place_edit` writes through file 12's `edit_place`, a
+--                          merge closes the merged place's reports and an erase deletes them
+--   review_queue           (in file 12, with the tables it reads) the view the admin works from;
+--                          the admin's six #57 actions (hide, unhide, edit, close a report, suspend,
+--                          reinstate) are there too
 --
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 -- WHY A TRIGGER DECIDES THE STATUS, AND NOT push_changes
@@ -74,8 +78,9 @@
 --
 -- FILE 12 COMES AFTER THIS FILE (#57). The trigger, `my_standing` and `file_late_edit` call
 -- moderation's functions (`moderation.caller_suspended`, `moderation.place_flagged`), which file 12
--- creates, and a fresh build runs the files in order. A `language sql` body is checked when it is
--- created, a `plpgsql` one when it runs, so every function here that names file 12 is `plpgsql`;
+-- creates; `apply_place_edit` writes through its `edit_place`, and `merge_place` and `erase_place`
+-- answer its `reports`. A fresh build runs the files in order. A `language sql` body is checked when
+-- it is created, a `plpgsql` one when it runs, so every function here that names file 12 is `plpgsql`;
 -- `is_trusted` is too, since it reads `contributors.suspended_at`, which a project from before #57
 -- gains from *Applying #57*'s `alter table` and not from the `create table if not exists` below.
 -- Until file 12 is there, those functions fail when they run, and the trigger with them fails every
@@ -551,7 +556,9 @@ $$;
 -- make a chain, and the suggest functions follow one hop of `merged_into`, so a suggestion queued
 -- on the first place would meet a merged place and be dropped (23503). The admin merges those
 -- places into the new survivor first, then this one. A diver's own version of the merged place
--- (#55) moves to the survivor: theirs gains the fields it lacks, or becomes it.
+-- (#55) moves to the survivor: theirs gains the fields it lacks, or becomes it. The merged place's
+-- open reports (#57, file 12) close as `acted`: no phone shows it any more, and a report sent after
+-- the merge lands on the survivor (`report_place` follows the one hop).
 create or replace function public.merge_place(p_kind text, p_id uuid, p_into uuid)
   returns void
   language plpgsql
@@ -593,6 +600,10 @@ begin
     update public.dive_centers as p set status = 'merged', merged_into = p_into, updated_at = now() where p.id = p_id;
   end if;
 
+  -- #57: the merged place's open reports are answered (file 12's table).
+  update public.reports as r set status = 'acted', closed_at = now(), updated_at = now()
+   where r.kind = p_kind and r.target_id = p_id and r.status = 'open';
+
   -- #55: a diver's own version of the merged place moves to the survivor (file 11).
   perform public.move_place_versions(p_id, p_into);
 end;
@@ -600,15 +611,18 @@ $$;
 
 -- An open suggestion's fields, or the admin's own `p_fields` instead (so a note-only suggestion,
 -- or a late edit that proposes a revert, can be acted on as he sees fit), written to its place.
--- They are held to what a suggestion may say — file 6's allow-list, and never a position removed
--- — and laid over the place as `sync_site` renders it, the push's own move (file 4): a field not
--- named keeps its value, the pair becomes the point, and a set that is not a list is `[]`.
 -- The place must be live and `active` (55000): a suggestion can wait while its place is merged,
 -- hidden or deleted, and writing to one of those changes a row no diver may act on any more —
 -- a merged place's suggestions are for its survivor, where the admin files them again if he wants
 -- them. An `active` place the owner set by hand without approving it takes one, as it takes a late
 -- edit (file 4). Its sender's version (#55) stops waiting on it, and a field of any diver's version
 -- that the place now matches folds away (file 11's trigger).
+-- ONE WRITE, TWO DOORS (#57). The write is file 12's `edit_place`, the admin's own edit, which
+-- holds the fields to what a suggestion may say — file 6's allow-list, and never a position removed
+-- — and lays them over the place as `sync_site` renders it, the push's own move (file 4): a field
+-- not named keeps its value, the pair becomes the point, and a set that is not a list is `[]`. This
+-- door adds what a suggestion needs: that it is open, that its place is `active` (`edit_place` also
+-- takes a hidden one), its sender's marks cleared first, and the suggestion marked `applied`.
 create or replace function public.apply_place_edit(p_kind text, p_edit_id uuid, p_fields jsonb default null)
   returns void
   language plpgsql
@@ -623,9 +637,6 @@ declare
   v_by uuid;
   v_place_status text;
   v_place_gone boolean;
-  v_fields jsonb;
-  v_unknown text;
-  v_row jsonb;
 begin
   if coalesce(p_kind, '') not in ('site', 'centre') then
     raise exception 'apply_place_edit: unknown kind %', p_kind using errcode = '22023';
@@ -654,61 +665,18 @@ begin
       case when v_place_gone then 'deleted' else coalesce(v_place_status, 'missing') end using errcode = '55000';
   end if;
 
-  v_fields := coalesce(p_fields, v_proposed);
-  if jsonb_typeof(v_fields) <> 'object' then
-    raise exception 'apply_place_edit: fields must be a JSON object' using errcode = '22023';
-  end if;
-  if v_fields ? 'latitude' and jsonb_typeof(v_fields -> 'latitude') = 'null'
-     or v_fields ? 'longitude' and jsonb_typeof(v_fields -> 'longitude') = 'null' then
-    raise exception 'apply_place_edit: a suggestion cannot remove a position' using errcode = '22023';
-  end if;
-  select string_agg(distinct k.key, ', ' order by k.key)
-    into v_unknown
-    from jsonb_object_keys(v_fields) as k(key)
-   where k.key <> all (public.suggestible_fields(p_kind));
-  if v_unknown is not null then
-    raise exception 'apply_place_edit: % is not a fact a suggestion may propose', v_unknown using errcode = '42703';
-  end if;
-
   -- #55: the sender's version no longer waits on this suggestion (file 11). Cleared before the place
   -- is written: that write fires the fold, which drops every version's field the place now matches.
+  -- When `edit_place` refuses the fields, that undoes this with the rest of the call.
   if v_by is not null then
     perform public.clear_version_marks(v_by, v_place, p_edit_id);
   end if;
 
+  perform public.edit_place(p_kind, v_place, coalesce(p_fields, v_proposed));
+
   if p_kind = 'site' then
-    select public.sync_site(to_jsonb(p), p.location) || v_fields into v_row from public.dive_sites as p where p.id = v_place;
-    update public.dive_sites as p set
-      name = v_row ->> 'name', country = v_row ->> 'country',
-      location = case
-        when v_row ->> 'latitude' is not null and v_row ->> 'longitude' is not null
-        then extensions.st_setsrid(extensions.st_makepoint(
-               (v_row ->> 'longitude')::double precision,
-               (v_row ->> 'latitude')::double precision), 4326)::extensions.geography
-      end,
-      salinity = v_row ->> 'salinity', water_body = v_row ->> 'water_body', entry = public.sync_json_array(v_row -> 'entry'),
-      max_depth_m = (v_row ->> 'max_depth_m')::double precision, altitude_m = (v_row ->> 'altitude_m')::double precision,
-      site_types = public.sync_json_array(v_row -> 'site_types'), suitable_for = v_row ->> 'suitable_for',
-      alt_names = public.sync_json_array(v_row -> 'alt_names'), description = v_row ->> 'description',
-      wreck_name = v_row ->> 'wreck_name', wreck_sunk_year = (v_row ->> 'wreck_sunk_year')::integer,
-      updated_at = now()
-     where p.id = v_place;
     update public.site_edits as e set status = 'applied', updated_at = now() where e.id = p_edit_id;
   else
-    select public.sync_site(to_jsonb(p), p.location) || v_fields into v_row from public.dive_centers as p where p.id = v_place;
-    update public.dive_centers as p set
-      name = v_row ->> 'name', country = v_row ->> 'country',
-      location = case
-        when v_row ->> 'latitude' is not null and v_row ->> 'longitude' is not null
-        then extensions.st_setsrid(extensions.st_makepoint(
-               (v_row ->> 'longitude')::double precision,
-               (v_row ->> 'latitude')::double precision), 4326)::extensions.geography
-      end,
-      website = v_row ->> 'website', address = v_row ->> 'address', phone = v_row ->> 'phone', email = v_row ->> 'email',
-      opening_hours = v_row ->> 'opening_hours', services = public.sync_json_array(v_row -> 'services'),
-      agencies = public.sync_json_array(v_row -> 'agencies'), description = v_row ->> 'description',
-      updated_at = now()
-     where p.id = v_place;
     update public.center_edits as e set status = 'applied', updated_at = now() where e.id = p_edit_id;
   end if;
 end;
@@ -766,7 +734,9 @@ $$;
 --   1. its research rows go (file 9: details, facts, review notes) — research can reach a place
 --      while it is in review (#92) — and its duplicate suspicions, either side (file 7);
 --   2. its suggestions go too: a late edit can land on a place hidden or merged before it was
---      ever public, so a place never shared may still have one;
+--      ever public, so a place never shared may still have one; and its reports (#57, file 12),
+--      whatever their state, since what they point at is gone (`target_id` has no foreign key, so
+--      nothing else would take them);
 --   3. the row becomes a tombstone with every fact and name cleared (`'[]'` for a set), keeping
 --      only the id, the stamps, the status and `merged_into`.
 -- A place another place is merged into keeps that reference: no place points at an erased one,
@@ -806,6 +776,7 @@ begin
     delete from public.dive_site_review_notes as n where n.site_id = p_id;
     delete from public.site_duplicate_suspicions as d where d.site_id = p_id or d.candidate_id = p_id;
     delete from public.site_edits as e where e.site_id = p_id;
+    delete from public.reports as r where r.kind = 'site' and r.target_id = p_id;
     update public.dive_sites as p set
       name = null, country = null, location = null, salinity = null, water_body = null, entry = '[]'::jsonb,
       max_depth_m = null, altitude_m = null, site_types = '[]'::jsonb, suitable_for = null, alt_names = '[]'::jsonb,
@@ -815,6 +786,7 @@ begin
      where p.id = p_id;
   else
     delete from public.center_edits as e where e.center_id = p_id;
+    delete from public.reports as r where r.kind = 'centre' and r.target_id = p_id;
     update public.dive_centers as p set
       name = null, country = null, location = null, website = null, address = null, phone = null, email = null,
       opening_hours = null, services = '[]'::jsonb, agencies = '[]'::jsonb, description = null, source = null,

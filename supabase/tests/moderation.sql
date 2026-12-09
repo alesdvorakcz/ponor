@@ -618,3 +618,429 @@ do $$ declare s uuid := '00000000-0000-0000-0000-000000005771';
   delete from public.reports; delete from public.site_edits where id in (e1, e2, e3);
   delete from public.dive_sites where id in (waiting, waiting_clean);
 end $$;
+
+-- ─── Task 4: the admin's functions ───────────────────────────────────────────────────────
+-- Run as the owner, as Studio runs them. Every place, suggestion and report below carries an id
+-- under `…-0574-…`, so none meets an earlier case's. `test.refuses` is review.sql's: whether a
+-- statement fails with exactly that SQLSTATE (any other error is raised). Divers d2 (trusted) and d3
+-- (neither) are task 2's; d4 and d5 are new, and d4 is suspended and reinstated below.
+create function test.refuses(p_sql text, p_state text) returns boolean language plpgsql as $$
+begin
+  execute p_sql;
+  return false;
+exception when others then
+  if sqlstate = p_state then return true; end if;
+  raise;
+end $$;
+create function test.public_centre(p_id uuid, p_name text default null) returns uuid language sql as $$
+  insert into public.dive_centers (id, name, location, status, approved_at, approved_via, updated_at)
+    values (p_id, coalesce(p_name, 'Public ' || p_id::text), test.spot(46.5, 15.5), 'active', now(), 'review', '2026-01-01');
+  select p_id;
+$$;
+grant execute on all functions in schema test to anon, authenticated;
+
+\echo case: hide_place stamps updated_at, closes reports as acted and rejects open suggestions
+do $$ declare d2 uuid := '00000000-0000-0000-0000-0000000057d2'; d3 uuid := '00000000-0000-0000-0000-0000000057d3';
+  s uuid := '00000000-0000-0000-0574-000000000101'; c uuid := '00000000-0000-0000-0574-000000000102';
+  other uuid := '00000000-0000-0000-0574-000000000103';
+  e1 uuid := '00000000-0000-0000-0574-0000000001e1'; e2 uuid := '00000000-0000-0000-0574-0000000001e2';
+  e3 uuid := '00000000-0000-0000-0574-0000000001e3'; done uuid := '00000000-0000-0000-0574-0000000001e4';
+  r1 uuid := '00000000-0000-0000-0574-0000000001a1'; r2 uuid := '00000000-0000-0000-0574-0000000001a2';
+  r3 uuid := '00000000-0000-0000-0574-0000000001a3'; r4 uuid := '00000000-0000-0000-0574-0000000001a4';
+  r5 uuid := '00000000-0000-0000-0574-0000000001a5'; v jsonb; begin
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via, updated_at) values
+    (s, 'Hidden Soon', test.spot(46.5, 15.5), 'active', now(), 'review', '2026-01-01'),
+    (other, 'Stays Shown', test.spot(46.5, 15.5), 'active', now(), 'review', '2026-01-01');
+  perform test.public_centre(c, 'Hidden Soon Diving');
+  -- Two open reports and a dismissed one on the site, one on the centre, one on another site.
+  insert into public.reports (id, kind, target_id, reported_by, reason, status, closed_at, updated_at) values
+    (r1, 'site', s, d3, 'offensive', 'open', null, '2026-01-01'),
+    (r2, 'site', s, d2, 'spam', 'open', null, '2026-01-01'),
+    (r3, 'site', s, d3, 'spam', 'dismissed', '2026-01-02', '2026-01-02'),
+    (r4, 'centre', c, d3, 'personal', 'open', null, '2026-01-01'),
+    (r5, 'site', other, d3, 'spam', 'open', null, '2026-01-01');
+  -- A diver's open suggestion, their version waiting on it; one of nobody's (the import's); one
+  -- applied before; one on the centre.
+  insert into public.site_edits (id, site_id, suggested_by, fields, status, updated_at) values
+    (e1, s, d3, '{"name": "Their Name"}', 'open', '2026-01-01'),
+    (e2, s, null, '{"max_depth_m": 12}', 'open', '2026-01-01'),
+    (done, s, d3, '{"max_depth_m": 40}', 'applied', '2026-01-02');
+  insert into public.center_edits (id, center_id, suggested_by, fields, status, updated_at) values
+    (e3, c, d3, '{"phone": "+385 1"}', 'open', '2026-01-01');
+  insert into public.place_versions (id, user_id, kind, fields, waiting) values
+    (s, d3, 'site', '{"name": "Their Name"}', jsonb_build_object('name', e1)),
+    (c, d3, 'center', '{"phone": "+385 1"}', jsonb_build_object('phone', e3));
+
+  perform public.hide_place('site', s);
+  perform public.hide_place('centre', c);
+
+  assert (select status = 'hidden' and updated_at > '2026-01-01' and name = 'Hidden Soon' and approved_at is not null
+            from public.dive_sites where id = s), 'the site was not hidden and stamped, or lost a fact';
+  assert (select status = 'hidden' and updated_at > '2026-01-01' from public.dive_centers where id = c), 'the centre was not hidden and stamped';
+  assert (select count(*) from public.reports
+           where id in (r1, r2, r4) and status = 'acted' and closed_at is not null and updated_at > '2026-01-01') = 3,
+    format('the open reports were not closed as acted: %s',
+           (select jsonb_agg(jsonb_build_object('id', id, 'status', status, 'closed_at', closed_at)) from public.reports where id in (r1, r2, r4)));
+  assert (select status = 'dismissed' and closed_at = '2026-01-02' and updated_at = '2026-01-02' from public.reports where id = r3),
+    'a report closed before was touched';
+  assert (select status = 'open' and closed_at is null from public.reports where id = r5), 'a report on another place was closed';
+  assert (select status = 'active' and updated_at = '2026-01-01' from public.dive_sites where id = other), 'another site was changed';
+  assert (select count(*) from public.site_edits where id in (e1, e2) and status = 'rejected' and updated_at > '2026-01-01') = 2,
+    'the site''s open suggestions were not rejected and stamped';
+  assert (select status = 'rejected' from public.center_edits where id = e3), 'the centre''s open suggestion was not rejected';
+  assert (select status = 'applied' and updated_at = '2026-01-02' from public.site_edits where id = done), 'an applied suggestion was touched';
+  v := test.version(d3, s);
+  assert v -> 'waiting' = '{}' and v -> 'fields' = '{"name": "Their Name"}', format('the site version was left as %s', v);
+  v := test.version(d3, c);
+  assert v -> 'waiting' = '{}' and v -> 'fields' = '{"phone": "+385 1"}', format('the centre version was left as %s', v);
+  delete from public.place_versions;
+end $$;
+
+\echo case: hide_place refuses a place in review, and anything not live and active
+do $$ declare d3 uuid := '00000000-0000-0000-0000-0000000057d3';
+  waiting uuid := '00000000-0000-0000-0574-000000000201'; hidden uuid := '00000000-0000-0000-0574-000000000202';
+  gone uuid := '00000000-0000-0000-0574-000000000203'; merged uuid := '00000000-0000-0000-0574-000000000204';
+  mine uuid := '00000000-0000-0000-0574-000000000205'; centre uuid := '00000000-0000-0000-0574-000000000206';
+  r uuid := '00000000-0000-0000-0574-0000000002a1'; t uuid; held jsonb; begin
+  insert into public.dive_sites (id, name, location, status, created_by, approved_at, approved_via, merged_into, deleted_at) values
+    (waiting, 'In Review', test.spot(46.6, 15.6), 'pending', d3, null, null, null, null),
+    (hidden, 'Hidden Already', test.spot(46.6, 15.6), 'hidden', null, now(), 'review', null, null),
+    (gone, 'Deleted', test.spot(46.6, 15.6), 'active', null, now(), 'review', null, now()),
+    (merged, 'Merged', test.spot(46.6, 15.6), 'merged', null, now(), 'review', '00000000-0000-0000-0000-000000005771', null),
+    (mine, 'Only Mine', test.spot(46.6, 15.6), 'private', d3, null, null, null, null);
+  insert into public.dive_centers (id, name, location, status, created_by) values (centre, 'In Review Diving', test.spot(46.6, 15.6), 'pending', d3);
+  insert into public.reports (id, kind, target_id, reported_by, reason) values (r, 'site', hidden, d3, 'spam');
+  held := (select jsonb_agg(to_jsonb(p) order by p.id) from public.dive_sites as p where p.id in (waiting, hidden, gone, merged, mine));
+  foreach t in array array[waiting, hidden, gone, merged, mine] loop
+    assert test.refuses(format('select public.hide_place(%L, %L)', 'site', t), '55000'),
+      format('the %s site was hidden', (select status from public.dive_sites where id = t));
+  end loop;
+  assert test.refuses(format('select public.hide_place(%L, %L)', 'centre', centre), '55000'), 'a centre in review was hidden';
+  assert test.refuses(format('select public.hide_place(%L, %L)', 'centre', '00000000-0000-0000-0000-000000005771'), 'P0002'),
+    'a site was hidden as a centre';
+  assert test.refuses(format('select public.hide_place(%L, %L)', 'sites', '00000000-0000-0000-0000-000000005771'), '22023'),
+    'an unknown kind was taken';
+  assert (select jsonb_agg(to_jsonb(p) order by p.id) from public.dive_sites as p where p.id in (waiting, hidden, gone, merged, mine)) = held,
+    'a refused hide changed a site';
+  assert (select status from public.dive_centers where id = centre) = 'pending', 'a refused hide changed the centre';
+  assert (select status from public.reports where id = r) = 'open', 'a refused hide closed a report';
+  delete from public.reports where id = r;
+end $$;
+
+\echo case: unhide_place puts a hidden place back, stamped, and refuses one that is not hidden
+do $$ declare s uuid := '00000000-0000-0000-0574-000000000101'; c uuid := '00000000-0000-0000-0574-000000000102';
+  waiting uuid := '00000000-0000-0000-0574-000000000201'; gone uuid := '00000000-0000-0000-0574-000000000203'; begin
+  update public.dive_sites set updated_at = '2026-01-01' where id = s;
+  update public.dive_centers set updated_at = '2026-01-01' where id = c;
+  perform public.unhide_place('site', s);
+  perform public.unhide_place('centre', c);
+  assert (select status = 'active' and updated_at > '2026-01-01' and approved_at is not null from public.dive_sites where id = s),
+    'the site was not put back, stamped';
+  assert (select status = 'active' and updated_at > '2026-01-01' from public.dive_centers where id = c), 'the centre was not put back, stamped';
+  -- Nothing the hide closed comes back with it.
+  assert (select count(*) from public.reports where target_id in (s, c) and status = 'open') = 0, 'a closed report came back';
+  assert (select count(*) from public.site_edits where site_id = s and status = 'open') = 0, 'a rejected suggestion came back';
+  assert test.refuses(format('select public.unhide_place(%L, %L)', 'site', s), '55000'), 'an active site was unhidden';
+  assert test.refuses(format('select public.unhide_place(%L, %L)', 'site', waiting), '55000'), 'a site in review was unhidden';
+  update public.dive_sites set status = 'hidden' where id = gone;
+  assert test.refuses(format('select public.unhide_place(%L, %L)', 'site', gone), '55000'), 'a deleted hidden site was unhidden';
+  assert (select status from public.dive_sites where id = gone) = 'hidden', 'a refused unhide changed the site';
+  assert test.refuses(format('select public.unhide_place(%L, %L)', 'site', '00000000-0000-0000-0574-0000000000ff'), 'P0002'),
+    'a site that is not there was unhidden';
+end $$;
+
+\echo case: edit_place empties a description on an active and on a hidden place
+do $$ declare d3 uuid := '00000000-0000-0000-0000-0000000057d3';
+  s uuid := '00000000-0000-0000-0574-000000000301'; hidden uuid := '00000000-0000-0000-0574-000000000302';
+  c uuid := '00000000-0000-0000-0574-000000000303'; v jsonb; begin
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via, description, max_depth_m, salinity, updated_at) values
+    (s, 'Edited Reef', test.spot(46.7, 15.7), 'active', now(), 'review', 'Call 555 0101 for Jan', 30, 'salt', '2026-01-01'),
+    (hidden, 'Edited Hidden', test.spot(46.7, 15.7), 'hidden', now(), 'review', 'Call 555 0102 for Eva', 20, 'fresh', '2026-01-01');
+  insert into public.dive_centers (id, name, location, status, approved_at, approved_via, email, phone, updated_at) values
+    (c, 'Edited Diving', test.spot(46.7, 15.7), 'active', now(), 'review', 'jan@example.org', '+385 2', '2026-01-01');
+  -- A diver's version holding the depth the admin writes folds away, as an applied suggestion's does.
+  insert into public.place_versions (id, user_id, kind, fields) values (s, d3, 'site', '{"max_depth_m": 25}');
+
+  perform public.edit_place('site', s, '{"description": null, "max_depth_m": 25}');
+  perform public.edit_place('site', hidden, '{"description": null}');
+  perform public.edit_place('centre', c, '{"email": null}');
+
+  assert (select description is null and max_depth_m = 25 and name = 'Edited Reef' and salinity = 'salt' and status = 'active'
+                 and extensions.st_y(location::extensions.geometry) = 46.7 and updated_at > '2026-01-01'
+            from public.dive_sites where id = s),
+    format('the active site was written as %s', (select public.sync_site(to_jsonb(p), p.location) from public.dive_sites as p where p.id = s));
+  assert (select description is null and max_depth_m = 20 and status = 'hidden' and updated_at > '2026-01-01'
+            from public.dive_sites where id = hidden), 'the hidden site was not emptied and stamped, or was shown again';
+  assert (select email is null and phone = '+385 2' and updated_at > '2026-01-01' from public.dive_centers where id = c),
+    'the centre''s email was not emptied, stamped';
+  v := test.version(d3, s);
+  assert v ->> 'deleted_at' is not null and v -> 'fields' = '{}', format('the version holding the written depth was left as %s', v);
+  delete from public.place_versions;
+end $$;
+
+\echo case: edit_place refuses to remove a position, a field off the allow-list, and a place in review
+do $$ declare d3 uuid := '00000000-0000-0000-0000-0000000057d3';
+  s uuid := '00000000-0000-0000-0574-000000000301'; waiting uuid := '00000000-0000-0000-0574-000000000201';
+  merged uuid := '00000000-0000-0000-0574-000000000204'; gone uuid := '00000000-0000-0000-0574-000000000203';
+  held jsonb; begin
+  held := (select to_jsonb(p) from public.dive_sites as p where p.id = s);
+  assert test.refuses(format('select public.edit_place(%L, %L, %L)', 'site', s, '{"latitude": null}'), '22023'), 'a latitude was removed';
+  assert test.refuses(format('select public.edit_place(%L, %L, %L)', 'site', s, '{"longitude": null, "name": "X"}'), '22023'),
+    'a longitude was removed';
+  assert test.refuses(format('select public.edit_place(%L, %L, %L)', 'site', s, '{"status": "hidden"}'), '42703'),
+    'a column off the allow-list was written';
+  assert test.refuses(format('select public.edit_place(%L, %L, %L)', 'centre', '00000000-0000-0000-0574-000000000303', '{"max_depth_m": 3}'), '42703'),
+    'a site''s field was written to a centre';
+  assert test.refuses(format('select public.edit_place(%L, %L, %L)', 'site', s, '["description"]'), '22023'), 'fields that are not an object were taken';
+  assert test.refuses(format('select public.edit_place(%L, %L, null)', 'site', s), '22023'), 'null fields were taken';
+  assert test.refuses(format('select public.edit_place(%L, %L, %L)', 'site', waiting, '{"description": null}'), '55000'),
+    'a place in review was edited';
+  assert test.refuses(format('select public.edit_place(%L, %L, %L)', 'site', merged, '{"description": null}'), '55000'),
+    'a merged place was edited';
+  assert test.refuses(format('select public.edit_place(%L, %L, %L)', 'site', gone, '{"description": null}'), '55000'),
+    'a deleted place was edited';
+  assert test.refuses(format('select public.edit_place(%L, %L, %L)', 'site', '00000000-0000-0000-0574-0000000000ff', '{"name": "X"}'), 'P0002'),
+    'a place that is not there was edited';
+  assert test.refuses(format('select public.edit_place(%L, %L, %L)', 'center', s, '{"name": "X"}'), '22023'), 'the phone''s word was taken';
+  assert (select to_jsonb(p) from public.dive_sites as p where p.id = s) = held, 'a refused edit changed the site';
+end $$;
+
+\echo case: apply_place_edit still refuses a hidden place, and still writes an active one
+do $$ declare d3 uuid := '00000000-0000-0000-0000-0000000057d3';
+  hidden uuid := '00000000-0000-0000-0574-000000000302'; s uuid := '00000000-0000-0000-0574-000000000301';
+  e1 uuid := '00000000-0000-0000-0574-0000000003e1'; e2 uuid := '00000000-0000-0000-0574-0000000003e2'; held jsonb; begin
+  insert into public.site_edits (id, site_id, suggested_by, fields) values
+    (e1, hidden, d3, '{"name": "Renamed Hidden"}'),
+    (e2, s, d3, '{"name": "Renamed Reef"}');
+  insert into public.place_versions (id, user_id, kind, fields, waiting) values
+    (s, d3, 'site', '{"name": "Renamed Reef", "description": "Mine"}', jsonb_build_object('name', e2, 'description', e2));
+  held := (select to_jsonb(p) from public.dive_sites as p where p.id = hidden);
+  assert test.refuses(format('select public.apply_place_edit(%L, %L)', 'site', e1), '55000'), 'a suggestion was applied to a hidden site';
+  assert (select to_jsonb(p) from public.dive_sites as p where p.id = hidden) = held, 'a refused apply changed the hidden site';
+  assert (select status from public.site_edits where id = e1) = 'open', 'a refused suggestion was not left open';
+  update public.dive_sites set updated_at = '2026-01-01' where id = s;
+  perform public.apply_place_edit('site', e2);
+  assert (select name = 'Renamed Reef' and updated_at > '2026-01-01' from public.dive_sites where id = s), 'an active site was not written, stamped';
+  assert (select status from public.site_edits where id = e2) = 'applied', 'the suggestion was not marked applied';
+  -- #55 as before: the sender's marks cleared, and the field the place now holds folded away.
+  assert test.version(d3, s) -> 'fields' = '{"description": "Mine"}' and test.version(d3, s) -> 'waiting' = '{}',
+    format('the sender''s version was left as %s', test.version(d3, s));
+  delete from public.place_versions;
+end $$;
+
+\echo case: close_report closes an open report as acted or dismissed, and not twice
+do $$ declare d3 uuid := '00000000-0000-0000-0000-0000000057d3'; s uuid := '00000000-0000-0000-0574-000000000301';
+  r1 uuid := '00000000-0000-0000-0574-0000000004a1'; r2 uuid := '00000000-0000-0000-0574-0000000004a2'; o text; begin
+  insert into public.reports (id, kind, target_id, reported_by, reason, updated_at) values
+    (r1, 'site', s, d3, 'spam', '2026-01-01'),
+    (r2, 'site', s, null, 'other', '2026-01-01');
+  perform public.close_report(r1, 'acted');
+  perform public.close_report(r2, 'dismissed');
+  assert (select status = 'acted' and closed_at is not null and updated_at > '2026-01-01' from public.reports where id = r1),
+    'the report was not closed as acted, stamped';
+  assert (select status = 'dismissed' and closed_at is not null and updated_at > '2026-01-01' from public.reports where id = r2),
+    'the report was not closed as dismissed, stamped';
+  assert test.refuses(format('select public.close_report(%L, %L)', r1, 'dismissed'), '55000'), 'a closed report was closed again';
+  assert test.refuses(format('select public.close_report(%L, %L)', r2, 'acted'), '55000'), 'a dismissed report was closed again';
+  insert into public.reports (id, kind, target_id, reported_by, reason) values ('00000000-0000-0000-0574-0000000004a3', 'site', s, d3, 'spam');
+  foreach o in array array['closed', 'open', 'Acted', ''] loop
+    assert test.refuses(format('select public.close_report(%L, %L)', '00000000-0000-0000-0574-0000000004a3', o), '22023'),
+      format('the outcome %L was taken', o);
+  end loop;
+  assert test.refuses(format('select public.close_report(%L, null)', '00000000-0000-0000-0574-0000000004a3'), '22023'), 'a null outcome was taken';
+  assert test.refuses(format('select public.close_report(%L, %L)', '00000000-0000-0000-0574-0000000004ff', 'acted'), 'P0002'),
+    'a report that is not there was closed';
+  assert (select status from public.reports where id = '00000000-0000-0000-0574-0000000004a3') = 'open', 'a refused close changed the report';
+  delete from public.reports where target_id = s;
+end $$;
+
+\echo case: suspend_diver rejects the places in review (Not added, no note), the open suggestions, and closes the open reports; public places stay
+do $$ declare d2 uuid := '00000000-0000-0000-0000-0000000057d2';
+  d4 uuid := test.diver('00000000-0000-0000-0574-0000000000d4'); d5 uuid := test.diver('00000000-0000-0000-0574-0000000000d5');
+  waiting uuid := '00000000-0000-0000-0574-000000000501'; again uuid := '00000000-0000-0000-0574-000000000502';
+  shown uuid := '00000000-0000-0000-0574-000000000503'; mine uuid := '00000000-0000-0000-0574-000000000504';
+  withdrawn uuid := '00000000-0000-0000-0574-000000000505'; centre uuid := '00000000-0000-0000-0574-000000000506';
+  theirs uuid := '00000000-0000-0000-0574-000000000507'; target uuid := '00000000-0000-0000-0574-000000000301';
+  e1 uuid := '00000000-0000-0000-0574-0000000005e1'; e2 uuid := '00000000-0000-0000-0574-0000000005e2';
+  e3 uuid := '00000000-0000-0000-0574-0000000005e3'; e4 uuid := '00000000-0000-0000-0574-0000000005e4';
+  r1 uuid := '00000000-0000-0000-0574-0000000005a1'; r2 uuid := '00000000-0000-0000-0574-0000000005a2';
+  r3 uuid := '00000000-0000-0000-0574-0000000005a3'; answer jsonb; v jsonb; begin
+  -- d4's places: two in review (one rejected once and shared again), a public one, a private one,
+  -- one withdrawn (deleted while it waited) and a centre in review; and another diver's in review.
+  insert into public.dive_sites (id, name, location, status, created_by, approved_at, approved_via, rejected_at, deleted_at, updated_at) values
+    (waiting, 'Their Waiting', test.spot(46.8, 15.8), 'pending', d4, null, null, null, null, '2026-01-01'),
+    (again, 'Their Again', test.spot(46.8, 15.8), 'pending', d4, null, null, '2026-01-01', null, '2026-01-01'),
+    (shown, 'Their Public', test.spot(46.8, 15.8), 'active', d4, now(), 'review', null, null, '2026-01-01'),
+    (mine, 'Their Own', test.spot(46.8, 15.8), 'private', d4, null, null, null, null, '2026-01-01'),
+    (withdrawn, 'Their Withdrawn', test.spot(46.8, 15.8), 'pending', d4, null, null, null, now(), '2026-01-01'),
+    (theirs, 'Someone Else Waiting', test.spot(46.8, 15.8), 'pending', d2, null, null, null, null, '2026-01-01');
+  insert into public.dive_centers (id, name, location, status, created_by, updated_at) values
+    (centre, 'Their Diving', test.spot(46.8, 15.8), 'pending', d4, '2026-01-01');
+  -- Their open suggestions (a version waiting on one), one applied before, and another diver's.
+  insert into public.site_edits (id, site_id, suggested_by, fields, status) values
+    (e1, target, d4, '{"name": "Their Name"}', 'open'),
+    (e2, target, d4, '{"max_depth_m": 3}', 'applied'),
+    (e4, target, d2, '{"name": "Other Name"}', 'open');
+  insert into public.center_edits (id, center_id, suggested_by, fields, status) values
+    (e3, '00000000-0000-0000-0574-000000000303', d4, '{"phone": "+385 5"}', 'open');
+  insert into public.place_versions (id, user_id, kind, fields, waiting) values
+    (target, d4, 'site', '{"name": "Their Name"}', jsonb_build_object('name', e1));
+  -- Their open report, one dismissed before, and another diver's open one on the same place.
+  insert into public.reports (id, kind, target_id, reported_by, reason, status, closed_at) values
+    (r1, 'site', target, d4, 'spam', 'open', null),
+    (r2, 'site', target, d4, 'spam', 'dismissed', '2026-01-02'),
+    (r3, 'site', target, d2, 'spam', 'open', null);
+
+  answer := public.suspend_diver(d4, '  Spam on every place  ');
+  assert answer = '{"places": 3, "suggestions": 2, "reports": 1}', format('suspend_diver answered %s', answer);
+
+  assert (select suspended_at is not null and note = 'Spam on every place' from public.contributors where user_id = d4),
+    'the diver was not suspended with the note';
+  assert (select count(*) from public.dive_sites
+           where id in (waiting, again) and status = 'private' and rejected_at > '2026-01-01' and rejection_note is null
+             and approved_at is null and updated_at > '2026-01-01') = 2,
+    format('the places in review were not rejected with no note: %s',
+           (select jsonb_agg(jsonb_build_object('name', name, 'status', status, 'rejected_at', rejected_at, 'note', rejection_note))
+              from public.dive_sites where id in (waiting, again)));
+  assert (select status = 'private' and rejected_at is not null and rejection_note is null from public.dive_centers where id = centre),
+    'the centre in review was not rejected';
+  assert (select status = 'active' and approved_at is not null and updated_at = '2026-01-01' from public.dive_sites where id = shown),
+    'their public place was touched';
+  assert (select status = 'private' and rejected_at is null and updated_at = '2026-01-01' from public.dive_sites where id = mine),
+    'their private place was touched';
+  assert (select status = 'pending' and rejected_at is null and updated_at = '2026-01-01' from public.dive_sites where id = withdrawn),
+    'their withdrawn place was touched';
+  assert (select status = 'pending' and rejected_at is null from public.dive_sites where id = theirs), 'another diver''s place was rejected';
+  assert (select status from public.site_edits where id = e1) = 'rejected' and (select status from public.center_edits where id = e3) = 'rejected',
+    'their open suggestions were not rejected';
+  assert (select status from public.site_edits where id = e2) = 'applied', 'their applied suggestion was touched';
+  assert (select status from public.site_edits where id = e4) = 'open', 'another diver''s suggestion was rejected';
+  v := test.version(d4, target);
+  assert v -> 'waiting' = '{}' and v -> 'fields' = '{"name": "Their Name"}', format('their version was left as %s', v);
+  assert (select status = 'closed' and closed_at is not null from public.reports where id = r1), 'their open report was not closed';
+  assert (select status = 'dismissed' and closed_at = '2026-01-02' from public.reports where id = r2), 'their dismissed report was touched';
+  assert (select status from public.reports where id = r3) = 'open', 'another diver''s report was closed';
+
+  perform test.as_user(d4);
+  answer := public.my_standing();
+  perform test.as_owner();
+  assert answer = '{"trusted": false, "suspended": true}', format('the suspended diver is told %s', answer);
+
+  -- A diver the admin had a word on keeps it: the trust and the note stay when none is given.
+  insert into public.contributors (user_id, trust, note) values (d5, 'never', 'Asked about twice');
+  answer := public.suspend_diver(d5);
+  assert answer = '{"places": 0, "suggestions": 0, "reports": 0}', format('suspend_diver of a diver with nothing open answered %s', answer);
+  assert (select trust = 'never' and note = 'Asked about twice' and suspended_at is not null from public.contributors where user_id = d5),
+    'the admin''s earlier word on the diver was lost';
+
+  assert test.refuses(format('select public.suspend_diver(%L)', d4), '55000'), 'a suspended diver was suspended again';
+  assert test.refuses(format('select public.suspend_diver(%L)', '00000000-0000-0000-0574-0000000000ff'), 'P0002'), 'nobody was suspended';
+  assert test.refuses('select public.suspend_diver(null)', 'P0002'), 'a null diver was suspended';
+  delete from public.place_versions;
+  delete from public.reports where target_id = target;
+end $$;
+
+\echo case: reinstate_diver lets the next share go to review, and brings nothing back
+do $$ declare d4 uuid := '00000000-0000-0000-0574-0000000000d4'; d5 uuid := '00000000-0000-0000-0574-0000000000d5';
+  waiting uuid := '00000000-0000-0000-0574-000000000501'; fresh uuid := '00000000-0000-0000-0574-000000000508';
+  shared uuid := '00000000-0000-0000-0574-000000000509'; answer jsonb; seen jsonb; begin
+  -- Still suspended: a new share stays theirs alone.
+  perform test.as_user(d4);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(test.place(shared, 'pending', 46.8, 15.8))));
+  perform test.as_owner();
+  assert (select status from public.dive_sites where id = shared) = 'private', 'a suspended diver''s share was not kept private';
+
+  perform public.reinstate_diver(d4);
+  assert (select suspended_at is null and note = 'Spam on every place' and updated_at is not null from public.contributors where user_id = d4),
+    'the diver was not reinstated, or the note was lost';
+  -- Nothing comes back: the Not-added place is still theirs alone, the suggestion still rejected.
+  assert (select status = 'private' and rejected_at is not null from public.dive_sites where id = waiting), 'a rejected place came back';
+  assert (select status from public.site_edits where id = '00000000-0000-0000-0574-0000000005e1') = 'rejected', 'a rejected suggestion came back';
+
+  -- The phone has pulled the rejection, so its row carries the `rejected_at` it was told (file 4
+  -- counts a share of a rejected place only from such a phone; review.sql's `test.seen`).
+  seen := jsonb_build_object('rejected_at', (select to_jsonb(rejected_at) from public.dive_sites where id = waiting));
+  perform test.as_user(d4);
+  answer := public.my_standing();
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(
+    test.place(waiting, 'pending', 46.8, 15.8) || seen, test.place(fresh, 'pending', 46.8, 15.8), test.place(shared, 'pending', 46.8, 15.8))));
+  perform test.as_owner();
+  assert answer = '{"trusted": false, "suspended": false}', format('the reinstated diver is told %s', answer);
+  assert (select count(*) from public.dive_sites where id in (waiting, fresh, shared) and status = 'pending' and approved_at is null) = 3,
+    format('the reinstated diver''s shares did not go to review: %s',
+           (select jsonb_object_agg(name, status) from public.dive_sites where id in (waiting, fresh, shared)));
+  assert (select rejected_at is not null from public.dive_sites where id = waiting), 'the place shared again lost its rejection';
+
+  assert test.refuses(format('select public.reinstate_diver(%L)', d4), '55000'), 'a diver not suspended was reinstated';
+  assert test.refuses(format('select public.reinstate_diver(%L)', '00000000-0000-0000-0000-0000000057d3'), '55000'),
+    'a diver with no contributors row was reinstated';
+  assert test.refuses(format('select public.reinstate_diver(%L)', '00000000-0000-0000-0574-0000000000ff'), 'P0002'), 'nobody was reinstated';
+  perform public.reinstate_diver(d5);
+end $$;
+
+\echo case: merge_place closes the merged place's open reports as acted
+do $$ declare d2 uuid := '00000000-0000-0000-0000-0000000057d2'; d3 uuid := '00000000-0000-0000-0000-0000000057d3';
+  dup uuid := '00000000-0000-0000-0574-000000000601'; survivor uuid := '00000000-0000-0000-0574-000000000602';
+  cdup uuid := '00000000-0000-0000-0574-000000000603'; csurvivor uuid := '00000000-0000-0000-0574-000000000604';
+  r1 uuid := '00000000-0000-0000-0574-0000000006a1'; r2 uuid := '00000000-0000-0000-0574-0000000006a2';
+  r3 uuid := '00000000-0000-0000-0574-0000000006a3'; r4 uuid := '00000000-0000-0000-0574-0000000006a4'; begin
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via) values
+    (dup, 'Duplicate Reef', test.spot(46.9, 15.9), 'active', now(), 'review'),
+    (survivor, 'Survivor Reef', test.spot(46.9, 15.9), 'active', now(), 'review');
+  perform test.public_centre(cdup, 'Duplicate Diving');
+  perform test.public_centre(csurvivor, 'Survivor Diving');
+  insert into public.reports (id, kind, target_id, reported_by, reason, status, closed_at, updated_at) values
+    (r1, 'site', dup, d3, 'spam', 'open', null, '2026-01-01'),
+    (r2, 'site', dup, d2, 'spam', 'dismissed', '2026-01-02', '2026-01-02'),
+    (r3, 'site', survivor, d3, 'offensive', 'open', null, '2026-01-01'),
+    (r4, 'centre', cdup, d3, 'spam', 'open', null, '2026-01-01');
+  perform public.merge_place('site', dup, survivor);
+  perform public.merge_place('centre', cdup, csurvivor);
+  assert (select status = 'acted' and closed_at is not null and updated_at > '2026-01-01' and target_id = dup from public.reports where id = r1),
+    'the merged site''s open report was not closed as acted';
+  assert (select status = 'acted' and closed_at is not null from public.reports where id = r4), 'the merged centre''s open report was not closed';
+  assert (select status = 'dismissed' and closed_at = '2026-01-02' from public.reports where id = r2), 'a closed report was touched';
+  assert (select status = 'open' and closed_at is null from public.reports where id = r3), 'the survivor''s report was closed';
+  delete from public.reports where id in (r1, r2, r3, r4);
+end $$;
+
+\echo case: erase_place deletes the place's reports, whatever their status
+do $$ declare d3 uuid := '00000000-0000-0000-0000-0000000057d3';
+  gone uuid := '00000000-0000-0000-0574-000000000701'; cgone uuid := '00000000-0000-0000-0574-000000000702';
+  kept uuid := '00000000-0000-0000-0574-0000000007a9'; begin
+  insert into public.dive_sites (id, name, location, status, created_by, approved_at) values
+    (gone, 'Nobody''s', test.spot(47.0, 16.0), 'hidden', null, null);
+  insert into public.dive_centers (id, name, location, status, created_by, approved_at) values
+    (cgone, 'Nobody''s Diving', test.spot(47.0, 16.0), 'pending', null, null);
+  insert into public.reports (id, kind, target_id, reported_by, reason, status) values
+    ('00000000-0000-0000-0574-0000000007a1', 'site', gone, d3, 'spam', 'open'),
+    ('00000000-0000-0000-0574-0000000007a2', 'site', gone, null, 'other', 'dismissed'),
+    ('00000000-0000-0000-0574-0000000007a3', 'centre', cgone, d3, 'spam', 'acted'),
+    -- The same id under the other kind is another place's report: it stays.
+    (kept, 'centre', gone, d3, 'spam', 'open');
+  perform public.erase_place('site', gone);
+  perform public.erase_place('centre', cgone);
+  assert (select count(*) from public.reports where target_id in (gone, cgone) and id <> kept) = 0, 'an erased place''s report was left';
+  assert exists (select 1 from public.reports where id = kept), 'a report of the other kind was deleted';
+  delete from public.reports where id = kept;
+end $$;
+
+\echo case: neither client role runs any of the admin's new functions
+do $$ declare f text; r text; refused int := 0; begin
+  foreach f in array array['public.hide_place(text, uuid)', 'public.unhide_place(text, uuid)', 'public.edit_place(text, uuid, jsonb)',
+                           'public.close_report(uuid, text)', 'public.suspend_diver(uuid, text)', 'public.reinstate_diver(uuid)'] loop
+    foreach r in array array['anon', 'authenticated'] loop
+      assert not has_function_privilege(r, f, 'execute'), format('%s may run %s', r, f);
+    end loop;
+  end loop;
+  perform test.as_user('00000000-0000-0000-0000-0000000057d3');
+  if test.refuses($q$select public.hide_place('site', '00000000-0000-0000-0000-000000005771')$q$, '42501') then refused := refused + 1; end if;
+  if test.refuses($q$select public.suspend_diver('00000000-0000-0000-0000-0000000057d2')$q$, '42501') then refused := refused + 1; end if;
+  perform test.as_guest();
+  if test.refuses($q$select public.edit_place('site', '00000000-0000-0000-0000-000000005771', '{}')$q$, '42501') then refused := refused + 1; end if;
+  if test.refuses($q$select public.close_report('00000000-0000-0000-0000-000000005791', 'acted')$q$, '42501') then refused := refused + 1; end if;
+  perform test.as_owner();
+  assert refused = 4, format('%s of 4 client calls refused with 42501', refused);
+  assert (select status from public.dive_sites where id = '00000000-0000-0000-0000-000000005771') = 'active', 'a client hid a place';
+  assert (select suspended_at is null from public.contributors where user_id = '00000000-0000-0000-0000-0000000057d2'), 'a client suspended a diver';
+end $$;

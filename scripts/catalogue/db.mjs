@@ -503,6 +503,8 @@ const IMPORTED_SITES = "select place_id from public.catalogue_provenance where s
 const IMPORTED_CENTERS = "select place_id from public.catalogue_provenance where source = 'osm' and place_table = 'dive_centers'";
 // A version's id is a site's or a centre's id, so the imported places are both sets.
 const IMPORTED_PLACES = `${IMPORTED_SITES} union ${IMPORTED_CENTERS}`;
+// A report (#57) names its place by kind and id, with no foreign key: the server's words for a kind.
+const IMPORTED_REPORTS = `(kind = 'site' and target_id in (${IMPORTED_SITES})) or (kind = 'centre' and target_id in (${IMPORTED_CENTERS}))`;
 
 /** The test state the reset clears on imported sites, counted (what a dry run reports). */
 export const countResetRows = async (client) => {
@@ -510,7 +512,8 @@ export const countResetRows = async (client) => {
       (select count(*) from public.site_edits where site_id in (${IMPORTED_SITES}))
     + (select count(*) from public.center_edits where center_id in (${IMPORTED_CENTERS}))
     + (select count(*) from public.site_duplicate_suspicions
-        where site_id in (${IMPORTED_SITES}) or candidate_id in (${IMPORTED_SITES})) as queue_rows,
+        where site_id in (${IMPORTED_SITES}) or candidate_id in (${IMPORTED_SITES}))
+    + (select count(*) from public.reports where ${IMPORTED_REPORTS}) as queue_rows,
       (select count(*) from public.dive_site_facts where site_id in (${IMPORTED_SITES}))
     + (select count(*) from public.dive_site_review_notes where site_id in (${IMPORTED_SITES})) as research_rows,
       (select count(*) from public.place_versions
@@ -525,7 +528,8 @@ export const countResetRows = async (client) => {
 /**
  * Writes a reset plan (reset.mjs): imported places back to their sources' last values, un-merged,
  * un-deleted, approved (a place put back into review or turned down is public again, its note gone);
- * the review queues' rows on imported sites, divers' versions of imported places (tombstoned) and research's server-only rows of imported
+ * the review queues' rows on imported places (suggestions, duplicate suspicions and, since #57, reports,
+ * whatever their state), divers' versions of imported places (tombstoned) and research's server-only rows of imported
  * sites deleted (server-only, never on a phone). Refuses inside the transaction when the project is
  * not marked. Divers' own places, dives, the rich detail and the regions are not touched.
  */
@@ -547,7 +551,8 @@ export const applyReset = async (client, plan) =>
       (await counted(
         `delete from public.site_duplicate_suspicions
           where (site_id in (${IMPORTED_SITES}) or candidate_id in (${IMPORTED_SITES}))`,
-      ));
+      )) +
+      (await counted(`delete from public.reports where ${IMPORTED_REPORTS}`));
     // Divers' versions of imported places are test state too: emptied and tombstoned (so a phone drops
     // them on its next pull), after the suggestion deletes above, whose trigger clears marks on them.
     const tombstoned = await run(

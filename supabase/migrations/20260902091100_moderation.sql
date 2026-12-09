@@ -16,6 +16,9 @@
 --   review_queue           the admin's view, moved here from file 10 (a view binds its tables when it
 --                          is created, and this file creates `reports`): places in review, open
 --                          suggestions and open reports, with the filter's `flagged`
+--   hide_place, unhide_place, edit_place, close_report, suspend_diver, reinstate_diver
+--                          the admin's six new actions, run in Studio until #56 — granted to nobody;
+--                          `edit_place` is also the write file 10's `apply_place_edit` goes through
 --
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 -- WHY A SCHEMA OF ITS OWN
@@ -364,3 +367,328 @@ revoke all on function public.report_place(uuid, text, uuid, text, text) from pu
 revoke all on table public.review_queue from anon, authenticated;
 
 grant execute on function public.report_place(uuid, text, uuid, text, text) to authenticated;
+
+
+-- ─── The admin's functions (Studio, until #56) ───────────────────────────────────────────
+--
+-- Six beside file 10's six, written as those are: each runs as its owner and is granted to nobody,
+-- so only the owner — Studio — can run them; each refuses a kind it does not know first (22023),
+-- answers P0002 for an id that is not there and 55000 for a place, a report or a diver not in the
+-- state the action needs; and each stamps `updated_at = now()` on every row it changes, because
+-- the phones pull by it and a hide nobody stamped would never leave a phone's map.
+--
+-- HIDING STOPS A PLACE BEING SHOWN; IT DOES NOT ERASE ITS TEXT. A hidden row still travels in
+-- `pull_changes` and `pull_catalogue`, and a guest's REST read reaches it (`approved_at` is set),
+-- because the phones need the `hidden` status to drop it. So a report about personal details is
+-- answered by cleaning: `edit_place` empties the field, on a hidden place too, and every phone takes
+-- the empty value on its next sync. Hiding is for a place that should not be on the map at all.
+
+-- A live `active` place → `hidden`: every phone drops it from the map, the lists and the picker on
+-- its next sync (the phone offers only `active`, `pending` and `private`). What was waiting on it is
+-- answered: its open reports close as `acted`, and its open suggestions are rejected one by one
+-- through `reject_place_edit`, so each is exactly a rejection and its sender's version (#55) stops
+-- waiting on it. Anything else — in review, private, merged, deleted, hidden already — is 55000.
+create or replace function public.hide_place(p_kind text, p_id uuid)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_status text;
+  v_gone boolean;
+  v_edit uuid;
+begin
+  if coalesce(p_kind, '') not in ('site', 'centre') then
+    raise exception 'hide_place: unknown kind %', p_kind using errcode = '22023';
+  end if;
+
+  if p_kind = 'site' then
+    select p.status, p.deleted_at is not null into v_status, v_gone from public.dive_sites as p where p.id = p_id;
+  else
+    select p.status, p.deleted_at is not null into v_status, v_gone from public.dive_centers as p where p.id = p_id;
+  end if;
+  if not found then
+    raise exception 'hide_place: no % %', p_kind, p_id using errcode = 'P0002';
+  end if;
+  if v_status is distinct from 'active' or v_gone then
+    raise exception 'hide_place: the % % is %, not a live active place', p_kind, p_id,
+      case when v_gone then 'deleted' else v_status end using errcode = '55000';
+  end if;
+
+  if p_kind = 'site' then
+    update public.dive_sites as p set status = 'hidden', updated_at = now() where p.id = p_id;
+    for v_edit in select e.id from public.site_edits as e where e.site_id = p_id and e.status = 'open' order by e.created_at, e.id loop
+      perform public.reject_place_edit(p_kind, v_edit);
+    end loop;
+  else
+    update public.dive_centers as p set status = 'hidden', updated_at = now() where p.id = p_id;
+    for v_edit in select e.id from public.center_edits as e where e.center_id = p_id and e.status = 'open' order by e.created_at, e.id loop
+      perform public.reject_place_edit(p_kind, v_edit);
+    end loop;
+  end if;
+
+  update public.reports as r set status = 'acted', closed_at = now(), updated_at = now()
+   where r.kind = p_kind and r.target_id = p_id and r.status = 'open';
+end;
+$$;
+
+-- `hidden` → `active`: a mistaken hide undone the way it was done. Only a live hidden place; what
+-- the hide closed stays closed, as the admin's answers always do (#54: nobody is told an outcome,
+-- so none is taken back).
+create or replace function public.unhide_place(p_kind text, p_id uuid)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_status text;
+  v_gone boolean;
+begin
+  if coalesce(p_kind, '') not in ('site', 'centre') then
+    raise exception 'unhide_place: unknown kind %', p_kind using errcode = '22023';
+  end if;
+
+  if p_kind = 'site' then
+    select p.status, p.deleted_at is not null into v_status, v_gone from public.dive_sites as p where p.id = p_id;
+  else
+    select p.status, p.deleted_at is not null into v_status, v_gone from public.dive_centers as p where p.id = p_id;
+  end if;
+  if not found then
+    raise exception 'unhide_place: no % %', p_kind, p_id using errcode = 'P0002';
+  end if;
+  if v_status is distinct from 'hidden' or v_gone then
+    raise exception 'unhide_place: the % % is %, not a live hidden place', p_kind, p_id,
+      case when v_gone then 'deleted' else v_status end using errcode = '55000';
+  end if;
+
+  if p_kind = 'site' then
+    update public.dive_sites as p set status = 'active', updated_at = now() where p.id = p_id;
+  else
+    update public.dive_centers as p set status = 'active', updated_at = now() where p.id = p_id;
+  end if;
+end;
+$$;
+
+-- The admin's own values onto a live `active` or `hidden` place: how he cleans a description, or
+-- empties a field that holds someone's personal details. One write, two doors: file 10's
+-- `apply_place_edit` checks its suggestion and that the place is `active`, then writes through this.
+-- The fields are held to what a suggestion may say — file 6's `suggestible_fields`, the one
+-- allow-list (42703), and never a position removed (22023) — and laid over the place as `sync_site`
+-- renders it, the push's own move (file 4): a field not named keeps its value, a field named as
+-- null is emptied, the pair becomes the point, and a set that is not a list is `[]`. The place's
+-- write fires file 11's fold, so a value any diver's version held and the place now holds folds
+-- away. A place in review, private, merged or deleted is 55000: in review it is the creator's still,
+-- and the rest no phone shows.
+create or replace function public.edit_place(p_kind text, p_id uuid, p_fields jsonb)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_status text;
+  v_gone boolean;
+  v_unknown text;
+  v_row jsonb;
+begin
+  if coalesce(p_kind, '') not in ('site', 'centre') then
+    raise exception 'edit_place: unknown kind %', p_kind using errcode = '22023';
+  end if;
+
+  if p_kind = 'site' then
+    select p.status, p.deleted_at is not null into v_status, v_gone from public.dive_sites as p where p.id = p_id;
+  else
+    select p.status, p.deleted_at is not null into v_status, v_gone from public.dive_centers as p where p.id = p_id;
+  end if;
+  if not found then
+    raise exception 'edit_place: no % %', p_kind, p_id using errcode = 'P0002';
+  end if;
+  if v_status is null or v_status not in ('active', 'hidden') or v_gone then
+    raise exception 'edit_place: the % % is %, not a live active or hidden place', p_kind, p_id,
+      case when v_gone then 'deleted' else coalesce(v_status, 'missing') end using errcode = '55000';
+  end if;
+
+  if jsonb_typeof(p_fields) is distinct from 'object' then
+    raise exception 'edit_place: fields must be a JSON object' using errcode = '22023';
+  end if;
+  if p_fields ? 'latitude' and jsonb_typeof(p_fields -> 'latitude') = 'null'
+     or p_fields ? 'longitude' and jsonb_typeof(p_fields -> 'longitude') = 'null' then
+    raise exception 'edit_place: a position is never removed' using errcode = '22023';
+  end if;
+  select string_agg(distinct k.key, ', ' order by k.key)
+    into v_unknown
+    from jsonb_object_keys(p_fields) as k(key)
+   where k.key <> all (public.suggestible_fields(p_kind));
+  if v_unknown is not null then
+    raise exception 'edit_place: % is not a fact a suggestion may propose', v_unknown using errcode = '42703';
+  end if;
+
+  if p_kind = 'site' then
+    select public.sync_site(to_jsonb(p), p.location) || p_fields into v_row from public.dive_sites as p where p.id = p_id;
+    update public.dive_sites as p set
+      name = v_row ->> 'name', country = v_row ->> 'country',
+      location = case
+        when v_row ->> 'latitude' is not null and v_row ->> 'longitude' is not null
+        then extensions.st_setsrid(extensions.st_makepoint(
+               (v_row ->> 'longitude')::double precision,
+               (v_row ->> 'latitude')::double precision), 4326)::extensions.geography
+      end,
+      salinity = v_row ->> 'salinity', water_body = v_row ->> 'water_body', entry = public.sync_json_array(v_row -> 'entry'),
+      max_depth_m = (v_row ->> 'max_depth_m')::double precision, altitude_m = (v_row ->> 'altitude_m')::double precision,
+      site_types = public.sync_json_array(v_row -> 'site_types'), suitable_for = v_row ->> 'suitable_for',
+      alt_names = public.sync_json_array(v_row -> 'alt_names'), description = v_row ->> 'description',
+      wreck_name = v_row ->> 'wreck_name', wreck_sunk_year = (v_row ->> 'wreck_sunk_year')::integer,
+      updated_at = now()
+     where p.id = p_id;
+  else
+    select public.sync_site(to_jsonb(p), p.location) || p_fields into v_row from public.dive_centers as p where p.id = p_id;
+    update public.dive_centers as p set
+      name = v_row ->> 'name', country = v_row ->> 'country',
+      location = case
+        when v_row ->> 'latitude' is not null and v_row ->> 'longitude' is not null
+        then extensions.st_setsrid(extensions.st_makepoint(
+               (v_row ->> 'longitude')::double precision,
+               (v_row ->> 'latitude')::double precision), 4326)::extensions.geography
+      end,
+      website = v_row ->> 'website', address = v_row ->> 'address', phone = v_row ->> 'phone', email = v_row ->> 'email',
+      opening_hours = v_row ->> 'opening_hours', services = public.sync_json_array(v_row -> 'services'),
+      agencies = public.sync_json_array(v_row -> 'agencies'), description = v_row ->> 'description',
+      updated_at = now()
+     where p.id = p_id;
+  end if;
+end;
+$$;
+
+-- An open report closed: `acted` (the admin did something about the place) or `dismissed`
+-- (nothing to do), any other word 22023. From `open` only (55000), `closed_at` stamped. Nobody is
+-- told the outcome (#54's rule); the word is the admin's record.
+create or replace function public.close_report(p_id uuid, p_outcome text)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_status text;
+begin
+  if coalesce(p_outcome, '') not in ('acted', 'dismissed') then
+    raise exception 'close_report: an outcome is acted or dismissed, not %', p_outcome using errcode = '22023';
+  end if;
+
+  select r.status into v_status from public.reports as r where r.id = p_id;
+  if not found then
+    raise exception 'close_report: no report %', p_id using errcode = 'P0002';
+  end if;
+  if v_status <> 'open' then
+    raise exception 'close_report: the report % is %, not open', p_id, v_status using errcode = '55000';
+  end if;
+
+  update public.reports as r set status = p_outcome, closed_at = now(), updated_at = now() where r.id = p_id;
+end;
+$$;
+
+-- A diver suspended: from now on nothing they share, suggest or report reaches anyone (files 6, 10
+-- and `report_place` above read `suspended_at`), and what of theirs waits is answered, the owner's
+-- pick B: each of their places in review is rejected through `reject_place` with no note — *Not
+-- added*, theirs again — each of their open suggestions through `reject_place_edit`, so each is
+-- exactly a rejection (#55's marks clear), and each of their open reports is `closed`. Their public
+-- places stay as they are: other divers dived them, and a report on one is the way to anything more.
+-- `contributors` gets the row if the admin had no word on the diver yet; his earlier word (`trust`,
+-- `note`) stays, and `p_note`, when given, becomes the note. Answers what it answered:
+-- `{ "places": n, "suggestions": n, "reports": n }`. A diver suspended already is 55000, and says
+-- since when: the first suspension's time is the one worth keeping.
+create or replace function public.suspend_diver(p_user uuid, p_note text default null)
+  returns jsonb
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_note text := nullif(btrim(coalesce(p_note, '')), '');
+  v_since timestamptz;
+  v_places integer := 0;
+  v_suggestions integer := 0;
+  v_reports integer := 0;
+  v_row record;
+begin
+  if p_user is null or not exists (select 1 from auth.users as u where u.id = p_user) then
+    raise exception 'suspend_diver: no diver %', p_user using errcode = 'P0002';
+  end if;
+  select c.suspended_at into v_since from public.contributors as c where c.user_id = p_user;
+  if v_since is not null then
+    raise exception 'suspend_diver: the diver % is suspended already, since %', p_user, v_since using errcode = '55000';
+  end if;
+
+  insert into public.contributors as c (user_id, note, suspended_at)
+    values (p_user, v_note, now())
+    on conflict (user_id) do update
+      set suspended_at = now(), note = coalesce(v_note, c.note), updated_at = now();
+
+  for v_row in
+    select 'site' as kind, p.id from public.dive_sites as p
+     where p.created_by = p_user and p.status = 'pending' and p.approved_at is null and p.deleted_at is null
+    union all
+    select 'centre', p.id from public.dive_centers as p
+     where p.created_by = p_user and p.status = 'pending' and p.approved_at is null and p.deleted_at is null
+  loop
+    perform public.reject_place(v_row.kind, v_row.id, null);
+    v_places := v_places + 1;
+  end loop;
+
+  for v_row in
+    select 'site' as kind, e.id from public.site_edits as e where e.suggested_by = p_user and e.status = 'open'
+    union all
+    select 'centre', e.id from public.center_edits as e where e.suggested_by = p_user and e.status = 'open'
+  loop
+    perform public.reject_place_edit(v_row.kind, v_row.id);
+    v_suggestions := v_suggestions + 1;
+  end loop;
+
+  update public.reports as r set status = 'closed', closed_at = now(), updated_at = now()
+   where r.reported_by = p_user and r.status = 'open';
+  get diagnostics v_reports = row_count;
+
+  return jsonb_build_object('places', v_places, 'suggestions', v_suggestions, 'reports', v_reports);
+end;
+$$;
+
+-- The suspension lifted: `suspended_at` null, and nothing else. Nothing comes back: a *Not added*
+-- place is the diver's to share again, and goes to review like any share; a rejected suggestion or a
+-- closed report stays as it is. A diver who is not suspended is 55000.
+create or replace function public.reinstate_diver(p_user uuid)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  if p_user is null or not exists (select 1 from auth.users as u where u.id = p_user) then
+    raise exception 'reinstate_diver: no diver %', p_user using errcode = 'P0002';
+  end if;
+  update public.contributors as c set suspended_at = null, updated_at = now()
+   where c.user_id = p_user and c.suspended_at is not null;
+  if not found then
+    raise exception 'reinstate_diver: the diver % is not suspended', p_user using errcode = '55000';
+  end if;
+end;
+$$;
+
+
+-- ─── Who may run them ────────────────────────────────────────────────────────────────────
+--
+-- Nobody but the owner: revoked by name from all three roles (#60), and granted to nobody.
+
+revoke all on function public.hide_place(text, uuid) from public, anon, authenticated;
+revoke all on function public.unhide_place(text, uuid) from public, anon, authenticated;
+revoke all on function public.edit_place(text, uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.close_report(uuid, text) from public, anon, authenticated;
+revoke all on function public.suspend_diver(uuid, text) from public, anon, authenticated;
+revoke all on function public.reinstate_diver(uuid) from public, anon, authenticated;
