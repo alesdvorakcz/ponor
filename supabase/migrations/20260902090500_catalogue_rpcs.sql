@@ -75,8 +75,9 @@
 --
 -- Every function is `set search_path = ''` with `public.`, `auth.` and `extensions.` names
 -- spelled out; unqualified names are `pg_catalog` built-ins, which are searched implicitly
--- even then. Execute is revoked from PUBLIC and granted by name — to `authenticated`, and to
--- `anon` for the catalogue reads and their helpers alone (#28), matching file 3 and file 4.
+-- even then. Execute is revoked from PUBLIC, `anon` and `authenticated` by name (#60) and
+-- granted back by name — to `authenticated`, and to `anon` for the catalogue reads and their
+-- helpers alone (#28), matching file 3 and file 4.
 --
 -- `volatile` on every function a client calls, as in file 4, and for the same reason:
 -- volatility decides which HTTP verbs PostgREST accepts, and supabase-js calls an RPC with
@@ -1167,31 +1168,30 @@ $$;
 
 -- ─── privileges ──────────────────────────────────────────────────────────────────────────
 --
--- A new function is executable by PUBLIC, which includes `anon` — the role the publishable key
--- inside a downloadable app authenticates as. Revoke first, then grant by name: `authenticated`
--- everything, and `anon` the three catalogue reads and the six helpers they call (#28) — a guest
--- searches the catalogue and gets *Did you mean …?*, and file 3 decides what they read. Nothing
--- else here is ever a guest's, and it matters most for the two that are not read-only: an
--- anonymous caller who could reach `delete_account` would be reaching a `security definer`
--- function, and one who could reach `suggest_site_edit` would be an unauthenticated writer into a
--- queue a human reads. (On Supabase, `anon` also holds EXECUTE on every function here through the
--- project's default privileges, which `revoke … from public` does not remove — #60 revokes those
--- by name and leaves the nine below. #54 revokes four by name already: its three suggestion
--- functions, and `delete_account`; three of the four run as their owner.)
+-- A new function is executable by PUBLIC, and on Supabase also by `anon` and `authenticated` by
+-- name: the project's default privileges grant both client roles EXECUTE on every new function in
+-- `public`, and `revoke … from public` does not take that away (#60, seen on the owner's project).
+-- `anon` is the role the publishable key inside a downloadable app authenticates as. So each
+-- function is revoked from all three by name first, then granted: `authenticated` everything, and
+-- `anon` the three catalogue reads and the six helpers they call (#28) — a guest searches the
+-- catalogue and gets *Did you mean …?*, and file 3 decides what they read. Nothing else here is
+-- ever a guest's, and it matters most for the two that are not read-only: an anonymous caller who
+-- could reach `delete_account` would be reaching a `security definer` function, and one who could
+-- reach `suggest_site_edit` would be an unauthenticated writer into a queue a human reads.
 -- `name_fold` needs the same treatment as the rest, and for a reason worth stating: the
 -- functions that call it are `security invoker`, so it runs as the caller and the caller
 -- needs EXECUTE on it. Without the grant, every search would raise `permission denied for
 -- function name_fold` — loud, at least, rather than an empty catalogue. #31's four helpers
 -- for a site's other names are in the same position, for the same reason.
-revoke all on function public.name_fold(text) from public;
-revoke all on function public.name_match_floor() from public;
-revoke all on function public.folded_names(jsonb) from public;
-revoke all on function public.alt_names_fold(jsonb) from public;
-revoke all on function public.alt_name_similarity(jsonb, text) from public;
-revoke all on function public.best_alt_name(jsonb, text) from public;
-revoke all on function public.search_sites(text, double precision, double precision, double precision, integer) from public;
-revoke all on function public.search_centers(text, double precision, double precision, double precision, integer) from public;
-revoke all on function public.similar_sites(text, jsonb, double precision, double precision, double precision, uuid, integer) from public;
+revoke all on function public.name_fold(text) from public, anon, authenticated;
+revoke all on function public.name_match_floor() from public, anon, authenticated;
+revoke all on function public.folded_names(jsonb) from public, anon, authenticated;
+revoke all on function public.alt_names_fold(jsonb) from public, anon, authenticated;
+revoke all on function public.alt_name_similarity(jsonb, text) from public, anon, authenticated;
+revoke all on function public.best_alt_name(jsonb, text) from public, anon, authenticated;
+revoke all on function public.search_sites(text, double precision, double precision, double precision, integer) from public, anon, authenticated;
+revoke all on function public.search_centers(text, double precision, double precision, double precision, integer) from public, anon, authenticated;
+revoke all on function public.similar_sites(text, jsonb, double precision, double precision, double precision, uuid, integer) from public, anon, authenticated;
 revoke all on function public.suggestible_fields(text) from public, anon, authenticated;
 revoke all on function public.suggest_site_edit(uuid, uuid, jsonb, text) from public, anon, authenticated;
 revoke all on function public.suggest_center_edit(uuid, uuid, jsonb, text) from public, anon, authenticated;

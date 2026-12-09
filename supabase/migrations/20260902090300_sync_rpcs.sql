@@ -84,12 +84,11 @@
 -- caller and every policy in file 3 applies to every statement below. `security definer`
 -- would make ownership this file's problem instead of the database's — one missed `where
 -- user_id =` and a diver reads somebody else's logbook. Nothing here needs it. Execute is
--- revoked from PUBLIC and granted to `authenticated` — and, since #28, to `anon` by name for
--- `pull_catalogue` and the three renderers it calls as the invoker (`iso_z`, `sync_row`,
--- `sync_site`), because file 3 now lets a guest read the catalogue and nothing else. Push and the
--- signed-in pull stay `authenticated` only. (On Supabase, `revoke … from public` does not take
--- EXECUTE from `anon`, which the project's default privileges grant by name — #60. The grants
--- below are therefore written out for what a guest NEEDS, so #60 can revoke the rest.)
+-- revoked from PUBLIC, `anon` and `authenticated` by name and granted back to `authenticated` —
+-- and, since #28, to `anon` for `pull_catalogue` and the three renderers it calls as the invoker
+-- (`iso_z`, `sync_row`, `sync_site`), because file 3 now lets a guest read the catalogue and
+-- nothing else. Push and the signed-in pull stay `authenticated` only. (Why by name: see the
+-- privileges at the end of this file.)
 --
 -- `set search_path = ''` on every function, with `public.`, `auth.` and `extensions.` names
 -- spelled out. Unqualified names below are `pg_catalog` built-ins, which Postgres searches
@@ -1376,22 +1375,23 @@ $$;
 
 -- ─── privileges ──────────────────────────────────────────────────────────────────────────
 --
--- A new function is executable by PUBLIC in Postgres, which includes `anon` — the role the
--- publishable key inside a downloadable app authenticates as. Revoke first, then grant by name:
+-- A new function is executable by PUBLIC in Postgres, and on Supabase also by `anon` and
+-- `authenticated` by name: the project's default privileges grant both client roles EXECUTE on
+-- every new function in `public`, and `revoke … from public` does not take that away (#60, seen on
+-- the owner's project). `anon` is the role the publishable key inside a downloadable app
+-- authenticates as. So each function is revoked from all three by name first, then granted:
 -- `authenticated` everything, and `anon` exactly what a guest's catalogue download needs (#28) —
 -- `pull_catalogue` and the three functions it renders rows with, which run as the invoker and so
 -- need EXECUTE of their own. Push and the signed-in pull are never a guest's. (Studio connects as
--- the owner, which needs no grant. On Supabase, `anon` also holds EXECUTE on every function here
--- through the project's default privileges, which `revoke … from public` does not remove — #60
--- revokes those by name and leaves the four below.)
-revoke all on function public.iso_z(timestamptz) from public;
-revoke all on function public.sync_row(jsonb) from public;
-revoke all on function public.sync_site(jsonb, extensions.geography) from public;
-revoke all on function public.sync_json_array(jsonb) from public;
-revoke all on function public.sync_reject_unknown_keys(text, jsonb, text[]) from public;
-revoke all on function public.push_changes(jsonb) from public;
-revoke all on function public.pull_changes(timestamptz, integer, text) from public;
-revoke all on function public.pull_catalogue(timestamptz, integer, text) from public;
+-- the owner, which needs no grant.)
+revoke all on function public.iso_z(timestamptz) from public, anon, authenticated;
+revoke all on function public.sync_row(jsonb) from public, anon, authenticated;
+revoke all on function public.sync_site(jsonb, extensions.geography) from public, anon, authenticated;
+revoke all on function public.sync_json_array(jsonb) from public, anon, authenticated;
+revoke all on function public.sync_reject_unknown_keys(text, jsonb, text[]) from public, anon, authenticated;
+revoke all on function public.push_changes(jsonb) from public, anon, authenticated;
+revoke all on function public.pull_changes(timestamptz, integer, text) from public, anon, authenticated;
+revoke all on function public.pull_catalogue(timestamptz, integer, text) from public, anon, authenticated;
 
 grant execute on function public.iso_z(timestamptz) to anon, authenticated;
 grant execute on function public.sync_row(jsonb) to anon, authenticated;

@@ -1332,9 +1332,10 @@ describe('who may call these, and as whom (DESIGN.md §5)', () => {
     expect(rpc.functions.length).toBeGreaterThan(4);
   });
 
-  it('revokes execute from PUBLIC, and grants anon exactly what a guest download needs (§5, #28)', () => {
-    // A new function is executable by PUBLIC, which includes `anon` — the role the publishable
-    // key inside a downloadable app authenticates as. Since #28 a guest reads the catalogue, so
+  it('revokes execute from public, anon and authenticated, and grants anon exactly what a guest download needs (§5, #28, #60)', () => {
+    // A new function is executable by PUBLIC, and on Supabase by `anon` and `authenticated` by name
+    // (#60) — `anon` being the role the publishable key inside a downloadable app authenticates as,
+    // so each is revoked by name before anything is granted back. Since #28 a guest reads the catalogue, so
     // `anon` is granted — by name, never through PUBLIC — `pull_catalogue` and the three
     // renderers it calls as the invoker, and nothing else here: `push_changes` and `pull_changes`
     // stay signed-in only. The signature is derived from the declaration, so a renamed argument
@@ -1347,7 +1348,7 @@ describe('who may call these, and as whom (DESIGN.md §5)', () => {
         .join(', ');
       const signature = `${declared.name}(${types})`;
       const to = GUEST_CALLABLE.includes(declared.name) ? 'anon, authenticated' : 'authenticated';
-      expect(statements).toContain(`revoke all on function ${signature} from public`);
+      expect(statements).toContain(`revoke all on function ${signature} from public, anon, authenticated`);
       expect(statements).toContain(`grant execute on function ${signature} to ${to}`);
     }
 

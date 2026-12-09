@@ -113,9 +113,10 @@ describe('site_details serves one site\'s researched detail (#91)', () => {
 
   it('is the only function in file 9, granted to anon and authenticated by name and to nobody else', () => {
     expect(sql.functions.map((declared) => declared.name)).toEqual(['public.site_details']);
-    expect(statements).toContain('revoke all on function public.site_details(uuid) from public');
-    // `anon` on purpose: a guest reads researched detail (#28). Named, not left to the project's
-    // default privileges (#60), so the grant is a decision someone can read.
+    // Revoked by name from both client roles, whom the project's default privileges grant EXECUTE on
+    // every new function (#60), then granted back to both on purpose: a guest reads researched detail
+    // (#28), and the grant is a decision someone can read.
+    expect(statements).toContain('revoke all on function public.site_details(uuid) from public, anon, authenticated');
     expect(statements.filter((statement) => statement.startsWith('grant '))).toEqual([
       'grant execute on function public.site_details(uuid) to anon, authenticated',
     ]);

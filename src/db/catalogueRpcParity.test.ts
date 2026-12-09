@@ -304,9 +304,9 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
     }
   });
 
-  it('revokes execute from PUBLIC, and grants anon the catalogue reads and nothing else (§5, #28)', () => {
-    // A new function is executable by PUBLIC, which includes `anon` — the role the publishable
-    // key inside a downloadable app authenticates as. Since #28 a guest searches the catalogue and
+  it('revokes execute from public, anon and authenticated, and grants anon the catalogue reads and nothing else (§5, #28, #60)', () => {
+    // A new function is executable by PUBLIC, and on Supabase by `anon` and `authenticated` by name
+    // (#60) — `anon` being the role the publishable key inside a downloadable app authenticates as. Since #28 a guest searches the catalogue and
     // gets *Did you mean …?*, so `anon` is granted — by name, never through PUBLIC — the three
     // catalogue reads and the six helpers they call as the invoker. It matters twice over that it
     // is granted nothing else: `anon` reaching `delete_account` would be an anonymous caller
@@ -322,11 +322,9 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
         .join(', ');
       const signature = `${declared.name}(${types})`;
       const to = GUEST_CALLABLE.includes(declared.name) ? 'anon, authenticated' : 'authenticated';
-      // #54's four are revoked by name from every client role, then granted back: Supabase's default
-      // privileges give `anon` EXECUTE on a new function, which `from public` alone does not remove —
-      // and three of them, `delete_account` and the two suggest functions, are definers.
-      const revokedFrom = BY_NAME_REVOKED.includes(declared.name) ? 'public, anon, authenticated' : 'public';
-      expect(statements).toContain(`revoke all on function ${signature} from ${revokedFrom}`);
+      // By name from every client role, then granted back: Supabase's default privileges give both
+      // EXECUTE on a new function, which `from public` alone does not remove (#60).
+      expect(statements).toContain(`revoke all on function ${signature} from public, anon, authenticated`);
       expect(statements).toContain(`grant execute on function ${signature} to ${to}`);
     }
 
@@ -363,8 +361,6 @@ describe('§5\'s six RPCs, and which of them run as whom', () => {
  * **What file 6 lets a guest call** (#28): the three catalogue reads and every helper they call as
  * the invoker, which needs EXECUTE of its own.
  */
-const BY_NAME_REVOKED = ['public.suggestible_fields', 'public.suggest_site_edit', 'public.suggest_center_edit', 'public.delete_account'];
-
 const GUEST_CALLABLE = [
   'public.name_fold',
   'public.folded_names',
