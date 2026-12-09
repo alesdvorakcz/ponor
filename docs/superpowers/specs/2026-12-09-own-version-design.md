@@ -132,7 +132,7 @@ The owner chose 1 A on 2026-12-09; the others are my calls.
   - `saveOwnChanges(kind, placeId, changed, publicPlace)` — lays the changed fields over the version, drops
     every field that now equals the public value (`sameValue`, below), revives a tombstone or tombstones a
     version left empty, and leaves `waiting` alone;
-  - `usePublicValue(kind, placeId, field)` — *Use the public version*: drops one field (the position as its
+  - `dropOwnField(kind, placeId, field)` — *Use the public version*: drops one field (the position as its
     pair), tombstoning an empty version;
   - the sync wrappers every synced table has (`pending…`, `clear…DirtyFlags`, `countPending…`,
     `applyPulled…`, `adopt…`, `tombstoneAll…`, `wipe…`).
@@ -150,8 +150,9 @@ The owner chose 1 A on 2026-12-09; the others are my calls.
   properties (`latitude` / `longitude` as the pair, `max_depth_m` to `maxDepthM`, …). A field the version
   holds that this build does not know is skipped.
 - `fieldStates(publicPlace, version, queued)` — for each field the version holds and that differs from the
-  public value: `yours`, or `waiting` when the row's `waiting` marks it or a queued suggestion for this place
-  proposes it. A field equal to the public value has no state (matching; Approaches 4).
+  public value: `yours`, or `waiting` when the row's `waiting` marks it or a suggestion still queued for this
+  place proposes **the value the version now holds** (a diver who queued a suggestion and then changed the field
+  again with *Only me* is no longer waiting on it — the server, filing that suggestion, will not mark it either). A field equal to the public value has no state (matching; Approaches 4).
 - **"The same value" is one rule**: `domain/suggestion.ts`'s comparison (sets without order, text trimmed,
   `''` as null), exported as `sameValue` and used by `suggestionFields`, the overlay's states and the
   repository's fold — and tied to the server's `place_value_equal` by a parity test.
@@ -241,7 +242,7 @@ this touches only older or imported dives without one; written into §10.
   version* opens the value they belong to. Rejected: B, keeping *sources give …* above the own-version line.
   One reader decides which marks a field may carry — `domain/sitePage.ts`, which already owns
   `ROW_FIELDS` and the shown sources — told which fields are the diver's.
-- **Use the public version** writes at once (`usePublicValue`), with no question; the line goes and the field
+- **Use the public version** writes at once (`dropOwnField`), with no question; the line goes and the field
   reads the public value.
 - **Back from the Suggest page**, the sent block (#54's `SuggestionSentLine`, outlined) says *Suggestion sent.
   Thank you — you see your change now, everyone else once we accept it.* or *Saved for you. Everyone else
