@@ -86,13 +86,16 @@ export function candidates(results, lists, { minAnswers = MIN_ANSWERS, minSites 
 /**
  * A page a researcher wanted from the domain, to read again: the latest refused for a fixed reason
  * or as closed, on the host itself before its subdomains; else any refused page; else the home page.
+ * A subdomain listed in `closed` on its own is probed for itself, so its pages never stand for this one.
  */
-export function pastUrl(results, domain) {
+export function pastUrl(results, domain, closed = {}) {
+  const lists = { ...closed, [domain]: [] };
   const pages = [];
   for (const result of results) {
     for (const { url, reason } of unreadableOf(result)) {
       const host = hostOrNull(url);
-      if (host && within(host, domain)) pages.push({ url, at: String(result.researched_at ?? ''), exact: host === domain, telling: isFixed(reason) || reason === 'closed-domain' });
+      if (!host || closedDomain(url, lists) !== domain) continue;
+      pages.push({ url, at: String(result.researched_at ?? ''), exact: host === domain, telling: isFixed(reason) || reason === 'closed-domain' });
     }
   }
   const rank = (p) => (p.telling ? 2 : 0) + (p.exact ? 1 : 0);
@@ -100,17 +103,24 @@ export function pastUrl(results, domain) {
   return pages[0]?.url ?? `https://${domain}/`;
 }
 
+// open, closed or unsure; a probe that threw is an `error` of its own (see probe).
 export function probeVerdict(page) {
   if (!page.unreadable) return 'open';
   return isFixed(page.unreadable) ? 'closed' : 'unsure';
 }
 
-/** One fresh read of `url`, past the closed list (the blocked list still holds), in a cache of its own. */
+/**
+ * One fresh read of `url`, past the closed list (the blocked list still holds), in a cache of its own.
+ * The reader rethrows what is not a refusal (a disk error, say); that is this domain's `error`, and
+ * the other probes still report.
+ */
 export async function probe(domain, url, { lists = loadDomainLists(), ...readOptions } = {}) {
   const cacheDir = mkdtempSync(path.join(tmpdir(), 'ponor-closed-'));
   try {
     const page = await readPage(url, { ...readOptions, cacheDir, lists: { ...lists, closed: {} } });
     return { domain, url, answer: page.unreadable ?? 'read', verdict: probeVerdict(page) };
+  } catch (err) {
+    return { domain, url, answer: String(err?.message ?? err), verdict: 'error' };
   } finally {
     rmSync(cacheDir, { recursive: true, force: true });
   }
@@ -141,6 +151,7 @@ const SAYS = {
   open: 'OPEN: it read; take it off the list',
   closed: 'still closed',
   unsure: 'unsure: try another of its pages',
+  error: 'error',
 };
 
 async function main(argv) {
@@ -164,7 +175,7 @@ async function main(argv) {
     out.push('Closed domains in domains.json: none.');
   } else {
     out.push(`Closed domains in domains.json, each read once again (${listed.length}):`);
-    const probes = await Promise.all(listed.map((d) => probe(d, pastUrl(results, d), { lists })));
+    const probes = await Promise.all(listed.map((d) => probe(d, pastUrl(results, d, lists.closed), { lists })));
     out.push(...table(probes.map((p) => [
       p.domain,
       lists.closed[p.domain].join(', '),

@@ -183,14 +183,15 @@ test('a redirect to a closed domain is refused without a lookup or a request', a
   assert.ok(!lookup.hosts.some((h) => h.includes('padi.com')));
 });
 
-test('a robots.txt that redirects to a closed domain is not followed there', async () => {
+test('a robots.txt that redirects to a closed domain is not followed there, so the rules are unavailable', async () => {
   const f = fakeFetch({
     'https://a.example/robots.txt': redirect('https://www.padi.com/robots.txt'),
     'https://a.example/x': respond(html(para(900))),
   });
   const lookup = lookupLog({ 'a.example': PUBLIC, 'www.padi.com': PUBLIC });
   const page = await readPage('https://a.example/x', { ...base, cacheDir: cacheDir(), fetch: f, lookup, lists: closedLists });
-  assert.ok(page.unreadable, 'the page is not read without its robots.txt');
+  // The page's own domain is not closed; its rules are what could not be had.
+  assert.equal(page.unreadable, 'robots-unavailable');
   assert.ok(!f.calls.some((c) => c.url.includes('padi.com')));
   assert.ok(!lookup.hosts.some((h) => h.includes('padi.com')));
 });

@@ -145,6 +145,26 @@ test('a probe reads the page fresh, past the closed list, and leaves no cache be
   assert.equal(blocked.answer, 'blocked-domain');
 });
 
+test('a probe that throws gives an error verdict for its domain instead of ending the report', async () => {
+  const fetch = async () => new Response('', { status: 404 });
+  const lookup = async () => [{ address: '93.184.216.34', family: 4 }];
+  // The clock breaks when the reader stamps the robots.txt it cached: an error, not a refusal.
+  const out = await probe('broken.example', 'https://broken.example/x', { lists, fetch, lookup, gapMs: 0, now: () => { throw new Error('clock broke'); } });
+  assert.deepEqual(out, { domain: 'broken.example', url: 'https://broken.example/x', answer: 'clock broke', verdict: 'error' });
+  assert.equal(probeVerdict({ url: 'u', unreadable: 'closed-domain' }), 'unsure');
+});
+
+test('a domain is probed with its own pages, never with those of a more specific listed domain', () => {
+  const closed = { 'padi.example': ['bot-protection'], 'travel.padi.example': ['robots'] };
+  const travel = result({ unreadable: [['https://travel.padi.example/d/x', 'robots']], at: '2026-12-12T10:00:00Z' });
+  const missing = result({ unreadable: [['https://www.padi.example/gone', 'http-404']], at: '2026-12-01T10:00:00Z' });
+  const shop = result({ unreadable: [['https://shop.padi.example/y', 'http-404']], at: '2026-12-02T10:00:00Z' });
+  assert.equal(pastUrl([travel, missing], 'padi.example', closed), 'https://www.padi.example/gone');
+  assert.equal(pastUrl([travel, shop], 'padi.example', closed), 'https://shop.padi.example/y', 'a subdomain listed for nothing of its own is the domain’s');
+  assert.equal(pastUrl([travel], 'padi.example', closed), 'https://padi.example/');
+  assert.equal(pastUrl([travel, missing], 'travel.padi.example', closed), 'https://travel.padi.example/d/x');
+});
+
 test('the CLI prints the candidates and the listed domains without probing when told so', () => {
   const repo = mkdtempSync(path.join(tmpdir(), 'closed-cli-'));
   mkdirSync(path.join(repo, 'sites'));

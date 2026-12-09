@@ -196,7 +196,9 @@ async function robotsFor(origin, ctx) {
   for (let hop = 0; hop <= MAX_REDIRECTS && txt === null; hop++) {
     checkScheme(url);
     checkBlocked(url, ctx.lists);
-    checkClosed(url, ctx.lists);
+    // A closed domain is never asked, not even for robots.txt. The page's own domain is not closed,
+    // so the honest answer is that its rules could not be had.
+    if (closedDomain(url.href, ctx.lists.closed)) throw new Refuse('robots-unavailable');
     await checkAddress(url, ctx.lookup);
     await politely(url.host, ctx.gapMs);
     const deadline = withDeadline(ctx.timeoutMs);
