@@ -21,6 +21,10 @@ export function fileOf(key) {
   return key.replace(/[:/]/g, '_');
 }
 
+// The pages a researcher could not read for one site, a JSON line each (#129). The reader writes it,
+// the finish folds it into the result.
+export const readsFile = (workDir, key) => path.join(workDir, `${fileOf(key)}.reads.jsonl`);
+
 export function repoPaths(repo) {
   return {
     queue: path.join(repo, 'queue.jsonl'),

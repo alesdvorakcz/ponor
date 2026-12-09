@@ -5,13 +5,13 @@
 // the quote check later matches against.
 import { createHash, randomBytes } from 'node:crypto';
 import dns from 'node:dns';
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { isListed, loadDomainLists } from './domains.mjs';
-import { repoPaths, researchRepo } from './paths.mjs';
+import { readsFile, repoPaths, researchRepo } from './paths.mjs';
 import { pdfToText } from './pdf.mjs';
 import { parseRobots, robotsVerdict } from './robots.mjs';
 import { htmlToText, normalise } from './text.mjs';
@@ -403,11 +403,21 @@ function capped(value) {
   return s.slice(0, MAX_HEADER_VALUE - 1).replace(/[\uD800-\uDBFF]$/, '') + '…';
 }
 
+// A queue key, the only thing --site may name: it becomes a file name in work/.
+const SITE_KEY = /^osm:(node|way|relation)\/\d+$/;
+
+/** Appends one unreadable attempt to the site's reads file, which the finish keeps in the result (#129). */
+export function logUnreadable(workDir, key, { url, reason }) {
+  mkdirSync(workDir, { recursive: true });
+  appendFileSync(readsFile(workDir, key), JSON.stringify({ url, reason }) + '\n');
+}
+
 function parseArgs(argv) {
-  const opts = { url: null, part: 1, find: null };
+  const opts = { url: null, part: 1, find: null, site: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--part') opts.part = Number(argv[++i]);
     else if (argv[i] === '--find') opts.find = argv[++i] ?? '';
+    else if (argv[i] === '--site') opts.site = argv[++i] ?? '';
     else if (argv[i] === '--repo') i++;
     else if (!argv[i].startsWith('--') && opts.url === null) opts.url = argv[i];
   }
@@ -417,13 +427,19 @@ function parseArgs(argv) {
 async function main(argv) {
   const opts = parseArgs(argv);
   if (!opts.url) {
-    console.error('usage: node scripts/research/page.mjs <url> [--part n] [--find "words"] [--repo dir]');
+    console.error('usage: node scripts/research/page.mjs <url> [--part n] [--find "words"] [--site key] [--repo dir]');
     return 2;
   }
-  const cacheDir = repoPaths(researchRepo({ argv, env: process.env, cwd: process.cwd() })).cache;
-  mkdirSync(cacheDir, { recursive: true });
-  const page = await readPage(opts.url, { cacheDir });
+  if (opts.site !== null && !SITE_KEY.test(opts.site)) {
+    console.error('--site must be a queue key like osm:node/123');
+    return 2;
+  }
+  const paths = repoPaths(researchRepo({ argv, env: process.env, cwd: process.cwd() }));
+  mkdirSync(paths.cache, { recursive: true });
+  const page = await readPage(opts.url, { cacheDir: paths.cache });
   if (page.unreadable) {
+    // Kept with the site, so a page closed today can be tried again once its site opens (#129).
+    if (opts.site !== null) logUnreadable(paths.work, opts.site, { url: opts.url, reason: page.unreadable });
     console.log(`UNREADABLE: ${page.unreadable}`);
     return 0;
   }
