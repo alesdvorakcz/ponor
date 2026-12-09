@@ -349,8 +349,9 @@ export const gearItems = sqliteTable('gear_items', {
  * shape. **`id` IS the place's id** (one version per place per diver, so there is no key of its
  * own), and `kind` says which table that id is in. `fields` holds only what the diver changed,
  * keyed by wire name (`domain/suggestion.ts`); `waiting` is `{ wire field: suggestion id }`, the
- * server's word, which the phone never writes (a pull lays it down, a push sends it and the
- * server ignores it). Both are JSON objects behind `jsonObject`, `'{}'` when empty.
+ * server's word — the phone never adds a mark, and a save only drops those of the fields it
+ * changes (a pull lays it down, a push sends it and the server ignores it). Both are JSON objects
+ * behind `jsonObject`, `'{}'` when empty.
  */
 export const placeVersions = sqliteTable('place_versions', {
   id: text('id').primaryKey(),
