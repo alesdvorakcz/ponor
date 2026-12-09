@@ -1,9 +1,10 @@
 #!/bin/bash
 # usage: supabase/tests/run.sh fresh|upgrade <test.sql>
 #
-# SECTION (default 55) names the issue whose *Applying #<SECTION>* the upgrade pastes; the
-# databases are ponor<SECTION>_fresh and ponor<SECTION>_upgrade, in the throwaway container named
-# by PONOR_PG_CONTAINER (default ponor-pg55).
+# SECTION (default 57, the newest section) names the issue whose *Applying #<SECTION>* the upgrade
+# pastes; the databases are ponor<SECTION>_fresh and ponor<SECTION>_upgrade, in the throwaway
+# container named by PONOR_PG_CONTAINER (default ponor-pg57, the one supabase/tests/README.md's
+# Setup starts).
 #
 # fresh    database ponor<SECTION>_fresh: shim.sql, then every supabase/migrations/*.sql in name
 #          order (each in one transaction), then the test file.
@@ -36,8 +37,8 @@ if [ -z "$mode" ] || [ -z "$test" ]; then echo "usage: $0 fresh|upgrade <test.sq
 case "$test" in /*) ;; *) test="$PWD/$test" ;; esac
 [ -f "$test" ] || { echo "no such test file: $test" >&2; exit 2; }
 case "$mode" in fresh|upgrade) ;; *) echo "unknown mode: $mode" >&2; exit 2 ;; esac
-section="${SECTION:-55}"
-container="${PONOR_PG_CONTAINER:-ponor-pg55}"
+section="${SECTION:-57}"
+container="${PONOR_PG_CONTAINER:-ponor-pg57}"
 db="ponor${section}_$mode"
 statedir="${PONOR_STATE_DIR:-${TMPDIR:-/tmp}}"; statedir="${statedir%/}"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT

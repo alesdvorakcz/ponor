@@ -8,7 +8,7 @@ in the PR body.
 ## Setup
 
 ```sh
-docker run -d --name ponor-pg55 -p 55455:5432 -e POSTGRES_PASSWORD=pg postgis/postgis:16-3.4
+docker run -d --name ponor-pg57 -p 55457:5432 -e POSTGRES_PASSWORD=pg postgis/postgis:16-3.4
 ```
 
 ## Run
@@ -16,9 +16,9 @@ docker run -d --name ponor-pg55 -p 55455:5432 -e POSTGRES_PASSWORD=pg postgis/po
 ```sh
 supabase/tests/run.sh fresh supabase/tests/own_versions.sql
 supabase/tests/run.sh fresh supabase/tests/review.sql
-SECTION=60 supabase/tests/run.sh fresh supabase/tests/function_grants.sql
-SECTION=57 PONOR_PG_CONTAINER=ponor-pg57 supabase/tests/run.sh fresh supabase/tests/moderation.sql
-SECTION=57 PONOR_PG_CONTAINER=ponor-pg57 supabase/tests/run.sh upgrade supabase/tests/moderation.sql
+supabase/tests/run.sh fresh supabase/tests/function_grants.sql
+supabase/tests/run.sh fresh supabase/tests/moderation.sql
+supabase/tests/run.sh upgrade supabase/tests/moderation.sql
 ```
 
 **Only the newest section's `upgrade` is current; every `fresh` is.** An upgrade proves a section
@@ -28,10 +28,10 @@ onto the newer `main` no longer gives that fresh install, and its run fails on t
 So `SECTION=54`, `55` and `60` upgrade runs are records of their PRs (each PR body has its run), and
 since #57 added file 12 none of them can pass; `SECTION=57`'s replaces them.
 
-Two environment variables choose what runs: `PONOR_PG_CONTAINER` (default `ponor-pg55`) is the
-throwaway container, and `SECTION` (default `55`) is the issue whose *Applying #<SECTION>* the upgrade
-pastes. The databases and state files are named after it: `ponor<SECTION>_fresh`,
-`ponor<SECTION>_upgrade`.
+Two environment variables choose what runs: `PONOR_PG_CONTAINER` (default `ponor-pg57`, the container
+Setup starts) is the throwaway container, and `SECTION` (default `57`, the newest section, so a bare
+`upgrade` is the current one) is the issue whose *Applying #<SECTION>* the upgrade pastes. The
+databases and state files are named after it: `ponor<SECTION>_fresh`, `ponor<SECTION>_upgrade`.
 
 `fresh` drops and creates database `ponor<SECTION>_fresh`, applies `shim.sql` (fake
 `auth.uid()` / `auth.users`, roles `anon` + `authenticated`, Supabase's schema grants
