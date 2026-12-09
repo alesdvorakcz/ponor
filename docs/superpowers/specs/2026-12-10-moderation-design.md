@@ -98,10 +98,13 @@ recommended.)
 ## 5. The server — file 12, `20260902091100_moderation.sql`
 
 New objects go in file 12. A function that already exists is changed **in its own file**, as #55 changed
-`suggest_site_edit` in file 5 (one home per function, §4.1), and *Applying #57* pastes those files whole again.
-**Trap:** a `language sql` function is checked when it is created, so an older file's SQL function cannot name an
-object file 12 creates (a fresh build runs the files in order). `my_standing` is one: turn it into `plpgsql`
-(late-bound, like the trigger) or let file 12 own its new body — the builder's call, said in a comment.
+`suggest_site_edit` in file 6 (one home per function, §4.1), and *Applying #57* pastes those files whole again.
+**Trap, and how it is answered** (builder check): a `language sql` function and a view are checked when they are
+created, so an older file's cannot name an object file 12 creates — a fresh build runs the files in order. So
+**`is_trusted` and `my_standing` become `plpgsql`** in file 10 (late-bound, as the trigger is; `caller_is_trusted`
+stays SQL, since it names only `is_trusted`), and **`review_queue` moves whole into file 12**, after the tables it
+names; file 10 keeps a one-line comment pointing there. The other files are numbered as DESIGN.md numbers them:
+file 4 `sync_rpcs`, file 5 `site_edits`, file 6 `catalogue_rpcs`, file 10 `review`, file 11 `place_versions`.
 
 ### 5.1 Tables
 
@@ -126,7 +129,7 @@ object file 12 creates (a fresh build runs the files in order). `my_standing` is
 ### 5.2 What a diver's write meets
 
 - **The filter**, `moderation.place_flagged(p_row jsonb)` and `moderation.text_flagged(p_text text)`: a text is
-  flagged when, folded as `name_fold` folds names (case and accents off, file 5), a listed word starts one of its
+  flagged when, folded as `name_fold` folds names (case and accents off, file 6), a listed word starts one of its
   words. A place is flagged when any of `name`, `alt_names`, `description`, `wreck_name`, `address`,
   `opening_hours`, `website`, `email` is (whichever the row has; a malformed value reads as no text, never an
   error). `security definer`, since the list is closed.
@@ -143,7 +146,7 @@ object file 12 creates (a fresh build runs the files in order). `my_standing` is
   suspension shows exactly that after its push.
 - **`is_trusted`** (file 10) answers false for a suspended diver.
 - **`my_standing`** answers `{ "trusted": …, "suspended": … }`.
-- **`suggest_site_edit`, `suggest_center_edit`** (file 5): a suspended caller's call **returns `{ "id": p_id }`
+- **`suggest_site_edit`, `suggest_center_edit`** (file 6): a suspended caller's call **returns `{ "id": p_id }`
   and files nothing** (no waiting marks either). The phone drops the queued row as sent, on any build; nothing is
   refused, so no build's queue stops on it.
 - **`file_late_edit`** (file 10): a suspended diver's late edit files no suggestion; it still becomes their own
@@ -165,7 +168,7 @@ object file 12 creates (a fresh build runs the files in order). `my_standing` is
 
 ### 5.4 The admin's queue
 
-`review_queue` (file 10) gains item **`report`** — kind, target, its name, the reporter (`diver`), `reason`, `note`,
+`review_queue` (moved to file 12, above) gains item **`report`** — kind, target, its name, the reporter (`diver`), `reason`, `note`,
 `created_at`, oldest first — and two columns appended at the end (a view only grows at its end): **`reason`** and
 **`flagged`** (a place in review: `place_flagged` of the row; a suggestion: of its fields or its note; a report:
 of its note). A report on a place that is no longer live shows as such (`current` null).
@@ -178,9 +181,16 @@ of its note). A report on a place that is no longer live shows as such (`current
   marks clear). Anything else → `55000`.
 - **`unhide_place(p_kind, p_id)`** — `hidden` back to `active`, stamped. A mistaken hide is undone the same way
   it was done.
-- **`edit_place(p_kind, p_id, p_fields)`** — the admin's own values onto a live `active` place: the allow-list,
-  never removing a position, a field may be emptied. It is `apply_place_edit`'s write without a suggestion, and
-  `apply_place_edit` calls it (one write, two doors). How the admin cleans a description.
+- **`edit_place(p_kind, p_id, p_fields)`** — the admin's own values onto a live `active` **or `hidden`** place: the
+  allow-list, never removing a position, a field may be emptied, `updated_at` stamped. It is `apply_place_edit`'s
+  write without a suggestion, and `apply_place_edit` calls it (one write, two doors; `apply_place_edit` itself stays
+  `active`-only). How the admin cleans a description.
+- **Hiding stops a place being shown; it does not erase its text** (builder check, my call). A hidden row still
+  travels in `pull_changes` and `pull_catalogue`, and a guest's REST read reaches it (`approved_at` is set), because
+  the phones need the `hidden` status to drop it. So **a report about personal details is answered by cleaning**
+  — `edit_place` empties the field, on a hidden place too, and every phone takes the empty value on its next sync —
+  and hiding is for a place that should not be on the map at all. §8 says so. Stripping hidden rows' text in the
+  pulls (file 4 and its parity test) was weighed and left: cleaning already does it, for the one field that needs it.
 - **`close_report(p_id, p_outcome)`** — `acted` or `dismissed`, from `open` only, `closed_at` stamped.
 - **`suspend_diver(p_user, p_note default null)`** — `suspended_at = now()`, the note kept if given; then the
   owner's pick B: each of their places in review is rejected (`reject_place`, no note → *Not added*, theirs), each
@@ -222,8 +232,8 @@ suggestion files nothing and answers its id, a report files nothing, a late edit
 suggestion, `my_standing` says so, `suspend_diver` rejects the places in review, the suggestions and closes the
 reports, `reinstate_diver` lets a share go to review. Filter: a trusted share with a listed word → `pending`,
 without → `active`; case, accents and a Czech ending caught; a word inside another word's middle not; the queue's
-`flagged`. Admin: `hide_place` stamps and closes, `unhide_place`, `edit_place` empties a description and refuses to
-remove a position, `close_report`. Summary: null on an empty queue, counts otherwise. Grants: neither client role
+`flagged`. Admin: `hide_place` stamps and closes, `unhide_place`, `edit_place` empties a description (on an active and on a
+hidden place) and refuses to remove a position, `close_report`. Summary: null on an empty queue, counts otherwise. Grants: neither client role
 reads `reports` or `flagged_words` or runs an admin function; `authenticated` runs `report_place` and `anon` does
 not. The upgrade run pastes *Applying #57* twice over a #55-state database.
 
@@ -242,7 +252,13 @@ not. The upgrade run pastes *Applying #57* twice over a #55-state database.
   — unlike suggestions, a report has nothing on the phone depending on it, and a server not yet given *Applying
   #57* answers "no such function" (PostgREST `PGRST202`), which must cost nothing. Called in `syncNow` after
   `sendQueuedSuggestions`, and on the sign-out path beside it.
-- **Counted** wherever queued suggestions are: `countUnsyncedRows` (the sign-out gate) and `usePendingChanges`.
+- **Not counted** in `countUnsyncedRows` (the sign-out gate and #115's claim) or in `usePendingChanges` (builder
+  check, my call). Those refuse a sign-out or another account's sign-in outright while anything is owed, and a
+  report the server cannot take yet (an unpasted project, or an error outside the drop list) would hold them shut
+  with every sync looking fine. A report has nothing on the phone depending on it: the sign-out path sends the
+  queue first, as it sends suggestions, and what is still queued goes with the session.
+- **The kind's word**: the phone says `center`, the server `centre`; `sendQueuedReports` maps it as `SUGGEST_RPC`
+  does.
 
 ### 6.2 The standing
 
@@ -301,7 +317,7 @@ files together. A centre's sentences say centre (*Report this centre*, *Nahlási
 
 ### 6.9 Checks
 
-Jest: the queue (replace, drop, wipe, counts), `sendQueuedReports` (each refusal code, `PGRST202` leaves the queue
+Jest: the queue (replace, drop, wipe, not in the sign-out count), `sendQueuedReports` (each refusal code, `PGRST202` leaves the queue
 and does not throw, offline), `fetchStanding` (with and without `suspended`), `sharingLine`/`suggestLine`
 (suspended first), `ReportScreen` (quiet states, Something else, send, the not-public page), `PlaceTopWord` (⋯
 public, Edit own, guest's sheet), Settings' Help row, the census and parity tests. A simulator pass as a guest
@@ -314,7 +330,8 @@ merge; #54's R22: never sync signed in against an unpasted project).
   *Help*); §5 (reports, the filter, suspension, the admin's new functions, the daily summary; the moderation
   schema and why); §6 (`reports`, `flagged_words`, `contributors.suspended_at`; `queued_reports` on the phone); §8
   (compliance: report, block, filter, contact are in; the reporter's note is personal data like a suggestion's;
-  the support address; the summary mail leaves the database through the provider); §10 (each owner's call and pick
+  a hidden place's text still reaches phones and guests until it is cleaned, so personal details are cleaned, not
+  hidden; the support address; the summary mail leaves the database through the provider); §10 (each owner's call and pick
   above, and the deliberate departures: Report behind ⋯ where the dive detail already keeps its rare acts; the
   guest's report needs an account; a suspension leaves with a deleted account, and re-registering clears it — the
   admin suspends again); §9's shelf untouched.
@@ -324,9 +341,9 @@ merge; #54's R22: never sync signed in against an unpasted project).
 
 ## 8. Left to the builder
 
+- How `write_late_version` is told *nothing waits* for a suspended diver's late edit.
 - Exact text of the summary mail; the Vault secret names; Resend's request shape (if #14 picks another provider,
   one function changes).
-- Whether `my_standing` becomes `plpgsql` or moves to file 12 (5's trap).
 - The wording of the not-public report page (6.4).
 - Whether `edit_place` and `apply_place_edit` share a helper or one calls the other.
 - The starter list itself (owner reviews it before pasting).
