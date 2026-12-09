@@ -206,6 +206,8 @@ describe('who may call each server function (#60)', () => {
     // A README paste repeats a file's grants or a part of them; a grant to a client role there on a
     // function off the lists would open it on the project and in no file.
     const pasted = readmePastes().filter((statement) => /^grant\b.*\bon function\b/.test(statement));
+    // Named roles only, as in the files: a grant to PUBLIC reaches `anon` without naming it.
+    expect(pasted.filter((statement) => !/ to (anon, )?authenticated$/.test(statement))).toEqual([]);
     for (const statement of pasted) {
       const allowed = /\banon\b/.test(statement) ? GUEST_CALLABLE : [...GUEST_CALLABLE, ...DIVER_CALLABLE];
       expect(`${statement}: ${grantedNames(statement).every((name) => allowed.includes(name))}`).toBe(`${statement}: true`);
