@@ -10,7 +10,7 @@ import path from 'node:path';
 
 import { uuidv7 } from 'uuidv7';
 
-import { applyImport, connectionConfig, inTransaction, isTestProject, readState } from './db.mjs';
+import { applyImport, applyReset, connectionConfig, countResetRows, inTransaction, isTestProject, readState } from './db.mjs';
 import { freshCatalogue, integration } from './testing-db.mjs';
 import { fieldsOf, sameValue } from './fields.mjs';
 import { planImport } from './plan.mjs';
@@ -352,6 +352,52 @@ test('isTestProject: no marker, then the README’s marker', integration, async 
     assert.equal(await isTestProject(client), true);
   } finally {
     await client.query('drop table if exists public.ponor_test_project');
+    await client.end();
+  }
+});
+
+test('applyReset tombstones the versions of imported places and stamps them; countResetRows counts them', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    await applyImport(client, planImport(desired(), await readState(client), uuidv7), noRegions);
+    const { rows: imported } = await client.query(
+      `select place_id, place_table from public.catalogue_provenance where source = 'osm'`,
+    );
+    const siteId = imported.find((row) => row.place_table === 'dive_sites').place_id;
+    const centerId = imported.find((row) => row.place_table === 'dive_centers').place_id;
+    const ownId = uuidv7();
+    const userId = uuidv7();
+    await client.query('insert into auth.users (id) values ($1) on conflict do nothing', [userId]);
+    await client.query(
+      `insert into public.place_versions (id, user_id, kind, fields, waiting, updated_at) values
+         ($1, $4, 'site', '{"name":"mine"}', '{"name":1}', '2020-01-01'),
+         ($2, $4, 'center', '{"name":"mine"}', '{}', '2020-01-01'),
+         ($3, $4, 'site', '{"name":"mine"}', '{}', '2020-01-01')`,
+      [siteId, centerId, ownId, userId],
+    );
+    await client.query('create table public.ponor_test_project (marked_at timestamptz not null default now())');
+    await client.query('insert into public.ponor_test_project default values');
+
+    assert.equal((await countResetRows(client)).versionRows, 2);
+    const done = await applyReset(client, { restores: [], unchanged: 0 });
+    assert.equal(done.versionRows, 2);
+    assert.equal((await countResetRows(client)).versionRows, 0);
+
+    const { rows } = await client.query('select id, fields, waiting, deleted_at, updated_at from public.place_versions');
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    for (const id of [siteId, centerId]) {
+      const row = byId.get(id);
+      assert.deepEqual([row.fields, row.waiting], [{}, {}]);
+      assert.ok(row.deleted_at instanceof Date);
+      assert.ok(row.updated_at > new Date('2020-01-02'));
+    }
+    const own = byId.get(ownId);
+    assert.deepEqual(own.fields, { name: 'mine' });
+    assert.equal(own.deleted_at, null);
+    assert.equal(own.updated_at.toISOString(), '2020-01-01T00:00:00.000Z');
+  } finally {
+    await client.query('drop table if exists public.ponor_test_project');
+    await client.query('delete from public.place_versions');
     await client.end();
   }
 });

@@ -495,6 +495,8 @@ export const NOT_A_TEST_PROJECT =
 
 const IMPORTED_SITES = "select place_id from public.catalogue_provenance where source = 'osm' and place_table = 'dive_sites'";
 const IMPORTED_CENTERS = "select place_id from public.catalogue_provenance where source = 'osm' and place_table = 'dive_centers'";
+// A version's id is a site's or a centre's id, so the imported places are both sets.
+const IMPORTED_PLACES = `${IMPORTED_SITES} union ${IMPORTED_CENTERS}`;
 
 /** The test state the reset clears on imported sites, counted (what a dry run reports). */
 export const countResetRows = async (client) => {
@@ -504,14 +506,20 @@ export const countResetRows = async (client) => {
     + (select count(*) from public.site_duplicate_suspicions
         where site_id in (${IMPORTED_SITES}) or candidate_id in (${IMPORTED_SITES})) as queue_rows,
       (select count(*) from public.dive_site_facts where site_id in (${IMPORTED_SITES}))
-    + (select count(*) from public.dive_site_review_notes where site_id in (${IMPORTED_SITES})) as research_rows`);
-  return { queueRows: Number(rows[0].queue_rows), researchRows: Number(rows[0].research_rows) };
+    + (select count(*) from public.dive_site_review_notes where site_id in (${IMPORTED_SITES})) as research_rows,
+      (select count(*) from public.place_versions
+        where deleted_at is null and id in (${IMPORTED_PLACES})) as version_rows`);
+  return {
+    queueRows: Number(rows[0].queue_rows),
+    researchRows: Number(rows[0].research_rows),
+    versionRows: Number(rows[0].version_rows),
+  };
 };
 
 /**
  * Writes a reset plan (reset.mjs): imported places back to their sources' last values, un-merged,
  * un-deleted, approved (a place put back into review or turned down is public again, its note gone);
- * the review queues' rows on imported sites and research's server-only rows of imported
+ * the review queues' rows on imported sites, divers' versions of imported places (tombstoned) and research's server-only rows of imported
  * sites deleted (server-only, never on a phone). Refuses inside the transaction when the project is
  * not marked. Divers' own places, dives, the rich detail and the regions are not touched.
  */
@@ -534,11 +542,18 @@ export const applyReset = async (client, plan) =>
         `delete from public.site_duplicate_suspicions
           where (site_id in (${IMPORTED_SITES}) or candidate_id in (${IMPORTED_SITES}))`,
       ));
+    // Divers' versions of imported places are test state too: emptied and tombstoned (so a phone drops
+    // them on its next pull), after the suggestion deletes above, whose trigger clears marks on them.
+    const versionRows = await counted(
+      `update public.place_versions
+          set fields = '{}', waiting = '{}', deleted_at = clock_timestamp(), updated_at = clock_timestamp()
+        where deleted_at is null and id in (${IMPORTED_PLACES})`,
+    );
     const researchRows =
       (await counted(`delete from public.dive_site_facts where site_id in (${IMPORTED_SITES})`)) +
       (await counted(`delete from public.dive_site_review_notes where site_id in (${IMPORTED_SITES})`));
     for (const table of ['dive_sites', 'dive_centers']) {
       await stamp(table, plan.restores.filter((row) => row.table === table).map((row) => row.id));
     }
-    return { restored: plan.restores.length, queueRows, researchRows };
+    return { restored: plan.restores.length, queueRows, researchRows, versionRows };
   });
