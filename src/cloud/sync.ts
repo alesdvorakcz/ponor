@@ -52,10 +52,17 @@ import {
   pendingGearItems,
   tombstoneAllGearItems,
 } from '../db/gearItems';
+import {
+  applyPulledPlaceVersions,
+  clearPlaceVersionDirtyFlags,
+  countPendingPlaceVersions,
+  pendingPlaceVersions,
+  tombstoneAllPlaceVersions,
+} from '../db/placeVersions';
 import { applyPulledRegions } from '../db/regions';
 import { setTrusted } from '../db/settings';
 import { countQueuedSuggestions } from '../db/suggestionQueue';
-import { certifications, diveCenters, diveRegions, diveSamples, diveSites, dives, gearItems } from '../db/schema';
+import { certifications, diveCenters, diveRegions, diveSamples, diveSites, dives, gearItems, placeVersions } from '../db/schema';
 import {
   forgetGuestCataloguePull,
   forgetPull,
@@ -282,6 +289,16 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
     apply: applyPulledGearItems,
     countPending: countPendingGearItems,
     tombstoneAll: tombstoneAllGearItems,
+  }),
+  // `place_versions` (#55) is private like gear: the diver's own values over a public place, pushed and
+  // pulled whole-row, and swept by start over. The server alone writes `waiting`; a pull lays it down.
+  synced({
+    table: placeVersions,
+    pending: pendingPlaceVersions,
+    clear: clearPlaceVersionDirtyFlags,
+    apply: applyPulledPlaceVersions,
+    countPending: countPendingPlaceVersions,
+    tombstoneAll: tombstoneAllPlaceVersions,
   }),
   // **The fifth table, and it needed no protocol change** — a series is one row keyed by its
   // dive's id, so §7's whole-row LWW carries it exactly as it carries a dive. It is also

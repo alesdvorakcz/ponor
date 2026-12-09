@@ -17,6 +17,7 @@ import type { PushableTable, PushPage } from '../db/dirty';
 import { createCertification, listCertifications } from '../db/certifications';
 import { createDive, listDives, softDeleteDive } from '../db/dives';
 import { createGearItem, listGearItems } from '../db/gearItems';
+import { getOwnVersion, saveOwnChanges } from '../db/placeVersions';
 import {
   certifications,
   diveCenters,
@@ -24,6 +25,7 @@ import {
   diveSites,
   dives,
   gearItems,
+  placeVersions,
   settings,
 } from '../db/schema';
 import { forgetPull, getLastPulledAt, getLogbookOwner, recordPull } from '../db/syncState';
@@ -131,6 +133,7 @@ async function aSyncedLogbook() {
   const kit = await createGearItem(db, { name: 'Apeks MTX', type: 'regulator' });
   const site = await createDiveSite(db, { name: 'Blue Hole', latitude: 36.05, longitude: 14.19 }, 'pending');
   const centre = await createDiveCenter(db, { name: 'Emperor', latitude: 27.25, longitude: 33.82 }, 'pending');
+  await saveOwnChanges(db, 'site', site.id, { name: 'Blue Hole 2' }, site);
   await pushPendingRows(db, client);
   expect(await countUnsyncedRows(db)).toBe(0);
 
@@ -155,7 +158,7 @@ async function adopt(): Promise<number> {
 /** Every table §7.4's erase visits, read from `SYNCED_TABLES` rather than listed — so a table
  * added to the protocol and left out of `adopt` or `wipe` fails here rather than being one
  * more thing a signed-out phone quietly keeps. */
-const SYNCED = [dives, certifications, gearItems, diveSites, diveCenters];
+const SYNCED = [dives, certifications, gearItems, placeVersions, diveSites, diveCenters];
 
 describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () => {
   /**
@@ -176,7 +179,7 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
     }
     // Floored, so a `SYNCED` that lost its members could not make the loop above pass by
     // having nothing to iterate.
-    expect(SYNCED.length).toBe(5);
+    expect(SYNCED.length).toBe(6);
   });
 
   /**
@@ -292,6 +295,99 @@ describe('claim — #115’s comparison, held under the engine’s lock', () => 
     expect(settled).toBe(false);
     expect(await getLogbookOwner(db)).toBeNull();
     expect((await listDives(db)).length).toBe(1);
+  });
+});
+
+/** #55: the diver's own versions of public places travel with the logbook, so each act that handles the
+ * logbook handles them. */
+describe('the diver’s own versions of places (#55)', () => {
+  const ACCOUNT = '11111111-1111-7111-8111-111111111111';
+
+  async function aPublicSite() {
+    server.seed('dive_sites', { id: 'public-site', name: 'Kotelna', status: 'active', created_by: 'someone-else' });
+    await pullChanges(db, client);
+    const site = (await listDiveSites(db)).find((row) => row.id === 'public-site');
+    if (site === undefined) throw new Error('the public site did not arrive');
+    return site;
+  }
+
+  it('start over tombstones versions, and the server holds the deletion', async () => {
+    const site = await aPublicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2' }, site);
+    await pushPendingRows(db, client);
+    expect(server.row('place_versions', site.id)?.deleted_at).toBeNull();
+
+    expect(await wired(seam()).startOver()).toEqual({ done: true });
+
+    expect(server.row('place_versions', site.id)?.deleted_at).not.toBeNull();
+    expect(server.row('place_versions', site.id)?.fields).toEqual({ name: 'Kotelna 2' });
+    expect(await db.select().from(placeVersions)).toEqual([]);
+  });
+
+  it('sign-out erases them, and refuses while one is owed and cannot be sent', async () => {
+    const site = await aPublicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2' }, site);
+    server.refusal = { message: 'fetch failed' };
+
+    expect(await wired(seam()).wipe()).toEqual({ done: false, pending: 1 });
+    expect(await getOwnVersion(db, site.id)).not.toBeNull();
+
+    expect(await wired(seam()).wipe()).toEqual({ done: true });
+    expect(server.row('place_versions', site.id)?.fields).toEqual({ name: 'Kotelna 2' });
+    expect(await db.select().from(placeVersions)).toEqual([]);
+  });
+
+  it('the ungated erase takes them too, without pushing', async () => {
+    const site = await aPublicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2' }, site);
+    server.calls.length = 0;
+
+    await wired(seam()).erase();
+
+    expect(server.calls).toEqual([]);
+    expect(await db.select().from(placeVersions)).toEqual([]);
+  });
+
+  it('account deletion takes the diver’s versions with it', async () => {
+    const site = await aPublicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2' }, site);
+    await pushPendingRows(db, client);
+    server.seed('place_versions', {
+      id: site.id, user_id: 'someone-else', kind: 'site', fields: { name: 'Theirs' }, waiting: {},
+    });
+
+    await deleteAccount(client, seam());
+
+    expect(server.rows('place_versions').map((row) => row.user_id)).toEqual(['someone-else']);
+  });
+
+  it('adoption flags a clean version without moving its clock', async () => {
+    const site = await aPublicSite();
+    await saveOwnChanges(db, 'site', site.id, { name: 'Kotelna 2' }, site);
+    await pushPendingRows(db, client);
+    expect(await flags(placeVersions)).toEqual([false]);
+    const before = await clocks(placeVersions);
+
+    await wired(seam()).adopt();
+
+    expect(await flags(placeVersions)).toEqual([true]);
+    expect(await clocks(placeVersions)).toEqual(before);
+  });
+
+  it('a guest’s versions are adopted at sign-in and replace the account’s version of the same place', async () => {
+    const site = await aPublicSite();
+    // The account already holds a version of this place, from another phone.
+    server.seed('place_versions', {
+      id: site.id, user_id: ACCOUNT, kind: 'site', fields: { description: 'From the account' }, waiting: {},
+    });
+    await saveOwnChanges(db, 'site', site.id, { name: 'Guest name' }, site);
+
+    await wired(seam()).adopt();
+    await pushPendingRows(db, client);
+
+    expect(server.rows('place_versions').filter((row) => row.id === site.id)).toHaveLength(1);
+    expect(server.row('place_versions', site.id)?.fields).toEqual({ name: 'Guest name' });
+    expect(await flags(placeVersions)).toEqual([false]);
   });
 });
 
@@ -607,7 +703,7 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
     const { dive } = await aSyncedLogbook();
     server.refusal = { message: 'fetch failed' };
 
-    expect(await wired(seam()).startOver()).toEqual({ done: false, pending: 3 });
+    expect(await wired(seam()).startOver()).toEqual({ done: false, pending: 4 });
 
     // The rows are still here — so the deletion can still be delivered.
     expect((await db.select().from(dives)).length).toBe(1);
@@ -618,7 +714,8 @@ describe('startOver — §7.4’s "wipes this device AND the account’s data"',
     // …and flagged, so the next cycle finishes the job.
     expect(await flags(dives)).toEqual([true]);
     expect(await flags(gearItems)).toEqual([true]);
-    expect(await countUnsyncedRows(db)).toBe(3);
+    expect(await flags(placeVersions)).toEqual([true]);
+    expect(await countUnsyncedRows(db)).toBe(4);
     // The account still holds the dive, live: nothing was delivered.
     expect(server.row('dives', dive.id)?.deleted_at).toBeNull();
     // And the community rows were never tombstoned in the first place.

@@ -6,9 +6,10 @@ import { adoptDiveSamples, wipeDiveSamples } from '../db/diveSamples';
 import { hasSyncedRow, type PushableTable } from '../db/dirty';
 import { adoptDives, wipeDives } from '../db/dives';
 import { adoptGearItems, wipeGearItems } from '../db/gearItems';
+import { adoptPlaceVersions, wipePlaceVersions } from '../db/placeVersions';
 import { wipeDiveRegions } from '../db/regions';
 import { forgetDivesBefore, forgetTrusted } from '../db/settings';
-import { certifications, diveSamples, dives, gearItems } from '../db/schema';
+import { certifications, diveSamples, dives, gearItems, placeVersions } from '../db/schema';
 import { wipeQueuedSuggestions } from '../db/suggestionQueue';
 import {
   forgetLastPulledAt,
@@ -72,7 +73,7 @@ export function sessionAccount(session: Pick<Session, 'user'>): SessionAccount {
 /**
  * Whether a phone that names no owner keeps a logbook that came through an account, rather than a
  * guest's. A download says so (`hasAccountDownload`), and so does any personal row the server has
- * seen: a guest's dives, cards, gear and profiles are flagged from the moment they are written, so a
+ * seen: a guest's dives, cards, gear, place versions (#55) and profiles are flagged from the moment they are written, so a
  * clean one was pulled, or pushed. The second still answers when the watermark is gone —
  * `forgetPull` deletes it when the server refuses a stored position (#76), and a session that lapsed
  * on an older build before the next pull finished would leave exactly that: an account's rows, no
@@ -80,7 +81,7 @@ export function sessionAccount(session: Pick<Session, 'user'>): SessionAccount {
  * a newer edit, or — for another account — a push the server refuses for good (review of PR #128).
  * Not the catalogue: a guest's download writes clean sites and centres too.
  */
-const PERSONAL_TABLES: readonly PushableTable[] = [dives, certifications, gearItems, diveSamples];
+const PERSONAL_TABLES: readonly PushableTable[] = [dives, certifications, gearItems, placeVersions, diveSamples];
 
 async function keptForAnAccount(db: Db): Promise<boolean> {
   if (await hasAccountDownload(db)) return true;
@@ -123,6 +124,7 @@ export async function eraseLocalLogbook(db: Db): Promise<void> {
   await wipeDives(db);
   await wipeCertifications(db);
   await wipeGearItems(db);
+  await wipePlaceVersions(db);
   await wipeDiveSamples(db);
   await wipeDiveSites(db);
   await wipeDiveCenters(db);
@@ -141,8 +143,8 @@ export async function eraseLocalLogbook(db: Db): Promise<void> {
  * every driver this app runs on is synchronous under an async surface, so a `db.transaction` taking
  * an async callback would commit before the callback's awaits had run — worse than none. What is
  * left is ordering, chosen so that the rows a failure could strand are the ones that matter least:
- * dives are flagged before anything else can throw, and a certification or a gear item that misses
- * adoption is a card or a piece of kit, not a logbook. Not the catalogue (#28): a guest's own places
+ * dives are flagged before anything else can throw, and a certification, a gear item or a place
+ * version (#55) that misses adoption is a card, a piece of kit or a note on a place, not a logbook. Not the catalogue (#28): a guest's own places
  * are already the dirty ones, and every clean row there is the community's — `db/catalogue.ts` has
  * the whole of why.
  */
@@ -150,6 +152,7 @@ async function adoptGuestLogbook(db: Db): Promise<number> {
   const dives = await adoptDives(db);
   await adoptCertifications(db);
   await adoptGearItems(db);
+  await adoptPlaceVersions(db);
   await adoptDiveSamples(db);
   return dives;
 }

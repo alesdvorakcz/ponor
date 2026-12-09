@@ -94,6 +94,7 @@ const OWNER_COLUMNS: Record<string, string> = {
   dives: 'user_id',
   certifications: 'user_id',
   gear_items: 'user_id',
+  place_versions: 'user_id',
   dive_samples: 'user_id',
   dive_sites: 'created_by',
   dive_centers: 'created_by',
@@ -125,6 +126,7 @@ export const SERVER_TABLES = [
   'dives',
   'certifications',
   'gear_items',
+  'place_versions',
   'dive_samples',
   'profiles',
   'dive_sites',
@@ -143,6 +145,14 @@ export type ServerTable = (typeof SERVER_TABLES)[number];
 const CATALOGUE_TABLES: readonly ServerTable[] = ['dive_sites', 'dive_centers', 'dive_regions'];
 
 const schema = readMigrations();
+
+/** The tables whose key is `(owner, id)` rather than `id` (#55): a version's `id` is the PLACE's, so two divers
+ * may hold one each. The fake stores such a row under the pair; every other table under its id alone. */
+const OWNER_KEYED = new Set(['place_versions']);
+
+function storeKey(table: string, owner: unknown, id: unknown): string {
+  return OWNER_KEYED.has(table) ? `${String(owner)}\u0000${String(id)}` : String(id);
+}
 
 /**
  * What `public.sync_site` takes off a place besides its point (#54): read out of file 4, so the fake
@@ -277,10 +287,10 @@ export class FakeSyncServer {
     full.updated_at ??= this.now();
     full.created_at ??= this.now();
     if (REVIEWED_TABLES.has(table) && !NEVER_PUBLIC.has(String(full.status))) full.approved_at ??= this.now();
-    // A diver's own row is somebody's (#115): the caller's, unless the seed says whose.
+    // A diver's own row is somebody's (#115): the caller's, unless the seed says whose. A version is
+    // stored by whose and which place (#55); every other row by its id.
     if (OWNER_COLUMNS[table] === 'user_id') full.user_id ??= this.uid;
-    const id = String(full.id);
-    this.table(table).set(id, full);
+    this.table(table).set(storeKey(table, full.user_id, full.id), full);
     return full;
   }
 
@@ -300,7 +310,7 @@ export class FakeSyncServer {
   }
 
   row(table: ServerTable, id: string): WireRow | undefined {
-    return this.table(table).get(id);
+    return this.table(table).get(storeKey(table, this.uid, id));
   }
 
   /** The RPC surface, shaped like `supabase-js`'s `.rpc()` answer. `args` defaults to `{}`
@@ -384,6 +394,7 @@ export class FakeSyncServer {
 
     const id = String(args.p_id);
     if (!this.filed[kind].has(id)) {
+      this.markVersionWaiting(String(target.id), record, id);
       this.filed[kind].set(id, {
         id,
         target: String(target.id),
@@ -419,7 +430,9 @@ export class FakeSyncServer {
       // from here rather than from the payload, as it does from the column default in Postgres.
       row[column] = definition.includes("default '[]'::jsonb")
         ? []
-        : (/\bdefault '([^']*)'(?:\s|$)/.exec(definition)?.[1] ?? null);
+        : definition.includes("default '{}'")
+          ? {}
+          : (/\bdefault '([^']*)'(?:\s|$)/.exec(definition)?.[1] ?? null);
     }
     return row;
   }
@@ -452,7 +465,8 @@ export class FakeSyncServer {
       if (Array.isArray(rows)) {
         for (const raw of rows as WireRow[]) {
           const id = table === 'profiles' ? this.uid : String(raw.id);
-          const existing = this.table(table).get(id);
+          const key = storeKey(table, this.uid, id);
+          const existing = this.table(table).get(key);
           if (REVIEWED_TABLES.has(table) && existing !== undefined) {
             // A place the caller may not see is left out and answered nowhere.
             if (!readableBy(table, existing, this.uid)) continue;
@@ -478,7 +492,8 @@ export class FakeSyncServer {
           const owner = OWNER_COLUMNS[table];
           if (owner !== undefined) stored[owner] = this.uid;
           if (REVIEWED_TABLES.has(table)) this.decideStatus(stored, held, raw, now);
-          this.table(table).set(id, stored);
+          if (table === 'place_versions') this.shapeVersion(stored, held);
+          this.table(table).set(key, stored);
           taken.push(onWire(table, stored));
         }
       }
@@ -486,6 +501,47 @@ export class FakeSyncServer {
     }
 
     return { server_time: now, changes: out };
+  }
+
+  /**
+   * File 4's `place_versions` step (#55), on the row the push is about to store. `fields` keeps only the
+   * keys the kind may suggest — an unknown kind keeps none, a `fields` that is not an object is `{}`.
+   * `waiting` is never the push's: it is the held row's less every key whose pushed value is not the
+   * same value as the held one (`sameValue`'s rule, which the real `place_value_equal` mirrors), and
+   * `{}` for a new row. `held` is the row as it was before this push.
+   */
+  private shapeVersion(stored: WireRow, held: WireRow | undefined): void {
+    const pushed = isPlainObject(stored.fields) ? stored.fields : {};
+    const allowed =
+      stored.kind === 'site' ? suggestibleFields('site') : stored.kind === 'center' ? suggestibleFields('centre') : [];
+    stored.fields = Object.fromEntries(Object.entries(pushed).filter(([key]) => allowed.includes(key)));
+    const before = isPlainObject(held?.fields) ? held.fields : {};
+    const marks = isPlainObject(held?.waiting) ? held.waiting : {};
+    stored.waiting = Object.fromEntries(
+      Object.entries(marks).filter(([key]) => sameWireValue(key, before[key], (stored.fields as Record<string, unknown>)[key])),
+    );
+  }
+
+  /**
+   * File 11's `mark_version_waiting` (#55), called by the suggest RPCs after they file one: each proposed
+   * field the caller's live version holds with the same value waits on the suggestion. The position is
+   * the pair — marked only when the suggestion and the version both hold both coordinates and both are
+   * the same.
+   */
+  private markVersionWaiting(place: string, proposed: Record<string, unknown>, edit: string): void {
+    const version = this.table('place_versions').get(storeKey('place_versions', this.uid, place));
+    if (version === undefined || version.deleted_at != null || !isPlainObject(version.fields)) return;
+    const own = version.fields;
+    const same = (key: string) => key in own && sameWireValue(key, own[key], proposed[key]);
+    const positionSame = 'latitude' in proposed && 'longitude' in proposed && same('latitude') && same('longitude');
+    const marks: Record<string, unknown> = {};
+    for (const key of Object.keys(proposed)) {
+      const isPosition = key === 'latitude' || key === 'longitude';
+      if (isPosition ? positionSame : same(key)) marks[key] = edit;
+    }
+    if (Object.keys(marks).length === 0) return;
+    version.waiting = { ...(isPlainObject(version.waiting) ? version.waiting : {}), ...marks };
+    version.updated_at = this.now();
   }
 
   /**
@@ -559,7 +615,8 @@ export class FakeSyncServer {
    *
    * So this is that table, executed:
    *
-   *     dives · certifications · gear_items · dive_samples · profiles   on delete CASCADE
+   *     dives · certifications · gear_items · place_versions · dive_samples · profiles
+   *                                                                     on delete CASCADE
    *                                                                     → the rows go
    *     dive_sites · dive_centers                                       on delete SET NULL
    *                                                                     → the rows stay,
@@ -607,9 +664,9 @@ export class FakeSyncServer {
     const sitesKept = mine('dive_sites', 'created_by').filter((row) => !unseen(row)).length;
     const centersKept = mine('dive_centers', 'created_by').filter((row) => !unseen(row)).length;
 
-    for (const table of ['dives', 'certifications', 'gear_items', 'dive_samples', 'profiles'] as const) {
+    for (const table of ['dives', 'certifications', 'gear_items', 'place_versions', 'dive_samples', 'profiles'] as const) {
       for (const row of mine(table, table === 'profiles' ? 'id' : 'user_id')) {
-        this.table(table).delete(String(row.id));
+        this.table(table).delete(storeKey(table, this.uid, row.id));
       }
     }
     for (const table of ['dive_sites', 'dive_centers'] as const) {
@@ -722,10 +779,33 @@ const keyOf = (row: WireRow): readonly [string, string] => [String(row.updated_a
  * reads every other table whole, as it always has. */
 function readableBy(table: string, row: WireRow, reader: string | null): boolean {
   // A diver's own rows are theirs alone (file 3's SELECT policies on the four personal tables,
-  // #115): the pull answers them to their owner, and to nobody else.
+  // #115, and file 11's on a diver's versions, #55): the pull answers them to their owner, and to nobody else.
   if (OWNER_COLUMNS[table] === 'user_id') return reader !== null && row.user_id === reader;
   if (!REVIEWED_TABLES.has(table) || row.approved_at != null) return true;
   return reader !== null && row.created_by === reader;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The four set fields `place_value_equal` compares without order (the row's `siteTypes` is the wire's `site_types`). */
+const SET_FIELDS = new Set(['entry', 'site_types', 'services', 'agencies']);
+
+/** `place_value_equal` (file 11): text trimmed and `''` as nothing, JSON null as nothing, the four sets
+ * unordered, everything else (an ordered list, a number, a boolean) by value. */
+function sameWireValue(field: string, one: unknown, other: unknown): boolean {
+  const plain = (value: unknown): unknown => {
+    if (typeof value === 'string') return value.trim() === '' ? null : value.trim();
+    return value === undefined ? null : value;
+  };
+  const a = plain(one);
+  const b = plain(other);
+  if (Array.isArray(a) && Array.isArray(b) && SET_FIELDS.has(field)) {
+    const sorted = (list: unknown[]) => list.map((item) => JSON.stringify(item)).sort();
+    return JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+  }
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** A place file 4 never writes from a push (#54): public, or with any status but the two a creator

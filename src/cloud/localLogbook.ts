@@ -130,8 +130,8 @@ export type LocalLogbook =
        * **Claims the phone's logbook for the account that has just signed in** (#115), under the
        * engine's lock — `cloud/claim.ts`'s `claimLogbook` in `'signIn'` mode, which says what each
        * outcome means. A guest's logbook resolves `adopted` with **how many dives** were flagged —
-       * deliberately a subset of what was flagged, not a total: cards, gear and profiles are
-       * adopted too and are not counted, sites and centres are not adopted at all (#28), and §7.4's
+       * deliberately a subset of what was flagged, not a total: cards, gear, place versions and
+       * profiles are adopted too and are not counted, sites and centres are not adopted at all (#28), and §7.4's
        * sentence is "4 dives from this phone were added to your logbook". A diver counts dives, and
        * a number that quietly included a card would make that sentence false about the only thing
        * it names. `0` is an ordinary answer: a fresh phone has nothing to adopt, and the app then
