@@ -11,6 +11,7 @@ import {
   PROFILE_SPARK_HEIGHT,
   screenBottomInset,
   screenTopInset,
+  OWN_VERSION_HIT_SLOP,
   SITE_REGION_HIT_SLOP,
 } from './styles';
 import { depthScale } from './tokens';
@@ -290,6 +291,12 @@ const BELOW_THE_FLOOR: Record<string, string> = {
     'part the name, the line and the summary the board sets 5 apart. The slop is required to still ' +
     'be there by the test below, and its arithmetic is asserted here and on the rendered node in ' +
     'DiveSiteScreen.test.tsx.',
+  ownVersionRow:
+    'The line under a field that is the diver\'s own (#55), `yours · Public version`, which opens the ' +
+    'public value in place: a 22 pt row that reaches 48 through `OWN_VERSION_HIT_SLOP` — the spec\'s ' +
+    '"made a 48 pt target by slop, as the region line is", since a 48 pt line would part a field from ' +
+    'the line about it. The slop is required to still be there by the test below, and its arithmetic ' +
+    'is asserted here and on the rendered node in OwnVersionLine.test.tsx.',
 };
 
 /**
@@ -376,6 +383,15 @@ describe('every control the app can press', () => {
     const box =
       (sheet.siteRegionLine.paddingVertical as number) * 2 + (sheet.siteRegion.lineHeight as number);
     expect(box + SITE_REGION_HIT_SLOP.top + SITE_REGION_HIT_SLOP.bottom).toBeGreaterThanOrEqual(48);
+  });
+
+  // The third (#55): the line under a field that is the diver's, and the slop has to make 48.
+  it('keeps the slop the own-version line’s exemption is granted for, and it makes 48', () => {
+    const lines = PRESSABLES.filter((site) => site.styles[0] === 'ownVersionRow');
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.filter((site) => !site.hitSlop).map((site) => site.where)).toEqual([]);
+    const row = makeStyles('light').ownVersionRow.minHeight as number;
+    expect(row + OWN_VERSION_HIT_SLOP.top + OWN_VERSION_HIT_SLOP.bottom).toBeGreaterThanOrEqual(48);
   });
 });
 
@@ -1313,6 +1329,8 @@ describe('the app content column', () => {
     'placeStateCardButton',
     'accountSignOut',
     'accountRemoveKept',
+    // ...and as *Use the public version* (#55), inside the own-version line, which is on the column.
+    'ownVersionUse',
     // The account screen's field card holds its rows on its own inner inset (14): a grouped row
     // takes the card's inset rather than the screen's, and draws none of its own. The card itself
     // sits on the column through `accountBody`, which is asserted with the column below.
@@ -1410,6 +1428,8 @@ describe('the app content column', () => {
     // The Sites directory's region filter row and the Regions page's rows (#93).
     'regionFilterRow',
     'regionRow',
+    // The line under a field that is the diver's own, on a place's page (#55).
+    'ownVersionLine',
   ];
 
   // A focused field draws its card 8 in from the screen edge, and what the card holds — the label

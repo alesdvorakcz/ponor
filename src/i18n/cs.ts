@@ -623,6 +623,12 @@ export const cs = {
       waiting: 'vaše verze · čeká na schválení',
       positionYours: 'vaše poloha',
       positionWaiting: 'vaše poloha · čeká na schválení',
+      field: '{{field}} · vaše verze',
+      fieldWaiting: '{{field}} · vaše verze · čeká na schválení',
+      public: 'Veřejná verze',
+      publicValue: 'veřejně {{value}}',
+      publicPosition: 'veřejně {{position}} · {{distance}} odtud',
+      usePublic: 'Použít veřejnou verzi',
     },
 
     /** Vysvětlivky z issue #46 — viz `en.ts`. */

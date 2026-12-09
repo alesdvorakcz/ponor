@@ -3,6 +3,7 @@
  * which row, which source numbers a line may show, what a disputed row's figures are, which mark cards
  * and credit lines a place earns. Pure — the screen formats the figures and words them (i18n).
  */
+import type { OwnField } from './ownVersion';
 import type { SiteDetails } from './siteDetails';
 import { SITE_NOTICE_VALUES, type DiveRegion, type DiveSite, type SiteNotice } from './types';
 
@@ -33,6 +34,42 @@ export const ROW_FIELDS: Record<SiteRow, readonly string[]> = {
   wreck: ['wreck_sunk_year'],
   altNames: ['alt_name'],
 };
+
+/**
+ * **Where a field of the diver's own version stands among research's marks** (#55, strip 3b's pick A):
+ * the row of *The site* it is drawn in, or the description. Research describes the public value, so a
+ * field that is the diver's carries none of its marks — no raised numbers after the description, no
+ * *sources give …*, no sources' wording under *Suitable for* — and its sources leave the section's
+ * *Sources* line; they come back when the field is public again. A field research says nothing about
+ * (the name, the country, the position, altitude, salinity) is not here.
+ */
+export const OWN_FIELD_ROWS: Record<string, SiteRow | 'description'> = {
+  site_types: 'siteTypes',
+  water_body: 'waterBody',
+  entry: 'entry',
+  suitable_for: 'suitableFor',
+  max_depth_m: 'siteDepth',
+  wreck_name: 'wreck',
+  wreck_sunk_year: 'wreck',
+  alt_names: 'altNames',
+  description: 'description',
+};
+
+/** The rows (and the description) that hold a field of the diver's own, and so carry no research mark. */
+export function ownRows(own: ReadonlySet<OwnField>): ReadonlySet<SiteRow | 'description'> {
+  const rows = new Set<SiteRow | 'description'>();
+  for (const field of own) {
+    const row = Object.prototype.hasOwnProperty.call(OWN_FIELD_ROWS, field) ? OWN_FIELD_ROWS[field] : undefined;
+    if (row !== undefined) rows.add(row);
+  }
+  return rows;
+}
+
+/** `rows` without those holding a field of the diver's own — what a section's *Sources* line may count. */
+export function withoutOwnRows(rows: readonly SiteRow[], own: ReadonlySet<OwnField>): SiteRow[] {
+  const mine = ownRows(own);
+  return rows.filter((row) => !mine.has(row));
+}
 
 const sortedUnique = (numbers: readonly number[], listed: ReadonlySet<number>): number[] =>
   [...new Set(numbers.filter((n) => listed.has(n)))].sort((a, b) => a - b);

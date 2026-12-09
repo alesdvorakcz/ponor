@@ -19,7 +19,7 @@ import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { SITE_DEFAULT_FIELDS, type SiteDefaultField } from '../domain/siteDefaults';
 import { parseSiteDetails, type SiteDetails } from '../domain/siteDetails';
 import { type SiteDetailsState } from '../domain/sitePage';
-import { type Dive, type DiveRegion, type DiveSite } from '../domain/types';
+import { type Dive, type DiveRegion, type DiveSite, type OwnVersion } from '../domain/types';
 import { useSiteDetails } from '../hooks/useSiteDetails';
 import { openWebsite } from '../platform/openWebsite';
 import { en } from '../i18n/en';
@@ -27,6 +27,9 @@ import { setActiveLanguage } from '../i18n';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { setPlaceSharing } from '../db/catalogue';
 import { markSuggestionSent } from '../domain/suggestion';
+import { dropOwnField } from '../db/placeVersions';
+import { usePlaceVersion } from '../db/usePlaceVersion';
+import { fieldStates, overlaySite } from '../domain/ownVersion';
 import { useTrusted } from '../db/useTrusted';
 import { completePlacePick, placePickRequest, type PlacePickRequest } from '../navigation/placePick';
 import { unnamedSite } from '../format/display';
@@ -41,6 +44,13 @@ jest.mock('../cloud/usePlaceViewer', () => ({ usePlaceViewer: jest.fn() }));
 jest.mock('../db/useTrusted', () => ({ useTrusted: jest.fn() }));
 jest.mock('../db/catalogue', () => ({ setPlaceSharing: jest.fn() }));
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
+// #55: the place as held beside the diver's version and its fields' states, and the one write *Use the
+// public version* makes — `usePlaceVersion.test.ts` and `placeVersions.test.ts` prove the read and the write.
+jest.mock('../db/usePlaceVersion', () => ({ usePlaceVersion: jest.fn() }));
+jest.mock('../db/placeVersions', () => ({
+  ...jest.requireActual('../db/placeVersions'),
+  dropOwnField: jest.fn(),
+}));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 // Task 6's row sparkline map — its own hook, mocked on its own for the same reason `useDives`
 // above is: a live database read this screen must be renderable without.
@@ -83,6 +93,8 @@ const mockComplete = completePlacePick as jest.MockedFunction<typeof completePla
 const mockUseSiteDetails = useSiteDetails as jest.MockedFunction<typeof useSiteDetails>;
 const mockUseDiveRegions = useDiveRegions as jest.MockedFunction<typeof useDiveRegions>;
 const mockOpenWebsite = openWebsite as jest.MockedFunction<typeof openWebsite>;
+const mockPlaceVersion = usePlaceVersion as jest.MockedFunction<typeof usePlaceVersion>;
+const mockDropOwnField = dropOwnField as jest.MockedFunction<typeof dropOwnField>;
 
 /** The region list a phone holds, as `useDiveRegions` hands it over. */
 function regionsState(regions: DiveRegion[]) {
@@ -167,6 +179,10 @@ beforeEach(() => {
   mockTrusted.mockReturnValue(false);
   mockSetSharing.mockReset();
   mockSetSharing.mockResolvedValue(undefined);
+  // A place the diver keeps no version of: the page as it was before #55.
+  mockPlaceVersion.mockReturnValue({ version: null, publicPlace: null, states: new Map(), resolved: true });
+  mockDropOwnField.mockReset();
+  mockDropOwnField.mockResolvedValue(undefined);
 });
 
 // Task 6's row sparkline: a small hand-rolled series, enough to prove the wiring reaches the
@@ -1758,5 +1774,330 @@ describe('a site’s state and the top row', () => {
     await press('Suggest a correction');
     expect(router.push).toHaveBeenCalledWith('/site/s1/suggest');
     expect(screen.queryByRole('button', { name: 'Sign in or create an account' })).toBeNull();
+  });
+});
+
+// --- #55: a line under each field that is the diver's (strip 3's pick A, strip 3b's pick A) ------
+
+/**
+ * The diver's version laid over `publicSite`, as the page's two reads hand it over: the overlaid row
+ * (`useDiveSites`) and the place as held beside the version and its fields' states (`usePlaceVersion`)
+ * — the real overlay and `fieldStates`, so a test cannot hand the page a state the app would not.
+ */
+function withVersion(version: OwnVersion | null, publicSite: DiveSite = liberty()) {
+  mockUseDiveSites.mockReturnValue(catalogueState([overlaySite(publicSite, version)]));
+  mockPlaceVersion.mockReturnValue({
+    version,
+    publicPlace: publicSite,
+    states: version === null ? new Map() : fieldStates('site', publicSite, version, []),
+    resolved: true,
+  });
+}
+
+const mineOf = (fields: Record<string, unknown>, waiting: Record<string, string> = {}): OwnVersion => ({
+  id: 's1',
+  kind: 'site',
+  fields,
+  waiting,
+});
+
+/** The brief's version: a name, a description, the position, a way in, and a site depth waiting. */
+const LIBERTY_MINE = mineOf(
+  {
+    name: 'Liberty, the stern',
+    country: 'TL',
+    description: 'Our own words: the stern lies deepest.',
+    latitude: -8.27094,
+    longitude: 115.59032,
+    entry: ['boat'],
+    max_depth_m: 18,
+  },
+  { max_depth_m: 'sg-1' },
+);
+
+const lineTexts = (t: RenderResult) => textsIn(t, 'ownVersionState');
+const openLine = (name: string) => fireEvent.press(screen.getByRole('button', { name: `${name}, Public version` }));
+
+describe('the diver’s own version on the page', () => {
+  beforeEach(() => {
+    mockUseDiveRegions.mockReturnValue(regionsState([BALI]));
+    mockUseSiteDetails.mockReturnValue(fresh(libertyDetails()));
+  });
+
+  it('each field that is the diver’s has its line where it is drawn', async () => {
+    withVersion(LIBERTY_MINE);
+    const t = await show();
+    const lines = textIn(t);
+    const after = (text: string) => lines[lines.indexOf(text) + 1];
+    // The name under the name, in the head.
+    expect(after('Liberty, the stern')).toBe('yours');
+    // The country under the region line, named.
+    expect(after('Timor-Leste · Bali')).toBe('Country · yours');
+    // The description under its paragraph.
+    expect(after('Our own words: the stern lies deepest.')).toBe('yours');
+    // The position under Show on map.
+    expect(after('-8.27094, 115.59032')).toBe('your position');
+    // The ways in under the tiles, named, before the first row.
+    expect(lines.indexOf('Entry · yours')).toBeGreaterThan(lines.lastIndexOf('Boat'));
+    expect(lines.indexOf('Entry · yours')).toBeLessThan(lines.indexOf('Suitable for'));
+    // Inside the fact row, under its value: the diver's site depth, waiting for approval.
+    expect(after('5–18 m')).toBe('yours · waiting for approval');
+    const depthRow = nodesIn(t, 'siteFactRow').find((node) =>
+      node.queryAll((n) => n.type === 'Text').some((n) => n.children.includes('Site depth')),
+    )!;
+    expect(depthRow).toBeDefined();
+    expect(lineTexts(t)).toEqual([
+      'yours',
+      'Country · yours',
+      'yours',
+      'your position',
+      'Entry · yours',
+      'yours · waiting for approval',
+    ]);
+  });
+
+  it('gives every field the diver can make theirs a line, each in its place', async () => {
+    const publicSite = liberty({ salinity: 'salt', altitudeM: 0, wreckName: 'USAT Liberty' });
+    withVersion(
+      mineOf({
+        name: 'Liberty, the stern',
+        country: 'TL',
+        salinity: 'fresh',
+        water_body: 'lake',
+        entry: ['boat'],
+        max_depth_m: 18,
+        altitude_m: 12,
+        site_types: ['reef'],
+        suitable_for: 'open_water',
+        alt_names: ['The Liberty'],
+        description: 'Our own words.',
+        wreck_name: 'Liberty',
+        wreck_sunk_year: 1943,
+        latitude: -8.27094,
+        longitude: 115.59032,
+      }),
+      publicSite,
+    );
+    const t = await show();
+    expect(lineTexts(t)).toEqual([
+      'yours',
+      'Country · yours',
+      'yours',
+      'your position',
+      'Site type · yours',
+      'Water body · yours',
+      'Entry · yours',
+      'yours',
+      'yours',
+      'yours',
+      'Wreck name · yours',
+      'Year sunk · yours',
+      'yours',
+      'yours',
+    ]);
+  });
+
+  it('Public version opens the public value; the position adds its distance', async () => {
+    withVersion(LIBERTY_MINE);
+    const t = await show();
+    await openLine('Name: yours');
+    await openLine('Country: yours');
+    await openLine('Description: yours');
+    await openLine('Position: your position');
+    await openLine('Entry: yours');
+    await openLine('Site depth: yours · waiting for approval');
+    expect(textsIn(t, 'ownVersionPublic')).toEqual([
+      'public Liberty wreck',
+      'public Indonesia',
+      'public A cargo ship lying off a black-sand beach.',
+      'public -8.27000, 115.59000 · 110 m away',
+      'public Shore',
+      'public 5–30 m',
+    ]);
+  });
+
+  it('says — for a field the public place has none of', async () => {
+    withVersion(mineOf({ altitude_m: 12 }));
+    const t = await show();
+    await openLine('Altitude: yours');
+    expect(textsIn(t, 'ownVersionPublic')).toEqual(['public —']);
+  });
+
+  it('an overwritten field offers Use the public version, a waiting one does not', async () => {
+    withVersion(LIBERTY_MINE);
+    await show();
+    await openLine('Site depth: yours · waiting for approval');
+    expect(screen.queryByRole('button', { name: 'Use the public version' })).toBeNull();
+    await openLine('Entry: yours');
+    expect(screen.getAllByRole('button', { name: 'Use the public version' })).toHaveLength(1);
+  });
+
+  it('Use the public version drops the field and the line goes', async () => {
+    withVersion(LIBERTY_MINE);
+    const view = await show();
+    await openLine('Entry: yours');
+    await fireEvent.press(screen.getByRole('button', { name: 'Use the public version' }));
+    expect(mockDropOwnField).toHaveBeenCalledWith(expect.anything(), 'site', 's1', 'entry');
+    // The live read answers with the version as written.
+    const { entry: _entry, ...rest } = LIBERTY_MINE.fields;
+    withVersion(mineOf(rest, LIBERTY_MINE.waiting));
+    await view.rerender(<DiveSiteScreen />);
+    expect(lineTexts(view)).not.toContain('Entry · yours');
+    expect(textIn(view)).toContain('Shore');
+
+    // The position goes as a pair.
+    await openLine('Position: your position');
+    await fireEvent.press(screen.getByRole('button', { name: 'Use the public version' }));
+    expect(mockDropOwnField).toHaveBeenLastCalledWith(expect.anything(), 'site', 's1', 'position');
+  });
+
+  it('a field the diver emptied keeps its named line', async () => {
+    withVersion(mineOf({ description: null, alt_names: [], suitable_for: null }));
+    const t = await show();
+    const lines = textIn(t);
+    // Where the description stood: under the head, above the map.
+    expect(lines.indexOf('Description · yours')).toBeGreaterThan(lines.indexOf('Indonesia · Bali'));
+    expect(lines.indexOf('Description · yours')).toBeLessThan(lines.indexOf('Show on map'));
+    expect(nodesIn(t, 'siteDescription')).toHaveLength(0);
+    // Rows the page no longer draws keep their named lines in The site, in its order.
+    expect(labelsIn(t)).not.toContain('Suitable for');
+    expect(labelsIn(t)).not.toContain('Other names');
+    expect(lineTexts(t)).toEqual(['Description · yours', 'Suitable for · yours', 'Other names · yours']);
+    expect(lines.indexOf('Suitable for · yours')).toBeGreaterThan(lines.indexOf('The site'));
+    await openLine('Description: yours');
+    expect(textsIn(t, 'ownVersionPublic')).toEqual(['public A cargo ship lying off a black-sand beach.']);
+  });
+
+  it('keeps The site for a field emptied when nothing else is left in it', async () => {
+    withVersion(mineOf({ entry: [] }), rock({ entry: ['shore'] }));
+    const t = await show();
+    expect(textIn(t)).toContain('The site');
+    expect(lineTexts(t)).toEqual(['Entry · yours']);
+  });
+
+  it('draws no line for a field the page does not draw for another reason', async () => {
+    // A pin no map can show: the overlay takes the pair, the page draws no card, and so no line.
+    withVersion(mineOf({ latitude: 200, longitude: 115.59 }));
+    const t = await show();
+    expect(textIn(t)).not.toContain('Show on map');
+    expect(lineTexts(t)).toEqual([]);
+  });
+
+  it('a field equal to the public value has no line', async () => {
+    withVersion(mineOf({ name: ' Liberty wreck ', entry: ['shore'], max_depth_m: 30 }));
+    const t = await show();
+    expect(lineTexts(t)).toEqual([]);
+    expect(screen.queryByRole('button', { name: /Public version/ })).toBeNull();
+  });
+
+  it('a field that is yours shows no source numbers, no sources give …, no sources’ wording, and leaves the section’s Sources line', async () => {
+    withVersion(
+      mineOf({
+        description: 'Our own words.',
+        site_types: ['reef'],
+        entry: ['boat'],
+        suitable_for: 'open_water',
+        max_depth_m: 18,
+        wreck_sunk_year: 1943,
+        alt_names: ['The Liberty'],
+      }),
+    );
+    const t = await show();
+    // No numbers after the diver's description; the other texts keep theirs.
+    const description = nodesIn(t, 'siteDescription')[0]!;
+    expect(description.props.accessibilityLabel ?? 'Our own words.').toBe('Our own words.');
+    expect(refsIn(t)).toEqual(['2,3', '3', '4', '1,2,5']);
+    // No *sources give …* under the diver's site depth; Conditions keep theirs.
+    const variants = textsIn(t, 'variantLine');
+    expect(variants).not.toContain('sources give 5–9 m … 28–35 m');
+    expect(variants).toContain('sources give 10–40 m');
+    // No sources' wording under the diver's Suitable for.
+    expect(textIn(t)).not.toContain('Fine for any level; the deep stern wants experience.');
+    // The Site's Sources line keeps only the water body's.
+    expect(textsIn(t, 'sectionSources')).toEqual(['Sources 2 · 3', 'Sources 5']);
+  });
+
+  it('drops a disputed water body’s line and a wreck’s sources give … for the diver’s', async () => {
+    mockUseSiteDetails.mockReturnValue(
+      fresh(
+        libertyDetails({
+          variants: [
+            { field: 'water_body', values: [{ value: 'ocean', sources: [5] }, { value: 'lake', sources: [6] }] },
+            { field: 'wreck_sunk_year', values: [{ value: 1942, sources: [1] }, { value: 1943, sources: [5] }] },
+          ],
+        }),
+      ),
+    );
+    withVersion(mineOf({ water_body: 'lake', wreck_name: 'USAT Liberty' }));
+    const t = await show();
+    expect(textsIn(t, 'tileVariantLine')).toEqual([]);
+    expect(textIn(t)).not.toContain('sources give 1942, 1943');
+  });
+
+  it('says nothing of research beside a field until the diver’s version is read', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([liberty()]));
+    mockPlaceVersion.mockReturnValue({ version: null, publicPlace: null, states: new Map(), resolved: false });
+    const t = await show();
+    const description = nodesIn(t, 'siteDescription')[0]!;
+    expect(description.queryAll((n) => n.type === 'Text' && n.children.includes('1,2,3,4'))).toHaveLength(0);
+    expect(textsIn(t, 'sectionSources')).toEqual(['Sources 2 · 3']);
+    expect(lineTexts(t)).toEqual([]);
+  });
+
+  it('back from the Suggest page the sent line says sent or saved', async () => {
+    withVersion(LIBERTY_MINE);
+    markSuggestionSent('s1', 'saved');
+    await show();
+    expect(screen.getByText('Saved for you. Everyone else still sees the site as it was.')).toBeTruthy();
+    // The lines already show under it.
+    expect(screen.getByText('Entry · yours')).toBeTruthy();
+    await cleanup();
+
+    markSuggestionSent('s1', 'sent');
+    await show();
+    expect(
+      screen.getByText('Suggestion sent. Thank you — you see your change now, everyone else once we accept it.'),
+    ).toBeTruthy();
+  });
+
+  it('no line on a place with no version', async () => {
+    withVersion(null);
+    const t = await show();
+    expect(lineTexts(t)).toEqual([]);
+    expect(nodesIn(t, 'ownVersionLine')).toHaveLength(0);
+    // Research's marks stand as #93 drew them.
+    expect(refsIn(t)).toEqual(['1,2,3,4', '2,3', '3', '4', '1,2,5']);
+  });
+
+  it('paints nothing of its own, every line opened', async () => {
+    withVersion(LIBERTY_MINE);
+    const t = await show();
+    await openLine('Entry: yours');
+    await openLine('Site depth: yours · waiting for approval');
+    expect(unexpectedGraphics(t, 'light')).toEqual([]);
+  });
+
+  describe('in Czech', () => {
+    beforeEach(() => setActiveLanguage('cs'));
+    afterEach(async () => {
+      await cleanup();
+      setActiveLanguage('en');
+    });
+
+    it('words the lines in Czech', async () => {
+      withVersion(LIBERTY_MINE);
+      const t = await show();
+      expect(lineTexts(t)).toEqual([
+        'vaše verze',
+        'Země · vaše verze',
+        'vaše verze',
+        'vaše poloha',
+        'Vstup · vaše verze',
+        'vaše verze · čeká na schválení',
+      ]);
+      await fireEvent.press(screen.getByRole('button', { name: 'Poloha: vaše poloha, Veřejná verze' }));
+      expect(textsIn(t, 'ownVersionPublic')).toEqual(['veřejně -8.27000, 115.59000 · 110 m odtud']);
+      expect(screen.getByRole('button', { name: 'Použít veřejnou verzi' })).toBeTruthy();
+    });
   });
 });

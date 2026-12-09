@@ -1,4 +1,4 @@
-import { fieldStates, overlayCenter, overlayPlaces, overlaySite } from './ownVersion';
+import { fieldStates, heldEmpty, overlayCenter, overlayPlaces, overlaySite } from './ownVersion';
 import { PLACE_FIELDS } from './suggestion';
 import type { DiveCenter, DiveSite, OwnVersion } from './types';
 
@@ -106,5 +106,26 @@ describe('fieldStates', () => {
     expect(older.get('position')).toBe('yours');
     const other = [{ placeId: 'other', fields: { name: 'Mine' } }];
     expect(fieldStates('site', site, v, other).get('name')).toBe('yours');
+  });
+});
+
+// #55, strip 3b's last frame: a field the diver emptied keeps its line where it stood.
+describe('heldEmpty', () => {
+  it('is a field the version holds with nothing in it: null, blank text, a list with no word', () => {
+    const v = version({ fields: { description: null, name: '  ', entry: [], alt_names: ['', '  '], country: 'HR' } });
+    expect(heldEmpty(v, 'description')).toBe(true);
+    expect(heldEmpty(v, 'name')).toBe(true);
+    expect(heldEmpty(v, 'entry')).toBe(true);
+    expect(heldEmpty(v, 'alt_names')).toBe(true);
+    expect(heldEmpty(v, 'country')).toBe(false);
+  });
+
+  it('is never a field the version does not hold, a number, the position, or no version at all', () => {
+    const v = version({ fields: { max_depth_m: 0, latitude: 1, longitude: 2, entry: ['boat'] } });
+    expect(heldEmpty(v, 'description')).toBe(false);
+    expect(heldEmpty(v, 'max_depth_m')).toBe(false);
+    expect(heldEmpty(v, 'entry')).toBe(false);
+    expect(heldEmpty(v, 'position')).toBe(false);
+    expect(heldEmpty(null, 'description')).toBe(false);
   });
 });

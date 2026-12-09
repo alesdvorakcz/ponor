@@ -1,3 +1,4 @@
+import { type ReactNode } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { FlatList, Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -5,20 +6,26 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DiveRow } from '../components/DiveRow';
 import { MapCard } from '../components/MapCard';
 import { CreditLines } from '../components/site/CreditLines';
+import { OwnVersionLine, publicPositionLine, publicValueLine } from '../components/place/OwnVersionLine';
 import { PlaceStateSection } from '../components/place/PlaceStateSection';
 import { PlaceTopWord } from '../components/place/PlaceTopWord';
 import { SuggestionSentLine } from '../components/place/SuggestionSentLine';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { placeStateOf } from '../domain/placeState';
+import { db } from '../db/client';
+import { dropOwnField } from '../db/placeVersions';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
+import { usePlaceVersion } from '../db/usePlaceVersion';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { divesWithCenter } from '../domain/centerDives';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { logbookStats } from '../domain/logbookStats';
 import { pointOf, waterTempRange } from '../domain/mapSites';
+import { heldEmpty, type OwnField } from '../domain/ownVersion';
 import { creditLines } from '../domain/sitePage';
+import { type DiveCenter } from '../domain/types';
 import { formatCoordinates, formatPlaceTokens, formatSiteSummary, unnamedCenter } from '../format/display';
 import { t, useT } from '../i18n';
 import { backToCenters } from '../navigation/leaveScreen';
@@ -119,27 +126,59 @@ function BackButton({ styles }: { styles: Styles }) {
   );
 }
 
+/** Text as the page shows it — as it was typed — and blank text as nothing. */
+function filled(value: string | null): string | null {
+  return value !== null && value.trim() !== '' ? value : null;
+}
+
+/**
+ * **How this page names and draws each field a diver can make their own** (#55, strip 3): the name a
+ * line says where it stands apart from its field (and a screen reader hears with the state), and the
+ * value as this page draws it — what *Public version* opens on the centre as held, `—` when it has
+ * none. One entry per field of `PLACE_FIELDS.center`; the position, a pair, is `publicPositionLine`'s.
+ */
+const CENTRE_FIELD_VIEW: Record<string, { name: () => string; drawn: (center: DiveCenter) => string | null }> = {
+  name: { name: () => t('newPlace.name'), drawn: (center) => filled(center.name) },
+  country: { name: () => t('field.country'), drawn: (center) => filled(center.country) },
+  website: { name: () => t('field.website'), drawn: (center) => filled(center.website) },
+  address: { name: () => t('field.address'), drawn: (center) => filled(center.address) },
+  phone: { name: () => t('field.phone'), drawn: (center) => filled(center.phone) },
+  email: { name: () => t('field.email'), drawn: (center) => filled(center.email) },
+  opening_hours: { name: () => t('field.openingHours'), drawn: (center) => filled(center.openingHours) },
+  services: { name: () => t('field.services'), drawn: (center) => formatPlaceTokens('services', center.services) },
+  agencies: { name: () => t('field.agenciesShort'), drawn: (center) => formatPlaceTokens('agencies', center.agencies) },
+  description: { name: () => t('field.description'), drawn: (center) => filled(center.description) },
+};
+
 /** One catalogue fact, in the row grammar §0.6 gives every label-and-value pair in the app
  * (`formField`/`formFieldRow`/`formFieldLabel`, read exactly as Settings and the Stats tab read
- * them). Not a new vocabulary for one screen. */
+ * them). Not a new vocabulary for one screen.
+ *
+ * **`under`** (#55): the line saying the row's field is the diver's own, under the value and before the
+ * next row's rule — the slot the site page's `FactRow` has, drawn after the row's box on the column. */
 function FactRow({
   label,
   value,
   mono = false,
+  under,
   styles,
 }: {
   label: string;
   value: string;
   mono?: boolean;
+  under?: ReactNode;
   styles: Styles;
 }) {
   return (
-    <View style={styles.formField}>
-      <View style={styles.formFieldRow}>
-        <Text style={styles.factLabel}>{label}</Text>
-        <Text style={mono ? styles.centerFactFigure : styles.centerFactValue}>{value}</Text>
+    <>
+      <View style={styles.formField}>
+        <View style={styles.formFieldRow}>
+          <Text style={styles.factLabel}>{label}</Text>
+          <Text style={mono ? styles.centerFactFigure : styles.centerFactValue}>{value}</Text>
+        </View>
       </View>
-    </View>
+      {under}
+    </>
   );
 }
 
@@ -163,6 +202,9 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
 
   const viewer = usePlaceViewer();
   const catalogue = useDiveCenters();
+  // #55: the place as held beside the diver's version of it, and which of its fields are theirs —
+  // asked above the not-found branch, so the hooks run in one order every render.
+  const own = usePlaceVersion('center', id ?? null);
   const { dives, numbers, resolved: logbookResolved, error: logbookError } = useDives();
   // Task 6's row sparkline map — its own hook, read alongside `useDives()` with neither of its
   // own `resolved`/`error` consulted: a failed sample-series read must not blank this screen
@@ -193,8 +235,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   // Every fact is absent on most centres this app creates (§2.3), so a cluster is drawn only when
   // the catalogue actually knows something for it — the same rule the dive detail applies to its
   // own clusters, rather than a heading standing over nothing. Text is shown as it was typed and
-  // blank text is nothing.
-  const filled = (value: string | null): string | null => (value !== null && value.trim() !== '' ? value : null);
+  // blank text is nothing (`filled`).
   const description = filled(center.description);
   const address = filled(center.address);
   const phone = filled(center.phone);
@@ -206,9 +247,43 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   // `openWebsite.ts` alone; a value they refuse is shown as text with nothing to press.
   const telHref = telUrl(phone);
   const mailHref = mailtoUrl(email);
-  const hasContact = [address, phone, email, hours, siteWeb, country].some((value) => value !== null);
   const services = formatPlaceTokens('services', center.services);
   const agencies = formatPlaceTokens('agencies', center.agencies);
+
+  // **The diver's own version** (#55, strip 3): the centre as held, which *Public version* opens, and
+  // a line under each field that is theirs — none until every read has answered.
+  const publicCentre = own.resolved && own.publicPlace?.id === center.id ? (own.publicPlace as DiveCenter) : null;
+  const ownLine = (field: OwnField, named = false): ReactNode => {
+    const state = own.states.get(field);
+    const view = CENTRE_FIELD_VIEW[field];
+    if (state === undefined || publicCentre === null || (field !== 'position' && view === undefined)) return null;
+    return (
+      <OwnVersionLine
+        key={`own-${field}`}
+        field={field}
+        name={view?.name() ?? t('newPlace.position')}
+        named={named}
+        state={state}
+        publicText={
+          view === undefined ? publicPositionLine(publicCentre, center, units) : publicValueLine(view.drawn(publicCentre))
+        }
+        // At once, with no question (strip 3); the line goes when the live read answers. A failed write
+        // leaves the version as it was, and the line still says so.
+        onUsePublic={() => {
+          dropOwnField(db, 'center', center.id, field).catch(() => {});
+        }}
+        scheme={scheme}
+      />
+    );
+  };
+  // A field the page draws nothing for keeps its line, named, where it stood — only when the diver
+  // emptied it; its section stays for it.
+  const emptied = (field: OwnField) => publicCentre !== null && own.states.has(field) && heldEmpty(own.version, field);
+  const emptiedLine = (field: OwnField): ReactNode => (emptied(field) ? ownLine(field, true) : null);
+  const hasContact =
+    [address, phone, email, hours, siteWeb, country].some((value) => value !== null) ||
+    ['address', 'phone', 'email', 'opening_hours', 'website', 'country'].some(emptied);
+  const hasServices = services !== null || agencies !== null || emptied('services') || emptied('agencies');
 
   /**
    * What the page says about the diver's own dives with this centre, or nothing at all while
@@ -236,6 +311,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   const header = (
     <View>
       <Text style={styles.centerHeading}>{centerLabel(center)}</Text>
+      {ownLine('name')}
       {/* After *Send suggestion* (#54): under the head, once, until the diver leaves. */}
       <SuggestionSentLine scheme={scheme} kind="center" placeId={center.id} />
       {/* **Where it stands** (#54): the diver's own place that is not public yet says so, under the
@@ -257,17 +333,27 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
           (domain/logbook.ts), the same sentence four other screens say about the same event. */}
       {logbookError !== undefined && <Text style={styles.centerSummary}>{logbookUnreadable()}</Text>}
       {/* The description (#31) comes first, under the page's own lines; newlines kept, no cut. */}
-      {description !== null && <Text style={styles.centerDescription}>{description}</Text>}
+      {description !== null ? (
+        <>
+          <Text style={styles.centerDescription}>{description}</Text>
+          {ownLine('description')}
+        </>
+      ) : (
+        emptiedLine('description')
+      )}
       {/* **"Show on map"** (issue #21) — the dive detail's card, under the description where the
           design canvas draws it, and only for a centre with a position a map can show (`pointOf`).
           It opens Ponor's map pointed at this centre (`platform/showOnMap.ts`), its outlined mark inverted. */}
       {point !== null && coordinates !== null && (
-        <MapCard
-          styles={styles}
-          scheme={scheme}
-          coordinates={coordinates}
-          onPress={() => showOnMap({ kind: 'center', id: center.id, overItsPage: true }, point, centerLabel(center))}
-        />
+        <>
+          <MapCard
+            styles={styles}
+            scheme={scheme}
+            coordinates={coordinates}
+            onPress={() => showOnMap({ kind: 'center', id: center.id, overItsPage: true }, point, centerLabel(center))}
+          />
+          {ownLine('position')}
+        </>
       )}
       {hasContact && (
         <View>
@@ -275,52 +361,80 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
           {/* Each of the three links is a press only when its text passed its owner's test; a
               phone of "ask at the bar" is a fact to read, and nothing is handed to `openURL`
               that was built from text that failed. */}
-          {address !== null && (
+          {address !== null ? (
             <LinkRow
               label={t('field.address')}
               value={address}
               onOpen={() => openAddressInMaps(address)}
               announce={t('centre.showAddress', { address })}
+              under={ownLine('address')}
               styles={styles}
             />
+          ) : (
+            emptiedLine('address')
           )}
-          {phone !== null && (
+          {phone !== null ? (
             <LinkRow
               label={t('field.phone')}
               value={phone}
               onOpen={telHref === null ? null : () => void openContactUrl(telHref)}
               announce={t('centre.call', { phone })}
               mono
+              under={ownLine('phone')}
               styles={styles}
             />
+          ) : (
+            emptiedLine('phone')
           )}
-          {email !== null && (
+          {email !== null ? (
             <LinkRow
               label={t('field.email')}
               value={email}
               onOpen={mailHref === null ? null : () => void openContactUrl(mailHref)}
               announce={t('centre.mail', { email })}
+              under={ownLine('email')}
               styles={styles}
             />
+          ) : (
+            emptiedLine('email')
           )}
-          {hours !== null && <FactRow label={t('field.openingHours')} value={hours} styles={styles} />}
-          {siteWeb !== null && (
+          {hours !== null ? (
+            <FactRow label={t('field.openingHours')} value={hours} under={ownLine('opening_hours')} styles={styles} />
+          ) : (
+            emptiedLine('opening_hours')
+          )}
+          {siteWeb !== null ? (
             <LinkRow
               label={t('field.website')}
               value={siteWeb}
               onOpen={isOpenableWebsite(siteWeb) ? () => void openWebsite(siteWeb) : null}
               announce={t('common.open', { name: siteWeb })}
+              under={ownLine('website')}
               styles={styles}
             />
+          ) : (
+            emptiedLine('website')
           )}
-          {country !== null && <FactRow label={t('field.country')} value={country} styles={styles} />}
+          {country !== null ? (
+            <FactRow label={t('field.country')} value={country} under={ownLine('country')} styles={styles} />
+          ) : (
+            emptiedLine('country')
+          )}
         </View>
       )}
-      {(services !== null || agencies !== null) && (
+      {hasServices && (
         <View>
           <Text style={styles.centerSectionTitle}>{t('place.services')}</Text>
-          {services !== null && <FactRow label={t('field.services')} value={services} styles={styles} />}
-          {agencies !== null && <FactRow label={t('field.agenciesShort')} value={agencies} styles={styles} />}
+          {services !== null ? (
+            <FactRow label={t('field.services')} value={services} under={ownLine('services')} styles={styles} />
+          ) : (
+            emptiedLine('services')
+          )}
+          {agencies !== null ? (
+            <FactRow label={t('field.agenciesShort')} value={agencies} under={ownLine('agencies')} styles={styles} />
+          ) : (
+            emptiedLine('agencies')
+          )}
         </View>
       )}
       {myDives.length > 0 && <Text style={styles.centerSectionTitle}>{t('place.yourDives')}</Text>}
@@ -380,6 +494,10 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
  * the website row never had one. It announces what a press will do (`Call +385 21 555 0123`,
  * `Open <address>`) rather than the text alone — §0.6's rule for every navigation row on
  * Settings, where "a row announced as a bare name says nothing about where a tap would land".
+ *
+ * **`under`** (#55): `FactRow`'s slot — the line saying the field is the diver's own. It stands after
+ * the link, never inside it: a control inside a link is one a screen reader cannot reach, and a press
+ * meant for the line must not call the number.
  */
 function LinkRow({
   label,
@@ -387,6 +505,7 @@ function LinkRow({
   onOpen,
   announce,
   mono = false,
+  under,
   styles,
 }: {
   label: string;
@@ -394,15 +513,19 @@ function LinkRow({
   onOpen: (() => void) | null;
   announce: string;
   mono?: boolean;
+  under?: ReactNode;
   styles: Styles;
 }) {
-  if (onOpen === null) return <FactRow label={label} value={value} mono={mono} styles={styles} />;
+  if (onOpen === null) return <FactRow label={label} value={value} mono={mono} under={under} styles={styles} />;
   return (
-    <Pressable style={styles.formField} onPress={onOpen} accessibilityRole="link" accessibilityLabel={announce}>
-      <View style={styles.formFieldRow}>
-        <Text style={styles.factLabel}>{label}</Text>
-        <Text style={mono ? styles.centerFactFigure : styles.centerFactValue}>{value}</Text>
-      </View>
-    </Pressable>
+    <>
+      <Pressable style={styles.formField} onPress={onOpen} accessibilityRole="link" accessibilityLabel={announce}>
+        <View style={styles.formFieldRow}>
+          <Text style={styles.factLabel}>{label}</Text>
+          <Text style={mono ? styles.centerFactFigure : styles.centerFactValue}>{value}</Text>
+        </View>
+      </Pressable>
+      {under}
+    </>
   );
 }

@@ -103,3 +103,21 @@ export function fieldStates(
   }
   return states;
 }
+
+/**
+ * **Whether the diver emptied `field` for themselves** (#55, strip 3b's last frame): the version holds
+ * it, and holds nothing in it — no value, blank text, or a list with no word in it (the Suggest form
+ * clears anything but the name and the position). The place's page keeps such a field's line where the
+ * field stood, named, though it draws nothing else for it, so the diver can take the public value back;
+ * a field the page leaves out for any other reason has no line. The position is never emptied.
+ */
+export function heldEmpty(version: OwnVersion | null, field: OwnField): boolean {
+  if (version === null || field === 'position' || !Object.prototype.hasOwnProperty.call(version.fields, field)) {
+    return false;
+  }
+  const value = version.fields[field];
+  if (value === null || value === undefined) return true;
+  if (typeof value === 'string') return value.trim() === '';
+  if (Array.isArray(value)) return value.every((item) => typeof item !== 'string' || item.trim() === '');
+  return false;
+}

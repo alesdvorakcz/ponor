@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,19 +14,24 @@ import { SectionSources } from '../components/site/SectionSources';
 import { SourcedText } from '../components/site/SourceRefs';
 import { SourcesSection } from '../components/site/SourcesSection';
 import { TextListSection } from '../components/site/TextListSection';
+import { OwnVersionLine, publicPositionLine, publicValueLine } from '../components/place/OwnVersionLine';
 import { PlaceStateSection } from '../components/place/PlaceStateSection';
 import { PlaceTopWord } from '../components/place/PlaceTopWord';
 import { SuggestionSentLine } from '../components/place/SuggestionSentLine';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { placeStateOf } from '../domain/placeState';
+import { db } from '../db/client';
+import { dropOwnField } from '../db/placeVersions';
 import { useDiveRegions } from '../db/useDiveRegions';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { useDiveSites } from '../db/useDiveSites';
+import { usePlaceVersion } from '../db/usePlaceVersion';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { logbookStats } from '../domain/logbookStats';
 import { pointOf, waterTempRange } from '../domain/mapSites';
+import { heldEmpty, type OwnField } from '../domain/ownVersion';
 import { salinityFor, SITE_DEFAULT_FIELDS, siteDefaultValue, type SiteDefaultField } from '../domain/siteDefaults';
 import { type SiteDetails } from '../domain/siteDetails';
 import { divesAtSite } from '../domain/siteDives';
@@ -36,11 +41,14 @@ import {
   diveSummaryShown,
   knownSources,
   markCards,
+  OWN_FIELD_ROWS,
+  ownRows,
   regionLineParts,
   sectionSources,
   showsAllDivesRow,
   showsQuietLine,
   variantsFor,
+  withoutOwnRows,
   type SiteRow,
 } from '../domain/sitePage';
 import { type DiveSite, type Salinity, type WaterBody } from '../domain/types';
@@ -50,6 +58,7 @@ import {
   formatCoordinates,
   formatAltitude,
   formatPlaceToken,
+  formatPlaceTokens,
   formatRegionLine,
   formatSalinity,
   formatSiteRange,
@@ -220,6 +229,52 @@ function salinityLine(site: DiveSite): string | null {
   return salinity === null ? null : formatSalinity(salinity as Salinity);
 }
 
+/** Text as the page draws it — as written — and blank text as nothing. */
+function said(text: string | null): string | null {
+  return text !== null && text.trim() !== '' ? text : null;
+}
+
+/** The water body as its tile words it, by the prefill's own reading (`siteDefaultValue`). */
+function waterBodyWord(site: DiveSite): string | null {
+  const body = siteDefaultValue(site, 'waterBody');
+  return body === null ? null : (formatWaterBody(body as WaterBody) ?? body);
+}
+
+/**
+ * **How this page names and draws each field a diver can make their own** (#55, strip 3): the name
+ * a line says where it stands apart from its field (and a screen reader hears with the state), and the
+ * value as this page draws it — what *Public version* opens on the place as held, `—` when it has none.
+ * One entry per field of `PLACE_FIELDS.site`; the position, a pair, is worded by `publicPositionLine`.
+ */
+const SITE_FIELD_VIEW: Record<string, { name: () => string; drawn: (site: DiveSite, units: UnitSystem) => string | null }> = {
+  name: { name: () => t('newPlace.name'), drawn: (site) => said(site.name) },
+  country: { name: () => t('field.country'), drawn: (site) => formatRegionLine(site.country, null) },
+  description: { name: () => t('field.description'), drawn: (site) => said(site.description) },
+  site_types: { name: () => t('field.siteTypes'), drawn: (site) => formatPlaceTokens('siteTypes', site.siteTypes) },
+  water_body: { name: PREFILL_ROW_LABEL.waterBody, drawn: waterBodyWord },
+  entry: { name: PREFILL_ROW_LABEL.entry, drawn: (site) => formatPlaceTokens('entry', site.entry) },
+  suitable_for: { name: () => t('field.suitableFor'), drawn: (site) => formatSuitableFor(site.suitableFor) },
+  max_depth_m: {
+    name: () => t('field.siteDepth'),
+    drawn: (site, units) => formatSiteRange(site.minDepthM, site.maxDepthM, 'depth', units),
+  },
+  altitude_m: { name: () => t('field.altitude'), drawn: (site, units) => formatAltitude(site.altitudeM, units) },
+  wreck_name: { name: () => t('field.wreckName'), drawn: (site) => formatWreck(site.wreckName, null) },
+  wreck_sunk_year: { name: () => t('field.wreckSunkYear'), drawn: (site) => formatWreck(null, site.wreckSunkYear) },
+  salinity: { name: PREFILL_ROW_LABEL.salinity, drawn: salinityLine },
+  alt_names: { name: () => t('field.altNames'), drawn: (site) => formatAltNames(site.altNames) },
+};
+
+/**
+ * **Before the diver's version is read, every field research describes counts as theirs** (#55, strip
+ * 3b): the row on screen may already be their version (`useDiveSites` overlays it), and research's
+ * marks describe the public value — so none is drawn until the read says which fields are public.
+ */
+const UNREAD_OWN_FIELDS: ReadonlySet<OwnField> = new Set(Object.keys(OWN_FIELD_ROWS));
+
+/** The line under a field that is the diver's own, or nothing; `named` where it stands apart. */
+type OwnLineOf = (field: OwnField, named?: boolean) => ReactNode;
+
 /**
  * **The site's tiles** (issue #6): its types, its water body and its ways in, each its drawing, its
  * word and its field, as the dive detail's conditions are. The water body by the prefill's own rule
@@ -366,6 +421,8 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
   // Only for a place this phone holds: a stale link to a merged place asks the server nothing.
   const detailsState = useSiteDetails(site?.id);
   const regions = useDiveRegions();
+  // #55: the place as held beside the diver's version of it, and which of its fields are theirs.
+  const own = usePlaceVersion('site', id ?? null);
 
   if (site === undefined) {
     return (
@@ -404,7 +461,39 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
   const point = pointOf(site);
   const state = placeStateOf(site, viewer);
   const coordinates = formatCoordinates(site.latitude, site.longitude);
-  const description = site.description !== null && site.description.trim() !== '' ? site.description : null;
+  const description = said(site.description);
+
+  // **The diver's own version** (#55, strip 3): the place as held, which *Public version* opens, and
+  // the fields that are theirs — none until every read has answered, and for research's marks every
+  // field it describes until then (`UNREAD_OWN_FIELDS`).
+  const publicSite = own.resolved && own.publicPlace?.id === site.id ? (own.publicPlace as DiveSite) : null;
+  const ownFields: ReadonlySet<OwnField> = own.resolved ? new Set(own.states.keys()) : UNREAD_OWN_FIELDS;
+  const mine = ownRows(ownFields);
+  const ownLine: OwnLineOf = (field, named = false) => {
+    const state = own.states.get(field);
+    const view = SITE_FIELD_VIEW[field];
+    if (state === undefined || publicSite === null || (field !== 'position' && view === undefined)) return null;
+    return (
+      <OwnVersionLine
+        key={`own-${field}`}
+        field={field}
+        name={view?.name() ?? t('newPlace.position')}
+        named={named}
+        state={state}
+        publicText={
+          view === undefined ? publicPositionLine(publicSite, site, units) : publicValueLine(view.drawn(publicSite, units))
+        }
+        // At once, with no question (strip 3); the line goes when the live read answers. A failed write
+        // leaves the version as it was, and the line still says so.
+        onUsePublic={() => {
+          dropOwnField(db, 'site', site.id, field).catch(() => {});
+        }}
+        scheme={scheme}
+      />
+    );
+  };
+  // A field the page draws nothing for keeps its line, named, only when the diver emptied it.
+  const emptiedLine: OwnLineOf = (field) => (heldEmpty(own.version, field) ? ownLine(field, true) : null);
 
   // The document the page draws from: a fresh answer, or the phone's copy; none while it is on its
   // way or could not be had. `offlineCopyAt` is the copy's age when the fresh ask failed.
@@ -427,6 +516,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
   const header = (
     <View>
       <Text style={styles.siteHeading}>{siteLabel(site)}</Text>
+      {ownLine('name')}
       {/* **The region line** (#93): the country in the app's language and the region's English
           name. It opens the Sites directory filtered to the region — a 26 pt line made a 48 pt
           target by slop (`SITE_REGION_HIT_SLOP`) — and is only words when there is no region. */}
@@ -446,6 +536,8 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
             <Text style={styles.siteRegion}>{regionLine}</Text>
           </View>
         ))}
+      {/* The country is drawn by the region line, so its line stands under it, named (#55). */}
+      {ownLine('country', true)}
       {/* After *Send suggestion* (#54): under the head, once, until the diver leaves. */}
       <SuggestionSentLine scheme={scheme} kind="site" placeId={site.id} />
       {/* **Where it stands** (#54): the diver's own place that is not public yet says so, under the
@@ -474,25 +566,34 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
       {/* The description (#31) comes first, under the page's own lines: what a diver opened the
           page to read. Only when it says something; its newlines are the author's and nothing
           cuts it short. Its sources are raised after it once the document is here (#93). */}
-      {description !== null && (
-        <SourcedText
-          text={description}
-          numbers={knownSources(details?.fieldSources.description ?? [], listed)}
-          style={styles.siteDescription}
-          styles={styles}
-        />
+      {description !== null ? (
+        <>
+          <SourcedText
+            text={description}
+            // The diver's own words carry no numbers: they would credit web pages with them (#55, 3b).
+            numbers={mine.has('description') ? [] : knownSources(details?.fieldSources.description ?? [], listed)}
+            style={styles.siteDescription}
+            styles={styles}
+          />
+          {ownLine('description')}
+        </>
+      ) : (
+        emptiedLine('description')
       )}
       {/* **"Show on map"** (issue #21) — the dive detail's card, under the description where the
           design canvas draws it, and only for a site with a position a map can show (`pointOf`).
           It opens Ponor's map pointed at this site (`platform/showOnMap.ts`), selecting the diver's own mark where they have dived it — that is the mark
           standing there (`domain/mapFocus.ts`). */}
       {point !== null && coordinates !== null && (
-        <MapCard
-          styles={styles}
-          scheme={scheme}
-          coordinates={coordinates}
-          onPress={() => showOnMap({ kind: 'site', id: site.id, overItsPage: true }, point, siteLabel(site))}
-        />
+        <>
+          <MapCard
+            styles={styles}
+            scheme={scheme}
+            coordinates={coordinates}
+            onPress={() => showOnMap({ kind: 'site', id: site.id, overItsPage: true }, point, siteLabel(site))}
+          />
+          {ownLine('position')}
+        </>
       )}
       {/* **The quiet line** (#93, strip 7): only a place known to have detail, with no copy here and
           a fetch that failed. Nothing in its place while the fetch is still running. Its words name
@@ -506,7 +607,17 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
           <TextListSection title={t('site.hazards')} items={details.hazards} listed={listed} styles={styles} />
         </>
       )}
-      <SiteFacts site={site} details={details} listed={listed} units={units} styles={styles} scheme={scheme} />
+      <SiteFacts
+        site={site}
+        details={details}
+        listed={listed}
+        ownFields={ownFields}
+        ownLine={ownLine}
+        emptiedLine={emptiedLine}
+        units={units}
+        styles={styles}
+        scheme={scheme}
+      />
       {details !== null && details.history !== null && (
         <View>
           <Text style={styles.siteSectionTitle}>{t('site.history')}</Text>
@@ -610,6 +721,12 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
  * where we have no rating of our own; a disputed row (depth, wreck year) with its variants line, a
  * disputed water body with one line under the tiles; and one *Sources* line after the note.
  *
+ * **Since #55**: a field that is the diver's own has its line — the tiles' fields under the tiles,
+ * named, one line each; a row's inside the row, under its value (the wreck's two fields named, since
+ * the row holds both); a field the diver emptied, named, where its row stood. Such a field carries none
+ * of research's marks — no variants line, no sources' wording — and its sources leave the *Sources*
+ * line (`ownRows`, `withoutOwnRows`: domain/sitePage.ts is the one reader of which).
+ *
  * **The cluster and the note are absent when they hold nothing**, which is the shape §0.6 requires on
  * the dive detail and `DiveCenterScreen` already follows: a heading over zero rows is worse than no
  * heading. §5 asks a new site only for a name, so a row that draws no cluster is the ordinary shape
@@ -621,6 +738,9 @@ function SiteFacts({
   site,
   details,
   listed,
+  ownFields,
+  ownLine,
+  emptiedLine,
   units,
   styles,
   scheme,
@@ -628,6 +748,10 @@ function SiteFacts({
   site: DiveSite;
   details: SiteDetails | null;
   listed: ReadonlySet<number>;
+  /** The fields that are the diver's own (#55): they carry no research mark. */
+  ownFields: ReadonlySet<OwnField>;
+  ownLine: OwnLineOf;
+  emptiedLine: OwnLineOf;
   units: UnitSystem;
   styles: Styles;
   scheme: ColorScheme;
@@ -636,11 +760,13 @@ function SiteFacts({
   // its drawing and its word, as the dive detail's conditions are; see `siteTiles`.
   const tiles = siteTiles(site);
   const body = siteDefaultValue(site, 'waterBody');
+  const mine = ownRows(ownFields);
   const variantsOf = (row: 'siteDepth' | 'wreck', shown: { min: number | null; max: number | null } | null) => {
-    const figures = details === null ? null : variantsFor(row, details, shown);
+    const figures = details === null || mine.has(row) ? null : variantsFor(row, details, shown);
     return figures === null ? null : formatVariants(figures, row, units);
   };
-  const bodyFigures = details === null || body === null ? null : variantsFor('waterBody', details, null);
+  const bodyFigures =
+    details === null || body === null || mine.has('waterBody') ? null : variantsFor('waterBody', details, null);
   const bodyVariants =
     bodyFigures === null
       ? null
@@ -648,35 +774,60 @@ function SiteFacts({
 
   // The sources' own wording for the level (`source_level`), shown whenever research found one —
   // under our rating, or under the label alone where we have none (14 places today).
-  const sourceLevel = details?.sourceLevel?.text ?? null;
+  const sourceLevel = mine.has('suitableFor') ? null : (details?.sourceLevel?.text ?? null);
   const suitable = formatSuitableFor(site.suitableFor) ?? (sourceLevel === null ? null : '');
   const depth = formatSiteRange(site.minDepthM, site.maxDepthM, 'depth', units);
   const wreck = formatWreck(site.wreckName, site.wreckSunkYear);
 
   // The canvas's order, each row only when it holds something (§1); `row` is what research field
-  // it rests on, for the *Sources* line (none for altitude and salinity, which research has not).
+  // it rests on, for the *Sources* line (none for altitude and salinity, which research has not), and
+  // `fields` the ones a diver can make their own (#55).
   const facts = [
-    { row: 'suitableFor', label: t('field.suitableFor'), value: suitable, under: sourceLevel },
+    { row: 'suitableFor', fields: ['suitable_for'], label: t('field.suitableFor'), value: suitable, under: sourceLevel },
     // **"Site depth", never "Depth"** — §6's own parenthesis, and the summary line a few points
     // above is already showing the diver's deepest dive here. A range since #93, ink, no band (§0.1).
     {
       row: 'siteDepth',
+      fields: ['max_depth_m'],
       label: t('field.siteDepth'),
       value: depth,
       under: depth === null ? null : variantsOf('siteDepth', { min: site.minDepthM, max: site.maxDepthM }),
     },
     // A height above sea level, not a depth: whole units, signed, ink — no band colour (§0.1).
-    { row: null, label: t('field.altitude'), value: formatAltitude(site.altitudeM, units), under: null },
-    { row: 'wreck', label: t('field.wreck'), value: wreck, under: wreck === null ? null : variantsOf('wreck', null) },
+    { row: null, fields: ['altitude_m'], label: t('field.altitude'), value: formatAltitude(site.altitudeM, units), under: null },
+    {
+      row: 'wreck',
+      fields: ['wreck_name', 'wreck_sunk_year'],
+      label: t('field.wreck'),
+      value: wreck,
+      under: wreck === null ? null : variantsOf('wreck', null),
+    },
     // The salinity, the one of the three with no shape to draw; the water body and the ways in are
     // tiles above (issue #6), and the note says when any of them is a default.
-    { row: null, label: PREFILL_ROW_LABEL.salinity(), value: salinityLine(site), under: null },
-    { row: 'altNames', label: t('field.altNames'), value: formatAltNames(site.altNames), under: null },
-  ] satisfies { row: SiteRow | null; label: string; value: string | null; under: string | null }[];
+    { row: null, fields: ['salinity'], label: PREFILL_ROW_LABEL.salinity(), value: salinityLine(site), under: null },
+    { row: 'altNames', fields: ['alt_names'], label: t('field.altNames'), value: formatAltNames(site.altNames), under: null },
+  ] satisfies { row: SiteRow | null; fields: OwnField[]; label: string; value: string | null; under: string | null }[];
   const shownFacts = facts.filter((fact): fact is (typeof facts)[number] & { value: string } => fact.value !== null);
   const note = prefillNote(site);
 
-  if (shownFacts.length === 0 && tiles.length === 0) return null;
+  // #55: the tiles' fields' lines under the tiles, named, one each — a field the diver emptied
+  // included; a row's inside it, under its value; an emptied row's where it stood, named.
+  const tileLines = (
+    [
+      ['site_types', wordsOf(site.siteTypes).length > 0],
+      ['water_body', body !== null],
+      ['entry', wordsOf(site.entry).length > 0],
+    ] as const
+  ).map(([field, drawn]) => (drawn ? ownLine(field, true) : emptiedLine(field)));
+  const rows = facts.map((fact) => ({
+    fact,
+    lines: fact.fields.map((field) => (fact.value === null ? emptiedLine(field) : ownLine(field, fact.fields.length > 1))),
+  }));
+  const hasLine = (lines: ReactNode[]) => lines.some((line) => line !== null);
+
+  if (shownFacts.length === 0 && tiles.length === 0 && !hasLine(tileLines) && !rows.some((row) => hasLine(row.lines))) {
+    return null;
+  }
 
   const shownRows: SiteRow[] = [
     ...(wordsOf(site.siteTypes).length > 0 ? (['siteTypes'] as const) : []),
@@ -690,9 +841,21 @@ function SiteFacts({
       <Text style={styles.siteSectionTitle}>{t('site.facts')}</Text>
       <ConditionTiles tiles={tiles} scheme={scheme} />
       {bodyVariants !== null && <Text style={styles.tileVariantLine}>{bodyVariants}</Text>}
-      {shownFacts.map((fact) => (
-        <FactRow key={fact.label} label={fact.label} value={fact.value} under={fact.under} styles={styles} />
-      ))}
+      {tileLines}
+      {rows.map(({ fact, lines }) =>
+        fact.value === null ? (
+          <Fragment key={fact.label}>{lines}</Fragment>
+        ) : (
+          <FactRow
+            key={fact.label}
+            label={fact.label}
+            value={fact.value}
+            under={fact.under}
+            own={hasLine(lines) ? lines : undefined}
+            styles={styles}
+          />
+        ),
+      )}
       {/* One sentence under the cluster rather than a mark on each row — §0.6's own reasoning about
           the carried-over return mark applied one screen over: a second symbol is new vocabulary
           for a single case, and this case has a sentence's worth to say. */}
@@ -701,7 +864,10 @@ function SiteFacts({
           <Text style={styles.siteFactsNoteText}>{note}</Text>
         </View>
       )}
-      <SectionSources numbers={sectionSources(details?.fieldSources, shownRows, listed)} styles={styles} />
+      <SectionSources
+        numbers={sectionSources(details?.fieldSources, withoutOwnRows(shownRows, ownFields), listed)}
+        styles={styles}
+      />
     </View>
   );
 }

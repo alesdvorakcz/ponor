@@ -385,6 +385,16 @@ const SITE_REGION_PAD = 5;
 const SITE_REGION_SLOP = (48 - SITE_REGION_LINE - 2 * SITE_REGION_PAD) / 2;
 export const SITE_REGION_HIT_SLOP = { top: SITE_REGION_SLOP, bottom: SITE_REGION_SLOP } as const;
 
+/**
+ * **The line under a field that is the diver's own** (#55, strip 3): a 22 pt row — the state, and
+ * *Public version* with its chevron at the end — made §0.5's 48 by slop, as the region line is,
+ * because a 48 pt line would part a field from the line about it. `OwnVersionLine` hands the slop to
+ * the row's `Pressable`; styles.test.ts names the exemption and requires the slop to be there.
+ */
+const OWN_VERSION_ROW = 22;
+const OWN_VERSION_SLOP = (48 - OWN_VERSION_ROW) / 2;
+export const OWN_VERSION_HIT_SLOP = { top: OWN_VERSION_SLOP, bottom: OWN_VERSION_SLOP } as const;
+
 function build(scheme: ColorScheme) {
   const theme = themeFor(scheme);
 
@@ -5752,6 +5762,55 @@ function build(scheme: ColorScheme) {
       lineHeight: 17,
       color: theme.fg,
     },
+    // **The line under a field that is the diver's own** (#55, strip 3's pick A): the field's state in
+    // muted mono and, at its end, *Public version* in ink with §0.6's chevron, which opens the public
+    // value in place, set in from a 1.5 `border` rule, and — for a field that is the diver's and not
+    // waiting — *Use the public version*, the outlined button the column's width. No colour (§0.1).
+    // The block: the column's inset, 10 under, 8 between the row and what it opens.
+    ownVersionLine: {
+      paddingHorizontal: CONTENT_INSET,
+      paddingBottom: 10,
+      gap: 8,
+    },
+    // The row: 22 tall, the state and the control at its ends — a control by `OWN_VERSION_HIT_SLOP`.
+    ownVersionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      minHeight: OWN_VERSION_ROW,
+    },
+    // Mono 11.5 on 16, muted: `monoAside`, the *was …* line's family, wrapping before the control.
+    ownVersionState: {
+      ...monoAside,
+      flexShrink: 1,
+    },
+    // *Public version*, 6 to its chevron (`disclosureChevron`, the one drawing).
+    ownVersionControl: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    ownVersionControlLabel: {
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: theme.fg,
+    },
+    // Opened: *public {value}*, mono 11.5 on 16 in ink, 12 in from a 1.5 `border` rule.
+    ownVersionPublic: {
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: theme.fg,
+      paddingLeft: 12,
+      borderLeftWidth: 1.5,
+      borderLeftColor: theme.border,
+    },
+    // *Use the public version*: the outlined button's own keys, 8 above (the block's gap), stretched
+    // to the column.
+    ownVersionUse: outlinedAction,
+    ownVersionUseLabel: outlinedActionLabel,
     // **A text's raised source numbers** (strip 2): mono 9.5 muted, after the text's last word. A
     // nested `Text` cannot be offset on iOS, so the numbers ride in an inline `View` inside the
     // paragraph, raised by a transform that moves the drawing and not the line (`sourceRefText`

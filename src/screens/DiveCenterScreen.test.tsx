@@ -15,12 +15,16 @@ import { assignDiveNumbers } from '../domain/diveNumber';
 import { dive } from '../domain/diveFixture';
 import { type ProfilePoint } from '../domain/profile';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
-import { type Dive, type DiveCenter } from '../domain/types';
+import { type Dive, type DiveCenter, type OwnVersion } from '../domain/types';
 import { en } from '../i18n/en';
 import { setActiveLanguage } from '../i18n';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { setPlaceSharing } from '../db/catalogue';
 import { useTrusted } from '../db/useTrusted';
+import { dropOwnField } from '../db/placeVersions';
+import { usePlaceVersion } from '../db/usePlaceVersion';
+import { fieldStates, overlayCenter } from '../domain/ownVersion';
+import { markSuggestionSent } from '../domain/suggestion';
 import { unnamedCenter } from '../format/display';
 import { openAddressInMaps } from '../platform/mapsLink';
 import { openContactUrl } from '../platform/openContact';
@@ -36,6 +40,13 @@ jest.mock('../cloud/usePlaceViewer', () => ({ usePlaceViewer: jest.fn() }));
 jest.mock('../db/useTrusted', () => ({ useTrusted: jest.fn() }));
 jest.mock('../db/catalogue', () => ({ setPlaceSharing: jest.fn() }));
 jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
+// #55: the place as held beside the diver's version and its fields' states, and the one write *Use the
+// public version* makes — `usePlaceVersion.test.ts` and `placeVersions.test.ts` prove the read and the write.
+jest.mock('../db/usePlaceVersion', () => ({ usePlaceVersion: jest.fn() }));
+jest.mock('../db/placeVersions', () => ({
+  ...jest.requireActual('../db/placeVersions'),
+  dropOwnField: jest.fn(),
+}));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 // Task 6's row sparkline map — its own hook, mocked on its own for the same reason `useDives`
 // above is: a live database read this screen must be renderable without.
@@ -80,6 +91,8 @@ const mockParams = useLocalSearchParams as jest.MockedFunction<typeof useLocalSe
 const mockOpenWebsite = openWebsite as jest.MockedFunction<typeof openWebsite>;
 const mockOpenContactUrl = openContactUrl as jest.MockedFunction<typeof openContactUrl>;
 const mockOpenAddressInMaps = openAddressInMaps as jest.MockedFunction<typeof openAddressInMaps>;
+const mockPlaceVersion = usePlaceVersion as jest.MockedFunction<typeof usePlaceVersion>;
+const mockDropOwnField = dropOwnField as jest.MockedFunction<typeof dropOwnField>;
 
 /**
  * **A centre in the shape M2o actually writes: a name and nothing else.**
@@ -147,6 +160,10 @@ beforeEach(() => {
   mockSetSharing.mockReset();
   mockSetSharing.mockResolvedValue(undefined);
   (router.push as jest.Mock).mockClear();
+  // A place the diver keeps no version of: the page as it was before #55.
+  mockPlaceVersion.mockReturnValue({ version: null, publicPlace: null, states: new Map(), resolved: true });
+  mockDropOwnField.mockReset();
+  mockDropOwnField.mockResolvedValue(undefined);
 });
 
 function allNodes(t: RenderResult) {
@@ -788,5 +805,178 @@ describe('a center’s state and the top row', () => {
     await press('Suggest a correction');
     expect(router.push).toHaveBeenCalledWith('/center/c1/suggest');
     expect(screen.queryByRole('button', { name: 'Sign in or create an account' })).toBeNull();
+  });
+});
+
+// --- #55: a line under each field that is the diver's (strip 3's pick A) ------------------------
+
+/** The diver's version laid over `publicCentre`, as the page's two reads hand it over (the real overlay
+ * and `fieldStates`). */
+function withVersion(version: OwnVersion | null, publicCentre: DiveCenter = nautica()) {
+  mockUseDiveCenters.mockReturnValue(catalogueState([overlayCenter(publicCentre, version)]));
+  mockPlaceVersion.mockReturnValue({
+    version,
+    publicPlace: publicCentre,
+    states: version === null ? new Map() : fieldStates('center', publicCentre, version, []),
+    resolved: true,
+  });
+}
+
+const mineOf = (fields: Record<string, unknown>, waiting: Record<string, string> = {}): OwnVersion => ({
+  id: 'c1',
+  kind: 'center',
+  fields,
+  waiting,
+});
+
+/** The brief's centre: the diver's own opening hours, and a phone number suggested and waiting. */
+const NAUTICA_MINE = mineOf({ opening_hours: 'Daily 7–20', phone: '+385 21 555 9999' }, { phone: 'sg-1' });
+
+const centreLines = (t: RenderResult) => {
+  const wanted = makeStyles('light').ownVersionState;
+  return allNodes(t)
+    .filter((n) => n.type === 'Text' && [n.props?.style].flat(5).includes(wanted))
+    .map((n) => n.children.join(''));
+};
+const publicTexts = (t: RenderResult) => {
+  const wanted = makeStyles('light').ownVersionPublic;
+  return allNodes(t)
+    .filter((n) => n.type === 'Text' && [n.props?.style].flat(5).includes(wanted))
+    .map((n) => n.children.join(''));
+};
+const openLine = (name: string) => fireEvent.press(screen.getByRole('button', { name: `${name}, Public version` }));
+
+describe('the diver’s own version on the centre’s page', () => {
+  it('each field that is the diver’s has its line inside its row, under the value', async () => {
+    withVersion(NAUTICA_MINE);
+    const t = await show();
+    const lines = textIn(t);
+    const after = (text: string) => lines[lines.indexOf(text) + 1];
+    expect(after('+385 21 555 9999')).toBe('yours · waiting for approval');
+    expect(after('Daily 7–20')).toBe('yours');
+    expect(centreLines(t)).toEqual(['yours · waiting for approval', 'yours']);
+  });
+
+  it('draws the name, the description, the position and the services where they stand', async () => {
+    withVersion(
+      mineOf({
+        name: 'Nautica, the quay shop',
+        description: 'Our own words about the shop.',
+        latitude: 43.05214,
+        longitude: 16.20512,
+        services: ['air'],
+        country: 'IT',
+      }),
+      nautica({ latitude: 43.0512, longitude: 16.2048 }),
+    );
+    const t = await show();
+    const lines = textIn(t);
+    const after = (text: string) => lines[lines.indexOf(text) + 1];
+    expect(after('Nautica, the quay shop')).toBe('yours');
+    expect(after('Our own words about the shop.')).toBe('yours');
+    expect(after('43.05214, 16.20512')).toBe('your position');
+    expect(after('IT')).toBe('yours');
+    expect(after('Air')).toBe('yours');
+    await openLine('Position: your position');
+    await openLine('Services: yours');
+    await openLine('Country: yours');
+    expect(publicTexts(t)).toEqual(['public 43.05120, 16.20480 · 110 m away', 'public HR', 'public Air · Nitrox']);
+  });
+
+  it('Public version opens the public value; an overwritten field offers Use the public version, a waiting one does not', async () => {
+    withVersion(NAUTICA_MINE);
+    const t = await show();
+    await openLine('Phone: yours · waiting for approval');
+    expect(publicTexts(t)).toEqual(['public +385 21 555 0123']);
+    expect(screen.queryByRole('button', { name: 'Use the public version' })).toBeNull();
+    await openLine('Opening hours: yours');
+    expect(publicTexts(t)).toEqual(['public +385 21 555 0123', 'public Mon–Sat 8–18']);
+    expect(screen.getAllByRole('button', { name: 'Use the public version' })).toHaveLength(1);
+  });
+
+  it('Use the public version drops the field and the line goes', async () => {
+    withVersion(NAUTICA_MINE);
+    const view = await show();
+    await openLine('Opening hours: yours');
+    await fireEvent.press(screen.getByRole('button', { name: 'Use the public version' }));
+    expect(mockDropOwnField).toHaveBeenCalledWith(expect.anything(), 'center', 'c1', 'opening_hours');
+    withVersion(mineOf({ phone: '+385 21 555 9999' }, { phone: 'sg-1' }));
+    await view.rerender(<DiveCenterScreen />);
+    expect(centreLines(view)).toEqual(['yours · waiting for approval']);
+    expect(textIn(view)).toContain('Mon–Sat 8–18');
+  });
+
+  it('keeps the number a link to call, with its line beside it rather than inside it', async () => {
+    withVersion(NAUTICA_MINE);
+    const t = await show();
+    await fireEvent.press(labelled(t, 'Call +385 21 555 9999'));
+    expect(mockOpenContactUrl).toHaveBeenCalledWith('tel:+385215559999');
+    const link = labelled(t, 'Call +385 21 555 9999');
+    expect(link.queryAll((n) => n.props?.accessibilityRole === 'button')).toHaveLength(0);
+  });
+
+  it('a field the diver emptied keeps its named line, and its section with it', async () => {
+    withVersion(mineOf({ email: '', services: [], agencies: [] }), centre({ email: 'dive@nautica-vis.example', services: ['air'], agencies: ['padi'] }));
+    const t = await show();
+    const lines = textIn(t);
+    expect(lines).toContain('Contact');
+    expect(lines).not.toContain('Email');
+    expect(centreLines(t)).toEqual(['Email · yours', 'Services · yours', 'Agencies · yours']);
+    expect(lines.indexOf('Email · yours')).toBeGreaterThan(lines.indexOf('Contact'));
+    expect(lines.indexOf('Services · yours')).toBeGreaterThan(lines.indexOf('Services'));
+    await openLine('Email: yours');
+    expect(publicTexts(t)).toEqual(['public dive@nautica-vis.example']);
+  });
+
+  it('a field equal to the public value has no line', async () => {
+    withVersion(mineOf({ phone: ' +385 21 555 0123 ', services: ['nitrox', 'air'] }));
+    const t = await show();
+    expect(centreLines(t)).toEqual([]);
+  });
+
+  it('back from the Suggest page the sent line says sent or saved', async () => {
+    withVersion(NAUTICA_MINE);
+    markSuggestionSent('c1', 'saved');
+    await show();
+    expect(screen.getByText('Saved for you. Everyone else still sees the centre as it was.')).toBeTruthy();
+    expect(screen.getByText('yours')).toBeTruthy();
+    await cleanup();
+
+    markSuggestionSent('c1', 'sent');
+    await show();
+    expect(
+      screen.getByText('Suggestion sent. Thank you — you see your change now, everyone else once we accept it.'),
+    ).toBeTruthy();
+  });
+
+  it('no line on a place with no version', async () => {
+    withVersion(null);
+    const t = await show();
+    expect(centreLines(t)).toEqual([]);
+    expect(screen.queryByRole('button', { name: /Public version/ })).toBeNull();
+  });
+
+  it('paints nothing of its own, a line opened', async () => {
+    withVersion(NAUTICA_MINE);
+    const t = await show();
+    await openLine('Opening hours: yours');
+    expect(unexpectedGraphics(t, 'light')).toEqual([]);
+  });
+
+  describe('in Czech', () => {
+    beforeEach(() => setActiveLanguage('cs'));
+    afterEach(async () => {
+      await cleanup();
+      setActiveLanguage('en');
+    });
+
+    it('words the lines in Czech', async () => {
+      withVersion(NAUTICA_MINE);
+      const t = await show();
+      expect(centreLines(t)).toEqual(['vaše verze · čeká na schválení', 'vaše verze']);
+      await fireEvent.press(screen.getByRole('button', { name: 'Otevírací doba: vaše verze, Veřejná verze' }));
+      expect(publicTexts(t)).toEqual(['veřejně Mon–Sat 8–18']);
+      expect(screen.getByRole('button', { name: 'Použít veřejnou verzi' })).toBeTruthy();
+    });
   });
 });

@@ -750,6 +750,17 @@ export const en = {
       waiting: 'yours · waiting for approval',
       positionYours: 'your position',
       positionWaiting: 'your position · waiting for approval',
+      /** On the place's page where the line stands apart from its field — under the tiles, under the
+       * region line, and where a field the diver emptied stood: the line names it. */
+      field: '{{field}} · yours',
+      fieldWaiting: '{{field}} · yours · waiting for approval',
+      /** The disclosure at the line's end, and what it opens: the public value as the page draws it
+       * (`—` when the public place has none), for the position with how far the public pin is. */
+      public: 'Public version',
+      publicValue: 'public {{value}}',
+      publicPosition: 'public {{position}} · {{distance}} away',
+      /** Opened, for a field that is the diver's and not waiting: drops their value at once. */
+      usePublic: 'Use the public version',
     },
 
     /**
