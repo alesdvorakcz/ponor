@@ -516,6 +516,7 @@ begin
   --   waiting  never taken from the push. It is the held row's, less every key whose pushed
   --            value is no longer the held one (the diver changed it, so its suggestion no longer
   --            speaks for it); a new row has none.
+  -- A `fields` that is not an object (an array, a scalar) is stored as `{}`: a version never fails a push.
   perform public.sync_reject_unknown_keys('place_versions', v_changes->'place_versions');
 
   with incoming as (
@@ -532,7 +533,7 @@ begin
       incoming.id, v_uid, incoming.kind,
       coalesce((
         select jsonb_object_agg(f.key, f.value)
-          from jsonb_each(coalesce(incoming.fields, '{}'::jsonb)) as f
+          from jsonb_each(case when jsonb_typeof(incoming.fields) = 'object' then incoming.fields else '{}'::jsonb end) as f
          where f.key = any (case incoming.kind
                  when 'site' then public.suggestible_fields('site')
                  when 'center' then public.suggestible_fields('centre')
@@ -542,7 +543,7 @@ begin
         select jsonb_object_agg(w.key, w.value)
           from public.place_versions as h, jsonb_each(h.waiting) as w
          where h.user_id = v_uid and h.id = incoming.id
-           and public.place_value_equal(w.key, h.fields -> w.key, incoming.fields -> w.key)
+           and public.place_value_equal(w.key, h.fields -> w.key, (case when jsonb_typeof(incoming.fields) = 'object' then incoming.fields else '{}'::jsonb end) -> w.key)
       ), '{}'::jsonb),
       coalesce(incoming.created_at, v_now), v_now, incoming.deleted_at
     from incoming

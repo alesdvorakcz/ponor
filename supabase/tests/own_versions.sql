@@ -336,4 +336,44 @@ begin
   delete from public.place_versions;
 end $$;
 
+\echo case: a non-object fields is stored as {} and the push succeeds
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  p uuid := '55000000-0000-0000-0000-000000000210';
+  e text := '55000000-0000-0000-0000-0000000000e1';
+begin
+  perform test.as_owner();
+  insert into public.place_versions (id, user_id, kind, fields, waiting)
+    values (p, a, 'site', '{"name":"a"}', jsonb_build_object('name', e));
+  perform test.as_user(a);
+  perform test.pushv(test.pv(p, 'site', '["x","y"]'));
+  assert (select fields from public.place_versions where id = p) = '{}', 'an array was not stored as {}';
+  assert (select waiting from public.place_versions where id = p) = '{}', 'an array kept a mark';
+  perform test.pushv(test.pv(p, 'site', '"text"'));
+  assert (select fields from public.place_versions where id = p) = '{}', 'a string was not stored as {}';
+  perform test.pushv(test.pv(p, 'site', '42'));
+  assert (select fields from public.place_versions where id = p) = '{}', 'a number was not stored as {}';
+  perform test.pushv(test.pv(p, 'site', 'null'));
+  assert (select fields from public.place_versions where id = p) = '{}', 'a JSON null was not stored as {}';
+  perform test.as_owner();
+  delete from public.place_versions;
+end $$;
+
+\echo case: a push that omits fields keeps the held fields and every mark
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  p uuid := '55000000-0000-0000-0000-000000000211';
+  e text := '55000000-0000-0000-0000-0000000000e1';
+begin
+  perform test.as_owner();
+  insert into public.place_versions (id, user_id, kind, fields, waiting)
+    values (p, a, 'site', '{"name":"a"}', jsonb_build_object('name', e));
+  perform test.as_user(a);
+  perform test.pushv(jsonb_build_object('id', p, 'kind', 'site'));
+  assert (select fields from public.place_versions where id = p) = '{"name":"a"}', 'the held fields changed';
+  assert (select waiting from public.place_versions where id = p) = jsonb_build_object('name', e), 'a mark was lost';
+  perform test.as_owner();
+  delete from public.place_versions;
+end $$;
+
 -- (later tasks: cases below)
