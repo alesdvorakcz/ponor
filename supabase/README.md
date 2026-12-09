@@ -37,8 +37,8 @@ versions; what to paste is [Applying #55](#applying-55-to-a-project-that-already
 **Paste it before installing a build that has #55**: that build's push names the table, and a server
 without it refuses the whole push (42P01). Builds from before #55 are unaffected after it.
 \#60 revokes every function in files 4, 6, 8 and 9 from `anon` and `authenticated` by name, not only
-from PUBLIC, which on Supabase left both client roles EXECUTE on all of them; what to paste is
-[Applying #60](#applying-60-to-a-project-that-already-has-files-111).
+from PUBLIC, which on Supabase had left `anon` seven functions of files 4 and 8 that are not a guest's;
+what to paste is [Applying #60](#applying-60-to-a-project-that-already-has-files-111).
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -1353,16 +1353,18 @@ select bool_and(p.prosrc like '%move_late_versions%') filter (where p.proname = 
 
 \#60 closes what `revoke … from public` left open. On Supabase the project's default privileges grant
 `anon` and `authenticated` EXECUTE by name on every function created in `public`, and a revoke from
-PUBLIC does not take that away. Files 4, 6, 8 and 9 revoked only from PUBLIC, so `anon` — the role the
-publishable key inside the app signs in as — could call every function in them, not only the catalogue
-reads a guest is meant to: the owner found it holding EXECUTE on `cap_text_set` (the sixth run below) and
-saw a call to `push_changes` with the publishable key reach the function's own check for a session
-(2026-12-06). Nothing was exposed, because every function a client calls refuses a caller without a
-session unless it is a guest's to call, and the rest are pure functions or triggers; but the files said
-they were closed and were not. Each of the four now revokes every function from
-`public, anon, authenticated` by name before granting it back, as files 10 and 11 already did. Nothing
-else changes: no function body, no table, and no grant a diver or a guest relies on. So the paste is the
-four files whole, in one transaction:
+PUBLIC does not take that away. Files 4, 8 and 9, and file 6 but for the four #54 named both roles on,
+revoked only from PUBLIC. Most of their functions are a guest's to call anyway, but `anon` — the role the
+publishable key inside the app signs in as — could also call seven that are not: file 4's `push_changes`,
+`pull_changes`, `sync_json_array` and `sync_reject_unknown_keys`, and file 8's `cap_text_set`,
+`cap_site_text` and `cap_center_text`. The owner found it holding EXECUTE on `cap_text_set` (the sixth run
+below) and saw a call to `push_changes` with the publishable key reach the function's own check for a
+session (2026-12-06). Nothing was exposed — the push and the pull refuse a caller without a session, and
+the other five are pure functions or triggers — but the files said they were closed and were not. Each
+of the four now revokes every function from `public, anon, authenticated` by name before granting it
+back, as files 10 and 11 already did; for file 6's guest functions and file 9's `site_details` only the
+form changes. Nothing else changes: no function body, no table, and no grant a diver or a guest relies on.
+So the paste is the four files whole, in one transaction:
 
 ```sql
 begin;
@@ -1416,7 +1418,9 @@ had them, pasted this section twice (the second paste changed nothing), and the 
 on a project with the section pasted without its four files it answered as before the paste. The schema
 afterwards, every function's privileges included, is the one a fresh install of the files gives, and
 `supabase/tests/function_grants.sql` then called the functions as a guest and as a diver: refused with
-`42501` where the files grant nothing, answered where they grant it.
+`42501` where the files grant nothing, answered where they grant it, and a diver's push of a site and a
+centre with names past their cap stored both cut to 255, file 8's triggers firing for a diver who may no
+longer call them.
 
 ### Marking a project as a test project
 
@@ -1813,7 +1817,10 @@ functions (#60): every function a file creates is revoked in that file from `pub
 by name, no revoke on a function names fewer roles, in a file or in this README's `sql` blocks, and the
 only functions granted to `anon`, across all the files, are a guest's fourteen — file 4's download and
 the three functions it renders rows with, file 6's three catalogue reads and their six helpers, and file
-9's `site_details`. Each file's own suite still pins its grants. That the revokes take EXECUTE away, with
+9's `site_details` — and to `authenticated` those and a diver's sixteen. A paste grants nothing off those
+lists, and nothing, in a file or a paste, grants in bulk, as a default or on a routine or procedure. A
+second reader counts each file's `create function` lines, all of them in `public`, so a function the
+first reader missed fails too. Each file's own suite still pins its grants. That the revokes take EXECUTE away, with
 Supabase's default privileges in place, is `supabase/tests/function_grants.sql`'s to show.
 
 **What neither proves:** that this SQL runs. **Nothing in this repository can establish that**

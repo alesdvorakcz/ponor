@@ -74,13 +74,22 @@ do $$ declare refused int := 0; begin
   assert refused = 5, format('%s of 5 refused with 42501', refused);
 end $$;
 
-\echo case: a signed-in diver is refused the trigger functions, which fire without EXECUTE
-do $$ declare refused int := 0; begin
+\echo case: a signed-in diver is refused the trigger functions, which still cap what the diver pushes
+insert into auth.users (id) values ('00000000-0000-0000-0000-0000000060a1') on conflict do nothing;
+do $$ declare refused int := 0; s uuid := '00000000-0000-0000-0000-0000000060c1'; c uuid := '00000000-0000-0000-0000-0000000060c2'; begin
   perform test.as_user('00000000-0000-0000-0000-0000000060a1');
   begin perform public.cap_site_text(); exception when insufficient_privilege then refused := refused + 1; end;
   begin perform public.cap_center_text(); exception when insufficient_privilege then refused := refused + 1; end;
+  -- The triggers fire as this diver, who holds no EXECUTE on them: a site and a centre pushed with a
+  -- name past its 255 characters are stored, cut to it.
+  perform public.push_changes(jsonb_build_object(
+    'dive_sites', jsonb_build_array(jsonb_build_object('id', s, 'name', repeat('s', 300), 'status', 'private',
+                                                       'latitude', 45.1, 'longitude', 14.2)),
+    'dive_centers', jsonb_build_array(jsonb_build_object('id', c, 'name', repeat('c', 300), 'status', 'private'))));
   perform test.as_owner();
   assert refused = 2, format('%s of 2 refused with 42501', refused);
+  assert (select length(name) from public.dive_sites where id = s) = 255, 'the pushed site was not stored with its name cut to 255';
+  assert (select length(name) from public.dive_centers where id = c) = 255, 'the pushed centre was not stored with its name cut to 255';
 end $$;
 
 \echo 'case: a guest still downloads, searches and reads a site''s detail'
@@ -96,7 +105,6 @@ do $$ declare answer jsonb; begin
 end $$;
 
 \echo case: a signed-in diver still pulls and pushes
-insert into auth.users (id) values ('00000000-0000-0000-0000-0000000060a1') on conflict do nothing;
 do $$ declare answer jsonb; begin
   perform test.as_user('00000000-0000-0000-0000-0000000060a1');
   answer := public.pull_changes();
