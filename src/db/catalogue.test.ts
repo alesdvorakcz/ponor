@@ -11,12 +11,17 @@ import {
   getDiveSite,
   listDiveCenters,
   listDiveSites,
+  listHeldDiveCenters,
+  listHeldDiveSites,
+  pendingDiveCenters,
+  pendingDiveSites,
   type PulledCenter,
   type PulledSite,
   setPlaceSharing,
   updateDiveCenter,
   updateDiveSite,
 } from './catalogue';
+import { saveOwnChanges } from './placeVersions';
 import { diveCenters, diveSites } from './schema';
 import { createTestDb, type TestDb } from './testDb';
 
@@ -516,6 +521,79 @@ describe('what a read may offer (§5, and M2c drew the same line on the server)'
 
     expect((await listDiveCenters(db)).map((row) => row.id)).toEqual(['ok']);
     expect(await getDiveCenter(db, 'merged')).toBeNull();
+  });
+});
+
+describe('the place as the diver sees it (#55)', () => {
+  const MINE = { name: 'My Blue Hole', latitude: 28.5701, longitude: 34.5402 };
+  const MY_CENTRE = { name: 'Aquarius Dahab', latitude: 28.49, longitude: 34.51 };
+  const FIRST_PAGE = { after: null, size: 100 };
+  /** The public place as the phone holds it, which `saveOwnChanges` folds against. */
+  const held = <T extends PulledSite | PulledCenter>(row: T) => ({ ...row, dirty: false });
+
+  beforeEach(async () => {
+    await applyPulledDiveSites(db, [site(), site({ id: 'site-2', name: 'Canyon' })]);
+    await applyPulledDiveCenters(db, [centre()]);
+  });
+
+  it('every one-shot read lays the diver’s name and position over the place', async () => {
+    await saveOwnChanges(db, 'site', 'site-1', MINE, held(site()));
+    await saveOwnChanges(db, 'center', 'centre-1', MY_CENTRE, held(centre()));
+
+    expect(await getDiveSite(db, 'site-1')).toMatchObject({ ...MINE, country: 'EG', maxDepthM: 130 });
+    expect(await getDiveCenter(db, 'centre-1')).toMatchObject({ ...MY_CENTRE, website: 'https://example.test' });
+    const sites = await listDiveSites(db);
+    expect(sites.find((row) => row.id === 'site-1')).toMatchObject(MINE);
+    expect(sites.find((row) => row.id === 'site-2')).toMatchObject({ name: 'Canyon', latitude: 27.85 });
+    expect((await listDiveCenters(db)).find((row) => row.id === 'centre-1')).toMatchObject(MY_CENTRE);
+  });
+
+  it('reads the public place again once the diver’s version is tombstoned', async () => {
+    await saveOwnChanges(db, 'site', 'site-1', MINE, held(site()));
+    await saveOwnChanges(db, 'center', 'centre-1', MY_CENTRE, held(centre()));
+    // Every field back to the public value: nothing of the diver's is left, so each row is a tombstone.
+    await saveOwnChanges(db, 'site', 'site-1', { name: 'Blue Hole', latitude: 27.85, longitude: 34.31 }, held(site()));
+    await saveOwnChanges(db, 'center', 'centre-1', { name: 'Aquarius', latitude: 27.85, longitude: 34.31 }, held(centre()));
+
+    expect(await getDiveSite(db, 'site-1')).toEqual(await storedSite('site-1'));
+    expect((await listDiveSites(db)).find((row) => row.id === 'site-1')).toMatchObject({ name: 'Blue Hole', latitude: 27.85 });
+    expect(await getDiveCenter(db, 'centre-1')).toMatchObject({ name: 'Aquarius', latitude: 27.85 });
+    expect((await listDiveCenters(db)).find((row) => row.id === 'centre-1')?.name).toBe('Aquarius');
+  });
+
+  it('a version lays nothing over a place no read may offer', async () => {
+    await applyPulledDiveSites(db, [site({ id: 'gone', status: 'merged', mergedInto: 'site-1' })]);
+    await saveOwnChanges(db, 'site', 'gone', MINE, held(site({ id: 'gone' })));
+
+    expect(await getDiveSite(db, 'gone')).toBeNull();
+    expect((await listDiveSites(db)).map((row) => row.id).sort()).toEqual(['site-1', 'site-2']);
+  });
+
+  it('the held lists read the rows as held, for the export and whatever must not overlay', async () => {
+    await saveOwnChanges(db, 'site', 'site-1', MINE, held(site()));
+    await saveOwnChanges(db, 'center', 'centre-1', MY_CENTRE, held(centre()));
+
+    expect((await listHeldDiveSites(db)).find((row) => row.id === 'site-1')).toEqual(await storedSite('site-1'));
+    expect((await listHeldDiveSites(db)).find((row) => row.id === 'site-1')?.name).toBe('Blue Hole');
+    expect((await listHeldDiveCenters(db)).map((row) => row.name)).toEqual(['Aquarius']);
+    // Under the same filter as every read here.
+    await applyPulledDiveSites(db, [site({ id: 'gone', status: 'merged' })]);
+    expect((await listHeldDiveSites(db)).map((row) => row.id).sort()).toEqual(['site-1', 'site-2']);
+  });
+
+  it('the push sends the place as held, never the diver’s version over it', async () => {
+    // A row this device owes the server, with a version of the diver's over it — the push must not
+    // send the version as the place's own edit (the anti-goal).
+    const own = await createDiveSite(db, { name: 'Blue Hole', latitude: 28.57, longitude: 34.54 }, 'pending');
+    const ownCentre = await createDiveCenter(db, { name: 'Aquarius' }, 'pending');
+    await saveOwnChanges(db, 'site', own.id, MINE, own);
+    await saveOwnChanges(db, 'center', ownCentre.id, MY_CENTRE, ownCentre);
+    expect((await getDiveSite(db, own.id))?.name).toBe('My Blue Hole');
+
+    const pushed = await pendingDiveSites(db, FIRST_PAGE);
+    expect(pushed).toEqual([await storedSite(own.id)]);
+    expect(pushed[0]).toMatchObject({ name: 'Blue Hole', latitude: 28.57, longitude: 34.54 });
+    expect((await pendingDiveCenters(db, FIRST_PAGE)).map((row) => row.name)).toEqual(['Aquarius']);
   });
 });
 

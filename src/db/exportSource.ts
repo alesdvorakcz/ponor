@@ -1,6 +1,6 @@
 import { isOwnCatalogueRow, type ExportSource } from '../domain/dataExport';
 import { todayCalendarDate } from '../domain/datetime';
-import { listDiveCenters, listDiveSites } from './catalogue';
+import { listHeldDiveCenters, listHeldDiveSites } from './catalogue';
 import { listCertifications } from './certifications';
 import { listDiveSamples } from './diveSamples';
 import { listDives } from './dives';
@@ -18,6 +18,11 @@ import type { Db } from './types';
  * makes the export see exactly what the app sees — the tombstone filter on the private tables
  * and `pickable`'s active-and-live filter on the catalogue, applied here because they are
  * applied everywhere.
+ *
+ * **The diver's own places are read as held** (`listHeldDiveSites` / `listHeldDiveCenters`, #55),
+ * not as the app shows them: a version the diver keeps of a place is their own record and goes
+ * beside it, and a place exported with that version laid over it would claim the catalogue held
+ * what only the diver did.
  *
  * ── One rejection loses the whole export, deliberately ────────────────────────────────────
  *
@@ -58,8 +63,8 @@ export async function readExportSource(db: Db, ownerId: string | null): Promise<
       listCertifications(db),
       // Every live item, retired ones included (#58): a dive's `gear` names them by id.
       listGearItems(db),
-      listDiveSites(db),
-      listDiveCenters(db),
+      listHeldDiveSites(db),
+      listHeldDiveCenters(db),
       divesBeforeQuery(db),
     ]);
   return {

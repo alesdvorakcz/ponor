@@ -7,6 +7,7 @@ import { putDiveSamples } from './diveSamples';
 import { createDive, softDeleteDive } from './dives';
 import { readExportSource } from './exportSource';
 import { createGearItem, softDeleteGearItem } from './gearItems';
+import { saveOwnChanges } from './placeVersions';
 import { setDivesBefore } from './settings';
 import { settings } from './schema';
 import { createTestDb, type TestDb } from './testDb';
@@ -153,6 +154,20 @@ describe('readExportSource', () => {
 
     expect(source.diveSites.map((site) => site.id)).toEqual(['mine']);
     expect(source.diveCenters.map((center) => center.id)).toEqual(['centre-mine']);
+  });
+
+  it('exports the diver’s own places as held, never with a version of theirs laid over them (#55)', async () => {
+    // A place of the diver's that went public, and then a version of their own over it: the
+    // export's catalogue rows are the place as the catalogue holds it.
+    await applyPulledDiveSites(db, [pulledSite({ id: 'mine', name: 'Kotelna', createdBy: 'me' })]);
+    await applyPulledDiveCenters(db, [pulledCenter({ id: 'centre-mine', name: 'Ponorka', createdBy: 'me' })]);
+    await saveOwnChanges(db, 'site', 'mine', { name: 'Kotelna II' }, { ...pulledSite({ id: 'mine', name: 'Kotelna' }), dirty: false });
+    await saveOwnChanges(db, 'center', 'centre-mine', { name: 'Ponorka II' }, { ...pulledCenter({ id: 'centre-mine', name: 'Ponorka' }), dirty: false });
+
+    const source = await readExportSource(db, 'me');
+
+    expect(source.diveSites.map((site) => site.name)).toEqual(['Kotelna']);
+    expect(source.diveCenters.map((center) => center.name)).toEqual(['Ponorka']);
   });
 
   it('exports a site created on this device that has not been pushed yet', async () => {
