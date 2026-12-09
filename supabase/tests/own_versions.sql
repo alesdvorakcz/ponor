@@ -139,6 +139,12 @@ do $$ begin
   assert public.place_value_equal('alt_names', '["a","b"]', '["a","b"]'), 'alt_names equal in order';
   assert public.place_value_equal('description', '" x "', '"x"'), 'text is trimmed';
   assert public.place_value_equal('description', '""', 'null'), '"" equals null';
+  assert public.place_value_equal('description', to_jsonb((E'x\n')::text), '"x"'), 'a trailing newline is trimmed';
+  assert public.place_value_equal('description', to_jsonb((E'\tx\r\n')::text), '"x"'), 'tabs and CRLF are trimmed';
+  assert public.place_value_equal('description', to_jsonb((E'\u00a0x\u00a0')::text), '"x"'), 'NBSP is trimmed';
+  assert public.place_value_equal('description', to_jsonb((E'\ufeffx\u2028')::text), '"x"'), 'BOM and U+2028 are trimmed';
+  assert public.place_value_equal('description', to_jsonb((E' \n\t\u00a0')::text), 'null'), 'all-whitespace equals null';
+  assert not public.place_value_equal('description', to_jsonb((E'a\nb')::text), '"a b"'), 'inner whitespace is kept';
   assert public.place_value_equal('description', '"  "', 'null'), 'blank equals null';
   assert public.place_value_equal('description', null, 'null'), 'SQL null equals JSON null';
   assert public.place_value_equal('description', null, null), 'SQL null equals SQL null';

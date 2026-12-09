@@ -63,7 +63,7 @@ create policy place_versions_update_own on public.place_versions
 -- ─── place_value_equal — the one rule for "the same value" ──────────────────────────────────
 --
 -- The server twin of `sameValue` / `plain` in src/domain/suggestion.ts, tied to it by a parity test:
--- text is trimmed and `''` is the same as nothing; JSON `null` and SQL null are nothing too; a list
+-- text is trimmed (as JavaScript's `trim` does: newlines, tabs and NBSP too) and `''` is the same as nothing; JSON `null` and SQL null are nothing too; a list
 -- of one of the four set fields (`entry`, `site_types`, `services`, `agencies`; the phone's rows say
 -- `siteTypes`) is compared without order, every other list in order (`alt_names` is ordered); numbers
 -- by value (`18` is `18.0`, which jsonb already does). Immutable, so it may sit in an index or a
@@ -77,14 +77,21 @@ as $$
 declare
   a jsonb := p_a;
   b jsonb := p_b;
+  t text;
+  -- JavaScript's String.prototype.trim, spelled out (WhiteSpace and LineTerminator): tab, LF, VT, FF,
+  -- CR, space, NBSP, U+1680, U+2000-200A, U+2028, U+2029, U+202F, U+205F, U+3000, U+FEFF. btrim strips
+  -- spaces only, and `\s` depends on the locale. Trimmed at the ends only, the way `trim` does.
+  ws constant text := E'^[\\u0009-\\u000d\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+|[\\u0009-\\u000d\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+$';
 begin
   if jsonb_typeof(a) = 'string' then
-    a := case when btrim(a #>> '{}') = '' then null else to_jsonb(btrim(a #>> '{}')) end;
+    t := regexp_replace(a #>> '{}', ws, '', 'g');
+    a := case when t = '' then null else to_jsonb(t) end;
   elsif jsonb_typeof(a) = 'null' then
     a := null;
   end if;
   if jsonb_typeof(b) = 'string' then
-    b := case when btrim(b #>> '{}') = '' then null else to_jsonb(btrim(b #>> '{}')) end;
+    t := regexp_replace(b #>> '{}', ws, '', 'g');
+    b := case when t = '' then null else to_jsonb(t) end;
   elsif jsonb_typeof(b) = 'null' then
     b := null;
   end if;
