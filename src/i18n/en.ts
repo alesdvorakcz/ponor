@@ -294,6 +294,15 @@ export const en = {
       /** A centre's two groups of facts (#31): on the create page, and on its own page. */
       contact: 'Contact',
       services: 'Services',
+      /** The ⋯ on a public place's top row (#57), the same words as the dive's own. */
+      moreActions: 'More actions',
+    },
+
+    /** Reporting a public place (#57). */
+    report: {
+      action: { site: 'Report this site', center: 'Report this centre' },
+      /** What a guest's *Report* says, in the sign-in sheet. */
+      guestLine: 'Reports come from signed-in divers.',
     },
 
     /** The diver's own gear (#58): what an item with neither name nor known type is called. */

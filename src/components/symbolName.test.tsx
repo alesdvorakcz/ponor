@@ -7,6 +7,7 @@ import { type ReactElement } from 'react';
 import * as ts from 'typescript';
 
 import { jsTabItems, nativeTabItems, TAB_ROUTES } from '../navigation/tabs';
+import { REPORT_GLYPH, SUGGEST_GLYPH } from './place/PlaceTopWord';
 import { SUGGESTION_SENT_GLYPH } from './place/SuggestionSentLine';
 import { PAIRING_CHOSEN_GLYPH } from '../screens/AddProfileGas';
 import { PROFILE_NOTICE_GLYPH } from '../screens/AddProfileScreen';
@@ -232,6 +233,8 @@ const NAMED_GLYPHS = [
   ['account perk community', ACCOUNT_PERK_GLYPHS[2], 'map'],
   // Issue #3's record sheet, the dive detail's one destructive act. Shipped unpinned until #49.
   ['record sheet’s delete', DELETE_DIVE_GLYPH, 'delete'],
+  ['place sheet’s suggest a correction', SUGGEST_GLYPH, 'edit'],
+  ['place sheet’s report', REPORT_GLYPH, 'flag'],
   // Issue #25's *Add profile from a file*, above Delete: the built stand-in for the canvas's
   // file-with-a-line glyph.
   ['record sheet’s add profile', ADD_PROFILE_GLYPH, 'show_chart'],

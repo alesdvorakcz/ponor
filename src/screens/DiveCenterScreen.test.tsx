@@ -741,6 +741,8 @@ describe('a center’s state and the top row', () => {
     await show();
     expect(screen.queryByText('In review')).toBeNull();
     expect(screen.queryByText('Only yours')).toBeNull();
+    await press('More actions');
+    expect(screen.getByRole('button', { name: 'Report this centre' })).toBeTruthy();
     await press('Suggest a correction');
     expect(router.push).toHaveBeenCalledWith('/center/c1/suggest');
   });
@@ -802,9 +804,25 @@ describe('a center’s state and the top row', () => {
 
   it('opens the Suggest page for a guest too (#55): their changes stay theirs', async () => {
     await show();
+    await press('More actions');
     await press('Suggest a correction');
     expect(router.push).toHaveBeenCalledWith('/center/c1/suggest');
     expect(screen.queryByRole('button', { name: 'Sign in or create an account' })).toBeNull();
+  });
+
+  it('opens the report page for a signed-in diver, and the sign-in sheet for a guest (#57)', async () => {
+    mockViewer.mockReturnValue(ME);
+    await show();
+    await press('More actions');
+    await press('Report this centre');
+    expect(router.push).toHaveBeenCalledWith('/center/c1/report');
+    (router.push as jest.Mock).mockClear();
+    mockViewer.mockReturnValue(GUEST);
+    await show();
+    await press('More actions');
+    await press('Report this centre');
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.getByText('Reports come from signed-in divers.')).toBeTruthy();
   });
 });
 

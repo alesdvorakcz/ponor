@@ -266,6 +266,12 @@ export const cs = {
       yourDives: 'Vaše ponory',
       contact: 'Kontakt',
       services: 'Služby',
+      moreActions: 'Další akce',
+    },
+
+    report: {
+      action: { site: 'Nahlásit lokalitu', center: 'Nahlásit centrum' },
+      guestLine: 'Hlásí přihlášení potápěči.',
     },
 
     /** The diver's own gear (#58): what an item with neither name nor known type is called. */

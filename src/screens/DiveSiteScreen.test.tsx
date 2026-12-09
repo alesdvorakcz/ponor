@@ -441,7 +441,7 @@ it('draws no entry row for a site that records none', async () => {
 it('names the country under the name, and draws no cluster, when it knows only the place', async () => {
   mockUseDiveSites.mockReturnValue(catalogueState([rock({ country: 'CZ' })]));
   const t = await show();
-  expect(textIn(t)).toEqual(['‹ Back', 'Suggest a correction', 'Kotelna', 'Czechia']);
+  expect(textIn(t)).toEqual(['‹ Back', 'Kotelna', 'Czechia']);
   expect(noteIn(t)).toBeUndefined();
 });
 
@@ -1688,6 +1688,8 @@ describe('a site’s state and the top row', () => {
     await show();
     expect(screen.queryByText('In review')).toBeNull();
     expect(screen.queryByText('Only yours')).toBeNull();
+    await press('More actions');
+    expect(screen.getByRole('button', { name: 'Report this site' })).toBeTruthy();
     await press('Suggest a correction');
     expect(router.push).toHaveBeenCalledWith('/site/s1/suggest');
   });
@@ -1771,9 +1773,29 @@ describe('a site’s state and the top row', () => {
 
   it('opens the Suggest page for a guest too (#55): their changes stay theirs', async () => {
     await show();
+    await press('More actions');
     await press('Suggest a correction');
     expect(router.push).toHaveBeenCalledWith('/site/s1/suggest');
     expect(screen.queryByRole('button', { name: 'Sign in or create an account' })).toBeNull();
+  });
+
+  it('opens the report page for a signed-in diver, and the sign-in sheet for a guest (#57)', async () => {
+    mockViewer.mockReturnValue(ME);
+    await show();
+    await press('More actions');
+    await press('Report this site');
+    expect(router.push).toHaveBeenCalledWith('/site/s1/report');
+    (router.push as jest.Mock).mockClear();
+  });
+
+  it('a guest’s Report opens the sign-in sheet (#57)', async () => {
+    await show();
+    await press('More actions');
+    await press('Report this site');
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.getByText('Reports come from signed-in divers.')).toBeTruthy();
+    await press('Sign in or create an account');
+    expect(router.push).toHaveBeenCalledWith('/account');
   });
 });
 

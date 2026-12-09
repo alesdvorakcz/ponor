@@ -471,7 +471,15 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
       <View style={styles.detailTopBar}>
         <BackButton styles={styles} />
         <View style={styles.detailTopActions}>
-          <PlaceTopWord scheme={scheme} kind="center" id={center.id} state={state} />
+          <PlaceTopWord
+            scheme={scheme}
+            kind="center"
+            id={center.id}
+            state={state}
+            name={centerLabel(center)}
+            region={country}
+            signedIn={viewer.signedIn}
+          />
         </View>
       </View>
       <FlatList
