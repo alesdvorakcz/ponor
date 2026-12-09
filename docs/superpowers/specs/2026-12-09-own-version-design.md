@@ -5,8 +5,7 @@ picking A on strips 1, 3 and 4; on 2026-12-07 he decided that a guest gets the f
 The issue body records the rules (from #31's design) and, under *Decided on the design board*, the picks and
 calls. On 2026-12-09 he chose how it is built: the diver's version is laid over the public place where places
 are read (*Approaches*, 1 A). A builder check then found that #93's research marks need a rule beside a field
-that is the diver's; that look is strip 3b, added to the board on 2026-12-09, **its pick still open** (I
-recommend A). This document is what a builder plans from. Where the issue's rules and the
+that is the diver's; that look is strip 3b, added to the board and picked A by the owner on 2026-12-09. This document is what a builder plans from. Where the issue's rules and the
 board's decisions disagree, the board's decisions win. Where this document makes a call of its own, it says so
 (*my call*), and the owner may still correct it.
 
@@ -233,13 +232,14 @@ this touches only older or imported dives without one; written into §10.
   public place has none — set in from a 1.5 `border` rule (strip 3), and, when the field is **yours** (not
   waiting), ***Use the public version***, the outlined button (`outlinedAction`) 44 tall, full column width.
   The position opened adds how far the public pin is from the diver's (`formatDistance`).
-- **Research beside a field that is the diver's** (strip 3b, *pick asked 2026-12-09*; I recommend A). #93's
+- **Research beside a field that is the diver's** (strip 3b, the owner's pick **A**, 2026-12-09). #93's
   marks describe the public value: the source numbers after the description, a *sources give …* line under a
   disputed figure, the sources' wording under *Suitable for*, and the section's *Sources* line (`fieldSources`,
-  `variantsFor`, `source_level`). **Either way the numbers leave the diver's own text.** A: a field that is the
-  diver's shows none of research's marks, and its sources leave the section's *Sources* line; they come back
-  when the field is public again. B: the numbers go, the *sources give …* line stays, above the own-version
-  line. One reader decides which marks a field may carry — `domain/sitePage.ts`, which already owns
+  `variantsFor`, `source_level`). **A field that is the diver's shows none of research's marks** — no source
+  numbers (they would credit web pages with the diver's words), no *sources give …*, no sources' wording — and
+  its sources leave the section's *Sources* line; they come back when the field is public again, and *Public
+  version* opens the value they belong to. Rejected: B, keeping *sources give …* above the own-version line.
+  One reader decides which marks a field may carry — `domain/sitePage.ts`, which already owns
   `ROW_FIELDS` and the shown sources — told which fields are the diver's.
 - **Use the public version** writes at once (`usePublicValue`), with no question; the line goes and the field
   reads the public value.
@@ -443,7 +443,7 @@ with it (my call — a comment the test does not read).
 - **§10**: every *my call* above — the place's id as the key; `waiting` as the server's word, and a deleted
   suggestion taking its marks; the fold on any change of a public place; the late edit as a version; the merge
   moving a version; the reset tombstoning versions on imported places; research's marks beside the diver's
-  field (strip 3b's pick); an emptied field keeping its line; name-tier pairing by the diver's name; the
+  field (strip 3b A); an emptied field keeping its line; name-tier pairing by the diver's name; the
   window after the paste; #115 first; a guest's form replacing #54's guest sheet (bending strip 6 B of #54 for
   *Suggest* only).
 
