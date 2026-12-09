@@ -102,9 +102,13 @@ revoke all on table public.flagged_words from anon, authenticated;
 
 
 -- ─── The schema ──────────────────────────────────────────────────────────────────────────
+--
+-- Revoked from all three roles by name, as every function is (#60): a revoke from `public` alone
+-- would leave standing anything the project's defaults gave a client role, and *Applying #57*'s
+-- fourth check asks the project whether a guest uses this schema.
 
 create schema if not exists moderation;
-revoke all on schema moderation from public;
+revoke all on schema moderation from public, anon, authenticated;
 grant usage on schema moderation to authenticated;
 
 

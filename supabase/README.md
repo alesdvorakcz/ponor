@@ -1461,7 +1461,10 @@ their own version with nothing waiting.
 2. Vault: three secrets, by these names, which file 12 reads: `ponor_summary_to`, the one address the
    summary goes to; `ponor_summary_from`, the sender, `Ponor <…>` on a domain the mail provider has
    verified; and `ponor_mail_api_key`, the provider's API key — Resend's, since file 12 posts in its
-   shape. Add them in the dashboard's Vault, or in the SQL editor, one statement each, as
+   shape. **The key goes in through the dashboard's Vault page only**, with its form for a new secret,
+   never through the SQL editor: the editor keeps what it ran, in its history and its saved snippets,
+   so a key written into a statement would stay there in plain text. The two addresses may go in
+   either way, the form or one statement each in the SQL editor, as
    `select vault.create_secret('<the value>', 'ponor_summary_to');`. **Until #14's provider account
    exists, leave the key out**: the job runs every morning and sends nothing, and no error shows.
 
@@ -1490,7 +1493,9 @@ words to avoid. File 12 creates `flagged_words` empty, and until the list is pas
 nothing. The owner keeps a starter list, English and Czech, outside the repository, reads it through
 first, and pastes it after this section; from then on he edits the list in Studio (`flagged_words`:
 `word`, and `lang` for his own reference). A word is a stem: it flags a text in which a word starts with
-it, whatever the case and the accents.
+it, whatever the case and the accents. The filter matches the whole list as one pattern, so a list of
+thousands of stems costs a push little; one past about 10,000 is more than Postgres compiles into one
+pattern, and a trusted diver's push would fail on it.
 
 It can go up before or after a build with #57 is installed; paste it first anyway, as for #54 and #55,
 so that build's first report reaches the queue. A build with #57 on a project without it keeps its
@@ -1505,7 +1510,7 @@ exists, the functions and the view are `create or replace` (the view only grows,
 `enable row level security`, `revoke` and `grant` are idempotent, and `cron.schedule` under a name it has
 given before updates that job to the same values.
 
-Four checks afterwards. Three are queries, each run on its own; the first shows that a diver may report
+Five checks afterwards. Four are queries, each run on its own; the first shows that a diver may report
 and a guest may not:
 
 ```sql
@@ -1515,6 +1520,8 @@ select to_regprocedure('public.report_place(uuid,text,uuid,text,text)') is not n
 -- expected: true, true, false
 ```
 
+Any other answer: the block did not go up whole. Paste it again, in one transaction, and ask again.
+
 The second is file 10's: in the SQL editor nobody is signed in, so it answers for nobody, and it names
 both keys only once file 10 went up with file 12. Without file 10 it answers `{"trusted": false}` alone.
 
@@ -1522,6 +1529,10 @@ both keys only once file 10 went up with file 12. Without file 10 it answers `{"
 select public.my_standing();
 -- expected: {"trusted": false, "suspended": false}
 ```
+
+With file 10 and without file 12 it fails instead, with an error naming schema `moderation`, and so
+does every diver's push, at the trigger. Either way, `{"trusted": false}` alone or that error: paste
+the whole block again, in one transaction, and ask again.
 
 The third lists the summary's job:
 
@@ -1535,7 +1546,21 @@ select jobname, schedule, command, active
 No row: `pg_cron` or `pg_net` was off when file 12 went up; switch it on and paste file 12 again. An
 error that `cron.job` does not exist: `pg_cron` is off.
 
-The fourth is not a query. The trigger runs as the pushing diver, so `authenticated` holds EXECUTE on two
+The fourth asks the project what the throwaway below only approximates, Supabase's own default
+privileges: a guest does not use schema `moderation`, and a diver does not call the filter, which would
+take any text they posted and answer whether the list holds a word of it:
+
+```sql
+select has_schema_privilege('anon', 'moderation', 'usage') as guest_uses_moderation,
+       has_function_privilege('authenticated', 'moderation.text_flagged(text)', 'execute') as diver_runs_text_flagged,
+       has_function_privilege('authenticated', 'moderation.texts_flagged(text[])', 'execute') as diver_runs_texts_flagged;
+-- expected: false, false, false
+```
+
+Any `true`: paste file 12 again — alone is enough, since it revokes the schema and both functions from
+every client role by name — and ask again.
+
+The fifth is not a query. The trigger runs as the pushing diver, so `authenticated` holds EXECUTE on two
 functions in schema `moderation`, and the API must not reach that schema, or a diver could post any text
 to the filter and learn the list by trying. Open *Settings → API → Exposed schemas*: it lists `public`
 and `graphql_public`, and nothing else. **Never add `moderation` there.**
