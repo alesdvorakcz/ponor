@@ -361,6 +361,12 @@ the field says whether a list is a set (compared without order) or ordered (`alt
   version gains every field it does not already hold, with no `waiting` marks (a merged place's suggestions
   stay where they are, #54); the merged place's version becomes a tombstone. The survivor's id is the new
   version's id. My call: a diver's own pin must not vanish because the admin merged a duplicate.
+- **After a merge** (found in the PR's review): a version a phone pushes for a place merged away, saved before
+  the merge reached it, is laid over the diver's version of the survivor — each field it holds replacing the
+  survivor's, the position as the pair, the others kept, a mark kept only where the value is unchanged — and the
+  merged place's row stays a tombstone (file 11's `move_late_versions`, called by the push; the answer is read
+  again). A late edit of the diver's own place merged away writes its version at the survivor too
+  (`version_home`), and closing the edit clears the marks there.
 - **A suggestion deleted rather than closed** — by `erase_place`, by the catalogue reset, or by hand in Studio —
   takes its marks with it: an `after delete` trigger on `site_edits` and `center_edits` removes from the
   suggester's version every `waiting` mark carrying the deleted id (my call; otherwise the field would read
@@ -369,7 +375,9 @@ the field says whether a list is a set (compared without order) or ordered (`alt
   places, their suggestions among them (§5). It also tombstones every version of an imported place, stamping
   `updated_at` so the phones learn it (my call: a version is the same kind of test state as a suggestion, and the
   reset runs only on a project marked as a test project, before the release). A test case in the import's DB
-  tests (`scripts/catalogue/db.test.mjs`, beside `applyReset`'s own) covers it.
+  tests (`scripts/catalogue/db.test.mjs`, beside `applyReset`'s own) covers it. The import and the reset stamp the versions
+  the run wrote — the trigger's fold and the reset's tombstones — again at the end with the places, since the
+  fold stamps with the transaction's start (found in the PR's review).
 - `approve_place`, `reject_place`, `erase_place`: nothing more. A version exists only for a public place, and
   `erase_place` only ever erases places that were never public.
 
