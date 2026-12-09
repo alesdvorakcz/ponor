@@ -2901,7 +2901,7 @@ describe('suggest a correction', () => {
     signIn();
     mockQueue.mockRejectedValue(new Error('disk'));
     const t = await showSuggest(publicSite());
-    await type(t, 'Name', 'Blue Eye');
+    await type(t, 'Note', 'Spelling');
     await press(t, 'Send suggestion');
     expect(textIn(t)).toContain("Couldn't save that just now. Nothing on the dive has changed.");
     expect(router.back).not.toHaveBeenCalled();
@@ -2916,6 +2916,32 @@ describe('suggest a correction', () => {
     expect(textIn(mine)).toContain("Couldn't save that just now. Nothing on the dive has changed.");
     expect(router.back).not.toHaveBeenCalled();
     expect(takeSuggestionSent('site-1')).toBeNull();
+  });
+
+  // R18: with *Everyone*, the diver's version saved and the suggestion not queued is not "nothing has
+  // changed" — the change is theirs already. The page stays; pressing again queues it, the version's
+  // write then a no-op.
+  it('a version saved but a suggestion not kept to send says so, and pressing again sends it', async () => {
+    signIn();
+    mockQueue.mockRejectedValueOnce(new Error('disk'));
+    const t = await showSuggest(publicSite());
+    await type(t, 'Name', 'Blue Eye');
+    await press(t, 'Send suggestion');
+    expect(mockSaveOwn).toHaveBeenCalledTimes(1);
+    expect(textIn(t)).toContain("Saved for you, but the suggestion couldn't be kept to send. Press Send suggestion again.");
+    expect(textIn(t)).not.toContain("Couldn't save that just now. Nothing on the dive has changed.");
+    expect(router.back).not.toHaveBeenCalled();
+    expect(takeSuggestionSent('site-1')).toBeNull();
+
+    await press(t, 'Send suggestion');
+    expect(mockSaveOwn).toHaveBeenCalledTimes(2);
+    expect(mockSaveOwn).toHaveBeenLastCalledWith(expect.anything(), 'site', 'site-1', { name: 'Blue Eye' }, publicSite());
+    expect(mockQueue).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ kind: 'site', placeId: 'site-1', fields: { name: 'Blue Eye' } }),
+    );
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(takeSuggestionSent('site-1')).toBe('sent');
   });
 
   it('a centre suggests under its own words and wire names', async () => {

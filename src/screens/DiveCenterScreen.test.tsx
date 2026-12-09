@@ -934,6 +934,35 @@ describe('the diver’s own version on the centre’s page', () => {
     expect(slopOf('Phone: yours')).toEqual(OWN_VERSION_HIT_SLOP);
   });
 
+  // The final review of #55: an emptied field's line stands where its row would, and when that is
+  // straight under a link that opens something and has no line of its own, its slop goes below it too.
+  it('an emptied field’s line under a bare link row leaves the link its whole target', async () => {
+    const slopOf = (name: string) => screen.getByRole('button', { name: `${name}, Public version` }).props.hitSlop;
+    // The phone emptied, straight under the address, which opens the maps; the country emptied, under the
+    // website, which opens; the hours emptied, under the email, which opens — but the email has a line of its own.
+    withVersion(mineOf({ phone: '', email: 'shop@nautica-vis.example', opening_hours: '', country: '' }));
+    await show();
+    expect(slopOf('Phone: yours')).toEqual(OWN_VERSION_HIT_SLOP_UNDER_CONTROL);
+    expect(slopOf('Country: yours')).toEqual(OWN_VERSION_HIT_SLOP_UNDER_CONTROL);
+    expect(slopOf('Opening hours: yours')).toEqual(OWN_VERSION_HIT_SLOP);
+    await cleanup();
+    // Under a row that opens nothing, or under another emptied line, the slop is even.
+    withVersion(mineOf({ email: '', website: '' }), nautica({ phone: 'ask at the bar' }));
+    await show();
+    expect(slopOf('Email: yours')).toEqual(OWN_VERSION_HIT_SLOP);
+    expect(slopOf('Website: yours')).toEqual(OWN_VERSION_HIT_SLOP);
+    await cleanup();
+    // The first row has only the section's title above it; a row left out is passed over to the one above.
+    withVersion(mineOf({ address: '', email: '' }), nautica({ phone: null }));
+    await show();
+    expect(slopOf('Address: yours')).toEqual(OWN_VERSION_HIT_SLOP);
+    expect(slopOf('Email: yours')).toEqual(OWN_VERSION_HIT_SLOP);
+    await cleanup();
+    withVersion(mineOf({ email: '' }), nautica({ phone: null }));
+    await show();
+    expect(slopOf('Email: yours')).toEqual(OWN_VERSION_HIT_SLOP_UNDER_CONTROL);
+  });
+
   it('a field the diver emptied keeps its named line, and its section with it', async () => {
     withVersion(mineOf({ email: '', services: [], agencies: [] }), centre({ email: 'dive@nautica-vis.example', services: ['air'], agencies: ['padi'] }));
     const t = await show();

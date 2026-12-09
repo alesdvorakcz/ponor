@@ -281,7 +281,29 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   // A field the page draws nothing for keeps its line, named, where it stood — only when the diver
   // emptied it; its section stays for it.
   const emptied = (field: OwnField) => publicCentre !== null && own.states.has(field) && heldEmpty(own.version, field);
-  const emptiedLine = (field: OwnField): ReactNode => (emptied(field) ? ownLine(field, true) : null);
+  const emptiedLine = (field: OwnField, underControl = false): ReactNode =>
+    emptied(field) ? ownLine(field, true, underControl) : null;
+  // *Contact*'s rows in their order, each with whether it opens something. An emptied field's line stands
+  // where its row would: straight under the nearest row drawn above it, which — a link that opens
+  // something and has no line of its own — is a control the line must leave whole (`underControl`). A
+  // row's own line, or another emptied line, between them is not.
+  const contactRows: readonly (readonly [OwnField, string | null, boolean])[] = [
+    ['address', address, true],
+    ['phone', phone, telHref !== null],
+    ['email', email, mailHref !== null],
+    ['opening_hours', hours, false],
+    ['website', siteWeb, siteWeb !== null && isOpenableWebsite(siteWeb)],
+    ['country', country, false],
+  ];
+  const underBareLink = (field: OwnField): boolean => {
+    const at = contactRows.findIndex(([name]) => name === field);
+    for (const [name, value, opens] of contactRows.slice(0, Math.max(at, 0)).reverse()) {
+      if (value !== null) return opens && !own.states.has(name);
+      if (emptied(name)) return false;
+    }
+    return false;
+  };
+  const emptiedContact = (field: OwnField): ReactNode => emptiedLine(field, underBareLink(field));
   const hasContact =
     [address, phone, email, hours, siteWeb, country].some((value) => value !== null) ||
     ['address', 'phone', 'email', 'opening_hours', 'website', 'country'].some(emptied);
@@ -373,7 +395,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               styles={styles}
             />
           ) : (
-            emptiedLine('address')
+            emptiedContact('address')
           )}
           {phone !== null ? (
             <LinkRow
@@ -386,7 +408,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               styles={styles}
             />
           ) : (
-            emptiedLine('phone')
+            emptiedContact('phone')
           )}
           {email !== null ? (
             <LinkRow
@@ -398,12 +420,12 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               styles={styles}
             />
           ) : (
-            emptiedLine('email')
+            emptiedContact('email')
           )}
           {hours !== null ? (
             <FactRow label={t('field.openingHours')} value={hours} under={ownLine('opening_hours')} styles={styles} />
           ) : (
-            emptiedLine('opening_hours')
+            emptiedContact('opening_hours')
           )}
           {siteWeb !== null ? (
             <LinkRow
@@ -415,12 +437,12 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               styles={styles}
             />
           ) : (
-            emptiedLine('website')
+            emptiedContact('website')
           )}
           {country !== null ? (
             <FactRow label={t('field.country')} value={country} under={ownLine('country')} styles={styles} />
           ) : (
-            emptiedLine('country')
+            emptiedContact('country')
           )}
         </View>
       )}

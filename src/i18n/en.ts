@@ -737,6 +737,9 @@ export const en = {
         site: 'Saved for you. Everyone else still sees the site as it was.',
         center: 'Saved for you. Everyone else still sees the centre as it was.',
       },
+      /** *Everyone*, when the diver's version was saved and the suggestion could not be kept to send: the
+       * page stays, and pressing again queues it (the version is already saved). */
+      savedNotQueued: "Saved for you, but the suggestion couldn't be kept to send. Press Send suggestion again.",
     } satisfies Record<InlineSuggestedField, string> & Record<string, unknown>,
 
     /**

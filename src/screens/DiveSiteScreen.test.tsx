@@ -1903,6 +1903,16 @@ describe('the diver’s own version on the page', () => {
     ]);
   });
 
+  // The final review of #55: a version holding a value its field cannot hold (a hand-written row, another
+  // build's) once crashed the page. Such a value reads public, with no line.
+  it('a value that does not fit its field reads public, with no line', async () => {
+    withVersion(mineOf({ country: 5, alt_names: null, entry: 'boat', name: 'Liberty, the stern' }));
+    const t = await show();
+    expect(textIn(t)).toContain('Indonesia · Bali');
+    expect(textIn(t)).toContain('Liberty');
+    expect(lineTexts(t)).toEqual(['yours']);
+  });
+
   // A later sibling's slop wins where it overlaps an earlier control's (review of Task 12): a line
   // straight under the region line or *Show on map* takes nothing above it; elsewhere it is even.
   it('leaves the control above a line its whole target', async () => {
@@ -1918,6 +1928,26 @@ describe('the diver’s own version on the page', () => {
     mockUseDiveRegions.mockReturnValue(regionsState([]));
     await show();
     expect(slopOf('Country: yours')).toEqual(OWN_VERSION_HIT_SLOP);
+  });
+
+  // The final review of #55: an emptied description's line stands where the paragraph would — straight
+  // under the region line when nothing comes between — and then its slop goes below it too.
+  it('an emptied description’s line under the region line leaves the line its whole target', async () => {
+    const slopOf = (name: string) => screen.getByRole('button', { name: `${name}, Public version` }).props.hitSlop;
+    withVersion(mineOf({ description: '' }));
+    await show();
+    expect(slopOf('Description: yours')).toEqual(OWN_VERSION_HIT_SLOP_UNDER_CONTROL);
+    await cleanup();
+    // The country's own line between them: the description's line is under that, and even.
+    withVersion(mineOf({ description: '', country: 'TL' }));
+    await show();
+    expect(slopOf('Description: yours')).toEqual(OWN_VERSION_HIT_SLOP);
+    await cleanup();
+    // With no region the line above is only words.
+    mockUseDiveRegions.mockReturnValue(regionsState([]));
+    withVersion(mineOf({ description: '' }));
+    await show();
+    expect(slopOf('Description: yours')).toEqual(OWN_VERSION_HIT_SLOP);
   });
 
   it('Public version opens the public value; the position adds its distance', async () => {

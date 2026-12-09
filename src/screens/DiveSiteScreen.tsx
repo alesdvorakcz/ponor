@@ -276,6 +276,10 @@ const UNREAD_OWN_FIELDS: ReadonlySet<OwnField> = new Set(Object.keys(OWN_FIELD_R
  * `underControl` where it stands straight under one (its slop all below, `OwnVersionLine`). */
 type OwnLineOf = (field: OwnField, named?: boolean, underControl?: boolean) => ReactNode;
 
+/** The named line of a field the diver emptied, where the field stood, or nothing — `underControl` as
+ * above, where that place is straight under a control. */
+type EmptiedLineOf = (field: OwnField, underControl?: boolean) => ReactNode;
+
 /**
  * **The site's tiles** (issue #6): its types, its water body and its ways in, each its drawing, its
  * word and its field, as the dive detail's conditions are. The water body by the prefill's own rule
@@ -494,8 +498,10 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
       />
     );
   };
-  // A field the page draws nothing for keeps its line, named, only when the diver emptied it.
-  const emptiedLine: OwnLineOf = (field) => (heldEmpty(own.version, field) ? ownLine(field, true) : null);
+  // A field the page draws nothing for keeps its line, named, only when the diver emptied it — its slop
+  // all below where it stands straight under a control, as every other line's.
+  const emptiedLine: EmptiedLineOf = (field, underControl = false) =>
+    heldEmpty(own.version, field) ? ownLine(field, true, underControl) : null;
 
   // The document the page draws from: a fresh answer, or the phone's copy; none while it is on its
   // way or could not be had. `offlineCopyAt` is the copy's age when the fresh ask failed.
@@ -507,6 +513,17 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
 
   const { country, region } = regionLineParts(site, regions.byId);
   const regionLine = formatRegionLine(country, region?.name ?? null);
+  // Whether the description's place is straight under the region line as a control: it opens the
+  // directory, and neither the country's line, a state card, the summary nor a mark card comes between
+  // (the sent line, when it shows, stands between too, where a line's slop all below costs nothing).
+  const descriptionUnderRegion =
+    regionLine !== null &&
+    region !== null &&
+    !own.states.has('country') &&
+    state === 'public' &&
+    summary === null &&
+    logbookError === undefined &&
+    markCards(site).length === 0;
 
   /** A mark card's sentence: research's for a notice once the document is here, ours for *unclear*. */
   const cardSentence = (mark: PlaceMark) => {
@@ -581,7 +598,9 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
           {ownLine('description')}
         </>
       ) : (
-        emptiedLine('description')
+        // An emptied description's line can stand straight under the region line, when that opens the
+        // directory and nothing the page draws comes between.
+        emptiedLine('description', descriptionUnderRegion)
       )}
       {/* **"Show on map"** (issue #21) — the dive detail's card, under the description where the
           design canvas draws it, and only for a site with a position a map can show (`pointOf`).
@@ -755,7 +774,7 @@ function SiteFacts({
   /** The fields that are the diver's own (#55): they carry no research mark. */
   ownFields: ReadonlySet<OwnField>;
   ownLine: OwnLineOf;
-  emptiedLine: OwnLineOf;
+  emptiedLine: EmptiedLineOf;
   units: UnitSystem;
   styles: Styles;
   scheme: ColorScheme;

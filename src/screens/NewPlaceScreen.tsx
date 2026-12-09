@@ -394,6 +394,9 @@ function PlaceForm({
   // asked", which is what makes the next press mean *anyway*.
   const [matches, setMatches] = useState<readonly SiteTwin[]>([]);
   const [failed, setFailed] = useState(false);
+  // The Suggest page's *Everyone* save that kept the diver's version but could not queue the suggestion
+  // (R18): its own line in the failure's place, since "nothing has changed" would be false.
+  const [savedNotQueued, setSavedNotQueued] = useState(false);
 
   const alive = useRef(true);
   const leaving = useRef(false);
@@ -683,10 +686,15 @@ function PlaceForm({
     inFlight.current = true;
     setSaving(true);
     setFailed(false);
+    setSavedNotQueued(false);
+    let saved = false;
     let queued = false;
     try {
       // The version first: a retry after a failed queue saves it again as nothing new, and queues once.
-      if (fieldChanged) await saveOwnChanges(db, kind, place.id, changed, publicPlace);
+      if (fieldChanged) {
+        await saveOwnChanges(db, kind, place.id, changed, publicPlace);
+        saved = true;
+      }
       if (everyone) {
         const fields = fieldsUnlike(kind, changed, publicPlace);
         const sentNote = textOrNull(note, DESCRIPTION_CAP);
@@ -697,6 +705,8 @@ function PlaceForm({
       }
     } catch {
       if (!alive.current || leaving.current) return;
+      // Saved for the diver but not queued (R18): the page stays, and pressing again queues it.
+      setSavedNotQueued(saved);
       setFailed(true);
       return release();
     }
@@ -1253,7 +1263,7 @@ function PlaceForm({
       })}
       {failed && (
         <View style={styles.newPlaceNote}>
-          <Text style={styles.newPlaceNoteText}>{t('newPlace.saveFailed')}</Text>
+          <Text style={styles.newPlaceNoteText}>{t(savedNotQueued ? 'suggest.savedNotQueued' : 'newPlace.saveFailed')}</Text>
         </View>
       )}
 

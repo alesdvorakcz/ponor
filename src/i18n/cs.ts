@@ -615,6 +615,7 @@ export const cs = {
         site: 'Uloženo pro vás. Ostatní lokalitu vidí dál tak, jak byla.',
         center: 'Uloženo pro vás. Ostatní centrum vidí dál tak, jak bylo.',
       },
+      savedNotQueued: 'Uloženo pro vás, ale návrh se nepodařilo připravit k odeslání. Stiskněte znovu Odeslat návrh.',
     } satisfies Record<InlineSuggestedField, string> & Record<string, unknown>,
 
     /** Vlastní verze veřejného místa (#55) — viz `en.ts`. */
