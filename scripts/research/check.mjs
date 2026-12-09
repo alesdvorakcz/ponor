@@ -132,6 +132,27 @@ function valueError(field, value) {
   return 'has no value rule';
 }
 
+// Why the entry's name is wrong, as a name fact says it (#129). A translation of a right name is not
+// among them: Big Reef for Büyük Resif is another name the place goes by, an alt_name.
+export const NAME_REASONS = ['misspelling', 'placeholder', 'description', 'old_name', 'other_script'];
+
+// The part of a place an entry's name gives after its last comma ("Ramon Mambru, Est"), or null.
+// Neighbouring places differ only by it, so a corrected name keeps it (#129).
+export function partOf(entryName) {
+  if (typeof entryName !== 'string') return null;
+  const at = entryName.lastIndexOf(',');
+  if (at < 0) return null;
+  const part = entryName.slice(at + 1).trim();
+  return entryName.slice(0, at).trim() && normalise(part) ? part : null;
+}
+
+// Whether the name holds the part as whole words, accents and case aside.
+function holdsPart(name, part) {
+  const words = normalise(name).split(' ');
+  const wanted = normalise(part).split(' ');
+  return words.some((_, i) => wanted.every((w, j) => words[i + j] === w));
+}
+
 export function validateDraft(draft, entry) {
   if (!isObject(draft)) return ['the draft is not a JSON object'];
   const errors = [];
@@ -197,8 +218,17 @@ export function validateDraft(draft, entry) {
         // A place goes by a name in Latin letters wherever one is known (#120).
         else if (f.field === 'name' && !inLatinLetters(f.value) && inLatinLetters(entry.name ?? '')) {
           errors.push(`${at}.value for name is not in Latin letters, and ${JSON.stringify(entry.name)} is: record it as an alt_name`);
+        } else if (f.field === 'name' && partOf(entry.name) && !holdsPart(f.value, partOf(entry.name))) {
+          errors.push(`${at}.value for name drops ${JSON.stringify(partOf(entry.name))}, the part ${JSON.stringify(entry.name)} names: record it as an alt_name`);
         }
       }
+      if (f.field === 'name') {
+        if (f.reason === 'translation') errors.push(`${at}.reason translation: a translation of a right name is an alt_name, not a name`);
+        else if (!NAME_REASONS.includes(f.reason)) errors.push(`${at}.reason for name must be one of ${NAME_REASONS.join('/')}`);
+        else if (f.reason === 'other_script' && inLatinLetters(entry.name ?? '')) {
+          errors.push(`${at}.reason other_script does not fit: ${JSON.stringify(entry.name)} is in Latin letters`);
+        }
+      } else if (f.reason !== undefined) errors.push(`${at}.reason is for a name fact only`);
       if (!SCOPES.includes(f.scope)) errors.push(`${at}.scope must be site or area`);
       else if (f.field === 'name' && f.scope !== 'site') errors.push(`${at}.scope for name must be site`);
       if (!sourceNs.has(f.source)) errors.push(`${at}.source ${f.source} is not one of the sources`);

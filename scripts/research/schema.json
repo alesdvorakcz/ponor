@@ -150,7 +150,8 @@
           "evidence": { "type": "string", "minLength": 1 },
           "evidence_check": { "enum": ["found", "not_found", "unchecked"] },
           "published": { "type": "boolean" },
-          "unpublished_because": { "enum": ["blocked_source", "unchecked", "not_found", "value_not_in_quote", "single_directory", null] }
+          "unpublished_because": { "enum": ["blocked_source", "unchecked", "not_found", "value_not_in_quote", "single_directory", null] },
+          "reason": { "enum": ["misspelling", "placeholder", "description", "old_name", "other_script"] }
         }
       }
     },
@@ -173,7 +174,19 @@
       "properties": {
         "searches": { "type": "integer", "minimum": 0 },
         "pages_read": { "type": "integer", "minimum": 0 },
-        "pages_unreadable": { "type": "integer", "minimum": 0 }
+        "pages_unreadable": { "type": "integer", "minimum": 0 },
+        "unreadable": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["url", "reason"],
+            "properties": {
+              "url": { "type": "string", "minLength": 1 },
+              "reason": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
       }
     }
   },
