@@ -155,7 +155,11 @@ const CENTRE_FIELD_VIEW: Record<string, { name: () => string; drawn: (center: Di
  * them). Not a new vocabulary for one screen.
  *
  * **`under`** (#55): the line saying the row's field is the diver's own, under the value and before the
- * next row's rule — the slot the site page's `FactRow` has, drawn after the row's box on the column. */
+ * next row's rule — the slot the site page's `FactRow` has, drawn after the row's box on the column.
+ *
+ * **A `null` value is a field the diver emptied for themselves** (#55, the owner's call of 2026-12-09):
+ * the row stays — a plain row, never a link, since there is nothing to open — with *(hidden)* in muted
+ * ink in the value's place (`factHiddenValue`), heard as one thing (*Email, hidden*), its line under it. */
 function FactRow({
   label,
   value,
@@ -164,17 +168,26 @@ function FactRow({
   styles,
 }: {
   label: string;
-  value: string;
+  value: string | null;
   mono?: boolean;
   under?: ReactNode;
   styles: Styles;
 }) {
+  const hidden = value === null;
   return (
     <>
-      <View style={styles.formField}>
+      <View
+        style={styles.formField}
+        accessible={hidden || undefined}
+        accessibilityLabel={hidden ? t('ownVersion.hiddenHeard', { field: label }) : undefined}
+      >
         <View style={styles.formFieldRow}>
           <Text style={styles.factLabel}>{label}</Text>
-          <Text style={mono ? styles.centerFactFigure : styles.centerFactValue}>{value}</Text>
+          {hidden ? (
+            <Text style={styles.factHiddenValue}>{t('ownVersion.hidden')}</Text>
+          ) : (
+            <Text style={mono ? styles.centerFactFigure : styles.centerFactValue}>{value}</Text>
+          )}
         </View>
       </View>
       {under}
@@ -253,8 +266,9 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   // **The diver's own version** (#55, strip 3): the centre as held, which *Public version* opens, and
   // a line under each field that is theirs — none until every read has answered.
   const publicCentre = own.resolved && own.publicPlace?.id === center.id ? (own.publicPlace as DiveCenter) : null;
-  // `underControl` where the line stands straight under a control: its slop then goes below it only.
-  const ownLine = (field: OwnField, named = false, underControl = false): ReactNode => {
+  // `underControl` where the line stands straight under a control: its slop then goes below it only. No
+  // line here names its field: each stands under its own row (a field the diver emptied included).
+  const ownLine = (field: OwnField, underControl = false): ReactNode => {
     const state = own.states.get(field);
     const view = CENTRE_FIELD_VIEW[field];
     if (state === undefined || publicCentre === null || (field !== 'position' && view === undefined)) return null;
@@ -263,7 +277,6 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
         key={`own-${field}`}
         field={field}
         name={view?.name() ?? t('newPlace.position')}
-        named={named}
         underControl={underControl}
         state={state}
         publicText={
@@ -278,32 +291,11 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
       />
     );
   };
-  // A field the page draws nothing for keeps its line, named, where it stood — only when the diver
-  // emptied it; its section stays for it.
+  // A field the diver emptied for themselves keeps its row — a plain one, *(hidden)* where its value would
+  // be — and the line under it as ever (the owner's call of 2026-12-09); its section stays for it.
   const emptied = (field: OwnField) => publicCentre !== null && own.states.has(field) && heldEmpty(own.version, field);
-  const emptiedLine = (field: OwnField, underControl = false): ReactNode =>
-    emptied(field) ? ownLine(field, true, underControl) : null;
-  // *Contact*'s rows in their order, each with whether it opens something. An emptied field's line stands
-  // where its row would: straight under the nearest row drawn above it, which — a link that opens
-  // something and has no line of its own — is a control the line must leave whole (`underControl`). A
-  // row's own line, or another emptied line, between them is not.
-  const contactRows: readonly (readonly [OwnField, string | null, boolean])[] = [
-    ['address', address, true],
-    ['phone', phone, telHref !== null],
-    ['email', email, mailHref !== null],
-    ['opening_hours', hours, false],
-    ['website', siteWeb, siteWeb !== null && isOpenableWebsite(siteWeb)],
-    ['country', country, false],
-  ];
-  const underBareLink = (field: OwnField): boolean => {
-    const at = contactRows.findIndex(([name]) => name === field);
-    for (const [name, value, opens] of contactRows.slice(0, Math.max(at, 0)).reverse()) {
-      if (value !== null) return opens && !own.states.has(name);
-      if (emptied(name)) return false;
-    }
-    return false;
-  };
-  const emptiedContact = (field: OwnField): ReactNode => emptiedLine(field, underBareLink(field));
+  const hiddenRow = (field: OwnField, label: string): ReactNode =>
+    emptied(field) ? <FactRow label={label} value={null} under={ownLine(field)} styles={styles} /> : null;
   const hasContact =
     [address, phone, email, hours, siteWeb, country].some((value) => value !== null) ||
     ['address', 'phone', 'email', 'opening_hours', 'website', 'country'].some(emptied);
@@ -362,9 +354,18 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
           <Text style={styles.centerDescription}>{description}</Text>
           {ownLine('description')}
         </>
-      ) : (
-        emptiedLine('description')
-      )}
+      ) : emptied('description') ? (
+        // Emptied for themselves: *(hidden)* in the paragraph's place, muted, and the line under it.
+        <>
+          <Text
+            style={styles.descriptionHidden}
+            accessibilityLabel={t('ownVersion.hiddenHeard', { field: t('field.description') })}
+          >
+            {t('ownVersion.hidden')}
+          </Text>
+          {ownLine('description')}
+        </>
+      ) : null}
       {/* **"Show on map"** (issue #21) — the dive detail's card, under the description where the
           design canvas draws it, and only for a centre with a position a map can show (`pointOf`).
           It opens Ponor's map pointed at this centre (`platform/showOnMap.ts`), its outlined mark inverted. */}
@@ -376,7 +377,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
             coordinates={coordinates}
             onPress={() => showOnMap({ kind: 'center', id: center.id, overItsPage: true }, point, centerLabel(center))}
           />
-          {ownLine('position', false, true)}
+          {ownLine('position', true)}
         </>
       )}
       {hasContact && (
@@ -391,11 +392,11 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               value={address}
               onOpen={() => openAddressInMaps(address)}
               announce={t('centre.showAddress', { address })}
-              under={ownLine('address', false, true)}
+              under={ownLine('address', true)}
               styles={styles}
             />
           ) : (
-            emptiedContact('address')
+            hiddenRow('address', t('field.address'))
           )}
           {phone !== null ? (
             <LinkRow
@@ -404,11 +405,11 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               onOpen={telHref === null ? null : () => void openContactUrl(telHref)}
               announce={t('centre.call', { phone })}
               mono
-              under={ownLine('phone', false, telHref !== null)}
+              under={ownLine('phone', telHref !== null)}
               styles={styles}
             />
           ) : (
-            emptiedContact('phone')
+            hiddenRow('phone', t('field.phone'))
           )}
           {email !== null ? (
             <LinkRow
@@ -416,16 +417,16 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               value={email}
               onOpen={mailHref === null ? null : () => void openContactUrl(mailHref)}
               announce={t('centre.mail', { email })}
-              under={ownLine('email', false, mailHref !== null)}
+              under={ownLine('email', mailHref !== null)}
               styles={styles}
             />
           ) : (
-            emptiedContact('email')
+            hiddenRow('email', t('field.email'))
           )}
           {hours !== null ? (
             <FactRow label={t('field.openingHours')} value={hours} under={ownLine('opening_hours')} styles={styles} />
           ) : (
-            emptiedContact('opening_hours')
+            hiddenRow('opening_hours', t('field.openingHours'))
           )}
           {siteWeb !== null ? (
             <LinkRow
@@ -433,16 +434,16 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               value={siteWeb}
               onOpen={isOpenableWebsite(siteWeb) ? () => void openWebsite(siteWeb) : null}
               announce={t('common.open', { name: siteWeb })}
-              under={ownLine('website', false, isOpenableWebsite(siteWeb))}
+              under={ownLine('website', isOpenableWebsite(siteWeb))}
               styles={styles}
             />
           ) : (
-            emptiedContact('website')
+            hiddenRow('website', t('field.website'))
           )}
           {country !== null ? (
             <FactRow label={t('field.country')} value={country} under={ownLine('country')} styles={styles} />
           ) : (
-            emptiedContact('country')
+            hiddenRow('country', t('field.country'))
           )}
         </View>
       )}
@@ -452,12 +453,12 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
           {services !== null ? (
             <FactRow label={t('field.services')} value={services} under={ownLine('services')} styles={styles} />
           ) : (
-            emptiedLine('services')
+            hiddenRow('services', t('field.services'))
           )}
           {agencies !== null ? (
             <FactRow label={t('field.agenciesShort')} value={agencies} under={ownLine('agencies')} styles={styles} />
           ) : (
-            emptiedLine('agencies')
+            hiddenRow('agencies', t('field.agenciesShort'))
           )}
         </View>
       )}

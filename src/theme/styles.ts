@@ -5591,6 +5591,12 @@ function build(scheme: ColorScheme) {
       ...rowLabel,
       flexShrink: 0,
     },
+    // **A field the diver emptied for themselves keeps its row** (#55, the owner's call of 2026-12-09):
+    // *(hidden)* stands in the value's place in the value's face in muted ink — `rowValueSansMuted`,
+    // §0.6's one lever for a placeholder that is not an answer. Shared by both pages, as `factLabel` is.
+    factHiddenValue: { ...rowValueSansMuted, ...factValueFill },
+    // The description's, on either page: the paragraph's own face and place, in muted ink.
+    descriptionHidden: { ...catalogueDescription, color: theme.fgMuted },
     centerDescription: catalogueDescription,
     // --- the same four keys again, for the sites pair (M3f) --------------------------------
     // Every one of them is the definition its centres twin above takes, under a name that says

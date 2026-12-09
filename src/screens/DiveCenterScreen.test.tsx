@@ -934,46 +934,69 @@ describe('the diver’s own version on the centre’s page', () => {
     expect(slopOf('Phone: yours')).toEqual(OWN_VERSION_HIT_SLOP);
   });
 
-  // The final review of #55: an emptied field's line stands where its row would, and when that is
-  // straight under a link that opens something and has no line of its own, its slop goes below it too.
-  it('an emptied field’s line under a bare link row leaves the link its whole target', async () => {
+  // The owner's call of 2026-12-09: an emptied field keeps its own row — plain, never a link, since there is
+  // nothing to open — so its line stands under that row, not under the link above, and its slop is even.
+  it('an emptied field’s line stands under its own plain row, its slop even', async () => {
     const slopOf = (name: string) => screen.getByRole('button', { name: `${name}, Public version` }).props.hitSlop;
-    // The phone emptied, straight under the address, which opens the maps; the country emptied, under the
-    // website, which opens; the hours emptied, under the email, which opens — but the email has a line of its own.
-    withVersion(mineOf({ phone: '', email: 'shop@nautica-vis.example', opening_hours: '', country: '' }));
-    await show();
-    expect(slopOf('Phone: yours')).toEqual(OWN_VERSION_HIT_SLOP_UNDER_CONTROL);
-    expect(slopOf('Country: yours')).toEqual(OWN_VERSION_HIT_SLOP_UNDER_CONTROL);
-    expect(slopOf('Opening hours: yours')).toEqual(OWN_VERSION_HIT_SLOP);
-    await cleanup();
-    // Under a row that opens nothing, or under another emptied line, the slop is even.
-    withVersion(mineOf({ email: '', website: '' }), nautica({ phone: 'ask at the bar' }));
-    await show();
-    expect(slopOf('Email: yours')).toEqual(OWN_VERSION_HIT_SLOP);
-    expect(slopOf('Website: yours')).toEqual(OWN_VERSION_HIT_SLOP);
-    await cleanup();
-    // The first row has only the section's title above it; a row left out is passed over to the one above.
-    withVersion(mineOf({ address: '', email: '' }), nautica({ phone: null }));
-    await show();
-    expect(slopOf('Address: yours')).toEqual(OWN_VERSION_HIT_SLOP);
-    expect(slopOf('Email: yours')).toEqual(OWN_VERSION_HIT_SLOP);
-    await cleanup();
-    withVersion(mineOf({ email: '' }), nautica({ phone: null }));
-    await show();
+    withVersion(mineOf({ phone: '', email: 'shop@nautica-vis.example', opening_hours: '', website: '', country: '' }));
+    const t = await show();
+    for (const name of ['Phone', 'Opening hours', 'Website', 'Country']) {
+      expect(slopOf(`${name}: yours`)).toEqual(OWN_VERSION_HIT_SLOP);
+      expect(labelled(t, `${name}, hidden`).props.accessibilityRole).toBeUndefined();
+    }
+    // The email's own line, under its link, still leaves the link its whole target.
     expect(slopOf('Email: yours')).toEqual(OWN_VERSION_HIT_SLOP_UNDER_CONTROL);
+    // Nothing is handed out for a field that holds nothing: no number to call, no site to open.
+    expect(allNodes(t).filter((n) => n.props?.accessibilityRole === 'link').map((n) => n.props.accessibilityLabel)).not.toContain(
+      'Call +385 21 555 0123',
+    );
   });
 
-  it('a field the diver emptied keeps its named line, and its section with it', async () => {
-    withVersion(mineOf({ email: '', services: [], agencies: [] }), centre({ email: 'dive@nautica-vis.example', services: ['air'], agencies: ['padi'] }));
+  it('a field the diver emptied keeps its row, (hidden) in its value’s place, and its line under it', async () => {
+    withVersion(mineOf({ email: '', services: [], agencies: [] }));
     const t = await show();
     const lines = textIn(t);
-    expect(lines).toContain('Contact');
-    expect(lines).not.toContain('Email');
-    expect(centreLines(t)).toEqual(['Email · yours', 'Services · yours', 'Agencies · yours']);
-    expect(lines.indexOf('Email · yours')).toBeGreaterThan(lines.indexOf('Contact'));
-    expect(lines.indexOf('Services · yours')).toBeGreaterThan(lines.indexOf('Services'));
+    const styles = makeStyles('light');
+    // The email's row between the phone's and the opening hours': its label, *(hidden)*, and its line.
+    const email = lines.indexOf('Email');
+    expect(email).toBeGreaterThan(lines.indexOf('+385 21 555 0123'));
+    expect(lines.slice(email, email + 5)).toEqual(['Email', '(hidden)', 'yours', 'Public version', 'Opening hours']);
+    // A row of its own on its own rule — the form's row, hairline on its top edge — heard as one thing,
+    // with *(hidden)* muted, and its line straight after it.
+    const row = allNodes(t).find((n) => n.type === 'View' && n.props?.accessibilityLabel === 'Email, hidden')!;
+    expect(row).toBeDefined();
+    expect([row.props.style].flat(5)).toContain(styles.formField);
+    expect(styles.formField).toMatchObject({ borderTopWidth: 1 });
+    expect(row.props.accessibilityRole).toBeUndefined();
+    const hidden = allNodes(t).filter((n) => n.type === 'Text' && [n.props?.style].flat(5).includes(styles.factHiddenValue));
+    expect(hidden.map((n) => n.children.join(''))).toEqual(['(hidden)', '(hidden)', '(hidden)']);
+    const siblings = row.parent!.children.filter((child) => typeof child !== 'string');
+    const next = siblings[siblings.indexOf(row) + 1];
+    expect(typeof next === 'string' ? undefined : [next?.props.style].flat(5)).toContain(styles.ownVersionLine);
+    // Services keeps its section, each row with its own line.
+    expect(lines.indexOf('Agencies')).toBeGreaterThan(lines.lastIndexOf('Services'));
+    expect(labelled(t, 'Services, hidden')).toBeTruthy();
+    expect(labelled(t, 'Agencies, hidden')).toBeTruthy();
+    expect(centreLines(t)).toEqual(['yours', 'yours', 'yours']);
+    // Its line opens the public value and offers it back.
     await openLine('Email: yours');
     expect(publicTexts(t)).toEqual(['public dive@nautica-vis.example']);
+    await fireEvent.press(screen.getByRole('button', { name: 'Use the public version' }));
+    expect(mockDropOwnField).toHaveBeenCalledWith(expect.anything(), 'center', 'c1', 'email');
+  });
+
+  it('an emptied description is (hidden) in the paragraph’s place, its line under it', async () => {
+    withVersion(mineOf({ description: '' }));
+    const t = await show();
+    const lines = textIn(t);
+    const styles = makeStyles('light');
+    expect(allNodes(t).some((n) => [n.props?.style].flat(5).includes(styles.centerDescription))).toBe(false);
+    const placeholder = allNodes(t).find((n) => n.type === 'Text' && [n.props?.style].flat(5).includes(styles.descriptionHidden));
+    expect(placeholder?.children).toEqual(['(hidden)']);
+    expect(placeholder?.props.accessibilityLabel).toBe('Description, hidden');
+    expect(lines[lines.indexOf('(hidden)') + 1]).toBe('yours');
+    await openLine('Description: yours');
+    expect(publicTexts(t)).toEqual(['public A small shop on the quay.\nBoats leave at nine.']);
   });
 
   it('a field equal to the public value has no line', async () => {

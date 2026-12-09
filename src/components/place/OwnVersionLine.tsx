@@ -67,7 +67,8 @@ export function OwnVersionLine({
   field: OwnField;
   /** The field's name as the page labels it — said by a named line, and heard with the state. */
   name: string;
-  /** Whether the line names its field: under the tiles, the country, a field the diver emptied. */
+  /** Whether the line names its field: under the tiles (a tile field the diver emptied included), the
+   * country under the region line, and a site's *Wreck* row's two fields. */
   named?: boolean;
   /** Whether the line stands straight under a control (the region line, *Show on map*, a link row):
    * its slop then goes below it only (`OWN_VERSION_HIT_SLOP_UNDER_CONTROL`). */

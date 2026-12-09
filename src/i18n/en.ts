@@ -739,7 +739,7 @@ export const en = {
       },
       /** *Everyone*, when the diver's version was saved and the suggestion could not be kept to send: the
        * page stays, and pressing again queues it (the version is already saved). */
-      savedNotQueued: "Saved for you, but the suggestion couldn't be kept to send. Press Send suggestion again.",
+      savedNotQueued: "Saved for you. The suggestion wasn't sent — press Send suggestion again.",
     } satisfies Record<InlineSuggestedField, string> & Record<string, unknown>,
 
     /**
@@ -753,10 +753,15 @@ export const en = {
       waiting: 'yours · waiting for approval',
       positionYours: 'your position',
       positionWaiting: 'your position · waiting for approval',
-      /** On the place's page where the line stands apart from its field — under the tiles, under the
-       * region line, and where a field the diver emptied stood: the line names it. */
+      /** On the place's page where the line stands apart from its field — under the tiles (a tile field
+       * the diver emptied included) and under the region line: the line names it. */
       field: '{{field}} · yours',
       fieldWaiting: '{{field}} · yours · waiting for approval',
+      /** A field the diver emptied for themselves keeps its row (the owner's call, 2026-12-09): this, muted,
+       * in the value's place — the description's in the paragraph's — with the line under it as ever. A
+       * screen reader hears `hiddenHeard`, the field's name with the word and no brackets. */
+      hidden: '(hidden)',
+      hiddenHeard: '{{field}}, hidden',
       /** The disclosure at the line's end, and what it opens: the public value as the page draws it
        * (`—` when the public place has none), for the position with how far the public pin is. */
       public: 'Public version',

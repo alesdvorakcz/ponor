@@ -2928,7 +2928,7 @@ describe('suggest a correction', () => {
     await type(t, 'Name', 'Blue Eye');
     await press(t, 'Send suggestion');
     expect(mockSaveOwn).toHaveBeenCalledTimes(1);
-    expect(textIn(t)).toContain("Saved for you, but the suggestion couldn't be kept to send. Press Send suggestion again.");
+    expect(textIn(t)).toContain("Saved for you. The suggestion wasn't sent — press Send suggestion again.");
     expect(textIn(t)).not.toContain("Couldn't save that just now. Nothing on the dive has changed.");
     expect(router.back).not.toHaveBeenCalled();
     expect(takeSuggestionSent('site-1')).toBeNull();

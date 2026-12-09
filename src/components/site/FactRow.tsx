@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
+import { t } from '../../i18n';
 import { type Styles } from '../../theme/styles';
 
 /**
@@ -18,6 +19,10 @@ import { type Styles } from '../../theme/styles';
  * diver's carries no research mark (`withoutOwnRows`); the one row both can show under is *Wreck*,
  * whose name research does not describe — a diver's name over a disputed public year keeps the year's
  * *sources give …* in the row, and the name's line after it.
+ *
+ * **A `null` value is a field the diver emptied for themselves** (#55, the owner's call of 2026-12-09):
+ * the row stays, with *(hidden)* in muted ink in the value's place (`factHiddenValue`), not pressable,
+ * and heard as one thing — *Altitude, hidden* — with its `own` line under it as any other row's.
  */
 export function FactRow({
   label,
@@ -28,7 +33,8 @@ export function FactRow({
   styles,
 }: {
   label: string;
-  value: string;
+  /** The value as drawn, or `null` for a field the diver emptied: *(hidden)*, muted. */
+  value: string | null;
   /** The row's figure glyph, drawn before the label in its muted ink (strip 11). */
   glyph?: ReactNode;
   under?: string | null;
@@ -37,8 +43,13 @@ export function FactRow({
   styles: Styles;
 }) {
   const labelText = <Text style={styles.factLabel}>{label}</Text>;
+  const hidden = value === null;
   const row = (
-    <View style={styles.siteFactRow}>
+    <View
+      style={styles.siteFactRow}
+      accessible={hidden || undefined}
+      accessibilityLabel={hidden ? t('ownVersion.hiddenHeard', { field: label }) : undefined}
+    >
       <View style={styles.siteFactRowLine}>
         {glyph === undefined ? (
           labelText
@@ -48,7 +59,11 @@ export function FactRow({
             {labelText}
           </View>
         )}
-        <Text style={styles.siteFactValue}>{value}</Text>
+        {hidden ? (
+          <Text style={styles.factHiddenValue}>{t('ownVersion.hidden')}</Text>
+        ) : (
+          <Text style={styles.siteFactValue}>{value}</Text>
+        )}
       </View>
       {under !== undefined && under !== null && <Text style={styles.variantLine}>{under}</Text>}
     </View>

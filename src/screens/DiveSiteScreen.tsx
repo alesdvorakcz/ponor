@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -276,9 +276,10 @@ const UNREAD_OWN_FIELDS: ReadonlySet<OwnField> = new Set(Object.keys(OWN_FIELD_R
  * `underControl` where it stands straight under one (its slop all below, `OwnVersionLine`). */
 type OwnLineOf = (field: OwnField, named?: boolean, underControl?: boolean) => ReactNode;
 
-/** The named line of a field the diver emptied, where the field stood, or nothing — `underControl` as
- * above, where that place is straight under a control. */
-type EmptiedLineOf = (field: OwnField, underControl?: boolean) => ReactNode;
+/** Whether the diver emptied `field` for themselves and it is theirs (#55): the page keeps its row with
+ * *(hidden)* in the value's place and the line under it — a tile field, with no tile to draw, its named
+ * line under the tiles (the owner's call of 2026-12-09). */
+type EmptiedOf = (field: OwnField) => boolean;
 
 /**
  * **The site's tiles** (issue #6): its types, its water body and its ways in, each its drawing, its
@@ -498,10 +499,10 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
       />
     );
   };
-  // A field the page draws nothing for keeps its line, named, only when the diver emptied it — its slop
-  // all below where it stands straight under a control, as every other line's.
-  const emptiedLine: EmptiedLineOf = (field, underControl = false) =>
-    heldEmpty(own.version, field) ? ownLine(field, true, underControl) : null;
+  // A field the diver emptied for themselves keeps its row, *(hidden)* where its value would be, and the
+  // line under it as ever (the owner's call of 2026-12-09); a field the page leaves out for another reason
+  // has neither.
+  const emptied: EmptiedOf = (field) => publicSite !== null && own.states.has(field) && heldEmpty(own.version, field);
 
   // The document the page draws from: a fresh answer, or the phone's copy; none while it is on its
   // way or could not be had. `offlineCopyAt` is the copy's age when the fresh ask failed.
@@ -513,17 +514,6 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
 
   const { country, region } = regionLineParts(site, regions.byId);
   const regionLine = formatRegionLine(country, region?.name ?? null);
-  // Whether the description's place is straight under the region line as a control: it opens the
-  // directory, and neither the country's line, a state card, the summary nor a mark card comes between
-  // (the sent line, when it shows, stands between too, where a line's slop all below costs nothing).
-  const descriptionUnderRegion =
-    regionLine !== null &&
-    region !== null &&
-    !own.states.has('country') &&
-    state === 'public' &&
-    summary === null &&
-    logbookError === undefined &&
-    markCards(site).length === 0;
 
   /** A mark card's sentence: research's for a notice once the document is here, ours for *unclear*. */
   const cardSentence = (mark: PlaceMark) => {
@@ -597,11 +587,18 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
           />
           {ownLine('description')}
         </>
-      ) : (
-        // An emptied description's line can stand straight under the region line, when that opens the
-        // directory and nothing the page draws comes between.
-        emptiedLine('description', descriptionUnderRegion)
-      )}
+      ) : emptied('description') ? (
+        // Emptied for themselves: *(hidden)* in the paragraph's place, muted, and the line under it.
+        <>
+          <Text
+            style={styles.descriptionHidden}
+            accessibilityLabel={t('ownVersion.hiddenHeard', { field: t('field.description') })}
+          >
+            {t('ownVersion.hidden')}
+          </Text>
+          {ownLine('description')}
+        </>
+      ) : null}
       {/* **"Show on map"** (issue #21) — the dive detail's card, under the description where the
           design canvas draws it, and only for a site with a position a map can show (`pointOf`).
           It opens Ponor's map pointed at this site (`platform/showOnMap.ts`), selecting the diver's own mark where they have dived it — that is the mark
@@ -635,7 +632,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
         listed={listed}
         ownFields={ownFields}
         ownLine={ownLine}
-        emptiedLine={emptiedLine}
+        emptied={emptied}
         units={units}
         styles={styles}
         scheme={scheme}
@@ -745,7 +742,9 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
  *
  * **Since #55**: a field that is the diver's own has its line — the tiles' fields under the tiles,
  * named, one line each; a row's inside the row, under its value (the wreck's two fields named, since
- * the row holds both); a field the diver emptied, named, where its row stood. Such a field carries none
+ * the row holds both). A field the diver emptied keeps its row, *(hidden)* in the value's place and its
+ * line under it (the owner's call of 2026-12-09) — a tile field its named line under the tiles, since
+ * there is no tile to draw. Such a field carries none
  * of research's marks — no variants line, no sources' wording — and its sources leave the *Sources*
  * line (`ownRows`, `withoutOwnRows`: domain/sitePage.ts is the one reader of which). A wreck's name is
  * not research's, so the diver's own name leaves the public year's marks in place.
@@ -763,7 +762,7 @@ function SiteFacts({
   listed,
   ownFields,
   ownLine,
-  emptiedLine,
+  emptied,
   units,
   styles,
   scheme,
@@ -774,7 +773,7 @@ function SiteFacts({
   /** The fields that are the diver's own (#55): they carry no research mark. */
   ownFields: ReadonlySet<OwnField>;
   ownLine: OwnLineOf;
-  emptiedLine: EmptiedLineOf;
+  emptied: EmptiedOf;
   units: UnitSystem;
   styles: Styles;
   scheme: ColorScheme;
@@ -834,17 +833,20 @@ function SiteFacts({
   const note = prefillNote(site);
 
   // #55: the tiles' fields' lines under the tiles, named, one each — a field the diver emptied
-  // included; a row's inside it, under its value; an emptied row's where it stood, named.
+  // included; a row's inside it, under its value. A row the diver emptied stays, *(hidden)* in its
+  // value's place, with the line of each emptied field under it.
   const tileLines = (
     [
       ['site_types', wordsOf(site.siteTypes).length > 0],
       ['water_body', body !== null],
       ['entry', wordsOf(site.entry).length > 0],
     ] as const
-  ).map(([field, drawn]) => (drawn ? ownLine(field, true) : emptiedLine(field)));
+  ).map(([field, drawn]) => (drawn || emptied(field) ? ownLine(field, true) : null));
   const rows = facts.map((fact) => ({
     fact,
-    lines: fact.fields.map((field) => (fact.value === null ? emptiedLine(field) : ownLine(field, fact.fields.length > 1))),
+    lines: fact.fields.map((field) =>
+      fact.value !== null || emptied(field) ? ownLine(field, fact.fields.length > 1) : null,
+    ),
   }));
   const hasLine = (lines: ReactNode[]) => lines.some((line) => line !== null);
 
@@ -866,9 +868,7 @@ function SiteFacts({
       {bodyVariants !== null && <Text style={styles.tileVariantLine}>{bodyVariants}</Text>}
       {tileLines}
       {rows.map(({ fact, lines }) =>
-        fact.value === null ? (
-          <Fragment key={fact.label}>{lines}</Fragment>
-        ) : (
+        fact.value === null && !hasLine(lines) ? null : (
           <FactRow
             key={fact.label}
             label={fact.label}

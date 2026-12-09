@@ -1930,23 +1930,14 @@ describe('the diver’s own version on the page', () => {
     expect(slopOf('Country: yours')).toEqual(OWN_VERSION_HIT_SLOP);
   });
 
-  // The final review of #55: an emptied description's line stands where the paragraph would — straight
-  // under the region line when nothing comes between — and then its slop goes below it too.
-  it('an emptied description’s line under the region line leaves the line its whole target', async () => {
+  // The owner's call of 2026-12-09: an emptied description is *(hidden)* in the paragraph's place, so its
+  // line stands under that, never straight under the region line — and its slop is even.
+  it('an emptied description’s line stands under its placeholder, its slop even', async () => {
     const slopOf = (name: string) => screen.getByRole('button', { name: `${name}, Public version` }).props.hitSlop;
     withVersion(mineOf({ description: '' }));
-    await show();
-    expect(slopOf('Description: yours')).toEqual(OWN_VERSION_HIT_SLOP_UNDER_CONTROL);
-    await cleanup();
-    // The country's own line between them: the description's line is under that, and even.
-    withVersion(mineOf({ description: '', country: 'TL' }));
-    await show();
-    expect(slopOf('Description: yours')).toEqual(OWN_VERSION_HIT_SLOP);
-    await cleanup();
-    // With no region the line above is only words.
-    mockUseDiveRegions.mockReturnValue(regionsState([]));
-    withVersion(mineOf({ description: '' }));
-    await show();
+    const t = await show();
+    const lines = textIn(t);
+    expect(lines[lines.indexOf('Indonesia · Bali') + 1]).toBe('(hidden)');
     expect(slopOf('Description: yours')).toEqual(OWN_VERSION_HIT_SLOP);
   });
 
@@ -2004,21 +1995,55 @@ describe('the diver’s own version on the page', () => {
     expect(mockDropOwnField).toHaveBeenLastCalledWith(expect.anything(), 'site', 's1', 'position');
   });
 
-  it('a field the diver emptied keeps its named line', async () => {
+  // The owner's call of 2026-12-09: a field the diver emptied keeps its row — its label, *(hidden)* in
+  // muted ink where the value would be — and the ordinary line under it, on the row's own rule.
+  it('a field the diver emptied keeps its row, (hidden) in its value’s place, and its line under it', async () => {
     withVersion(mineOf({ description: null, alt_names: [], suitable_for: null }));
     const t = await show();
     const lines = textIn(t);
-    // Where the description stood: under the head, above the map.
-    expect(lines.indexOf('Description · yours')).toBeGreaterThan(lines.indexOf('Indonesia · Bali'));
-    expect(lines.indexOf('Description · yours')).toBeLessThan(lines.indexOf('Show on map'));
+    const styles = makeStyles('light');
+    // The description: *(hidden)* in the paragraph's place, under the head and above the map, its line under it.
     expect(nodesIn(t, 'siteDescription')).toHaveLength(0);
-    // Rows the page no longer draws keep their named lines in The site, in its order.
-    expect(labelsIn(t)).not.toContain('Suitable for');
-    expect(labelsIn(t)).not.toContain('Other names');
-    expect(lineTexts(t)).toEqual(['Description · yours', 'Suitable for · yours', 'Other names · yours']);
-    expect(lines.indexOf('Suitable for · yours')).toBeGreaterThan(lines.indexOf('The site'));
+    expect(textsIn(t, 'descriptionHidden')).toEqual(['(hidden)']);
+    const placeholder = lines.indexOf('(hidden)');
+    expect(placeholder).toBeGreaterThan(lines.indexOf('Indonesia · Bali'));
+    expect(placeholder).toBeLessThan(lines.indexOf('Show on map'));
+    expect(lines[placeholder + 1]).toBe('yours');
+    expect(screen.getByLabelText('Description, hidden')).toBeTruthy();
+    // The rows stay in The site, in its order, each its label and *(hidden)*, muted, and its line under it.
+    expect(labelsIn(t)).toEqual(expect.arrayContaining(['Suitable for', 'Other names']));
+    expect(textsIn(t, 'factHiddenValue')).toEqual(['(hidden)', '(hidden)']);
+    expect(lines[lines.indexOf('Suitable for') + 1]).toBe('(hidden)');
+    expect(lines[lines.indexOf('Suitable for') + 2]).toBe('yours');
+    expect(lines.indexOf('Suitable for')).toBeGreaterThan(lines.indexOf('The site'));
+    expect(lineTexts(t)).toEqual(['yours', 'yours', 'yours']);
+    // A row of its own, on the row's own rule, heard as one thing — and its line the row's next sibling.
+    const row = nodesIn(t, 'siteFactRow').find((node) => node.type === 'View' && node.props.accessibilityLabel === 'Suitable for, hidden')!;
+    expect(row).toBeDefined();
+    expect(screen.getByLabelText('Other names, hidden')).toBeTruthy();
+    const siblings = row.parent!.children.filter((child) => typeof child !== 'string');
+    const next = siblings[siblings.indexOf(row) + 1];
+    expect(typeof next === 'string' ? undefined : [next?.props.style].flat(5)).toContain(styles.ownVersionLine);
+    // Not a control: the only presses are the lines'.
+    expect(row.props.onPress).toBeUndefined();
+    expect(screen.getByRole('button', { name: 'Suitable for: yours, Public version' }).props.hitSlop).toEqual(OWN_VERSION_HIT_SLOP);
+    // Its line opens the public value and offers it back.
     await openLine('Description: yours');
-    expect(textsIn(t, 'ownVersionPublic')).toEqual(['public A cargo ship lying off a black-sand beach.']);
+    await openLine('Suitable for: yours');
+    expect(textsIn(t, 'ownVersionPublic')).toEqual(['public A cargo ship lying off a black-sand beach.', 'public Advanced']);
+    expect(screen.getAllByRole('button', { name: 'Use the public version' })).toHaveLength(2);
+  });
+
+  it('a wreck emptied in both fields keeps its row, with both fields’ named lines', async () => {
+    withVersion(mineOf({ wreck_name: '', wreck_sunk_year: null }), liberty({ wreckName: 'USAT Liberty' }));
+    const t = await show();
+    const lines = textIn(t);
+    expect(screen.getByLabelText('Wreck, hidden')).toBeTruthy();
+    // The row's label (the last *Wreck*: the first is the site type's tile), then each field's line.
+    const wreck = lines.lastIndexOf('Wreck');
+    expect(lines.slice(wreck, wreck + 2)).toEqual(['Wreck', '(hidden)']);
+    expect(lineTexts(t)).toEqual(['Wreck name · yours', 'Year sunk · yours']);
+    expect(lines.indexOf('Wreck name · yours')).toBe(wreck + 2);
   });
 
   it('keeps The site for a field emptied when nothing else is left in it', async () => {

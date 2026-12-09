@@ -615,7 +615,7 @@ export const cs = {
         site: 'Uloženo pro vás. Ostatní lokalitu vidí dál tak, jak byla.',
         center: 'Uloženo pro vás. Ostatní centrum vidí dál tak, jak bylo.',
       },
-      savedNotQueued: 'Uloženo pro vás, ale návrh se nepodařilo připravit k odeslání. Stiskněte znovu Odeslat návrh.',
+      savedNotQueued: 'Uloženo pro vás. Návrh se neodeslal — stiskněte znovu Odeslat návrh.',
     } satisfies Record<InlineSuggestedField, string> & Record<string, unknown>,
 
     /** Vlastní verze veřejného místa (#55) — viz `en.ts`. */
@@ -626,6 +626,8 @@ export const cs = {
       positionWaiting: 'vaše poloha · čeká na schválení',
       field: '{{field}} · vaše verze',
       fieldWaiting: '{{field}} · vaše verze · čeká na schválení',
+      hidden: '(skryto)',
+      hiddenHeard: '{{field}}, skryto',
       public: 'Veřejná verze',
       publicValue: 'veřejně {{value}}',
       publicPosition: 'veřejně {{position}} · {{distance}} odtud',

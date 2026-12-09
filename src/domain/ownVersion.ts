@@ -137,9 +137,10 @@ export function fieldStates(
 /**
  * **Whether the diver emptied `field` for themselves** (#55, strip 3b's last frame): the version holds
  * it, and holds nothing in it — no value, blank text, or a list with no word in it (the Suggest form
- * clears anything but the name and the position). The place's page keeps such a field's line where the
- * field stood, named, though it draws nothing else for it, so the diver can take the public value back;
- * a field the page leaves out for any other reason has no line. The position is never emptied.
+ * clears anything but the name and the position). The place's page keeps such a field's row, with
+ * *(hidden)* in the value's place and the line under it, so the diver can take the public value back —
+ * a tile field, with no tile to draw, its named line under the tiles (the owner's call of 2026-12-09);
+ * a field the page leaves out for any other reason has neither. The position is never emptied.
  */
 export function heldEmpty(version: OwnVersion | null, field: OwnField): boolean {
   if (version === null || field === 'position') return false;
