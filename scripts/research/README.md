@@ -130,6 +130,25 @@ changes nothing on the server, where the note stays until the admin closes it.
   not published, and their text facts never are. A listed domain is a directory whatever kind the
   researcher wrote, so add one when a result shows a directory labelled as something else.
 - `blocked` — never read and never a source (`dive-links.com`, which OSM's bulk import copied).
+- `closed` — websites that refused every page for a reason of the whole site, each with the reasons
+  it gave (`robots`, `bot-protection`, `robots-unavailable`, `no-text`). The brief names them so the
+  researcher passes over them, and the reader answers `UNREADABLE: closed-domain` without a request.
+  Unlike `blocked`, a rule, this is a fact about today (#133). The brief lists the same domains, and
+  a test keeps the two equal, so change both together.
+
+To see whether the closed list is still right:
+
+```bash
+node scripts/research/closed.mjs              # candidates, and one fresh read per closed domain
+node scripts/research/closed.mjs --no-probe   # candidates only, no network
+```
+
+It reads every result in `sites/`. A **candidate** is a host with at least 20 answers with one of
+those four reasons, on at least 10 sites, and no fact whose quote was found on its pages or a
+subdomain's; a missing page or a timeout is not counted either way. Listed hosts come after the new
+ones. Each **closed domain** is read once again from a page a researcher wanted, past the list (the
+blocked list still holds) and in a cache of its own: *OPEN* means take it off the list, *unsure*
+means that page said nothing (a missing page, a timeout). Change the list by hand, in a PR.
 
 ## The files
 
@@ -145,9 +164,10 @@ changes nothing on the server, where the note stays until the admin closes it.
 | `release.mjs` | hands a site whose web search was refused back to the queue, with no failure logged |
 | `commit.mjs` | commits and pushes the waiting results in `ponor-research` |
 | `regions.mjs` | lists the region proposals across all results; `--at` says which region a position lies in |
+| `closed.mjs` | prints the domains that look closed and reads each closed domain once again, to keep `closed` in `domains.json` current (#133) |
 | `brief.md` | the rules both agents follow, and the shapes of the draft and the texts |
 | `schema.json` | the JSON Schema of a result |
-| `domains.json` | the directory and blocked domains |
+| `domains.json` | the directory, blocked and closed domains |
 | `paths.mjs`, `state.mjs` | where the research repo and its files are; claims, drafts, failures |
 | `text.mjs`, `robots.mjs`, `pdf.mjs`, `domains.mjs`, `values.mjs` | the reader's and the check's parts |
 
