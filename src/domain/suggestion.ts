@@ -52,6 +52,11 @@ export const SUGGESTIBLE_WIRE_NAMES: Record<PlaceKind, readonly string[]> = {
   center: [...CENTRE_FIELDS.map(([wire]) => wire), 'latitude', 'longitude'],
 };
 
+/** The row key a wire field has, for `sameValue`'s set-or-not rule; the position's halves are their own. */
+export function placeFieldKey(kind: PlaceKind, wire: string): string {
+  return PLACE_FIELDS[kind].find(([name]) => name === wire)?.[1] ?? wire;
+}
+
 /** Fields that are sets: the order the diver tapped them in is not a change. */
 const SETS: ReadonlySet<string> = new Set(['entry', 'siteTypes', 'services', 'agencies']);
 

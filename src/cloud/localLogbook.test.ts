@@ -381,8 +381,12 @@ describe('the diver’s own versions of places (#55)', () => {
       id: site.id, user_id: ACCOUNT, kind: 'site', fields: { description: 'From the account' }, waiting: {},
     });
     await saveOwnChanges(db, 'site', site.id, { name: 'Guest name' }, site);
+    // Sent once already, so the guest's version is clean and only adoption can make it owed again.
+    await db.update(placeVersions).set({ dirty: false } as Record<string, unknown>);
+    expect(await flags(placeVersions)).toEqual([false]);
 
     await wired(seam()).adopt();
+    expect(await flags(placeVersions)).toEqual([true]);
     await pushPendingRows(db, client);
 
     expect(server.rows('place_versions').filter((row) => row.id === site.id)).toHaveLength(1);

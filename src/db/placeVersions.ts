@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 
 import type { PlaceKind } from '../domain/placePicker';
-import { PLACE_FIELDS, sameValue } from '../domain/suggestion';
+import { placeFieldKey, sameValue } from '../domain/suggestion';
 import type { DiveCenter, DiveSite, OwnVersion } from '../domain/types';
 import {
   applyPulledRows,
@@ -38,11 +38,6 @@ import { EVERY_ROW } from './wipe';
 const livePlaceVersions = liveRows(placeVersions);
 
 const POSITION = ['latitude', 'longitude'] as const;
-
-/** The row key a wire field has, for `sameValue`'s set-or-not rule; the position's halves are their own. */
-function keyOf(kind: PlaceKind, wire: string): string {
-  return PLACE_FIELDS[kind].find(([name]) => name === wire)?.[1] ?? wire;
-}
 
 function isKind(value: unknown): value is PlaceKind {
   return value === 'site' || value === 'center';
@@ -105,7 +100,7 @@ function foldedFields(
   const out: Record<string, unknown> = {};
   for (const [wire, value] of Object.entries(fields)) {
     if ((POSITION as readonly string[]).includes(wire)) continue;
-    const key = keyOf(kind, wire);
+    const key = placeFieldKey(kind, wire);
     if (!sameValue(key, was[key], value)) out[wire] = value;
   }
   const [lat, lon] = POSITION;

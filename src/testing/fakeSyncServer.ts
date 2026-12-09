@@ -1,4 +1,5 @@
 import { reviewStatusOf } from '../domain/reviewStatus';
+import { placeFieldKey, sameValue } from '../domain/suggestion';
 import { PULL_ONLY_TABLES, readMigrationFile, readMigrations } from './migrationSql';
 
 /**
@@ -465,8 +466,8 @@ export class FakeSyncServer {
       if (Array.isArray(rows)) {
         for (const raw of rows as WireRow[]) {
           const id = table === 'profiles' ? this.uid : String(raw.id);
-          const key = storeKey(table, this.uid, id);
-          const existing = this.table(table).get(key);
+          const slot = storeKey(table, this.uid, id);
+          const existing = this.table(table).get(slot);
           if (REVIEWED_TABLES.has(table) && existing !== undefined) {
             // A place the caller may not see is left out and answered nowhere.
             if (!readableBy(table, existing, this.uid)) continue;
@@ -493,7 +494,7 @@ export class FakeSyncServer {
           if (owner !== undefined) stored[owner] = this.uid;
           if (REVIEWED_TABLES.has(table)) this.decideStatus(stored, held, raw, now);
           if (table === 'place_versions') this.shapeVersion(stored, held);
-          this.table(table).set(key, stored);
+          this.table(table).set(slot, stored);
           taken.push(onWire(table, stored));
         }
       }
@@ -507,7 +508,7 @@ export class FakeSyncServer {
    * File 4's `place_versions` step (#55), on the row the push is about to store. `fields` keeps only the
    * keys the kind may suggest — an unknown kind keeps none, a `fields` that is not an object is `{}`.
    * `waiting` is never the push's: it is the held row's less every key whose pushed value is not the
-   * same value as the held one (`sameValue`'s rule, which the real `place_value_equal` mirrors), and
+   * same value as the held one (the app's own `sameValue`, which the real `place_value_equal` mirrors), and
    * `{}` for a new row. `held` is the row as it was before this push.
    */
   private shapeVersion(stored: WireRow, held: WireRow | undefined): void {
@@ -518,7 +519,7 @@ export class FakeSyncServer {
     const before = isPlainObject(held?.fields) ? held.fields : {};
     const marks = isPlainObject(held?.waiting) ? held.waiting : {};
     stored.waiting = Object.fromEntries(
-      Object.entries(marks).filter(([key]) => sameWireValue(key, before[key], (stored.fields as Record<string, unknown>)[key])),
+      Object.entries(marks).filter(([key]) => sameWireValue(stored.kind, key, before[key], (stored.fields as Record<string, unknown>)[key])),
     );
   }
 
@@ -532,7 +533,7 @@ export class FakeSyncServer {
     const version = this.table('place_versions').get(storeKey('place_versions', this.uid, place));
     if (version === undefined || version.deleted_at != null || !isPlainObject(version.fields)) return;
     const own = version.fields;
-    const same = (key: string) => key in own && sameWireValue(key, own[key], proposed[key]);
+    const same = (key: string) => key in own && sameWireValue(version.kind, key, own[key], proposed[key]);
     const positionSame = 'latitude' in proposed && 'longitude' in proposed && same('latitude') && same('longitude');
     const marks: Record<string, unknown> = {};
     for (const key of Object.keys(proposed)) {
@@ -789,23 +790,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** The four set fields `place_value_equal` compares without order (the row's `siteTypes` is the wire's `site_types`). */
-const SET_FIELDS = new Set(['entry', 'site_types', 'services', 'agencies']);
-
-/** `place_value_equal` (file 11): text trimmed and `''` as nothing, JSON null as nothing, the four sets
- * unordered, everything else (an ordered list, a number, a boolean) by value. */
-function sameWireValue(field: string, one: unknown, other: unknown): boolean {
-  const plain = (value: unknown): unknown => {
-    if (typeof value === 'string') return value.trim() === '' ? null : value.trim();
-    return value === undefined ? null : value;
-  };
-  const a = plain(one);
-  const b = plain(other);
-  if (Array.isArray(a) && Array.isArray(b) && SET_FIELDS.has(field)) {
-    const sorted = (list: unknown[]) => list.map((item) => JSON.stringify(item)).sort();
-    return JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
-  }
-  return JSON.stringify(a) === JSON.stringify(b);
+/** "The same value" for a version's field, read from the app's own rule (`sameValue`), the wire name
+ * mapped to the row key first as the phone does; the position's halves are their own. */
+function sameWireValue(kind: unknown, field: string, one: unknown, other: unknown): boolean {
+  return sameValue(placeFieldKey(kind === 'center' ? 'center' : 'site', field), one, other);
 }
 
 /** A place file 4 never writes from a push (#54): public, or with any status but the two a creator
