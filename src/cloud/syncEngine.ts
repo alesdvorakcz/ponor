@@ -1,7 +1,8 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Session, SupabaseClient } from '@supabase/supabase-js';
 
 import { db } from '../db/client';
 import type { Db } from '../db/types';
+import { claimLogbook, sessionAccount } from './claim';
 import { pullCatalogue, syncNow, type SyncReport } from './sync';
 import { cloud } from './supabase';
 
@@ -116,7 +117,10 @@ export type SyncOutcome =
   | { readonly kind: 'downloaded'; readonly pulled: number }
   | { readonly kind: 'stopped' }
   | { readonly kind: 'failed' }
-  | { readonly kind: 'skipped' };
+  | { readonly kind: 'skipped' }
+  /** The session is another account's, and the phone keeps a logbook with rows the first one has
+   * not sent (#115): nothing ran, and the session was ended on this phone. */
+  | { readonly kind: 'refused' };
 
 export interface SyncEngine {
   /**
@@ -229,13 +233,14 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     const client = deps.client();
     if (client === null) return { kind: 'skipped' };
 
-    let signedIn: boolean;
+    let session: Session | null;
     try {
       const { data } = await client.auth.getSession();
-      signedIn = data.session !== null;
+      session = data.session;
     } catch {
       return { kind: 'skipped' };
     }
+    const signedIn = session !== null;
 
     let stopped = false;
     const stop = () => {
@@ -244,6 +249,22 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     };
 
     try {
+      if (session !== null) {
+        // **Whose logbook this is, before anything goes up or comes down** (#115, `cloud/claim.ts`).
+        // A sign-in claims it first, under this lock; this is the same claim for every session that
+        // reaches a cycle without one — a phone signed in when the update arrived, a sign-in the app
+        // was closed in the middle of — so no cycle ever pushes or pulls for an account the phone's
+        // logbook is not. A refusal ends the session here, as the sign-in would have.
+        const claimed = await claimLogbook(deps.db, sessionAccount(session), 'cycle');
+        if (claimed.kind === 'refused') {
+          try {
+            await client.auth.signOut({ scope: 'local' });
+          } catch {
+            // Nothing ran either way; the next cycle asks again.
+          }
+          return { kind: 'refused' };
+        }
+      }
       const outcome: SyncOutcome = signedIn
         ? { kind: 'synced', report: await syncNow(deps.db, client, stop) }
         : { kind: 'downloaded', pulled: await pullCatalogue(deps.db, client, stop) };

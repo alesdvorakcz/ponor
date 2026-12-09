@@ -8,9 +8,14 @@ import {
   getGuestCataloguePosition,
   getGuestCatalogueWatermark,
   getLastPulledAt,
+  getLogbookOwner,
   getPullPosition,
+  hasAccountDownload,
   lastPulledAtQuery,
+  logbookOwnerQuery,
   readLastPulledAt,
+  readLogbookOwner,
+  recordLogbookOwner,
   recordGuestCataloguePosition,
   recordGuestCataloguePull,
   recordPull,
@@ -251,5 +256,89 @@ describe('the position of an unfinished download (#76)', () => {
   it('reads a blank one as none', async () => {
     await db.run(sql`insert into sync_state (id, position) values ('sync_state', '   ')`);
     expect(await getPullPosition(db)).toBeNull();
+  });
+});
+
+describe('whose logbook this phone keeps (#115)', () => {
+  it('is nobody’s on a phone that no account has claimed', async () => {
+    expect(await getLogbookOwner(db)).toBeNull();
+  });
+
+  it('comes back as the session reported it, the address included', async () => {
+    await recordLogbookOwner(db, { id: 'user-a', email: 'jana@example.com' });
+    expect(await getLogbookOwner(db)).toEqual({ id: 'user-a', email: 'jana@example.com' });
+  });
+
+  it('keeps an account with no address, and says so rather than inventing one', async () => {
+    await recordLogbookOwner(db, { id: 'user-a', email: null });
+    expect(await getLogbookOwner(db)).toEqual({ id: 'user-a', email: null });
+  });
+
+  it('keeps one row, so a second account replaces the first rather than standing beside it', async () => {
+    await recordLogbookOwner(db, { id: 'user-a', email: 'jana@example.com' });
+    await recordLogbookOwner(db, { id: 'user-b', email: 'petr@example.com' });
+    expect(await getLogbookOwner(db)).toEqual({ id: 'user-b', email: 'petr@example.com' });
+    const rows = await db.select().from(syncState);
+    expect(rows.filter((row) => row.userId !== null)).toHaveLength(1);
+  });
+
+  it('is a row of its own: the watermarks and positions never touch it, nor it them', async () => {
+    await recordPull(db, '2026-09-02T08:59:00.000Z');
+    await recordGuestCataloguePull(db, '2026-09-01T08:00:00.000Z');
+    await recordLogbookOwner(db, { id: 'user-a', email: 'jana@example.com' });
+    await recordPullPosition(db, 'page-2');
+    // A refused position forgets the account's download (#76); the owner is not part of it.
+    await forgetPull(db);
+    expect(await getLogbookOwner(db)).toEqual({ id: 'user-a', email: 'jana@example.com' });
+    expect(await getLastPulledAt(db)).toBeNull();
+    expect(await getGuestCatalogueWatermark(db)).toBe('2026-09-01T08:00:00.000Z');
+  });
+
+  it('goes with every erase, so a signed-out phone is nobody’s', async () => {
+    await recordLogbookOwner(db, { id: 'user-a', email: 'jana@example.com' });
+    await forgetLastPulledAt(db);
+    expect(await getLogbookOwner(db)).toBeNull();
+  });
+
+  it('refuses an account with no id rather than storing a second way to say "nobody"', async () => {
+    await expect(recordLogbookOwner(db, { id: '  ', email: 'jana@example.com' })).rejects.toThrow(/no id/);
+    expect(await getLogbookOwner(db)).toBeNull();
+  });
+
+  it('reads a blank address as none', async () => {
+    await recordLogbookOwner(db, { id: 'user-a', email: '  ' });
+    expect(await getLogbookOwner(db)).toEqual({ id: 'user-a', email: null });
+  });
+
+  it('reads through the same query a live screen would', async () => {
+    await recordLogbookOwner(db, { id: 'user-a', email: 'jana@example.com' });
+    expect(readLogbookOwner(await logbookOwnerQuery(db))).toEqual({ id: 'user-a', email: 'jana@example.com' });
+  });
+
+  it('never throws on rows a live query might hand it', () => {
+    expect(readLogbookOwner([])).toBeNull();
+    expect(readLogbookOwner([null])).toBeNull();
+    expect(readLogbookOwner([{ userId: 42 }])).toBeNull();
+    expect(readLogbookOwner('nonsense' as unknown as unknown[])).toBeNull();
+  });
+});
+
+describe('whether the account ever downloaded here (#115)', () => {
+  it('is no on a phone that never pulled as an account', async () => {
+    await recordGuestCataloguePull(db, '2026-09-01T08:00:00.000Z');
+    expect(await hasAccountDownload(db)).toBe(false);
+  });
+
+  it('is yes once a pull finished, and yes while one is under way', async () => {
+    await recordPullPosition(db, 'page-2');
+    expect(await hasAccountDownload(db)).toBe(true);
+    await recordPull(db, '2026-09-02T08:59:00.000Z');
+    expect(await hasAccountDownload(db)).toBe(true);
+  });
+
+  it('is no again after an erase', async () => {
+    await recordPull(db, '2026-09-02T08:59:00.000Z');
+    await forgetLastPulledAt(db);
+    expect(await hasAccountDownload(db)).toBe(false);
   });
 });

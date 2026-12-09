@@ -26,7 +26,7 @@ import {
   gearItems,
   settings,
 } from '../db/schema';
-import { getLastPulledAt, recordPull } from '../db/syncState';
+import { forgetPull, getLastPulledAt, getLogbookOwner, recordPull } from '../db/syncState';
 import { countQueuedSuggestions, queueSuggestion } from '../db/suggestionQueue';
 import {
   divesBeforeQuery,
@@ -141,6 +141,17 @@ async function aSyncedLogbook() {
   return { dive, card, kit, site, centre };
 }
 
+/**
+ * §7.4's adoption as a guest's first sign-in reaches it since #115: the claim, on a logbook that no
+ * account has named or downloaded — so the account's watermark a fixture recorded goes first.
+ */
+async function adopt(): Promise<number> {
+  await forgetPull(db);
+  const outcome = await wired(seam()).claim({ id: 'user-a', email: 'jana@example.com' });
+  if (outcome.kind !== 'adopted') throw new Error(`expected an adoption, got ${outcome.kind}`);
+  return outcome.dives;
+}
+
 /** Every table §7.4's erase visits, read from `SYNCED_TABLES` rather than listed — so a table
  * added to the protocol and left out of `adopt` or `wipe` fails here rather than being one
  * more thing a signed-out phone quietly keeps. */
@@ -156,7 +167,7 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
       expect(await flags(table)).toEqual([false]);
     }
 
-    await wired(seam()).adopt();
+    await adopt();
 
     // A catalogue row that is clean came from the server (#28): a guest's own places are written
     // dirty and stay dirty until a push, so adoption has nothing to add to them and must not
@@ -192,7 +203,7 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
     const ownCentre = await createDiveCenter(db, { name: 'Our Shop' }, 'pending');
     expect((await listDiveSites(db)).length).toBe(3);
 
-    await wired(seam()).adopt();
+    await adopt();
 
     expect((await pendingDiveSites(db, FIRST_PAGE)).map((row) => row.id)).toEqual([ownSite.id]);
     expect((await pendingDiveCenters(db, FIRST_PAGE)).map((row) => row.id)).toEqual([ownCentre.id]);
@@ -223,7 +234,7 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
     };
     expect(before.dives.length).toBe(1);
 
-    await wired(seam()).adopt();
+    await adopt();
 
     expect(await clocks(dives)).toEqual(before.dives);
     expect(await clocks(certifications)).toEqual(before.cards);
@@ -246,7 +257,7 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
     await createGearItem(db, { name: 'Apeks MTX' });
     await createDiveSite(db, { name: 'Blue Hole' }, 'pending');
 
-    expect(await wired(seam()).adopt()).toBe(2);
+    expect(await adopt()).toBe(2);
 
     // …and the tombstone is flagged all the same, or the deletion never leaves the phone.
     expect((await flags(dives)).filter(Boolean).length).toBe(3);
@@ -256,7 +267,30 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
   });
 
   it('says nothing on a fresh phone rather than saying nought', async () => {
-    expect(await wired(seam()).adopt()).toBe(0);
+    expect(await adopt()).toBe(0);
+  });
+});
+
+describe('claim — #115’s comparison, held under the engine’s lock', () => {
+  it('takes the sync engine’s lock, once, around the whole of itself', async () => {
+    expect(lockedRuns).toBe(0);
+    await wired(seam()).claim({ id: 'user-a', email: null });
+    expect(lockedRuns).toBe(1);
+  });
+
+  it('looks at nothing and erases nothing while the lock is held elsewhere', async () => {
+    await createDive(db, { date: '2026-08-16' });
+    let settled = false;
+    void wired(seam({ hold: true }))
+      .claim({ id: 'user-a', email: null })
+      .then(() => {
+        settled = true;
+      });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    expect(settled).toBe(false);
+    expect(await getLogbookOwner(db)).toBeNull();
+    expect((await listDives(db)).length).toBe(1);
   });
 });
 

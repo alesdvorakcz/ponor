@@ -1312,6 +1312,7 @@ describe('the app content column', () => {
     'accountOfferButton',
     'placeStateCardButton',
     'accountSignOut',
+    'accountRemoveKept',
     // The account screen's field card holds its rows on its own inner inset (14): a grouped row
     // takes the card's inset rather than the screen's, and draws none of its own. The card itself
     // sits on the column through `accountBody`, which is asserted with the column below.

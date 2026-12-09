@@ -1,16 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { wipeDiveCenters, wipeDiveSites } from '../db/catalogue';
-import { wipeDiveRegions } from '../db/regions';
-import { adoptCertifications, wipeCertifications } from '../db/certifications';
 import { db } from '../db/client';
-import { adoptDiveSamples, wipeDiveSamples } from '../db/diveSamples';
-import { adoptDives, wipeDives } from '../db/dives';
-import { adoptGearItems, wipeGearItems } from '../db/gearItems';
-import { forgetDivesBefore, forgetTrusted } from '../db/settings';
-import { forgetLastPulledAt } from '../db/syncState';
-import { wipeQueuedSuggestions } from '../db/suggestionQueue';
 import type { Db } from '../db/types';
+import { claimLogbook, eraseLocalLogbook, type ClaimOutcome, type SessionAccount } from './claim';
 import { sendQueuedSuggestions } from './suggestions';
 import { countUnsyncedRows, pushPendingRows, tombstonePersonalRows } from './sync';
 import { cloud } from './supabase';
@@ -22,10 +14,12 @@ import { syncEngine } from './syncEngine';
  * DESIGN.md §7.4 gives an account its effects on the device, and this module is the seam all of
  * them reach the local logbook through:
  *
- * - **Adoption.** "On first sign-in, every local row is marked dirty and pushed... Nothing on
- *   the client changes at sign-in but the dirty flags." `adopt` is that flagging, and it
- *   resolves with the number of *dives* it flagged, because that is the number §7.4 makes the
- *   app say out loud afterwards ("4 dives from this phone were added to your logbook").
+ * - **The claim** (#115). An account arriving is compared with the one the phone's logbook
+ *   belongs to (`cloud/claim.ts` has the rule): the same account carries on, a guest's logbook is
+ *   adopted — §7.4's "on first sign-in, every local row is marked dirty and pushed", resolving
+ *   with the number of *dives* flagged, because that is the number §7.4 makes the app say out
+ *   loud afterwards ("4 dives from this phone were added to your logbook") — and another
+ *   account's is erased when all of it was sent, or refused when it was not.
  * - **The wipe.** "Signing out wipes the local logbook... it is the one destructive action in
  *   v1." `wipe` is that erase, and it refuses to run on a device that still owes the server.
  * - **Start over** (M3j). §7.4's second destructive act: "wipes this device **and the account's
@@ -88,7 +82,7 @@ import { syncEngine } from './syncEngine';
  * ## The shape, and why it is a union rather than a nullable pair
  *
  * The same reason `Cloud` (supabase.ts) is one: a nullable function is a null-pointer with a
- * deadline, and the forgetting compiles. `adopt` and `wipe` do not exist as properties until
+ * deadline, and the forgetting compiles. `claim` and `wipe` do not exist as properties until
  * `wired` has been narrowed to `true`, so "is there a local-logbook seam yet" is a question
  * the compiler makes every caller ask. The union stays now that both arms are real: the point
  * of it was never the unfinished state, it was that a caller must handle the seam's absence,
@@ -101,8 +95,11 @@ import { syncEngine } from './syncEngine';
  *
  * - **Sign-in proceeds.** §1 says an auth failure never blocks logging and §7.4 makes the
  *   adoption *a statement, not a gate* — "a prompt at sign-in is a wall in front of the one
- *   flow §1 promises is optional". So an unwired (or failing) adoption costs the sentence and
- *   nothing else; the diver is signed in.
+ *   flow §1 promises is optional". So an unwired (or failing) claim costs the sentence and
+ *   nothing else; the diver is signed in. **The one exception is #115's**: a phone that keeps
+ *   another account's logbook with rows that account never received refuses the sign-in, because
+ *   going ahead would show the second account the first one's dives — §7.4's own reason for the
+ *   wipe — and the session is ended again before anything syncs.
  * - **Sign-out refuses.** The wipe is the whole content of §7.4's sign-out. Ending the session
  *   without it would leave a signed-out device holding one person's dives, which §7.4 names as
  *   "the only way a second account could ever see them" — and the diver would have just read a
@@ -130,21 +127,17 @@ export type LocalLogbook =
   | {
       readonly wired: true;
       /**
-       * Flags every local row for §7.1's push and resolves with **how many dives** were
-       * flagged — deliberately a subset of what it flagged, not a total.
-       *
-       * Cards, gear and profiles are adopted too and are not counted; sites and centres are not
-       * adopted at all (#28 — a guest's own are already flagged, and the rest are the
-       * community's). §7.4's sentence is "4 dives from this phone were added to your logbook",
-       * and a diver counts dives: a number that quietly included a card or a dive site would make
-       * that sentence false about the only thing it names. Do not "fix" this into a row total — the sentence is
-       * what the number is for, and there is nowhere on screen that says anything else.
-       *
-       * Resolving with `0` is an ordinary answer, not a failure: a diver who signs in on a
-       * fresh phone has nothing to adopt, and the app then says nothing rather than saying
-       * "0 dives from this phone were added".
+       * **Claims the phone's logbook for the account that has just signed in** (#115), under the
+       * engine's lock — `cloud/claim.ts`'s `claimLogbook` in `'signIn'` mode, which says what each
+       * outcome means. A guest's logbook resolves `adopted` with **how many dives** were flagged —
+       * deliberately a subset of what was flagged, not a total: cards, gear and profiles are
+       * adopted too and are not counted, sites and centres are not adopted at all (#28), and §7.4's
+       * sentence is "4 dives from this phone were added to your logbook". A diver counts dives, and
+       * a number that quietly included a card would make that sentence false about the only thing
+       * it names. `0` is an ordinary answer: a fresh phone has nothing to adopt, and the app then
+       * says nothing.
        */
-      readonly adopt: () => Promise<number>;
+      readonly claim: (account: SessionAccount) => Promise<ClaimOutcome>;
       /**
        * Erases this device's logbook, **or refuses because the server has not seen all of
        * it** — see this module's docblock for the rule and why it is a check rather than a
@@ -207,33 +200,8 @@ export interface LocalLogbookDeps {
  * the owner's project and **no round trip has ever been performed from this repository**.
  */
 export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
-  /**
-   * **The erase itself: every table §7.4 names, in one place, with no decision in it.**
-   *
-   * Extracted in M3j because three acts now end with it — sign-out, start over and account
-   * deletion — and it is the last step of all three. What differs between them is entirely
-   * *what has to be true before it runs*, and that is where each of the three keeps its own
-   * argument; a second copy of this list is a table that one act erases and another leaves on
-   * a phone, which is §4.1's defining defect on the one operation that destroys a logbook.
-   *
-   * §7.4's own account of what "the local logbook" is: "everything that came from an account
-   * goes, everything the diver set on this device stays" — `settings` survives except
-   * `dives_before`, and the module docblock above carries the reasoning for each table.
-   */
-  const eraseEverything = async (): Promise<void> => {
-    await wipeDives(deps.db);
-    await wipeCertifications(deps.db);
-    await wipeGearItems(deps.db);
-    await wipeDiveSamples(deps.db);
-    await wipeDiveSites(deps.db);
-    await wipeDiveCenters(deps.db);
-    await wipeDiveRegions(deps.db);
-    await forgetLastPulledAt(deps.db);
-    await forgetDivesBefore(deps.db);
-    await forgetTrusted(deps.db);
-    // Empty by now for the gated acts (the gate sends it first); account deletion is the ungated one.
-    await wipeQueuedSuggestions(deps.db);
-  };
+  /** §7.4's erase, `cloud/claim.ts`'s since #115 — every table it names, with no decision in it. */
+  const eraseEverything = (): Promise<void> => eraseLocalLogbook(deps.db);
 
   /**
    * **Push, then look, then erase** — the sequence §7.4 gates the wipe with, shared by
@@ -274,26 +242,12 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
     wired: true,
 
     /**
-     * §7.4's adoption, table by table.
-     *
-     * **Dives first, and the order is the whole of the error handling here.** There is no
-     * transaction: every driver this app runs on is synchronous under an async surface, so a
-     * `db.transaction` taking an async callback would commit before the callback's awaits had
-     * run — worse than none. What is left is ordering, and the ordering is chosen so that the
-     * rows a failure could strand are the ones that matter least: dives are flagged before
-     * anything else can throw, and a certification or a gear item that misses adoption is a card or a
-     * piece of kit, not a logbook. `auth.ts` turns any rejection here into `0`, which is the app
-     * saying nothing (§7.4: the adoption is a statement, not a gate).
+     * §7.4's adoption, and #115's claim around it — `cloud/claim.ts` has the rule. Held under the
+     * engine's lock for `wipe`'s reason: a cycle landing between the look and the erase would push or
+     * pull against a logbook this call is about to replace. `auth.ts` turns a rejection here into
+     * saying nothing (§7.4: the adoption is a statement, not a gate); the next cycle claims again.
      */
-    adopt: async () => {
-      const dives = await adoptDives(deps.db);
-      await adoptCertifications(deps.db);
-      await adoptGearItems(deps.db);
-      await adoptDiveSamples(deps.db);
-      // Not the catalogue (#28): a guest's own places are already the dirty ones, and every clean
-      // row there is the community's — `db/catalogue.ts` has the whole of why.
-      return dives;
-    },
+    claim: (account) => deps.exclusive(() => claimLogbook(deps.db, account, 'signIn')),
 
     /**
      * §7.4's sign-out erase, gated on the rule this module's docblock states —

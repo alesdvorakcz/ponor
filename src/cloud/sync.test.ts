@@ -2476,7 +2476,7 @@ describe("pullCatalogue — a guest's download (#28)", () => {
 
     const logbook = createLocalLogbook({ db, client: () => client, exclusive: (work) => work() });
     if (!logbook.wired) throw new Error('the seam under test is not wired');
-    await logbook.adopt();
+    expect((await logbook.claim({ id: server.uid, email: null })).kind).toBe('adopted');
     server.tick(120_000);
     server.seed('dive_sites', wireRow('dive_sites', { id: 'ras-mohammed', name: 'Ras Mohammed', updated_at: server.now() }));
     await pullCatalogue(db, guest);

@@ -1,0 +1,201 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { eq } from 'drizzle-orm';
+
+import { createCertification } from '../db/certifications';
+import { createDive, listDives, updateDive } from '../db/dives';
+import { dives, syncState } from '../db/schema';
+import { getLastPulledAt, getLogbookOwner, recordLogbookOwner, recordPull } from '../db/syncState';
+import { createTestDb, type TestDb } from '../db/testDb';
+import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
+import { claimLogbook, eraseLocalLogbook } from './claim';
+import { countUnsyncedRows, pullChanges, pushPendingRows, syncNow } from './sync';
+
+/**
+ * **#115: whose logbook the phone keeps, and what an account arriving does about it.**
+ *
+ * The three rows of the issue's table, and a guest's first sign-in, each against the real
+ * database and the fake server — `FakeSyncServer.uid` is whose session the phone holds, so "another
+ * account signs in" is a test setting it. No round trip with the owner's project is made here
+ * (`cloud/sync.test.ts` says what that means).
+ */
+
+const JANA = { id: '11111111-1111-7111-8111-111111111111', email: 'jana@example.com' };
+const PETR = { id: '22222222-2222-7222-8222-222222222222', email: 'petr@example.com' };
+
+let db: TestDb;
+let server: FakeSyncServer;
+let client: SupabaseClient;
+
+beforeEach(() => {
+  db = createTestDb();
+  server = new FakeSyncServer();
+  client = fakeSupabaseClient(server) as unknown as SupabaseClient;
+});
+
+function signedInAs(account: { id: string }) {
+  server.uid = account.id;
+}
+
+async function flags(): Promise<boolean[]> {
+  const rows = await db.select({ dirty: dives.dirty }).from(dives);
+  return rows.map((row) => row.dirty === true);
+}
+
+/** Jana's logbook as a phone holds it after a sync: two dives, sent, pulled, hers. */
+async function janasSyncedLogbook() {
+  signedInAs(JANA);
+  await claimLogbook(db, JANA, 'signIn');
+  const first = await createDive(db, { date: '2026-08-16', maxDepthM: 18 });
+  const second = await createDive(db, { date: '2026-08-17', maxDepthM: 24 });
+  await syncNow(db, client);
+  expect(await countUnsyncedRows(db)).toBe(0);
+  expect(await getLastPulledAt(db)).not.toBeNull();
+  return { first, second };
+}
+
+describe('a guest’s first sign-in', () => {
+  it('adopts every dive on the phone, counts them, and records whose they now are', async () => {
+    await createDive(db, { date: '2026-08-16', maxDepthM: 18 });
+    await createDive(db, { date: '2026-08-17', maxDepthM: 24 });
+    await createCertification(db, { agency: 'PADI', course: 'Rescue Diver' });
+    await db.update(dives).set({ dirty: false });
+
+    expect(await claimLogbook(db, JANA, 'signIn')).toEqual({ kind: 'adopted', dives: 2 });
+    expect(await flags()).toEqual([true, true]);
+    expect(await getLogbookOwner(db)).toEqual(JANA);
+  });
+
+  it('says nothing on an empty phone, and still records the owner', async () => {
+    expect(await claimLogbook(db, JANA, 'signIn')).toEqual({ kind: 'adopted', dives: 0 });
+    expect(await getLogbookOwner(db)).toEqual(JANA);
+  });
+});
+
+describe('the same account again (the issue’s third row)', () => {
+  it('marks nothing, so an old copy here cannot overwrite a newer edit made elsewhere', async () => {
+    const { first } = await janasSyncedLogbook();
+    // Jana edits the dive on her other phone; this phone's sign-in lapsed in the meantime.
+    server.tick();
+    const otherPhone = createTestDb();
+    await pullChanges(otherPhone, client);
+    await updateDive(otherPhone, first.id, { date: '2026-08-16', maxDepthM: 30 });
+    await pushPendingRows(otherPhone, client);
+
+    expect(await claimLogbook(db, JANA, 'signIn')).toEqual({ kind: 'same' });
+    expect(await flags()).toEqual([false, false]);
+    await syncNow(db, client);
+    expect((await listDives(db)).find((dive) => dive.id === first.id)?.maxDepthM).toBe(30);
+  });
+
+  it('leaves what was really unsent flagged, and sends only that', async () => {
+    const { second } = await janasSyncedLogbook();
+    await updateDive(db, second.id, { date: '2026-08-17', maxDepthM: 26 });
+    const callsBefore = server.calls.length;
+
+    expect(await claimLogbook(db, JANA, 'signIn')).toEqual({ kind: 'same' });
+    expect(await countUnsyncedRows(db)).toBe(1);
+    await pushPendingRows(db, client);
+    const pushed = server.calls.slice(callsBefore).filter((call) => call.rpc === 'push_changes');
+    expect(pushed).toHaveLength(1);
+    const sent = JSON.stringify(pushed.at(0)?.args);
+    expect(sent).toContain(second.id);
+    expect(sent).not.toContain((await listDives(db)).find((d) => d.id !== second.id)!.id);
+  });
+
+  it('takes a new address from the session, and keeps the old one when the session gives none', async () => {
+    await claimLogbook(db, JANA, 'signIn');
+    await claimLogbook(db, { id: JANA.id, email: 'jana@new.example.com' }, 'cycle');
+    expect(await getLogbookOwner(db)).toEqual({ id: JANA.id, email: 'jana@new.example.com' });
+    await claimLogbook(db, { id: JANA.id, email: null }, 'cycle');
+    expect(await getLogbookOwner(db)).toEqual({ id: JANA.id, email: 'jana@new.example.com' });
+  });
+});
+
+describe('another account, with something not sent (the issue’s first row)', () => {
+  it('refuses, and changes nothing at all: dives, flags, owner and watermark stay', async () => {
+    await janasSyncedLogbook();
+    await createDive(db, { date: '2026-08-18', maxDepthM: 12 });
+    const watermark = await getLastPulledAt(db);
+    signedInAs(PETR);
+
+    expect(await claimLogbook(db, PETR, 'signIn')).toEqual({ kind: 'refused', previous: JANA, pending: 1 });
+    expect(await listDives(db)).toHaveLength(3);
+    expect(await countUnsyncedRows(db)).toBe(1);
+    expect(await getLogbookOwner(db)).toEqual(JANA);
+    expect(await getLastPulledAt(db)).toBe(watermark);
+  });
+
+  it('refuses from a sync cycle too', async () => {
+    await janasSyncedLogbook();
+    await createDive(db, { date: '2026-08-18', maxDepthM: 12 });
+    expect((await claimLogbook(db, PETR, 'cycle')).kind).toBe('refused');
+  });
+});
+
+describe('another account, with everything sent (the issue’s second row)', () => {
+  it('erases the first logbook and the watermark with it, so the new account receives all of its own', async () => {
+    // Petr logged a dive long ago, on another phone — older than Jana's last download here.
+    signedInAs(PETR);
+    const petrsPhone = createTestDb();
+    const petrsDive = await createDive(petrsPhone, { date: '2025-05-01', maxDepthM: 9 });
+    await pushPendingRows(petrsPhone, client);
+    server.tick(60 * 60 * 1000);
+    await janasSyncedLogbook();
+    signedInAs(PETR);
+
+    expect(await claimLogbook(db, PETR, 'signIn')).toEqual({ kind: 'replaced', previous: JANA });
+    expect(await listDives(db)).toEqual([]);
+    expect(await getLastPulledAt(db)).toBeNull();
+    expect(await getLogbookOwner(db)).toEqual(PETR);
+
+    await pullChanges(db, client);
+    expect((await listDives(db)).map((dive) => dive.id)).toEqual([petrsDive.id]);
+  });
+
+  it('does the same from a sync cycle', async () => {
+    await janasSyncedLogbook();
+    expect(await claimLogbook(db, PETR, 'cycle')).toEqual({ kind: 'replaced', previous: JANA });
+    expect(await listDives(db)).toEqual([]);
+  });
+});
+
+describe('a phone an older build kept for an account it did not name', () => {
+  async function anUnnamedLogbook() {
+    await janasSyncedLogbook();
+    // What a build before #115 left: the logbook and the watermark, and no owner.
+    await db.delete(syncState).where(eq(syncState.id, 'account'));
+    expect(await getLogbookOwner(db)).toBeNull();
+  }
+
+  it('is claimed by the session it next syncs with, marking nothing', async () => {
+    await anUnnamedLogbook();
+    expect(await claimLogbook(db, JANA, 'cycle')).toEqual({ kind: 'same' });
+    expect(await flags()).toEqual([false, false]);
+    expect(await getLogbookOwner(db)).toEqual(JANA);
+  });
+
+  it('is claimed by the first account that signs in, marking nothing', async () => {
+    await anUnnamedLogbook();
+    expect(await claimLogbook(db, JANA, 'signIn')).toEqual({ kind: 'same' });
+    expect(await flags()).toEqual([false, false]);
+  });
+});
+
+describe('a guest’s logbook met by a sync cycle before the sign-in claimed it', () => {
+  it('records the owner and marks nothing — a guest’s own rows are flagged already', async () => {
+    await createDive(db, { date: '2026-08-16', maxDepthM: 18 });
+    expect(await claimLogbook(db, JANA, 'cycle')).toEqual({ kind: 'same' });
+    expect(await flags()).toEqual([true]);
+    expect(await getLogbookOwner(db)).toEqual(JANA);
+  });
+});
+
+describe('the erase', () => {
+  it('forgets the owner with the rest of sync_state', async () => {
+    await recordLogbookOwner(db, JANA);
+    await recordPull(db, '2026-09-02T08:59:00.000Z');
+    await eraseLocalLogbook(db);
+    expect(await getLogbookOwner(db)).toBeNull();
+    expect(await getLastPulledAt(db)).toBeNull();
+  });
+});

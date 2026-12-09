@@ -1,6 +1,8 @@
-import { isAuthRetryableFetchError, type SupabaseClient } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, type Session, type SupabaseClient } from '@supabase/supabase-js';
 
+import type { LogbookOwner } from '../db/syncState';
 import { t } from '../i18n';
+import { sessionAccount } from './claim';
 import { type LocalLogbook, type WipeOutcome } from './localLogbook';
 
 /**
@@ -91,7 +93,13 @@ export interface CredentialRefusal {
  * exactly what confirmation catches, and it is caught only if the diver can see the address.
  */
 export type AuthOutcome =
-  | { readonly kind: 'signedIn'; readonly adopted: number }
+  | SignedIn
+  /**
+   * The phone keeps another account's logbook with rows it has not sent (#115), so the session
+   * that just arrived was ended again: nobody is signed in, and nothing on the phone changed.
+   * `pending` is for the account screen's way out, whose dialog says what it would lose.
+   */
+  | Refused
   | { readonly kind: 'confirmationSent'; readonly email: string }
   | {
       readonly kind: 'failed';
@@ -262,6 +270,16 @@ export function linkExpired(): string {
  * confirmed either way, and the password still signs in, which is what the sentence says. */
 export function linkFailed(): string {
   return t('auth.linkFailed');
+}
+/**
+ * **A sign-in refused because the phone keeps another account's logbook with rows it has not sent**
+ * (#115). Names the account, so the diver knows whose sign-in sends them; a kept owner with no
+ * address (never, while §5's one method is email) gets the sentence without one.
+ */
+export function keptLogbookRefused(previous: LogbookOwner, pending: number): string {
+  return previous.email === null
+    ? t('auth.keptLogbookRefusedUnnamed', { count: pending })
+    : t('auth.keptLogbookRefused', { count: pending, account: previous.email });
 }
 /** A new password the server refuses because it is the current one. */
 export function samePassword(): string {
@@ -470,20 +488,58 @@ function knownMessage(error: unknown): string | null {
 }
 
 /**
- * §7.4's adoption, and the promise that it can never cost a diver their sign-in.
+ * A sign-in that went through: §7.4's count of dives adopted from a guest's logbook, and — when
+ * another account's logbook, all of it sent, was erased to make room (#115) — whose it was.
+ */
+export type SignedIn = {
+  readonly kind: 'signedIn';
+  readonly adopted: number;
+  readonly replaced: LogbookOwner | null;
+};
+
+/** A sign-in refused over another account's unsent rows (#115) — see `AuthOutcome`. */
+export type Refused = { readonly kind: 'refused'; readonly message: string; readonly pending: number };
+
+/**
+ * **§7.4's adoption and #115's claim, and what a sign-in does with the answer.**
  *
  * "Local dives are always adopted, even by an account that already has dives... The app states
- * what it did afterwards rather than asking first: a prompt at sign-in is a wall in front of
- * the one flow §1 promises is optional." A wall is a wall whether it asks a question or
- * reports a failure, so every way this can go wrong — an unwired seam, a rejected write —
- * resolves to `0`, which is the app saying nothing.
+ * what it did afterwards rather than asking first: a prompt at sign-in is a wall in front of the
+ * one flow §1 promises is optional." That still holds for a guest's logbook and for the account's
+ * own. What #115 adds is the one case that must be a wall: **the phone keeps another account's
+ * logbook, and some of it never reached that account.** Signing in over it would show the second
+ * account the first one's dives and push them under its name, which the server refuses — so the
+ * session that has just arrived is ended again on this phone (`scope: 'local'`, the same call
+ * sign-out ends with), before anything has synced, and the refusal says whose sign-in would send
+ * them. A sign-out that fails is still a refusal: the engine's cycle refuses the same session and
+ * ends it too (`cloud/syncEngine.ts`).
+ *
+ * Every other way this can go wrong — an unwired seam, a rejected write — resolves to the app
+ * saying nothing, as the adoption always has; the next cycle claims the logbook again.
  */
-async function adopt(logbook: LocalLogbook): Promise<number> {
-  if (!logbook.wired) return 0;
+async function claimFor(client: SupabaseClient, session: Session, logbook: LocalLogbook): Promise<SignedIn | Refused> {
+  const nothing: SignedIn = { kind: 'signedIn', adopted: 0, replaced: null };
+  if (!logbook.wired) return nothing;
+  let outcome;
   try {
-    return await logbook.adopt();
+    outcome = await logbook.claim(sessionAccount(session));
   } catch {
-    return 0;
+    return nothing;
+  }
+  switch (outcome.kind) {
+    case 'adopted':
+      return { kind: 'signedIn', adopted: outcome.dives, replaced: null };
+    case 'replaced':
+      return { kind: 'signedIn', adopted: 0, replaced: outcome.previous };
+    case 'refused':
+      try {
+        await client.auth.signOut({ scope: 'local' });
+      } catch {
+        // The cycle ends the session it refuses as well; the sentence is what the diver needs here.
+      }
+      return { kind: 'refused', message: keptLogbookRefused(outcome.previous, outcome.pending), pending: outcome.pending };
+    case 'same':
+      return nothing;
   }
 }
 
@@ -529,6 +585,7 @@ export async function authenticate(
   const email = credentials.email.trim();
   const password = credentials.password;
 
+  let session: Session;
   try {
     if (mode === 'signUp') {
       const { data, error } = await client.auth.signUp({
@@ -544,6 +601,7 @@ export async function authenticate(
         if (data.user === null) return { kind: 'failed', message: signUpFailed() };
         return { kind: 'confirmationSent', email };
       }
+      session = data.session;
     } else {
       const { data, error } = await client.auth.signInWithPassword({ email, password });
       if (error) return { kind: 'failed', message: messageFor(error, mode) };
@@ -551,6 +609,7 @@ export async function authenticate(
       // rather than trusted, because the alternative is a screen that switches to "signed in"
       // on a session that does not exist.
       if (data.session === null) return { kind: 'failed', message: signInFailed() };
+      session = data.session;
     }
   } catch (thrown) {
     // The client answers with `{ error }` rather than throwing, so reaching here means
@@ -559,7 +618,7 @@ export async function authenticate(
     return { kind: 'failed', message: messageFor(thrown, mode) };
   }
 
-  return { kind: 'signedIn', adopted: await adopt(logbook) };
+  return claimFor(client, session, logbook);
 }
 
 /** How asking for a reset mail ended — the address it went to, or why it did not go. */
@@ -597,8 +656,9 @@ export async function requestPasswordReset(client: SupabaseClient, rawEmail: str
  * `notAuthLink` is every other URL the app is opened with, which this leaves alone.
  */
 export type LinkOutcome =
-  | { readonly kind: 'signedIn'; readonly adopted: number }
-  | { readonly kind: 'recovery'; readonly adopted: number }
+  | SignedIn
+  | { readonly kind: 'recovery'; readonly adopted: number; readonly replaced: LogbookOwner | null }
+  | Refused
   | { readonly kind: 'failed'; readonly message: string }
   | { readonly kind: 'notAuthLink' };
 
@@ -670,10 +730,12 @@ export async function completeAuthLink(client: SupabaseClient, url: string, logb
   };
 
   let recovery = false;
+  let session: Session;
   try {
     const { data, error } = await client.auth.exchangeCodeForSession(code);
     if (error) return { kind: 'failed', message: exchangeMessage(error) };
     if (data.session === null) return { kind: 'failed', message: linkFailed() };
+    session = data.session;
     // `redirectType` is on the object at runtime (auth-js 2.112.4's `_exchangeCodeForSession`
     // spreads it in, and its own docs name it) but not in the method's declared return type —
     // hence the narrow read rather than a cast of the whole result.
@@ -682,8 +744,9 @@ export async function completeAuthLink(client: SupabaseClient, url: string, logb
     return { kind: 'failed', message: exchangeMessage(thrown) };
   }
 
-  const adopted = await adopt(logbook);
-  return recovery ? { kind: 'recovery', adopted } : { kind: 'signedIn', adopted };
+  const claimed = await claimFor(client, session, logbook);
+  if (claimed.kind === 'refused') return claimed;
+  return recovery ? { ...claimed, kind: 'recovery' } : claimed;
 }
 
 /** How setting a new password ended. */

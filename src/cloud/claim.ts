@@ -1,0 +1,158 @@
+import type { Session } from '@supabase/supabase-js';
+
+import { wipeDiveCenters, wipeDiveSites } from '../db/catalogue';
+import { adoptCertifications, wipeCertifications } from '../db/certifications';
+import { adoptDiveSamples, wipeDiveSamples } from '../db/diveSamples';
+import { adoptDives, wipeDives } from '../db/dives';
+import { adoptGearItems, wipeGearItems } from '../db/gearItems';
+import { wipeDiveRegions } from '../db/regions';
+import { forgetDivesBefore, forgetTrusted } from '../db/settings';
+import { wipeQueuedSuggestions } from '../db/suggestionQueue';
+import {
+  forgetLastPulledAt,
+  getLogbookOwner,
+  hasAccountDownload,
+  recordLogbookOwner,
+  type LogbookOwner,
+} from '../db/syncState';
+import type { Db } from '../db/types';
+import { countUnsyncedRows } from './sync';
+
+/**
+ * **Whose logbook the phone keeps, and what an account arriving does about it** (#115).
+ *
+ * A sign-in can end without *Sign out*: when the server refuses to renew it (an account deleted on
+ * another device, for one), supabase-js removes the session and the app looks signed out — and
+ * nothing is erased, rightly, because the logbook may hold dives that were never sent. Until #115
+ * the phone did not know whose that logbook was, so whoever signed in next got it wrong: another
+ * account saw the dives and nothing synced, and the same account had every row marked unsent and
+ * pushed an old copy over a newer edit made on another device.
+ *
+ * So the phone keeps the account's id and address in `sync_state` (`db/syncState.ts`), and every
+ * account that arrives — at a sign-in (`localLogbook.claim`, `cloud/auth.ts`) and at the start of
+ * every sync cycle (`cloud/syncEngine.ts`) — is compared with it, under the engine's lock:
+ *
+ * - **The same account** carries on. Nothing is marked; what was really unsent is still flagged.
+ * - **Nobody's yet** — a guest's logbook. A sign-in adopts it, as §7.4 always has (every row
+ *   flagged, the dives counted for the sentence). A cycle only records the owner: a guest's own
+ *   rows are flagged already, and the one way a cycle meets an unclaimed logbook is a sign-in that
+ *   has not finished claiming it, or a phone an older build kept (below).
+ * - **Another account**, with everything sent: the first logbook is in its account, so the phone
+ *   erases it — sign-out's erase, watermark included, so the new account's first pull is a full
+ *   one — and the new account's downloads.
+ * - **Another account**, with something unsent: refused, and nothing is touched. What to do about
+ *   the session is the caller's (`cloud/auth.ts` signs it out again; so does the engine).
+ *
+ * **A phone an older build kept for an account it did not name** holds a watermark and no owner.
+ * It is claimed by the first account that shows up — the session it next syncs with, or the next
+ * sign-in — and nothing is marked, because a pulled row is that account's already. The account that
+ * shows up is almost always the one that pulled: a phone signed in when the update arrives names
+ * its account at its first cycle.
+ */
+
+/** The account a session belongs to: its user id, and the address it reports. */
+export type SessionAccount = LogbookOwner;
+
+/** The account a session belongs to, as the claim compares it — a blank address is none. */
+export function sessionAccount(session: Pick<Session, 'user'>): SessionAccount {
+  const email = session.user.email;
+  return { id: session.user.id, email: typeof email === 'string' && email.trim() !== '' ? email.trim() : null };
+}
+
+/** Who is asking: a sign-in adopts a guest's logbook, a sync cycle does not. See the docblock. */
+export type ClaimMode = 'signIn' | 'cycle';
+
+export type ClaimOutcome =
+  /** The phone's logbook was this account's already — or an unnamed one is now. */
+  | { readonly kind: 'same' }
+  /** A guest's logbook, adopted at a sign-in; `dives` is §7.4's count. */
+  | { readonly kind: 'adopted'; readonly dives: number }
+  /** Another account's logbook, everything in it sent, erased from this phone. */
+  | { readonly kind: 'replaced'; readonly previous: LogbookOwner }
+  /** Another account's logbook with rows it has not sent: nothing was touched. */
+  | { readonly kind: 'refused'; readonly previous: LogbookOwner; readonly pending: number };
+
+/**
+ * **The erase itself: every table §7.4 names, in one place, with no decision in it.**
+ *
+ * Extracted in M3j because three acts end with it — sign-out, start over and account deletion —
+ * and moved here from `cloud/localLogbook.ts` in #115, because a fourth caller now needs it: the
+ * claim, when another account arrives at a logbook that is all in its own account, and the
+ * engine, which cannot import `localLogbook` (that module imports the engine). What differs
+ * between the callers is entirely *what has to be true before it runs*, and that is where each
+ * keeps its own argument; a second copy of this list is a table that one act erases and another
+ * leaves on a phone, which is §4.1's defining defect on the one operation that destroys a logbook.
+ *
+ * §7.4's own account of what "the local logbook" is: "everything that came from an account goes,
+ * everything the diver set on this device stays" — `settings` survives except `dives_before` and
+ * the standing, and `cloud/localLogbook.ts`'s docblock carries the reasoning for each table. The
+ * owner (#115) goes with the rest of `sync_state`: an erased phone is nobody's.
+ */
+export async function eraseLocalLogbook(db: Db): Promise<void> {
+  await wipeDives(db);
+  await wipeCertifications(db);
+  await wipeGearItems(db);
+  await wipeDiveSamples(db);
+  await wipeDiveSites(db);
+  await wipeDiveCenters(db);
+  await wipeDiveRegions(db);
+  await forgetLastPulledAt(db);
+  await forgetDivesBefore(db);
+  await forgetTrusted(db);
+  // Empty by now for the gated acts (the gate sends it first); the ungated ones take it as it is.
+  await wipeQueuedSuggestions(db);
+}
+
+/**
+ * §7.4's adoption, table by table, resolving with how many **dives** it flagged.
+ *
+ * **Dives first, and the order is the whole of the error handling here.** There is no transaction:
+ * every driver this app runs on is synchronous under an async surface, so a `db.transaction` taking
+ * an async callback would commit before the callback's awaits had run — worse than none. What is
+ * left is ordering, chosen so that the rows a failure could strand are the ones that matter least:
+ * dives are flagged before anything else can throw, and a certification or a gear item that misses
+ * adoption is a card or a piece of kit, not a logbook. Not the catalogue (#28): a guest's own places
+ * are already the dirty ones, and every clean row there is the community's — `db/catalogue.ts` has
+ * the whole of why.
+ */
+async function adoptGuestLogbook(db: Db): Promise<number> {
+  const dives = await adoptDives(db);
+  await adoptCertifications(db);
+  await adoptGearItems(db);
+  await adoptDiveSamples(db);
+  return dives;
+}
+
+/**
+ * Compares the account that has arrived with the one the phone's logbook belongs to, and does what
+ * the module docblock says. **Run it under the sync engine's lock** — `localLogbook.claim` and the
+ * engine's cycle both do — so no push or pull can land between the look and the erase.
+ *
+ * **The count is read from the flags, never believed** (§7.4's sign-out gate, the same function):
+ * a refusal rests on rows SQLite still holds as unsent, queued suggestions included.
+ */
+export async function claimLogbook(db: Db, account: SessionAccount, mode: ClaimMode): Promise<ClaimOutcome> {
+  const owner = await getLogbookOwner(db);
+
+  if (owner !== null && owner.id === account.id) {
+    // A changed address is the session's to report; one it does not report is not a change.
+    if (account.email !== null && account.email !== owner.email) await recordLogbookOwner(db, account);
+    return { kind: 'same' };
+  }
+
+  if (owner === null) {
+    if (mode === 'signIn' && !(await hasAccountDownload(db))) {
+      const dives = await adoptGuestLogbook(db);
+      await recordLogbookOwner(db, account);
+      return { kind: 'adopted', dives };
+    }
+    await recordLogbookOwner(db, account);
+    return { kind: 'same' };
+  }
+
+  const pending = await countUnsyncedRows(db);
+  if (pending > 0) return { kind: 'refused', previous: owner, pending };
+  await eraseLocalLogbook(db);
+  await recordLogbookOwner(db, account);
+  return { kind: 'replaced', previous: owner };
+}

@@ -38,6 +38,9 @@ import { PULL_ONLY_TABLES, readMigrationFile, readMigrations } from './migration
  *   whose `approved_at` is null unless the caller created it, and a guest's download every such
  *   place, as file 3's SELECT policies do. `seed` makes a place public (stamps `approved_at`)
  *   unless the row says otherwise, so a test seeding the community catalogue sees it.
+ * · **A diver's own rows are theirs** (#115): dives, certifications, gear items and profiles reach
+ *   only the account that pushed them, as file 3's SELECT policies have them, and a push that
+ *   carries another account's row is refused whole with `42501`, as RLS refuses it.
  * · **A push never writes a place it may not change** (#54), as file 4 sorts its rows: one the
  *   caller may not see is left out of the store and the answer; one held (approved, or any status
  *   but `pending`/`private`) files the suggestible fields the push changes as a `late edit` (not
@@ -236,6 +239,10 @@ export class FakeSyncServer {
   private clock: number;
   /** Whose session the caller holds — a test signs somebody else in by setting it. */
   uid = '11111111-1111-7111-8111-111111111111';
+  /** The address that session reports (#115) — the account screen names a kept logbook by it. */
+  email: string | null = 'diver@example.com';
+  /** How many times a client ended its session on this phone (#115). */
+  signOuts = 0;
 
   /** The divers `is_trusted` says yes for (#54) — whatever the count or the admin's word made them. */
   readonly trusted = new Set<string>();
@@ -270,6 +277,8 @@ export class FakeSyncServer {
     full.updated_at ??= this.now();
     full.created_at ??= this.now();
     if (REVIEWED_TABLES.has(table) && !NEVER_PUBLIC.has(String(full.status))) full.approved_at ??= this.now();
+    // A diver's own row is somebody's (#115): the caller's, unless the seed says whose.
+    if (OWNER_COLUMNS[table] === 'user_id') full.user_id ??= this.uid;
     const id = String(full.id);
     this.table(table).set(id, full);
     return full;
@@ -315,6 +324,10 @@ export class FakeSyncServer {
       const refused = Object.keys((args.changes ?? {}) as object).filter((table) => PULL_ONLY.includes(table));
       if (refused.length > 0) {
         return { data: null, error: { message: `push_changes: unknown table ${refused.join(', ')}`, code: '42P01' } };
+      }
+      const foreign = this.foreignOwnRow(args.changes);
+      if (foreign !== null) {
+        return { data: null, error: { message: `new row violates row-level security policy for table "${foreign}"`, code: '42501' } };
       }
       return { data: this.push(args.changes), error: null };
     }
@@ -409,6 +422,21 @@ export class FakeSyncServer {
         : (/\bdefault '([^']*)'(?:\s|$)/.exec(definition)?.[1] ?? null);
     }
     return row;
+  }
+
+  /** Another account's own row in a push, by table, or null (#115): file 3's UPDATE policy on the four
+   * personal tables refuses it, and file 4's one transaction refuses the whole push with it. */
+  private foreignOwnRow(changes: unknown): string | null {
+    const incoming = (changes ?? {}) as Record<string, unknown>;
+    for (const [table, owner] of Object.entries(OWNER_COLUMNS)) {
+      const rows = incoming[table];
+      if (owner !== 'user_id' || !Array.isArray(rows)) continue;
+      for (const raw of rows as WireRow[]) {
+        const existing = this.table(table).get(String(raw.id));
+        if (existing !== undefined && existing.user_id !== this.uid) return table;
+      }
+    }
+    return null;
   }
 
   private push(changes: unknown): unknown {
@@ -693,6 +721,9 @@ const keyOf = (row: WireRow): readonly [string, string] => [String(row.updated_a
  * before that its creator's alone. `reader` is null for a guest, who is nobody's creator. The fake
  * reads every other table whole, as it always has. */
 function readableBy(table: string, row: WireRow, reader: string | null): boolean {
+  // A diver's own rows are theirs alone (file 3's SELECT policies on the four personal tables,
+  // #115): the pull answers them to their owner, and to nobody else.
+  if (OWNER_COLUMNS[table] === 'user_id') return reader !== null && row.user_id === reader;
   if (!REVIEWED_TABLES.has(table) || row.approved_at != null) return true;
   return reader !== null && row.created_by === reader;
 }
@@ -729,7 +760,7 @@ export function fakeSupabaseClient(
   // `'session' in options`, never `??`: `null` is a value this function has a meaning for —
   // a guest — and `options.session ?? 'signedIn'` would silently sign that guest back in,
   // which is a test asserting the opposite of what it says.
-  const session = 'session' in options ? options.session : 'signedIn';
+  let session = 'session' in options ? options.session : 'signedIn';
   return {
     // supabase-js reads the keychain for every RPC's token (`_getSessionToken` →
     // `auth.getSession()`), so a keychain that will not answer fails the call too — reaching the
@@ -741,7 +772,13 @@ export function fakeSupabaseClient(
     auth: {
       getSession: async () => {
         if (session === 'unreadable') throw new Error('fakeSyncServer: the keychain refused');
-        return { data: { session: session === 'signedIn' ? { user: { id: 'a-diver' } } : null } };
+        return { data: { session: session === 'signedIn' ? { user: { id: server.uid, email: server.email } } : null } };
+      },
+      // Ending the session on this phone (#115's refusal, sign-out's last step): the next read is a guest's.
+      signOut: async () => {
+        server.signOuts += 1;
+        if (session === 'signedIn') session = null;
+        return { error: null };
       },
     },
   };

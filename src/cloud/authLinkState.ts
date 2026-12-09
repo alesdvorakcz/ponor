@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import type { LogbookOwner } from '../db/syncState';
+
 /**
  * **What the last mail link did, for the account screen to say** (2026-11-14).
  *
@@ -10,10 +12,13 @@ import { useSyncExternalStore } from 'react';
  *
  * - `working` — a link has arrived and its code is being exchanged. Said at once, so the diver
  *   does not land on a sign-in form and start typing into it.
- * - `signedIn` — a confirmation link signed the diver in; `adopted` is §7.4's count.
+ * - `signedIn` — a confirmation link signed the diver in; `adopted` is §7.4's count, and
+ *   `replaced` whose logbook was erased to make room (#115), if any.
  * - `recovery` — a reset link signed the diver in, and what they came for is a new password.
  * - `passwordChanged` — that new password was saved.
  * - `failed` — the link could not be used; `message` is the app's own sentence.
+ * - `refused` — the link's sign-in was ended again, because the phone keeps another account's
+ *   logbook with rows it has not sent (#115); the account screen offers the way out.
  *
  * Module state rather than a context because the writer is a root effect and the reader is a
  * screen, and nothing between them has any business carrying it. It lives for the app's run and
@@ -22,10 +27,11 @@ import { useSyncExternalStore } from 'react';
 export type AuthLinkState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'working' }
-  | { readonly kind: 'signedIn'; readonly adopted: number }
-  | { readonly kind: 'recovery'; readonly adopted: number }
+  | { readonly kind: 'signedIn'; readonly adopted: number; readonly replaced: LogbookOwner | null }
+  | { readonly kind: 'recovery'; readonly adopted: number; readonly replaced: LogbookOwner | null }
   | { readonly kind: 'passwordChanged' }
-  | { readonly kind: 'failed'; readonly message: string };
+  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'refused'; readonly message: string; readonly pending: number };
 
 let current: AuthLinkState = { kind: 'idle' };
 const listeners = new Set<() => void>();

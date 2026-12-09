@@ -515,7 +515,8 @@ export const settings = sqliteTable('settings', {
  * Where §7's pull watermark lives (DESIGN.md §6, "Local only": `sync_state`).
  *
  * **One row per watermark, with typed columns, not a second key/value table** (two rows since #28:
- * the account's and a guest's catalogue download's, each read by its own key). `settings` is key/value and
+ * the account's and a guest's catalogue download's, each read by its own key; a third since #115,
+ * keyed `account`, holding whose logbook the phone keeps). `settings` is key/value and
  * §4.1 says of it that "a second key/value path is the defect this table exists to name" —
  * so this is deliberately the other shape. Three reasons it is the right one here. The value
  * is not a diver's preference but protocol state, and mixing the two would put the watermark
@@ -543,4 +544,15 @@ export const syncState = sqliteTable('sync_state', {
    * the next page, and null when nothing is under way. `db/syncState.ts` has the rules.
    */
   position: text('position'),
+  /**
+   * **Whose logbook this phone keeps** (#115): the account's user id, on the row keyed `account`
+   * and on no other. Written when an account claims the logbook (`cloud/claim.ts`) and gone with
+   * every erase, so a phone with no id here holds a guest's logbook or none.
+   */
+  userId: text('user_id'),
+  /**
+   * That account's address as its session reported it, so the account screen can name the account
+   * a kept logbook belongs to (#115). Null when the session carried none.
+   */
+  email: text('email'),
 });
