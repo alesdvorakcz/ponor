@@ -1337,7 +1337,7 @@ hold, each of which calls file 11 only in its #55 form — so it sees whether th
 (a paste of file 11 alone, or of part of the section, answers false):
 
 ```sql
-select bool_and(p.prosrc like '%place_versions%') filter (where p.proname = 'push_changes') as file_4,
+select bool_and(p.prosrc like '%move_late_versions%') filter (where p.proname = 'push_changes') as file_4,
        bool_and(p.prosrc like '%mark_version_waiting%') filter (where p.proname = 'suggest_site_edit') as file_6,
        bool_and(p.prosrc like '%clear_version_marks%') filter (where p.proname = 'apply_place_edit') as file_10
   from pg_proc as p

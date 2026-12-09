@@ -378,6 +378,9 @@ declare
   v_hidden uuid[];
   -- …and the late edits of the places held, `{id, fields}` each, which file_late_edit files.
   v_late jsonb;
+  -- The ids of the versions this push carries (#55), read twice: by the move past a merge, and for
+  -- the answer when something moved.
+  v_version_ids uuid[];
 begin
   if v_uid is null then
     raise exception 'push_changes: no authenticated user' using errcode = '28000';
@@ -557,6 +560,19 @@ begin
     returning t.*
   )
   select coalesce(jsonb_agg(public.sync_row(to_jsonb(u))), '[]'::jsonb) into v_rows from upserted as u;
+
+  -- A version of a place merged away (#55): the phone saved it before the merge reached it, so it
+  -- went to the merged place, where no reader looks. File 11's `move_late_versions` lays it over
+  -- the diver's version of the survivor and makes the merged place's a tombstone again; the answer
+  -- is then read again, so the phone takes the tombstone and, if it pushed the survivor's version
+  -- beside it, that row as it now stands. The survivor's own row reaches the phone with the pull.
+  select coalesce(array_agg((pushed.value->>'id')::uuid), '{}'::uuid[]) into v_version_ids
+    from jsonb_array_elements(coalesce(v_changes->'place_versions', '[]'::jsonb)) as pushed(value);
+  if public.move_late_versions(v_version_ids, v_now) > 0 then
+    select coalesce(jsonb_agg(public.sync_row(to_jsonb(t))), '[]'::jsonb) into v_rows
+      from public.place_versions as t
+     where t.user_id = v_uid and t.id = any (v_version_ids);
+  end if;
   v_out := v_out || jsonb_build_object('place_versions', v_rows);
 
   -- ── dive_samples ───────────────────────────────────────────────────────────────────────

@@ -10,6 +10,9 @@
 --   mark_version_waiting, clear_version_marks, write_late_version, move_place_versions
 --                       a suggestion marks the sender's version, closing it clears the marks, a late
 --                       edit becomes a version, a merge moves versions — for files 6 and 10
+--   version_home, move_late_versions
+--                       where a version of a place merged away lives (its survivor), and a version a
+--                       push stored after the merge moved on to it — for files 4 and 10
 --   forget_suggestion_marks, fold_place_versions, fold_version_at_write
 --                       the triggers: a deleted suggestion takes its marks; a value that now
 --                       matches the public place folds away, and a version written holding one
@@ -143,11 +146,110 @@ grant execute on function public.place_value_equal(text, jsonb, jsonb) to authen
 -- together in a merge (when the survivor's version holds neither), and a late edit of one
 -- coordinate is completed with the place's other one, which is the one the diver kept.
 --
--- Every function here runs as its owner: each writes a row of a diver the caller is not (the
--- suggester's, every holder's), and the client roles have no grant on any of them. They are
--- called by file 6's and file 10's `security definer` functions and fired by the two triggers.
+-- Every function here but the next two runs as its owner: each writes a row of a diver the caller
+-- is not (the suggester's, every holder's), and the client roles have no grant on any of them. They
+-- are called by file 6's and file 10's `security definer` functions and fired by the two triggers.
+-- `version_home` and `move_late_versions` run as their caller, the push's diver among them.
 -- None raises on a version it cannot read (`fields` or `waiting` that is not an object, written by
 -- hand): a version must never fail a diver's push, an import, or the admin's action.
+
+-- The place a diver's version of `p_place` lives at: the survivor `merged_into` names when the
+-- place was merged away (a merge is one hop, file 10), else the place itself. A phone can save a
+-- version of a place, or edit a place of its own, before a merge reaches it, and send it after.
+-- Written to the merged place it would sit where no reader looks — every read on the phone skips a
+-- merged place, and the merge already moved that diver's version on — so whatever writes a version
+-- from a phone's word (the push, a late edit) writes it here, and clearing a mark looks here too.
+-- `security invoker`, and the one helper here a diver may call: it reads the places with the
+-- caller's rights, so it tells a diver nothing file 3's policies do not already show them, and as
+-- the owner (inside the functions below) it sees every place.
+create or replace function public.version_home(p_place uuid)
+  returns uuid
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+as $$
+  select coalesce(
+    (select p.merged_into from public.dive_sites as p where p.id = p_place and p.status = 'merged'),
+    (select p.merged_into from public.dive_centers as p where p.id = p_place and p.status = 'merged'),
+    p_place);
+$$;
+
+-- The versions a push just stored (push_changes, file 4) whose place was merged away move on to the
+-- survivor, and the merged place's row becomes a tombstone again; it answers how many moved. Each
+-- is the diver's latest word about that place, which is now the survivor, so it is laid over the
+-- diver's version of the survivor: each field it holds replaces the survivor's (the position as the
+-- pair: holding either coordinate, it replaces both), every other field of the survivor's stays,
+-- and a mark stays only on a field whose value it left as it was (the push's own rule for
+-- `waiting`); no version of the survivor, or a tombstone, and it becomes that version, holding its
+-- fields alone. This is a late edit's rule (`write_late_version`, below), not the merge's: the
+-- merge kept the survivor's own value because both were there at once, while this one came after,
+-- and the survivor's value may be the merged place's own older one that the merge moved on. What
+-- it lays over was stored by the push, so it is already held to the allow-list. Stamped `p_now`,
+-- the push's time. `security invoker`, as the push is: it reads and writes the caller's own rows
+-- under file 11's policies, so a diver calling it does nothing a push of theirs could not.
+create or replace function public.move_late_versions(p_ids uuid[], p_now timestamptz)
+  returns integer
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v record;
+  v_held jsonb;
+  v_waiting jsonb;
+  v_live boolean;
+  v_fields jsonb;
+  v_moved integer := 0;
+begin
+  if v_uid is null then
+    return 0;
+  end if;
+
+  for v in
+    select t.id, t.kind, t.fields, public.version_home(t.id) as home
+      from public.place_versions as t
+     where t.user_id = v_uid and t.id = any (p_ids) and t.deleted_at is null
+       and jsonb_typeof(t.fields) = 'object'
+       and public.version_home(t.id) <> t.id
+  loop
+    v_held := null;
+    v_waiting := null;
+    v_live := null;
+    select h.fields, h.waiting, h.deleted_at is null into v_held, v_waiting, v_live
+      from public.place_versions as h
+     where h.user_id = v_uid and h.id = v.home
+       for update;
+    if v_live is not true or jsonb_typeof(v_held) is distinct from 'object' then
+      v_held := '{}'::jsonb;
+      v_waiting := '{}'::jsonb;
+    elsif jsonb_typeof(v_waiting) is distinct from 'object' then
+      v_waiting := '{}'::jsonb;
+    end if;
+
+    v_fields := (case when v.fields ? 'latitude' or v.fields ? 'longitude'
+                      then v_held - 'latitude' - 'longitude' else v_held end) || v.fields;
+    select coalesce(jsonb_object_agg(w.key, w.value), '{}'::jsonb)
+      into v_waiting
+      from jsonb_each(v_waiting) as w
+     where public.place_value_equal(w.key, v_held -> w.key, v_fields -> w.key);
+
+    insert into public.place_versions as t (id, user_id, kind, fields, waiting, created_at, updated_at)
+      values (v.home, v_uid, v.kind, v_fields, v_waiting, p_now, p_now)
+      on conflict (user_id, id) do update set
+        kind = excluded.kind, fields = excluded.fields, waiting = excluded.waiting,
+        updated_at = excluded.updated_at, deleted_at = null;
+
+    update public.place_versions as t
+       set fields = '{}'::jsonb, waiting = '{}'::jsonb, deleted_at = p_now, updated_at = p_now
+     where t.user_id = v_uid and t.id = v.id;
+    v_moved := v_moved + 1;
+  end loop;
+  return v_moved;
+end;
+$$;
 
 -- The fields of `p_fields` that `p_user`'s live version of `p_place` holds with the same value get
 -- `waiting[field] = p_edit`. A field the version does not hold, or holds with another value (the
@@ -188,7 +290,8 @@ begin
 end;
 $$;
 
--- Every mark carrying `p_edit` leaves `p_user`'s version of `p_place`, which is stamped when one
+-- Every mark carrying `p_edit` leaves `p_user`'s version of `p_place` — or of its survivor, where a
+-- late edit of a place merged away put its version (`version_home`) — which is stamped when one
 -- did. The suggestion was applied, declined or deleted; the field stays the diver's, no longer
 -- waiting, unless the place now holds the same value (the fold takes it then).
 create or replace function public.clear_version_marks(p_user uuid, p_place uuid, p_edit uuid)
@@ -204,7 +307,7 @@ begin
                                from jsonb_each(v.waiting) as w
                               where w.value is distinct from to_jsonb(p_edit)), '{}'::jsonb),
          updated_at = now()
-   where v.user_id = p_user and v.id = p_place
+   where v.user_id = p_user and v.id in (p_place, public.version_home(p_place))
      and exists (select 1
                    from jsonb_each(case when jsonb_typeof(v.waiting) = 'object'
                                         then v.waiting else '{}'::jsonb end) as w
@@ -216,6 +319,9 @@ $$;
 -- or its tombstone revived (holding the late fields alone), or a live one takes the late fields
 -- over its own; each late field is marked with `p_edit`. `p_kind` is the version's word, `site` or
 -- `center`; `file_late_edit` translates its `centre`. Its fields are already held to the allow-list.
+-- A place merged away — a diver's own new place the admin found to be a duplicate, edited on their
+-- phone before the merge reached it — has its version at the survivor (`version_home`); the edit
+-- itself stays filed on the merged place, as #54 files it, and closing it clears the marks there.
 create or replace function public.write_late_version(
   p_user uuid, p_kind text, p_place uuid, p_fields jsonb, p_edit uuid
 )
@@ -249,7 +355,7 @@ begin
   select jsonb_object_agg(k.key, to_jsonb(p_edit)) into v_marks from jsonb_object_keys(v_fields) as k(key);
 
   insert into public.place_versions as t (id, user_id, kind, fields, waiting)
-    values (p_place, p_user, p_kind, v_fields, v_marks)
+    values (public.version_home(p_place), p_user, p_kind, v_fields, v_marks)
     on conflict (user_id, id) do update set
       kind = excluded.kind,
       fields = (case when t.deleted_at is null and jsonb_typeof(t.fields) = 'object' then t.fields else '{}'::jsonb end)
@@ -498,3 +604,10 @@ revoke all on function public.move_place_versions(uuid, uuid) from public, anon,
 revoke all on function public.forget_suggestion_marks() from public, anon, authenticated;
 revoke all on function public.fold_place_versions() from public, anon, authenticated;
 revoke all on function public.fold_version_at_write() from public, anon, authenticated;
+
+-- The two the push calls as its diver (file 4): revoked from PUBLIC and the guest, granted to a
+-- signed-in diver, as `place_value_equal` is.
+revoke all on function public.version_home(uuid) from public, anon, authenticated;
+grant execute on function public.version_home(uuid) to authenticated;
+revoke all on function public.move_late_versions(uuid[], timestamptz) from public, anon, authenticated;
+grant execute on function public.move_late_versions(uuid[], timestamptz) to authenticated;

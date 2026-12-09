@@ -1096,3 +1096,154 @@ begin
   assert test.version(a, p) -> 'fields' = '{"name": "A''s"}', 'another diver''s version of the same place went with it';
   delete from public.place_versions;
 end $$;
+
+-- ─── Review of PR #131: a version that arrives after its place was merged away ──────────────
+
+\echo 'case: a version pushed for a place merged away is laid over the survivor''s, and its suggestion marks it there'
+do $$ declare
+  a uuid := '55000000-0000-0000-0000-0000000000a1';
+  dup uuid := '55300000-0000-0000-0000-000000001601';
+  survivor uuid := '55300000-0000-0000-0000-000000001602';
+  sent uuid := '55310000-0000-0000-0000-000000001601';
+  answer jsonb;
+  v jsonb;
+begin
+  perform test.as_owner();
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via) values
+    (dup, 'Twin', test.spot(45.7, 14.7), 'active', now(), 'import'),
+    (survivor, 'Twin Bay', test.spot(45.7, 14.7), 'active', now(), 'import');
+  insert into public.place_versions (id, user_id, kind, fields, updated_at) values
+    (dup, a, 'site', '{"name": "N1"}', '2026-01-01');
+  perform public.merge_place('site', dup, survivor);
+  assert test.version(a, survivor) -> 'fields' = '{"name": "N1"}', 'the merge did not move the version';
+
+  -- The phone saved N2 before the merge reached it, and pushes it to the merged place, every column
+  -- as a phone sends it (`deleted_at` too).
+  perform test.as_user(a);
+  answer := test.pushv(test.pv(dup, 'site', '{"name": "N2", "description": "late"}') || '{"deleted_at": null}');
+  assert test.ids(answer #> '{changes,place_versions}') = array[dup], format('the answer is %s', answer);
+  assert answer #> '{changes,place_versions,0}' -> 'fields' = '{}'
+         and answer #> '{changes,place_versions,0}' ->> 'deleted_at' is not null,
+    format('the merged place''s row was answered as %s', answer #> '{changes,place_versions,0}');
+  perform test.as_owner();
+  v := test.version(a, dup);
+  assert v -> 'fields' = '{}' and v ->> 'deleted_at' is not null, format('the merged place''s version is %s', v);
+  v := test.version(a, survivor);
+  assert v -> 'fields' = '{"name": "N2", "description": "late"}' and v ->> 'deleted_at' is null
+         and (v ->> 'updated_at')::timestamptz > '2026-01-01',
+    format('the survivor''s version is %s', v);
+
+  -- The suggestion queued with it goes to the survivor (one hop) and finds the value there.
+  perform test.as_user(a);
+  perform public.suggest_site_edit(sent, dup, '{"name": "N2"}');
+  perform test.as_owner();
+  assert test.version(a, survivor) -> 'waiting' = jsonb_build_object('name', sent),
+    format('the suggestion marked %s', test.version(a, survivor));
+  delete from public.site_edits;
+  delete from public.place_versions;
+end $$;
+
+\echo 'case: laid over a survivor, a late version keeps the survivor''s other fields and the marks it leaves alone, and replaces the pair'
+do $$ declare
+  b uuid := '55000000-0000-0000-0000-0000000000b2';
+  k uuid := '55000000-0000-0000-0000-0000000000c3';
+  dup uuid := '55300000-0000-0000-0000-000000001611';
+  survivor uuid := '55300000-0000-0000-0000-000000001612';
+  g uuid := '55310000-0000-0000-0000-000000001611';
+  h uuid := '55310000-0000-0000-0000-000000001612';
+  j uuid := '55310000-0000-0000-0000-000000001613';
+  answer jsonb;
+  v jsonb;
+begin
+  perform test.as_owner();
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via) values
+    (dup, 'Twin', test.spot(45.7, 14.7), 'active', now(), 'import'),
+    (survivor, 'Twin Bay', test.spot(45.7, 14.7), 'active', now(), 'import');
+  insert into public.place_versions (id, user_id, kind, fields, waiting, updated_at) values
+    (survivor, b, 'site', '{"name": "bs", "salinity": "fresh", "max_depth_m": 9, "latitude": 45.8, "longitude": 14.8}',
+     jsonb_build_object('name', g, 'salinity', h, 'max_depth_m', j, 'latitude', j, 'longitude', j), '2026-01-01');
+  perform public.merge_place('site', dup, survivor);
+
+  perform test.as_user(b);
+  perform test.pushv(test.pv(dup, 'site', '{"name": "bs", "max_depth_m": 12, "latitude": 45.6, "longitude": 14.6}') || '{"deleted_at": null}');
+  perform test.as_owner();
+  v := test.version(b, survivor);
+  assert v -> 'fields' = '{"name": "bs", "salinity": "fresh", "max_depth_m": 12, "latitude": 45.6, "longitude": 14.6}',
+    format('the survivor''s fields are %s', v -> 'fields');
+  assert v -> 'waiting' = jsonb_build_object('name', g, 'salinity', h), format('the survivor''s marks are %s', v -> 'waiting');
+
+  -- Both pushed at once: the merged place's laid over the survivor's, and the answer is both as stored.
+  perform test.as_user(k);
+  answer := public.push_changes(jsonb_build_object('place_versions', jsonb_build_array(
+    test.pv(survivor, 'site', '{"name": "kb", "max_depth_m": 10}') || '{"deleted_at": null}',
+    test.pv(dup, 'site', '{"name": "ka"}') || '{"deleted_at": null}')));
+  perform test.as_owner();
+  v := test.version(k, survivor);
+  assert v -> 'fields' = '{"name": "ka", "max_depth_m": 10}', format('the survivor pushed beside it is %s', v);
+  assert (select e -> 'fields' from jsonb_array_elements(answer #> '{changes,place_versions}') as e
+           where e ->> 'id' = survivor::text) = '{"name": "ka", "max_depth_m": 10}',
+    format('the answer is %s', answer #> '{changes,place_versions}');
+  assert (select (e ->> 'deleted_at') is not null from jsonb_array_elements(answer #> '{changes,place_versions}') as e
+           where e ->> 'id' = dup::text),
+    format('the answer is %s', answer #> '{changes,place_versions}');
+
+  -- A tombstone pushed for the merged place stays one and leaves the survivor's alone.
+  perform test.as_user(k);
+  perform test.pushv(test.pv(dup, 'site', '{}') || jsonb_build_object('deleted_at', now()));
+  perform test.as_owner();
+  assert test.version(k, survivor) -> 'fields' = '{"name": "ka", "max_depth_m": 10}', 'a pushed tombstone reached the survivor';
+  assert test.version(k, dup) ->> 'deleted_at' is not null, 'a pushed tombstone came back to life';
+  delete from public.place_versions;
+end $$;
+
+\echo 'case: a late edit of the diver''s own place merged away becomes their version of the survivor, and closing it clears the mark there'
+do $$ declare
+  e1 uuid := test.diver('55000000-0000-0000-0000-0000000000e1');
+  mine uuid := '55300000-0000-0000-0000-000000001621';
+  survivor uuid := '55300000-0000-0000-0000-000000001622';
+  l uuid;
+  v jsonb;
+begin
+  -- A new place of the diver's, in review; the admin finds it a duplicate and merges it.
+  perform test.as_user(e1);
+  perform test.pushed(jsonb_build_object(
+    'dive_sites', jsonb_build_array(test.place(mine, 'pending', 45.3, 14.3) || '{"name": "Plavi Zid"}')));
+  perform test.as_owner();
+  insert into public.dive_sites (id, name, location, status, approved_at, approved_via) values
+    (survivor, 'Plavi Zid Bay', test.spot(45.3, 14.3), 'active', now(), 'import');
+  perform public.merge_place('site', mine, survivor);
+
+  -- The phone edited it before the merge reached it.
+  perform test.as_user(e1);
+  perform test.pushed(jsonb_build_object(
+    'dive_sites', jsonb_build_array(test.place(mine, 'pending', 45.3, 14.3) || '{"name": "Plavi Zid", "description": "A wall"}')));
+  perform test.as_owner();
+  l := test.late_edit(mine, '{"description": "A wall"}');
+  assert l is not null, 'the late edit was not filed on the merged place';
+  assert test.version(e1, mine) is null, format('the merged place got a version: %s', test.version(e1, mine));
+  v := test.version(e1, survivor);
+  assert v -> 'fields' = '{"description": "A wall"}' and v -> 'waiting' = jsonb_build_object('description', l),
+    format('the survivor''s version is %s', v);
+
+  perform public.reject_place_edit('site', l);
+  v := test.version(e1, survivor);
+  assert v -> 'fields' = '{"description": "A wall"}' and v -> 'waiting' = '{}',
+    format('declining the late edit left %s', v);
+  delete from public.site_edits;
+  delete from public.place_versions;
+end $$;
+
+\echo case: the two helpers the push calls run as their caller, for a signed-in diver only
+do $$ declare
+  fn text;
+  fns constant text[] := array['public.version_home(uuid)', 'public.move_late_versions(uuid[], timestamptz)'];
+begin
+  foreach fn in array fns loop
+    assert to_regprocedure(fn) is not null, format('%s is missing', fn);
+    assert not (select prosecdef from pg_proc where oid = to_regprocedure(fn)), format('%s is security definer', fn);
+    assert (select 'search_path=""' = any (proconfig) from pg_proc where oid = to_regprocedure(fn)),
+      format('%s has no empty search_path', fn);
+    assert has_function_privilege('authenticated', fn, 'execute'), format('authenticated cannot run %s', fn);
+    assert not has_function_privilege('anon', fn, 'execute'), format('anon can run %s', fn);
+  end loop;
+end $$;
