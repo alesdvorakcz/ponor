@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 
 import type { ExportedPlaceVersion } from '../domain/dataExport';
 import type { PlaceKind } from '../domain/placePicker';
-import { fieldsUnlike } from '../domain/suggestion';
+import { fieldsUnlike, placeFieldKey, sameValue } from '../domain/suggestion';
 import type { DiveCenter, DiveSite, OwnVersion } from '../domain/types';
 import {
   applyPulledRows,
@@ -27,8 +27,11 @@ import { EVERY_ROW } from './wipe';
  * rule in `db/dirty.ts`.
  *
  * **The row is `{ fields }`, only what the diver changed**, by wire names (`domain/suggestion.ts`),
- * the position as `latitude` + `longitude`. **`waiting` is the server's word and is never written
- * here**: a pull lays it down, a push sends the row as held and the server ignores the column.
+ * the position as `latitude` + `longitude`, and only ever as that pair. **`waiting` is the server's
+ * word, and nothing here adds to it**: a pull lays it down, a push sends the row as held and the
+ * server ignores the column. A write only **drops** marks — those of the fields it changes or takes
+ * away, as the server's push does (R17) — so a field the diver changed offline after suggesting it
+ * never reads *waiting* under its new value until the next push answers.
  *
  * **One row per place, and a row with nothing in it is a tombstone**, not a hard delete (§6), so
  * the emptying reaches the diver's other devices; the next save of the same place revives the same
@@ -102,6 +105,59 @@ async function rowOf(db: Db, id: string) {
   return rows.at(0) ?? null;
 }
 
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+/**
+ * `changed` with the position whole: a lone half takes its other half from the version's held pair, and
+ * is left out when there is none to take — a version never stores half a position (the phone reads one
+ * as no position of the diver's).
+ */
+function withWholePosition(
+  changed: Readonly<Record<string, unknown>>,
+  held: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const out = { ...changed };
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(out, key);
+  if (has('latitude') === has('longitude')) return out;
+  if (isNumber(held.latitude) && isNumber(held.longitude)) {
+    return { latitude: held.latitude, longitude: held.longitude, ...out };
+  }
+  delete out.latitude;
+  delete out.longitude;
+  return out;
+}
+
+/** `fields` less a lone half of the position — one a hand-written or older row may hold. */
+function withoutHalfPosition(fields: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(fields, key);
+  if (has('latitude') === has('longitude')) return { ...fields };
+  const out = { ...fields };
+  delete out.latitude;
+  delete out.longitude;
+  return out;
+}
+
+/**
+ * The marks a write keeps (R17): only those of fields it leaves as they were — held before and after,
+ * with the same value (`sameValue`, the server's `place_value_equal`). The marks of a field it changes
+ * or takes away go, as the server's push drops them; none is ever added. A revived tombstone held
+ * nothing, so it keeps none.
+ */
+function keptMarks(
+  kind: PlaceKind,
+  waiting: Readonly<Record<string, unknown>>,
+  held: Readonly<Record<string, unknown>>,
+  next: Readonly<Record<string, unknown>>,
+): Record<string, string> {
+  const has = (fields: Readonly<Record<string, unknown>>, key: string) => Object.prototype.hasOwnProperty.call(fields, key);
+  const kept: Record<string, string> = {};
+  for (const [field, mark] of Object.entries(waiting)) {
+    if (typeof mark !== 'string' || !has(held, field) || !has(next, field)) continue;
+    if (sameValue(placeFieldKey(kind, field), held[field], next[field])) kept[field] = mark;
+  }
+  return kept;
+}
+
 /** Same document, key order aside — a save that arrives at what is already stored writes nothing. */
 function sameFields(a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>): boolean {
   const left = Object.keys(a).sort();
@@ -114,7 +170,8 @@ function sameFields(a: Readonly<Record<string, unknown>>, b: Readonly<Record<str
  * equals the public place's (the position as a pair), and writes the result: a new row, a revived
  * tombstone, an updated row, or — when nothing is left — a tombstone. **A save that changes nothing
  * writes nothing and stamps nothing** (§6: a device that did nothing must not win), and **`waiting`
- * is never written**.
+ * only loses the marks of the fields the save changes** (R17). Half a position in `changed` is made
+ * whole from the held pair, or left out when there is none.
  */
 export async function saveOwnChanges(
   db: Db,
@@ -127,20 +184,22 @@ export async function saveOwnChanges(
   const held = row !== null && row.deletedAt === null && isPlainObject(row.fields) ? row.fields : {};
   // Every field that now equals the public place's is dropped, the position as a pair (`fieldsUnlike`,
   // the one rule the Suggest page also sends by).
-  const next = fieldsUnlike(kind, { ...held, ...changed }, publicPlace);
+  const next = fieldsUnlike(kind, withoutHalfPosition({ ...held, ...withWholePosition(changed, held) }), publicPlace);
   await writeFields(db, kind, placeId, row, held, next);
 }
 
 /**
- * Takes one field back to the public value: `field` is a wire name, or `'position'` for both halves.
- * Nothing held for it is nothing to do.
+ * Takes one field back to the public value: `field` is a wire name, or `'position'` for both halves —
+ * as is either half by name, since a version never holds half a position. Nothing held for it is
+ * nothing to do.
  */
 export async function dropOwnField(db: Db, kind: PlaceKind, placeId: string, field: string): Promise<void> {
   const row = await rowOf(db, placeId);
   if (row === null || row.deletedAt !== null) return;
   const held = isPlainObject(row.fields) ? row.fields : {};
   const next = { ...held };
-  for (const name of field === 'position' ? POSITION : [field]) delete next[name];
+  const position = field === 'position' || (POSITION as readonly string[]).includes(field);
+  for (const name of position ? POSITION : [field]) delete next[name];
   await writeFields(db, kind, placeId, row, held, next);
 }
 
@@ -157,11 +216,12 @@ async function writeFields(
 
   if (empty) {
     // Nothing of the diver's left: tombstone a live row, and leave an absent or already-dead one alone.
+    // A tombstone holds no mark, as the server's does.
     if (!live) return;
     const stamp = stampLocalWrite();
     await db
       .update(placeVersions)
-      .set({ fields: {}, deletedAt: stamp.updatedAt, ...stamp })
+      .set({ fields: {}, waiting: {}, deletedAt: stamp.updatedAt, ...stamp })
       .where(eq(placeVersions.id, placeId));
     return;
   }
@@ -180,11 +240,27 @@ async function writeFields(
     });
     return;
   }
-  // A tombstone is revived as it is, `waiting` untouched: that column is the server's word alone.
+  // Updated, or a tombstone revived: `waiting` keeps only the marks of the fields left as they were
+  // (`keptMarks`) — a revived tombstone held nothing, so none. It never gains one: that is the server's.
+  const waiting = keptMarks(kind, isPlainObject(row.waiting) ? row.waiting : {}, held, next);
   await db
     .update(placeVersions)
-    .set({ kind, fields: next as Record<string, unknown>, deletedAt: null, ...stamp })
+    .set({ kind, fields: next as Record<string, unknown>, waiting, deletedAt: null, ...stamp })
     .where(eq(placeVersions.id, placeId));
+}
+
+/**
+ * Whether the diver's version of the place is still owed to the server (§7.1), a tombstone included —
+ * the sending of a suggestion for that place waits for it (`cloud/suggestions.ts`), since the server
+ * marks the version the suggestion files on.
+ */
+export async function hasUnsentVersion(db: Db, placeId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: placeVersions.id })
+    .from(placeVersions)
+    .where(and(eq(placeVersions.id, placeId), eq(placeVersions.dirty, true)))
+    .limit(1);
+  return rows.length > 0;
 }
 
 /** Every version still waiting to go up (§7.1), tombstones included, one page at a time (`pendingPage`, #114). */

@@ -80,9 +80,9 @@ import { wordsOf } from './words';
  * ── What is exported at all ───────────────────────────────────────────────────────────────
  *
  * The diver's own data: dives, certifications, gear items (#58), their own versions of public
- * places (#55), and the community sites and
- * centres **they created** (`isOwnCatalogueRow` below). Not the rest of the catalogue — those
- * rows are everybody's, and a copy of them is not this diver's data under Art. 20.
+ * places (#55), and the community sites and centres **they created** (`isOwnCatalogueRow`
+ * below). Not the rest of the catalogue — those rows are everybody's, and a copy of them is not
+ * this diver's data under Art. 20.
  *
  * Tombstoned rows are absent because every read this is built from applies §4.1's own
  * tombstone filter; a dive the diver deleted is a dive they deleted.

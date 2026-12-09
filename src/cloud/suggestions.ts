@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { hasUnsentVersion } from '../db/placeVersions';
 import { dropQueuedSuggestion, queuedSuggestions } from '../db/suggestionQueue';
 import type { Db } from '../db/types';
 import type { PlaceKind } from '../domain/placePicker';
@@ -18,6 +19,14 @@ import type { PlaceKind } from '../domain/placePicker';
  *  · **Anything else** (no signal, a paused server, a timeout, an expired session) → the row stays, the
  *    sending stops, and this throws, so the cycle fails as a failed push does and the engine's back-off
  *    tries again. Stopping rather than skipping keeps the order.
+ *
+ * **A suggestion waits for the diver's version of its place** (#55). The server marks that version's
+ * fields *waiting* when it files the suggestion, so the version must be there first — and in one cycle
+ * it is, since the push goes before this. But a version saved while the push was out (after its part
+ * was read) is still owed when its queued suggestion comes up, and sent now the suggestion would mark
+ * nothing. So when the next suggestion's place has an unsent version, the sending stops there — no
+ * throw: the cycle ends as it would, and the next one, which that unsent row brings about, pushes the
+ * version and then sends the queue in its order.
  */
 
 /** The server's function for each kind of place. */
@@ -44,6 +53,7 @@ export function isPermanentRefusal(code: string | undefined): boolean {
 export async function sendQueuedSuggestions(db: Db, client: SupabaseClient): Promise<number> {
   let filed = 0;
   for (const suggestion of await queuedSuggestions(db)) {
+    if (await hasUnsentVersion(db, suggestion.placeId)) break;
     const rpc = SUGGEST_RPC[suggestion.kind];
     const { error } = await client.rpc(rpc, {
       p_id: suggestion.id,

@@ -153,9 +153,9 @@ describe('the version a diver keeps of a public place (#55)', () => {
     expect((await getOwnVersion(db, 'site-1'))?.fields).toEqual({ description: 'text' });
   });
 
-  it('saveOwnChanges never writes waiting', async () => {
+  it('saveOwnChanges never adds a mark, and keeps those of the fields it leaves as they were', async () => {
     await applyPulledPlaceVersions(db, [pulled('site-1', { fields: { name: 'Mine' }, waiting: { name: 'sugg-1' } })]);
-    await saveOwnChanges(db, 'site', 'site-1', { max_depth_m: 90 }, publicSite);
+    await saveOwnChanges(db, 'site', 'site-1', { max_depth_m: 90, name: 'Mine' }, publicSite);
     expect(await getOwnVersion(db, 'site-1')).toEqual({
       id: 'site-1',
       kind: 'site',
@@ -164,6 +164,70 @@ describe('the version a diver keeps of a public place (#55)', () => {
     });
     await dropOwnField(db, 'site', 'site-1', 'max_depth_m');
     expect((await getOwnVersion(db, 'site-1'))?.waiting).toEqual({ name: 'sugg-1' });
+  });
+
+  // R17: an *Only me* change made offline after the field was suggested is no longer waiting on that
+  // suggestion — the server's push drops the mark too — so the phone drops it at the save, and the line
+  // reads *yours* (with *Use the public version*) at once, not after the next push answers.
+  it('a save drops the marks of the fields it changes, each half of the position as the server does', async () => {
+    await applyPulledPlaceVersions(db, [
+      pulled('site-1', {
+        fields: { name: 'Mine', max_depth_m: 90, latitude: 28.6, longitude: 34.5 },
+        waiting: { name: 'sugg-1', max_depth_m: 'sugg-1', latitude: 'sugg-2', longitude: 'sugg-2' },
+      }),
+    ]);
+    // The pin moved north: the latitude's mark goes, the longitude's stays as the push would leave it,
+    // and the position, no longer marked on both halves, reads *yours* (R8).
+    await saveOwnChanges(db, 'site', 'site-1', { name: 'Mine again', latitude: 28.7, longitude: 34.5 }, publicSite);
+    expect((await getOwnVersion(db, 'site-1'))?.waiting).toEqual({ max_depth_m: 'sugg-1', longitude: 'sugg-2' });
+    // Set back to the public value, the field goes, and its mark with it.
+    await saveOwnChanges(db, 'site', 'site-1', { max_depth_m: 100 }, publicSite);
+    expect(await getOwnVersion(db, 'site-1')).toEqual({
+      id: 'site-1',
+      kind: 'site',
+      fields: { name: 'Mine again', latitude: 28.7, longitude: 34.5 },
+      waiting: { longitude: 'sugg-2' },
+    });
+    // Taking the position back drops what is left of its marks.
+    await dropOwnField(db, 'site', 'site-1', 'position');
+    expect((await getOwnVersion(db, 'site-1'))?.waiting).toEqual({});
+  });
+
+  it('a tombstone keeps no mark, and a revived one starts with none', async () => {
+    await applyPulledPlaceVersions(db, [pulled('site-1', { fields: { name: 'Mine' }, waiting: { name: 'sugg-1' } })]);
+    await saveOwnChanges(db, 'site', 'site-1', { name: 'Blue Hole' }, publicSite);
+    expect((await rowOf(db, 'site-1'))?.waiting).toEqual({});
+    // A tombstone pulled with marks (another build's) revives with none.
+    await applyPulledPlaceVersions(db, [
+      pulled('site-1', { fields: {}, waiting: { name: 'sugg-1' }, deletedAt: STAMP, updatedAt: '2099-02-01T00:00:00.000Z' }),
+    ]);
+    await saveOwnChanges(db, 'site', 'site-1', { name: 'Mine' }, publicSite);
+    expect(await getOwnVersion(db, 'site-1')).toEqual({ id: 'site-1', kind: 'site', fields: { name: 'Mine' }, waiting: {} });
+  });
+
+  it('never stores half a position: a lone half is made whole from the held pair, or left out', async () => {
+    await saveOwnChanges(db, 'site', 'site-1', { latitude: 28.6 }, publicSite);
+    expect(await getOwnVersion(db, 'site-1')).toBeNull();
+    await saveOwnChanges(db, 'site', 'site-1', { name: 'Mine', longitude: 34.6 }, publicSite);
+    expect((await getOwnVersion(db, 'site-1'))?.fields).toEqual({ name: 'Mine' });
+
+    await saveOwnChanges(db, 'site', 'site-1', { latitude: 28.6, longitude: 34.6 }, publicSite);
+    await saveOwnChanges(db, 'site', 'site-1', { latitude: 28.7 }, publicSite);
+    expect((await getOwnVersion(db, 'site-1'))?.fields).toEqual({ name: 'Mine', latitude: 28.7, longitude: 34.6 });
+
+    // Half a pair held already (another build's row) is not kept by the next save.
+    await db.update(placeVersions).set({ fields: { name: 'Mine', latitude: 28.7 } }).where(eq(placeVersions.id, 'site-1'));
+    await saveOwnChanges(db, 'site', 'site-1', { description: 'Mine' }, publicSite);
+    expect((await getOwnVersion(db, 'site-1'))?.fields).toEqual({ name: 'Mine', description: 'Mine' });
+  });
+
+  it('dropOwnField of either half drops the pair', async () => {
+    await saveOwnChanges(db, 'site', 'site-1', { name: 'Mine', latitude: 28.6, longitude: 34.6 }, publicSite);
+    await dropOwnField(db, 'site', 'site-1', 'latitude');
+    expect((await getOwnVersion(db, 'site-1'))?.fields).toEqual({ name: 'Mine' });
+    await saveOwnChanges(db, 'site', 'site-1', { latitude: 28.6, longitude: 34.6 }, publicSite);
+    await dropOwnField(db, 'site', 'site-1', 'longitude');
+    expect((await getOwnVersion(db, 'site-1'))?.fields).toEqual({ name: 'Mine' });
   });
 
   it('a save that changes nothing does not stamp', async () => {

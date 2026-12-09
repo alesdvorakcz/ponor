@@ -291,7 +291,8 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
     tombstoneAll: tombstoneAllGearItems,
   }),
   // `place_versions` (#55) is private like gear: the diver's own values over a public place, pushed and
-  // pulled whole-row, and swept by start over. The server alone writes `waiting`; a pull lays it down.
+  // pulled whole-row, and swept by start over. The server alone adds to `waiting` (a save here only drops
+  // the marks of the fields it changes, as the push would); a pull lays it down.
   synced({
     table: placeVersions,
     pending: pendingPlaceVersions,

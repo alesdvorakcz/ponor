@@ -78,18 +78,24 @@ export async function readsLanded(): Promise<void> {
  * a hook that has one of its two reads in hand and not the other.
  */
 export function heldRead(table: SQLiteTable) {
-  const waiting: ((rows: unknown[]) => void)[] = [];
+  const waiting: { resolve: (rows: unknown[]) => void; reject: (error: Error) => void }[] = [];
   const query = {
     config: { table },
     then: (ok: (rows: unknown[]) => unknown, bad: (error: Error) => unknown) =>
-      new Promise<unknown[]>((resolve) => waiting.push(resolve)).then(ok, bad),
+      new Promise<unknown[]>((resolve, reject) => waiting.push({ resolve, reject })).then(ok, bad),
   };
   return {
     query,
     /** Answers every read waiting so far with `rows`. */
     answer: async (rows: unknown[]) => {
       await act(async () => {
-        for (const resolve of waiting.splice(0)) resolve(rows);
+        for (const read of waiting.splice(0)) read.resolve(rows);
+      });
+    },
+    /** Fails every read waiting so far with `error`, as a read the database refused. */
+    fail: async (error: Error) => {
+      await act(async () => {
+        for (const read of waiting.splice(0)) read.reject(error);
       });
     },
   };

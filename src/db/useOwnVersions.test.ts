@@ -80,6 +80,22 @@ it('is not resolved until its read has answered', async () => {
   expect(result.current.versions.get('site-1')?.fields).toEqual({ name: 'Mine' });
 });
 
+// R12's second half: a failed read counts as answered, with no versions, so every place hook goes on and
+// its places read public rather than never.
+it('counts a failed read as answered, with no versions', async () => {
+  await saveOwnChanges(db, 'site', 'site-1', { name: 'My Blue Hole' }, publicSite);
+  const held = heldRead(placeVersions);
+  mockVersionsQuery.mockImplementationOnce(() => held.query);
+
+  const { result } = await renderHook(() => useOwnVersions());
+  await readsLanded();
+  expect(result.current.resolved).toBe(false);
+
+  await held.fail(new Error('database is locked'));
+  expect(result.current.resolved).toBe(true);
+  expect(result.current.versions.size).toBe(0);
+});
+
 it('hands over the same map until the read answers anew', async () => {
   await saveOwnChanges(db, 'site', 'site-1', { name: 'My Blue Hole' }, publicSite);
   const { result, rerender } = await renderHook(() => useOwnVersions());

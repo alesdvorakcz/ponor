@@ -16,6 +16,36 @@ export type QueuedFields = {
 
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
+/** The fields that hold a number, by wire name; `fitsField` reads every other non-list field as text. */
+const NUMBER_FIELDS: ReadonlySet<string> = new Set(['max_depth_m', 'altitude_m', 'wreck_sunk_year']);
+
+/** The fields that hold a list of words, by wire name — never null on the row (`[]` when empty). */
+const LIST_FIELDS: ReadonlySet<string> = new Set(['entry', 'site_types', 'alt_names', 'services', 'agencies']);
+
+/**
+ * **Whether a version's value fits its field** (by wire name), so it may be laid over the place: a list
+ * field takes a list of strings (`[]` included, never null); a number field a finite number or null;
+ * every other field text or null. A value that does not fit — a hand-written row, another build's — is
+ * read as if the version did not hold it: the place reads public for that field, and `fieldStates` and
+ * `heldEmpty` say nothing about it. A row on screen never takes a value its type cannot hold. The
+ * position is vetted as a pair (`heldPosition`).
+ */
+export function fitsField(wire: string, value: unknown): boolean {
+  if (LIST_FIELDS.has(wire)) return Array.isArray(value) && value.every((item) => typeof item === 'string');
+  if (value === null) return true;
+  return NUMBER_FIELDS.has(wire) ? isNumber(value) : typeof value === 'string';
+}
+
+/** What `heldValue` answers for a field the version does not hold, or holds a value of that does not fit. */
+const ABSENT: unique symbol = Symbol('absent');
+
+/** The version's value for `wire` when it holds one that fits the field; `ABSENT` otherwise. */
+function heldValue(version: OwnVersion, wire: string): unknown {
+  if (!Object.prototype.hasOwnProperty.call(version.fields, wire)) return ABSENT;
+  const value = version.fields[wire];
+  return fitsField(wire, value) ? value : ABSENT;
+}
+
 /** The version's position, only when it holds both halves as numbers. */
 function heldPosition(version: OwnVersion): { latitude: number; longitude: number } | null {
   const { latitude, longitude } = version.fields;
@@ -31,8 +61,9 @@ function overlay<T extends DiveSite | DiveCenter>(
   const next: Record<string, unknown> = { ...(place as unknown as Record<string, unknown>) };
   let changed = false;
   for (const [wire, key] of PLACE_FIELDS[kind]) {
-    if (!Object.prototype.hasOwnProperty.call(version.fields, wire)) continue;
-    next[key] = version.fields[wire];
+    const value = heldValue(version, wire);
+    if (value === ABSENT) continue;
+    next[key] = value;
     changed = true;
   }
   const position = heldPosition(version);
@@ -66,7 +97,7 @@ export function overlayPlaces<T extends DiveSite | DiveCenter>(
 
 /**
  * Which fields of the place are the diver's, and which of those wait for approval. Only fields the
- * version holds that differ from the public value appear. A field waits when the version's `waiting`
+ * version holds, with a value that fits the field (`fitsField`), that differ from the public value appear. A field waits when the version's `waiting`
  * marks it, or a queued suggestion for this place proposes the value the version holds. The position
  * is one value (`'position'`): held only as a pair, waiting only when both halves are marked or both
  * proposed.
@@ -89,9 +120,8 @@ export function fieldStates(
     );
 
   for (const [wire, key] of PLACE_FIELDS[kind]) {
-    if (!Object.prototype.hasOwnProperty.call(version.fields, wire)) continue;
-    const held = version.fields[wire];
-    if (sameValue(key, held, place[key])) continue;
+    const held = heldValue(version, wire);
+    if (held === ABSENT || sameValue(key, held, place[key])) continue;
     states.set(wire, version.waiting[wire] !== undefined || proposes(wire, held) ? 'waiting' : 'yours');
   }
 
@@ -112,11 +142,10 @@ export function fieldStates(
  * a field the page leaves out for any other reason has no line. The position is never emptied.
  */
 export function heldEmpty(version: OwnVersion | null, field: OwnField): boolean {
-  if (version === null || field === 'position' || !Object.prototype.hasOwnProperty.call(version.fields, field)) {
-    return false;
-  }
-  const value = version.fields[field];
-  if (value === null || value === undefined) return true;
+  if (version === null || field === 'position') return false;
+  const value = heldValue(version, field);
+  if (value === ABSENT) return false;
+  if (value === null) return true;
   if (typeof value === 'string') return value.trim() === '';
   if (Array.isArray(value)) return value.every((item) => typeof item !== 'string' || item.trim() === '');
   return false;

@@ -100,6 +100,27 @@ it('is not resolved, and offers no site, until both reads have answered', async 
   expect(result.current.sites.find((site) => site.id === 'site-1')).toMatchObject(MOVED);
 });
 
+// R12's second half: a failed versions read counts as answered, so the list goes on with the places as
+// they are held — public — rather than waiting for ever; its own `error` stays its own read's.
+it('reads the sites public when the versions read fails', async () => {
+  const versions = heldRead(placeVersions);
+  mockVersionsQuery.mockImplementationOnce(() => versions.query);
+  await saveOwnChanges(db, 'site', 'site-1', MOVED, publicSite());
+
+  const { result } = await renderHook(() => useDiveSites());
+  await readsLanded();
+  expect(result.current.resolved).toBe(false);
+
+  await versions.fail(new Error('database is locked'));
+  expect(result.current.resolved).toBe(true);
+  expect(result.current.error).toBeUndefined();
+  expect(result.current.sites.find((site) => site.id === 'site-1')).toMatchObject({
+    name: 'Blue Hole',
+    latitude: 28.57,
+    longitude: 34.54,
+  });
+});
+
 it('is not resolved while the sites read is out, with the versions in hand', async () => {
   const sites = heldRead(diveSites);
   mockSitesQuery.mockImplementationOnce(() => sites.query);

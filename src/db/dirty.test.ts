@@ -576,6 +576,7 @@ const PLACE_VERSIONS: Record<keyof typeof placeVersionsModule, WritePath> = {
   placeVersionRowsQuery: { reads: 'A query builder for useLiveQuery.' },
   toOwnVersions: { reads: 'Rows to domain versions \u2014 a mapper.' },
   countPendingPlaceVersions: { reads: 'Counts the push set \u2014 reads the flag, never moves it.' },
+  hasUnsentVersion: { reads: 'Whether one place\u2019s version is in the push set \u2014 reads the flag, never moves it.' },
   pendingPlaceVersions: { reads: 'The push set \u2014 reads the flag, never moves it.' },
 };
 

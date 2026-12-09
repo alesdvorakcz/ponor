@@ -1,4 +1,4 @@
-import { fieldStates, heldEmpty, overlayCenter, overlayPlaces, overlaySite } from './ownVersion';
+import { fieldStates, fitsField, heldEmpty, overlayCenter, overlayPlaces, overlaySite } from './ownVersion';
 import { PLACE_FIELDS } from './suggestion';
 import type { DiveCenter, DiveSite, OwnVersion } from './types';
 
@@ -23,7 +23,7 @@ const version = (over: Partial<OwnVersion> = {}): OwnVersion => ({
 });
 
 const sample = (key: string): unknown =>
-  ['entry', 'siteTypes', 'services', 'agencies', 'suitableFor', 'altNames'].includes(key)
+  ['entry', 'siteTypes', 'services', 'agencies', 'altNames'].includes(key)
     ? ['x', 'y']
     : ['maxDepthM', 'altitudeM', 'wreckSunkYear'].includes(key)
       ? 42
@@ -65,6 +65,97 @@ describe('overlay', () => {
     const out = overlayPlaces('site', rows, new Map([['s1', version({ fields: { name: 'Mine' } })]]));
     expect(out).not.toBe(rows);
     expect(out[0]?.name).toBe('Mine');
+  });
+});
+
+/**
+ * A version's value is laid over the place only if it fits its field (the final review of #55): a row
+ * holding `country: 5` or `alt_names: null` crashed the pages that read the field as its type. Anything
+ * that does not fit reads public, with no state; an explicit null on a text field and `[]` on a list
+ * field are the diver's own emptied values (R11), and fit.
+ */
+describe('a value that does not fit its field', () => {
+  const full = {
+    ...site,
+    country: 'HR',
+    salinity: 'salt',
+    waterBody: 'sea',
+    maxDepthM: 30,
+    altitudeM: 0,
+    suitableFor: 'beginner',
+    altNames: ['Gull'],
+    description: 'A wreck',
+    wreckName: 'Galeb',
+    wreckSunkYear: 1944,
+  } as unknown as DiveSite;
+  const fullCentre = {
+    ...centre,
+    country: 'HR',
+    website: 'https://blue.example',
+    address: 'Obala 1',
+    phone: '+385 1',
+    email: 'dive@blue.example',
+    openingHours: 'Daily',
+    services: ['air'],
+    agencies: ['padi'],
+    description: 'A shop',
+  } as unknown as DiveCenter;
+
+  it('every field of a full place fits itself, so the vetting knows each field’s type', () => {
+    for (const [kind, place] of [['site', full], ['center', fullCentre]] as const) {
+      for (const [wire, key] of PLACE_FIELDS[kind]) {
+        expect(`${wire}: ${String(fitsField(wire, (place as unknown as Record<string, unknown>)[key]))}`).toBe(`${wire}: true`);
+      }
+    }
+  });
+
+  it.each([
+    ['country', 5, 'country'],
+    ['name', ['Mine'], 'name'],
+    ['description', { text: 'x' }, 'description'],
+    ['suitable_for', ['beginner'], 'suitableFor'],
+    ['max_depth_m', '18', 'maxDepthM'],
+    ['altitude_m', true, 'altitudeM'],
+    ['wreck_sunk_year', { year: 1944 }, 'wreckSunkYear'],
+    ['alt_names', null, 'altNames'],
+    ['alt_names', 'Gull', 'altNames'],
+    ['entry', [1, 2], 'entry'],
+    ['site_types', null, 'siteTypes'],
+  ] as const)('a site’s %s holding %j reads public, with no state', (wire, value, key) => {
+    const v = version({ fields: { [wire]: value } });
+    const out = overlaySite(full, v) as unknown as Record<string, unknown>;
+    expect(out[key]).toEqual((full as unknown as Record<string, unknown>)[key]);
+    expect(fieldStates('site', full, v, []).has(wire)).toBe(false);
+    expect(heldEmpty(v, wire)).toBe(false);
+  });
+
+  it.each([
+    ['services', null, 'services'],
+    ['agencies', 'padi', 'agencies'],
+    ['phone', 385, 'phone'],
+    ['opening_hours', ['Daily'], 'openingHours'],
+  ] as const)('a centre’s %s holding %j reads public, with no state', (wire, value, key) => {
+    const v = version({ id: 'c1', kind: 'center', fields: { [wire]: value } });
+    const out = overlayCenter(fullCentre, v) as unknown as Record<string, unknown>;
+    expect(out[key]).toEqual((fullCentre as unknown as Record<string, unknown>)[key]);
+    expect(fieldStates('center', fullCentre, v, []).has(wire)).toBe(false);
+  });
+
+  it('a value that does not fit leaves the fields that do', () => {
+    const v = version({ fields: { country: 5, name: 'Mine', alt_names: null } });
+    const out = overlaySite(full, v);
+    expect([out.country, out.name, out.altNames]).toEqual(['HR', 'Mine', ['Gull']]);
+    expect([...fieldStates('site', full, v, [])]).toEqual([['name', 'yours']]);
+  });
+
+  it('an emptied value is the diver’s (R11): null on a text field, [] on a list field, null on a number', () => {
+    const v = version({ fields: { description: null, entry: [], alt_names: [], max_depth_m: null } });
+    const out = overlaySite(full, v);
+    expect([out.description, out.entry, out.altNames, out.maxDepthM]).toEqual([null, [], [], null]);
+    const states = fieldStates('site', full, v, []);
+    expect(Object.fromEntries(states)).toEqual({ description: 'yours', entry: 'yours', alt_names: 'yours', max_depth_m: 'yours' });
+    expect(heldEmpty(v, 'description')).toBe(true);
+    expect(heldEmpty(v, 'entry')).toBe(true);
   });
 });
 

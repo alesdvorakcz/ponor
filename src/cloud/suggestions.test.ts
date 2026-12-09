@@ -1,9 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { saveOwnChanges } from '../db/placeVersions';
 import { queueSuggestion, queuedSuggestions } from '../db/suggestionQueue';
 import { createTestDb, type TestDb } from '../db/testDb';
+import type { DiveSite } from '../domain/types';
 import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
 import { isPermanentRefusal, sendQueuedSuggestions, SUGGEST_RPC } from './suggestions';
+import { pushPendingRows } from './sync';
 
 /**
  * **Sending the queue (#54, strip 5).** The database is real; the server is the fake, which follows the
@@ -130,6 +133,29 @@ describe('sendQueuedSuggestions', () => {
     // Stopped at the first: the second was never tried.
     expect(server.calls).toHaveLength(1);
     expect((await queuedSuggestions(db)).map((row) => row.id)).toEqual([first, second]);
+  });
+
+  // #55 (the final review): a version saved after this cycle's push read its part is still owed when its
+  // suggestion comes up. Sent first, the suggestion would find no version to mark. So the sending stops
+  // there, in order and without failing the cycle; the next cycle pushes the version, then sends.
+  it('waits for an unsent version of the suggestion’s place, keeping the order, and does not fail', async () => {
+    const kotelna = { id: PUBLIC_SITE, name: 'Kotelna', latitude: null, longitude: null } as unknown as DiveSite;
+    const first = await queueSuggestion(db, { kind: 'site', placeId: OTHER_SITE, fields: { name: 'Lom 2' }, note: null });
+    await tick();
+    await saveOwnChanges(db, 'site', PUBLIC_SITE, { name: 'Kotelna 2' }, kotelna);
+    const second = await queueSuggestion(db, { kind: 'site', placeId: PUBLIC_SITE, fields: { name: 'Kotelna 2' }, note: null });
+    await tick();
+    const third = await queueSuggestion(db, { kind: 'center', placeId: PUBLIC_CENTER, fields: {}, note: 'Moved' });
+
+    await expect(sendQueuedSuggestions(db, client)).resolves.toBe(1);
+    expect(server.calls.map((call) => call.args.p_id)).toEqual([first]);
+    expect((await queuedSuggestions(db)).map((row) => row.id)).toEqual([second, third]);
+
+    // The next cycle: the version goes up, and then the suggestion marks it.
+    await pushPendingRows(db, client);
+    await expect(sendQueuedSuggestions(db, client)).resolves.toBe(2);
+    expect(await queuedSuggestions(db)).toEqual([]);
+    expect(server.row('place_versions', PUBLIC_SITE)?.waiting).toEqual({ name: second });
   });
 
   it('an expired session (no user) is retryable', async () => {
