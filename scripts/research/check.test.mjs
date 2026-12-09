@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { checkDraft, quotedFigures, validateDraft } from './check.mjs';
+import { checkDraft, NAME_REASONS, partOf, quotedFigures, validateDraft } from './check.mjs';
 
 const lists = { blocked: ['blocked.example'], directory: ['dir1.example', 'dir2.example'] };
 const today = '2026-12-01';
@@ -631,7 +631,10 @@ test('a draft whose researcher never searched does not pass', () => {
 
 const YES = fact('yes', 'is_dive_site', 'yes', 1, 'We dive the Cannon Reef every week');
 const REEF = 'We dive the Cannon Reef every week, and the reef is full of cannons.';
-const named = (name, source = 1, evidence = 'We dive the Cannon Reef') => fact(`n${source}`, 'name', name, source, evidence);
+const named = (name, source = 1, evidence = 'We dive the Cannon Reef', reason = 'misspelling') => ({
+  ...fact(`n${source}`, 'name', name, source, evidence),
+  reason,
+});
 
 test('a published name is the place’s corrected name, and the place stays verified', async () => {
   const checked = await run(draftWith([YES, named('Cannon Reef')]), { 'https://a.example/': REEF });
@@ -740,7 +743,7 @@ test('validateDraft: a name is one name, the site’s own, and not the one OpenS
   }
   // Persian and Indic names are written with joiners.
   const persian = { ...entry, name: 'خواهم' };
-  assert.deepEqual(validateDraft(draftWith([named('می\u200cخواهم')]), persian), []);
+  assert.deepEqual(validateDraft(draftWith([named('می\u200cخواهم', 1, undefined, 'other_script')]), persian), []);
 });
 
 test('validateDraft: a name in another script never replaces one in Latin letters (#120)', () => {
@@ -748,8 +751,8 @@ test('validateDraft: a name in another script never replaces one in Latin letter
   const errors = errorsOf([named('شعب جاكسون')]);
   assert.equal(errors.length, 1, errors.join('; '));
   assert.match(errors[0], /facts\[0\]\.value for name is not in Latin letters, and "Test Wreck" is: record it as an alt_name/);
-  assert.deepEqual(errorsOf([named('Moskvich')], { ...entry, name: 'Москвич под водой' }), []);
-  assert.deepEqual(errorsOf([named('Москвич')], { ...entry, name: 'Москвич под водой' }), []);
+  assert.deepEqual(errorsOf([named('Moskvich', 1, undefined, 'other_script')], { ...entry, name: 'Москвич под водой' }), []);
+  assert.deepEqual(errorsOf([named('Москвич', 1, undefined, 'misspelling')], { ...entry, name: 'Москвич под водой' }), []);
 });
 
 test('CLI: the check reads an older queue entry by the name the place goes by now (#120)', () => {
@@ -760,3 +763,53 @@ test('CLI: the check reads an older queue entry by the name the place goes by no
   assert.equal(r.status, 1);
   assert.ok(JSON.parse(r.stdout).errors.some((e) => e.includes('is the name OpenStreetMap has')), r.stdout);
 });
+
+// ---- #129: a corrected name says why, and keeps the part of a place -----------------------------
+
+test('validateDraft: a name fact gives one of the reasons, and a translation is none of them (#129)', () => {
+  assert.deepEqual(NAME_REASONS, ['misspelling', 'placeholder', 'description', 'old_name', 'other_script']);
+  const errorsOf = (facts, at = entry) => validateDraft(draftWith(facts), at);
+  for (const reason of ['misspelling', 'placeholder', 'description', 'old_name']) assert.deepEqual(errorsOf([named('Cannon Reef', 1, undefined, reason)]), [], reason);
+  const missing = errorsOf([{ ...fact('n1', 'name', 'Cannon Reef', 1, 'We dive the Cannon Reef') }]);
+  assert.equal(missing.length, 1, missing.join('; '));
+  assert.match(missing[0], /facts\[0\]\.reason for name must be one of misspelling\/placeholder\/description\/old_name\/other_script/);
+  const translated = errorsOf([named('Big Reef', 1, undefined, 'translation')]);
+  assert.equal(translated.length, 1, translated.join('; '));
+  assert.match(translated[0], /a translation of a right name is an alt_name/);
+  const elsewhere = errorsOf([{ ...fact('a1', 'alt_name', 'Cannons', 1, 'We dive the Cannon Reef'), reason: 'misspelling' }]);
+  assert.equal(elsewhere.length, 1, elsewhere.join('; '));
+  assert.match(elsewhere[0], /facts\[0\]\.reason is for a name fact only/);
+});
+
+test('validateDraft: other_script is the reason only where the entry\'s name is not in Latin letters (#129)', () => {
+  const errors = validateDraft(draftWith([named('Cannon Reef', 1, undefined, 'other_script')]), entry);
+  assert.equal(errors.length, 1, errors.join('; '));
+  assert.match(errors[0], /facts\[0\]\.reason other_script.*"Test Wreck" is in Latin letters/);
+});
+
+test('partOf: the words after the entry name\'s last comma (#129)', () => {
+  assert.equal(partOf('Ramon Mambru, Est'), 'Est');
+  assert.equal(partOf('Sardinaux, Sèche à l\'Huile Nord'), 'Sèche à l\'Huile Nord');
+  assert.equal(partOf('A, B, Nord'), 'Nord');
+  assert.equal(partOf('Wreck,'), null);
+  assert.equal(partOf(', Nord'), null);
+  assert.equal(partOf('Cannon Reef'), null);
+  assert.equal(partOf(null), null);
+});
+
+test('validateDraft: a corrected name keeps the part the entry names (#129)', () => {
+  const part = { ...entry, name: 'Ramon Mambru, Est' };
+  const errorsOf = (name, at = part) => validateDraft(draftWith([named(name)]), at);
+  const dropped = errorsOf('Ramon Meumbru');
+  assert.equal(dropped.length, 1, dropped.join('; '));
+  assert.match(dropped[0], /facts\[0\]\.value for name drops "Est", the part "Ramon Mambru, Est" names: record it as an alt_name/);
+  assert.deepEqual(errorsOf('Ramon Meumbru, Est'), []);
+  assert.deepEqual(errorsOf('Ramon Meumbru East Est'), []);
+  assert.deepEqual(errorsOf('Rubis, Sud', { ...entry, name: 'Rubís, sud' }), []);
+  assert.deepEqual(errorsOf('Rubis Süd', { ...entry, name: 'Rubis, Sud' }), []);
+  // A part is a whole word, not the start of a longer one.
+  assert.equal(errorsOf('Estuary Reef').length, 1);
+  // An entry with nothing after its comma names no part.
+  assert.deepEqual(errorsOf('Cannon Reef', { ...entry, name: 'Wreck,' }), []);
+});
+

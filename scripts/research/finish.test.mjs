@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { RESEARCH_VERSION, assemble, copyGuard, schemaErrors, validateTexts } from './finish.mjs';
+import { RESEARCH_VERSION, assemble, copyGuard, readUnreadable, schemaErrors, validateTexts } from './finish.mjs';
 import { NUMBER_BOUNDS } from './values.mjs';
 
 const entry = { key: 'osm:node/42', name: 'Test Wreck', lat: 1, lon: 2, kind: 'wreck', tier: 1, from_dive_links: false, tags: { name: 'Test Wreck' } };
@@ -376,3 +376,56 @@ test('the corrected name is no other name of the place', () => {
   checked.values.name = 'Wreck of the Test';
   assert.deepEqual(validateTexts(goodTexts(), checked, regions), []);
 });
+
+// ---- #129: why a name changed, and the pages that could not be read ------------------------------
+
+test('readUnreadable keeps one entry per URL, the first reason, in order; a damaged line or no file is no error (#129)', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'finish-reads-'));
+  const file = path.join(dir, 'osm_node_42.reads.jsonl');
+  assert.deepEqual(readUnreadable(file), []);
+  writeFileSync(file, [
+    JSON.stringify({ url: 'https://a.example/', reason: 'robots' }),
+    '{"url": "https://broken',
+    JSON.stringify({ url: 'https://b.example/', reason: 'bot-protection' }),
+    JSON.stringify({ url: 'https://a.example/', reason: 'timeout' }),
+    JSON.stringify({ url: '', reason: 'robots' }),
+    JSON.stringify({ url: 'https://c.example/' }),
+    '',
+  ].join('\n'));
+  assert.deepEqual(readUnreadable(file), [
+    { url: 'https://a.example/', reason: 'robots' },
+    { url: 'https://b.example/', reason: 'bot-protection' },
+  ]);
+});
+
+test('the result keeps the unreadable pages and a name fact\'s reason, and older results stay valid (#129)', () => {
+  const checked = makeChecked();
+  checked.facts.push({ ...checked.facts[0], id: 'n1', field: 'name', value: 'Wreck of the Test', reason: 'misspelling' });
+  const unreadable = [{ url: 'https://x.example/', reason: 'robots' }];
+  const result = assemble(checked, goodTexts(), { researchedAt: 'x', version: RESEARCH_VERSION, unreadable });
+  assert.deepEqual(result.effort.unreadable, unreadable);
+  assert.equal(result.facts.find((f) => f.id === 'n1').reason, 'misspelling');
+  assert.equal('reason' in result.facts.find((f) => f.id !== 'n1'), false);
+  assert.deepEqual(schemaErrors(result), []);
+  assert.deepEqual(assemble(makeChecked(), goodTexts(), { researchedAt: 'x', version: 1 }).effort.unreadable, []);
+  // A result from before #129 has neither.
+  const older = structuredClone(result);
+  delete older.effort.unreadable;
+  for (const f of older.facts) delete f.reason;
+  assert.deepEqual(schemaErrors(older), []);
+  const wrong = structuredClone(result);
+  wrong.facts.find((f) => f.id === 'n1').reason = 'translation';
+  assert.notDeepEqual(schemaErrors(wrong), []);
+});
+
+test('CLI: the reads log goes into the result and is removed with the work files (#129)', () => {
+  const repo = tempRepo(cliTexts('A wreck on a sandy bed, popular in summer.'));
+  const log = path.join(repo, 'work', 'osm_node_42.reads.jsonl');
+  writeFileSync(log, JSON.stringify({ url: 'https://closed.example/', reason: 'bot-protection' }) + '\n');
+  const r = cli(repo);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const result = JSON.parse(readFileSync(path.join(repo, 'sites', 'osm_node_42.json'), 'utf8'));
+  assert.deepEqual(result.effort.unreadable, [{ url: 'https://closed.example/', reason: 'bot-protection' }]);
+  assert.equal(existsSync(log), false);
+});
+

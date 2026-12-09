@@ -6,7 +6,8 @@ import { linkSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { MAX_BYTES, PART_CHARS, USER_AGENT, cachedPage, findLines, isPrivateAddress, readPage, slice } from './page.mjs';
+import { MAX_BYTES, PART_CHARS, USER_AGENT, cachedPage, findLines, isPrivateAddress, logUnreadable, readPage, slice } from './page.mjs';
+import { readsFile } from './paths.mjs';
 
 const cacheDir = () => mkdtempSync(path.join(tmpdir(), 'page-test-'));
 const html = (body, title = 'A page') => `<html><head><title>${title}</title></head><body>${body}</body></html>`;
@@ -325,6 +326,44 @@ test('the CLI prints a part, a --find, a refusal, and rejects a part that does n
   const bad = run(url, '--part', '5');
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /No such part: 5; this page has 4\./);
+});
+
+test('logUnreadable appends one JSON line per attempt to the site\'s reads file (#129)', () => {
+  const work = path.join(mkdtempSync(path.join(tmpdir(), 'page-log-')), 'work');
+  logUnreadable(work, 'osm:node/7', { url: 'https://a.example/x', reason: 'robots' });
+  logUnreadable(work, 'osm:node/7', { url: 'https://b.example/y', reason: 'bot-protection' });
+  assert.equal(readsFile(work, 'osm:node/7'), path.join(work, 'osm_node_7.reads.jsonl'));
+  const lines = readFileSync(readsFile(work, 'osm:node/7'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(lines, [
+    { url: 'https://a.example/x', reason: 'robots' },
+    { url: 'https://b.example/y', reason: 'bot-protection' },
+  ]);
+});
+
+test('the CLI with --site logs an unreadable page for that site, and nothing else (#129)', async () => {
+  const repo = mkdtempSync(path.join(tmpdir(), 'page-site-'));
+  const dir = path.join(repo, '.cache', 'pages');
+  const opts = { cacheDir: dir, gapMs: 0, lookup: fakeLookup({ 'a.example': PUBLIC }) };
+  const good = 'https://a.example/good';
+  await readPage(good, { ...opts, fetch: fakeFetch({ [good]: respond(html(para(900))) }) });
+  await readPage('https://a.example/gone', { ...opts, fetch: fakeFetch({}) });
+  const run = (...args) => spawnSync(process.execPath, [new URL('./page.mjs', import.meta.url).pathname, ...args, '--repo', repo], { encoding: 'utf8' });
+  const log = readsFile(path.join(repo, 'work'), 'osm:way/12');
+
+  assert.equal(run('https://a.example/gone', '--site', 'osm:way/12').stdout, 'UNREADABLE: http-404\n');
+  assert.deepEqual(JSON.parse(readFileSync(log, 'utf8')), { url: 'https://a.example/gone', reason: 'http-404' });
+  assert.equal(run(good, '--site', 'osm:way/12').status, 0);
+  assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, 1);
+  // Without --site the reader reads as before and logs nothing.
+  assert.equal(run('https://a.example/gone').stdout, 'UNREADABLE: http-404\n');
+  assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, 1);
+  // Only a queue key names a file: anything else is a usage error, and nothing is written.
+  for (const bad of ['../x', 'osm:node/7/../../y', 'node/7', '']) {
+    const r = run('https://a.example/gone', '--site', bad);
+    assert.equal(r.status, 2, bad);
+    assert.match(r.stderr, /--site must be a queue key like osm:node\/123/, bad);
+  }
+  assert.deepEqual(readdirSync(path.join(repo, 'work')), ['osm_way_12.reads.jsonl']);
 });
 
 test('the request carries our user agent', async () => {

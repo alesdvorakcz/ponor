@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { checkDraft, validateDraft } from './check.mjs';
 import { loadDomainLists } from './domains.mjs';
 import { cachedPage } from './page.mjs';
-import { fileOf, repoPaths, researchRepo } from './paths.mjs';
+import { fileOf, readsFile, repoPaths, researchRepo } from './paths.mjs';
 import { uncommittedSites } from './state.mjs';
 import { normalise, spelling, wordRuns } from './text.mjs';
 
@@ -132,7 +132,34 @@ export function copyGuard(texts, quotes, pages) {
 
 // ---- the result -----------------------------------------------------------------------------
 
-export function assemble(checked, texts, { researchedAt, version }) {
+/**
+ * The pages the reader could not read for a site (#129), one entry per URL with the first reason
+ * given, in the order they were tried. A line a crash cut short is skipped; no file is none.
+ */
+export function readUnreadable(file) {
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  }
+  const seen = new Map();
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    let e;
+    try {
+      e = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!isObject(e) || typeof e.url !== 'string' || !e.url || typeof e.reason !== 'string' || !e.reason) continue;
+    if (!seen.has(e.url)) seen.set(e.url, { url: e.url, reason: e.reason });
+  }
+  return [...seen.values()];
+}
+
+export function assemble(checked, texts, { researchedAt, version, unreadable = [] }) {
   const publishedFacts = checked.facts.filter((f) => f.published);
   const publishedNs = new Set(publishedFacts.map((f) => f.source));
   const kept = checked.sources.filter((s) => publishedNs.has(s.n));
@@ -236,9 +263,16 @@ export function assemble(checked, texts, { researchedAt, version }) {
       evidence_check: f.evidence_check,
       published: f.published,
       unpublished_because: f.unpublished_because,
+      // Why research renamed the place (#129); only a name fact has one.
+      ...(f.reason !== undefined ? { reason: f.reason } : {}),
     })),
     review_notes,
-    effort: checked.effort,
+    effort: {
+      searches: checked.effort.searches,
+      pages_read: checked.effort.pages_read,
+      pages_unreadable: checked.effort.pages_unreadable,
+      unreadable,
+    },
   };
 }
 
@@ -331,7 +365,11 @@ async function main(argv) {
     }
     if (errors.length) return fail(errors);
 
-    result = assemble(checked, texts.data, { researchedAt: new Date().toISOString(), version: RESEARCH_VERSION });
+    result = assemble(checked, texts.data, {
+      researchedAt: new Date().toISOString(),
+      version: RESEARCH_VERSION,
+      unreadable: readUnreadable(readsFile(paths.work, key)),
+    });
     const problems = schemaErrors(result);
     if (problems.length) return fail(problems);
   } catch (err) {
@@ -344,6 +382,7 @@ async function main(argv) {
   writeFileSync(temp, JSON.stringify(result, null, 2) + '\n');
   renameSync(temp, out);
   for (const ext of ['draft', 'checked', 'texts', 'claim']) rmSync(path.join(paths.work, `${file}.${ext}.json`), { force: true });
+  rmSync(readsFile(paths.work, key), { force: true });
 
   console.log(JSON.stringify({
     key,
