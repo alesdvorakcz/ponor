@@ -90,6 +90,28 @@ do $$ begin
   delete from public.flagged_words where word in ('a.c', '(x');
 end $$;
 
+-- Postgres keeps 32 compiled patterns per session, so the filter matches the whole list as one
+-- pattern; with more than 32 words, its first and last (as added, and as sorted) still match, a
+-- `|` or `)` in a word stays literal and breaks nothing, and a word still starts a word.
+\echo case: a list longer than 32 words still matches its first and its last word
+do $$ begin
+  insert into public.flagged_words (word) values ('zzfirst');
+  insert into public.flagged_words (word) select 'mid' || lpad(g::text, 2, '0') from generate_series(1, 38) as g;
+  insert into public.flagged_words (word) values ('p|q'), ('x)y'), ('aalast');
+  assert (select count(*) from public.flagged_words) > 32, 'the list is not longer than 32 words';
+  assert moderation.text_flagged('the zzfirst one'), 'the first word added (last as sorted) is not matched';
+  assert moderation.text_flagged('the Aalast one'), 'the last word added (first as sorted) is not matched';
+  assert moderation.text_flagged('Mid38s'), 'a word from the middle of the list is not matched';
+  assert moderation.text_flagged('Kurvy'), 'a word listed before the long list is not matched';
+  assert not moderation.text_flagged('amid01'), 'a word of the long list matched inside a word';
+  assert moderation.text_flagged('p|q'), 'a word with a bar is not matched';
+  assert not moderation.text_flagged('q'), 'the bar of p|q split the list';
+  assert not moderation.text_flagged('fine'), 'a clean text is flagged, or x)y broke the list';
+  assert moderation.place_flagged('{"name": "Fine", "email": "aalast@example.org"}'), 'place_flagged misses the last word added';
+  assert not moderation.place_flagged('{"name": "Fine", "alt_names": ["q", "amid01"]}'), 'place_flagged flags a clean row';
+  delete from public.flagged_words where word in ('zzfirst', 'p|q', 'x)y', 'aalast') or word like 'mid__';
+end $$;
+
 \echo case: place_flagged reads each of the eight fields
 do $$ declare k text; begin
   foreach k in array array['name', 'description', 'wreck_name', 'address', 'opening_hours', 'website', 'email'] loop
@@ -152,6 +174,18 @@ do $$ declare refused int := 0; begin
   assert not has_function_privilege('authenticated', 'moderation.text_flagged(text)', 'execute'), 'authenticated holds EXECUTE on text_flagged';
   assert not has_schema_privilege('anon', 'moderation', 'usage'), 'anon has usage on moderation';
   assert has_schema_privilege('authenticated', 'moderation', 'usage'), 'authenticated has no usage on moderation';
+end $$;
+
+\echo case: texts_flagged, the filter itself, is called by no client role
+do $$ declare refused int := 0; begin
+  perform test.as_user('00000000-0000-0000-0000-000000005702');
+  begin perform moderation.texts_flagged(array['kurva']); exception when insufficient_privilege then refused := refused + 1; end;
+  perform test.as_guest();
+  begin perform moderation.texts_flagged(array['kurva']); exception when insufficient_privilege then refused := refused + 1; end;
+  perform test.as_owner();
+  assert refused = 2, format('%s of 2 refused with 42501', refused);
+  assert not has_function_privilege('authenticated', 'moderation.texts_flagged(text[])', 'execute'), 'authenticated holds EXECUTE on texts_flagged';
+  assert not has_function_privilege('anon', 'moderation.texts_flagged(text[])', 'execute'), 'anon holds EXECUTE on texts_flagged';
 end $$;
 
 -- ─── Task 2: suspension and the filter where a diver publishes ──────────────────────────

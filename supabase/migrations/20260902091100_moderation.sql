@@ -6,8 +6,11 @@
 --
 --   reports                one row per report a diver made on a place: who, what, why, its state
 --   flagged_words          the word list the filter reads — the admin's, empty until pasted
+--   moderation.texts_flagged(text[])
+--                          the filter: any of the texts with a listed word at the start of one of
+--                          its words, the whole list matched as one pattern
 --   moderation.text_flagged(text)
---                          a text with a listed word at the start of one of its words
+--                          the same for one text
 --   moderation.place_flagged(jsonb)
 --                          the same over the eight text fields a place has
 --   moderation.caller_suspended()
@@ -30,13 +33,24 @@
 -- need EXECUTE for `authenticated`. In `public` that would put the filter on the API, and a diver
 -- could post any text to it and learn the word list by trying. Supabase's API exposes `public`
 -- and `graphql_public` and not this schema, so `usage` on it and EXECUTE on two functions reach
--- the trigger and nothing else. `text_flagged` is granted to nobody: `place_flagged` is a
--- definer and calls it as its owner.
+-- the trigger and nothing else. `texts_flagged` and `text_flagged` are granted to nobody:
+-- `place_flagged` is a definer and calls them as its owner.
 --
 -- A WORD IS A STEM. A listed word is flagged when its folded form starts a word of the folded
 -- text, so `kurv` catches Kurvy and kurvě, and `cunt` does not catch Scunthorpe, which has
 -- another letter before it. The fold is `public.name_fold`'s (file 6): case and accents off, so
 -- the list is written once, without the háčky.
+--
+-- ONE PATTERN FOR THE WHOLE LIST. Postgres keeps the 32 patterns a session compiled last, so a
+-- pattern per word was compiled again on every call once the list passed 32 words: with the
+-- 155-word starter list a place with all eight fields took ~35 ms and 50 of them ~1.7 s, inside a
+-- trusted diver's push, which moderation must never fail (spec, anti-goal 1). So each text is
+-- folded once and matched against one pattern made of every listed word, built once per call
+-- (once per place for `place_flagged`); its text is the same while the list is, so Postgres
+-- compiles it once per session. With the same list a place takes ~1 ms and 50 of them ~45 ms
+-- (both measured on the test harness, 2026-12-10). A list of thousands of stems stays cheap
+-- (5,000: 50 places in ~1.1 s); one past about 10,000 is more than Postgres compiles into one
+-- pattern, and a trusted diver's push would fail on it, so the list stays a curated one.
 --
 -- RE-RUNNING: `create table if not exists`, the idempotent RLS statements, `create or replace
 -- function` and `create or replace view`, and the schedule, which `cron.schedule` updates in place
@@ -94,11 +108,39 @@ revoke all on schema moderation from public;
 grant usage on schema moderation to authenticated;
 
 
+-- ─── texts_flagged — the filter ──────────────────────────────────────────────────────────
+--
+-- Each text is folded as `public.name_fold` folds names and matched against one pattern: every
+-- listed word folded the same way, its characters escaped so that none is read as a pattern (a
+-- `|` in a word does not split the list, a `)` does not break it), the words as alternatives
+-- after the start of the text or a character that is no letter or digit. A blank word is no
+-- word; no text (null, empty, blank) is not flagged, and nothing is while the list is empty. The
+-- words are joined in their order, so the pattern's text changes only with the list.
+-- `security definer`, since the list is closed to every client.
+create or replace function moderation.texts_flagged(p_texts text[])
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+as $$
+  with list as materialized (
+    select '(^|[^[:alnum:]])('
+           || string_agg(regexp_replace(public.name_fold(w.word), '([][\\.^$*+?(){}|-])', '\\\1', 'g'),
+                         '|' order by w.word)
+           || ')' as pattern
+    from public.flagged_words as w
+    where btrim(w.word) <> ''
+  )
+  select coalesce(bool_or(public.name_fold(t.text) ~ list.pattern), false)
+  from unnest(p_texts) as t (text), list
+  where btrim(t.text) <> '';
+$$;
+
+
 -- ─── text_flagged — the filter on one text ───────────────────────────────────────────────
 --
--- Folded as `public.name_fold` folds names; a word's characters are escaped so that none is read
--- as a pattern. No text (null, empty) is not flagged. `security definer`, since the list is
--- closed to every client.
+-- The queue asks it of a suggestion's note and of a report's.
 create or replace function moderation.text_flagged(p_text text)
   returns boolean
   language sql
@@ -106,17 +148,7 @@ create or replace function moderation.text_flagged(p_text text)
   security definer
   set search_path = ''
 as $$
-  select coalesce(
-    p_text is not null
-    and btrim(p_text) <> ''
-    and exists (
-      select 1
-      from public.flagged_words as w
-      where btrim(w.word) <> ''
-        and public.name_fold(p_text)
-            ~ ('(^|[^[:alnum:]])' || regexp_replace(public.name_fold(w.word), '([][\\.^$*+?(){}|-])', '\\\1', 'g'))
-    ),
-    false);
+  select moderation.texts_flagged(array[p_text]);
 $$;
 
 
@@ -124,7 +156,8 @@ $$;
 --
 -- The eight text fields a place can carry, whichever the row has: each is a string or an array of
 -- strings (`alt_names`), and anything else — a number, an object, a null — reads as no text, never
--- as an error, because a push must not fail on a malformed value.
+-- as an error, because a push must not fail on a malformed value. All of a place's texts go to the
+-- filter in one call, so the list becomes a pattern once per place.
 create or replace function moderation.place_flagged(p_row jsonb)
   returns boolean
   language sql
@@ -132,20 +165,16 @@ create or replace function moderation.place_flagged(p_row jsonb)
   security definer
   set search_path = ''
 as $$
-  select coalesce(
-    (select bool_or(
-              case jsonb_typeof(p_row -> k.key)
-                when 'string' then moderation.text_flagged(p_row ->> k.key)
-                when 'array' then coalesce((
-                  select bool_or(moderation.text_flagged(e.value #>> '{}'))
-                  from jsonb_array_elements(p_row -> k.key) as e (value)
-                  where jsonb_typeof(e.value) = 'string'), false)
-                else false
-              end)
-     from unnest(array['name', 'alt_names', 'description', 'wreck_name', 'address',
-                       'opening_hours', 'website', 'email']) as k (key)
-     where jsonb_typeof(p_row) = 'object'),
-    false);
+  select moderation.texts_flagged(array(
+    select v.value #>> '{}'
+    from unnest(array['name', 'alt_names', 'description', 'wreck_name', 'address',
+                      'opening_hours', 'website', 'email']) as k (key),
+         jsonb_array_elements(case jsonb_typeof(p_row -> k.key)
+                                when 'string' then jsonb_build_array(p_row -> k.key)
+                                when 'array' then p_row -> k.key
+                              end) as v (value)
+    where jsonb_typeof(p_row) = 'object'
+      and jsonb_typeof(v.value) = 'string'));
 $$;
 
 
@@ -170,6 +199,7 @@ $$;
 --
 -- Every function is revoked from all three roles by name (#60); two are granted back to the diver.
 
+revoke all on function moderation.texts_flagged(text[]) from public, anon, authenticated;
 revoke all on function moderation.text_flagged(text) from public, anon, authenticated;
 revoke all on function moderation.place_flagged(jsonb) from public, anon, authenticated;
 revoke all on function moderation.caller_suspended() from public, anon, authenticated;
