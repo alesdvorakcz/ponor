@@ -14,8 +14,10 @@ import { type Styles } from '../../theme/styles';
  *
  * **`own`** (#55): the line saying the row's field is the diver's own (`OwnVersionLine`), drawn under
  * the row's value and before the next row's rule. It is a control of its own, so it stands after the
- * row's padded box on the column rather than inside it, as the board draws it. A row that is the
- * diver's carries no research mark (`withoutOwnRows`), so `under` and `own` never compete.
+ * row's padded box on the column rather than inside it, as the board draws it. A field that is the
+ * diver's carries no research mark (`withoutOwnRows`); the one row both can show under is *Wreck*,
+ * whose name research does not describe — a diver's name over a disputed public year keeps the year's
+ * *sources give …* in the row, and the name's line after it.
  */
 export function FactRow({
   label,

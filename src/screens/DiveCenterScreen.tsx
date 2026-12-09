@@ -253,7 +253,8 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
   // **The diver's own version** (#55, strip 3): the centre as held, which *Public version* opens, and
   // a line under each field that is theirs — none until every read has answered.
   const publicCentre = own.resolved && own.publicPlace?.id === center.id ? (own.publicPlace as DiveCenter) : null;
-  const ownLine = (field: OwnField, named = false): ReactNode => {
+  // `underControl` where the line stands straight under a control: its slop then goes below it only.
+  const ownLine = (field: OwnField, named = false, underControl = false): ReactNode => {
     const state = own.states.get(field);
     const view = CENTRE_FIELD_VIEW[field];
     if (state === undefined || publicCentre === null || (field !== 'position' && view === undefined)) return null;
@@ -263,6 +264,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
         field={field}
         name={view?.name() ?? t('newPlace.position')}
         named={named}
+        underControl={underControl}
         state={state}
         publicText={
           view === undefined ? publicPositionLine(publicCentre, center, units) : publicValueLine(view.drawn(publicCentre))
@@ -352,7 +354,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
             coordinates={coordinates}
             onPress={() => showOnMap({ kind: 'center', id: center.id, overItsPage: true }, point, centerLabel(center))}
           />
-          {ownLine('position')}
+          {ownLine('position', false, true)}
         </>
       )}
       {hasContact && (
@@ -367,7 +369,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               value={address}
               onOpen={() => openAddressInMaps(address)}
               announce={t('centre.showAddress', { address })}
-              under={ownLine('address')}
+              under={ownLine('address', false, true)}
               styles={styles}
             />
           ) : (
@@ -380,7 +382,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               onOpen={telHref === null ? null : () => void openContactUrl(telHref)}
               announce={t('centre.call', { phone })}
               mono
-              under={ownLine('phone')}
+              under={ownLine('phone', false, telHref !== null)}
               styles={styles}
             />
           ) : (
@@ -392,7 +394,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               value={email}
               onOpen={mailHref === null ? null : () => void openContactUrl(mailHref)}
               announce={t('centre.mail', { email })}
-              under={ownLine('email')}
+              under={ownLine('email', false, mailHref !== null)}
               styles={styles}
             />
           ) : (
@@ -409,7 +411,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               value={siteWeb}
               onOpen={isOpenableWebsite(siteWeb) ? () => void openWebsite(siteWeb) : null}
               announce={t('common.open', { name: siteWeb })}
-              under={ownLine('website')}
+              under={ownLine('website', false, isOpenableWebsite(siteWeb))}
               styles={styles}
             />
           ) : (

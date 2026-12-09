@@ -7,7 +7,7 @@ import { type OwnField, type OwnFieldState } from '../../domain/ownVersion';
 import { formatCoordinates, formatDistance, NO_FIGURE } from '../../format/display';
 import { type UnitSystem } from '../../format/units';
 import { t } from '../../i18n';
-import { makeStyles, OWN_VERSION_HIT_SLOP } from '../../theme/styles';
+import { makeStyles, OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL } from '../../theme/styles';
 import { type ColorScheme } from '../../theme/tokens';
 
 /** The state alone — *yours*, *yours · waiting for approval*, the position in its own words. */
@@ -48,13 +48,16 @@ export function publicPositionLine(publicPin: Pin, mine: Pin, units: UnitSystem)
  * withdrawing a suggestion from the phone).
  *
  * **A 22 pt row made a 48 pt target by slop**, as the region line is (#93), so the line sits close
- * under its field. A screen reader hears the state with the field's name, and the row as an expanding
- * button. Open or shut is this line's own, remembered nowhere: the page is opened per place.
+ * under its field — all of the slop below it when the line stands straight under a control
+ * (`underControl`), so it never takes the lower part of that control's target. A screen reader hears
+ * the state with the field's name, and the row as an expanding button. Open or shut is this line's
+ * own, remembered nowhere: the page is opened per place.
  */
 export function OwnVersionLine({
   field,
   name,
   named = false,
+  underControl = false,
   state,
   publicText,
   onUsePublic,
@@ -66,6 +69,9 @@ export function OwnVersionLine({
   name: string;
   /** Whether the line names its field: under the tiles, the country, a field the diver emptied. */
   named?: boolean;
+  /** Whether the line stands straight under a control (the region line, *Show on map*, a link row):
+   * its slop then goes below it only (`OWN_VERSION_HIT_SLOP_UNDER_CONTROL`). */
+  underControl?: boolean;
   state: OwnFieldState;
   /** What *Public version* opens, worded (`publicValueLine`, `publicPositionLine`). */
   publicText: string;
@@ -83,7 +89,7 @@ export function OwnVersionLine({
     <View style={styles.ownVersionLine}>
       <Pressable
         style={styles.ownVersionRow}
-        hitSlop={OWN_VERSION_HIT_SLOP}
+        hitSlop={underControl ? OWN_VERSION_HIT_SLOP_UNDER_CONTROL : OWN_VERSION_HIT_SLOP}
         onPress={() => setOpen((shown) => !shown)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}

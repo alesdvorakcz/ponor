@@ -12,6 +12,7 @@ import {
   screenBottomInset,
   screenTopInset,
   OWN_VERSION_HIT_SLOP,
+  OWN_VERSION_HIT_SLOP_UNDER_CONTROL,
   SITE_REGION_HIT_SLOP,
 } from './styles';
 import { depthScale } from './tokens';
@@ -293,7 +294,8 @@ const BELOW_THE_FLOOR: Record<string, string> = {
     'DiveSiteScreen.test.tsx.',
   ownVersionRow:
     'The line under a field that is the diver\'s own (#55), `yours · Public version`, which opens the ' +
-    'public value in place: a 22 pt row that reaches 48 through `OWN_VERSION_HIT_SLOP` — the spec\'s ' +
+    'public value in place: a 22 pt row that reaches 48 through `OWN_VERSION_HIT_SLOP` (all of it ' +
+    'below, `OWN_VERSION_HIT_SLOP_UNDER_CONTROL`, straight under a control) — the spec\'s ' +
     '"made a 48 pt target by slop, as the region line is", since a 48 pt line would part a field from ' +
     'the line about it. The slop is required to still be there by the test below, and its arithmetic ' +
     'is asserted here and on the rendered node in OwnVersionLine.test.tsx.',
@@ -391,7 +393,11 @@ describe('every control the app can press', () => {
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.filter((site) => !site.hitSlop).map((site) => site.where)).toEqual([]);
     const row = makeStyles('light').ownVersionRow.minHeight as number;
-    expect(row + OWN_VERSION_HIT_SLOP.top + OWN_VERSION_HIT_SLOP.bottom).toBeGreaterThanOrEqual(48);
+    // Both slops make 48: the even one, and the one under a control, which takes nothing above the line.
+    for (const slop of [OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL]) {
+      expect(row + slop.top + slop.bottom).toBeGreaterThanOrEqual(48);
+    }
+    expect(OWN_VERSION_HIT_SLOP_UNDER_CONTROL.top).toBe(0);
   });
 });
 

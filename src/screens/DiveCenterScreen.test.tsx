@@ -30,7 +30,7 @@ import { openAddressInMaps } from '../platform/mapsLink';
 import { openContactUrl } from '../platform/openContact';
 import { openWebsite } from '../platform/openWebsite';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
-import { makeStyles } from '../theme/styles';
+import { makeStyles, OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL } from '../theme/styles';
 import DiveCenterScreen from './DiveCenterScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -913,6 +913,25 @@ describe('the diver’s own version on the centre’s page', () => {
     expect(mockOpenContactUrl).toHaveBeenCalledWith('tel:+385215559999');
     const link = labelled(t, 'Call +385 21 555 9999');
     expect(link.queryAll((n) => n.props?.accessibilityRole === 'button')).toHaveLength(0);
+  });
+
+  // A later sibling's slop wins where it overlaps an earlier control's (review of Task 12): a line under
+  // a link row takes none of the row's target; under a row that opens nothing its slop is even.
+  it('leaves a link row above a line its whole target', async () => {
+    withVersion(
+      mineOf({ phone: '+385 21 555 9999', address: 'Kut 14', email: 'shop@nautica-vis.example', website: 'https://shop.example', opening_hours: 'Daily 7–20', latitude: 43.05, longitude: 16.2 }),
+      nautica({ latitude: 43.0512, longitude: 16.2048 }),
+    );
+    await show();
+    const slopOf = (name: string) => screen.getByRole('button', { name: `${name}, Public version` }).props.hitSlop;
+    for (const name of ['Phone', 'Address', 'Email', 'Website']) expect(slopOf(`${name}: yours`)).toEqual(OWN_VERSION_HIT_SLOP_UNDER_CONTROL);
+    expect(slopOf('Position: your position')).toEqual(OWN_VERSION_HIT_SLOP_UNDER_CONTROL);
+    expect(slopOf('Opening hours: yours')).toEqual(OWN_VERSION_HIT_SLOP);
+    await cleanup();
+    // A number it cannot call is text, not a control: the line's slop is even.
+    withVersion(mineOf({ phone: 'ask at the bar' }));
+    await show();
+    expect(slopOf('Phone: yours')).toEqual(OWN_VERSION_HIT_SLOP);
   });
 
   it('a field the diver emptied keeps its named line, and its section with it', async () => {

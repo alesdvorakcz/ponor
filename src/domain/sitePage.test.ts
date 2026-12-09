@@ -264,7 +264,6 @@ describe('the diver’s own fields and research’s marks', () => {
       entry: 'entry',
       suitable_for: 'suitableFor',
       max_depth_m: 'siteDepth',
-      wreck_name: 'wreck',
       wreck_sunk_year: 'wreck',
       alt_names: 'altNames',
       description: 'description',
@@ -285,14 +284,15 @@ describe('the diver’s own fields and research’s marks', () => {
     ]);
   });
 
-  it('drops the wreck row for either of its two fields', () => {
-    expect(withoutOwnRows(['wreck', 'altNames'], new Set(['wreck_name']))).toEqual(['altNames']);
+  it('drops the wreck row for the diver’s year, and keeps it for their name alone, which research does not describe', () => {
     expect(withoutOwnRows(['wreck', 'altNames'], new Set(['wreck_sunk_year']))).toEqual(['altNames']);
+    expect(withoutOwnRows(['wreck', 'altNames'], new Set(['wreck_name']))).toEqual(['wreck', 'altNames']);
+    expect(ROW_FIELDS.wreck).toEqual(['wreck_sunk_year']);
   });
 
   it('keeps every row for fields research does not describe, the position and a word this build does not know', () => {
     const rows = ['siteTypes', 'siteDepth', 'visibility', 'current'] as const;
-    expect(withoutOwnRows(rows, new Set(['name', 'country', 'position', 'altitude_m', 'salinity', 'future_field']))).toEqual([
+    expect(withoutOwnRows(rows, new Set(['name', 'country', 'position', 'altitude_m', 'salinity', 'wreck_name', 'future_field']))).toEqual([
       ...rows,
     ]);
   });

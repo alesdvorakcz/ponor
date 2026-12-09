@@ -272,8 +272,9 @@ const SITE_FIELD_VIEW: Record<string, { name: () => string; drawn: (site: DiveSi
  */
 const UNREAD_OWN_FIELDS: ReadonlySet<OwnField> = new Set(Object.keys(OWN_FIELD_ROWS));
 
-/** The line under a field that is the diver's own, or nothing; `named` where it stands apart. */
-type OwnLineOf = (field: OwnField, named?: boolean) => ReactNode;
+/** The line under a field that is the diver's own, or nothing; `named` where it stands apart, and
+ * `underControl` where it stands straight under one (its slop all below, `OwnVersionLine`). */
+type OwnLineOf = (field: OwnField, named?: boolean, underControl?: boolean) => ReactNode;
 
 /**
  * **The site's tiles** (issue #6): its types, its water body and its ways in, each its drawing, its
@@ -469,7 +470,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
   const publicSite = own.resolved && own.publicPlace?.id === site.id ? (own.publicPlace as DiveSite) : null;
   const ownFields: ReadonlySet<OwnField> = own.resolved ? new Set(own.states.keys()) : UNREAD_OWN_FIELDS;
   const mine = ownRows(ownFields);
-  const ownLine: OwnLineOf = (field, named = false) => {
+  const ownLine: OwnLineOf = (field, named = false, underControl = false) => {
     const state = own.states.get(field);
     const view = SITE_FIELD_VIEW[field];
     if (state === undefined || publicSite === null || (field !== 'position' && view === undefined)) return null;
@@ -479,6 +480,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
         field={field}
         name={view?.name() ?? t('newPlace.position')}
         named={named}
+        underControl={underControl}
         state={state}
         publicText={
           view === undefined ? publicPositionLine(publicSite, site, units) : publicValueLine(view.drawn(publicSite, units))
@@ -536,8 +538,9 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
             <Text style={styles.siteRegion}>{regionLine}</Text>
           </View>
         ))}
-      {/* The country is drawn by the region line, so its line stands under it, named (#55). */}
-      {ownLine('country', true)}
+      {/* The country is drawn by the region line, so its line stands under it, named (#55) — and
+          leaves the line, when it opens the directory, its whole target. */}
+      {ownLine('country', true, regionLine !== null && region !== null)}
       {/* After *Send suggestion* (#54): under the head, once, until the diver leaves. */}
       <SuggestionSentLine scheme={scheme} kind="site" placeId={site.id} />
       {/* **Where it stands** (#54): the diver's own place that is not public yet says so, under the
@@ -592,7 +595,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
             coordinates={coordinates}
             onPress={() => showOnMap({ kind: 'site', id: site.id, overItsPage: true }, point, siteLabel(site))}
           />
-          {ownLine('position')}
+          {ownLine('position', false, true)}
         </>
       )}
       {/* **The quiet line** (#93, strip 7): only a place known to have detail, with no copy here and
@@ -725,7 +728,8 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
  * named, one line each; a row's inside the row, under its value (the wreck's two fields named, since
  * the row holds both); a field the diver emptied, named, where its row stood. Such a field carries none
  * of research's marks — no variants line, no sources' wording — and its sources leave the *Sources*
- * line (`ownRows`, `withoutOwnRows`: domain/sitePage.ts is the one reader of which).
+ * line (`ownRows`, `withoutOwnRows`: domain/sitePage.ts is the one reader of which). A wreck's name is
+ * not research's, so the diver's own name leaves the public year's marks in place.
  *
  * **The cluster and the note are absent when they hold nothing**, which is the shape §0.6 requires on
  * the dive detail and `DiveCenterScreen` already follows: a heading over zero rows is worse than no

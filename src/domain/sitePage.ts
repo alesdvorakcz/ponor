@@ -41,7 +41,8 @@ export const ROW_FIELDS: Record<SiteRow, readonly string[]> = {
  * field that is the diver's carries none of its marks — no raised numbers after the description, no
  * *sources give …*, no sources' wording under *Suitable for* — and its sources leave the section's
  * *Sources* line; they come back when the field is public again. A field research says nothing about
- * (the name, the country, the position, altitude, salinity) is not here.
+ * (the name, the country, the position, altitude, salinity, a wreck's name — *Wreck* rests on the year
+ * alone, `ROW_FIELDS.wreck`) is not here, so a diver's own wreck name leaves the public year's marks be.
  */
 export const OWN_FIELD_ROWS: Record<string, SiteRow | 'description'> = {
   site_types: 'siteTypes',
@@ -49,7 +50,6 @@ export const OWN_FIELD_ROWS: Record<string, SiteRow | 'description'> = {
   entry: 'entry',
   suitable_for: 'suitableFor',
   max_depth_m: 'siteDepth',
-  wreck_name: 'wreck',
   wreck_sunk_year: 'wreck',
   alt_names: 'altNames',
   description: 'description',

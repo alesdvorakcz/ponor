@@ -389,11 +389,18 @@ export const SITE_REGION_HIT_SLOP = { top: SITE_REGION_SLOP, bottom: SITE_REGION
  * **The line under a field that is the diver's own** (#55, strip 3): a 22 pt row — the state, and
  * *Public version* with its chevron at the end — made §0.5's 48 by slop, as the region line is,
  * because a 48 pt line would part a field from the line about it. `OwnVersionLine` hands the slop to
- * the row's `Pressable`; styles.test.ts names the exemption and requires the slop to be there.
+ * the row's `Pressable`; styles.test.ts names the exemption and requires either slop to make 48.
+ *
+ * **Under a control, all of it goes below** (`OWN_VERSION_HIT_SLOP_UNDER_CONTROL`): React Native
+ * hit-tests siblings from the last to the first, so where a later control's slop overlaps an earlier
+ * one, the later one wins. A line straight under the region line, *Show on map* or a centre's link row
+ * would take the lower part of that control's target with a top slop; with none, it takes nothing,
+ * and a later control below it wins over its bottom slop in turn.
  */
 const OWN_VERSION_ROW = 22;
 const OWN_VERSION_SLOP = (48 - OWN_VERSION_ROW) / 2;
 export const OWN_VERSION_HIT_SLOP = { top: OWN_VERSION_SLOP, bottom: OWN_VERSION_SLOP } as const;
+export const OWN_VERSION_HIT_SLOP_UNDER_CONTROL = { top: 0, bottom: 2 * OWN_VERSION_SLOP } as const;
 
 function build(scheme: ColorScheme) {
   const theme = themeFor(scheme);

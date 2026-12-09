@@ -2,7 +2,7 @@ import { fireEvent, render, screen, type RenderResult } from '@testing-library/r
 
 import { setActiveLanguage } from '../../i18n';
 import { unexpectedGraphics } from '../../testing/unexpectedGraphics';
-import { makeStyles, OWN_VERSION_HIT_SLOP } from '../../theme/styles';
+import { makeStyles, OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL } from '../../theme/styles';
 import { OwnVersionLine, publicPositionLine, publicValueLine } from './OwnVersionLine';
 
 const styles = makeStyles('light');
@@ -91,6 +91,16 @@ describe('Public version', () => {
     expect(row.props.hitSlop).toEqual(OWN_VERSION_HIT_SLOP);
     expect(styles.ownVersionRow.minHeight).toBe(22);
     expect((styles.ownVersionRow.minHeight as number) + OWN_VERSION_HIT_SLOP.top + OWN_VERSION_HIT_SLOP.bottom).toBe(48);
+  });
+
+  it('puts all its slop below it when it stands straight under a control, still a 48 pt target', async () => {
+    const t = await line({ underControl: true });
+    const row = nodesIn(t, 'ownVersionRow')[0]!;
+    expect(row.props.hitSlop).toEqual(OWN_VERSION_HIT_SLOP_UNDER_CONTROL);
+    expect(OWN_VERSION_HIT_SLOP_UNDER_CONTROL.top).toBe(0);
+    expect(
+      (styles.ownVersionRow.minHeight as number) + OWN_VERSION_HIT_SLOP_UNDER_CONTROL.top + OWN_VERSION_HIT_SLOP_UNDER_CONTROL.bottom,
+    ).toBe(48);
   });
 });
 

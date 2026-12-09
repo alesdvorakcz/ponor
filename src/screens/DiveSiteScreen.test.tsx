@@ -34,7 +34,7 @@ import { useTrusted } from '../db/useTrusted';
 import { completePlacePick, placePickRequest, type PlacePickRequest } from '../navigation/placePick';
 import { unnamedSite } from '../format/display';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
-import { makeStyles } from '../theme/styles';
+import { makeStyles, OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL } from '../theme/styles';
 import DiveSiteScreen from './DiveSiteScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -1842,10 +1842,16 @@ describe('the diver’s own version on the page', () => {
     expect(lines.indexOf('Entry · yours')).toBeLessThan(lines.indexOf('Suitable for'));
     // Inside the fact row, under its value: the diver's site depth, waiting for approval.
     expect(after('5–18 m')).toBe('yours · waiting for approval');
-    const depthRow = nodesIn(t, 'siteFactRow').find((node) =>
-      node.queryAll((n) => n.type === 'Text').some((n) => n.children.includes('Site depth')),
+    // …the line right after the row's own box, before the next row: the row's next sibling.
+    const depthRow = nodesIn(t, 'siteFactRow').find(
+      (node) => node.type === 'View' && node.queryAll((n) => n.type === 'Text').some((n) => n.children.includes('Site depth')),
     )!;
-    expect(depthRow).toBeDefined();
+    const siblings = depthRow.parent!.children.filter((child) => typeof child !== 'string');
+    const next = siblings[siblings.indexOf(depthRow) + 1];
+    expect(typeof next === 'string' ? undefined : [next?.props.style].flat(5)).toContain(makeStyles('light').ownVersionLine);
+    expect(typeof next === 'string' ? [] : next!.queryAll((n) => n.type === 'Text').flatMap((n) => n.children)).toContain(
+      'yours · waiting for approval',
+    );
     expect(lineTexts(t)).toEqual([
       'yours',
       'Country · yours',
@@ -1895,6 +1901,23 @@ describe('the diver’s own version on the page', () => {
       'yours',
       'yours',
     ]);
+  });
+
+  // A later sibling's slop wins where it overlaps an earlier control's (review of Task 12): a line
+  // straight under the region line or *Show on map* takes nothing above it; elsewhere it is even.
+  it('leaves the control above a line its whole target', async () => {
+    withVersion(LIBERTY_MINE);
+    await show();
+    const slopOf = (name: string) => screen.getByRole('button', { name: `${name}, Public version` }).props.hitSlop;
+    expect(slopOf('Country: yours')).toEqual(OWN_VERSION_HIT_SLOP_UNDER_CONTROL);
+    expect(slopOf('Position: your position')).toEqual(OWN_VERSION_HIT_SLOP_UNDER_CONTROL);
+    expect(slopOf('Name: yours')).toEqual(OWN_VERSION_HIT_SLOP);
+    expect(slopOf('Site depth: yours · waiting for approval')).toEqual(OWN_VERSION_HIT_SLOP);
+    await cleanup();
+    // With no region the line under the name is only words, and the country's line is even.
+    mockUseDiveRegions.mockReturnValue(regionsState([]));
+    await show();
+    expect(slopOf('Country: yours')).toEqual(OWN_VERSION_HIT_SLOP);
   });
 
   it('Public version opens the public value; the position adds its distance', async () => {
@@ -2017,21 +2040,39 @@ describe('the diver’s own version on the page', () => {
     expect(textsIn(t, 'sectionSources')).toEqual(['Sources 2 · 3', 'Sources 5']);
   });
 
-  it('drops a disputed water body’s line and a wreck’s sources give … for the diver’s', async () => {
-    mockUseSiteDetails.mockReturnValue(
-      fresh(
-        libertyDetails({
-          variants: [
-            { field: 'water_body', values: [{ value: 'ocean', sources: [5] }, { value: 'lake', sources: [6] }] },
-            { field: 'wreck_sunk_year', values: [{ value: 1942, sources: [1] }, { value: 1943, sources: [5] }] },
-          ],
-        }),
-      ),
-    );
-    withVersion(mineOf({ water_body: 'lake', wreck_name: 'USAT Liberty' }));
-    const t = await show();
-    expect(textsIn(t, 'tileVariantLine')).toEqual([]);
-    expect(textIn(t)).not.toContain('sources give 1942, 1943');
+  describe('a disputed water body and wreck year', () => {
+    beforeEach(() => {
+      mockUseSiteDetails.mockReturnValue(
+        fresh(
+          libertyDetails({
+            variants: [
+              { field: 'water_body', values: [{ value: 'ocean', sources: [5] }, { value: 'lake', sources: [6] }] },
+              { field: 'wreck_sunk_year', values: [{ value: 1942, sources: [1] }, { value: 1943, sources: [5] }] },
+            ],
+          }),
+        ),
+      );
+    });
+
+    it('drops the water body’s line for the diver’s, and keeps the public year’s marks under their own wreck name', async () => {
+      withVersion(mineOf({ water_body: 'lake', wreck_name: 'USAT Liberty' }));
+      const t = await show();
+      expect(textsIn(t, 'tileVariantLine')).toEqual([]);
+      // Research says nothing of the name: the year it describes keeps its *sources give …* in the row,
+      // and the name's line follows it.
+      const lines = textIn(t);
+      expect(lines.indexOf('sources give 1942, 1943')).toBe(lines.indexOf('USAT Liberty · sunk 1942') + 1);
+      expect(lines.indexOf('Wreck name · yours')).toBe(lines.indexOf('sources give 1942, 1943') + 1);
+      // …and its numbers stay on the Sources line (5 is the year's; the water body's 5 went with it).
+      expect(textsIn(t, 'sectionSources')[1]).toBe('Sources 1 · 2 · 3 · 4 · 5 · 6 · 7');
+    });
+
+    it('drops the year’s sources give … and its numbers when the year is the diver’s', async () => {
+      withVersion(mineOf({ water_body: 'lake', wreck_sunk_year: 1943 }));
+      const t = await show();
+      expect(textIn(t)).not.toContain('sources give 1942, 1943');
+      expect(textsIn(t, 'sectionSources')[1]).toBe('Sources 1 · 2 · 3 · 4 · 6 · 7');
+    });
   });
 
   it('says nothing of research beside a field until the diver’s version is read', async () => {
