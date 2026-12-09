@@ -84,6 +84,14 @@ export const UNSYNCED_TABLES: Record<string, string> = {
   review_settings:
     '#54: how many approvals through review make a diver trusted, one row the admin edits in ' +
     'Studio. Server-only: nothing on a phone reads the number, only `my_standing`\'s answer.',
+  reports:
+    "#57: a diver's report on a place, filed online by `report_place` and read by the admin, so it is " +
+    'never pushed or pulled and has no SQLite counterpart (the phone keeps its own queue of unsent ' +
+    'reports). `status` carries open · acted · dismissed · closed, so it needs no tombstone.',
+  flagged_words:
+    "#57: the admin's word list, read only by the filter (`moderation.text_flagged`, file 12) as its " +
+    'owner. Server-only: a phone never sees a word, or a diver could learn the list. No `deleted_at`: ' +
+    'a word is removed in Studio.',
 };
 
 /**

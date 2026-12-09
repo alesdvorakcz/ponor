@@ -4,7 +4,8 @@
 -- `pending` (in review, its creator's alone until the admin approves it), `private` (kept to its
 -- creator) or, from a trusted diver, `active` at once. This file holds what decides that:
 --
---   contributors           the admin's word on a diver: trust `always`, `never`, or null (count)
+--   contributors           the admin's word on a diver: trust `always`, `never`, or null (count),
+--                          and (#57) `suspended_at`, set when the admin suspends the diver
 --   review_settings        how many approvals through review make a diver trusted (default 3)
 --   approvals_through_review(uuid)
 --                          how many of a diver's places the admin approved — what trust counts
@@ -82,6 +83,7 @@ create table if not exists public.contributors (
   user_id uuid primary key references auth.users (id) on delete cascade,
   trust text,
   note text,
+  suspended_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

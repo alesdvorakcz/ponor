@@ -99,7 +99,7 @@ const everyStatement: { readonly file: string; readonly statement: string }[] = 
 for (const file of migrationFiles()) {
   for (const statement of splitStatements(readMigrationFile(file)).map((s) => s.toLowerCase())) {
     everyStatement.push({ file, statement });
-    const header = /^create (?:or replace )?function (public\.[a-z_][a-z0-9_]*)\s*\(/.exec(statement);
+    const header = /^create (?:or replace )?function ((?:public|moderation)\.[a-z_][a-z0-9_]*)\s*\(/.exec(statement);
     const name = header?.[1];
     if (header !== null && name !== undefined) {
       const open = header[0].length - 1;
@@ -144,8 +144,9 @@ describe('who may call each server function (#60)', () => {
       const lines = readMigrationFile(file)
         .split('\n')
         .filter((line) => /^\s*create\s+(or\s+replace\s+)?function\b/i.test(line));
-      // Unqualified, a function would land wherever the search path points, unseen by these checks.
-      expect(lines.filter((line) => !/^create (or replace )?function public\.[a-z_][a-z0-9_]*\s*\(/i.test(line))).toEqual([]);
+      // Unqualified, a function would land wherever the search path points, unseen by these checks;
+      // `moderation` (#57) is the one other schema, closed to the API but for two grants.
+      expect(lines.filter((line) => !/^create (or replace )?function (public|moderation)\.[a-z_][a-z0-9_]*\s*\(/i.test(line))).toEqual([]);
       expect(`${file}: ${declared.filter((d) => d.file === file).length}`).toBe(`${file}: ${lines.length}`);
     }
     expect(declared.length).toBeGreaterThan(40);

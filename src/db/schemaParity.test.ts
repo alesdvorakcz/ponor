@@ -168,6 +168,8 @@ const POSTGRES_ONLY_TABLES: Record<string, string> = {
   dive_site_review_notes: "#91: research's doubts, for the admin's queue. See UNSYNCED_TABLES.",
   contributors: "#54: the admin's word on a diver's trust, read by `is_trusted` alone. See UNSYNCED_TABLES.",
   review_settings: '#54: how many approvals make a diver trusted, the admin\'s. See UNSYNCED_TABLES.',
+  reports: "#57: a diver's report on a place, filed by `report_place` and read by the admin. See UNSYNCED_TABLES.",
+  flagged_words: "#57: the admin's word list, read by the filter as its owner. See UNSYNCED_TABLES.",
 };
 
 /**
@@ -182,6 +184,8 @@ const CLOSED_TABLES: Record<string, string> = {
   dive_site_review_notes: "The admin's queue, as the owner.",
   contributors: "The admin's, in Studio. A diver learns their own standing through `my_standing` (file 10) alone.",
   review_settings: "The admin's, in Studio; `is_trusted` reads it as the owner.",
+  reports: "Written by `report_place` (file 12) as its owner and read by the admin in Studio; no client reads a report, not even their own.",
+  flagged_words: "The admin's, in Studio; the filter reads it as its owner, so a diver cannot learn the list by asking.",
 };
 
 /**
@@ -263,6 +267,11 @@ const ACCOUNT_DELETION: Record<string, { readonly action: 'cascade' | 'set null'
     action: 'cascade',
     why: "#54: the admin's word on one diver's trust is about that person alone, and an " +
       'account that is gone has no standing left to keep.',
+  },
+  'reports.reported_by': {
+    action: 'set null',
+    why: "#57: a report is about the place, not its author, and the admin may already have acted on it; " +
+      'the place it points at is still there, so severing the reporter is the reversible choice.',
   },
   'place_versions.user_id': {
     action: 'cascade',

@@ -431,9 +431,9 @@ describe('delete_account — what goes, what stays (DESIGN.md §5, §8)', () => 
     // §5: "rows are never hard-deleted". Other divers' dives carry `site_id` references, and
     // §6's name snapshot softens that without removing it: a deleted site takes its pin, its
     // defaults and everyone's map marker with it. The tables are read from the schema — they
-    // are the ones whose `auth.users` reference is `on delete set null` — so this cannot pass
+    // are the ones whose `auth.users` reference is `on delete set null` (#57's `reports` too: it stays, its reporter nulled) — so this cannot pass
     // by checking a table that no longer needs checking.
-    expect(COMMUNITY_TABLES).toEqual(['center_edits', 'dive_centers', 'dive_sites', 'site_edits']);
+    expect(COMMUNITY_TABLES).toEqual(['center_edits', 'dive_centers', 'dive_sites', 'reports', 'site_edits']);
 
     const statements = statementsOf(deleteAccount.body);
     const dml = statements.filter((statement) => /^(insert|update|delete|truncate)\b/.test(statement));
