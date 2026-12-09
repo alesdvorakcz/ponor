@@ -66,10 +66,12 @@ function typesOf(args: string): string {
 }
 
 /**
- * **What only a signed-in diver may call**, in file order: file 4's push, pull and the two helpers
- * the push calls as the diver; file 6's suggestions and account deletion; file 8's `cap_text_set`,
- * which its triggers call as the pushing diver; file 10's four (#54) and file 11's three (#55).
- * Every function on neither list is the server's own: no client role may call it.
+ * **What only a signed-in diver may call**: file 4's push, pull and the two helpers the push calls
+ * as the diver; file 6's suggestions and account deletion; file 12's `report_place` (#57); file 8's
+ * `cap_text_set`, which its triggers call as the pushing diver; file 10's four (#54) and file 11's
+ * three (#55). Every function on neither list is the server's own: no client role may call it — file
+ * 12's admin functions and its daily summary (#57) among them. (`moderation.place_flagged` and
+ * `caller_suspended` are granted to the diver in their own schema, which the API does not expose.)
  */
 const DIVER_CALLABLE = [
   'public.sync_json_array',
@@ -185,7 +187,7 @@ describe('who may call each server function (#60)', () => {
     expect(grants.filter((g) => /\bto public\b/.test(g.statement))).toEqual([]);
   });
 
-  it('grants a signed-in diver the guest\'s functions and their own sixteen, and nothing else (§5)', () => {
+  it('grants a signed-in diver the guest\'s functions and their own seventeen, and nothing else (§5)', () => {
     const toDiver = grants.filter((g) => /\bauthenticated\b/.test(g.statement)).flatMap((g) => grantedNames(g.statement));
     expect([...toDiver].sort()).toEqual([...GUEST_CALLABLE, ...DIVER_CALLABLE].sort());
     expect(toDiver.length).toBe(new Set(toDiver).size);

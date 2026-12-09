@@ -19,6 +19,9 @@
 --   hide_place, unhide_place, edit_place, close_report, suspend_diver, reinstate_diver
 --                          the admin's six new actions, run in Studio until #56 — granted to nobody;
 --                          `edit_place` is also the write file 10's `apply_place_edit` goes through
+--   admin_summary()        what waits in the queue, as a mail's subject and text — null when nothing does
+--   send_admin_summary()   mails it to the admin through Resend, with pg_net and three Vault secrets;
+--                          scheduled every morning at 06:00 UTC where `pg_cron` and `pg_net` are on
 --
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 -- WHY A SCHEMA OF ITS OWN
@@ -35,8 +38,9 @@
 -- another letter before it. The fold is `public.name_fold`'s (file 6): case and accents off, so
 -- the list is written once, without the háčky.
 --
--- RE-RUNNING: `create table if not exists`, the idempotent RLS statements and `create or replace
--- function`, so pasting this file twice changes nothing.
+-- RE-RUNNING: `create table if not exists`, the idempotent RLS statements, `create or replace
+-- function` and `create or replace view`, and the schedule, which `cron.schedule` updates in place
+-- when a job of its name exists, so pasting this file twice changes nothing.
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -692,3 +696,150 @@ revoke all on function public.edit_place(text, uuid, jsonb) from public, anon, a
 revoke all on function public.close_report(uuid, text) from public, anon, authenticated;
 revoke all on function public.suspend_diver(uuid, text) from public, anon, authenticated;
 revoke all on function public.reinstate_diver(uuid) from public, anon, authenticated;
+
+
+-- ─── The daily summary ───────────────────────────────────────────────────────────────────
+--
+-- Nothing tells the admin that something waits, so every morning the database mails him how much
+-- does. No server code: `pg_cron` runs `send_admin_summary`, which posts the mail through `pg_net` to
+-- the provider's HTTP API, with the addresses and the key in Vault. Both functions are the owner's,
+-- like the admin's actions above: granted to nobody.
+
+-- What waits, counted as `review_queue` lists it, so the mail and the queue never disagree: open
+-- reports, places in review and open suggestions, how many of each the word filter flagged, and how
+-- long the oldest has waited. `{ "subject": …, "text": … }`, plain English text; null when nothing
+-- waits, so no mail goes out on a quiet day.
+create or replace function public.admin_summary()
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_reports integer;
+  v_reports_flagged integer;
+  v_places integer;
+  v_places_flagged integer;
+  v_suggestions integer;
+  v_suggestions_flagged integer;
+  v_oldest_item text;
+  v_oldest_at timestamptz;
+  v_hours integer;
+  v_wait text;
+begin
+  select count(*) filter (where q.item = 'report'),
+         count(*) filter (where q.item = 'report' and q.flagged),
+         count(*) filter (where q.item = 'place'),
+         count(*) filter (where q.item = 'place' and q.flagged),
+         count(*) filter (where q.item = 'suggestion'),
+         count(*) filter (where q.item = 'suggestion' and q.flagged)
+    into v_reports, v_reports_flagged, v_places, v_places_flagged, v_suggestions, v_suggestions_flagged
+    from public.review_queue as q;
+  if v_reports + v_places + v_suggestions = 0 then
+    return null;
+  end if;
+
+  select q.item, q.created_at into v_oldest_item, v_oldest_at
+    from public.review_queue as q
+   order by q.created_at, q.item
+   limit 1;
+  v_hours := greatest(floor(extract(epoch from now() - v_oldest_at) / 3600), 0)::integer;
+  v_wait := case
+    when v_hours >= 48 then (v_hours / 24) || ' days'
+    when v_hours >= 24 then '1 day'
+    when v_hours >= 2 then v_hours || ' hours'
+    when v_hours = 1 then '1 hour'
+    else 'less than an hour'
+  end;
+
+  return jsonb_build_object(
+    'subject', format('Ponor: %s waiting for review%s', v_reports + v_places + v_suggestions,
+                      case when v_reports_flagged + v_places_flagged + v_suggestions_flagged > 0
+                           then format(', %s flagged', v_reports_flagged + v_places_flagged + v_suggestions_flagged)
+                           else '' end),
+    'text', concat_ws(chr(10),
+      'Waiting in Ponor''s review queue:',
+      '',
+      '- ' || case v_reports when 0 then 'no open reports' when 1 then '1 open report' else v_reports || ' open reports' end
+           || case when v_reports_flagged > 0 then format(', %s flagged', v_reports_flagged) else '' end,
+      '- ' || case v_places when 0 then 'no places in review' when 1 then '1 place in review' else v_places || ' places in review' end
+           || case when v_places_flagged > 0 then format(', %s flagged', v_places_flagged) else '' end,
+      '- ' || case v_suggestions when 0 then 'no open suggestions' when 1 then '1 open suggestion' else v_suggestions || ' open suggestions' end
+           || case when v_suggestions_flagged > 0 then format(', %s flagged', v_suggestions_flagged) else '' end,
+      '',
+      format('The oldest, %s, has waited %s.',
+             case v_oldest_item when 'report' then 'a report' when 'place' then 'a place in review' else 'a suggestion' end,
+             v_wait),
+      -- concat_ws skips a null: the line is there only when something is flagged.
+      case when v_reports_flagged + v_places_flagged + v_suggestions_flagged > 0
+           then 'Flagged: a word from the list is in its text.' end,
+      '',
+      'Read them in Studio''s SQL editor: select * from public.review_queue;'));
+end;
+$$;
+
+-- The summary, mailed. Nothing to say (null), no Vault, no `pg_net`, or a secret missing or blank:
+-- nothing is sent and nothing raises — a project without the provider's key yet runs the job every
+-- morning and sends nothing. Otherwise one `net.http_post` to Resend's API, in its shape (from, to,
+-- subject, text; the key as a bearer token); another provider changes this function alone. `pg_net`
+-- sends after the transaction commits and keeps the answer in `net._http_response` for a while.
+-- `plpgsql`, so it is created on a project without Vault or `pg_net`: a body finds `vault` and `net`
+-- only when it runs, and it looks for both before it names them. The secrets' names are fixed here:
+--   ponor_summary_to      the address the summary goes to
+--   ponor_summary_from    the sender, on a domain the provider has verified (`Ponor <…>`)
+--   ponor_mail_api_key    the provider's API key
+create or replace function public.send_admin_summary()
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_summary jsonb := public.admin_summary();
+  v_to text;
+  v_from text;
+  v_key text;
+begin
+  if v_summary is null then
+    return;
+  end if;
+  if pg_catalog.to_regclass('vault.decrypted_secrets') is null
+     or not exists (select 1 from pg_catalog.pg_proc as p join pg_catalog.pg_namespace as n on n.oid = p.pronamespace
+                     where n.nspname = 'net' and p.proname = 'http_post') then
+    return;
+  end if;
+
+  select nullif(btrim(max(s.decrypted_secret) filter (where s.name = 'ponor_summary_to')), ''),
+         nullif(btrim(max(s.decrypted_secret) filter (where s.name = 'ponor_summary_from')), ''),
+         nullif(btrim(max(s.decrypted_secret) filter (where s.name = 'ponor_mail_api_key')), '')
+    into v_to, v_from, v_key
+    from vault.decrypted_secrets as s
+   where s.name in ('ponor_summary_to', 'ponor_summary_from', 'ponor_mail_api_key');
+  if v_to is null or v_from is null or v_key is null then
+    return;
+  end if;
+
+  perform net.http_post(
+    url := 'https://api.resend.com/emails',
+    body := jsonb_build_object('from', v_from, 'to', v_to, 'subject', v_summary ->> 'subject', 'text', v_summary ->> 'text'),
+    headers := jsonb_build_object('Authorization', 'Bearer ' || v_key, 'Content-Type', 'application/json'));
+end;
+$$;
+
+revoke all on function public.admin_summary() from public, anon, authenticated;
+revoke all on function public.send_admin_summary() from public, anon, authenticated;
+
+-- Every morning at 06:00 UTC (07:00 in Prague in winter, 08:00 in summer), only where `pg_cron` and
+-- `pg_net` are both on; elsewhere — a project that has not switched them on, the test harness —
+-- nothing is scheduled, and the rest of this file stands. `cron.schedule` with a name it has given
+-- before updates that job, so a second paste changes nothing. Switched on later, the two extensions
+-- need this file pasted again to schedule it.
+do $$
+begin
+  if exists (select 1 from pg_catalog.pg_extension where extname = 'pg_cron')
+     and exists (select 1 from pg_catalog.pg_extension where extname = 'pg_net') then
+    perform cron.schedule('ponor-admin-summary', '0 6 * * *', 'select public.send_admin_summary()');
+  end if;
+end $$;

@@ -577,3 +577,46 @@ describe('the review queue (#54)', () => {
     }
   });
 });
+
+describe('the daily summary (#57)', () => {
+  it('is scheduled by the one do block in the files, and only where pg_cron and pg_net are both on', () => {
+    // The parsers skip a `do` body (src/testing/migrationSql.ts), so the block is pinned whole here:
+    // a second one, or anything more in this one, fails until somebody reads it.
+    expect(everywhere.filter((statement) => /^do\b/.test(statement))).toEqual([
+      "do $$ begin if exists (select 1 from pg_catalog.pg_extension where extname = 'pg_cron') " +
+        "and exists (select 1 from pg_catalog.pg_extension where extname = 'pg_net') then " +
+        "perform cron.schedule('ponor-admin-summary', '0 6 * * *', 'select public.send_admin_summary()'); " +
+        'end if; end $$',
+    ]);
+  });
+
+  it("counts what the queue lists, and both functions are the owner's, run as their owner", () => {
+    const summary = moderationFn('public.admin_summary');
+    const send = moderationFn('public.send_admin_summary');
+    for (const f of [summary, send]) {
+      expect(f.attributes).toContain('security definer');
+      expect(f.attributes).toContain("set search_path = ''");
+    }
+    expect(summary.attributes).toContain('stable');
+    expect(summary.body).toContain('from public.review_queue as q');
+    expect(everywhere).toContain('revoke all on function public.admin_summary() from public, anon, authenticated');
+    expect(everywhere).toContain('revoke all on function public.send_admin_summary() from public, anon, authenticated');
+    expect(everywhere.filter((statement) => /^grant\b/.test(statement) && statement.includes('summary'))).toEqual([]);
+  });
+
+  it('looks for Vault and pg_net before it names them, and posts once, to Resend, with the three secrets', () => {
+    const body = moderationFn('public.send_admin_summary').body;
+    const lookedUp = body.indexOf("pg_catalog.to_regclass('vault.decrypted_secrets') is null");
+    const netLookedUp = body.indexOf("where n.nspname = 'net' and p.proname = 'http_post'");
+    expect(lookedUp).toBeGreaterThan(-1);
+    expect(netLookedUp).toBeGreaterThan(lookedUp);
+    expect(body.indexOf('from vault.decrypted_secrets')).toBeGreaterThan(netLookedUp);
+    expect(body.match(/net\.http_post\(/g)).toHaveLength(1);
+    expect(body.indexOf('net.http_post(')).toBeGreaterThan(body.indexOf('from vault.decrypted_secrets'));
+    expect(body).toContain("url := 'https://api.resend.com/emails'");
+    for (const secret of ['ponor_summary_to', 'ponor_summary_from', 'ponor_mail_api_key']) {
+      expect(body).toContain(`s.name = '${secret}'`);
+    }
+    expect(body).toContain('if v_to is null or v_from is null or v_key is null then');
+  });
+});

@@ -242,6 +242,10 @@ const IGNORED_STATEMENT_HEADS = [
   'grant ',
   'revoke ',
   'comment on ',
+  // #57: file 12's anonymous block that schedules the daily summary where pg_cron and pg_net are
+  // on. Its body is code this parser does not read, and code could hide a column change, so it
+  // stays in `statements`, where reviewParity pins the one block whole: any other `do` fails there.
+  'do ',
 ];
 
 /** The only `alter table` forms that are not a column-set change. */

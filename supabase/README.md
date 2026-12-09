@@ -1,6 +1,6 @@
 # Supabase — the Postgres half of Ponor
 
-DESIGN.md §5, §6 and §7 in SQL. Eleven files, applied in order, on the project the owner owns.
+DESIGN.md §5, §6 and §7 in SQL. Twelve files, applied in order, on the project the owner owns.
 
 The owner runs them on his own project, and [Applied](#applied) below logs each run. M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
@@ -39,6 +39,11 @@ without it refuses the whole push (42P01). Builds from before #55 are unaffected
 \#60 revokes every function in files 4, 6, 8 and 9 from `anon` and `authenticated` by name, not only
 from PUBLIC, which on Supabase had left `anon` seven functions of files 4 and 8 that are not a guest's;
 what to paste is [Applying #60](#applying-60-to-a-project-that-already-has-files-111).
+\#57 moderates what divers publish: a diver reports a place, the admin hides or cleans it and can
+suspend a diver, a word on the admin's list holds a trusted diver's share for review, and every morning
+the database mails the admin what waits. It is file 12, the column `contributors.suspended_at`, and
+changes to files 6, 10 and 11 that read them; what to switch on and what to paste is
+[Applying #57](#applying-57-to-a-project-that-already-has-files-111).
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -59,23 +64,26 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 7 | `migrations/20260902090600_site_duplicates.sql` | `site_duplicate_suspicions` — where §5's "flags likely duplicates" puts the flag — and its policies |
 | 8 | `migrations/20260902090700_text_caps.sql` | `cap_text_set` and the two triggers that cut `dive_sites` and `dive_centers` text to its caps (#59) |
 | 9 | `migrations/20260902090800_site_research.sql` | #91's researched detail: `dive_site_details`, the server-only `catalogue_provenance`, `dive_site_facts` and `dive_site_review_notes`, the region index, and `site_details`, the one door a phone reads a site's detail through |
-| 10 | `migrations/20260902090900_review.sql` | #54's review of a new place: `contributors` and `review_settings`, the trust rule, `my_standing`, the trigger that reads a pushed `status` as a wish, `sync_hidden_place_ids` and `file_late_edit` for the push, the admin's six functions and `review_queue` |
+| 10 | `migrations/20260902090900_review.sql` | #54's review of a new place: `contributors` and `review_settings`, the trust rule, `my_standing`, the trigger that reads a pushed `status` as a wish, `sync_hidden_place_ids` and `file_late_edit` for the push, and the admin's six functions; since #57 the suspension (`contributors.suspended_at`) and the word filter in the trigger, `is_trusted` and `my_standing` |
 | 11 | `migrations/20260902091000_place_versions.sql` | #55's own version of a place: `place_versions` and its policies, `place_value_equal` (the phone's comparison, in SQL), the helpers that mark, clear, write and move a version, and the triggers that fold a version away once the public place matches it, keep a version from ever storing the public value, and take a deleted suggestion's marks |
+| 12 | `migrations/20260902091100_moderation.sql` | #57's moderation: `reports` and `flagged_words`, the `moderation` schema (the word filter and the suspension check the trigger calls), `report_place`, `review_queue` (moved here from file 10), the admin's six new functions (hide, unhide and clean a place, close a report, suspend and reinstate a diver), and the daily summary with its schedule |
 
-Order matters ten times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
+Order matters eleven times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
 indexes two of file 2's tables, and file 7's table references `dive_sites` as well. File 8
 puts its triggers on file 2's two community tables and needs nothing from files 3–7. File 9's
 tables reference `dive_sites`, its index reads `region_id` (file 2), and `site_details` calls
-`public.iso_z` (file 4). File 10 puts its trigger on file 2's two community tables, and its
-`review_queue` view names file 5's two tables and calls `sync_site` (file 4) when it is created.
+`public.iso_z` (file 4). File 10 puts its trigger on file 2's two community tables.
 File 11's table references only `auth.users`; its triggers go on file 2's two community tables, file
 5's two suggestion tables and its own table, and the one on its own table calls `sync_site` (file 4).
+File 12's `review_queue` view names file 5's two tables and calls `sync_site` (file 4) and file 10's
+`approvals_through_review` when it is created, and its `caller_suspended` names file 10's
+`contributors.suspended_at`.
 Run each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 
-**File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10 and 11, and file 10 on file 11: the backward arrows here.**
+**File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11 and 12: the backward arrows here.**
 `push_changes` calls `public.similar_sites` (file 6) and writes into file 7's
 `site_duplicate_suspicions`. A `create or replace function` does not resolve those names, so file 4
 still applies on its own — but a push before file 7 exists would find the table missing,
@@ -83,8 +91,10 @@ which the recheck's `exception` block would swallow into a server-log warning ra
 failed sync. Since #54 it also calls `suggestible_fields` (file 6) and `sync_hidden_place_ids` (file
 10) outside that block, so a push before either exists fails, and `delete_account` (file 6) calls file
 10's `erase_place`. Since #55 files 4, 6 and 10 also call file 11's `place_value_equal` and helpers,
-so file 11 is pasted first. On a fresh project the numbered order handles it; on the owner's, see
-below.
+so file 11 is pasted first. Since #57 files 6 and 10 call file 12's `moderation` functions, and file
+10's `apply_place_edit` writes through its `edit_place` and `merge_place` and `erase_place` answer its
+`reports`, so file 10 without file 12 fails every push, at the trigger. On a fresh project the numbered
+order handles it; on the owner's, see below.
 
 **File 4 in this repository is always the newest one**, today #55's, which pushes and pulls a diver's
 `place_versions` (it still pushes `status` as the creator's wish and turns an edit of a public place
@@ -987,9 +997,9 @@ pasted twice, and a policy already dropped is skipped.
 The third block is file 10, the review itself: `contributors` and `review_settings` (the admin's, closed to
 every client), the trust rule (`is_trusted`: three approvals through review, by default), `my_standing` for
 the phone, the trigger that reads a pushed `status` as a wish, `sync_hidden_place_ids` and
-`file_late_edit` for the push, the admin's six functions and `review_queue`; the file's header says how
-each works. With it go file 3's grants on both catalogue tables, which now give a signed-in diver INSERT
-and UPDATE on `status`, since block 5's push sends it. **The grant and the trigger go in together**: the
+`file_late_edit` for the push, the admin's six functions and `review_queue` (file 12's since #57); the
+file's header says how each works. With it go file 3's grants on both catalogue tables, which now give a
+signed-in diver INSERT and UPDATE on `status`, since block 5's push sends it. **The grant and the trigger go in together**: the
 trigger is what makes the grant safe, because it decides the status of every write a diver makes, the
 push's and a direct one through REST alike.
 
@@ -1428,6 +1438,126 @@ afterwards, every function's privileges included, is the one a fresh install of 
 centre with names past their cap stored both cut to 255, file 8's triggers firing for a diver who may no
 longer call them.
 
+### Applying #57 to a project that already has files 1–11
+
+\#57 moderates what divers publish. A diver reports a public place that should not be there; the admin
+hides it or cleans it and answers the report, and can suspend a diver, after which nothing they share,
+suggest or report reaches anyone; a word on the admin's list sends a trusted diver's share to review
+instead of public at once; and every morning the database mails the admin what waits. On the project
+it is file 12 (new: `reports` and `flagged_words`, the `moderation` schema with the word filter and the
+suspension check, `report_place`, `review_queue` — moved here from file 10, now with reports and a
+`flagged` column — the admin's six new functions, and the daily summary with its schedule), one new
+column, `contributors.suspended_at`, and the three files that read them: file 6's suggest functions
+answer a suspended diver's suggestion without filing it; file 10's trigger, trust rule, `my_standing`
+and late edit read the suspension and the filter, and its apply, merge and erase reach file 12's
+`edit_place` and `reports`; and file 11's `write_late_version` keeps a suspended diver's late edit as
+their own version with nothing waiting.
+
+**Before the paste, two things in the dashboard:**
+
+1. *Database → Extensions*: switch on `pg_cron` and `pg_net`. File 12 schedules the summary only when
+   both are on. Pasted without them it schedules nothing and everything else works; switched on later,
+   they need file 12 pasted again — alone is enough — to schedule it.
+2. Vault: three secrets, by these names, which file 12 reads: `ponor_summary_to`, the one address the
+   summary goes to; `ponor_summary_from`, the sender, `Ponor <…>` on a domain the mail provider has
+   verified; and `ponor_mail_api_key`, the provider's API key — Resend's, since file 12 posts in its
+   shape. Add them in the dashboard's Vault, or in the SQL editor, one statement each, as
+   `select vault.create_secret('<the value>', 'ponor_summary_to');`. **Until #14's provider account
+   exists, leave the key out**: the job runs every morning and sends nothing, and no error shows.
+
+Then the paste, in one transaction:
+
+```sql
+begin;
+alter table public.contributors add column if not exists suspended_at timestamptz;
+-- the whole of migrations/20260902091000_place_versions.sql (file 11)
+-- the whole of migrations/20260902090500_catalogue_rpcs.sql (file 6)
+-- the whole of migrations/20260902090900_review.sql (file 10)
+-- the whole of migrations/20260902091100_moderation.sql (file 12)
+commit;
+```
+
+**The order is load-bearing, and so is the one transaction.** The column comes first: file 10's
+`create table if not exists` does not add it to the table the project holds, and file 12's
+`caller_suspended`, a `language sql` function, is checked when it is created and names it. Files 6 and 10
+call file 12's functions — the trigger its filter and its suspension check, `apply_place_edit` its
+`edit_place` — and a function body finds what it calls only when it runs, so file 10 without file 12
+fails every diver's push, at the trigger. In one transaction no push runs between them. The four files
+then go in the order a fresh install has them.
+
+**The word list is a separate paste, and not in this repository**: published, it would tell anyone which
+words to avoid. File 12 creates `flagged_words` empty, and until the list is pasted the filter flags
+nothing. The owner keeps a starter list, English and Czech, outside the repository, reads it through
+first, and pastes it after this section; from then on he edits the list in Studio (`flagged_words`:
+`word`, and `lang` for his own reference). A word is a stem: it flags a text in which a word starts with
+it, whatever the case and the accents.
+
+It can go up before or after a build with #57 is installed; paste it first anyway, as for #54 and #55,
+so that build's first report reaches the queue. A build with #57 on a project without it keeps its
+reports queued on the phone, since nothing answers `report_place` (PGRST202), and reads nobody as
+suspended; its sync and its sign-out are not held. Builds from before #57 keep syncing after it: a
+suspended diver's push still succeeds and their shares come back *Only yours*, their suggestion is
+answered as sent and files nothing, and their late edit stays their own version.
+
+Every statement can be pasted again, so a second paste changes nothing: `add column if not exists`,
+`create table if not exists`, `create index if not exists` and `create schema if not exists` skip what
+exists, the functions and the view are `create or replace` (the view only grows, at its end),
+`enable row level security`, `revoke` and `grant` are idempotent, and `cron.schedule` under a name it has
+given before updates that job to the same values.
+
+Four checks afterwards. Three are queries, each run on its own; the first shows that a diver may report
+and a guest may not:
+
+```sql
+select to_regprocedure('public.report_place(uuid,text,uuid,text,text)') is not null as report_place,
+       has_function_privilege('authenticated', to_regprocedure('public.report_place(uuid,text,uuid,text,text)'), 'execute') as diver_reports,
+       has_function_privilege('anon', to_regprocedure('public.report_place(uuid,text,uuid,text,text)'), 'execute') as guest_reports;
+-- expected: true, true, false
+```
+
+The second is file 10's: in the SQL editor nobody is signed in, so it answers for nobody, and it names
+both keys only once file 10 went up with file 12. Without file 10 it answers `{"trusted": false}` alone.
+
+```sql
+select public.my_standing();
+-- expected: {"trusted": false, "suspended": false}
+```
+
+The third lists the summary's job:
+
+```sql
+select jobname, schedule, command, active
+  from cron.job
+ where jobname = 'ponor-admin-summary';
+-- expected: one row: ponor-admin-summary, 0 6 * * *, select public.send_admin_summary(), true
+```
+
+No row: `pg_cron` or `pg_net` was off when file 12 went up; switch it on and paste file 12 again. An
+error that `cron.job` does not exist: `pg_cron` is off.
+
+The fourth is not a query. The trigger runs as the pushing diver, so `authenticated` holds EXECUTE on two
+functions in schema `moderation`, and the API must not reach that schema, or a diver could post any text
+to the filter and learn the list by trying. Open *Settings → API → Exposed schemas*: it lists `public`
+and `graphql_public`, and nothing else. **Never add `moderation` there.**
+
+The summary itself: `select public.admin_summary();` shows what the next mail will say — null when
+nothing waits, and then no mail goes — and `select public.send_admin_summary();` sends it at once, once
+the three secrets are in; `pg_net` keeps the provider's answer in `net._http_response` for a while. The
+job runs at 06:00 UTC: 07:00 in Prague in winter, 08:00 in summer. *Applying #60*'s check, run after
+this section, names `report_place` among a diver's functions too, and counts 26 that no client calls:
+the eight more are the admin's.
+
+**Proven on a throwaway Postgres 16 + PostGIS 3.4 with Supabase's default privileges reproduced**
+(2026-12-10; the PR records the run). `supabase/tests/run.sh` built a project from files 1–11 as `main`
+had them, with a trusted diver, another diver's site in review and an open suggestion on a public site,
+pasted this section twice (the second paste changed nothing), and the queries answered as above, the
+third with no row, since the throwaway has neither `pg_cron` nor `pg_net` nor Vault. On a project with
+the section pasted without files 11, 6 and 10, `my_standing` answered `{"trusted": false}`. The schema
+afterwards is the one a fresh install of the files gives, and `supabase/tests/moderation.sql` then passed
+on it: reports, suspension, the filter, the admin's functions, and the summary, built, and sent to
+stand-ins for `pg_net` and Vault that record the call instead of making it. What the throwaway cannot
+settle is the schedule itself and Resend's answer; the first morning after the key is in settles both.
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its
@@ -1477,8 +1607,9 @@ The filenames are already in the CLI's `<timestamp>_name.sql` form and sort into
 
 Every statement is `create … if not exists`, `enable row level security` (idempotent), a
 `drop policy if exists` immediately followed by its `create policy`, a `create or replace
-function`, a `create or replace trigger` (files 8 and 10), a `create or replace view` (file 10), or —
-twice in file 6 and twice in file 4 — a `drop function if exists` of a signature that no longer
+function`, a `create or replace trigger` (files 8 and 10), a `create or replace view` (file 12), the
+schedule of file 12's summary — `cron.schedule` under a name it has given before updates that job —
+or, twice in file 6 and twice in file 4, a `drop function if exists` of a signature that no longer
 exists after the first paste. **Pasting any file a second time is a no-op and cannot half-apply.**
 
 The one thing `create or replace function` cannot do is change a **signature**: it refuses a
@@ -1495,7 +1626,7 @@ is shaped for is the likely next one.
 The one thing to know, because it is the opposite of what "idempotent" suggests: `create
 table if not exists` does **not** alter a table that already exists. If you edit file 2
 after applying it, re-running changes nothing. On a throwaway project, `drop table` all
-seventeen this directory creates and start over. On a project with real dives in it, edit the file in place
+twenty this directory creates and start over. On a project with real dives in it, edit the file in place
 (as #31, #39, #44, #63, #58 and #54 did) and put the `alter table` only in the README's *Applying* paste, never in a
 file: the parity readers refuse an `alter table` that is not RLS. Add the column to `src/db/schema.ts` in the
 same commit, or the parity test below goes red, which is what it is for.

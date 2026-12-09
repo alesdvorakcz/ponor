@@ -1044,3 +1044,198 @@ do $$ declare f text; r text; refused int := 0; begin
   assert (select status from public.dive_sites where id = '00000000-0000-0000-0000-000000005771') = 'active', 'a client hid a place';
   assert (select suspended_at is null from public.contributors where user_id = '00000000-0000-0000-0000-0000000057d2'), 'a client suspended a diver';
 end $$;
+
+-- ─── Task 5: the daily summary ───────────────────────────────────────────────────────────
+-- Run as the owner, as the schedule runs it. Every place, suggestion and report below carries an id
+-- under `…-0575-…`. Each case first empties the queue: what earlier cases left waiting (and, in the
+-- upgrade run, the seed's place in review and suggestion) is answered or withdrawn, so the case knows
+-- exactly what waits.
+create function test.empty_queue() returns void language sql as $$
+  update public.reports set status = 'dismissed', closed_at = now(), updated_at = now() where status = 'open';
+  update public.site_edits set status = 'rejected', updated_at = now() where status = 'open';
+  update public.center_edits set status = 'rejected', updated_at = now() where status = 'open';
+  update public.dive_sites set deleted_at = now(), updated_at = now()
+   where status = 'pending' and approved_at is null and deleted_at is null;
+  update public.dive_centers set deleted_at = now(), updated_at = now()
+   where status = 'pending' and approved_at is null and deleted_at is null;
+$$;
+
+\echo case: the summary is null when nothing waits
+do $$ declare d3 uuid := '00000000-0000-0000-0000-0000000057d3';
+  s uuid := '00000000-0000-0000-0575-000000000101'; mine uuid := '00000000-0000-0000-0575-000000000102';
+  gone uuid := '00000000-0000-0000-0575-000000000103'; c uuid := '00000000-0000-0000-0575-000000000104'; begin
+  perform test.empty_queue();
+  assert (select count(*) from public.review_queue) = 0, format('the queue still lists %s', (select jsonb_agg(to_jsonb(q)) from public.review_queue as q));
+  assert public.admin_summary() is null, format('an empty queue is summed up as %s', public.admin_summary());
+  -- What is answered or never waited does not count: a public place, a private one, one withdrawn from
+  -- review, a public centre, closed reports and answered suggestions.
+  perform test.public_site(s, 'Answered Reef');
+  perform test.public_centre(c, 'Answered Diving');
+  insert into public.dive_sites (id, name, location, status, created_by, deleted_at) values
+    (mine, 'Only Mine', test.spot(47.1, 16.1), 'private', d3, null),
+    (gone, 'Withdrawn', test.spot(47.1, 16.1), 'pending', d3, now());
+  insert into public.reports (id, kind, target_id, reported_by, reason, status, closed_at) values
+    ('00000000-0000-0000-0575-0000000001a1', 'site', s, d3, 'spam', 'dismissed', now()),
+    ('00000000-0000-0000-0575-0000000001a2', 'site', s, d3, 'spam', 'acted', now()),
+    ('00000000-0000-0000-0575-0000000001a3', 'centre', c, d3, 'spam', 'closed', now());
+  insert into public.site_edits (id, site_id, suggested_by, fields, status) values
+    ('00000000-0000-0000-0575-0000000001e1', s, d3, '{"max_depth_m": 30}', 'applied'),
+    ('00000000-0000-0000-0575-0000000001e2', s, d3, '{"max_depth_m": 31}', 'rejected');
+  insert into public.center_edits (id, center_id, suggested_by, fields, status) values
+    ('00000000-0000-0000-0575-0000000001e3', c, d3, '{"phone": "+1"}', 'rejected');
+  assert public.admin_summary() is null, format('nothing waiting is summed up as %s', public.admin_summary());
+end $$;
+
+\echo case: it counts reports, places in review, suggestions and flagged items, and names the oldest wait
+do $$ declare d2 uuid := '00000000-0000-0000-0000-0000000057d2'; d3 uuid := '00000000-0000-0000-0000-0000000057d3';
+  s uuid := '00000000-0000-0000-0575-000000000101'; c uuid := '00000000-0000-0000-0575-000000000104';
+  p1 uuid := '00000000-0000-0000-0575-000000000201'; p2 uuid := '00000000-0000-0000-0575-000000000202';
+  e3 uuid := '00000000-0000-0000-0575-0000000002e3'; v jsonb; begin
+  perform test.empty_queue();
+  insert into public.flagged_words (word, lang) values ('kurv', 'cs') on conflict do nothing;
+  -- Two places in review: a clean site, the oldest of all, and a centre with a listed word.
+  insert into public.dive_sites (id, name, location, status, created_by, created_at) values
+    (p1, 'Quiet Cove', test.spot(47.2, 16.2), 'pending', d3, now() - interval '3 days 5 hours');
+  insert into public.dive_centers (id, name, location, status, created_by, created_at) values
+    (p2, 'Kurva Diving', test.spot(47.2, 16.2), 'pending', d3, now() - interval '1 day');
+  -- Two open reports, one with a listed word in its note.
+  insert into public.reports (id, kind, target_id, reported_by, reason, note, created_at) values
+    ('00000000-0000-0000-0575-0000000002a1', 'site', s, d3, 'offensive', 'Kurvy na molu', now() - interval '2 days'),
+    ('00000000-0000-0000-0575-0000000002a2', 'centre', c, d2, 'spam', null, now() - interval '5 hours');
+  -- Three open suggestions, one with a listed word in its note.
+  insert into public.site_edits (id, site_id, suggested_by, fields, note, status, created_at) values
+    ('00000000-0000-0000-0575-0000000002e1', s, d3, '{"name": "Pier Reef"}', 'This is Kurva', 'open', now() - interval '1 hour'),
+    ('00000000-0000-0000-0575-0000000002e2', s, d2, '{"max_depth_m": 30}', null, 'open', now() - interval '2 hours');
+  insert into public.center_edits (id, center_id, suggested_by, fields, status, created_at) values
+    (e3, c, d3, '{"phone": "+1 555"}', 'open', now() - interval '3 hours');
+
+  v := public.admin_summary();
+  assert v = jsonb_build_object(
+    'subject', 'Ponor: 7 waiting for review, 3 flagged',
+    'text', E'Waiting in Ponor''s review queue:\n\n'
+            '- 2 open reports, 1 flagged\n'
+            '- 2 places in review, 1 flagged\n'
+            '- 3 open suggestions, 1 flagged\n\n'
+            'The oldest, a place in review, has waited 3 days.\n'
+            'Flagged: a word from the list is in its text.\n\n'
+            'Read them in Studio''s SQL editor: select * from public.review_queue;'),
+    format('the summary reads %s', v);
+
+  -- One thing waiting, nothing flagged: the words are singular, the others say no, and the flagged
+  -- line goes.
+  perform test.empty_queue();
+  update public.center_edits set status = 'open', created_at = now() - interval '2 hours 10 minutes' where id = e3;
+  v := public.admin_summary();
+  assert v = jsonb_build_object(
+    'subject', 'Ponor: 1 waiting for review',
+    'text', E'Waiting in Ponor''s review queue:\n\n'
+            '- no open reports\n'
+            '- no places in review\n'
+            '- 1 open suggestion\n\n'
+            'The oldest, a suggestion, has waited 2 hours.\n\n'
+            'Read them in Studio''s SQL editor: select * from public.review_queue;'),
+    format('one suggestion is summed up as %s', v);
+
+  -- How long, in the words a morning mail needs.
+  update public.center_edits set created_at = now() - interval '20 minutes' where id = e3;
+  assert public.admin_summary() ->> 'text' like '%has waited less than an hour.%', format('20 minutes read %s', public.admin_summary());
+  update public.center_edits set created_at = now() - interval '1 hour 5 minutes' where id = e3;
+  assert public.admin_summary() ->> 'text' like '%has waited 1 hour.%', format('65 minutes read %s', public.admin_summary());
+  update public.center_edits set created_at = now() - interval '1 day 23 hours' where id = e3;
+  assert public.admin_summary() ->> 'text' like '%has waited 1 day.%', format('47 hours read %s', public.admin_summary());
+  update public.center_edits set created_at = now() - interval '2 days' where id = e3;
+  assert public.admin_summary() ->> 'text' like '%has waited 2 days.%', format('2 days read %s', public.admin_summary());
+  -- A report, the oldest, is named as one.
+  insert into public.reports (id, kind, target_id, reported_by, reason, created_at) values
+    ('00000000-0000-0000-0575-0000000002a3', 'site', s, d3, 'spam', now() - interval '9 days');
+  assert public.admin_summary() ->> 'text' like E'%- 1 open report\n%' and public.admin_summary() ->> 'text' like '%The oldest, a report, has waited 9 days.%',
+    format('a report waiting 9 days reads %s', public.admin_summary());
+  assert public.admin_summary() ->> 'subject' = 'Ponor: 2 waiting for review', format('two waiting are summed up as %s', public.admin_summary());
+end $$;
+
+\echo case: send_admin_summary without the extension or the secrets sends nothing and raises nothing
+do $$ begin
+  assert to_regclass('vault.decrypted_secrets') is null and to_regnamespace('net') is null, 'the harness has Vault or pg_net';
+  -- Something waits (the case above left a suggestion and a report), so there is a summary to send.
+  assert public.admin_summary() is not null, 'nothing waits';
+  perform public.send_admin_summary();
+  perform test.empty_queue();
+  perform public.send_admin_summary();
+end $$;
+
+-- Stand-ins with the names the project's have: pg_net's `net.http_post`, its argument names and
+-- defaults, recording each call instead of sending it, and then Vault's `vault.decrypted_secrets`,
+-- the two columns the function reads. What the real ones do with the call is theirs; what is tested
+-- is the call.
+create schema net;
+create table test.posts (n serial, url text, body jsonb, params jsonb, headers jsonb, timeout_milliseconds integer);
+create function net.http_post(url text, body jsonb default '{}'::jsonb, params jsonb default '{}'::jsonb,
+                              headers jsonb default '{"Content-Type": "application/json"}'::jsonb,
+                              timeout_milliseconds integer default 5000)
+  returns bigint language plpgsql as $$
+declare v_n bigint;
+begin
+  insert into test.posts (url, body, params, headers, timeout_milliseconds)
+    values (url, body, params, headers, timeout_milliseconds) returning test.posts.n into v_n;
+  return v_n;
+end $$;
+
+\echo case: with pg_net but without Vault, nothing is sent and nothing raises
+do $$ begin
+  insert into public.site_edits (id, site_id, suggested_by, fields, status) values
+    ('00000000-0000-0000-0575-0000000003e1', '00000000-0000-0000-0575-000000000101', '00000000-0000-0000-0000-0000000057d3',
+     '{"max_depth_m": 33}', 'open');
+  assert public.admin_summary() is not null, 'nothing waits';
+  perform public.send_admin_summary();
+  assert (select count(*) from test.posts) = 0, 'a summary was posted without Vault';
+end $$;
+
+create schema vault;
+create table vault.decrypted_secrets (name text primary key, decrypted_secret text);
+
+\echo case: with Vault and pg_net, it posts the summary to Resend once, and only with all three secrets
+do $$ declare v jsonb; got test.posts; begin
+  v := public.admin_summary();
+  assert v is not null, 'nothing waits';
+  -- No secret, then two of the three, then the key blank: nothing is sent.
+  perform public.send_admin_summary();
+  insert into vault.decrypted_secrets values ('ponor_summary_to', 'admin@example.test'), ('ponor_summary_from', 'Ponor <summary@example.test>');
+  perform public.send_admin_summary();
+  insert into vault.decrypted_secrets values ('ponor_mail_api_key', '  ');
+  perform public.send_admin_summary();
+  assert (select count(*) from test.posts) = 0, format('a summary was posted without all three secrets: %s', (select jsonb_agg(to_jsonb(p)) from test.posts as p));
+  -- All three, but pg_net gone: nothing raises.
+  update vault.decrypted_secrets set decrypted_secret = 're_test_not_a_key' where name = 'ponor_mail_api_key';
+  alter schema net rename to net_off;
+  perform public.send_admin_summary();
+  alter schema net_off rename to net;
+  -- All three, and pg_net: one post, Resend's shape.
+  perform public.send_admin_summary();
+  assert (select count(*) from test.posts) = 1, format('%s posts, not one', (select count(*) from test.posts));
+  select * into got from test.posts;
+  assert got.url = 'https://api.resend.com/emails', format('posted to %s', got.url);
+  assert got.body = jsonb_build_object('from', 'Ponor <summary@example.test>', 'to', 'admin@example.test',
+                                       'subject', v ->> 'subject', 'text', v ->> 'text'),
+    format('posted %s', got.body);
+  assert got.headers = '{"Authorization": "Bearer re_test_not_a_key", "Content-Type": "application/json"}', format('posted the headers %s', got.headers);
+  -- Nothing waiting: nothing more is sent.
+  perform test.empty_queue();
+  perform public.send_admin_summary();
+  assert (select count(*) from test.posts) = 1, 'a summary of nothing was posted';
+end $$;
+
+\echo case: neither client role reads the summary or sends it
+do $$ declare f text; r text; refused int := 0; begin
+  foreach f in array array['public.admin_summary()', 'public.send_admin_summary()'] loop
+    foreach r in array array['anon', 'authenticated'] loop
+      assert not has_function_privilege(r, f, 'execute'), format('%s may run %s', r, f);
+    end loop;
+  end loop;
+  perform test.as_user('00000000-0000-0000-0000-0000000057d3');
+  if test.refuses('select public.admin_summary()', '42501') then refused := refused + 1; end if;
+  if test.refuses('select public.send_admin_summary()', '42501') then refused := refused + 1; end if;
+  perform test.as_guest();
+  if test.refuses('select public.admin_summary()', '42501') then refused := refused + 1; end if;
+  perform test.as_owner();
+  assert refused = 3, format('%s of 3 client calls refused with 42501', refused);
+end $$;

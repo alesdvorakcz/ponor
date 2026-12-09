@@ -15,11 +15,18 @@ docker run -d --name ponor-pg55 -p 55455:5432 -e POSTGRES_PASSWORD=pg postgis/po
 
 ```sh
 supabase/tests/run.sh fresh supabase/tests/own_versions.sql
-SECTION=55 supabase/tests/run.sh upgrade supabase/tests/own_versions.sql
-SECTION=54 PONOR_PG_CONTAINER=ponor-pg54 supabase/tests/run.sh upgrade supabase/tests/review.sql
+supabase/tests/run.sh fresh supabase/tests/review.sql
 SECTION=60 supabase/tests/run.sh fresh supabase/tests/function_grants.sql
-SECTION=60 supabase/tests/run.sh upgrade supabase/tests/function_grants.sql
+SECTION=57 PONOR_PG_CONTAINER=ponor-pg57 supabase/tests/run.sh fresh supabase/tests/moderation.sql
+SECTION=57 PONOR_PG_CONTAINER=ponor-pg57 supabase/tests/run.sh upgrade supabase/tests/moderation.sql
 ```
+
+**Only the newest section's `upgrade` is current; every `fresh` is.** An upgrade proves a section
+against the files of its own PR: it pastes the section onto `origin/main` and compares the result with
+a fresh install of the working tree. Once a later section changes the files, an earlier section pasted
+onto the newer `main` no longer gives that fresh install, and its run fails on the comparison, rightly.
+So `SECTION=54`, `55` and `60` upgrade runs are records of their PRs (each PR body has its run), and
+since #57 added file 12 none of them can pass; `SECTION=57`'s replaces them.
 
 Two environment variables choose what runs: `PONOR_PG_CONTAINER` (default `ponor-pg55`) is the
 throwaway container, and `SECTION` (default `55`) is the issue whose *Applying #<SECTION>* the upgrade
@@ -28,7 +35,9 @@ pastes. The databases and state files are named after it: `ponor<SECTION>_fresh`
 
 `fresh` drops and creates database `ponor<SECTION>_fresh`, applies `shim.sql` (fake
 `auth.uid()` / `auth.users`, roles `anon` + `authenticated`, Supabase's schema grants
-and default privileges, so revokes are tested for real), then every
+and default privileges, so revokes are tested for real, and an empty `cron.job` for
+*Applying #57*'s check of the schedule: the image has no `pg_cron`, `pg_net` or Vault, so file 12
+schedules nothing and `moderation.sql` makes its own stand-ins for `pg_net` and Vault), then every
 `supabase/migrations/*.sql` in name order, each in one transaction, then the test
 file. It stops on the first failure, names the file, and exits non-zero.
 
