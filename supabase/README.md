@@ -1928,9 +1928,10 @@ next pull brought none; a call without `page_size` still brought all 8,000; a po
 and a page of no rows were refused with `22P02` and `22023`. Then in a simulator, as a guest and signed in
 (DESIGN.md §10).
 
-**The twelfth run, 2026-12-06 (#93).** TODO(owner): [Applying #93](#applying-93-to-a-project-that-already-has-files-19),
-pasted by the owner, then the import run; the owner's own words go here.
+**The twelfth run, 2026-12-06 (#93).** [Applying #93](#applying-93-to-a-project-that-already-has-files-19),
+pasted by the owner, then the import run: the researched texts, their sources and the marks for the places.
 
-**The thirteenth run, 2026-12-07 (#54).** TODO(owner): [Applying #54](#applying-54-to-a-project-that-already-has-files-19),
-all five blocks pasted by the owner, the checks as expected, no place taken off the list; the owner's
-own words go here.
+**The thirteenth run, 2026-12-07 (#54).** [Applying #54](#applying-54-to-a-project-that-already-has-files-19),
+all five blocks pasted by the owner, block 4 before block 5. The checks answered as the section says: after
+block 4, `existing` beside every `active`, `merged` and `hidden` place; after block 5, **6, true, true, true,
+false, false**. No place was taken off the list in block 4.
