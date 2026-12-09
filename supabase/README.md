@@ -36,6 +36,9 @@ project already holds, is [Applying #54](#applying-54-to-a-project-that-already-
 versions; what to paste is [Applying #55](#applying-55-to-a-project-that-already-has-files-110).
 **Paste it before installing a build that has #55**: that build's push names the table, and a server
 without it refuses the whole push (42P01). Builds from before #55 are unaffected after it.
+\#60 revokes every function in files 4, 6, 8 and 9 from `anon` and `authenticated` by name, not only
+from PUBLIC, which on Supabase left both client roles EXECUTE on all of them; what to paste is
+[Applying #60](#applying-60-to-a-project-that-already-has-files-111).
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -548,8 +551,8 @@ RLS, table grants, function privileges, indexes, triggers). On it:
 
 `has_function_privilege('anon', 'public.pull_catalogue(timestamptz, integer, text)', 'execute')` is meant
 to answer **true** (`pull_catalogue(timestamptz)` before #76's paged pulls), as are the twelve other functions file 4 and file 6 grant `anon` by name. **#60** revokes the
-rest — the EXECUTE the project's default privileges give `anon` on every other function — and must leave
-these thirteen and `site_details` alone.
+rest — the EXECUTE the project's default privileges give `anon` on every other function — and leaves
+these thirteen and `site_details` alone ([Applying #60](#applying-60-to-a-project-that-already-has-files-111)).
 
 ### Applying #76 to a project that already has files 1–9
 
@@ -692,7 +695,7 @@ as $$
    where d.site_id = p_site_id;
 $$;
 
-revoke all on function public.site_details(uuid) from public;
+revoke all on function public.site_details(uuid) from public, anon, authenticated;
 grant execute on function public.site_details(uuid) to anon, authenticated;
 commit;
 ```
@@ -1346,6 +1349,75 @@ select bool_and(p.prosrc like '%move_late_versions%') filter (where p.proname = 
 -- expected: true, true, true
 ```
 
+### Applying #60 to a project that already has files 1–11
+
+\#60 closes what `revoke … from public` left open. On Supabase the project's default privileges grant
+`anon` and `authenticated` EXECUTE by name on every function created in `public`, and a revoke from
+PUBLIC does not take that away. Files 4, 6, 8 and 9 revoked only from PUBLIC, so `anon` — the role the
+publishable key inside the app signs in as — could call every function in them, not only the catalogue
+reads a guest is meant to: the owner found it holding EXECUTE on `cap_text_set` (the sixth run below) and
+saw a call to `push_changes` with the publishable key reach the function's own check for a session
+(2026-12-06). Nothing was exposed, because every function a client calls refuses a caller without a
+session unless it is a guest's to call, and the rest are pure functions or triggers; but the files said
+they were closed and were not. Each of the four now revokes every function from
+`public, anon, authenticated` by name before granting it back, as files 10 and 11 already did. Nothing
+else changes: no function body, no table, and no grant a diver or a guest relies on. So the paste is the
+four files whole, in one transaction:
+
+```sql
+begin;
+-- the whole of migrations/20260902090300_sync_rpcs.sql (file 4)
+-- the whole of migrations/20260902090500_catalogue_rpcs.sql (file 6)
+-- the whole of migrations/20260902090700_text_caps.sql (file 8)
+-- the whole of migrations/20260902090800_site_research.sql (file 9)
+commit;
+```
+
+**One transaction, because a guest's function is revoked and granted back.** Inside it nobody else sees
+the moment between the two, so no guest's download or search can fail on it. Builds are unaffected, old
+and new: a signed-in diver keeps every function they called, and a guest the fourteen they called. The
+two trigger functions of file 8 lose `authenticated`'s EXECUTE too, which nothing used: a trigger needs no
+EXECUTE on its function to fire. It can be pasted at any time, and a second paste changes nothing: the
+functions are `create or replace` with the bodies the project already holds, and `revoke`/`grant` are
+idempotent.
+
+One check afterwards. It lists who may call each function in `public` — a guest, only a signed-in diver,
+or no client at all — so a function left open, or a guest's read closed by mistake, shows by name:
+
+```sql
+select string_agg(p.proname, ', ' order by p.proname)
+         filter (where has_function_privilege('anon', p.oid, 'execute')) as a_guest_calls,
+       string_agg(p.proname, ', ' order by p.proname)
+         filter (where has_function_privilege('authenticated', p.oid, 'execute')
+                   and not has_function_privilege('anon', p.oid, 'execute')) as only_a_diver_calls,
+       count(*) filter (where not has_function_privilege('anon', p.oid, 'execute')
+                          and not has_function_privilege('authenticated', p.oid, 'execute')) as no_client_calls
+  from pg_proc as p
+ where p.pronamespace = 'public'::regnamespace;
+-- expected, one row:
+--   a_guest_calls: alt_name_similarity, alt_names_fold, best_alt_name, folded_names, iso_z, name_fold,
+--     name_match_floor, pull_catalogue, search_centers, search_sites, similar_sites, site_details,
+--     sync_row, sync_site
+--   only_a_diver_calls: caller_is_trusted, cap_text_set, delete_account, file_late_edit,
+--     move_late_versions, my_standing, place_value_equal, pull_changes, push_changes,
+--     suggest_center_edit, suggest_site_edit, suggestible_fields, sync_hidden_place_ids,
+--     sync_json_array, sync_reject_unknown_keys, version_home
+--   no_client_calls: 18
+```
+
+Run before the paste, it shows what #60 found: the first column also names `cap_center_text`,
+`cap_site_text`, `cap_text_set`, `pull_changes`, `push_changes`, `sync_json_array` and
+`sync_reject_unknown_keys`, and the third answers 16. After it, a name in the first column beyond those
+fourteen, or in the second beyond those sixteen, is a function the files do not grant that role.
+
+**Proven on a throwaway Postgres 16 + PostGIS 3.4 with Supabase's default privileges reproduced**
+(2026-12-09; the PR records the run). `supabase/tests/run.sh` built a project from files 1–11 as `main`
+had them, pasted this section twice (the second paste changed nothing), and the check answered as above;
+on a project with the section pasted without its four files it answered as before the paste. The schema
+afterwards, every function's privileges included, is the one a fresh install of the files gives, and
+`supabase/tests/function_grants.sql` then called the functions as a guest and as a diver: refused with
+`42501` where the files grant nothing, answered where they grant it.
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its
@@ -1736,6 +1808,14 @@ value is stored and flagged, never rejected), every JSON-array column (`tanks`, 
 every `jsonb` column of a synced table one of them, so another set cannot arrive nullable by being
 left off the list — RLS enabled on all seven tables of file 2, and no client role granted DELETE.
 
+`src/db/functionGrantsParity.test.ts` holds every file, a file added later included, to who may call its
+functions (#60): every function a file creates is revoked in that file from `public, anon, authenticated`
+by name, no revoke on a function names fewer roles, in a file or in this README's `sql` blocks, and the
+only functions granted to `anon`, across all the files, are a guest's fourteen — file 4's download and
+the three functions it renders rows with, file 6's three catalogue reads and their six helpers, and file
+9's `site_details`. Each file's own suite still pins its grants. That the revokes take EXECUTE away, with
+Supabase's default privileges in place, is `supabase/tests/function_grants.sql`'s to show.
+
 **What neither proves:** that this SQL runs. **Nothing in this repository can establish that**
 — the readers are strict on purpose (they throw on anything they have not been taught rather
 than skipping it), but a reader is not a server. That gap was closed from outside, by the owner
@@ -1935,3 +2015,7 @@ pasted by the owner, then the import run: the researched texts, their sources an
 all five blocks pasted by the owner, block 4 before block 5. The checks answered as the section says: after
 block 4, `existing` beside every `active`, `merged` and `hidden` place; after block 5, **6, true, true, true,
 false, false**. No place was taken off the list in block 4.
+
+**The fourteenth run, 2026-12-09 (#55).** [Applying #55](#applying-55-to-a-project-that-already-has-files-110),
+pasted by the owner after its PR merged: files 11, 4, 6 and 10 in one transaction. All four checks answered as
+the section says.
