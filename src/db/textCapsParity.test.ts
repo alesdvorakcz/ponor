@@ -134,16 +134,17 @@ describe('who runs file 8\'s functions (DESIGN.md §5)', () => {
     }
   });
 
-  it('revokes every function from PUBLIC and grants only cap_text_set, to authenticated', () => {
-    // The triggers fire as the pushing diver (push_changes is `security invoker`), and the trigger
-    // functions call `cap_text_set` as that role, so it alone needs EXECUTE back. A trigger function
-    // itself is never called by a client: Postgres refuses to call one outside a trigger.
+  it('revokes every function from public, anon and authenticated, and grants only cap_text_set, to authenticated', () => {
+    // By name, not only `from public`: on Supabase the project's default privileges grant both client
+    // roles EXECUTE on every new function (#60). The triggers fire as the pushing diver (push_changes
+    // is `security invoker`), and the trigger functions call `cap_text_set` as that role, so it alone
+    // needs EXECUTE back. A trigger function needs no grant to fire.
     for (const declared of sql.functions) {
       const types = splitTopLevel(declared.args)
         .map((arg) => arg.trim().split(/\s+/).slice(1).join(' '))
         .filter((type) => type !== '')
         .join(', ');
-      expect(statements).toContain(`revoke all on function ${declared.name}(${types}) from public`);
+      expect(statements).toContain(`revoke all on function ${declared.name}(${types}) from public, anon, authenticated`);
     }
     expect(statements.filter((statement) => statement.startsWith('grant '))).toEqual([
       'grant execute on function public.cap_text_set(jsonb, integer, integer) to authenticated',

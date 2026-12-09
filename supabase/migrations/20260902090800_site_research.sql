@@ -32,7 +32,8 @@
 --      · it names every key it returns rather than `to_jsonb(row)`, so a column added here later
 --        stays on the server until somebody adds it to the document on purpose;
 --      · an empty search_path, every name qualified.
---    `anon` gets EXECUTE by name below. That is intended, not #60's default-privilege leak.
+--    `anon` gets EXECUTE by name below, after a revoke from every client role by name (#60): a
+--    guest's grant is a decision written here, never the project's default privileges.
 --
 -- 3. NO PHONE WRITES IT, SO NO TRIGGER CUTS IT. #59's caps exist because one client could make every
 --    phone download megabytes. Here the writer is #92's import, whose schema holds every text to its
@@ -229,5 +230,5 @@ as $$
                     and (s.approved_at is not null or s.created_by = (select auth.uid())));
 $$;
 
-revoke all on function public.site_details(uuid) from public;
+revoke all on function public.site_details(uuid) from public, anon, authenticated;
 grant execute on function public.site_details(uuid) to anon, authenticated;
