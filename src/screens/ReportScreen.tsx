@@ -102,7 +102,7 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
           const { country, region } = regionLineParts(place as DiveSite, regions.byId);
           return formatRegionLine(country, region?.name ?? null);
         })()
-      : place.country;
+      : formatRegionLine(place.country, null);
   const name = place.name ?? (kind === 'site' ? unnamedSite() : unnamedCenter());
 
   const send = async () => {

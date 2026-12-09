@@ -746,11 +746,14 @@ describe('a center’s state and the top row', () => {
 
   it('shows a public center Suggest a correction and no card', async () => {
     mockViewer.mockReturnValue(ME);
+    mockUseDiveCenters.mockReturnValue(catalogueState([centre({ country: 'HR' })]));
     await show();
     expect(screen.queryByText('In review')).toBeNull();
     expect(screen.queryByText('Only yours')).toBeNull();
     await press('More actions');
     expect(screen.getByRole('button', { name: 'Report this centre' })).toBeTruthy();
+    // The sheet's meta line names the country, not its code.
+    expect(screen.getByText('Croatia')).toBeTruthy();
     await press('Suggest a correction');
     expect(router.push).toHaveBeenCalledWith('/center/c1/suggest');
   });

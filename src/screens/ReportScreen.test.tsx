@@ -87,7 +87,7 @@ it('a centre shows its country under the name', async () => {
   mockRow.mockReturnValue({ place: centre(), resolved: true });
   await render(<ReportScreen kind="center" id="c1" />);
   expect(screen.getByText('Dive Shop')).toBeTruthy();
-  expect(screen.getByText('HR')).toBeTruthy();
+  expect(screen.getByText('Croatia')).toBeTruthy();
   expect(screen.getByText('Report this centre')).toBeTruthy();
 });
 
