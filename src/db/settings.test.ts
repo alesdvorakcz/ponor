@@ -9,12 +9,16 @@ import {
   readDivesBefore,
   readLanguage,
   readOpenFormGroups,
+  readSuspended,
   readTrusted,
   readUnitSystem,
   setDivesBefore,
   setLanguage,
   setOpenFormGroups,
+  setSuspended,
   setTrusted,
+  suspendedQuery,
+  forgetSuspended,
   setUnitSystem,
   trustedQuery,
   unitSystemQuery,
@@ -419,5 +423,25 @@ describe('the diver’s standing (#54)', () => {
 
   it('reads an unreadable value as not trusted', () => {
     expect(readTrusted([{ key: 'trusted', value: 'maybe' }])).toBe(false);
+  });
+});
+
+describe('the diver’s suspension (#57)', () => {
+  it('no answer yet reads not suspended', async () => {
+    expect(readSuspended(await suspendedQuery(db))).toBe(false);
+  });
+
+  it('keeps the last answer, either way, and forgets it', async () => {
+    await setSuspended(db, true);
+    expect(readSuspended(await suspendedQuery(db))).toBe(true);
+    await setSuspended(db, false);
+    expect(readSuspended(await suspendedQuery(db))).toBe(false);
+    await setSuspended(db, true);
+    await forgetSuspended(db);
+    expect(readSuspended(await suspendedQuery(db))).toBe(false);
+  });
+
+  it('reads an unreadable value as not suspended', () => {
+    expect(readSuspended([{ key: 'suspended', value: 'maybe' }])).toBe(false);
   });
 });

@@ -440,3 +440,35 @@ export async function setTrusted(db: Db, trusted: boolean): Promise<void> {
 export async function forgetTrusted(db: Db): Promise<void> {
   await db.delete(settings).where(eq(settings.key, TRUSTED_KEY));
 }
+
+/**
+ * Whether the server has switched this diver's sharing off (#57) — the answer `my_standing` last gave,
+ * kept so the share sheets can say, offline, that what the diver adds stays theirs. Like the standing
+ * above, a fact about the account that `forgetSuspended` takes with a sign-out.
+ */
+const SUSPENDED_KEY = 'suspended';
+
+/** The `suspended` row as a builder, for `useLiveQuery`. */
+export function suspendedQuery(db: Db) {
+  return db.select().from(settings).where(eq(settings.key, SUSPENDED_KEY));
+}
+
+/** **Not suspended** when the row is absent or says anything but `'true'` (an older server never says). */
+export function readSuspended(rows: unknown[]): boolean {
+  const row = rows[0] as { value?: unknown } | undefined;
+  return row?.value === 'true';
+}
+
+/** Keeps the server's latest answer about whether this diver is suspended. */
+export async function setSuspended(db: Db, suspended: boolean): Promise<void> {
+  const value = suspended ? 'true' : 'false';
+  await db
+    .insert(settings)
+    .values({ key: SUSPENDED_KEY, value })
+    .onConflictDoUpdate({ target: settings.key, set: { value } });
+}
+
+/** Forgets the suspension — it belongs to the account, so a sign-out takes it (§7.4). */
+export async function forgetSuspended(db: Db): Promise<void> {
+  await db.delete(settings).where(eq(settings.key, SUSPENDED_KEY));
+}

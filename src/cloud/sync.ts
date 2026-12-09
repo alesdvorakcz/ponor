@@ -60,7 +60,7 @@ import {
   tombstoneAllPlaceVersions,
 } from '../db/placeVersions';
 import { applyPulledRegions } from '../db/regions';
-import { setTrusted } from '../db/settings';
+import { setSuspended, setTrusted } from '../db/settings';
 import { countQueuedSuggestions } from '../db/suggestionQueue';
 import { certifications, diveCenters, diveRegions, diveSamples, diveSites, dives, gearItems, placeVersions } from '../db/schema';
 import {
@@ -76,6 +76,7 @@ import {
   recordPullPosition,
 } from '../db/syncState';
 import type { Db } from '../db/types';
+import { sendQueuedReports } from './reports';
 import { sendQueuedSuggestions } from './suggestions';
 import type { DiveRegion } from '../domain/types';
 
@@ -516,14 +517,18 @@ async function call(
 }
 
 /**
- * Whether the server counts this diver as trusted (#54), or `null` when it could not say — any
- * failure at all, because the answer is a convenience for a line of text and must never cost a
- * sync cycle.
+ * What the server says of this diver (#54, #57): whether they are trusted and whether their sharing is
+ * switched off — or `null` when it could not say, any failure at all, because the answer is a
+ * convenience for a line of text and must never cost a sync cycle. **`suspended` absent or not a
+ * boolean is false**: a server without *Applying #57* answers `trusted` alone.
  */
-export async function fetchStanding(client: SupabaseClient): Promise<boolean | null> {
+export async function fetchStanding(
+  client: SupabaseClient,
+): Promise<{ trusted: boolean; suspended: boolean } | null> {
   try {
     const envelope = await call(client, STANDING_RPC, {});
-    return typeof envelope.trusted === 'boolean' ? envelope.trusted : null;
+    if (typeof envelope.trusted !== 'boolean') return null;
+    return { trusted: envelope.trusted, suspended: envelope.suspended === true };
   } catch {
     return null;
   }
@@ -1064,10 +1069,15 @@ export async function syncNow(
   // After the push, so a place it just made public takes a suggestion at once, and before the pull. A
   // retryable failure throws here: the cycle fails as a failed push does and the back-off retries (#54).
   await sendQueuedSuggestions(db, client);
+  // Never throws, and never counted as owed: a report is not part of the logbook (#57).
+  await sendQueuedReports(db, client);
   // After the push so a place the diver just sent is judged by the standing they hold now;
   // a failed call keeps the last answer rather than failing the cycle.
-  const trusted = await fetchStanding(client);
-  if (trusted !== null) await setTrusted(db, trusted);
+  const standing = await fetchStanding(client);
+  if (standing !== null) {
+    await setTrusted(db, standing.trusted);
+    await setSuspended(db, standing.suspended);
+  }
   const pulled = await pullChanges(db, client, stop);
   return { pushed, pulled };
 }

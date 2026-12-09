@@ -48,7 +48,8 @@ import {
   recordPull,
   recordPullPosition,
 } from '../db/syncState';
-import { readTrusted, setTrusted, trustedQuery } from '../db/settings';
+import { readSuspended, readTrusted, setTrusted, suspendedQuery, trustedQuery } from '../db/settings';
+import { queuedReports, queueReport } from '../db/reportQueue';
 import { dropQueuedSuggestion, queueSuggestion, queuedSuggestions } from '../db/suggestionQueue';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { groupDivesByPlace } from '../domain/mapSites';
@@ -64,6 +65,7 @@ import {
 import { createLocalLogbook } from './localLogbook';
 import {
   countUnsyncedRows,
+  fetchStanding,
   fromWireRow,
   PULL_CATALOGUE_RPC,
   PULL_PAGE_SIZE,
@@ -1050,6 +1052,40 @@ describe('a whole cycle (§4.1, §7)', () => {
     server.trusted.delete(server.uid);
     await syncNow(db, client);
     expect(readTrusted(await trustedQuery(db))).toBe(false);
+  });
+
+  /** #57: the standing says whether the diver is suspended too; an old server says only `trusted`. */
+  it('fetchStanding reads suspended; absent or not a boolean is false', async () => {
+    const answering = (data: unknown) => ({ rpc: async () => ({ data, error: null }) }) as unknown as SupabaseClient;
+    await expect(fetchStanding(answering({ trusted: true, suspended: true }))).resolves.toEqual({ trusted: true, suspended: true });
+    await expect(fetchStanding(answering({ trusted: false }))).resolves.toEqual({ trusted: false, suspended: false });
+    await expect(fetchStanding(answering({ trusted: true, suspended: 'yes' }))).resolves.toEqual({ trusted: true, suspended: false });
+    await expect(fetchStanding(answering({ suspended: true }))).resolves.toBeNull();
+    await expect(fetchStanding(answering({ trusted: 1 }))).resolves.toBeNull();
+  });
+
+  it('syncNow stores a suspension, and clears it', async () => {
+    const suspending = { rpc: async (rpc: string, args: Record<string, unknown>) =>
+      rpc === 'my_standing' ? { data: { trusted: true, suspended: true }, error: null } : client.rpc(rpc, args) } as unknown as SupabaseClient;
+    await syncNow(db, suspending);
+    expect(readSuspended(await suspendedQuery(db))).toBe(true);
+    expect(readTrusted(await trustedQuery(db))).toBe(true);
+
+    await syncNow(db, client);
+    expect(readSuspended(await suspendedQuery(db))).toBe(false);
+  });
+
+  it('syncNow succeeds when report_place is missing, and keeps the report', async () => {
+    await queueReport(db, { kind: 'site', placeId: 'a-public-site', reason: 'spam', note: null });
+    const unpasted = { rpc: async (rpc: string, args: Record<string, unknown>) =>
+      rpc === 'report_place'
+        ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }
+        : client.rpc(rpc, args) } as unknown as SupabaseClient;
+
+    await expect(syncNow(db, unpasted)).resolves.toEqual({ pushed: 0, pulled: 0 });
+
+    expect(await queuedReports(db)).toHaveLength(1);
+    expect(await countUnsyncedRows(db)).toBe(0);
   });
 
   it('a failed standing call keeps the last answer and does not fail the cycle', async () => {
