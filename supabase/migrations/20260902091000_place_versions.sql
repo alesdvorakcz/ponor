@@ -135,10 +135,11 @@ grant execute on function public.place_value_equal(text, jsonb, jsonb) to authen
 -- suggestion ended: a suggestion marks the fields of the sender's version it proposes (file 6),
 -- applying or declining it takes its marks away (file 10), and so does deleting it (a trigger). A late
 -- edit of a place that went public becomes the editor's version, waiting (file 10's
--- `file_late_edit`), and a merge moves versions to the survivor (`merge_place`). Whenever a public
--- place changes, by any of those or by hand, a version's field that now equals the place's value
--- folds away, and whenever a version is written, a field it holds equal to the place's value is
--- not stored (the two triggers at the end).
+-- `file_late_edit`) — on nothing, when a suspended diver's files no suggestion (#57) — and a merge
+-- moves versions to the survivor (`merge_place`). Whenever a public place changes, by any of those
+-- or by hand, a version's field that now equals the place's value folds away, and whenever a
+-- version is written, a field it holds equal to the place's value is not stored (the two triggers
+-- at the end).
 --
 -- THE POSITION IS ONE VALUE. A version holds it as the `latitude` / `longitude` pair, and the
 -- phone reads a version holding one of the two as no position of the diver's. So the pair is
@@ -324,6 +325,9 @@ $$;
 -- A place merged away — a diver's own new place the admin found to be a duplicate, edited on their
 -- phone before the merge reached it — has its version at the survivor (`version_home`); the edit
 -- itself stays filed on the merged place, as #54 files it, and closing it clears the marks there.
+-- No suggestion (`p_edit` null: a suspended diver's late edit files none, #57) is nothing to wait
+-- on: no late field is marked, and a mark one of them held goes, since it was for an older value.
+-- A mark is never null: the phone reads any mark as waiting, and no suggestion closing would clear it.
 create or replace function public.write_late_version(
   p_user uuid, p_kind text, p_place uuid, p_fields jsonb, p_edit uuid
 )
@@ -337,6 +341,7 @@ declare
   v_fields jsonb := p_fields;
   v_place jsonb;
   v_marks jsonb;
+  v_unmarked text[] := '{}';
 begin
   if jsonb_typeof(v_fields) is distinct from 'object' or v_fields = '{}'::jsonb then
     return;
@@ -354,7 +359,12 @@ begin
       'longitude', coalesce(v_fields -> 'longitude', v_place -> 'longitude'));
   end if;
 
-  select jsonb_object_agg(k.key, to_jsonb(p_edit)) into v_marks from jsonb_object_keys(v_fields) as k(key);
+  if p_edit is null then
+    v_marks := '{}'::jsonb;
+    v_unmarked := array(select jsonb_object_keys(v_fields));
+  else
+    select jsonb_object_agg(k.key, to_jsonb(p_edit)) into v_marks from jsonb_object_keys(v_fields) as k(key);
+  end if;
 
   insert into public.place_versions as t (id, user_id, kind, fields, waiting)
     values (public.version_home(p_place), p_user, p_kind, v_fields, v_marks)
@@ -362,7 +372,8 @@ begin
       kind = excluded.kind,
       fields = (case when t.deleted_at is null and jsonb_typeof(t.fields) = 'object' then t.fields else '{}'::jsonb end)
                || excluded.fields,
-      waiting = (case when t.deleted_at is null and jsonb_typeof(t.waiting) = 'object' then t.waiting else '{}'::jsonb end)
+      waiting = ((case when t.deleted_at is null and jsonb_typeof(t.waiting) = 'object' then t.waiting else '{}'::jsonb end)
+                 - v_unmarked)
                 || excluded.waiting,
       updated_at = now(),
       deleted_at = null;

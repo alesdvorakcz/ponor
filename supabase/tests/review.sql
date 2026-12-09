@@ -351,16 +351,16 @@ do $$ declare u uuid := test.diver('a3000000-0000-0000-0000-000000000011'); v uu
   assert public.is_trusted(u), 'a null trust did not fall back to the count';
 end $$;
 
-\echo case: my_standing tells the caller whether they are trusted, and nothing else
+\echo case: my_standing tells the caller whether they are trusted and (#57) suspended, and nothing else
 do $$ declare answer jsonb; begin
   perform test.as_user('a3000000-0000-0000-0000-000000000004');
   answer := public.my_standing();
   perform test.as_owner();
-  assert answer = '{"trusted": true}'::jsonb, format('a trusted diver''s standing reads %s', answer);
+  assert answer = '{"trusted": true, "suspended": false}'::jsonb, format('a trusted diver''s standing reads %s', answer);
   perform test.as_user('a3000000-0000-0000-0000-000000000001');
   answer := public.my_standing();
   perform test.as_owner();
-  assert answer = '{"trusted": false}'::jsonb, format('an untrusted diver''s standing reads %s', answer);
+  assert answer = '{"trusted": false, "suspended": false}'::jsonb, format('an untrusted diver''s standing reads %s', answer);
 end $$;
 
 \echo case: the review tables and the trust functions are closed to clients
@@ -1395,7 +1395,7 @@ do $$ declare u uuid := test.diver('a7000000-0000-0000-0000-000000000010'); stan
   perform test.as_user(u);
   standing := public.my_standing();
   perform test.as_owner();
-  assert standing = '{"trusted": true}'::jsonb, format('a diver with three approvals is told %s', standing);
+  assert standing = '{"trusted": true, "suspended": false}'::jsonb, format('a diver with three approvals is told %s', standing);
   insert into public.contributors (user_id, trust) values (u, 'never');
   assert not public.is_trusted(u), 'trust never did not override three approvals';
 end $$;

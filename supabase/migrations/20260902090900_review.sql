@@ -9,14 +9,17 @@
 --   review_settings        how many approvals through review make a diver trusted (default 3)
 --   approvals_through_review(uuid)
 --                          how many of a diver's places the admin approved — what trust counts
---   is_trusted(uuid)       that rule, for any diver — the owner's, granted to nobody
+--   is_trusted(uuid)       that rule, for any diver — the owner's, granted to nobody; a suspended
+--                          diver (#57) is trusted by no rule
 --   caller_is_trusted()    the same answer for the caller alone — the one door to it a diver has
---   my_standing()          `{ "trusted": … }` for the phone, which words its sharing sheet by it
+--   my_standing()          `{ "trusted": …, "suspended": … }` for the phone, which words its sharing
+--                          sheet by it
 --   place_review_status()  the trigger that reads a pushed `status` as a wish
 --   sync_hidden_place_ids  which pushed ids are places the pusher may not see, so the push leaves
 --                          them out instead of failing on them
 --   file_late_edit         files the push's late edit of a place the pusher may not change, as the
---                          owner: no client role writes the suggestion tables
+--                          owner: no client role writes the suggestion tables; a suspended diver's
+--                          (#57) files nothing and is only their own version
 --   approve_place, reject_place, merge_place, apply_place_edit, reject_place_edit, erase_place
 --                          the admin's six actions, run in Studio until #56 — granted to nobody
 --   review_queue           the view the admin works from: places in review, open suggestions
@@ -37,9 +40,12 @@
 -- 3. THE WISH. `private` keeps the place to its creator. Every other value is a share: `pending`
 --    from this build, `active` from builds ≤ 16 (which told a guest their place "joins the community
 --    map when you sign in"), a word this server does not know, or none. A share without a position
---    stays `private` (a place nobody can find on a map is not offered to everyone); a share of a
---    place the admin rejected goes back to review, trusted or not, so trust never overrules a
---    rejection; a trusted diver's share is public at once; any other share is `pending`.
+--    stays `private` (a place nobody can find on a map is not offered to everyone); so does a
+--    suspended diver's (#57), on every build, an old one that never heard of suspension included,
+--    which shows the place *Only yours* once its push answers; a share of a place the admin
+--    rejected goes back to review, trusted or not, so trust never overrules a rejection; a trusted
+--    diver's share is public at once, unless a word on the admin's list is in its text (#57: file
+--    12's filter), and then it waits in review like anyone's; any other share is `pending`.
 --
 -- 4. A PUBLIC PLACE IS NEVER CHANGED BY A CLIENT'S STATUS. A held row that is public
 --    (`approved_at` set) or was merged or hidden keeps the status the server holds. push_changes
@@ -62,9 +68,18 @@
 -- creator is the diver, `approved_at` set and `approved_via = 'review'`. A merge is not an
 -- approval, and a trusted diver's own instant-public places (`'trusted'`), imported ones
 -- (`'import'`) and the places public before #54 (`'existing'`) do not count. The admin can say
--- `always` or `never` in `contributors.trust`, whatever the count, which matters once moderation
--- (#57) can take trust away. Both tables are the admin's, edited in Studio; a missing settings row
--- means 3, so the rule holds before anyone writes one.
+-- `always` or `never` in `contributors.trust`, whatever the count, and a suspension (#57,
+-- `suspended_at`) outranks both: a suspended diver is not trusted. Both tables are the admin's,
+-- edited in Studio; a missing settings row means 3, so the rule holds before anyone writes one.
+--
+-- FILE 12 COMES AFTER THIS FILE (#57). The trigger, `my_standing` and `file_late_edit` call
+-- moderation's functions (`moderation.caller_suspended`, `moderation.place_flagged`), which file 12
+-- creates, and a fresh build runs the files in order. A `language sql` body is checked when it is
+-- created, a `plpgsql` one when it runs, so every function here that names file 12 is `plpgsql`;
+-- `is_trusted` is too, since it reads `contributors.suspended_at`, which a project from before #57
+-- gains from *Applying #57*'s `alter table` and not from the `create table if not exists` below.
+-- Until file 12 is there, those functions fail when they run, and the trigger with them fails every
+-- push: *Applying #57* pastes the two in one transaction.
 --
 -- RE-RUNNING: `create table if not exists`, the idempotent RLS statements, `create or replace
 -- function`, `create or replace trigger` and `create or replace view`, so pasting this file twice
@@ -133,19 +148,31 @@ $$;
 -- diver's approved places whatever RLS lets the caller see. That makes it the kind of function
 -- that must take no caller's word for whose answer it gives, so it is granted to nobody: the
 -- admin calls it in Studio, and a diver reaches it only through `caller_is_trusted`.
+-- A suspended diver (#57) is not trusted, whatever `trust` says or the count: suspension is the
+-- admin's later and stronger word. `plpgsql` for the header's reason (file 12 comes after).
 create or replace function public.is_trusted(p_user uuid)
   returns boolean
-  language sql
+  language plpgsql
   stable
   security definer
   set search_path = ''
 as $$
-  select case (select c.trust from public.contributors as c where c.user_id = p_user)
+declare
+  v_trust text;
+  v_suspended boolean;
+begin
+  select c.trust, c.suspended_at is not null into v_trust, v_suspended
+    from public.contributors as c where c.user_id = p_user;
+  if v_suspended then
+    return false;
+  end if;
+  return case v_trust
     when 'always' then true
     when 'never' then false
     else public.approvals_through_review(p_user)
        >= coalesce((select r.trusted_after_approvals from public.review_settings as r order by r.id limit 1), 3)
   end;
+end;
 $$;
 
 
@@ -166,17 +193,22 @@ $$;
 
 -- ─── my_standing — what the phone learns ─────────────────────────────────────────────────
 --
--- `{ "trusted": true | false }` and nothing more: not the count, not the admin's note. The phone
--- asks on each sync and keeps the last answer, so a trusted diver is told their place goes public
--- at once. `volatile`, as every function a client calls in files 4 and 6: supabase-js posts.
+-- `{ "trusted": true | false, "suspended": true | false }` and nothing more: not the count, not
+-- the admin's note, not why. The phone asks on each sync and keeps the last answer, so a trusted
+-- diver is told their place goes public at once, and a suspended one (#57) that sharing is off for
+-- their account. A build from before #57 reads `trusted` alone and ignores the rest; a suspended
+-- diver is never trusted, so it offers them no public-at-once either. `volatile`, as every
+-- function a client calls in files 4 and 6: supabase-js posts. `plpgsql` because it names file 12.
 create or replace function public.my_standing()
   returns jsonb
-  language sql
+  language plpgsql
   volatile
   security invoker
   set search_path = ''
 as $$
-  select jsonb_build_object('trusted', public.caller_is_trusted());
+begin
+  return jsonb_build_object('trusted', public.caller_is_trusted(), 'suspended', moderation.caller_suspended());
+end;
 $$;
 
 
@@ -186,6 +218,14 @@ $$;
 -- trigger on the proposed row and then the BEFORE UPDATE trigger on the update; the second sees
 -- the held row as `old` and decides, and the first's answer only reaches it as the wish (a share
 -- stays a share and a keep a keep, so it decides the same). A null status is a share.
+--
+-- The wish is read in this order (#57): a keep or no position → `private`; a suspended diver →
+-- `private`; rejected before → `pending`; trusted → `pending` when a listed word is in the row's
+-- text, else public at once; anyone else → `pending`. The filter runs for a trusted share only,
+-- the one path on which a text would reach everyone unseen; anywhere else the admin reads the
+-- place before anyone does. It refuses nothing and says nothing: the place waits, as any place
+-- in review does, and no diver learns which word sent it there. Both of file 12's functions run as
+-- their owner and are granted to `authenticated`, as whom this runs.
 create or replace function public.place_review_status()
   returns trigger
   language plpgsql
@@ -224,12 +264,18 @@ begin
 
   if new.status = 'private' or new.location is null then
     new.status := 'private';
+  elsif moderation.caller_suspended() then
+    new.status := 'private';
   elsif new.rejected_at is not null then
     new.status := 'pending';
   elsif public.caller_is_trusted() then
-    new.status := 'active';
-    new.approved_at := now();
-    new.approved_via := 'trusted';
+    if moderation.place_flagged(to_jsonb(new)) then
+      new.status := 'pending';
+    else
+      new.status := 'active';
+      new.approved_at := now();
+      new.approved_via := 'trusted';
+    end if;
   else
     new.status := 'pending';
   end if;
@@ -300,6 +346,12 @@ $$;
 -- A direct call can do no more than a crafted push can — file a `late edit` under the caller's own
 -- name on a place held for them, which `apply_place_edit` writes only onto a live `active` place — so
 -- it adds noise to the queue at worst.
+--
+-- A SUSPENDED DIVER'S LATE EDIT FILES NOTHING (#57). The checks above still hold it, since the
+-- version takes only what a suggestion may say; then no suggestion is filed, and the edit is only
+-- the diver's own version, written with no suggestion to wait on (`v_edit` stays null, which file
+-- 11 reads as nothing waiting). So the push succeeds on every build, the edit stays on the diver's
+-- phone, and nobody else sees it.
 create or replace function public.file_late_edit(p_kind text, p_place_id uuid, p_fields jsonb)
   returns void
   language plpgsql
@@ -350,17 +402,19 @@ begin
     raise exception 'file_late_edit: no % % held for the caller', p_kind, p_place_id using errcode = '23503';
   end if;
 
-  if p_kind = 'site' then
-    insert into public.site_edits (site_id, suggested_by, fields, note, origin)
-      values (p_place_id, v_uid, p_fields, null, 'late edit') returning id into v_edit;
-  else
-    insert into public.center_edits (center_id, suggested_by, fields, note, origin)
-      values (p_place_id, v_uid, p_fields, null, 'late edit') returning id into v_edit;
+  if not moderation.caller_suspended() then
+    if p_kind = 'site' then
+      insert into public.site_edits (site_id, suggested_by, fields, note, origin)
+        values (p_place_id, v_uid, p_fields, null, 'late edit') returning id into v_edit;
+    else
+      insert into public.center_edits (center_id, suggested_by, fields, note, origin)
+        values (p_place_id, v_uid, p_fields, null, 'late edit') returning id into v_edit;
+    end if;
   end if;
 
   -- #55: the edit also becomes the caller's own version of the place, waiting on this suggestion
-  -- (file 11), so it does not vanish from their phone when the push answers the held row. The
-  -- version speaks the phone's word for a centre.
+  -- (file 11), so it does not vanish from their phone when the push answers the held row; with
+  -- none filed (#57), waiting on nothing. The version speaks the phone's word for a centre.
   perform public.write_late_version(v_uid, case p_kind when 'centre' then 'center' else p_kind end, p_place_id, p_fields, v_edit);
 end;
 $$;
@@ -850,7 +904,8 @@ select q.item, q.kind, q.place_id, q.edit_id, q.name, q.diver, q.approvals, q.re
 -- `caller_is_trusted`, because the trigger calls it as the pushing diver, `sync_hidden_place_ids`
 -- and `file_late_edit`, because push_changes calls them as the pushing diver, and `my_standing`.
 -- Firing a trigger needs no EXECUTE on its function; `is_trusted`, the count, the admin's six
--- functions and the queue stay the owner's.
+-- functions and the queue stay the owner's. The two of file 12's functions that the trigger,
+-- `my_standing` and `file_late_edit` call as the diver (#57) are granted there.
 revoke all on function public.approvals_through_review(uuid) from public, anon, authenticated;
 revoke all on function public.is_trusted(uuid) from public, anon, authenticated;
 revoke all on function public.caller_is_trusted() from public, anon, authenticated;

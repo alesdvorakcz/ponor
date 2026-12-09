@@ -53,6 +53,7 @@ const SYNC_FILE = '20260902090300_sync_rpcs.sql';
 const SCHEMA_FILE = '20260902090100_schema.sql';
 const REVIEW_FILE = '20260902090900_review.sql';
 const VERSIONS_FILE = '20260902091000_place_versions.sql';
+const MODERATION_FILE = '20260902091100_moderation.sql';
 const EXTENSIONS_FILE = '20260902090000_extensions.sql';
 
 const rpc = parseFunctionSql(readMigrationFile(CATALOGUE_FILE));
@@ -179,7 +180,7 @@ const OTHER_ALIASES: Record<string, Record<string, string>> = {
 };
 
 /** Schemas, as opposed to row aliases. Their names are checked by their own test below. */
-const SCHEMA_QUALIFIERS = ['public', 'auth', 'extensions', 'pg_catalog'];
+const SCHEMA_QUALIFIERS = ['public', 'auth', 'extensions', 'pg_catalog', 'moderation'];
 
 /** Every `<qualifier>.<name>` in a body, literals emptied first so data cannot look like code. */
 function qualifiers(body: string): string[] {
@@ -1242,6 +1243,20 @@ describe('the names these functions use exist (DESIGN.md §6)', () => {
       qualifiedReferences(withoutLiterals(declared.body), 'auth'),
     );
     expect([...new Set(authNames)].sort()).toEqual(['uid', 'users']);
+
+    // `moderation` is file 12's (#57), which comes after this file: the suggest functions ask it
+    // whether the caller is suspended, found when they run. What they name must be a function that
+    // file 12 declares, and granted to the diver they run for.
+    const moderationFile = readMigrationFile(MODERATION_FILE);
+    const moderationFunctions = [...moderationFile.matchAll(/^create or replace function moderation\.([a-z_]+)\(/gm)].map(
+      (match) => match[1] as string,
+    );
+    const moderationNames = rpc.functions.flatMap((declared) =>
+      qualifiedReferences(withoutLiterals(declared.body), 'moderation'),
+    );
+    expect([...new Set(moderationNames)].sort()).toEqual(['caller_suspended']);
+    expect(moderationFunctions).toContain('caller_suspended');
+    expect(moderationFile).toContain('grant execute on function moderation.caller_suspended() to authenticated;');
   });
 
   it('every alias declaration names a real table and a reason (§4.1)', () => {

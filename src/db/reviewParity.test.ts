@@ -104,7 +104,20 @@ describe('file 10 keeps the review on the server (#54)', () => {
     expect(fn('public.caller_is_trusted').attributes).toContain('security definer');
     expect(fn('public.caller_is_trusted').body).toBe('select public.is_trusted(auth.uid());');
     expect(fn('public.my_standing').attributes).toContain('security invoker');
-    expect(fn('public.my_standing').body).toBe("select jsonb_build_object('trusted', public.caller_is_trusted());");
+    expect(fn('public.my_standing').body).toBe(
+      "begin return jsonb_build_object('trusted', public.caller_is_trusted(), 'suspended', moderation.caller_suspended()); end;",
+    );
+  });
+
+  it('reads file 12 only from plpgsql, which finds a name when it runs (#57)', () => {
+    // A fresh build runs the files in order, and a `language sql` body is checked when it is
+    // created: one that named `moderation.*` (file 12) would fail the build. `is_trusted` is plpgsql
+    // too, for `contributors.suspended_at`, which a project from before #57 gains by `alter table`.
+    const naming = sql.functions.filter((declared) => /\bmoderation\./.test(declared.body)).map((declared) => declared.name);
+    expect(naming.sort()).toEqual(['public.file_late_edit', 'public.my_standing', 'public.place_review_status']);
+    for (const name of [...naming, 'public.is_trusted']) {
+      expect(`${name}: ${fn(name).attributes}`).toContain('language plpgsql');
+    }
     expect(fn('public.place_review_status').attributes).toContain('security invoker');
     expect(fn('public.place_review_status').attributes).toMatch(/^returns trigger\b/);
   });
@@ -157,6 +170,8 @@ describe('file 10 keeps the review on the server (#54)', () => {
     expect(body).toContain("when 'always' then true when 'never' then false");
     expect(body).toContain('else public.approvals_through_review(p_user) >=');
     expect(body).not.toContain('approved_via');
+    // A suspension (#57) outranks the admin's trust and the count: read first, it answers false.
+    expect(body).toMatch(/c\.suspended_at is not null into v_trust, v_suspended .*? if v_suspended then return false; end if; return case v_trust when 'always'/);
     expect(sql.statements.filter((statement) => statement.includes(".approved_via = 'review'"))).toHaveLength(1);
   });
 });
@@ -197,9 +212,26 @@ describe('the trigger is what decides a client-written status (#54)', () => {
     expect(trigger.body.indexOf(tombstone)).toBeLessThan(wish);
   });
 
-  it('approves a trusted share and nothing else', () => {
+  it('approves a trusted share without a listed word, and nothing else', () => {
     expect(trigger.body.match(/new\.approved_at := now\(\)/g)).toHaveLength(1);
-    expect(trigger.body).toContain("elsif public.caller_is_trusted() then new.status := 'active'; new.approved_at := now(); new.approved_via := 'trusted';");
+    expect(trigger.body).toContain(
+      "elsif public.caller_is_trusted() then if moderation.place_flagged(to_jsonb(new)) then new.status := 'pending'; " +
+        "else new.status := 'active'; new.approved_at := now(); new.approved_via := 'trusted'; end if;",
+    );
+  });
+
+  it('reads the wish in the order of spec §5.2: keep, suspended, rejected, trusted, anyone (#57)', () => {
+    // A suspended diver's share is kept to them before anything else is asked, so neither a
+    // rejection nor trust (which a suspension also takes away) can send it anywhere else.
+    const order = [
+      "if new.status = 'private' or new.location is null then new.status := 'private';",
+      "elsif moderation.caller_suspended() then new.status := 'private';",
+      "elsif new.rejected_at is not null then new.status := 'pending';",
+      'elsif public.caller_is_trusted() then',
+      "else new.status := 'pending'; end if; return new; end;",
+    ].map((step) => trigger.body.indexOf(step));
+    expect(order.filter((at) => at === -1)).toEqual([]);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 });
 
@@ -289,6 +321,14 @@ describe('the push files its late edits through file_late_edit (#54)', () => {
     );
     const columns = schema.tables.find((candidate) => candidate.name === edits)?.columns.map((c) => c.name) ?? [];
     expect([target, 'suggested_by', 'fields', 'note', 'origin'].filter((name) => !columns.includes(name))).toEqual([]);
+  });
+
+  it("files nothing for a suspended caller, whose edit is only their own version (#57)", () => {
+    // The inserts sit inside the one branch a suspended caller does not take, so `v_edit` stays null
+    // and file 11 writes the version with nothing waiting.
+    expect(late.body).toMatch(
+      /if not moderation\.caller_suspended\(\) then if p_kind = 'site' then insert into public\.site_edits .*? end if; end if; perform public\.write_late_version\(/,
+    );
   });
 
   it('writes the two suggestion tables and nothing else', () => {
