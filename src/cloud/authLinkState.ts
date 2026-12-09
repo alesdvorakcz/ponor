@@ -3,7 +3,8 @@ import { useSyncExternalStore } from 'react';
 import type { LogbookOwner } from '../db/syncState';
 
 /**
- * **What the last mail link did, for the account screen to say** (2026-11-14).
+ * **What the last mail link did, for the account screen to say** (2026-11-14) — and, since #115,
+ * a sync cycle's refusal of a session.
  *
  * A link from the confirmation or reset mail arrives at the root of the app (`AuthLinks.tsx`),
  * not at a screen, and the screen that has to speak about it is mounted afterwards — or was
@@ -18,7 +19,11 @@ import type { LogbookOwner } from '../db/syncState';
  * - `passwordChanged` — that new password was saved.
  * - `failed` — the link could not be used; `message` is the app's own sentence.
  * - `refused` — the link's sign-in was ended again, because the phone keeps another account's
- *   logbook with rows it has not sent (#115); the account screen offers the way out.
+ *   logbook with rows it has not sent (#115); the account screen says so, from `previous` and
+ *   `pending`, and offers the way out. `email` is the address of the account turned away, for the
+ *   form after the way out; `recovery` says the link was a reset's, which the refusal used up. A
+ *   sync cycle that refuses a session lands here too (`cloud/syncEngine.ts`): the screen that has to
+ *   say it is the same, and so is what it has to say.
  *
  * Module state rather than a context because the writer is a root effect and the reader is a
  * screen, and nothing between them has any business carrying it. It lives for the app's run and
@@ -31,7 +36,13 @@ export type AuthLinkState =
   | { readonly kind: 'recovery'; readonly adopted: number; readonly replaced: LogbookOwner | null }
   | { readonly kind: 'passwordChanged' }
   | { readonly kind: 'failed'; readonly message: string }
-  | { readonly kind: 'refused'; readonly message: string; readonly pending: number };
+  | {
+      readonly kind: 'refused';
+      readonly previous: LogbookOwner;
+      readonly pending: number;
+      readonly email: string | null;
+      readonly recovery: boolean;
+    };
 
 let current: AuthLinkState = { kind: 'idle' };
 const listeners = new Set<() => void>();

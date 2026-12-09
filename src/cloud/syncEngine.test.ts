@@ -844,13 +844,22 @@ describe('whose logbook a cycle runs for (#115)', () => {
     expect(calls().filter((rpc) => rpc === PUSH_RPC)).toHaveLength(1);
   });
 
-  it('runs nothing for another account while the phone keeps unsent rows, and ends that session', async () => {
+  it('runs nothing for another account while the phone keeps unsent rows, ends that session, and says so', async () => {
     await janasLogbookSent();
     await createDive(db, { date: '2026-08-17', maxDepthM: 12 });
     server.uid = PETR;
+    server.email = 'petr@example.com';
     const before = server.calls.length;
+    // What the account screen is told (review of PR #128): a sign-in whose own claim never answered
+    // would otherwise end in a sign-out nobody explains.
+    const onRefused = jest.fn();
 
-    expect(await engineOver().request()).toEqual({ kind: 'refused' });
+    expect(await createSyncEngine({ db, client: () => client, onRefused }).request()).toEqual({
+      kind: 'refused',
+      previous: JANA,
+      pending: 1,
+    });
+    expect(onRefused).toHaveBeenCalledWith({ previous: JANA, pending: 1, email: 'petr@example.com' });
     expect(server.calls.slice(before)).toEqual([]);
     expect(server.signOuts).toBe(1);
     expect(await listDives(db)).toHaveLength(2);

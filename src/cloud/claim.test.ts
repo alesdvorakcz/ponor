@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { createCertification } from '../db/certifications';
 import { createDive, listDives, updateDive } from '../db/dives';
 import { dives, syncState } from '../db/schema';
-import { getLastPulledAt, getLogbookOwner, recordLogbookOwner, recordPull } from '../db/syncState';
+import { forgetPull, getLastPulledAt, getLogbookOwner, recordLogbookOwner, recordPull } from '../db/syncState';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
 import { claimLogbook, eraseLocalLogbook } from './claim';
@@ -58,7 +58,6 @@ describe('a guest’s first sign-in', () => {
     await createDive(db, { date: '2026-08-16', maxDepthM: 18 });
     await createDive(db, { date: '2026-08-17', maxDepthM: 24 });
     await createCertification(db, { agency: 'PADI', course: 'Rescue Diver' });
-    await db.update(dives).set({ dirty: false });
 
     expect(await claimLogbook(db, JANA, 'signIn')).toEqual({ kind: 'adopted', dives: 2 });
     expect(await flags()).toEqual([true, true]);
@@ -178,6 +177,22 @@ describe('a phone an older build kept for an account it did not name', () => {
     await anUnnamedLogbook();
     expect(await claimLogbook(db, JANA, 'signIn')).toEqual({ kind: 'same' });
     expect(await flags()).toEqual([false, false]);
+  });
+
+  /**
+   * Review of PR #128: `forgetPull` deletes the watermark when the server refuses a stored position
+   * (#76), and a session that lapsed on an older build before the next pull finished leaves an
+   * account's rows with no watermark and no owner. The rows the server has seen still say whose
+   * kind of logbook it is: adopting it would mark all of them.
+   */
+  it('is told from a guest’s by the rows the server has seen when its watermark is gone too', async () => {
+    await anUnnamedLogbook();
+    await forgetPull(db);
+    expect(await getLastPulledAt(db)).toBeNull();
+
+    expect(await claimLogbook(db, JANA, 'signIn')).toEqual({ kind: 'same' });
+    expect(await flags()).toEqual([false, false]);
+    expect(await getLogbookOwner(db)).toEqual(JANA);
   });
 });
 

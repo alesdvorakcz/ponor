@@ -158,25 +158,21 @@ async function adopt(): Promise<number> {
 const SYNCED = [dives, certifications, gearItems, diveSites, diveCenters];
 
 describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () => {
-  it('flags every personal row on the device, and leaves the catalogue as it found it (#28)', async () => {
+  /**
+   * Since #115 the claim adopts only a guest's logbook, and a guest's personal rows are flagged from
+   * the moment they are written — so a clean one is a row the server has seen, and a logbook that
+   * holds one came through an account, whether or not its watermark is still there (`forgetPull`
+   * deletes it when the server refuses a stored position, #76). Adopting it would mark rows the
+   * account has already, and push them over newer edits (review of PR #128).
+   */
+  it('takes a logbook whose rows went through an account for that account’s, watermark or none (#115)', async () => {
     await aSyncedLogbook();
-    // Every row is put into the OPPOSITE state first, by hand, past every rule under test —
-    // so "it ended up dirty" can only be the adoption and never the create that set it up.
-    for (const table of SYNCED) {
-      await db.update(table).set({ dirty: false } as Record<string, unknown>);
-      expect(await flags(table)).toEqual([false]);
-    }
+    await forgetPull(db);
 
-    await adopt();
+    expect(await wired(seam()).claim({ id: 'user-a', email: 'jana@example.com' })).toEqual({ kind: 'same' });
 
-    // A catalogue row that is clean came from the server (#28): a guest's own places are written
-    // dirty and stay dirty until a push, so adoption has nothing to add to them and must not
-    // claim anybody else's.
     for (const table of SYNCED) {
-      const catalogue = table === diveSites || table === diveCenters;
-      expect(`${getTableName(table)}: ${JSON.stringify(await flags(table))}`).toBe(
-        `${getTableName(table)}: [${catalogue ? 'false' : 'true'}]`,
-      );
+      expect(`${getTableName(table)}: ${JSON.stringify(await flags(table))}`).toBe(`${getTableName(table)}: [false]`);
     }
     // Floored, so a `SYNCED` that lost its members could not make the loop above pass by
     // having nothing to iterate.
@@ -224,7 +220,12 @@ describe('adopt — §7.4’s "every local row is marked dirty and pushed"', () 
    * moment earlier — silently, and on every row at once.
    */
   it('moves no clock at all', async () => {
-    await aSyncedLogbook();
+    // A guest's logbook, which is the one a sign-in adopts (#115): something of every kind, unsent.
+    await createDive(db, { date: '2026-08-16', maxDepthM: 18 });
+    await createCertification(db, { agency: 'PADI', course: 'Rescue Diver' });
+    await createGearItem(db, { name: 'Apeks MTX', type: 'regulator' });
+    await createDiveSite(db, { name: 'Blue Hole', latitude: 36.05, longitude: 14.19 }, 'pending');
+    await createDiveCenter(db, { name: 'Emperor', latitude: 27.25, longitude: 33.82 }, 'pending');
     const before = {
       dives: await clocks(dives),
       cards: await clocks(certifications),

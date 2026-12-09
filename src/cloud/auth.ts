@@ -497,8 +497,18 @@ export type SignedIn = {
   readonly replaced: LogbookOwner | null;
 };
 
-/** A sign-in refused over another account's unsent rows (#115) — see `AuthOutcome`. */
-export type Refused = { readonly kind: 'refused'; readonly message: string; readonly pending: number };
+/**
+ * A sign-in refused over another account's unsent rows (#115) — see `AuthOutcome`. `previous` and
+ * `pending` are what `message` says; `email` is the address of the account turned away, which a
+ * link's refusal hands to the form for after the way out (a form's refusal has it in its row).
+ */
+export type Refused = {
+  readonly kind: 'refused';
+  readonly message: string;
+  readonly previous: LogbookOwner;
+  readonly pending: number;
+  readonly email: string | null;
+};
 
 /**
  * **§7.4's adoption and #115's claim, and what a sign-in does with the answer.**
@@ -515,7 +525,10 @@ export type Refused = { readonly kind: 'refused'; readonly message: string; read
  * ends it too (`cloud/syncEngine.ts`).
  *
  * Every other way this can go wrong — an unwired seam, a rejected write — resolves to the app
- * saying nothing, as the adoption always has; the next cycle claims the logbook again.
+ * saying nothing, as the adoption always has; the next cycle claims the logbook again, and the
+ * session's arrival asks for that cycle at once (`cloud/syncTriggers.tsx`). If that claim refuses,
+ * the cycle ends the session and the account screen says why (`onRefused`, cloud/syncEngine.ts) —
+ * so a claim that threw here costs a moment of *Signed in as*, never a silent sign-out.
  */
 async function claimFor(client: SupabaseClient, session: Session, logbook: LocalLogbook): Promise<SignedIn | Refused> {
   const nothing: SignedIn = { kind: 'signedIn', adopted: 0, replaced: null };
@@ -537,7 +550,13 @@ async function claimFor(client: SupabaseClient, session: Session, logbook: Local
       } catch {
         // The cycle ends the session it refuses as well; the sentence is what the diver needs here.
       }
-      return { kind: 'refused', message: keptLogbookRefused(outcome.previous, outcome.pending), pending: outcome.pending };
+      return {
+        kind: 'refused',
+        message: keptLogbookRefused(outcome.previous, outcome.pending),
+        previous: outcome.previous,
+        pending: outcome.pending,
+        email: sessionAccount(session).email,
+      };
     case 'same':
       return nothing;
   }
@@ -658,7 +677,8 @@ export async function requestPasswordReset(client: SupabaseClient, rawEmail: str
 export type LinkOutcome =
   | SignedIn
   | { readonly kind: 'recovery'; readonly adopted: number; readonly replaced: LogbookOwner | null }
-  | Refused
+  /** `recovery`: the refused link was a reset's, and the refusal used it up. */
+  | (Refused & { readonly recovery: boolean })
   | { readonly kind: 'failed'; readonly message: string }
   | { readonly kind: 'notAuthLink' };
 
@@ -745,7 +765,7 @@ export async function completeAuthLink(client: SupabaseClient, url: string, logb
   }
 
   const claimed = await claimFor(client, session, logbook);
-  if (claimed.kind === 'refused') return claimed;
+  if (claimed.kind === 'refused') return { ...claimed, recovery };
   return recovery ? { ...claimed, kind: 'recovery' } : claimed;
 }
 

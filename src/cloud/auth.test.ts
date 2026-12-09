@@ -411,16 +411,22 @@ describe('authenticate', () => {
    */
   it('ends the session on this phone and says whose changes wait, when the claim refuses (#115)', async () => {
     const { client, auth } = fakeClient();
+    auth.signInWithPassword.mockResolvedValueOnce({
+      data: { session: { access_token: 'fake', user: { id: 'u1', email: 'petr@example.com' } }, user: USER },
+      error: null,
+    });
     const previous = { id: 'u0', email: 'jana@example.com' };
     const { logbook, claim } = wiredLogbook({ claim: jest.fn().mockResolvedValue({ kind: 'refused', previous, pending: 3 }) });
 
     const outcome = await authenticate(client, 'signIn', { email: 'petr@example.com', password: 'p' }, logbook);
 
-    expect(claim).toHaveBeenCalledWith({ id: 'u1', email: null });
+    expect(claim).toHaveBeenCalledWith({ id: 'u1', email: 'petr@example.com' });
     expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(outcome).toEqual({
       kind: 'refused',
+      previous,
       pending: 3,
+      email: 'petr@example.com',
       message: 'Not signed in: 3 changes in the logbook of jana@example.com haven’t been sent. Sign in as jana@example.com first to send them.',
     });
   });
@@ -434,7 +440,9 @@ describe('authenticate', () => {
 
     await expect(authenticate(client, 'signIn', { email: 'a@b.c', password: 'p' }, logbook)).resolves.toEqual({
       kind: 'refused',
+      previous: { id: 'u0', email: null },
       pending: 1,
+      email: null,
       message: 'Not signed in: 1 change in the logbook on this phone hasn’t been sent. Sign in to the account it came from first to send it.',
     });
   });
@@ -1092,7 +1100,8 @@ describe('completeAuthLink', () => {
 
     const outcome = await completeAuthLink(client, 'ponor://?code=r-9', logbook);
 
-    expect(outcome).toEqual({ kind: 'refused', pending: 2, message: keptLogbookRefused(previous, 2) });
+    // `recovery`: the refusal used the reset link up, and the account screen says so after the way out.
+    expect(outcome).toEqual({ kind: 'refused', previous, pending: 2, email: null, recovery: true, message: keptLogbookRefused(previous, 2) });
     expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
   });
 

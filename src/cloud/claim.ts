@@ -3,10 +3,12 @@ import type { Session } from '@supabase/supabase-js';
 import { wipeDiveCenters, wipeDiveSites } from '../db/catalogue';
 import { adoptCertifications, wipeCertifications } from '../db/certifications';
 import { adoptDiveSamples, wipeDiveSamples } from '../db/diveSamples';
+import { hasSyncedRow, type PushableTable } from '../db/dirty';
 import { adoptDives, wipeDives } from '../db/dives';
 import { adoptGearItems, wipeGearItems } from '../db/gearItems';
 import { wipeDiveRegions } from '../db/regions';
 import { forgetDivesBefore, forgetTrusted } from '../db/settings';
+import { certifications, diveSamples, dives, gearItems } from '../db/schema';
 import { wipeQueuedSuggestions } from '../db/suggestionQueue';
 import {
   forgetLastPulledAt,
@@ -43,11 +45,19 @@ import { countUnsyncedRows } from './sync';
  * - **Another account**, with something unsent: refused, and nothing is touched. What to do about
  *   the session is the caller's (`cloud/auth.ts` signs it out again; so does the engine).
  *
- * **A phone an older build kept for an account it did not name** holds a watermark and no owner.
- * It is claimed by the first account that shows up — the session it next syncs with, or the next
+ * **A phone an older build kept for an account it did not name** holds no owner, and rows that came
+ * through an account — a watermark, or a personal row the server has seen (`keptForAnAccount`). It
+ * is claimed by the first account that shows up — the session it next syncs with, or the next
  * sign-in — and nothing is marked, because a pulled row is that account's already. The account that
  * shows up is almost always the one that pulled: a phone signed in when the update arrives names
- * its account at its first cycle.
+ * its account at its first cycle (the owner's call on PR #128).
+ *
+ * **What a cycle that beats the sign-in costs.** A sign-in claims under the engine's lock as soon
+ * as its session is saved, and the trigger that answers a session's arrival runs after React has
+ * rendered it, so in practice the sign-in's claim is first. A retry or a foreground landing in
+ * between would claim in `'cycle'` mode instead, and then the sign-in sees `same`: the rows are
+ * right either way — a guest's are flagged already, and an erase is an erase — and what is lost is
+ * the sentence about it (review of PR #128, kept as it is).
  */
 
 /** The account a session belongs to: its user id, and the address it reports. */
@@ -57,6 +67,27 @@ export type SessionAccount = LogbookOwner;
 export function sessionAccount(session: Pick<Session, 'user'>): SessionAccount {
   const email = session.user.email;
   return { id: session.user.id, email: typeof email === 'string' && email.trim() !== '' ? email.trim() : null };
+}
+
+/**
+ * Whether a phone that names no owner keeps a logbook that came through an account, rather than a
+ * guest's. A download says so (`hasAccountDownload`), and so does any personal row the server has
+ * seen: a guest's dives, cards, gear and profiles are flagged from the moment they are written, so a
+ * clean one was pulled, or pushed. The second still answers when the watermark is gone —
+ * `forgetPull` deletes it when the server refuses a stored position (#76), and a session that lapsed
+ * on an older build before the next pull finished would leave exactly that: an account's rows, no
+ * watermark and no owner. Adopting those would mark every one of them, and push an old copy over
+ * a newer edit, or — for another account — a push the server refuses for good (review of PR #128).
+ * Not the catalogue: a guest's download writes clean sites and centres too.
+ */
+const PERSONAL_TABLES: readonly PushableTable[] = [dives, certifications, gearItems, diveSamples];
+
+async function keptForAnAccount(db: Db): Promise<boolean> {
+  if (await hasAccountDownload(db)) return true;
+  for (const table of PERSONAL_TABLES) {
+    if (await hasSyncedRow(db, table)) return true;
+  }
+  return false;
 }
 
 /** Who is asking: a sign-in adopts a guest's logbook, a sync cycle does not. See the docblock. */
@@ -141,7 +172,7 @@ export async function claimLogbook(db: Db, account: SessionAccount, mode: ClaimM
   }
 
   if (owner === null) {
-    if (mode === 'signIn' && !(await hasAccountDownload(db))) {
+    if (mode === 'signIn' && !(await keptForAnAccount(db))) {
       const dives = await adoptGuestLogbook(db);
       await recordLogbookOwner(db, account);
       return { kind: 'adopted', dives };

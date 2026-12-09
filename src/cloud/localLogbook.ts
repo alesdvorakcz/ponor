@@ -152,8 +152,10 @@ export type LocalLogbook =
        */
       readonly startOver: () => Promise<WipeOutcome>;
       /**
-       * The erase with no gate on it, for the one caller whose rows are already gone from the
-       * server — `deleteAccount` (cloud/auth.ts). Rejects if the erase could not run.
+       * The erase with no gate on it, for the caller whose rows are already gone from the server —
+       * `deleteAccount` (cloud/auth.ts) — and, since #115, for the account screen's way out of a
+       * refused sign-in, whose diver has been told what it loses. Rejects if the erase could not
+       * run.
        */
       readonly erase: () => Promise<void>;
     }

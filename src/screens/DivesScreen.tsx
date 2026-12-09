@@ -11,6 +11,7 @@ import { applyReorder, createReorderGate, ReorderControls, type ReorderGate } fr
 import { TripHeader } from '../components/TripHeader';
 import { syncEngine } from '../cloud/syncEngine';
 import { offersAccount } from '../cloud/accountOffer';
+import { keptLogbookRefused } from '../cloud/auth';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { usePendingChanges } from '../cloud/usePendingChanges';
 import { reorderDivesForDate } from '../db/dives';
@@ -305,6 +306,10 @@ export default function DivesScreen() {
       // a start over (#76). `synced` says nothing either — the list itself is the answer, redrawn
       // by `useDives`'s live query as rows land.
       if (outcome.kind === 'failed') setSyncMessage(syncFailedMessage());
+      // #115: the session was another account's, and this phone keeps a logbook with changes the
+      // first one has not sent, so the cycle ended it. A pull that signs the diver out must say
+      // why; the account screen says it too, with the way out.
+      if (outcome.kind === 'refused') setSyncMessage(keptLogbookRefused(outcome.previous, outcome.pending));
     } finally {
       setRefreshing(false);
     }

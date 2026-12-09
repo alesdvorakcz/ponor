@@ -19,6 +19,8 @@ import { FormField } from '../components/FormField';
 import {
   authenticate,
   endSession,
+  keptLogbookRefused,
+  linkExpired,
   requestPasswordReset,
   setNewPassword,
   type AuthMode,
@@ -27,6 +29,7 @@ import {
 import { setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
 import { localLogbook } from '../cloud/localLogbook';
 import { cloud } from '../cloud/supabase';
+import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useLogbookOwner } from '../cloud/useLogbookOwner';
 import { usePendingChanges } from '../cloud/usePendingChanges';
@@ -403,10 +406,11 @@ export default function AccountScreen() {
 
   /**
    * One attempt with what is in the fields. `removed` is whose logbook the way out has just erased
-   * (#115), said once signed in as `replaced` is.
+   * (#115), said once signed in as `replaced` is. `as` is the mode the attempt is made in — the
+   * form's, except for the way out, which always signs in: a refused sign-up made the account.
    */
-  const attempt = async (removed: LogbookOwner | null) => {
-    const outcome = await authenticate(client, mode, { email, password }, localLogbook);
+  const attempt = async (removed: LogbookOwner | null, as: AuthMode = mode) => {
+    const outcome = await authenticate(client, as, { email, password }, localLogbook);
     if (outcome.kind === 'failed') {
       setNote({ message: outcome.message, field: outcome.field });
       return;
@@ -453,8 +457,18 @@ export default function AccountScreen() {
   /**
    * **The way out of a refused sign-in** (#115): erases the kept logbook — sign-out's erase without
    * its gate, which is the point, since the rows the gate protects are the ones its account may
-   * never come back for — and signs in with what is in the fields. A mail link's refusal leaves the
-   * fields empty, and then the form is simply there to sign in with.
+   * never come back for — and signs in with what is in the fields. Always as a sign-in: a sign-up
+   * that was refused had made its account (review of PR #128).
+   *
+   * A mail link's refusal, or a sync's, leaves the fields empty. Then the address of the account
+   * turned away goes into its row, and the form is there to sign in with — except after a reset
+   * link, which the refusal used up and whose diver has no password to type: that is said over the
+   * form, in the words for a link that no longer works, above *Forgot password?* with the address
+   * already in place.
+   *
+   * **Then a cycle is asked for**, whatever followed: the erase took the catalogue with the logbook,
+   * and no session changed hands for `syncTriggers.tsx` to answer when nothing was signed in — the
+   * map and the place pickers would stay empty until the next foreground.
    */
   const removeKept = async () => {
     if (busyRef.current) return;
@@ -463,6 +477,8 @@ export default function AccountScreen() {
     setBusy(true);
     setSigningIn(true);
     const previous = owner;
+    // Read before `forgetFailedLink` clears it below.
+    const refusedLink = link.kind === 'refused' ? link : null;
     try {
       try {
         await localLogbook.erase();
@@ -473,7 +489,14 @@ export default function AccountScreen() {
       setNote(null);
       setRefusedPending(null);
       forgetFailedLink();
-      if (email.trim() !== '' && password !== '') await attempt(previous);
+      setMode('signIn');
+      if (email.trim() !== '' && password !== '') {
+        await attempt(previous, 'signIn');
+      } else if (refusedLink !== null) {
+        if (refusedLink.email !== null) setEmail(refusedLink.email);
+        if (refusedLink.recovery) setAuthLinkState({ kind: 'failed', message: linkExpired() });
+      }
+      void syncEngine.request();
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -481,8 +504,11 @@ export default function AccountScreen() {
     }
   };
 
-  // The platform's own dialog, as for sign-out: what would be lost, and where the rest is.
-  const confirmRemoveKept = (count: number) => {
+  // The platform's own dialog, as for sign-out: what would be lost, and where the rest is. The count
+  // is the live one — a dive logged since the refusal is lost too — and never less than the
+  // refusal's, which stands in while the live read has not answered.
+  const confirmRemoveKept = (refused: number) => {
+    const count = Math.max(pending, refused);
     confirmDestructive({
       title: t('account.removeKeptTitle'),
       body: removeKeptBody(count, owner),
@@ -829,7 +855,9 @@ export default function AccountScreen() {
             because the form is the way on from it. */}
         {(link.kind === 'failed' || link.kind === 'refused') && (
           <View style={styles.accountNotice}>
-            <Text style={styles.accountNoticeText}>{link.message}</Text>
+            <Text style={styles.accountNoticeText}>
+              {link.kind === 'failed' ? link.message : keptLogbookRefused(link.previous, link.pending)}
+            </Text>
             {/* #115: a link's sign-in refused over another account's unsent rows has the way out
                 the form's refusal has. */}
             {link.kind === 'refused' && (
@@ -968,8 +996,10 @@ export default function AccountScreen() {
             forgetFailedLink();
             // The note described an attempt in the other mode — "that email already has an
             // account" is advice to switch, and it must not still be on screen after the
-            // switch it was advising.
+            // switch it was advising. The way out goes with it (#115): it stands under the
+            // sentence that explains it, never alone.
             setNote(null);
+            setRefusedPending(null);
           }}
           disabled={busy}
           accessibilityRole="button"
