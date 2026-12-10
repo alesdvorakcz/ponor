@@ -4984,7 +4984,8 @@ function build(scheme: ColorScheme) {
       transform: [{ rotate: '-45deg' }],
     },
     outsideMark: { width: 14, height: 14, marginLeft: 10 },
-    outsideMarkLine: { width: 14, height: 14, marginLeft: 6 },
+    // The line-size ↗ is smaller as the line › is: the same 14-grid path in an 11 box (`RowMark`).
+    outsideMarkLine: { width: 11, height: 11, marginLeft: 6 },
     // **A mark on an inverted control takes that control's own ink** (#5, §0.6: a mark inverts with
     // its chip instead of vanishing on it) — `actionFg`, at the 0.7 the value pill's source word
     // wears (`valuePillSource`), so it reads quieter than the words. Composed over a drawn L's style;

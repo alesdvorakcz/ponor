@@ -53,6 +53,21 @@ it('draws ↗ with the sources’ path at 14 pt', async () => {
   ).toBe(true);
 });
 
+// The line-size ↗ (the map's *Directions* pill, Archivo 11 uppercase): the same path on its 14
+// grid drawn in an 11 pt box, so its stroke scales with it and stays no heavier than the line ›.
+it('draws the line-size ↗ smaller, its stroke no heavier than the line ›', async () => {
+  const t = await render(<RowMark kind="out" scheme="dark" size="line" />);
+  const svg = screen.getByTestId('row-mark-out', { includeHiddenElements: true });
+  const path = t.root!.queryAll((n) => n.type === 'RNSVGPath')[0]!;
+  expect(path.props.d).toBe('M5 2.5 H11.5 V9 M11.5 2.5 L3 11');
+  expect([svg.props.width, svg.props.height]).toEqual([11, 11]);
+  expect(flat(svg.props.style)).toMatchObject({ width: 11, height: 11, marginLeft: 6 });
+  // Drawn on the 14 grid, the stroke a reader sees is the path's scaled by the box.
+  const seen = (Number(path.props.strokeWidth) * 11) / 14;
+  expect(seen).toBeLessThanOrEqual(makeStyles('dark').pageMarkLine.borderRightWidth as number);
+  expect(seen).toBeLessThan(1.4);
+});
+
 it('draws ⌄ with disclosureChevron, and turns it when open', async () => {
   const styles = makeStyles('dark');
   const t = await render(<RowMark kind="fold" scheme="dark" />);
