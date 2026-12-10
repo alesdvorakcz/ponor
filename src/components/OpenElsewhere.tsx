@@ -14,8 +14,8 @@ import { themeFor } from '../theme/resolve';
  * and the one thing it does: a link from a confirmation or reset mail opens in a new tab, so when
  * this tab was opened by one, the link is handed to the tab that holds the logbook
  * (`platform/tabLinks.web.ts`), which signs in, and this tab says so once that tab has said it took
- * it — rather than holding the link until the diver happens to close the other tab. A link nobody
- * took stays in this tab, which reads it itself when it gets the logbook.
+ * it, however late — rather than holding the link until the diver happens to close the other tab. A
+ * link nobody took stays in this tab, which reads it itself when it gets the logbook.
  *
  * The app's own message state (`centerFill`, `messageText`), on the theme's ground, since nothing
  * else is drawn yet. Never on a phone, which runs one copy of the app.
@@ -25,13 +25,16 @@ export function OpenElsewhere({ scheme }: { scheme: ColorScheme }) {
   const [passed, setPassed] = useState(false);
   useEffect(() => {
     let live = true;
-    void Linking.getInitialURL()
-      .then((url) => (url !== null && isAuthLink(url) ? passLinkToOtherTab(url) : false))
-      .then((taken) => {
-        if (live && taken) setPassed(true);
+    let stopWaiting = () => {};
+    void Linking.getInitialURL().then((url) => {
+      if (!live || url === null || !isAuthLink(url)) return;
+      stopWaiting = passLinkToOtherTab(url, () => {
+        if (live) setPassed(true);
       });
+    });
     return () => {
       live = false;
+      stopWaiting();
     };
   }, []);
   return (

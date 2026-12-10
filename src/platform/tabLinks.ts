@@ -8,11 +8,11 @@
  */
 
 /**
- * Hands `url` to the copy of the app that holds the logbook. Answers whether that copy said it took
- * it; a link nobody took stays where it is.
+ * Hands `url` to the copy of the app that holds the logbook, and calls `onTaken` if and when that
+ * copy says it took it; a link nobody took stays where it is. Answers the way to stop waiting.
  */
-export function passLinkToOtherTab(_url: string): Promise<boolean> {
-  return Promise.resolve(false);
+export function passLinkToOtherTab(_url: string, _onTaken: () => void): () => void {
+  return () => {};
 }
 
 /** Listens for links another tab hands over, and says each was taken. Answers the way to stop. */
