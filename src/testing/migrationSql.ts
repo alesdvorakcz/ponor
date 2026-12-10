@@ -92,6 +92,10 @@ export const UNSYNCED_TABLES: Record<string, string> = {
     "#57: the admin's word list, read only by the filter (`moderation.text_flagged`, file 12) as its " +
     'owner. Server-only: a phone never sees a word, or a diver could learn the list. No `deleted_at`: ' +
     'a word is removed by pasting the list again without it.',
+  admins:
+    "#56: who the admin is, one row per admin account, written in Studio by the owner and read only " +
+    'by `require_admin` and `caller_is_admin` (file 13) as their owner. Server-only: a phone never ' +
+    'learns who the admin is. No `deleted_at`: an admin is removed by deleting the row.',
 };
 
 /**

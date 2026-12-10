@@ -8,7 +8,7 @@ in the PR body.
 ## Setup
 
 ```sh
-docker run -d --name ponor-pg57 -p 55457:5432 -e POSTGRES_PASSWORD=pg postgis/postgis:16-3.4
+docker run -d --name ponor-pg56 -p 55456:5432 -e POSTGRES_PASSWORD=pg postgis/postgis:16-3.4
 ```
 
 ## Run
@@ -19,17 +19,19 @@ supabase/tests/run.sh fresh supabase/tests/review.sql
 supabase/tests/run.sh fresh supabase/tests/function_grants.sql
 supabase/tests/run.sh fresh supabase/tests/moderation.sql
 supabase/tests/run.sh upgrade supabase/tests/moderation.sql
+supabase/tests/run.sh fresh supabase/tests/admin.sql
+SECTION=56 supabase/tests/run.sh upgrade supabase/tests/admin.sql
 ```
 
 **Only the newest section's `upgrade` is current; every `fresh` is.** An upgrade proves a section
 against the files of its own PR: it pastes the section onto `origin/main` and compares the result with
 a fresh install of the working tree. Once a later section changes the files, an earlier section pasted
 onto the newer `main` no longer gives that fresh install, and its run fails on the comparison, rightly.
-So `SECTION=54`, `55` and `60` upgrade runs are records of their PRs (each PR body has its run), and
-since #57 added file 12 none of them can pass; `SECTION=57`'s replaces them.
+So `SECTION=54`, `55`, `57` and `60` upgrade runs are records of their PRs (each PR body has its run),
+and since #56 added file 13 none of them can pass; `SECTION=56`'s replaces them.
 
-Two environment variables choose what runs: `PONOR_PG_CONTAINER` (default `ponor-pg57`, the container
-Setup starts) is the throwaway container, and `SECTION` (default `57`, the newest section, so a bare
+Two environment variables choose what runs: `PONOR_PG_CONTAINER` (default `ponor-pg56`, the container
+Setup starts) is the throwaway container, and `SECTION` (default `56`, the newest section, so a bare
 `upgrade` is the current one) is the issue whose *Applying #<SECTION>* the upgrade pastes. The
 databases and state files are named after it: `ponor<SECTION>_fresh`, `ponor<SECTION>_upgrade`.
 
