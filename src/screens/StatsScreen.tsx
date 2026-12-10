@@ -10,7 +10,7 @@ import { useDiveSites } from '../db/useDiveSites';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { todayCalendarDate } from '../domain/datetime';
 import {
-  countriesVisited,
+  countryRows,
   currency,
   logbookStats,
   rmvTrend,
@@ -312,7 +312,7 @@ export default function StatsScreen() {
   }
 
   const today = todayCalendarDate();
-  const countries = countriesVisited(dives, catalogue.sites, today);
+  const countries = countryRows(dives, catalogue.sites, today).rows.length;
   const trend = rmvTrend(dives, today);
   // `todayCalendarDate()` reads the device's LOCAL calendar day (domain/datetime.ts, §4.1's
   // owner) — never `toISOString().slice(0, 10)`, which is the UTC day and told a diver in
@@ -351,7 +351,7 @@ export default function StatsScreen() {
               with a dive; what the figure actually reports is how many the app KNOWS, and today
               that is usually none — §2.3 gives a country one path onto a dive and sites are new.
               So nothing known is a dash with a sentence under it, and the count appears the day
-              a dive names a site that knows its own country. `countriesVisited`'s own docblock
+              a dive names a site that knows its own country. `countryRows`'s own docblock
               carries the reasoning; this is the half a `number` cannot say. */}
           <Counter
             label={t('stats.countries')}
