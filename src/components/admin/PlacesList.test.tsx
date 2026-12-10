@@ -128,6 +128,21 @@ describe('PlacesListView', () => {
     expect(await screen.findByLabelText('Site · hidden, Rt Example')).toBeTruthy();
   });
 
+  it('keeps the hits on screen while it asks again after an act', async () => {
+    (searchPlaces as jest.Mock).mockResolvedValue([aPlaceHit()]);
+    const view = await render(<PlacesListView ctx={context()} />);
+    await type('rt');
+    await screen.findByLabelText('Site · public, Rt Example');
+    let release: (hits: PlaceHit[]) => void = () => {};
+    (searchPlaces as jest.Mock).mockReturnValue(new Promise<PlaceHit[]>((resolve) => (release = resolve)));
+    await view.rerender(<PlacesListView ctx={context({ version: 1 })} />);
+    await waitFor(() => expect(searchPlaces).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('Searching…')).toBeNull();
+    expect(screen.getByLabelText('Site · public, Rt Example')).toBeTruthy();
+    await act(async () => release([aPlaceHit({ status: 'hidden' })]));
+    expect(await screen.findByLabelText('Site · hidden, Rt Example')).toBeTruthy();
+  });
+
   it('shows a refusal with a retry', async () => {
     (searchPlaces as jest.Mock).mockRejectedValueOnce(new AdminCallError('admin_search_places', { message: 'x' }));
     await open();

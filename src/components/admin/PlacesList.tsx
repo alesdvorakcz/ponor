@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useColorScheme } from 'react-native';
 
 import { searchPlaces, type PlaceHit } from '../../cloud/admin';
@@ -67,8 +67,17 @@ export function PlacesListView({ ctx }: { ctx: AdminSlotContext }) {
       typed === ''
         ? Promise.resolve([])
         : searchPlaces(client, { query: typed, kind, statuses: asked.length === 0 ? null : asked, limit: PLACES_LIMIT }),
-    [typed, kind, asked.join(','), ctx.version],
+    [typed, kind, asked.join(',')],
   );
+
+  // After a pane acted the list asks again, keeping the hits on screen (a changed search clears them).
+  const seenVersion = useRef(ctx.version);
+  const { reload } = query;
+  useEffect(() => {
+    if (seenVersion.current === ctx.version) return;
+    seenVersion.current = ctx.version;
+    reload();
+  }, [ctx.version, reload]);
 
   const toggle = (status: string) =>
     setStatuses((before) => (before.includes(status) ? before.filter((entry) => entry !== status) : [...before, status]));
