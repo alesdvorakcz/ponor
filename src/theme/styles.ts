@@ -2018,6 +2018,12 @@ function build(scheme: ColorScheme) {
       height: MAP_DOT * MAP_CHOSEN,
       borderRadius: (MAP_DOT * MAP_CHOSEN) / 2,
     },
+    // A community site still in review (#56, the admin's map only): hollow in the page's own
+    // colour with a dashed ink edge — a place that is not published yet. Ink, never hue (§0.1).
+    mapDotInReview: {
+      backgroundColor: theme.bg,
+      borderStyle: 'dashed',
+    },
     mapDotPip: {
       width: 5,
       height: 5,
@@ -2066,6 +2072,11 @@ function build(scheme: ColorScheme) {
       width: MAP_SQUARE * MAP_CHOSEN,
       height: MAP_SQUARE * MAP_CHOSEN,
       borderRadius: 7,
+    },
+    // A centre still in review (#56): hollow and dashed, as `mapDotInReview`.
+    mapSquareInReview: {
+      backgroundColor: theme.bg,
+      borderStyle: 'dashed',
     },
     // A centre the diver has dived with, in the centre picker's map (#30): the square filled, as
     // the diver's own sites are the only solid round marks — a place you have been out-ranks the
