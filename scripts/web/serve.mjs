@@ -1,7 +1,7 @@
 // Serves a web export the way Cloudflare Pages will (#26): the headers in `public/_headers`, and
 // `index.html` for any path that is not a file, as the single-page app needs. Usage:
 //
-//   npx expo export -p web && node scripts/web/serve.mjs [dir=dist] [port=8090]
+//   npm run web:export && node scripts/web/serve.mjs [dir=dist] [port=8090]
 //
 // The headers are the point. Without cross-origin isolation wa-sqlite cannot open the logbook, and
 // `expo start --web` does not send them, so this is how the browser build is run and checked on a

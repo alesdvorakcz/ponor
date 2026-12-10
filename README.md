@@ -55,7 +55,7 @@ The app needs no configuration: without a backend it logs dives offline, and eve
 The browser build needs response headers a dev server does not send (cross-origin isolation, for the database), so it is run from an export, served with the headers Cloudflare Pages will use:
 
 ```bash
-npx expo export -p web && node scripts/web/serve.mjs   # then open http://localhost:8090
+npm run web:export && node scripts/web/serve.mjs   # then open http://localhost:8090
 ```
 
 The checks CI runs:
