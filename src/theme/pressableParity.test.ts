@@ -173,10 +173,10 @@ const PRESSABLES = FILES.flatMap(pressablesIn);
 
 // --- What a file's presses do -------------------------------------------------------------------
 
-/** A press that opens a page in Ponor or leaves it: the router, and the helpers that push a page or
- * hand something to another app. */
+/** A press that opens a page in Ponor or leaves it: the router, the helpers that push a page (Ponor's
+ * map page through `showOnMap` among them), and the ones that hand something to another app. */
 const OPENS =
-  /\brouter\.(push|navigate|replace)\(|\bopen(PlacePicker|PositionPicker|NewGearItem|AddProfile)\(|\bopenWebsite\(|\bopenContact\(|\bopenInMaps\(|\bopenAddressInMaps\(|\bmapsSearchUrl\(|\bLinking\.openSettings\(/;
+  /\brouter\.(push|navigate|replace)\(|\bopen(PlacePicker|PositionPicker|NewGearItem|AddProfile)\(|\bshowOnMap\(|\bopenWebsite\(|\bopenContactUrl\(|\bopenInMaps\(|\bopenAddressInMaps\(|\bmapsSearchUrl\(|\bLinking\.(openSettings|openURL)\(/;
 
 /** Whether a file's code opens a page or another app, and whether it draws a mark that says so —
  * a › or ↗, never a fold's ⌄, which says nothing about where a press goes. */
@@ -308,9 +308,43 @@ describe('every Pressable says what a press does (#5)', () => {
   });
 
   it('counts every way a press reaches another page or app, the helpers that push included', () => {
-    for (const call of ['router.replace(', 'openPlacePicker(', 'openPositionPicker(', 'openNewGearItem(', 'openAddProfile(', 'openAddressInMaps(']) {
-      expect([call, leaves(`const go = () => ${call}request);`).opens]).toEqual([call, true]);
-    }
+    const calls = [
+      'router.replace(',
+      'openPlacePicker(',
+      'openPositionPicker(',
+      'openNewGearItem(',
+      'openAddProfile(',
+      'openAddressInMaps(',
+      // The real names of the outside openers (platform/openContact.ts, react-native's Linking), and
+      // Ponor's own map page (platform/showOnMap.ts).
+      'openContactUrl(',
+      'Linking.openURL(',
+      'showOnMap(',
+    ];
+    expect(calls.filter((call) => !leaves(`const go = () => ${call}request);`).opens)).toEqual([]);
+  });
+
+  // A pattern for a name nothing exports would pass every file and catch nothing: each opener the
+  // guard names is one some module really exports (or react-native's own `Linking`).
+  it('names only openers that exist', () => {
+    const named = [...OPENS.source.matchAll(/\\b(open\w+|mapsSearchUrl|showOnMap)\\\(/g)].map((m) => m[1]);
+    expect(named.length).toBeGreaterThanOrEqual(5);
+    const code = (dir: string): string[] =>
+      readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
+        const path = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) return code(path);
+        return /\.tsx?$/.test(entry.name) && !entry.name.includes('.test.') ? [readFileSync(join(ROOT, path), 'utf8')] : [];
+      });
+    const sources = code('src');
+    const exported = (name: string) => sources.some((text) => new RegExp(`export (async )?function ${name}\\b`).test(text));
+    expect(named.filter((name) => !exported(name!))).toEqual([]);
+  });
+
+  // *Contact us* (#57) hands the mail app its address: the guard has to see that press as leaving.
+  it('sees Settings’ Contact us leave Ponor', () => {
+    const contact = pressablesIn('src/screens/SettingsScreen.tsx').filter(({ tag }) => tag.includes('settings.contactUs'));
+    expect(contact).toHaveLength(1);
+    expect(leaves(contact[0]!.tag).opens).toBe(true);
   });
 
   it('reads a // or /* inside a string as no comment', () => {
