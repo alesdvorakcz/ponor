@@ -289,8 +289,8 @@ it('never says cleared over a value the field actually holds', async () => {
   expect(inputsOf(t)[0]?.props.value).toBe('6');
 });
 
-// The two words the row says are one word to a screen reader: the em dash is typography, and
-// "dash cleared" is what a reader makes of it unaided.
+// The tag says two things on screen and one out loud: the empty word and the dot are there to
+// make the row LOOK empty, and what a listener needs is *cleared*.
 it('announces the tag as a word, not as punctuation', async () => {
   const t = await render(
     <FormField label="Weights" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
@@ -301,7 +301,7 @@ it('announces the tag as a word, not as punctuation', async () => {
 
 // §0.6 gives the empty row's slot to the unit ("so the row still says what belongs in it") and
 // M1h gives it to the tag when the diver emptied the field on purpose. One slot, one thing in
-// it: `kg — cleared` is two competing claims about a row that is simply empty, and the hint
+// it: `kg` beside *Not set · cleared* is two competing claims about a row simply empty, and the hint
 // comes back the moment the diver types, which is the moment it is useful again.
 it('drops the unit hint while the row is saying it was cleared, and not otherwise', async () => {
   const cleared = await render(
@@ -1138,6 +1138,17 @@ it('lets an explicit placeholder win, and emptyWord={null} stay blank', async ()
   // ...and the same row given neither reads the word, so the two above are blank by choice.
   const plain = await render(<FormField label="Email" value="" onChange={() => {}} scheme="light" />);
   expect(textIn(plain)).toEqual(['Email', 'Not set']);
+});
+
+// A unit outranks a hint: a figure's row never shows its placeholder, so a hint passed beside a unit
+// must not cost the row its word too — that left the bare unit at rest, the pre-#5 reading.
+it('reads Not set on a row given both a unit and a placeholder', async () => {
+  const t = await render(
+    <FormField label="Waves" value="" onChange={() => {}} scheme="light" mono unit="m" placeholder="0-3" />,
+  );
+  expect(textIn(t)).toEqual(['Waves', 'Not set']);
+  expect(inputsOf(t)[0]?.props.placeholder).toBeUndefined();
+  expect(inputsOf(t)[0]?.props.accessibilityValue).toEqual({ text: 'Not set' });
 });
 
 it('announces Not set as the value', async () => {

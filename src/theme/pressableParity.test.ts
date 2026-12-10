@@ -41,11 +41,14 @@ function endOfQuote(text: string, at: number): number {
   return i + 1;
 }
 
-function endOfTemplate(text: string, at: number): number {
+/** Where a comment starts and ends, as `walk` passes it. */
+type OnComment = (start: number, end: number) => void;
+
+function endOfTemplate(text: string, at: number, onComment?: OnComment): number {
   let i = at + 1;
   while (i < text.length && text[i] !== '`') {
     if (text[i] === '\\') i += 2;
-    else if (text[i] === '$' && text[i + 1] === '{') i = walk(text, i + 2, (ch, depth) => ch === '}' && depth === 0) + 1;
+    else if (text[i] === '$' && text[i + 1] === '{') i = walk(text, i + 2, (ch, depth) => ch === '}' && depth === 0, onComment) + 1;
     else i++;
   }
   return i + 1;
@@ -54,9 +57,15 @@ function endOfTemplate(text: string, at: number): number {
 /**
  * Steps through code from `at`, past strings, template literals and comments, until `stop` is true
  * of a character at its brace depth; returns that character's index. Enough of JavaScript to find
- * where a JSX opening tag ends, and where a `{…}` child closes.
+ * where a JSX opening tag ends, and where a `{…}` child closes. Each comment it steps past is
+ * handed to `onComment`, so the comments of a file are found by the same reading as its code.
  */
-function walk(text: string, at: number, stop: (ch: string, depth: number, i: number) => boolean): number {
+function walk(
+  text: string,
+  at: number,
+  stop: (ch: string, depth: number, i: number) => boolean,
+  onComment?: OnComment,
+): number {
   let depth = 0;
   let i = at;
   while (i < text.length) {
@@ -64,13 +73,18 @@ function walk(text: string, at: number, stop: (ch: string, depth: number, i: num
     const next = text[i + 1];
     if (ch === '/' && next === '/') {
       const end = text.indexOf('\n', i);
-      i = end < 0 ? text.length : end;
+      const stopAt = end < 0 ? text.length : end;
+      onComment?.(i, stopAt);
+      i = stopAt;
     } else if (ch === '/' && next === '*') {
-      i = text.indexOf('*/', i + 2) + 2;
+      const end = text.indexOf('*/', i + 2);
+      const stopAt = end < 0 ? text.length : end + 2;
+      onComment?.(i, stopAt);
+      i = stopAt;
     } else if (ch === "'" || ch === '"') {
       i = endOfQuote(text, i);
     } else if (ch === '`') {
-      i = endOfTemplate(text, i);
+      i = endOfTemplate(text, i, onComment);
     } else {
       if (stop(ch, depth, i)) return i;
       if (ch === '{') depth++;
@@ -81,11 +95,23 @@ function walk(text: string, at: number, stop: (ch: string, depth: number, i: num
   return i;
 }
 
+/** Every comment of `text`, start and end, read by `walk` — so a `//` or `/*` inside a string is
+ * no comment, as it is none to the code. Kept per text: a file is read for several tags. */
+const COMMENTS = new Map<string, [number, number][]>();
+function commentsOf(text: string): [number, number][] {
+  let ranges = COMMENTS.get(text);
+  if (ranges === undefined) {
+    const found: [number, number][] = [];
+    walk(text, 0, () => false, (start, end) => found.push([start, end]));
+    ranges = found;
+    COMMENTS.set(text, ranges);
+  }
+  return ranges;
+}
+
 /** Whether `at` lies inside a `//` or `/* … *\/` comment. */
 function inComment(text: string, at: number): boolean {
-  const lineStart = text.lastIndexOf('\n', at) + 1;
-  if (text.slice(lineStart, at).includes('//')) return true;
-  return text.lastIndexOf('/*', at) > text.lastIndexOf('*/', at);
+  return commentsOf(text).some(([start, end]) => at >= start && at < end);
 }
 
 /** The code with its comments taken out, so a sentence about `router.push` is not a call to it. */
@@ -104,7 +130,11 @@ interface PressableElement {
 
 /** Every opening tag of `name` in a file outside comments, with where it starts and ends. */
 function tagsIn(file: string, name: string): { at: number; close: number; tag: string }[] {
-  const text = sourceOf(file);
+  return tagsInText(sourceOf(file), name);
+}
+
+/** `tagsIn` over any text, so the guard's own reading can be probed with a line written here. */
+function tagsInText(text: string, name: string): { at: number; close: number; tag: string }[] {
   return [...text.matchAll(new RegExp(`<${name}(?=[\\s/>])`, 'g'))]
     .filter((match) => !inComment(text, match.index))
     .map((match) => {
@@ -140,6 +170,24 @@ function pressablesIn(file: string): PressableElement[] {
 }
 
 const PRESSABLES = FILES.flatMap(pressablesIn);
+
+// --- What a file's presses do -------------------------------------------------------------------
+
+/** A press that opens a page in Ponor or leaves it: the router, and the helpers that push a page or
+ * hand something to another app. */
+const OPENS =
+  /\brouter\.(push|navigate|replace)\(|\bopen(PlacePicker|PositionPicker|NewGearItem|AddProfile)\(|\bopenWebsite\(|\bopenContact\(|\bopenInMaps\(|\bopenAddressInMaps\(|\bmapsSearchUrl\(|\bLinking\.openSettings\(/;
+
+/** Whether a file's code opens a page or another app, and whether it draws a mark that says so —
+ * a › or ↗, never a fold's ⌄, which says nothing about where a press goes. */
+function leaves(text: string): { opens: boolean; marks: boolean } {
+  return {
+    opens: OPENS.test(withoutComments(text)),
+    marks:
+      tagsInText(text, 'RowMark').some(({ tag }) => !/kind="fold"/.test(tag)) ||
+      tagsInText(text, 'OutlinePill').some(({ tag }) => /\bmark=/.test(withoutComments(tag))),
+  };
+}
 
 // --- Every Pressable answers the finger ---------------------------------------------------------
 
@@ -236,14 +284,11 @@ describe('every Pressable says what a press does (#5)', () => {
       'src/screens/PlacePickerScreen.tsx': 'a list: the picker’s rows pick and close, and its + row makes a place (pick 2 B)',
       'src/components/place/PlaceTopWord.tsx': 'a header word (Edit) and the ⋯ sheet’s acts (Suggest a correction, Report)',
       'src/components/place/PlaceStateSection.tsx': 'a sheet row: the confirm sheet’s Make an account',
+      'src/screens/AddProfileScreen.tsx': 'an alert’s Show dive #n replaces the page: the platform’s button, not a row',
     };
-    const OPENS = /\brouter\.(push|navigate)\(|\bopenWebsite\(|\bopenContact\(|\bopenInMaps\(|\bmapsSearchUrl\(|\bLinking\.openSettings\(/;
     const unsaid: string[] = [];
     for (const file of FILES) {
-      const opens = OPENS.test(withoutComments(sourceOf(file)));
-      const marks =
-        tagsIn(file, 'RowMark').length > 0 ||
-        tagsIn(file, 'OutlinePill').some(({ tag }) => /\bmark=/.test(withoutComments(tag)));
+      const { opens, marks } = leaves(sourceOf(file));
       if (file in UNMARKED) {
         // An entry whose file no longer opens anything, or now draws a mark, has outlived its reason.
         if (!opens || marks) unsaid.push(`${file} is listed as unmarked but ${opens ? 'draws a mark' : 'opens nothing'}`);
@@ -252,6 +297,32 @@ describe('every Pressable says what a press does (#5)', () => {
       }
     }
     expect(unsaid).toEqual([]);
+  });
+
+  // The guard's own witnesses: lines written here that the next screen could hold, each read the
+  // way the guard reads a file — so a reader gone blind to one of them fails here, not later.
+  it('counts no fold as a word about a page', () => {
+    const folds = "<Pressable onPress={() => router.push('/x')}><RowMark kind=\"fold\" scheme={scheme} /></Pressable>";
+    expect(leaves(folds)).toEqual({ opens: true, marks: false });
+    expect(leaves(folds.replace('kind="fold"', 'kind="page"'))).toEqual({ opens: true, marks: true });
+  });
+
+  it('counts every way a press reaches another page or app, the helpers that push included', () => {
+    for (const call of ['router.replace(', 'openPlacePicker(', 'openPositionPicker(', 'openNewGearItem(', 'openAddProfile(', 'openAddressInMaps(']) {
+      expect([call, leaves(`const go = () => ${call}request);`).opens]).toEqual([call, true]);
+    }
+  });
+
+  it('reads a // or /* inside a string as no comment', () => {
+    // So the Pressable after it is still read...
+    const quoted = [
+      "const site = 'https://ponor.app'; const go = () => <Pressable onPress={go} />;",
+      "const glob = 'src/*.tsx';",
+      '<Pressable onPress={go} />',
+    ].join('\n');
+    expect(tagsInText(quoted, 'Pressable')).toHaveLength(2);
+    // ...and a real comment still hides one.
+    expect(tagsInText('// <Pressable onPress={go} />\n/* <Pressable onPress={go} /> */', 'Pressable')).toHaveLength(0);
   });
 });
 

@@ -6389,7 +6389,7 @@ it('opens the picker from a press on the label, and empties rather than opens fr
   expect(clearedRowLabels(t)).toEqual(['Site']);
 });
 
-// Whether emptying leaves `— cleared` is decided by the row as it stands when the gesture
+// Whether emptying leaves the cleared tag is decided by the row as it stands when the gesture
 // LANDS. *No centre* comes back from a page that can stay open while a newer dive lands; here
 // that dive has no centre, so carry-over has already taken the carried one away, and what the
 // pick empties is no longer a carried value to leave the tag for.

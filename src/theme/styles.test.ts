@@ -96,9 +96,9 @@ describe('the 48 dp floor a style claims is a floor it keeps', () => {
 /**
  * **Neither sweep above can fail in the direction that matters.**
  *
- * The first one sweeps *the styles that already claim 48*. Delete `minHeight: 48` from
- * `mutedControl` and it does not fail — the four keys built from that definition simply leave
- * the swept set, every remaining member still keeps its own claim, and the
+ * The first one sweeps *the styles that already claim 48*. Delete `minHeight: 48` from a
+ * shared definition (`outlinedAction`, say) and it does not fail — the keys built from it simply
+ * leave the swept set, every remaining member still keeps its own claim, and the
  * `claiming48.length > 3` vacuity floor survives one fewer member. The second is a real check
  * and a narrow one: it knows about pills, because a pill is the one shape it can recognise by
  * name. Between them, a control that stops claiming §0.5's floor is invisible to this file —
@@ -1701,8 +1701,8 @@ describe('the first-run block stays legible', () => {
  * that was built to spec and then styled by default into a different language", and a sign-in
  * screen is where that happens by reflex. Asserted by IDENTITY against the definitions the
  * other screens already use — a look-alike copy would satisfy any property-by-property check
- * and is exactly what `noticeBanner`, `backControl` and `mutedControl` were each written after
- * finding.
+ * and is exactly what `noticeBanner`, `backControl` and the old muted delete label (gone with
+ * #5's pills) were each written after finding.
  */
 describe('the account screen', () => {
   it.each(['dark', 'light'] as const)('takes the app’s existing definitions rather than copies of them (%s)', (scheme) => {
@@ -1723,8 +1723,8 @@ describe('the account screen', () => {
 
   /**
    * The two rows on Settings that are not settings — a card's name and §3's account & sync —
-   * wear one ink, and it is not the ink a label wears. §0.6: "ink versus muted ink is the only
-   * lever", §0.1 rules out a hue, and the chevron "is never spent on navigation".
+   * wear one ink, and it is not the ink a label wears: §0.1 rules out a hue, so ink against muted
+   * ink tells them apart, and since #5 each row's › says it too.
    */
   it.each(['dark', 'light'] as const)('marks a destination with ink, from one definition (%s)', (scheme) => {
     const styles = makeStyles(scheme);

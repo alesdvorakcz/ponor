@@ -445,7 +445,7 @@ interface SeedState {
   /**
    * Every field whose carried value the diver **threw away** — with the clear control, or with
    * *No centre* over a carried centre — which is the third state §0.6 asks this form to show:
-   * `— cleared`, where a field carry-over never filled shows nothing at all.
+   * *Not set · cleared*, where a field carry-over never filled reads *Not set* alone.
    *
    * **It is not the complement of `paths`, and that is the whole point.** A field can be
    * unmarked for three different reasons — nothing was carried into it, the diver typed over
@@ -1106,7 +1106,7 @@ export type FormControl = Control<DiveFormInput, unknown, DiveFormValues>;
  * which were cleared, and the two gestures that move a field between those states — and a row
  * given three of them is broken in a way nothing on screen shows: a field that marks but never
  * unmarks keeps offering to clear a value the diver typed, and one that clears but does not
- * record it loses the `— cleared` tag on the next reseed. Four separate optional props are
+ * record it loses the cleared tag on the next reseed. Four separate optional props are
  * four chances to pass three; one is not.
  *
  * That is not hypothetical here. `suitThicknessMm` shipped in M1h with `carriedPaths` and
@@ -1566,7 +1566,7 @@ function ControlledOptionField<T extends string | number>({ control, name, label
             // reason §0.6 gives for the keyboard: "overwriting is just typing, and drops the
             // chip". **Including the press that deselects** — `OptionChips` reports `''` for
             // that, and it is still the diver choosing rather than discarding, so it takes the
-            // `onDrop` path and leaves no `— cleared` behind. Only the ring says "this value
+            // `onDrop` path and leaves no cleared tag behind. Only the ring says "this value
             // was not mine".
             onChange={(chosen) => {
               const previous: unknown = field.value;
@@ -2710,7 +2710,7 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
   // **`emptied` is the third, and it is what tells the two gestures apart** (M1h). Both drop
   // the mark, and until §0.6 asked for a cleared state that was the whole of what either
   // needed to say. Now the difference is a sentence on screen: `true` puts the field in
-  // `cleared` so its row reads `— cleared`, and `false` takes it back out, because a field the
+  // `cleared` so its row reads *Not set · cleared*, and `false` takes it back out, because a field the
   // diver has typed a value into is not empty and a tag saying it is would be a lie the save
   // is about to contradict. The false direction matters as much as the true one: clear a
   // carried buddy, change your mind, type a name — the tag has to go with the blank it
@@ -2755,7 +2755,7 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
   );
 
   /** The diver threw a carried value away — the clear control, or *No centre* over a carried
-   * centre. Drops the mark and leaves §0.6's `— cleared` behind, which is the one thing that
+   * centre. Drops the mark and leaves §0.6's cleared tag behind, which is the one thing that
    * distinguishes it from the gesture above landing on an already-empty field. */
   const clearCarried = useCallback(
     (name: FieldPath<DiveFormInput>) => noteTouched(name, true),
@@ -3635,8 +3635,8 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
             ))}
           </>
         )}
-        {/* A text row on the form's hairline, not a card: it changes the page in place rather than
-            going anywhere, and the words say so. Announced as one sentence, title then note. */}
+        {/* A text row on the form's hairline, not a card: it opens the rest of the form in place
+            rather than going anywhere, and its fold mark says so (#5). Announced as one sentence, title then note. */}
         <Pressable
           style={pressedStyle(styles, 'row', styles.fillFullForm)}
           onPress={openFullForm}

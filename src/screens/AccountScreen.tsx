@@ -83,10 +83,9 @@ const ACTION_LABEL: Record<AuthMode, TranslationKey> = {
 /**
  * The way to the other mode — **named for where it goes, not for where it is**.
  *
- * **The outlined button** (`secondaryAction`, theme/styles.ts — issue #24). It was
- * `mutedControl`'s label, and the owner could not tell it from text: a control has to look like
- * one. Outlined rather than filled, so the inverted primary above it is still the one thing this
- * screen is for.
+ * **The outlined button** (`secondaryAction`, theme/styles.ts — issue #24). It was a muted
+ * label, and the owner could not tell it from text: a control has to look like one. Outlined
+ * rather than filled, so the inverted primary above it is still the one thing this screen is for.
  *
  * **It is paired with that action rather than left at the end of the content** (M2f). What
  * this control says is *"the button below is the wrong verb for me"*, so it belongs to the

@@ -184,7 +184,7 @@ it('draws the return mark and the ring on the carried row, and neither anywhere 
   expect(marksIn(fresh)).toHaveLength(0);
 });
 
-// The em dash is typography, and a screen reader unaided makes "dash cleared" of it. Defended
+// The tag's dot is typography, and a screen reader unaided reads it out. Defended
 // on `FormField` from the start and not here, so a diver on a cleared CHIP row heard exactly
 // the thing `clearedAnnouncement` exists to prevent — the same guarantee written once and not
 // mirrored.

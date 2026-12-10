@@ -698,7 +698,7 @@ export default function SettingsScreen() {
 
   /**
    * §3's **data export** (M3i). Which file is being prepared, or `null` for none — one value
-   * rather than a boolean per row, because two exports at once is not a state this screen has:
+   * rather than a boolean per pill, because two exports at once is not a state this screen has:
    * they read the same tables and would race each other's file names.
    */
   const [exporting, setExporting] = useState<ExportKind | null>(null);
@@ -718,11 +718,11 @@ export default function SettingsScreen() {
    *
    * **Sharing being unavailable is not a failure**, and it gets its own sentence. §9 keeps the
    * browser a testing target and `expo-sharing` there is `navigator.share`, which most desktop
-   * browsers do not have — a row that silently did nothing on that platform is the dead-control
+   * browsers do not have — a pill that silently did nothing on that platform is the dead-control
    * shape §0.6 has recorded three times over.
    *
    * **It never blocks the screen** (§1). The reads are asynchronous, the state change is what
-   * puts *Preparing…* in the row, and a second press while one is in flight is ignored rather
+   * puts *Preparing…* after the pill, and a second press while one is in flight is ignored rather
    * than queued — an export is idempotent and re-pressing it buys nothing but two share sheets.
    */
   /**
@@ -775,7 +775,7 @@ export default function SettingsScreen() {
    * tombstones could not be sent, a deletion that could not reach the server at all. **Refusing
    * is correct and silence is not** (M2e's sign-out refusal is the precedent), so both arms of
    * both outcomes end in a sentence on this screen and neither ends in a dialog: §0.6 puts what
-   * went wrong in text, under the rows it belongs to.
+   * went wrong in text, under the pills it belongs to.
    *
    * Neither act is retried, queued or hidden behind a spinner that outlives it. The one thing
    * this function decides is the *sentence*; the sequences themselves are `cloud/auth.ts`'s,
@@ -786,7 +786,7 @@ export default function SettingsScreen() {
     destructiveRef.current = true;
     setDestructiveAct(act);
     // Cleared at the START of the attempt, never on a timer — the rule the location row and
-    // the export rows above both follow, so a sentence reads as "still true" for exactly as
+    // the export pills above both follow, so a sentence reads as "still true" for exactly as
     // long as it still is.
     setDestructiveNotice(null);
     void (async () => {
@@ -882,13 +882,13 @@ export default function SettingsScreen() {
    * **Guarded the way `runExport` is** (`exporting !== null`, just above): a plain
    * `if (importing) return;`, not a ref. Read what that actually protects against precisely —
    * it turns away a second press once React has re-rendered with `importing: true`, and by
-   * that render `disabled={importing}` on the row below has *already* refused the press before
+   * that render `disabled={acting}` on the pill below has *already* refused the press before
    * this line is ever reached. It is not a barrier against two presses landing in the same
    * synchronous tick with no render between them: `importing` here is read from the closure
    * `runImport` was created with at the last render, so a truly simultaneous second call would
    * see the same `false` the first one did. `AccountScreen.tsx`'s `busyRef` is what a real
    * barrier against that looks like when a screen actually needs one (its own test explains why
-   * a `useState` guard cannot be that barrier). This row does not: a diver's thumb is not the
+   * a `useState` guard cannot be that barrier). This pill does not: a diver's thumb is not the
    * system file picker, and this guard is `runExport`'s own kind — cheap consistency with every
    * other busy flag here, not a load-bearing lock.
    *
@@ -933,7 +933,7 @@ export default function SettingsScreen() {
       setImportMessage(said.join(' '));
     } catch {
       // Before this `catch` existed, a rejection here (see above) left `importing` released by
-      // the `finally` below — the row looked pressable again — but `importMessage` was never
+      // the `finally` below — the pill looked pressable again — but `importMessage` was never
       // written over, so the caption sat on `t('settings.importing')` forever and the diver was
       // told nothing at all. `runExport`'s own `catch { setExportError(t('settings.exportFailed')); }`,
       // the handler immediately above this one, is this one's exact shape.
@@ -1118,7 +1118,7 @@ export default function SettingsScreen() {
             **A list, not a setting**: a cluster-label heading (§0.6), a `formField` row per card,
             and the editor one route deeper.
 
-            **Only one sentence stands where the rows would be.** The empty case needs none: the *Add* row below is on screen whether or not the
+            **Only one sentence stands where the rows would be.** The empty case needs none: the *+ Add* pill below is on screen whether or not the
             wallet holds anything, so a diver who has never added a card is looking at a
             control that says what to do rather than at a section with no visible way in. The
             read-failure case still needs
@@ -1158,7 +1158,7 @@ export default function SettingsScreen() {
         </View>
 
         {/* The diver's own **gear** (#58), after the wallet and in the same grammar: a cluster-label
-            heading, a row per item (the drawing, the name, its type and how many dives), *Add an item*,
+            heading, a row per item (the drawing, the name, its type and how many dives), the *+ Add an item* pill,
             and the read-failure sentence standing where the rows would be. The gear is in `compareGear`'s order
             from the hook. **Retired items are behind *Retired · N*, shown only when there are some**: they are
             not offered on the dive form, so they are not the list a diver is looking for here. A count that
@@ -1258,15 +1258,14 @@ export default function SettingsScreen() {
             **It lands before account deletion deliberately** — an app must never be able to
             destroy a diver's data before it can hand them a copy.
 
-            **A section of two rows and one caption**, which is the wallet's
-            own shape (§0.6's cluster label over `formField` rows). Two rows because §8 names
-            two files with two different jobs and `expo-sharing` hands over one file per sheet;
-            a single *Export* row would have to open two sheets in a row, which reads as the
-            first one having failed. One caption for the pair rather than one under each,
-            because two captions between two adjacent rows read as two sections.
+            **A section of two pills and one caption** (#5: an act is a pill, §0.6). Two because
+            §8 names two files with two different jobs and `expo-sharing` hands over one file
+            per sheet; a single *Export* would have to open two sheets in a row, which reads as
+            the first one having failed. One caption for the pair rather than one under each,
+            because two captions between two adjacent pills read as two sections.
 
-            The rows announce what pressing them does, which is the shape every other pressable
-            row on this screen uses. */}
+            The pills announce what pressing them does, as every other control on this screen
+            does. */}
         <View>
           <Text style={styles.settingsSectionTitle}>{t('settings.exportSection')}</Text>
           <PillRow scheme={scheme}>
@@ -1305,17 +1304,12 @@ export default function SettingsScreen() {
             `domain/import/registry.ts`, so a format added there without a label cannot leave
             this sentence quietly out of date, `EXPORT_KINDS`' own reasoning one section up.
 
-            **One row, not two** — unlike export's CSV/JSON pair, a diver hands over a folder of
-            files in one picker press, and `db/importDives.ts` works out what each one is.
-
-            **The label takes `settingsImportLabel`, not `formFieldLabel`** (theme/styles.ts) —
-            the same distinction `settingsExportLabel` draws one section up: this row *does*
-            something rather than holding a value, and `formFieldLabel` is reserved for §3's
-            four settings that report one. Reusing it here would have quietly counted this row
-            among them.
+            **One pill, not two** — unlike export's CSV/JSON pair, a diver hands over a folder of
+            files in one picker press, and `db/importDives.ts` works out what each one is. A pill
+            and not a row, because it *does* something rather than holding a value (#5, §0.6).
 
             **`importMessage` already carries all three failure sentences when it needs to**
-            (`runImport`, above) — this row draws whatever it is handed rather than choosing
+            (`runImport`, above) — this section draws whatever it is handed rather than choosing
             among them, so the JSX here does not repeat the reasoning for why there are three. */}
         <View>
           <Text style={styles.settingsSectionTitle}>{t('settings.importSection')}</Text>
@@ -1365,7 +1359,7 @@ export default function SettingsScreen() {
             "account & sync, data export (CSV + JSON), **delete account**", in that order. The
             adjacency is the point rather than the layout — §8 pairs Art. 20 with Art. 17 in one
             sentence, and this is the app never being able to destroy a diver's logbook on a
-            screen that cannot also hand them a copy. The two export rows are the section
+            screen that cannot also hand them a copy. The two export pills are the section
             directly above, which is what makes *"export your logbook first"* a thing a diver
             can act on rather than a reference to somewhere else.
 
@@ -1384,15 +1378,15 @@ export default function SettingsScreen() {
             got, and for a guest *every* row is such a row, so the rule applied honestly refuses
             always — a control that can only ever refuse is the dead affordance §10 has an entry
             about. And the diver is not without a way: dives delete one at a time already, and
-            since M3i they can take a copy first from the rows above.
+            since M3i they can take a copy first from the pills above.
 
-            **The rows wait for the session read** (`sessionResolved`), which is M1f's rule as
+            **The pills wait for the session read** (`sessionResolved`), which is M1f's rule as
             `AccountScreen` and `DiveDetailScreen` both apply it: a screen must not answer "you
             are not signed in" before anything has looked. Here the cost of getting it wrong is
             a section that appears a frame late rather than one that lies, and it is still the
             same rule.
 
-            **The notice outlives the rows deliberately** — a successful deletion ends the
+            **The notice outlives the pills deliberately** — a successful deletion ends the
             session, so the block that reported it would otherwise unmount in the same frame. */}
         {(destructiveNotice !== null ||
           (sessionResolved && session !== null && destructiveClient !== null)) && (

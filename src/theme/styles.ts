@@ -524,25 +524,6 @@ function build(scheme: ColorScheme) {
     color: theme.actionFg,
   };
 
-  // A control that is a deliberate act rather than the screen's primary one: *Delete certification*
-  // (and *Delete dive* until issue #3 moved it into the
-  // dive detail's record-actions sheet, `recordSheetAction`). §0.1 spends every hue on
-  // depth, so there is nothing to make a destructive control look destructive — and a plain
-  // muted label is exactly right for one you should not hit by accident (§10: "a destructive
-  // confirmation is OS chrome; the app's own control stays muted"). The weight goes into the
-  // platform dialog that follows, which this app does not draw.
-  //
-  // One definition rather than three literals, the same reasoning `backControl` above
-  // records. It was three when it was written: the dive detail's old delete control,
-  // the certification editor's, and a muted label whose own comment said it was the delete's
-  // shape while being a byte-identical retyping of it. The call sites differ in how they are
-  // PLACED — a delete centred at the end of its screen's content — and that is set there.
-  const mutedControlLabel: TextStyle = {
-    fontFamily: fonts['sans-medium'],
-    fontSize: 14,
-    color: theme.fgMuted,
-  };
-
   // **The outlined button** (issue #24, the design canvas's screens 02 and 19–21) — a real
   // button that is not the screen's primary: the account offer's *Sign in or create an account*,
   // the account screen's other mode, *Back to sign in* and *Sign out*. The owner found the muted
@@ -574,8 +555,8 @@ function build(scheme: ColorScheme) {
   // than after it. Same absence of a box, for the reason `formFieldError` records — a
   // bordered, filled message under a row reads as a second, empty row.
   //
-  // One definition rather than two, the same reasoning `noticeBanner`, `backControl` and
-  // `mutedControl` above each record: a second screen retyping five properties is exactly how
+  // One definition rather than two, the same reasoning `noticeBanner` and `backControl` above
+  // each record: a second screen retyping five properties is exactly how
   // `reorderNotice`/`settingsNotice` came to be two copies of one banner. (The account screen
   // shared the block until issue #24 moved its sentences under the field card, on the card's own
   // edge; it still shares `captionText`.)
@@ -838,7 +819,7 @@ function build(scheme: ColorScheme) {
     color: theme.fgMuted,
   };
   // A small word about a row, in the row's trailing slot — muted mono 11, the treatment a dive
-  // number wears in §0.6's type table. Two say it: the `— cleared` tag (`formFieldCleared`) and
+  // number wears in §0.6's type table. Two say it: the cleared tag (`formFieldCleared`) and
   // the *New dive site* page's *from this dive* (`formFieldCaption`, issue #19). One definition,
   // so the two cannot come apart into two sizes of the same aside.
   const rowTag: TextStyle = {
@@ -4067,9 +4048,9 @@ function build(scheme: ColorScheme) {
     },
     fillClusterTitle: clusterLabel,
     // *Open the full form*, and muted under it *every field of this dive*: a text row on the form's
-    // hairline, 22 below the last cluster, since it changes this page in place rather than going
-    // anywhere. The grammar of *My gear*'s action rows (`gearAction`, #58) — a row's label in ink,
-    // what it does under it in the muted aside — at the board's 12 / 16 with 2 between the lines.
+    // hairline, 22 below the last cluster, ending in the fold mark (#5), since it opens the rest of
+    // the form in place rather than going anywhere — the label in ink, what it does under it in the
+    // muted aside, at the board's 12 / 16 with 2 between the lines.
     fillFullForm: {
       ...hairlineRow,
       marginTop: 22,
@@ -4147,8 +4128,8 @@ function build(scheme: ColorScheme) {
     // **Gas & cylinders** (strip 4): one row per gas the file names — *Gas 1 · Air* over
     // *transmitter* when the gas recorded pressures, and trailing it an arrow and the cylinder it
     // goes to. A row on the form's hairline at the board's 56, since it holds two lines; a press
-    // opens the pairing sheet. **No chevron**, where the board draws one: §0.6 spends the chevron
-    // on in-place disclosure, and how a pressable row shows itself is #5's to decide.
+    // opens the pairing sheet. **No chevron**, where the board draws one: it opens a sheet over
+    // itself, and #5 keeps such a row unmarked (§0.6) — › is for a page, ⌄ for a fold.
     pairingRow: {
       ...hairlineRow,
       minHeight: 56,
@@ -4421,8 +4402,8 @@ function build(scheme: ColorScheme) {
     // takes the chosen tile's own ink — the canvas's "in its ink" — and `formTileCarriedMark`
     // quietens it. A sheet style still, for the reason the one above gives.
     carriedMarkChosenInk: { ...selectedInk },
-    // The `— cleared` tag (§0.6, M1h): what a field reads once the diver has thrown its
-    // carried value away, so "nothing was carried here" and "I threw it away" stop looking
+    // The cleared tag, *Not set · cleared* (§0.6, M1h; #5): what a field reads once the diver has
+    // thrown its carried value away, so "nothing was carried here" and "I threw it away" stop looking
     // alike. Muted mono 11 — the same treatment a dive number wears in the §0.6 type table,
     // which is what this is: a small piece of metadata about the row, in the row's own value
     // slot.
@@ -4937,10 +4918,10 @@ function build(scheme: ColorScheme) {
     // **Named for the rule rather than for its first caller** (M1h). It was `disclosureChevron`
     // while a group header was the only thing that disclosed anything; §0.6 now states the
     // rule on the axis the controls actually differ on — *a control that discloses further
-    // rows in place carries the chevron; one that opens a picker over the row does not, and it
-    // is never spent on navigation* — so the form's cylinder row wears the same mark for the
-    // same reason and `DateTimeField`'s picker trigger still wears none. A style named after
-    // one of its callers invites the next one to draw its own.
+    // rows in place carries the chevron; one that opens a picker over the row does not* (since
+    // #5 the same L, turned to point right, is the page mark, `pageMark`) — so the form's
+    // cylinder row wears the same mark for the same reason and `DateTimeField`'s picker trigger
+    // still wears none. A style named after one of its callers invites the next one to draw its own.
     //
     // Drawn exactly as `reorderArrowUp`/`reorderArrowDown` above are, and for the reason
     // those record: neither bundled font (Archivo, IBM Plex Mono — theme/fonts.ts) carries a
@@ -5407,8 +5388,8 @@ function build(scheme: ColorScheme) {
     // (`settingsGearIconRetired`) and its second line wear, so the whole row steps back.
     settingsGearNameRetired: settingsRowMuted,
     settingsGearMeta: settingsRowMeta,
-    // The *Retired · n* fold's label, before its `disclosureChevron`: muted, so it reads as part of
-    // the list it opens rather than as an action like *Add an item* (`settingsAddCertificationLabel`).
+    // The *Retired · n* fold's label, before its fold mark: muted, so it reads as part of the list it
+    // opens rather than as an act like the *+ Add an item* pill above it.
     settingsGearRetiredLabel: settingsRowMuted,
     // ------------------------------------------------------------------------------------
     // Settings (DESIGN.md §3: units, `dives_before`, and the certification list)
@@ -5468,10 +5449,8 @@ function build(scheme: ColorScheme) {
     // §3's "account & sync" row, which takes full ink for a stated reason, and it
     // is worth naming the difference from a card's name, which is full ink because it is the
     // diver's own data. This row is full ink because it is a **destination** — a row that opens another screen rather than holding a
-    // value, and the only other one on this screen. §0.6 leaves exactly one lever for that
-    // ("ink versus muted ink is the only lever"): §0.1 rules out a hue, and the chevron is
-    // spoken for — it "marks in-place disclosure... and nothing else", with the explicit
-    // rider that "the mark is never spent on navigation".
+    // value. §0.1 rules out a hue, so ink against the muted label is one lever; since #5 the
+    // row's › is the other (§0.6's mark table).
     //
     // One definition, two keys, on `detailBack`/`formBack`'s own precedent: the treatment is
     // shared and cannot drift, while each caller keeps a name that says what it is.
@@ -5480,10 +5459,6 @@ function build(scheme: ColorScheme) {
     // and for the reason a name is: it is the diver's own data and the thing they
     // scan this list for.
     settingsCertificationName: settingsRowInk,
-    // §3's wallet has to be addable from here, a certification has nowhere else to come from but here. It is a
-    // **destination** row, so it takes the same full ink `settingsAccountLabel` does and for
-    // that key's stated reason, not the muted label a setting wears.
-    settingsAddCertificationLabel: settingsRowInk,
     // A card's own second line — its number and what its dates say
     // (`formatCertificationSummary`, format/display.ts). One definition shared with other
     // row metadata, under a name that says which list it is on, which is this file's rule
@@ -5492,7 +5467,7 @@ function build(scheme: ColorScheme) {
     // sets figures in mono.
     settingsCertificationSummary: settingsRowMeta,
     // The line that stands where a wallet's rows would be. **There is only ONE sentence here**, and that is a decision rather than an
-    // omission: the wallet carries its own *Add* row, which says where a card comes from better
+    // omission: the wallet carries its own *+ Add* pill, which says where a card comes from better
     // than a sentence could. What cannot be dropped is the read-failure line, because "couldn't read them" and "you have none" are the distinction
     // `useCertifications`' `error` exists for.
     settingsCertificationEmpty: settingsSectionNote,
@@ -5512,52 +5487,24 @@ function build(scheme: ColorScheme) {
     // than typed.
     settingsLocationStatusUnread: rowValueSansMuted,
     // §3's **data export** (M3i), which §8 lists under compliance rather than features: "full
-    // data export any time — CSV for spreadsheets, JSON for portability (GDPR Art. 20)".
+    // data export any time — CSV for spreadsheets, JSON for portability (GDPR Art. 20)". Since #5
+    // its two acts are pills (`OutlinePill`), as are *Import dives* and §7.4's two destructive acts,
+    // whose words are muted (pick 5 B; §10's M1d, now inside a pill).
     //
-    // Two rows and a caption, and **not one new shape**: the rows are `formField` like every
-    // other row on this screen, and the label takes the full ink `settingsAddCertificationLabel`
-    // takes, for that key's own stated reason — it is a row that *does* something rather than
-    // one that holds a value, which is the distinction §0.6 spends ink versus muted ink on.
-    settingsExportLabel: settingsRowInk,
-    // The trailing slot while the file is being prepared — "Preparing…", muted, and the SAME
-    // definition the location row's own unread state takes (`rowValueSansMuted` above). One
-    // definition, two keys, which is this file's rule for a shared treatment
-    // (`detailBack`/`formBack`, `certificationHeading`/`settingsHeading`): both are a row's value
-    // column saying it does not have an answer yet, and they must not drift apart.
+    // The word after the pressed pill while the file is being prepared — "Preparing…", muted, and
+    // the SAME definition the location row's own unread state takes (`rowValueSansMuted` above).
+    // One definition, two keys, which is this file's rule for a shared treatment
+    // (`detailBack`/`formBack`, `certificationHeading`/`settingsHeading`): both say there is no
+    // answer yet, and they must not drift apart.
     settingsExportBusy: rowValueSansMuted,
-    // §9's import (M3o — Task 7), on `settingsExportLabel`'s own reasoning one key up: the row
-    // is `formField` like every other on this screen, and the label takes full ink rather than
-    // the muted label a setting wears, because it is a row that *does* something rather than
-    // one that holds a value. One definition, two keys, this file's rule for a shared treatment.
-    settingsImportLabel: settingsRowInk,
-    // Settings' Help row (#57): *Contact us* is a row that *does* something, so its label takes
-    // `settingsRowInk` like the export and import rows; the address trailing it is a value the row
-    // shows, in `rowValueMono` — §0.6's "figures in mono, names in sans", and an address is
-    // neither a name nor a word of the app's.
+    // Settings' Help row (#57): *Contact us* is a row that *does* something — it leaves Ponor for
+    // the mail app, and since #5 ends in ↗ — so its label takes `settingsRowInk` like *Account &
+    // sync*; the address trailing it is a value the row shows, in `rowValueMono` — §0.6's "figures
+    // in mono, names in sans", and an address is neither a name nor a word of the app's.
     settingsHelpLabel: settingsRowInk,
     settingsHelpAddress: rowValueMono,
-    // §7.4's other two destructive acts (M3j) — *Start over* and *Delete account*, at the end
-    // of the content where §0.6 puts a deliberate act, "where it takes a reach".
-    //
-    // **`mutedControl`, exactly as *Delete certification* is (and *Delete dive* was, until issue #3
-    // moved it behind the detail's ⋯)**, and §10 is why
-    // rather than taste: "a destructive confirmation is OS chrome; the app's own control stays
-    // muted". §0.1 leaves no colour to make a control look dangerous, so the weight goes into
-    // a dialog this app does not draw (`platform/confirmDestructive.ts`) and the control itself
-    // stays the quietest thing on the screen — which is the right treatment for something you
-    // should not hit by accident. Two keys from the one definition, named for where they are
-    // placed, on `certificationDelete`'s own precedent.
-    //
-    // **A row, not a centred control**, which is the one place these differ from *Delete dive*
-    // and *Delete certification*. Those sit at the end of a screen whose content is not a list; this
-    // screen is a column of §0.6 rows and §3 names this one as a row ("delete account", in the
-    // same breath as the export it follows), so it is `formField` at the call site like every
-    // other row here — hairline, inset and the 48 dp floor included — and only the ink is the
-    // muted one. §0.6's "a pill in a left-aligned card is left-aligned" is the same complaint
-    // from the other direction, and it has been fixed three times already.
-    settingsDestructiveLabel: mutedControlLabel,
-    // The trailing word while one of them is running — the export row's own busy slot, from
-    // the one definition, for that key's stated reason.
+    // The word after the pressed pill while *Start over* or *Delete account* runs — the export's
+    // own busy word, from the one definition, for that key's stated reason.
     settingsDestructiveBusy: rowValueSansMuted,
     // ------------------------------------------------------------------------------------
     // The account screen (DESIGN.md §5's auth bullet and §7.4, M2e) — `AccountScreen`
@@ -5936,7 +5883,9 @@ function build(scheme: ColorScheme) {
       paddingHorizontal: CONTENT_INSET,
       paddingVertical: SITE_REGION_PAD,
     },
-    // The words and the line-size › after them (#5).
+    // The words and the line-size › after them (#5). `flex-start` keeps this box as wide as what it
+    // draws rather than the line's whole width; the press and its held fill are the line's
+    // (`siteRegionLine`), so the target does not change with it.
     siteRegionRow: {
       flexDirection: 'row',
       alignItems: 'center',

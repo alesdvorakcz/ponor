@@ -2829,8 +2829,8 @@ describe('what a press does, and the acts as pills (#5)', () => {
     const t = await render(<SettingsScreen />);
     const styles = makeStyles('light');
     for (const label of ACT_LABELS) {
+      // `actRow` throws, naming the label, when there is no such control.
       const button = actRow(t, label);
-      expect(`${label}: ${String(button !== undefined)}`).toBe(`${label}: true`);
       const shape = button.queryAll((n: any) => [n.props?.style].flat(5).includes(styles.outlinePillShape));
       expect(`${label}: ${String(shape.length)}`).toBe(`${label}: 1`);
       expect(flat(shape[0]!.props.style).borderWidth).toBe(1);

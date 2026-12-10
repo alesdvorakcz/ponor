@@ -158,19 +158,18 @@ export interface FormFieldProps {
   /**
    * The unit this field's figure is measured in — `m`, `min`, `bar`, `kg`, `°C`.
    *
-   * DESIGN.md §0.6 gives it two jobs and they are the same word in the same slot: it follows
-   * a figure "as a muted suffix, exactly as `12.2 m` reads on the detail", and an **empty**
-   * field "shows that unit as its placeholder so the row still says what belongs in it." So
-   * one is drawn or the other, never both. Since issue #5 an empty row the diver is not in reads
-   * `emptyWord` alone instead; focused, the caret stands with the unit beside it, as before.
+   * DESIGN.md §0.6: it follows a figure "as a muted suffix, exactly as `12.2 m` reads on the
+   * detail". Since issue #5 an empty row the diver is not in reads `emptyWord` alone, without the
+   * unit; focused, the caret stands with the unit beside it.
    *
    * Distinct from `placeholder` above, which is for a field whose hint is not a unit — the
    * `0-3` of a conditions scale, the `1-5` of a rating. Rendering "3 0-3" would be nonsense,
-   * and a single prop could not tell the two cases apart.
+   * and a single prop could not tell the two cases apart. Given both, the unit wins: the hint is
+   * never drawn, and the empty row still reads `emptyWord`.
    */
   unit?: string;
   /** A muted word about where the value came from, on a stacked (multiline) row's label row —
-   * the slot `OptionChips`' caption takes, and never beside the `— cleared` tag. A one-line row
+   * the slot `OptionChips`' caption takes, and never beside the cleared tag. A one-line row
    * keeps its value in that slot, so it has no room for one. */
   caption?: string;
   /**
@@ -188,7 +187,7 @@ export interface FormFieldProps {
   carried?: boolean;
   /**
    * DESIGN.md §0.6, M1h: **the diver emptied this field on purpose**, so the row reads
-   * `— cleared` instead of looking exactly like a field carry-over never filled.
+   * *Not set · cleared* (#5) instead of looking exactly like a field carry-over never filled.
    *
    * That distinction is the whole reason this prop exists. Before it, a diver who threw away
    * a carried buddy saw precisely what a diver whose last dive had no buddy saw — an empty
@@ -216,7 +215,7 @@ export interface FormFieldProps {
    * prop from `onChange`, rather than this component calling `onChange('')` itself on the
    * ring, so a caller that wants to tell "the diver cleared this" apart from "the diver typed
    * a value" still can — `DiveFormScreen.tsx` does, and since M1h it does something with the
-   * answer: only the clearing gesture leaves `— cleared` behind.
+   * answer: only the clearing gesture leaves the cleared tag behind.
    */
   onClear?: (value: string) => void;
   /**
@@ -371,7 +370,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   };
 
   // **The tag is drawn only over a row that is actually empty**, and that guard belongs here
-  // rather than only in the caller. `cleared` is a claim about a gesture; `— cleared` is a
+  // rather than only in the caller. `cleared` is a claim about a gesture; the tag is a
   // claim about what the row HOLDS, and this is the only place that can see both. A tag
   // sitting beside a value the diver has since typed would be the loudest kind of lie this
   // form can tell — the row would say it is empty while showing a number that is about to be
@@ -381,9 +380,11 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   const showCleared = cleared === true && value === '';
 
   // *Not set* (issue #5): an empty row the diver is not in, that was not emptied on purpose and has
-  // no hint of its own. Focus takes it away before the caret arrives, so the two never meet.
+  // no hint of its own (a unit outranks a hint, which a figure's row never shows). The caret never
+  // stands inside it; the word goes on that same focus.
   const word = emptyWord === undefined ? t('form.notSet') : emptyWord;
-  const showWord = word !== null && value === '' && !focused && !showCleared && placeholder === undefined;
+  const showWord =
+    word !== null && value === '' && !focused && !showCleared && (placeholder === undefined || unit !== undefined);
 
   // Notes, and notes alone. The detail screen renders notes as a full-width paragraph rather
   // than as a row (`detailNotes`), because a paragraph right-aligned into a trailing slot is
@@ -440,13 +441,13 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       spellCheck={spellCheck}
       // `placeholder` is for the fields whose hint is not a unit — a conditions scale's `0-3`,
       // a rating's `1-5`. **A unit is never a placeholder any more** (2026-11-14): it is drawn
-      // as the suffix below in every state, because a right-aligned empty input puts its caret
-      // exactly where a right-aligned placeholder ends, and focusing an empty `min` row drew
-      // the caret through the `n`.
+      // as the suffix below, because a right-aligned empty input puts its caret exactly where a
+      // right-aligned placeholder ends, and focusing an empty `min` row drew the caret through
+      // the `n`.
       //
-      // **A cleared row shows no hint at all**: the slot says one thing at a time, and
-      // `kg — cleared` reads as two competing claims about a row that is simply empty on
-      // purpose. The hint comes back the moment the diver types.
+      // **A cleared row shows no hint at all**: the slot says one thing at a time, and a hint
+      // beside *Not set · cleared* reads as two competing claims about a row that is simply
+      // empty on purpose. The hint comes back the moment the diver types.
       //
       // *Not set* is never one either (issue #5): see `emptyWord`, and `wordNode` below.
       placeholder={showCleared || unit !== undefined ? undefined : placeholder}

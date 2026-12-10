@@ -1003,9 +1003,9 @@ export const METADATA_SEPARATOR = ' · ';
  * of what a stored value looks like to a diver.
  *
  * `clearedTag` (components/CarriedMark.tsx, `field.cleared` in the resource files) is its
- * sibling and the app's only other em dash: that one is a *gesture* ("you cleared this"), this
- * one is an *absence* ("nothing recorded"), which is why neither may become the other's
- * constant.
+ * sibling, and was an em dash too until #5 made it *Not set · cleared*: that one is a *gesture*
+ * ("you cleared this"), this one is an *absence* ("nothing recorded"), which is why neither may
+ * become the other's constant.
  */
 export const NO_FIGURE = '—';
 
