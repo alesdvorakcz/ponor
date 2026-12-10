@@ -299,6 +299,19 @@ describe('signed out', () => {
     expect(buttonLabels(t)).toEqual(['Go back', 'Forgot password?', 'Sign in', 'Create an account']);
   });
 
+  // Issue #5's *Not set* is a logbook value's word; a credentials form reads like every other one,
+  // blank until something is typed, and announces nothing in the value's place.
+  it('keeps the sign-in fields blank', async () => {
+    const t = await render(<AccountScreen />);
+
+    expect(screenText(t)).not.toContain('Not set');
+    for (const label of ['Email', 'Password']) {
+      expect(findField(t, label).props.value).toBe('');
+      expect(findField(t, label).props.accessibilityValue).toBeUndefined();
+      expect(findField(t, label).props.placeholder).toBeUndefined();
+    }
+  });
+
   /**
    * §7.4, said before anything is typed: the dives already on this phone are kept, and join the
    * account. **That the account is optional is no longer said here** (the owner, 2026-11-16) —
@@ -1197,6 +1210,9 @@ describe('a link from one of the mails', () => {
         autoComplete: 'new-password',
         returnKeyType: 'go',
       });
+      // Blank like the sign-in rows (#5): a password is not a logbook value.
+      expect(screenText(t)).not.toContain('Not set');
+      expect(findField(t, 'New password').props.accessibilityValue).toBeUndefined();
       expect(buttonLabels(t)).toContain('Save password');
     });
 

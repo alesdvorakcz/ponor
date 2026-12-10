@@ -651,6 +651,8 @@ export default function AccountScreen() {
               <FormField
                 grouped
                 label={t('account.newPassword')}
+                // Blank, not *Not set* (#5): a credential is not a logbook value.
+                emptyWord={null}
                 value={freshPassword}
                 onChange={(text) => {
                   setFreshNote(null);
@@ -873,6 +875,8 @@ export default function AccountScreen() {
             <FormField
               grouped
               label={t('account.email')}
+              // Blank, not *Not set* (#5): a credentials form reads like every other one.
+              emptyWord={null}
               value={email}
               onChange={(text) => {
                 // Typing clears the note: it described the pair that was in the boxes, and a
@@ -905,6 +909,7 @@ export default function AccountScreen() {
               grouped
               ref={passwordRef}
               label={t('account.password')}
+              emptyWord={null}
               value={password}
               onChange={(text) => {
                 setNote(null);

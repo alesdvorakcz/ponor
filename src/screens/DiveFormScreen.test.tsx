@@ -494,12 +494,18 @@ function findTextInput(t: RenderResult, label: string) {
 }
 
 /** The unit a field's figure is measured in, as drawn: the muted suffix in the input's own value
- * slot (FormField.tsx), which since 2026-11-14 is drawn whether or not the field holds a figure
- * yet, rather than being the empty input's placeholder. `''` when the field draws none. */
-function unitSuffixOf(t: RenderResult, label: string): string {
+ * slot (FormField.tsx), never the empty input's placeholder (2026-11-14). An empty row at rest reads
+ * *Not set* instead (#5), so an empty field is read with the diver in it, beside the caret, and left
+ * as it was found. `''` when the field draws none. */
+async function unitSuffixOf(t: RenderResult, label: string): Promise<string> {
+  const input = findTextInput(t, label);
+  const empty = input?.props?.value === '';
+  if (input && empty) await fireEvent(input, 'focus');
   const slot = findTextInput(t, label)?.parent;
   const drawn = slot ? slot.queryAll((n) => n.type === 'Text') : [];
-  return drawn.length === 0 ? '' : drawn[0]!.children.filter((c): c is string => typeof c === 'string').join('');
+  const unit = drawn.length === 0 ? '' : drawn[0]!.children.filter((c): c is string => typeof c === 'string').join('');
+  if (input && empty) await fireEvent(input, 'blur');
+  return unit;
 }
 
 /** The unit a pressure row draws once, after its second slot (#44) — found from the row the
@@ -4115,10 +4121,11 @@ it('names the cylinder gas fields from the one owner of those words, with the un
   // And the `%` the old label carried is on the FIGURE now, not lost in the rename — the
   // same place *Other*'s `Size` keeps its `l` and `Working pressure` its `bar`, and the place the
   // detail screen has always kept it (`formatPercent` renders "32 %"). `unit` is drawn as the
-  // field's suffix even while it is empty (FormField.tsx, §0.6), which is what makes it readable
-  // here on a form nobody has typed into.
-  expect(unitSuffixOf(t, O2_LABEL)).toBe('%');
-  expect(unitSuffixOf(t, HE_LABEL)).toBe('%');
+  // field's suffix even while it is empty, once the diver is in the row (FormField.tsx, §0.6; at
+  // rest the row reads *Not set*, #5), which is what makes it readable here on a form nobody has
+  // typed into.
+  expect(await unitSuffixOf(t, O2_LABEL)).toBe('%');
+  expect(await unitSuffixOf(t, HE_LABEL)).toBe('%');
 });
 
 it('asks for the rig with chips, and asks for no cylinder count at all', async () => {
@@ -5495,9 +5502,8 @@ it('never names status in an edit patch, which carries only what the diver chang
 describe('the unit setting', () => {
   const imperial = () => mockUseUnitSystem.mockReturnValue('imperial');
 
-  /** A field's unit suffix and placeholder, which §0.6 makes the same word in the same slot
-   * (`FormField.tsx`: one is drawn or the other, never both). Read off the real
-   * `TextInput`'s placeholder, so this follows the control rather than the prop. */
+  /** A field's unit suffix, as `unitSuffixOf` reads it — with the diver in an empty row, since at
+   * rest it reads *Not set* (#5). */
   const unitOf = unitSuffixOf;
 
   it('labels every unit-bearing field in the chosen system', async () => {
@@ -5511,31 +5517,31 @@ describe('the unit setting', () => {
     await revealCylinderRows(t, 'Material');
     await pressChip(t, 'Gas', GAS_KINDS.indexOf('nitrox'));
 
-    expect(unitOf(t, 'Max depth')).toBe('ft');
-    expect(unitOf(t, 'Avg depth')).toBe('ft');
-    expect(unitOf(t, 'Visibility distance')).toBe('ft');
-    expect(unitOf(t, 'Water temp')).toBe('°F');
-    expect(unitOf(t, 'Air temp')).toBe('°F');
-    expect(unitOf(t, 'Working pressure')).toBe('psi');
+    expect(await unitOf(t, 'Max depth')).toBe('ft');
+    expect(await unitOf(t, 'Avg depth')).toBe('ft');
+    expect(await unitOf(t, 'Visibility distance')).toBe('ft');
+    expect(await unitOf(t, 'Water temp')).toBe('°F');
+    expect(await unitOf(t, 'Air temp')).toBe('°F');
+    expect(await unitOf(t, 'Working pressure')).toBe('psi');
     // The pressure row says its unit once, after the second slot.
     expect(pressureRowUnit(t)).toBe('psi');
-    expect(unitOf(t, 'Weights')).toBe('lb');
+    expect(await unitOf(t, 'Weights')).toBe('lb');
 
     // The four that have no pair (format/units.ts) must NOT move: minutes are minutes,
     // a cylinder's litres are water capacity rather than the cubic feet of free gas an
     // imperial cylinder is named for, a suit's neoprene is stated in millimetres on every
     // label ever printed, and a gas fraction is a percentage in any system.
-    expect(unitOf(t, 'Duration')).toBe('min');
-    expect(unitOf(t, 'Size')).toBe('l');
-    expect(unitOf(t, 'Suit thickness')).toBe('mm');
-    expect(unitOf(t, O2_LABEL)).toBe('%');
+    expect(await unitOf(t, 'Duration')).toBe('min');
+    expect(await unitOf(t, 'Size')).toBe('l');
+    expect(await unitOf(t, 'Suit thickness')).toBe('mm');
+    expect(await unitOf(t, O2_LABEL)).toBe('%');
   });
 
   it('labels them in metric for a metric diver', async () => {
     const t = await render(<DiveFormScreen mode="create" />);
     await openGroup(t, 'Conditions');
-    expect(unitOf(t, 'Max depth')).toBe('m');
-    expect(unitOf(t, 'Water temp')).toBe('°C');
+    expect(await unitOf(t, 'Max depth')).toBe('m');
+    expect(await unitOf(t, 'Water temp')).toBe('°C');
   });
 
   it('seeds an edited dive with the figures the diver reads, not the metres it stores', async () => {
@@ -5601,7 +5607,7 @@ describe('the unit setting', () => {
     imperial();
     await t.rerender(<DiveFormScreen mode="edit" diveId="target" />);
     expect(findTextInput(t, 'Max depth')?.props?.value).toBe('81');
-    expect(unitOf(t, 'Max depth')).toBe('ft');
+    expect(await unitOf(t, 'Max depth')).toBe('ft');
   });
 });
 
@@ -8108,7 +8114,7 @@ describe('Gas & cylinders (#44)', () => {
     expect(chosenGas(t)).toBe('Nitrox');
     // A nitrox diver knows the analysed mix, so the box opens empty rather than at 21.
     expect(findTextInput(t, O2_LABEL)?.props?.value).toBe('');
-    expect(unitSuffixOf(t, O2_LABEL)).toBe('%');
+    expect(await unitSuffixOf(t, O2_LABEL)).toBe('%');
     // Another row moving does not take the choice back.
     await typeInto(t, 'Start pressure', '200');
     expect(chosenGas(t)).toBe('Nitrox');

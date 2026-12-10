@@ -336,7 +336,7 @@ it('a centre’s position starts empty', async () => {
   expect(textIn(t)).not.toContain('from this dive');
   await expand(t, 'Contact');
   const website = labelled(t, 'Website');
-  expect(website.props.placeholder).toBe('optional');
+  expect(website.props.accessibilityValue).toEqual({ text: 'Not set' });
   // An address, not prose: the URL keyboard and AutoFill hint, and no capital on the first letter.
   expect(website.props).toMatchObject({ keyboardType: 'url', textContentType: 'URL', autoCapitalize: 'none' });
   expect(has(t, 'Save centre')).toBe(true);
@@ -1026,10 +1026,11 @@ it('puts the description straight under the name, saying everyone can read it', 
   const t = await showSite();
   const lines = textIn(t);
   const at = lines.indexOf('Name');
-  expect(lines.slice(at, at + 4)).toEqual(['Name', 'Description', 'everyone can read it', 'Position']);
+  // An empty description reads *Not set* on its box's first line (#5).
+  expect(lines.slice(at, at + 5)).toEqual(['Name', 'Description', 'everyone can read it', 'Not set', 'Position']);
   expect(lines.indexOf('Use current position')).toBeGreaterThan(at);
   const description = labelled(t, 'Description');
-  expect(description.props).toMatchObject({ placeholder: 'optional', multiline: true, autoCapitalize: 'sentences' });
+  expect(description.props).toMatchObject({ accessibilityValue: { text: 'Not set' }, multiline: true, autoCapitalize: 'sentences' });
   // The server's cap (#59), so the diver meets it here rather than losing text to it.
   expect(description.props.maxLength).toBe(2000);
 });
@@ -1039,9 +1040,10 @@ it('puts a centre’s address under its name, and the description under the addr
   const t = await showCenter();
   const lines = textIn(t);
   const at = lines.indexOf('Name');
-  expect(lines.slice(at, at + 5)).toEqual(['Name', 'Address', 'Description', 'everyone can read it', 'Position']);
+  // Each empty one reads *Not set* (#5): the address in its row, the description on its box's first line.
+  expect(lines.slice(at, at + 7)).toEqual(['Name', 'Address', 'Not set', 'Description', 'everyone can read it', 'Not set', 'Position']);
   // Never corrected: a street the keyboard does not know is still the street.
-  expect(labelled(t, 'Address').props).toMatchObject({ autoCapitalize: 'words', autoCorrect: false, placeholder: 'optional' });
+  expect(labelled(t, 'Address').props).toMatchObject({ autoCapitalize: 'words', autoCorrect: false, accessibilityValue: { text: 'Not set' } });
 });
 
 it('puts the country under the position card', async () => {
@@ -1130,25 +1132,34 @@ it('draws water body, entry and site types as tiles with their drawings, and the
   expect(worn('Salinity: Salt')).toContain(styles.formChip);
 });
 
-it('says optional on every optional text field of a site, and shows the unit on the depth', async () => {
-  const t = await showSite();
-  await expand(t, 'The site');
-  await press(t, 'Site type: Wreck');
-  await expand(t, 'Other names');
-  expect(labelled(t, 'Wreck name').props.placeholder).toBe('optional');
-  expect(labelled(t, 'Year sunk').props.placeholder).toBe('optional');
-  expect(inputsLabelled(t, 'Other name').map((n) => n.props.placeholder)).toEqual(['optional']);
-  expect(labelled(t, 'Site depth').props.placeholder).toBeUndefined();
-  expect(labelled(t, 'Altitude').props.placeholder).toBeUndefined();
-});
+// Issue #5: an empty field reads *Not set*, as every row of every form does, where this page said
+// *optional* and where a figure showed its bare unit. Never a placeholder (the caret would meet it),
+// and announced as the row's value. *Country* keeps its dash: nobody sets it.
+it('reads Not set where it said optional', async () => {
+  // No name handed over from the picker, so *Name* is empty too.
+  mockParams.mockReturnValue({ token: 'tok' });
+  const notSet = (t: RenderResult, label: string) => {
+    for (const input of inputsLabelled(t, label)) {
+      expect([label, input.props.placeholder, input.props.accessibilityValue]).toEqual([label, undefined, { text: 'Not set' }]);
+    }
+    expect(inputsLabelled(t, label).length).toBeGreaterThan(0);
+  };
+  const site = await showSite();
+  await expand(site, 'The site');
+  await press(site, 'Site type: Wreck');
+  await expand(site, 'Other names');
+  for (const label of ['Name', 'Description', 'Wreck name', 'Year sunk', 'Other name', 'Site depth', 'Altitude']) notSet(site, label);
+  expect(rowValue(site, 'Site depth')).toBe('Not set');
+  expect(rowValue(site, 'Altitude')).toBe('Not set');
+  expect(rowValue(site, 'Country')).toBe('—');
+  expect(textIn(site)).not.toContain('optional');
+  await site.unmount();
 
-it('says optional on every optional text field of a centre', async () => {
   mockRequest.mockReturnValue(request({ kind: 'center' }));
-  const t = await showCenter();
-  await expand(t, 'Contact');
-  for (const label of ['Website', 'Phone', 'Email', 'Opening hours']) {
-    expect(labelled(t, label).props.placeholder).toBe('optional');
-  }
+  const centre = await showCenter();
+  await expand(centre, 'Contact');
+  for (const label of ['Name', 'Address', 'Description', 'Website', 'Phone', 'Email', 'Opening hours']) notSet(centre, label);
+  expect(textIn(centre)).not.toContain('optional');
 });
 
 it('asks the wreck’s name and year only while Wreck is a type', async () => {
@@ -1258,10 +1269,12 @@ it('stores a site depth typed in feet as metres', async () => {
   mockUnits.mockReturnValue('imperial');
   const t = await showSite();
   await expand(t, 'The site');
-  expect(rowValue(t, 'Site depth')).toBe('ft');
+  // Empty, the row reads *Not set* (#5); the figure carries the diver's unit.
+  expect(rowValue(t, 'Site depth')).toBe('Not set');
   expect(labelled(t, 'Site depth').props.keyboardType).toBe('decimal-pad');
   expect(stylesOf(labelled(t, 'Site depth'))).toContain(styles.formFieldInputMono);
   await type(t, 'Site depth', '100');
+  expect(rowValue(t, 'Site depth')).toBe('ft');
   await press(t, 'Save site');
   expect(mockAddSite.mock.calls[0]?.[0].maxDepthM).toBeCloseTo(30.48, 2);
 });
@@ -1271,7 +1284,11 @@ it('stores a site depth typed in feet as metres', async () => {
 it('asks for a site’s altitude after its depth, in the diver’s unit, optional and a figure', async () => {
   const t = await showSite();
   await expand(t, 'The site');
+  // Empty, the row reads *Not set* (#5); the diver in it sees the unit beside the caret.
+  expect(rowValue(t, 'Altitude')).toBe('Not set');
+  await fireEvent(labelled(t, 'Altitude'), 'focus');
   expect(rowValue(t, 'Altitude')).toBe('m');
+  await fireEvent(labelled(t, 'Altitude'), 'blur');
   expect(labelled(t, 'Altitude').props.value).toBe('');
   // A minus sign on the keypad: below sea level is a place.
   expect(labelled(t, 'Altitude').props.keyboardType).toBe('numbers-and-punctuation');
@@ -1302,8 +1319,8 @@ it('stores an altitude typed in feet as whole metres', async () => {
   mockUnits.mockReturnValue('imperial');
   const t = await showSite();
   await expand(t, 'The site');
-  expect(rowValue(t, 'Altitude')).toBe('ft');
   await type(t, 'Altitude', '1000');
+  expect(rowValue(t, 'Altitude')).toBe('ft');
   await press(t, 'Save site');
   // 304.8 m, to the metre.
   expect(mockAddSite.mock.calls[0]?.[0].altitudeM).toBe(305);
@@ -2604,6 +2621,9 @@ describe('suggest a correction', () => {
     expect(lines.indexOf('Note')).toBeGreaterThan(-1);
     expect(lines.indexOf('Note')).toBeLessThan(lines.indexOf('Name'));
     expect(lines).toContain('only Ponor reads it');
+    // An empty note reads *Not set*, as every empty row does (#5) — no longer *optional*.
+    expect(labelled(t, 'Note').props.placeholder).toBeUndefined();
+    expect(labelled(t, 'Note').props.accessibilityValue).toEqual({ text: 'Not set' });
     expect(labelled(t, 'Name').props.value).toBe('Blue Hole');
     expect(labelled(t, 'Site depth').props.value).toBe('30');
     // The create page's chips are not this page's.

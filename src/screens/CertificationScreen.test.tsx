@@ -647,4 +647,15 @@ describe('the page’s acts (#5)', () => {
     }
     expect(textIn(t).join(' ')).not.toMatch(/PADI|Rescue Diver|1234567/);
   });
+
+  // ...and where the examples stood, the word every empty row reads (#5), announced as the value.
+  it('reads Not set in an empty Agency, Course and Card number', async () => {
+    const t = await openNew();
+    for (const label of ['Agency', 'Course', 'Card number']) {
+      expect([label, findField(t, label)?.props?.accessibilityValue]).toEqual([label, { text: 'Not set' }]);
+    }
+    // The three typed rows, and *Issued*'s picker, which read it already; *Expires* keeps its fact.
+    expect(textIn(t).filter((line) => line === 'Not set')).toHaveLength(4);
+    expect(textIn(t)).toContain('Doesn’t expire');
+  });
 });

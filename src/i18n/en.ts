@@ -1654,7 +1654,6 @@ export const en = {
       asksThePhone: 'asks the phone where you are',
       fromTheAddress: 'from the address',
       fromThisDive: 'from this dive',
-      optional: 'optional',
       saveSite: 'Save site',
       saveCenter: 'Save centre',
       saveAnyway: 'Save as a new site anyway',

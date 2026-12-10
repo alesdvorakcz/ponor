@@ -130,6 +130,14 @@ describe('a new item', () => {
     expect(mockBack).not.toHaveBeenCalled();
   });
 
+  // An empty *Name* reads the word every empty row does (#5), announced as its value.
+  it('reads Not set in an empty name', async () => {
+    const t = await render(<GearItemScreen mode="create" />);
+    expect(nameField(t)?.props?.accessibilityValue).toEqual({ text: 'Not set' });
+    expect(nameField(t)?.props?.placeholder).toBeUndefined();
+    expect(textIn(t)).toContain('Not set');
+  });
+
   it('saves a name alone with the type null, and leaves', async () => {
     const t = await render(<GearItemScreen mode="create" />);
     await typeName(t, '  My mask ');

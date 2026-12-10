@@ -4576,7 +4576,8 @@ function build(scheme: ColorScheme) {
     // belongs in it") — and a right-aligned empty input draws its caret at its trailing edge,
     // which is exactly where a right-aligned placeholder ends, so focusing an empty `min` row
     // put the caret through the `n`. As a sibling the unit always sits after the caret, and the
-    // row still says what belongs in it. Never also a placeholder: that would read "m m".
+    // row still says what belongs in it. Never also a placeholder: that would read "m m". Since
+    // issue #5 an empty row the diver is not in reads `formFieldNotSet` alone instead.
     formFieldUnit: {
       fontFamily: fonts.mono,
       fontSize: 15,
@@ -4600,6 +4601,23 @@ function build(scheme: ColorScheme) {
       textAlign: 'left',
       textAlignVertical: 'top',
       marginBottom: FIELD_EXTRA_CLEARANCE,
+    },
+    // *Not set* (issue #5): what an empty row reads while the diver is not in it — the value's own
+    // face and size in muted ink, trailing as a value does. Archivo on a figure row too: it is a
+    // word, not a figure. A sibling `Text` after the input, never its placeholder (§10, 2026-11-14:
+    // the caret ran through a right-aligned one). Spread, so a test can tell it from the other
+    // muted values that share the treatment.
+    formFieldNotSet: { ...rowValueSansMuted },
+    // ...and on a block (notes, a description), over the box's first line: leading as the block's
+    // text does, on the same 22 line from the same top-left corner, so it stands where the first
+    // typed word will.
+    formFieldNotSetStacked: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      lineHeight: 22,
+      textAlign: 'left',
     },
     // DateTimeField.tsx's trigger (M1d, date/time pickers): the control that stands where a
     // `formFieldInput` stands for every other field, so the form reads as one column of

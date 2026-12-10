@@ -862,7 +862,6 @@ function PlaceForm({
             scheme={scheme}
             multiline
             caption={t('suggest.noteHint')}
-            placeholder={t('newPlace.optional')}
             autoCapitalize="sentences"
             editable={!saving}
             maxLength={DESCRIPTION_CAP}
@@ -893,7 +892,6 @@ function PlaceForm({
               onChange={setAddress}
               onBlur={askAddress}
               scheme={scheme}
-              placeholder={t('newPlace.optional')}
               autoCapitalize="words"
               autoCorrect={false}
               spellCheck={false}
@@ -913,7 +911,6 @@ function PlaceForm({
           scheme={scheme}
           multiline
           caption={suggesting && !everyone ? undefined : t('newPlace.everyoneCanRead')}
-          placeholder={t('newPlace.optional')}
           autoCapitalize="sentences"
           editable={!saving}
           maxLength={DESCRIPTION_CAP}
@@ -1099,7 +1096,6 @@ function PlaceForm({
                     value={wreckName}
                     onChange={setWreckName}
                     scheme={scheme}
-                    placeholder={t('newPlace.optional')}
                     autoCapitalize="sentences"
                     autoCorrect={false}
                     spellCheck={false}
@@ -1112,7 +1108,6 @@ function PlaceForm({
                     value={wreckYear}
                     onChange={takeYear}
                     scheme={scheme}
-                    placeholder={t('newPlace.optional')}
                     keyboardType="number-pad"
                     mono
                     editable={!saving}
@@ -1130,7 +1125,6 @@ function PlaceForm({
                   value={other}
                   onChange={(text) => retypeAltName(index, text)}
                   scheme={scheme}
-                  placeholder={t('newPlace.optional')}
                   autoCapitalize="sentences"
                   autoCorrect={false}
                   spellCheck={false}
@@ -1166,7 +1160,6 @@ function PlaceForm({
                 value={website}
                 onChange={setWebsite}
                 scheme={scheme}
-                placeholder={t('newPlace.optional')}
                 keyboardType="url"
                 textContentType="URL"
                 autoCapitalize="none"
@@ -1183,7 +1176,6 @@ function PlaceForm({
                 value={phone}
                 onChange={setPhone}
                 scheme={scheme}
-                placeholder={t('newPlace.optional')}
                 keyboardType="phone-pad"
                 {...NOT_THE_DIVERS}
                 editable={!saving}
@@ -1195,7 +1187,6 @@ function PlaceForm({
                 value={email}
                 onChange={setEmail}
                 scheme={scheme}
-                placeholder={t('newPlace.optional')}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -1210,7 +1201,6 @@ function PlaceForm({
                 value={openingHours}
                 onChange={setOpeningHours}
                 scheme={scheme}
-                placeholder={t('newPlace.optional')}
                 editable={!saving}
                 maxLength={ONE_LINE_CAP}
               />

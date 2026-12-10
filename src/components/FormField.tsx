@@ -127,7 +127,20 @@ export interface FormFieldProps {
    * misspelling marks under text that is spelled correctly.
    */
   spellCheck?: boolean;
+  /** A hint that is the field's own, and wins over `emptyWord` below: Settings' *Dives before
+   * Ponor* reads `0`, which is a count rather than a missing value. */
   placeholder?: string;
+  /**
+   * What an empty row reads while the diver is not in it (issue #5): `form.notSet` — *Not set* /
+   * *Nevyplněno* — unless a caller says otherwise, and `null` for a row that stays blank (the
+   * sign-in page's credentials, which are not a logbook value).
+   *
+   * **Never the input's placeholder.** That was §10's 2026-11-14 defect: a right-aligned hint
+   * ends exactly where a right-aligned empty input draws its caret, so the caret ran through it.
+   * The word is a muted `Text` in the value's place, gone the moment the row takes focus, and the
+   * input announces it as its value while it is drawn.
+   */
+  emptyWord?: string | null;
   /**
    * DESIGN.md §0.6: "**Figures in mono, names in sans.** A depth, duration, pressure or
    * temperature is a data figure and takes Plex Mono 15 with tabular figures (§0.2); a site,
@@ -147,7 +160,8 @@ export interface FormFieldProps {
    * DESIGN.md §0.6 gives it two jobs and they are the same word in the same slot: it follows
    * a figure "as a muted suffix, exactly as `12.2 m` reads on the detail", and an **empty**
    * field "shows that unit as its placeholder so the row still says what belongs in it." So
-   * one is drawn or the other, never both.
+   * one is drawn or the other, never both. Since issue #5 an empty row the diver is not in reads
+   * `emptyWord` alone instead; focused, the caret stands with the unit beside it, as before.
    *
    * Distinct from `placeholder` above, which is for a field whose hint is not a unit — the
    * `0-3` of a conditions scale, the `1-5` of a rating. Rendering "3 0-3" would be nonsense,
@@ -328,7 +342,7 @@ export interface FormFieldProps {
  * and typecheck gates.
  */
 export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function FormField(
-  { label, leading, info, value, onChange, onBlur, scheme, keyboardType, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, mono, unit, caption, carried, cleared, onClear, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, maxLength, grouped },
+  { label, leading, info, value, onChange, onBlur, scheme, keyboardType, multiline, secureTextEntry, autoCapitalize, autoCorrect, spellCheck, placeholder, emptyWord, mono, unit, caption, carried, cleared, onClear, suggestions, suggestionsTitle, onPickSuggestion, returnKeyType, onSubmitEditing, textContentType, autoComplete, importantForAutofill, editable, maxLength, grouped },
   ref,
 ) {
   const styles = makeStyles(scheme);
@@ -364,6 +378,11 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
   // own `noteTouched`), so in practice this never fires; it is what makes the rendering
   // honest whatever the caller's state does.
   const showCleared = cleared === true && value === '';
+
+  // *Not set* (issue #5): an empty row the diver is not in, that was not emptied on purpose and has
+  // no hint of its own. Focus takes it away before the caret arrives, so the two never meet.
+  const word = emptyWord === undefined ? t('form.notSet') : emptyWord;
+  const showWord = word !== null && value === '' && !focused && !showCleared && placeholder === undefined;
 
   // Notes, and notes alone. The detail screen renders notes as a full-width paragraph rather
   // than as a row (`detailNotes`), because a paragraph right-aligned into a trailing slot is
@@ -427,11 +446,30 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
       // **A cleared row shows no hint at all**: the slot says one thing at a time, and
       // `kg — cleared` reads as two competing claims about a row that is simply empty on
       // purpose. The hint comes back the moment the diver types.
+      //
+      // *Not set* is never one either (issue #5): see `emptyWord`, and `wordNode` below.
       placeholder={showCleared || unit !== undefined ? undefined : placeholder}
       placeholderTextColor={styles.formFieldLabel.color}
       accessibilityLabel={label}
+      // The drawn word is this field's value to a screen reader while it stands (the word itself
+      // is hidden, so it is one stop, not two). Undefined otherwise, so the platform reads the
+      // field's own text as it always has.
+      accessibilityValue={showWord ? { text: word } : undefined}
     />
   );
+
+  // The word itself, muted in the value's place. `pointerEvents="none"`: a press on it lands on the
+  // card below, which focuses the input, exactly as a press on the label does.
+  const wordNode = showWord ? (
+    <Text
+      style={[styles.formFieldNotSet, stacked && styles.formFieldNotSetStacked]}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {word}
+    </Text>
+  ) : null;
 
   // The third state (§0.6, M1h), hoisted so it can reach BOTH shapes of row. It stands where
   // the value would be — a row the diver emptied on purpose has to read differently from one
@@ -476,9 +514,12 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
           {!stacked ? (
             <View style={styles.formFieldValue}>
               {input}
-              {/* The muted suffix (§0.6), in every state but cleared — see `placeholder` above
-                  for why an empty figure's unit is a suffix rather than a placeholder now. */}
-              {unit !== undefined && !showCleared && <Text style={styles.formFieldUnit}>{unit}</Text>}
+              {wordNode}
+              {/* The muted suffix (§0.6), in every state but cleared and *Not set* — see
+                  `placeholder` above for why an empty figure's unit is a suffix rather than a
+                  placeholder, and `emptyWord` for the word that stands alone when the row is
+                  empty and unfocused. */}
+              {unit !== undefined && !showCleared && !showWord && <Text style={styles.formFieldUnit}>{unit}</Text>}
               {clearedNode}
             </View>
           ) : (
@@ -519,7 +560,15 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
             </View>
           )}
         </View>
-        {stacked && input}
+        {/* A block's box, with *Not set* over its first line while it stands. Wrapped whether or not
+            the word is drawn, so the input is never remounted (and never loses focus) as it comes
+            and goes. */}
+        {stacked && (
+          <View>
+            {input}
+            {wordNode}
+          </View>
+        )}
       </Pressable>
       {/* §2.3's autocomplete list, in the slot §0.6 fixes for it — "directly under the
           focused row" — and since 2026-11-14 under the CARD rather than inside it, on the
