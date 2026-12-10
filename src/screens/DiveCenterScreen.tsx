@@ -530,8 +530,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
  * nothing is the dead control §0.6 objects to four separate times, and guessing a scheme on
  * another diver's behalf invents a fact about somebody else's shop.
  *
- * A pressable row carries no extra mark: how a row says it can be pressed is open issue #5, and
- * the website row never had one. It announces what a press will do (`Call +385 21 555 0123`,
+ * A pressable row ends in ↗ (#5): it opens outside Ponor (maps, the dialler, mail, the browser). It announces what a press will do (`Call +385 21 555 0123`,
  * `Open <address>`) rather than the text alone — §0.6's rule for every navigation row on
  * Settings, where "a row announced as a bare name says nothing about where a tap would land".
  *
@@ -567,11 +566,11 @@ function LinkRow({
         accessibilityRole="link"
         accessibilityLabel={announce}
       >
-        <View style={styles.formFieldRow}>
+        <View style={styles.centerLinkRow}>
           <Text style={styles.factLabel}>{label}</Text>
           <Text style={mono ? styles.centerFactFigure : styles.centerFactValue}>{value}</Text>
-          {/* ↗ leaves Ponor (#5): after the value, held to its first line like the detail's ›. */}
-          <View style={styles.detailRowMark}>
+          {/* ↗ leaves Ponor (#5): after the value, on its first line (`centerLinkMark`). */}
+          <View style={styles.centerLinkMark}>
             <RowMark kind="out" scheme={scheme} />
           </View>
         </View>

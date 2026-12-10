@@ -1119,6 +1119,18 @@ describe('the marks on a centre’s page (#5)', () => {
     expect(marksIn(t.root!, 'row-mark-out')).toHaveLength(0);
   });
 
+  it('centres the ↗ on a one-line value and holds it to the first line of a wrapping one', () => {
+    const styles = makeStyles('light');
+    const line = styles.centerFactValue.lineHeight as number;
+    // The padding makes the value's line a 48 row, so one line sits centred...
+    expect((styles.centerLinkRow.paddingVertical as number) * 2 + line).toBe(48);
+    expect(styles.centerFactFigure.lineHeight).toBe(line);
+    // ...and the mark's box is exactly that line, held to the top, so it centres on the first line.
+    expect(styles.centerLinkMark.height).toBe(line);
+    expect(styles.centerLinkMark.alignSelf).toBe('flex-start');
+    expect(styles.centerLinkMark.justifyContent).toBe('center');
+  });
+
   it('fills a held link row with surface', async () => {
     mockUseDiveCenters.mockReturnValue(catalogueState([nautica()]));
     const t = await show();

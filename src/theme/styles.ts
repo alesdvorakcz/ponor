@@ -416,6 +416,9 @@ const OWN_VERSION_SLOP = (48 - OWN_VERSION_ROW) / 2;
 export const OWN_VERSION_HIT_SLOP = { top: OWN_VERSION_SLOP, bottom: OWN_VERSION_SLOP } as const;
 export const OWN_VERSION_HIT_SLOP_UNDER_CONTROL = { top: 0, bottom: 2 * OWN_VERSION_SLOP } as const;
 
+/** A centre's link value's line height, and so the ↗'s box (#5). */
+const CENTER_LINK_LINE = 20;
+
 function build(scheme: ColorScheme) {
   const theme = themeFor(scheme);
 
@@ -5841,9 +5844,27 @@ function build(scheme: ColorScheme) {
     // is what draws them (`formField`/`formFieldRow`/`formFieldLabel`), so the only key here is
     // the value's face: `rowValueSans`, §0.6's "figures in mono, names in sans", read exactly as
     // `accountEmail` reads it — a web address is a name, however little it looks like one.
-    centerFactValue: { ...rowValueSans, ...factValueFill },
+    centerFactValue: { ...rowValueSans, ...factValueFill, lineHeight: CENTER_LINK_LINE },
     // A centre's phone number — a figure, so mono (§0.6), where its address and email are names.
-    centerFactFigure: { ...rowValueMono, ...factValueFill },
+    centerFactFigure: { ...rowValueMono, ...factValueFill, lineHeight: CENTER_LINK_LINE },
+    // A centre's link row (#5): the value's line height is pinned (20) and the row's vertical padding
+    // is what makes 48 of it, so a one-line value sits centred and a wrapping one grows downward with
+    // its first line at the same place. The ↗'s box is that first line: 20 tall, held to the top,
+    // its left edge taken back 12 out of the row's gap so the mark stands its 10 from the value.
+    centerLinkRow: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      paddingVertical: (48 - CENTER_LINK_LINE) / 2,
+    },
+    centerLinkMark: {
+      marginLeft: -12,
+      height: CENTER_LINK_LINE,
+      alignSelf: 'flex-start',
+      justifyContent: 'center',
+    },
     // A catalogue fact's label — `formFieldLabel` with its shrink taken away, for the page that
     // can put a long value beside it. `formFieldLabel` lets the label wrap so the form's value
     // keeps its column (§0.5, Czech runs long); a fact row is the other way round — "Služby"
@@ -6272,7 +6293,7 @@ function build(scheme: ColorScheme) {
     },
     creditText: monoAside,
     // **_All 14 dives here_** under the two latest dives (strip 10): a 48 row in ink on the row
-    // hairline. No chevron: §0.6 spends it on disclosure in place, never on navigation.
+    // hairline, ending in › (#5): it opens a page in Ponor.
     allRow: {
       minHeight: 48,
       flexDirection: 'row',
