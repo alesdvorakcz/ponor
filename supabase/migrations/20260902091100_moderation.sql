@@ -175,10 +175,15 @@ $$;
 
 -- ─── place_flagged — the filter on a place ───────────────────────────────────────────────
 --
--- The eight text fields a place can carry, whichever the row has: each is a string or an array of
--- strings (`alt_names`), and anything else — a number, an object, a null — reads as no text, never
--- as an error, because a push must not fail on a malformed value. All of a place's texts go to the
--- filter in one call, so the list becomes a pattern once per place.
+-- Every text a diver writes on a place and another diver's phone shows, whichever the row has:
+-- the free texts (name, other names, description, wreck name, address, opening hours, website,
+-- email, a centre's phone) and the vocabulary words and set items too (country, salinity, water
+-- body, level, entry, site types, services, agencies), since a phone shows a word it does not
+-- know as it is, and file 8 lets one be any 40 characters (found in the PR's review). Each is a
+-- string or an array of strings, and anything else — a number, an object, a null — reads as no
+-- text, never as an error, because a push must not fail on a malformed value. All of a place's
+-- texts go to the filter in one call, so the list becomes a pattern once per place. `source`,
+-- `research` and `notice` are the import's and the admin's, which push leaves alone.
 create or replace function moderation.place_flagged(p_row jsonb)
   returns boolean
   language sql
@@ -189,7 +194,9 @@ as $$
   select moderation.texts_flagged(array(
     select v.value #>> '{}'
     from unnest(array['name', 'alt_names', 'description', 'wreck_name', 'address',
-                      'opening_hours', 'website', 'email']) as k (key),
+                      'opening_hours', 'website', 'email', 'phone',
+                      'country', 'salinity', 'water_body', 'suitable_for',
+                      'entry', 'site_types', 'services', 'agencies']) as k (key),
          jsonb_array_elements(case jsonb_typeof(p_row -> k.key)
                                 when 'string' then jsonb_build_array(p_row -> k.key)
                                 when 'array' then p_row -> k.key

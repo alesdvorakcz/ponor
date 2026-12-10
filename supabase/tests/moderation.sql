@@ -120,14 +120,19 @@ do $$ begin
   delete from public.flagged_words where word in ('zzfirst', 'p|q', 'x)y', 'aalast') or word like 'mid__';
 end $$;
 
-\echo case: place_flagged reads each of the eight fields
+\echo case: place_flagged reads every text a diver writes and a phone shows, words and set items too
 do $$ declare k text; begin
-  foreach k in array array['name', 'description', 'wreck_name', 'address', 'opening_hours', 'website', 'email'] loop
+  foreach k in array array['name', 'description', 'wreck_name', 'address', 'opening_hours', 'website', 'email', 'phone',
+                           'country', 'salinity', 'water_body', 'suitable_for'] loop
     assert moderation.place_flagged(jsonb_build_object(k, 'Kurvy')), format('%s is not read', k);
     assert not moderation.place_flagged(jsonb_build_object(k, 'Fine')), format('%s flagged for a clean text', k);
   end loop;
-  assert moderation.place_flagged('{"alt_names": ["ok", "Kurva"]}'), 'alt_names is not read';
-  assert not moderation.place_flagged('{"alt_names": ["ok", "Fine"]}'), 'alt_names flagged for clean names';
+  foreach k in array array['alt_names', 'entry', 'site_types', 'services', 'agencies'] loop
+    assert moderation.place_flagged(jsonb_build_object(k, jsonb_build_array('ok', 'Kurva'))), format('%s is not read', k);
+    assert not moderation.place_flagged(jsonb_build_object(k, jsonb_build_array('ok', 'Fine'))), format('%s flagged for clean words', k);
+  end loop;
+  assert not moderation.place_flagged('{"source": "kurva", "research": "kurva", "notice": "kurva"}'),
+    'a field only the import and the admin write was read';
   assert not moderation.place_flagged('{"other": "kurva"}'), 'a key that is not a text field was read';
 end $$;
 
@@ -380,6 +385,22 @@ do $$ declare u uuid := '00000000-0000-0000-0000-0000000057d2';
            (select jsonb_object_agg(name, status) from public.dive_sites where id in (named, alt, described, direct)));
   assert (select status = 'pending' and approved_at is null from public.dive_centers where id = listed_centre),
     'a trusted diver''s centre with a listed word went public';
+end $$;
+
+\echo case: a trusted share with a listed word only in a centre's phone, or only in a site type, is pending
+do $$ declare u uuid := '00000000-0000-0000-0000-0000000057d2';
+  by_phone uuid := '00000000-0000-0000-0000-0000000057fa'; by_type uuid := '00000000-0000-0000-0000-0000000057fb'; begin
+  perform test.as_user(u);
+  perform test.pushed(jsonb_build_object(
+    'dive_sites', jsonb_build_array(
+      test.place(by_type, 'pending', 45.3, 14.4) || '{"name": "Plain Wall", "site_types": ["wall", "Kurva"]}'),
+    'dive_centers', jsonb_build_array(
+      test.place(by_phone, 'pending', 45.3, 14.4) || '{"name": "Plain Diving", "phone": "+385 21 Kurvy"}')));
+  perform test.as_owner();
+  assert (select status = 'pending' and approved_at is null from public.dive_centers where id = by_phone),
+    'a trusted centre with a listed word only in its phone went public';
+  assert (select status = 'pending' and approved_at is null from public.dive_sites where id = by_type),
+    'a trusted site with a listed word only in a site type went public';
 end $$;
 
 -- 5,000 words of 33 letters that share no beginnings make a pattern of ~170,000 characters, more

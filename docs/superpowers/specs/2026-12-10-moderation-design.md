@@ -132,7 +132,8 @@ file 4 `sync_rpcs`, file 5 `site_edits`, file 6 `catalogue_rpcs`, file 10 `revie
   flagged when, folded as `name_fold` folds names (case and accents off, file 6), a listed word starts one of its
   words. A place is flagged when any of `name`, `alt_names`, `description`, `wreck_name`, `address`,
   `opening_hours`, `website`, `email` is (whichever the row has; a malformed value reads as no text, never an
-  error). `security definer`, since the list is closed.
+  error) — and, added in the PR's review, a centre's `phone` and the vocabulary words and set items a phone
+  shows as they are when it does not know them. `security definer`, since the list is closed.
 - **Suspension**, `moderation.caller_suspended()`: `contributors.suspended_at is not null` for `auth.uid()`.
 - **Why a schema of their own.** The trigger runs as the pushing diver, so `authenticated` needs EXECUTE on what
   it calls. In `public` that would put the filter on the API, and a diver could post any text to it and learn the
