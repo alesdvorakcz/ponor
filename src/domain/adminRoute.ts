@@ -3,7 +3,7 @@ import type { PlaceKind } from './placePicker';
 /**
  * **What the admin area's address says** (#56): which list is open and which item is in the
  * pane, as `/admin?view=waiting|research|places|divers&item=<kind>:<id>`. It lives in the URL so
- * a reload, the back button and the morning mail's link all land where they should.
+ * a reload and the morning mail's link land where they should (Back leaves the area: the item is set with `setParams`, which replaces the entry).
  *
  * The item string names the kind of thing, then — for a place — the kind of place in the app's
  * own spelling (`site` / `center`), then the id. A research note carries its site too
