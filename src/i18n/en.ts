@@ -446,6 +446,8 @@ export const en = {
       catalogue: "Couldn't read the community catalogue. Try closing and reopening the app.",
       certifications: "Couldn't load your certifications. Try again.",
       gear: "Couldn't load your gear. Try again.",
+      /** A second browser tab, while the first holds the logbook (`db/client.web.ts`, #26). */
+      openElsewhere: 'Ponor is open in another tab. Close it, and your logbook opens here.',
     },
 
     /** What an unfinished dive is missing (#40, `domain/unfinished.ts`): the short words on the

@@ -404,6 +404,7 @@ export const cs = {
       catalogue: 'Komunitní katalog se nepodařilo načíst. Zkuste aplikaci zavřít a znovu otevřít.',
       certifications: 'Certifikace se nepodařilo načíst. Zkuste to znovu.',
       gear: 'Výbavu se nepodařilo načíst. Zkuste to znovu.',
+      openElsewhere: 'Ponor je otevřený v jiné záložce. Zavřete ji a deník se otevře tady.',
     },
 
     /** Co neúplnému ponoru chybí (#40, `domain/unfinished.ts`): krátká slova na štítku v seznamu

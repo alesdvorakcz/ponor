@@ -13,3 +13,11 @@ export const db = drizzle(sqlite, { schema });
 export function useMigrations() {
   return useDrizzleMigrations(db, migrations);
 }
+
+/**
+ * Whether the logbook is open somewhere else and this copy of the app must wait for it. Never on a
+ * phone, which runs one copy of the app; a browser can open a second tab (`client.web.ts`, #26).
+ */
+export function useOpenElsewhere(): boolean {
+  return false;
+}
