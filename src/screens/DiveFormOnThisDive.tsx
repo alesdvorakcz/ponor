@@ -9,6 +9,7 @@ import { DIVE_FEATURE_VALUES, type Dive, type DiveFeature } from '../domain/type
 import { wordsOf } from '../domain/words';
 import { formatFeature } from '../format/display';
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import type { CarryOverControls, FormControl } from './DiveFormScreen';
@@ -146,9 +147,11 @@ export function OnThisDiveSection({
                       accessibilityRole="button"
                       accessibilityLabel={more}
                     >
-                      <View style={styles.formFeaturesMorePill}>
-                        <Text style={styles.formFeaturesMoreLabel}>{more}</Text>
-                      </View>
+                      {(state) => (
+                        <View style={pressedStyle(styles, 'pill', styles.formFeaturesMorePill)(state)}>
+                          <Text style={styles.formFeaturesMoreLabel}>{more}</Text>
+                        </View>
+                      )}
                     </Pressable>
                   )}
             </TokenChips>

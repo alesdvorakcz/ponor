@@ -11,6 +11,7 @@ import { formatSiteCount } from '../format/display';
 import { figureText } from '../format/units';
 import { t, useT } from '../i18n';
 import { backToSites } from '../navigation/leaveScreen';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
 
@@ -50,7 +51,7 @@ export default function RegionsScreen() {
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
       <Pressable
-        style={styles.regionsBack}
+        style={pressedStyle(styles, 'dim', styles.regionsBack)}
         onPress={backToSites}
         accessibilityRole="button"
         accessibilityLabel={t('back.anyLabel')}
@@ -111,7 +112,7 @@ function RegionRow({
 }) {
   return (
     <Pressable
-      style={[styles.regionRow, !all && styles.regionRowRule]}
+      style={pressedStyle(styles, 'row', [styles.regionRow, !all && styles.regionRowRule])}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={t('field.labelValue', { label: name, value: formatSiteCount(count) })}

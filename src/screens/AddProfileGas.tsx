@@ -29,6 +29,7 @@ import {
 } from '../format/display';
 import { type UnitSystem } from '../format/units';
 import { t, type TranslationKey } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { type Styles } from '../theme/styles';
 
 /*
@@ -411,7 +412,7 @@ export function GasGroup({
       {rows.map((row) => (
         <Fragment key={row.gas}>
           <Pressable
-            style={styles.pairingRow}
+            style={pressedStyle(styles, 'row', styles.pairingRow)}
             onPress={() => onOpen(row.gas)}
             disabled={disabled}
             accessibilityRole="button"
@@ -525,10 +526,14 @@ function ValuePill({
       accessibilityLabel={t('field.labelValue', { label: row, value: word === null ? value : `${value}, ${word}` })}
       accessibilityState={{ selected: chosen, disabled }}
     >
-      <View style={[styles.valuePill, chosen && styles.valuePillChosen]}>
-        <Text style={[face, chosen && styles.valuePillInkChosen]}>{value}</Text>
-        {word !== null && <Text style={[styles.valuePillSource, chosen && styles.valuePillInkChosen]}>{word}</Text>}
-      </View>
+      {/* Held (#5): the chosen pill is the inverted thing and dims; an unchosen one is `surface`
+          already, so it fills `border` as a card does. */}
+      {(state) => (
+        <View style={pressedStyle(styles, chosen ? 'dim' : 'card', [styles.valuePill, chosen && styles.valuePillChosen])(state)}>
+          <Text style={[face, chosen && styles.valuePillInkChosen]}>{value}</Text>
+          {word !== null && <Text style={[styles.valuePillSource, chosen && styles.valuePillInkChosen]}>{word}</Text>}
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -605,6 +610,7 @@ export function PairingSheet({
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable
+        // pressable-parity: scrim
         style={styles.recordSheetScrim}
         onPress={onClose}
         accessibilityRole="button"
@@ -621,7 +627,7 @@ export function PairingSheet({
           {pairingOptions(tanks, pairing, gas).map((option) => (
             <Pressable
               key={option.key}
-              style={styles.pairingOption}
+              style={pressedStyle(styles, 'card', styles.pairingOption)}
               onPress={() => onPick(option.to)}
               accessibilityRole="button"
               accessibilityLabel={option.label}
@@ -645,7 +651,7 @@ export function PairingSheet({
           ))}
         </View>
         <Pressable
-          style={styles.recordSheetCancel}
+          style={pressedStyle(styles, 'card', styles.recordSheetCancel)}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={t('common.cancel')}

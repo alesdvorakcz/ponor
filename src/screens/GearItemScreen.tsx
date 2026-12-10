@@ -6,6 +6,7 @@ import { ConditionIcon, gearIcon } from '../components/ConditionIcon';
 import { FieldNote } from '../components/FieldNote';
 import { FormField } from '../components/FormField';
 import { OptionChips } from '../components/OptionChips';
+import { OutlinePill, PillRow } from '../components/OutlinePill';
 import { db } from '../db/client';
 import { createGearItem, softDeleteGearItem, updateGearItem, type GearItemPatch } from '../db/gearItems';
 import { useGearItems, useGearUse } from '../db/useGearItems';
@@ -18,8 +19,10 @@ import { t, useT } from '../i18n';
 import { completeGearPick, forgetGearPick } from '../navigation/gearPick';
 import { backToSettings } from '../navigation/leaveScreen';
 import { confirmDestructive } from '../platform/confirmDestructive';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { type ColorScheme } from '../theme/tokens';
 
 /** One tile's drawing in the ink and on the ground the tile wears (`OptionChips`' `icon` prop). */
 function gearTileIcon(option: string | number, ink: ColorValue, ground: ColorValue): ReactNode {
@@ -255,6 +258,7 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
         {retired && (
           <ActionRow
             styles={styles}
+            scheme={scheme}
             label={t('gear.unretire')}
             onPress={() => void save({ retiredAt: null })}
             busy={busy}
@@ -263,6 +267,7 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
         {retirable && (
           <ActionRow
             styles={styles}
+            scheme={scheme}
             label={t('gear.retire')}
             note={counted && dives > 0 ? t('gear.retireNote', { count: dives }) : undefined}
             onPress={() => void save({ retiredAt: new Date().toISOString() })}
@@ -278,10 +283,12 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
             )}
             <ActionRow
               styles={styles}
+              scheme={scheme}
               label={t('gear.delete')}
               note={t('gear.deleteNote')}
               onPress={confirmDelete}
               busy={busy}
+              destroys
             />
           </>
         )}
@@ -295,7 +302,7 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
 
       <View style={[styles.formFooter, { paddingBottom: insets.bottom + 24 }]}>
         <Pressable
-          style={styles.action}
+          style={pressedStyle(styles, 'dim', styles.action)}
           onPress={() => void save()}
           disabled={busy}
           accessibilityRole="button"
@@ -310,30 +317,24 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
 }
 
 /**
- * One of the page's actions as the board *My gear* draws it (strip 4): a block on the field rows'
- * hairline, the label in ink at the leading edge of a 48 row, and what the action does under it.
- * The note stands outside the press, so a screen reader still reads it after the control rather
- * than losing it under the control's label.
+ * One of the page's acts (#5, §0.6): a bordered pill at the content inset, and what it does as a
+ * caption under it. The note stands outside the press, so a screen reader still reads it after
+ * the control rather than losing it under the control's label. `destroys` mutes the words.
  */
-function ActionRow({ styles, label, note, onPress, busy }: {
+function ActionRow({ styles, scheme, label, note, onPress, busy, destroys = false }: {
   styles: Styles;
+  scheme: ColorScheme;
   label: string;
   note?: string;
   onPress: () => void;
   busy: boolean;
+  destroys?: boolean;
 }) {
   return (
-    <View style={styles.gearAction}>
-      <Pressable
-        style={styles.gearActionRow}
-        onPress={onPress}
-        disabled={busy}
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityState={{ disabled: busy }}
-      >
-        <Text style={styles.gearActionLabel}>{label}</Text>
-      </Pressable>
+    <View>
+      <PillRow scheme={scheme}>
+        <OutlinePill label={label} onPress={onPress} scheme={scheme} destroys={destroys} disabled={busy} />
+      </PillRow>
       {note !== undefined && <Text style={styles.gearActionNote}>{note}</Text>}
     </View>
   );
@@ -343,7 +344,7 @@ function ActionRow({ styles, label, note, onPress, busy }: {
 function BackControl({ styles, onPress }: { styles: Styles; onPress: () => void }) {
   return (
     <Pressable
-      style={styles.formBack}
+      style={pressedStyle(styles, 'dim', styles.formBack)}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={t('back.cancelLabel')}

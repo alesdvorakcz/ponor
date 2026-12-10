@@ -71,15 +71,15 @@ export function CarriedMark({ scheme, size = 16, chosen = false }: CarriedMarkPr
 
 /**
  * DESIGN.md §0.6, M1h: **what a row reads once the diver has thrown its carried value away.**
- * An em dash where the value was, then the word, in the muted mono 11 `formFieldCleared`
- * (theme/styles.ts) gives it.
+ * The form's empty word where the value was, then the tag — *Not set · cleared* (#5) — in the
+ * muted mono 11 `formFieldCleared` (theme/styles.ts) gives it.
  *
  * It lives beside the mark because it is the other half of one subject — how a row says where
  * its value came from — and the two states are only meaningful against each other: the tag
  * exists so that "nothing was carried here" and "I threw it away" stop reading the same, which
  * is a sentence about the mark as much as about the tag.
  *
- * One string rather than a dash node and a tag node, because it is one reading, and splitting
+ * One string rather than a word node and a tag node, because it is one reading, and splitting
  * it would let one half move without the other. A constant rather than a literal in the JSX so
  * the two components that show this state — `FormField` and `OptionChips`, whose chip groups
  * clear as a group — cannot spell it two ways; §4.1's "duplicated field labels" exception
@@ -93,8 +93,8 @@ export function clearedTag(): string {
  * What that tag says out loud: the same word without the typography.
  *
  * Announced separately (`accessibilityLabel`, at both call sites) because a screen reader
- * meeting the string above spells the punctuation out — "dash cleared" — and the em dash is
- * there to make the row LOOK empty, which is a job it cannot do in speech.
+ * meeting the string above reads the dot out, and the empty word before it is there to make the
+ * row LOOK empty; what a listener needs is the tag.
  */
 export function clearedAnnouncement(): string {
   return t('field.clearedSpoken');

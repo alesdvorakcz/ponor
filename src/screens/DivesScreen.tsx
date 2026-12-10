@@ -30,6 +30,7 @@ import {
 } from '../format/display';
 import { useWideLayout } from '../hooks/useWideLayout';
 import { t, useT } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
 import DiveDetailScreen from './DiveDetailScreen';
@@ -676,7 +677,7 @@ export default function DivesScreen() {
     <>
       {reorderMessage !== null && (
         <Pressable
-          style={styles.reorderNotice}
+          style={pressedStyle(styles, 'card', styles.reorderNotice)}
           onPress={() => setReorderMessage(null)}
           accessibilityRole="button"
           accessibilityLabel={t('dives.dismiss')}
@@ -710,7 +711,7 @@ export default function DivesScreen() {
           diver who has just pulled the list down is looking at the top of it. */}
       {syncMessage !== null && (
         <Pressable
-          style={styles.syncNotice}
+          style={pressedStyle(styles, 'card', styles.syncNotice)}
           onPress={() => setSyncMessage(null)}
           accessibilityRole="button"
           accessibilityLabel={t('dives.dismiss')}

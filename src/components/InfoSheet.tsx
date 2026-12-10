@@ -4,6 +4,7 @@ import { Keyboard, Modal, Pressable, ScrollView, Text, View, useWindowDimensions
 import { CONDITION_SCALE_VALUES, VISIBILITY_VALUES, WEIGHTS_FEEL_VALUES } from '../domain/types';
 import { type Working } from '../format/working';
 import { t, type TranslationKey } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { themeFor } from '../theme/resolve';
 import { INFO_SHEET_MAX_SHARE, INFO_STEP_ICON, makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -203,6 +204,7 @@ function InfoSheet({
   return (
     <Modal visible={visible && content !== null} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable
+        // pressable-parity: scrim
         style={styles.recordSheetScrim}
         onPress={onClose}
         accessibilityRole="button"
@@ -210,7 +212,7 @@ function InfoSheet({
       />
       <View style={styles.recordSheet} accessibilityViewIsModal>
         <ScrollView style={[styles.infoSheetBody, { maxHeight: height * INFO_SHEET_MAX_SHARE }]}>{body}</ScrollView>
-        <Pressable style={styles.infoClose} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('info.close')}>
+        <Pressable style={pressedStyle(styles, 'card', styles.infoClose)} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('info.close')}>
           <Text style={styles.recordSheetCancelLabel}>{t('info.close')}</Text>
         </Pressable>
       </View>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
@@ -8,6 +8,8 @@ import { AccountOfferCard } from '../components/AccountOfferCard';
 import { GearGlyph } from '../components/ConditionIcon';
 import { FormField } from '../components/FormField';
 import { OptionChips } from '../components/OptionChips';
+import { OutlinePill, PillRow } from '../components/OutlinePill';
+import { RowMark } from '../components/RowMark';
 import {
   deleteAccount,
   startOver,
@@ -58,6 +60,7 @@ import { pickImportFiles } from '../platform/pickImportFiles';
 import { shareTextFile } from '../platform/shareFile';
 import { certificationsUnreadable } from './CertificationScreen';
 import { resolveScheme } from '../theme/resolve';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 
@@ -301,10 +304,12 @@ function locationRowText(state: LocationPermissionState): LocationRowText {
 function CertificationRow({
   certification,
   today,
+  scheme,
   styles,
 }: {
   certification: Certification;
   today: string;
+  scheme: ColorScheme;
   styles: Styles;
 }) {
   const summary = formatCertificationSummary(
@@ -313,7 +318,7 @@ function CertificationRow({
   );
   return (
     <Pressable
-      style={styles.formField}
+      style={pressedStyle(styles, 'row', styles.formField)}
       // Absolute and interpolated, for the reason `DivesScreen`'s own `openDive` records: expo-router's typed
       // routes check an absolute path against the routes that exist on disk, where a relative
       // one is resolved at runtime and checked against nothing at all.
@@ -325,10 +330,16 @@ function CertificationRow({
         name: certificationLabel(certification),
       })}
     >
-      <View style={styles.formFieldRow}>
-        <Text style={styles.settingsCertificationName}>{certificationLabel(certification)}</Text>
+      {/* The › is the row's last child and the row centres it (#5), as iOS does. */}
+      <View style={styles.settingsMarkedRow}>
+        <View style={styles.settingsGearText}>
+          <View style={styles.formFieldRow}>
+            <Text style={styles.settingsCertificationName}>{certificationLabel(certification)}</Text>
+          </View>
+          {summary !== null && <Text style={styles.settingsCertificationSummary}>{summary}</Text>}
+        </View>
+        <RowMark kind="page" scheme={scheme} />
       </View>
-      {summary !== null && <Text style={styles.settingsCertificationSummary}>{summary}</Text>}
     </Pressable>
   );
 }
@@ -360,7 +371,7 @@ function GearRow({
   const meta = use === null ? type : t('settings.gearDives', { type, count: use.dives });
   return (
     <Pressable
-      style={styles.settingsGearRow}
+      style={pressedStyle(styles, 'row', styles.settingsGearRow)}
       onPress={() => router.push(`/gear/${item.id}`)}
       accessibilityRole="button"
       accessibilityLabel={t('settings.editGear', { name: gearLabel(item) })}
@@ -371,6 +382,10 @@ function GearRow({
           {gearLabel(item)}
         </Text>
         <Text style={styles.settingsGearMeta}>{meta}</Text>
+      </View>
+      {/* 10 after the words, not 22: the row's own gap taken back (#5). */}
+      <View style={styles.rowMarkAfterGap}>
+        <RowMark kind="page" scheme={scheme} />
       </View>
     </Pressable>
   );
@@ -683,7 +698,7 @@ export default function SettingsScreen() {
 
   /**
    * §3's **data export** (M3i). Which file is being prepared, or `null` for none — one value
-   * rather than a boolean per row, because two exports at once is not a state this screen has:
+   * rather than a boolean per pill, because two exports at once is not a state this screen has:
    * they read the same tables and would race each other's file names.
    */
   const [exporting, setExporting] = useState<ExportKind | null>(null);
@@ -703,11 +718,11 @@ export default function SettingsScreen() {
    *
    * **Sharing being unavailable is not a failure**, and it gets its own sentence. §9 keeps the
    * browser a testing target and `expo-sharing` there is `navigator.share`, which most desktop
-   * browsers do not have — a row that silently did nothing on that platform is the dead-control
+   * browsers do not have — a pill that silently did nothing on that platform is the dead-control
    * shape §0.6 has recorded three times over.
    *
    * **It never blocks the screen** (§1). The reads are asynchronous, the state change is what
-   * puts *Preparing…* in the row, and a second press while one is in flight is ignored rather
+   * puts *Preparing…* after the pill, and a second press while one is in flight is ignored rather
    * than queued — an export is idempotent and re-pressing it buys nothing but two share sheets.
    */
   /**
@@ -760,7 +775,7 @@ export default function SettingsScreen() {
    * tombstones could not be sent, a deletion that could not reach the server at all. **Refusing
    * is correct and silence is not** (M2e's sign-out refusal is the precedent), so both arms of
    * both outcomes end in a sentence on this screen and neither ends in a dialog: §0.6 puts what
-   * went wrong in text, under the rows it belongs to.
+   * went wrong in text, under the pills it belongs to.
    *
    * Neither act is retried, queued or hidden behind a spinner that outlives it. The one thing
    * this function decides is the *sentence*; the sequences themselves are `cloud/auth.ts`'s,
@@ -771,7 +786,7 @@ export default function SettingsScreen() {
     destructiveRef.current = true;
     setDestructiveAct(act);
     // Cleared at the START of the attempt, never on a timer — the rule the location row and
-    // the export rows above both follow, so a sentence reads as "still true" for exactly as
+    // the export pills above both follow, so a sentence reads as "still true" for exactly as
     // long as it still is.
     setDestructiveNotice(null);
     void (async () => {
@@ -867,13 +882,13 @@ export default function SettingsScreen() {
    * **Guarded the way `runExport` is** (`exporting !== null`, just above): a plain
    * `if (importing) return;`, not a ref. Read what that actually protects against precisely —
    * it turns away a second press once React has re-rendered with `importing: true`, and by
-   * that render `disabled={importing}` on the row below has *already* refused the press before
+   * that render `disabled={acting}` on the pill below has *already* refused the press before
    * this line is ever reached. It is not a barrier against two presses landing in the same
    * synchronous tick with no render between them: `importing` here is read from the closure
    * `runImport` was created with at the last render, so a truly simultaneous second call would
    * see the same `false` the first one did. `AccountScreen.tsx`'s `busyRef` is what a real
    * barrier against that looks like when a screen actually needs one (its own test explains why
-   * a `useState` guard cannot be that barrier). This row does not: a diver's thumb is not the
+   * a `useState` guard cannot be that barrier). This pill does not: a diver's thumb is not the
    * system file picker, and this guard is `runExport`'s own kind — cheap consistency with every
    * other busy flag here, not a load-bearing lock.
    *
@@ -918,7 +933,7 @@ export default function SettingsScreen() {
       setImportMessage(said.join(' '));
     } catch {
       // Before this `catch` existed, a rejection here (see above) left `importing` released by
-      // the `finally` below — the row looked pressable again — but `importMessage` was never
+      // the `finally` below — the pill looked pressable again — but `importMessage` was never
       // written over, so the caption sat on `t('settings.importing')` forever and the diver was
       // told nothing at all. `runExport`'s own `catch { setExportError(t('settings.exportFailed')); }`,
       // the handler immediately above this one, is this one's exact shape.
@@ -929,6 +944,10 @@ export default function SettingsScreen() {
       setImporting(false);
     }
   };
+
+  // While any act runs every act pill is disabled: each handler already refuses a second press, and
+  // the pills say so (#5).
+  const acting = exporting !== null || importing || destructiveAct !== null;
 
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
@@ -1062,7 +1081,7 @@ export default function SettingsScreen() {
         <Text style={styles.settingsSectionTitle}>{t('settings.locationSection')}</Text>
         <View>
           <Pressable
-            style={styles.formField}
+            style={pressedStyle(styles, 'row', styles.formField)}
             onPress={openDeviceSettings}
             accessibilityRole="button"
             accessibilityLabel={t('settings.locationRow', {
@@ -1072,13 +1091,17 @@ export default function SettingsScreen() {
           >
             <View style={styles.formFieldRow}>
               <Text style={styles.formFieldLabel}>{locationLabel()}</Text>
-              <Text
-                style={
-                  locationText === null ? styles.settingsLocationStatusUnread : styles.settingsLocationStatus
-                }
-              >
-                {locationText?.status ?? locationUnread()}
-              </Text>
+              {/* Value and ↗ travel together, so the mark stands 10 pt after the value (#5). */}
+              <View style={styles.settingsValueEnd}>
+                <Text
+                  style={
+                    locationText === null ? styles.settingsLocationStatusUnread : styles.settingsLocationStatus
+                  }
+                >
+                  {locationText?.status ?? locationUnread()}
+                </Text>
+                <RowMark kind="out" scheme={scheme} />
+              </View>
             </View>
           </Pressable>
           {(locationText !== null || locationError !== null) && (
@@ -1095,7 +1118,7 @@ export default function SettingsScreen() {
             **A list, not a setting**: a cluster-label heading (§0.6), a `formField` row per card,
             and the editor one route deeper.
 
-            **Only one sentence stands where the rows would be.** The empty case needs none: the *Add* row below is on screen whether or not the
+            **Only one sentence stands where the rows would be.** The empty case needs none: the *+ Add* pill below is on screen whether or not the
             wallet holds anything, so a diver who has never added a card is looking at a
             control that says what to do rather than at a section with no visible way in. The
             read-failure case still needs
@@ -1114,20 +1137,19 @@ export default function SettingsScreen() {
               key={certification.id}
               certification={certification}
               today={today}
+              scheme={scheme}
               styles={styles}
             />
           ))}
-          <Pressable
-            style={styles.formField}
-            onPress={() => router.push('/certification/new')}
-            accessibilityRole="button"
-            // Says what pressing it does, the shape every other pressable row here uses.
-            accessibilityLabel={t('settings.addCertification')}
-          >
-            <View style={styles.formFieldRow}>
-              <Text style={styles.settingsAddCertificationLabel}>{t('settings.addCertification')}</Text>
-            </View>
-          </Pressable>
+          <PillRow scheme={scheme}>
+            <OutlinePill
+              label={t('settings.addCertification')}
+              announce={t('settings.addCertificationSpoken')}
+              onPress={() => router.push('/certification/new')}
+              scheme={scheme}
+              disabled={acting}
+            />
+          </PillRow>
           {certificationsResolved && certificationsError !== undefined && (
             <View style={styles.settingsCertificationEmpty}>
               <Text style={styles.settingsCaptionText}>{certificationsUnreadable()}</Text>
@@ -1136,7 +1158,7 @@ export default function SettingsScreen() {
         </View>
 
         {/* The diver's own **gear** (#58), after the wallet and in the same grammar: a cluster-label
-            heading, a row per item (the drawing, the name, its type and how many dives), *Add an item*,
+            heading, a row per item (the drawing, the name, its type and how many dives), the *+ Add an item* pill,
             and the read-failure sentence standing where the rows would be. The gear is in `compareGear`'s order
             from the hook. **Retired items are behind *Retired · N*, shown only when there are some**: they are
             not offered on the dive form, so they are not the list a diver is looking for here. A count that
@@ -1149,23 +1171,22 @@ export default function SettingsScreen() {
           {/* No *Add an item* while the list could not be read: an invite to add gear the diver may already
               own would make a second copy (`DiveFormGear` hides its add tile in the same state). */}
           {!(gearResolved && gearError !== undefined) && (
-            <Pressable
-              style={styles.formField}
-              onPress={() => router.push('/gear/new')}
-              accessibilityRole="button"
-              accessibilityLabel={t('settings.addGear')}
-            >
-              <View style={styles.formFieldRow}>
-                <Text style={styles.settingsAddCertificationLabel}>{t('settings.addGear')}</Text>
-              </View>
-            </Pressable>
+            <PillRow scheme={scheme}>
+              <OutlinePill
+                label={t('settings.addGear')}
+                announce={t('settings.addGearSpoken')}
+                onPress={() => router.push('/gear/new')}
+                scheme={scheme}
+                disabled={acting}
+              />
+            </PillRow>
           )}
           {/* The fold discloses rows in place, so it carries §0.6's drawn chevron — `FormGroup`'s mark,
               down while closed and turned up while open — and its label is in muted ink, where *Add an
               item* above it is a full-ink action. */}
           {retiredGear.length > 0 && (
             <Pressable
-              style={styles.formField}
+              style={pressedStyle(styles, 'row', styles.formField)}
               onPress={() => setRetiredGearShown((shown) => !shown)}
               accessibilityRole="button"
               accessibilityState={{ expanded: retiredGearShown }}
@@ -1175,7 +1196,7 @@ export default function SettingsScreen() {
                 <Text style={styles.settingsGearRetiredLabel}>
                   {t('settings.gearRetired', { count: retiredGear.length })}
                 </Text>
-                <View style={[styles.disclosureChevron, retiredGearShown && styles.disclosureChevronExpanded]} />
+                <RowMark kind="fold" open={retiredGearShown} scheme={scheme} />
               </View>
             </Pressable>
           )}
@@ -1211,7 +1232,7 @@ export default function SettingsScreen() {
           <>
             <Text style={styles.settingsSectionTitle}>{t('settings.accountSection')}</Text>
             <Pressable
-              style={styles.formField}
+              style={pressedStyle(styles, 'row', styles.formField)}
               // Absolute and interpolated for the reason `DivesScreen`'s own `openDive` records: expo-router's
               // typed routes check an absolute path against the routes that actually exist on
               // disk, where a relative one is resolved at runtime and checked against nothing.
@@ -1223,6 +1244,9 @@ export default function SettingsScreen() {
             >
               <View style={styles.formFieldRow}>
                 <Text style={styles.settingsAccountLabel}>{t('settings.account')}</Text>
+                <View style={styles.rowMarkAfterGap}>
+                  <RowMark kind="page" scheme={scheme} />
+                </View>
               </View>
             </Pressable>
           </>
@@ -1234,40 +1258,35 @@ export default function SettingsScreen() {
             **It lands before account deletion deliberately** — an app must never be able to
             destroy a diver's data before it can hand them a copy.
 
-            **A section of two rows and one caption**, which is the wallet's
-            own shape (§0.6's cluster label over `formField` rows). Two rows because §8 names
-            two files with two different jobs and `expo-sharing` hands over one file per sheet;
-            a single *Export* row would have to open two sheets in a row, which reads as the
-            first one having failed. One caption for the pair rather than one under each,
-            because two captions between two adjacent rows read as two sections.
+            **A section of two pills and one caption** (#5: an act is a pill, §0.6). Two because
+            §8 names two files with two different jobs and `expo-sharing` hands over one file
+            per sheet; a single *Export* would have to open two sheets in a row, which reads as
+            the first one having failed. One caption for the pair rather than one under each,
+            because two captions between two adjacent pills read as two sections.
 
-            The rows announce what pressing them does, which is the shape every other pressable
-            row on this screen uses. */}
+            The pills announce what pressing them does, as every other control on this screen
+            does. */}
         <View>
           <Text style={styles.settingsSectionTitle}>{t('settings.exportSection')}</Text>
-          {(Object.keys(EXPORT_KINDS) as ExportKind[]).map((kind) => (
-            <Pressable
-              key={kind}
-              style={styles.formField}
-              onPress={() => runExport(kind)}
-              accessibilityRole="button"
-              accessibilityLabel={t(EXPORT_KINDS[kind].label)}
-              // The row is not a control while its own file is being prepared, and neither is
-              // the other one — `runExport` refuses a second press, and this is that refusal
-              // said to the screen reader as well as to the thumb.
-              accessibilityState={{ disabled: exporting !== null }}
-            >
-              <View style={styles.formFieldRow}>
-                <Text style={styles.settingsExportLabel}>{t(EXPORT_KINDS[kind].label)}</Text>
-                {/* Only the row that was pressed says so. A busy mark on both would claim the
-                    app is doing two things, and the one it is doing is the one that was
-                    asked for. */}
+          <PillRow scheme={scheme}>
+            {(Object.keys(EXPORT_KINDS) as ExportKind[]).map((kind) => (
+              <Fragment key={kind}>
+                {/* Disabled while any act runs: `runExport` refuses a second press, and this is
+                    that refusal said to the screen reader as well as to the thumb. */}
+                <OutlinePill
+                  label={t(EXPORT_KINDS[kind].label)}
+                  onPress={() => runExport(kind)}
+                  scheme={scheme}
+                  disabled={acting}
+                />
+                {/* Only the pill that was pressed says so. A busy word on both would claim the
+                    app is doing two things, and the one it is doing is the one that was asked for. */}
                 {exporting === kind && (
                   <Text style={styles.settingsExportBusy}>{t('settings.exportBusy')}</Text>
                 )}
-              </View>
-            </Pressable>
-          ))}
+              </Fragment>
+            ))}
+          </PillRow>
           <View style={styles.settingsCaption}>
             <Text style={styles.settingsCaptionText}>{t('settings.exportContents')}</Text>
             <Text style={styles.settingsCaptionText}>{t('settings.exportFiles')}</Text>
@@ -1285,32 +1304,23 @@ export default function SettingsScreen() {
             `domain/import/registry.ts`, so a format added there without a label cannot leave
             this sentence quietly out of date, `EXPORT_KINDS`' own reasoning one section up.
 
-            **One row, not two** — unlike export's CSV/JSON pair, a diver hands over a folder of
-            files in one picker press, and `db/importDives.ts` works out what each one is.
-
-            **The label takes `settingsImportLabel`, not `formFieldLabel`** (theme/styles.ts) —
-            the same distinction `settingsExportLabel` draws one section up: this row *does*
-            something rather than holding a value, and `formFieldLabel` is reserved for §3's
-            four settings that report one. Reusing it here would have quietly counted this row
-            among them.
+            **One pill, not two** — unlike export's CSV/JSON pair, a diver hands over a folder of
+            files in one picker press, and `db/importDives.ts` works out what each one is. A pill
+            and not a row, because it *does* something rather than holding a value (#5, §0.6).
 
             **`importMessage` already carries all three failure sentences when it needs to**
-            (`runImport`, above) — this row draws whatever it is handed rather than choosing
+            (`runImport`, above) — this section draws whatever it is handed rather than choosing
             among them, so the JSX here does not repeat the reasoning for why there are three. */}
         <View>
           <Text style={styles.settingsSectionTitle}>{t('settings.importSection')}</Text>
-          <Pressable
-            style={styles.formField}
-            onPress={runImport}
-            disabled={importing}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: importing }}
-            accessibilityLabel={t('settings.importLabel')}
-          >
-            <View style={styles.formFieldRow}>
-              <Text style={styles.settingsImportLabel}>{t('settings.importLabel')}</Text>
-            </View>
-          </Pressable>
+          <PillRow scheme={scheme}>
+            <OutlinePill
+              label={t('settings.importLabel')}
+              onPress={runImport}
+              scheme={scheme}
+              disabled={acting}
+            />
+          </PillRow>
           <View style={styles.settingsCaption}>
             <Text style={styles.settingsCaptionText}>
               {t('settings.importFormats', { formats: importerLabels().join(', ') })}
@@ -1330,14 +1340,19 @@ export default function SettingsScreen() {
         <View>
           <Text style={styles.settingsSectionTitle}>{t('settings.helpSection')}</Text>
           <Pressable
-            style={styles.formField}
+            style={pressedStyle(styles, 'row', styles.formField)}
             onPress={supportHref === null ? undefined : () => void openContactUrl(supportHref)}
             accessibilityRole="button"
             accessibilityLabel={`${t('settings.contactUs')}, ${SUPPORT_EMAIL}`}
           >
             <View style={styles.formFieldRow}>
               <Text style={styles.settingsHelpLabel}>{t('settings.contactUs')}</Text>
-              <Text style={styles.settingsHelpAddress}>{SUPPORT_EMAIL}</Text>
+              {/* The mail app is outside Ponor, so the row ends in ↗ (#5), travelling with the
+                  address as *Location access*'s does with its status — and only when it opens. */}
+              <View style={styles.settingsValueEnd}>
+                <Text style={styles.settingsHelpAddress}>{SUPPORT_EMAIL}</Text>
+                {supportHref !== null && <RowMark kind="out" scheme={scheme} />}
+              </View>
             </View>
           </Pressable>
           <View style={styles.settingsCaption}>
@@ -1349,7 +1364,7 @@ export default function SettingsScreen() {
             "account & sync, data export (CSV + JSON), **delete account**", in that order. The
             adjacency is the point rather than the layout — §8 pairs Art. 20 with Art. 17 in one
             sentence, and this is the app never being able to destroy a diver's logbook on a
-            screen that cannot also hand them a copy. The two export rows are the section
+            screen that cannot also hand them a copy. The two export pills are the section
             directly above, which is what makes *"export your logbook first"* a thing a diver
             can act on rather than a reference to somewhere else.
 
@@ -1368,15 +1383,15 @@ export default function SettingsScreen() {
             got, and for a guest *every* row is such a row, so the rule applied honestly refuses
             always — a control that can only ever refuse is the dead affordance §10 has an entry
             about. And the diver is not without a way: dives delete one at a time already, and
-            since M3i they can take a copy first from the rows above.
+            since M3i they can take a copy first from the pills above.
 
-            **The rows wait for the session read** (`sessionResolved`), which is M1f's rule as
+            **The pills wait for the session read** (`sessionResolved`), which is M1f's rule as
             `AccountScreen` and `DiveDetailScreen` both apply it: a screen must not answer "you
             are not signed in" before anything has looked. Here the cost of getting it wrong is
             a section that appears a frame late rather than one that lies, and it is still the
             same rule.
 
-            **The notice outlives the rows deliberately** — a successful deletion ends the
+            **The notice outlives the pills deliberately** — a successful deletion ends the
             session, so the block that reported it would otherwise unmount in the same frame. */}
         {(destructiveNotice !== null ||
           (sessionResolved && session !== null && destructiveClient !== null)) && (
@@ -1384,38 +1399,30 @@ export default function SettingsScreen() {
             <Text style={styles.settingsSectionTitle}>{t('settings.destructiveSection')}</Text>
             {sessionResolved && session !== null && destructiveClient !== null && (
               <>
-                <Pressable
-                  style={styles.formField}
-                  onPress={confirmStartOver}
-                  disabled={destructiveAct !== null}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('settings.startOver')}
-                  accessibilityState={{ disabled: destructiveAct !== null }}
-                >
-                  <View style={styles.formFieldRow}>
-                    <Text style={styles.settingsDestructiveLabel}>{t('settings.startOver')}</Text>
-                    {/* Only the act that is running says so — the export rows' own rule: a busy
-                        mark on both would claim the app is doing two things. */}
-                    {destructiveAct === 'startOver' && (
-                      <Text style={styles.settingsDestructiveBusy}>{t('settings.destructiveBusy')}</Text>
-                    )}
-                  </View>
-                </Pressable>
-                <Pressable
-                  style={styles.formField}
-                  onPress={() => confirmDeleteAccount(destructiveClient)}
-                  disabled={destructiveAct !== null}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('settings.deleteAccount')}
-                  accessibilityState={{ disabled: destructiveAct !== null }}
-                >
-                  <View style={styles.formFieldRow}>
-                    <Text style={styles.settingsDestructiveLabel}>{t('settings.deleteAccount')}</Text>
-                    {destructiveAct === 'deleteAccount' && (
-                      <Text style={styles.settingsDestructiveBusy}>{t('settings.destructiveBusy')}</Text>
-                    )}
-                  </View>
-                </Pressable>
+                <PillRow scheme={scheme}>
+                  <OutlinePill
+                    label={t('settings.startOver')}
+                    onPress={confirmStartOver}
+                    scheme={scheme}
+                    destroys
+                    disabled={acting}
+                  />
+                  {/* Only the act that is running says so — the export pills' own rule: a busy
+                      word on both would claim the app is doing two things. */}
+                  {destructiveAct === 'startOver' && (
+                    <Text style={styles.settingsDestructiveBusy}>{t('settings.destructiveBusy')}</Text>
+                  )}
+                  <OutlinePill
+                    label={t('settings.deleteAccount')}
+                    onPress={() => confirmDeleteAccount(destructiveClient)}
+                    scheme={scheme}
+                    destroys
+                    disabled={acting}
+                  />
+                  {destructiveAct === 'deleteAccount' && (
+                    <Text style={styles.settingsDestructiveBusy}>{t('settings.destructiveBusy')}</Text>
+                  )}
+                </PillRow>
               </>
             )}
             <View style={styles.settingsCaption}>

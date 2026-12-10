@@ -21,7 +21,9 @@ import { type Certification } from '../domain/types';
 import { setActiveLanguage } from '../i18n';
 import { doubleTap } from '../testing/doubleTap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
+import { StyleSheet } from 'react-native';
 import { makeStyles } from '../theme/styles';
+import { themeFor } from '../theme/resolve';
 import CertificationScreen from './CertificationScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -553,7 +555,7 @@ it('draws the way out the way every other stacked screen draws it', async () => 
   const t = await open(rescue());
 
   const back = findControl(t, 'Leave without saving');
-  expect([back?.props?.style].flat(5)).toContain(styles.formBack);
+  expect(StyleSheet.flatten(back?.props?.style as never)).toMatchObject(StyleSheet.flatten(styles.formBack) as object);
   expect(textIn(t)).toContain('‹ Cancel');
 });
 
@@ -615,5 +617,58 @@ describe('in Czech', () => {
     });
     expect(textIn(t)).toContain('Přidat certifikaci');
     expect(textIn(t)).not.toContain('Add certification');
+  });
+});
+
+describe('the page’s acts (#5)', () => {
+  const held = async (t: RenderResult, label: string) => {
+    await fireEvent(findControl(t, label)!, 'responderGrant', { persist: () => {}, nativeEvent: {}, touchHistory: { touchBank: [] } });
+    return StyleSheet.flatten(findControl(t, label)!.props.style as never) as Record<string, unknown>;
+  };
+
+  it('draws Delete certification as a pill with muted words', async () => {
+    const styles = makeStyles('light');
+    const t = await open(rescue());
+    const words = findControl(t, 'Delete certification')!.queryAll((n: any) => n.type === 'Text')[0]!;
+    expect(words.props.style).toBe(styles.outlinePillLabelQuiet);
+    expect(StyleSheet.flatten(styles.outlinePillLabelQuiet)?.color).toBe(themeFor('light').fgMuted);
+  });
+
+  it('holds the save button and the way out dimmed', async () => {
+    const t = await open(rescue());
+    expect((await held(t, 'Save certification')).opacity).toBe(0.7);
+    expect((await held(t, 'Leave without saving')).opacity).toBe(0.7);
+  });
+
+  it('shows no example values in an empty certification', async () => {
+    const t = await openNew();
+    for (const label of ['Agency', 'Course', 'Card number']) {
+      expect(findField(t, label)?.props?.placeholder ?? '').not.toMatch(/PADI|Rescue Diver|1234567/);
+    }
+    expect(textIn(t).join(' ')).not.toMatch(/PADI|Rescue Diver|1234567/);
+  });
+
+  // ...and where the examples stood, the word every empty row reads (#5), announced as the value.
+  it('reads Not set in an empty Agency, Course and Card number', async () => {
+    const t = await openNew();
+    for (const label of ['Agency', 'Course', 'Card number']) {
+      expect([label, findField(t, label)?.props?.accessibilityValue]).toEqual([label, { text: 'Not set' }]);
+    }
+    // The three typed rows, and *Issued*'s picker, which read it already; *Expires* says its fact.
+    expect(textIn(t).filter((line) => line === 'Not set')).toHaveLength(4);
+    expect(textIn(t)).toContain('Doesn’t expire');
+  });
+
+  // One look for "nothing yet" (#5): *Issued*'s picker read it in mono beside the typed rows'
+  // Archivo. *Doesn't expire* wears the same face (the owner's call).
+  it('draws every Not set in one face, the picker’s too', async () => {
+    const styles = makeStyles('light');
+    const t = await openNew();
+    const texts = t.root!.queryAll((n) => n.type === 'Text');
+    const words = texts.filter((n) => n.children[0] === 'Not set');
+    expect(words).toHaveLength(4);
+    for (const word of words) expect([word.props.style].flat(5)).toContain(styles.formFieldNotSet);
+    const expires = texts.find((n) => n.children[0] === 'Doesn’t expire')!;
+    expect(expires.props.style).toBe(styles.formFieldNotSet);
   });
 });

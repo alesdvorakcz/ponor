@@ -4,6 +4,7 @@ import { type PlaceState } from '../../domain/placeState';
 import { type PlaceKind } from '../../domain/placePicker';
 import { SUPPORT_EMAIL } from '../../domain/support';
 import { t } from '../../i18n';
+import { pressedStyle } from '../../theme/pressed';
 import { makeStyles } from '../../theme/styles';
 import { type ColorScheme } from '../../theme/tokens';
 
@@ -51,7 +52,8 @@ export function PlaceStateCard({
         {state === 'onlyYours' && (
           <>
             <Pressable
-              style={[styles.placeStateCardButton, !canShare && styles.placeStateCardButtonQuiet]}
+              // On the card's `surface`, so held it fills `border` (#5): a `surface` fill would not show.
+              style={pressedStyle(styles, 'card', [styles.placeStateCardButton, !canShare && styles.placeStateCardButtonQuiet])}
               onPress={onShare}
               disabled={!canShare}
               accessibilityRole="button"

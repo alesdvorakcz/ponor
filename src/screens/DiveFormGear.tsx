@@ -6,6 +6,7 @@ import { TokenChips } from '../components/TokenChips';
 import { gearLabel, offeredGear, resolveGear } from '../domain/gear';
 import { type GearItem } from '../domain/types';
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import type { FormControl } from './DiveFormScreen';
@@ -107,9 +108,11 @@ export function GearSection({
                     accessibilityRole="button"
                     accessibilityLabel={t('field.gearAddFirst')}
                   >
-                    <View style={styles.formGearAddFirstPill}>
-                      <Text style={styles.formGearAddFirstLabel}>{t('field.gearAddFirst')}</Text>
-                    </View>
+                    {(state) => (
+                      <View style={pressedStyle(styles, 'pill', styles.formGearAddFirstPill)(state)}>
+                        <Text style={styles.formGearAddFirstLabel}>{t('field.gearAddFirst')}</Text>
+                      </View>
+                    )}
                   </Pressable>
                 </>
               )}

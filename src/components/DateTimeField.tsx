@@ -11,6 +11,7 @@ import {
 } from '../domain/datetime';
 import { formatDiveDate } from '../format/display';
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { FieldLabel } from './FieldLabel';
@@ -43,7 +44,9 @@ export interface DateTimeFieldProps {
   scheme: ColorScheme;
   /** What a field holding nothing at all reads as. Given even for a required field, whose
    * value should never be empty but whose control must still say something if it ever is —
-   * an empty box reads as a control that failed to load rather than as an empty field. */
+   * an empty box reads as a control that failed to load rather than as an empty field. It is the
+   * empty word, *Not set* (#5), drawn as `FormField`'s is (`formFieldNotSet`) — and so is
+   * *Expires*' *Doesn't expire* (§6, a null expiry is a card that does not expire). */
   placeholder?: string;
   /**
    * Fired with `''` when the diver taps the `×`, exactly as `FormField.onClear` is — see
@@ -103,6 +106,8 @@ export interface DateTimeFieldProps {
 export function DateTimeField({ label, info, value, onChange, mode, scheme, placeholder, onClear, day }: DateTimeFieldProps) {
   const styles = makeStyles(scheme);
   const [open, setOpen] = useState(false);
+  // Whether a finger is down on the value — the row's held fill (#5).
+  const [held, setHeld] = useState(false);
 
   const stored = value ?? '';
   // "Recorded" is about whether the field HOLDS something, not about whether this app can
@@ -172,10 +177,21 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, plac
     // around the row, with the picker below it on the ground the way a text field's
     // suggestions sit below its card — rather than the form having two ways of saying it.
     <View style={[styles.formField, open && styles.formFieldFocused]}>
-      <View style={[styles.formFieldRow, styles.formFieldCard, open && styles.formFieldCardFocused]}>
+      {/* Held, the whole card fills (#5) — the value's press reports the hold, and the one owner of
+          the fill draws it: `surface` on the form's ground, `border` on an open row's card. */}
+      <View
+        style={pressedStyle(styles, open ? 'card' : 'row', [
+          styles.formFieldRow,
+          styles.formFieldCard,
+          open && styles.formFieldCardFocused,
+        ])({ pressed: held })}
+      >
         <FieldLabel label={label} scheme={scheme} info={info} />
         <Pressable
+          // pressable-parity: held
           style={styles.formFieldPicker}
+          onPressIn={() => setHeld(true)}
+          onPressOut={() => setHeld(false)}
           onPress={() =>
             setOpen((wasOpen) => {
               // **Opening a picker is the diver saying they have finished typing** (M3m), and
@@ -199,7 +215,8 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, plac
           accessibilityLabel={t('field.labelValue', { label, value: displayText })}
           accessibilityState={{ expanded: open }}
         >
-          <Text style={recorded ? styles.formFieldPickerText : styles.formFieldPickerTextUnset}>{displayText}</Text>
+          {/* A value in mono figures; nothing yet in the one look every empty row has (#5). */}
+          <Text style={recorded ? styles.formFieldPickerText : styles.formFieldNotSet}>{displayText}</Text>
         </Pressable>
         {onClear !== undefined && recorded && (
           <ClearFieldControl
@@ -214,7 +231,7 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, plac
             // **One ring, two appearance rules and two outcomes, and the second half is the
             // one a diver sees.** Here it is drawn whenever the field HOLDS something and
             // leaves nothing behind; on a carried row it is drawn only while the value is
-            // still the previous dive's, and leaves `— cleared`. Both follow from the same
+            // still the previous dive's, and leaves *Not set · cleared*. Both follow from the same
             // sentence rather than from two policies: the tag says *you threw away something
             // you inherited*, and there is nothing on this row to inherit — a `timeIn` a
             // diver never entered and one they unset are the same absence, where a carried

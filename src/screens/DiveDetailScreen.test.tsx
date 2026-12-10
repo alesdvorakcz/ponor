@@ -9,7 +9,7 @@
 // restate here.
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
-import { act, cleanup, fireEvent, waitFor, type RenderResult } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, waitFor, within, type RenderResult } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, Linking, StyleSheet } from 'react-native';
 
@@ -51,6 +51,7 @@ import { depthColor } from '../theme/depth';
 import { fonts } from '../theme/fonts';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
+import { heldStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import DiveDetailScreen, { conditionTiles } from './DiveDetailScreen';
 
@@ -2156,14 +2157,104 @@ it('makes the two paired rows destinations and no others', async () => {
   expect(String((router.push as jest.Mock).mock.calls.at(-1)?.[0])).toBe('/center/c-p');
 });
 
+// --- What a press does, said before it (#5) -------------------------------------------------
+
+describe('the marks on the dive detail (#5)', () => {
+  const marks = (node: Parameters<typeof within>[0], id: string) =>
+    within(node).queryAllByTestId(id, { includeHiddenElements: true });
+  /** A control's style as held down: the `Pressable` element itself carries the callback. */
+  const held = async (t: RenderResult, label: string) => {
+    // Hold it the way a thumb does, then read the style React Native resolved for the held state.
+    await fireEvent(findControl(t, label)!, 'responderGrant', { persist: () => {}, nativeEvent: {}, touchHistory: { touchBank: [] } });
+    return StyleSheet.flatten(findControl(t, label)!.props.style as never) as Record<string, unknown>;
+  };
+  const withSite = <T,>(run: () => Promise<T>) => async () => {
+    (useDiveSite as jest.Mock).mockReturnValue({ id: 's1', name: 'Blue Hole', latitude: 43.0378, longitude: 16.1489 } as DiveSite);
+    try {
+      return await run();
+    } finally {
+      (useDiveSite as jest.Mock).mockReturnValue(null);
+    }
+  };
+  const paired = dive({ id: 'd1', siteId: 's1', siteName: 'Blue Hole', centerId: 'c-p', centerName: 'Ponorka', maxDepthM: 20 });
+
+  it('ends a paired Site row and Centre row in ›', async () => {
+    const t = await renderDetailTree(paired);
+    for (const name of ['Blue Hole', 'Ponorka']) {
+      expect(marks(findControl(t, `Open ${name}`)!, 'row-mark-page')).toHaveLength(1);
+    }
+  });
+
+  // `detailRow` spreads its children apart (space-between): with the label, the value and the › as
+  // three children the value landed mid-row (seen on the simulator). The value and its › travel
+  // together in one trailing group, the › last, so the value stays at the trailing edge.
+  it('keeps a paired row’s value trailing, the › after it in one group', async () => {
+    const styles = makeStyles('light');
+    const t = await renderDetailTree(paired);
+    for (const name of ['Blue Hole', 'Ponorka']) {
+      const row = findControl(t, `Open ${name}`)!;
+      expect(`${name}: ${String(row.children.length)}`).toBe(`${name}: 2`);
+      const end = row.children[1] as typeof row;
+      expect(`${name}: ${String(StyleSheet.flatten(end.props.style as never)?.flexDirection)}`).toBe(`${name}: row`);
+      const box = end.children[end.children.length - 1] as typeof row;
+      expect([box.props.style].flat(5)).toContain(styles.detailRowMark);
+      expect(marks(box, 'row-mark-page')).toHaveLength(1);
+      expect(within(end).queryByText(name)).not.toBeNull();
+    }
+  });
+
+  it('gives a hand-typed site no ›', async () => {
+    const t = await renderDetailTree(dive({ id: 'd2', siteId: null, siteName: 'Kotelna' }));
+    expect(textIn(t)).toContain('Kotelna');
+    expect(findControl(t, 'Open Kotelna')).toBeUndefined();
+    expect(marks(t.root!, 'row-mark-page')).toHaveLength(0);
+  });
+
+  it('ends Show on map and Fill in what’s missing in ›', withSite(async () => {
+    const t = await renderDetailTree(dive({ id: 'd3', date: todayCalendarDate(), siteId: 's1', siteName: 'Blue Hole' }));
+    expect(marks(findControl(t, 'Show on map')!, 'row-mark-page')).toHaveLength(1);
+    const fill = t.root!.queryAll(
+      (n) => n.props?.accessibilityRole === 'button' && String(n.props?.accessibilityLabel).startsWith('Fill in what’s missing'),
+    )[0]!;
+    expect(marks(fill, 'row-mark-page')).toHaveLength(1);
+  }));
+
+  it('leaves facts and computed rows unmarked', async () => {
+    const t = await renderDetailTree({ ...diveWithGas, salinity: 'salt' });
+    const lines = textIn(t);
+    for (const label of ['Salinity', 'Max depth', 'Gas used']) expect(lines).toContain(label);
+    expect(marks(t.root!, 'row-mark-page')).toHaveLength(0);
+    expect(marks(t.root!, 'row-mark-out')).toHaveLength(0);
+    expect(marks(t.root!, 'row-mark-fold')).toHaveLength(0);
+  });
+
+  it('fills a held row with surface, a held card with border, and dims a held glyph', withSite(async () => {
+    const t = await renderDetailTree(paired);
+    expect((await held(t, 'Open Blue Hole')).backgroundColor).toBe(themeFor('light').surface);
+    expect((await held(t, 'Show on map')).backgroundColor).toBe(themeFor('light').border);
+    expect((await held(t, 'Edit')).opacity).toBe(0.7);
+    expect((await held(t, 'More actions')).opacity).toBe(0.7);
+  }));
+
+  // A sheet's actions are cards on `sheetItem`, which is `surface` in dark: a row's `surface` fill
+  // would not show there, so every sheet action fills `border` — the ⋯ sheet's, and its Cancel.
+  it('fills a held sheet action with border', async () => {
+    const t = await renderDetailTree(paired);
+    await pressControl(t, 'More actions');
+    for (const label of ['Add profile from a file', 'Delete dive', 'Cancel']) {
+      expect([label, heldStyleOf(findControl(t, label)!).backgroundColor]).toEqual([label, themeFor('light').border]);
+    }
+  });
+});
+
 /**
  * **Every row on the dive detail is one height, the ones you can press and the ones you read**
  * (issue #3, the owner's call on PR #20: the canvas's uniform 48).
  *
  * M3k gave the *Site* and *Centre* rows §0.5's floor and left the facts dense, and #3 first kept
  * a difference at 64 against 48. On the simulator the taller rows read as uneven spacing rather
- * than as a cue, so the owner took the canvas's one height; what says a row opens a page is
- * issue #5's to settle, not a height. The rows that navigate still clear the floor — at 48 the
+ * than as a cue, so the owner took the canvas's one height; what says a row opens a page is,
+ * since #5, the › after its value, not a height. The rows that navigate still clear the floor — at 48 the
  * floor IS the row — and `styles.test.ts`'s sweep over every `Pressable` is what keeps them there.
  *
  * Asked of what each row RESOLVES to (`StyleSheet.flatten`, the merge React Native itself makes

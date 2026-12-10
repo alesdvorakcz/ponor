@@ -299,6 +299,19 @@ describe('signed out', () => {
     expect(buttonLabels(t)).toEqual(['Go back', 'Forgot password?', 'Sign in', 'Create an account']);
   });
 
+  // Issue #5's *Not set* is a logbook value's word; a credentials form reads like every other one,
+  // blank until something is typed, and announces nothing in the value's place.
+  it('keeps the sign-in fields blank', async () => {
+    const t = await render(<AccountScreen />);
+
+    expect(screenText(t)).not.toContain('Not set');
+    for (const label of ['Email', 'Password']) {
+      expect(findField(t, label).props.value).toBe('');
+      expect(findField(t, label).props.accessibilityValue).toBeUndefined();
+      expect(findField(t, label).props.placeholder).toBeUndefined();
+    }
+  });
+
   /**
    * §7.4, said before anything is typed: the dives already on this phone are kept, and join the
    * account. **That the account is optional is no longer said here** (the owner, 2026-11-16) —
@@ -834,7 +847,8 @@ describe('the app’s own visual language', () => {
     const t = await render(<AccountScreen />);
 
     const back = findControl(t, 'Go back');
-    expect(back?.props.style).toBe(makeStyles('light').formBack);
+    // Worn beside its held dim's slot since #5 (`pressedStyle`).
+    expect([back?.props.style].flat()).toContain(makeStyles('light').formBack);
   });
 
   /**
@@ -854,7 +868,7 @@ describe('the app’s own visual language', () => {
   it('uses the app’s one button treatment for its primary action', async () => {
     const t = await render(<AccountScreen />);
 
-    expect(findControl(t, 'Sign in')?.props.style).toBe(makeStyles('light').action);
+    expect([findControl(t, 'Sign in')?.props.style].flat()).toContain(makeStyles('light').action);
   });
 
   /**
@@ -869,7 +883,7 @@ describe('the app’s own visual language', () => {
     const t = await render(<AccountScreen />);
 
     const styles = makeStyles('light');
-    expect(findControl(t, 'Sign out')?.props.style).toBe(styles.accountSignOut);
+    expect([findControl(t, 'Sign out')?.props.style].flat()).toContain(styles.accountSignOut);
     expect(StyleSheet.flatten(styles.accountSignOut)).toMatchObject({ borderWidth: 1 });
     expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(styles.formFooter)) : []).toHaveLength(0);
   });
@@ -939,7 +953,7 @@ describe('the mode toggle and the action it belongs to', () => {
   it('switches mode with an outlined button under the primary', async () => {
     const t = await render(<AccountScreen />);
 
-    expect(findControl(t, 'Create an account')?.props.style).toBe(makeStyles('light').secondaryAction);
+    expect([findControl(t, 'Create an account')?.props.style].flat()).toContain(makeStyles('light').secondaryAction);
   });
 
   /** The other half, and not a restatement of it: the first would still pass with the toggle
@@ -1197,6 +1211,9 @@ describe('a link from one of the mails', () => {
         autoComplete: 'new-password',
         returnKeyType: 'go',
       });
+      // Blank like the sign-in rows (#5): a password is not a logbook value.
+      expect(screenText(t)).not.toContain('Not set');
+      expect(findField(t, 'New password').props.accessibilityValue).toBeUndefined();
       expect(buttonLabels(t)).toContain('Save password');
     });
 

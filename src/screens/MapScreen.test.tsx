@@ -5,9 +5,9 @@
 // `screenTopInset(insets.top)` like every other, and the real hook throws without a Provider.
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
-import { act, cleanup, fireEvent, render, waitFor, type RenderResult } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Linking } from 'react-native';
+import { Linking, StyleSheet } from 'react-native';
 
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useDives, type DiveListState } from '../db/useDives';
@@ -23,8 +23,10 @@ import { type Dive, type DiveCenter, type DiveSite } from '../domain/types';
 import { locationPermission, requestLocationPermission } from '../platform/locationPermission';
 import { regionContains, type MapRegion } from '../domain/mapSites';
 import { type MapFocus } from '../domain/mapFocus';
+import { heldStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthBandColor } from '../theme/depth';
+import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { setActiveLanguage } from '../i18n';
@@ -1701,6 +1703,48 @@ describe('pointed at one place', () => {
     expect(textIn(t)).toContain('Directions');
     await press(t, 'Directions to Blue Hole');
     expect(openURL).toHaveBeenCalledWith('https://maps.apple.com/?ll=43.0378,16.1489&q=Blue%20Hole');
+  });
+
+  // #5: a pill that opens a page or leaves Ponor says so inside it, after its words — › for the two
+  // directories and the site's page, ↗ for the device's maps.
+  it('marks All sites, All centres and Site page with ›, and Directions with ↗', async () => {
+    mockUseDives.mockReturnValue(divesState([blueDeep, split]));
+    const marks = (t: RenderResult, label: string) =>
+      ['row-mark-page', 'row-mark-out'].map(
+        (id) => within(labelled(t, label)).queryAllByTestId(id, { includeHiddenElements: true }).length,
+      );
+    // Pointed at a site: its sheet's way to its page, and the way to it in the device's maps.
+    const focused = await showFocused({ kind: 'site', id: 'blue' });
+    expect(marks(focused, 'Open Blue Hole')).toEqual([1, 0]);
+    expect(marks(focused, 'Directions to Blue Hole')).toEqual([0, 1]);
+    await cleanup();
+    // The Map tab with both catalogue kinds on: the two directories.
+    const tab = await show();
+    await press(tab, 'Show community sites');
+    await press(tab, 'Show dive centres');
+    expect(marks(tab, 'All sites')).toEqual([1, 0]);
+    expect(marks(tab, 'All centres')).toEqual([1, 0]);
+  });
+
+  // Every pill answers the finger by the ground it stands on: `surface` over the map's own ground,
+  // `border` on the sheet, which is `surface` itself — as the sheet's dive rows do.
+  it('fills a held pill by its ground, and a held dive row in the sheet with border', async () => {
+    const sheet = makeStyles('light');
+    const theme = themeFor('light');
+    mockUseDives.mockReturnValue(divesState([blueDeep, split]));
+    const t = await showFocused({ kind: 'site', id: 'blue' });
+    const host = (label: string) =>
+      allNodes(t).find((n) => typeof n.type === 'string' && n.props?.accessibilityLabel === label)!;
+    const heldPill = async (label: string) => {
+      await fireEvent(host(label), 'responderGrant', { persist: () => {}, nativeEvent: {}, touchHistory: { touchBank: [] } });
+      const pill = host(label).queryAll((n) => [n.props?.style].flat(5).includes(sheet.mapDirectoryActionPill))[0]!;
+      return StyleSheet.flatten(pill.props.style as never).backgroundColor;
+    };
+    expect(await heldPill('Directions to Blue Hole')).toBe(theme.surface);
+    expect(await heldPill('Open Blue Hole')).toBe(theme.border);
+    const row = allNodes(t).find((n) => typeof n.type === 'string' && [n.props?.style].flat(5).includes(sheet.diveRow));
+    expect(row).toBeDefined();
+    expect(heldStyleOf(row!).backgroundColor).toBe(theme.border);
   });
 
   // A dive's place is its site (#39): any dive there centres on the site's mark, and Directions

@@ -6,6 +6,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
 
+import { heldStyleOf } from '../../testing/pressableStyleOf';
 import { PlaceTopWord } from './PlaceTopWord';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -175,4 +176,14 @@ describe('what a row leads to waits for the sheet to have gone', () => {
     await press('Report this site');
     expect(router.push).toHaveBeenCalledWith('/site/s1/report');
   });
+});
+
+// #5: both are header controls, so held they dim — *Edit* a word, ⋯ a bare glyph.
+it('dims a held Edit and a held ⋯', async () => {
+  await word({ state: 'onlyYours' });
+  expect(heldStyleOf(screen.getByRole('button', { name: 'Edit' })).opacity).toBe(0.7);
+  await screen.rerender(
+    <PlaceTopWord scheme="light" kind="site" id="s1" state="public" name="Blue Hole" region={null} signedIn />,
+  );
+  expect(heldStyleOf(screen.getByRole('button', { name: 'More actions' })).opacity).toBe(0.7);
 });

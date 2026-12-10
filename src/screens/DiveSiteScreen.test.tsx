@@ -4,8 +4,8 @@
 // `jest.mock()` call is hoisted above every import regardless.
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
-import { act, cleanup, fireEvent, render, screen, type RenderResult } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { act, cleanup, fireEvent, render, screen, within, type RenderResult } from '@testing-library/react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useDives, type DiveListState } from '../db/useDives';
@@ -35,6 +35,7 @@ import { useTrusted } from '../db/useTrusted';
 import { completePlacePick, placePickRequest, type PlacePickRequest } from '../navigation/placePick';
 import { unnamedSite } from '../format/display';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
+import { themeFor } from '../theme/resolve';
 import { makeStyles, OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL } from '../theme/styles';
 import DiveSiteScreen from './DiveSiteScreen';
 
@@ -2225,5 +2226,59 @@ describe('the diver’s own version on the page', () => {
       expect(textsIn(t, 'ownVersionPublic')).toEqual(['veřejně -8.27000, 115.59000 · 110 m odtud']);
       expect(screen.getByRole('button', { name: 'Použít veřejnou verzi' })).toBeTruthy();
     });
+  });
+});
+
+// --- What a press does, said before it (#5) -------------------------------------------------
+
+describe('the marks on a site’s page (#5)', () => {
+  const marksIn = (node: Parameters<typeof within>[0], id: string) =>
+    within(node).queryAllByTestId(id, { includeHiddenElements: true });
+  /** Hold it the way a thumb does, then read the style React Native resolved for the held state. */
+  const held = async (t: RenderResult, pick: () => ReturnType<typeof allNodes>[number]) => {
+    await fireEvent(pick(), 'responderGrant', { persist: () => {}, nativeEvent: {}, touchHistory: { touchBank: [] } });
+    return StyleSheet.flatten(pick().props.style as never) as Record<string, unknown>;
+  };
+  const three = () => [
+    atKotelna({ id: 'd3', date: '2026-06-03' }),
+    atKotelna({ id: 'd2', date: '2026-06-02' }),
+    atKotelna({ id: 'd1', date: '2026-06-01' }),
+  ];
+
+  it('ends the region line in a line-size › when it has a region', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([liberty()]));
+    mockUseDiveRegions.mockReturnValue(regionsState([BALI]));
+    const t = await show();
+    const line = nodesIn(t, 'siteRegionLine')[0]!;
+    expect(marksIn(line, 'row-mark-page')).toHaveLength(1);
+    expect(marksIn(line, 'row-mark-out')).toHaveLength(0);
+  });
+
+  it('leaves a region line without a region unmarked', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState([rock({ country: 'CZ', regionId: null })]));
+    const t = await show();
+    const line = nodesIn(t, 'siteRegionLine')[0]!;
+    expect(line).toBeDefined();
+    expect(marksIn(line, 'row-mark-page')).toHaveLength(0);
+  });
+
+  it('ends All N dives here in ›', async () => {
+    mockUseDives.mockReturnValue(divesState(three()));
+    const t = await show();
+    expect(marksIn(nodesIn(t, 'allRow')[0]!, 'row-mark-page')).toHaveLength(1);
+  });
+
+  it('leaves the site’s own dive rows unmarked', async () => {
+    mockUseDives.mockReturnValue(divesState(three()));
+    const t = await show();
+    for (const row of nodesIn(t, 'diveRow')) expect(marksIn(row, 'row-mark-page')).toHaveLength(0);
+  });
+
+  it('fills a held row with surface and dims a held ⋯', async () => {
+    mockUseDives.mockReturnValue(divesState(three()));
+    const t = await show();
+    expect((await held(t, () => nodesIn(t, 'allRow')[0]!)).backgroundColor).toBe(themeFor('light').surface);
+    // A public site's top word is the ⋯ since #57; it dims as a bare glyph.
+    expect((await held(t, () => nodesIn(t, 'detailMore')[0]!)).opacity).toBe(0.7);
   });
 });

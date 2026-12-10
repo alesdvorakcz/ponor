@@ -326,11 +326,8 @@ export const cs = {
       /** *Organizace*, not *agentura*: PADI and SSI call themselves agencies in English and
        * Czech divers say *organizace*. */
       agency: 'Organizace',
-      agencyPlaceholder: 'PADI',
       course: 'Kurz',
-      coursePlaceholder: 'Rescue Diver',
       cardNumberLabel: 'Číslo karty',
-      cardNumberPlaceholder: '1234567',
       issuedLabel: 'Vydáno',
       expiresLabel: 'Platí do',
       neverExpires: 'Nevyprší',
@@ -518,10 +515,12 @@ export const cs = {
       locationUnknownNote: 'Ponor nedokázal zjistit, jak na tom jste. Nastavení to ukáže.',
       certificationsSection: 'Certifikace',
       accountSection: 'Účet',
-      addCertification: 'Přidat certifikaci',
+      addCertification: '+ Přidat certifikaci',
+      addCertificationSpoken: 'Přidat certifikaci',
       editCertification: 'Upravit certifikaci {{name}}',
       gearSection: 'Moje výbava',
-      addGear: 'Přidat kus výbavy',
+      addGear: '+ Přidat kus výbavy',
+      addGearSpoken: 'Přidat kus výbavy',
       gearRetired: 'Vyřazené · {{count, figure}}',
       gearDives_one: '{{type}} · {{count, figure}} ponor',
       gearDives_few: '{{type}} · {{count, figure}} ponory',
@@ -566,7 +565,7 @@ export const cs = {
 
       destructiveSection: 'Mazání',
       destructiveNote:
-        'Nejdřív si deník vyexportujte — dva řádky nad tímto vám ho vydají. Ani jedno z toho nejde vzít zpět.',
+        'Nejdřív si deník vyexportujte — dvě tlačítka nad tímto vám ho vydají. Ani jedno z toho nejde vzít zpět.',
       startOver: 'Začít znovu',
       startOverTitle: 'Začít znovu?',
       startOverBody:
@@ -816,7 +815,7 @@ export const cs = {
       clear: 'Vymazat {{label}}',
       clearCarried: 'Vymazat převzaté {{label}}',
       fillWith: 'Vyplnit {{label}} hodnotou {{value}}',
-      cleared: '— vymazáno',
+      cleared: 'Nevyplněno · vymazáno',
       clearedSpoken: 'vymazáno',
       expand: 'Rozbalit {{title}}',
       collapse: 'Sbalit {{title}}',
@@ -990,10 +989,6 @@ export const cs = {
       ratingLevel: '{{label}}: {{level}} z {{max}}',
       saveFailed: 'Tento ponor se nepodařilo uložit. Zkuste to znovu.',
       missingDive: 'Ten ponor se nepodařilo najít — možná byl smazán.',
-      /** The infinitive, as *Použít aktuální polohu* on the create page: what pressing the row
-       * does. The page it opens is titled in the imperative (`picker.titleSite`). */
-      chooseSite: 'Vybrat lokalitu',
-      chooseCentre: 'Vybrat centrum',
       onThisPhoneOnly: 'jen v tomto telefonu',
       didYouMean: 'Nemysleli jste „{{name}}“?',
       dateInvalid: 'Zadejte skutečné datum (RRRR-MM-DD).',

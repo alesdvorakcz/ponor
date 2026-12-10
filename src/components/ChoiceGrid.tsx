@@ -1,7 +1,18 @@
 import { type ReactNode } from 'react';
-import { Pressable, Text, View, type AccessibilityRole, type AccessibilityState, type ColorValue } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type AccessibilityRole,
+  type AccessibilityState,
+  type ColorValue,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { CarriedMark } from './CarriedMark';
@@ -41,6 +52,15 @@ export interface ChoiceExtraTile {
   label: string;
   accessibilityLabel: string;
   onPress: () => void;
+}
+
+/**
+ * What an option's icon stands on (its knocks are drawn in it): the held fill while one is drawn
+ * (`pressedStyle`'s, so the one owner of the fills says which), else the option's resting ground —
+ * a dim fills nothing, and neither does a press that is not held.
+ */
+function groundOf(style: StyleProp<ViewStyle>, resting: ColorValue): ColorValue {
+  return StyleSheet.flatten(style)?.backgroundColor ?? resting;
 }
 
 export interface ChoiceGridProps<T extends string | number> {
@@ -103,17 +123,22 @@ export function ChoiceGrid<T extends string | number>({
     const box = tiles ? styles.formTile : styles.formChip;
     const boxOn = tiles ? styles.formTileSelected : styles.formChipSelected;
     const ink = (on ? textOn.color : text.color) as ColorValue;
-    const ground = (on ? boxOn.backgroundColor : box.backgroundColor) as ColorValue;
+    const outlined = assumed === true && !on;
+    // **What it answers the finger with** (#5), by what it is drawn on: a chosen option is the
+    // inverted thing and dims; a chip or tile is `surface` itself, so it fills `border` as a card
+    // does (a `surface` fill would not show); the assumed chip, unfilled, fills `surface` as a row.
+    const held = on ? 'dim' : outlined ? 'row' : 'card';
+    const restingGround = (on ? boxOn.backgroundColor : box.backgroundColor) as ColorValue;
     return (
       <Pressable
         key={option}
-        style={[
+        style={pressedStyle(styles, held, [
           box,
           tiles && columns === 4 && styles.formTileShort,
-          assumed === true && !on && styles.formChipAssumed,
+          outlined && styles.formChipAssumed,
           on && boxOn,
           quiet && styles.optionChipQuiet,
-        ]}
+        ])}
         onPress={onPress}
         accessibilityRole={role}
         // Unchanged by the icon, deliberately: §0.6 makes the icon a supplement to the label, so
@@ -123,38 +148,51 @@ export function ChoiceGrid<T extends string | number>({
         accessibilityState={quiet ? { ...state, disabled: true } : state}
         accessibilityHint={hint}
       >
-        {carried === true && on && (
-          <View style={styles.formTileCarriedMark}>
-            <CarriedMark scheme={scheme} size={12} chosen />
-          </View>
+        {(press) => (
+          <>
+            {carried === true && on && (
+              <View style={styles.formTileCarriedMark}>
+                <CarriedMark scheme={scheme} size={12} chosen />
+              </View>
+            )}
+            {/* Held, an unchosen option's ground is its fill, so the icon's knocks follow it. */}
+            {icon?.(option, ink, groundOf(pressedStyle(styles, held)(press), restingGround))}
+            <Text style={[text, on && textOn]}>{word}</Text>
+            {noted && <Text style={[styles.formTileNote, on && textOn]}>{note}</Text>}
+          </>
         )}
-        {icon?.(option, ink, ground)}
-        <Text style={[text, on && textOn]}>{word}</Text>
-        {noted && <Text style={[styles.formTileNote, on && textOn]}>{note}</Text>}
       </Pressable>
     );
   };
   if (!tiles) return <View style={styles.formChipRow}>{options.map(renderOption)}</View>;
   // The extra tile's + and word share one muted ink, read off its style as the options' are; it has
-  // no fill, so what it stands on is the screen's own ground.
-  const renderExtra = (extra: ChoiceExtraTile) => (
-    <Pressable
-      key="extra-tile"
-      style={[styles.formTile, columns === 4 && styles.formTileShort, styles.formTileAdd]}
-      onPress={extra.onPress}
-      accessibilityRole="button"
-      accessibilityLabel={extra.accessibilityLabel}
-      disabled={disabled}
-      accessibilityState={{ disabled: disabled === true }}
-    >
-      <ConditionIcon
-        name="add"
-        ink={styles.formTileAddText.color as ColorValue}
-        ground={styles.screen.backgroundColor as ColorValue}
-      />
-      <Text style={[styles.formTileText, styles.formTileAddText]}>{extra.label}</Text>
-    </Pressable>
-  );
+  // no fill, so what it stands on is the screen's own ground — and held, it fills `surface` as a
+  // row on that ground does (#5).
+  const renderExtra = (extra: ChoiceExtraTile) => {
+    const restingGround = styles.screen.backgroundColor as ColorValue;
+    return (
+      <Pressable
+        key="extra-tile"
+        style={pressedStyle(styles, 'row', [styles.formTile, columns === 4 && styles.formTileShort, styles.formTileAdd])}
+        onPress={extra.onPress}
+        accessibilityRole="button"
+        accessibilityLabel={extra.accessibilityLabel}
+        disabled={disabled}
+        accessibilityState={{ disabled: disabled === true }}
+      >
+        {(press) => (
+          <>
+            <ConditionIcon
+              name="add"
+              ink={styles.formTileAddText.color as ColorValue}
+              ground={groundOf(pressedStyle(styles, 'row')(press), restingGround)}
+            />
+            <Text style={[styles.formTileText, styles.formTileAddText]}>{extra.label}</Text>
+          </>
+        )}
+      </Pressable>
+    );
+  };
   const cells: ({ option: T } | { extra: ChoiceExtraTile })[] = options.map((option) => ({ option }));
   if (extraTile !== undefined) cells.push({ extra: extraTile });
   return (

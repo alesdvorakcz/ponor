@@ -1,6 +1,8 @@
 import { fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
+import { heldStyleOf } from '../testing/pressableStyleOf';
+import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { OptionChips } from './OptionChips';
 
@@ -71,6 +73,21 @@ it('inverts the chosen chip, ground and ink together', async () => {
   expect(inkOf('Fresh')).not.toContain(styles.formChipTextSelected);
 });
 
+// #5: every option answers the finger by what it is drawn on. A chip or a tile is `surface` itself,
+// so it fills `border` as a card does — a `surface` fill would not show; the chosen one is inverted
+// and dims; the assumed chip, unfilled on the screen's ground, fills `surface` as a row does.
+it('fills a held option by its own ground, and dims the chosen one', async () => {
+  const theme = themeFor('dark');
+  const chips = await renderChips({ value: 'salt' });
+  expect(heldStyleOf(findChip(chips, 'Fresh')).backgroundColor).toBe(theme.border);
+  expect(heldStyleOf(findChip(chips, 'Salt'))).toMatchObject({ opacity: 0.7, backgroundColor: theme.action });
+  const assumed = await renderChips({ assumed: 'fresh' });
+  expect(heldStyleOf(findChip(assumed, 'Fresh')).backgroundColor).toBe(theme.surface);
+  const tiles = await renderChips({ layout: 'tiles', value: 'salt' });
+  expect(heldStyleOf(findChip(tiles, 'Fresh')).backgroundColor).toBe(theme.border);
+  expect(heldStyleOf(findChip(tiles, 'Salt')).opacity).toBe(0.7);
+});
+
 // #44: the size the app assumed stands in the row as a dashed, unfilled chip, and only while it
 // is not the chosen one — a chosen chip is inverted, whatever was assumed. Pressing it chooses it.
 it('outlines the assumed option, and drops the outline once something is chosen', async () => {
@@ -133,15 +150,15 @@ function marksIn(t: RenderResult) {
 it('reads three different ways for never-carried, carried and cleared', async () => {
   const fresh = await renderChips();
   expect(clearOf(fresh)).toBeUndefined();
-  expect(textIn(fresh)).not.toContain('— cleared');
+  expect(textIn(fresh)).not.toContain('Not set · cleared');
   expect(marksIn(fresh)).toHaveLength(0);
 
   const carried = await renderChips({ value: 'salt', carried: true, onClear: () => {} });
   expect(clearOf(carried)).toBeDefined();
-  expect(textIn(carried)).not.toContain('— cleared');
+  expect(textIn(carried)).not.toContain('Not set · cleared');
 
   const cleared = await renderChips({ value: '', cleared: true });
-  expect(textIn(cleared)).toContain('— cleared');
+  expect(textIn(cleared)).toContain('Not set · cleared');
   // Nothing left to clear, exactly as on a text row: the value is already gone.
   expect(clearOf(cleared)).toBeUndefined();
 });
@@ -167,14 +184,25 @@ it('draws the return mark and the ring on the carried row, and neither anywhere 
   expect(marksIn(fresh)).toHaveLength(0);
 });
 
-// The em dash is typography, and a screen reader unaided makes "dash cleared" of it. Defended
+// The tag's dot is typography, and a screen reader unaided reads it out. Defended
 // on `FormField` from the start and not here, so a diver on a cleared CHIP row heard exactly
 // the thing `clearedAnnouncement` exists to prevent — the same guarantee written once and not
 // mirrored.
 it('announces the tag as a word, not as punctuation', async () => {
   const t = await renderChips({ value: '', cleared: true });
   const tag = (t.root ? t.root.queryAll((n) => n.type === 'Text') : []).find(
-    (n) => String(n.children[0] ?? '') === '— cleared',
+    (n) => String(n.children[0] ?? '') === 'Not set · cleared',
+  );
+  expect(tag?.props?.accessibilityLabel).toBe('cleared');
+});
+
+// #5: a chip group the diver threw away reads the form's one empty word with the tag after it, as
+// a text row does — and still says only *cleared* out loud.
+it('reads Not set · cleared on a cleared text row and chip group', async () => {
+  const t = await renderChips({ value: '', cleared: true });
+  expect(textIn(t)).toContain('Not set · cleared');
+  const tag = (t.root ? t.root.queryAll((n) => n.type === 'Text') : []).find(
+    (n) => String(n.children[0] ?? '') === 'Not set · cleared',
   );
   expect(tag?.props?.accessibilityLabel).toBe('cleared');
 });
@@ -220,12 +248,12 @@ it('tells deselecting a chip apart from clearing the field', async () => {
 });
 
 // The same guard `FormField` applies to its own tag: `cleared` is a claim about a gesture and
-// `— cleared` is a claim about what the row holds, so a row with a chosen chip must never say
+// `Not set · cleared` is a claim about what the row holds, so a row with a chosen chip must never say
 // it is empty. Here the contradiction would be visible twice over — an inverted chip beside a
 // tag saying nothing is set.
 it('never says cleared over a chip the diver has since chosen', async () => {
   const t = await renderChips({ value: 'salt', cleared: true });
-  expect(textIn(t)).not.toContain('— cleared');
+  expect(textIn(t)).not.toContain('Not set · cleared');
 });
 
 // The row a fresh field draws must be exactly the row it drew before any of this existed —
@@ -265,7 +293,7 @@ it('draws an icon beside the label, tinted to match whichever ink that chip wear
 });
 
 // Issue #19's *New dive site* page says *from this dive* over a chip row it prefilled. The word sits
-// at the label row's trailing edge in the caption's muted mono — and never beside `— cleared`, which
+// at the label row's trailing edge in the caption's muted mono — and never beside `Not set · cleared`, which
 // says the row holds nothing.
 it('draws a caption at the label row’s trailing edge, and not over a cleared row', async () => {
   const styles = makeStyles('dark');

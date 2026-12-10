@@ -1,7 +1,8 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
-import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, within, type RenderResult } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { StyleSheet } from 'react-native';
 
 import { searchSites } from '../cloud/searchSites';
 import { useAuthSession } from '../cloud/useAuthSession';
@@ -17,7 +18,9 @@ import { type Dive, type DiveRegion, type DiveSite } from '../domain/types';
 import { setActiveLanguage } from '../i18n';
 import { unnamedSite } from '../format/display';
 import { LIVE_SEARCH_DELAY_MS } from '../hooks/useCatalogueSupplement';
+import { heldStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
+import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import DiveSitesScreen from './DiveSitesScreen';
 
@@ -460,6 +463,71 @@ describe('the region filter', () => {
     expect(rowNames(t)).toEqual(['Abu Dabab', 'Brothers']);
     await type(t, 'blue sea');
     expect(rowNames(t)).toEqual([]);
+  });
+});
+
+// --- What a press does, said before it (#5) -----------------------------------------------------
+
+describe('the marks in the directory (#5)', () => {
+  const sheet = makeStyles('light');
+  const theme = themeFor('light');
+  const marksIn = (node: Parameters<typeof within>[0], id: string) =>
+    within(node).queryAllByTestId(id, { includeHiddenElements: true });
+  const allMarksIn = (node: Parameters<typeof within>[0]) =>
+    ['row-mark-page', 'row-mark-out', 'row-mark-fold'].flatMap((id) => marksIn(node, id));
+  const sites = () => [rock({ name: 'Abu Dabab', regionId: 'r-red' }), rock({ name: 'Kotelna' })];
+
+  // The pill opens the region list, a page: a small › inside it, after *All*. Chosen, the pill
+  // carries only its name and its × — the plain pill's › already says where it goes (the owner's call).
+  it('marks the plain Region pill with a line-size ›, and the chosen one with none', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState(sites()));
+    const plain = await show();
+    const [all] = marksIn(labelled(plain, 'Region: All'), 'row-mark-page');
+    expect(all).toBeDefined();
+    expect(StyleSheet.flatten(all!.props.style as never)).toMatchObject({ width: sheet.pageMarkLine.width });
+    expect(StyleSheet.flatten(all!.props.style as never)).toMatchObject({
+      borderRightColor: theme.fgMuted,
+      borderBottomColor: theme.fgMuted,
+    });
+    // After the words: the last thing in the pill.
+    const pill = labelled(plain, 'Region: All').queryAll((n) => [n.props?.style].flat(5).includes(sheet.regionPill))[0]!;
+    expect(within(pill).queryAllByText('All')).toHaveLength(1);
+    expect(marksIn(pill, 'row-mark-page')).toHaveLength(1);
+    await cleanup();
+
+    mockParams.mockReturnValue({ region: 'r-red' });
+    const chosen = await show();
+    expect(allMarksIn(labelled(chosen, 'Region: Red Sea'))).toHaveLength(0);
+    expect(allMarksIn(labelled(chosen, 'Show every region'))).toHaveLength(0);
+    expect(unexpectedGraphics(chosen, 'light')).toHaveLength(0);
+  });
+
+  // A page that is one list opens the thing on every row, and says so by being one (pick 2 B).
+  it('leaves the site rows unmarked', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState(sites()));
+    const t = await show();
+    expect(rowNames(t)).toEqual(['Abu Dabab', 'Kotelna']);
+    for (const name of rowNames(t)) expect(allMarksIn(labelled(t, `Open ${name}`))).toHaveLength(0);
+  });
+
+  // Everything answers the finger: a site row on `bg` fills `surface`; the plain pill, already on
+  // `surface`, fills `border`; the inverted pill's two halves dim, as every inverted control does.
+  it('fills a held row and a held pill, and dims the chosen pill’s halves', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState(sites()));
+    const plain = await show();
+    expect(heldStyleOf(labelled(plain, 'Open Kotelna')).backgroundColor).toBe(theme.surface);
+    const pillOf = () => labelled(plain, 'Region: All').queryAll((n) => [n.props?.style].flat(5).includes(sheet.regionPill))[0]!;
+    expect(StyleSheet.flatten(pillOf().props.style as never).backgroundColor).toBe(theme.surface);
+    // Held the way a thumb holds it, on the host view that takes the touch.
+    const host = allNodes(plain).find((n) => typeof n.type === 'string' && n.props?.accessibilityLabel === 'Region: All')!;
+    await fireEvent(host, 'responderGrant', { persist: () => {}, nativeEvent: {}, touchHistory: { touchBank: [] } });
+    expect(StyleSheet.flatten(pillOf().props.style as never).backgroundColor).toBe(theme.border);
+    await cleanup();
+
+    mockParams.mockReturnValue({ region: 'r-red' });
+    const chosen = await show();
+    expect(heldStyleOf(labelled(chosen, 'Region: Red Sea')).opacity).toBe(0.7);
+    expect(heldStyleOf(labelled(chosen, 'Show every region')).opacity).toBe(0.7);
   });
 });
 

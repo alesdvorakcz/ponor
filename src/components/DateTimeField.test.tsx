@@ -4,8 +4,9 @@
  */
 
 import { fireEvent, render, type RenderResult } from '@testing-library/react-native';
-import { Keyboard } from 'react-native';
+import { Keyboard, StyleSheet } from 'react-native';
 
+import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { DateTimeField } from './DateTimeField';
@@ -115,9 +116,25 @@ it('says a field is not recorded rather than showing an invented value', async (
   expect(textIn(t)).toContain('Not set');
   const styles = makeStyles('light');
   const unset = textNodesOf(t).find((n) => String(n.children[0] ?? '') === 'Not set');
-  // In the muted treatment an empty text field's placeholder uses, so an unrecorded field
-  // does not read as a filled-in one.
-  expect(unset?.props?.style).toBe(styles.formFieldPickerTextUnset);
+  // *Not set*'s one look (#5): the face, size and muted ink `FormField`'s empty word wears — a
+  // word, so Archivo even on this figure row — and never a filled-in value's.
+  expect(unset?.props?.style).toBe(styles.formFieldNotSet);
+});
+
+it('keeps a recorded value in mono figures, and a placeholder that means something in the Not set face', async () => {
+  const styles = makeStyles('light');
+  const set = await render(<DateTimeField label="Issued" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  expect(textNodesOf(set).find((n) => String(n.children[0] ?? '') === '31 Aug 2026')?.props?.style).toBe(
+    styles.formFieldPickerText,
+  );
+  // *Expires*' *Doesn't expire* (§6: a null expiry is a card that does not expire) takes the
+  // *Not set* face like every empty row (the owner's call, #5).
+  const fact = await render(
+    <DateTimeField label="Expires" value={null} onChange={noop} mode="date" scheme="light" placeholder="Doesn’t expire" />,
+  );
+  expect(textNodesOf(fact).find((n) => String(n.children[0] ?? '') === 'Doesn’t expire')?.props?.style).toBe(
+    styles.formFieldNotSet,
+  );
 });
 
 it('opens a real platform picker on the field, and closes it again', async () => {
@@ -437,4 +454,25 @@ it('draws its row as the focused card while the picker is open, and the picker o
   expect(card).toBeDefined();
   expect(card?.queryAll((n) => n.type === 'RNDateTimePicker')).toHaveLength(0);
   expect([t.root?.props.style].flat(5)).toContain(styles.formFieldFocused);
+});
+
+// #5: everything answers the finger. A finger down on the value fills the whole row's card —
+// `surface` on the form's ground, `border` once the row is open and is `surface` itself.
+it('fills its whole row while the value is held', async () => {
+  const styles = makeStyles('light');
+  const theme = themeFor('light');
+  const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  const cardFill = () => {
+    const [card] = t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(styles.formFieldCard)) : [];
+    return StyleSheet.flatten(card?.props.style as never)?.backgroundColor;
+  };
+  expect(cardFill()).toBeUndefined();
+  await fireEvent(triggerOf(t, 'Date')!, 'pressIn');
+  expect(cardFill()).toBe(theme.surface);
+  await fireEvent(triggerOf(t, 'Date')!, 'pressOut');
+  expect(cardFill()).toBeUndefined();
+
+  await openPicker(t, 'Date');
+  await fireEvent(triggerOf(t, 'Date')!, 'pressIn');
+  expect(cardFill()).toBe(theme.border);
 });

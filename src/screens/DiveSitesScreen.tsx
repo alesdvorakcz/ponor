@@ -5,6 +5,7 @@ import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View, useCol
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionCapsule, type CapsuleAction } from '../components/ActionCapsule';
+import { RowMark } from '../components/RowMark';
 import { SearchCapsule } from '../components/SearchCapsule';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
 import { applyPulledDiveSites } from '../db/catalogue';
@@ -26,8 +27,10 @@ import { useCatalogueSupplement } from '../hooks/useCatalogueSupplement';
 import { t, useT } from '../i18n';
 import { backToMap } from '../navigation/leaveScreen';
 import { firstParam } from '../navigation/placePick';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { type ColorScheme } from '../theme/tokens';
 
 /** The way out, in the same slot the Map's own capsule glyphs occupy — one glyph, monochrome, in
  * a capsule. Exported so `symbolName.test.tsx` can check the Android half against a real Material
@@ -180,7 +183,7 @@ export default function DiveSitesScreen() {
                 × is never out of reach. Nothing while the region list has not answered. */}
             {!waitingForRegions &&
               (regionId !== null || (catalogue.resolved && catalogue.error === undefined && catalogue.sites.length > 0)) && (
-                <RegionPill regionName={regionName} styles={styles} />
+                <RegionPill regionName={regionName} scheme={scheme} styles={styles} />
               )}
             {note !== null && (
               <View style={styles.siteEmpty}>
@@ -222,13 +225,19 @@ export default function DiveSitesScreen() {
  * pressed, it opens **Regions**. Filtered, it inverts to the region's name — which opens the list
  * again — and its own × (a 48 pt box) that clears the route's `region` param. A long name gives way
  * to the × on one line (it truncates; the × keeps its 48 pt target).
+ *
+ * **The plain pill says it opens a page** (#5): the line-size › 6 after *All*. The chosen pill
+ * carries only its × — the › already says where it goes. Held, the plain pill — `surface` already —
+ * fills `border`; the inverted halves dim, as every inverted control does.
  */
 function RegionPill({
   regionName,
+  scheme,
   styles,
 }: {
   /** The filtering region's name, or null while nothing is filtered. */
   regionName: string | null;
+  scheme: ColorScheme;
   styles: Styles;
 }) {
   const open = () => router.push('/regions');
@@ -241,10 +250,15 @@ function RegionPill({
           accessibilityRole="button"
           accessibilityLabel={t('field.labelValue', { label: t('site.region'), value: t('site.regionAll') })}
         >
-          <View style={styles.regionPill}>
-            <Text style={styles.regionPillLabel}>{t('site.region')}</Text>
-            <Text style={styles.regionPillValue}>{t('site.regionAll')}</Text>
-          </View>
+          {(state) => (
+            <View style={pressedStyle(styles, 'card', styles.regionPill)(state)}>
+              <Text style={styles.regionPillLabel}>{t('site.region')}</Text>
+              <Text style={styles.regionPillValue}>{t('site.regionAll')}</Text>
+              <View style={styles.regionPillMark}>
+                <RowMark kind="page" size="line" scheme={scheme} />
+              </View>
+            </View>
+          )}
         </Pressable>
       </View>
     );
@@ -254,7 +268,7 @@ function RegionPill({
       <View style={styles.regionPillInverted}>
         <View style={styles.regionPillGround} />
         <Pressable
-          style={styles.regionPillName}
+          style={pressedStyle(styles, 'dim', styles.regionPillName)}
           onPress={open}
           accessibilityRole="button"
           accessibilityLabel={t('field.labelValue', { label: t('site.region'), value: regionName })}
@@ -264,7 +278,7 @@ function RegionPill({
           </Text>
         </Pressable>
         <Pressable
-          style={styles.regionPillClear}
+          style={pressedStyle(styles, 'dim', styles.regionPillClear)}
           onPress={() => router.setParams({ region: '' })}
           accessibilityRole="button"
           accessibilityLabel={t('site.clearRegion')}
@@ -290,7 +304,8 @@ function RegionPill({
  * `formField`/`formFieldRow` is the row, exactly as Settings' certification rows and
  * the centres directory's own rows are: §0.6's row grammar, not a fifth vocabulary for a name over
  * a summary. The announcement says what pressing it does rather than merely what the row is
- * called — Settings' own rule for every row that opens something.
+ * called — Settings' own rule for every row that opens something. A list carries no mark (#5,
+ * pick 2 B): every row opens its site, and the row answers the finger with `surface`.
  */
 function SiteRow({
   site,
@@ -312,7 +327,7 @@ function SiteRow({
   const summary = withAlsoCalled(foundBy, formatSiteRow(site, dives, units, viewer));
   return (
     <Pressable
-      style={styles.formField}
+      style={pressedStyle(styles, 'row', styles.formField)}
       // Absolute and interpolated, for the reason every other `[id]` link in this app records:
       // expo-router's typed routes check an absolute path against the routes that exist on disk,
       // where a relative one is resolved at runtime and checked against nothing at all.

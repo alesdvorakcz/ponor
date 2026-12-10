@@ -1,12 +1,13 @@
-import { fireEvent, render, type RenderResult } from '@testing-library/react-native';
-import { createRef } from 'react';
+import { cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { createRef, useState, type Ref } from 'react';
 import { Platform, StyleSheet, Text, type TextInputInstance, View } from 'react-native';
 
 import { type Suggestion } from '../domain/suggest';
+import { setActiveLanguage } from '../i18n';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
-import { FormField, type OfferedSuggestion } from './FormField';
+import { FormField, type FormFieldProps, type OfferedSuggestion } from './FormField';
 import { FormRevealContext } from './FormReveal';
 
 // Same RTL adaptation every test file in this codebase uses (DiveRow.test.tsx,
@@ -184,7 +185,7 @@ it('reads three different ways for never-carried, carried and cleared', async ()
   // Carried: the mark, the value, and something to clear it with.
   expect(findClearCarried(t, 'Site')).toBeDefined();
   // Cleared: the tag, and nothing left to clear — the value is already gone.
-  expect(textIn(t)).toContain('— cleared');
+  expect(textIn(t)).toContain('Not set · cleared');
   expect(findClearCarried(t, 'Centre')).toBeUndefined();
   // Never carried: neither. The row says nothing about where its (absent) value came from,
   // because nothing came from anywhere.
@@ -193,7 +194,7 @@ it('reads three different ways for never-carried, carried and cleared', async ()
   // ...and the tag appears exactly once, over the one row that was cleared. Without this the
   // assertion above would pass for a component that drew it on every empty row, which is the
   // very state — cleared and never-carried looking alike — this whole treatment exists to end.
-  expect(textIn(t).filter((s) => s === '— cleared')).toHaveLength(1);
+  expect(textIn(t).filter((s) => s === 'Not set · cleared')).toHaveLength(1);
 });
 
 // The marks, counted rather than described. Three rows, and exactly three symbols between
@@ -273,7 +274,7 @@ it('gives a stacked row the whole treatment, not the half that fits', async () =
   const cleared = await render(
     <FormField label="Notes" value="" multiline cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
   );
-  expect(textIn(cleared)).toContain('— cleared');
+  expect(textIn(cleared)).toContain('Not set · cleared');
 });
 
 // The tag is a claim about what the row HOLDS, and the row is the only thing that can check
@@ -284,34 +285,37 @@ it('never says cleared over a value the field actually holds', async () => {
   const t = await render(
     <FormField label="Weights" value="6" cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
   );
-  expect(textIn(t)).not.toContain('— cleared');
+  expect(textIn(t)).not.toContain('Not set · cleared');
   expect(inputsOf(t)[0]?.props.value).toBe('6');
 });
 
-// The two words the row says are one word to a screen reader: the em dash is typography, and
-// "dash cleared" is what a reader makes of it unaided.
+// The tag says two things on screen and one out loud: the empty word and the dot are there to
+// make the row LOOK empty, and what a listener needs is *cleared*.
 it('announces the tag as a word, not as punctuation', async () => {
   const t = await render(
     <FormField label="Weights" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
   );
-  const tag = textNodesOf(t).find((n) => String(n.children[0] ?? '') === '— cleared');
+  const tag = textNodesOf(t).find((n) => String(n.children[0] ?? '') === 'Not set · cleared');
   expect(tag?.props?.accessibilityLabel).toBe('cleared');
 });
 
-// §0.6 gives the empty row's slot to the unit ("so the row still says what belongs in it") and
-// M1h gives it to the tag when the diver emptied the field on purpose. One slot, one thing in
-// it: `kg — cleared` is two competing claims about a row that is simply empty, and the hint
+// Since #5 an empty row's slot reads *Not set* at rest and the unit once the diver is in it (§0.6),
+// and M1h gives it to the tag when the diver emptied the field on purpose. One slot, one thing in
+// it: `kg` beside *Not set · cleared* is two competing claims about a row simply empty, and the unit
 // comes back the moment the diver types, which is the moment it is useful again.
 it('drops the unit hint while the row is saying it was cleared, and not otherwise', async () => {
   const cleared = await render(
     <FormField label="Weights" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" mono unit="kg" />,
   );
   expect(inputsOf(cleared)[0]?.props.placeholder).toBeUndefined();
-  expect(textIn(cleared)).toContain('— cleared');
+  expect(textIn(cleared)).toContain('Not set · cleared');
 
   expect(textIn(cleared)).not.toContain('kg');
 
+  // An empty row nobody cleared reads *Not set* at rest (issue #5), and its unit once the diver is in it.
   const empty = await render(<FormField label="Weights" value="" onChange={() => {}} scheme="light" mono unit="kg" />);
+  expect(textIn(empty)).toEqual(['Weights', 'Not set']);
+  await focusInput(empty);
   expect(textIn(empty)).toContain('kg');
 });
 
@@ -371,7 +375,10 @@ it('shows the unit as a suffix whether or not there is a figure yet, and never a
   expect(textIn(filled)).toContain('m');
   expect(inputsOf(filled)[0]?.props.value).toBe('18.4');
 
+  // Empty, the unit stands beside the caret once the diver is in the row — at rest the row reads
+  // *Not set* instead (issue #5; see the tests at the end of this file).
   const empty = await render(<FormField label="Max depth" value="" onChange={() => {}} scheme="light" mono unit="m" />);
+  await focusInput(empty);
   expect(textIn(empty)).toContain('m');
   // ...and NOT also as a placeholder: the same word in the same slot twice would read "m m".
   expect(inputsOf(empty)[0]?.props.placeholder).toBeUndefined();
@@ -1003,4 +1010,233 @@ it('draws a caption beside a stacked row’s label', async () => {
 it('offers the phone keypad', async () => {
   const t = await render(<FormField label="Phone" value="" onChange={() => {}} scheme="light" keyboardType="phone-pad" />);
   expect(inputsOf(t)[0]?.props.keyboardType).toBe('phone-pad');
+});
+
+// ---------------------------------------------------------------------------------------
+// Issue #5: an empty value reads *Not set* — a muted word in the value's place, gone the
+// moment the row takes focus, and never the input's placeholder (§10's 2026-11-14 defect: a
+// right-aligned hint the caret ran through)
+// ---------------------------------------------------------------------------------------
+
+/** The drawn word, by the style it wears rather than by its text alone, so a placeholder, a label
+ * or a caption that happened to read the same would not answer to it. */
+function emptyWordsIn(t: RenderResult) {
+  const styles = makeStyles('light');
+  return textNodesOf(t).filter((n) => stylesOn(n).includes(styles.formFieldNotSet));
+}
+
+/** A field that holds what is typed into it, the way every caller's state does, so a test can
+ * walk it from empty to a figure and back. */
+function Typed({ fieldRef, ...props }: Omit<FormFieldProps, 'value' | 'onChange'> & { fieldRef?: Ref<TextInputInstance> }) {
+  const [value, setValue] = useState('');
+  return <FormField ref={fieldRef} {...props} value={value} onChange={setValue} />;
+}
+
+it('reads Not set while an empty number row is unfocused, without its unit', async () => {
+  const styles = makeStyles('light');
+  const t = await render(<FormField label="Max depth" value="" onChange={() => {}} scheme="light" mono unit="m" />);
+  // The word alone in the value's place: `m Not set` or `Not set m` would be two claims.
+  expect(textIn(t)).toEqual(['Max depth', 'Not set']);
+  expect(emptyWordsIn(t)).toHaveLength(1);
+  const slot = t.root?.queryAll((n) => stylesOn(n).includes(styles.formFieldValue))[0];
+  if (!slot) throw new Error('no value slot found');
+  expect(slot.queryAll((n) => n.type === 'Text').flatMap((n) => n.children)).toEqual(['Not set']);
+  // Archivo 15 in muted ink, trailing like every value in the column — the input's own face.
+  expect(StyleSheet.flatten(styles.formFieldNotSet)).toMatchObject({
+    fontFamily: styles.formFieldInput.fontFamily,
+    fontSize: 15,
+    color: themeFor('light').fgMuted,
+    textAlign: 'right',
+  });
+});
+
+it('drops Not set on focus and shows the caret’s unit', async () => {
+  const ref = createRef<TextInputInstance>();
+  const t = await render(<Typed fieldRef={ref} label="Max depth" scheme="light" mono unit="m" />);
+  const mounted = ref.current;
+  expect(textIn(t)).toContain('Not set');
+
+  const input = await focusInput(t);
+  expect(textIn(t)).not.toContain('Not set');
+  expect(textIn(t)).toEqual(['Max depth', 'm']);
+
+  await fireEvent.changeText(input, '2');
+  expect(inputsOf(t)[0]?.props.value).toBe('2');
+  expect(textIn(t)).toEqual(['Max depth', 'm']);
+
+  // Emptied while still focused: the caret is in the row, so the word stays away.
+  await fireEvent.changeText(input, '');
+  expect(textIn(t)).toEqual(['Max depth', 'm']);
+
+  await fireEvent(input, 'blur');
+  expect(textIn(t)).toEqual(['Max depth', 'Not set']);
+  // One input the whole way through: the word comes and goes beside it, never instead of it.
+  expect(ref.current).toBe(mounted);
+});
+
+it('never makes Not set the input’s placeholder', async () => {
+  const figure = await render(<FormField label="Max depth" value="" onChange={() => {}} scheme="light" mono unit="m" />);
+  expect(textIn(figure)).toContain('Not set');
+  expect(inputsOf(figure)[0]?.props.placeholder).toBeUndefined();
+
+  const name = await render(<FormField label="Buddy" value="" onChange={() => {}} scheme="light" />);
+  expect(textIn(name)).toContain('Not set');
+  expect(inputsOf(name)[0]?.props.placeholder).toBeUndefined();
+
+  const block = await render(<FormField label="Notes" value="" onChange={() => {}} scheme="light" multiline />);
+  expect(textIn(block)).toContain('Not set');
+  expect(inputsOf(block)[0]?.props.placeholder).toBeUndefined();
+});
+
+it('reads Not set in an empty text row and an empty multi-line block', async () => {
+  const styles = makeStyles('light');
+  const row = await render(<FormField label="Buddy" value="" onChange={() => {}} scheme="light" />);
+  expect(textIn(row)).toEqual(['Buddy', 'Not set']);
+  expect(stylesOn(emptyWordsIn(row)[0])).not.toContain(styles.formFieldNotSetStacked);
+
+  const ref = createRef<TextInputInstance>();
+  const block = await render(
+    <FormField ref={ref} label="Notes" value="" onChange={() => {}} scheme="light" multiline caption="from this dive" />,
+  );
+  expect(textIn(block)).toEqual(['Notes', 'from this dive', 'Not set']);
+  // On the box's first line rather than in the label's row, where the caption keeps its slot...
+  const labelRow = block.root?.queryAll((n) => stylesOn(n).includes(styles.formFieldRow))[0];
+  if (!labelRow) throw new Error('no label row found');
+  expect(labelRow.queryAll((n) => n.type === 'Text').flatMap((n) => n.children)).not.toContain('Not set');
+  // ...leading, as a block's text does, and on its line.
+  const word = emptyWordsIn(block)[0];
+  expect(stylesOn(word)).toContain(styles.formFieldNotSetStacked);
+  expect(StyleSheet.flatten(word?.props.style)).toMatchObject({
+    textAlign: 'left',
+    lineHeight: styles.formFieldInputMultiline.lineHeight,
+    color: themeFor('light').fgMuted,
+  });
+
+  // Focus takes it away and leaves the same box in place.
+  const mounted = ref.current;
+  const input = await focusInput(block);
+  expect(textIn(block)).toEqual(['Notes', 'from this dive']);
+  await fireEvent(input, 'blur');
+  expect(textIn(block)).toEqual(['Notes', 'from this dive', 'Not set']);
+  expect(ref.current).toBe(mounted);
+});
+
+it('lets an explicit placeholder win, and emptyWord={null} stay blank', async () => {
+  // Settings' *Dives before Ponor*: `0` is a number, not a missing one.
+  const counted = await render(
+    <FormField label="Dives before Ponor" value="" onChange={() => {}} scheme="light" mono placeholder="0" />,
+  );
+  expect(inputsOf(counted)[0]?.props.placeholder).toBe('0');
+  expect(textIn(counted)).toEqual(['Dives before Ponor']);
+  expect(inputsOf(counted)[0]?.props.accessibilityValue).toBeUndefined();
+
+  // The sign-in page's rows: a credentials form reads like every other one.
+  const credential = await render(<FormField label="Email" value="" onChange={() => {}} scheme="light" emptyWord={null} />);
+  expect(textIn(credential)).toEqual(['Email']);
+  expect(inputsOf(credential)[0]?.props.accessibilityValue).toBeUndefined();
+
+  // ...and the same row given neither reads the word, so the two above are blank by choice.
+  const plain = await render(<FormField label="Email" value="" onChange={() => {}} scheme="light" />);
+  expect(textIn(plain)).toEqual(['Email', 'Not set']);
+});
+
+// A unit outranks a hint: a figure's row never shows its placeholder, so a hint passed beside a unit
+// must not cost the row its word too — that left the bare unit at rest, the pre-#5 reading.
+it('reads Not set on a row given both a unit and a placeholder', async () => {
+  const t = await render(
+    <FormField label="Waves" value="" onChange={() => {}} scheme="light" mono unit="m" placeholder="0-3" />,
+  );
+  expect(textIn(t)).toEqual(['Waves', 'Not set']);
+  expect(inputsOf(t)[0]?.props.placeholder).toBeUndefined();
+  expect(inputsOf(t)[0]?.props.accessibilityValue).toEqual({ text: 'Not set' });
+});
+
+it('announces Not set as the value', async () => {
+  const t = await render(<FormField label="Max depth" value="" onChange={() => {}} scheme="light" mono unit="m" />);
+  const input = inputsOf(t)[0];
+  expect(input?.props.accessibilityLabel).toBe('Max depth');
+  expect(input?.props.accessibilityValue).toEqual({ text: 'Not set' });
+  // The drawn word is the input's value to a screen reader, not a second stop beside it.
+  const word = emptyWordsIn(t)[0];
+  expect(word?.props.accessibilityElementsHidden).toBe(true);
+  expect(word?.props.importantForAccessibility).toBe('no-hide-descendants');
+
+  // Focused, the word is gone, and so is the claim.
+  await focusInput(t);
+  expect(inputsOf(t)[0]?.props.accessibilityValue).toBeUndefined();
+
+  // A figure announces itself, as the platform's own field does.
+  const filled = await render(<FormField label="Max depth" value="18" onChange={() => {}} scheme="light" mono unit="m" />);
+  expect(inputsOf(filled)[0]?.props.accessibilityValue).toBeUndefined();
+});
+
+it('reads Nevyplněno in Czech', async () => {
+  setActiveLanguage('cs');
+  try {
+    const t = await render(<FormField label="Max. hloubka" value="" onChange={() => {}} scheme="light" mono unit="m" />);
+    expect(textIn(t)).toEqual(['Max. hloubka', 'Nevyplněno']);
+    expect(inputsOf(t)[0]?.props.accessibilityValue).toEqual({ text: 'Nevyplněno' });
+  } finally {
+    await cleanup();
+    setActiveLanguage('en');
+  }
+});
+
+// The word stands where a finger lands to start typing, so it must not be what the press finds:
+// the card under it focuses the input, on a row and on a block alike.
+it('lets a press on Not set reach the field, so it still focuses the input', async () => {
+  for (const multiline of [false, true]) {
+    const ref = createRef<TextInputInstance>();
+    const t = await render(<FormField ref={ref} label="Notes" value="" onChange={() => {}} scheme="light" multiline={multiline} />);
+    const focus = ref.current?.focus as unknown as jest.Mock | undefined;
+    if (!focus) throw new Error('the ref never reached the input');
+    const before = focus.mock.calls.length;
+
+    const word = emptyWordsIn(t)[0];
+    if (!word) throw new Error('no Not set drawn');
+    expect(word.props.pointerEvents).toBe('none');
+    await fireEvent.press(word);
+    expect(focus.mock.calls.length).toBe(before + 1);
+  }
+});
+
+// The third state keeps its own reading: a row the diver emptied on purpose says so, and only so.
+it('says nothing but cleared over a row the diver cleared', async () => {
+  const t = await render(
+    <FormField label="Weights" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" mono unit="kg" />,
+  );
+  expect(textIn(t)).toEqual(['Weights', 'Not set · cleared']);
+  expect(emptyWordsIn(t)).toHaveLength(0);
+});
+
+// #5: the third state reads the empty word too, then the tag that says it was emptied on purpose —
+// *Not set · cleared*, in the tag's muted mono — and a screen reader still hears only *cleared*.
+it('reads Not set · cleared on a cleared text row and chip group', async () => {
+  const styles = makeStyles('light');
+  const t = await render(
+    <FormField label="Buddy" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
+  );
+  expect(textIn(t)).toEqual(['Buddy', 'Not set · cleared']);
+  const tag = textNodesOf(t).find((n) => String(n.children[0] ?? '') === 'Not set · cleared');
+  expect(stylesOn(tag)).toContain(styles.formFieldCleared);
+  expect(tag?.props?.accessibilityLabel).toBe('cleared');
+
+  setActiveLanguage('cs');
+  try {
+    const czech = await render(
+      <FormField label="Buddy" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
+    );
+    expect(textIn(czech)).toEqual(['Buddy', 'Nevyplněno · vymazáno']);
+  } finally {
+    await cleanup();
+    setActiveLanguage('en');
+  }
+});
+
+it('draws nothing outside its own treatment while it reads Not set (§0.4/§0.1)', async () => {
+  for (const multiline of [false, true]) {
+    const t = await render(<FormField label="Notes" value="" onChange={() => {}} scheme="dark" multiline={multiline} />);
+    expect(textIn(t)).toContain('Not set');
+    expect(unexpectedGraphics(t, 'dark')).toHaveLength(0);
+  }
 });

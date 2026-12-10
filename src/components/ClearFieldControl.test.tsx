@@ -2,6 +2,7 @@ import { fireEvent, render, type RenderResult } from '@testing-library/react-nat
 
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
+import { heldStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { ClearFieldControl } from './ClearFieldControl';
 
@@ -67,6 +68,13 @@ it('announces exactly what its caller said, as a button', async () => {
   const t = await render(<ClearFieldControl accessibilityLabel="Clear Time in" onPress={noop} scheme="dark" />);
   expect(buttonOf(t)?.props.accessibilityLabel).toBe('Clear Time in');
   expect(buttonOf(t)?.props.accessibilityRole).toBe('button');
+});
+
+// #5: everything answers the finger — the ring is a bare glyph, so it dims rather than fills.
+it('dims while it is held', async () => {
+  const t = await render(<ClearFieldControl accessibilityLabel="Clear carried Buddy" onPress={noop} scheme="dark" />);
+  expect(heldStyleOf(buttonOf(t)!)).toMatchObject({ opacity: 0.7 });
+  expect(heldStyleOf(buttonOf(t)!)).not.toHaveProperty('backgroundColor');
 });
 
 it('reports the press', async () => {

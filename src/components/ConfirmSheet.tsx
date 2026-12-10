@@ -3,6 +3,7 @@ import { Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 
@@ -42,6 +43,7 @@ export function ConfirmSheet({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable
+        // pressable-parity: scrim
         style={styles.confirmSheetScrim}
         onPress={onClose}
         accessibilityRole="button"
@@ -53,7 +55,7 @@ export function ConfirmSheet({
           <Text style={styles.confirmSheetLine}>{line}</Text>
           <View style={styles.confirmSheetDivider} />
           <Pressable
-            style={styles.confirmSheetRow}
+            style={pressedStyle(styles, 'card', styles.confirmSheetRow)}
             onPress={() => {
               if (acted.current) return;
               acted.current = true;
@@ -67,7 +69,7 @@ export function ConfirmSheet({
           </Pressable>
         </View>
         <Pressable
-          style={[styles.confirmSheetGroup, styles.confirmSheetRow]}
+          style={pressedStyle(styles, 'card', [styles.confirmSheetGroup, styles.confirmSheetRow])}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={t('common.cancel')}

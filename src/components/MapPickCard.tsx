@@ -1,6 +1,7 @@
 import { Pressable, Text, View } from 'react-native';
 
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 
@@ -48,13 +49,13 @@ export function MapPickCard({
           {meta !== null && <Text style={styles.mapPickCardMeta}>{meta}</Text>}
         </View>
         {onClose !== undefined && (
-          <Pressable style={styles.mapPickCardClose} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('common.close')}>
+          <Pressable style={pressedStyle(styles, 'dim', styles.mapPickCardClose)} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('common.close')}>
             <Text style={styles.mapPickCardCloseLabel}>{t('common.close')}</Text>
           </Pressable>
         )}
       </View>
       <Pressable
-        style={[styles.action, disabled && styles.mapPickCardWaiting]}
+        style={pressedStyle(styles, 'dim', [styles.action, disabled && styles.mapPickCardWaiting])}
         onPress={onAction}
         disabled={disabled}
         accessibilityRole="button"

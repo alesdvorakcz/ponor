@@ -1215,17 +1215,17 @@ it('carries §3’s four labelled settings and no more', async () => {
 // "The form is the dive detail you can type into", and Settings is that same grammar asking
 // about the app. Both rows must be the form's own `formField` row — a screen that drew its
 // own boxes would look right in a screenshot and be a third vocabulary in the code.
-// Twelve rows with one card: Units, §3's language, Dives before Ponor, §3's location access, the card's own, *Add a certification*, *Add an item* (#58), §3's account &
-// sync, M3i's two export rows, Task 7's *Import dives* and #57's *Contact us* — every one of them the same
-// `formField` row, so a card, a report, an action and a destination are rows of this
-// screen rather than new kinds of object drawn beside them.
+// Seven rows with one card: Units, §3's language, Dives before Ponor, §3's location access, the card's own,
+// §3's account & sync and #57's *Contact us* — every one of them the same `formField` row, so a card, a
+// report and a destination are rows of this screen rather than new kinds of object drawn beside them.
+// The acts (add, export, import, delete) stopped being rows in #5: they are pills.
 it('uses the form’s own row grammar rather than inventing a third one', async () => {
   stubSettings({
     certifications: [certification()],
   });
   const t = await render(<SettingsScreen />);
   const rows = t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').formField)) : [];
-  expect(rows).toHaveLength(12);
+  expect(rows).toHaveLength(7);
 });
 
 // §0.6: "Figures in mono, names in sans." A dive count is a figure, and the keypad it asks
@@ -1975,9 +1975,8 @@ describe('data export', () => {
 
     // A second press — on either row — while one is in flight. Two exports at once is not a
     // state this screen has: they read the same tables and would race each other's file.
-    // The rows only announce themselves disabled (`accessibilityState`, no `disabled` prop),
-    // so both presses reach `runExport`, and its own guard is what refuses them: the first
-    // press has rendered `exporting` by now. Awaited one at a time, since two `fireEvent.press`
+    // The pills are disabled while it runs (#5), and `runExport`'s own guard still refuses a press
+    // that gets through. Awaited one at a time, since two `fireEvent.press`
     // inside one `act()` make React print "overlapping act() calls" (#61).
     await fireEvent.press(findExportRow(t, 'Export as JSON'));
     await fireEvent.press(findExportRow(t, 'Export as CSV'));
@@ -2088,9 +2087,9 @@ describe('start over and delete account', () => {
     });
 
     /** §10: "a destructive confirmation is OS chrome; the app's own control stays muted." §0.1
-     * reserves colour for depth, so both rows wear the same muted label *Delete dive* does, and
-     * neither is the screen's primary treatment. */
-    it('keeps both rows muted controls rather than anything louder', async () => {
+     * reserves colour for depth, so both pills wear the muted words *Delete dive* does (#5 pick 5 B),
+     * and neither is the screen's primary treatment. */
+    it('keeps both pills muted controls rather than anything louder', async () => {
       stubSettings();
       stubSession();
 
@@ -2099,7 +2098,7 @@ describe('start over and delete account', () => {
       const styles = makeStyles('light');
       for (const label of ['Start over', 'Delete account']) {
         const [text] = findRow(t, label)?.queryAll((n) => n.type === 'Text') ?? [];
-        expect(`${label}: ${String(text?.props?.style === styles.settingsDestructiveLabel)}`).toBe(
+        expect(`${label}: ${String(text?.props?.style === styles.outlinePillLabelQuiet)}`).toBe(
           `${label}: true`,
         );
       }
@@ -2750,5 +2749,181 @@ describe('help', () => {
     expect(textIn(t)).toContain('support@ponor.app');
     await pressRow(t, 'Contact us, support@ponor.app');
     expect(openContactUrl).toHaveBeenCalledWith('mailto:support@ponor.app');
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// #5: what a press does (marks) and acts as pills
+// ---------------------------------------------------------------------------------------
+
+type Queryable = { queryAll: (p: (n: any) => boolean) => any[] };
+
+function marksIn(node: Queryable, testID: string) {
+  return node.queryAll((n) => n.props?.testID === testID);
+}
+
+function flat(style: unknown): Record<string, any> {
+  return Object.assign({}, ...[style].flat(5).filter(Boolean));
+}
+
+const ACT_LABELS = [
+  'Add a certification',
+  'Add an item',
+  'Export as CSV',
+  'Export as JSON',
+  'Import dives',
+  'Start over',
+  'Delete account',
+];
+
+function actRow(t: RenderResult, label: string) {
+  const node = findRow(t, label);
+  if (!node) throw new Error(`no "${label}" control`);
+  return node;
+}
+
+describe('what a press does, and the acts as pills (#5)', () => {
+  it('ends Location access in ↗', async () => {
+    stubSettings();
+    const t = await render(<SettingsScreen />);
+    const node = t.root!.queryAll((n) => String(n.props?.accessibilityLabel ?? '').startsWith('Location access'))[0]!;
+    expect(marksIn(node, 'row-mark-out')).toHaveLength(1);
+    expect(marksIn(node, 'row-mark-page')).toHaveLength(0);
+  });
+
+  // #57's Help row opens the mail app: it leaves Ponor, so it ends in ↗ as Location access does,
+  // the address and the mark one trailing group so the mark stands after the value.
+  it('ends Contact us in ↗, after the address', async () => {
+    stubSettings();
+    const t = await render(<SettingsScreen />);
+    const node = t.root!.queryAll((n) => n.props?.accessibilityLabel === 'Contact us, support@ponor.app')[0]!;
+    const [mark] = marksIn(node, 'row-mark-out');
+    expect(marksIn(node, 'row-mark-out')).toHaveLength(1);
+    expect(marksIn(node, 'row-mark-page')).toHaveLength(0);
+    const group = mark.parent;
+    expect(group.props.style).toBe(makeStyles('light').settingsValueEnd);
+    expect(group.children[group.children.length - 1]).toBe(mark);
+    expect(group.queryAll((n: any) => n.type === 'Text').map((n: any) => n.props.children)).toEqual(['support@ponor.app']);
+  });
+
+  it('ends each certification, each gear item (live and retired) and Account & sync in ›', async () => {
+    const live = gearItem({ name: 'My mask', type: 'mask' });
+    const old = gearItem({ name: 'Old mask', type: 'mask', retiredAt: '2026-01-01T00:00:00.000Z' });
+    stubSettings({ certifications: [certification()], gear: [live, old] });
+    const t = await render(<SettingsScreen />);
+    await act(async () => {
+      fireEvent.press(gearButton(t, 'Retired · 1'));
+    });
+    for (const label of ['Edit certification PADI Rescue Diver', 'Edit My mask', 'Edit Old mask', 'Open account & sync']) {
+      expect(`${label}: ${String(marksIn(gearButton(t, label), 'row-mark-page').length)}`).toBe(`${label}: 1`);
+    }
+  });
+
+  it('centres the › on the row, as its last child', async () => {
+    const live = gearItem({ name: 'My mask', type: 'mask' });
+    stubSettings({ certifications: [certification()], gear: [live] });
+    const t = await render(<SettingsScreen />);
+    const styles = makeStyles('light');
+    for (const label of ['Edit certification PADI Rescue Diver', 'Edit My mask']) {
+      const [mark] = marksIn(gearButton(t, label), 'row-mark-page');
+      // A row whose own gap spaces its children (the gear row) holds the mark in the wrapper that
+      // takes that gap back, so it stands 10 after the words (#5); the wrapper is the last child.
+      const last = [mark.parent.props.style].flat(5).includes(styles.rowMarkAfterGap) ? mark.parent : mark;
+      const row = last.parent;
+      expect(`${label}: ${String(flat(row.props.style).alignItems)}`).toBe(`${label}: center`);
+      expect(`${label}: ${String(flat(row.props.style).flexDirection)}`).toBe(`${label}: row`);
+      expect(`${label}: ${String(row.children[row.children.length - 1] === last)}`).toBe(`${label}: true`);
+      // Not the detail row's box, which assumes that row's 12 pt padding.
+      expect([mark.props.style].flat(5)).not.toContain(styles.detailRowMark);
+    }
+  });
+
+  it('draws the acts as pills', async () => {
+    stubSettings({ certifications: [certification()] });
+    stubSession();
+    const t = await render(<SettingsScreen />);
+    const styles = makeStyles('light');
+    for (const label of ACT_LABELS) {
+      // `actRow` throws, naming the label, when there is no such control.
+      const button = actRow(t, label);
+      const shape = button.queryAll((n: any) => [n.props?.style].flat(5).includes(styles.outlinePillShape));
+      expect(`${label}: ${String(shape.length)}`).toBe(`${label}: 1`);
+      expect(flat(shape[0]!.props.style).borderWidth).toBe(1);
+      expect(flat(button.props.style).minHeight).toBe(48);
+      const marks = marksIn(button, 'row-mark-page').length + marksIn(button, 'row-mark-out').length;
+      expect(`${label}: ${String(marks)}`).toBe(`${label}: 0`);
+    }
+  });
+
+  it('announces the add pills without the plus', async () => {
+    stubSettings();
+    const t = await render(<SettingsScreen />);
+    expect(t.getByRole('button', { name: 'Add a certification' })).toBeTruthy();
+    expect(t.getByRole('button', { name: 'Add an item' })).toBeTruthy();
+    expect(textIn(t)).toContain('+ Add a certification');
+    expect(textIn(t)).toContain('+ Add an item');
+  });
+
+  it('mutes the words of the two that destroy', async () => {
+    stubSettings();
+    stubSession();
+    const t = await render(<SettingsScreen />);
+    const styles = makeStyles('light');
+    const labelOf = (label: string) => actRow(t, label).queryAll((n: any) => n.type === 'Text')[0]!.props.style;
+    expect(labelOf('Start over')).toBe(styles.outlinePillLabelQuiet);
+    expect(labelOf('Delete account')).toBe(styles.outlinePillLabelQuiet);
+    expect(labelOf('Export as CSV')).toBe(styles.outlinePillLabelBoxed);
+    expect(styles.outlinePillLabelQuiet.color).toBe(themeFor('light').fgMuted);
+    expect(styles.outlinePillLabelBoxed.color).toBe(themeFor('light').fg);
+  });
+
+  it('refuses the other acts while one runs', async () => {
+    stubSettings();
+    stubSession();
+    mockShareTextFile.mockImplementation(() => new Promise<string>(() => undefined));
+    const t = await render(<SettingsScreen />);
+    await act(async () => {
+      fireEvent.press(actRow(t, 'Export as CSV'));
+    });
+    const styles = makeStyles('light');
+    for (const label of ACT_LABELS) {
+      const button = actRow(t, label);
+      expect(`${label}: ${String(button.props.accessibilityState.disabled)}`).toBe(`${label}: true`);
+      // The whole pill dims, whatever its words are.
+      const pill = button.queryAll((n: any) => n.type === 'Text')[0]!.parent!;
+      expect(pill.props.style).toContain(styles.outlinePillDisabled);
+    }
+    // The busy word follows the pressed pill, in the same row.
+    const kids = actRow(t, 'Export as CSV').parent!.children as any[];
+    const at = (label: string) => kids.findIndex((c) => c.props?.accessibilityLabel === label);
+    expect(kids[at('Export as CSV') + 1].children).toContain('Preparing…');
+    expect(at('Export as JSON')).toBe(at('Export as CSV') + 2);
+  });
+
+  it('says buttons in the delete caption', () => {
+    expect(t0('settings.destructiveNote')).toContain('the two buttons above hand you a copy');
+    setActiveLanguage('cs');
+    try {
+      expect(t0('settings.destructiveNote')).toContain('dvě tlačítka nad tímto');
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+
+  it('wraps the Czech export pills rather than clipping them', async () => {
+    setActiveLanguage('cs');
+    try {
+      stubSettings();
+      const t = await render(<SettingsScreen />);
+      const styles = makeStyles('light');
+      const csv = t.root!.queryAll((n) => n.props?.accessibilityLabel === t0('settings.exportCsv'))[0]!;
+      const json = t.root!.queryAll((n) => n.props?.accessibilityLabel === t0('settings.exportJson'))[0]!;
+      expect(csv.parent).toBe(json.parent);
+      expect(csv.parent!.props.style).toBe(styles.pillRow);
+      expect(styles.pillRow.flexWrap).toBe('wrap');
+    } finally {
+      cleanup();
+      setActiveLanguage('en');
+    }
   });
 });

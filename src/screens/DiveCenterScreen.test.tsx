@@ -4,8 +4,8 @@
 // every `jest.mock()` call is hoisted above every import regardless.
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
-import { act, cleanup, fireEvent, render, screen, type RenderResult } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { act, cleanup, fireEvent, render, screen, within, type RenderResult } from '@testing-library/react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useDiveCenters, type DiveCenterListState } from '../db/useDiveCenters';
@@ -31,6 +31,7 @@ import { openAddressInMaps } from '../platform/mapsLink';
 import { openContactUrl } from '../platform/openContact';
 import { openWebsite } from '../platform/openWebsite';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
+import { themeFor } from '../theme/resolve';
 import { makeStyles, OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL } from '../theme/styles';
 import DiveCenterScreen from './DiveCenterScreen';
 
@@ -1079,5 +1080,63 @@ describe('the diver’s own version on the centre’s page', () => {
       expect(publicTexts(t)).toEqual(['veřejně Mon–Sat 8–18']);
       expect(screen.getByRole('button', { name: 'Použít veřejnou verzi' })).toBeTruthy();
     });
+  });
+});
+
+// --- What a press does, said before it (#5) -------------------------------------------------
+
+describe('the marks on a centre’s page (#5)', () => {
+  const marksIn = (node: Parameters<typeof within>[0], id: string) =>
+    within(node).queryAllByTestId(id, { includeHiddenElements: true });
+
+  it('ends Address, Phone, Email and Website in ↗', async () => {
+    mockUseDiveCenters.mockReturnValue(catalogueState([nautica()]));
+    const t = await show();
+    const links = allNodes(t).filter((n) => n.props?.accessibilityRole === 'link' && n.type === 'View');
+    expect(links).toHaveLength(4);
+    for (const link of links) {
+      expect(marksIn(link, 'row-mark-out')).toHaveLength(1);
+      expect(marksIn(link, 'row-mark-page')).toHaveLength(0);
+    }
+  });
+
+  it('gives a phone it cannot call no ↗', async () => {
+    mockUseDiveCenters.mockReturnValue(
+      catalogueState([nautica({ phone: 'ask at the bar', address: null, email: null, website: null })]),
+    );
+    const t = await show();
+    expect(textIn(t)).toContain('ask at the bar');
+    expect(marksIn(t.root!, 'row-mark-out')).toHaveLength(0);
+    expect(marksIn(t.root!, 'row-mark-page')).toHaveLength(0);
+  });
+
+  it('leaves Opening hours unmarked', async () => {
+    mockUseDiveCenters.mockReturnValue(
+      catalogueState([nautica({ address: null, phone: null, email: null, website: null })]),
+    );
+    const t = await show();
+    expect(textIn(t)).toContain('Opening hours');
+    expect(marksIn(t.root!, 'row-mark-out')).toHaveLength(0);
+  });
+
+  it('centres the ↗ on a one-line value and holds it to the first line of a wrapping one', () => {
+    const styles = makeStyles('light');
+    const line = styles.centerFactValue.lineHeight as number;
+    // The padding makes the value's line a 48 row, so one line sits centred...
+    expect((styles.centerLinkRow.paddingVertical as number) * 2 + line).toBe(48);
+    expect(styles.centerFactFigure.lineHeight).toBe(line);
+    // ...and the mark's box is exactly that line, held to the top, so it centres on the first line.
+    expect(styles.centerLinkMark.height).toBe(line);
+    expect(styles.centerLinkMark.alignSelf).toBe('flex-start');
+    expect(styles.centerLinkMark.justifyContent).toBe('center');
+  });
+
+  it('fills a held link row with surface', async () => {
+    mockUseDiveCenters.mockReturnValue(catalogueState([nautica()]));
+    const t = await show();
+    // Hold it the way a thumb does, then read the style React Native resolved for the held state.
+    await fireEvent(labelled(t, 'Call +385 21 555 0123'), 'responderGrant', { persist: () => {}, nativeEvent: {}, touchHistory: { touchBank: [] } });
+    const held = StyleSheet.flatten(labelled(t, 'Call +385 21 555 0123').props.style as never) as Record<string, unknown>;
+    expect(held.backgroundColor).toBe(themeFor('light').surface);
   });
 });

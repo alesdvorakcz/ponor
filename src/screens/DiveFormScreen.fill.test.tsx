@@ -18,6 +18,7 @@ import { missingBasics } from '../domain/unfinished';
 import { formatDepth, formatDiveDate } from '../format/display';
 import { type Dive, type DiveSite, type Tank } from '../domain/types';
 import { openPlacePicker, type PlacePick, type PlacePickRequest } from '../navigation/placePick';
+import { makeStyles } from '../theme/styles';
 import DiveFormScreen from './DiveFormScreen';
 
 /*
@@ -273,7 +274,7 @@ describe('a dive with no site, from a diver who usually adds avg depth and a rat
     expect(text).toContain('Fill in dive #12');
     expect(text).toContain('Missing');
     expect(text).toContain('You usually add');
-    expect(shownIn(t, 'Site')).toBe('Choose a site');
+    expect(shownIn(t, 'Site')).toBe('Not set');
     expect(findTextInput(t, 'Avg depth')).toBeDefined();
     expect(findLabelled(t, 'Rating')).toBeDefined();
     const found = positionsOf(t, ['Missing', 'Site', 'You usually add', 'Avg depth', 'Rating']);
@@ -679,4 +680,13 @@ describe('field explanations on Fill in', () => {
     const t = await renderFill(startedOnly(), recordsEverything());
     expect(marksIn(t)).toContain('About Pressure');
   });
+});
+
+it('marks Full form as a fold', async () => {
+  const t = await renderFill({ ...startedOnly(), timeIn: null }, recordsEverything());
+  const row = findButton(t, 'Open the full form');
+  if (!row) throw new Error('no Open the full form row');
+  const marks = row.queryAll((n) => n.props?.testID === 'row-mark-fold');
+  expect(marks.length).toBeGreaterThan(0);
+  expect([marks[0]?.props.style].flat(5)).not.toContain(makeStyles('light').disclosureChevronExpanded);
 });

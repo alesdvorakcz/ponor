@@ -2,6 +2,7 @@ import { type ReactNode } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 
@@ -50,6 +51,7 @@ export function MapLayersSheet({
       {/* The scrim closes the sheet as an iOS sheet closes, and says so in the app's word for it
           (the ⋯ sheet's own arrangement). */}
       <Pressable
+        // pressable-parity: scrim
         style={styles.recordSheetScrim}
         onPress={onClose}
         accessibilityRole="button"
@@ -63,7 +65,7 @@ export function MapLayersSheet({
           {rows.map((row) => (
             <Pressable
               key={row.key}
-              style={[styles.recordSheetAction, row.on ? styles.mapLayerRowOutlined : styles.mapLayerRowPlain]}
+              style={pressedStyle(styles, 'card', [styles.recordSheetAction, row.on ? styles.mapLayerRowOutlined : styles.mapLayerRowPlain])}
               onPress={row.onPress}
               accessibilityRole="button"
               accessibilityLabel={row.label}
@@ -78,7 +80,7 @@ export function MapLayersSheet({
           ))}
         </View>
         <Pressable
-          style={styles.recordSheetCancel}
+          style={pressedStyle(styles, 'card', styles.recordSheetCancel)}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={t('common.close')}

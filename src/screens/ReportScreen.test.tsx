@@ -12,6 +12,7 @@ import { SUPPORT_EMAIL } from '../domain/support';
 import { takeSuggestionSent } from '../domain/suggestion';
 import { setActiveLanguage } from '../i18n';
 import { doubleTap } from '../testing/doubleTap';
+import { heldStyleOf } from '../testing/pressableStyleOf';
 import ReportScreen from './ReportScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -227,4 +228,12 @@ it('renders the Czech words', async () => {
     // The screen is still mounted: the language change repaints it, inside act.
     await act(async () => setActiveLanguage('en'));
   }
+});
+
+// #5: ‹ Cancel is a header word and *Send report* the inverted primary button; held, both dim.
+it('dims a held Cancel and a held Send report', async () => {
+  await render(<ReportScreen kind="site" id="s1" />);
+  await fireEvent.press(screen.getByText('Spam or ads'));
+  expect(heldStyleOf(screen.getByRole('button', { name: 'Leave without saving' })).opacity).toBe(0.7);
+  expect(heldStyleOf(sendButton()).opacity).toBe(0.7);
 });

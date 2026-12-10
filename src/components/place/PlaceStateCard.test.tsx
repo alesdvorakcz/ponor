@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { SUPPORT_EMAIL } from '../../domain/support';
 import { en } from '../../i18n/en';
+import { heldStyleOf } from '../../testing/pressableStyleOf';
+import { themeFor } from '../../theme/resolve';
 import { PlaceStateCard } from './PlaceStateCard';
 
 const share = en.translation.placeState.share;
@@ -89,4 +91,10 @@ it('does the same with a position, and says nothing of it when not suspended', a
   await card({ suspended: true });
   expect(screen.getByRole('button', { name: share }).props.accessibilityState?.disabled).toBe(true);
   expect(screen.getByText(en.translation.newPlace.sharing.suspended.replace('{{address}}', SUPPORT_EMAIL))).toBeTruthy();
+});
+
+// #5: Share sits on the card's `surface`, so held it fills `border` — a `surface` fill would not show.
+it('fills a held Share with border', async () => {
+  await card();
+  expect(heldStyleOf(screen.getByRole('button', { name: share })).backgroundColor).toBe(themeFor('dark').border);
 });

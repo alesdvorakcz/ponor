@@ -2,8 +2,10 @@ import { type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { RowMark } from './RowMark';
 
 export interface FormGroupProps {
   title: string;
@@ -78,7 +80,7 @@ export function FormGroup({ title, scheme, children, expanded, onToggle, hint, h
   return (
     <View style={styles.formGroup}>
       <Pressable
-        style={styles.formGroupHeader}
+        style={pressedStyle(styles, 'row', styles.formGroupHeader)}
         onPress={() => onToggle(!expanded)}
         accessibilityRole="button"
         accessibilityLabel={expanded ? t('field.collapse', { title }) : t('field.expand', { title })}
@@ -103,7 +105,7 @@ export function FormGroup({ title, scheme, children, expanded, onToggle, hint, h
         {/* No `accessibilityLabel` and no role of its own: the whole 48 dp row is the
             control and already announces itself, and a mark that announced "chevron" beside
             it would have a screen reader read one button twice. */}
-        <View style={[styles.disclosureChevron, expanded && styles.disclosureChevronExpanded]} />
+        <RowMark kind="fold" open={expanded} scheme={scheme} />
       </Pressable>
       {expanded ? <View style={styles.formGroupBody}>{children}</View> : null}
     </View>

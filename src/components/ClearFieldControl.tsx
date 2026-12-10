@@ -1,6 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { Pressable, type ColorValue } from 'react-native';
 
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { symbolName, type PlatformSymbol } from './symbolName';
@@ -55,7 +56,8 @@ export function ClearFieldControl({ accessibilityLabel, onPress, scheme }: Clear
   const styles = makeStyles(scheme);
   return (
     <Pressable
-      style={styles.clearFieldControl}
+      // A bare glyph dims while held (#5).
+      style={pressedStyle(styles, 'dim', styles.clearFieldControl)}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}

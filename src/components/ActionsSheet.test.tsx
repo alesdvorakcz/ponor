@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
+import { heldStyleOf } from '../testing/pressableStyleOf';
+import { themeFor } from '../theme/resolve';
 import { ActionsSheet } from './ActionsSheet';
 import { MoreButton } from './MoreButton';
 
@@ -69,4 +71,24 @@ it('MoreButton says its label, calls onPress, and is inert while disabled', asyn
   await rerender(<MoreButton scheme="light" label="More actions" onPress={onPress} disabled />);
   await fireEvent.press(screen.getByRole('button', { name: 'More actions' }));
   expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+// #5: a sheet is a menu of acts. Its actions and Cancel sit on `sheet-item`, so held they fill
+// `border` as a card does; none carries a mark, whatever it leads to (a place's *Report* opens a
+// page and still has no ›); the scrim draws no fill. The ⋯ is a bare glyph and dims.
+it('fills a held action and Cancel with border, and marks no action', async () => {
+  await sheet();
+  for (const name of ['First', 'Second', 'Cancel']) {
+    expect([name, heldStyleOf(screen.getByRole('button', { name })).backgroundColor]).toEqual([name, themeFor('light').border]);
+  }
+  for (const id of ['row-mark-page', 'row-mark-out']) {
+    expect(screen.queryAllByTestId(id, { includeHiddenElements: true })).toHaveLength(0);
+  }
+  // The scrim's style is no function of the press at all: there is no held state to find.
+  expect(() => heldStyleOf(screen.getByLabelText('Close', { includeHiddenElements: true }))).toThrow('no Pressable style');
+});
+
+it('dims a held ⋯', async () => {
+  await render(<MoreButton scheme="light" label="More actions" onPress={() => undefined} />);
+  expect(heldStyleOf(screen.getByRole('button', { name: 'More actions' })).opacity).toBe(0.7);
 });

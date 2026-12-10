@@ -1,7 +1,9 @@
 import { fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
+import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
+import { heldStyleOf } from '../testing/pressableStyleOf';
 import { paint, paintOf } from '../testing/svgPaint';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { TokenChips, TokenGrid } from './TokenChips';
@@ -247,6 +249,15 @@ it('draws the extra tile last, dashed and unfilled, as a button that is never a 
   expect(rows).toHaveLength(2);
   expect(rows[1]?.queryAll((n) => n.props?.accessibilityLabel === 'Type: Add item')).toHaveLength(1);
   expect(rows[1]?.queryAll(wearing(styles.formTileSpacer))).toHaveLength(2);
+});
+
+// #5: unfilled on the screen's ground, the extra tile fills `surface` while held, as a row does.
+it('fills the held extra tile with surface', async () => {
+  const t = await renderChips({
+    layout: 'tiles',
+    extraTile: { label: 'Add item', accessibilityLabel: 'Type: Add item', onPress: () => {} },
+  });
+  expect(heldStyleOf(findChip(t, 'Add item')).backgroundColor).toBe(themeFor('dark').surface);
 });
 
 it('paints nothing of its own with a note and the extra tile', async () => {

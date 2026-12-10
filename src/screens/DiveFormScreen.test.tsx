@@ -67,6 +67,7 @@ import { openPlacePicker, type PlacePick, type PlacePickRequest } from '../navig
 import { themeFor } from '../theme/resolve';
 import { fonts } from '../theme/fonts';
 import { makeStyles } from '../theme/styles';
+import { pressableStyleOf } from '../testing/pressableStyleOf';
 import { paint, paintOf } from '../testing/svgPaint';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import DiveFormScreen, {
@@ -80,6 +81,7 @@ import DiveFormScreen, {
   OFF_FORM_FIELDS,
   ON_THIS_DIVE_FIELDS,
 } from './DiveFormScreen';
+import { emptyRigWord } from './DiveFormGas';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 // Task 6: DiveFormScreen.tsx now reads useDives() for carry-over and calls createDive on
@@ -494,12 +496,18 @@ function findTextInput(t: RenderResult, label: string) {
 }
 
 /** The unit a field's figure is measured in, as drawn: the muted suffix in the input's own value
- * slot (FormField.tsx), which since 2026-11-14 is drawn whether or not the field holds a figure
- * yet, rather than being the empty input's placeholder. `''` when the field draws none. */
-function unitSuffixOf(t: RenderResult, label: string): string {
+ * slot (FormField.tsx), never the empty input's placeholder (2026-11-14). An empty row at rest reads
+ * *Not set* instead (#5), so an empty field is read with the diver in it, beside the caret, and left
+ * as it was found. `''` when the field draws none. */
+async function unitSuffixOf(t: RenderResult, label: string): Promise<string> {
+  const input = findTextInput(t, label);
+  const empty = input?.props?.value === '';
+  if (input && empty) await fireEvent(input, 'focus');
   const slot = findTextInput(t, label)?.parent;
   const drawn = slot ? slot.queryAll((n) => n.type === 'Text') : [];
-  return drawn.length === 0 ? '' : drawn[0]!.children.filter((c): c is string => typeof c === 'string').join('');
+  const unit = drawn.length === 0 ? '' : drawn[0]!.children.filter((c): c is string => typeof c === 'string').join('');
+  if (input && empty) await fireEvent(input, 'blur');
+  return unit;
 }
 
 /** The unit a pressure row draws once, after its second slot (#44) — found from the row the
@@ -2423,11 +2431,11 @@ it('marks a carried suit thickness, and drops the mark the moment the diver type
 // carried field is marked", one that marked nothing satisfies "a fresh field is not", and a
 // screen with no cleared state at all satisfies both.
 
-/** What the `— cleared` tag reads on screen, spelled here rather than imported from the
- * component that draws it — this file's witness tables are deliberately not derived from the
- * things they witness, and a tag read back off its own constant would agree with any rewording
- * of it. */
-const CLEARED_ROW = '— cleared';
+/** What the cleared tag reads on screen (*Not set · cleared* since #5), spelled here rather than
+ * imported from the component that draws it — this file's witness tables are deliberately not
+ * derived from the things they witness, and a tag read back off its own constant would agree with
+ * any rewording of it. */
+const CLEARED_ROW = 'Not set · cleared';
 
 /**
  * **Which rows are saying they were cleared, by label.** Not a count: a count answers "how
@@ -4115,10 +4123,11 @@ it('names the cylinder gas fields from the one owner of those words, with the un
   // And the `%` the old label carried is on the FIGURE now, not lost in the rename — the
   // same place *Other*'s `Size` keeps its `l` and `Working pressure` its `bar`, and the place the
   // detail screen has always kept it (`formatPercent` renders "32 %"). `unit` is drawn as the
-  // field's suffix even while it is empty (FormField.tsx, §0.6), which is what makes it readable
-  // here on a form nobody has typed into.
-  expect(unitSuffixOf(t, O2_LABEL)).toBe('%');
-  expect(unitSuffixOf(t, HE_LABEL)).toBe('%');
+  // field's suffix even while it is empty, once the diver is in the row (FormField.tsx, §0.6; at
+  // rest the row reads *Not set*, #5), which is what makes it readable here on a form nobody has
+  // typed into.
+  expect(await unitSuffixOf(t, O2_LABEL)).toBe('%');
+  expect(await unitSuffixOf(t, HE_LABEL)).toBe('%');
 });
 
 it('asks for the rig with chips, and asks for no cylinder count at all', async () => {
@@ -4230,11 +4239,11 @@ it('shows the rows themselves when there is no size to summarise and none will b
   // §0.6: an empty labelled row reads as a control that failed to load. So the rule is §2.2's
   // group rule turned around: a group opens when it HOLDS something, a summary opens when it
   // holds nothing — and since #44 an assumption is something, so the case is a stored dive with
-  // no size (never assumed into) or a carried *Not specified*.
+  // no size (never assumed into: *Not set* since #5) or a carried *Not specified*.
   stubLogbookFor(dive({ id: 'target', date: '2026-08-16', tanks: [tank({ role: 'back', sizeL: null, material: null, workingBar: null })] }));
   const stored = await render(<DiveFormScreen mode="edit" diveId="target" />);
   await openGroup(stored, 'Gas & cylinders');
-  expect(shownIn(stored, 'Cylinder')).toBe('Not specified');
+  expect(shownIn(stored, 'Cylinder')).toBe('Not set');
   expect(cylinderRowsShown(stored)).toBe(true);
 
   stubDives({ dives: [dive({ date: '2026-08-10', tanks: [tank({ role: 'back', sizeL: null, material: null, workingBar: null, sizeBasis: 'not_specified' })] })] });
@@ -5495,9 +5504,8 @@ it('never names status in an edit patch, which carries only what the diver chang
 describe('the unit setting', () => {
   const imperial = () => mockUseUnitSystem.mockReturnValue('imperial');
 
-  /** A field's unit suffix and placeholder, which §0.6 makes the same word in the same slot
-   * (`FormField.tsx`: one is drawn or the other, never both). Read off the real
-   * `TextInput`'s placeholder, so this follows the control rather than the prop. */
+  /** A field's unit suffix, as `unitSuffixOf` reads it — with the diver in an empty row, since at
+   * rest it reads *Not set* (#5). */
   const unitOf = unitSuffixOf;
 
   it('labels every unit-bearing field in the chosen system', async () => {
@@ -5511,31 +5519,31 @@ describe('the unit setting', () => {
     await revealCylinderRows(t, 'Material');
     await pressChip(t, 'Gas', GAS_KINDS.indexOf('nitrox'));
 
-    expect(unitOf(t, 'Max depth')).toBe('ft');
-    expect(unitOf(t, 'Avg depth')).toBe('ft');
-    expect(unitOf(t, 'Visibility distance')).toBe('ft');
-    expect(unitOf(t, 'Water temp')).toBe('°F');
-    expect(unitOf(t, 'Air temp')).toBe('°F');
-    expect(unitOf(t, 'Working pressure')).toBe('psi');
+    expect(await unitOf(t, 'Max depth')).toBe('ft');
+    expect(await unitOf(t, 'Avg depth')).toBe('ft');
+    expect(await unitOf(t, 'Visibility distance')).toBe('ft');
+    expect(await unitOf(t, 'Water temp')).toBe('°F');
+    expect(await unitOf(t, 'Air temp')).toBe('°F');
+    expect(await unitOf(t, 'Working pressure')).toBe('psi');
     // The pressure row says its unit once, after the second slot.
     expect(pressureRowUnit(t)).toBe('psi');
-    expect(unitOf(t, 'Weights')).toBe('lb');
+    expect(await unitOf(t, 'Weights')).toBe('lb');
 
     // The four that have no pair (format/units.ts) must NOT move: minutes are minutes,
     // a cylinder's litres are water capacity rather than the cubic feet of free gas an
     // imperial cylinder is named for, a suit's neoprene is stated in millimetres on every
     // label ever printed, and a gas fraction is a percentage in any system.
-    expect(unitOf(t, 'Duration')).toBe('min');
-    expect(unitOf(t, 'Size')).toBe('l');
-    expect(unitOf(t, 'Suit thickness')).toBe('mm');
-    expect(unitOf(t, O2_LABEL)).toBe('%');
+    expect(await unitOf(t, 'Duration')).toBe('min');
+    expect(await unitOf(t, 'Size')).toBe('l');
+    expect(await unitOf(t, 'Suit thickness')).toBe('mm');
+    expect(await unitOf(t, O2_LABEL)).toBe('%');
   });
 
   it('labels them in metric for a metric diver', async () => {
     const t = await render(<DiveFormScreen mode="create" />);
     await openGroup(t, 'Conditions');
-    expect(unitOf(t, 'Max depth')).toBe('m');
-    expect(unitOf(t, 'Water temp')).toBe('°C');
+    expect(await unitOf(t, 'Max depth')).toBe('m');
+    expect(await unitOf(t, 'Water temp')).toBe('°C');
   });
 
   it('seeds an edited dive with the figures the diver reads, not the metres it stores', async () => {
@@ -5601,7 +5609,7 @@ describe('the unit setting', () => {
     imperial();
     await t.rerender(<DiveFormScreen mode="edit" diveId="target" />);
     expect(findTextInput(t, 'Max depth')?.props?.value).toBe('81');
-    expect(unitOf(t, 'Max depth')).toBe('ft');
+    expect(await unitOf(t, 'Max depth')).toBe('ft');
   });
 });
 
@@ -5759,7 +5767,7 @@ it('offers nothing to the fields §2.3 does not name', async () => {
 // *No centre* writes the centre's two halves as a real `null` — not absent, which means "don't
 // touch" to the repository (db/dives.ts's patch contract) and would leave the old centre's id
 // under no name at all. Edit mode marks nothing, so emptying the centre there is an edit: the
-// row reads its call to action again, never `— cleared`.
+// row reads *Not set* again, never *Not set · cleared*.
 it('writes a new pair whole in an edit, and No centre as a real null', async () => {
   const target = dive({
     id: 'target', date: '2026-08-16',
@@ -5772,7 +5780,7 @@ it('writes a new pair whole in an edit, and No centre as a real null', async () 
 
   await pickPlace(t, 'Site', { id: 'site-silfra', name: 'Silfra' });
   await pickPlace(t, 'Centre', { id: null, name: '' });
-  expect(shownIn(t, 'Centre')).toBe('Choose a centre');
+  expect(shownIn(t, 'Centre')).toBe('Not set');
   expect(clearedRowLabels(t)).toEqual([]);
   await pressSave(t);
   await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
@@ -5963,8 +5971,8 @@ it('keeps both halves of the pair when a newer dive lands on a picked name', asy
 /**
  * ***No centre* survives the reseed a newer dive brings.** The empty name goes through the row's
  * `Controller`, which records it against the seed's `null`, so `keepDirtyValues` keeps the
- * blank — and the centre was the diver's own pick, so the row reads its call to action rather
- * than `— cleared`.
+ * blank — and the centre was the diver's own pick, so the row reads *Not set* rather
+ * than *Not set · cleared*.
  */
 it('keeps No centre through a reseed after a pick', async () => {
   mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
@@ -5978,7 +5986,7 @@ it('keeps No centre through a reseed after a pick', async () => {
   await openGroup(t, 'People');
   expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Ondra');
 
-  expect(shownIn(t, 'Centre')).toBe('Choose a centre');
+  expect(shownIn(t, 'Centre')).toBe('Not set');
   expect(clearedRowLabels(t)).toEqual([]);
   await pressSave(t);
   await waitFor(() => expect(mockCreate).toHaveBeenCalled());
@@ -6194,15 +6202,15 @@ const catalogued = (name: string, id: string): DiveSite => ({
   dirty: false,
 });
 
-// The empty row says what pressing it does (§0.6: a value that is TAKEN rather than typed shows a
-// call to action), and the press hands the picker what it needs to rank places and prefill a new
+// The empty row reads the form's one empty word, its › saying a press opens a page (#5), and the
+// press hands the picker what it needs to rank places and prefill a new
 // one: the dive's water and entry — read at the press, so the chips the diver just set are in it.
 // (No pin since #39: a dive has no position of its own.)
-it("an empty Site row reads Choose a site and opens the site picker with the dive's context", async () => {
+it("an empty Site row reads Not set and opens the site picker with the dive's context", async () => {
   stubReturningDiver();
   const t = await render(<DiveFormScreen mode="create" />);
-  expect(shownIn(t, 'Site')).toBe('Choose a site');
-  expect(shownIn(t, 'Centre')).toBe('Choose a centre');
+  expect(shownIn(t, 'Site')).toBe('Not set');
+  expect(shownIn(t, 'Centre')).toBe('Not set');
 
   await openGroup(t, 'Water & entry');
   await pressChip(t, 'Entry', ENTRY_VALUES.indexOf('boat'));
@@ -6312,7 +6320,7 @@ it('picking replaces a carried site and drops its mark', async () => {
 
 // The ring is on every row that holds a place, not only a carried one — a mistaken pick must be
 // undoable — and emptying a place the diver put there is an edit (§0.6): the row goes back to
-// its call to action, with no `— cleared`, and neither half of the pair is written.
+// *Not set*, with no cleared tag, and neither half of the pair is written.
 it('empties a picked site with its own ring, and leaves no cleared tag', async () => {
   stubReturningDiver();
   mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
@@ -6321,7 +6329,7 @@ it('empties a picked site with its own ring, and leaves no cleared tag', async (
 
   await pressPlaceRing(t, 'Site');
 
-  expect(shownIn(t, 'Site')).toBe('Choose a site');
+  expect(shownIn(t, 'Site')).toBe('Not set');
   expect(clearedRowLabels(t)).toEqual([]);
   await pressSave(t);
   await waitFor(() => expect(mockCreate).toHaveBeenCalled());
@@ -6381,7 +6389,7 @@ it('opens the picker from a press on the label, and empties rather than opens fr
   expect(clearedRowLabels(t)).toEqual(['Site']);
 });
 
-// Whether emptying leaves `— cleared` is decided by the row as it stands when the gesture
+// Whether emptying leaves the cleared tag is decided by the row as it stands when the gesture
 // LANDS. *No centre* comes back from a page that can stay open while a newer dive lands; here
 // that dive has no centre, so carry-over has already taken the carried one away, and what the
 // pick empties is no longer a carried value to leave the tag for.
@@ -6399,7 +6407,7 @@ it('decides the cleared tag by the row as it stands when No centre arrives', asy
     request.onPick({ id: null, name: '' });
   });
   await regainFocus();
-  expect(shownIn(t, 'Centre')).toBe('Choose a centre');
+  expect(shownIn(t, 'Centre')).toBe('Not set');
   expect(clearedRowLabels(t)).toEqual([]);
 });
 
@@ -8036,7 +8044,7 @@ describe('Gas & cylinders (#44)', () => {
     mockUpdate.mockResolvedValue(target);
     const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
     await openGroup(t, 'Gas & cylinders');
-    expect(shownIn(t, 'Cylinder')).toBe('Not specified');
+    expect(shownIn(t, 'Cylinder')).toBe('Not set');
     expect(textIn(t)).not.toContain('usual in Egypt');
     await pressSave(t);
     await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
@@ -8108,7 +8116,7 @@ describe('Gas & cylinders (#44)', () => {
     expect(chosenGas(t)).toBe('Nitrox');
     // A nitrox diver knows the analysed mix, so the box opens empty rather than at 21.
     expect(findTextInput(t, O2_LABEL)?.props?.value).toBe('');
-    expect(unitSuffixOf(t, O2_LABEL)).toBe('%');
+    expect(await unitSuffixOf(t, O2_LABEL)).toBe('%');
     // Another row moving does not take the choice back.
     await typeInto(t, 'Start pressure', '200');
     expect(chosenGas(t)).toBe('Nitrox');
@@ -8315,7 +8323,7 @@ describe('Gas & cylinders (#44)', () => {
       await openGroup(t, 'Gas & cylinders');
       expect(shownIn(t, 'Cylinder')).toBe('≈ AL80');
       await addCylinder(t);
-      expect(findButton(t, 'Deco: ')?.props?.accessibilityLabel).toBe('Deco: Not specified');
+      expect(findButton(t, 'Deco: ')?.props?.accessibilityLabel).toBe('Deco: Not set');
       expect(textIn(t).filter((said) => said.includes('≈'))).toEqual(['≈ AL80']);
       await typeInto(t, 'Start pressure', '200');
       await typeNth(t, 'Deco start pressure', 0, '160');
@@ -8543,7 +8551,7 @@ describe('Gas & cylinders (#44)', () => {
         await openGroup(t, 'Gas & cylinders');
         expect(chosenGas(t)).toBe('Air');
         // Edit mode never assumes into a stored dive, so the size is simply not said.
-        expect(shownIn(t, 'Cylinder')).toBe('Not specified');
+        expect(shownIn(t, 'Cylinder')).toBe('Not set');
 
         await pressSave(t);
         await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
@@ -9419,5 +9427,162 @@ describe('field explanations', () => {
     const chosen = StyleSheet.flatten(makeStyles('light').infoStepLabelChosen);
     const medium = t.getAllByText('Medium');
     expect(medium.some((n) => StyleSheet.flatten(n.props.style).color === chosen?.color)).toBe(true);
+  });
+});
+
+// =========================================================================================
+// Issue #5 — the form's own rows say what a press does
+// =========================================================================================
+//
+// *Site* and *Centre* open the place picker, a page: they end in › whether they hold a place or
+// not (pick 4 A), and the › stands after the value, before the return mark and the ring. An empty
+// place, cylinder or cylinder head reads the form's one empty word, *Not set*; *Not specified*
+// is kept for the diver's own answer (#44). An extra cylinder's *Remove* is a quiet pill (pick 5 B).
+
+describe('what the form’s own rows say (#5)', () => {
+  const sheet = makeStyles('light');
+
+  /** A place row's own line: the card its label, its value, the › and the ring stand in. */
+  function placeRow(t: RenderResult, label: string): TestNode {
+    let row: TestNode | null | undefined = findPickerField(t, label);
+    while (row && !wears(row, sheet.formFieldRow)) row = row.parent;
+    if (!row) throw new Error(`no ${label} row found`);
+    return row;
+  }
+
+  /** What stands in a place row, in order — the row's own children, each named by what it is, the
+   * carry state read as its two halves. A › drawn inside the value would not be the row's own. */
+  function partsOf(row: TestNode, label: string): string[] {
+    const name = (node: TestNode | string): string[] => {
+      if (typeof node === 'string') return [];
+      if (node.type === 'Text') return ['label'];
+      const said = String(node.props?.accessibilityLabel ?? '');
+      if (said.startsWith(`${label}: `)) return ['value'];
+      if (said.startsWith('Clear ')) return ['ring'];
+      if (node.props?.name === 'return') return ['return'];
+      if (node.props?.testID === 'row-mark-page') return ['›'];
+      if (node.queryAll((n) => n.props?.testID === 'row-mark-page').length > 0) return ['›'];
+      return node.children.flatMap(name);
+    };
+    return row.children.flatMap(name);
+  }
+
+  const carriedSilfra = () =>
+    stubDives({ dives: [dive({ date: '2026-08-20', siteName: 'Silfra', siteId: 'site-silfra' })] });
+
+  it('reads Not set › in an empty Site and Centre', async () => {
+    const t = await render(<DiveFormScreen mode="create" />);
+    for (const label of ['Site', 'Centre']) {
+      expect(shownIn(t, label)).toBe('Not set');
+      const row = placeRow(t, label);
+      expect(partsOf(row, label)).toEqual(['label', 'value', '›']);
+      // The form's one empty word, in its one look — not the name's face in muted ink.
+      const word = row.queryAll((n) => n.type === 'Text' && n.children.includes('Not set'))[0];
+      expect(word !== undefined && wears(word, sheet.formFieldNotSet)).toBe(true);
+      // Centred on the row's cross axis, level with where the ring stands — not the detail row's box.
+      expect(StyleSheet.flatten(row.props.style as never)?.alignItems).toBe('center');
+      const mark = row.children.find(
+        (child): child is TestNode =>
+          typeof child !== 'string' && child.queryAll((n) => n.props?.testID === 'row-mark-page').length > 0,
+      );
+      expect(mark !== undefined && !wears(mark, sheet.detailRowMark)).toBe(true);
+    }
+    expect(textIn(t)).not.toContain('Choose a site');
+    expect(textIn(t)).not.toContain('Choose a centre');
+  });
+
+  it('keeps › after a picked site, before the ring', async () => {
+    const t = await render(<DiveFormScreen mode="create" />);
+    await pickPlace(t, 'Site', { id: 'site-blue', name: 'Blue Hole' });
+    expect(shownIn(t, 'Site')).toBe('Blue Hole');
+    expect(partsOf(placeRow(t, 'Site'), 'Site')).toEqual(['label', 'value', '›', 'ring']);
+  });
+
+  it('puts › before the return mark and ring on a carried place', async () => {
+    carriedSilfra();
+    const t = await render(<DiveFormScreen mode="create" />);
+    expect(shownIn(t, 'Site')).toBe('Silfra');
+    expect(partsOf(placeRow(t, 'Site'), 'Site')).toEqual(['label', 'value', '›', 'return', 'ring']);
+  });
+
+  // Review Focus 5: the third state reads the empty word and its tag, and the row still opens a page.
+  it('reads Not set · cleared with › after clearing a carried place', async () => {
+    carriedSilfra();
+    const t = await render(<DiveFormScreen mode="create" />);
+    await pressClear(t, 'Site');
+    const row = placeRow(t, 'Site');
+    expect(row.queryAll((n) => n.type === 'Text').map((n) => n.children.join(''))).toEqual(['Site', 'Not set · cleared']);
+    // A screen reader hears the word, not the typography (`field.clearedSpoken`).
+    expect(shownIn(t, 'Site')).toBe('cleared');
+    expect(partsOf(row, 'Site')).toEqual(['label', 'value', '›']);
+    expect(clearedRowLabels(t)).toEqual(['Site']);
+  });
+
+  // Every Pressable answers the finger (#5): the place row is a row on `bg`, so it fills `surface`
+  // while held — the whole card, whether the finger lands on the label or on the value — and the
+  // ring, a bare glyph, dims.
+  it('fills the whole place row while it is held, and dims the ring', async () => {
+    const theme = themeFor('light');
+    carriedSilfra();
+    const t = await render(<DiveFormScreen mode="create" />);
+    const fillOf = (style: unknown) => StyleSheet.flatten(style as never)?.backgroundColor;
+
+    expect(fillOf(placeRow(t, 'Site').props.style)).toBeUndefined();
+    expect(fillOf(pressableStyleOf(placeRow(t, 'Site'))({ pressed: true, hovered: false }))).toBe(theme.surface);
+
+    await fireEvent(findPickerField(t, 'Site')!, 'pressIn');
+    expect(fillOf(placeRow(t, 'Site').props.style)).toBe(theme.surface);
+    await fireEvent(findPickerField(t, 'Site')!, 'pressOut');
+    expect(fillOf(placeRow(t, 'Site').props.style)).toBeUndefined();
+
+    const ring = findClearCarried(t, 'Site')!;
+    expect(StyleSheet.flatten(pressableStyleOf(ring)({ pressed: true, hovered: false }) as never)?.opacity).toBe(0.7);
+  });
+
+  it('reads Not set on a cylinder with no size, Not specified on one the diver marked so', async () => {
+    expect(emptyRigWord([])).toBe('Not set');
+    expect(emptyRigWord([tank({ sizeBasis: 'not_specified' })])).toBe('Not specified');
+    expect(emptyRigWord([tank({ sizeBasis: 'not_specified' }), tank({ sizeBasis: null })])).toBe('Not set');
+
+    const blank = { sizeL: null, material: null, workingBar: null } as const;
+    stubLogbookFor(
+      dive({
+        id: 'target',
+        date: '2026-08-16',
+        tanks: [
+          tank({ role: 'back', ...blank }),
+          tank({ role: 'deco', ...blank, o2Pct: null }),
+          tank({ role: 'bailout', ...blank, o2Pct: null, sizeBasis: 'not_specified' }),
+        ],
+      }),
+    );
+    const unsaid = await render(<DiveFormScreen mode="edit" diveId="target" />);
+    await openGroup(unsaid, 'Gas & cylinders');
+    expect(shownIn(unsaid, 'Cylinder')).toBe('Not set');
+    expect(findButton(unsaid, 'Deco: ')?.props?.accessibilityLabel).toBe('Deco: Not set');
+    expect(findButton(unsaid, 'Bailout: ')?.props?.accessibilityLabel).toBe('Bailout: Not specified');
+
+    stubLogbookFor(
+      dive({ id: 'target', date: '2026-08-16', tanks: [tank({ role: 'back', ...blank, sizeBasis: 'not_specified' })] }),
+    );
+    const said = await render(<DiveFormScreen mode="edit" diveId="target" />);
+    await openGroup(said, 'Gas & cylinders');
+    expect(shownIn(said, 'Cylinder')).toBe('Not specified');
+  });
+
+  it('draws an extra cylinder’s Remove as a pill with muted words', async () => {
+    const t = await render(<DiveFormScreen mode="create" />);
+    await openGroup(t, 'Gas & cylinders');
+    await fireEvent.press(findButton(t, '+ Add cylinder')!);
+    const remove = buttonsOf(t).find((n) => n.props?.accessibilityLabel === 'Remove');
+    if (!remove) throw new Error('no Remove control');
+    expect(remove.queryAll((n) => wears(n, sheet.outlinePillShape))).toHaveLength(1);
+    const words = remove.queryAll((n) => n.type === 'Text')[0];
+    expect(words?.children).toEqual(['Remove']);
+    expect(StyleSheet.flatten(words?.props.style as never)?.color).toBe(themeFor('light').fgMuted);
+    // A pill among acts: the wrapping row at the content inset, not a bare word.
+    expect(remove.parent !== null && wears(remove.parent, sheet.pillRow)).toBe(true);
+    await fireEvent.press(remove);
+    expect(findButton(t, 'Deco: ')).toBeUndefined();
   });
 });

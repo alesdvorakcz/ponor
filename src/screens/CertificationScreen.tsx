@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DateTimeField } from '../components/DateTimeField';
 import { FieldNote } from '../components/FieldNote';
 import { FormField } from '../components/FormField';
+import { OutlinePill, PillRow } from '../components/OutlinePill';
 import {
   createCertification,
   softDeleteCertification,
@@ -20,6 +21,7 @@ import { type Certification } from '../domain/types';
 import { t, useT } from '../i18n';
 import { backToSettings } from '../navigation/leaveScreen';
 import { confirmDestructive } from '../platform/confirmDestructive';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
 
@@ -309,14 +311,12 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
           value={draft.agency ?? ''}
           onChange={(text) => edit('agency', text)}
           scheme={scheme}
-          placeholder={t('certification.agencyPlaceholder')}
         />
         <FormField
           label={t('certification.course')}
           value={draft.course ?? ''}
           onChange={(text) => edit('course', text)}
           scheme={scheme}
-          placeholder={t('certification.coursePlaceholder')}
         />
         <FormField
           label={t('certification.cardNumberLabel')}
@@ -326,7 +326,6 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
           // §0.6: "Figures in mono, names in sans." A card number is a figure, and a mono row
           // is what makes a long one readable back off the plastic digit by digit.
           mono
-          placeholder={t('certification.cardNumberPlaceholder')}
         />
         {/* Dates through the platform's picker (§10, M1d: "an invalid date cannot be
             entered"), the same control the dive form's own date row uses. Both carry a clear
@@ -367,16 +366,15 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
                 <Text style={styles.certificationNoticeText}>{deleteError}</Text>
               </View>
             )}
-            <Pressable
-              style={styles.certificationDelete}
-              onPress={confirmDelete}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel={t('certification.deleteLabel')}
-              accessibilityState={{ disabled: busy }}
-            >
-              <Text style={styles.certificationDeleteLabel}>{t('certification.deleteLabel')}</Text>
-            </Pressable>
+            <PillRow scheme={scheme}>
+              <OutlinePill
+                label={t('certification.deleteLabel')}
+                onPress={confirmDelete}
+                scheme={scheme}
+                destroys
+                disabled={busy}
+              />
+            </PillRow>
           </>
         )}
       </ScrollView>
@@ -393,7 +391,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
           scroll, the dive form's own arrangement. */}
       <View style={[styles.formFooter, { paddingBottom: insets.bottom + 24 }]}>
         <Pressable
-          style={styles.action}
+          style={pressedStyle(styles, 'dim', styles.action)}
           onPress={() => void save()}
           // Disabled only while a write is in flight, never for validity: §1's "never block a
           // save" binds the control itself, and a refusal here is a sentence next to the rows
@@ -425,7 +423,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
 function BackControl({ styles }: { styles: Styles }) {
   return (
     <Pressable
-      style={styles.formBack}
+      style={pressedStyle(styles, 'dim', styles.formBack)}
       onPress={backToSettings}
       accessibilityRole="button"
       // Says what leaving does, which is the half a diver cannot see from the chevron —

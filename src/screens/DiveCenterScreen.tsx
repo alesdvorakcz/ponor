@@ -33,7 +33,10 @@ import { openAddressInMaps } from '../platform/mapsLink';
 import { mailtoUrl, openContactUrl, telUrl } from '../platform/openContact';
 import { isOpenableWebsite, openWebsite } from '../platform/openWebsite';
 import { showOnMap } from '../platform/showOnMap';
+import { RowMark } from '../components/RowMark';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
+import { type ColorScheme } from '../theme/tokens';
 import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
 
 /**
@@ -116,7 +119,7 @@ function centerLabel(center: { name: string | null }): string {
 function BackButton({ styles }: { styles: Styles }) {
   return (
     <Pressable
-      style={styles.detailBack}
+      style={pressedStyle(styles, 'dim', styles.detailBack)}
       onPress={backToCenters}
       accessibilityRole="button"
       accessibilityLabel={t('back.anyLabel')}
@@ -394,6 +397,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               announce={t('centre.showAddress', { address })}
               under={ownLine('address', true)}
               styles={styles}
+              scheme={scheme}
             />
           ) : (
             hiddenRow('address', t('field.address'))
@@ -407,6 +411,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               mono
               under={ownLine('phone', telHref !== null)}
               styles={styles}
+              scheme={scheme}
             />
           ) : (
             hiddenRow('phone', t('field.phone'))
@@ -419,6 +424,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               announce={t('centre.mail', { email })}
               under={ownLine('email', mailHref !== null)}
               styles={styles}
+              scheme={scheme}
             />
           ) : (
             hiddenRow('email', t('field.email'))
@@ -436,6 +442,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               announce={t('common.open', { name: siteWeb })}
               under={ownLine('website', isOpenableWebsite(siteWeb))}
               styles={styles}
+              scheme={scheme}
             />
           ) : (
             hiddenRow('website', t('field.website'))
@@ -523,10 +530,10 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
  * nothing is the dead control §0.6 objects to four separate times, and guessing a scheme on
  * another diver's behalf invents a fact about somebody else's shop.
  *
- * A pressable row carries no extra mark: how a row says it can be pressed is open issue #5, and
- * the website row never had one. It announces what a press will do (`Call +385 21 555 0123`,
- * `Open <address>`) rather than the text alone — §0.6's rule for every navigation row on
- * Settings, where "a row announced as a bare name says nothing about where a tap would land".
+ * A pressable row ends in ↗ (#5): it opens outside Ponor — maps, the dialler, mail, the browser.
+ * It announces what a press will do (`Call +385 21 555 0123`, `Open <address>`) rather than the
+ * text alone — §0.6's rule for every navigation row on Settings, where "a row announced as a
+ * bare name says nothing about where a tap would land".
  *
  * **`under`** (#55): `FactRow`'s slot — the line saying the field is the diver's own. It stands after
  * the link, never inside it: a control inside a link is one a screen reader cannot reach, and a press
@@ -540,6 +547,7 @@ function LinkRow({
   mono = false,
   under,
   styles,
+  scheme,
 }: {
   label: string;
   value: string;
@@ -548,14 +556,24 @@ function LinkRow({
   mono?: boolean;
   under?: ReactNode;
   styles: Styles;
+  scheme: ColorScheme;
 }) {
   if (onOpen === null) return <FactRow label={label} value={value} mono={mono} under={under} styles={styles} />;
   return (
     <>
-      <Pressable style={styles.formField} onPress={onOpen} accessibilityRole="link" accessibilityLabel={announce}>
-        <View style={styles.formFieldRow}>
+      <Pressable
+        style={pressedStyle(styles, 'row', styles.formField)}
+        onPress={onOpen}
+        accessibilityRole="link"
+        accessibilityLabel={announce}
+      >
+        <View style={styles.centerLinkRow}>
           <Text style={styles.factLabel}>{label}</Text>
           <Text style={mono ? styles.centerFactFigure : styles.centerFactValue}>{value}</Text>
+          {/* ↗ leaves Ponor (#5): after the value, on its first line (`centerLinkMark`). */}
+          <View style={styles.centerLinkMark}>
+            <RowMark kind="out" scheme={scheme} />
+          </View>
         </View>
       </Pressable>
       {under}

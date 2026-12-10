@@ -23,6 +23,7 @@ import {
   type MapMarkRef,
 } from '../components/DiveMap';
 import { DiveRow } from '../components/DiveRow';
+import { RowMark } from '../components/RowMark';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
@@ -72,8 +73,10 @@ import { leaveTo } from '../navigation/leaveScreen';
 import { mapFocusOrigin } from '../navigation/mapFocusLink';
 import { locationPermission } from '../platform/locationPermission';
 import { openInMaps } from '../platform/mapsLink';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { type ColorScheme } from '../theme/tokens';
 
 /**
  * ── §3's layers are a FILTER, not a mode (owner's call, M3e, reversing M3c) ────────────────
@@ -325,18 +328,28 @@ function drawnFor(
  * `announce` is for the one link whose label is not what it opens: *All sites* and *All centres*
  * say what they do, and *Site page* is a category, so the sheet's copy announces the place by
  * name. That is Settings' rule for every row that opens something.
+ *
+ * **Each says where it goes** (#5): `mark` puts the line-size › (a page in Ponor) or ↗ (the
+ * device's maps) after the words. Held, the pill fills by what it stands on — `surface` over the
+ * map's ground, `border` in the sheet, which is `surface` itself (`ground`).
  */
 function MapPill({
   label,
   onPress,
   announce,
+  mark,
+  ground = 'pill',
   style,
+  scheme,
   styles,
 }: {
   label: string;
   onPress: () => void;
   announce?: string;
+  mark?: 'page' | 'out';
+  ground?: 'pill' | 'card';
   style?: StyleProp<ViewStyle>;
+  scheme: ColorScheme;
   styles: Styles;
 }) {
   return (
@@ -346,9 +359,12 @@ function MapPill({
       accessibilityRole="button"
       accessibilityLabel={announce ?? label}
     >
-      <View style={styles.mapDirectoryActionPill}>
-        <Text style={styles.mapDirectoryActionLabel}>{label}</Text>
-      </View>
+      {(state) => (
+        <View style={pressedStyle(styles, ground, styles.mapDirectoryActionPill)(state)}>
+          <Text style={styles.mapDirectoryActionLabel}>{label}</Text>
+          {mark !== undefined && <RowMark kind={mark} size="line" scheme={scheme} />}
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -663,7 +679,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   const back =
     focus === undefined ? null : (
       <Pressable
-        style={styles.detailBack}
+        style={pressedStyle(styles, 'dim', styles.detailBack)}
         onPress={() => leaveTo(mapFocusOrigin(focus))}
         accessibilityRole="button"
         accessibilityLabel={t('back.anyLabel')}
@@ -934,7 +950,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * control and the form's `‹ Cancel` through `backControl` (theme/styles.ts). */
   const closeSheet = (label: string) => (
     <Pressable
-      style={styles.mapSheetClose}
+      style={pressedStyle(styles, 'dim', styles.mapSheetClose)}
       onPress={() => setChosen(null)}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -985,14 +1001,28 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
                 label={t('map.directions')}
                 onPress={() => openInMaps(found.point, focusLabel(found))}
                 announce={t('map.directionsTo', { name: focusLabel(found) })}
+                mark="out"
+                scheme={scheme}
                 styles={styles}
               />
             )}
             {shown.has('community') && (
-              <MapPill label={t('map.allSites')} onPress={() => router.push('/sites')} styles={styles} />
+              <MapPill
+                label={t('map.allSites')}
+                onPress={() => router.push('/sites')}
+                mark="page"
+                scheme={scheme}
+                styles={styles}
+              />
             )}
             {shown.has('centers') && (
-              <MapPill label={t('map.allCentres')} onPress={() => router.push('/centers')} styles={styles} />
+              <MapPill
+                label={t('map.allCentres')}
+                onPress={() => router.push('/centers')}
+                mark="page"
+                scheme={scheme}
+                styles={styles}
+              />
             )}
           </View>
         )}
@@ -1067,7 +1097,10 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
                 label={t('map.sitePage')}
                 onPress={() => openPage('site', placeSite.id, `/site/${placeSite.id}`)}
                 announce={t('common.open', { name: siteLabel(placeSite) })}
+                mark="page"
+                ground="card"
                 style={styles.mapSheetAction}
+                scheme={scheme}
                 styles={styles}
               />
             )}
@@ -1085,6 +1118,8 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
                   scheme={scheme}
                   units={units}
                   onPress={(id) => openPage('dive', id, `/dive/${id}`)}
+                  // The sheet is `surface`, so a held row fills `border` (#5).
+                  ground="card"
                 />
               )}
               // The device's own clearance, not a constant — `screenBottomInset` (theme/

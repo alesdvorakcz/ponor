@@ -19,3 +19,6 @@ import { mapFocusHref } from '../navigation/mapFocusLink';
 export function showOnMap(focus: MapFocus, _point: MapPoint, _label: string): void {
   router.push(mapFocusHref(focus));
 }
+
+/** The mark *Show on map* earns: Ponor's own map is a page. */
+export const SHOW_ON_MAP_MARK: 'page' | 'out' = 'page';

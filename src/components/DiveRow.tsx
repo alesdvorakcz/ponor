@@ -15,6 +15,7 @@ import {
 } from '../format/display';
 import { missingSentence } from '../format/unfinished';
 import { type UnitSystem } from '../format/units';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { DepthValue } from './DepthValue';
@@ -107,6 +108,12 @@ interface DiveRowProps {
    * once for the whole list (`missingBasicsById`) and hands each row its answer.
    */
   missing?: readonly Basic[];
+  /**
+   * **What the row stands on, for its held fill** (#5, `pressedStyle`): `row` on a screen's `bg`
+   * (every caller but one), `card` in the map's sheet, which is `surface` already — a `surface`
+   * fill would not show there. A list row carries no mark (pick 2 B); it only answers the finger.
+   */
+  ground?: 'row' | 'card';
 }
 
 /**
@@ -169,6 +176,7 @@ function DiveRowComponent({
   datedByContext = false,
   points,
   missing,
+  ground = 'row',
 }: DiveRowProps) {
   // **This component is `memo`'d, which is why the subscription matters here more than
   // anywhere else** (src/i18n). Its words come from `format/display.ts` and from `t` below,
@@ -232,7 +240,7 @@ function DiveRowComponent({
 
   return (
     <Pressable
-      style={styles.diveRow}
+      style={pressedStyle(styles, ground, styles.diveRow)}
       onPress={() => onPress(dive.id)}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabelFor(number, site, depth, dateChip, missing)}

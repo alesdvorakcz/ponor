@@ -604,8 +604,9 @@ describe('ReorderControls', () => {
       const t = await render(
         <ReorderControls dives={[d1, d2]} numbers={new Map()} scheme="dark" units="metric" onPress={() => {}} onReorder={() => {}} />,
       );
+      // Worn among the held fill's slot since #5 (`pressedStyle`), so found in the row's style array.
       const rowRoots = t.root
-        ? t.root.queryAll((n) => n.props?.style === styles.diveRow)
+        ? t.root.queryAll((n) => [n.props?.style].flat(3).includes(styles.diveRow))
         : [];
       expect(rowRoots).toHaveLength(2);
 

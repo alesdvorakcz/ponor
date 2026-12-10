@@ -37,6 +37,7 @@ import { FocusChainProvider } from '../components/FocusChain';
 import { RevealingScrollView } from '../components/FormReveal';
 import { FormGroup } from '../components/FormGroup';
 import { OptionChips } from '../components/OptionChips';
+import { RowMark } from '../components/RowMark';
 import { RatingDot, filledDotCount } from '../components/RatingDots';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { getDiveSite } from '../db/catalogue';
@@ -114,6 +115,7 @@ import { backToDives } from '../navigation/leaveScreen';
 import { openPlacePicker, type DiveContext, type PlacePick } from '../navigation/placePick';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { resolveScheme } from '../theme/resolve';
+import { pressedStyle } from '../theme/pressed';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import {
@@ -443,7 +445,7 @@ interface SeedState {
   /**
    * Every field whose carried value the diver **threw away** — with the clear control, or with
    * *No centre* over a carried centre — which is the third state §0.6 asks this form to show:
-   * `— cleared`, where a field carry-over never filled shows nothing at all.
+   * *Not set · cleared*, where a field carry-over never filled reads *Not set* alone.
    *
    * **It is not the complement of `paths`, and that is the whole point.** A field can be
    * unmarked for three different reasons — nothing was carried into it, the diver typed over
@@ -1104,7 +1106,7 @@ export type FormControl = Control<DiveFormInput, unknown, DiveFormValues>;
  * which were cleared, and the two gestures that move a field between those states — and a row
  * given three of them is broken in a way nothing on screen shows: a field that marks but never
  * unmarks keeps offering to clear a value the diver typed, and one that clears but does not
- * record it loses the `— cleared` tag on the next reseed. Four separate optional props are
+ * record it loses the cleared tag on the next reseed. Four separate optional props are
  * four chances to pass three; one is not.
  *
  * That is not hypothetical here. `suitThicknessMm` shipped in M1h with `carriedPaths` and
@@ -1162,12 +1164,6 @@ async function pairedSite(id: string): Promise<SiteDefaults | null> {
   }
 }
 
-/** What an empty place row reads — §0.6's call to action for a value that is *taken* rather than
- * typed, in the words of the page it opens. */
-function choosePlaceLabel(kind: PlaceKind): string {
-  return t(kind === 'site' ? 'form.chooseSite' : 'form.chooseCentre');
-}
-
 /** The two columns of a catalogue row its caption is made of — a site or a centre alike. */
 type CaptionedPlace = { id: string; country: string | null; dirty: boolean };
 
@@ -1222,20 +1218,25 @@ interface ControlledPlaceFieldProps {
  *
  * `DateTimeField`'s anatomy: the label leading, the value trailing in the name's
  * own face (Archivo Medium 16, wrapping and never truncated), a hairline on the top edge, and the
- * `label: value` announcement every read-back row on this form makes. Empty, the value is the
- * call to action, muted. Paired, the caption sits under the name.
+ * `label: value` announcement every read-back row on this form makes. Empty, it reads the form's
+ * one empty word, *Not set* (#5). Paired, the caption sits under the name.
+ *
+ * **It opens a page, so it ends in ›** (#5, pick 4 A) — empty, picked, carried or cleared alike:
+ * 10 pt after the value, centred on the row, before the return mark and the ring.
  *
  * **The whole row is the press** (§0.6: "the whole row is the field") — label and value alike,
  * as `FormField`'s card is. The card takes a press nothing inside it takes and is no control of
  * its own to a screen reader (`accessible={false}`); the value slot is the one button, carrying
  * the announcement; the ring inside the card is its own control, so a press on it empties the
- * row rather than opening the picker.
+ * row rather than opening the picker. Held, the whole card fills (#5) — a press on the value
+ * slot tells the card so (`held`), since the card never sees that press itself.
  *
  * **The ring stands at the trailing edge whenever the row holds a place** — carried or picked —
  * because a place that can only be replaced, never emptied, would make a mistaken pick
  * permanent. Beside a carried value it wears the return mark, exactly as on a carried text row.
- * Either way it empties name and id together, and it leaves `— cleared` only where the value was
- * carried: §0.6's rule that emptying your own value is an edit, not a carry-over thrown away.
+ * Either way it empties name and id together, and it leaves *Not set · cleared* only where the
+ * value was carried: §0.6's rule that emptying your own value is an edit, not a carry-over thrown
+ * away.
  * *No centre* — the empty pick — empties by the same rule.
  *
  * **A pick goes through the one path that sets §6's pair** (`onPairedId`, the screen's
@@ -1304,11 +1305,13 @@ function PlaceField({
   const caption = id === null ? null : placeCaption(place, signedIn);
   // §0.6's carried state as it stands when a gesture LANDS, not as it stood when the row was last
   // drawn: *No centre* arrives from a page that can stay open across a reseed, and a value that
-  // carry-over has since taken away is no longer a carried value to leave `— cleared` for.
+  // carry-over has since taken away is no longer a carried value to leave *Not set · cleared* for.
   const carryOverRef = useRef(carryOver);
   useEffect(() => {
     carryOverRef.current = carryOver;
   });
+  // A finger on the value slot, which the card never sees: the card fills for it all the same (#5).
+  const [held, setHeld] = useState(false);
 
   return (
     <Controller
@@ -1323,12 +1326,12 @@ function PlaceField({
         // `FormField`'s own guard: the tag is a claim about what the row holds, so it is drawn
         // only over a row that holds nothing.
         const cleared = carryOver.cleared.has(name) && placeName === null;
-        const shown = placeName ?? (cleared ? clearedAnnouncement() : choosePlaceLabel(kind));
+        const shown = placeName ?? (cleared ? clearedAnnouncement() : notRecorded());
 
         const carried = carryOver.paths.has(name);
         // The ring's gesture, and *No centre*'s: name and id together. Throwing a carried value
-        // away leaves `— cleared` (`onClear`); emptying one the diver put there is an edit, so it
-        // takes the typing path and leaves the call to action (`onDrop`). Decided from the latest
+        // away leaves *Not set · cleared* (`onClear`); emptying one the diver put there is an edit,
+        // so it takes the typing path and leaves *Not set* (`onDrop`). Decided from the latest
         // carried state (`carryOverRef`), not from this render's.
         const empty = () => {
           const latest = carryOverRef.current;
@@ -1360,11 +1363,22 @@ function PlaceField({
 
         return (
           <View style={styles.formField}>
-            <Pressable style={[styles.formFieldRow, styles.formFieldCard]} onPress={open} accessible={false}>
+            <Pressable
+              // Held on the label or on the value, the whole card fills: the value's own press
+              // reports the hold (`held`), and the one owner of the fill draws it (#5).
+              style={(state) =>
+                pressedStyle(styles, 'row', [styles.formFieldRow, styles.formFieldCard])({ ...state, pressed: state.pressed || held })
+              }
+              onPress={open}
+              accessible={false}
+            >
               <Text style={styles.formFieldLabel}>{label}</Text>
               <Pressable
+                // pressable-parity: held
                 style={styles.formFieldPlace}
                 onPress={open}
+                onPressIn={() => setHeld(true)}
+                onPressOut={() => setHeld(false)}
                 accessibilityRole="button"
                 accessibilityLabel={t('field.labelValue', { label, value: shown })}
                 // The label hides what is drawn inside the press, so the caption is said here —
@@ -1376,10 +1390,13 @@ function PlaceField({
                 ) : cleared ? (
                   <Text style={styles.formFieldCleared}>{clearedTag()}</Text>
                 ) : (
-                  <Text style={styles.formFieldPlaceNameUnset}>{shown}</Text>
+                  <Text style={styles.formFieldNotSet}>{shown}</Text>
                 )}
                 {caption !== null && <Text style={styles.formFieldPlaceCaption}>{caption}</Text>}
               </Pressable>
+              <View style={styles.rowMarkAfterGap}>
+                <RowMark kind="page" scheme={scheme} />
+              </View>
               {carried ? (
                 <View style={styles.formFieldCarryState}>
                   <CarriedMark scheme={scheme} />
@@ -1549,7 +1566,7 @@ function ControlledOptionField<T extends string | number>({ control, name, label
             // reason §0.6 gives for the keyboard: "overwriting is just typing, and drops the
             // chip". **Including the press that deselects** — `OptionChips` reports `''` for
             // that, and it is still the diver choosing rather than discarding, so it takes the
-            // `onDrop` path and leaves no `— cleared` behind. Only the ring says "this value
+            // `onDrop` path and leaves no cleared tag behind. Only the ring says "this value
             // was not mine".
             onChange={(chosen) => {
               const previous: unknown = field.value;
@@ -1648,7 +1665,7 @@ function RatingField({ label, value, onChange, scheme }: RatingFieldProps) {
           return (
             <Pressable
               key={level}
-              style={styles.ratingTarget}
+              style={pressedStyle(styles, 'dim', styles.ratingTarget)}
               onPress={() => onChange(selected ? '' : level)}
               accessibilityRole="button"
               accessibilityLabel={t('form.ratingLevel', { label, level, max: RATING_MAX })}
@@ -2693,7 +2710,7 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
   // **`emptied` is the third, and it is what tells the two gestures apart** (M1h). Both drop
   // the mark, and until §0.6 asked for a cleared state that was the whole of what either
   // needed to say. Now the difference is a sentence on screen: `true` puts the field in
-  // `cleared` so its row reads `— cleared`, and `false` takes it back out, because a field the
+  // `cleared` so its row reads *Not set · cleared*, and `false` takes it back out, because a field the
   // diver has typed a value into is not empty and a tag saying it is would be a lie the save
   // is about to contradict. The false direction matters as much as the true one: clear a
   // carried buddy, change your mind, type a name — the tag has to go with the blank it
@@ -2738,7 +2755,7 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
   );
 
   /** The diver threw a carried value away — the clear control, or *No centre* over a carried
-   * centre. Drops the mark and leaves §0.6's `— cleared` behind, which is the one thing that
+   * centre. Drops the mark and leaves §0.6's cleared tag behind, which is the one thing that
    * distinguishes it from the gesture above landing on an already-empty field. */
   const clearCarried = useCallback(
     (name: FieldPath<DiveFormInput>) => noteTouched(name, true),
@@ -3618,16 +3635,19 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
             ))}
           </>
         )}
-        {/* A text row on the form's hairline, not a card: it changes the page in place rather than
-            going anywhere, and the words say so. Announced as one sentence, title then note. */}
+        {/* A text row on the form's hairline, not a card: it opens the rest of the form in place
+            rather than going anywhere, and its fold mark says so (#5). Announced as one sentence, title then note. */}
         <Pressable
-          style={styles.fillFullForm}
+          style={pressedStyle(styles, 'row', styles.fillFullForm)}
           onPress={openFullForm}
           accessibilityRole="button"
           accessibilityLabel={`${t('unfinished.fullForm')}, ${t('unfinished.fullFormNote')}`}
         >
-          <Text style={styles.fillFullFormTitle}>{t('unfinished.fullForm')}</Text>
-          <Text style={styles.fillFullFormNote}>{t('unfinished.fullFormNote')}</Text>
+          <View style={styles.fillFullFormText}>
+            <Text style={styles.fillFullFormTitle}>{t('unfinished.fullForm')}</Text>
+            <Text style={styles.fillFullFormNote}>{t('unfinished.fullFormNote')}</Text>
+          </View>
+          <RowMark kind="fold" scheme={scheme} />
         </Pressable>
       </View>
     );
@@ -3973,7 +3993,7 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
             reader the same thing — a control that silently ignores a tap it still
             announces as available is its own kind of dead button. */}
         <Pressable
-          style={styles.action}
+          style={pressedStyle(styles, 'dim', styles.action)}
           // `handleSubmit(onValid)` is built inside the press handler rather than during
           // render: `onValid` reads `savingRef.current`, and handing a ref-reading function
           // to another function during render is exactly what `react-hooks/refs` rejects —
@@ -4013,7 +4033,7 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
 function CancelControl({ styles }: { styles: Styles }) {
   return (
     <Pressable
-      style={styles.formBack}
+      style={pressedStyle(styles, 'dim', styles.formBack)}
       onPress={backToDives}
       accessibilityRole="button"
       // Says what leaving does, which is the half a diver cannot see from the chevron:

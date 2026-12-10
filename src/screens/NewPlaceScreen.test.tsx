@@ -3,7 +3,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { eq } from 'drizzle-orm';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import { addCenter, addSite, editCenter, editSite, findSiteTwins, type SiteTwin } from '../cloud/addToCatalogue';
 import { useAuthSession } from '../cloud/useAuthSession';
@@ -27,7 +27,9 @@ import { completePlacePick, placePickRequest, type DiveContext, type PlacePickRe
 import { openPositionPicker, type PositionPickRequest } from '../navigation/positionPick';
 import { countryFor, countryForAddress } from '../platform/geocode';
 import { currentPosition, type PositionOutcome } from '../platform/location';
+import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
+import { pressableStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import NewPlaceScreen from './NewPlaceScreen';
 
@@ -336,7 +338,7 @@ it('a centre’s position starts empty', async () => {
   expect(textIn(t)).not.toContain('from this dive');
   await expand(t, 'Contact');
   const website = labelled(t, 'Website');
-  expect(website.props.placeholder).toBe('optional');
+  expect(website.props.accessibilityValue).toEqual({ text: 'Not set' });
   // An address, not prose: the URL keyboard and AutoFill hint, and no capital on the first letter.
   expect(website.props).toMatchObject({ keyboardType: 'url', textContentType: 'URL', autoCapitalize: 'none' });
   expect(has(t, 'Save centre')).toBe(true);
@@ -773,10 +775,9 @@ it('comes back from a match’s page as it was left, and can open another or sav
 });
 
 // The owner's call on PR #35: the match's country and how far it is from the position on the page,
-// so a diver can judge it before opening it — and no chevron, though a tap opens a page: §0.6 spends
-// the chevron on in-place disclosure and never on navigation, and #5 decides how a row says it can
-// be pressed.
-it('words a match with its country and its distance from the position on the page, and draws no chevron', async () => {
+// so a diver can judge it before opening it — and no fold chevron, which §0.6 spends on in-place
+// disclosure. The tap opens a page, which #5 says with a drawn › (below), not a symbol.
+it('words a match with its country and its distance from the position on the page, and draws no symbol', async () => {
   mockRequest.mockReturnValue(request({ dive: diveAt }));
   // 0.0011° of latitude north of the position on the page: about 122 m, read to the nearest ten.
   mockTwins.mockResolvedValue([
@@ -804,6 +805,49 @@ it('leaves out the distance when either place has no position, and the line when
   const same = labelled(t, '“Lom Leštinka” is already a site.');
   expect(same.props.accessibilityHint).toBeUndefined();
   expect(same.queryAll((n) => n.type === 'Text').map(textOf)).toEqual(['“Lom Leštinka” is already a site.']);
+});
+
+// #5: a near match opens that site's page and *Choose on map* the placing page, so each ends in ›
+// — the row's last child, centred on it as a Settings row's is. *Use current position* asks the
+// device on the spot, an act, so it carries no mark.
+it('ends each near match and Choose on map in ›, and leaves Use current position unmarked', async () => {
+  mockTwins.mockResolvedValue([twin('Lom Leština', 's-twin'), sameName('Lom Leštinka', 's-same')]);
+  const t = await showSite();
+  await press(t, 'Save site');
+  const pageMarks = (node: Node) => node.queryAll((n) => n.props?.testID === 'row-mark-page');
+  for (const label of ['Did you mean “Lom Leština”?', '“Lom Leštinka” is already a site.', 'Choose on map']) {
+    const row = labelled(t, label);
+    const [mark] = pageMarks(row);
+    expect(`${label}: ${String(pageMarks(row).length)}`).toBe(`${label}: 1`);
+    // Last in the row, in the wrapper that takes the row's 12 gap back, so it stands 10 after the
+    // words rather than 22 (#5).
+    const last = row.children[row.children.length - 1];
+    const wrapped =
+      last !== undefined && typeof last !== 'string' && [last.props.style].flat().includes(styles.rowMarkAfterGap) && last.children[0] === mark;
+    expect(`${label}: ${String(wrapped)}`).toBe(`${label}: true`);
+    expect(`${label}: ${String(StyleSheet.flatten(row.props.style)?.alignItems)}`).toBe(`${label}: center`);
+    expect(`${label}: ${String(StyleSheet.flatten(row.props.style)?.flexDirection)}`).toBe(`${label}: row`);
+  }
+  const locate = labelled(t, 'Use current position');
+  expect(locate.queryAll((n) => String(n.props?.testID ?? '').startsWith('row-mark-'))).toHaveLength(0);
+
+  // Pinned, the same row still opens the placing page.
+  mockParams.mockReturnValue({ token: 'tok', name: 'Kut', latitude: '43.09847', longitude: '16.24955' });
+  const pinned = await showSite();
+  expect(pageMarks(labelled(pinned, 'Pinned on the map'))).toHaveLength(1);
+});
+
+// Every Pressable answers the finger (#5): a near match is a row on `bg`, so it fills `surface`
+// while held; the position card's rows sit on `surface`, so they fill `border`.
+it('fills a near match with surface and a position row with border while held', async () => {
+  mockTwins.mockResolvedValue([twin('Lom Leština', 's-twin')]);
+  const t = await showSite();
+  await press(t, 'Save site');
+  const held = (label: string) =>
+    StyleSheet.flatten(pressableStyleOf(labelled(t, label))({ pressed: true, hovered: false }) as never)?.backgroundColor;
+  expect(held('Did you mean “Lom Leština”?')).toBe(themeFor('light').surface);
+  expect(held('Use current position')).toBe(themeFor('light').border);
+  expect(held('Choose on map')).toBe(themeFor('light').border);
 });
 
 it('editing the name forgets the question', async () => {
@@ -1026,10 +1070,11 @@ it('puts the description straight under the name, saying everyone can read it', 
   const t = await showSite();
   const lines = textIn(t);
   const at = lines.indexOf('Name');
-  expect(lines.slice(at, at + 4)).toEqual(['Name', 'Description', 'everyone can read it', 'Position']);
+  // An empty description reads *Not set* on its box's first line (#5).
+  expect(lines.slice(at, at + 5)).toEqual(['Name', 'Description', 'everyone can read it', 'Not set', 'Position']);
   expect(lines.indexOf('Use current position')).toBeGreaterThan(at);
   const description = labelled(t, 'Description');
-  expect(description.props).toMatchObject({ placeholder: 'optional', multiline: true, autoCapitalize: 'sentences' });
+  expect(description.props).toMatchObject({ accessibilityValue: { text: 'Not set' }, multiline: true, autoCapitalize: 'sentences' });
   // The server's cap (#59), so the diver meets it here rather than losing text to it.
   expect(description.props.maxLength).toBe(2000);
 });
@@ -1039,9 +1084,10 @@ it('puts a centre’s address under its name, and the description under the addr
   const t = await showCenter();
   const lines = textIn(t);
   const at = lines.indexOf('Name');
-  expect(lines.slice(at, at + 5)).toEqual(['Name', 'Address', 'Description', 'everyone can read it', 'Position']);
+  // Each empty one reads *Not set* (#5): the address in its row, the description on its box's first line.
+  expect(lines.slice(at, at + 7)).toEqual(['Name', 'Address', 'Not set', 'Description', 'everyone can read it', 'Not set', 'Position']);
   // Never corrected: a street the keyboard does not know is still the street.
-  expect(labelled(t, 'Address').props).toMatchObject({ autoCapitalize: 'words', autoCorrect: false, placeholder: 'optional' });
+  expect(labelled(t, 'Address').props).toMatchObject({ autoCapitalize: 'words', autoCorrect: false, accessibilityValue: { text: 'Not set' } });
 });
 
 it('puts the country under the position card', async () => {
@@ -1130,25 +1176,34 @@ it('draws water body, entry and site types as tiles with their drawings, and the
   expect(worn('Salinity: Salt')).toContain(styles.formChip);
 });
 
-it('says optional on every optional text field of a site, and shows the unit on the depth', async () => {
-  const t = await showSite();
-  await expand(t, 'The site');
-  await press(t, 'Site type: Wreck');
-  await expand(t, 'Other names');
-  expect(labelled(t, 'Wreck name').props.placeholder).toBe('optional');
-  expect(labelled(t, 'Year sunk').props.placeholder).toBe('optional');
-  expect(inputsLabelled(t, 'Other name').map((n) => n.props.placeholder)).toEqual(['optional']);
-  expect(labelled(t, 'Site depth').props.placeholder).toBeUndefined();
-  expect(labelled(t, 'Altitude').props.placeholder).toBeUndefined();
-});
+// Issue #5: an empty field reads *Not set*, as every row of every form does, where this page said
+// *optional* and where a figure showed its bare unit. Never a placeholder (the caret would meet it),
+// and announced as the row's value. *Country* keeps its dash: nobody sets it.
+it('reads Not set where it said optional', async () => {
+  // No name handed over from the picker, so *Name* is empty too.
+  mockParams.mockReturnValue({ token: 'tok' });
+  const notSet = (t: RenderResult, label: string) => {
+    for (const input of inputsLabelled(t, label)) {
+      expect([label, input.props.placeholder, input.props.accessibilityValue]).toEqual([label, undefined, { text: 'Not set' }]);
+    }
+    expect(inputsLabelled(t, label).length).toBeGreaterThan(0);
+  };
+  const site = await showSite();
+  await expand(site, 'The site');
+  await press(site, 'Site type: Wreck');
+  await expand(site, 'Other names');
+  for (const label of ['Name', 'Description', 'Wreck name', 'Year sunk', 'Other name', 'Site depth', 'Altitude']) notSet(site, label);
+  expect(rowValue(site, 'Site depth')).toBe('Not set');
+  expect(rowValue(site, 'Altitude')).toBe('Not set');
+  expect(rowValue(site, 'Country')).toBe('—');
+  expect(textIn(site)).not.toContain('optional');
+  await site.unmount();
 
-it('says optional on every optional text field of a centre', async () => {
   mockRequest.mockReturnValue(request({ kind: 'center' }));
-  const t = await showCenter();
-  await expand(t, 'Contact');
-  for (const label of ['Website', 'Phone', 'Email', 'Opening hours']) {
-    expect(labelled(t, label).props.placeholder).toBe('optional');
-  }
+  const centre = await showCenter();
+  await expand(centre, 'Contact');
+  for (const label of ['Name', 'Address', 'Description', 'Website', 'Phone', 'Email', 'Opening hours']) notSet(centre, label);
+  expect(textIn(centre)).not.toContain('optional');
 });
 
 it('asks the wreck’s name and year only while Wreck is a type', async () => {
@@ -1258,10 +1313,12 @@ it('stores a site depth typed in feet as metres', async () => {
   mockUnits.mockReturnValue('imperial');
   const t = await showSite();
   await expand(t, 'The site');
-  expect(rowValue(t, 'Site depth')).toBe('ft');
+  // Empty, the row reads *Not set* (#5); the figure carries the diver's unit.
+  expect(rowValue(t, 'Site depth')).toBe('Not set');
   expect(labelled(t, 'Site depth').props.keyboardType).toBe('decimal-pad');
   expect(stylesOf(labelled(t, 'Site depth'))).toContain(styles.formFieldInputMono);
   await type(t, 'Site depth', '100');
+  expect(rowValue(t, 'Site depth')).toBe('ft');
   await press(t, 'Save site');
   expect(mockAddSite.mock.calls[0]?.[0].maxDepthM).toBeCloseTo(30.48, 2);
 });
@@ -1271,7 +1328,11 @@ it('stores a site depth typed in feet as metres', async () => {
 it('asks for a site’s altitude after its depth, in the diver’s unit, optional and a figure', async () => {
   const t = await showSite();
   await expand(t, 'The site');
+  // Empty, the row reads *Not set* (#5); the diver in it sees the unit beside the caret.
+  expect(rowValue(t, 'Altitude')).toBe('Not set');
+  await fireEvent(labelled(t, 'Altitude'), 'focus');
   expect(rowValue(t, 'Altitude')).toBe('m');
+  await fireEvent(labelled(t, 'Altitude'), 'blur');
   expect(labelled(t, 'Altitude').props.value).toBe('');
   // A minus sign on the keypad: below sea level is a place.
   expect(labelled(t, 'Altitude').props.keyboardType).toBe('numbers-and-punctuation');
@@ -1302,8 +1363,8 @@ it('stores an altitude typed in feet as whole metres', async () => {
   mockUnits.mockReturnValue('imperial');
   const t = await showSite();
   await expand(t, 'The site');
-  expect(rowValue(t, 'Altitude')).toBe('ft');
   await type(t, 'Altitude', '1000');
+  expect(rowValue(t, 'Altitude')).toBe('ft');
   await press(t, 'Save site');
   // 304.8 m, to the metre.
   expect(mockAddSite.mock.calls[0]?.[0].altitudeM).toBe(305);
@@ -2604,6 +2665,9 @@ describe('suggest a correction', () => {
     expect(lines.indexOf('Note')).toBeGreaterThan(-1);
     expect(lines.indexOf('Note')).toBeLessThan(lines.indexOf('Name'));
     expect(lines).toContain('only Ponor reads it');
+    // An empty note reads *Not set*, as every empty row does (#5) — no longer *optional*.
+    expect(labelled(t, 'Note').props.placeholder).toBeUndefined();
+    expect(labelled(t, 'Note').props.accessibilityValue).toEqual({ text: 'Not set' });
     expect(labelled(t, 'Name').props.value).toBe('Blue Hole');
     expect(labelled(t, 'Site depth').props.value).toBe('30');
     // The create page's chips are not this page's.

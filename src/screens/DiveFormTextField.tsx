@@ -42,8 +42,8 @@ export interface ControlledTextFieldProps {
   /** §0.6's "figures in mono, names in sans" — set explicitly per field, never inferred.
    * See `FormFieldProps.mono` for why `keyboardType` is not the same question. */
   mono?: boolean;
-  /** The figure's unit, drawn as a muted suffix and as the empty field's placeholder (§0.6).
-   * See `FormFieldProps.unit` for why it is not `placeholder`. */
+  /** The figure's unit (§0.6) — see `FormFieldProps.unit` for when it is drawn, and why it is not
+   * `placeholder`. */
   unit?: string;
   /** DESIGN.md §0.6's carried treatment, as one prop — see `CarryOverControls`, and pass it
    * at every call site rather than only the carried ones. */

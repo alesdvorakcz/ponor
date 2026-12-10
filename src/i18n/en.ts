@@ -355,11 +355,8 @@ export const en = {
       addHeading: 'Add certification',
       editHeading: 'Edit certification',
       agency: 'Agency',
-      agencyPlaceholder: 'PADI',
       course: 'Course',
-      coursePlaceholder: 'Rescue Diver',
       cardNumberLabel: 'Card number',
-      cardNumberPlaceholder: '1234567',
       issuedLabel: 'Issued',
       expiresLabel: 'Expires',
       neverExpires: 'Doesn’t expire',
@@ -570,10 +567,12 @@ export const en = {
        * row in it today — §3 puts sync's own state here, and the destructive acts already sit
        * a section further down. */
       accountSection: 'Account',
-      addCertification: 'Add a certification',
+      addCertification: '+ Add a certification',
+      addCertificationSpoken: 'Add a certification',
       editCertification: 'Edit certification {{name}}',
       gearSection: 'My gear',
-      addGear: 'Add an item',
+      addGear: '+ Add an item',
+      addGearSpoken: 'Add an item',
       gearRetired: 'Retired · {{count, figure}}',
       /** An item's second line: its type, then how many logged dives it has been on. */
       gearDives_one: '{{type}} · {{count, figure}} dive',
@@ -666,7 +665,7 @@ export const en = {
        */
       destructiveSection: 'Delete',
       destructiveNote:
-        'Export your logbook first — the two rows above hand you a copy. Neither of these can be undone.',
+        'Export your logbook first — the two buttons above hand you a copy. Neither of these can be undone.',
       startOver: 'Start over',
       startOverTitle: 'Start over?',
       startOverBody:
@@ -971,9 +970,9 @@ export const en = {
       clearCarried: 'Clear carried {{label}}',
       fillWith: 'Fill {{label}} with {{value}}',
       /** `CarriedMark`'s pair (components/CarriedMark.tsx): what a row that was carried and
-       * then cleared shows, and the same state without the typography for a screen reader,
-       * which would otherwise spell the em dash out loud. */
-      cleared: '— cleared',
+       * then cleared shows — the form's empty word, then the tag (#5) — and the same state
+       * without the typography for a screen reader, which hears only the tag. */
+      cleared: 'Not set · cleared',
       clearedSpoken: 'cleared',
       expand: 'Expand {{title}}',
       collapse: 'Collapse {{title}}',
@@ -1187,10 +1186,6 @@ export const en = {
       ratingLevel: '{{label}}: {{level}} of {{max}}',
       saveFailed: "Couldn't save this dive. Try again.",
       missingDive: "Couldn't find that dive — it may have been deleted.",
-      /** The Site and Centre rows while they hold nothing — each opens the page of that name
-       * (issue #19). */
-      chooseSite: 'Choose a site',
-      chooseCentre: 'Choose a centre',
       /** The caption under a guest's own place, which joins the community when they sign in. */
       onThisPhoneOnly: 'on this phone only',
       /** §2.3's near-match question, asked on the *New dive site* page. */
@@ -1655,6 +1650,7 @@ export const en = {
       asksThePhone: 'asks the phone where you are',
       fromTheAddress: 'from the address',
       fromThisDive: 'from this dive',
+      /** The report note's hint while a note is optional (#57); the create page reads *Not set* since #5. */
       optional: 'optional',
       saveSite: 'Save site',
       saveCenter: 'Save centre',

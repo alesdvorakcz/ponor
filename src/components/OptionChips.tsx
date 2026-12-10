@@ -121,7 +121,7 @@ export interface OptionChipsProps<T extends string | number> {
    * A muted word about where the value came from, at the label row's trailing edge — the *New
    * dive site* page's *from this dive* (issue #19), on a chip the page prefilled from the dive
    * being logged. The caller decides when it is still true (it drops it once the diver chooses
-   * something else); this only draws it, in the slot the `— cleared` tag takes, and never beside
+   * something else); this only draws it, in the slot the cleared tag takes, and never beside
    * that tag, which says the row is empty.
    */
   caption?: string;
@@ -171,7 +171,7 @@ export interface OptionChipsProps<T extends string | number> {
 export function OptionChips<T extends string | number>({ label, value, options, displayLabel, onChange, scheme, icon, layout = 'chips', columns = 3, carried, cleared, onClear, caption, disabled, quietOptions, assumed, info }: OptionChipsProps<T>) {
   const styles = makeStyles(scheme);
   // The same guard `FormField` applies to its own tag, for the same reason and against the
-  // same lie: `cleared` is a claim about a gesture, `— cleared` is a claim about what the row
+  // same lie: `cleared` is a claim about a gesture, the tag is a claim about what the row
   // holds, and a tag standing beside a chip the diver has since chosen would say the row is
   // empty while an inverted chip says otherwise. `''` is what this component's own
   // deselection reports and `null`/`undefined` is what a field nobody has touched holds, so

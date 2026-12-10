@@ -14,6 +14,7 @@ import { openNewGearItem } from '../navigation/gearPick';
 import { confirmDestructive, type DestructiveConfirmation } from '../platform/confirmDestructive';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { themeFor } from '../theme/resolve';
+import { makeStyles } from '../theme/styles';
 import GearItemScreen from './GearItemScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -127,6 +128,14 @@ describe('a new item', () => {
     expect(textIn(t)).toContain('Give it a name or a type.');
     expect(mockCreate).not.toHaveBeenCalled();
     expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  // An empty *Name* reads the word every empty row does (#5), announced as its value.
+  it('reads Not set in an empty name', async () => {
+    const t = await render(<GearItemScreen mode="create" />);
+    expect(nameField(t)?.props?.accessibilityValue).toEqual({ text: 'Not set' });
+    expect(nameField(t)?.props?.placeholder).toBeUndefined();
+    expect(textIn(t)).toContain('Not set');
   });
 
   it('saves a name alone with the type null, and leaves', async () => {
@@ -379,52 +388,34 @@ describe('deleting', () => {
   });
 });
 
-// The approved board (*My gear*, strip 4) draws Retire, Put back and Delete as rows on the form's
-// hairline, the label in ink at the leading edge and its note under it in the same block — not the
-// centred muted text the certification editor's delete is.
-describe('the actions, as the canvas draws them', () => {
+// #5: Retire, Put back and Delete are bordered pills (the *My gear* board's rows were superseded),
+// each with what it does as a muted caption under it.
+describe('the actions, as pills with captions', () => {
   const theme = themeFor('light');
   const flat = (style: unknown) => StyleSheet.flatten(style as never) ?? {};
-
-  /** The block an action sits in: the nearest node up from its control drawing a top hairline. */
-  function actionRow(t: RenderResult, label: string) {
-    let node: ReturnType<typeof control> | null = control(t, label);
-    while (node !== null && flat(node.props?.style).borderTopWidth !== 1) node = node.parent;
-    if (node === null) throw new Error(`no hairline row around "${label}"`);
-    return node;
-  }
-  function labelText(t: RenderResult, label: string) {
-    const [text] = control(t, label).queryAll((n) => n.type === 'Text' && n.children.includes(label));
-    if (!text) throw new Error(`no label text in "${label}"`);
-    return text;
-  }
 
   it.each([
     ['Retire item', { dives: 27 }, null, 'It leaves the dive form, and stays on the 27 dives it went on.'],
     ['Put back in use', { dives: 4 }, '2026-11-20T12:00:00.000Z', null],
     ['Delete item', { dives: 0 }, null, 'No dive has it, so it can go entirely.'],
-  ] as const)('draws %s as an ink row on the hairline, its note inside it', async (label, figures, retiredAt, note) => {
+  ] as const)('draws %s as a pill, its note a caption under it', async (label, figures, retiredAt, note) => {
     const target = item({ retiredAt });
     const t = await openEdit(target, { [target.id]: figures });
 
-    const words = flat(labelText(t, label).props.style);
-    expect(words.color).toBe(theme.fg);
-    expect(words.color).not.toBe(theme.fgMuted);
-    expect(words.fontSize).toBe(15);
-    expect(words.textAlign).not.toBe('center');
-    expect(flat(control(t, label).props.style).alignItems).not.toBe('center');
-    expect(flat(control(t, label).props.style).minHeight).toBe(48);
-
-    const row = actionRow(t, label);
-    expect(flat(row.props.style)).toMatchObject({ borderTopColor: theme.border, paddingHorizontal: 16 });
+    const [text] = control(t, label).queryAll((n) => n.type === 'Text' && n.children.includes(label));
+    const words = flat(text?.props.style);
+    expect(words.color).toBe(label === 'Delete item' ? theme.fgMuted : theme.fg);
+    const shape = flat(text?.parent?.props.style);
+    expect(shape).toMatchObject({ borderWidth: 1, borderColor: theme.border, borderRadius: 18 });
     if (note !== null) {
-      const [said] = row.queryAll((n) => n.type === 'Text' && n.children.includes(note));
+      const [said] = t.root!.queryAll((n) => n.type === 'Text' && n.children.includes(note));
       expect(said).toBeDefined();
       expect(flat(said?.props.style)).toMatchObject({
         fontSize: 11.5,
         lineHeight: 16,
         color: theme.fgMuted,
         paddingBottom: 14,
+        paddingHorizontal: 16,
       });
     }
   });
@@ -459,5 +450,54 @@ describe('an unknown id', () => {
   it('says nothing before the list has answered', async () => {
     stub([], {}, { resolved: false });
     expect(textIn(await render(<GearItemScreen mode="edit" gearId="nope" />))).toEqual(['‹ Cancel']);
+  });
+});
+
+describe('the page’s acts (#5)', () => {
+  const labelStyle = (t: RenderResult, label: string) =>
+    control(t, label).queryAll((n: any) => n.type === 'Text')[0]!.props.style;
+  const held = async (t: RenderResult, label: string) => {
+    await fireEvent(control(t, label), 'responderGrant', { persist: () => {}, nativeEvent: {}, touchHistory: { touchBank: [] } });
+    return StyleSheet.flatten(control(t, label).props.style as never) as Record<string, unknown>;
+  };
+
+  it('draws Retire item, Put back in use and Delete item as pills, Delete muted', async () => {
+    const styles = makeStyles('light');
+    const used = item();
+    const retire = await openEdit(used, { [used.id]: { dives: 3 } });
+    expect(labelStyle(retire, 'Retire item')).toBe(styles.outlinePillLabelBoxed);
+
+    const back = await openEdit(item({ retiredAt: '2026-11-20T12:00:00.000Z' }));
+    expect(labelStyle(back, 'Put back in use')).toBe(styles.outlinePillLabelBoxed);
+    expect(labelStyle(back, 'Delete item')).toBe(styles.outlinePillLabelQuiet);
+
+    const spare = await openEdit(item());
+    expect(labelStyle(spare, 'Delete item')).toBe(styles.outlinePillLabelQuiet);
+    expect(styles.outlinePillLabelQuiet.color).toBe(themeFor('light').fgMuted);
+  });
+
+  it('keeps each act’s note under it', async () => {
+    const used = item();
+    const t = await openEdit(used, { [used.id]: { dives: 3 } });
+    const note = t.root!.queryAll(
+      (n: any) => n.type === 'Text' && n.children.includes('It leaves the dive form, and stays on the 3 dives it went on.'),
+    )[0]!;
+    const holder = note.parent!;
+    const has = (c: any) => c.queryAll?.((n: any) => n.props?.accessibilityLabel === 'Retire item').length > 0;
+    const kids = holder.children as any[];
+    expect(kids.findIndex(has)).toBeGreaterThanOrEqual(0);
+    expect(kids.indexOf(note)).toBeGreaterThan(kids.findIndex(has));
+
+    const spare = await openEdit(item());
+    expect(textIn(spare)).toContain('No dive has it, so it can go entirely.');
+  });
+
+  it('holds a pill on surface and dims the save button and the way out', async () => {
+    const t = await openEdit(item());
+    await held(t, 'Delete item');
+    const [words] = control(t, 'Delete item').queryAll((n) => n.type === 'Text');
+    expect(StyleSheet.flatten(words!.parent!.props.style as never).backgroundColor).toBe(themeFor('light').surface);
+    expect((await held(t, 'Save item')).opacity).toBe(0.7);
+    expect((await held(t, 'Leave without saving')).opacity).toBe(0.7);
   });
 });
