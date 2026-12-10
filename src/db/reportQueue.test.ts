@@ -35,6 +35,22 @@ describe('queueReport', () => {
     expect(rows[0]).toMatchObject({ id, reason: 'personal', note: null });
   });
 
+  it('a report that fails to queue keeps the one already waiting for the place', async () => {
+    const first = await queueReport(db, report);
+    const insert = jest.spyOn(db, 'insert').mockImplementationOnce(() => {
+      throw new Error('database or disk is full');
+    });
+
+    await expect(queueReport(db, { kind: 'site', placeId: 'site-1', reason: 'personal', note: null })).rejects.toThrow(
+      'database or disk is full',
+    );
+    insert.mockRestore();
+
+    const rows = await queuedReports(db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: first, reason: 'spam', note: 'An advert' });
+  });
+
   it('keeps a site and a centre of the same id apart', async () => {
     await queueReport(db, report);
     await queueReport(db, { ...report, kind: 'center' });

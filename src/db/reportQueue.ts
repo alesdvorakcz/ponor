@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, ne } from 'drizzle-orm';
 
 import { newId } from '../domain/ids';
 import type { PlaceKind } from '../domain/placePicker';
@@ -40,11 +40,16 @@ export interface NewReport {
  * for a place already waiting replaces the first (its reason, its note, its time) under a **new id** —
  * the server answers a resend of one id as "no change" and a new id for the same target as "replace",
  * so a report that was filed but whose answer was lost is replaced, never doubled.
+ *
+ * **The new row first, the old ones after, no transaction** (Drizzle's are synchronous on both
+ * drivers, as `attachProfile` says). A write that fails (the full disk the report page's catch is for)
+ * leaves the report already waiting in place; a failure between the two leaves both, which go oldest
+ * first and end as the new one on the server, its replace rule. The other order lost the waiting
+ * report on a failed insert (found in the PR's review).
  */
 export async function queueReport(db: Db, report: NewReport): Promise<string> {
   const id = newId();
   announceLocalWrite();
-  await db.delete(queue).where(and(eq(queue.kind, report.kind), eq(queue.placeId, report.placeId)));
   await db.insert(queue).values({
     id,
     kind: report.kind,
@@ -53,6 +58,9 @@ export async function queueReport(db: Db, report: NewReport): Promise<string> {
     note: report.note,
     createdAt: new Date().toISOString(),
   });
+  await db
+    .delete(queue)
+    .where(and(eq(queue.kind, report.kind), eq(queue.placeId, report.placeId), ne(queue.id, id)));
   return id;
 }
 
