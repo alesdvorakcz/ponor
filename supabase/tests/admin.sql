@@ -239,6 +239,103 @@ do $$ declare u uuid := '00000000-0000-0000-0000-000000005601';
   assert (select status = 'resolved' from public.dive_site_review_notes where id = n), 'the note was not closed';
 end $$;
 
+\echo case: apply and reject through the wrapper do what the originals do
+do $$ declare u uuid := '00000000-0000-0000-0000-000000005601';
+  s uuid := 'b5600000-0000-0000-0000-0000000000a1';
+  e1 uuid := 'e5600000-0000-0000-0000-0000000000a1'; e2 uuid := 'e5600000-0000-0000-0000-0000000000a2'; e3 uuid := 'e5600000-0000-0000-0000-0000000000a3'; begin
+  insert into public.dive_sites (id, name, location, max_depth_m, created_by, status, approved_at, approved_via) values
+    (s, 'Edited', extensions.st_setsrid(extensions.st_makepoint(15.1, 45.1), 4326)::extensions.geography, 20, u, 'active', now(), 'import');
+  insert into public.site_edits (id, site_id, suggested_by, fields) values
+    (e1, s, u, '{"max_depth_m": 30}'), (e2, s, u, '{"max_depth_m": 31}'), (e3, s, u, '{"max_depth_m": 32}');
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  -- without p_fields the diver's own values are written
+  perform public.admin_apply_place_edit('site', e1);
+  perform test.as_owner();
+  assert (select max_depth_m = 30 from public.dive_sites where id = s), 'the diver''s value was not written';
+  assert (select status = 'applied' from public.site_edits where id = e1), 'the suggestion was not marked applied';
+  -- with p_fields the admin's values are
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  perform public.admin_apply_place_edit('site', e2, '{"max_depth_m": 33}'::jsonb);
+  perform test.as_owner();
+  assert (select max_depth_m = 33 from public.dive_sites where id = s), 'the admin''s own value was not written';
+  assert (select status = 'applied' from public.site_edits where id = e2), 'the second suggestion was not marked applied';
+  -- a rejection touches the suggestion and not the place
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  perform public.admin_reject_place_edit('site', e3);
+  perform test.as_owner();
+  assert (select status = 'rejected' from public.site_edits where id = e3), 'the suggestion was not rejected';
+  assert (select max_depth_m = 33 from public.dive_sites where id = s), 'a rejection changed the place';
+  -- and each is for an open suggestion only
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  assert test.refuses(format('select public.admin_apply_place_edit(%L, %L)', 'site', e1), '55000'), 'an applied suggestion applied again, not 55000';
+  assert test.refuses(format('select public.admin_reject_place_edit(%L, %L)', 'site', e3), '55000'), 'a rejected suggestion rejected again, not 55000';
+  perform test.as_owner();
+end $$;
+
+\echo case: unhide through the wrapper makes a hidden place public again
+do $$ declare u uuid := '00000000-0000-0000-0000-000000005601'; s uuid := 'b5600000-0000-0000-0000-0000000000a2'; begin
+  insert into public.dive_sites (id, name, location, created_by, status, approved_at, approved_via) values
+    (s, 'Unhidden', extensions.st_setsrid(extensions.st_makepoint(15.2, 45.2), 4326)::extensions.geography, u, 'hidden', now(), 'import');
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  perform public.admin_unhide_place('site', s);
+  perform test.as_owner();
+  assert (select status = 'active' from public.dive_sites where id = s), 'the site is not public again';
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  assert test.refuses(format('select public.admin_unhide_place(%L, %L)', 'site', s), '55000'), 'a public site unhidden, not 55000';
+  perform test.as_owner();
+end $$;
+
+\echo case: closing a report through the wrapper, as acted and as dismissed
+do $$ declare u uuid := '00000000-0000-0000-0000-000000005601';
+  s uuid := 'b5600000-0000-0000-0000-0000000000a3';
+  r1 uuid := '00000000-0000-7000-0000-0000000056a1'; r2 uuid := '00000000-0000-7000-0000-0000000056a2'; begin
+  insert into public.dive_sites (id, name, location, created_by, status, approved_at, approved_via) values
+    (s, 'Reported', extensions.st_setsrid(extensions.st_makepoint(15.3, 45.3), 4326)::extensions.geography, u, 'active', now(), 'import');
+  insert into public.reports (id, kind, target_id, reported_by, reason) values (r1, 'site', s, u, 'spam'), (r2, 'site', s, '00000000-0000-0000-0000-000000005603', 'other');
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  perform public.admin_close_report(r1, 'acted');
+  perform public.admin_close_report(r2, 'dismissed');
+  perform test.as_owner();
+  assert (select status = 'acted' and closed_at is not null from public.reports where id = r1), 'the report was not closed as acted';
+  assert (select status = 'dismissed' and closed_at is not null from public.reports where id = r2), 'the report was not closed as dismissed';
+  assert (select status = 'active' from public.dive_sites where id = s), 'closing a report touched the place';
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  assert test.refuses(format('select public.admin_close_report(%L, %L)', r1, 'acted'), '55000'), 'a closed report closed again, not 55000';
+  perform test.as_owner();
+end $$;
+
+\echo case: suspending and reinstating through the wrapper
+do $$ declare d uuid := '00000000-0000-0000-0000-000000005607'; counts jsonb;
+  pend uuid := 'b5600000-0000-0000-0000-0000000000a4'; pub uuid := 'b5600000-0000-0000-0000-0000000000a5';
+  e uuid := 'e5600000-0000-0000-0000-0000000000a4';
+  r uuid := '00000000-0000-7000-0000-0000000056a3'; begin
+  insert into auth.users (id, email) values (d, 'suspended@example.com');
+  insert into public.dive_sites (id, name, location, created_by, status) values
+    (pend, 'Suspended pending', extensions.st_setsrid(extensions.st_makepoint(15.4, 45.4), 4326)::extensions.geography, d, 'pending');
+  insert into public.dive_sites (id, name, location, created_by, status, approved_at, approved_via) values
+    (pub, 'Suspended public', extensions.st_setsrid(extensions.st_makepoint(15.4, 45.4), 4326)::extensions.geography, d, 'active', now(), 'review');
+  insert into public.site_edits (id, site_id, suggested_by, fields) values (e, pub, d, '{"max_depth_m": 40}');
+  insert into public.reports (id, kind, target_id, reported_by, reason) values (r, 'site', pub, d, 'other');
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  counts := public.admin_suspend_diver(d, '  repeat spam  ');
+  perform test.as_owner();
+  assert counts = '{"places": 1, "suggestions": 1, "reports": 1}'::jsonb, format('the counts are %s', counts);
+  assert (select suspended_at is not null and note = 'repeat spam' from public.contributors where user_id = d), 'the diver is not suspended with the note';
+  assert (select status = 'private' and rejected_at is not null from public.dive_sites where id = pend), 'the place in review was not rejected';
+  assert (select status = 'rejected' from public.site_edits where id = e), 'the open suggestion was not rejected';
+  assert (select status = 'closed' from public.reports where id = r), 'the open report was not closed';
+  assert (select status = 'active' from public.dive_sites where id = pub), 'a public place changed';
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  assert test.refuses(format('select public.admin_suspend_diver(%L)', d), '55000'), 'a suspended diver suspended again, not 55000';
+  perform public.admin_reinstate_diver(d);
+  perform test.as_owner();
+  assert (select suspended_at is null and note = 'repeat spam' from public.contributors where user_id = d), 'the diver is not reinstated, or the note went';
+  assert (select status = 'private' from public.dive_sites where id = pend), 'reinstating brought the rejected place back';
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  assert test.refuses(format('select public.admin_reinstate_diver(%L)', d), '55000'), 'a diver who is not suspended reinstated, not 55000';
+  perform test.as_owner();
+end $$;
+
 -- ─── The admin's own writes (Task 3) ─────────────────────────────────────────────────────
 
 \echo case: closing a research note
