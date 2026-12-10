@@ -7,8 +7,9 @@ import { makeStyles } from '../../theme/styles';
 import type { AdminRefusal } from '../../cloud/admin';
 
 /**
- * **The one-line state message** of the admin area: a loading line, an empty list, a refusal in
- * its words. `text` is always the area's own sentence — never anything the server said. With
+ * **The one-line state message** of the admin area, the board's line note: a bordered box at the
+ * top of a pane, ink on the ground, left-aligned — a loading line, an empty list, a refusal in its
+ * words. `text` is always the area's own sentence — never anything the server said. With
  * `onRetry` it carries *Try again*, which is how a read that could not reach the server is run
  * again.
  */

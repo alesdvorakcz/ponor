@@ -1,9 +1,10 @@
 import { Pressable, Text, View, useColorScheme } from 'react-native';
 
+import { AdminGlyph } from './AdminGlyph';
 import { ADMIN_VIEWS, type AdminView } from '../../domain/adminRoute';
 import { t, useT } from '../../i18n';
 import { pressedStyle } from '../../theme/pressed';
-import { resolveScheme } from '../../theme/resolve';
+import { resolveScheme, themeFor } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 
 export interface AdminRailProps {
@@ -20,7 +21,9 @@ export interface AdminRailProps {
  */
 export function AdminRail({ view, onSelect, onBack, counts }: AdminRailProps) {
   useT();
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const scheme = resolveScheme(useColorScheme());
+  const styles = makeStyles(scheme);
+  const ink = themeFor(scheme);
   return (
     <View style={styles.adminRail} accessibilityRole="navigation" accessibilityLabel={t('admin.rail.spoken')}>
       <View>
@@ -41,7 +44,10 @@ export function AdminRail({ view, onSelect, onBack, counts }: AdminRailProps) {
                 accessibilityLabel={t(`admin.rail.${entry}`)}
                 accessibilityState={{ selected }}
               >
-                <Text style={styles.adminRailRowLabel}>{t(`admin.rail.${entry}`)}</Text>
+                <AdminGlyph name={entry} color={selected ? ink.fg : ink.fgMuted} />
+                <Text style={selected ? styles.adminRailRowLabelSelected : styles.adminRailRowLabel}>
+                  {t(`admin.rail.${entry}`)}
+                </Text>
                 {count !== undefined && <Text style={styles.adminRailRowCount}>{t('admin.rail.count', { count })}</Text>}
               </Pressable>
             );
@@ -49,12 +55,13 @@ export function AdminRail({ view, onSelect, onBack, counts }: AdminRailProps) {
         </View>
       </View>
       <Pressable
-        style={pressedStyle(styles, 'row', styles.adminRailRow)}
+        style={pressedStyle(styles, 'row', [styles.adminRailRow, styles.adminRailBack])}
         onPress={onBack}
         accessibilityRole="button"
         accessibilityLabel={t('admin.rail.back')}
       >
-        <Text style={styles.adminRailRowLabel}>{t('admin.rail.back')}</Text>
+        <AdminGlyph name="back" color={ink.fgMuted} />
+        <Text style={styles.adminRailBackLabel}>{t('admin.rail.back')}</Text>
       </Pressable>
     </View>
   );

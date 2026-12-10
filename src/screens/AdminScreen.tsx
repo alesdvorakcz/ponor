@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isAdmin, type AdminRefusal } from '../cloud/admin';
 import { useAuthSession } from '../cloud/useAuthSession';
+import { AdminOverlayContext, AdminOverlayHost, createOverlayStore } from '../components/admin/AdminOverlay';
 import { AdminLine } from '../components/admin/AdminLine';
 import { AdminRail } from '../components/admin/AdminRail';
 import { adminParams, parseAdminParams, type AdminItemRef, type AdminView } from '../domain/adminRoute';
@@ -27,6 +28,12 @@ export interface AdminSlotContext {
   open(item: AdminItemRef | null): void;
   /** Tells the rail the number to show beside a view's row. */
   setCount(view: AdminView, count: number | undefined): void;
+  /**
+   * A counter the list reads (put it in its `useAdminQuery` deps) to refetch after a pane acted:
+   * the pane calls `changed()` once its act went through, and `version` goes up by one.
+   */
+  version: number;
+  changed(): void;
 }
 
 /** The list column and the item pane. Each list and pane arrives as its own task mounts it. */
@@ -132,8 +139,15 @@ function Area({ renderList, renderItem }: AdminSlots) {
   const styles = makeStyles(resolveScheme(useColorScheme()));
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ view?: string; item?: string }>();
-  const { view, item } = parseAdminParams(params);
+  const rawView = Array.isArray(params.view) ? params.view[0] : params.view;
+  const rawItem = Array.isArray(params.item) ? params.item[0] : params.item;
+  // Parsed on the strings, so `item` is the same object until the address changes: a pane can put
+  // it in a `useAdminQuery` deps list without refetching whenever the area re-renders.
+  const { view, item } = useMemo(() => parseAdminParams({ view: rawView, item: rawItem }), [rawView, rawItem]);
+  const itemKey = adminParams(view, item).item ?? 'none';
   const [counts, setCounts] = useState<Partial<Record<AdminView, number>>>({});
+  const [version, setVersion] = useState(0);
+  const [overlay] = useState(createOverlayStore);
 
   const select = useCallback((next: AdminView) => router.setParams(adminParams(next, null)), []);
   const context = useMemo<AdminSlotContext>(
@@ -143,15 +157,24 @@ function Area({ renderList, renderItem }: AdminSlots) {
       open: (next) => router.setParams(adminParams(view, next)),
       setCount: (which, count) =>
         setCounts((before) => (before[which] === count ? before : { ...before, [which]: count })),
+      version,
+      changed: () => setVersion((n) => n + 1),
     }),
-    [view, item],
+    [view, item, version],
   );
 
   return (
     <View style={[styles.adminScreen, { paddingTop: screenTopInset(insets.top) }]}>
-      <AdminRail view={view} onSelect={select} onBack={goToLogbook} counts={counts} />
-      <View style={styles.adminList}>{renderList?.(context)}</View>
-      <View style={styles.adminItem}>{renderItem?.(context)}</View>
+      <AdminOverlayContext.Provider value={overlay}>
+        <AdminRail view={view} onSelect={select} onBack={goToLogbook} counts={counts} />
+        <View style={styles.adminList}>{renderList?.(context)}</View>
+        {/* Keyed by the item, so a pane never carries one item's state (a half-typed note, an open
+            dialog) over to the next. */}
+        <View style={styles.adminItem} key={itemKey}>
+          {renderItem?.(context)}
+        </View>
+        <AdminOverlayHost store={overlay} />
+      </AdminOverlayContext.Provider>
     </View>
   );
 }

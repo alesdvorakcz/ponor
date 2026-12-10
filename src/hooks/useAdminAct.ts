@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 
-import { AdminCallError, refusalOf, type AdminRefusal } from '../cloud/admin';
+import { refusalOf, type AdminRefusal } from '../cloud/admin';
 import { cloud } from '../cloud/supabase';
 import { AdminGateContext, endsTheSession } from './adminGate';
 
@@ -47,7 +47,7 @@ export function useAdminAct(): AdminAct {
       await act(cloud.client);
       return true;
     } catch (error) {
-      const why = error instanceof AdminCallError ? error.refusal : refusalOf(error);
+      const why = refusalOf(error);
       if (mounted.current) setRefusal(why);
       if (endsTheSession(why)) gateRef.current(why);
       return false;

@@ -1249,6 +1249,7 @@ describe('the app content column', () => {
     'adminRailRow',
     'adminPill',
     'adminGate',
+    'adminLineBox',
     'action',
     'centerFill',
     'searchDock',

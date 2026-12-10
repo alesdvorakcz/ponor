@@ -1,10 +1,11 @@
-import { type ReactNode } from 'react';
+import { useContext, useEffect, type ReactNode } from 'react';
 import { Pressable, Text, View, useColorScheme } from 'react-native';
 
 import { t, useT } from '../../i18n';
 import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
+import { AdminOverlayContext } from './AdminOverlay';
 
 export interface AdminDialogProps {
   title: string;
@@ -18,11 +19,29 @@ export interface AdminDialogProps {
 
 /**
  * **A confirmation as the board draws it**: a centred dialog on the `sheet` token over the
- * `scrim` (*Merge*, *Reject*, *Hide*, *Suspend*). `children` carries what the act needs besides
- * words (a note field). While `busy` both buttons are disabled, so a press during the call cannot
- * start a second one.
+ * `scrim` (*Merge*, *Reject*, *Hide*, *Suspend*). **Render it from the pane, wherever the pane
+ * likes**: inside the area it draws itself over the whole area (rail, list and item), through
+ * `AdminOverlayContext`, so nothing behind it can be pressed while it is open; it goes away when
+ * the pane stops rendering it. `children` carries what the act needs besides words (a note
+ * field) and stays live, since the pane re-renders it. While `busy` both buttons are disabled.
+ * Outside an area (no host) it draws in place.
  */
-export function AdminDialog({ title, text, children, confirm, onConfirm, onCancel, busy }: AdminDialogProps) {
+export function AdminDialog(props: AdminDialogProps) {
+  const store = useContext(AdminOverlayContext);
+  const body = <DialogBody {...props} />;
+  useEffect(() => {
+    store?.set(body);
+  });
+  useEffect(
+    () => () => {
+      store?.set(null);
+    },
+    [store],
+  );
+  return store === null ? body : null;
+}
+
+function DialogBody({ title, text, children, confirm, onConfirm, onCancel, busy }: AdminDialogProps) {
   useT();
   const styles = makeStyles(resolveScheme(useColorScheme()));
   return (

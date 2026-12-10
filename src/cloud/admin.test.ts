@@ -70,6 +70,9 @@ describe('refusalOf', () => {
     ['22001', 'invalid'],
     ['42703', 'invalid'],
     ['22P02', 'invalid'],
+    ['PGRST301', 'signedOut'],
+    ['PGRST302', 'signedOut'],
+    ['PGRST303', 'signedOut'],
     ['PGRST202', 'unreachable'],
   ])('maps %s to %s', (code, refusal) => {
     expect(refusalOf({ code })).toBe(refusal);
@@ -79,6 +82,10 @@ describe('refusalOf', () => {
     expect(refusalOf(new Error('Network request failed'))).toBe('unreachable');
     expect(refusalOf(null)).toBe('unreachable');
     expect(refusalOf('boom')).toBe('unreachable');
+  });
+
+  it('keeps the refusal of an error that is already an AdminCallError', () => {
+    expect(refusalOf(new AdminCallError('admin_x', { code: '42501' }))).toBe('notAdmin');
   });
 
   it('reads the code before the HTTP status', () => {

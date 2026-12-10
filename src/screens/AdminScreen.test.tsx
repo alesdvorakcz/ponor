@@ -7,7 +7,9 @@ import { Text } from 'react-native';
 
 import { useAuthSession } from '../cloud/useAuthSession';
 import { AdminCallError } from '../cloud/admin';
+import { AdminDialog } from '../components/admin/AdminDialog';
 import { useAdminAct } from '../hooks/useAdminAct';
+import { useAdminQuery } from '../hooks/useAdminQuery';
 import { useWideLayout } from '../hooks/useWideLayout';
 import { setActiveLanguage } from '../i18n';
 import AdminScreen from './AdminScreen';
@@ -178,6 +180,67 @@ describe('the area', () => {
     expect(screen.queryByLabelText('Waiting')).toBeNull();
   });
 
+  it('drops to the gate when a read is refused 42501', async () => {
+    await render(<AdminScreen renderList={() => createElement(ReadProbe, { code: '42501' })} />);
+    await waitFor(() => expect(screen.getByText('This page is for Ponor’s admin.')).toBeTruthy());
+    expect(screen.queryByLabelText('Waiting')).toBeNull();
+  });
+
+  it('shows Sign in when the admin question itself is refused 28000', async () => {
+    mockRpc.mockResolvedValue({ data: null, error: { code: '28000' } });
+    await render(<AdminScreen />);
+    await waitFor(() => expect(screen.getByText('Sign in to open the admin area.')).toBeTruthy());
+    expect(screen.queryByText('Try again')).toBeNull();
+  });
+
+  it('hands a pane the same item object until the address changes, and a counter for the list', async () => {
+    mockParams = { view: 'divers', item: 'diver:0192f3c0-1111-7000-8000-000000000001' };
+    const items = new Set<unknown>();
+    let changed: () => void = () => {};
+    let version = -1;
+    await render(
+      <AdminScreen
+        renderList={(c) => {
+          version = c.version;
+          return createElement(Text, null, 'list');
+        }}
+        renderItem={(c) => {
+          items.add(c.item);
+          changed = c.changed;
+          return createElement(Text, null, 'item');
+        }}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText('item')).toBeTruthy());
+    await act(async () => changed());
+    await act(async () => changed());
+    expect(version).toBe(2);
+    expect(items.size).toBe(1);
+  });
+
+  it('draws a pane’s dialog over the whole area, and removes it when the pane stops', async () => {
+    let close: () => void = () => {};
+    await render(<AdminScreen renderItem={() => createElement(DialogPane, { register: (f: () => void) => (close = f) })} />);
+    await waitFor(() => expect(screen.getByText('Merge these?')).toBeTruthy());
+    // It is drawn after the rail and the list, as the host's last child, not inside the pane.
+    expect(screen.getByLabelText('Merge')).toBeTruthy();
+    await act(async () => close());
+    expect(screen.queryByText('Merge these?')).toBeNull();
+  });
+
+  it('starts the item pane afresh when the item changes', async () => {
+    mockParams = { view: 'divers', item: 'diver:0192f3c0-1111-7000-8000-000000000001' };
+    const mounts: string[] = [];
+    const view = () => (
+      <AdminScreen renderItem={(c) => createElement(MountProbe, { id: c.item?.id ?? 'none', mounts })} />
+    );
+    const t = await render(view());
+    await waitFor(() => expect(mounts).toHaveLength(1));
+    mockParams = { view: 'divers', item: 'diver:0192f3c0-2222-7000-8000-000000000002' };
+    await t.rerender(view());
+    await waitFor(() => expect(mounts).toHaveLength(2));
+  });
+
   it('stays in the area when an act is refused for something else', async () => {
     await render(<AdminScreen renderList={() => createElement(ActProbe, { code: '55000' })} />);
     await waitFor(() => expect(screen.getByLabelText('act')).toBeTruthy());
@@ -200,4 +263,35 @@ function ActProbe({ code }: { code: string }) {
     accessibilityLabel: 'act',
     onPress: () => void run(() => Promise.reject(new AdminCallError('admin_x', { code }))),
   });
+}
+
+function ReadProbe({ code }: { code: string }) {
+  useAdminQuery(() => Promise.reject(new AdminCallError('admin_x', { code })), []);
+  return null;
+}
+
+function DialogPane({ register }: { register(close: () => void): void }) {
+  const { useState } = jest.requireActual<typeof import('react')>('react');
+  const [open, setOpen] = useState(true);
+  register(() => setOpen(false));
+  return open
+    ? createElement(AdminDialog, {
+        title: 'Merge these?',
+        text: 'No undo.',
+        confirm: 'Merge',
+        onConfirm: () => {},
+        onCancel: () => {},
+        busy: false,
+      })
+    : null;
+}
+
+function MountProbe({ id, mounts }: { id: string; mounts: string[] }) {
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
+  useEffect(() => {
+    mounts.push(id);
+    // On mount only: a pane that is not remounted would not record the second item.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
 }

@@ -56,11 +56,17 @@ export type AdminRefusal = 'notAdmin' | 'signedOut' | 'gone' | 'changed' | 'inva
  * got the function yet) are all `unreachable`.
  */
 export function refusalOf(error: unknown): AdminRefusal {
+  // A call that has already been mapped (`AdminCallError`) carries its refusal and no `code`.
+  if (error instanceof AdminCallError) return error.refusal;
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
   switch (code) {
     case '42501':
       return 'notAdmin';
     case '28000':
+    // PostgREST's own JWT answers: a missing, malformed or expired token is a session that ended.
+    case 'PGRST301':
+    case 'PGRST302':
+    case 'PGRST303':
       return 'signedOut';
     case 'P0002':
       return 'gone';
