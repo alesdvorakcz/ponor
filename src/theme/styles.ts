@@ -4959,6 +4959,51 @@ function build(scheme: ColorScheme) {
     disclosureChevronExpanded: {
       transform: [{ rotate: '225deg' }],
     },
+    // **The row marks** (#5, §0.6): what a press does is said by the mark after the value — › opens
+    // a page, ↗ leaves the app, ⌄ (`disclosureChevron`) folds in place. › is the same drawn L as the
+    // chevron, turned to point right; the line size is for a pill or a mono line. `RowMark` owns them.
+    pageMark: {
+      width: 9,
+      height: 9,
+      borderRightWidth: 2,
+      borderBottomWidth: 2,
+      borderRightColor: theme.fgMuted,
+      borderBottomColor: theme.fgMuted,
+      marginLeft: 10,
+      transform: [{ rotate: '-45deg' }],
+    },
+    pageMarkLine: {
+      width: 7,
+      height: 7,
+      borderRightWidth: 1.6,
+      borderBottomWidth: 1.6,
+      borderRightColor: theme.fgMuted,
+      borderBottomColor: theme.fgMuted,
+      marginLeft: 6,
+      transform: [{ rotate: '-45deg' }],
+    },
+    outsideMark: { width: 14, height: 14, marginLeft: 10 },
+    outsideMarkLine: { width: 14, height: 14, marginLeft: 6 },
+    // A source row's ↗ sits after the row's own 12 pt gap, so the mark's 10 pt margin is taken back.
+    sourceRowMark: { marginLeft: -10 },
+    // **Pressed fills** (#5, §0.6): a row on `bg` takes `surface`, a card on `surface` takes
+    // `border`, a bordered pill takes `surface`, an inverted control or a bare glyph dims.
+    pressedRow: { backgroundColor: theme.surface },
+    pressedCard: { backgroundColor: theme.border },
+    pressedPill: { backgroundColor: theme.surface },
+    pressedDim: { opacity: 0.7 },
+    // **Acts are bordered pills** (#5): wrapping, 8 apart, at the content inset, no hairline above.
+    pillRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: 8,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    outlinePillBoxed: outlinePillBox,
+    outlinePillShape: { ...outlinePill, flexDirection: 'row' },
+    outlinePillLabelBoxed: outlinePillLabel,
+    outlinePillLabelQuiet: { ...outlinePillLabel, color: theme.fgMuted },
     formGroupBody: {
       paddingBottom: 16,
     },
@@ -6196,12 +6241,6 @@ function build(scheme: ColorScheme) {
     sourceRowMeta: {
       fontFamily: fonts.mono,
       fontSize: 11,
-      color: theme.fgMuted,
-    },
-    // The ↗'s size and ink, read by the drawing (`SourcesSection`), never painted from elsewhere.
-    sourceRowLink: {
-      width: 14,
-      height: 14,
       color: theme.fgMuted,
     },
     // **The credit** at the foot of a site's or a centre's page: muted mono 11.5 lines on a

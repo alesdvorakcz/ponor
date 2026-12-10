@@ -679,6 +679,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
         sources={details?.sources ?? []}
         credit={creditLines({ details, source: site.source, offlineCopyAt })}
         styles={styles}
+        scheme={scheme}
       />
     </View>
   );

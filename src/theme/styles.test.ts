@@ -1326,6 +1326,8 @@ describe('the app content column', () => {
     'formFeaturesMorePill',
     // ...and as *+ Add your gear* (#58), inside the *My gear* field, which is on the column.
     'formGearAddFirstPill',
+    // ...and the shared act pill (#5, `OutlinePill`): the same pill's 14 pt is inside it, not a column.
+    'outlinePillShape',
     // The *New dive site* page's position card (issue #19): `detailMapCard`'s own frame, whose
     // padding is a distance inside the card and whose margin is the column.
     'newPlacePositionCard',
