@@ -208,6 +208,20 @@ export function liftedBottomInset(safeAreaBottom: number, gap: number, keyboardS
 export const RMV_SPARK_STEPS = 6;
 
 /**
+ * **How many cells a depth-band bar is divided into** (`DepthBandChart`,
+ * components/DepthBandChart.tsx) — `RMV_SPARK_STEPS`'s twin, for the same reason and exported
+ * for the same one: the component counts the painted cells, the sheet sizes the track they sit
+ * in, and those two are one fact.
+ *
+ * A bar's length is the **count** of one sheet-defined cell (`statsBandCell`), never a width
+ * composed at render: an inline `{ width: count / max * 100 }` is the data-sized style
+ * `unexpectedGraphics` reports and §4.1 refuses. The busiest band fills every cell and a band
+ * with any dives at all gets at least one, so a band that was dived in never looks like one
+ * that was not. Twenty-four is enough for a shape beside a figure that carries the exact count.
+ */
+export const BAND_BAR_STEPS = 24;
+
+/**
  * **How tall the dive profile's plot is, in points** (`DepthProfile`,
  * components/DepthProfile.tsx) — the one number the sheet and the drawing both have to agree
  * on, and `RMV_SPARK_STEPS` above is exported for exactly the same reason.
@@ -2474,6 +2488,162 @@ function build(scheme: ColorScheme) {
       width: 5,
       height: RMV_SPARK_CELL,
       backgroundColor: theme.fgMuted,
+    },
+    // **The Stats tab's year-by-year screen** (#4): a line under the title, year chips, tiles, a
+    // count per depth band and a country list. Built from the tokens and shared definitions
+    // above; the measures are the design board's *New values to tokenise*.
+    //
+    // The line under the title (the currency, and the refresher): mono, muted. Sentences under
+    // a figure keep `statsCaption`'s treatment instead.
+    statsLine: {
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      color: theme.fgMuted,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    // The year chips. A chip is the 48 dp target (§0.5) around a 36 pill — the day strip's
+    // split — so `statsChip` is the pressable and `statsChipPill` the thing seen. The pill is
+    // `valuePill`'s shape, `surface` at rest and `selectedFill` when chosen; the label is
+    // `actionPillLabel`, `selectedInk` when chosen.
+    statsChipRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    statsChip: {
+      minHeight: 48,
+      minWidth: 48,
+      justifyContent: 'center',
+    },
+    statsChipPill: {
+      minHeight: 36,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 14,
+      borderRadius: 999,
+      backgroundColor: theme.surface,
+    },
+    statsChipPillChosen: selectedFill,
+    statsChipLabel: actionPillLabel,
+    statsChipLabelChosen: selectedInk,
+    // The tiles: rows of equal cards on `surface`, the figure in mono and its unit beside it in
+    // the sans face. Ink, not depth colour — a tile's depth is an aggregate (§0.1, §10).
+    statsTiles: {
+      gap: 12,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    statsTileRow: {
+      flexDirection: 'row',
+      gap: 12,
+    },
+    statsTile: {
+      flex: 1,
+      backgroundColor: theme.surface,
+      borderRadius: 12,
+      padding: 16,
+      gap: 6,
+    },
+    statsTileLabel: {
+      fontFamily: fonts.mono,
+      fontSize: 10.5,
+      color: theme.fgMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 1.5,
+    },
+    statsTileFigure: {
+      fontFamily: fonts['mono-medium'],
+      fontSize: 20,
+      fontVariant: ['tabular-nums'],
+      color: theme.fg,
+    },
+    statsTileUnit: {
+      fontFamily: fonts.sans,
+      fontSize: 13.5,
+      color: theme.fgMuted,
+    },
+    // A band's row: range, bar, count. The bar is `BAND_BAR_STEPS` equal cells in a track; a
+    // painted one takes the band's colour composed at the call site (`DepthLegend`'s rule — the
+    // colour depends on the band as well as the scheme), the rest stay clear. The first and last
+    // painted cells round the bar's ends.
+    statsBandRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: CONTENT_INSET,
+      paddingVertical: 6,
+    },
+    statsBandLabel: {
+      width: 58,
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      color: theme.fgMuted,
+    },
+    statsBandTrack: {
+      flex: 1,
+      flexDirection: 'row',
+      height: 8,
+    },
+    statsBandCell: {
+      flex: 1,
+      height: 8,
+    },
+    statsBandCellFirst: {
+      borderTopStartRadius: 999,
+      borderBottomStartRadius: 999,
+    },
+    statsBandCellLast: {
+      borderTopEndRadius: 999,
+      borderBottomEndRadius: 999,
+    },
+    statsBandCount: {
+      width: 26,
+      textAlign: 'right',
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      fontVariant: ['tabular-nums'],
+      color: theme.fg,
+    },
+    // A country's row: the name in the sans face, its dive count in mono, and what follows
+    // smaller and muted.
+    statsCountryRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      paddingVertical: 12,
+      paddingHorizontal: CONTENT_INSET,
+    },
+    statsCountryName: {
+      flexShrink: 1,
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      color: theme.fg,
+    },
+    statsCountryCount: {
+      fontFamily: fonts.mono,
+      fontSize: 15,
+      fontVariant: ['tabular-nums'],
+      color: theme.fg,
+    },
+    statsCountryRest: {
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      color: theme.fgMuted,
+    },
+    // `statsSectionTitle`'s label with the clearances this screen's sections take: 18 above and
+    // 8 below the bands, 24 above and 6 below the countries.
+    statsSectionLabel: {
+      ...clusterLabel,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 18,
+      paddingBottom: 8,
+    },
+    statsSectionLabelCountries: {
+      ...clusterLabel,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 24,
+      paddingBottom: 6,
     },
     // ------------------------------------------------------------------------------------
     // The search screen (SearchScreen.tsx — DESIGN.md §3, measured off iOS 26 Messages)

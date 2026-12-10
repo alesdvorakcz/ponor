@@ -1273,6 +1273,8 @@ describe('the app content column', () => {
     'infoCard',
     'infoNote',
     'formChip',
+    // The Stats tab's year chip (#4): the label's air inside the pill, inside its 48 dp box.
+    'statsChipPill',
     // A tile is the same control drawn as a tile (issue #6): its padding is inside the tile.
     'formTile',
     // ...and the empty slot of a short tile row, which carries the tile's padding to keep its width.
