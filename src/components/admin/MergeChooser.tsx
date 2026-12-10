@@ -139,13 +139,12 @@ export function MergeChooser({ kind, placeId, nearby, name, placeStatus, dives, 
       setLine(t('admin.merge.notDone', { why: t('admin.merge.survivor') }));
       return;
     }
-    if (status === 'merged' || status === 'hidden') {
-      onGone?.(t('admin.merge.notDone', { why: t(`admin.place.why.${status}`) }));
-      return;
-    }
-    setLine(
-      t('admin.merge.notDone', { why: t(status === 'active' ? 'admin.place.why.public' : 'admin.place.why.changed') }),
-    );
+    const why = status === 'merged' ? 'merged' : status === 'hidden' ? 'hidden' : status === 'active' ? 'public' : 'changed';
+    const line = t('admin.merge.notDone', { why: t(`admin.place.why.${why}`) });
+    // Gone from the pane that opened the chooser: a place in review is anything but still in review;
+    // a public one only merged or hidden.
+    if (placeStatus === 'pending' || why === 'merged' || why === 'hidden') onGone?.(line);
+    else setLine(line);
   }
 
   const radio = (id: string, label: string, sub: string, on: boolean, chosen: Pick) => (
