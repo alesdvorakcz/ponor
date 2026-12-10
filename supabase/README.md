@@ -1490,9 +1490,12 @@ then go in the order a fresh install has them.
 
 **The word list is a separate paste, and not in this repository**: published, it would tell anyone which
 words to avoid. File 12 creates `flagged_words` empty, and until the list is pasted the filter flags
-nothing. The owner keeps a starter list, English and Czech, outside the repository, reads it through
-first, and pastes it after this section; from then on he edits the list in Studio (`flagged_words`:
-`word`, and `lang` for his own reference). A word is a stem: it flags a text in which a word starts with
+nothing. The owner keeps the list, English and Czech, in a private repository, as one file that is the
+list: he edits it there and pastes the whole file, after this section. A paste makes `flagged_words`
+(`word`, and `lang` for his own reference) hold exactly the file's words — it adds the new ones, deletes
+the ones the file no longer holds, and corrects a changed `lang` — so a second paste changes nothing, and a
+word listed twice fails the paste and changes nothing. **The list is not edited in Studio**: the next paste
+deletes a word added there. A word is a stem: it flags a text in which a word starts with
 it, whatever the case and the accents. The filter matches the whole list as one pattern, so a list of
 thousands of stems costs a push little. A list far bigger than that (a pattern past 70,000–100,000
 characters) is more than Postgres compiles: then every text counts as flagged, so every trusted diver's

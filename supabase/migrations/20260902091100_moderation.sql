@@ -12,7 +12,7 @@
 --   moderation.text_flagged(text)
 --                          the same for one text
 --   moderation.place_flagged(jsonb)
---                          the same over the eight text fields a place has
+--                          the same over every text a place has
 --   moderation.caller_suspended()
 --                          the caller's own suspension (`contributors.suspended_at`, file 10)
 --   report_place(...)      the diver's one new call: report a public place
@@ -86,8 +86,8 @@ create unique index if not exists reports_one_open
   on public.reports (reported_by, kind, target_id)
   where status = 'open';
 
--- The list is data, not schema: the table is created empty and the owner pastes the starter list
--- kept outside this repository. Every table carries both timestamps (schemaParity), this one too.
+-- The list is data, not schema: the table is created empty and the owner pastes the list he keeps
+-- in a private repository. Every table carries both timestamps (schemaParity), this one too.
 create table if not exists public.flagged_words (
   word text primary key,
   lang text,

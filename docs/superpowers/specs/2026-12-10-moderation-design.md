@@ -122,7 +122,9 @@ file 4 `sync_rpcs`, file 5 `site_edits`, file 6 `catalogue_rpcs`, file 10 `revie
 - **`flagged_words`** — the list: `word text primary key`, `lang text`, `created_at`. RLS on, no policy, closed to
   clients; the admin edits it in Studio. **The list is data, not schema** (my call): the migration creates the
   table empty, and the owner pastes a starter list (English and Czech) kept outside the public repo
-  (`.superpowers/kept/issue-57/`); tests insert their own words.
+  (`.superpowers/kept/issue-57/`); tests insert their own words. *(Changed before the merge, the owner's call:
+  the list lives in his private repository as one file, pasted whole so the table matches it, and is not
+  edited in Studio — DESIGN.md §10.)*
 - **`contributors.suspended_at timestamptz`** — added (`add column if not exists`). Null: not suspended. The
   admin's `note` there says why, in his own words.
 
