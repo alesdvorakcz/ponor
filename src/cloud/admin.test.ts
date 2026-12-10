@@ -242,6 +242,30 @@ describe('the calls', () => {
     expect(place.facts).toHaveLength(1);
   });
 
+  it('reads a fact’s source as research stores it: an object with a url and maybe a name', async () => {
+    const { client } = scripted([
+      {
+        data: {
+          kind: 'site',
+          id: ID,
+          facts: [
+            { field: 'max_depth_m', value: 38, source: { n: 1, kind: 'article', url: 'https://example.com/a', final_url: 'https://www.example.org/b' }, evidence_check: 'found', scope: 'site', published: true },
+            { field: 'name', value: 'X', source: { n: 2, url: 'not a url', name: 'A guide' }, evidence_check: 'unchecked', scope: 'site', published: false },
+            { field: 'entry', value: ['boat'], source: 'plain', evidence_check: null, scope: null, published: false },
+            { field: 'other', value: 1, source: 7, evidence_check: null, scope: null, published: false },
+          ],
+        },
+      },
+    ]);
+    const { facts } = await fetchPlace(client, 'site', ID);
+    expect(facts.map((fact) => [fact.source, fact.sourceName])).toEqual([
+      ['https://www.example.org/b', null],
+      ['not a url', 'A guide'],
+      ['plain', null],
+      [null, null],
+    ]);
+  });
+
   it('searches with the server arguments and maps hit kinds', async () => {
     const { client, calls } = scripted([
       { data: [{ kind: 'centre', id: ID, name: 'C', status: 'active', country: null, latitude: 1, longitude: 2, dives: 4, creator_email: null, merged_into_name: null }] },

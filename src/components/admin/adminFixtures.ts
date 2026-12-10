@@ -1,4 +1,4 @@
-import type { AdminPlace, QueueItem } from '../../cloud/admin';
+import type { AdminPlace, QueueItem, ResearchNote, ResearchPage } from '../../cloud/admin';
 
 /** Test fixtures for the admin panes: invented places, divers and addresses only. */
 
@@ -74,6 +74,37 @@ export function aQueueItem(over: Partial<QueueItem> = {}): QueueItem {
     position: { latitude: 43.0571, longitude: 16.2318 },
     researchRequestedAt: null,
     placeStatus: null,
+    ...over,
+  };
+}
+
+export const NOTE_ID = '0192f3c0-6666-7000-8000-000000000006';
+export const OTHER_NOTE_ID = '0192f3c0-7777-7000-8000-000000000007';
+export const IDENTITY_NOTE_ID = '0192f3c0-8888-7000-8000-000000000008';
+
+export function aResearchNote(over: Partial<ResearchNote> = {}): ResearchNote {
+  return {
+    id: NOTE_ID,
+    kind: 'position',
+    note: 'The pin sits on the harbour wall; a club page puts the wreck 400 m north-east.',
+    researchedAt: '2026-12-05T09:00:00Z',
+    siteId: SITE_ID,
+    name: 'Rt Example',
+    country: 'HR',
+    position: { latitude: 43.0571, longitude: 16.2318 },
+    ...over,
+  };
+}
+
+export function aResearchPage(over: Partial<ResearchPage> = {}): ResearchPage {
+  return {
+    total: 1,
+    byKind: { name: 41, position: 26, conflict: 327, unconfirmed: 728 },
+    byCountry: [
+      { country: 'HR', n: 900 },
+      { country: 'GR', n: 222 },
+    ],
+    items: [aResearchNote()],
     ...over,
   };
 }

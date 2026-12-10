@@ -4,6 +4,8 @@ import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { renderAdminItem, renderAdminList } from './adminPanes';
 import { PlaceReview } from './PlaceReview';
 import { ReportReview } from './ReportReview';
+import { ResearchListView } from './ResearchList';
+import { ResearchNoteReview } from './ResearchNote';
 import { SuggestionReview } from './SuggestionReview';
 import { WaitingListView } from './WaitingList';
 
@@ -29,6 +31,13 @@ describe('the area’s panes', () => {
     expect(isValidElement(suggestion) && suggestion.type).toBe(SuggestionReview);
     const report = renderAdminItem(ctx({ item: { kind: 'report', placeKind: 'center', id: 'y' } }));
     expect(isValidElement(report) && report.type).toBe(ReportReview);
+  });
+  it('mounts Research’s list, and a research note for an opened note', () => {
+    const list = renderAdminList(ctx({ view: 'research' }));
+    expect(isValidElement(list) && list.type).toBe(ResearchListView);
+    const pane = renderAdminItem(ctx({ view: 'research', item: { kind: 'note', id: 'n', siteId: 's' } }));
+    expect(isValidElement(pane) && pane.type).toBe(ResearchNoteReview);
+    expect(renderAdminItem(ctx({ view: 'research' }))).toBeNull();
   });
   it('mounts nothing for a view or an item that has no pane yet', () => {
     expect(renderAdminList(ctx({ view: 'divers' }))).toBeNull();

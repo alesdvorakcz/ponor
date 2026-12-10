@@ -156,7 +156,10 @@ export interface ResearchPage {
 export interface PlaceFact {
   field: string;
   value: unknown;
+  /** The address of the page the value came from (the page research landed on, else the one it named). */
   source: string | null;
+  /** The name research gave the source, when it gave one. */
+  sourceName: string | null;
   evidenceCheck: string | null;
   scope: string | null;
   published: boolean;
@@ -301,6 +304,14 @@ function queueItem(row: Json): QueueItem[] {
   ];
 }
 
+/** A fact's source is research's own object (`{ n, kind, url, final_url, … }`); a bare string is an address. */
+function factSource(source: unknown): { source: string | null; sourceName: string | null } {
+  if (typeof source === 'string') return { source, sourceName: null };
+  const root = asObject(source);
+  if (root === null) return { source: null, sourceName: null };
+  return { source: str(root.final_url) ?? str(root.url), sourceName: str(root.name) ?? str(root.title) };
+}
+
 function researchNote(row: Json): ResearchNote[] {
   const id = str(row.id);
   const siteId = str(row.site_id);
@@ -375,7 +386,7 @@ function adminPlace(data: unknown): AdminPlace {
             {
               field,
               value: row.value ?? null,
-              source: str(row.source),
+              ...factSource(row.source),
               evidenceCheck: str(row.evidence_check),
               scope: str(row.scope),
               published: row.published === true,
