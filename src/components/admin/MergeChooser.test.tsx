@@ -30,7 +30,7 @@ function Harness(props: Partial<MergeChooserProps>) {
   const [store] = useState(createOverlayStore);
   return (
     <AdminOverlayContext.Provider value={store}>
-      <MergeChooser kind="site" placeId={SITE_ID} nearby={NEARBY} name="Rt Example" dives={1} mergedHere={0} onMerged={jest.fn()} onCancel={jest.fn()} {...props} />
+      <MergeChooser kind="site" placeId={SITE_ID} nearby={NEARBY} name="Rt Example" placeStatus="pending" dives={1} mergedHere={0} onMerged={jest.fn()} onCancel={jest.fn()} {...props} />
       <AdminOverlayHost store={store} />
     </AdminOverlayContext.Provider>
   );
@@ -150,6 +150,30 @@ describe('MergeChooser', () => {
     await waitFor(() => expect(screen.getByText('Not merged: the place you picked is not public (any more), so nothing was done.')).toBeTruthy());
     expect(onGone).not.toHaveBeenCalled();
     expect(screen.queryByText('Merge Rt Example into Public Wall?')).toBeNull();
+  });
+
+  it('on a public place, a 55000 with the place still public is about the one picked, and the pane stays', async () => {
+    (mergePlace as jest.Mock).mockRejectedValue(new AdminCallError('admin_merge_place', { code: '55000' }));
+    (fetchPlace as jest.Mock).mockResolvedValue(aPlace({ status: 'active' }));
+    const onGone = jest.fn();
+    await render(<Harness placeStatus="active" onGone={onGone} />);
+    await pickWall();
+    await fireEvent.press(screen.getByLabelText('Merge'));
+    await waitFor(() => expect(screen.getByText('Not merged: the place you picked is not public (any more), so nothing was done.')).toBeTruthy());
+    expect(onGone).not.toHaveBeenCalled();
+    // the pick is cleared
+    expect(screen.getByLabelText('Merge into…').props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
+  });
+
+  it('on a place in review, approved meanwhile is said, and the pane is not dropped', async () => {
+    (mergePlace as jest.Mock).mockRejectedValue(new AdminCallError('admin_merge_place', { code: '55000' }));
+    (fetchPlace as jest.Mock).mockResolvedValue(aPlace({ status: 'active' }));
+    const onGone = jest.fn();
+    await render(<Harness onGone={onGone} />);
+    await pickWall();
+    await fireEvent.press(screen.getByLabelText('Merge'));
+    await waitFor(() => expect(screen.getByText('Not merged: it is public already, so it has left the list.')).toBeTruthy());
+    expect(onGone).not.toHaveBeenCalled();
   });
 
   it('says it was merged meanwhile, and hands the line to the pane', async () => {

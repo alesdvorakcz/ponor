@@ -234,6 +234,7 @@ export function PlaceReview({ item, ctx }: { item: PlaceRef; ctx: AdminSlotConte
         placeId={item.id}
         nearby={place.nearby}
         name={placeName(place.fields)}
+        placeStatus="pending"
         dives={place.dives}
         mergedHere={place.mergedHere.length}
         head={

@@ -37,6 +37,11 @@ export interface MergeChooserProps {
   name: string | null;
   dives: number;
   mergedHere: number;
+  /**
+   * The place's status as the chooser opened: `pending` from a place in review, `active` from a public
+   * place's own pane. A 55000 refusal with the place still in that status is about the one picked.
+   */
+  placeStatus: 'pending' | 'active';
   /** What the pane shows above the chooser, as the board does: the place's header and its map. */
   head?: ReactNode;
   /** The merge went through; `moved` is how many earlier merges went along. */
@@ -61,7 +66,7 @@ interface Pick {
  * A refusal is worded from what the place is now (it was merged meanwhile, or taken back, or the one
  * picked is not public after all) — never a bare "changed".
  */
-export function MergeChooser({ kind, placeId, nearby, name, dives, mergedHere, head, onMerged, onCancel, onGone }: MergeChooserProps) {
+export function MergeChooser({ kind, placeId, nearby, name, placeStatus, dives, mergedHere, head, onMerged, onCancel, onGone }: MergeChooserProps) {
   useT();
   const styles = makeStyles(resolveScheme(useColorScheme()));
   const act = useAdminAct();
@@ -127,13 +132,20 @@ export function MergeChooser({ kind, placeId, nearby, name, dives, mergedHere, h
       return;
     }
     const status = fresh.value.status;
-    const why = status === 'merged' ? 'merged' : status === 'hidden' ? 'hidden' : status === 'active' ? 'public' : null;
-    if (why === null) {
-      // Still there and in review: the one picked is what refused.
+    if (status === placeStatus) {
+      // Still what it was: the one picked is what refused. Clear the pick and read the candidates again.
+      setPick(null);
+      if (query !== '') hits.reload();
       setLine(t('admin.merge.notDone', { why: t('admin.merge.survivor') }));
       return;
     }
-    onGone?.(t('admin.merge.notDone', { why: t(`admin.place.why.${why}`) }));
+    if (status === 'merged' || status === 'hidden') {
+      onGone?.(t('admin.merge.notDone', { why: t(`admin.place.why.${status}`) }));
+      return;
+    }
+    setLine(
+      t('admin.merge.notDone', { why: t(status === 'active' ? 'admin.place.why.public' : 'admin.place.why.changed') }),
+    );
   }
 
   const radio = (id: string, label: string, sub: string, on: boolean, chosen: Pick) => (
