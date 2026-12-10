@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useState } from 'react';
+import { Text } from 'react-native';
 
 import { AdminCallError, fetchPlace, mergePlace, searchPlaces } from '../../cloud/admin';
 import { setActiveLanguage } from '../../i18n';
@@ -29,17 +30,44 @@ function Harness(props: Partial<MergeChooserProps>) {
   const [store] = useState(createOverlayStore);
   return (
     <AdminOverlayContext.Provider value={store}>
-      <MergeChooser kind="site" placeId={SITE_ID} nearby={NEARBY} name="Rt Example" dives={1} onMerged={jest.fn()} onCancel={jest.fn()} {...props} />
+      <MergeChooser kind="site" placeId={SITE_ID} nearby={NEARBY} name="Rt Example" dives={1} mergedHere={0} onMerged={jest.fn()} onCancel={jest.fn()} {...props} />
       <AdminOverlayHost store={store} />
     </AdminOverlayContext.Provider>
   );
 }
 
+async function pickWall() {
+  await fireEvent.press(screen.getByLabelText('Public Wall'));
+  await fireEvent.press(screen.getByLabelText('Merge into Public Wall…'));
+}
+
 describe('MergeChooser', () => {
+  it('keeps the place’s own header above, and selects a candidate without asking yet', async () => {
+    await render(<Harness head={<Text>THE HEADER</Text>} />);
+    expect(screen.getByText('THE HEADER')).toBeTruthy();
+    const button = screen.getByLabelText('Merge into…');
+    expect(button.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
+    await fireEvent.press(screen.getByLabelText('Public Wall'));
+    expect(screen.getByLabelText('Public Wall').props.accessibilityState).toEqual(expect.objectContaining({ checked: true }));
+    expect(screen.queryByText(/^Merge Rt Example into/u)).toBeNull();
+    expect(screen.getByLabelText('Merge into Public Wall…').props.accessibilityState).toEqual(expect.objectContaining({ disabled: false }));
+  });
+
+  it('says a failed search is a failed search, with Try again, not that nothing matches', async () => {
+    (searchPlaces as jest.Mock).mockRejectedValueOnce(new AdminCallError('admin_search_places', { message: 'Failed to fetch' }));
+    await render(<Harness />);
+    await fireEvent.changeText(screen.getByLabelText('Search every public place'), 'wall');
+    await waitFor(() => expect(screen.getByText('Couldn’t reach the server, so nothing changed.')).toBeTruthy());
+    expect(screen.queryByText('No public place matches.')).toBeNull();
+    (searchPlaces as jest.Mock).mockResolvedValue([]);
+    await fireEvent.press(screen.getByLabelText('Try again'));
+    await waitFor(() => expect(screen.getByText('No public place matches.')).toBeTruthy());
+  });
+
   it('lists the public neighbours to pick and greys one in review with approve it first', async () => {
     await render(<Harness />);
     expect(screen.getByLabelText('Public Wall')).toBeTruthy();
-    expect(screen.getByText('380 m')).toBeTruthy();
+    expect(screen.getByText('public · 380 m')).toBeTruthy();
     const greyed = screen.getByLabelText('Other Cape · in review — approve it first to merge into it');
     expect(greyed.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
     // a press on it opens nothing
@@ -70,7 +98,7 @@ describe('MergeChooser', () => {
 
   it('asks before it merges, naming the dives and the earlier merges that go along', async () => {
     await render(<Harness dives={14} mergedHere={2} />);
-    await fireEvent.press(screen.getByLabelText('Public Wall'));
+    await pickWall();
     expect(screen.getByText('Merge Rt Example into Public Wall?')).toBeTruthy();
     expect(
       screen.getByText(
@@ -85,7 +113,7 @@ describe('MergeChooser', () => {
 
   it('says one dive, and no earlier merges, in the singular and the plain', async () => {
     await render(<Harness dives={1} />);
-    await fireEvent.press(screen.getByLabelText('Public Wall'));
+    await pickWall();
     expect(
       screen.getByText(
         'Rt Example leaves every phone that holds it. The 1 dive logged there points at Public Wall from now on, and keeps the name it was logged with. A merge cannot be undone.',
@@ -95,7 +123,7 @@ describe('MergeChooser', () => {
 
   it('says no dive when there is none', async () => {
     await render(<Harness dives={0} />);
-    await fireEvent.press(screen.getByLabelText('Public Wall'));
+    await pickWall();
     expect(screen.getByText(/No dive is logged there\./u)).toBeTruthy();
   });
 
@@ -104,7 +132,7 @@ describe('MergeChooser', () => {
     (mergePlace as jest.Mock).mockReturnValue(new Promise<number>((resolve) => (finish = resolve)));
     const onMerged = jest.fn();
     await render(<Harness onMerged={onMerged} />);
-    await fireEvent.press(screen.getByLabelText('Public Wall'));
+    await pickWall();
     await doubleTap(screen.getByLabelText('Merge'));
     expect(mergePlace).toHaveBeenCalledTimes(1);
     expect(mergePlace).toHaveBeenCalledWith({}, 'site', SITE_ID, PUBLIC_ID);
@@ -112,39 +140,57 @@ describe('MergeChooser', () => {
     expect(onMerged).toHaveBeenCalledWith(2);
   });
 
-  it('names the reason when the one picked is not public after all', async () => {
+  it('names the reason when the one picked is not public after all, and keeps the place', async () => {
     (mergePlace as jest.Mock).mockRejectedValue(new AdminCallError('admin_merge_place', { code: '55000' }));
     (fetchPlace as jest.Mock).mockResolvedValue(aPlace());
     const onGone = jest.fn();
     await render(<Harness onGone={onGone} />);
-    await fireEvent.press(screen.getByLabelText('Public Wall'));
+    await pickWall();
     await fireEvent.press(screen.getByLabelText('Merge'));
     await waitFor(() => expect(screen.getByText('Not merged: the place you picked is not public (any more), so nothing was done.')).toBeTruthy());
     expect(onGone).not.toHaveBeenCalled();
     expect(screen.queryByText('Merge Rt Example into Public Wall?')).toBeNull();
   });
 
-  it('says it was merged meanwhile, and lets the list drop it', async () => {
+  it('says it was merged meanwhile, and hands the line to the pane', async () => {
     (mergePlace as jest.Mock).mockRejectedValue(new AdminCallError('admin_merge_place', { code: '55000' }));
     (fetchPlace as jest.Mock).mockResolvedValue(aPlace({ status: 'merged' }));
     const onGone = jest.fn();
     await render(<Harness onGone={onGone} />);
-    await fireEvent.press(screen.getByLabelText('Public Wall'));
+    await pickWall();
     await fireEvent.press(screen.getByLabelText('Merge'));
-    await waitFor(() =>
-      expect(screen.getByText('Not merged: it was merged into another place meanwhile, so it has left the list.')).toBeTruthy(),
-    );
-    expect(onGone).toHaveBeenCalled();
+    await waitFor(() => expect(onGone).toHaveBeenCalledTimes(1));
+    expect(onGone).toHaveBeenCalledWith('Not merged: it was merged into another place meanwhile, so it has left the list.');
   });
 
-  it('says it is gone when the server says so', async () => {
+  it('says its creator took it back when it refused 55000 and the place is then P0002 to the admin', async () => {
+    (mergePlace as jest.Mock).mockRejectedValue(new AdminCallError('admin_merge_place', { code: '55000' }));
+    (fetchPlace as jest.Mock).mockRejectedValue(new AdminCallError('admin_place', { code: 'P0002' }));
+    const onGone = jest.fn();
+    await render(<Harness onGone={onGone} />);
+    await pickWall();
+    await fireEvent.press(screen.getByLabelText('Merge'));
+    await waitFor(() => expect(onGone).toHaveBeenCalledTimes(1));
+    expect(onGone).toHaveBeenCalledWith('Not merged: its creator took it back before you did, so it has left the list.');
+  });
+
+  it('says the refusal, not a guess, when the look at the place fails too', async () => {
+    (mergePlace as jest.Mock).mockRejectedValue(new AdminCallError('admin_merge_place', { code: '55000' }));
+    (fetchPlace as jest.Mock).mockRejectedValue(new AdminCallError('admin_place', { message: 'Failed to fetch' }));
+    await render(<Harness />);
+    await pickWall();
+    await fireEvent.press(screen.getByLabelText('Merge'));
+    await waitFor(() => expect(screen.getByText('Couldn’t reach the server, so nothing changed.')).toBeTruthy());
+    expect(screen.queryByText(/not public/u)).toBeNull();
+  });
+
+  it('says it is no longer there when the server says P0002 to the merge', async () => {
     (mergePlace as jest.Mock).mockRejectedValue(new AdminCallError('admin_merge_place', { code: 'P0002' }));
     const onGone = jest.fn();
     await render(<Harness onGone={onGone} />);
-    await fireEvent.press(screen.getByLabelText('Public Wall'));
+    await pickWall();
     await fireEvent.press(screen.getByLabelText('Merge'));
-    await waitFor(() => expect(screen.getByText('It is no longer there.')).toBeTruthy());
-    expect(onGone).toHaveBeenCalled();
+    await waitFor(() => expect(onGone).toHaveBeenCalledWith('It is no longer there.'));
   });
 
   it('cancels', async () => {
@@ -158,8 +204,10 @@ describe('MergeChooser', () => {
     setActiveLanguage('cs');
     await render(<Harness dives={5} mergedHere={3} />);
     expect(screen.getByText('Sloučit do')).toBeTruthy();
+    expect(screen.getByLabelText('Sloučit do…')).toBeTruthy();
     expect(screen.getByText(/v kontrole — nejdřív ho schvalte/u)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Public Wall'));
+    await fireEvent.press(screen.getByLabelText('Sloučit do Public Wall…'));
     expect(screen.getByText('Sloučit Rt Example do Public Wall?')).toBeTruthy();
     expect(screen.getByText(/5 ponorů, které jsou u něj zapsané, bude odteď ukazovat na Public Wall/u)).toBeTruthy();
     expect(screen.getByText(/3 místa, která do něj byla dříve sloučena, půjdou s ním\./u)).toBeTruthy();

@@ -121,7 +121,7 @@ export function AdminNoteField({
         maxLength={max}
         accessibilityLabel={label}
       />
-      <Text style={styles.adminNoteCount}>{t('admin.place.reject.count', { count: text.length, max })}</Text>
+      <Text style={styles.adminNoteCount}>{t('admin.dialog.count', { count: text.length, max })}</Text>
       {children}
     </View>
   );

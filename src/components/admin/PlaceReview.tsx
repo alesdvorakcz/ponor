@@ -58,8 +58,6 @@ const pointOf = (fields: Readonly<Record<string, unknown>>): MapPoint | null => 
 /** Why an act did not go through, said from what the place is now (spec, *What a refusal says*). */
 function whyOf(place: AdminPlace, act: 'approve' | 'reject' | 'research'): { why: Why; left: boolean } {
   switch (place.status) {
-    case 'private':
-      return { why: 'tookBack', left: true };
     case 'active':
       return { why: 'public', left: true };
     case 'merged':
@@ -125,7 +123,7 @@ export function PlaceReview({ item, ctx }: { item: PlaceRef; ctx: AdminSlotConte
   async function explain(which: 'approve' | 'reject' | 'research', refusal: AdminRefusal) {
     const said = (why: Why) => t(`admin.place.notDone.${which}`, { why: t(`admin.place.why.${why}`) });
     if (refusal === 'gone') {
-      leave(said('tookBack'));
+      leave(refusalText('gone'));
       return;
     }
     if (refusal !== 'changed') {
@@ -218,6 +216,17 @@ export function PlaceReview({ item, ctx }: { item: PlaceRef; ctx: AdminSlotConte
     ...(mine ? [t('admin.pill.marked')] : []),
   ];
 
+  const canAct = inReview && !left;
+  const header = (
+    <PaneHead
+      kicker={t(item.placeKind === 'center' ? 'admin.place.kickerCentre' : 'admin.place.kickerSite')}
+      title={name}
+      lines={record === null ? [fromLine] : [fromLine, record]}
+      pills={pills}
+    />
+  );
+  const mapCard = <AdminMap kind={item.placeKind} pin={pin} nearby={place.nearby} />;
+
   if (mode === 'merge') {
     return (
       <MergeChooser
@@ -227,26 +236,26 @@ export function PlaceReview({ item, ctx }: { item: PlaceRef; ctx: AdminSlotConte
         name={placeName(place.fields)}
         dives={place.dives}
         mergedHere={place.mergedHere.length}
+        head={
+          <>
+            {header}
+            {mapCard}
+          </>
+        }
         onMerged={() => leave(t('admin.place.done.merged'))}
         onCancel={() => setMode('none')}
-        onGone={() => ctxRef.current.changed()}
+        onGone={leave}
       />
     );
   }
 
-  const canAct = inReview && !left;
 
   return (
     <View style={styles.adminPane}>
       <ScrollView contentContainerStyle={styles.adminPaneBody}>
         {line !== null && <AdminLine text={line} />}
         {!inReview && !left && <AdminLine text={t('admin.place.notInReview')} />}
-        <PaneHead
-          kicker={t(item.placeKind === 'center' ? 'admin.place.kickerCentre' : 'admin.place.kickerSite')}
-          title={name}
-          lines={record === null ? [fromLine] : [fromLine, record]}
-          pills={pills}
-        />
+        {header}
         {row?.flagged === true && <AdminLine text={t('admin.place.listedWord')} />}
         {place.rejectedAt !== null && (
           <AdminLine
@@ -259,7 +268,7 @@ export function PlaceReview({ item, ctx }: { item: PlaceRef; ctx: AdminSlotConte
         )}
         {mine && <AdminLine text={t('admin.place.researchMarked', { date: shortDate(place.researchRequestedAt) })} />}
         {pin === null && <AdminLine text={t('admin.place.noPosition')} />}
-        <AdminMap kind={item.placeKind} pin={pin} nearby={place.nearby} />
+        {mapCard}
         <ClusterLabel text={t('admin.place.nearby')} />
         {place.nearby.length === 0 ? (
           <Text style={styles.adminRowSub}>{t('admin.place.nearbyNone')}</Text>

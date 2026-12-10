@@ -1757,6 +1757,7 @@ export const en = {
       },
       dialog: {
         cancel: 'Cancel',
+        count: '{{count, figure}} / {{max, figure}}',
       },
       waiting: {
         title: 'Waiting',
@@ -1861,7 +1862,6 @@ export const en = {
           title: 'Reject {{name}}?',
           text: 'It stays the diver’s own, marked “Not added to the community”. Only they read your note, so write it in the language they wrote the place in.',
           label: 'Note for the diver · optional',
-          count: '{{count, figure}} / {{max, figure}}',
           confirm: 'Reject',
         },
       },
@@ -1889,6 +1889,7 @@ export const en = {
         position: 'Position',
       },
       merge: {
+        intoButton: 'Merge into {{name}}…',
         title: 'Merge into',
         sub: 'Into a public place only, so both divers who added this one can follow the merge.',
         search: 'Search every public place',

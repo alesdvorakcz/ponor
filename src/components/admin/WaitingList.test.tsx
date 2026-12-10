@@ -98,10 +98,13 @@ describe('WaitingList', () => {
 
   it('draws a row with no name, no time and a reason it does not know', async () => {
     const odd = aQueueItem({ item: 'report', editId: 'x', name: null, createdAt: null, reason: 'something else', diverEmail: null });
+    // nobody and not an import: a diver whose address is not known, never OpenStreetMap
     await render(list({ items: [odd] }).view);
     expect(screen.getByText('Unnamed site')).toBeTruthy();
     expect(screen.getByText('Report · site')).toBeTruthy();
     expect(screen.getByText('Other')).toBeTruthy();
+    expect(screen.getByText('From a diver')).toBeTruthy();
+    expect(screen.queryByText('OpenStreetMap')).toBeNull();
   });
 
   it('says the list in Czech', async () => {

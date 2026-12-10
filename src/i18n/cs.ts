@@ -1450,6 +1450,7 @@ export const cs = {
       },
       dialog: {
         cancel: 'Zrušit',
+        count: '{{count, figure}} / {{max, figure}}',
       },
       waiting: {
         title: 'Čeká',
@@ -1537,11 +1538,11 @@ export const cs = {
         nbPublic: 'veřejné',
         nbReview: 'v kontrole · jiný potápěč',
         noPosition: 'Místo nemá polohu, a tak není co zobrazit na mapě.',
-        rejectedBefore: 'Nepřidáno {{date}}. Vaše tehdejší poznámka: „{{note}}“',
-        rejectedBeforeNoNote: 'Nepřidáno {{date}}.',
+        rejectedBefore: 'Nepřidáno {{date}} Vaše tehdejší poznámka: „{{note}}“',
+        rejectedBeforeNoNote: 'Nepřidáno {{date}}',
         listedWord: 'Jeho text obsahuje slovo z vašeho seznamu — které, server neříká. Potápěči se nic neříká.',
         researchMarked:
-          'Označeno k prozkoumání {{date}}. Zůstává v kontrole, dokud nerozhodnete; co výzkum najde, se tu objeví po importu, který to přinese.',
+          'Označeno k prozkoumání {{date}} Zůstává v kontrole, dokud nerozhodnete; co výzkum najde, se tu objeví po importu, který to přinese.',
         approve: 'Schválit',
         mergeInto: 'Sloučit do…',
         rejectDots: 'Zamítnout…',
@@ -1571,7 +1572,6 @@ export const cs = {
           title: 'Zamítnout {{name}}?',
           text: 'Zůstane potápěči jako jeho vlastní, s označením „Nepřidáno do komunity“. Poznámku čte jen on, tak ji napište v jazyce, ve kterém místo zapsal.',
           label: 'Poznámka pro potápěče · nepovinná',
-          count: '{{count, figure}} / {{max, figure}}',
           confirm: 'Zamítnout',
         },
       },
@@ -1599,6 +1599,7 @@ export const cs = {
         position: 'Poloha',
       },
       merge: {
+        intoButton: 'Sloučit do {{name}}…',
         title: 'Sloučit do',
         sub: 'Jen do veřejného místa, aby sloučení mohli následovat oba potápěči, kteří tohle místo přidali.',
         search: 'Hledat ve všech veřejných místech',

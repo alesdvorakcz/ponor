@@ -171,7 +171,7 @@ export function WaitingList({ items, filter, onFilter, selected, onSelect }: Wai
               >
                 <Text style={styles.adminRowKicker}>{kicker}</Text>
                 <Text style={styles.adminRowName}>{name}</Text>
-                <Text style={styles.adminRowSub}>{item.diverEmail ?? t('admin.waiting.osm')}</Text>
+                <Text style={styles.adminRowSub}>{item.diverEmail ?? t(item.origin === 'import' ? 'admin.waiting.osm' : 'admin.place.fromUnknown')}</Text>
                 {marks.length > 0 && (
                   <View style={styles.adminRowPills}>
                     {marks.map((mark) => (

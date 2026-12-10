@@ -511,7 +511,7 @@ export async function rejectPlace(client: SupabaseClient, kind: PlaceKind, id: s
   await call(client, ADMIN_RPC.reject, { p_kind: SERVER_KIND[kind], p_id: id, p_note: note });
 }
 
-/** How many dives moved to the survivor. */
+/** How many earlier merges went along: places merged into this one before, which now point at the survivor. */
 export async function mergePlace(client: SupabaseClient, kind: PlaceKind, id: string, into: string): Promise<number> {
   return num(await call(client, ADMIN_RPC.merge, { p_kind: SERVER_KIND[kind], p_id: id, p_into: into }));
 }

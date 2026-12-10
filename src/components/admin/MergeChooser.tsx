@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useColorScheme } from 'react-native';
 
 import {
@@ -33,15 +33,17 @@ export interface MergeChooserProps {
   placeId: string;
   /** Its neighbours as `admin_place` lists them: public ones can be picked, ones in review are shown greyed. */
   nearby: readonly NearbyPlace[];
-  /** Its name, how many dives point at it and how many places were merged into it before: the dialog says what follows. */
-  name?: string | null;
-  dives?: number;
-  mergedHere?: number;
+  /** Its name, how many dives point at it and how many places were merged into it before: the confirmation says what follows, so none of them has a default. */
+  name: string | null;
+  dives: number;
+  mergedHere: number;
+  /** What the pane shows above the chooser, as the board does: the place's header and its map. */
+  head?: ReactNode;
   /** The merge went through; `moved` is how many earlier merges went along. */
   onMerged(moved: number): void;
   onCancel(): void;
-  /** The place (or the one picked) is no longer there: the caller drops it from the list. */
-  onGone?(): void;
+  /** The place can no longer be merged (gone, merged meanwhile, taken back): the pane drops its acts and shows `line`. */
+  onGone?(line: string): void;
 }
 
 interface Pick {
@@ -59,13 +61,14 @@ interface Pick {
  * A refusal is worded from what the place is now (it was merged meanwhile, or taken back, or the one
  * picked is not public after all) — never a bare "changed".
  */
-export function MergeChooser({ kind, placeId, nearby, name = null, dives = 0, mergedHere = 0, onMerged, onCancel, onGone }: MergeChooserProps) {
+export function MergeChooser({ kind, placeId, nearby, name, dives, mergedHere, head, onMerged, onCancel, onGone }: MergeChooserProps) {
   useT();
   const styles = makeStyles(resolveScheme(useColorScheme()));
   const act = useAdminAct();
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [pick, setPick] = useState<Pick | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [line, setLine] = useState<string | null>(null);
 
   useEffect(() => {
@@ -98,52 +101,67 @@ export function MergeChooser({ kind, placeId, nearby, name = null, dives = 0, me
     setLine(null);
     const result = await attempt(act, (client) => mergePlace(client, kind, placeId, target.id));
     if (result.kind === 'done') {
-      setPick(null);
+      setConfirming(false);
       onMerged(result.value ?? 0);
       return;
     }
     if (result.kind === 'ignored') return;
-    setPick(null);
+    setConfirming(false);
     if (result.refusal === 'gone') {
-      setLine(refusalText('gone'));
-      onGone?.();
+      onGone?.(refusalText('gone'));
       return;
     }
     if (result.refusal !== 'changed') {
       setLine(refusalText(result.refusal));
       return;
     }
-    // Changed meanwhile: look at the place again and say which way.
+    // Refused as changed: look at the place again and say which way. A place that is P0002 to the
+    // admin was taken back by its creator.
     const fresh = await attempt(act, (client) => fetchPlace(client, kind, placeId));
-    const status = fresh.kind === 'done' ? fresh.value?.status : null;
-    const why =
-      fresh.kind === 'refused' && fresh.refusal === 'gone'
-        ? 'tookBack'
-        : status === 'merged'
-          ? 'merged'
-          : status === 'private'
-            ? 'tookBack'
-            : status === 'hidden'
-              ? 'hidden'
-              : null;
+    if (fresh.kind === 'refused' && fresh.refusal === 'gone') {
+      onGone?.(t('admin.merge.notDone', { why: t('admin.place.why.tookBack') }));
+      return;
+    }
+    if (fresh.kind !== 'done' || fresh.value === undefined) {
+      setLine(refusalText(fresh.kind === 'refused' ? fresh.refusal : 'changed'));
+      return;
+    }
+    const status = fresh.value.status;
+    const why = status === 'merged' ? 'merged' : status === 'hidden' ? 'hidden' : status === 'active' ? 'public' : null;
     if (why === null) {
+      // Still there and in review: the one picked is what refused.
       setLine(t('admin.merge.notDone', { why: t('admin.merge.survivor') }));
       return;
     }
-    setLine(t('admin.merge.notDone', { why: t(`admin.place.why.${why}`) }));
-    onGone?.();
+    onGone?.(t('admin.merge.notDone', { why: t(`admin.place.why.${why}`) }));
   }
 
+  const radio = (id: string, label: string, sub: string, on: boolean, chosen: Pick) => (
+    <Pressable
+      key={id}
+      style={pressedStyle(styles, 'row', styles.adminPickRow)}
+      onPress={() => setPick(chosen)}
+      accessibilityRole="radio"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: on }}
+    >
+      <View style={styles.adminRadio}>{on && <View style={styles.adminRadioDot} />}</View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={styles.adminNearName}>{label}</Text>
+        <Text style={styles.adminNearMeta}>{sub}</Text>
+      </View>
+    </Pressable>
+  );
+
   return (
-    <View style={{ flex: 1 }}>
+    <View style={styles.adminPane}>
       <ScrollView contentContainerStyle={styles.adminPaneBody}>
+        {head}
+        {line !== null && <AdminLine text={line} />}
         <View style={{ gap: 4 }}>
-          <Text style={styles.adminHeadTitle} accessibilityRole="header">
-            {t('admin.merge.title')}
-          </Text>
+          <ClusterLabel text={t('admin.merge.title')} />
           <Text style={styles.adminHeadLine}>{t('admin.merge.sub')}</Text>
         </View>
-        {line !== null && <AdminLine text={line} />}
         <TextInput
           style={styles.adminSearchInput}
           value={text}
@@ -157,29 +175,28 @@ export function MergeChooser({ kind, placeId, nearby, name = null, dives = 0, me
           <View>
             <ClusterLabel text={t('admin.merge.nearby')} />
             {neighbours.map((place) => {
-              const open = place.status === PUBLIC;
               const label = nameOf(place.name);
-              return open ? (
-                <Pressable
-                  key={place.id}
-                  style={pressedStyle(styles, 'row', styles.adminPickRow)}
-                  onPress={() => setPick({ id: place.id, name: place.name })}
-                  accessibilityRole="button"
-                  accessibilityLabel={label}
-                >
-                  <Text style={styles.adminNearName}>{label}</Text>
-                  <Text style={styles.adminNearDistance}>{distanceText(place.distanceM)}</Text>
-                </Pressable>
+              return place.status === PUBLIC ? (
+                radio(
+                  place.id,
+                  label,
+                  [t('admin.place.nbPublic'), distanceText(place.distanceM)].join(METADATA_SEPARATOR),
+                  pick?.id === place.id,
+                  { id: place.id, name: place.name },
+                )
               ) : (
                 <View
                   key={place.id}
-                  style={[styles.adminFieldRow, styles.adminGreyed]}
+                  style={[styles.adminPickRow, styles.adminGreyed]}
                   accessible
                   accessibilityState={{ disabled: true }}
                   accessibilityLabel={[label, t('admin.merge.approveFirst')].join(METADATA_SEPARATOR)}
                 >
-                  <Text style={styles.adminNearName}>{label}</Text>
-                  <Text style={styles.adminNearMeta}>{t('admin.merge.approveFirst')}</Text>
+                  <View style={[styles.adminRadio, styles.adminRadioOff]} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.adminNearName}>{label}</Text>
+                    <Text style={styles.adminNearMeta}>{t('admin.merge.approveFirst')}</Text>
+                  </View>
                 </View>
               );
             })}
@@ -188,47 +205,58 @@ export function MergeChooser({ kind, placeId, nearby, name = null, dives = 0, me
         {query !== '' && (
           <View>
             <ClusterLabel text={t('admin.merge.results')} />
-            {hits.state === 'loading' && hits.data === null ? (
+            {hits.state === 'failed' ? (
+              <AdminLine
+                text={hits.refusal === null ? refusalText('unreachable') : refusalText(hits.refusal)}
+                onRetry={hits.reload}
+              />
+            ) : hits.data === null ? (
               <Text style={styles.adminRowSub}>{t('admin.merge.searching')}</Text>
             ) : results.length === 0 ? (
               <Text style={styles.adminRowSub}>{t('admin.merge.noHits')}</Text>
             ) : (
-              results.map((hit) => {
-                const label = nameOf(hit.name);
-                return (
-                  <Pressable
-                    key={hit.id}
-                    style={pressedStyle(styles, 'row', styles.adminPickRow)}
-                    onPress={() => setPick({ id: hit.id, name: hit.name })}
-                    accessibilityRole="button"
-                    accessibilityLabel={label}
-                  >
-                    <Text style={styles.adminNearName}>{label}</Text>
-                    <Text style={styles.adminNearMeta}>{hit.country ?? ''}</Text>
-                  </Pressable>
-                );
-              })
+              results.map((hit) =>
+                radio(
+                  hit.id,
+                  nameOf(hit.name),
+                  [t('admin.place.nbPublic'), ...(hit.country === null ? [] : [hit.country])].join(METADATA_SEPARATOR),
+                  pick?.id === hit.id,
+                  { id: hit.id, name: hit.name },
+                ),
+              )
             )}
           </View>
         )}
-        <View style={styles.adminDialogActions}>
-          <Pressable
-            style={pressedStyle(styles, 'pill', styles.secondaryAction)}
-            onPress={onCancel}
-            accessibilityRole="button"
-            accessibilityLabel={t('admin.dialog.cancel')}
-          >
-            <Text style={styles.secondaryActionLabel}>{t('admin.dialog.cancel')}</Text>
-          </Pressable>
-        </View>
       </ScrollView>
-      {pick !== null && (
+      <View style={styles.adminActionBar}>
+        <Pressable
+          style={pressedStyle(styles, 'pill', styles.action)}
+          onPress={() => setConfirming(true)}
+          disabled={pick === null || act.busy}
+          accessibilityRole="button"
+          accessibilityLabel={pick === null ? t('admin.place.mergeInto') : t('admin.merge.intoButton', { name: nameOf(pick.name) })}
+          accessibilityState={{ disabled: pick === null || act.busy }}
+        >
+          <Text style={styles.actionLabel}>
+            {pick === null ? t('admin.place.mergeInto') : t('admin.merge.intoButton', { name: nameOf(pick.name) })}
+          </Text>
+        </Pressable>
+        <Pressable
+          style={pressedStyle(styles, 'pill', styles.secondaryAction)}
+          onPress={onCancel}
+          accessibilityRole="button"
+          accessibilityLabel={t('admin.dialog.cancel')}
+        >
+          <Text style={styles.secondaryActionLabel}>{t('admin.dialog.cancel')}</Text>
+        </Pressable>
+      </View>
+      {confirming && pick !== null && (
         <AdminDialog
           title={t('admin.merge.dialogTitle', { name: nameOf(name), into: nameOf(pick.name) })}
           text={dialogText(nameOf(pick.name))}
           confirm={t('admin.merge.confirm')}
           onConfirm={() => void merge(pick)}
-          onCancel={() => setPick(null)}
+          onCancel={() => setConfirming(false)}
           busy={act.busy}
         />
       )}

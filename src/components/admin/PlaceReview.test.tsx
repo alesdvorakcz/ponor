@@ -191,7 +191,7 @@ describe('PlaceReview', () => {
     it('says taken back meanwhile, and the item leaves the list', async () => {
       (approvePlace as jest.Mock).mockRejectedValue(changed('55000'));
       const ctx = await open();
-      (fetchPlace as jest.Mock).mockResolvedValue(aPlace({ status: 'private' }));
+      (fetchPlace as jest.Mock).mockRejectedValue(changed('P0002'));
       await fireEvent.press(screen.getByLabelText('Approve'));
       await waitFor(() =>
         expect(screen.getByText('Not approved: its creator took it back before you did, so it has left the list.')).toBeTruthy(),
@@ -201,15 +201,14 @@ describe('PlaceReview', () => {
       expect(screen.queryByText('It changed meanwhile, so nothing was done.')).toBeNull();
     });
 
-    it('says taken back when the place is no longer there for the admin at all', async () => {
+    it('says it is no longer there when the act itself is answered P0002', async () => {
       (approvePlace as jest.Mock).mockRejectedValue(changed('P0002'));
       const ctx = await open();
       await fireEvent.press(screen.getByLabelText('Approve'));
-      await waitFor(() =>
-        expect(screen.getByText('Not approved: its creator took it back before you did, so it has left the list.')).toBeTruthy(),
-      );
+      await waitFor(() => expect(screen.getByText('It is no longer there.')).toBeTruthy());
       expect(fetchPlace).toHaveBeenCalledTimes(1);
       expect(ctx.changed).toHaveBeenCalledTimes(1);
+      expect(screen.queryByLabelText('Approve')).toBeNull();
     });
 
     it('says already public, or merged meanwhile', async () => {
@@ -319,7 +318,7 @@ describe('PlaceReview', () => {
     it('says not rejected when its creator took it back', async () => {
       (rejectPlace as jest.Mock).mockRejectedValue(changed('55000'));
       const ctx = await open();
-      (fetchPlace as jest.Mock).mockResolvedValue(aPlace({ status: 'private' }));
+      (fetchPlace as jest.Mock).mockRejectedValue(changed('P0002'));
       await fireEvent.press(screen.getByLabelText('Reject…'));
       await fireEvent.press(screen.getByLabelText('Reject'));
       await waitFor(() =>
@@ -362,6 +361,9 @@ describe('PlaceReview', () => {
       await fireEvent.press(screen.getByLabelText('Merge into…'));
       expect(screen.getByText('Merge into')).toBeTruthy();
       expect(screen.getByLabelText('Public Wall')).toBeTruthy();
+      // the place's own header and map stay above the chooser
+      expect(screen.getByText('Rt Example')).toBeTruthy();
+      expect((DiveMap as unknown as jest.Mock).mock.calls.length).toBeGreaterThan(0);
       expect(screen.queryByLabelText('Approve')).toBeNull();
       await fireEvent.press(screen.getByLabelText('Cancel'));
       expect(screen.getByLabelText('Approve')).toBeTruthy();
@@ -373,6 +375,7 @@ describe('PlaceReview', () => {
       const ctx = await open();
       await fireEvent.press(screen.getByLabelText('Merge into…'));
       await fireEvent.press(screen.getByLabelText('Public Wall'));
+      await fireEvent.press(screen.getByLabelText('Merge into Public Wall…'));
       expect(screen.getByText(/The 1 dive logged there points at Public Wall/u)).toBeTruthy();
       await fireEvent.press(screen.getByLabelText('Merge'));
       await waitFor(() => expect(screen.getByText(/^Merged\./u)).toBeTruthy());
@@ -384,8 +387,41 @@ describe('PlaceReview', () => {
       await open(context(), aPlace({ dives: 3, mergedHere: [{ id: 'm1', name: 'Old' }, { id: 'm2', name: null }] }));
       await fireEvent.press(screen.getByLabelText('Merge into…'));
       await fireEvent.press(screen.getByLabelText('Public Wall'));
+      await fireEvent.press(screen.getByLabelText('Merge into Public Wall…'));
       expect(screen.getByText(/2 places merged into it before go with it\./u)).toBeTruthy();
     });
+  });
+
+  it('takes the place’s acts away once a merge says it has left', async () => {
+    const { mergePlace } = jest.requireMock('../../cloud/admin');
+    mergePlace.mockRejectedValue(changed('55000'));
+    const ctx = await open();
+    (fetchPlace as jest.Mock).mockResolvedValue(aPlace({ status: 'merged' }));
+    await fireEvent.press(screen.getByLabelText('Merge into…'));
+    await fireEvent.press(screen.getByLabelText('Public Wall'));
+    await fireEvent.press(screen.getByLabelText('Merge into Public Wall…'));
+    await fireEvent.press(screen.getByLabelText('Merge'));
+    await waitFor(() =>
+      expect(screen.getByText('Not merged: it was merged into another place meanwhile, so it has left the list.')).toBeTruthy(),
+    );
+    expect(ctx.changed).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText('Approve')).toBeNull();
+    expect(screen.queryByLabelText('Merge into…')).toBeNull();
+  });
+
+  it('says the dates in Czech with one full stop', async () => {
+    setActiveLanguage('cs');
+    (fetchQueue as jest.Mock).mockResolvedValue([aQueueItem()]);
+    (fetchPlace as jest.Mock).mockResolvedValue(
+      aPlace({ rejectedAt: '2026-12-02T12:00:00Z', rejectionNote: 'Pin je na pláži.', researchRequestedAt: '2026-12-05T12:00:00Z' }),
+    );
+    await render(<Pane ctx={context()} />);
+    await waitFor(() => expect(screen.getByRole('header')).toBeTruthy());
+    const rejected = screen.getByText(/^Nepřidáno /u).props.children as string;
+    const marked = screen.getByText(/^Označeno k prozkoumání /u).props.children as string;
+    expect(rejected).toMatch(/^Nepřidáno \d+\. \d+\. Vaše tehdejší poznámka: „Pin je na pláži\.“$/u);
+    expect(marked).toMatch(/^Označeno k prozkoumání \d+\. \d+\. Zůstává v kontrole/u);
+    expect(rejected + marked).not.toContain('..');
   });
 
   it('says it is not in review any more, with no acts', async () => {
