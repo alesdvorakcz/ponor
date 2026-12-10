@@ -404,6 +404,8 @@ export const cs = {
       catalogue: 'Komunitní katalog se nepodařilo načíst. Zkuste aplikaci zavřít a znovu otevřít.',
       certifications: 'Certifikace se nepodařilo načíst. Zkuste to znovu.',
       gear: 'Výbavu se nepodařilo načíst. Zkuste to znovu.',
+      openElsewhere: 'Ponor je otevřený v jiné záložce. Zavřete ji a deník se otevře tady.',
+      linkPassedElsewhere: 'Ponor je otevřený v jiné záložce a odkaz dostala ona. Vraťte se do ní — tuhle můžete zavřít.',
     },
 
     /** Co neúplnému ponoru chybí (#40, `domain/unfinished.ts`): krátká slova na štítku v seznamu
@@ -1143,7 +1145,7 @@ export const cs = {
         'Žádné z vašich {{count, figure}} center zatím nemá polohu. Klepnutím na „Všechna centra“ je můžete procházet.',
       nothingSelected:
         'Nic není vybráno. Filtrem vpravo nahoře zapněte své ponory, komunitní lokality nebo potápěčská centra a objeví se na mapě.',
-      webUnavailable: 'Samotná mapa potřebuje aplikaci Ponor — verze pro prohlížeč nemá čím kreslit.',
+      webUnavailable: 'Tento prohlížeč mapu nakreslit neumí. Aplikace Ponor v telefonu ano.',
       /** *Místo* is neuter, so the verb moves with the count: *bylo připnuto* against *byla
        * připnuta* — all four forms are reached here, which is rare. */
       webPlaces_one: 'Připnulo by se sem {{count, figure}} místo.',

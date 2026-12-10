@@ -446,6 +446,10 @@ export const en = {
       catalogue: "Couldn't read the community catalogue. Try closing and reopening the app.",
       certifications: "Couldn't load your certifications. Try again.",
       gear: "Couldn't load your gear. Try again.",
+      /** A second browser tab, while the first holds the logbook (`db/client.web.ts`, #26). */
+      openElsewhere: 'Ponor is open in another tab. Close it, and your logbook opens here.',
+      /** That tab, opened by a mail link it handed to the tab that holds the logbook (#26). */
+      linkPassedElsewhere: 'Ponor is open in another tab, and the link was passed to it. Go back to that tab — you can close this one.',
     },
 
     /** What an unfinished dive is missing (#40, `domain/unfinished.ts`): the short words on the
@@ -1368,8 +1372,8 @@ export const en = {
         'None of your {{count, figure}} centres has a position yet. Tap “All centres” to browse them.',
       nothingSelected:
         'Nothing selected. Use the filter at the top right to put your dives, community sites or dive centres on the map.',
-      /** The browser build, which has no cartography (`DiveMap.web.tsx`). */
-      webUnavailable: 'The map itself needs the Ponor app — the browser build has no cartography to draw on.',
+      /** A browser that cannot draw the map — no WebGL (`DiveMap.web.tsx`, #26). */
+      webUnavailable: 'This browser can’t draw the map. The Ponor app on a phone can.',
       webPlaces_one: '{{count, figure}} place would be pinned here.',
       webPlaces_other: '{{count, figure}} places would be pinned here.',
     },

@@ -1095,11 +1095,12 @@ describe('the map (#30)', () => {
     expect(hosts(t, styles.mapSquare)).toHaveLength(2);
   });
 
-  it('draws no Map pill on the web', async () => {
+  // Until #26 the browser's map was a sentence and the pill was not drawn there.
+  it('draws the Map pill on the web too, now that the browser draws a real map (#26)', async () => {
     const os = jest.replaceProperty(Platform, 'OS', 'web');
     try {
       const t = await show();
-      expect(t.queryByRole('button', { name: 'Map' })).toBeNull();
+      expect(t.getByRole('button', { name: 'Map' })).toBeTruthy();
     } finally {
       os.restore();
     }

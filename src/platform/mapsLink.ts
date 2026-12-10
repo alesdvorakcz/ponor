@@ -8,8 +8,9 @@ import { type MapPoint } from '../domain/mapSites';
  *
  * Issue #3's *Show on map* card opened this for every dive, because Ponor's Map tab could not yet
  * be pointed at a place. Issue #21 taught it (`platform/showOnMap.ts`), and this module kept a
- * focused map's *Directions* pill, which is what the card used to give a diver for free, and the
- * browser, whose map is a sentence (`showOnMap.web.ts`); a centre's address searches here too.
+ * focused map's *Directions* pill, which is what the card used to give a diver for free, and, until
+ * #26 drew a real map in the browser, the browser's *Show on map*; a centre's address searches here
+ * too.
  * It once also served a planned dive's card with no site to point Ponor's map at — every dive is
  * on the map since #40. DESIGN.md §10 has the reasoning for each.
  *

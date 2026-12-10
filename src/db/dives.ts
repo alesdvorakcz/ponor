@@ -22,6 +22,7 @@ import { dives } from './schema';
 import { liveRows } from './tombstone';
 import type { Db } from './types';
 import { EVERY_ROW } from './wipe';
+import { readAll } from './readAll';
 
 /**
  * Fields nothing may set after the row is created: id is the primary key,
@@ -236,7 +237,7 @@ export function toDives(rows: unknown[]): Dive[] {
  * cannot diverge.
  */
 export async function listDives(db: Db): Promise<Dive[]> {
-  return toDives(await diveRowsQuery(db));
+  return toDives(await readAll(diveRowsQuery(db)));
 }
 
 /**

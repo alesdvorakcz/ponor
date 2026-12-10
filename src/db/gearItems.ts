@@ -20,6 +20,7 @@ import { dives, gearItems } from './schema';
 import { liveRows } from './tombstone';
 import type { Db } from './types';
 import { EVERY_ROW } from './wipe';
+import { readAll } from './readAll';
 
 /**
  * Every write to one of the diver's own gear items (#58), and the `undefined` = don't touch /
@@ -146,7 +147,7 @@ export function toGearItems(rows: unknown[]): GearItem[] {
 
 /** Every live item, retired ones included, in `compareGear`'s order. */
 export async function listGearItems(db: Db): Promise<GearItem[]> {
-  return toGearItems(await gearItemRowsQuery(db));
+  return toGearItems(await readAll(gearItemRowsQuery(db)));
 }
 
 /**

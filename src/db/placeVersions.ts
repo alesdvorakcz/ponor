@@ -20,6 +20,7 @@ import { placeVersions } from './schema';
 import { liveRows } from './tombstone';
 import type { Db } from './types';
 import { EVERY_ROW } from './wipe';
+import { readAll } from './readAll';
 
 /**
  * Every write to the diver's own versions of public places (#55), `gearItems.ts`' shape: §4.1 gives
@@ -75,12 +76,12 @@ export function toOwnVersions(rows: unknown[]): OwnVersion[] {
 }
 
 export async function listOwnVersions(db: Db): Promise<OwnVersion[]> {
-  return toOwnVersions(await placeVersionRowsQuery(db));
+  return toOwnVersions(await readAll(placeVersionRowsQuery(db)));
 }
 
 /** Every live version as held, with its stamps and flag — what the export carries (#55). */
 export async function listHeldVersions(db: Db): Promise<ExportedPlaceVersion[]> {
-  const rows = await placeVersionRowsQuery(db);
+  const rows = await readAll(placeVersionRowsQuery(db));
   return rows.flatMap((row) => {
     const version = toOwnVersion(row);
     return version === null

@@ -1,0 +1,6 @@
+# Ponor's web app (#26). Every crawler may read the public pages; the logbooks are not on them,
+# they live in each browser and behind sign-in. Cloudflare's Bot Preference Sync puts the zone's
+# AI-crawler choices above these lines. Without this file the app would answer /robots.txt with
+# its own index.html, as it answers any path it does not know.
+User-agent: *
+Allow: /

@@ -17,6 +17,7 @@ import { diveSamples, dives, type DiveSample } from './schema';
 import { liveRows } from './tombstone';
 import type { Db } from './types';
 import { EVERY_ROW } from './wipe';
+import { readAll } from './readAll';
 
 /** A `dive_samples` row exactly as Drizzle returns it — the shape the seven functions below
  * move around, none of which reach into it. */
@@ -75,7 +76,7 @@ export function everyDiveSampleRowsQuery(db: Db) {
  * own relationship to `diveRowsQuery` — so the export path and `useDiveSampleShapes`'s
  * reactive one are built from the same query and cannot read two different sets of rows. */
 export async function listDiveSamples(db: Db): Promise<DiveSampleRow[]> {
-  return everyDiveSampleRowsQuery(db);
+  return readAll(everyDiveSampleRowsQuery(db));
 }
 
 /**

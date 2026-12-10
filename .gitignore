@@ -53,3 +53,6 @@ expo-env.d.ts
 # misc
 *.log
 .metro-health-check*
+
+# MapLibre's worker, copied from node_modules after every install (scripts/web/copyMapWorker.mjs, #26)
+/public/maplibre-gl-worker.mjs

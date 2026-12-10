@@ -2297,11 +2297,12 @@ describe('Choose on map (#30)', () => {
     expect(textIn(t)).toEqual(expect.arrayContaining(['Pinned on the map', '43.09847, 16.24955']));
   });
 
-  it('offers no Choose on map on the web', async () => {
+  // Until #26 the browser's map was a sentence and the row was not offered there.
+  it('offers Choose on map on the web too, now that the browser draws a real map (#26)', async () => {
     const os = jest.replaceProperty(Platform, 'OS', 'web');
     try {
       const t = await showSite();
-      expect(textIn(t)).not.toContain('Choose on map');
+      expect(textIn(t)).toContain('Choose on map');
     } finally {
       os.restore();
     }
