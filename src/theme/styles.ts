@@ -6532,8 +6532,8 @@ function build(scheme: ColorScheme) {
       fontVariant: ['tabular-nums'],
       color: theme.fg,
     },
-    // A distance on a Near list, and *No centre*'s `—`: the same figure, muted — the canvas draws
-    // a distance as context rather than as data about the place.
+    // A distance on a Near list: `pickerRowFigure`'s face, muted — the canvas draws a distance as
+    // context rather than as data about the place.
     pickerRowDistance: {
       fontFamily: fonts.mono,
       fontSize: 13.5,

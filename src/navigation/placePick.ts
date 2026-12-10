@@ -53,8 +53,9 @@ export interface DiveContext {
   diveId: string | null;
 }
 
-/** A chosen place; the second shape is "No centre" — clearing the field is a pick too. */
-export type PlacePick = { id: string; name: string } | { id: null; name: '' };
+/** A chosen place: always a catalogue row. Emptying a field is the form's clear ring, never a
+ * pick (#145). */
+export type PlacePick = { id: string; name: string };
 
 export interface PlacePickRequest {
   kind: PlaceKind;

@@ -5764,11 +5764,11 @@ it('offers nothing to the fields §2.3 does not name', async () => {
 });
 
 // §6's pair in an edit, both ways at once: a pick writes the new site's id beside its name, and
-// *No centre* writes the centre's two halves as a real `null` — not absent, which means "don't
+// the centre's ring writes its two halves as a real `null` — not absent, which means "don't
 // touch" to the repository (db/dives.ts's patch contract) and would leave the old centre's id
 // under no name at all. Edit mode marks nothing, so emptying the centre there is an edit: the
 // row reads *Not set* again, never *Not set · cleared*.
-it('writes a new pair whole in an edit, and No centre as a real null', async () => {
+it('writes a new pair whole in an edit, and an emptied centre as a real null', async () => {
   const target = dive({
     id: 'target', date: '2026-08-16',
     siteName: 'Blue Hole', siteId: 'site-blue',
@@ -5779,7 +5779,7 @@ it('writes a new pair whole in an edit, and No centre as a real null', async () 
   const t = await render(<DiveFormScreen mode="edit" diveId="target" />);
 
   await pickPlace(t, 'Site', { id: 'site-silfra', name: 'Silfra' });
-  await pickPlace(t, 'Centre', { id: null, name: '' });
+  await pressPlaceRing(t, 'Centre');
   expect(shownIn(t, 'Centre')).toBe('Not set');
   expect(clearedRowLabels(t)).toEqual([]);
   await pressSave(t);
@@ -5969,17 +5969,17 @@ it('keeps both halves of the pair when a newer dive lands on a picked name', asy
 });
 
 /**
- * ***No centre* survives the reseed a newer dive brings.** The empty name goes through the row's
- * `Controller`, which records it against the seed's `null`, so `keepDirtyValues` keeps the
- * blank — and the centre was the diver's own pick, so the row reads *Not set* rather
+ * **A centre emptied with the ring survives the reseed a newer dive brings.** The empty name goes
+ * through the row's `Controller`, which records it against the seed's `null`, so `keepDirtyValues`
+ * keeps the blank — and the centre was the diver's own pick, so the row reads *Not set* rather
  * than *Not set · cleared*.
  */
-it('keeps No centre through a reseed after a pick', async () => {
+it('keeps a ring-emptied centre through a reseed after a pick', async () => {
   mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
   stubDives({ dives: [dive({ date: '2026-08-20', buddy: 'Petr' })] });
   const t = await render(<DiveFormScreen mode="create" />);
   await pickPlace(t, 'Centre', { id: 'centre-aqua', name: 'Aqua Divers' });
-  await pickPlace(t, 'Centre', { id: null, name: '' });
+  await pressPlaceRing(t, 'Centre');
 
   stubDives({ dives: [dive({ date: '2026-08-21', buddy: 'Ondra' })] });
   await t.rerender(<DiveFormScreen mode="create" />);
@@ -6019,6 +6019,7 @@ it('clears the paired id when the carried chip is cleared', async () => {
   await fireEvent.press(clearCentre);
 
   expect(clearedRowLabels(t)).toEqual(['Site', 'Centre']);
+  expect(findClearCarried(t, 'Centre')).toBeUndefined();
 
   await pressSave(t);
   await waitFor(() => expect(mockCreate).toHaveBeenCalled());
@@ -6389,28 +6390,6 @@ it('opens the picker from a press on the label, and empties rather than opens fr
   expect(clearedRowLabels(t)).toEqual(['Site']);
 });
 
-// Whether emptying leaves the cleared tag is decided by the row as it stands when the gesture
-// LANDS. *No centre* comes back from a page that can stay open while a newer dive lands; here
-// that dive has no centre, so carry-over has already taken the carried one away, and what the
-// pick empties is no longer a carried value to leave the tag for.
-it('decides the cleared tag by the row as it stands when No centre arrives', async () => {
-  stubDives({ dives: [dive({ date: '2026-08-20', centerName: 'Aqua Divers', centerId: 'centre-aqua', buddy: 'Petr' })] });
-  const t = await render(<DiveFormScreen mode="create" />);
-  const request = await openPlace(t, 'Centre');
-
-  stubDives({ dives: [dive({ date: '2026-08-21', buddy: 'Ondra' })] });
-  await t.rerender(<DiveFormScreen mode="create" />);
-  await openGroup(t, 'People');
-  expect(findTextInput(t, 'Buddy')?.props?.value).toBe('Ondra');
-
-  await act(async () => {
-    request.onPick({ id: null, name: '' });
-  });
-  await regainFocus();
-  expect(shownIn(t, 'Centre')).toBe('Not set');
-  expect(clearedRowLabels(t)).toEqual([]);
-});
-
 // The centre row reads its own table for the caption, exactly as the site row reads its own.
 it('shows a paired centre’s country under its name', async () => {
   stubDives({ dives: [dive({ date: '2026-08-20', centerName: 'Aqua Divers', centerId: 'centre-aqua' })] });
@@ -6476,24 +6455,6 @@ it('captions the newly picked site after a pick', async () => {
   expect(mockUseDiveSite).toHaveBeenLastCalledWith('site-b');
   expect(textIn(t)).toContain('MT');
   expect(textIn(t)).not.toContain('CZ');
-});
-
-// *No centre* is the empty pick, and it is the ring's gesture: name and id go together, and the
-// row says it was emptied on purpose rather than looking like a centre carry-over never filled.
-it('No centre empties a carried centre and marks it cleared', async () => {
-  stubDives({ dives: [dive({ date: '2026-08-20', centerName: 'Aqua Divers', centerId: 'centre-aqua' })] });
-  mockCreate.mockResolvedValue(dive({ date: '2026-08-16' }));
-  const t = await render(<DiveFormScreen mode="create" />);
-  expect(findClearCarried(t, 'Centre')).toBeDefined();
-
-  await pickPlace(t, 'Centre', { id: null, name: '' });
-
-  expect(clearedRowLabels(t)).toEqual(['Centre']);
-  expect(findClearCarried(t, 'Centre')).toBeUndefined();
-  await pressSave(t);
-  await waitFor(() => expect(mockCreate).toHaveBeenCalled());
-  expect(Object.keys(writtenInput())).not.toContain('centerName');
-  expect(Object.keys(writtenInput())).not.toContain('centerId');
 });
 
 // #19's defect 5 — *a known name typed in full is saved unlinked* — closed at the root: there is

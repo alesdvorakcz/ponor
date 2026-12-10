@@ -80,7 +80,7 @@ it('a second complete for the same token does nothing at all — one onPick, one
 // A JS reload under an open picker: the registry never saw this token, and the diver must be put
 // back on the form rather than left on a picker that can do nothing.
 it('an unknown token completes without throwing and still closes', () => {
-  expect(() => completePlacePick('nope', { id: null, name: '' }, 2)).not.toThrow();
+  expect(() => completePlacePick('nope', { id: 'a', name: 'A' }, 2)).not.toThrow();
   expect(mockDismiss).toHaveBeenCalledWith(2);
 });
 

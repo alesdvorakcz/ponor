@@ -443,9 +443,9 @@ interface SeedState {
    * below. */
   paths: ReadonlySet<string>;
   /**
-   * Every field whose carried value the diver **threw away** — with the clear control, or with
-   * *No centre* over a carried centre — which is the third state §0.6 asks this form to show:
-   * *Not set · cleared*, where a field carry-over never filled reads *Not set* alone.
+   * Every field whose carried value the diver **threw away** — with the clear control — which is
+   * the third state §0.6 asks this form to show: *Not set · cleared*, where a field carry-over
+   * never filled reads *Not set* alone.
    *
    * **It is not the complement of `paths`, and that is the whole point.** A field can be
    * unmarked for three different reasons — nothing was carried into it, the diver typed over
@@ -551,8 +551,8 @@ interface SeedState {
    * set the pin dropped the mark and recorded the field in `typed`, which no reseed re-marks.
    *
    * **Revisable, like `fromSite` and unlike `typed`**: every gesture that unsets an id (the
-   * clear ring, *No centre*, picking again) rewrites this in the same breath, so it can only
-   * ever hold the name of a pair the form is actually holding. `buddy` and `guide` never
+   * clear ring, picking again) rewrites this in the same breath, so it can only ever hold the
+   * name of a pair the form is actually holding. `buddy` and `guide` never
    * appear — they have no id column to pair with (`pairedIdField`).
    */
   pairedNames: ReadonlyMap<SuggestedField, string>;
@@ -701,9 +701,8 @@ function seedStateFor(
       paths: new Set<string>(),
       // **Both diver-side sets pass straight through here, and `cleared` is empty in edit mode
       // by consequence rather than by decree.** It could only gain a member by emptying a carried
-      // value — the ring on a marked row, or *No centre* over a carried centre — and `paths`
-      // above is empty, so there is nothing to blank and blanking it would be a second statement
-      // of a rule the line above already makes. (It was written as an explicit `new Set()` first;
+      // value — the ring on a marked row — and `paths` above is empty, so there is nothing to
+      // blank and blanking it would be a second statement of a rule the line above already makes. (It was written as an explicit `new Set()` first;
       // deleting that line changed no test, which is what an unreachable branch looks like, and
       // §10's remedy for one is to remove it rather than to defend it.)
       cleared,
@@ -1133,8 +1132,7 @@ export interface CarryOverControls {
   cleared: ReadonlySet<string>;
   /** The diver put a value here (typed, picked, applied, chose), or emptied one of their own. */
   onDrop: (name: FieldPath<DiveFormInput>) => void;
-  /** The diver threw a carried value away: the clear control on a carried row, or the picker's
-   * *No centre* over a carried centre. */
+  /** The diver threw a carried value away: the clear control on a carried row. */
   onClear: (name: FieldPath<DiveFormInput>) => void;
   /** Cylinders were taken out of or put into the `tanks` array: the later ones' marks move with
    * them and a removed one's marks go (`shiftTankPaths`). */
@@ -1236,8 +1234,7 @@ interface ControlledPlaceFieldProps {
  * permanent. Beside a carried value it wears the return mark, exactly as on a carried text row.
  * Either way it empties name and id together, and it leaves *Not set · cleared* only where the
  * value was carried: §0.6's rule that emptying your own value is an edit, not a carry-over thrown
- * away.
- * *No centre* — the empty pick — empties by the same rule.
+ * away. The picker only picks: it has no row that empties (#145).
  *
  * **A pick goes through the one path that sets §6's pair** (`onPairedId`, the screen's
  * `setPairedId`, which applies §2.1's site defaults). The picker is a page pushed over this form,
@@ -1303,13 +1300,6 @@ function PlaceField({
   const styles = makeStyles(scheme);
   // Nothing for a name without an id — a carried value from old data names no row.
   const caption = id === null ? null : placeCaption(place, signedIn);
-  // §0.6's carried state as it stands when a gesture LANDS, not as it stood when the row was last
-  // drawn: *No centre* arrives from a page that can stay open across a reseed, and a value that
-  // carry-over has since taken away is no longer a carried value to leave *Not set · cleared* for.
-  const carryOverRef = useRef(carryOver);
-  useEffect(() => {
-    carryOverRef.current = carryOver;
-  });
   // A finger on the value slot, which the card never sees: the card fills for it all the same (#5).
   const [held, setHeld] = useState(false);
 
@@ -1329,23 +1319,17 @@ function PlaceField({
         const shown = placeName ?? (cleared ? clearedAnnouncement() : notRecorded());
 
         const carried = carryOver.paths.has(name);
-        // The ring's gesture, and *No centre*'s: name and id together. Throwing a carried value
-        // away leaves *Not set · cleared* (`onClear`); emptying one the diver put there is an edit,
-        // so it takes the typing path and leaves *Not set* (`onDrop`). Decided from the latest
-        // carried state (`carryOverRef`), not from this render's.
+        // The ring's gesture: name and id together. Throwing a carried value away leaves *Not set ·
+        // cleared* (`onClear`); emptying one the diver put there is an edit, so it takes the typing
+        // path and leaves *Not set* (`onDrop`).
         const empty = () => {
-          const latest = carryOverRef.current;
-          if (latest.paths.has(name)) latest.onClear(name);
-          else latest.onDrop(name);
+          if (carried) carryOver.onClear(name);
+          else carryOver.onDrop(name);
           onPairedId(name, null, '');
           field.onChange('');
         };
         const pick = (place: PlacePick) => {
-          if (place.id === null) {
-            empty();
-            return;
-          }
-          carryOverRef.current.onDrop(name);
+          carryOver.onDrop(name);
           onPairedId(name, place.id, place.name);
           field.onChange(place.name);
         };
@@ -2754,9 +2738,9 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
     [noteTouched],
   );
 
-  /** The diver threw a carried value away — the clear control, or *No centre* over a carried
-   * centre. Drops the mark and leaves §0.6's cleared tag behind, which is the one thing that
-   * distinguishes it from the gesture above landing on an already-empty field. */
+  /** The diver threw a carried value away — the clear control. Drops the mark and leaves §0.6's
+   * cleared tag behind, which is the one thing that distinguishes it from the gesture above
+   * landing on an already-empty field. */
   const clearCarried = useCallback(
     (name: FieldPath<DiveFormInput>) => noteTouched(name, true),
     [noteTouched],
@@ -2878,9 +2862,9 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
   };
 
   // The id half of DESIGN.md §6's `site_id` + `site_name` snapshot pair, moved by whatever
-  // gesture last set the name: a pick's own id, or `null` when the diver emptied the row (the
-  // ring, or *No centre*). Shared by the Site and Centre rows, like `dropCarried` above, so there
-  // is one place that can get the pairing wrong rather than two.
+  // gesture last set the name: a pick's own id, or `null` when the diver emptied the row with the
+  // ring. Shared by the Site and Centre rows, like `dropCarried` above, so there is one place that
+  // can get the pairing wrong rather than two.
   //
   // **`siteId` and `centerId` gain no visible row from this.** They are not fields a diver
   // types — §6 stores them as the app's half of a snapshot — so they are written straight
@@ -3150,10 +3134,9 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
         // would capture the name the row held before the pick.
         //
         // **The unpairing half is honesty rather than a guard, and no test can falsify it.**
-        // Every gesture that reaches here with a `null` id — the ring, *No centre* — writes `''`
-        // through the `Controller` straight after, and a seed holds an absent name as `null`, so
-        // the field is recorded and `keepDirtyValues` keeps the blank; a stale pin could never
-        // win a reseed. It is deleted because a map that still claimed a pair the form no
+        // The one gesture that reaches here with a `null` id — the ring — writes `''` through the
+        // `Controller` straight after, and a seed holds an absent name as `null`, so the field is
+        // recorded and `keepDirtyValues` keeps the blank; a stale pin could never win a reseed. It is deleted because a map that still claimed a pair the form no
         // longer holds would be wrong in the quiet way `dropCarried` above is deleted for.
         if (id === null) pairedNames.delete(field);
         else pairedNames.set(field, name);

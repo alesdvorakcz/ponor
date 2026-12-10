@@ -425,14 +425,14 @@ describe('the prompt', () => {
     expect(textIn(again)).not.toContain(SITE_PROMPT);
   });
 
-  // The centre picker always ends in *Or · No centre* while nothing is typed; the prompt is what
-  // gives that *Or* something to be the alternative to.
-  it('in the centre picker, stands above Or · No centre', async () => {
+  // The centre picker says it in its own words, and stands alone as the site picker's does: it has
+  // no row that empties the field, which is the form's ring (#145).
+  it('in the centre picker, stands alone', async () => {
     mockRequest.mockReturnValue(request({ kind: 'center' }));
     const t = await showCenter();
     expect(notes(t)).toEqual([CENTRE_PROMPT]);
-    expect(groupTitles(t)).toEqual(['Or']);
-    expect(rowNames(t)).toEqual(['No centre']);
+    expect(groupTitles(t)).toEqual([]);
+    expect(rowNames(t)).toEqual([]);
     await type(t, 'Ponorka', 'Search centres');
     expect(textIn(t)).not.toContain(CENTRE_PROMPT);
   });
@@ -746,11 +746,11 @@ it('offers no Near [site] when the dive’s site is not in the catalogue', async
   mockRequest.mockReturnValue(request({ kind: 'center', dive: { ...noDive, siteId: 's-gone' } }));
   mockUseDiveCenters.mockReturnValue(centersState([center({ id: 'c-near', name: 'Near Shop', latitude: 43.03, longitude: 16 })]));
   const t = await showCenter();
-  expect(groupTitles(t)).toEqual(['Or']);
-  expect(rowNames(t)).toEqual(['No centre']);
+  expect(groupTitles(t)).toEqual([]);
+  expect(rowNames(t)).toEqual([]);
 });
 
-it('centre: Near Vrak Teti leaves out centres already under Dived with; No centre completes with an empty pick', async () => {
+it('centre: Near Vrak Teti leaves out centres already under Dived with', async () => {
   mockRequest.mockReturnValue(request({ kind: 'center', dive: { ...noDive, siteId: 's-teti' } }));
   mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-teti', name: 'Vrak Teti', latitude: 43, longitude: 16 })]));
   mockUseDiveCenters.mockReturnValue(
@@ -763,16 +763,12 @@ it('centre: Near Vrak Teti leaves out centres already under Dived with; No centr
   mockUseDives.mockReturnValue(divesState([dive({ centerId: 'c-dived', siteId: 's-teti', date: '2026-05-18' })]));
   const t = await showCenter();
   expect(textIn(t)).toContain('Choose a centre');
-  expect(groupTitles(t)).toEqual(['Dived with', 'Near Vrak Teti', 'Or']);
-  expect(rowNames(t)).toEqual(['Dived Shop', 'Near Shop', 'No centre']);
+  expect(groupTitles(t)).toEqual(['Dived with', 'Near Vrak Teti']);
+  expect(rowNames(t)).toEqual(['Dived Shop', 'Near Shop']);
   expect(metaOf(rowFor(t, 'Dived Shop'))).toBe('1 dive · 1 site · last 18 May 2026');
   // Where it came from, as on every other row; the distance trails it and the heading names the site.
   expect(metaOf(rowFor(t, 'Near Shop'))).toBe('community');
   expect(within(rowFor(t, 'Near Shop'), styles.pickerRowDistance)).toBe('3.3 km');
-  expect(metaOf(rowFor(t, 'No centre'))).toBe('you dived without one');
-
-  await press(t, 'No centre');
-  expect(mockComplete).toHaveBeenCalledWith('tok', { id: null, name: '' }, 1);
 });
 
 describe('the live supplement', () => {
@@ -888,15 +884,6 @@ describe('a double tap', () => {
     expect(mockComplete).toHaveBeenCalledTimes(1);
     expect(router.dismiss).toHaveBeenCalledTimes(1);
     expect(router.dismiss).toHaveBeenCalledWith(1);
-  });
-
-  it('on No centre completes once and closes one screen', async () => {
-    mockRequest.mockReturnValue(request({ kind: 'center' }));
-    const t = await showCenter();
-    await press(t, 'No centre');
-    await press(t, 'No centre');
-    expect(mockComplete).toHaveBeenCalledTimes(1);
-    expect(router.dismiss).toHaveBeenCalledTimes(1);
   });
 
   it('on Cancel goes back once', async () => {
