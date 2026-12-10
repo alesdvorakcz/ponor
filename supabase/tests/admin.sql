@@ -102,7 +102,8 @@ create function test.admin_calls() returns text[] language sql as $$
                'admin_merge_place', 'admin_reinstate_diver', 'admin_reject_place', 'admin_reject_place_edit',
                'admin_suspend_diver', 'admin_unhide_place',
                'admin_close_review_note', 'admin_set_trust', 'admin_set_diver_note', 'admin_set_trusted_after',
-               'admin_mark_research', 'admin_unmark_research']
+               'admin_mark_research', 'admin_unmark_research',
+               'admin_queue', 'admin_research_notes', 'admin_place', 'admin_search_places', 'admin_divers', 'admin_diver']
 $$;
 grant execute on function test.admin_calls() to anon, authenticated;
 
@@ -144,7 +145,7 @@ do $$ declare f record; n integer := 0; state text; args text; begin
     reset role;
     assert state = '42501', format('%s with no one signed in answered %s, not 42501', f.sig, state);
   end loop;
-  assert n = 17, format('%s admin functions, not the seventeen', n);
+  assert n = 23, format('%s admin functions, not the twenty-three', n);
 end $$;
 
 \echo case: approve through the wrapper equals approve as the owner
@@ -352,4 +353,289 @@ do $$ declare u uuid := '00000000-0000-0000-0000-000000005601';
   perform public.admin_mark_research(pub);
   perform test.as_owner();
   assert (select count(*) = 1 from public.dive_site_review_notes where site_id = pub and kind = 'research' and status = 'open'), 'a closed mark was not reopened as a new note';
+end $$;
+
+
+-- ─── The admin's reads (Task 4) ──────────────────────────────────────────────────────────
+--
+-- Seed. Three divers (alice trusted by word, bob plain, carol suspended), sites in each state
+-- in country ZZ, a centre, suggestions of all three origins, a report on a hidden site and one on a
+-- place that is gone, review notes of every kind on a verified and an unclear site, two dives.
+
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-000000005611', 'alice@example.com'),
+  ('00000000-0000-0000-0000-000000005612', 'bob@example.net'),
+  ('00000000-0000-0000-0000-000000005613', 'carol@example.org')
+  on conflict do nothing;
+
+do $$ declare alice uuid := '00000000-0000-0000-0000-000000005611'; bob uuid := '00000000-0000-0000-0000-000000005612';
+  carol uuid := '00000000-0000-0000-0000-000000005613'; begin
+  insert into public.contributors (user_id, trust) values (alice, 'always');
+  insert into public.contributors (user_id, trust, suspended_at, note) values (carol, 'always', now(), 'spam');
+  insert into public.dive_sites (id, name, country, research, location, created_by, status, approved_at, approved_via, created_at) values
+    ('c5600000-0000-0000-0000-000000000001', 'Kelly pending', 'ZZ', null, extensions.st_setsrid(extensions.st_makepoint(10.0, 40.0), 4326)::extensions.geography, alice, 'pending', null, null, '2026-02-01'),
+    ('c5600000-0000-0000-0000-000000000002', 'Stončica', 'ZZ', 'verified', extensions.st_setsrid(extensions.st_makepoint(10.001, 40.0), 4326)::extensions.geography, bob, 'active', now(), 'review', '2026-01-01'),
+    ('c5600000-0000-0000-0000-000000000003', 'Unclear reef', 'ZZ', 'unclear', extensions.st_setsrid(extensions.st_makepoint(11.0, 41.0), 4326)::extensions.geography, null, 'active', now(), 'import', '2026-01-02'),
+    ('c5600000-0000-0000-0000-000000000004', 'Verified reef', 'ZZ', 'verified', extensions.st_setsrid(extensions.st_makepoint(12.0, 42.0), 4326)::extensions.geography, null, 'active', now(), 'import', '2026-01-03'),
+    ('c5600000-0000-0000-0000-000000000005', 'Secret stonc', 'ZZ', null, extensions.st_setsrid(extensions.st_makepoint(13.0, 43.0), 4326)::extensions.geography, alice, 'private', null, null, '2026-01-04'),
+    ('c5600000-0000-0000-0000-000000000006', 'Hidden stonc', 'ZZ', null, extensions.st_setsrid(extensions.st_makepoint(14.0, 44.0), 4326)::extensions.geography, bob, 'hidden', now(), 'import', '2026-01-05'),
+    ('c5600000-0000-0000-0000-000000000007', 'Merged stonc', 'ZZ', null, extensions.st_setsrid(extensions.st_makepoint(10.001, 40.0), 4326)::extensions.geography, bob, 'merged', now(), 'import', '2026-01-06'),
+    ('c5600000-0000-0000-0000-000000000008', 'Deleted stonc', 'ZZ', null, extensions.st_setsrid(extensions.st_makepoint(15.0, 45.0), 4326)::extensions.geography, bob, 'active', now(), 'import', '2026-01-07');
+  update public.dive_sites set merged_into = 'c5600000-0000-0000-0000-000000000002' where id = 'c5600000-0000-0000-0000-000000000007';
+  update public.dive_sites set deleted_at = now() where id = 'c5600000-0000-0000-0000-000000000008';
+  insert into public.dive_centers (id, name, country, location, created_by, status, approved_at, approved_via, created_at) values
+    ('ce560000-0000-0000-0000-000000000001', 'Stonc dive centre', 'ZZ', extensions.st_setsrid(extensions.st_makepoint(10.0, 40.001), 4326)::extensions.geography, alice, 'active', now(), 'review', '2026-01-08');
+  -- notes: name on the verified site, position and identity on the unclear one, conflict on Stončica;
+  -- an identity note on a verified site, a region note, a closed name note, a note on a pending site: none listed
+  insert into public.dive_site_review_notes (id, site_id, kind, note, researched_at, created_at) values
+    ('15600000-0000-0000-0000-000000000101', 'c5600000-0000-0000-0000-000000000004', 'name', 'name doubt', '2026-03-01', '2026-03-01'),
+    ('15600000-0000-0000-0000-000000000102', 'c5600000-0000-0000-0000-000000000003', 'position', 'pin doubt', '2026-03-02', '2026-03-02'),
+    ('15600000-0000-0000-0000-000000000103', 'c5600000-0000-0000-0000-000000000003', 'identity', 'identity doubt', '2026-03-03', '2026-03-03'),
+    ('15600000-0000-0000-0000-000000000104', 'c5600000-0000-0000-0000-000000000002', 'conflict', 'sources disagree', '2026-03-04', '2026-03-04'),
+    ('15600000-0000-0000-0000-000000000105', 'c5600000-0000-0000-0000-000000000004', 'identity', 'verified identity', '2026-03-05', '2026-03-05'),
+    ('15600000-0000-0000-0000-000000000106', 'c5600000-0000-0000-0000-000000000004', 'region', 'region doubt', '2026-03-06', '2026-03-06'),
+    ('15600000-0000-0000-0000-000000000107', 'c5600000-0000-0000-0000-000000000001', 'name', 'pending name', '2026-03-07', '2026-03-07');
+  insert into public.dive_site_review_notes (id, site_id, kind, note, status, created_at) values
+    ('15600000-0000-0000-0000-000000000108', 'c5600000-0000-0000-0000-000000000004', 'name', 'closed one', 'resolved', '2026-03-08');
+  insert into public.dive_site_facts (id, site_id, field, value, source, evidence_check, scope, published) values
+    ('fa560000-0000-0000-0000-000000000001', 'c5600000-0000-0000-0000-000000000002', 'max_depth_m', '28'::jsonb, '{"url": "https://example.com/a"}'::jsonb, 'verified', 'site', 'true'::jsonb);
+  -- suggestions of three origins on Stončica, one on the centre
+  insert into public.site_edits (id, site_id, suggested_by, fields, note, origin, created_at) values
+    ('e5600000-0000-0000-0000-000000000001', 'c5600000-0000-0000-0000-000000000002', bob, '{"max_depth_m": 30}', null, null, '2026-04-01'),
+    ('e5600000-0000-0000-0000-000000000002', 'c5600000-0000-0000-0000-000000000002', bob, '{"max_depth_m": 31}', 'late', 'late edit', '2026-04-02'),
+    ('e5600000-0000-0000-0000-000000000003', 'c5600000-0000-0000-0000-000000000002', null, '{"max_depth_m": 32}', 'import', 'import', '2026-04-03');
+  insert into public.center_edits (id, center_id, suggested_by, fields, created_at) values
+    ('ed560000-0000-0000-0000-000000000001', 'ce560000-0000-0000-0000-000000000001', alice, '{"phone": "123"}', '2026-04-04');
+  -- a report on a hidden site and one on a place that does not exist
+  insert into public.reports (id, kind, target_id, reported_by, reason, note, created_at) values
+    ('00000000-0000-7000-0000-000000005601', 'site', 'c5600000-0000-0000-0000-000000000006', bob, 'wrong', 'it is not here', '2026-04-05'),
+    ('00000000-0000-7000-0000-000000005602', 'site', 'c5600000-0000-0000-0000-0000000000ee', alice, 'wrong', null, '2026-04-06');
+  insert into public.dives (id, user_id, date, site_id, site_name) values
+    ('d5600000-0000-0000-0000-000000000101', alice, '2026-05-01', 'c5600000-0000-0000-0000-000000000002', 'Stončica'),
+    ('d5600000-0000-0000-0000-000000000102', bob, '2026-05-02', 'c5600000-0000-0000-0000-000000000002', 'Stončica');
+  insert into public.dives (id, user_id, date, site_id, site_name, deleted_at) values
+    ('d5600000-0000-0000-0000-000000000103', bob, '2026-05-03', 'c5600000-0000-0000-0000-000000000002', 'Stončica', now());
+  -- the admin's mark on the pending site and on Stončica
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  perform public.admin_mark_research('c5600000-0000-0000-0000-000000000001');
+  perform public.admin_mark_research('c5600000-0000-0000-0000-000000000002');
+  perform test.as_owner();
+end $$;
+
+\echo case: admin_queue lists the waiting, oldest first, with addresses and positions
+do $$ declare q jsonb; item jsonb; prev timestamptz; mine int := 0; begin
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  q := public.admin_queue();
+  perform test.as_owner();
+  assert jsonb_typeof(q) = 'array', 'not an array';
+  prev := '-infinity';
+  for item in select value from jsonb_array_elements(q) loop
+    assert (item ->> 'created_at')::timestamptz >= prev, 'not oldest first';
+    prev := (item ->> 'created_at')::timestamptz;
+  end loop;
+  -- every column of the view and the added ones are on every row
+  assert (select bool_and(value ?& array['item','kind','place_id','edit_id','name','diver','approvals','rejected_at','rejection_note','nearby',
+                                         'origin','note','proposed','current','created_at','reason','flagged','diver_email','latitude','longitude',
+                                         'research_requested_at','place_status'])
+            from jsonb_array_elements(q)), 'a key is missing';
+  select * into item from jsonb_array_elements(q) as e(value) where value ->> 'place_id' = 'c5600000-0000-0000-0000-000000000001' and value ->> 'item' = 'place';
+  assert item is not null, 'the pending place is not in the queue';
+  assert item ->> 'diver_email' = 'alice@example.com', 'no creator address';
+  assert (item ->> 'latitude')::float8 = 40.0 and (item ->> 'longitude')::float8 = 10.0, 'the position is not the place''s';
+  assert item ->> 'research_requested_at' is not null, 'the research mark of a site in review is missing';
+  assert item -> 'place_status' = 'null'::jsonb, 'a place item has a place_status';
+  assert jsonb_array_length(item -> 'nearby') = 1 and item -> 'nearby' -> 0 ->> 'id' = 'c5600000-0000-0000-0000-000000000002'
+         and (item -> 'nearby' -> 0 ->> 'latitude')::float8 = 40.0 and (item -> 'nearby' -> 0 ->> 'longitude')::float8 = 10.001
+         and (item -> 'nearby' -> 0 ->> 'distance_m') is not null and item -> 'nearby' -> 0 ->> 'status' = 'active', 'nearby is not id, name, status, distance and position';
+  -- suggestions: three on the site, one on the centre
+  select count(*) into mine from jsonb_array_elements(q) as e(value) where value ->> 'item' = 'suggestion' and value ->> 'place_id' in
+    ('c5600000-0000-0000-0000-000000000002', 'ce560000-0000-0000-0000-000000000001');
+  assert mine = 4, format('%s suggestions, not 4', mine);
+  assert (select count(*) = 3 and bool_and(value ->> 'place_status' = 'active' and value -> 'nearby' = 'null'::jsonb
+                                          and value ->> 'research_requested_at' is null)
+            from jsonb_array_elements(q) as e(value) where value ->> 'item' = 'suggestion' and value ->> 'kind' = 'site' and value ->> 'place_id' = 'c5600000-0000-0000-0000-000000000002'),
+    'a suggestion row is not as expected';
+  assert (select value ->> 'diver_email' is null from jsonb_array_elements(q) as e(value) where value ->> 'edit_id' = 'e5600000-0000-0000-0000-000000000003'),
+    'a suggestion with no diver has an address';
+  -- the report on the hidden site: its status and position; the one on a place that is gone
+  select * into item from jsonb_array_elements(q) as e(value) where value ->> 'edit_id' = '00000000-0000-7000-0000-000000005601';
+  assert item ->> 'item' = 'report' and item ->> 'place_status' = 'hidden' and item ->> 'diver_email' = 'bob@example.net'
+         and (item ->> 'latitude')::float8 = 44.0, 'the report on a hidden site';
+  select * into item from jsonb_array_elements(q) as e(value) where value ->> 'edit_id' = '00000000-0000-7000-0000-000000005602';
+  assert item -> 'place_status' = 'null'::jsonb and item -> 'latitude' = 'null'::jsonb and item -> 'name' = 'null'::jsonb, 'the report on a gone place';
+  -- what is not waiting is not listed
+  assert not exists (select 1 from jsonb_array_elements(q) as e(value) where value ->> 'place_id' in
+    ('c5600000-0000-0000-0000-000000000005', 'c5600000-0000-0000-0000-000000000008')), 'a private or deleted place is in the queue';
+end $$;
+
+\echo case: admin_queue is the view and nothing but the view
+do $$ declare q jsonb; begin
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  q := public.admin_queue();
+  perform test.as_owner();
+  assert jsonb_array_length(q) = (select count(*) from public.review_queue), 'a different number of rows than the view';
+end $$;
+
+\echo case: admin_research_notes counts one of each kind and leaves out the rest
+do $$ declare a jsonb; k text; begin
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  a := public.admin_research_notes(null, 'ZZ');
+  assert (a ->> 'total')::int = 4, format('total %s', a ->> 'total');
+  assert a -> 'by_kind' = '{"name": 1, "position": 1, "conflict": 1, "unconfirmed": 1}'::jsonb, format('by_kind %s', a -> 'by_kind');
+  assert a -> 'by_country' @> '[{"country": "ZZ", "n": 4}]'::jsonb and a -> 'by_country' -> 0 ->> 'country' = 'ZZ', format('by_country %s', a -> 'by_country');
+  assert (select array_agg(value ->> 'kind') from jsonb_array_elements(a -> 'items')) = array['name', 'position', 'conflict', 'unconfirmed'], 'not name, position, conflict, unconfirmed';
+  assert not exists (select 1 from jsonb_array_elements(a -> 'items') as e(value) where value ->> 'note' in ('verified identity', 'region doubt', 'closed one', 'pending name', 'Research first')),
+    'a note that is not research''s is listed';
+  assert (a -> 'items' -> 0) = jsonb_build_object('id', '15600000-0000-0000-0000-000000000101', 'kind', 'name', 'note', 'name doubt',
+           'researched_at', (a -> 'items' -> 0 -> 'researched_at'), 'site_id', 'c5600000-0000-0000-0000-000000000004', 'name', 'Verified reef',
+           'country', 'ZZ', 'latitude', 42.0, 'longitude', 12.0), format('item shape %s', a -> 'items' -> 0);
+  -- a kind
+  a := public.admin_research_notes('unconfirmed', 'ZZ');
+  assert (a ->> 'total')::int = 1 and a -> 'items' -> 0 ->> 'note' = 'identity doubt' and a -> 'items' -> 0 ->> 'kind' = 'unconfirmed', 'unconfirmed is not the unclear site''s identity note';
+  assert a -> 'by_kind' = '{"name": 1, "position": 1, "conflict": 1, "unconfirmed": 1}'::jsonb, 'by_kind follows the kind filter';
+  -- a country that has none
+  a := public.admin_research_notes(null, 'YY');
+  assert (a ->> 'total')::int = 0 and a -> 'items' = '[]'::jsonb and a -> 'by_kind' = '{"name": 0, "position": 0, "conflict": 0, "unconfirmed": 0}'::jsonb, 'an empty country is not empty';
+  -- paging
+  a := public.admin_research_notes(null, 'ZZ', 2, 2);
+  assert (a ->> 'total')::int = 4 and (select array_agg(value ->> 'kind') from jsonb_array_elements(a -> 'items')) = array['conflict', 'unconfirmed'], 'the second page';
+  a := public.admin_research_notes(null, 'ZZ', 2, 0);
+  assert (select array_agg(value ->> 'kind') from jsonb_array_elements(a -> 'items')) = array['name', 'position'], 'the first page';
+  assert test.refuses(format('select public.admin_research_notes(%L)', 'research'), '22023'), 'the research mark is a kind to list';
+  perform test.as_owner();
+end $$;
+
+\echo case: admin_place on a private site is P0002, a deleted one too, a public one is whole
+do $$ declare a jsonb; begin
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  assert test.refuses(format('select public.admin_place(%L, %L)', 'site', 'c5600000-0000-0000-0000-000000000005'), 'P0002'), 'a private site is shown';
+  assert test.refuses(format('select public.admin_place(%L, %L)', 'site', 'c5600000-0000-0000-0000-000000000008'), 'P0002'), 'a deleted site is shown';
+  assert test.refuses(format('select public.admin_place(%L, %L)', 'site', 'c5600000-0000-0000-0000-0000000000ee'), 'P0002'), 'an unknown site is shown';
+  assert test.refuses(format('select public.admin_place(%L, %L)', 'wreck', 'c5600000-0000-0000-0000-000000000002'), '22023'), 'an unknown kind';
+  a := public.admin_place('site', 'c5600000-0000-0000-0000-000000000002');
+  perform test.as_owner();
+  assert a ->> 'kind' = 'site' and a ->> 'id' = 'c5600000-0000-0000-0000-000000000002' and a ->> 'status' = 'active', 'kind, id, status';
+  assert a -> 'fields' ->> 'name' = 'Stončica' and (a -> 'fields' ->> 'latitude')::float8 = 40.0 and not (a -> 'fields' ? 'approved_at'), 'fields are not sync_site';
+  assert (a ->> 'dives')::int = 2, format('%s dives, not 2 (a deleted one does not count)', a ->> 'dives');
+  assert (a ->> 'open_suggestions')::int = 3 and (a ->> 'open_reports')::int = 0, 'suggestion and report counts';
+  assert a ->> 'approved_via' = 'review' and a ->> 'created_by' = '00000000-0000-0000-0000-000000005612' and a ->> 'creator_email' = 'bob@example.net', 'approval and creator';
+  assert a -> 'merged_here' = '[{"id": "c5600000-0000-0000-0000-000000000007", "name": "Merged stonc"}]'::jsonb, format('merged_here %s', a -> 'merged_here');
+  assert jsonb_array_length(a -> 'notes') = 1 and a -> 'notes' -> 0 ->> 'kind' = 'conflict' and a -> 'notes' -> 0 ? 'researched_at', 'notes: the conflict note, not the mark';
+  assert jsonb_array_length(a -> 'facts') = 1 and a -> 'facts' -> 0 ->> 'field' = 'max_depth_m' and a -> 'facts' -> 0 -> 'published' = 'true'::jsonb
+         and a -> 'facts' -> 0 ->> 'evidence_check' = 'verified' and a -> 'facts' -> 0 ->> 'scope' = 'site' and a -> 'facts' -> 0 -> 'source' ->> 'url' = 'https://example.com/a', 'facts';
+  assert a ->> 'research_requested_at' is not null, 'the mark is not reported';
+  assert jsonb_array_length(a -> 'nearby') = 1 and a -> 'nearby' -> 0 ->> 'id' = 'c5600000-0000-0000-0000-000000000001'
+         and a -> 'nearby' -> 0 ? 'latitude', 'nearby';
+  assert a -> 'merged_into' = 'null'::jsonb and a -> 'merged_into_name' = 'null'::jsonb, 'merged_into';
+  -- the merged one names its survivor; the hidden one counts its report
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  a := public.admin_place('site', 'c5600000-0000-0000-0000-000000000007');
+  assert a ->> 'status' = 'merged' and a ->> 'merged_into_name' = 'Stončica', 'a merged place does not name its survivor';
+  a := public.admin_place('site', 'c5600000-0000-0000-0000-000000000006');
+  assert a ->> 'status' = 'hidden' and (a ->> 'open_reports')::int = 1, 'a hidden place and its report';
+  -- a centre has no notes or facts, and no mark
+  a := public.admin_place('centre', 'ce560000-0000-0000-0000-000000000001');
+  assert a ->> 'kind' = 'centre' and a -> 'notes' = '[]'::jsonb and a -> 'facts' = '[]'::jsonb and a -> 'research_requested_at' = 'null'::jsonb
+         and (a ->> 'open_suggestions')::int = 1 and a -> 'nearby' = '[]'::jsonb, 'the centre';
+  perform test.as_owner();
+end $$;
+
+\echo case: admin_search_places folds names, skips private and deleted, narrows by kind and status
+do $$ declare a jsonb; begin
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  a := public.admin_search_places('stonc');
+  perform test.as_owner();
+  assert (select array_agg(value ->> 'name' order by value ->> 'name') from jsonb_array_elements(a) as e(value))
+         = array['Hidden stonc', 'Merged stonc', 'Stonc dive centre', 'Stončica'], format('found %s', (select jsonb_agg(value ->> 'name') from jsonb_array_elements(a) as e(value)));
+  assert not exists (select 1 from jsonb_array_elements(a) as e(value) where value ->> 'name' in ('Secret stonc', 'Deleted stonc')), 'a private or deleted place is found';
+  assert (select value = jsonb_build_object('kind', 'site', 'id', 'c5600000-0000-0000-0000-000000000002', 'name', 'Stončica', 'status', 'active', 'country', 'ZZ',
+                    'latitude', 40.0, 'longitude', 10.001, 'dives', 2, 'creator_email', 'bob@example.net', 'merged_into_name', null)
+            from jsonb_array_elements(a) as e(value) where value ->> 'name' = 'Stončica'), 'the hit''s shape';
+  assert (select value ->> 'merged_into_name' = 'Stončica' from jsonb_array_elements(a) as e(value) where value ->> 'name' = 'Merged stonc'), 'a merged hit does not name its survivor';
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  assert (select count(*) from jsonb_array_elements(public.admin_search_places('stonc', 'centre')) as e(value)) = 1, 'the centre only';
+  assert (select array_agg(value ->> 'name') from jsonb_array_elements(public.admin_search_places('stonc', null, array['hidden', 'private'])) as e(value)) = array['Hidden stonc'],
+    'statuses narrow, and private is never named in';
+  assert jsonb_array_length(public.admin_search_places('stonc', null, null, 2)) = 2, 'the limit';
+  assert jsonb_array_length(public.admin_search_places('zzzz-nothing')) = 0, 'a query that matches nothing';
+  assert test.refuses(format('select public.admin_search_places(%L, %L)', 'x', 'wreck'), '22023'), 'an unknown kind';
+  perform test.as_owner();
+end $$;
+
+\echo case: admin_search_places finds a site by another name
+do $$ declare a jsonb; begin
+  update public.dive_sites set alt_names = '["Zlatni Rat"]'::jsonb where id = 'c5600000-0000-0000-0000-000000000004';
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  a := public.admin_search_places('zlatni');
+  perform test.as_owner();
+  assert jsonb_array_length(a) = 1 and a -> 0 ->> 'name' = 'Verified reef', 'another name is not searched';
+end $$;
+
+\echo case: admin_divers lists, filters and counts
+do $$ declare a jsonb; d jsonb; accounts int := (select count(*) from auth.users); begin
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  a := public.admin_divers('trusted');
+  assert exists (select 1 from jsonb_array_elements(a -> 'items') as e(value) where value ->> 'email' = 'alice@example.com'), 'the always diver is not trusted';
+  assert not exists (select 1 from jsonb_array_elements(a -> 'items') as e(value) where value ->> 'email' in ('bob@example.net', 'carol@example.org')), 'a plain or suspended diver is trusted';
+  assert (a ->> 'total')::int = (a ->> 'trusted')::int, 'total of the trusted filter is not the trusted count';
+  a := public.admin_divers('suspended');
+  assert (select array_agg(value ->> 'email') from jsonb_array_elements(a -> 'items') as e(value)) = array['carol@example.org'], 'suspended';
+  assert (a ->> 'suspended')::int = 1, 'the suspended count';
+  a := public.admin_divers('contributed');
+  assert exists (select 1 from jsonb_array_elements(a -> 'items') as e(value) where value ->> 'email' = 'bob@example.net'), 'bob contributed';
+  assert not exists (select 1 from jsonb_array_elements(a -> 'items') as e(value) where value ->> 'email' = 'carol@example.org'), 'carol contributed nothing';
+  a := public.admin_divers('all', 'EXAMPLE.net');
+  assert (a ->> 'total')::int = 1 and a -> 'items' -> 0 ->> 'email' = 'bob@example.net', 'the address query';
+  a := public.admin_divers('all', '%');
+  assert (a ->> 'total')::int = 0, 'a percent sign matched as a pattern';
+  a := public.admin_divers('all', null, 2, 1);
+  assert jsonb_array_length(a -> 'items') = 2 and (a ->> 'total')::int = accounts, 'paging and the total';
+  assert (a ->> 'threshold')::int = 4, format('threshold %s', a ->> 'threshold');
+  -- ordered by address
+  assert (select array_agg(value ->> 'email') = array_agg(value ->> 'email' order by lower(value ->> 'email'))
+            from jsonb_array_elements(public.admin_divers('all', null, 500) -> 'items') as e(value)), 'not ordered by address';
+  assert test.refuses(format('select public.admin_divers(%L)', 'everyone'), '22023'), 'an unknown filter';
+  -- the counts
+  a := public.admin_divers('all', 'example.net');
+  d := a -> 'items' -> 0;
+  assert (d ->> 'suggestions')::int = 2 and (d ->> 'suggestions_open')::int = 2 and (d ->> 'suggestions_applied')::int = 0 and (d ->> 'reports')::int = 1
+         and (d ->> 'approved')::int = 1 and (d ->> 'in_review')::int = 0, format('bob %s', d);
+  a := public.admin_divers('all', 'alice@');
+  d := a -> 'items' -> 0;
+  assert (d ->> 'in_review')::int = 1 and (d ->> 'not_added')::int = 0 and (d ->> 'suggestions')::int = 1 and (d ->> 'reports')::int = 1
+         and d ->> 'trust' = 'always' and d -> 'trusted' = 'true'::jsonb and d -> 'suspended_at' = 'null'::jsonb, format('alice %s', d);
+  perform test.as_owner();
+end $$;
+
+\echo case: admin_diver is the same Diver, and an unknown account is P0002
+do $$ declare u record; one jsonb; n int := 0; begin
+  for u in select id from auth.users loop
+    perform test.as_user('00000000-0000-0000-0000-000000005603');
+    one := public.admin_diver(u.id);
+    assert one = (select value from jsonb_array_elements(public.admin_divers('all', null, 500) -> 'items') as e(value) where value ->> 'user_id' = u.id::text),
+      format('admin_diver and admin_divers disagree on %s', u.id);
+    perform test.as_owner();
+    assert (one ->> 'trusted')::boolean = public.is_trusted(u.id), format('trusted is not is_trusted for %s', u.id);
+    n := n + 1;
+  end loop;
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  assert n > 6, 'too few accounts to mean anything';
+  assert one ?& array['user_id','email','created_at','approved','in_review','not_added','suggestions','suggestions_applied','suggestions_open','reports','trust','trusted','suspended_at','note'], 'a Diver key is missing';
+  assert public.admin_diver('00000000-0000-0000-0000-000000005613') ->> 'note' = 'spam'
+         and public.admin_diver('00000000-0000-0000-0000-000000005613') -> 'trusted' = 'false'::jsonb, 'a suspended diver is trusted';
+  assert test.refuses(format('select public.admin_diver(%L)', '00000000-0000-0000-0000-0000000056ff'), 'P0002'), 'an unknown account not P0002';
+  perform test.as_owner();
+end $$;
+
+\echo case: a diver is refused every read, with real arguments too
+do $$ declare n int := 0; begin
+  perform test.as_user('00000000-0000-0000-0000-000000005611');
+  assert test.refuses('select public.admin_queue()', '42501'); n := n + 1;
+  assert test.refuses('select public.admin_research_notes()', '42501'); n := n + 1;
+  assert test.refuses(format('select public.admin_place(%L, %L)', 'site', 'c5600000-0000-0000-0000-000000000002'), '42501'); n := n + 1;
+  assert test.refuses('select public.admin_search_places(''stonc'')', '42501'); n := n + 1;
+  assert test.refuses('select public.admin_divers()', '42501'); n := n + 1;
+  assert test.refuses(format('select public.admin_diver(%L)', '00000000-0000-0000-0000-000000005612'), '42501'); n := n + 1;
+  perform test.as_owner();
+  assert n = 6, 'a read answered a diver';
 end $$;

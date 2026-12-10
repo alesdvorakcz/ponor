@@ -463,3 +463,512 @@ grant execute on function public.admin_set_diver_note(uuid, text) to authenticat
 grant execute on function public.admin_set_trusted_after(integer) to authenticated;
 grant execute on function public.admin_mark_research(uuid) to authenticated;
 grant execute on function public.admin_unmark_research(uuid) to authenticated;
+
+
+-- ─── The admin's reads ───────────────────────────────────────────────────────────────────
+--
+-- Six functions, each `returns jsonb`, each asking `require_admin` before it reads anything. They
+-- are definers, so they read what a client role cannot: the review queue, research's notes and
+-- facts, and the accounts' addresses (`auth.users.email`) — which no function a diver may call
+-- ever answers. Kinds stay `site` / `centre` on the wire.
+--
+--   admin_queue            every row of `review_queue` (the view stays as it is) plus the creator's address,
+--                          the place's position, the admin's research mark of a site in review, a suggestion's
+--                          or report's place status, and each `nearby` entry's position
+--   admin_research_notes   open notes on public sites, paged, with the counts the filters show
+--   admin_place            one place and what the admin needs to judge it
+--   admin_search_places    places by name or other name, folded as `search_sites` folds
+--   admin_divers           accounts, filtered and paged, with the totals and the threshold
+--   admin_diver            one account
+--
+-- `research_requested_at` is the `created_at` of the site's open `research` note — the one
+-- `admin_mark_research` writes with neither research stamp. That note is not listed among a site's
+-- `notes` and not among research's notes: it is the mark, reported on its own.
+--
+-- The two indexes below are what a count of a place's dives reads: `dives` is a diver's table,
+-- indexed by diver, and nothing else asks which dives point at a place.
+
+create index if not exists dives_site_id_idx on public.dives (site_id);
+create index if not exists dives_center_id_idx on public.dives (center_id);
+
+-- (A `like` pattern that matches a query literally is built inline in each reader that needs one: a
+-- helper would be a seventh function for a client role to be refused.)
+
+
+-- ─── admin_queue ─────────────────────────────────────────────────────────────────────────
+--
+-- Oldest first (`created_at`, then `item`). The queue is short by design — the morning mail — so
+-- the area reads it whole. `place_status` is a suggestion's or report's place, null when it is gone
+-- (no row, or deleted) and null for a place item (the item is the place). A gone place has no position.
+create or replace function public.admin_queue()
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_rows jsonb;
+begin
+  perform public.require_admin();
+  select coalesce(jsonb_agg(
+           to_jsonb(q) || jsonb_build_object(
+             'diver_email', (select u.email from auth.users as u where u.id = q.diver),
+             'latitude', case when p.deleted_at is null then extensions.st_y(p.location::extensions.geometry) end,
+             'longitude', case when p.deleted_at is null then extensions.st_x(p.location::extensions.geometry) end,
+             'research_requested_at', (select min(n.created_at) from public.dive_site_review_notes as n
+                                        where q.item = 'place' and q.kind = 'site' and n.site_id = q.place_id
+                                          and n.kind = 'research' and n.status = 'open'),
+             'place_status', case when q.item = 'place' or p.deleted_at is not null then null else p.status end,
+             'nearby', case when q.nearby is null then null else
+               (select coalesce(jsonb_agg(e.value || jsonb_build_object(
+                                 'latitude', extensions.st_y(np.location::extensions.geometry),
+                                 'longitude', extensions.st_x(np.location::extensions.geometry))
+                               order by e.ord), '[]'::jsonb)
+                  from jsonb_array_elements(q.nearby) with ordinality as e(value, ord)
+                  left join lateral (
+                    select s.location from public.dive_sites as s where q.kind = 'site' and s.id = (e.value ->> 'id')::uuid
+                    union all
+                    select c.location from public.dive_centers as c where q.kind = 'centre' and c.id = (e.value ->> 'id')::uuid
+                  ) as np on true) end)
+           order by q.created_at, q.item, q.kind, q.place_id, q.edit_id), '[]'::jsonb)
+    into v_rows
+    from public.review_queue as q
+    left join lateral (
+      select s.status, s.location, s.deleted_at from public.dive_sites as s where q.kind = 'site' and s.id = q.place_id
+      union all
+      select c.status, c.location, c.deleted_at from public.dive_centers as c where q.kind = 'centre' and c.id = q.place_id
+    ) as p on true;
+  return v_rows;
+end;
+$$;
+
+
+-- ─── admin_research_notes ────────────────────────────────────────────────────────────────
+--
+-- Open notes on public sites (`active`, approved, not deleted). The kinds listed are `name`,
+-- `position`, `conflict`, and `unconfirmed` — an `identity` note on a site whose `research` is
+-- `unclear`; every other note (an identity note on a verified site, `region`, the admin's `research`
+-- mark) is not research's to list. The counts are faceted: `by_kind` follows `p_country`,
+-- `by_country` follows `p_kind`, `total` follows both. `by_kind` always has its four keys.
+create or replace function public.admin_research_notes(
+  p_kind text default null,
+  p_country text default null,
+  p_limit integer default 50,
+  p_offset integer default 0
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_limit integer := least(greatest(coalesce(p_limit, 50), 1), 200);
+  v_offset integer := greatest(coalesce(p_offset, 0), 0);
+  v_result jsonb;
+begin
+  perform public.require_admin();
+  if p_kind is not null and p_kind not in ('name', 'position', 'conflict', 'unconfirmed') then
+    raise exception '%: the kind is name, position, conflict or unconfirmed, not %', 'admin_research_notes', p_kind using errcode = '22023';
+  end if;
+  with n as (
+    select r.id, r.k as kind,
+           case r.k when 'name' then 1 when 'position' then 2 when 'conflict' then 3 else 4 end as rk,
+           r.note, r.researched_at, r.created_at, s.id as site_id, s.name, s.country,
+           extensions.st_y(s.location::extensions.geometry) as latitude,
+           extensions.st_x(s.location::extensions.geometry) as longitude
+      from (select x.id, x.site_id, x.note, x.researched_at, x.created_at,
+                   case x.kind when 'identity' then 'unconfirmed' else x.kind end as k
+              from public.dive_site_review_notes as x
+             where x.status = 'open' and x.kind in ('name', 'position', 'conflict', 'identity')) as r
+      join public.dive_sites as s on s.id = r.site_id
+     where s.status = 'active' and s.approved_at is not null and s.deleted_at is null
+       and (r.k <> 'unconfirmed' or s.research = 'unclear')
+  ),
+  page as (
+    select * from n
+     where (p_kind is null or n.kind = p_kind) and (p_country is null or n.country = p_country)
+     order by n.rk, n.created_at, n.id
+     limit v_limit offset v_offset
+  )
+  select jsonb_build_object(
+           'total', (select count(*) from n where (p_kind is null or n.kind = p_kind) and (p_country is null or n.country = p_country)),
+           'by_kind', jsonb_build_object(
+             'name', (select count(*) from n where n.kind = 'name' and (p_country is null or n.country = p_country)),
+             'position', (select count(*) from n where n.kind = 'position' and (p_country is null or n.country = p_country)),
+             'conflict', (select count(*) from n where n.kind = 'conflict' and (p_country is null or n.country = p_country)),
+             'unconfirmed', (select count(*) from n where n.kind = 'unconfirmed' and (p_country is null or n.country = p_country))),
+           'by_country', (select coalesce(jsonb_agg(jsonb_build_object('country', g.country, 'n', g.n) order by g.n desc, g.country nulls last), '[]'::jsonb)
+                            from (select n.country, count(*) as n from n where p_kind is null or n.kind = p_kind group by n.country) as g),
+           'items', (select coalesce(jsonb_agg(jsonb_build_object(
+                               'id', pg.id, 'kind', pg.kind, 'note', pg.note, 'researched_at', pg.researched_at,
+                               'site_id', pg.site_id, 'name', pg.name, 'country', pg.country,
+                               'latitude', pg.latitude, 'longitude', pg.longitude)
+                             order by pg.rk, pg.created_at, pg.id), '[]'::jsonb) from page as pg))
+    into v_result;
+  return v_result;
+end;
+$$;
+
+
+-- ─── admin_place ─────────────────────────────────────────────────────────────────────────
+--
+-- One place, as `sync_site` renders it (`fields`) with what the admin judges it by. A private place is
+-- its creator's alone (#54) and a deleted one is gone: both are P0002, as an unknown id is. `notes` are
+-- a site's open notes except the research mark, `facts` all of research's facts for it; a centre has
+-- neither (empty lists) and no mark (null). `dives` counts the dives that name the place and are not
+-- deleted; `open_reports` the open reports that point at it.
+create or replace function public.admin_place(p_kind text, p_id uuid)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_status text;
+  v_merged_into uuid;
+  v_merged_name text;
+  v_approved_at timestamptz;
+  v_approved_via text;
+  v_rejected_at timestamptz;
+  v_rejection_note text;
+  v_created_by uuid;
+  v_created_at timestamptz;
+  v_fields jsonb;
+  v_location extensions.geography;
+  v_dives integer;
+  v_suggestions integer;
+  v_nearby jsonb;
+  v_merged_here jsonb;
+  v_notes jsonb := '[]'::jsonb;
+  v_facts jsonb := '[]'::jsonb;
+  v_mark timestamptz;
+begin
+  perform public.require_admin();
+  if p_kind is null or p_kind not in ('site', 'centre') then
+    raise exception '%: the kind is site or centre, not %', 'admin_place', p_kind using errcode = '22023';
+  end if;
+
+  if p_kind = 'site' then
+    select s.status, s.merged_into, (select m.name from public.dive_sites as m where m.id = s.merged_into),
+           s.approved_at, s.approved_via, s.rejected_at, s.rejection_note, s.created_by, s.created_at,
+           public.sync_site(to_jsonb(s), s.location), s.location
+      into v_status, v_merged_into, v_merged_name, v_approved_at, v_approved_via, v_rejected_at, v_rejection_note,
+           v_created_by, v_created_at, v_fields, v_location
+      from public.dive_sites as s
+     where s.id = p_id and s.deleted_at is null and s.status <> 'private';
+    if not found then
+      raise exception '%: there is no such place %', 'admin_place', p_id using errcode = 'P0002';
+    end if;
+    select count(*) into v_dives from public.dives as d where d.site_id = p_id and d.deleted_at is null;
+    select count(*) into v_suggestions from public.site_edits as e where e.site_id = p_id and e.status = 'open';
+    select coalesce(jsonb_agg(jsonb_build_object(
+                      'id', n.id, 'name', n.name, 'status', n.status,
+                      'distance_m', round(extensions.st_distance(n.location, v_location)),
+                      'latitude', extensions.st_y(n.location::extensions.geometry),
+                      'longitude', extensions.st_x(n.location::extensions.geometry))
+                    order by extensions.st_distance(n.location, v_location), n.id), '[]'::jsonb)
+      into v_nearby
+      from public.dive_sites as n
+     where n.id <> p_id and n.deleted_at is null
+       and (n.status = 'pending' or n.status = 'active' and n.approved_at is not null)
+       and extensions.st_dwithin(n.location, v_location, 2000);
+    select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'name', m.name) order by m.name, m.id), '[]'::jsonb)
+      into v_merged_here
+      from public.dive_sites as m where m.merged_into = p_id and m.deleted_at is null;
+    select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'kind', n.kind, 'note', n.note, 'researched_at', n.researched_at)
+                    order by n.created_at, n.id), '[]'::jsonb)
+      into v_notes
+      from public.dive_site_review_notes as n where n.site_id = p_id and n.status = 'open' and n.kind <> 'research';
+    select coalesce(jsonb_agg(jsonb_build_object('field', f.field, 'value', f.value, 'source', f.source,
+                                                 'evidence_check', f.evidence_check, 'scope', f.scope, 'published', f.published)
+                    order by f.field, f.created_at, f.id), '[]'::jsonb)
+      into v_facts
+      from public.dive_site_facts as f where f.site_id = p_id;
+    select min(n.created_at) into v_mark
+      from public.dive_site_review_notes as n where n.site_id = p_id and n.kind = 'research' and n.status = 'open';
+  else
+    select c.status, c.merged_into, (select m.name from public.dive_centers as m where m.id = c.merged_into),
+           c.approved_at, c.approved_via, c.rejected_at, c.rejection_note, c.created_by, c.created_at,
+           public.sync_site(to_jsonb(c), c.location), c.location
+      into v_status, v_merged_into, v_merged_name, v_approved_at, v_approved_via, v_rejected_at, v_rejection_note,
+           v_created_by, v_created_at, v_fields, v_location
+      from public.dive_centers as c
+     where c.id = p_id and c.deleted_at is null and c.status <> 'private';
+    if not found then
+      raise exception '%: there is no such place %', 'admin_place', p_id using errcode = 'P0002';
+    end if;
+    select count(*) into v_dives from public.dives as d where d.center_id = p_id and d.deleted_at is null;
+    select count(*) into v_suggestions from public.center_edits as e where e.center_id = p_id and e.status = 'open';
+    select coalesce(jsonb_agg(jsonb_build_object(
+                      'id', n.id, 'name', n.name, 'status', n.status,
+                      'distance_m', round(extensions.st_distance(n.location, v_location)),
+                      'latitude', extensions.st_y(n.location::extensions.geometry),
+                      'longitude', extensions.st_x(n.location::extensions.geometry))
+                    order by extensions.st_distance(n.location, v_location), n.id), '[]'::jsonb)
+      into v_nearby
+      from public.dive_centers as n
+     where n.id <> p_id and n.deleted_at is null
+       and (n.status = 'pending' or n.status = 'active' and n.approved_at is not null)
+       and extensions.st_dwithin(n.location, v_location, 2000);
+    select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'name', m.name) order by m.name, m.id), '[]'::jsonb)
+      into v_merged_here
+      from public.dive_centers as m where m.merged_into = p_id and m.deleted_at is null;
+  end if;
+
+  return jsonb_build_object(
+    'kind', p_kind,
+    'id', p_id,
+    'fields', v_fields,
+    'status', v_status,
+    'merged_into', v_merged_into,
+    'merged_into_name', v_merged_name,
+    'approved_at', v_approved_at,
+    'approved_via', v_approved_via,
+    'rejected_at', v_rejected_at,
+    'rejection_note', v_rejection_note,
+    'created_by', v_created_by,
+    'creator_email', (select u.email from auth.users as u where u.id = v_created_by),
+    'created_at', v_created_at,
+    'dives', v_dives,
+    'open_suggestions', v_suggestions,
+    'open_reports', (select count(*) from public.reports as r where r.kind = p_kind and r.target_id = p_id and r.status = 'open'),
+    'nearby', v_nearby,
+    'merged_here', v_merged_here,
+    'notes', v_notes,
+    'facts', v_facts,
+    'research_requested_at', v_mark);
+end;
+$$;
+
+
+-- ─── admin_search_places ─────────────────────────────────────────────────────────────────
+--
+-- By name and, for a site, any other name, both folded with `name_fold` as `search_sites` folds them;
+-- the match is the query anywhere in the folded name (`stonc` finds *Stončica*). A blank query lists
+-- by status. `active`, `pending`, `hidden` and `merged` only — never `private`, never deleted —
+-- whatever `p_statuses` names; null is all four. Ordered by name, then id.
+create or replace function public.admin_search_places(
+  p_query text default null,
+  p_kind text default null,
+  p_statuses text[] default null,
+  p_limit integer default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_query text := nullif(public.name_fold(p_query), '');
+  v_pattern text;
+  v_limit integer := least(greatest(coalesce(p_limit, 50), 1), 100);
+  v_statuses text[] := coalesce(p_statuses, array['active', 'pending', 'hidden', 'merged']);
+  v_rows jsonb;
+begin
+  perform public.require_admin();
+  if p_kind is not null and p_kind not in ('site', 'centre') then
+    raise exception '%: the kind is site or centre, not %', 'admin_search_places', p_kind using errcode = '22023';
+  end if;
+  v_pattern := case when v_query is null then null
+                    else '%' || replace(replace(replace(v_query, '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
+  with hits as (
+    select 'site'::text as kind, s.id, s.name, s.status, s.country, s.location, s.created_by, s.merged_into,
+           public.name_fold(s.name) as folded
+      from public.dive_sites as s
+     where (p_kind is null or p_kind = 'site') and s.deleted_at is null
+       and s.status in ('active', 'pending', 'hidden', 'merged') and s.status = any (v_statuses)
+       and (v_pattern is null or public.name_fold(s.name) like v_pattern or public.alt_names_fold(s.alt_names) like v_pattern)
+    union all
+    select 'centre', c.id, c.name, c.status, c.country, c.location, c.created_by, c.merged_into, public.name_fold(c.name)
+      from public.dive_centers as c
+     where (p_kind is null or p_kind = 'centre') and c.deleted_at is null
+       and c.status in ('active', 'pending', 'hidden', 'merged') and c.status = any (v_statuses)
+       and (v_pattern is null or public.name_fold(c.name) like v_pattern)
+  ),
+  page as (
+    select * from hits order by hits.folded nulls last, hits.kind, hits.id limit v_limit
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'kind', h.kind, 'id', h.id, 'name', h.name, 'status', h.status, 'country', h.country,
+           'latitude', extensions.st_y(h.location::extensions.geometry),
+           'longitude', extensions.st_x(h.location::extensions.geometry),
+           'dives', case h.kind
+                      when 'site' then (select count(*) from public.dives as d where d.site_id = h.id and d.deleted_at is null)
+                      else (select count(*) from public.dives as d where d.center_id = h.id and d.deleted_at is null) end,
+           'creator_email', (select u.email from auth.users as u where u.id = h.created_by),
+           'merged_into_name', case h.kind
+                      when 'site' then (select m.name from public.dive_sites as m where m.id = h.merged_into)
+                      else (select m.name from public.dive_centers as m where m.id = h.merged_into) end)
+         order by h.folded nulls last, h.kind, h.id), '[]'::jsonb)
+    into v_rows
+    from page as h;
+  return v_rows;
+end;
+$$;
+
+
+-- ─── admin_divers / admin_diver ──────────────────────────────────────────────────────────
+--
+-- A `Diver` is `{ user_id, email, created_at, approved, in_review, not_added, suggestions,
+-- suggestions_applied, suggestions_open, reports, trust, trusted, suspended_at, note }`:
+--   approved     places of theirs approved through review (what `is_trusted` counts)
+--   in_review    places of theirs waiting (pending, not approved, not deleted)
+--   not_added    places of theirs the admin turned down (private, with `rejected_at`, not deleted)
+--   suggestions  suggestions they sent, of any state; `suggestions_applied` and `suggestions_open` its two states
+--   reports      reports they sent
+--   trusted      `is_trusted` — the diver's standing now, as the trigger reads it
+-- A diver's own private places are in none of it. Filters: `all` · `contributed` (anything above but
+-- `trust`) · `trusted` · `suspended`; any other is 22023. `p_query` matches the address anywhere,
+-- case aside; the order is the address, then the id. `total` follows the filter and the query;
+-- `trusted` and `suspended` count every account; `threshold` is the approvals that make a diver trusted.
+create or replace function public.admin_divers(
+  p_filter text default 'all',
+  p_query text default null,
+  p_limit integer default 50,
+  p_offset integer default 0
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_filter text := coalesce(p_filter, 'all');
+  v_limit integer := least(greatest(coalesce(p_limit, 50), 1), 500);
+  v_offset integer := greatest(coalesce(p_offset, 0), 0);
+  v_threshold integer := coalesce((select r.trusted_after_approvals from public.review_settings as r order by r.id limit 1), 3);
+  v_pattern text := nullif(btrim(p_query), '');
+  v_result jsonb;
+begin
+  perform public.require_admin();
+  if v_filter not in ('all', 'contributed', 'trusted', 'suspended') then
+    raise exception '%: the filter is all, contributed, trusted or suspended, not %', 'admin_divers', v_filter using errcode = '22023';
+  end if;
+  if v_pattern is not null then
+    v_pattern := '%' || replace(replace(replace(lower(v_pattern), '\', '\\'), '%', '\%'), '_', '\_') || '%';
+  end if;
+  with places as (
+    select p.created_by as u,
+           count(*) filter (where p.approved_at is not null and p.approved_via = 'review') as approved,
+           count(*) filter (where p.status = 'pending' and p.approved_at is null and p.deleted_at is null) as in_review,
+           count(*) filter (where p.status = 'private' and p.rejected_at is not null and p.deleted_at is null) as not_added
+      from (select s.created_by, s.status, s.approved_at, s.approved_via, s.rejected_at, s.deleted_at from public.dive_sites as s
+            union all
+            select c.created_by, c.status, c.approved_at, c.approved_via, c.rejected_at, c.deleted_at from public.dive_centers as c) as p
+     where p.created_by is not null
+     group by p.created_by
+  ),
+  edits as (
+    select e.suggested_by as u, count(*) as n,
+           count(*) filter (where e.status = 'applied') as applied,
+           count(*) filter (where e.status = 'open') as opened
+      from (select s.suggested_by, s.status from public.site_edits as s
+            union all
+            select c.suggested_by, c.status from public.center_edits as c) as e
+     where e.suggested_by is not null
+     group by e.suggested_by
+  ),
+  reps as (
+    select r.reported_by as u, count(*) as n from public.reports as r where r.reported_by is not null group by r.reported_by
+  ),
+  d as (
+    select u.id as user_id, u.email, u.created_at,
+           coalesce(pl.approved, 0) as approved, coalesce(pl.in_review, 0) as in_review, coalesce(pl.not_added, 0) as not_added,
+           coalesce(ed.n, 0) as suggestions, coalesce(ed.applied, 0) as suggestions_applied, coalesce(ed.opened, 0) as suggestions_open,
+           coalesce(rp.n, 0) as reports, c.trust, c.suspended_at, c.note,
+           case when c.suspended_at is not null then false
+                else case c.trust when 'always' then true when 'never' then false
+                                  else coalesce(pl.approved, 0) >= v_threshold end end as trusted
+      from auth.users as u
+      left join public.contributors as c on c.user_id = u.id
+      left join places as pl on pl.u = u.id
+      left join edits as ed on ed.u = u.id
+      left join reps as rp on rp.u = u.id
+  ),
+  hit as (
+    select * from d
+     where (v_pattern is null or lower(coalesce(d.email, '')) like v_pattern)
+       and case v_filter
+             when 'contributed' then d.approved + d.in_review + d.not_added + d.suggestions + d.reports > 0
+             when 'trusted' then d.trusted
+             when 'suspended' then d.suspended_at is not null
+             else true end
+  ),
+  page as (
+    select * from hit order by lower(coalesce(hit.email, '')), hit.user_id limit v_limit offset v_offset
+  )
+  select jsonb_build_object(
+           'total', (select count(*) from hit),
+           'trusted', (select count(*) from d where d.trusted),
+           'suspended', (select count(*) from d where d.suspended_at is not null),
+           'threshold', v_threshold,
+           'items', (select coalesce(jsonb_agg(jsonb_build_object(
+                       'user_id', pg.user_id, 'email', pg.email, 'created_at', pg.created_at,
+                       'approved', pg.approved, 'in_review', pg.in_review, 'not_added', pg.not_added,
+                       'suggestions', pg.suggestions, 'suggestions_applied', pg.suggestions_applied,
+                       'suggestions_open', pg.suggestions_open, 'reports', pg.reports,
+                       'trust', pg.trust, 'trusted', pg.trusted, 'suspended_at', pg.suspended_at, 'note', pg.note)
+                     order by lower(coalesce(pg.email, '')), pg.user_id), '[]'::jsonb) from page as pg))
+    into v_result;
+  return v_result;
+end;
+$$;
+
+create or replace function public.admin_diver(p_user uuid)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_result jsonb;
+begin
+  perform public.require_admin();
+  select jsonb_build_object(
+           'user_id', u.id, 'email', u.email, 'created_at', u.created_at,
+           'approved', public.approvals_through_review(u.id),
+           'in_review', (select count(*) from public.dive_sites as s where s.created_by = u.id and s.status = 'pending' and s.approved_at is null and s.deleted_at is null)
+                      + (select count(*) from public.dive_centers as s where s.created_by = u.id and s.status = 'pending' and s.approved_at is null and s.deleted_at is null),
+           'not_added', (select count(*) from public.dive_sites as s where s.created_by = u.id and s.status = 'private' and s.rejected_at is not null and s.deleted_at is null)
+                      + (select count(*) from public.dive_centers as s where s.created_by = u.id and s.status = 'private' and s.rejected_at is not null and s.deleted_at is null),
+           'suggestions', (select count(*) from public.site_edits as e where e.suggested_by = u.id)
+                        + (select count(*) from public.center_edits as e where e.suggested_by = u.id),
+           'suggestions_applied', (select count(*) from public.site_edits as e where e.suggested_by = u.id and e.status = 'applied')
+                                + (select count(*) from public.center_edits as e where e.suggested_by = u.id and e.status = 'applied'),
+           'suggestions_open', (select count(*) from public.site_edits as e where e.suggested_by = u.id and e.status = 'open')
+                             + (select count(*) from public.center_edits as e where e.suggested_by = u.id and e.status = 'open'),
+           'reports', (select count(*) from public.reports as r where r.reported_by = u.id),
+           'trust', c.trust, 'trusted', public.is_trusted(u.id), 'suspended_at', c.suspended_at, 'note', c.note)
+    into v_result
+    from auth.users as u
+    left join public.contributors as c on c.user_id = u.id
+   where u.id = p_user;
+  if v_result is null then
+    raise exception '%: there is no account %', 'admin_diver', p_user using errcode = 'P0002';
+  end if;
+  return v_result;
+end;
+$$;
+
+
+-- ─── Who may call the reads ──────────────────────────────────────────────────────────────
+
+revoke all on function public.admin_queue() from public, anon, authenticated;
+revoke all on function public.admin_research_notes(text, text, integer, integer) from public, anon, authenticated;
+revoke all on function public.admin_place(text, uuid) from public, anon, authenticated;
+revoke all on function public.admin_search_places(text, text, text[], integer) from public, anon, authenticated;
+revoke all on function public.admin_divers(text, text, integer, integer) from public, anon, authenticated;
+revoke all on function public.admin_diver(uuid) from public, anon, authenticated;
+
+grant execute on function public.admin_queue() to authenticated;
+grant execute on function public.admin_research_notes(text, text, integer, integer) to authenticated;
+grant execute on function public.admin_place(text, uuid) to authenticated;
+grant execute on function public.admin_search_places(text, text, text[], integer) to authenticated;
+grant execute on function public.admin_divers(text, text, integer, integer) to authenticated;
+grant execute on function public.admin_diver(uuid) to authenticated;

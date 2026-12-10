@@ -120,6 +120,12 @@ const ADMIN_CALLABLE: string[] = [
   'public.admin_reject_place_edit',
   'public.admin_suspend_diver',
   'public.admin_unhide_place',
+  'public.admin_queue',
+  'public.admin_research_notes',
+  'public.admin_place',
+  'public.admin_search_places',
+  'public.admin_divers',
+  'public.admin_diver',
 ];
 
 const declared: Declared[] = [];
