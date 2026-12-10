@@ -940,8 +940,7 @@ function PlaceForm({
           }
           busy={locating || saving}
           onLocate={() => void locate()}
-          // The web build's map is a stub, so it offers none.
-          onChooseOnMap={Platform.OS === 'web' ? null : chooseOnMap}
+          onChooseOnMap={chooseOnMap}
         />
         <FieldNote message={positionNote ?? undefined} scheme={scheme} />
         <WasLine
@@ -1350,8 +1349,8 @@ function PositionCard({
   mapMeta: string;
   busy: boolean;
   onLocate: () => void;
-  /** *Choose on map* (#30); null where there is no map to choose on (the web). */
-  onChooseOnMap: (() => void) | null;
+  /** *Choose on map* (#30), in the browser too since its map is a real one (#26). */
+  onChooseOnMap: () => void;
 }) {
   const mapTitle = t(pinned ? 'newPlace.pinnedOnMap' : 'newPlace.chooseOnMap');
   return (
@@ -1366,22 +1365,18 @@ function PositionCard({
         busy={busy}
         onPress={onLocate}
       />
-      {onChooseOnMap !== null && (
-        <>
-          <View style={styles.newPlacePositionDivider} />
-          {/* It opens the placing page, so it ends in › (#5), pinned or not. */}
-          <PositionRow
-            styles={styles}
-            scheme={scheme}
-            glyph={SHOW_ON_MAP_GLYPH}
-            title={mapTitle}
-            meta={mapMeta}
-            busy={busy}
-            onPress={onChooseOnMap}
-            mark="page"
-          />
-        </>
-      )}
+      <View style={styles.newPlacePositionDivider} />
+      {/* It opens the placing page, so it ends in › (#5), pinned or not. */}
+      <PositionRow
+        styles={styles}
+        scheme={scheme}
+        glyph={SHOW_ON_MAP_GLYPH}
+        title={mapTitle}
+        meta={mapMeta}
+        busy={busy}
+        onPress={onChooseOnMap}
+        mark="page"
+      />
     </View>
   );
 }

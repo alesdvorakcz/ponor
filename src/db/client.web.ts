@@ -1,7 +1,7 @@
 import { drizzle } from 'drizzle-orm/expo-sqlite';
 import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import migrations from './migrations/migrations';
 import * as schema from './schema';
@@ -33,8 +33,65 @@ import * as schema from './schema';
  * `executeSync`, `getAllSync`) and stays that way here.
  */
 
-/** Resolves with the browser's database once its worker has booted. */
-const opening: Promise<SQLiteDatabase> = openDatabaseAsync('ponor.db', { enableChangeListener: true });
+/**
+ * **One tab at a time** (#26). wa-sqlite keeps the database in OPFS through access handles, and a
+ * browser lets only one holder have a file's handle: a second tab of the app could not open the
+ * logbook, and found out with an error from deep inside the worker. So a tab takes this Web Lock
+ * before it opens the database and holds it for as long as it lives. A tab that finds it taken says
+ * so (`useOpenElsewhere`) and waits in line: the browser hands it the lock when the other tab closes
+ * or reloads, and the logbook opens here.
+ *
+ * A browser without Web Locks (none that can run wa-sqlite) opens straight away, as before.
+ */
+const DATABASE_LOCK = 'ponor-database';
+
+/** A promise that never settles: what a lock's callback returns to hold the lock for the tab's life. */
+const FOREVER = new Promise<never>(() => {});
+
+let waitingForAnotherTab = false;
+const elsewhereListeners = new Set<() => void>();
+function setWaitingForAnotherTab(waiting: boolean): void {
+  waitingForAnotherTab = waiting;
+  for (const listener of elsewhereListeners) listener();
+}
+
+const held: Promise<void> = new Promise((resolve) => {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  if (locks === undefined) {
+    resolve();
+    return;
+  }
+  void locks.request(DATABASE_LOCK, { ifAvailable: true }, (lock) => {
+    if (lock !== null) {
+      resolve();
+      return FOREVER;
+    }
+    setWaitingForAnotherTab(true);
+    void locks.request(DATABASE_LOCK, () => {
+      setWaitingForAnotherTab(false);
+      resolve();
+      return FOREVER;
+    });
+    return undefined;
+  });
+});
+
+/**
+ * Whether another tab holds the logbook and this one is waiting for it — what the root layout reads
+ * to say so instead of showing nothing.
+ */
+export function useOpenElsewhere(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      elsewhereListeners.add(listener);
+      return () => elsewhereListeners.delete(listener);
+    },
+    () => waitingForAnotherTab,
+  );
+}
+
+/** Resolves with the browser's database once this tab holds it and its worker has booted. */
+const opening: Promise<SQLiteDatabase> = held.then(() => openDatabaseAsync('ponor.db', { enableChangeListener: true }));
 
 let opened: SQLiteDatabase | null = null;
 const ready: Promise<SQLiteDatabase> = opening.then((database) => {

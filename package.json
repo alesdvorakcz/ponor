@@ -34,6 +34,7 @@
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
     "i18next": "^26.4.2",
+    "maplibre-gl": "^6.21.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-hook-form": "^7.87.0",
@@ -57,6 +58,7 @@
     "@types/jest": "30.0.0",
     "@types/node": "~22",
     "@types/react": "~19.3.0",
+    "@types/react-dom": "~19.3.0",
     "ajv": "^8.20.0",
     "babel-plugin-inline-import": "^3.0.0",
     "better-sqlite3": "^13.0.3",
@@ -70,10 +72,12 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
+    "postinstall": "node scripts/web/copyMapWorker.mjs",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
+    "web:export": "expo export --platform web && node scripts/web/moveNodeModulesAssets.mjs dist",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "expo lint",
     "test": "jest",

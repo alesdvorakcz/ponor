@@ -30,6 +30,7 @@ import { diveCenters, diveSites } from './schema';
 import { liveRows } from './tombstone';
 import type { Db } from './types';
 import { EVERY_ROW } from './wipe';
+import { readAll } from './readAll';
 
 /**
  * The device's copy of the community catalogue — every read and every write of `dive_sites`
@@ -253,12 +254,12 @@ async function ownVersionsById(db: Db): Promise<ReadonlyMap<string, OwnVersion>>
 
 /** Every site that may be offered, as the diver sees it: their version laid over each (#55). */
 export async function listDiveSites(db: Db): Promise<DiveSite[]> {
-  const [rows, versions] = await Promise.all([diveSiteRowsQuery(db), ownVersionsById(db)]);
+  const [rows, versions] = await Promise.all([readAll(diveSiteRowsQuery(db)), ownVersionsById(db)]);
   return overlayPlaces('site', rows, versions);
 }
 
 export async function listDiveCenters(db: Db): Promise<DiveCenter[]> {
-  const [rows, versions] = await Promise.all([diveCenterRowsQuery(db), ownVersionsById(db)]);
+  const [rows, versions] = await Promise.all([readAll(diveCenterRowsQuery(db)), ownVersionsById(db)]);
   return overlayPlaces('center', rows, versions);
 }
 
@@ -268,12 +269,12 @@ export async function listDiveCenters(db: Db): Promise<DiveCenter[]> {
  * (`db/placeReads.test.ts`).
  */
 export async function listHeldDiveSites(db: Db): Promise<DiveSite[]> {
-  return diveSiteRowsQuery(db);
+  return readAll(diveSiteRowsQuery(db));
 }
 
 /** `listHeldDiveSites` for centres. */
 export async function listHeldDiveCenters(db: Db): Promise<DiveCenter[]> {
-  return diveCenterRowsQuery(db);
+  return readAll(diveCenterRowsQuery(db));
 }
 
 /** One site by id, under the same `pickable` filter as the list — `getDiveSite` awaits it and

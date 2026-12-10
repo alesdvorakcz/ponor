@@ -239,12 +239,11 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
   const [nearMe, setNearMe] = useState<NearMe>({ state: 'off', refusal: null });
   const fix = nearMe.state === 'on' ? nearMe.fix : null;
   // **The map (#30)**: off, asking the phone where the diver is, or open on a region — with the
-  // refusal, when the phone said no (`useMapOpening`). The web build's map is a stub, so it offers
-  // none.
+  // refusal, when the phone said no (`useMapOpening`). Offered in the browser too since its map is
+  // a real one (#26).
   const { opening: mapOpening, open: openMap, close: closeMap } = useMapOpening();
   const mapOn = mapOpening.state !== 'closed';
   const mapAsking = mapOpening.state === 'asking';
-  const mapOffered = Platform.OS !== 'web';
 
   // §2.3's online supplement, for the table this page is choosing from and never the other: each
   // pair is handed a blank query or no point when it is not this page's, which asks nothing.
@@ -562,24 +561,22 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
             </View>
           )}
         </Pressable>
-        {mapOffered && (
-          <Pressable
-            style={styles.pickerNearMe}
-            onPress={toggleMap}
-            accessibilityRole="button"
-            accessibilityState={{ selected: mapOn, busy: mapAsking, disabled: !mapOn && !readsAnswered }}
-          >
-            {(state) => (
-              <View
-                style={pressedStyle(styles, mapOn ? 'dim' : 'pill', [styles.pickerNearMePill, mapOn && styles.pickerNearMePillOn])(state)}
-              >
-                <Text style={[styles.pickerNearMeLabel, mapOn && styles.pickerNearMeLabelOn]}>
-                  {mapAsking ? t('picker.locating') : t('picker.map')}
-                </Text>
-              </View>
-            )}
-          </Pressable>
-        )}
+        <Pressable
+          style={styles.pickerNearMe}
+          onPress={toggleMap}
+          accessibilityRole="button"
+          accessibilityState={{ selected: mapOn, busy: mapAsking, disabled: !mapOn && !readsAnswered }}
+        >
+          {(state) => (
+            <View
+              style={pressedStyle(styles, mapOn ? 'dim' : 'pill', [styles.pickerNearMePill, mapOn && styles.pickerNearMePillOn])(state)}
+            >
+              <Text style={[styles.pickerNearMeLabel, mapOn && styles.pickerNearMeLabelOn]}>
+                {mapAsking ? t('picker.locating') : t('picker.map')}
+              </Text>
+            </View>
+          )}
+        </Pressable>
       </View>
       {refusal !== null && (
         <View style={styles.pickerNote}>

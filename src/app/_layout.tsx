@@ -5,7 +5,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthLinks } from '../cloud/AuthLinks';
 import { SyncTriggers } from '../cloud/syncTriggers';
-import { useMigrations } from '../db/client';
+import { OpenElsewhere } from '../components/OpenElsewhere';
+import { useMigrations, useOpenElsewhere } from '../db/client';
 import { LanguageSync } from '../i18n/LanguageSync';
 import { resolveScheme, themeFor } from '../theme/resolve';
 
@@ -14,7 +15,11 @@ export default function RootLayout() {
   const theme = themeFor(scheme);
 
   const { success, error } = useMigrations();
+  // A second browser tab waits for the first, which holds the logbook (db/client.web.ts, #26), and
+  // says so rather than showing nothing. Never on a phone.
+  const openElsewhere = useOpenElsewhere();
   if (error) throw error;
+  if (openElsewhere) return <OpenElsewhere scheme={scheme} />;
   if (!success) return null;
 
   return (
