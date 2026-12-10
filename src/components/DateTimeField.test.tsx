@@ -121,19 +121,19 @@ it('says a field is not recorded rather than showing an invented value', async (
   expect(unset?.props?.style).toBe(styles.formFieldNotSet);
 });
 
-it('keeps a recorded value in mono figures, and an empty value that means something as it was', async () => {
+it('keeps a recorded value in mono figures, and a placeholder that means something in the Not set face', async () => {
   const styles = makeStyles('light');
   const set = await render(<DateTimeField label="Issued" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
   expect(textNodesOf(set).find((n) => String(n.children[0] ?? '') === '31 Aug 2026')?.props?.style).toBe(
     styles.formFieldPickerText,
   );
-  // *Expires*' *Doesn't expire* (§6: a null expiry is a card that does not expire) is a value, not
-  // the empty word, so it keeps a read value's face in muted ink.
+  // *Expires*' *Doesn't expire* (§6: a null expiry is a card that does not expire) takes the
+  // *Not set* face like every empty row (the owner's call, #5).
   const fact = await render(
-    <DateTimeField label="Expires" value={null} onChange={noop} mode="date" scheme="light" placeholder="Doesn’t expire" emptyIsValue />,
+    <DateTimeField label="Expires" value={null} onChange={noop} mode="date" scheme="light" placeholder="Doesn’t expire" />,
   );
   expect(textNodesOf(fact).find((n) => String(n.children[0] ?? '') === 'Doesn’t expire')?.props?.style).toBe(
-    styles.formFieldPickerTextUnset,
+    styles.formFieldNotSet,
   );
 });
 

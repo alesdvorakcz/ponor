@@ -408,7 +408,6 @@ const MARK_HOSTS: readonly {
   { file: 'src/screens/SettingsScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
   { file: 'src/screens/SettingsScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10, spread: 'ends' },
   { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPill', wrapper: 'regionPillMark', size: 'line', after: 6 },
-  { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPillNameRow', wrapper: 'regionPillMark', size: 'line', after: 6, shared: true },
   { file: 'src/screens/MapScreen.tsx', row: 'mapDirectoryActionPill', size: 'line', after: 6 },
   { file: 'src/components/MapCard.tsx', row: 'detailMapCard', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/components/FillInCard.tsx', row: 'detailFillCard', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },

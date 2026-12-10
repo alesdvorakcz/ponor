@@ -26,41 +26,30 @@ const hidden = {
  * **The trailing mark that says what a press does** (#5, §0.6): › opens a page, ↗ leaves the app,
  * ⌄ folds in place (and turns when `open`). Drawn, never typed — the bundled fonts have none of the
  * three glyphs — in `fgMuted`, and hidden from screen readers: the row announces what it does.
- * `size="line"` is the smaller mark for a pill or a mono line. `ink="inverted"` is for a mark on
- * an inverted control (the chosen *Region* pill): that control's own ink, `rowMarkInverted`.
+ * `size="line"` is the smaller mark for a pill or a mono line.
  */
 export function RowMark({
   kind,
   scheme,
   open = false,
   size = 'row',
-  ink = 'muted',
 }: {
   kind: RowMarkKind;
   scheme: ColorScheme;
   open?: boolean;
   size?: 'row' | 'line';
-  ink?: 'muted' | 'inverted';
 }) {
   const styles = makeStyles(scheme);
   const line = size === 'line';
-  const inverted = ink === 'inverted';
   if (kind === 'out') {
     const box = line ? styles.outsideMarkLine : styles.outsideMark;
     const side = OUTSIDE_BOX[size];
     return (
-      <Svg
-        testID="row-mark-out"
-        style={inverted ? [box, styles.rowMarkInverted] : box}
-        width={side}
-        height={side}
-        viewBox="0 0 14 14"
-        {...hidden}
-      >
+      <Svg testID="row-mark-out" style={box} width={side} height={side} viewBox="0 0 14 14" {...hidden}>
         <Path
           d={OUTSIDE_PATH}
           fill="none"
-          stroke={inverted ? styles.rowMarkInverted.borderRightColor : themeFor(scheme).fgMuted}
+          stroke={themeFor(scheme).fgMuted}
           strokeWidth={OUTSIDE_STROKE}
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -78,5 +67,5 @@ export function RowMark({
     );
   }
   const box = line ? styles.pageMarkLine : styles.pageMark;
-  return <View testID="row-mark-page" style={inverted ? [box, styles.rowMarkInverted] : box} {...hidden} />;
+  return <View testID="row-mark-page" style={box} {...hidden} />;
 }

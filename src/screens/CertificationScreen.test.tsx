@@ -654,13 +654,13 @@ describe('the page’s acts (#5)', () => {
     for (const label of ['Agency', 'Course', 'Card number']) {
       expect([label, findField(t, label)?.props?.accessibilityValue]).toEqual([label, { text: 'Not set' }]);
     }
-    // The three typed rows, and *Issued*'s picker, which read it already; *Expires* keeps its fact.
+    // The three typed rows, and *Issued*'s picker, which read it already; *Expires* says its fact.
     expect(textIn(t).filter((line) => line === 'Not set')).toHaveLength(4);
     expect(textIn(t)).toContain('Doesn’t expire');
   });
 
   // One look for "nothing yet" (#5): *Issued*'s picker read it in mono beside the typed rows'
-  // Archivo. *Doesn't expire* is a value, not the empty word, and keeps its face.
+  // Archivo. *Doesn't expire* wears the same face (the owner's call).
   it('draws every Not set in one face, the picker’s too', async () => {
     const styles = makeStyles('light');
     const t = await openNew();
@@ -669,6 +669,6 @@ describe('the page’s acts (#5)', () => {
     expect(words).toHaveLength(4);
     for (const word of words) expect([word.props.style].flat(5)).toContain(styles.formFieldNotSet);
     const expires = texts.find((n) => n.children[0] === 'Doesn’t expire')!;
-    expect(expires.props.style).toBe(styles.formFieldPickerTextUnset);
+    expect(expires.props.style).toBe(styles.formFieldNotSet);
   });
 });

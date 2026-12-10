@@ -4986,15 +4986,6 @@ function build(scheme: ColorScheme) {
     outsideMark: { width: 14, height: 14, marginLeft: 10 },
     // The line-size ↗ is smaller as the line › is: the same 14-grid path in an 11 box (`RowMark`).
     outsideMarkLine: { width: 11, height: 11, marginLeft: 6 },
-    // **A mark on an inverted control takes that control's own ink** (#5, §0.6: a mark inverts with
-    // its chip instead of vanishing on it) — `actionFg`, at the 0.7 the value pill's source word
-    // wears (`valuePillSource`), so it reads quieter than the words. Composed over a drawn L's style;
-    // the ↗ strokes in its border colour and takes its opacity (`RowMark`'s `ink="inverted"`).
-    rowMarkInverted: {
-      borderRightColor: theme.actionFg,
-      borderBottomColor: theme.actionFg,
-      opacity: 0.7,
-    },
     // **A mark stands 10 after its text in every row** (#5): in a row whose own 12 `gap` already
     // spaces its children (a card, a source, a suggestion, a gear row, the form's place row), the
     // mark's wrapper takes the gap back, so the mark's own 10 is all that stands between them.
@@ -6310,8 +6301,8 @@ function build(scheme: ColorScheme) {
       fontSize: 14,
       color: theme.fg,
     },
-    // The line-size › inside either pill (#5): 6 after the words, as in every pill — the pill's own
-    // 8 gap taken back, so the mark's 6 is all that stands between them.
+    // The line-size › inside the plain pill (#5): 6 after the words, as in every pill — the pill's
+    // own 8 gap taken back, so the mark's 6 is all that stands between them.
     regionPillMark: { marginLeft: -8 },
     // **Filtered, the pill inverts** — `action` / `actionFg`, the inverted ink of every chosen
     // thing in the app (the canvas's `sel_bg` / `sel_ink`) — and holds the region's name and its own
@@ -6335,19 +6326,12 @@ function build(scheme: ColorScheme) {
       borderRadius: 18,
       backgroundColor: theme.action,
     },
-    // The name: opens the list again, to choose another region — so it ends in the line-size ›,
-    // spaced as the plain pill's is and in the pill's own inverted ink (`rowMarkInverted`), before
-    // the ×. The name gives way first; the mark never does.
+    // The name: opens the list again, to choose another region. It carries no mark — the ×
+    // is all the chosen pill adds. The name gives way to the × first.
     regionPillName: {
       minHeight: 48,
       justifyContent: 'center',
       paddingLeft: 14,
-      flexShrink: 1,
-    },
-    regionPillNameRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
       flexShrink: 1,
     },
     regionPillNameText: {
