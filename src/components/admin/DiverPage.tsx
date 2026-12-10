@@ -16,7 +16,7 @@ import {
 import type { AdminItemRef } from '../../domain/adminRoute';
 import { fullDate, shortDate, type FieldRow } from '../../format/adminFormat';
 import { METADATA_SEPARATOR } from '../../format/display';
-import { useAdminAct } from '../../hooks/useAdminAct';
+import { useAdminAct, type AdminAct } from '../../hooks/useAdminAct';
 import { useAdminQuery } from '../../hooks/useAdminQuery';
 import { t, useT } from '../../i18n';
 import type { AdminSlotContext } from '../../screens/AdminScreen';
@@ -80,8 +80,19 @@ type NoteState = 'idle' | 'saved' | 'failed';
  * its text in its own state (a keystroke never waits on the pane), and a save the server turned away
  * says so and leaves the text where it is, to be saved again on the next leave.
  */
-function DiverNote({ initial, save, state }: { initial: string | null; save(note: string | null): Promise<boolean>; state: NoteState }) {
+function DiverNote({
+  initial,
+  save,
+  state,
+}: {
+  initial: string | null;
+  save(act: AdminAct, note: string | null): Promise<boolean>;
+  state: NoteState;
+}) {
   useT();
+  // Its own act: on the web a click on *Never* or *Suspend…* blurs this field on mousedown, and the save
+  // that starts there must not make the pane's own act refuse the click that follows.
+  const act = useAdminAct();
   const styles = makeStyles(resolveScheme(useColorScheme()));
   const [text, setText] = useState(initial ?? '');
   const saved = useRef<string | null>(initial === null ? null : norm(initial));
@@ -96,7 +107,7 @@ function DiverNote({ initial, save, state }: { initial: string | null; save(note
         onBlur={() => {
           const next = norm(text);
           if (next === saved.current) return;
-          void save(next).then((ok) => {
+          void save(act, next).then((ok) => {
             if (ok) saved.current = next;
           });
         }}
@@ -197,8 +208,8 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
     else if (outcome.kind === 'refused') turnedAway(outcome.refusal, refusalText('changed'));
   }
 
-  async function saveNote(note: string | null): Promise<boolean> {
-    const outcome = await attempt(act, (client) => setDiverNote(client, item.id, note));
+  async function saveNote(noteAct: AdminAct, note: string | null): Promise<boolean> {
+    const outcome = await attempt(noteAct, (client) => setDiverNote(client, item.id, note));
     if (outcome.kind === 'done') {
       setNoteState('saved');
       return true;
@@ -288,7 +299,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
           })}
         </View>
         <Text style={styles.adminHeadLine}>{t('admin.divers.trustLine', { threshold })}</Text>
-        <DiverNote key={diver.userId} initial={diver.note} save={saveNote} state={noteState} />
+        <DiverNote key={`${diver.userId}:${diver.note ?? ''}`} initial={diver.note} save={saveNote} state={noteState} />
       </ScrollView>
       {!gone && (
         <View style={styles.adminActionBar}>

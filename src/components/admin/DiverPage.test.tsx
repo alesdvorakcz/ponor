@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 
 import {
   AdminCallError,
@@ -152,6 +152,30 @@ describe('DiverPage', () => {
       await fireEvent.changeText(field(), '');
       await fireEvent(field(), 'blur');
       await waitFor(() => expect(setDiverNote).toHaveBeenCalledWith({}, DIVER_ID, null));
+    });
+
+    it('a click that follows typing is not swallowed: the save and the trust change both go', async () => {
+      await open();
+      await fireEvent.changeText(field(), 'Typed, then Never');
+      const never = screen.getByLabelText('Never');
+      // The browser blurs the field on mousedown, so the save starts before the click lands, with no render between.
+      await act(async () => {
+        field().props.onBlur();
+        never.props.onClick({ nativeEvent: {}, target: never, currentTarget: never, stopPropagation: () => {} });
+      });
+      await waitFor(() => expect(setDiverNote).toHaveBeenCalledWith({}, DIVER_ID, 'Typed, then Never'));
+      expect(setTrust).toHaveBeenCalledWith({}, DIVER_ID, 'never');
+    });
+
+    it('shows the note the server holds after a suspension wrote its own over it', async () => {
+      (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ note: 'old note' }));
+      await open();
+      expect(field().props.value).toBe('old note');
+      await fireEvent.press(screen.getByLabelText('Suspend…'));
+      await fireEvent.changeText(screen.getByLabelText('Your note · optional · only you read it'), 'Spam in the notes');
+      (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ note: 'Spam in the notes', suspendedAt: SUSPENDED_AT }));
+      await fireEvent.press(screen.getByLabelText('Suspend'));
+      await waitFor(() => expect(field().props.value).toBe('Spam in the notes'));
     });
 
     it('says a failed save failed, keeps the text, and tries again on the next leave', async () => {
