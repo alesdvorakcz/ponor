@@ -7,18 +7,18 @@ import { mapFocusHref } from '../navigation/mapFocusLink';
 /**
  * **Where *Show on map* goes** (issue #21): Ponor's own map, pointed at the place.
  *
- * A platform module because the answer differs by platform and §4.1 keeps that branch out of the
- * screens. On a device the map is pushed over the page (`navigation/mapFocusLink.ts` says why it
- * is pushed rather than the Map tab switched to); in the browser `showOnMap.web.ts` keeps opening
- * OpenStreetMap, because the browser's map is a sentence (`DiveMap.web.tsx`) and pointing a
- * sentence at a place shows nothing.
+ * The map is pushed over the page (`navigation/mapFocusLink.ts` says why it is pushed rather than
+ * the Map tab switched to). **The browser does the same since #26**, now that it draws a real map
+ * (`DiveMap.web.tsx`): until then it had its own `showOnMap.web.ts` that opened OpenStreetMap,
+ * because pointing the browser's sentence of a map at a place showed nothing.
  *
- * `point` and `label` are the browser's, unread here — a caller imports one name and must not be
- * able to tell which file it got, so both take the same arguments.
+ * `point` and `label` were that file's, and are unread here; they stay because every caller passes
+ * them, and dropping them is a change to the callers that #26 did not need.
  */
 export function showOnMap(focus: MapFocus, _point: MapPoint, _label: string): void {
   router.push(mapFocusHref(focus));
 }
 
-/** The mark *Show on map* earns: Ponor's own map is a page. */
+/** The mark *Show on map* earns: Ponor's own map is a page, in the browser too since #26 (until
+ * then the browser's twin earned ↗, since OpenStreetMap left Ponor). */
 export const SHOW_ON_MAP_MARK: 'page' | 'out' = 'page';

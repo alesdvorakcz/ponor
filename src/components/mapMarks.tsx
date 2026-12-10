@@ -258,9 +258,6 @@ export const PIN_Z = 4;
  */
 export const REFIT_MS = 400;
 
-/** One mark as `placeLabels` and `markAtPress` see it (domain/mapLabels.ts). */
-export type MarkCandidate = ReturnType<typeof useMarkLayout>['candidates'][number];
-
 /**
  * **Which marks are drawn, and which side each name goes** — the half of a map that is about the
  * marks rather than the cartography, worked out the same way on every platform (#26).

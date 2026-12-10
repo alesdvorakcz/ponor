@@ -1368,8 +1368,8 @@ export const en = {
         'None of your {{count, figure}} centres has a position yet. Tap “All centres” to browse them.',
       nothingSelected:
         'Nothing selected. Use the filter at the top right to put your dives, community sites or dive centres on the map.',
-      /** The browser build, which has no cartography (`DiveMap.web.tsx`). */
-      webUnavailable: 'The map itself needs the Ponor app — the browser build has no cartography to draw on.',
+      /** A browser that cannot draw the map — no WebGL (`DiveMap.web.tsx`, #26). */
+      webUnavailable: 'This browser can’t draw the map. The Ponor app on a phone can.',
       webPlaces_one: '{{count, figure}} place would be pinned here.',
       webPlaces_other: '{{count, figure}} places would be pinned here.',
     },

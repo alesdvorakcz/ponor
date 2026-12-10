@@ -3,6 +3,8 @@ import { SQLiteTable, type AnySQLiteSelect } from 'drizzle-orm/sqlite-core';
 import { addDatabaseChangeListener } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 
+import { readLive } from './readLive';
+
 /** How often, at most, a live read is read again while its table keeps changing. */
 export const LIVE_READ_WINDOW_MS = 100;
 
@@ -31,6 +33,9 @@ type Select = Pick<AnySQLiteSelect, '_' | 'then'>;
  *
  * It reads a select from one plain table, which is what every live read here is, and says so in
  * `error` if handed anything else — it would not know which table to watch.
+ *
+ * **In a browser it reads in pages** (`readLive.web.ts`, #26): one read there may return at most
+ * 1 MiB, and the catalogue is more.
  */
 export function useLiveQuery<T extends Select>(
   query: T,
@@ -58,7 +63,7 @@ export function useLiveQuery<T extends Select>(
         shown = turn;
         return true;
       };
-      query.then(
+      readLive(query).then(
         (rows) => {
           if (!take()) return;
           setData(rows);

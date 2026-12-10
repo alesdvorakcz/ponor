@@ -1,0 +1,21 @@
+# The web app's response headers, as Cloudflare Pages reads them (#26). DESIGN.md §9 says why each
+# is here; `scripts/web/serve.mjs` applies this same file when an export is served locally.
+#
+# · Cross-origin isolation (COOP + COEP): wa-sqlite needs SharedArrayBuffer, which a browser gives
+#   only to an isolated page. Without these two the logbook cannot open at all.
+# · Content-Security-Policy: the signed-in session sits in localStorage (cloud/sessionStore.web.ts),
+#   which any script on this origin can read, so only this origin's scripts may run. Beyond 'self':
+#   wasm for wa-sqlite, the Supabase project for sign-in and sync, OpenFreeMap for the map, and
+#   blob: workers, because Expo starts the database's worker from a blob on an isolated page
+#   (expo/src/async-require/asyncRequireModule.ts, `unstable_createWorker`).
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://*.supabase.co https://tiles.openfreemap.org; img-src 'self' data: blob: https://tiles.openfreemap.org; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Content-Type-Options: nosniff
+  Permissions-Policy: geolocation=(self), camera=(), microphone=()
+
+# Everything Expo puts here carries its content hash in its name, so it never changes in place.
+/_expo/static/*
+  Cache-Control: public, max-age=31536000, immutable
