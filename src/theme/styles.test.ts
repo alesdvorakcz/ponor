@@ -1255,6 +1255,9 @@ describe('the app content column', () => {
     'adminRow',
     'adminPaneBody',
     'adminTextAction',
+    // The place editor's overlays on a map (#56): a button and a readout inset 12 from the map's corner.
+    'adminEditorMove',
+    'adminReadout',
     'action',
     'centerFill',
     'searchDock',

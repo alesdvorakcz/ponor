@@ -1865,6 +1865,13 @@ export const en = {
           confirm: 'Reject',
         },
       },
+      editor: {
+        movePin: 'Move the pin',
+        usePosition: 'Use this position',
+        placingLine: 'Drag the map until the pin sits on the place.',
+        addName: '+ Add a name',
+        countryHint: 'Two-letter code, as stored',
+      },
       field: {
         name: 'Name',
         country: 'Country',

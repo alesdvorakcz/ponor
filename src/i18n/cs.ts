@@ -1575,6 +1575,13 @@ export const cs = {
           confirm: 'Zamítnout',
         },
       },
+      editor: {
+        movePin: 'Posunout špendlík',
+        usePosition: 'Použít tuto polohu',
+        placingLine: 'Posouvejte mapou, dokud špendlík nebude na místě.',
+        addName: '+ Přidat název',
+        countryHint: 'Dvoupísmenný kód, jak je uložen',
+      },
       field: {
         name: 'Název',
         country: 'Země',
