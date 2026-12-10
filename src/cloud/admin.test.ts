@@ -1,9 +1,25 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import {
   ADMIN_RPC,
   AdminCallError,
+  applyEdit,
   approvePlace,
+  closeResearchNote,
+  editPlace,
+  hidePlace,
+  markResearch,
+  reinstateDiver,
+  rejectEdit,
+  rejectPlace,
+  setDiverNote,
+  setTrust,
+  setTrustedAfter,
+  unhidePlace,
+  unmarkResearch,
   closeReport,
   fetchDiver,
   fetchDivers,
@@ -240,5 +256,48 @@ describe('the calls', () => {
     const diver = await fetchDiver(client, OTHER);
     expect(calls[1]?.args).toEqual({ p_user: OTHER });
     expect(diver).toMatchObject({ trust: null, trusted: false, suspendedAt: '2026-12-01T00:00:00Z', note: 'n' });
+  });
+});
+
+describe('every call, by server name and exact arguments', () => {
+  const NOTE = '33333333-3333-7333-8333-333333333333';
+  const fields = { depth_max: 20 };
+  type Run = (client: SupabaseClient) => Promise<unknown>;
+  const table: [string, Run, string, Record<string, unknown> | undefined][] = [
+    ['isAdmin', (c) => isAdmin(c), 'caller_is_admin', undefined],
+    ['fetchQueue', (c) => fetchQueue(c), 'admin_queue', undefined],
+    ['approvePlace', (c) => approvePlace(c, 'site', ID), 'admin_approve_place', { p_kind: 'site', p_id: ID }],
+    ['rejectPlace', (c) => rejectPlace(c, 'center', ID, 'why'), 'admin_reject_place', { p_kind: 'centre', p_id: ID, p_note: 'why' }],
+    ['rejectPlace null', (c) => rejectPlace(c, 'site', ID, null), 'admin_reject_place', { p_kind: 'site', p_id: ID, p_note: null }],
+    ['mergePlace', (c) => mergePlace(c, 'center', ID, OTHER), 'admin_merge_place', { p_kind: 'centre', p_id: ID, p_into: OTHER }],
+    ['applyEdit own', (c) => applyEdit(c, 'site', ID, null), 'admin_apply_place_edit', { p_kind: 'site', p_edit_id: ID, p_fields: null }],
+    ['applyEdit changed', (c) => applyEdit(c, 'center', ID, fields), 'admin_apply_place_edit', { p_kind: 'centre', p_edit_id: ID, p_fields: fields }],
+    ['rejectEdit', (c) => rejectEdit(c, 'center', ID), 'admin_reject_place_edit', { p_kind: 'centre', p_edit_id: ID }],
+    ['editPlace', (c) => editPlace(c, 'site', ID, fields), 'admin_edit_place', { p_kind: 'site', p_id: ID, p_fields: fields, p_close_note: null }],
+    ['editPlace closing', (c) => editPlace(c, 'site', ID, fields, NOTE), 'admin_edit_place', { p_kind: 'site', p_id: ID, p_fields: fields, p_close_note: NOTE }],
+    ['hidePlace', (c) => hidePlace(c, 'center', ID), 'admin_hide_place', { p_kind: 'centre', p_id: ID, p_close_note: null }],
+    ['hidePlace closing', (c) => hidePlace(c, 'site', ID, NOTE), 'admin_hide_place', { p_kind: 'site', p_id: ID, p_close_note: NOTE }],
+    ['unhidePlace', (c) => unhidePlace(c, 'center', ID), 'admin_unhide_place', { p_kind: 'centre', p_id: ID }],
+    ['suspendDiver', (c) => suspendDiver(c, ID, 'n'), 'admin_suspend_diver', { p_user: ID, p_note: 'n' }],
+    ['reinstateDiver', (c) => reinstateDiver(c, ID), 'admin_reinstate_diver', { p_user: ID }],
+    ['closeResearchNote', (c) => closeResearchNote(c, NOTE), 'admin_close_review_note', { p_id: NOTE }],
+    ['setTrust', (c) => setTrust(c, ID, 'never'), 'admin_set_trust', { p_user: ID, p_trust: 'never' }],
+    ['setTrust null', (c) => setTrust(c, ID, null), 'admin_set_trust', { p_user: ID, p_trust: null }],
+    ['setDiverNote', (c) => setDiverNote(c, ID, 'hi'), 'admin_set_diver_note', { p_user: ID, p_note: 'hi' }],
+    ['setTrustedAfter', (c) => setTrustedAfter(c, 4), 'admin_set_trusted_after', { p_count: 4 }],
+    ['markResearch', (c) => markResearch(c, ID), 'admin_mark_research', { p_site: ID }],
+    ['unmarkResearch', (c) => unmarkResearch(c, ID), 'admin_unmark_research', { p_site: ID }],
+  ];
+
+  it.each(table)('%s sends the right function and arguments', async (_name, run, rpc, args) => {
+    const { client, calls } = scripted();
+    await run(client);
+    expect(calls).toEqual([{ rpc, args }]);
+  });
+
+  it('names only functions the migration declares', () => {
+    const sql = readFileSync(path.join(__dirname, '../../supabase/migrations/20260902091200_admin.sql'), 'utf8');
+    const declared = new Set([...sql.matchAll(/^create or replace function public\.(\w+)\(/gm)].map((m) => m[1]));
+    expect(Object.values(ADMIN_RPC).filter((name) => !declared.has(name))).toEqual([]);
   });
 });
