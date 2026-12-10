@@ -100,7 +100,9 @@ end $$;
 create function test.admin_calls() returns text[] language sql as $$
   select array['admin_apply_place_edit', 'admin_approve_place', 'admin_close_report', 'admin_edit_place', 'admin_hide_place',
                'admin_merge_place', 'admin_reinstate_diver', 'admin_reject_place', 'admin_reject_place_edit',
-               'admin_suspend_diver', 'admin_unhide_place']
+               'admin_suspend_diver', 'admin_unhide_place',
+               'admin_close_review_note', 'admin_set_trust', 'admin_set_diver_note', 'admin_set_trusted_after',
+               'admin_mark_research', 'admin_unmark_research']
 $$;
 grant execute on function test.admin_calls() to anon, authenticated;
 
@@ -142,7 +144,7 @@ do $$ declare f record; n integer := 0; state text; args text; begin
     reset role;
     assert state = '42501', format('%s with no one signed in answered %s, not 42501', f.sig, state);
   end loop;
-  assert n = 11, format('%s admin functions, not the eleven wrappers', n);
+  assert n = 17, format('%s admin functions, not the seventeen', n);
 end $$;
 
 \echo case: approve through the wrapper equals approve as the owner
@@ -234,4 +236,120 @@ do $$ declare u uuid := '00000000-0000-0000-0000-000000005601';
   perform test.as_owner();
   assert (select status = 'hidden' from public.dive_sites where id = s), 'the site is not hidden';
   assert (select status = 'resolved' from public.dive_site_review_notes where id = n), 'the note was not closed';
+end $$;
+
+-- ─── The admin's own writes (Task 3) ─────────────────────────────────────────────────────
+
+\echo case: closing a research note
+do $$ declare u uuid := '00000000-0000-0000-0000-000000005601';
+  s uuid := 'b5600000-0000-0000-0000-000000000051'; n uuid := '15600000-0000-0000-0000-000000000051'; begin
+  insert into public.dive_sites (id, name, location, created_by, status, approved_at, approved_via) values
+    (s, 'Closing', extensions.st_setsrid(extensions.st_makepoint(14.6, 45.6), 4326)::extensions.geography, u, 'active', now(), 'import');
+  insert into public.dive_site_review_notes (id, site_id, kind, note, updated_at) values (n, s, 'name', 'doubt', '2026-01-01');
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  perform public.admin_close_review_note(n);
+  perform test.as_owner();
+  assert (select status = 'resolved' and updated_at > '2026-01-01' from public.dive_site_review_notes where id = n), 'the note was not closed';
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  assert test.refuses(format('select public.admin_close_review_note(%L)', n), '55000'), 'a closed note closed again, not 55000';
+  assert test.refuses(format('select public.admin_close_review_note(%L)', '15600000-0000-0000-0000-0000000000ff'), 'P0002'), 'an unknown note not P0002';
+  perform test.as_owner();
+end $$;
+
+\echo case: trust is always, never or the count
+do $$ declare t uuid := '00000000-0000-0000-0000-000000005604'; begin
+  insert into auth.users (id, email) values (t, 'trust@example.com');
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  assert test.refuses(format('select public.admin_set_trust(%L, %L)', t, 'sometimes'), '22023'), 'an unknown word not 22023';
+  assert test.refuses(format('select public.admin_set_trust(%L, %L)', '00000000-0000-0000-0000-0000000056ff', 'always'), 'P0002'), 'an unknown account not P0002';
+  perform public.admin_set_trust(t, 'always');
+  perform test.as_owner();
+  assert public.is_trusted(t), 'always did not make the diver trusted with no approvals';
+  assert (select trust = 'always' from public.contributors where user_id = t), 'trust not stored';
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  perform public.admin_set_trust(t, 'never');
+  perform test.as_owner();
+  assert not public.is_trusted(t), 'never left the diver trusted';
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  perform public.admin_set_trust(t, null);
+  perform test.as_owner();
+  assert (select trust is null from public.contributors where user_id = t), 'null did not clear the word';
+  assert not public.is_trusted(t), 'a diver with no approvals is trusted by the count';
+  insert into public.dive_sites (id, name, location, created_by, status, approved_at, approved_via)
+    select gen_random_uuid(), 'Counted ' || i, extensions.st_setsrid(extensions.st_makepoint(14.7, 45.7), 4326)::extensions.geography, t, 'active', now(), 'review'
+      from generate_series(1, 3) as i;
+  assert public.is_trusted(t), 'three approvals through review did not make the diver trusted once the word was cleared';
+end $$;
+
+\echo case: the admin's note on a diver
+do $$ declare t uuid := '00000000-0000-0000-0000-000000005605'; begin
+  insert into auth.users (id, email) values (t, 'noted@example.com');
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  assert test.refuses(format('select public.admin_set_diver_note(%L, %L)', t, repeat('n', 1001)), '22001'), '1001 characters not 22001';
+  assert test.refuses(format('select public.admin_set_diver_note(%L, %L)', '00000000-0000-0000-0000-0000000056ff', 'x'), 'P0002'), 'an unknown account not P0002';
+  perform public.admin_set_diver_note(t, '  a careful diver  ');
+  perform test.as_owner();
+  assert (select note = 'a careful diver' from public.contributors where user_id = t), 'the note was not trimmed and stored';
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  perform public.admin_set_diver_note(t, repeat('n', 1000));
+  perform public.admin_set_diver_note(t, '  ');
+  perform test.as_owner();
+  assert (select note is null from public.contributors where user_id = t), 'a blank note was not stored as null';
+end $$;
+
+\echo case: the trust threshold
+do $$ declare t uuid := '00000000-0000-0000-0000-000000005606'; begin
+  insert into auth.users (id, email) values (t, 'threshold@example.com');
+  insert into public.dive_sites (id, name, location, created_by, status, approved_at, approved_via)
+    select gen_random_uuid(), 'Threshold ' || i, extensions.st_setsrid(extensions.st_makepoint(14.8, 45.8), 4326)::extensions.geography, t, 'active', now(), 'review'
+      from generate_series(1, 4) as i;
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  assert test.refuses('select public.admin_set_trusted_after(0)', '22023'), '0 not 22023';
+  assert test.refuses('select public.admin_set_trusted_after(101)', '22023'), '101 not 22023';
+  assert test.refuses('select public.admin_set_trusted_after(null)', '22023'), 'null not 22023';
+  perform public.admin_set_trusted_after(5);
+  perform test.as_owner();
+  assert (select trusted_after_approvals = 5 from public.review_settings where id = 1), 'the threshold was not inserted';
+  assert not public.is_trusted(t), 'four approvals trusted at a threshold of five';
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  perform public.admin_set_trusted_after(4);
+  perform test.as_owner();
+  assert (select count(*) = 1 and min(trusted_after_approvals) = 4 from public.review_settings), 'the row was not updated in place';
+  assert public.is_trusted(t), 'four approvals did not trust at a threshold of four';
+end $$;
+
+\echo case: marking a site for research
+do $$ declare u uuid := '00000000-0000-0000-0000-000000005601';
+  pend uuid := 'b5600000-0000-0000-0000-000000000061'; pub uuid := 'b5600000-0000-0000-0000-000000000062';
+  priv uuid := 'b5600000-0000-0000-0000-000000000063'; begin
+  insert into public.dive_sites (id, name, location, created_by, status) values
+    (pend, 'Mark pending', extensions.st_setsrid(extensions.st_makepoint(14.9, 45.9), 4326)::extensions.geography, u, 'pending'),
+    (priv, 'Mark private', extensions.st_setsrid(extensions.st_makepoint(14.9, 45.9), 4326)::extensions.geography, u, 'private');
+  insert into public.dive_sites (id, name, location, created_by, status, approved_at, approved_via) values
+    (pub, 'Mark public', extensions.st_setsrid(extensions.st_makepoint(14.9, 45.9), 4326)::extensions.geography, u, 'active', now(), 'import');
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  assert test.refuses(format('select public.admin_mark_research(%L)', priv), '55000'), 'a private site marked, not 55000';
+  assert test.refuses(format('select public.admin_mark_research(%L)', 'b5600000-0000-0000-0000-0000000000ff'), 'P0002'), 'an unknown site not P0002';
+  perform public.admin_mark_research(pub);
+  perform public.admin_mark_research(pub);
+  perform public.admin_mark_research(pend);
+  perform test.as_owner();
+  assert (select count(*) = 1 from public.dive_site_review_notes where site_id = pub and kind = 'research' and status = 'open'
+                and note = 'Research first' and research_version is null and researched_at is null), 'a second mark did not stay one open note';
+  assert (select count(*) = 1 from public.dive_site_review_notes where site_id = pend and kind = 'research' and status = 'open'), 'a pending site was not marked';
+  -- the import's rerun deletes research's own open notes only
+  delete from public.dive_site_review_notes where research_version is not null and status = 'open';
+  assert (select count(*) = 1 from public.dive_site_review_notes where site_id = pub and kind = 'research' and status = 'open'), 'a rerun took the admin''s mark';
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  perform public.admin_unmark_research(pub);
+  perform public.admin_unmark_research(pub);
+  perform public.admin_unmark_research(priv);
+  perform test.as_owner();
+  assert (select status = 'resolved' and updated_at > created_at - interval '1 second' from public.dive_site_review_notes where site_id = pub and kind = 'research'), 'the mark was not resolved';
+  assert (select count(*) = 1 from public.dive_site_review_notes where site_id = pub and kind = 'research'), 'unmarking twice made another note';
+  -- marking again after a close opens a new one
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  perform public.admin_mark_research(pub);
+  perform test.as_owner();
+  assert (select count(*) = 1 from public.dive_site_review_notes where site_id = pub and kind = 'research' and status = 'open'), 'a closed mark was not reopened as a new note';
 end $$;

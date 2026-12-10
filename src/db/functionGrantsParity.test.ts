@@ -103,6 +103,12 @@ const DIVER_CALLABLE = [
  * no list: it is granted to nobody, and the admin functions call it as their owner.
  */
 const ADMIN_CALLABLE: string[] = [
+  'public.admin_close_review_note',
+  'public.admin_mark_research',
+  'public.admin_set_diver_note',
+  'public.admin_set_trust',
+  'public.admin_set_trusted_after',
+  'public.admin_unmark_research',
   'public.admin_apply_place_edit',
   'public.admin_approve_place',
   'public.admin_close_report',

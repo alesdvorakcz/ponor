@@ -279,6 +279,149 @@ end;
 $$;
 
 
+-- ─── The admin's own writes ──────────────────────────────────────────────────────────────
+--
+-- Nothing in files 10 and 12 did these: they were an update in Studio. Each asks `require_admin`
+-- first and stamps `updated_at` on the row it changes.
+--
+--   admin_close_review_note   an open note becomes `resolved` (P0002 no such note, 55000 not open)
+--   admin_set_trust           a diver's `trust`: null · always · never (22023 any other word;
+--                             P0002 no such account)
+--   admin_set_diver_note      the admin's note on a diver, trimmed, blank = none (22001 past 1,000)
+--   admin_set_trusted_after   how many approvals through review make a diver trusted, 1 to 100
+--   admin_mark_research       asks research to look at a site next: an open `research` note
+--                             written by no research pass (neither stamp), so an import's rerun,
+--                             which deletes only research's own open notes, leaves it
+--   admin_unmark_research     resolves that mark; none open is nothing to do
+
+create or replace function public.admin_close_review_note(p_id uuid)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  perform public.require_admin();
+  update public.dive_site_review_notes as n set status = 'resolved', updated_at = now()
+   where n.id = p_id and n.status = 'open';
+  if not found then
+    if not exists (select 1 from public.dive_site_review_notes as n where n.id = p_id) then
+      raise exception '%: there is no note %', 'admin_close_review_note', p_id using errcode = 'P0002';
+    end if;
+    raise exception '%: the note % is not open', 'admin_close_review_note', p_id using errcode = '55000';
+  end if;
+end;
+$$;
+
+create or replace function public.admin_set_trust(p_user uuid, p_trust text)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  perform public.require_admin();
+  if p_trust is not null and p_trust not in ('always', 'never') then
+    raise exception '%: trust is always, never or null, not %', 'admin_set_trust', p_trust using errcode = '22023';
+  end if;
+  if not exists (select 1 from auth.users as u where u.id = p_user) then
+    raise exception '%: there is no account %', 'admin_set_trust', p_user using errcode = 'P0002';
+  end if;
+  insert into public.contributors as c (user_id, trust) values (p_user, p_trust)
+    on conflict (user_id) do update set trust = excluded.trust, updated_at = now();
+end;
+$$;
+
+create or replace function public.admin_set_diver_note(p_user uuid, p_note text)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_note text := nullif(btrim(p_note), '');
+begin
+  perform public.require_admin();
+  if char_length(v_note) > 1000 then
+    raise exception '%: a note is at most 1000 characters', 'admin_set_diver_note' using errcode = '22001';
+  end if;
+  if not exists (select 1 from auth.users as u where u.id = p_user) then
+    raise exception '%: there is no account %', 'admin_set_diver_note', p_user using errcode = 'P0002';
+  end if;
+  insert into public.contributors as c (user_id, note) values (p_user, v_note)
+    on conflict (user_id) do update set note = excluded.note, updated_at = now();
+end;
+$$;
+
+create or replace function public.admin_set_trusted_after(p_count integer)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_id integer;
+begin
+  perform public.require_admin();
+  if p_count is null or p_count < 1 or p_count > 100 then
+    raise exception '%: the count is 1 to 100, not %', 'admin_set_trusted_after', p_count using errcode = '22023';
+  end if;
+  select r.id into v_id from public.review_settings as r order by r.id limit 1;
+  if v_id is null then
+    insert into public.review_settings (id, trusted_after_approvals) values (1, p_count);
+  else
+    update public.review_settings as r set trusted_after_approvals = p_count, updated_at = now() where r.id = v_id;
+  end if;
+end;
+$$;
+
+create or replace function public.admin_mark_research(p_site uuid)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_status text;
+  v_approved timestamptz;
+  v_deleted timestamptz;
+begin
+  perform public.require_admin();
+  select s.status, s.approved_at, s.deleted_at into v_status, v_approved, v_deleted
+    from public.dive_sites as s where s.id = p_site;
+  if not found then
+    raise exception '%: there is no site %', 'admin_mark_research', p_site using errcode = 'P0002';
+  end if;
+  if v_deleted is not null
+     or not ((v_status = 'active' and v_approved is not null) or (v_status = 'pending' and v_approved is null)) then
+    raise exception '%: the site % is neither in review nor public', 'admin_mark_research', p_site using errcode = '55000';
+  end if;
+  if not exists (select 1 from public.dive_site_review_notes as n
+                  where n.site_id = p_site and n.kind = 'research' and n.status = 'open') then
+    insert into public.dive_site_review_notes (site_id, kind, note) values (p_site, 'research', 'Research first');
+  end if;
+end;
+$$;
+
+create or replace function public.admin_unmark_research(p_site uuid)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  perform public.require_admin();
+  update public.dive_site_review_notes as n set status = 'resolved', updated_at = now()
+   where n.site_id = p_site and n.kind = 'research' and n.status = 'open';
+end;
+$$;
+
 -- ─── Who may call what ───────────────────────────────────────────────────────────────────
 --
 -- Revoked from all three roles by name (#60), then granted to `authenticated` alone: the guard in
@@ -306,3 +449,17 @@ grant execute on function public.admin_unhide_place(text, uuid) to authenticated
 grant execute on function public.admin_close_report(uuid, text) to authenticated;
 grant execute on function public.admin_suspend_diver(uuid, text) to authenticated;
 grant execute on function public.admin_reinstate_diver(uuid) to authenticated;
+
+revoke all on function public.admin_close_review_note(uuid) from public, anon, authenticated;
+revoke all on function public.admin_set_trust(uuid, text) from public, anon, authenticated;
+revoke all on function public.admin_set_diver_note(uuid, text) from public, anon, authenticated;
+revoke all on function public.admin_set_trusted_after(integer) from public, anon, authenticated;
+revoke all on function public.admin_mark_research(uuid) from public, anon, authenticated;
+revoke all on function public.admin_unmark_research(uuid) from public, anon, authenticated;
+
+grant execute on function public.admin_close_review_note(uuid) to authenticated;
+grant execute on function public.admin_set_trust(uuid, text) to authenticated;
+grant execute on function public.admin_set_diver_note(uuid, text) to authenticated;
+grant execute on function public.admin_set_trusted_after(integer) to authenticated;
+grant execute on function public.admin_mark_research(uuid) to authenticated;
+grant execute on function public.admin_unmark_research(uuid) to authenticated;
