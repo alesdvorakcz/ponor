@@ -365,10 +365,12 @@ describe('every Pressable says what a press does (#5)', () => {
 type StyleName = keyof Styles;
 
 /**
- * **Every › and ↗, and the row that lays it out** (#5). A mark stands 10 pt after its text in a
- * row (`pageMark`/`outsideMark` carry the 10); where the row's own `gap` already spaces its
- * children, the wrapper takes the gap back, so it is 10 and not 22. A line-size mark stands 6 after
- * a pill's or a mono line's words — inside every pill alike, the *Region* pill's own 8 gap taken back.
+ * **Every › and ↗, and the row that lays it out** (#5). A mark that follows its text stands 10 pt
+ * after it (`pageMark`/`outsideMark` carry the 10); where the row's own `gap` already spaces its
+ * children, the wrapper takes the gap back, so it is 10 and not 22. On a row that is only a label
+ * (`spread: 'ends'`) the mark stands at the row's trailing edge instead, so `after` is its least
+ * distance there, not its distance. A line-size mark stands 6 after a pill's or a mono line's
+ * words — inside every pill alike, the *Region* pill's own 8 gap taken back.
  */
 const MARK_HOSTS: readonly {
   file: string;
