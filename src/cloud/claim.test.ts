@@ -8,6 +8,7 @@ import { forgetPull, getLastPulledAt, getLogbookOwner, recordLogbookOwner, recor
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
 import { claimLogbook, eraseLocalLogbook } from './claim';
+import { queueReport } from '../db/reportQueue';
 import { countUnsyncedRows, pullChanges, pushPendingRows, syncNow } from './sync';
 
 /**
@@ -99,6 +100,15 @@ describe('the same account again (the issue’s third row)', () => {
     const sent = JSON.stringify(pushed.at(0)?.args);
     expect(sent).toContain(second.id);
     expect(sent).not.toContain((await listDives(db)).find((d) => d.id !== second.id)!.id);
+  });
+
+  it("is not held by a queued report (#57)", async () => {
+    await janasSyncedLogbook();
+    await queueReport(db, { kind: 'site', placeId: 'a-public-site', reason: 'spam', note: null });
+    signedInAs(PETR);
+
+    expect((await claimLogbook(db, PETR, 'signIn')).kind).not.toBe('refused');
+    expect(await countUnsyncedRows(db)).toBe(0);
   });
 
   it('takes a new address from the session, and keeps the old one when the session gives none', async () => {

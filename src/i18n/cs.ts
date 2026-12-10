@@ -266,6 +266,22 @@ export const cs = {
       yourDives: 'Vaše ponory',
       contact: 'Kontakt',
       services: 'Služby',
+      moreActions: 'Další akce',
+    },
+
+    report: {
+      action: { site: 'Nahlásit lokalitu', center: 'Nahlásit centrum' },
+      guestLine: 'Hlásí přihlášení potápěči.',
+      head: 'Hlášení čte jen Ponor a podíváme se na každé.',
+      whatsWrong: 'Co je špatně',
+      reason: { offensive: 'Urážlivé', spam: 'Spam nebo reklama', personal: 'Osobní údaje', other: 'Něco jiného' },
+      factsHint: 'Nesedí údaje — špendlík, hloubka? Navrhněte raději opravu.',
+      send: 'Odeslat hlášení',
+      nothing: 'Vyberte, co je špatně, ať je co odeslat.',
+      needsNote: 'Napište do poznámky, o co jde, ať je co odeslat.',
+      noteNeeded: 'povinné',
+      off: 'Hlášení máte vypnutá. Pokud je tu něco špatně, napište na {{address}}.',
+      gone: 'Toto místo už v komunitním katalogu není, takže není co nahlásit.',
     },
 
     /** The diver's own gear (#58): what an item with neither name nor known type is called. */
@@ -527,6 +543,10 @@ export const cs = {
       importUnexpected: 'Import se nepodařilo dokončit, takže se nic nezapsalo. Zkuste to znovu.',
       importUnavailable: 'Na tomto zařízení není k dispozici výběr souborů.',
 
+      helpSection: 'Pomoc',
+      contactUs: 'Napište nám',
+      helpNote: 'Dotazy, potíže nebo něco v katalogu, co tam nemá být.',
+
       destructiveSection: 'Mazání',
       destructiveNote:
         'Nejdřív si deník vyexportujte — dva řádky nad tímto vám ho vydají. Ani jedno z toho nejde vzít zpět.',
@@ -591,6 +611,7 @@ export const cs = {
       headGuest: 'Změny uvidíte jen vy, v tomto telefonu. Navrhnout je všem můžete po přihlášení.',
       whoSees: 'Kdo uvidí vaše změny',
       sharing: {
+        suspended: 'Sdílení máte vypnuté, takže co přidáte nebo změníte, vidíte jen vy. Pokud jde podle vás o omyl, napište na {{address}}.',
         site: {
           everyone: 'Ostatní je uvidí, až je přijmeme. Odešle se jen to, co změníte, a vaše poznámka.',
           onlyMe: 'Uvidíte je jen vy. Nic se neodešle a ostatním lokalita zůstane, jak je.',
@@ -614,6 +635,10 @@ export const cs = {
       saved: {
         site: 'Uloženo pro vás. Ostatní lokalitu vidí dál tak, jak byla.',
         center: 'Uloženo pro vás. Ostatní centrum vidí dál tak, jak bylo.',
+      },
+      reported: {
+        site: 'Hlášení odesláno. Děkujeme — podíváme se na to.',
+        center: 'Hlášení odesláno. Děkujeme — podíváme se na to.',
       },
       savedNotQueued: 'Uloženo pro vás. Návrh se neodeslal — stiskněte znovu Odeslat návrh.',
     } satisfies Record<InlineSuggestedField, string> & Record<string, unknown>,
@@ -1300,6 +1325,7 @@ export const cs = {
       onlyMe: 'Jen já',
       sharing: {
         needsPosition: 'Ostatní potřebují vědět, kde je. Doplňte výše polohu, nebo zvolte Jen já.',
+        suspended: 'Sdílení máte vypnuté, takže co přidáte nebo změníte, vidíte jen vy. Pokud jde podle vás o omyl, napište na {{address}}.',
         site: {
           everyone: 'Ostatní ji uvidí po kontrole. Do té doby ji vidíte jen vy a můžete na ní cokoli změnit.',
           trusted: 'Ostatní ji uvidí hned po synchronizaci.',

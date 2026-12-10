@@ -693,7 +693,15 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
       <View style={styles.detailTopBar}>
         <BackButton styles={styles} onPress={back} />
         <View style={styles.detailTopActions}>
-          <PlaceTopWord scheme={scheme} kind="site" id={site.id} state={state} />
+          <PlaceTopWord
+            scheme={scheme}
+            kind="site"
+            id={site.id}
+            state={state}
+            name={siteLabel(site)}
+            region={regionLine}
+            signedIn={viewer.signedIn}
+          />
         </View>
       </View>
       {/* A scroll of one column since #93: the diver's dives are a capped block in it now, so the

@@ -26,7 +26,7 @@ import { pointOf, waterTempRange } from '../domain/mapSites';
 import { heldEmpty, type OwnField } from '../domain/ownVersion';
 import { creditLines } from '../domain/sitePage';
 import { type DiveCenter } from '../domain/types';
-import { formatCoordinates, formatPlaceTokens, formatSiteSummary, unnamedCenter } from '../format/display';
+import { formatCoordinates, formatPlaceTokens, formatRegionLine, formatSiteSummary, unnamedCenter } from '../format/display';
 import { t, useT } from '../i18n';
 import { backToCenters } from '../navigation/leaveScreen';
 import { openAddressInMaps } from '../platform/mapsLink';
@@ -471,7 +471,15 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
       <View style={styles.detailTopBar}>
         <BackButton styles={styles} />
         <View style={styles.detailTopActions}>
-          <PlaceTopWord scheme={scheme} kind="center" id={center.id} state={state} />
+          <PlaceTopWord
+            scheme={scheme}
+            kind="center"
+            id={center.id}
+            state={state}
+            name={centerLabel(center)}
+            region={formatRegionLine(country, null)}
+            signedIn={viewer.signedIn}
+          />
         </View>
       </View>
       <FlatList

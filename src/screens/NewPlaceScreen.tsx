@@ -21,12 +21,14 @@ import { saveOwnChanges } from '../db/placeVersions';
 import { queueSuggestion } from '../db/suggestionQueue';
 import { usePlaceRow } from '../db/usePlaceRow';
 import { usePlaceVersion } from '../db/usePlaceVersion';
+import { useSuspended } from '../db/useSuspended';
 import { useTrusted } from '../db/useTrusted';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { toFormNumber } from '../domain/diveFormSchema';
 import { type MapPoint } from '../domain/mapSites';
 import { type OwnField, type OwnFieldState } from '../domain/ownVersion';
 import { type PlaceKind } from '../domain/placePicker';
+import { SUPPORT_EMAIL } from '../domain/support';
 import { canSave, sharingLine, suggestLine, type SharingChoice } from '../domain/placeSharing';
 import { placeStateOf, type PlaceState } from '../domain/placeState';
 import { ALT_NAMES_MAX, capText, DESCRIPTION_CAP, ONE_LINE_CAP } from '../domain/catalogueCaps';
@@ -478,7 +480,12 @@ function PlaceForm({
   const trusted = useTrusted();
   // New: *Everyone*. Edit: what the place is now — in review is shared; private (declined or not) is not.
   const startingChoice: SharingChoice = editing && placeState !== 'inReview' ? 'onlyMe' : 'everyone';
-  const [choice, setChoice] = useState<SharingChoice>(startingChoice);
+  const [picked, setPicked] = useState<SharingChoice>(startingChoice);
+  // Sharing off for the account (#57): the server keeps whatever they share to themselves, so the form
+  // shows *Only me* — read, not stored, so a form opened on an *Everyone* wish, and a suspension that
+  // arrives while it is open, can never save one.
+  const suspended = useSuspended();
+  const choice: SharingChoice = suspended ? 'onlyMe' : picked;
   // The create page's chips: a suggestion has its own (below), about the diver's changes.
   const sharing: SharingChoice | null = diver && !suggesting ? choice : null;
   // **Who sees the changes** (#55, strip 1 A): a signed-in diver chooses, *Everyone* to begin with; a
@@ -797,14 +804,15 @@ function PlaceForm({
   const unavailable =
     !resolved || (suggesting ? nothingToSave : !canSave({ name: trimmed, choice: sharing, hasPosition: position !== null }));
   const shut = saving || locating || unavailable;
-  const sharingNote = sharingLine({ kind, mode: editing ? 'edit' : 'new', state: placeState, choice, trusted, hasPosition: position !== null });
+  const sharingNote = sharingLine({ kind, mode: editing ? 'edit' : 'new', state: placeState, choice, trusted, hasPosition: position !== null, suspended });
   // The chips at the foot: the create page's *Who sees it*, or the Suggest page's *Who sees your
   // changes* for a signed-in diver (#55) — one look, each with its own label and line.
+  const suggestNote = suggestLine(kind, choice, suspended);
   const chips =
     sharing !== null
-      ? { label: t(`newPlace.whoSees.${kind}`), line: t(sharingNote.key), ink: sharingNote.ink }
+      ? { label: t(`newPlace.whoSees.${kind}`), line: t(sharingNote.key, { address: SUPPORT_EMAIL }), ink: sharingNote.ink }
       : suggesting && diver
-        ? { label: t('suggest.whoSees'), line: t(suggestLine(kind, choice)), ink: false }
+        ? { label: t('suggest.whoSees'), line: t(suggestNote.key, { address: SUPPORT_EMAIL }), ink: suggestNote.ink }
         : null;
   const saveLabel = saving
     ? t('newPlace.saving')
@@ -1276,9 +1284,10 @@ function PlaceForm({
               options={SHARING_CHOICES}
               displayLabel={(option) => t(option === 'everyone' ? 'newPlace.everyone' : 'newPlace.onlyMe')}
               // Pressing the chosen chip clears it; there is no cleared state here, so it stays.
-              onChange={(chosen) => chosen !== '' && setChoice(chosen)}
+              onChange={(chosen) => chosen !== '' && setPicked(chosen)}
               scheme={scheme}
               disabled={saving}
+              quietOptions={suspended ? QUIET_WHEN_SUSPENDED : undefined}
             />
             <Text style={chips.ink ? styles.newPlaceNoteInk : styles.newPlaceNoteText}>{chips.line}</Text>
           </View>
@@ -1309,6 +1318,8 @@ function WasLine({ message, styles }: { message: string | undefined; styles: Sty
 }
 
 const SHARING_CHOICES: readonly SharingChoice[] = ['everyone', 'onlyMe'];
+/** What a suspended diver cannot pick (#57). */
+const QUIET_WHEN_SUSPENDED: readonly SharingChoice[] = ['everyone'];
 
 /** A place the diver keeps no version of: no field of it is theirs. */
 const NO_OWN_STATES: ReadonlyMap<OwnField, OwnFieldState> = new Map();

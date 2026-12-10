@@ -133,6 +133,12 @@ export interface OptionChipsProps<T extends string | number> {
    */
   disabled?: boolean;
   /**
+   * Options that are not on offer to this diver (#57: *Everyone* while sharing is off for the
+   * account): each drawn at the app's quiet 0.35, not pressable, and announced as disabled. Unlike
+   * `disabled`, which shuts the whole group, the rest of the row stays live.
+   */
+  quietOptions?: readonly T[];
+  /**
    * The option the app assumed for this row rather than one anybody chose (#44's size chips):
    * drawn with a dashed outline and no fill while `value` is something else, so the suggestion
    * is on show without reading as the answer. Pressing it chooses it like any other option.
@@ -162,7 +168,7 @@ export interface OptionChipsProps<T extends string | number> {
  * react-hook-form's `handleSubmit` would refuse to call `onValid` for the WHOLE form —
  * exactly the "never block a save" (§1) failure that screen exists to avoid.
  */
-export function OptionChips<T extends string | number>({ label, value, options, displayLabel, onChange, scheme, icon, layout = 'chips', columns = 3, carried, cleared, onClear, caption, disabled, assumed, info }: OptionChipsProps<T>) {
+export function OptionChips<T extends string | number>({ label, value, options, displayLabel, onChange, scheme, icon, layout = 'chips', columns = 3, carried, cleared, onClear, caption, disabled, quietOptions, assumed, info }: OptionChipsProps<T>) {
   const styles = makeStyles(scheme);
   // The same guard `FormField` applies to its own tag, for the same reason and against the
   // same lie: `cleared` is a claim about a gesture, `— cleared` is a claim about what the row
@@ -243,6 +249,7 @@ export function OptionChips<T extends string | number>({ label, value, options, 
         columns={columns}
         icon={icon}
         disabled={disabled}
+        quietOptions={quietOptions}
         behaviour={behaviour}
       />
     </View>

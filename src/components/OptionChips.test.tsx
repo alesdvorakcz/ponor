@@ -367,3 +367,26 @@ it('selects, deselects, announces and carries exactly as chips do', async () => 
   await fireEvent.press(clearOf(t)!);
   expect(onClear).toHaveBeenCalledTimes(1);
 });
+
+describe('quietOptions (#57)', () => {
+  it('draws a listed option at the quiet opacity, shuts it and says so to a screen reader', async () => {
+    const onChange = jest.fn();
+    const t = await renderChips({ onChange, quietOptions: ['fresh'] });
+    const quiet = findChip(t, 'Fresh');
+    expect(quiet.props.accessibilityState).toMatchObject({ disabled: true });
+    const style = [quiet.props.style].flat(5).reduce((all, one) => ({ ...all, ...one }), {});
+    expect(style.opacity).toBe(makeStyles('dark').optionChipQuiet.opacity);
+    expect(makeStyles('dark').optionChipQuiet.opacity).toBe(0.35);
+    await fireEvent.press(quiet);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('leaves the other options as they were', async () => {
+    const onChange = jest.fn();
+    const t = await renderChips({ onChange, quietOptions: ['fresh'] });
+    const open = findChip(t, 'Salt');
+    expect(open.props.accessibilityState?.disabled).not.toBe(true);
+    await fireEvent.press(open);
+    expect(onChange).toHaveBeenCalledWith('salt');
+  });
+});

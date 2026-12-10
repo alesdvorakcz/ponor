@@ -205,9 +205,12 @@ and it asks again inside its transaction. On a marked project it:
   never changes. A place is also approved again (`approved_at` kept where set, `approved_via` `import` where
   none), and `rejected_at` and `rejection_note` are cleared. Dives a merge moved to the survivor stay there (§5: there is no un-merge). Only rows
   that differ get a new `updated_at`;
-- **deletes the review-queue rows on imported places**: `site_edits`, `center_edits` (#54) and
-  `site_duplicate_suspicions` — the suggestions the import filed go with them. #55, #56 and #57 add
-  their own tables to this list as they land;
+- **deletes the review-queue rows on imported places**: `site_edits`, `center_edits` (#54),
+  `site_duplicate_suspicions`, and `reports` (#57) in any state — the suggestions the import filed go
+  with them. #56 adds its own tables to this list as they land;
+- **clears divers' versions of imported places** (`place_versions`, #55): each is emptied (`fields` and
+  `waiting`) and tombstoned, so a phone drops it on its next pull, and stamped last, with the places it
+  belongs to. The dry run counts them;
 - **deletes research's server-only rows of imported sites**: `dive_site_facts` and every
   `dive_site_review_notes` row, the admin's too, so #56's queue can be tested more than once per
   research batch.

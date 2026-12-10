@@ -14,12 +14,15 @@ import { queueSuggestion } from '../db/suggestionQueue';
 import { createTestDb } from '../db/testDb';
 import { usePlaceRow } from '../db/usePlaceRow';
 import { usePlaceVersion } from '../db/usePlaceVersion';
+import { useSuspended } from '../db/useSuspended';
 import { useTrusted } from '../db/useTrusted';
 import { useUnitSystem } from '../db/useUnitSystem';
+import { SUPPORT_EMAIL } from '../domain/support';
 import { type OwnField, type OwnFieldState } from '../domain/ownVersion';
 import { takeSuggestionSent } from '../domain/suggestion';
 import { type OwnVersion } from '../domain/types';
 import { setActiveLanguage } from '../i18n';
+import { en } from '../i18n/en';
 import { completePlacePick, placePickRequest, type DiveContext, type PlacePickRequest } from '../navigation/placePick';
 import { openPositionPicker, type PositionPickRequest } from '../navigation/positionPick';
 import { countryFor, countryForAddress } from '../platform/geocode';
@@ -39,6 +42,7 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));
 jest.mock('../db/useTrusted', () => ({ useTrusted: jest.fn(() => false) }));
+jest.mock('../db/useSuspended', () => ({ useSuspended: jest.fn(() => false) }));
 // The hand-back registry at its own seam, as `PlacePickerScreen.test.tsx` mocks it: its suite proves
 // what completing does to the form and the stack; what is left here is when the page completes and
 // with what.
@@ -95,6 +99,7 @@ const mockCountry = countryFor as jest.MockedFunction<typeof countryFor>;
 const mockAddressCountry = countryForAddress as jest.MockedFunction<typeof countryForAddress>;
 const mockFocusEffect = useFocusEffect as jest.MockedFunction<typeof useFocusEffect>;
 const mockTrusted = useTrusted as jest.MockedFunction<typeof useTrusted>;
+const mockSuspended = useSuspended as jest.MockedFunction<typeof useSuspended>;
 const mockUnits = useUnitSystem as jest.MockedFunction<typeof useUnitSystem>;
 
 const styles = makeStyles('light');
@@ -153,6 +158,7 @@ beforeEach(() => {
   mockAddressCountry.mockResolvedValue(null);
   mockUnits.mockReturnValue('metric');
   mockTrusted.mockReturnValue(false);
+  mockSuspended.mockReturnValue(false);
   mockPlaceRow.mockReturnValue({ place: null, resolved: true });
   mockPlaceVersion.mockReturnValue({ version: null, publicPlace: null, states: new Map(), resolved: true });
   mockSaveOwn.mockResolvedValue(undefined);
@@ -3022,5 +3028,59 @@ describe('suggest a correction', () => {
       await cleanup();
       setActiveLanguage('en');
     }
+  });
+});
+
+// --- A suspended diver (#57, §6.6) --------------------------------------------------------------
+
+describe('a suspended diver', () => {
+  const SUSPENDED_LINE = en.translation.newPlace.sharing.suspended.replace('{{address}}', SUPPORT_EMAIL);
+  const SUGGEST_SUSPENDED_LINE = en.translation.suggest.sharing.suspended.replace('{{address}}', SUPPORT_EMAIL);
+
+  beforeEach(() => {
+    mockSuspended.mockReturnValue(true);
+    signIn();
+  });
+
+  it('New dive site: Everyone is quiet and shut, Only me is chosen, and the line is in ink', async () => {
+    const t = await showSite();
+    const everyone = labelled(t, 'Who sees it: Everyone');
+    expect(everyone.props.accessibilityState).toMatchObject({ selected: false, disabled: true });
+    expect(labelled(t, 'Who sees it: Only me').props.accessibilityState).toMatchObject({ selected: true });
+    expect(textIn(t)).toContain(SUSPENDED_LINE);
+    expect(textIn(t)).not.toContain('Others need to know where it is. Add its position above, or choose Only me.');
+    await fireEvent.press(everyone);
+    expect(labelled(t, 'Who sees it: Only me').props.accessibilityState).toMatchObject({ selected: true });
+  });
+
+  it('New dive centre says the same, and saving writes private', async () => {
+    const t = await showCenter();
+    expect(textIn(t)).toContain(SUSPENDED_LINE);
+    await press(t, 'Save centre');
+    expect(mockAddCenter).toHaveBeenLastCalledWith(expect.anything(), 'private', undefined, undefined);
+  });
+
+  it('a form opened on an Everyone wish (an Edit of a place in review) shows Only me', async () => {
+    const t = await showEdit(siteRow());
+    expect(labelled(t, 'Who sees it: Only me').props.accessibilityState).toMatchObject({ selected: true });
+    expect(labelled(t, 'Who sees it: Everyone').props.accessibilityState).toMatchObject({ disabled: true });
+    expect(textIn(t)).toContain(SUSPENDED_LINE);
+  });
+
+  it('the Suggest page shows Only me, its own line, and sends nothing', async () => {
+    const t = await showSuggest(publicSite());
+    expect(labelled(t, 'Who sees your changes: Only me').props.accessibilityState).toMatchObject({ selected: true });
+    expect(labelled(t, 'Who sees your changes: Everyone').props.accessibilityState).toMatchObject({ disabled: true });
+    expect(textIn(t)).toContain(SUGGEST_SUSPENDED_LINE);
+  });
+
+  it('a suspension that arrives while the form is open turns Everyone into Only me', async () => {
+    mockSuspended.mockReturnValue(false);
+    const t = await showSite();
+    expect(labelled(t, 'Who sees it: Everyone').props.accessibilityState).toMatchObject({ selected: true });
+    mockSuspended.mockReturnValue(true);
+    await t.rerender(<NewPlaceScreen kind="site" />);
+    expect(labelled(t, 'Who sees it: Only me').props.accessibilityState).toMatchObject({ selected: true });
+    expect(labelled(t, 'Who sees it: Everyone').props.accessibilityState).toMatchObject({ selected: false, disabled: true });
   });
 });

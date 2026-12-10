@@ -5267,6 +5267,12 @@ function build(scheme: ColorScheme) {
     // the muted label a setting wears, because it is a row that *does* something rather than
     // one that holds a value. One definition, two keys, this file's rule for a shared treatment.
     settingsImportLabel: settingsRowInk,
+    // Settings' Help row (#57): *Contact us* is a row that *does* something, so its label takes
+    // `settingsRowInk` like the export and import rows; the address trailing it is a value the row
+    // shows, in `rowValueMono` — §0.6's "figures in mono, names in sans", and an address is
+    // neither a name nor a word of the app's.
+    settingsHelpLabel: settingsRowInk,
+    settingsHelpAddress: rowValueMono,
     // §7.4's other two destructive acts (M3j) — *Start over* and *Delete account*, at the end
     // of the content where §0.6 puts a deliberate act, "where it takes a reach".
     //
@@ -5719,6 +5725,10 @@ function build(scheme: ColorScheme) {
       marginTop: 10,
     },
     placeStateCardButtonLabel: outlinedActionLabel,
+    // An option that cannot be pressed (#57: *Everyone* for a suspended diver), at the app's quiet 0.35 like `newPlaceSaveUnavailable`.
+    optionChipQuiet: {
+      opacity: 0.35,
+    },
     // While there is no position to share with: the opacity `newPlaceSaveUnavailable` uses.
     placeStateCardButtonQuiet: {
       opacity: 0.35,

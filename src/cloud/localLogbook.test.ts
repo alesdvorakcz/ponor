@@ -29,6 +29,7 @@ import {
   settings,
 } from '../db/schema';
 import { forgetPull, getLastPulledAt, getLogbookOwner, recordPull } from '../db/syncState';
+import { queuedReports, queueReport } from '../db/reportQueue';
 import { countQueuedSuggestions, queueSuggestion } from '../db/suggestionQueue';
 import {
   divesBeforeQuery,
@@ -436,6 +437,29 @@ describe('wipe — §7.4’s erase, and the rule that gates it', () => {
     expect(await wired(seam()).wipe()).toEqual({ done: false, pending: 1 });
 
     expect(await countQueuedSuggestions(db)).toBe(1);
+  });
+
+  /** #57: a report is the diver's word about someone else's text, not part of their logbook. */
+  it('sign-out is not held by a queued report that cannot be sent', async () => {
+    await queueReport(db, { kind: 'site', placeId: 'public-site', reason: 'spam', note: null });
+    server.refusal = { message: 'fetch failed' };
+
+    expect(await wired(seam()).wipe()).toEqual({ done: true });
+
+    expect(await queuedReports(db)).toEqual([]);
+  });
+
+  it('sign-out sends a queued report first, when it can', async () => {
+    await queueReport(db, { kind: 'site', placeId: 'public-site', reason: 'spam', note: null });
+
+    expect(await wired(seam()).wipe()).toEqual({ done: true });
+
+    expect(server.calls.map((call) => call.rpc)).toContain('report_place');
+  });
+
+  it('a queued report is not counted as unsynced', async () => {
+    await queueReport(db, { kind: 'site', placeId: 'public-site', reason: 'spam', note: null });
+    expect(await countUnsyncedRows(db)).toBe(0);
   });
 
   it('the erase empties the queue with the rest', async () => {

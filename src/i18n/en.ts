@@ -294,6 +294,28 @@ export const en = {
       /** A centre's two groups of facts (#31): on the create page, and on its own page. */
       contact: 'Contact',
       services: 'Services',
+      /** The ⋯ on a public place's top row (#57), the same words as the dive's own. */
+      moreActions: 'More actions',
+    },
+
+    /** Reporting a public place (#57). */
+    report: {
+      action: { site: 'Report this site', center: 'Report this centre' },
+      /** What a guest's *Report* says, in the sign-in sheet. */
+      guestLine: 'Reports come from signed-in divers.',
+      head: 'Only Ponor reads your report, and we look at every one.',
+      whatsWrong: 'What’s wrong',
+      reason: { offensive: 'Offensive', spam: 'Spam or ads', personal: 'Personal details', other: 'Something else' },
+      factsHint: 'The facts are wrong — the pin, the depth? Suggest a correction instead.',
+      send: 'Send report',
+      /** The reasons the quiet *Send report* gives, above it. */
+      nothing: 'Choose what’s wrong to send it.',
+      needsNote: 'Say what it is in the note to send it.',
+      /** The note's placeholder with *Something else*, where the note is what we act on: never empty (#57). */
+      noteNeeded: 'required',
+      off: 'Reports are off for your account. If something here is wrong, write to {{address}}.',
+      /** The page for a place that is not (or no longer) public. */
+      gone: 'This place is no longer in the community catalogue, so there is nothing to report.',
     },
 
     /** The diver's own gear (#58): what an item with neither name nor known type is called. */
@@ -608,6 +630,15 @@ export const en = {
       importUnavailable: 'No file picker is available on this device.',
 
       /**
+       * Help (#57, §6.7): after Data import and before Delete — and so, for a guest, last. One
+       * row, the address as its value (the address itself is `SUPPORT_EMAIL`, never spelled in
+       * the words), and one caption naming what it is for.
+       */
+      helpSection: 'Help',
+      contactUs: 'Contact us',
+      helpNote: 'Questions, problems, or something in the catalogue that shouldn’t be there.',
+
+      /**
        * §7.4's other two destructive acts (M3j), in the place §3 lists the second of them:
        * straight after data export, which is §8 pairing Art. 20 with Art. 17 in one sentence.
        *
@@ -709,6 +740,7 @@ export const en = {
       whoSees: 'Who sees your changes',
       /** The line under the chips (`suggestLine`). *Only me* names the place, so a centre says centre. */
       sharing: {
+        suspended: 'Sharing is off for your account, so only you see what you add or change. If you think it’s a mistake, write to {{address}}.',
         site: {
           everyone: 'Others see them once we accept them. Only what you change is sent, with your note.',
           onlyMe: 'Only you see them. Nothing is sent, and the site stays as it is for everyone else.',
@@ -736,6 +768,11 @@ export const en = {
       saved: {
         site: 'Saved for you. Everyone else still sees the site as it was.',
         center: 'Saved for you. Everyone else still sees the centre as it was.',
+      },
+      /** …and after a report (#57). */
+      reported: {
+        site: 'Report sent. Thank you — we’ll look at it.',
+        center: 'Report sent. Thank you — we’ll look at it.',
       },
       /** *Everyone*, when the diver's version was saved and the suggestion could not be kept to send: the
        * page stays, and pressing again queues it (the version is already saved). */
@@ -1573,6 +1610,7 @@ export const en = {
       onlyMe: 'Only me',
       sharing: {
         needsPosition: 'Others need to know where it is. Add its position above, or choose Only me.',
+        suspended: 'Sharing is off for your account, so only you see what you add or change. If you think it’s a mistake, write to {{address}}.',
         site: {
           everyone: 'Others see it once it’s checked. Until then only you do, and you can change anything.',
           trusted: 'Others see it as soon as it syncs.',

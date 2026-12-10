@@ -4,21 +4,29 @@
 -- `pending` (in review, its creator's alone until the admin approves it), `private` (kept to its
 -- creator) or, from a trusted diver, `active` at once. This file holds what decides that:
 --
---   contributors           the admin's word on a diver: trust `always`, `never`, or null (count)
+--   contributors           the admin's word on a diver: trust `always`, `never`, or null (count),
+--                          and (#57) `suspended_at`, set when the admin suspends the diver
 --   review_settings        how many approvals through review make a diver trusted (default 3)
 --   approvals_through_review(uuid)
 --                          how many of a diver's places the admin approved — what trust counts
---   is_trusted(uuid)       that rule, for any diver — the owner's, granted to nobody
+--   is_trusted(uuid)       that rule, for any diver — the owner's, granted to nobody; a suspended
+--                          diver (#57) is trusted by no rule
 --   caller_is_trusted()    the same answer for the caller alone — the one door to it a diver has
---   my_standing()          `{ "trusted": … }` for the phone, which words its sharing sheet by it
+--   my_standing()          `{ "trusted": …, "suspended": … }` for the phone, which words its sharing
+--                          sheet by it
 --   place_review_status()  the trigger that reads a pushed `status` as a wish
 --   sync_hidden_place_ids  which pushed ids are places the pusher may not see, so the push leaves
 --                          them out instead of failing on them
 --   file_late_edit         files the push's late edit of a place the pusher may not change, as the
---                          owner: no client role writes the suggestion tables
+--                          owner: no client role writes the suggestion tables; a suspended diver's
+--                          (#57) files nothing and is only their own version
 --   approve_place, reject_place, merge_place, apply_place_edit, reject_place_edit, erase_place
---                          the admin's six actions, run in Studio until #56 — granted to nobody
---   review_queue           the view the admin works from: places in review, open suggestions
+--                          the admin's six actions, run in Studio until #56 — granted to nobody;
+--                          since #57 `apply_place_edit` writes through file 12's `edit_place`, a
+--                          merge closes the merged place's reports and an erase deletes them
+--   review_queue           (in file 12, with the tables it reads) the view the admin works from;
+--                          the admin's six #57 actions (hide, unhide, edit, close a report, suspend,
+--                          reinstate) are there too
 --
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 -- WHY A TRIGGER DECIDES THE STATUS, AND NOT push_changes
@@ -36,9 +44,12 @@
 -- 3. THE WISH. `private` keeps the place to its creator. Every other value is a share: `pending`
 --    from this build, `active` from builds ≤ 16 (which told a guest their place "joins the community
 --    map when you sign in"), a word this server does not know, or none. A share without a position
---    stays `private` (a place nobody can find on a map is not offered to everyone); a share of a
---    place the admin rejected goes back to review, trusted or not, so trust never overrules a
---    rejection; a trusted diver's share is public at once; any other share is `pending`.
+--    stays `private` (a place nobody can find on a map is not offered to everyone); so does a
+--    suspended diver's (#57), on every build, an old one that never heard of suspension included,
+--    which shows the place *Only yours* once its push answers; a share of a place the admin
+--    rejected goes back to review, trusted or not, so trust never overrules a rejection; a trusted
+--    diver's share is public at once, unless a word on the admin's list is in its text (#57: file
+--    12's filter), and then it waits in review like anyone's; any other share is `pending`.
 --
 -- 4. A PUBLIC PLACE IS NEVER CHANGED BY A CLIENT'S STATUS. A held row that is public
 --    (`approved_at` set) or was merged or hidden keeps the status the server holds. push_changes
@@ -61,15 +72,24 @@
 -- creator is the diver, `approved_at` set and `approved_via = 'review'`. A merge is not an
 -- approval, and a trusted diver's own instant-public places (`'trusted'`), imported ones
 -- (`'import'`) and the places public before #54 (`'existing'`) do not count. The admin can say
--- `always` or `never` in `contributors.trust`, whatever the count, which matters once moderation
--- (#57) can take trust away. Both tables are the admin's, edited in Studio; a missing settings row
--- means 3, so the rule holds before anyone writes one.
+-- `always` or `never` in `contributors.trust`, whatever the count, and a suspension (#57,
+-- `suspended_at`) outranks both: a suspended diver is not trusted. Both tables are the admin's,
+-- edited in Studio; a missing settings row means 3, so the rule holds before anyone writes one.
+--
+-- FILE 12 COMES AFTER THIS FILE (#57). The trigger, `my_standing` and `file_late_edit` call
+-- moderation's functions (`moderation.caller_suspended`, `moderation.place_flagged`), which file 12
+-- creates; `apply_place_edit` writes through its `edit_place`, and `merge_place` and `erase_place`
+-- answer its `reports`. A fresh build runs the files in order. A `language sql` body is checked when
+-- it is created, a `plpgsql` one when it runs, so every function here that names file 12 is `plpgsql`;
+-- `is_trusted` is too, since it reads `contributors.suspended_at`, which a project from before #57
+-- gains from *Applying #57*'s `alter table` and not from the `create table if not exists` below.
+-- Until file 12 is there, those functions fail when they run, and the trigger with them fails every
+-- push: *Applying #57* pastes the two in one transaction.
 --
 -- RE-RUNNING: `create table if not exists`, the idempotent RLS statements, `create or replace
--- function`, `create or replace trigger` and `create or replace view`, so pasting this file twice
--- changes nothing. It needs the review columns of file 2 (or *Applying #54*'s `alter table`), and
--- the queue view needs `center_edits` and `site_edits.origin` (file 5), because a view, unlike a
--- function body, names its tables when it is created.
+-- function` and `create or replace trigger`, so pasting this file twice changes nothing. It needs the
+-- review columns of file 2 (or *Applying #54*'s `alter table`). The queue view that needed
+-- `center_edits` and `site_edits.origin` (file 5) is in file 12 since #57.
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -82,6 +102,7 @@ create table if not exists public.contributors (
   user_id uuid primary key references auth.users (id) on delete cascade,
   trust text,
   note text,
+  suspended_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -131,19 +152,31 @@ $$;
 -- diver's approved places whatever RLS lets the caller see. That makes it the kind of function
 -- that must take no caller's word for whose answer it gives, so it is granted to nobody: the
 -- admin calls it in Studio, and a diver reaches it only through `caller_is_trusted`.
+-- A suspended diver (#57) is not trusted, whatever `trust` says or the count: suspension is the
+-- admin's later and stronger word. `plpgsql` for the header's reason (file 12 comes after).
 create or replace function public.is_trusted(p_user uuid)
   returns boolean
-  language sql
+  language plpgsql
   stable
   security definer
   set search_path = ''
 as $$
-  select case (select c.trust from public.contributors as c where c.user_id = p_user)
+declare
+  v_trust text;
+  v_suspended boolean;
+begin
+  select c.trust, c.suspended_at is not null into v_trust, v_suspended
+    from public.contributors as c where c.user_id = p_user;
+  if v_suspended then
+    return false;
+  end if;
+  return case v_trust
     when 'always' then true
     when 'never' then false
     else public.approvals_through_review(p_user)
        >= coalesce((select r.trusted_after_approvals from public.review_settings as r order by r.id limit 1), 3)
   end;
+end;
 $$;
 
 
@@ -164,17 +197,22 @@ $$;
 
 -- ─── my_standing — what the phone learns ─────────────────────────────────────────────────
 --
--- `{ "trusted": true | false }` and nothing more: not the count, not the admin's note. The phone
--- asks on each sync and keeps the last answer, so a trusted diver is told their place goes public
--- at once. `volatile`, as every function a client calls in files 4 and 6: supabase-js posts.
+-- `{ "trusted": true | false, "suspended": true | false }` and nothing more: not the count, not
+-- the admin's note, not why. The phone asks on each sync and keeps the last answer, so a trusted
+-- diver is told their place goes public at once, and a suspended one (#57) that sharing is off for
+-- their account. A build from before #57 reads `trusted` alone and ignores the rest; a suspended
+-- diver is never trusted, so it offers them no public-at-once either. `volatile`, as every
+-- function a client calls in files 4 and 6: supabase-js posts. `plpgsql` because it names file 12.
 create or replace function public.my_standing()
   returns jsonb
-  language sql
+  language plpgsql
   volatile
   security invoker
   set search_path = ''
 as $$
-  select jsonb_build_object('trusted', public.caller_is_trusted());
+begin
+  return jsonb_build_object('trusted', public.caller_is_trusted(), 'suspended', moderation.caller_suspended());
+end;
 $$;
 
 
@@ -184,6 +222,14 @@ $$;
 -- trigger on the proposed row and then the BEFORE UPDATE trigger on the update; the second sees
 -- the held row as `old` and decides, and the first's answer only reaches it as the wish (a share
 -- stays a share and a keep a keep, so it decides the same). A null status is a share.
+--
+-- The wish is read in this order (#57): a keep or no position → `private`; a suspended diver →
+-- `private`; rejected before → `pending`; trusted → `pending` when a listed word is in the row's
+-- text, else public at once; anyone else → `pending`. The filter runs for a trusted share only,
+-- the one path on which a text would reach everyone unseen; anywhere else the admin reads the
+-- place before anyone does. It refuses nothing and says nothing: the place waits, as any place
+-- in review does, and no diver learns which word sent it there. Both of file 12's functions run as
+-- their owner and are granted to `authenticated`, as whom this runs.
 create or replace function public.place_review_status()
   returns trigger
   language plpgsql
@@ -222,12 +268,18 @@ begin
 
   if new.status = 'private' or new.location is null then
     new.status := 'private';
+  elsif moderation.caller_suspended() then
+    new.status := 'private';
   elsif new.rejected_at is not null then
     new.status := 'pending';
   elsif public.caller_is_trusted() then
-    new.status := 'active';
-    new.approved_at := now();
-    new.approved_via := 'trusted';
+    if moderation.place_flagged(to_jsonb(new)) then
+      new.status := 'pending';
+    else
+      new.status := 'active';
+      new.approved_at := now();
+      new.approved_via := 'trusted';
+    end if;
   else
     new.status := 'pending';
   end if;
@@ -298,6 +350,12 @@ $$;
 -- A direct call can do no more than a crafted push can — file a `late edit` under the caller's own
 -- name on a place held for them, which `apply_place_edit` writes only onto a live `active` place — so
 -- it adds noise to the queue at worst.
+--
+-- A SUSPENDED DIVER'S LATE EDIT FILES NOTHING (#57). The checks above still hold it, since the
+-- version takes only what a suggestion may say; then no suggestion is filed, and the edit is only
+-- the diver's own version, written with no suggestion to wait on (`v_edit` stays null, which file
+-- 11 reads as nothing waiting). So the push succeeds on every build, the edit stays on the diver's
+-- phone, and nobody else sees it.
 create or replace function public.file_late_edit(p_kind text, p_place_id uuid, p_fields jsonb)
   returns void
   language plpgsql
@@ -348,17 +406,19 @@ begin
     raise exception 'file_late_edit: no % % held for the caller', p_kind, p_place_id using errcode = '23503';
   end if;
 
-  if p_kind = 'site' then
-    insert into public.site_edits (site_id, suggested_by, fields, note, origin)
-      values (p_place_id, v_uid, p_fields, null, 'late edit') returning id into v_edit;
-  else
-    insert into public.center_edits (center_id, suggested_by, fields, note, origin)
-      values (p_place_id, v_uid, p_fields, null, 'late edit') returning id into v_edit;
+  if not moderation.caller_suspended() then
+    if p_kind = 'site' then
+      insert into public.site_edits (site_id, suggested_by, fields, note, origin)
+        values (p_place_id, v_uid, p_fields, null, 'late edit') returning id into v_edit;
+    else
+      insert into public.center_edits (center_id, suggested_by, fields, note, origin)
+        values (p_place_id, v_uid, p_fields, null, 'late edit') returning id into v_edit;
+    end if;
   end if;
 
   -- #55: the edit also becomes the caller's own version of the place, waiting on this suggestion
-  -- (file 11), so it does not vanish from their phone when the push answers the held row. The
-  -- version speaks the phone's word for a centre.
+  -- (file 11), so it does not vanish from their phone when the push answers the held row; with
+  -- none filed (#57), waiting on nothing. The version speaks the phone's word for a centre.
   perform public.write_late_version(v_uid, case p_kind when 'centre' then 'center' else p_kind end, p_place_id, p_fields, v_edit);
 end;
 $$;
@@ -496,7 +556,9 @@ $$;
 -- make a chain, and the suggest functions follow one hop of `merged_into`, so a suggestion queued
 -- on the first place would meet a merged place and be dropped (23503). The admin merges those
 -- places into the new survivor first, then this one. A diver's own version of the merged place
--- (#55) moves to the survivor: theirs gains the fields it lacks, or becomes it.
+-- (#55) moves to the survivor: theirs gains the fields it lacks, or becomes it. The merged place's
+-- open reports (#57, file 12) close as `acted`: no phone shows it any more, and a report sent after
+-- the merge lands on the survivor (`report_place` follows the one hop).
 create or replace function public.merge_place(p_kind text, p_id uuid, p_into uuid)
   returns void
   language plpgsql
@@ -538,6 +600,10 @@ begin
     update public.dive_centers as p set status = 'merged', merged_into = p_into, updated_at = now() where p.id = p_id;
   end if;
 
+  -- #57: the merged place's open reports are answered (file 12's table).
+  update public.reports as r set status = 'acted', closed_at = now(), updated_at = now()
+   where r.kind = p_kind and r.target_id = p_id and r.status = 'open';
+
   -- #55: a diver's own version of the merged place moves to the survivor (file 11).
   perform public.move_place_versions(p_id, p_into);
 end;
@@ -545,15 +611,18 @@ $$;
 
 -- An open suggestion's fields, or the admin's own `p_fields` instead (so a note-only suggestion,
 -- or a late edit that proposes a revert, can be acted on as he sees fit), written to its place.
--- They are held to what a suggestion may say — file 6's allow-list, and never a position removed
--- — and laid over the place as `sync_site` renders it, the push's own move (file 4): a field not
--- named keeps its value, the pair becomes the point, and a set that is not a list is `[]`.
 -- The place must be live and `active` (55000): a suggestion can wait while its place is merged,
 -- hidden or deleted, and writing to one of those changes a row no diver may act on any more —
 -- a merged place's suggestions are for its survivor, where the admin files them again if he wants
 -- them. An `active` place the owner set by hand without approving it takes one, as it takes a late
 -- edit (file 4). Its sender's version (#55) stops waiting on it, and a field of any diver's version
 -- that the place now matches folds away (file 11's trigger).
+-- ONE WRITE, TWO DOORS (#57). The write is file 12's `edit_place`, the admin's own edit, which
+-- holds the fields to what a suggestion may say — file 6's allow-list, and never a position removed
+-- — and lays them over the place as `sync_site` renders it, the push's own move (file 4): a field
+-- not named keeps its value, the pair becomes the point, and a set that is not a list is `[]`. This
+-- door adds what a suggestion needs: that it is open, that its place is `active` (`edit_place` also
+-- takes a hidden one), its sender's marks cleared first, and the suggestion marked `applied`.
 create or replace function public.apply_place_edit(p_kind text, p_edit_id uuid, p_fields jsonb default null)
   returns void
   language plpgsql
@@ -568,9 +637,6 @@ declare
   v_by uuid;
   v_place_status text;
   v_place_gone boolean;
-  v_fields jsonb;
-  v_unknown text;
-  v_row jsonb;
 begin
   if coalesce(p_kind, '') not in ('site', 'centre') then
     raise exception 'apply_place_edit: unknown kind %', p_kind using errcode = '22023';
@@ -599,61 +665,18 @@ begin
       case when v_place_gone then 'deleted' else coalesce(v_place_status, 'missing') end using errcode = '55000';
   end if;
 
-  v_fields := coalesce(p_fields, v_proposed);
-  if jsonb_typeof(v_fields) <> 'object' then
-    raise exception 'apply_place_edit: fields must be a JSON object' using errcode = '22023';
-  end if;
-  if v_fields ? 'latitude' and jsonb_typeof(v_fields -> 'latitude') = 'null'
-     or v_fields ? 'longitude' and jsonb_typeof(v_fields -> 'longitude') = 'null' then
-    raise exception 'apply_place_edit: a suggestion cannot remove a position' using errcode = '22023';
-  end if;
-  select string_agg(distinct k.key, ', ' order by k.key)
-    into v_unknown
-    from jsonb_object_keys(v_fields) as k(key)
-   where k.key <> all (public.suggestible_fields(p_kind));
-  if v_unknown is not null then
-    raise exception 'apply_place_edit: % is not a fact a suggestion may propose', v_unknown using errcode = '42703';
-  end if;
-
   -- #55: the sender's version no longer waits on this suggestion (file 11). Cleared before the place
   -- is written: that write fires the fold, which drops every version's field the place now matches.
+  -- When `edit_place` refuses the fields, that undoes this with the rest of the call.
   if v_by is not null then
     perform public.clear_version_marks(v_by, v_place, p_edit_id);
   end if;
 
+  perform public.edit_place(p_kind, v_place, coalesce(p_fields, v_proposed));
+
   if p_kind = 'site' then
-    select public.sync_site(to_jsonb(p), p.location) || v_fields into v_row from public.dive_sites as p where p.id = v_place;
-    update public.dive_sites as p set
-      name = v_row ->> 'name', country = v_row ->> 'country',
-      location = case
-        when v_row ->> 'latitude' is not null and v_row ->> 'longitude' is not null
-        then extensions.st_setsrid(extensions.st_makepoint(
-               (v_row ->> 'longitude')::double precision,
-               (v_row ->> 'latitude')::double precision), 4326)::extensions.geography
-      end,
-      salinity = v_row ->> 'salinity', water_body = v_row ->> 'water_body', entry = public.sync_json_array(v_row -> 'entry'),
-      max_depth_m = (v_row ->> 'max_depth_m')::double precision, altitude_m = (v_row ->> 'altitude_m')::double precision,
-      site_types = public.sync_json_array(v_row -> 'site_types'), suitable_for = v_row ->> 'suitable_for',
-      alt_names = public.sync_json_array(v_row -> 'alt_names'), description = v_row ->> 'description',
-      wreck_name = v_row ->> 'wreck_name', wreck_sunk_year = (v_row ->> 'wreck_sunk_year')::integer,
-      updated_at = now()
-     where p.id = v_place;
     update public.site_edits as e set status = 'applied', updated_at = now() where e.id = p_edit_id;
   else
-    select public.sync_site(to_jsonb(p), p.location) || v_fields into v_row from public.dive_centers as p where p.id = v_place;
-    update public.dive_centers as p set
-      name = v_row ->> 'name', country = v_row ->> 'country',
-      location = case
-        when v_row ->> 'latitude' is not null and v_row ->> 'longitude' is not null
-        then extensions.st_setsrid(extensions.st_makepoint(
-               (v_row ->> 'longitude')::double precision,
-               (v_row ->> 'latitude')::double precision), 4326)::extensions.geography
-      end,
-      website = v_row ->> 'website', address = v_row ->> 'address', phone = v_row ->> 'phone', email = v_row ->> 'email',
-      opening_hours = v_row ->> 'opening_hours', services = public.sync_json_array(v_row -> 'services'),
-      agencies = public.sync_json_array(v_row -> 'agencies'), description = v_row ->> 'description',
-      updated_at = now()
-     where p.id = v_place;
     update public.center_edits as e set status = 'applied', updated_at = now() where e.id = p_edit_id;
   end if;
 end;
@@ -711,7 +734,9 @@ $$;
 --   1. its research rows go (file 9: details, facts, review notes) — research can reach a place
 --      while it is in review (#92) — and its duplicate suspicions, either side (file 7);
 --   2. its suggestions go too: a late edit can land on a place hidden or merged before it was
---      ever public, so a place never shared may still have one;
+--      ever public, so a place never shared may still have one; and its reports (#57, file 12),
+--      whatever their state, since what they point at is gone (`target_id` has no foreign key, so
+--      nothing else would take them);
 --   3. the row becomes a tombstone with every fact and name cleared (`'[]'` for a set), keeping
 --      only the id, the stamps, the status and `merged_into`.
 -- A place another place is merged into keeps that reference: no place points at an erased one,
@@ -751,6 +776,7 @@ begin
     delete from public.dive_site_review_notes as n where n.site_id = p_id;
     delete from public.site_duplicate_suspicions as d where d.site_id = p_id or d.candidate_id = p_id;
     delete from public.site_edits as e where e.site_id = p_id;
+    delete from public.reports as r where r.kind = 'site' and r.target_id = p_id;
     update public.dive_sites as p set
       name = null, country = null, location = null, salinity = null, water_body = null, entry = '[]'::jsonb,
       max_depth_m = null, altitude_m = null, site_types = '[]'::jsonb, suitable_for = null, alt_names = '[]'::jsonb,
@@ -760,6 +786,7 @@ begin
      where p.id = p_id;
   else
     delete from public.center_edits as e where e.center_id = p_id;
+    delete from public.reports as r where r.kind = 'centre' and r.target_id = p_id;
     update public.dive_centers as p set
       name = null, country = null, location = null, website = null, address = null, phone = null, email = null,
       opening_hours = null, services = '[]'::jsonb, agencies = '[]'::jsonb, description = null, source = null,
@@ -771,73 +798,8 @@ end;
 $$;
 
 
--- ─── review_queue — what the admin works from ────────────────────────────────────────────
---
--- One list, read in Studio. `item` says what a row is:
---   place       a place in review (not deleted), oldest first: who made it (`diver`, null once
---               their account is gone) and how many of their places he approved before
---               (`approvals`), when it was rejected before (`rejected_at`, null if never) and
---               with what note, and `nearby`: the public places and the others in review of
---               the same kind within 2 km, nearest first, as `{id, name, status, distance_m}`;
---   suggestion  an open suggestion, oldest first: who sent it (`diver`), where it came from
---               (`origin`: null for a diver's, `late edit` from the push, `import`), its note,
---               and `proposed` beside `current`, the place's values for the same keys as
---               `sync_site` renders them (a position as its pair).
--- `security_invoker`, so a client role that reached it would read through RLS; it is revoked
--- from both anyway (#60), and the owner reads everything.
-create or replace view public.review_queue with (security_invoker = true) as
-select q.item, q.kind, q.place_id, q.edit_id, q.name, q.diver, q.approvals, q.rejected_at, q.rejection_note,
-       q.nearby, q.origin, q.note, q.proposed, q.current, q.created_at
-  from (
-    select 'place'::text as item, 'site'::text as kind, s.id as place_id, null::uuid as edit_id, s.name,
-           s.created_by as diver, public.approvals_through_review(s.created_by) as approvals,
-           s.rejected_at, s.rejection_note,
-           (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'name', n.name, 'status', n.status,
-                                                         'distance_m', round(extensions.st_distance(n.location, s.location)))
-                                      order by extensions.st_distance(n.location, s.location)), '[]'::jsonb)
-              from public.dive_sites as n
-             where n.id <> s.id and n.deleted_at is null
-               and (n.status = 'pending' or n.status = 'active' and n.approved_at is not null)
-               and extensions.st_dwithin(n.location, s.location, 2000)) as nearby,
-           null::text as origin, null::text as note, null::jsonb as proposed, null::jsonb as current, s.created_at
-      from public.dive_sites as s
-     where s.status = 'pending' and s.approved_at is null and s.deleted_at is null
-    union all
-    select 'place', 'centre', c.id, null, c.name,
-           c.created_by, public.approvals_through_review(c.created_by),
-           c.rejected_at, c.rejection_note,
-           (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'name', n.name, 'status', n.status,
-                                                         'distance_m', round(extensions.st_distance(n.location, c.location)))
-                                      order by extensions.st_distance(n.location, c.location)), '[]'::jsonb)
-              from public.dive_centers as n
-             where n.id <> c.id and n.deleted_at is null
-               and (n.status = 'pending' or n.status = 'active' and n.approved_at is not null)
-               and extensions.st_dwithin(n.location, c.location, 2000)),
-           null, null, null, null, c.created_at
-      from public.dive_centers as c
-     where c.status = 'pending' and c.approved_at is null and c.deleted_at is null
-    union all
-    -- `fields` is an object whenever a suggest function or the push filed it; anything else
-    -- (an insert by hand) shows no current values rather than failing the whole queue.
-    select 'suggestion', 'site', e.site_id, e.id, s.name, e.suggested_by, null, null, null, null,
-           e.origin, e.note, e.fields,
-           (select jsonb_object_agg(k.key, public.sync_site(to_jsonb(s), s.location) -> k.key)
-              from jsonb_object_keys(case when jsonb_typeof(e.fields) = 'object' then e.fields else '{}'::jsonb end) as k(key)),
-           e.created_at
-      from public.site_edits as e
-      join public.dive_sites as s on s.id = e.site_id
-     where e.status = 'open'
-    union all
-    select 'suggestion', 'centre', e.center_id, e.id, c.name, e.suggested_by, null, null, null, null,
-           e.origin, e.note, e.fields,
-           (select jsonb_object_agg(k.key, public.sync_site(to_jsonb(c), c.location) -> k.key)
-              from jsonb_object_keys(case when jsonb_typeof(e.fields) = 'object' then e.fields else '{}'::jsonb end) as k(key)),
-           e.created_at
-      from public.center_edits as e
-      join public.dive_centers as c on c.id = e.center_id
-     where e.status = 'open'
-  ) as q
- order by q.item, q.created_at, q.kind, q.place_id;
+-- review_queue — the admin's view — lives in file 12 (a view binds its tables when it is created, and
+-- file 12 creates `reports`).
 
 
 -- ─── Who may run them ────────────────────────────────────────────────────────────────────
@@ -848,7 +810,8 @@ select q.item, q.kind, q.place_id, q.edit_id, q.name, q.diver, q.approvals, q.re
 -- `caller_is_trusted`, because the trigger calls it as the pushing diver, `sync_hidden_place_ids`
 -- and `file_late_edit`, because push_changes calls them as the pushing diver, and `my_standing`.
 -- Firing a trigger needs no EXECUTE on its function; `is_trusted`, the count, the admin's six
--- functions and the queue stay the owner's.
+-- functions and the queue stay the owner's. The two of file 12's functions that the trigger,
+-- `my_standing` and `file_late_edit` call as the diver (#57) are granted there.
 revoke all on function public.approvals_through_review(uuid) from public, anon, authenticated;
 revoke all on function public.is_trusted(uuid) from public, anon, authenticated;
 revoke all on function public.caller_is_trusted() from public, anon, authenticated;
@@ -862,7 +825,6 @@ revoke all on function public.merge_place(text, uuid, uuid) from public, anon, a
 revoke all on function public.apply_place_edit(text, uuid, jsonb) from public, anon, authenticated;
 revoke all on function public.reject_place_edit(text, uuid) from public, anon, authenticated;
 revoke all on function public.erase_place(text, uuid) from public, anon, authenticated;
-revoke all on table public.review_queue from anon, authenticated;
 
 grant execute on function public.caller_is_trusted() to authenticated;
 grant execute on function public.my_standing() to authenticated;

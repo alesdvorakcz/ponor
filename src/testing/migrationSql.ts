@@ -84,6 +84,14 @@ export const UNSYNCED_TABLES: Record<string, string> = {
   review_settings:
     '#54: how many approvals through review make a diver trusted, one row the admin edits in ' +
     'Studio. Server-only: nothing on a phone reads the number, only `my_standing`\'s answer.',
+  reports:
+    "#57: a diver's report on a place, filed online by `report_place` and read by the admin, so it is " +
+    'never pushed or pulled and has no SQLite counterpart (the phone keeps its own queue of unsent ' +
+    'reports). `status` carries open · acted · dismissed · closed, so it needs no tombstone.',
+  flagged_words:
+    "#57: the admin's word list, read only by the filter (`moderation.text_flagged`, file 12) as its " +
+    'owner. Server-only: a phone never sees a word, or a diver could learn the list. No `deleted_at`: ' +
+    'a word is removed by pasting the list again without it.',
 };
 
 /**
@@ -157,6 +165,10 @@ export const DEVICE_ONLY_TABLES: Record<string, string> = {
     "#54: corrections the diver sent while maybe offline, waiting for the sync to file them through " +
     "`suggest_site_edit` / `suggest_center_edit`. The server's copy is `site_edits` / `center_edits`, " +
     'filed by the RPC; the phone keeps no mirror of it, only what is still to go.',
+  queued_reports:
+    '#57: reports of a public place the diver sent while maybe offline, waiting for the sync to file ' +
+    "them through `report_place`. The server's copy is `reports`, filed by the RPC; the phone keeps " +
+    'no mirror of it, only what is still to go.',
 };
 
 /**
@@ -234,6 +246,10 @@ const IGNORED_STATEMENT_HEADS = [
   'grant ',
   'revoke ',
   'comment on ',
+  // #57: file 12's anonymous block that schedules the daily summary where pg_cron and pg_net are
+  // on. Its body is code this parser does not read, and code could hide a column change, so it
+  // stays in `statements`, where reviewParity pins the one block whole: any other `do` fails there.
+  'do ',
 ];
 
 /** The only `alter table` forms that are not a column-set change. */

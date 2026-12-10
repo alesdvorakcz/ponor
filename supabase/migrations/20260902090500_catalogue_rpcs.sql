@@ -71,7 +71,11 @@
 -- checks below are the only way in. They read the catalogue only to find their target, and that
 -- read says what file 3 would: the place the phone named must be one the caller can see (public
 -- once, or theirs), and the place filed on must be public now. A hidden place is the same 23503
--- as no place, and the answer is the id the phone sent and nothing else.
+-- as no place, and the answer is the id the phone sent and nothing else. A suspended caller (#57)
+-- gets that same answer and nothing is filed: no check, no row, no waiting mark. The phone drops a
+-- row as sent on that answer, on every build, so a suspended diver's queue never stops on a
+-- refusal; the suspension is read through file 12's `moderation.caller_suspended`, which comes
+-- after this file and is found when the function runs (`plpgsql`).
 --
 -- Every function is `set search_path = ''` with `public.`, `auth.` and `extensions.` names
 -- spelled out; unqualified names are `pg_catalog` built-ins, which are searched implicitly
@@ -826,7 +830,11 @@ $$;
 --   * read the allow-list from `suggestible_fields`, the one copy the push's late edits (file 4) and
 --     the catalogue import read too;
 --   * mark the caller's own version of the place (#55, file 11's `mark_version_waiting`): each field
---     it holds with the value proposed waits on this suggestion, when this call filed it.
+--     it holds with the value proposed waits on this suggestion, when this call filed it;
+--   * answer a suspended caller (#57) with the id at once, before any check, and file nothing: a
+--     suspended diver publishes nothing, and an answer the phone drops as sent is the one no build's
+--     queue stops on. The phone retries every error but 23503, 22023 and 42703 for ever, so the
+--     suspended caller meets none; and an answer that is the same for any place tells them nothing.
 -- The old signature goes: no build calls it, because the app had no suggest page before #54.
 drop function if exists public.suggest_site_edit(uuid, jsonb, text);
 
@@ -875,6 +883,11 @@ declare
 begin
   if v_uid is null then
     raise exception 'suggest_site_edit: no authenticated user' using errcode = '28000';
+  end if;
+
+  -- #57: a suspended diver's suggestion is answered as filed, and nothing is filed or marked.
+  if moderation.caller_suspended() then
+    return jsonb_build_object('id', p_id);
   end if;
 
   if jsonb_typeof(v_fields) <> 'object' then
@@ -965,6 +978,11 @@ declare
 begin
   if v_uid is null then
     raise exception 'suggest_center_edit: no authenticated user' using errcode = '28000';
+  end if;
+
+  -- #57: as suggest_site_edit, a suspended diver's suggestion is answered as filed and files nothing.
+  if moderation.caller_suspended() then
+    return jsonb_build_object('id', p_id);
   end if;
 
   if jsonb_typeof(v_fields) <> 'object' then

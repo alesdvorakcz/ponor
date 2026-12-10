@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { db } from '../db/client';
 import type { Db } from '../db/types';
 import { claimLogbook, eraseLocalLogbook, type ClaimOutcome, type SessionAccount } from './claim';
+import { sendQueuedReports } from './reports';
 import { sendQueuedSuggestions } from './suggestions';
 import { countUnsyncedRows, pushPendingRows, tombstonePersonalRows } from './sync';
 import { cloud } from './supabase';
@@ -227,6 +228,8 @@ export function createLocalLogbook(deps: LocalLogbookDeps): LocalLogbook {
       try {
         await pushPendingRows(deps.db, client);
         await sendQueuedSuggestions(deps.db, client);
+        // Its outcome is not counted: a report waiting never holds a sign-out (#57), and it never throws.
+        await sendQueuedReports(deps.db, client);
       } catch {
         // Deliberately not reported: the count below is what decides, and it is unaffected
         // by why the push did not happen.

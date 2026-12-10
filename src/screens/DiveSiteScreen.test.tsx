@@ -5,6 +5,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, screen, type RenderResult } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { useDives, type DiveListState } from '../db/useDives';
@@ -42,6 +43,7 @@ jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 // each at its own seam — `usePlaceViewer`, `useTrusted` and `setPlaceSharing` have suites of their own.
 jest.mock('../cloud/usePlaceViewer', () => ({ usePlaceViewer: jest.fn() }));
 jest.mock('../db/useTrusted', () => ({ useTrusted: jest.fn() }));
+jest.mock('../db/useSuspended', () => ({ useSuspended: jest.fn(() => false) }));
 jest.mock('../db/catalogue', () => ({ setPlaceSharing: jest.fn() }));
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 // #55: the place as held beside the diver's version and its fields' states, and the one write *Use the
@@ -441,7 +443,7 @@ it('draws no entry row for a site that records none', async () => {
 it('names the country under the name, and draws no cluster, when it knows only the place', async () => {
   mockUseDiveSites.mockReturnValue(catalogueState([rock({ country: 'CZ' })]));
   const t = await show();
-  expect(textIn(t)).toEqual(['‹ Back', 'Suggest a correction', 'Kotelna', 'Czechia']);
+  expect(textIn(t)).toEqual(['‹ Back', 'Kotelna', 'Czechia']);
   expect(noteIn(t)).toBeUndefined();
 });
 
@@ -1669,6 +1671,13 @@ describe('the researched page in Czech', () => {
 // --- #54: where the place stands, sharing it, and the top row's word -------------------------
 
 describe('a site’s state and the top row', () => {
+  // Android reports no `onDismiss`, so the ⋯ sheet's rows act at once here; the iOS wait for the fade is
+  // `PlaceTopWord.test.tsx`'s, which has the Modal mock that holds it back.
+  let platform: { restore: () => void };
+  beforeEach(() => {
+    platform = jest.replaceProperty(Platform, 'OS', 'android');
+  });
+  afterEach(() => platform.restore());
   const mine = (over: Partial<DiveSite> = {}) =>
     rock({ createdBy: 'u1', status: 'private', latitude: 47.5, longitude: 8.1, ...over });
   const press = async (name: string) => fireEvent.press(screen.getByRole('button', { name }));
@@ -1688,6 +1697,8 @@ describe('a site’s state and the top row', () => {
     await show();
     expect(screen.queryByText('In review')).toBeNull();
     expect(screen.queryByText('Only yours')).toBeNull();
+    await press('More actions');
+    expect(screen.getByRole('button', { name: 'Report this site' })).toBeTruthy();
     await press('Suggest a correction');
     expect(router.push).toHaveBeenCalledWith('/site/s1/suggest');
   });
@@ -1771,9 +1782,28 @@ describe('a site’s state and the top row', () => {
 
   it('opens the Suggest page for a guest too (#55): their changes stay theirs', async () => {
     await show();
+    await press('More actions');
     await press('Suggest a correction');
     expect(router.push).toHaveBeenCalledWith('/site/s1/suggest');
     expect(screen.queryByRole('button', { name: 'Sign in or create an account' })).toBeNull();
+  });
+
+  it('opens the report page for a signed-in diver, and the sign-in sheet for a guest (#57)', async () => {
+    mockViewer.mockReturnValue(ME);
+    await show();
+    await press('More actions');
+    await press('Report this site');
+    expect(router.push).toHaveBeenCalledWith('/site/s1/report');
+  });
+
+  it('a guest’s Report opens the sign-in sheet (#57)', async () => {
+    await show();
+    await press('More actions');
+    await press('Report this site');
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.getByText('Reports come from signed-in divers.')).toBeTruthy();
+    await press('Sign in or create an account');
+    expect(router.push).toHaveBeenCalledWith('/account');
   });
 });
 

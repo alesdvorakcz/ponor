@@ -2,7 +2,8 @@
 -- Fakes ONLY what the migration files reference (grep: auth.uid(), auth.users, roles
 -- anon + authenticated), plus the two grants Supabase itself ships that a security-invoker
 -- function body needs to reach those objects at all, and `auth.users.email`, which the list
--- query of supabase/README.md's *Applying #54* shows the owner (run.sh upgrade runs it).
+-- query of supabase/README.md's *Applying #54* shows the owner (run.sh upgrade runs it), and an
+-- empty `cron.job`, which *Applying #57*'s check of the schedule reads.
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin noinherit; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin noinherit; end if;
@@ -30,3 +31,15 @@ alter default privileges in schema public grant all on tables to anon, authentic
 alter default privileges in schema public grant all on sequences to anon, authenticated;
 alter default privileges in schema public grant all on functions to anon, authenticated;
 grant usage on schema public to anon, authenticated;
+
+-- pg_cron's job table, empty, with the columns *Applying #57*'s check reads. The image has no
+-- pg_cron, pg_net or Vault, so file 12 schedules nothing here (its guard asks pg_extension, which
+-- this does not touch), and the check answers no row, after a whole paste and a partial one alike.
+create schema if not exists cron;
+create table if not exists cron.job (
+  jobid bigint generated always as identity primary key,
+  schedule text not null,
+  command text not null,
+  jobname text,
+  active boolean not null default true
+);

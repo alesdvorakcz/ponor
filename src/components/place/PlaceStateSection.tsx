@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 
 import { db } from '../../db/client';
 import { setPlaceSharing } from '../../db/catalogue';
+import { useSuspended } from '../../db/useSuspended';
 import { useTrusted } from '../../db/useTrusted';
 import { type PlaceKind } from '../../domain/placePicker';
 import { type PlaceState } from '../../domain/placeState';
@@ -36,6 +37,7 @@ export function PlaceStateSection({
   rejectionNote: string | null;
 }) {
   const trusted = useTrusted();
+  const suspended = useSuspended();
   const [asking, setAsking] = useState(false);
   const line = !signedIn
     ? t('placeState.guestShare')
@@ -47,6 +49,7 @@ export function PlaceStateSection({
         kind={kind}
         state={state}
         hasPosition={hasPosition}
+        suspended={suspended}
         rejectionNote={rejectionNote}
         onShare={() => setAsking(true)}
       />

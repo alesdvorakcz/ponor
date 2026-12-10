@@ -66,10 +66,12 @@ function typesOf(args: string): string {
 }
 
 /**
- * **What only a signed-in diver may call**, in file order: file 4's push, pull and the two helpers
- * the push calls as the diver; file 6's suggestions and account deletion; file 8's `cap_text_set`,
- * which its triggers call as the pushing diver; file 10's four (#54) and file 11's three (#55).
- * Every function on neither list is the server's own: no client role may call it.
+ * **What only a signed-in diver may call**: file 4's push, pull and the two helpers the push calls
+ * as the diver; file 6's suggestions and account deletion; file 12's `report_place` (#57); file 8's
+ * `cap_text_set`, which its triggers call as the pushing diver; file 10's four (#54) and file 11's
+ * three (#55). Every function on neither list is the server's own: no client role may call it — file
+ * 12's admin functions and its daily summary (#57) among them. (`moderation.place_flagged` and
+ * `caller_suspended` are granted to the diver in their own schema, which the API does not expose.)
  */
 const DIVER_CALLABLE = [
   'public.sync_json_array',
@@ -79,6 +81,7 @@ const DIVER_CALLABLE = [
   'public.suggestible_fields',
   'public.suggest_site_edit',
   'public.suggest_center_edit',
+  'public.report_place',
   'public.delete_account',
   'public.cap_text_set',
   'public.caller_is_trusted',
@@ -99,7 +102,7 @@ const everyStatement: { readonly file: string; readonly statement: string }[] = 
 for (const file of migrationFiles()) {
   for (const statement of splitStatements(readMigrationFile(file)).map((s) => s.toLowerCase())) {
     everyStatement.push({ file, statement });
-    const header = /^create (?:or replace )?function (public\.[a-z_][a-z0-9_]*)\s*\(/.exec(statement);
+    const header = /^create (?:or replace )?function ((?:public|moderation)\.[a-z_][a-z0-9_]*)\s*\(/.exec(statement);
     const name = header?.[1];
     if (header !== null && name !== undefined) {
       const open = header[0].length - 1;
@@ -144,8 +147,9 @@ describe('who may call each server function (#60)', () => {
       const lines = readMigrationFile(file)
         .split('\n')
         .filter((line) => /^\s*create\s+(or\s+replace\s+)?function\b/i.test(line));
-      // Unqualified, a function would land wherever the search path points, unseen by these checks.
-      expect(lines.filter((line) => !/^create (or replace )?function public\.[a-z_][a-z0-9_]*\s*\(/i.test(line))).toEqual([]);
+      // Unqualified, a function would land wherever the search path points, unseen by these checks;
+      // `moderation` (#57) is the one other schema, closed to the API but for two grants.
+      expect(lines.filter((line) => !/^create (or replace )?function (public|moderation)\.[a-z_][a-z0-9_]*\s*\(/i.test(line))).toEqual([]);
       expect(`${file}: ${declared.filter((d) => d.file === file).length}`).toBe(`${file}: ${lines.length}`);
     }
     expect(declared.length).toBeGreaterThan(40);
@@ -183,7 +187,7 @@ describe('who may call each server function (#60)', () => {
     expect(grants.filter((g) => /\bto public\b/.test(g.statement))).toEqual([]);
   });
 
-  it('grants a signed-in diver the guest\'s functions and their own sixteen, and nothing else (§5)', () => {
+  it('grants a signed-in diver the guest\'s functions and their own seventeen, and nothing else (§5)', () => {
     const toDiver = grants.filter((g) => /\bauthenticated\b/.test(g.statement)).flatMap((g) => grantedNames(g.statement));
     expect([...toDiver].sort()).toEqual([...GUEST_CALLABLE, ...DIVER_CALLABLE].sort());
     expect(toDiver.length).toBe(new Set(toDiver).size);

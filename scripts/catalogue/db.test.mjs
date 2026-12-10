@@ -483,3 +483,46 @@ test('applyReset tombstones the versions of imported places and stamps them; cou
     await client.end();
   }
 });
+
+test('applyReset deletes the reports on imported places, whatever their state, and countResetRows counts them (#57)', integration, async () => {
+  const client = await freshCatalogue();
+  try {
+    await applyImport(client, planImport(desired(), await readState(client), uuidv7), noRegions);
+    const { rows: imported } = await client.query(
+      `select place_id, place_table from public.catalogue_provenance where source = 'osm'`,
+    );
+    const siteId = imported.find((row) => row.place_table === 'dive_sites').place_id;
+    const centerId = imported.find((row) => row.place_table === 'dive_centers').place_id;
+    const ownId = uuidv7();
+    const userId = uuidv7();
+    await client.query('insert into auth.users (id) values ($1) on conflict do nothing', [userId]);
+    await client.query("insert into public.dive_sites (id, name, created_by) values ($1, 'My quarry', $2)", [ownId, userId]);
+    await client.query('create table public.ponor_test_project (marked_at timestamptz not null default now())');
+    await client.query('insert into public.ponor_test_project default values');
+    const queueBefore = (await countResetRows(client)).queueRows;
+
+    // Three on imported places, open or closed; one on a diver's own place, and one whose kind
+    // names the other table (a centre report carrying the imported site's id): neither is the import's.
+    const [open, dismissed, acted, own, otherKind] = [uuidv7(), uuidv7(), uuidv7(), uuidv7(), uuidv7()];
+    await client.query(
+      `insert into public.reports (id, kind, target_id, reported_by, reason, status) values
+         ($1, 'site', $6, $9, 'spam', 'open'),
+         ($2, 'site', $6, null, 'other', 'dismissed'),
+         ($3, 'centre', $7, $9, 'personal', 'acted'),
+         ($4, 'site', $8, $9, 'spam', 'open'),
+         ($5, 'centre', $6, $9, 'spam', 'open')`,
+      [open, dismissed, acted, own, otherKind, siteId, centerId, ownId, userId],
+    );
+    assert.equal((await countResetRows(client)).queueRows, queueBefore + 3);
+
+    const done = await applyReset(client, { restores: [], unchanged: 0 });
+    assert.equal(done.queueRows, queueBefore + 3);
+    assert.equal((await countResetRows(client)).queueRows, 0);
+    const { rows: left } = await client.query('select id from public.reports order by id');
+    assert.deepEqual(left.map((row) => row.id).sort(), [own, otherKind].sort());
+  } finally {
+    await client.query('drop table if exists public.ponor_test_project');
+    await client.query('delete from public.reports');
+    await client.end();
+  }
+});

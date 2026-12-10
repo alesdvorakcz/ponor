@@ -57,6 +57,19 @@ function fn(name: string) {
   return found;
 }
 
+/**
+ * One function of file 12 (#57), read on its own: that file also holds a schema, tables and a view,
+ * which the function reader is not taught, so the function's own statement is cut out of it first.
+ */
+function moderationFn(name: string) {
+  const text = readMigrationFile('20260902091100_moderation.sql');
+  const start = text.indexOf(`create or replace function ${name}(`);
+  const end = text.indexOf('\n$$;', start);
+  const found = start === -1 || end === -1 ? undefined : parseFunctionSql(text.slice(start, end + 4)).functions[0];
+  if (found?.name !== name) throw new Error(`No ${name} in file 12`);
+  return found;
+}
+
 function column(table: string, name: string): string | undefined {
   return schema.tables.find((candidate) => candidate.name === table)?.columns.find((c) => c.name === name)?.definition;
 }
@@ -104,7 +117,30 @@ describe('file 10 keeps the review on the server (#54)', () => {
     expect(fn('public.caller_is_trusted').attributes).toContain('security definer');
     expect(fn('public.caller_is_trusted').body).toBe('select public.is_trusted(auth.uid());');
     expect(fn('public.my_standing').attributes).toContain('security invoker');
-    expect(fn('public.my_standing').body).toBe("select jsonb_build_object('trusted', public.caller_is_trusted());");
+    expect(fn('public.my_standing').body).toBe(
+      "begin return jsonb_build_object('trusted', public.caller_is_trusted(), 'suspended', moderation.caller_suspended()); end;",
+    );
+  });
+
+  it('reads file 12 only from plpgsql, which finds a name when it runs (#57)', () => {
+    // A fresh build runs the files in order, and a `language sql` body is checked when it is
+    // created: one that named `moderation.*`, `reports` or `edit_place` (file 12) would fail the
+    // build. `is_trusted` is plpgsql too, for `contributors.suspended_at`, which a project from before
+    // #57 gains by `alter table`.
+    const naming = sql.functions
+      .filter((declared) => /\bmoderation\.|\bpublic\.(reports|edit_place)\b/.test(declared.body))
+      .map((declared) => declared.name);
+    expect(naming.sort()).toEqual([
+      'public.apply_place_edit',
+      'public.erase_place',
+      'public.file_late_edit',
+      'public.merge_place',
+      'public.my_standing',
+      'public.place_review_status',
+    ]);
+    for (const name of [...naming, 'public.is_trusted']) {
+      expect(`${name}: ${fn(name).attributes}`).toContain('language plpgsql');
+    }
     expect(fn('public.place_review_status').attributes).toContain('security invoker');
     expect(fn('public.place_review_status').attributes).toMatch(/^returns trigger\b/);
   });
@@ -157,6 +193,8 @@ describe('file 10 keeps the review on the server (#54)', () => {
     expect(body).toContain("when 'always' then true when 'never' then false");
     expect(body).toContain('else public.approvals_through_review(p_user) >=');
     expect(body).not.toContain('approved_via');
+    // A suspension (#57) outranks the admin's trust and the count: read first, it answers false.
+    expect(body).toMatch(/c\.suspended_at is not null into v_trust, v_suspended .*? if v_suspended then return false; end if; return case v_trust when 'always'/);
     expect(sql.statements.filter((statement) => statement.includes(".approved_via = 'review'"))).toHaveLength(1);
   });
 });
@@ -197,9 +235,26 @@ describe('the trigger is what decides a client-written status (#54)', () => {
     expect(trigger.body.indexOf(tombstone)).toBeLessThan(wish);
   });
 
-  it('approves a trusted share and nothing else', () => {
+  it('approves a trusted share without a listed word, and nothing else', () => {
     expect(trigger.body.match(/new\.approved_at := now\(\)/g)).toHaveLength(1);
-    expect(trigger.body).toContain("elsif public.caller_is_trusted() then new.status := 'active'; new.approved_at := now(); new.approved_via := 'trusted';");
+    expect(trigger.body).toContain(
+      "elsif public.caller_is_trusted() then if moderation.place_flagged(to_jsonb(new)) then new.status := 'pending'; " +
+        "else new.status := 'active'; new.approved_at := now(); new.approved_via := 'trusted'; end if;",
+    );
+  });
+
+  it('reads the wish in the order of spec §5.2: keep, suspended, rejected, trusted, anyone (#57)', () => {
+    // A suspended diver's share is kept to them before anything else is asked, so neither a
+    // rejection nor trust (which a suspension also takes away) can send it anywhere else.
+    const order = [
+      "if new.status = 'private' or new.location is null then new.status := 'private';",
+      "elsif moderation.caller_suspended() then new.status := 'private';",
+      "elsif new.rejected_at is not null then new.status := 'pending';",
+      'elsif public.caller_is_trusted() then',
+      "else new.status := 'pending'; end if; return new; end;",
+    ].map((step) => trigger.body.indexOf(step));
+    expect(order.filter((at) => at === -1)).toEqual([]);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 });
 
@@ -291,6 +346,14 @@ describe('the push files its late edits through file_late_edit (#54)', () => {
     expect([target, 'suggested_by', 'fields', 'note', 'origin'].filter((name) => !columns.includes(name))).toEqual([]);
   });
 
+  it("files nothing for a suspended caller, whose edit is only their own version (#57)", () => {
+    // The inserts sit inside the one branch a suspended caller does not take, so `v_edit` stays null
+    // and file 11 writes the version with nothing waiting.
+    expect(late.body).toMatch(
+      /if not moderation\.caller_suspended\(\) then if p_kind = 'site' then insert into public\.site_edits .*? end if; end if; perform public\.write_late_version\(/,
+    );
+  });
+
   it('writes the two suggestion tables and nothing else', () => {
     expect([...late.body.matchAll(/\b(insert into|update|delete from) public\.([a-z_]+)/g)].map((match) => match[2])).toEqual([
       'site_edits',
@@ -324,7 +387,9 @@ describe("the admin's functions keep a diver's version right (#55)", () => {
       `select e.${target}, e.fields, e.status, e.suggested_by into v_place, v_proposed, v_status, v_by from public.${edits} as e where e.id = p_edit_id;`,
     );
     expect(body).toContain(CLEAR);
-    expect(body.indexOf(CLEAR)).toBeLessThan(body.indexOf('update public.dive_sites as p set'));
+    // The place is written by file 12's `edit_place` (#57), whose write fires the fold.
+    expect(body.indexOf(CLEAR)).toBeGreaterThan(-1);
+    expect(body.indexOf(CLEAR)).toBeLessThan(body.indexOf('perform public.edit_place('));
   });
 
   it.each([
@@ -338,9 +403,11 @@ describe("the admin's functions keep a diver's version right (#55)", () => {
     expect(body).toContain(CLEAR);
   });
 
-  it('merge_place moves the versions after the merge', () => {
+  it('merge_place closes the merged place\'s open reports (#57) and moves the versions after the merge', () => {
     const body = fn('public.merge_place').body;
-    expect(body).toMatch(/ end if; perform public\.move_place_versions\(p_id, p_into\); end;$/);
+    expect(body).toMatch(
+      / end if; update public\.reports as r set status = 'acted', closed_at = now\(\), updated_at = now\(\) where r\.kind = p_kind and r\.target_id = p_id and r\.status = 'open'; perform public\.move_place_versions\(p_id, p_into\); end;$/,
+    );
   });
 });
 
@@ -362,9 +429,9 @@ describe("the admin's functions (Studio, until #56)", () => {
     const updates = ADMIN.flatMap((name) =>
       [...fn(name).body.matchAll(/update public\.[a-z_]+ as [a-z] set [^;]*;/g)].map((match) => `${name}: ${match[0]}`),
     );
-    // approve, reject, merge, reject_place_edit and erase write one row per kind; apply writes the
-    // place and the suggestion.
-    expect(updates).toHaveLength(14);
+    // approve, reject, merge, apply, reject_place_edit and erase write one row per kind — apply the
+    // suggestion, its place through file 12's `edit_place` (#57) — and merge also closes reports.
+    expect(updates).toHaveLength(13);
     expect(updates.filter((update) => !update.includes('updated_at = now()'))).toEqual([]);
   });
 
@@ -418,14 +485,21 @@ describe("the admin's functions (Studio, until #56)", () => {
   });
 
   it("applies only what a suggestion may say, to the columns it names, and never removes a position", () => {
-    const body = fn('public.apply_place_edit').body;
+    // One write, two doors (#57): `apply_place_edit` checks its suggestion and that the place is
+    // `active`, then writes through file 12's `edit_place`, the admin's own edit, which holds the rules.
+    expect(fn('public.apply_place_edit').body).toContain('perform public.edit_place(p_kind, v_place, coalesce(p_fields, v_proposed));');
+    expect(fn('public.apply_place_edit').body).not.toMatch(/update public\.dive_(sites|centers) /);
+    const edit = moderationFn('public.edit_place');
+    expect(edit.attributes).toContain('security definer');
+    expect(everywhere.filter((statement) => /^grant\b/.test(statement) && statement.includes('public.edit_place('))).toEqual([]);
+    const body = edit.body;
     expect(body).toContain('where k.key <> all (public.suggestible_fields(p_kind))');
     expect(body).toContain(
-      "if v_fields ? 'latitude' and jsonb_typeof(v_fields -> 'latitude') = 'null' or v_fields ? 'longitude' and jsonb_typeof(v_fields -> 'longitude') = 'null' then raise exception",
+      "if p_fields ? 'latitude' and jsonb_typeof(p_fields -> 'latitude') = 'null' or p_fields ? 'longitude' and jsonb_typeof(p_fields -> 'longitude') = 'null' then raise exception",
     );
     for (const [table, kind] of [['dive_sites', 'site'], ['dive_centers', 'centre']] as const) {
       // Laid over the place as `sync_site` renders it, so a field not named keeps its value.
-      expect(body).toContain(`select public.sync_site(to_jsonb(p), p.location) || v_fields into v_row from public.${table} as p where p.id = v_place;`);
+      expect(body).toContain(`select public.sync_site(to_jsonb(p), p.location) || p_fields into v_row from public.${table} as p where p.id = p_id;`);
       const written = (setLists(body, table)[0] ?? []).map((assignment) => assignment.split(' = ')[0]).sort();
       const fields = suggestible(kind).filter((field) => field !== 'latitude' && field !== 'longitude');
       expect(written).toEqual([...fields, 'location', 'updated_at'].sort());
@@ -480,7 +554,7 @@ describe('the review queue (#54)', () => {
     // guard behind the revoke (#60), and no grant names it.
     expect(views.map((statement) => /^create (?:or replace )?view (\S+)/.exec(statement)?.[1])).toEqual(['public.review_queue']);
     expect(view).toMatch(/^create or replace view public\.review_queue with \(security_invoker = true\) as /);
-    expect(statements).toContain('revoke all on table public.review_queue from anon, authenticated');
+    expect(everywhere).toContain('revoke all on table public.review_queue from anon, authenticated');
     expect(everywhere.filter((statement) => /^grant\b/.test(statement) && statement.includes('review_queue'))).toEqual([]);
   });
 
@@ -501,5 +575,48 @@ describe('the review queue (#54)', () => {
       expect(view).toContain(`from public.${edits} as e join public.${table} as ${alias} on ${alias}.id = e.${key} where e.status = 'open'`);
       expect(view).toContain(`jsonb_object_agg(k.key, public.sync_site(to_jsonb(${alias}), ${alias}.location) -> k.key)`);
     }
+  });
+});
+
+describe('the daily summary (#57)', () => {
+  it('is scheduled by the one do block in the files, and only where pg_cron and pg_net are both on', () => {
+    // The parsers skip a `do` body (src/testing/migrationSql.ts), so the block is pinned whole here:
+    // a second one, or anything more in this one, fails until somebody reads it.
+    expect(everywhere.filter((statement) => /^do\b/.test(statement))).toEqual([
+      "do $$ begin if exists (select 1 from pg_catalog.pg_extension where extname = 'pg_cron') " +
+        "and exists (select 1 from pg_catalog.pg_extension where extname = 'pg_net') then " +
+        "perform cron.schedule('ponor-admin-summary', '0 6 * * *', 'select public.send_admin_summary()'); " +
+        'end if; end $$',
+    ]);
+  });
+
+  it("counts what the queue lists, and both functions are the owner's, run as their owner", () => {
+    const summary = moderationFn('public.admin_summary');
+    const send = moderationFn('public.send_admin_summary');
+    for (const f of [summary, send]) {
+      expect(f.attributes).toContain('security definer');
+      expect(f.attributes).toContain("set search_path = ''");
+    }
+    expect(summary.attributes).toContain('stable');
+    expect(summary.body).toContain('from public.review_queue as q');
+    expect(everywhere).toContain('revoke all on function public.admin_summary() from public, anon, authenticated');
+    expect(everywhere).toContain('revoke all on function public.send_admin_summary() from public, anon, authenticated');
+    expect(everywhere.filter((statement) => /^grant\b/.test(statement) && statement.includes('summary'))).toEqual([]);
+  });
+
+  it('looks for Vault and pg_net before it names them, and posts once, to Resend, with the three secrets', () => {
+    const body = moderationFn('public.send_admin_summary').body;
+    const lookedUp = body.indexOf("pg_catalog.to_regclass('vault.decrypted_secrets') is null");
+    const netLookedUp = body.indexOf("where n.nspname = 'net' and p.proname = 'http_post'");
+    expect(lookedUp).toBeGreaterThan(-1);
+    expect(netLookedUp).toBeGreaterThan(lookedUp);
+    expect(body.indexOf('from vault.decrypted_secrets')).toBeGreaterThan(netLookedUp);
+    expect(body.match(/net\.http_post\(/g)).toHaveLength(1);
+    expect(body.indexOf('net.http_post(')).toBeGreaterThan(body.indexOf('from vault.decrypted_secrets'));
+    expect(body).toContain("url := 'https://api.resend.com/emails'");
+    for (const secret of ['ponor_summary_to', 'ponor_summary_from', 'ponor_mail_api_key']) {
+      expect(body).toContain(`s.name = '${secret}'`);
+    }
+    expect(body).toContain('if v_to is null or v_from is null or v_key is null then');
   });
 });

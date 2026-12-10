@@ -33,6 +33,7 @@ import { csvExport, jsonExport, type ExportFile, type ExportSource } from '../do
 import { todayCalendarDate } from '../domain/datetime';
 import { isDiveCount } from '../domain/diveNumber';
 import { importerLabels } from '../domain/import/registry';
+import { SUPPORT_EMAIL } from '../domain/support';
 import { gearLabel, gearTypeOf, offeredGear, type GearUse } from '../domain/gear';
 import { type Certification, type GearItem } from '../domain/types';
 import {
@@ -51,6 +52,7 @@ import {
 } from '../i18n';
 import { useForegroundReturn } from '../hooks/useForegroundReturn';
 import { confirmDestructive } from '../platform/confirmDestructive';
+import { mailtoUrl, openContactUrl } from '../platform/openContact';
 import { locationPermission, type LocationPermissionState } from '../platform/locationPermission';
 import { pickImportFiles } from '../platform/pickImportFiles';
 import { shareTextFile } from '../platform/shareFile';
@@ -168,6 +170,9 @@ function settingsUnreachable(): string {
  * and which of the two carries the diver's units all belong to `domain/dataExport.ts`.
  */
 type ExportKind = 'csv' | 'json';
+
+/** Help's address, checked once: a constant that passes `mailtoUrl` always does. */
+const supportHref = mailtoUrl(SUPPORT_EMAIL);
 
 const EXPORT_KINDS: Record<
   ExportKind,
@@ -1313,6 +1318,30 @@ export default function SettingsScreen() {
             {importMessage !== null && (
               <Text style={styles.settingsCaptionText}>{importMessage}</Text>
             )}
+          </View>
+        </View>
+
+        {/* Help (#57, §6.7): after Data import and before Delete, so a guest — who has no Delete —
+            finds it last. One row, *Contact us*, with the support address as its value in mono;
+            pressing it hands `mailtoUrl(SUPPORT_EMAIL)` to the mail app. The address is the one
+            constant in `domain/support.ts`, and `mailtoUrl` is the same allowlist the centre page
+            passes a centre's email through — a refusal (`null`) leaves a row with nothing to
+            press rather than a link built from unchecked text. The caption says what it is for. */}
+        <View>
+          <Text style={styles.settingsSectionTitle}>{t('settings.helpSection')}</Text>
+          <Pressable
+            style={styles.formField}
+            onPress={supportHref === null ? undefined : () => void openContactUrl(supportHref)}
+            accessibilityRole="button"
+            accessibilityLabel={`${t('settings.contactUs')}, ${SUPPORT_EMAIL}`}
+          >
+            <View style={styles.formFieldRow}>
+              <Text style={styles.settingsHelpLabel}>{t('settings.contactUs')}</Text>
+              <Text style={styles.settingsHelpAddress}>{SUPPORT_EMAIL}</Text>
+            </View>
+          </Pressable>
+          <View style={styles.settingsCaption}>
+            <Text style={styles.settingsCaptionText}>{t('settings.helpNote')}</Text>
           </View>
         </View>
 
