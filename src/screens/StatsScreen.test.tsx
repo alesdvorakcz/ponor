@@ -743,6 +743,20 @@ it('offers All time and then every year with a dive, newest first', async () => 
   ]);
 });
 
+/** **All time never scrolls away** (board b4, strip 3): only the years sit in the sideways
+ * scroll, so the way back to the whole logbook is always in view. */
+it('keeps All time out of the scroll the years move in', async () => {
+  mockUseDives.mockReturnValue(divesState(twoYears()));
+  const t = await show();
+  const styles = makeStyles('light');
+  const years = allNodes(t).find((n) => hasStyle(n, styles.statsChipYears));
+  if (!years) throw new Error('no scroll of years');
+  expect(years.props?.horizontal).toBe(true);
+  const inside = years.queryAll((n) => hasStyle(n, styles.statsChip)).map(deepText);
+  expect(inside).toEqual(['2025', '2024']);
+  expect(chips(t)[0]?.label).toBe('All time');
+});
+
 /**
  * **A year is a filter over the dives, and everything but the line and Gas follows it.** The
  * tiles, the bands and the country rows become 2025's; the line under the title still dates the

@@ -261,7 +261,13 @@ function Tile({ label, figure, styles }: { label: string; figure: TileFigure; st
 
 /**
  * **The period chips** — *All time*, then a chip for every year with a dive, newest first
- * (`diveYears`), in a row that scrolls sideways when there are more than the width holds.
+ * (`diveYears`).
+ *
+ * **All time stays put; only the years scroll** (board b4, strip 3: *"All time never scrolls
+ * away"*). It is the chip the screen opens on and the one way back from any year, so it sits at
+ * the leading edge of the content column and the years run beside it in a row of their own that
+ * scrolls sideways when there are more than the width holds — a diver thirty years into the
+ * logbook never has to swipe back to find it.
  *
  * A chip is §0.5's 48 dp target around a 36 pill (`statsChip` / `statsChipPill`), the day
  * strip's and the picker's split; the chosen one is inverted ink, the rest `surface` with muted
@@ -282,28 +288,36 @@ function PeriodChips({
   onChoose: (period: StatsPeriod) => void;
   styles: Styles;
 }) {
-  const options: StatsPeriod[] = ['all', ...years];
+  const chip = (option: StatsPeriod) => {
+    const chosen = option === period;
+    return (
+      <Pressable
+        key={String(option)}
+        style={styles.statsChip}
+        onPress={() => onChoose(option)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: chosen }}
+      >
+        <View style={[styles.statsChipPill, chosen && styles.statsChipPillChosen]}>
+          <Text style={[styles.statsChipLabel, chosen && styles.statsChipLabelChosen]}>
+            {option === 'all' ? t('stats.allTime') : String(option)}
+          </Text>
+        </View>
+      </Pressable>
+    );
+  };
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statsChipRow}>
-      {options.map((option) => {
-        const chosen = option === period;
-        return (
-          <Pressable
-            key={String(option)}
-            style={styles.statsChip}
-            onPress={() => onChoose(option)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: chosen }}
-          >
-            <View style={[styles.statsChipPill, chosen && styles.statsChipPillChosen]}>
-              <Text style={[styles.statsChipLabel, chosen && styles.statsChipLabelChosen]}>
-                {option === 'all' ? t('stats.allTime') : String(option)}
-              </Text>
-            </View>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
+    <View style={styles.statsChipRow}>
+      {chip('all')}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.statsChipYears}
+        contentContainerStyle={styles.statsChipYearsContent}
+      >
+        {years.map(chip)}
+      </ScrollView>
+    </View>
   );
 }
 

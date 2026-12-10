@@ -1275,6 +1275,10 @@ describe('the app content column', () => {
     'formChip',
     // The Stats tab's year chip (#4): the label's air inside the pill, inside its 48 dp box.
     'statsChipPill',
+    // The Stats tab's scrolling years (#4): the 8 is the chips' own gap, carried to the pinned
+    // All time chip before them and to the screen's edge after them — the column inset sits on
+    // the row around it (`statsChipRow`).
+    'statsChipYearsContent',
     // A tile is the same control drawn as a tile (issue #6): its padding is inside the tile.
     'formTile',
     // ...and the empty slot of a short tile row, which carries the tile's padding to keep its width.
