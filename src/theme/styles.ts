@@ -537,11 +537,6 @@ function build(scheme: ColorScheme) {
   // the certification editor's, and a muted label whose own comment said it was the delete's
   // shape while being a byte-identical retyping of it. The call sites differ in how they are
   // PLACED — a delete centred at the end of its screen's content — and that is set there.
-  const mutedControl: ViewStyle = {
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  };
   const mutedControlLabel: TextStyle = {
     fontFamily: fonts['sans-medium'],
     fontSize: 14,
@@ -5334,8 +5329,6 @@ function build(scheme: ColorScheme) {
       ...screenHeading,
       paddingHorizontal: CONTENT_INSET,
     },
-    certificationDelete: mutedControl,
-    certificationDeleteLabel: mutedControlLabel,
     certificationNotice: noticeBanner,
     certificationNoticeText: noticeBannerText,
     // ------------------------------------------------------------------------------------
@@ -5354,21 +5347,11 @@ function build(scheme: ColorScheme) {
       paddingTop: 4,
       paddingBottom: 14,
     },
-    // **Retire, Put back and Delete are rows** (the board *My gear*, strip 4, the owner's call of
-    // 2026-12-01): a block on the field rows' hairline, a 48 row whose label is a row's label in
-    // ink at the leading edge, and what the action does under it inside the same block. Not
-    // `mutedControl`'s centred muted text, which stays the certification editor's delete.
-    gearAction: hairlineRow,
-    gearActionRow: {
-      minHeight: 48,
-      justifyContent: 'center',
-    },
-    gearActionLabel: {
-      ...rowLabel,
-      color: theme.fg,
-    },
+    // **Retire, Put back and Delete are pills** (#5; they were rows on the *My gear* board, strip 4):
+    // what the action does stands under its pill, at the content inset.
     gearActionNote: {
       ...monoAside,
+      paddingHorizontal: CONTENT_INSET,
       paddingBottom: 14,
     },
     gearNotice: noticeBanner,

@@ -326,11 +326,8 @@ export const cs = {
       /** *Organizace*, not *agentura*: PADI and SSI call themselves agencies in English and
        * Czech divers say *organizace*. */
       agency: 'Organizace',
-      agencyPlaceholder: 'PADI',
       course: 'Kurz',
-      coursePlaceholder: 'Rescue Diver',
       cardNumberLabel: 'Číslo karty',
-      cardNumberPlaceholder: '1234567',
       issuedLabel: 'Vydáno',
       expiresLabel: 'Platí do',
       neverExpires: 'Nevyprší',
