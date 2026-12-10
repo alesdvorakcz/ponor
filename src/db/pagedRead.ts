@@ -2,9 +2,9 @@
  * **A read in pages, each small enough for the browser to hand back** (#26).
  *
  * In a browser `expo-sqlite` is wa-sqlite in a worker, and a synchronous call can return at most
- * 1 MiB (DESIGN.md §9's M1d note). The imported catalogue went past it: 3,722 sites came back as
+ * 1 MiB (DESIGN.md §9's M1d note). The imported catalogue went past it: 3,734 sites came back as
  * 1.27 MB, the read failed, and the Map, the pickers and the Sites directory had no community place
- * to show. A phone has no such ceiling, so this is the browser's (`readLive.web.ts`).
+ * to show. A phone has no such ceiling, so this is the browser's (`readAll.web.ts`).
  *
  * `readPage` reads `limit` rows from `offset`. Pages are read until one comes back short. A page
  * the browser refuses for its size is read again at half the size, and the smaller size is kept

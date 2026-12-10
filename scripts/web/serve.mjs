@@ -10,7 +10,7 @@
 // Cloudflare.
 import { readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const root = resolve(process.argv[2] ?? 'dist');
 const port = Number(process.argv[3] ?? 8090);
@@ -51,10 +51,20 @@ const matches = (pattern, path) => (pattern.endsWith('*') ? path.startsWith(patt
 
 const rules = readRules(join(root, '_headers'));
 
-/** The file a path names, or `index.html` when it names none. */
+/**
+ * The file a path names, or `index.html` when it names none; null for a path that is not one, or
+ * that leads out of `root` (`/%2e%2e/…`), which is refused rather than served.
+ */
 function fileFor(path) {
-  const candidate = normalize(join(root, decodeURIComponent(path)));
-  if (!candidate.startsWith(root)) return null;
+  let decoded;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return null;
+  }
+  const candidate = resolve(root, `.${decoded}`);
+  const inside = relative(root, candidate);
+  if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return null;
   try {
     if (statSync(candidate).isFile()) return candidate;
   } catch {
@@ -75,6 +85,7 @@ createServer((request, response) => {
   }
   response.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
   response.end(readFileSync(file));
-}).listen(port, () => {
+  // This machine only: it serves a build with the owner's Supabase address in it.
+}).listen(port, '127.0.0.1', () => {
   console.log(`Serving ${root} at http://localhost:${port}`);
 });

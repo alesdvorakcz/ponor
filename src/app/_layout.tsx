@@ -1,15 +1,14 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Text, useColorScheme, View } from 'react-native';
+import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthLinks } from '../cloud/AuthLinks';
 import { SyncTriggers } from '../cloud/syncTriggers';
+import { OpenElsewhere } from '../components/OpenElsewhere';
 import { useMigrations, useOpenElsewhere } from '../db/client';
-import { t } from '../i18n';
 import { LanguageSync } from '../i18n/LanguageSync';
 import { resolveScheme, themeFor } from '../theme/resolve';
-import { makeStyles } from '../theme/styles';
 
 export default function RootLayout() {
   const scheme = resolveScheme(useColorScheme());
@@ -20,14 +19,7 @@ export default function RootLayout() {
   // says so rather than showing nothing. Never on a phone.
   const openElsewhere = useOpenElsewhere();
   if (error) throw error;
-  if (openElsewhere) {
-    const styles = makeStyles(scheme);
-    return (
-      <View style={[styles.centerFill, { backgroundColor: theme.bg }]}>
-        <Text style={styles.messageText}>{t('unreadable.openElsewhere')}</Text>
-      </View>
-    );
-  }
+  if (openElsewhere) return <OpenElsewhere scheme={scheme} />;
   if (!success) return null;
 
   return (

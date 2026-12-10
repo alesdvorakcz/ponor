@@ -448,6 +448,8 @@ export const en = {
       gear: "Couldn't load your gear. Try again.",
       /** A second browser tab, while the first holds the logbook (`db/client.web.ts`, #26). */
       openElsewhere: 'Ponor is open in another tab. Close it, and your logbook opens here.',
+      /** That tab, opened by a mail link it handed to the tab that holds the logbook (#26). */
+      linkPassedElsewhere: 'Ponor is open in another tab, and the link was passed to it. Go back to that tab — you can close this one.',
     },
 
     /** What an unfinished dive is missing (#40, `domain/unfinished.ts`): the short words on the

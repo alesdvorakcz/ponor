@@ -6,8 +6,10 @@ export { CONFIRMATION_REDIRECT } from './authRedirect';
  * **Where the mails' links land in a browser: the page's own address** (#26). A browser cannot
  * open `ponor://`, and DESIGN.md §5 has every client name its own redirect rather than share the
  * project's Site URL, so a sign-up or a reset asked for here comes back here — to the published
- * app, to a pull request's preview, or to a laptop serving an export. Supabase sends a link only
- * to an address on its Redirect URLs list, so each of those must be on it (DESIGN.md §5).
+ * app, to a pull request's preview, or to a laptop serving an export. **An address that is not on
+ * Supabase's Redirect URLs list is not refused**: the link goes to the Site URL instead, the
+ * published app, another origin without this browser's PKCE verifier, so it fails there as a link
+ * that cannot be used. Each address a diver signs up from has to be on the list (DESIGN.md §5).
  *
  * The link must be opened in the browser that asked for it: under PKCE the code in it is worth
  * nothing without the verifier this browser kept when it asked (`cloud/supabase.ts`).

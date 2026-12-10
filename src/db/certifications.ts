@@ -20,6 +20,7 @@ import { certifications } from './schema';
 import { liveRows } from './tombstone';
 import type { Db } from './types';
 import { EVERY_ROW } from './wipe';
+import { readAll } from './readAll';
 
 /**
  * Every write to a certification (DESIGN.md §3's wallet, §6's table), and the
@@ -213,7 +214,7 @@ export function toCertifications(rows: unknown[]): Certification[] {
 /** Every live card, newest first. A thin wrapper over the two parts above, so this async read
  * and `useCertifications`' reactive one cannot diverge. */
 export async function listCertifications(db: Db): Promise<Certification[]> {
-  return toCertifications(await certificationRowsQuery(db));
+  return toCertifications(await readAll(certificationRowsQuery(db)));
 }
 
 /**

@@ -66,6 +66,12 @@ const BASEMAP: Record<ColorScheme, string> = {
  */
 setWorkerUrl('/maplibre-gl-worker.mjs');
 
+/**
+ * How long a press on the map waits for a second click, in milliseconds: a double click zooms, and
+ * is not two presses. About the time browsers give a double click by default.
+ */
+const DOUBLE_CLICK_MS = 250;
+
 /** A press that travels further than this, in pixels, is a drag of the map, not a press on a mark. */
 const PRESS_SLOP = 4;
 
@@ -96,7 +102,8 @@ const PRESS_SLOP = 4;
  *  · **A press on the map, on a mark's name or on the pin** is decided as on the phone: a press
  *    on the map is projected and handed to `markAtPress`, so a press on a name picks its mark (the
  *    names are drawn with `pointerEvents="none"`, so the press reaches the map), and one on the
- *    pin's drawing is nothing (`pressOnPin`). A press on a mark's own element picks it directly.
+ *    pin's drawing is nothing (`pressOnPin`). A press on a mark's own element picks it directly. A
+ *    press on the map waits out a double click, which zooms (`DOUBLE_CLICK_MS`).
  *  · **The diver's position** is MapLibre's own dot, drawn only when the caller says so, and the
  *    caller decides from a read, never an ask (`showsUserLocation`).
  *  · **Points of interest are hidden**, as the phone hides Apple's (`showsPointsOfInterests`).
@@ -180,9 +187,8 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
     made.on('resize', measure);
     made.on('moveend', settle);
     made.on('style.load', () => hidePointsOfInterest(made));
-    made.on('click', (event) => {
+    const press = (point: MapPoint) => {
       const now = latest.current;
-      const point = { latitude: event.lngLat.lat, longitude: normaliseLongitude(event.lngLat.lng) };
       if (now.pin != null && pressOnPin(point, now.pin, now.camera, now.size)) return;
       const hit = markAtPress(point, now.candidates, now.sides, now.camera, now.size, MAP_LABEL_METRICS);
       const mark = hit === null ? undefined : now.drawn.find((m) => `${m.kind}:${m.key}` === hit);
@@ -191,9 +197,30 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
         return;
       }
       now.onPressMap?.(point);
+    };
+    // **A press waits out a double click**, which zooms in (MapLibre's own) and is not a press: the
+    // first click of the two would otherwise drop the picker's pin as the map zoomed. The phone's
+    // map waits out a double tap the same way. A second click inside the wait cancels the press.
+    let waiting: ReturnType<typeof setTimeout> | null = null;
+    const cancelPress = () => {
+      if (waiting !== null) clearTimeout(waiting);
+      waiting = null;
+    };
+    made.on('click', (event) => {
+      if (waiting !== null) {
+        cancelPress();
+        return;
+      }
+      const point = { latitude: event.lngLat.lat, longitude: normaliseLongitude(event.lngLat.lng) };
+      waiting = setTimeout(() => {
+        waiting = null;
+        press(point);
+      }, DOUBLE_CLICK_MS);
     });
+    made.on('dblclick', cancelPress);
     setMap(made);
     return () => {
+      cancelPress();
       setMap(null);
       made.remove();
     };

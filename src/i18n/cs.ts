@@ -405,6 +405,7 @@ export const cs = {
       certifications: 'Certifikace se nepodařilo načíst. Zkuste to znovu.',
       gear: 'Výbavu se nepodařilo načíst. Zkuste to znovu.',
       openElsewhere: 'Ponor je otevřený v jiné záložce. Zavřete ji a deník se otevře tady.',
+      linkPassedElsewhere: 'Ponor je otevřený v jiné záložce a odkaz dostala ona. Vraťte se do ní — tuhle můžete zavřít.',
     },
 
     /** Co neúplnému ponoru chybí (#40, `domain/unfinished.ts`): krátká slova na štítku v seznamu
