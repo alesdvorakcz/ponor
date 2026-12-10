@@ -185,7 +185,7 @@ const CLOSED_TABLES: Record<string, string> = {
   contributors: "The admin's, in Studio. A diver learns their own standing through `my_standing` (file 10) alone.",
   review_settings: "The admin's, in Studio; `is_trusted` reads it as the owner.",
   reports: "Written by `report_place` (file 12) as its owner and read by the admin in Studio; no client reads a report, not even their own.",
-  flagged_words: "The admin's, in Studio; the filter reads it as its owner, so a diver cannot learn the list by asking.",
+  flagged_words: "The owner's, pasted whole from his private list; the filter reads it as its owner, so a diver cannot learn the list by asking.",
 };
 
 /**

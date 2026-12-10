@@ -91,7 +91,7 @@ export const UNSYNCED_TABLES: Record<string, string> = {
   flagged_words:
     "#57: the admin's word list, read only by the filter (`moderation.text_flagged`, file 12) as its " +
     'owner. Server-only: a phone never sees a word, or a diver could learn the list. No `deleted_at`: ' +
-    'a word is removed in Studio.',
+    'a word is removed by pasting the list again without it.',
 };
 
 /**
