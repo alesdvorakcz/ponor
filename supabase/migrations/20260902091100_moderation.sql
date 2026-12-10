@@ -243,9 +243,11 @@ grant execute on function moderation.caller_suspended() to authenticated;
 -- caller look, and a merged one is followed one hop to its survivor, as `suggest_site_edit` does.
 -- The order is the suggestions' (file 6): session, then kind, then a suspended caller (answered as
 -- filed, nothing filed), then the target, so a suspended diver's report meets no refusal and no
--- queue on any build stops on it. A resend (the id exists) changes nothing; else the caller's open
--- report on the same target is replaced in place and its id answered; else a new row. A reason the
--- server does not know is `other`, never a refusal: a later build may know more reasons.
+-- queue on any build stops on it. Calls by one diver on one target then go one at a time (an
+-- advisory lock until the transaction ends). A resend (the id exists) changes nothing; else the
+-- caller's open report on the same target is replaced in place and its id answered; else a new
+-- row. A reason the server does not know is `other`, never a refusal: a later build may know
+-- more reasons.
 create or replace function public.report_place(
   p_id uuid,
   p_kind text,
@@ -304,6 +306,12 @@ begin
   if v_target is null or not v_live then
     raise exception 'report_place: no public % %', p_kind, p_target_id using errcode = '23503';
   end if;
+
+  -- One call at a time per diver and thing, until this transaction ends: two calls at once (two
+  -- phones, or the sign-out's send beside a sync) would both find no open report and both insert,
+  -- and the second would break `reports_one_open` (found in the PR's review). Waiting here, the
+  -- second sees the first's row and takes the replace below.
+  perform pg_advisory_xact_lock(hashtextextended(format('report_place %s %s %s', v_uid, p_kind, v_target), 0));
 
   -- A resend: the report is on the server already, whoever's it is. Nothing is changed.
   if exists (select 1 from public.reports as r where r.id = p_id) then
