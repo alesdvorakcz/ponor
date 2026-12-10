@@ -2493,23 +2493,27 @@ function build(scheme: ColorScheme) {
     // count per depth band and a country list. Built from the tokens and shared definitions
     // above; the measures are the design board's *New values to tokenise*.
     //
-    // The line under the title (the currency, and the refresher): mono, muted. Sentences under
-    // a figure keep `statsCaption`'s treatment instead.
+    // The line under the title (the currency, and the refresher): mono, muted, 5 under the
+    // title as the board sets it. Sentences under a figure keep `statsCaption`'s treatment
+    // instead.
     statsLine: {
       fontFamily: fonts.mono,
       fontSize: 11.5,
       color: theme.fgMuted,
       paddingHorizontal: CONTENT_INSET,
+      paddingTop: 5,
     },
     // The year chips. A chip is the 48 dp target (§0.5) around a 36 pill — the day strip's
     // split — so `statsChip` is the pressable and `statsChipPill` the thing seen. The pill is
     // `valuePill`'s shape, `surface` at rest and `selectedFill` when chosen; the label is
-    // `actionPillLabel`, `selectedInk` when chosen.
+    // `actionPillLabel`, `selectedInk` when chosen. The row starts 8 below the line (the
+    // board's header padding).
     statsChipRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
       paddingHorizontal: CONTENT_INSET,
+      paddingTop: 8,
     },
     statsChip: {
       minHeight: 48,
@@ -2532,6 +2536,7 @@ function build(scheme: ColorScheme) {
     statsTiles: {
       gap: 12,
       paddingHorizontal: CONTENT_INSET,
+      paddingTop: 8,
     },
     statsTileRow: {
       flexDirection: 'row',
@@ -2605,14 +2610,21 @@ function build(scheme: ColorScheme) {
       color: theme.fg,
     },
     // A country's row: the name in the sans face, its dive count in mono, and what follows
-    // smaller and muted.
+    // smaller and muted. `hairlineRow`'s 48 floor and top rule, as the Gas rows below it have —
+    // the list is rows on the column's hairlines, not cards.
     statsCountryRow: {
+      ...hairlineRow,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 12,
       paddingVertical: 12,
-      paddingHorizontal: CONTENT_INSET,
+    },
+    // The rule that closes the list when a caption follows it (the dives with no country), so
+    // the sentence sits under the list rather than inside its last row.
+    statsCountryRule: {
+      borderTopWidth: hairlineRow.borderTopWidth,
+      borderTopColor: hairlineRow.borderTopColor,
     },
     statsCountryName: {
       flexShrink: 1,
