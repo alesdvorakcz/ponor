@@ -90,6 +90,14 @@ do $$ begin
   delete from public.flagged_words where word in ('a.c', '(x');
 end $$;
 
+\echo case: a word that folds to nothing is no word, and a folded word is trimmed
+do $$ begin
+  insert into public.flagged_words (word) values (E'\u0301'), (E'zzq \u0301');
+  assert not moderation.text_flagged('fine'), 'a word that folds to nothing flags every text';
+  assert moderation.text_flagged('zzqs'), 'a word that folds with a trailing space is not trimmed';
+  delete from public.flagged_words where word in (E'\u0301', E'zzq \u0301');
+end $$;
+
 -- Postgres keeps 32 compiled patterns per session, so the filter matches the whole list as one
 -- pattern; with more than 32 words, its first and last (as added, and as sorted) still match, a
 -- `|` or `)` in a word stays literal and breaks nothing, and a word still starts a word.
@@ -372,6 +380,23 @@ do $$ declare u uuid := '00000000-0000-0000-0000-0000000057d2';
            (select jsonb_object_agg(name, status) from public.dive_sites where id in (named, alt, described, direct)));
   assert (select status = 'pending' and approved_at is null from public.dive_centers where id = listed_centre),
     'a trusted diver''s centre with a listed word went public';
+end $$;
+
+-- 5,000 words of 33 letters that share no beginnings make a pattern of ~170,000 characters, more
+-- than Postgres compiles (the moderation header's ceiling).
+\echo case: a list too big to compile flags every text, and a trusted share goes to review instead of the push failing
+do $$ declare u uuid := '00000000-0000-0000-0000-0000000057d2'; clean uuid := '00000000-0000-0000-0000-0000000057f9'; begin
+  insert into public.flagged_words (word) select 'w' || md5(g::text) from generate_series(1, 5000) as g;
+  assert moderation.text_flagged('fine'), 'a list too big to compile did not flag a text';
+  assert not moderation.text_flagged('   '), 'a blank text is flagged under a list too big to compile';
+  perform test.as_user(u);
+  perform test.pushed(jsonb_build_object('dive_sites', jsonb_build_array(
+    test.place(clean, 'pending', 45.3, 14.4) || '{"name": "Clean Ledge"}')));
+  perform test.as_owner();
+  assert (select status = 'pending' and approved_at is null from public.dive_sites where id = clean),
+    'a trusted share under a list too big to compile went public, or was not filed';
+  delete from public.flagged_words where word ~ '^w[0-9a-f]{32}$';
+  assert not moderation.text_flagged('fine'), 'the filter did not recover once the list was curated again';
 end $$;
 
 \echo case: a flagged share from a diver who is not trusted is pending as before

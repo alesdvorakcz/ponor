@@ -47,10 +47,13 @@
 -- trusted diver's push, which moderation must never fail (spec, anti-goal 1). So each text is
 -- folded once and matched against one pattern made of every listed word, built once per call
 -- (once per place for `place_flagged`); its text is the same while the list is, so Postgres
--- compiles it once per session. With the same list a place takes ~1 ms and 50 of them ~45 ms
--- (both measured on the test harness, 2026-12-10). A list of thousands of stems stays cheap
--- (5,000: 50 places in ~1.1 s); one past about 10,000 is more than Postgres compiles into one
--- pattern, and a trusted diver's push would fail on it, so the list stays a curated one.
+-- compiles it once per session. With the same list a place takes ~1 ms and 50 of them ~45 ms,
+-- ~65 ms with the guard below (measured on the test harness, 2026-12-10). A list of thousands
+-- of stems stays cheap (5,000: 50 places in ~1.1 s). There is a ceiling: a pattern somewhere
+-- past 70,000–100,000 characters of words (sooner when they are long and share no beginnings)
+-- is more than Postgres compiles, and the compile fails within a tenth of a second. Then every
+-- text counts as flagged, so trusted divers' places go to review instead of their push failing,
+-- and the server log says why; the list stays a curated one well under that.
 --
 -- RE-RUNNING: `create table if not exists`, the idempotent RLS statements, `create or replace
 -- function` and `create or replace view`, and the schedule, which `cron.schedule` updates in place
@@ -115,30 +118,44 @@ grant usage on schema moderation to authenticated;
 -- ─── texts_flagged — the filter ──────────────────────────────────────────────────────────
 --
 -- Each text is folded as `public.name_fold` folds names and matched against one pattern: every
--- listed word folded the same way, its characters escaped so that none is read as a pattern (a
--- `|` in a word does not split the list, a `)` does not break it), the words as alternatives
--- after the start of the text or a character that is no letter or digit. A blank word is no
--- word; no text (null, empty, blank) is not flagged, and nothing is while the list is empty. The
--- words are joined in their order, so the pattern's text changes only with the list.
+-- listed word folded the same way and trimmed, its characters escaped so that none is read as a
+-- pattern (a `|` in a word does not split the list, a `)` does not break it), the words as
+-- alternatives after the start of the text or a character that is no letter or digit. A word
+-- that folds to nothing (a lone accent) is no word, or it would flag every text; no text (null,
+-- empty, blank) is not flagged, and nothing is while the list is empty. The words are joined in
+-- their order, so the pattern's text changes only with the list. A list Postgres cannot compile
+-- (the header's ceiling), or any other failure of the match, flags the texts and logs a warning:
+-- a text goes to review, a push never fails here (spec, anti-goal 1).
 -- `security definer`, since the list is closed to every client.
 create or replace function moderation.texts_flagged(p_texts text[])
   returns boolean
-  language sql
+  language plpgsql
   stable
   security definer
   set search_path = ''
 as $$
-  with list as materialized (
-    select '(^|[^[:alnum:]])('
-           || string_agg(regexp_replace(public.name_fold(w.word), '([][\\.^$*+?(){}|-])', '\\\1', 'g'),
-                         '|' order by w.word)
-           || ')' as pattern
-    from public.flagged_words as w
-    where btrim(w.word) <> ''
-  )
-  select coalesce(bool_or(public.name_fold(t.text) ~ list.pattern), false)
-  from unnest(p_texts) as t (text), list
-  where btrim(t.text) <> '';
+declare
+  v_pattern text;
+begin
+  select '(^|[^[:alnum:]])('
+         || string_agg(regexp_replace(f.word, '([][\\.^$*+?(){}|-])', '\\\1', 'g'), '|' order by f.word)
+         || ')'
+    into v_pattern
+  from (select btrim(public.name_fold(w.word)) as word from public.flagged_words as w) as f
+  where f.word <> '';
+  if v_pattern is null then
+    return false;
+  end if;
+  return coalesce(
+    (select bool_or(public.name_fold(t.text) ~ v_pattern)
+     from unnest(p_texts) as t (text)
+     where btrim(t.text) <> ''),
+    false);
+exception
+  when others then
+    raise warning 'moderation.texts_flagged: % (%); the texts count as flagged', sqlerrm, sqlstate;
+    return true;
+end;
 $$;
 
 

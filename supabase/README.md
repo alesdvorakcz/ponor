@@ -1494,8 +1494,10 @@ nothing. The owner keeps a starter list, English and Czech, outside the reposito
 first, and pastes it after this section; from then on he edits the list in Studio (`flagged_words`:
 `word`, and `lang` for his own reference). A word is a stem: it flags a text in which a word starts with
 it, whatever the case and the accents. The filter matches the whole list as one pattern, so a list of
-thousands of stems costs a push little; one past about 10,000 is more than Postgres compiles into one
-pattern, and a trusted diver's push would fail on it.
+thousands of stems costs a push little. A list far bigger than that (a pattern past 70,000–100,000
+characters) is more than Postgres compiles: then every text counts as flagged, so every trusted diver's
+new place waits in review, and the database log carries the warning `moderation.texts_flagged: …`. A
+word that is only an accent, which folds to nothing, is skipped.
 
 It can go up before or after a build with #57 is installed; paste it first anyway, as for #54 and #55,
 so that build's first report reaches the queue. A build with #57 on a project without it keeps its
