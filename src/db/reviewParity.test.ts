@@ -41,7 +41,7 @@ const FUNCTIONS: Record<string, string> = {
   'public.erase_place': 'text, uuid',
 };
 
-/** The admin's six (Studio, until #56): each takes the kind first, `site` or `centre`. */
+/** The admin's six (Studio's, and #56's wrappers call them as their owner): each takes the kind first, `site` or `centre`. */
 const ADMIN = [
   'public.approve_place',
   'public.reject_place',
@@ -411,9 +411,9 @@ describe("the admin's functions keep a diver's version right (#55)", () => {
   });
 });
 
-describe("the admin's functions (Studio, until #56)", () => {
+describe("the admin's functions (Studio's, wrapped by #56)", () => {
   it.each(ADMIN)('%s runs as its owner, is granted to nobody and refuses a kind it does not know first', (name) => {
-    // Owner-only is the whole access rule until #56: revoked by name above, and no grant anywhere.
+    // Owner-only is the whole access rule of the originals: revoked by name above, and no grant anywhere (#56's wrappers call them as their owner).
     const declared = fn(name);
     expect(declared.attributes).toContain('security definer');
     expect(declared.attributes).toMatch(/^returns void\b/);

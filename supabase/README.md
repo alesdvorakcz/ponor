@@ -1600,8 +1600,8 @@ settle is the schedule itself and Resend's answer; the first morning after the k
 \#56 is the admin's web area, and the server half of it is file 13 whole plus one changed line of file 12.
 File 13 creates the `admins` table (closed to every client role), `require_admin` (the check each admin
 function begins with, called by no client) and `caller_is_admin` (what the area asks once, on opening),
-twenty-three `admin_*` functions a signed-in admin calls — the six that act on a place or a suggestion, the
-six moderation acts of file 12, the diver and review-note acts, and the reads that fill the area's
+twenty-three `admin_*` functions a signed-in admin calls — the five that act on a place or a suggestion, the
+six moderation acts of file 12, the diver, review-note and research-mark acts, and the reads that fill the area's
 lists — and two indexes on `dives` (`site_id`, `center_id`) that the contributed counts use. A caller
 who is not in `admins` is refused with `42501`, a guest is refused before that, and the originals in
 files 10 and 12, which Studio still runs, are not granted to anyone. File 12 changes in one place: the
@@ -1857,7 +1857,7 @@ open the dismissal half alone are written out at the bottom of file 7.
 specified because it never listed the table). Not by the site's creator, although §5 gives
 them the site's facts: a suggestion carries free text from an identified diver, and routing
 that to another diver is a moderation surface, which §9 defers as a class. The admin reads
-the queue in Studio, as the owner, which needs no policy. The author's own read is granted
+the queue in Studio, as the owner, which needs no policy, or in the web app's area through `admin_queue` (#56). The author's own read is granted
 because §8 promises an export of what a diver has written and because it exposes nobody
 else — which is why M2a's ratchet argument for `anon` does not reach it. There is no client
 UPDATE at all, so a suggestion cannot be withdrawn in v1; the two statements that would
@@ -2023,6 +2023,16 @@ The four tables are closed — RLS on, everything revoked, no policy and no gran
 function anywhere names the three server-only ones. `syncRpcParity` holds every upsert in file 4 to
 #91's overlay of the pushed keys on the held row, and `pull_changes` to the region list.
 
+\#56 gave `siteResearchParity` one named exception. Research's facts and notes were made for the admin, so
+the rule that no function but `erase_place` may name `dive_site_facts` or `dive_site_review_notes` now admits
+file 13's `admin_*` functions (`20260902091200_admin.sql`), on the condition the test checks for each: its body
+calls `public.require_admin()` first, and it is granted to `authenticated` and nobody else. The list of those
+functions is `ADMIN_CALLABLE` in `functionGrantsParity.test.ts`, mirrored by `test.admin_calls()` in
+`supabase/tests/function_grants.sql`; a function file 13 adds belongs on both, and the first test that sees it
+missing from one fails. The tables stay closed — RLS on, everything revoked, no policy — and `schemaParity`
+holds `admins` to the same shape (`POSTGRES_ONLY_TABLES`, `CLOSED_TABLES`, and an account-deletion entry: its
+rows go with the account).
+
 \#93 adds one check, and the ones above learned its two columns. The check is in `syncRpcParity`: on
 `dive_sites` and `dive_centers`, file 3 grants a signed-in diver SELECT on the whole table and INSERT
 and UPDATE column by column, and the INSERT columns are exactly the ones `push_changes` inserts, the
@@ -2105,7 +2115,9 @@ functions (#60): every function a file creates is revoked in that file from `pub
 by name, no revoke on a function names fewer roles, in a file or in this README's `sql` blocks, and the
 only functions granted to `anon`, across all the files, are a guest's fourteen — file 4's download and
 the three functions it renders rows with, file 6's three catalogue reads and their six helpers, and file
-9's `site_details` — and to `authenticated` those and a diver's sixteen. A paste grants nothing off those
+9's `site_details` — and to `authenticated` those, a diver's eighteen (`caller_is_admin` among them) and, since #56, the admin's twenty-three
+`admin_*` functions (`ADMIN_CALLABLE`: a function granted to `authenticated` and missing from it fails the exact grant
+set, as one granted to `anon` and missing from the guest's list does). A paste grants nothing off those
 lists, and nothing, in a file or a paste, grants in bulk, as a default or on a routine or procedure. A
 second reader counts each file's `create function` lines, all of them in `public`, so a function the
 first reader missed fails too. Each file's own suite still pins its grants. That the revokes take EXECUTE away, with

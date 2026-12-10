@@ -21,7 +21,7 @@
 --                          owner: no client role writes the suggestion tables; a suspended diver's
 --                          (#57) files nothing and is only their own version
 --   approve_place, reject_place, merge_place, apply_place_edit, reject_place_edit, erase_place
---                          the admin's six actions, run in Studio until #56 — granted to nobody;
+--                          the admin's six actions, run in Studio and, since #56, through file 13's wrappers — granted to nobody;
 --                          since #57 `apply_place_edit` writes through file 12's `edit_place`, a
 --                          merge closes the merged place's reports and an erase deletes them
 --   review_queue           (in file 12, with the tables it reads) the view the admin works from;
@@ -424,13 +424,14 @@ end;
 $$;
 
 
--- ─── The admin's functions (Studio, until #56) ───────────────────────────────────────────
+-- ─── The admin's functions (Studio, and #56's wrappers) ──────────────────────────────────
 --
 -- One function per action, each taking the kind (`site` or `centre`, anything else 22023) and
 -- run as its owner: they write the review columns no client role is granted, and the status
--- trigger hands the owner's writes back untouched, so what they write stands. Nothing marks the
--- admin in the database: EXECUTE is revoked from every client role and granted to nobody, so
--- only the owner — Studio — can run them; #56 decides how a signed-in admin reaches them.
+-- trigger hands the owner's writes back untouched, so what they write stands. EXECUTE is revoked
+-- from every client role and granted to nobody, so only the owner — Studio — can run them; since
+-- #56 a signed-in admin reaches them through file 13's `admin_*` wrappers, which run them as the
+-- owner after `require_admin`, and this file does not change.
 --
 -- Each stamps `updated_at = now()` on every row it changes, a suggestion included: phones pull
 -- by `updated_at`, and an approval nobody stamped would never reach them. A refusal says why:

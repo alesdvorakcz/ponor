@@ -1,5 +1,5 @@
-// The curated region list (#91) — `ponor-research/regions.json`, the master copy until #56's admin
-// area exists — and what loading it into `dive_regions` changes (#76 step 3).
+// The curated region list (#91) — `ponor-research/regions.json`, the master copy (the admin area, #56, does not
+// edit regions) — and what loading it into `dive_regions` changes (#76 step 3).
 //
 // Every phone pulls `dive_regions` whole, so a region is upserted only when it changed, and one that
 // left the file is retired with `deleted_at` (never deleted: a phone that pulled it would keep it for
