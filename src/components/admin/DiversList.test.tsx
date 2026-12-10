@@ -43,6 +43,30 @@ describe('DiversListView', () => {
     expect(screen.getByText('214 accounts · 9 trusted · 1 suspended')).toBeTruthy();
   });
 
+  it('searches by address once the typing pauses, trimmed, and lists all again when it is blank', async () => {
+    (fetchDivers as jest.Mock).mockResolvedValue(aDiverPage());
+    await open();
+    const field = screen.getByLabelText('Find a diver by address');
+    await fireEvent.changeText(field, ' a');
+    await fireEvent.changeText(field, ' ana ');
+    await waitFor(() =>
+      expect(fetchDivers).toHaveBeenCalledWith({}, { filter: 'all', query: 'ana', limit: DIVERS_PAGE, offset: 0 }),
+    );
+    expect((fetchDivers as jest.Mock).mock.calls.filter(([, args]) => args.query !== null)).toHaveLength(1);
+    await fireEvent.changeText(field, '  ');
+    await waitFor(() => expect(fetchDivers).toHaveBeenLastCalledWith({}, { filter: 'all', query: null, limit: DIVERS_PAGE, offset: 0 }));
+  });
+
+  it('keeps the accounts figure of the whole list while a search narrows it', async () => {
+    (fetchDivers as jest.Mock).mockImplementation(async (_client, args) =>
+      args.query === null ? aDiverPage({ total: 214 }) : aDiverPage({ total: 2 }),
+    );
+    await open();
+    await fireEvent.changeText(screen.getByLabelText('Find a diver by address'), 'ana');
+    await waitFor(() => expect(fetchDivers).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('214 accounts · 9 trusted · 1 suspended')).toBeTruthy();
+  });
+
   it('draws a row as the sign-in address, the record, and a mark for a trusted or suspended diver', async () => {
     (fetchDivers as jest.Mock).mockResolvedValue(
       aDiverPage({

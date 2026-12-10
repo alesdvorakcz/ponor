@@ -2105,6 +2105,7 @@ export const en = {
       },
       divers: {
         title: 'Divers',
+        search: 'Find a diver by address',
         accounts_one: '{{count, figure}} account',
         accounts_other: '{{count, figure}} accounts',
         trustedCount: '{{count, figure}} trusted',

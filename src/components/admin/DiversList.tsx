@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View, useColorScheme } from 'react-native';
 
 import { fetchDivers, setTrustedAfter, type Diver, type DiverPage } from '../../cloud/admin';
 import type { AdminItemRef } from '../../domain/adminRoute';
@@ -42,30 +42,34 @@ interface Request {
   append: boolean;
 }
 
-/** What one read answered, and the filter it was asked under. */
+/** What one read answered, and the filter and search it was asked under. */
 interface Answer {
   page: DiverPage;
   filter: DiverFilter;
+  query: string | null;
 }
 
 /** A window of divers in consecutive calls of at most what the server gives, folded into one page. */
 async function fetchWindow(
   client: SupabaseClient,
-  args: { filter: DiverFilter; limit: number; offset: number },
+  args: { filter: DiverFilter; query: string | null; limit: number; offset: number },
 ): Promise<Answer> {
   let asked = Math.min(args.limit, SERVER_MAX);
-  let page = await fetchDivers(client, { ...args, query: null, limit: asked });
+  let page = await fetchDivers(client, { ...args, limit: asked });
   const items = [...page.items];
   // A full page means there may be more; a short one is the end of the list.
   while (items.length < args.limit && page.items.length === asked) {
     asked = Math.min(args.limit - items.length, SERVER_MAX);
-    const next = await fetchDivers(client, { ...args, query: null, offset: args.offset + items.length, limit: asked });
+    const next = await fetchDivers(client, { ...args, offset: args.offset + items.length, limit: asked });
     if (next.items.length === 0) break;
     items.push(...next.items);
     page = next;
   }
-  return { page: { ...page, items }, filter: args.filter };
+  return { page: { ...page, items }, filter: args.filter, query: args.query };
 }
+
+/** How long the typing pauses before the search is asked (the Places list's). */
+const DEBOUNCE_MS = 250;
 
 const FIRST: Request = { offset: 0, limit: DIVERS_PAGE, append: false };
 
@@ -114,6 +118,9 @@ export function DiversListView({ ctx }: { ctx: AdminSlotContext }) {
   const styles = makeStyles(resolveScheme(useColorScheme()));
   const act = useAdminAct();
   const [filter, setFilter] = useState<DiverFilter>('all');
+  const [text, setText] = useState('');
+  const [typed, setTyped] = useState('');
+  const typedRef = useRef('');
   const [request, setRequest] = useState<Request>(FIRST);
   const [shown, setShown] = useState<Shown>({ from: null, rows: [], meta: null, accounts: null });
   const [seenVersion, setSeenVersion] = useState(ctx.version);
@@ -131,8 +138,8 @@ export function DiversListView({ ctx }: { ctx: AdminSlotContext }) {
   }
 
   const query = useAdminQuery(
-    (client) => fetchWindow(client, { filter, limit: request.limit, offset: request.offset }),
-    [filter, request.offset, request.limit, ctx.version, round],
+    (client) => fetchWindow(client, { filter, query: typed === '' ? null : typed, limit: request.limit, offset: request.offset }),
+    [filter, typed, request.offset, request.limit, ctx.version, round],
   );
 
   // Fold a new answer into the rows: after the ones already there, or instead of them.
@@ -140,7 +147,7 @@ export function DiversListView({ ctx }: { ctx: AdminSlotContext }) {
     const { page } = query.data;
     const have = new Set(shown.rows.map((row) => row.userId));
     const rows = request.append ? [...shown.rows, ...page.items.filter((row) => !have.has(row.userId))] : page.items;
-    setShown({ from: page, rows, meta: page, accounts: query.data.filter === 'all' ? page.total : shown.accounts });
+    setShown({ from: page, rows, meta: page, accounts: query.data.filter === 'all' && query.data.query === null ? page.total : shown.accounts });
   }
 
   const narrow = (next: DiverFilter) => {
@@ -148,6 +155,19 @@ export function DiversListView({ ctx }: { ctx: AdminSlotContext }) {
     setRequest(FIRST);
     setShown((before) => ({ ...before, rows: [] }));
   };
+
+  // The search is asked once the typing pauses; a new search starts the list over, as a new chip does.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const next = text.trim();
+      if (typedRef.current === next) return;
+      typedRef.current = next;
+      setTyped(next);
+      setRequest(FIRST);
+      setShown((before) => ({ ...before, rows: [] }));
+    }, DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [text]);
 
   /** Asks again for every row loaded, under the same filter, and keeps the rows until the answer comes. */
   const refresh = () => {
@@ -221,6 +241,16 @@ export function DiversListView({ ctx }: { ctx: AdminSlotContext }) {
           <Text style={styles.adminStepperText}>{t('admin.divers.thresholdAfter')}</Text>
         </View>
         {line !== null && <AdminLine text={line} />}
+        <TextInput
+          style={styles.adminSearchInput}
+          value={text}
+          onChangeText={setText}
+          placeholder={t('admin.divers.search')}
+          accessibilityLabel={t('admin.divers.search')}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+        />
         <View style={styles.adminChips} accessibilityRole="toolbar" accessibilityLabel={t('admin.divers.filter')}>
           {FILTERS.map(({ filter: key, chip }) => {
             const on = filter === key;

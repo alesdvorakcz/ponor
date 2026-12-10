@@ -1839,6 +1839,7 @@ export const cs = {
       },
       divers: {
         title: 'Potápěči',
+        search: 'Najít potápěče podle adresy',
         accounts_one: '{{count, figure}} účet',
         accounts_few: '{{count, figure}} účty',
         accounts_many: '{{count, figure}} účtu',
