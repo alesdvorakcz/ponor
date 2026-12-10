@@ -2,7 +2,9 @@ import { isValidElement } from 'react';
 
 import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { renderAdminItem, renderAdminList } from './adminPanes';
+import { PlacePage } from './PlacePage';
 import { PlaceReview } from './PlaceReview';
+import { PlacesListView } from './PlacesList';
 import { ReportReview } from './ReportReview';
 import { ResearchListView } from './ResearchList';
 import { ResearchNoteReview } from './ResearchNote';
@@ -38,6 +40,13 @@ describe('the area’s panes', () => {
     const pane = renderAdminItem(ctx({ view: 'research', item: { kind: 'note', id: 'n', siteId: 's' } }));
     expect(isValidElement(pane) && pane.type).toBe(ResearchNoteReview);
     expect(renderAdminItem(ctx({ view: 'research' }))).toBeNull();
+  });
+  it('mounts Places’ list, and a place’s page for an opened page', () => {
+    const list = renderAdminList(ctx({ view: 'places' }));
+    expect(isValidElement(list) && list.type).toBe(PlacesListView);
+    const pane = renderAdminItem(ctx({ view: 'places', item: { kind: 'place-page', placeKind: 'center', id: 'x' } }));
+    expect(isValidElement(pane) && pane.type).toBe(PlacePage);
+    expect(renderAdminItem(ctx({ view: 'waiting', item: { kind: 'place-page', placeKind: 'site', id: 'x' } }))).toBeNull();
   });
   it('mounts nothing for a view or an item that has no pane yet', () => {
     expect(renderAdminList(ctx({ view: 'divers' }))).toBeNull();

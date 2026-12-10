@@ -1,4 +1,4 @@
-import type { AdminPlace, QueueItem, ResearchNote, ResearchPage } from '../../cloud/admin';
+import type { AdminPlace, PlaceHit, QueueItem, ResearchNote, ResearchPage } from '../../cloud/admin';
 
 /** Test fixtures for the admin panes: invented places, divers and addresses only. */
 
@@ -105,6 +105,21 @@ export function aResearchPage(over: Partial<ResearchPage> = {}): ResearchPage {
       { country: 'GR', n: 222 },
     ],
     items: [aResearchNote()],
+    ...over,
+  };
+}
+
+export function aPlaceHit(over: Partial<PlaceHit> = {}): PlaceHit {
+  return {
+    kind: 'site',
+    id: SITE_ID,
+    name: 'Rt Example',
+    status: 'active',
+    country: 'HR',
+    position: { latitude: 43.0571, longitude: 16.2318 },
+    dives: 14,
+    creatorEmail: 'ana@example.com',
+    mergedIntoName: null,
     ...over,
   };
 }
