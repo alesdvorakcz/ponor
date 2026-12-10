@@ -2200,3 +2200,10 @@ after it. Before, the first column named the fourteen, the seven #60 is about an
 third answered **16**. After, it named the fourteen and `rls_auto_enable`, the second the sixteen, and the
 third answered **18**: as the section says, `rls_auto_enable` aside (it explains why). From here `anon` holds
 EXECUTE on no function of these files that is not a guest's.
+
+**The sixteenth run, 2026-12-10 (#57).** [Applying #57](#applying-57-to-a-project-that-already-has-files-111),
+pasted by the owner before its PR merged, as one script built from the PR's files: the `alter`, then files 11,
+6, 10 and 12 in one transaction. Before it he switched on `pg_cron` and `pg_net` and set up Vault in the
+dashboard. All five checks answered as the section says — the first **true, true, false**, the second both keys,
+the third the summary's job, the fourth **false, false, false**, and *Exposed schemas* lists `public` and
+`graphql_public` alone. Then the word list from his private repository, pasted whole.
