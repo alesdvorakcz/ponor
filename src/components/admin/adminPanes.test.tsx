@@ -2,6 +2,8 @@ import { isValidElement } from 'react';
 
 import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { renderAdminItem, renderAdminList } from './adminPanes';
+import { DiverPage } from './DiverPage';
+import { DiversListView } from './DiversList';
 import { PlacePage } from './PlacePage';
 import { PlaceReview } from './PlaceReview';
 import { PlacesListView } from './PlacesList';
@@ -48,9 +50,15 @@ describe('the area’s panes', () => {
     expect(isValidElement(pane) && pane.type).toBe(PlacePage);
     expect(renderAdminItem(ctx({ view: 'waiting', item: { kind: 'place-page', placeKind: 'site', id: 'x' } }))).toBeNull();
   });
-  it('mounts nothing for a view or an item that has no pane yet', () => {
-    expect(renderAdminList(ctx({ view: 'divers' }))).toBeNull();
+  it('mounts Divers’ list, and a diver’s page only under Divers', () => {
+    const list = renderAdminList(ctx({ view: 'divers' }));
+    expect(isValidElement(list) && list.type).toBe(DiversListView);
+    const pane = renderAdminItem(ctx({ view: 'divers', item: { kind: 'diver', id: 'x' } }));
+    expect(isValidElement(pane) && pane.type).toBe(DiverPage);
+    expect(renderAdminItem(ctx({ view: 'divers' }))).toBeNull();
+    expect(renderAdminItem(ctx({ view: 'waiting', item: { kind: 'diver', id: 'x' } }))).toBeNull();
+  });
+  it('mounts nothing for an item that has no pane', () => {
     expect(renderAdminItem(ctx({}))).toBeNull();
-    expect(renderAdminItem(ctx({ view: 'divers', item: { kind: 'diver', id: 'x' } }))).toBeNull();
   });
 });

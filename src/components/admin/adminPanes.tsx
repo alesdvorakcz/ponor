@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 
 import type { AdminSlotContext } from '../../screens/AdminScreen';
+import { DiverPage } from './DiverPage';
+import { DiversListView } from './DiversList';
 import { PlacePage } from './PlacePage';
 import { PlaceReview } from './PlaceReview';
 import { PlacesListView } from './PlacesList';
@@ -23,6 +25,8 @@ export function renderAdminList(ctx: AdminSlotContext): ReactNode {
       return <ResearchListView ctx={ctx} />;
     case 'places':
       return <PlacesListView ctx={ctx} />;
+    case 'divers':
+      return <DiversListView ctx={ctx} />;
     default:
       return null;
   }
@@ -34,6 +38,8 @@ export function renderAdminItem(ctx: AdminSlotContext): ReactNode {
   // A research note carries its site (`note:<siteId>:<noteId>`); the pane reads the site and finds the note.
   // A place's page (`page:<kind>:<id>`) is Places': the list opens it, and a merged place opens its survivor's.
   if (item.kind === 'place-page') return ctx.view === 'places' ? <PlacePage item={item} ctx={ctx} /> : null;
+  // A diver's page (`diver:<id>`) is Divers': the list opens it.
+  if (item.kind === 'diver') return ctx.view === 'divers' ? <DiverPage item={item} ctx={ctx} /> : null;
   if (ctx.view === 'research') return item.kind === 'note' ? <ResearchNoteReview item={item} ctx={ctx} /> : null;
   if (ctx.view !== 'waiting') return null;
   // A suggestion's or report's id is its edit id (`queueRef`); the panes find their queue row by it.

@@ -1,4 +1,4 @@
-import type { AdminPlace, PlaceHit, QueueItem, ResearchNote, ResearchPage } from '../../cloud/admin';
+import type { AdminPlace, Diver, DiverPage, PlaceHit, QueueItem, ResearchNote, ResearchPage } from '../../cloud/admin';
 
 /** Test fixtures for the admin panes: invented places, divers and addresses only. */
 
@@ -122,4 +122,32 @@ export function aPlaceHit(over: Partial<PlaceHit> = {}): PlaceHit {
     mergedIntoName: null,
     ...over,
   };
+}
+
+export const DIVER_ID = '0192f3c0-9999-7000-8000-000000000009';
+export const OTHER_DIVER_ID = '0192f3c0-aaaa-7000-8000-00000000000a';
+
+export function aDiver(over: Partial<Diver> = {}): Diver {
+  return {
+    userId: DIVER_ID,
+    email: 'ana.marin@example.com',
+    createdAt: '2026-10-14T09:00:00Z',
+    approved: 2,
+    published: 2,
+    inReview: 1,
+    notAdded: 0,
+    suggestions: 4,
+    suggestionsApplied: 3,
+    suggestionsOpen: 1,
+    reports: 1,
+    trust: null,
+    trusted: false,
+    suspendedAt: null,
+    note: null,
+    ...over,
+  };
+}
+
+export function aDiverPage(over: Partial<DiverPage> = {}): DiverPage {
+  return { total: 214, trusted: 9, suspended: 1, threshold: 3, items: [aDiver()], ...over };
 }

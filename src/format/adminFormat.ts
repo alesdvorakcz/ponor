@@ -51,6 +51,14 @@ export function shortDate(iso: string | null): string {
   return at.toLocaleDateString(activeLanguage() === 'cs' ? 'cs-CZ' : 'en-GB', { day: 'numeric', month: 'short' });
 }
 
+/** *14 Oct 2026* / *14. 10. 2026*: a day with its year, for when an account began. `''` for a time that cannot be read. */
+export function fullDate(iso: string | null): string {
+  if (iso === null) return '';
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  return at.toLocaleDateString(activeLanguage() === 'cs' ? 'cs-CZ' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 /** A distance from the server in metres, as the app words one (*120 m*, *1.4 km*). */
 export function distanceText(metres: number): string {
   return formatDistance((Number.isFinite(metres) ? Math.max(0, metres) : 0) / 1000, 'metric');

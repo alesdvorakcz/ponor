@@ -1526,6 +1526,19 @@ function build(scheme: ColorScheme) {
     adminChipLabelSelected: { color: theme.bg },
     adminChipCount: { fontFamily: fonts.mono, fontSize: 11, color: theme.fgMuted },
     adminChipCountSelected: { color: theme.bg },
+    // The divers list's threshold stepper: a bordered − number + box between two quiet phrases.
+    adminStepperRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingTop: 8 },
+    adminStepperBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: theme.border,
+      borderRadius: 10,
+    },
+    adminStepperButton: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+    adminStepperGlyph: { fontFamily: fonts.sans, fontSize: 18, color: theme.fg },
+    adminStepperValue: { minWidth: 28, textAlign: 'center', fontFamily: fonts.mono, fontSize: 14, color: theme.fg },
+    adminStepperText: { fontFamily: fonts.sans, fontSize: 14, color: theme.fgMuted },
     adminRow: {
       minHeight: 48,
       paddingHorizontal: 16,
