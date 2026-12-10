@@ -263,7 +263,7 @@ type StyleName = keyof Styles;
  * **Every › and ↗, and the row that lays it out** (#5). A mark stands 10 pt after its text in a
  * row (`pageMark`/`outsideMark` carry the 10); where the row's own `gap` already spaces its
  * children, the wrapper takes the gap back, so it is 10 and not 22. A line-size mark stands 6 after
- * a pill's or a mono line's words — 2 past the *Region* pill's own 8 gap, as the board draws it.
+ * a pill's or a mono line's words — inside every pill alike, the *Region* pill's own 8 gap taken back.
  */
 const MARK_HOSTS: readonly {
   file: string;
@@ -285,8 +285,8 @@ const MARK_HOSTS: readonly {
   { file: 'src/screens/SettingsScreen.tsx', row: 'settingsGearRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/screens/SettingsScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
   { file: 'src/screens/SettingsScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
-  { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPill', wrapper: 'regionPillMark', size: 'line', after: 10 },
-  { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPillNameRow', wrapper: 'regionPillMark', size: 'line', after: 10, shared: true },
+  { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPill', wrapper: 'regionPillMark', size: 'line', after: 6 },
+  { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPillNameRow', wrapper: 'regionPillMark', size: 'line', after: 6, shared: true },
   { file: 'src/screens/MapScreen.tsx', row: 'mapDirectoryActionPill', size: 'line', after: 6 },
   { file: 'src/components/MapCard.tsx', row: 'detailMapCard', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/components/FillInCard.tsx', row: 'detailFillCard', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },

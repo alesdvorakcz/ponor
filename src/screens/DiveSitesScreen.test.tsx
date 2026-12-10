@@ -499,6 +499,28 @@ describe('the marks in the directory (#5)', () => {
     expect(allMarksIn(labelled(chosen, 'Show every region'))).toHaveLength(0);
   });
 
+  // A mark on an inverted control takes that control's own ink (§0.6), `actionFg` at 0.7 as the
+  // value pill's source word does; on the plain pill it stays the row's muted ink.
+  it('inks the chosen pill’s › in the pill’s own ink, the plain pill’s in fgMuted', async () => {
+    mockUseDiveSites.mockReturnValue(catalogueState(sites()));
+    const plain = await show();
+    const [muted] = marksIn(labelled(plain, 'Region: All'), 'row-mark-page');
+    const mutedStyle = StyleSheet.flatten(muted!.props.style as never) as Record<string, unknown>;
+    expect(mutedStyle).toMatchObject({ borderRightColor: theme.fgMuted, borderBottomColor: theme.fgMuted });
+    expect(mutedStyle.opacity).toBeUndefined();
+    await cleanup();
+
+    mockParams.mockReturnValue({ region: 'r-red' });
+    const chosen = await show();
+    const [inverted] = marksIn(labelled(chosen, 'Region: Red Sea'), 'row-mark-page');
+    expect(StyleSheet.flatten(inverted!.props.style as never)).toMatchObject({
+      borderRightColor: theme.actionFg,
+      borderBottomColor: theme.actionFg,
+      opacity: 0.7,
+    });
+    expect(unexpectedGraphics(chosen, 'light')).toHaveLength(0);
+  });
+
   // A page that is one list opens the thing on every row, and says so by being one (pick 2 B).
   it('leaves the site rows unmarked', async () => {
     mockUseDiveSites.mockReturnValue(catalogueState(sites()));

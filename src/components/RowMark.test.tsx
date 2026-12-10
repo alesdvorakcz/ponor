@@ -79,3 +79,31 @@ it('paints nothing outside the palette', async () => {
     expect(unexpectedGraphics(t, scheme)).toHaveLength(0);
   }
 });
+
+// A mark on an inverted control takes that control's own ink (§0.6: a mark inverts with its chip
+// instead of vanishing on it) — `actionFg` at 0.7, as the value pill's source word does.
+it.each(['dark', 'light'] as const)('draws in the inverted ink on an inverted control (%s)', async (scheme) => {
+  const theme = themeFor(scheme);
+  const t = await render(
+    <View>
+      <RowMark kind="page" size="line" ink="inverted" scheme={scheme} />
+      <RowMark kind="out" ink="inverted" scheme={scheme} />
+    </View>,
+  );
+  expect(flat(screen.getByTestId('row-mark-page', { includeHiddenElements: true }).props.style)).toMatchObject({
+    borderRightColor: theme.actionFg,
+    borderBottomColor: theme.actionFg,
+    opacity: 0.7,
+  });
+  const out = screen.getByTestId('row-mark-out', { includeHiddenElements: true });
+  expect(flat(out.props.style).opacity).toBe(0.7);
+  expect(paintOf(t.root!.queryAll((n) => n.type === 'RNSVGPath')[0]!, 'stroke')).toBe(paint(theme.actionFg));
+  expect(unexpectedGraphics(t, scheme)).toHaveLength(0);
+});
+
+it('stays in fgMuted unless told otherwise', async () => {
+  await render(<RowMark kind="page" size="line" scheme="light" />);
+  const style = flat(screen.getByTestId('row-mark-page', { includeHiddenElements: true }).props.style);
+  expect(style.borderRightColor).toBe(themeFor('light').fgMuted);
+  expect(style.opacity).toBeUndefined();
+});

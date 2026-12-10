@@ -226,9 +226,10 @@ export default function DiveSitesScreen() {
  * again — and its own × (a 48 pt box) that clears the route's `region` param. A long name gives way
  * to the × on one line (it truncates; the × keeps its 48 pt target).
  *
- * **Both say they open a page** (#5): the line-size › after *All*, and after the name before its ×,
- * which clears in place and carries none. Held, the plain pill — `surface` already — fills `border`;
- * the inverted halves dim, as every inverted control does.
+ * **Both say they open a page** (#5): the line-size › 6 after *All*, and after the name before its ×,
+ * which clears in place and carries none — in the muted ink on the plain pill, in the pill's own
+ * inverted ink on the chosen one (a mark inverts with its control, §0.6). Held, the plain pill —
+ * `surface` already — fills `border`; the inverted halves dim, as every inverted control does.
  */
 function RegionPill({
   regionName,
@@ -241,9 +242,9 @@ function RegionPill({
   styles: Styles;
 }) {
   const open = () => router.push('/regions');
-  const mark = (
+  const mark = (ink: 'muted' | 'inverted') => (
     <View style={styles.regionPillMark}>
-      <RowMark kind="page" size="line" scheme={scheme} />
+      <RowMark kind="page" size="line" ink={ink} scheme={scheme} />
     </View>
   );
   if (regionName === null) {
@@ -259,7 +260,7 @@ function RegionPill({
             <View style={pressedStyle(styles, 'card', styles.regionPill)(state)}>
               <Text style={styles.regionPillLabel}>{t('site.region')}</Text>
               <Text style={styles.regionPillValue}>{t('site.regionAll')}</Text>
-              {mark}
+              {mark('muted')}
             </View>
           )}
         </Pressable>
@@ -280,7 +281,7 @@ function RegionPill({
             <Text style={styles.regionPillNameText} numberOfLines={1}>
               {regionName}
             </Text>
-            {mark}
+            {mark('inverted')}
           </View>
         </Pressable>
         <Pressable
