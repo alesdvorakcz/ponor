@@ -3359,8 +3359,8 @@ function build(scheme: ColorScheme) {
      *
      * A row that opens a page (a paired *Site* or *Centre*) is this same row, as a `Pressable`:
      * 48 is §0.5's floor, so it needs nothing added. A taller variant for those rows was tried and
-     * dropped on the owner's call — on the device it read as uneven spacing, not as a cue; what
-     * says "this opens a page" is issue #5's (DESIGN.md §10).
+     * dropped on the owner's call — on the device it read as uneven spacing, not as a cue; since
+     * #5 what says "this opens a page" is the › after the value (`detailRowMark`, DESIGN.md §0.6).
      */
     detailRow: {
       flexDirection: 'row',

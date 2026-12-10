@@ -299,9 +299,9 @@ it('announces the tag as a word, not as punctuation', async () => {
   expect(tag?.props?.accessibilityLabel).toBe('cleared');
 });
 
-// §0.6 gives the empty row's slot to the unit ("so the row still says what belongs in it") and
-// M1h gives it to the tag when the diver emptied the field on purpose. One slot, one thing in
-// it: `kg` beside *Not set · cleared* is two competing claims about a row simply empty, and the hint
+// Since #5 an empty row's slot reads *Not set* at rest and the unit once the diver is in it (§0.6),
+// and M1h gives it to the tag when the diver emptied the field on purpose. One slot, one thing in
+// it: `kg` beside *Not set · cleared* is two competing claims about a row simply empty, and the unit
 // comes back the moment the diver types, which is the moment it is useful again.
 it('drops the unit hint while the row is saying it was cleared, and not otherwise', async () => {
   const cleared = await render(

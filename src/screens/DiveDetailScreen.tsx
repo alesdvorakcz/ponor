@@ -347,8 +347,8 @@ function Row({
   // between the *Site* and *Centre* rows where a press was swallowed; M3k gave it §0.5's floor,
   // and since #3 every row on this screen is the canvas's 48, so the floor is simply the row. A
   // taller pressable row was tried as the cue for "this opens a page" and read as uneven spacing
-  // on the device; that cue is issue #5's. The announcement says what pressing does rather than
-  // what the row is called, Settings' rule for every row that opens something.
+  // on the device; since #5 the cue is the › after the value (§0.6). The announcement says what
+  // pressing does rather than what the row is called, Settings' rule for every row that opens something.
   if (info !== undefined) {
     return <ExplainedRow label={label} value={value} mark={mark} info={info} styles={styles} contents={contents} />;
   }

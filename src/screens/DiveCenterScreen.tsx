@@ -530,9 +530,10 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
  * nothing is the dead control §0.6 objects to four separate times, and guessing a scheme on
  * another diver's behalf invents a fact about somebody else's shop.
  *
- * A pressable row ends in ↗ (#5): it opens outside Ponor (maps, the dialler, mail, the browser). It announces what a press will do (`Call +385 21 555 0123`,
- * `Open <address>`) rather than the text alone — §0.6's rule for every navigation row on
- * Settings, where "a row announced as a bare name says nothing about where a tap would land".
+ * A pressable row ends in ↗ (#5): it opens outside Ponor — maps, the dialler, mail, the browser.
+ * It announces what a press will do (`Call +385 21 555 0123`, `Open <address>`) rather than the
+ * text alone — §0.6's rule for every navigation row on Settings, where "a row announced as a
+ * bare name says nothing about where a tap would land".
  *
  * **`under`** (#55): `FactRow`'s slot — the line saying the field is the diver's own. It stands after
  * the link, never inside it: a control inside a link is one a screen reader cannot reach, and a press

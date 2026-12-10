@@ -10,7 +10,7 @@ import { FormField } from '../components/FormField';
 import { FormGroup } from '../components/FormGroup';
 import { RevealingScrollView } from '../components/FormReveal';
 import { OptionChips } from '../components/OptionChips';
-import { RowMark, type RowMarkKind } from '../components/RowMark';
+import { RowMark } from '../components/RowMark';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
 import { TokenChips } from '../components/TokenChips';
 import { drawnIcon } from '../components/ConditionIcon';
@@ -1406,7 +1406,7 @@ function PositionRow({
   meta: string;
   busy: boolean;
   onPress: () => void;
-  mark?: RowMarkKind;
+  mark?: 'page' | 'out';
 }) {
   return (
     <Pressable

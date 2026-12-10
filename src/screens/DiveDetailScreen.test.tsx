@@ -2253,8 +2253,8 @@ describe('the marks on the dive detail (#5)', () => {
  *
  * M3k gave the *Site* and *Centre* rows §0.5's floor and left the facts dense, and #3 first kept
  * a difference at 64 against 48. On the simulator the taller rows read as uneven spacing rather
- * than as a cue, so the owner took the canvas's one height; what says a row opens a page is
- * issue #5's to settle, not a height. The rows that navigate still clear the floor — at 48 the
+ * than as a cue, so the owner took the canvas's one height; what says a row opens a page is,
+ * since #5, the › after its value, not a height. The rows that navigate still clear the floor — at 48 the
  * floor IS the row — and `styles.test.ts`'s sweep over every `Pressable` is what keeps them there.
  *
  * Asked of what each row RESOLVES to (`StyleSheet.flatten`, the merge React Native itself makes
