@@ -88,7 +88,7 @@ export function ReportReview({ item, ctx }: { item: EditRef; ctx: AdminSlotConte
 
   /** Words a refusal; a `changed` one looks at the queue again first. */
   async function explain(which: 'clean' | 'hide' | 'dismiss' | 'close', refusal: AdminRefusal) {
-    const said = (why: 'closed' | 'changed') => t(`admin.report.notDone.${which}`, { why: t(`admin.report.why.${why}`) });
+    const said = (why: 'closed' | 'changed' | 'hidden' | 'merged') => t(`admin.report.notDone.${which}`, { why: t(`admin.report.why.${why}`) });
     if (refusal === 'gone') return leave(refusalText('gone'));
     if (refusal !== 'changed') {
       setLine(refusalText(refusal));
@@ -97,7 +97,12 @@ export function ReportReview({ item, ctx }: { item: EditRef; ctx: AdminSlotConte
     }
     const fresh = await attempt(act, (client) => findQueued(client, 'report', item.id));
     if (fresh.kind === 'refused' && fresh.refusal === 'gone') return leave(said('closed'));
-    setLine(fresh.kind === 'refused' ? refusalText(fresh.refusal) : said('changed'));
+    const status = fresh.kind === 'done' ? fresh.value?.placeStatus : null;
+    setLine(
+      fresh.kind === 'refused'
+        ? refusalText(fresh.refusal)
+        : said(status === 'hidden' || status === 'merged' ? status : 'changed'),
+    );
     setMode('none');
     query.reload();
   }

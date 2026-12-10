@@ -189,11 +189,22 @@ const rawOf = (value: unknown): string | null => {
 
 function cellOf(kind: PlaceKind, field: string, source: Readonly<Record<string, unknown>>): CompareCell {
   if (field === 'name') return { text: TEXT(source.name) };
-  const row = fieldRows(kind, field === 'position' ? { latitude: source.latitude, longitude: source.longitude } : { [field]: source[field] }).find(
+  const isPosition = field === 'position';
+  const row = fieldRows(kind, isPosition ? { latitude: source.latitude, longitude: source.longitude } : { [field]: source[field] }).find(
     (candidate) => candidate.field === field,
   );
-  if (row === undefined) return { text: null };
-  return row.depth !== undefined ? { text: null, depth: row.depth } : { text: row.text };
+  if (row !== undefined) return row.depth !== undefined ? { text: null, depth: row.depth } : { text: row.text };
+  // A known field this build cannot word (a negative depth, a year that is not a number, half a position): its raw value, not a dash.
+  if (isPosition) {
+    const parts = [source.latitude, source.longitude].map(rawOf);
+    return { text: parts.every((part) => part === null) ? null : parts.map((part) => part ?? '—').join(', ') };
+  }
+  return { text: rawOf(source[field]) };
+}
+
+/** The place's value of one field (`position` takes the pair) worded read-only, as the suggestion's table words it. */
+export function nowCell(kind: PlaceKind, field: string, source: Readonly<Record<string, unknown>>): CompareCell {
+  return cellOf(kind, field, source);
 }
 
 /**

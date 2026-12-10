@@ -153,7 +153,7 @@ describe('SuggestionReview', () => {
     expect(screen.getByText('From ana@example.com · 2 days ago')).toBeTruthy();
     expect(screen.getByText('The wall goes deeper than that.')).toBeTruthy();
     expect(screen.getByText('Diver’s note')).toBeTruthy();
-    expect(screen.getByText('4 suggestions before · 3 applied')).toBeTruthy();
+    expect(screen.getByText('4 suggestions before · applied: 3')).toBeTruthy();
   });
 
   it('names a late edit by its creator, with the board’s line', async () => {
@@ -172,6 +172,17 @@ describe('SuggestionReview', () => {
     expect(screen.queryByText(/^From /u)).toBeNull();
     expect(screen.queryByText('Diver’s note')).toBeNull();
     expect(fetchDiver).not.toHaveBeenCalled();
+  });
+
+  it('says what was sent before in Czech without an agreement to break', async () => {
+    setActiveLanguage('cs');
+    (fetchDiver as jest.Mock).mockResolvedValue({ ...DIVER, suggestions: 5, suggestionsOpen: 1, suggestionsApplied: 1 });
+    await open();
+    expect(screen.getByText('Dříve 4 návrhy · použito: 1')).toBeTruthy();
+    await cleanup();
+    (fetchDiver as jest.Mock).mockResolvedValue({ ...DIVER, suggestions: 11, suggestionsOpen: 1, suggestionsApplied: 1 });
+    await open();
+    expect(screen.getByText('Dříve 10 návrhů · použito: 1')).toBeTruthy();
   });
 
   it('says the kicker in Czech', async () => {
@@ -266,19 +277,23 @@ describe('SuggestionReview', () => {
       expect(screen.getByText(/^Applied\./u)).toBeTruthy();
     });
 
-    it('leaves out a key the suggestion did not name, even if the admin touched it', async () => {
+    it('draws Field · Now · Yours for exactly the suggestion’s keys, with no control for another field', async () => {
       await open();
       await fireEvent.press(screen.getByLabelText('Change, then apply'));
-      await fireEvent.changeText(screen.getByLabelText('Name'), 'Another name');
+      expect(screen.getByText('Yours')).toBeTruthy();
+      expect(screen.getByText('Now')).toBeTruthy();
+      expect(screen.getByText('A wall.')).toBeTruthy();
+      expect(screen.queryByLabelText('Name')).toBeNull();
+      expect(screen.queryByLabelText('Country')).toBeNull();
+      expect(screen.getByLabelText('Description')).toBeTruthy();
+    });
+
+    it('keeps Apply your values disabled until a Yours value differs from the diver’s', async () => {
+      await open();
+      await fireEvent.press(screen.getByLabelText('Change, then apply'));
+      expect(screen.getByLabelText('Apply your values').props.accessibilityState.disabled).toBe(true);
       await fireEvent.changeText(screen.getByLabelText('Description'), 'Mine');
-      await fireEvent.press(screen.getByLabelText('Apply your values'));
-      await waitFor(() =>
-        expect(applyEdit).toHaveBeenCalledWith({}, 'site', EDIT_ID, {
-          max_depth_m: 42,
-          entry: ['boat', 'shore'],
-          description: 'Mine',
-        }),
-      );
+      expect(screen.getByLabelText('Apply your values').props.accessibilityState.disabled).toBe(false);
     });
 
     it('Cancel goes back to the table', async () => {

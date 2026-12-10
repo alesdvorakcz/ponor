@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Text, TextInput, View, useColorScheme } from 'react-native';
 
 import { t, useT } from '../../i18n';
-import type { FieldRow } from '../../format/adminFormat';
+import type { CompareCell, FieldRow } from '../../format/adminFormat';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { DepthValue } from '../DepthValue';
@@ -125,4 +125,18 @@ export function AdminNoteField({
       {children}
     </View>
   );
+}
+
+/** One side of a *Field · Now · Suggested* row: a depth in its band, words, or a dash. */
+export function CompareCellView({ cell, muted }: { cell: CompareCell; muted?: boolean }) {
+  const scheme = resolveScheme(useColorScheme());
+  const styles = makeStyles(scheme);
+  if (cell.depth !== undefined) {
+    return (
+      <View style={{ flex: 1, alignItems: 'flex-start' }}>
+        <DepthValue metres={cell.depth} scheme={scheme} units="metric" />
+      </View>
+    );
+  }
+  return <Text style={muted === true ? styles.adminFieldNow : styles.adminFieldValue}>{cell.text ?? t('admin.suggestion.none')}</Text>;
 }

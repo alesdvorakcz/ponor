@@ -15,7 +15,7 @@ import {
 } from '../../cloud/admin';
 import type { MapPoint } from '../../domain/mapSites';
 import type { PlaceKind } from '../../domain/placePicker';
-import { agoText, compareRows, placeName, shortDate, type CompareCell } from '../../format/adminFormat';
+import { agoText, compareRows, placeName, shortDate } from '../../format/adminFormat';
 import { METADATA_SEPARATOR, unnamedCenter, unnamedSite } from '../../format/display';
 import { useAdminAct } from '../../hooks/useAdminAct';
 import { useAdminQuery } from '../../hooks/useAdminQuery';
@@ -24,10 +24,9 @@ import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
-import { DepthValue } from '../DepthValue';
 import { AdminLine, refusalText } from './AdminLine';
 import { AdminMap } from './AdminMap';
-import { ClusterLabel, PaneHead } from './AdminRows';
+import { ClusterLabel, CompareCellView, PaneHead } from './AdminRows';
 import { attempt } from './attempt';
 import { PlaceEditor, suggestibleOf } from './PlaceEditor';
 
@@ -58,20 +57,6 @@ const pointOf = (fields: Readonly<Record<string, unknown>>): MapPoint | null => 
   const { latitude, longitude } = fields;
   return typeof latitude === 'number' && typeof longitude === 'number' ? { latitude, longitude } : null;
 };
-
-/** A cell of the table: a depth in its band colour, words, or a dash. */
-function Cell({ cell, muted }: { cell: CompareCell; muted?: boolean }) {
-  const scheme = resolveScheme(useColorScheme());
-  const styles = makeStyles(scheme);
-  if (cell.depth !== undefined) {
-    return (
-      <View style={{ flex: 1, alignItems: 'flex-start' }}>
-        <DepthValue metres={cell.depth} scheme={scheme} units="metric" />
-      </View>
-    );
-  }
-  return <Text style={muted === true ? styles.adminFieldNow : styles.adminFieldValue}>{cell.text ?? t('admin.suggestion.none')}</Text>;
-}
 
 /**
  * **A suggestion, as the board draws it** (#56): who sent it and what they have sent before, the map,
@@ -200,6 +185,8 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
             kind={item.placeKind}
             values={seed}
             nearby={place.nearby}
+            only={suggestedKeys}
+            compareWith={{ ...place.fields, ...(row.current ?? {}) }}
             busy={act.busy}
             saveLabel={t('admin.suggestion.applyYours')}
             onCancel={() => setChanging(false)}
@@ -221,8 +208,8 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
               {rows.map((entry) => (
                 <View key={entry.field} style={styles.adminFieldRow}>
                   <Text style={styles.adminFieldLabel}>{entry.label}</Text>
-                  <Cell cell={entry.now} muted />
-                  <Cell cell={entry.suggested} />
+                  <CompareCellView cell={entry.now} muted />
+                  <CompareCellView cell={entry.suggested} />
                 </View>
               ))}
             </View>

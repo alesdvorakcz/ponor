@@ -1,5 +1,5 @@
 import { setActiveLanguage } from '../i18n';
-import { ageOf, ageText, agoText, distanceText, fieldRows, placeName, shortDate } from './adminFormat';
+import { ageOf, ageText, agoText, distanceText, compareRows, fieldRows, placeName, shortDate } from './adminFormat';
 
 afterEach(() => setActiveLanguage('en'));
 
@@ -86,5 +86,21 @@ describe('placeName', () => {
     expect(placeName({ name: ' Rt ' })).toBe('Rt');
     expect(placeName({ name: '  ' })).toBeNull();
     expect(placeName({ name: 4 })).toBeNull();
+  });
+});
+
+describe('compareRows', () => {
+  it('shows the raw value of a known field it cannot word, not a dash', () => {
+    const rows = compareRows(
+      'site',
+      { max_depth_m: -3, wreck_sunk_year: 'long ago', latitude: 43.1 },
+      { max_depth_m: 'deep' },
+      {},
+    );
+    const byField = Object.fromEntries(rows.map((row) => [row.field, row]));
+    expect(byField.max_depth_m?.suggested.text).toBe('-3');
+    expect(byField.max_depth_m?.now.text).toBe('deep');
+    expect(byField.wreck_sunk_year?.suggested.text).toBe('long ago');
+    expect(byField.position?.suggested.text).toBe('43.1, —');
   });
 });

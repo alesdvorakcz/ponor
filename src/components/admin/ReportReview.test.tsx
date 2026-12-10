@@ -138,6 +138,18 @@ describe('ReportReview', () => {
       expect(screen.queryByLabelText('Clean the text')).toBeNull();
     });
 
+    it.each([
+      ['hidden', 'Not dismissed: the place was hidden meanwhile.'],
+      ['merged', 'Not dismissed: the place was merged into another meanwhile.'],
+    ])('a 55000 with the report still queued says the place was %s meanwhile', async (status, said) => {
+      (closeReport as jest.Mock).mockRejectedValue(refused('55000'));
+      await open();
+      (fetchQueue as jest.Mock).mockResolvedValue([report({ placeStatus: status })]);
+      await fireEvent.press(screen.getByLabelText('Dismiss'));
+      await waitFor(() => expect(screen.getByText(said)).toBeTruthy());
+      expect(screen.queryByText(/changed meanwhile/u)).toBeNull();
+    });
+
     it('P0002 says it is no longer there', async () => {
       (closeReport as jest.Mock).mockRejectedValue(refused('P0002'));
       const ctx = await open();

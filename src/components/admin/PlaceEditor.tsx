@@ -36,7 +36,9 @@ import { drawnIcon } from '../ConditionIcon';
 import { FormField } from '../FormField';
 import { OptionChips } from '../OptionChips';
 import { TokenChips } from '../TokenChips';
+import { type CompareCell, nowCell } from '../../format/adminFormat';
 import { AdminMap, neighbourMarks } from './AdminMap';
+import { CompareCellView } from './AdminRows';
 import { PlacingPane } from './PlacingPane';
 
 /**
@@ -98,6 +100,8 @@ export function suggestibleOf(kind: PlaceKind, fields: Readonly<Record<string, u
 const numberOf = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
 /** A server value drawn as text, for a key the build has no control for. */
+const nowRaw = (value: unknown): string | null => (value === null || value === undefined ? null : rawText(value));
+
 function rawText(value: unknown): string {
   if (typeof value === 'string') return value;
   return JSON.stringify(value) ?? '';
@@ -112,6 +116,8 @@ export function PlaceEditor({
   busy,
   line,
   nearby = [],
+  only,
+  compareWith,
 }: {
   kind: PlaceKind;
   /** The place's fields under the server's wire names, as `sync_site` renders them. */
@@ -125,11 +131,22 @@ export function PlaceEditor({
   line?: string;
   /** The place's neighbours, for the map card and the placing pane. */
   nearby?: readonly NearbyPlace[];
+  /** Wire names: controls only for these, and `onSave` sends only these (a suggestion's own keys). `latitude`/`longitude` stand for the position. */
+  only?: readonly string[];
+  /** With `only`: the place's values now, drawn read-only beside each control as *Field · Now · Yours*. */
+  compareWith?: Record<string, unknown>;
 }) {
   useT();
   const scheme = resolveScheme(useColorScheme());
   const styles = makeStyles(scheme);
-  const wires = useMemo(() => SUGGESTIBLE_WIRE_NAMES[kind].filter((wire) => wire !== 'latitude' && wire !== 'longitude'), [kind]);
+  const wires = useMemo(
+    () =>
+      SUGGESTIBLE_WIRE_NAMES[kind].filter(
+        (wire) => wire !== 'latitude' && wire !== 'longitude' && (only === undefined || only.includes(wire)),
+      ),
+    [kind, only],
+  );
+  const showsPosition = only === undefined || only.includes('latitude') || only.includes('longitude');
   // The values the editor opened on, once: a refetch under an open editor must not move what it measures against.
   const [opened] = useState(values);
   const [draft, setDraft] = useState<Draft>(() => Object.fromEntries(wires.map((wire) => [wire, toDraft(wire, values[wire])])));
@@ -158,8 +175,8 @@ export function PlaceEditor({
     edited[wire] = next;
     was[placeFieldKey(kind, wire)] = toWire(wire, toDraft(wire, opened[wire])) ?? null;
   }
-  if (toWire('name', draft.name) === null) invalid = true;
-  if (position !== null) {
+  if (wires.includes('name') && toWire('name', draft.name) === null) invalid = true;
+  if (position !== null && showsPosition) {
     edited.latitude = position.latitude;
     edited.longitude = position.longitude;
   }
@@ -168,7 +185,9 @@ export function PlaceEditor({
   const changed = fieldsUnlike(kind, edited, was as unknown as DiveSite);
   const canSave = !busy && !invalid && Object.keys(changed).length > 0;
 
-  const unknown = Object.keys(values).filter((key) => !SUGGESTIBLE_WIRE_NAMES[kind].includes(key));
+  const unknown = Object.keys(values).filter(
+    (key) => !SUGGESTIBLE_WIRE_NAMES[kind].includes(key) && (only === undefined || only.includes(key)),
+  );
 
   if (placing) {
     const start = position ?? marks[0]?.point ?? null;
@@ -322,9 +341,100 @@ export function PlaceEditor({
     />
   );
 
+  const buttons = (
+    <View style={styles.adminPlacingActions}>
+      <Pressable
+        style={pressedStyle(styles, 'pill', styles.action)}
+        onPress={() => onSave(changed)}
+        disabled={!canSave}
+        accessibilityRole="button"
+        accessibilityLabel={saveLabel}
+        accessibilityState={{ disabled: !canSave }}
+      >
+        <Text style={styles.actionLabel}>{saveLabel}</Text>
+      </Pressable>
+      <Pressable
+        style={pressedStyle(styles, 'pill', styles.secondaryAction)}
+        onPress={onCancel}
+        accessibilityRole="button"
+        accessibilityLabel={t('admin.dialog.cancel')}
+      >
+        <Text style={styles.secondaryActionLabel}>{t('admin.dialog.cancel')}</Text>
+      </Pressable>
+      <View style={{ flex: 1 }} />
+      {line !== undefined && <Text style={styles.adminHeadLine}>{line}</Text>}
+    </View>
+  );
+
+  if (only !== undefined) {
+    const controls: Record<string, ReactElement> = {
+      name: line_('name'),
+      country,
+      max_depth_m: figure('max_depth_m', 'decimal-pad', unitLabel('depth', 'metric')),
+      altitude_m: figure('altitude_m', 'numbers-and-punctuation', unitLabel('altitude', 'metric')),
+      water_body: choice('water_body', WATER_BODY_VALUES, (option) => formatWaterBody(option) ?? option, { layout: 'tiles', icon: drawnIcon('waterBody') }),
+      salinity: choice('salinity', SALINITY_VALUES, (option) => formatSalinity(option) ?? option),
+      entry: tokens('entry'),
+      site_types: tokens('site_types'),
+      suitable_for: choice('suitable_for', SUITABLE_FOR_VALUES, (option) => formatSuitableFor(option) ?? option),
+      wreck_name: line_('wreck_name'),
+      wreck_sunk_year: figure('wreck_sunk_year', 'number-pad'),
+      alt_names: otherNames,
+      description,
+      address: line_('address'),
+      opening_hours: line_('opening_hours'),
+      website: line_('website', { keyboardType: 'url', autoCapitalize: 'none' }),
+      email: line_('email', { keyboardType: 'email-address', autoCapitalize: 'none' }),
+      phone: line_('phone', { keyboardType: 'phone-pad' }),
+      services: tokens('services'),
+      agencies: tokens('agencies'),
+    };
+    const was_ = compareWith ?? {};
+    const nowOf = (wire: string) => nowCell(kind, wire, was_);
+    const compareRow = (key: string, rowLabel: string, now: CompareCell, yours: ReactElement) => (
+      <View key={key} style={styles.adminFieldRow}>
+        <Text style={styles.adminFieldLabel}>{rowLabel}</Text>
+        <CompareCellView cell={now} muted />
+        <View style={{ flex: 1 }}>{yours}</View>
+      </View>
+    );
+    return (
+      <View style={{ gap: 14 }}>
+        <View style={styles.adminCompareHead}>
+          <Text style={styles.adminCompareHeadFirst}>{t('admin.suggestion.field')}</Text>
+          <Text style={styles.adminCompareHeadCell}>{t('admin.suggestion.now')}</Text>
+          <Text style={styles.adminCompareHeadCell}>{t('admin.suggestion.yours')}</Text>
+        </View>
+        {wires.map((wire) => compareRow(wire, label(wire), nowOf(wire), controls[wire] ?? <View />))}
+        {showsPosition &&
+          compareRow(
+            'position',
+            label('position'),
+            nowOf('position'),
+            <View style={{ gap: 8 }}>
+              <Text style={styles.adminFieldMono}>
+                {formatCoordinates(position?.latitude ?? null, position?.longitude ?? null) ?? NO_FIGURE}
+              </Text>
+              {position !== null && (
+                <View style={styles.adminEditorMapCard}>
+                  <AdminMap kind={kind} pin={position} nearby={nearby} />
+                  {move(false)}
+                </View>
+              )}
+              {position === null && move(true)}
+            </View>,
+          )}
+        {unknown.map((key) =>
+          compareRow(key, key, { text: nowRaw(was_[key]) }, <Text style={styles.adminFieldValue}>{rawText(values[key])}</Text>),
+        )}
+        {buttons}
+      </View>
+    );
+  }
+
   return (
     <View style={{ gap: 14 }}>
-      {position !== null && (
+      {showsPosition && position !== null && (
         <View style={styles.adminEditorMapCard}>
           <AdminMap kind={kind} pin={position} nearby={nearby} />
           {move(false)}
@@ -364,28 +474,7 @@ export function PlaceEditor({
           <Text style={styles.adminFieldValue}>{rawText(values[key])}</Text>
         </View>
       ))}
-      <View style={styles.adminPlacingActions}>
-        <Pressable
-          style={pressedStyle(styles, 'pill', styles.action)}
-          onPress={() => onSave(changed)}
-          disabled={!canSave}
-          accessibilityRole="button"
-          accessibilityLabel={saveLabel}
-          accessibilityState={{ disabled: !canSave }}
-        >
-          <Text style={styles.actionLabel}>{saveLabel}</Text>
-        </Pressable>
-        <Pressable
-          style={pressedStyle(styles, 'pill', styles.secondaryAction)}
-          onPress={onCancel}
-          accessibilityRole="button"
-          accessibilityLabel={t('admin.dialog.cancel')}
-        >
-          <Text style={styles.secondaryActionLabel}>{t('admin.dialog.cancel')}</Text>
-        </Pressable>
-        <View style={{ flex: 1 }} />
-        {line !== undefined && <Text style={styles.adminHeadLine}>{line}</Text>}
-      </View>
+      {buttons}
     </View>
   );
 }
