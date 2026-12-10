@@ -378,6 +378,35 @@ export const cs = {
       rmv: 'RMV',
       trend: 'Trend',
       lastDive: 'Poslední ponor',
+      allTime: 'Celkově',
+      avgDepth: 'Prům. hloubka',
+      byBand: 'Ponory podle hloubky',
+      byCountry: 'Ponory podle zemí',
+      since: 'od {{date}}',
+      lastDiveToday: 'poslední ponor dnes',
+      lastDiveYesterday: 'poslední ponor včera',
+      lastDiveDaysAgo_one: 'poslední ponor před {{count, figure}} dnem',
+      lastDiveDaysAgo_few: 'poslední ponor před {{count, figure}} dny',
+      lastDiveDaysAgo_many: 'poslední ponor před {{count, figure}} dne',
+      lastDiveDaysAgo_other: 'poslední ponor před {{count, figure}} dny',
+      countryDives_one: 'ponor',
+      countryDives_few: 'ponory',
+      countryDives_many: 'ponoru',
+      countryDives_other: 'ponorů',
+      noMaxDepth_one: '{{count, figure}} ponor nemá zapsanou max. hloubku.',
+      noMaxDepth_few: '{{count, figure}} ponory nemají zapsanou max. hloubku.',
+      noMaxDepth_many: '{{count, figure}} ponoru nemá zapsanou max. hloubku.',
+      noMaxDepth_other: '{{count, figure}} ponorů nemá zapsanou max. hloubku.',
+      noCountry_one:
+        '{{count, figure}} ponor zatím nemá zemi. Země pocházejí z lokalit ve sdíleném katalogu.',
+      noCountry_few:
+        '{{count, figure}} ponory zatím nemají zemi. Země pocházejí z lokalit ve sdíleném katalogu.',
+      noCountry_many:
+        '{{count, figure}} ponoru zatím nemá zemi. Země pocházejí z lokalit ve sdíleném katalogu.',
+      noCountry_other:
+        '{{count, figure}} ponorů zatím nemá zemi. Země pocházejí z lokalit ve sdíleném katalogu.',
+      /** Screen-reader label of one depth-band row: the range, then its dive count. */
+      bandRow: '{{range}}: {{dives}}',
       nothingLogged: 'Zatím není co počítat. Zaznamenejte ponor a tohle se vyplní samo.',
       countriesUnknown:
         'Země pocházejí z lokalit ve sdíleném katalogu. Vyberte nebo přidejte lokalitu u ponoru a její země se sem započítá.',

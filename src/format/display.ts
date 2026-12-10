@@ -7,7 +7,7 @@ import { isCalendarDate, localDateToCalendarDate } from '../domain/datetime';
 // so a value import back the other way would be a real runtime cycle. This specifier is erased
 // at compile time, which is exactly what the two modules' split requires: the figures are
 // computed there and worded here, and only the shape of the answer crosses.
-import type { LogbookStats, RmvTrend } from '../domain/logbookStats';
+import type { CountryRow, LogbookStats, RmvTrend } from '../domain/logbookStats';
 // A type, on the same terms and for the same reason as `LogbookStats` above: `domain/
 // mapSites.ts` imports `diveSiteLabel` from this module (a map place is called what a dive row
 // calls it), so only the shape of its answer may come back the other way.
@@ -1259,11 +1259,23 @@ export function formatSurfaceInterval(minutes: number | null): string | null {
  * because what counts as an impossible value differs between them and only they can say.
  */
 function hoursAndMinutes(minutes: number): string {
+  return hoursAndMinutesParts(minutes)
+    .map((part) => `${part.value} ${part.unit}`)
+    .join(' ');
+}
+
+/**
+ * `hoursAndMinutes`' arithmetic, kept as its pieces for a screen that sets the numbers big and
+ * the units small (`formatTimeUnderwaterParts`). The string above is these parts joined, so the
+ * two cannot disagree about the shape.
+ */
+function hoursAndMinutesParts(minutes: number): { value: string; unit: string }[] {
   const total = Math.round(minutes);
-  if (total < 60) return `${total} min`;
+  if (total < 60) return [{ value: String(total), unit: 'min' }];
   const hours = Math.floor(total / 60);
   const mins = total % 60;
-  return mins === 0 ? `${hours} h` : `${hours} h ${mins} min`;
+  const hourPart = { value: String(hours), unit: 'h' };
+  return mins === 0 ? [hourPart] : [hourPart, { value: String(mins), unit: 'min' }];
 }
 
 /**
@@ -1288,6 +1300,60 @@ function hoursAndMinutes(minutes: number): string {
 export function formatTimeUnderwater(minutes: number | null): string | null {
   if (!isFiniteNumber(minutes) || minutes < 0) return null;
   return hoursAndMinutes(minutes);
+}
+
+/**
+ * `formatTimeUnderwater` as value and unit pieces — `96`/`h`, `12`/`min` — for a tile that sets
+ * the numbers large and the units small. Same guard, same arithmetic (`hoursAndMinutesParts`),
+ * so joining the pieces with spaces is `formatTimeUnderwater`'s string.
+ */
+export function formatTimeUnderwaterParts(minutes: number | null): { value: string; unit: string }[] | null {
+  if (!isFiniteNumber(minutes) || minutes < 0) return null;
+  return hoursAndMinutesParts(minutes);
+}
+
+/**
+ * **The line under the Stats title** — `since 14 Jun 2019 · last dive 12 days ago`. Either half
+ * stands alone when the other is unknown, and `null` when both are, so the caller draws no line
+ * rather than an empty one. A day count below zero or not finite counts as unknown, for the
+ * reason `formatDaysSince` refuses it. Today and yesterday get words; larger spans a plural.
+ */
+export function formatStatsLine(firstDate: string | null, daysSince: number | null): string | null {
+  const parts: string[] = [];
+  if (firstDate !== null) parts.push(t('stats.since', { date: formatDiveDate(firstDate) }));
+  if (isFiniteNumber(daysSince) && daysSince >= 0) {
+    const whole = Math.round(daysSince);
+    parts.push(
+      whole === 0
+        ? t('stats.lastDiveToday')
+        : whole === 1
+          ? t('stats.lastDiveYesterday')
+          : t('stats.lastDiveDaysAgo', { count: whole }),
+    );
+  }
+  return parts.length === 0 ? null : parts.join(METADATA_SEPARATOR);
+}
+
+/**
+ * The muted part of a country row after its count — `dives · deepest 41.2 m`. The noun alone
+ * (`countryDives`, declined for the count) because the count is set big beside it; the depth is
+ * left out when no dive there recorded one.
+ */
+export function formatCountryRest(row: CountryRow, system: UnitSystem): string {
+  const parts: string[] = [t('stats.countryDives', { count: row.dives })];
+  const deepest = formatDepth(row.deepestM, system);
+  if (deepest !== null) parts.push(t('figure.deepest', { depth: deepest }));
+  return parts.join(METADATA_SEPARATOR);
+}
+
+/** The sentence under the depth bands naming the dives that left no max depth to place. */
+export function formatNoMaxDepth(count: number): string {
+  return t('stats.noMaxDepth', { count });
+}
+
+/** The sentence under the country list naming the dives without one, and where one comes from. */
+export function formatNoCountry(count: number): string {
+  return t('stats.noCountry', { count });
 }
 
 /**

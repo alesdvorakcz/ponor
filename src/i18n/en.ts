@@ -410,6 +410,25 @@ export const en = {
       rmv: 'RMV',
       trend: 'Trend',
       lastDive: 'Last dive',
+      allTime: 'All time',
+      avgDepth: 'Avg depth',
+      byBand: 'Dives by depth band',
+      byCountry: 'Dives by country',
+      since: 'since {{date}}',
+      lastDiveToday: 'last dive today',
+      lastDiveYesterday: 'last dive yesterday',
+      lastDiveDaysAgo_one: 'last dive {{count, figure}} day ago',
+      lastDiveDaysAgo_other: 'last dive {{count, figure}} days ago',
+      countryDives_one: 'dive',
+      countryDives_other: 'dives',
+      noMaxDepth_one: '{{count, figure}} dive records no max depth.',
+      noMaxDepth_other: '{{count, figure}} dives record no max depth.',
+      noCountry_one:
+        '{{count, figure}} dive has no country yet. Countries come from sites in the shared catalogue.',
+      noCountry_other:
+        '{{count, figure}} dives have no country yet. Countries come from sites in the shared catalogue.',
+      /** Screen-reader label of one depth-band row: the range, then its dive count. */
+      bandRow: '{{range}}: {{dives}}',
       nothingLogged: 'Nothing to count yet. Log a dive and this fills itself in.',
       /**
        * **What would fill this counter, said as an instruction rather than as a diagnosis**
