@@ -13,6 +13,13 @@ import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const FROM = '/assets/node_modules/';
+/**
+ * **Never change this.** The rewrite changes the bundles' text but not their names, and
+ * `public/_headers` serves `/_expo/static/*` as immutable for a year. That is safe only while the
+ * rewrite is the same on every build, so a name always means one text. Change `TO` and a browser
+ * that cached a bundle keeps the old paths under the same name: the first preview, built before
+ * this script existed, stayed broken in a browser that had opened it until its cache was emptied.
+ */
 export const TO = '/assets/npm/';
 
 /** The files whose text may name an asset: the bundles, their maps, the page and the styles. */
