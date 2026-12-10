@@ -1,0 +1,63 @@
+name: Web
+
+# The web app (#26): built on every push and pull request, so a change that breaks the browser
+# build is red here and not found in a browser later; and published to Cloudflare Pages, `main` as
+# the app itself and every other branch as a preview at its own address. DESIGN.md §9 has the why.
+#
+# Publishing needs four repository secrets, which only the owner can make (DESIGN.md §9 lists
+# them): CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, EXPO_PUBLIC_SUPABASE_URL and
+# EXPO_PUBLIC_SUPABASE_ANON_KEY. Until the token exists, and on a fork's pull request, which is
+# never given secrets, the build still runs and nothing is published.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    env:
+      PUBLISH: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # Also copies MapLibre's worker into public/ (postinstall, scripts/web/copyMapWorker.mjs).
+      - name: Install
+        run: npm ci
+
+      # The Supabase address and anon key go into the bundle, as they do into the phone app; they
+      # are public by design, and kept out of the repository by the same rule as everything else.
+      - name: Build the web app
+        run: npx expo export --platform web
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+
+      # Without its headers the app cannot open the logbook (public/_headers), so a build that lost
+      # them must not be published.
+      - name: Check the headers are in the build
+        run: grep -q 'Cross-Origin-Embedder-Policy: require-corp' dist/_headers && test -f dist/maplibre-gl-worker.mjs
+
+      # `main` is the Pages project's production branch; any other branch name makes a preview.
+      - name: Publish
+        if: env.PUBLISH == 'true'
+        run: |
+          npx --yes wrangler@4 pages deploy dist --project-name=ponor --branch="$BRANCH" | tee publish.log
+          grep -Eo 'https://[^ ]+\.pages\.dev' publish.log | tail -1 | sed 's/^/Published: /' >> "$GITHUB_STEP_SUMMARY"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}

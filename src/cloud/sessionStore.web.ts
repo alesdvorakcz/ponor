@@ -23,12 +23,12 @@ import type { sessionStore as nativeSessionStore, SessionStore } from './session
  * `window.confirm` and `DateTimeField.web.tsx` makes to the browser's own date input: the
  * platform's answer, with its properties stated rather than implied.
  *
- * **What makes that acceptable is §9, and only §9.** The browser is a *testing target, not a
- * supported platform* — no store listing, no parity promise. A real signed-in account in a
- * browser is a thing the owner does on their own machine to exercise sync, and the diver's
- * actual logbook lives in on-device SQLite regardless (§1). If the web app is ever promoted
- * to a product, this file is one of the things that has to be re-argued, because the security
- * property changes and the sentence above stops being a footnote.
+ * **What makes that acceptable changed with #26, when the web app became a product.** Until then
+ * it was §9's testing-target rule: a signed-in account in a browser was the owner's, on his own
+ * machine. Now strangers sign in here, so the argument is the page's Content-Security-Policy
+ * (`public/_headers`): no script but the app's own may run on its origin, which is who could
+ * otherwise read the store. A browser has no keychain to move the session into; what can be
+ * narrowed is who reads `localStorage`, and that is what the CSP narrows (DESIGN.md §10, #26).
  *
  * Rejected: **in-memory storage**, which would refuse to persist a credential anywhere
  * unsafe. It also signs the tester out on every page reload — and surviving a reload is
