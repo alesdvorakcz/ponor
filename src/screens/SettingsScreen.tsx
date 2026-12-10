@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
@@ -8,6 +8,7 @@ import { AccountOfferCard } from '../components/AccountOfferCard';
 import { GearGlyph } from '../components/ConditionIcon';
 import { FormField } from '../components/FormField';
 import { OptionChips } from '../components/OptionChips';
+import { OutlinePill, PillRow } from '../components/OutlinePill';
 import { RowMark } from '../components/RowMark';
 import {
   deleteAccount,
@@ -303,10 +304,12 @@ function locationRowText(state: LocationPermissionState): LocationRowText {
 function CertificationRow({
   certification,
   today,
+  scheme,
   styles,
 }: {
   certification: Certification;
   today: string;
+  scheme: ColorScheme;
   styles: Styles;
 }) {
   const summary = formatCertificationSummary(
@@ -315,7 +318,7 @@ function CertificationRow({
   );
   return (
     <Pressable
-      style={styles.formField}
+      style={pressedStyle(styles, 'row', styles.formField)}
       // Absolute and interpolated, for the reason `DivesScreen`'s own `openDive` records: expo-router's typed
       // routes check an absolute path against the routes that exist on disk, where a relative
       // one is resolved at runtime and checked against nothing at all.
@@ -327,10 +330,16 @@ function CertificationRow({
         name: certificationLabel(certification),
       })}
     >
-      <View style={styles.formFieldRow}>
-        <Text style={styles.settingsCertificationName}>{certificationLabel(certification)}</Text>
+      {/* The › is the row's last child and the row centres it (#5), as iOS does. */}
+      <View style={styles.settingsMarkedRow}>
+        <View style={styles.settingsGearText}>
+          <View style={styles.formFieldRow}>
+            <Text style={styles.settingsCertificationName}>{certificationLabel(certification)}</Text>
+          </View>
+          {summary !== null && <Text style={styles.settingsCertificationSummary}>{summary}</Text>}
+        </View>
+        <RowMark kind="page" scheme={scheme} />
       </View>
-      {summary !== null && <Text style={styles.settingsCertificationSummary}>{summary}</Text>}
     </Pressable>
   );
 }
@@ -362,7 +371,7 @@ function GearRow({
   const meta = use === null ? type : t('settings.gearDives', { type, count: use.dives });
   return (
     <Pressable
-      style={styles.settingsGearRow}
+      style={pressedStyle(styles, 'row', styles.settingsGearRow)}
       onPress={() => router.push(`/gear/${item.id}`)}
       accessibilityRole="button"
       accessibilityLabel={t('settings.editGear', { name: gearLabel(item) })}
@@ -374,6 +383,7 @@ function GearRow({
         </Text>
         <Text style={styles.settingsGearMeta}>{meta}</Text>
       </View>
+      <RowMark kind="page" scheme={scheme} />
     </Pressable>
   );
 }
@@ -932,6 +942,10 @@ export default function SettingsScreen() {
     }
   };
 
+  // While any act runs every act pill is disabled: each handler already refuses a second press, and
+  // the pills say so (#5).
+  const acting = exporting !== null || importing || destructiveAct !== null;
+
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
       {/* `keyboardShouldPersistTaps="handled"`, the same as the dive form's own ScrollView.
@@ -1064,7 +1078,7 @@ export default function SettingsScreen() {
         <Text style={styles.settingsSectionTitle}>{t('settings.locationSection')}</Text>
         <View>
           <Pressable
-            style={styles.formField}
+            style={pressedStyle(styles, 'row', styles.formField)}
             onPress={openDeviceSettings}
             accessibilityRole="button"
             accessibilityLabel={t('settings.locationRow', {
@@ -1074,13 +1088,17 @@ export default function SettingsScreen() {
           >
             <View style={styles.formFieldRow}>
               <Text style={styles.formFieldLabel}>{locationLabel()}</Text>
-              <Text
-                style={
-                  locationText === null ? styles.settingsLocationStatusUnread : styles.settingsLocationStatus
-                }
-              >
-                {locationText?.status ?? locationUnread()}
-              </Text>
+              {/* Value and ↗ travel together, so the mark stands 10 pt after the value (#5). */}
+              <View style={styles.settingsValueEnd}>
+                <Text
+                  style={
+                    locationText === null ? styles.settingsLocationStatusUnread : styles.settingsLocationStatus
+                  }
+                >
+                  {locationText?.status ?? locationUnread()}
+                </Text>
+                <RowMark kind="out" scheme={scheme} />
+              </View>
             </View>
           </Pressable>
           {(locationText !== null || locationError !== null) && (
@@ -1116,20 +1134,19 @@ export default function SettingsScreen() {
               key={certification.id}
               certification={certification}
               today={today}
+              scheme={scheme}
               styles={styles}
             />
           ))}
-          <Pressable
-            style={styles.formField}
-            onPress={() => router.push('/certification/new')}
-            accessibilityRole="button"
-            // Says what pressing it does, the shape every other pressable row here uses.
-            accessibilityLabel={t('settings.addCertification')}
-          >
-            <View style={styles.formFieldRow}>
-              <Text style={styles.settingsAddCertificationLabel}>{t('settings.addCertification')}</Text>
-            </View>
-          </Pressable>
+          <PillRow scheme={scheme}>
+            <OutlinePill
+              label={t('settings.addCertification')}
+              announce={t('settings.addCertificationSpoken')}
+              onPress={() => router.push('/certification/new')}
+              scheme={scheme}
+              disabled={acting}
+            />
+          </PillRow>
           {certificationsResolved && certificationsError !== undefined && (
             <View style={styles.settingsCertificationEmpty}>
               <Text style={styles.settingsCaptionText}>{certificationsUnreadable()}</Text>
@@ -1151,16 +1168,15 @@ export default function SettingsScreen() {
           {/* No *Add an item* while the list could not be read: an invite to add gear the diver may already
               own would make a second copy (`DiveFormGear` hides its add tile in the same state). */}
           {!(gearResolved && gearError !== undefined) && (
-            <Pressable
-              style={styles.formField}
-              onPress={() => router.push('/gear/new')}
-              accessibilityRole="button"
-              accessibilityLabel={t('settings.addGear')}
-            >
-              <View style={styles.formFieldRow}>
-                <Text style={styles.settingsAddCertificationLabel}>{t('settings.addGear')}</Text>
-              </View>
-            </Pressable>
+            <PillRow scheme={scheme}>
+              <OutlinePill
+                label={t('settings.addGear')}
+                announce={t('settings.addGearSpoken')}
+                onPress={() => router.push('/gear/new')}
+                scheme={scheme}
+                disabled={acting}
+              />
+            </PillRow>
           )}
           {/* The fold discloses rows in place, so it carries §0.6's drawn chevron — `FormGroup`'s mark,
               down while closed and turned up while open — and its label is in muted ink, where *Add an
@@ -1213,7 +1229,7 @@ export default function SettingsScreen() {
           <>
             <Text style={styles.settingsSectionTitle}>{t('settings.accountSection')}</Text>
             <Pressable
-              style={styles.formField}
+              style={pressedStyle(styles, 'row', styles.formField)}
               // Absolute and interpolated for the reason `DivesScreen`'s own `openDive` records: expo-router's
               // typed routes check an absolute path against the routes that actually exist on
               // disk, where a relative one is resolved at runtime and checked against nothing.
@@ -1225,6 +1241,7 @@ export default function SettingsScreen() {
             >
               <View style={styles.formFieldRow}>
                 <Text style={styles.settingsAccountLabel}>{t('settings.account')}</Text>
+                <RowMark kind="page" scheme={scheme} />
               </View>
             </Pressable>
           </>
@@ -1247,29 +1264,25 @@ export default function SettingsScreen() {
             row on this screen uses. */}
         <View>
           <Text style={styles.settingsSectionTitle}>{t('settings.exportSection')}</Text>
-          {(Object.keys(EXPORT_KINDS) as ExportKind[]).map((kind) => (
-            <Pressable
-              key={kind}
-              style={styles.formField}
-              onPress={() => runExport(kind)}
-              accessibilityRole="button"
-              accessibilityLabel={t(EXPORT_KINDS[kind].label)}
-              // The row is not a control while its own file is being prepared, and neither is
-              // the other one — `runExport` refuses a second press, and this is that refusal
-              // said to the screen reader as well as to the thumb.
-              accessibilityState={{ disabled: exporting !== null }}
-            >
-              <View style={styles.formFieldRow}>
-                <Text style={styles.settingsExportLabel}>{t(EXPORT_KINDS[kind].label)}</Text>
-                {/* Only the row that was pressed says so. A busy mark on both would claim the
-                    app is doing two things, and the one it is doing is the one that was
-                    asked for. */}
+          <PillRow scheme={scheme}>
+            {(Object.keys(EXPORT_KINDS) as ExportKind[]).map((kind) => (
+              <Fragment key={kind}>
+                {/* Disabled while any act runs: `runExport` refuses a second press, and this is
+                    that refusal said to the screen reader as well as to the thumb. */}
+                <OutlinePill
+                  label={t(EXPORT_KINDS[kind].label)}
+                  onPress={() => runExport(kind)}
+                  scheme={scheme}
+                  disabled={acting}
+                />
+                {/* Only the pill that was pressed says so. A busy word on both would claim the
+                    app is doing two things, and the one it is doing is the one that was asked for. */}
                 {exporting === kind && (
                   <Text style={styles.settingsExportBusy}>{t('settings.exportBusy')}</Text>
                 )}
-              </View>
-            </Pressable>
-          ))}
+              </Fragment>
+            ))}
+          </PillRow>
           <View style={styles.settingsCaption}>
             <Text style={styles.settingsCaptionText}>{t('settings.exportContents')}</Text>
             <Text style={styles.settingsCaptionText}>{t('settings.exportFiles')}</Text>
@@ -1301,18 +1314,14 @@ export default function SettingsScreen() {
             among them, so the JSX here does not repeat the reasoning for why there are three. */}
         <View>
           <Text style={styles.settingsSectionTitle}>{t('settings.importSection')}</Text>
-          <Pressable
-            style={styles.formField}
-            onPress={runImport}
-            disabled={importing}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: importing }}
-            accessibilityLabel={t('settings.importLabel')}
-          >
-            <View style={styles.formFieldRow}>
-              <Text style={styles.settingsImportLabel}>{t('settings.importLabel')}</Text>
-            </View>
-          </Pressable>
+          <PillRow scheme={scheme}>
+            <OutlinePill
+              label={t('settings.importLabel')}
+              onPress={runImport}
+              scheme={scheme}
+              disabled={acting}
+            />
+          </PillRow>
           <View style={styles.settingsCaption}>
             <Text style={styles.settingsCaptionText}>
               {t('settings.importFormats', { formats: importerLabels().join(', ') })}
@@ -1386,38 +1395,30 @@ export default function SettingsScreen() {
             <Text style={styles.settingsSectionTitle}>{t('settings.destructiveSection')}</Text>
             {sessionResolved && session !== null && destructiveClient !== null && (
               <>
-                <Pressable
-                  style={styles.formField}
-                  onPress={confirmStartOver}
-                  disabled={destructiveAct !== null}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('settings.startOver')}
-                  accessibilityState={{ disabled: destructiveAct !== null }}
-                >
-                  <View style={styles.formFieldRow}>
-                    <Text style={styles.settingsDestructiveLabel}>{t('settings.startOver')}</Text>
-                    {/* Only the act that is running says so — the export rows' own rule: a busy
-                        mark on both would claim the app is doing two things. */}
-                    {destructiveAct === 'startOver' && (
-                      <Text style={styles.settingsDestructiveBusy}>{t('settings.destructiveBusy')}</Text>
-                    )}
-                  </View>
-                </Pressable>
-                <Pressable
-                  style={styles.formField}
-                  onPress={() => confirmDeleteAccount(destructiveClient)}
-                  disabled={destructiveAct !== null}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('settings.deleteAccount')}
-                  accessibilityState={{ disabled: destructiveAct !== null }}
-                >
-                  <View style={styles.formFieldRow}>
-                    <Text style={styles.settingsDestructiveLabel}>{t('settings.deleteAccount')}</Text>
-                    {destructiveAct === 'deleteAccount' && (
-                      <Text style={styles.settingsDestructiveBusy}>{t('settings.destructiveBusy')}</Text>
-                    )}
-                  </View>
-                </Pressable>
+                <PillRow scheme={scheme}>
+                  <OutlinePill
+                    label={t('settings.startOver')}
+                    onPress={confirmStartOver}
+                    scheme={scheme}
+                    destroys
+                    disabled={acting}
+                  />
+                  {/* Only the act that is running says so — the export pills' own rule: a busy
+                      word on both would claim the app is doing two things. */}
+                  {destructiveAct === 'startOver' && (
+                    <Text style={styles.settingsDestructiveBusy}>{t('settings.destructiveBusy')}</Text>
+                  )}
+                  <OutlinePill
+                    label={t('settings.deleteAccount')}
+                    onPress={() => confirmDeleteAccount(destructiveClient)}
+                    scheme={scheme}
+                    destroys
+                    disabled={acting}
+                  />
+                  {destructiveAct === 'deleteAccount' && (
+                    <Text style={styles.settingsDestructiveBusy}>{t('settings.destructiveBusy')}</Text>
+                  )}
+                </PillRow>
               </>
             )}
             <View style={styles.settingsCaption}>

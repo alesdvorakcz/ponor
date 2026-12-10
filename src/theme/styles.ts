@@ -5399,6 +5399,11 @@ function build(scheme: ColorScheme) {
       flex: 1,
       flexShrink: 1,
     },
+    // A Settings row that ends in a mark (#5): the text block grows, the mark is the last child and the
+    // row centres it on the row as iOS does — not `detailRowMark`, which assumes the detail row's padding.
+    settingsMarkedRow: { flexDirection: 'row', alignItems: 'center' },
+    // A value and its mark travel together, so the mark's own 10 pt margin is what stands between them.
+    settingsValueEnd: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
     settingsGearName: settingsRowInk,
     // A retired item's name: muted, as the spec's fold lists them, the ink its drawing
     // (`settingsGearIconRetired`) and its second line wear, so the whole row steps back.

@@ -518,10 +518,12 @@ export const cs = {
       locationUnknownNote: 'Ponor nedokázal zjistit, jak na tom jste. Nastavení to ukáže.',
       certificationsSection: 'Certifikace',
       accountSection: 'Účet',
-      addCertification: 'Přidat certifikaci',
+      addCertification: '+ Přidat certifikaci',
+      addCertificationSpoken: 'Přidat certifikaci',
       editCertification: 'Upravit certifikaci {{name}}',
       gearSection: 'Moje výbava',
-      addGear: 'Přidat kus výbavy',
+      addGear: '+ Přidat kus výbavy',
+      addGearSpoken: 'Přidat kus výbavy',
       gearRetired: 'Vyřazené · {{count, figure}}',
       gearDives_one: '{{type}} · {{count, figure}} ponor',
       gearDives_few: '{{type}} · {{count, figure}} ponory',
@@ -566,7 +568,7 @@ export const cs = {
 
       destructiveSection: 'Mazání',
       destructiveNote:
-        'Nejdřív si deník vyexportujte — dva řádky nad tímto vám ho vydají. Ani jedno z toho nejde vzít zpět.',
+        'Nejdřív si deník vyexportujte — dvě tlačítka nad tímto vám ho vydají. Ani jedno z toho nejde vzít zpět.',
       startOver: 'Začít znovu',
       startOverTitle: 'Začít znovu?',
       startOverBody:

@@ -570,10 +570,12 @@ export const en = {
        * row in it today — §3 puts sync's own state here, and the destructive acts already sit
        * a section further down. */
       accountSection: 'Account',
-      addCertification: 'Add a certification',
+      addCertification: '+ Add a certification',
+      addCertificationSpoken: 'Add a certification',
       editCertification: 'Edit certification {{name}}',
       gearSection: 'My gear',
-      addGear: 'Add an item',
+      addGear: '+ Add an item',
+      addGearSpoken: 'Add an item',
       gearRetired: 'Retired · {{count, figure}}',
       /** An item's second line: its type, then how many logged dives it has been on. */
       gearDives_one: '{{type}} · {{count, figure}} dive',
@@ -666,7 +668,7 @@ export const en = {
        */
       destructiveSection: 'Delete',
       destructiveNote:
-        'Export your logbook first — the two rows above hand you a copy. Neither of these can be undone.',
+        'Export your logbook first — the two buttons above hand you a copy. Neither of these can be undone.',
       startOver: 'Start over',
       startOverTitle: 'Start over?',
       startOverBody:
