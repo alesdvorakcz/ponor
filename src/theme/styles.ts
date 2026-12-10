@@ -4674,13 +4674,9 @@ function build(scheme: ColorScheme) {
       ...suggestionName,
       textAlign: 'right',
     },
-    // *Choose a site* while the row holds nothing: the name's face in muted ink, §0.6's one lever
-    // between "not yet an answer" and an answer.
-    formFieldPlaceNameUnset: {
-      ...suggestionName,
-      textAlign: 'right',
-      color: theme.fgMuted,
-    },
+    // The › after the place (#5, pick 4 A): the row's own child, so the row centres it level with
+    // the ring; its left edge taken back 12 out of the row's gap so it stands its 10 from the value.
+    formFieldPlaceMark: { marginLeft: -12 },
     // A read-back value's caption, under it at the row's trailing edge (#44): *usual in Croatia*
     // under an assumed cylinder. Mono 11 over a 14 line, muted, right — `detailValueCaption`'s
     // treatment, which is the same caption on the dive detail.
@@ -4718,20 +4714,9 @@ function build(scheme: ColorScheme) {
     // **A cylinder read as one line, in Archivo** — the closed back-gas row (`2 × 12 l steel`) and
     // an extra cylinder's head (`7 l steel · EAN50`), as the board draws them and the detail reads
     // them (the owner's call on #44's pull request), where the form's other picker values are mono
-    // (`formFieldPickerText`). Muted for an assumption or *Not specified*, as those are.
+    // (`formFieldPickerText`). Muted for an assumption, *Not specified* or *Not set*, as those are.
     formCylinderValue: rowValueSans,
     formCylinderValueMuted: rowValueSansMuted,
-    // *Remove*, a plain text action at the foot of an opened extra cylinder, in a 48 dp target.
-    formCylinderRemove: {
-      minHeight: 48,
-      justifyContent: 'center',
-      paddingHorizontal: CONTENT_INSET,
-    },
-    formCylinderRemoveLabel: {
-      fontFamily: fonts['sans-medium'],
-      fontSize: 13,
-      color: theme.fgMuted,
-    },
     // *+ Add cylinder* at the foot of the group: the outlined pill, in a 48 dp target.
     formAddCylinder: {
       minHeight: 48,
@@ -6648,8 +6633,9 @@ function build(scheme: ColorScheme) {
     // *Use current position*: the *Show on map* card's look (`placeCard`), as the spec asks.
     // The Position card (#30): one frame holding two ways to set the position — *Use current
     // position* and *Choose on map* — each a `placeCard` row, a hairline between them indented to
-    // the words, as the canvas draws it.
-    newPlacePositionCard: detailCardFrame,
+    // the words, as the canvas draws it. Clipped, so a held row's `border` fill (#5) keeps the
+    // card's corners.
+    newPlacePositionCard: { ...detailCardFrame, overflow: 'hidden' },
     newPlacePositionRow: {
       flexDirection: 'row',
       alignItems: 'center',

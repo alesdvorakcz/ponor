@@ -3,7 +3,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { eq } from 'drizzle-orm';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import { addCenter, addSite, editCenter, editSite, findSiteTwins, type SiteTwin } from '../cloud/addToCatalogue';
 import { useAuthSession } from '../cloud/useAuthSession';
@@ -27,6 +27,7 @@ import { completePlacePick, placePickRequest, type DiveContext, type PlacePickRe
 import { openPositionPicker, type PositionPickRequest } from '../navigation/positionPick';
 import { countryFor, countryForAddress } from '../platform/geocode';
 import { currentPosition, type PositionOutcome } from '../platform/location';
+import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import NewPlaceScreen from './NewPlaceScreen';
@@ -218,6 +219,18 @@ function onPressOf(node: Node): () => void {
     if (typeof onPress === 'function') return onPress as () => void;
   }
   throw new Error('nothing above this node handles a press');
+}
+
+/** The `style` a node's own Pressable was handed, found as `onPressOf` finds its press: a function
+ * of the pressed state (#5), so a test can ask what the row draws while it is held. */
+function pressableStyleOf(node: Node): (state: { pressed: boolean; hovered: boolean }) => unknown {
+  type Fiber = { memoizedProps?: { style?: unknown } | null; return: Fiber | null };
+  let fiber = (node as unknown as { unstable_fiber?: Fiber }).unstable_fiber ?? null;
+  for (; fiber !== null; fiber = fiber.return) {
+    const style = fiber.memoizedProps?.style;
+    if (typeof style === 'function') return style as (state: { pressed: boolean; hovered: boolean }) => unknown;
+  }
+  throw new Error('no Pressable style above this node');
 }
 
 /** The value a read-only row draws beside its label (the *Country* row). */
@@ -773,10 +786,9 @@ it('comes back from a match’s page as it was left, and can open another or sav
 });
 
 // The owner's call on PR #35: the match's country and how far it is from the position on the page,
-// so a diver can judge it before opening it — and no chevron, though a tap opens a page: §0.6 spends
-// the chevron on in-place disclosure and never on navigation, and #5 decides how a row says it can
-// be pressed.
-it('words a match with its country and its distance from the position on the page, and draws no chevron', async () => {
+// so a diver can judge it before opening it — and no fold chevron, which §0.6 spends on in-place
+// disclosure. The tap opens a page, which #5 says with a drawn › (below), not a symbol.
+it('words a match with its country and its distance from the position on the page, and draws no symbol', async () => {
   mockRequest.mockReturnValue(request({ dive: diveAt }));
   // 0.0011° of latitude north of the position on the page: about 122 m, read to the nearest ten.
   mockTwins.mockResolvedValue([
@@ -804,6 +816,44 @@ it('leaves out the distance when either place has no position, and the line when
   const same = labelled(t, '“Lom Leštinka” is already a site.');
   expect(same.props.accessibilityHint).toBeUndefined();
   expect(same.queryAll((n) => n.type === 'Text').map(textOf)).toEqual(['“Lom Leštinka” is already a site.']);
+});
+
+// #5: a near match opens that site's page and *Choose on map* the placing page, so each ends in ›
+// — the row's last child, centred on it as a Settings row's is. *Use current position* asks the
+// device on the spot, an act, so it carries no mark.
+it('ends each near match and Choose on map in ›, and leaves Use current position unmarked', async () => {
+  mockTwins.mockResolvedValue([twin('Lom Leština', 's-twin'), sameName('Lom Leštinka', 's-same')]);
+  const t = await showSite();
+  await press(t, 'Save site');
+  const pageMarks = (node: Node) => node.queryAll((n) => n.props?.testID === 'row-mark-page');
+  for (const label of ['Did you mean “Lom Leština”?', '“Lom Leštinka” is already a site.', 'Choose on map']) {
+    const row = labelled(t, label);
+    const [mark] = pageMarks(row);
+    expect(`${label}: ${String(pageMarks(row).length)}`).toBe(`${label}: 1`);
+    expect(`${label}: ${String(row.children[row.children.length - 1] === mark)}`).toBe(`${label}: true`);
+    expect(`${label}: ${String(StyleSheet.flatten(row.props.style)?.alignItems)}`).toBe(`${label}: center`);
+    expect(`${label}: ${String(StyleSheet.flatten(row.props.style)?.flexDirection)}`).toBe(`${label}: row`);
+  }
+  const locate = labelled(t, 'Use current position');
+  expect(locate.queryAll((n) => String(n.props?.testID ?? '').startsWith('row-mark-'))).toHaveLength(0);
+
+  // Pinned, the same row still opens the placing page.
+  mockParams.mockReturnValue({ token: 'tok', name: 'Kut', latitude: '43.09847', longitude: '16.24955' });
+  const pinned = await showSite();
+  expect(pageMarks(labelled(pinned, 'Pinned on the map'))).toHaveLength(1);
+});
+
+// Every Pressable answers the finger (#5): a near match is a row on `bg`, so it fills `surface`
+// while held; the position card's rows sit on `surface`, so they fill `border`.
+it('fills a near match with surface and a position row with border while held', async () => {
+  mockTwins.mockResolvedValue([twin('Lom Leština', 's-twin')]);
+  const t = await showSite();
+  await press(t, 'Save site');
+  const held = (label: string) =>
+    StyleSheet.flatten(pressableStyleOf(labelled(t, label))({ pressed: true, hovered: false }) as never)?.backgroundColor;
+  expect(held('Did you mean “Lom Leština”?')).toBe(themeFor('light').surface);
+  expect(held('Use current position')).toBe(themeFor('light').border);
+  expect(held('Choose on map')).toBe(themeFor('light').border);
 });
 
 it('editing the name forgets the question', async () => {

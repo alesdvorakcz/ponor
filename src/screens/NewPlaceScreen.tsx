@@ -10,6 +10,7 @@ import { FormField } from '../components/FormField';
 import { FormGroup } from '../components/FormGroup';
 import { RevealingScrollView } from '../components/FormReveal';
 import { OptionChips } from '../components/OptionChips';
+import { RowMark, type RowMarkKind } from '../components/RowMark';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
 import { TokenChips } from '../components/TokenChips';
 import { drawnIcon } from '../components/ConditionIcon';
@@ -75,8 +76,10 @@ import { completePlacePick, firstParam, placePickRequest, pointFromParams, type 
 import { openPositionPicker } from '../navigation/positionPick';
 import { countryFor, countryForAddress } from '../platform/geocode';
 import { currentPosition } from '../platform/location';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
+import { type ColorScheme } from '../theme/tokens';
 
 /** The position card's glyph, monochrome, through `symbolName` like every other in the app. Exported
  * so `symbolName.test.tsx` can pin its Android and web names. */
@@ -921,6 +924,7 @@ function PlaceForm({
         </View>
         <PositionCard
           styles={styles}
+          scheme={scheme}
           deviceMeta={
             locating
               ? t('form.locating')
@@ -1234,17 +1238,17 @@ function PlaceForm({
 
       {/* §2.3's answer stands above the button, outside the scroll, so the diver who pressed Save
           sees it without looking for it: the sentence, then the match's country and how far it is
-          from the position on screen. No chevron, though a tap opens the site's page: §0.6 spends
-          the chevron on in-place disclosure and never on navigation, and #5 decides how a pressable
-          row shows itself (owner's call, PR #35). Inert while a write is out: a pick then would be
-          thrown away by the row the write is about to hand the form. */}
+          from the position on screen. A tap opens the site's page, so the row ends in › (#5) — the
+          fold chevron stays §0.6's for in-place disclosure (owner's call, PR #35). Inert while a
+          write is out: a pick then would be thrown away by the row the write is about to hand the
+          form. */}
       {matches.map((match) => {
         const sentence = matchSentence(match);
         const meta = formatSiteTwinMeta(match, position, units);
         return (
           <Pressable
             key={match.id}
-            style={styles.formSuggestion}
+            style={pressedStyle(styles, 'row', styles.formSuggestion)}
             onPress={() => openMatch(match)}
             accessibilityRole="button"
             accessibilityLabel={sentence}
@@ -1256,6 +1260,7 @@ function PlaceForm({
               <Text style={styles.formSuggestionText}>{sentence}</Text>
               {meta !== null && <Text style={styles.formSuggestionMeta}>{meta}</Text>}
             </View>
+            <RowMark kind="page" scheme={scheme} />
           </Pressable>
         );
       })}
@@ -1322,6 +1327,7 @@ const NO_OWN_STATES: ReadonlyMap<OwnField, OwnFieldState> = new Map();
  */
 function PositionCard({
   styles,
+  scheme,
   deviceMeta,
   pinned,
   mapMeta,
@@ -1330,6 +1336,7 @@ function PositionCard({
   onChooseOnMap,
 }: {
   styles: Styles;
+  scheme: ColorScheme;
   deviceMeta: string;
   /** Whether the position on the page was set on a map — the second row then names it. */
   pinned: boolean;
@@ -1342,8 +1349,10 @@ function PositionCard({
   const mapTitle = t(pinned ? 'newPlace.pinnedOnMap' : 'newPlace.chooseOnMap');
   return (
     <View style={styles.newPlacePositionCard}>
+      {/* An act on the spot: it asks the device, so it carries no mark (#5). */}
       <PositionRow
         styles={styles}
+        scheme={scheme}
         glyph={CURRENT_POSITION_GLYPH}
         title={t('newPlace.useCurrentPosition')}
         meta={deviceMeta}
@@ -1353,32 +1362,48 @@ function PositionCard({
       {onChooseOnMap !== null && (
         <>
           <View style={styles.newPlacePositionDivider} />
-          <PositionRow styles={styles} glyph={SHOW_ON_MAP_GLYPH} title={mapTitle} meta={mapMeta} busy={busy} onPress={onChooseOnMap} />
+          {/* It opens the placing page, so it ends in › (#5), pinned or not. */}
+          <PositionRow
+            styles={styles}
+            scheme={scheme}
+            glyph={SHOW_ON_MAP_GLYPH}
+            title={mapTitle}
+            meta={mapMeta}
+            busy={busy}
+            onPress={onChooseOnMap}
+            mark="page"
+          />
         </>
       )}
     </View>
   );
 }
 
-/** One way to set the position: its glyph, what it does, and under that what it holds or asks. */
+/** One way to set the position: its glyph, what it does, and under that what it holds or asks —
+ * then, when a press goes somewhere, the mark that says where (#5). On the card's `surface`, so it
+ * fills `border` while held. */
 function PositionRow({
   styles,
+  scheme,
   glyph,
   title,
   meta,
   busy,
   onPress,
+  mark,
 }: {
   styles: Styles;
+  scheme: ColorScheme;
   glyph: PlatformSymbol;
   title: string;
   meta: string;
   busy: boolean;
   onPress: () => void;
+  mark?: RowMarkKind;
 }) {
   return (
     <Pressable
-      style={styles.newPlacePositionRow}
+      style={pressedStyle(styles, 'card', styles.newPlacePositionRow)}
       onPress={onPress}
       disabled={busy}
       accessibilityRole="button"
@@ -1391,6 +1416,7 @@ function PositionRow({
         <Text style={styles.newPlacePositionTitle}>{title}</Text>
         <Text style={styles.newPlacePositionMeta}>{meta}</Text>
       </View>
+      {mark !== undefined && <RowMark kind={mark} scheme={scheme} />}
     </Pressable>
   );
 }

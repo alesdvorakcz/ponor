@@ -970,9 +970,9 @@ export const en = {
       clearCarried: 'Clear carried {{label}}',
       fillWith: 'Fill {{label}} with {{value}}',
       /** `CarriedMark`'s pair (components/CarriedMark.tsx): what a row that was carried and
-       * then cleared shows, and the same state without the typography for a screen reader,
-       * which would otherwise spell the em dash out loud. */
-      cleared: '— cleared',
+       * then cleared shows — the form's empty word, then the tag (#5) — and the same state
+       * without the typography for a screen reader, which hears only the tag. */
+      cleared: 'Not set · cleared',
       clearedSpoken: 'cleared',
       expand: 'Expand {{title}}',
       collapse: 'Collapse {{title}}',
@@ -1186,10 +1186,6 @@ export const en = {
       ratingLevel: '{{label}}: {{level}} of {{max}}',
       saveFailed: "Couldn't save this dive. Try again.",
       missingDive: "Couldn't find that dive — it may have been deleted.",
-      /** The Site and Centre rows while they hold nothing — each opens the page of that name
-       * (issue #19). */
-      chooseSite: 'Choose a site',
-      chooseCentre: 'Choose a centre',
       /** The caption under a guest's own place, which joins the community when they sign in. */
       onThisPhoneOnly: 'on this phone only',
       /** §2.3's near-match question, asked on the *New dive site* page. */

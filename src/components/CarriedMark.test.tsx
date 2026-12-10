@@ -64,10 +64,10 @@ it('draws nothing outside its own treatment (§0.4/§0.1)', async () => {
 });
 
 // The tag this module owns beside the mark. Written out here rather than imported into the
-// assertion, which would compare the constant with itself: what is pinned is the em dash, the
-// word, and the space between them — the reading §0.6 asks the row for.
-it('spells the cleared tag as an em dash and the word, and says only the word out loud', () => {
-  expect(clearedTag()).toBe('— cleared');
+// assertion, which would compare the constant with itself: what is pinned is the form's empty
+// word, the dot and the tag (#5) — the reading §0.6 asks the row for.
+it('spells the cleared tag as Not set · cleared, and says only the word out loud', () => {
+  expect(clearedTag()).toBe('Not set · cleared');
   expect(clearedAnnouncement()).toBe('cleared');
   // The announcement is the tag minus its typography, not a second wording that could drift
   // from it — a screen reader and a diver must be told the same thing.

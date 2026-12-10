@@ -185,7 +185,7 @@ it('reads three different ways for never-carried, carried and cleared', async ()
   // Carried: the mark, the value, and something to clear it with.
   expect(findClearCarried(t, 'Site')).toBeDefined();
   // Cleared: the tag, and nothing left to clear — the value is already gone.
-  expect(textIn(t)).toContain('— cleared');
+  expect(textIn(t)).toContain('Not set · cleared');
   expect(findClearCarried(t, 'Centre')).toBeUndefined();
   // Never carried: neither. The row says nothing about where its (absent) value came from,
   // because nothing came from anywhere.
@@ -194,7 +194,7 @@ it('reads three different ways for never-carried, carried and cleared', async ()
   // ...and the tag appears exactly once, over the one row that was cleared. Without this the
   // assertion above would pass for a component that drew it on every empty row, which is the
   // very state — cleared and never-carried looking alike — this whole treatment exists to end.
-  expect(textIn(t).filter((s) => s === '— cleared')).toHaveLength(1);
+  expect(textIn(t).filter((s) => s === 'Not set · cleared')).toHaveLength(1);
 });
 
 // The marks, counted rather than described. Three rows, and exactly three symbols between
@@ -274,7 +274,7 @@ it('gives a stacked row the whole treatment, not the half that fits', async () =
   const cleared = await render(
     <FormField label="Notes" value="" multiline cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
   );
-  expect(textIn(cleared)).toContain('— cleared');
+  expect(textIn(cleared)).toContain('Not set · cleared');
 });
 
 // The tag is a claim about what the row HOLDS, and the row is the only thing that can check
@@ -285,7 +285,7 @@ it('never says cleared over a value the field actually holds', async () => {
   const t = await render(
     <FormField label="Weights" value="6" cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
   );
-  expect(textIn(t)).not.toContain('— cleared');
+  expect(textIn(t)).not.toContain('Not set · cleared');
   expect(inputsOf(t)[0]?.props.value).toBe('6');
 });
 
@@ -295,7 +295,7 @@ it('announces the tag as a word, not as punctuation', async () => {
   const t = await render(
     <FormField label="Weights" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
   );
-  const tag = textNodesOf(t).find((n) => String(n.children[0] ?? '') === '— cleared');
+  const tag = textNodesOf(t).find((n) => String(n.children[0] ?? '') === 'Not set · cleared');
   expect(tag?.props?.accessibilityLabel).toBe('cleared');
 });
 
@@ -308,7 +308,7 @@ it('drops the unit hint while the row is saying it was cleared, and not otherwis
     <FormField label="Weights" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" mono unit="kg" />,
   );
   expect(inputsOf(cleared)[0]?.props.placeholder).toBeUndefined();
-  expect(textIn(cleared)).toContain('— cleared');
+  expect(textIn(cleared)).toContain('Not set · cleared');
 
   expect(textIn(cleared)).not.toContain('kg');
 
@@ -1194,8 +1194,32 @@ it('says nothing but cleared over a row the diver cleared', async () => {
   const t = await render(
     <FormField label="Weights" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" mono unit="kg" />,
   );
-  expect(textIn(t)).toEqual(['Weights', '— cleared']);
+  expect(textIn(t)).toEqual(['Weights', 'Not set · cleared']);
   expect(emptyWordsIn(t)).toHaveLength(0);
+});
+
+// #5: the third state reads the empty word too, then the tag that says it was emptied on purpose —
+// *Not set · cleared*, in the tag's muted mono — and a screen reader still hears only *cleared*.
+it('reads Not set · cleared on a cleared text row and chip group', async () => {
+  const styles = makeStyles('light');
+  const t = await render(
+    <FormField label="Buddy" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
+  );
+  expect(textIn(t)).toEqual(['Buddy', 'Not set · cleared']);
+  const tag = textNodesOf(t).find((n) => String(n.children[0] ?? '') === 'Not set · cleared');
+  expect(stylesOn(tag)).toContain(styles.formFieldCleared);
+  expect(tag?.props?.accessibilityLabel).toBe('cleared');
+
+  setActiveLanguage('cs');
+  try {
+    const czech = await render(
+      <FormField label="Buddy" value="" cleared onChange={() => {}} onClear={() => {}} scheme="light" />,
+    );
+    expect(textIn(czech)).toEqual(['Buddy', 'Nevyplněno · vymazáno']);
+  } finally {
+    await cleanup();
+    setActiveLanguage('en');
+  }
 });
 
 it('draws nothing outside its own treatment while it reads Not set (§0.4/§0.1)', async () => {

@@ -14,6 +14,7 @@ import { CarriedMark } from '../components/CarriedMark';
 import { FieldLabel } from '../components/FieldLabel';
 import { fieldInfoTitle, useInfoSheet } from '../components/InfoSheet';
 import { OptionChips } from '../components/OptionChips';
+import { OutlinePill, PillRow } from '../components/OutlinePill';
 import { RowMark } from '../components/RowMark';
 import {
   BACK_GAS_SIZES,
@@ -93,6 +94,17 @@ function asTank(tank: FormTank): Tank {
     workingBar: read.workingBar ?? null,
     sizeBasis: read.sizeBasis ?? null,
   };
+}
+
+/**
+ * What a cylinder row with no size reads (#5): *Not specified* only when the diver chose it for every
+ * cylinder it sums up (`sizeBasis: 'not_specified'`, #44), as the detail tells the two apart;
+ * otherwise nothing was said, and the row reads the form's one empty word, *Not set*.
+ */
+export function emptyRigWord(stored: readonly Tank[]): string {
+  return stored.length > 0 && stored.every((tank) => tank.sizeBasis === 'not_specified')
+    ? t('field.notSpecified')
+    : t('form.notSet');
 }
 
 /** The back-gas cylinders' indices, in order: the one back cylinder, or a sidemount pair. */
@@ -550,7 +562,7 @@ function BackGasCylinder(props: BackGasCylindersProps) {
   return (
     <>
       <CylinderSummaryRow
-        value={rig === null ? t('field.notSpecified') : assumedHere ? `≈ ${rig}` : rig}
+        value={rig === null ? emptyRigWord(stored) : assumedHere ? `≈ ${rig}` : rig}
         muted={rig === null || assumedHere}
         caption={caption}
         carried={spec.carried || (rigMark.carried && (twinset || sidemount))}
@@ -687,7 +699,8 @@ const EXTRA_ROLES = ['stage', 'deco', 'bailout'] as const;
  * **A stage, deco or bailout cylinder as a compact row** (#44): its role, its summary and the
  * chevron on one line, then — opened — the role, gas and size, and *Remove*; its pressure pair
  * sits under all of it, so a closed block is two lines. An extra cylinder is never assumed, so
- * its size chips start from nothing, and *Not specified* is the plain absence of an answer.
+ * its size chips start from nothing, and a head with nothing said reads *Not set* (#5) —
+ * *Not specified* only once the diver chose it (`emptyRigWord`).
  */
 function ExtraCylinderBlock(props: {
   control: FormControl;
@@ -725,7 +738,7 @@ function ExtraCylinderBlock(props: {
           (part): part is string => part !== null,
         );
   const summary = parts.length === 0 ? null : parts.join(' · ');
-  const shown = summary ?? t('field.notSpecified');
+  const shown = summary ?? emptyRigWord(stored === undefined ? [] : [stored]);
 
   const path = (key: keyof FormTank) => `tanks.${index}.${key}` as FieldPath<DiveFormInput>;
   const drop = (keys: readonly (keyof FormTank)[]) => keys.forEach((key) => carryOver.onDrop(path(key)));
@@ -844,19 +857,20 @@ function ExtraCylinderBlock(props: {
               }}
             />
           )}
-          <Pressable
-            style={styles.formCylinderRemove}
-            onPress={() => {
-              // Nothing of a cylinder that is gone is left to be vouched for as carried, and the
-              // cylinders after it keep their own marks.
-              carryOver.onTanksMoved({ removed: [index] });
-              props.onRemove();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={t('form.removeCylinder')}
-          >
-            <Text style={styles.formCylinderRemoveLabel}>{t('form.removeCylinder')}</Text>
-          </Pressable>
+          {/* An act that destroys: a pill with muted words (#5, pick 5 B). */}
+          <PillRow scheme={scheme}>
+            <OutlinePill
+              label={t('form.removeCylinder')}
+              destroys
+              onPress={() => {
+                // Nothing of a cylinder that is gone is left to be vouched for as carried, and the
+                // cylinders after it keep their own marks.
+                carryOver.onTanksMoved({ removed: [index] });
+                props.onRemove();
+              }}
+              scheme={scheme}
+            />
+          </PillRow>
         </>
       )}
       <PressurePairRow

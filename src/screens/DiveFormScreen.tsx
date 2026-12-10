@@ -1164,12 +1164,6 @@ async function pairedSite(id: string): Promise<SiteDefaults | null> {
   }
 }
 
-/** What an empty place row reads — §0.6's call to action for a value that is *taken* rather than
- * typed, in the words of the page it opens. */
-function choosePlaceLabel(kind: PlaceKind): string {
-  return t(kind === 'site' ? 'form.chooseSite' : 'form.chooseCentre');
-}
-
 /** The two columns of a catalogue row its caption is made of — a site or a centre alike. */
 type CaptionedPlace = { id: string; country: string | null; dirty: boolean };
 
@@ -1224,20 +1218,25 @@ interface ControlledPlaceFieldProps {
  *
  * `DateTimeField`'s anatomy: the label leading, the value trailing in the name's
  * own face (Archivo Medium 16, wrapping and never truncated), a hairline on the top edge, and the
- * `label: value` announcement every read-back row on this form makes. Empty, the value is the
- * call to action, muted. Paired, the caption sits under the name.
+ * `label: value` announcement every read-back row on this form makes. Empty, it reads the form's
+ * one empty word, *Not set* (#5). Paired, the caption sits under the name.
+ *
+ * **It opens a page, so it ends in ›** (#5, pick 4 A) — empty, picked, carried or cleared alike:
+ * 10 pt after the value, centred on the row, before the return mark and the ring.
  *
  * **The whole row is the press** (§0.6: "the whole row is the field") — label and value alike,
  * as `FormField`'s card is. The card takes a press nothing inside it takes and is no control of
  * its own to a screen reader (`accessible={false}`); the value slot is the one button, carrying
  * the announcement; the ring inside the card is its own control, so a press on it empties the
- * row rather than opening the picker.
+ * row rather than opening the picker. Held, the whole card fills (#5) — a press on the value
+ * slot tells the card so (`held`), since the card never sees that press itself.
  *
  * **The ring stands at the trailing edge whenever the row holds a place** — carried or picked —
  * because a place that can only be replaced, never emptied, would make a mistaken pick
  * permanent. Beside a carried value it wears the return mark, exactly as on a carried text row.
- * Either way it empties name and id together, and it leaves `— cleared` only where the value was
- * carried: §0.6's rule that emptying your own value is an edit, not a carry-over thrown away.
+ * Either way it empties name and id together, and it leaves *Not set · cleared* only where the
+ * value was carried: §0.6's rule that emptying your own value is an edit, not a carry-over thrown
+ * away.
  * *No centre* — the empty pick — empties by the same rule.
  *
  * **A pick goes through the one path that sets §6's pair** (`onPairedId`, the screen's
@@ -1306,11 +1305,13 @@ function PlaceField({
   const caption = id === null ? null : placeCaption(place, signedIn);
   // §0.6's carried state as it stands when a gesture LANDS, not as it stood when the row was last
   // drawn: *No centre* arrives from a page that can stay open across a reseed, and a value that
-  // carry-over has since taken away is no longer a carried value to leave `— cleared` for.
+  // carry-over has since taken away is no longer a carried value to leave *Not set · cleared* for.
   const carryOverRef = useRef(carryOver);
   useEffect(() => {
     carryOverRef.current = carryOver;
   });
+  // A finger on the value slot, which the card never sees: the card fills for it all the same (#5).
+  const [held, setHeld] = useState(false);
 
   return (
     <Controller
@@ -1325,12 +1326,12 @@ function PlaceField({
         // `FormField`'s own guard: the tag is a claim about what the row holds, so it is drawn
         // only over a row that holds nothing.
         const cleared = carryOver.cleared.has(name) && placeName === null;
-        const shown = placeName ?? (cleared ? clearedAnnouncement() : choosePlaceLabel(kind));
+        const shown = placeName ?? (cleared ? clearedAnnouncement() : notRecorded());
 
         const carried = carryOver.paths.has(name);
         // The ring's gesture, and *No centre*'s: name and id together. Throwing a carried value
-        // away leaves `— cleared` (`onClear`); emptying one the diver put there is an edit, so it
-        // takes the typing path and leaves the call to action (`onDrop`). Decided from the latest
+        // away leaves *Not set · cleared* (`onClear`); emptying one the diver put there is an edit,
+        // so it takes the typing path and leaves *Not set* (`onDrop`). Decided from the latest
         // carried state (`carryOverRef`), not from this render's.
         const empty = () => {
           const latest = carryOverRef.current;
@@ -1362,11 +1363,17 @@ function PlaceField({
 
         return (
           <View style={styles.formField}>
-            <Pressable style={[styles.formFieldRow, styles.formFieldCard]} onPress={open} accessible={false}>
+            <Pressable
+              style={pressedStyle(styles, 'row', [styles.formFieldRow, styles.formFieldCard, held && styles.pressedRow])}
+              onPress={open}
+              accessible={false}
+            >
               <Text style={styles.formFieldLabel}>{label}</Text>
               <Pressable
                 style={styles.formFieldPlace}
                 onPress={open}
+                onPressIn={() => setHeld(true)}
+                onPressOut={() => setHeld(false)}
                 accessibilityRole="button"
                 accessibilityLabel={t('field.labelValue', { label, value: shown })}
                 // The label hides what is drawn inside the press, so the caption is said here —
@@ -1378,10 +1385,13 @@ function PlaceField({
                 ) : cleared ? (
                   <Text style={styles.formFieldCleared}>{clearedTag()}</Text>
                 ) : (
-                  <Text style={styles.formFieldPlaceNameUnset}>{shown}</Text>
+                  <Text style={styles.formFieldNotSet}>{shown}</Text>
                 )}
                 {caption !== null && <Text style={styles.formFieldPlaceCaption}>{caption}</Text>}
               </Pressable>
+              <View style={styles.formFieldPlaceMark}>
+                <RowMark kind="page" scheme={scheme} />
+              </View>
               {carried ? (
                 <View style={styles.formFieldCarryState}>
                   <CarriedMark scheme={scheme} />

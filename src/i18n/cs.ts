@@ -815,7 +815,7 @@ export const cs = {
       clear: 'Vymazat {{label}}',
       clearCarried: 'Vymazat převzaté {{label}}',
       fillWith: 'Vyplnit {{label}} hodnotou {{value}}',
-      cleared: '— vymazáno',
+      cleared: 'Nevyplněno · vymazáno',
       clearedSpoken: 'vymazáno',
       expand: 'Rozbalit {{title}}',
       collapse: 'Sbalit {{title}}',
@@ -989,10 +989,6 @@ export const cs = {
       ratingLevel: '{{label}}: {{level}} z {{max}}',
       saveFailed: 'Tento ponor se nepodařilo uložit. Zkuste to znovu.',
       missingDive: 'Ten ponor se nepodařilo najít — možná byl smazán.',
-      /** The infinitive, as *Použít aktuální polohu* on the create page: what pressing the row
-       * does. The page it opens is titled in the imperative (`picker.titleSite`). */
-      chooseSite: 'Vybrat lokalitu',
-      chooseCentre: 'Vybrat centrum',
       onThisPhoneOnly: 'jen v tomto telefonu',
       didYouMean: 'Nemysleli jste „{{name}}“?',
       dateInvalid: 'Zadejte skutečné datum (RRRR-MM-DD).',

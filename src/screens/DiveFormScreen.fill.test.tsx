@@ -274,7 +274,7 @@ describe('a dive with no site, from a diver who usually adds avg depth and a rat
     expect(text).toContain('Fill in dive #12');
     expect(text).toContain('Missing');
     expect(text).toContain('You usually add');
-    expect(shownIn(t, 'Site')).toBe('Choose a site');
+    expect(shownIn(t, 'Site')).toBe('Not set');
     expect(findTextInput(t, 'Avg depth')).toBeDefined();
     expect(findLabelled(t, 'Rating')).toBeDefined();
     const found = positionsOf(t, ['Missing', 'Site', 'You usually add', 'Avg depth', 'Rating']);
