@@ -2,6 +2,7 @@ import { isAuthRetryableFetchError, type Session, type SupabaseClient } from '@s
 
 import type { LogbookOwner } from '../db/syncState';
 import { t } from '../i18n';
+import { confirmationRedirect } from './authRedirect';
 import { sessionAccount } from './claim';
 import { type LocalLogbook, type WipeOutcome } from './localLogbook';
 
@@ -149,21 +150,11 @@ export type DeleteAccountOutcome =
 /** Nothing was typed in the email row. Refused here rather than at the server: the answer is
  * certain, and a round trip to be told so is a round trip a diver on a boat may not have. */
 /**
- * Where the confirmation link sends the diver back to — the app's own scheme (`app.config.ts`).
- *
- * **Passed explicitly rather than left to the project's Site URL, because the default is wrong
- * and fails silently.** Supabase falls back to that dashboard setting when a caller says
- * nothing, and a fresh project's is `http://localhost:3000`: the address is still verified
- * server-side, so the account really is confirmed, and the diver is then dropped on a dead page
- * carrying their access token in the fragment. Everything worked and nothing looked like it
- * did — found by the owner on the first real sign-up this project has ever had.
- *
- * A literal rather than a read of the config: `expo-linking`'s resolver is a native module this
- * file has no other reason to reach for, and the scheme is a published fact about the app, not
- * a build-time variable. `src/cloud/auth.test.ts` pins it against `app.config.ts` so the two
- * cannot drift.
+ * Where the mails' links send the diver back to: the app's own scheme on a phone, the page's own
+ * address in a browser (`authRedirect.ts`, `authRedirect.web.ts`, #26). Re-exported for the tests
+ * that pin the phone's against `app.config.ts`.
  */
-export const CONFIRMATION_REDIRECT = 'ponor://';
+export { CONFIRMATION_REDIRECT } from './authRedirect';
 
 export function emailRequired(): string {
   return t('auth.emailRequired');
@@ -610,7 +601,7 @@ export async function authenticate(
       const { data, error } = await client.auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: CONFIRMATION_REDIRECT },
+        options: { emailRedirectTo: confirmationRedirect() },
       });
       if (error) return { kind: 'failed', message: messageFor(error, mode) };
       if (data.session === null) {
@@ -651,7 +642,7 @@ export type ResetOutcome =
  * mail needed the app to handle its own `ponor://` links and it did not. `completeAuthLink`
  * below is that handling.
  *
- * The mail comes back to `CONFIRMATION_REDIRECT`, the address the confirmation mail already
+ * The mail comes back to `confirmationRedirect()`, the address the confirmation mail already
  * uses, so the project's allowed redirect list needs nothing new; the two links are told apart
  * by what the exchange reports, not by where they point. Trimmed for `authenticate`'s reason.
  * Supabase answers an address with no account exactly as it answers one with an account, on
@@ -661,7 +652,7 @@ export async function requestPasswordReset(client: SupabaseClient, rawEmail: str
   const email = rawEmail.trim();
   if (email === '') return { kind: 'failed', message: emailRequired(), field: 'email' };
   try {
-    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: CONFIRMATION_REDIRECT });
+    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: confirmationRedirect() });
     if (error) return { kind: 'failed', message: knownMessage(error) ?? resetFailed() };
   } catch (thrown) {
     return { kind: 'failed', message: knownMessage(thrown) ?? resetFailed() };

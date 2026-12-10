@@ -13,6 +13,11 @@ import { cloud } from './supabase';
  * and nothing happened — the address was confirmed on the server and the diver had to find the
  * account screen and type everything again, and a reset mail had no way back in at all.
  *
+ * **In a browser the mails come back to the page's own address** (`authRedirect.web.ts`, #26), and
+ * the same reading serves: the link the page was opened with is the page's address, code and all,
+ * and the move to the account screen takes the code out of the address bar, so a reload does not
+ * spend it twice.
+ *
  * Mounted once at the root (app/_layout.tsx), beside `SyncTriggers`, and draws nothing. It reads
  * the link the app was opened with and every link that arrives while it runs, ignores all but
  * the mail links (`isAuthLink`), takes the diver to the account screen, and leaves the outcome
