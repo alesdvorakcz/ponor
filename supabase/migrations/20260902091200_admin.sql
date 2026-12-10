@@ -513,10 +513,12 @@ begin
   perform public.require_admin();
   select coalesce(jsonb_agg(
            to_jsonb(q) || jsonb_build_object(
+             'created_at', public.iso_z(q.created_at),
+             'rejected_at', public.iso_z(q.rejected_at),
              'diver_email', (select u.email from auth.users as u where u.id = q.diver),
              'latitude', case when p.deleted_at is null then extensions.st_y(p.location::extensions.geometry) end,
              'longitude', case when p.deleted_at is null then extensions.st_x(p.location::extensions.geometry) end,
-             'research_requested_at', (select min(n.created_at) from public.dive_site_review_notes as n
+             'research_requested_at', (select public.iso_z(min(n.created_at)) from public.dive_site_review_notes as n
                                         where q.item = 'place' and q.kind = 'site' and n.site_id = q.place_id
                                           and n.kind = 'research' and n.status = 'open'),
              'place_status', case when q.item = 'place' or p.deleted_at is not null then null else p.status end,
@@ -600,9 +602,9 @@ begin
              'conflict', (select count(*) from n where n.kind = 'conflict' and (p_country is null or n.country = p_country)),
              'unconfirmed', (select count(*) from n where n.kind = 'unconfirmed' and (p_country is null or n.country = p_country))),
            'by_country', (select coalesce(jsonb_agg(jsonb_build_object('country', g.country, 'n', g.n) order by g.n desc, g.country nulls last), '[]'::jsonb)
-                            from (select n.country, count(*) as n from n where p_kind is null or n.kind = p_kind group by n.country) as g),
+                            from (select n.country, count(*) as n from n where n.country is not null and (p_kind is null or n.kind = p_kind) group by n.country) as g),
            'items', (select coalesce(jsonb_agg(jsonb_build_object(
-                               'id', pg.id, 'kind', pg.kind, 'note', pg.note, 'researched_at', pg.researched_at,
+                               'id', pg.id, 'kind', pg.kind, 'note', pg.note, 'researched_at', public.iso_z(pg.researched_at),
                                'site_id', pg.site_id, 'name', pg.name, 'country', pg.country,
                                'latitude', pg.latitude, 'longitude', pg.longitude)
                              order by pg.rk, pg.created_at, pg.id), '[]'::jsonb) from page as pg))
@@ -678,7 +680,7 @@ begin
     select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'name', m.name) order by m.name, m.id), '[]'::jsonb)
       into v_merged_here
       from public.dive_sites as m where m.merged_into = p_id and m.deleted_at is null;
-    select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'kind', n.kind, 'note', n.note, 'researched_at', n.researched_at)
+    select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'kind', n.kind, 'note', n.note, 'researched_at', public.iso_z(n.researched_at))
                     order by n.created_at, n.id), '[]'::jsonb)
       into v_notes
       from public.dive_site_review_notes as n where n.site_id = p_id and n.status = 'open' and n.kind <> 'research';
@@ -725,13 +727,13 @@ begin
     'status', v_status,
     'merged_into', v_merged_into,
     'merged_into_name', v_merged_name,
-    'approved_at', v_approved_at,
+    'approved_at', public.iso_z(v_approved_at),
     'approved_via', v_approved_via,
-    'rejected_at', v_rejected_at,
+    'rejected_at', public.iso_z(v_rejected_at),
     'rejection_note', v_rejection_note,
     'created_by', v_created_by,
     'creator_email', (select u.email from auth.users as u where u.id = v_created_by),
-    'created_at', v_created_at,
+    'created_at', public.iso_z(v_created_at),
     'dives', v_dives,
     'open_suggestions', v_suggestions,
     'open_reports', (select count(*) from public.reports as r where r.kind = p_kind and r.target_id = p_id and r.status = 'open'),
@@ -739,7 +741,7 @@ begin
     'merged_here', v_merged_here,
     'notes', v_notes,
     'facts', v_facts,
-    'research_requested_at', v_mark);
+    'research_requested_at', public.iso_z(v_mark));
 end;
 $$;
 
@@ -813,16 +815,17 @@ $$;
 
 -- ─── admin_divers / admin_diver ──────────────────────────────────────────────────────────
 --
--- A `Diver` is `{ user_id, email, created_at, approved, in_review, not_added, suggestions,
+-- A `Diver` is `{ user_id, email, created_at, approved, published, in_review, not_added, suggestions,
 -- suggestions_applied, suggestions_open, reports, trust, trusted, suspended_at, note }`:
 --   approved     places of theirs approved through review (what `is_trusted` counts)
+--   published    places of theirs public now (active, approved, not deleted), whoever approved them
 --   in_review    places of theirs waiting (pending, not approved, not deleted)
 --   not_added    places of theirs the admin turned down (private, with `rejected_at`, not deleted)
 --   suggestions  suggestions they sent, of any state; `suggestions_applied` and `suggestions_open` its two states
 --   reports      reports they sent
 --   trusted      `is_trusted` — the diver's standing now, as the trigger reads it
--- A diver's own private places are in none of it. Filters: `all` · `contributed` (anything above but
--- `trust`) · `trusted` · `suspended`; any other is 22023. `p_query` matches the address anywhere,
+-- A diver's own private places are in none of it. Filters: `all` · `contributed` (a place of theirs not private, or private with a
+-- rejection; a suggestion; a report) · `trusted` · `suspended`; any other is 22023. `p_query` matches the address anywhere,
 -- case aside; the order is the address, then the id. `total` follows the filter and the query;
 -- `trusted` and `suspended` count every account; `threshold` is the approvals that make a diver trusted.
 create or replace function public.admin_divers(
@@ -856,7 +859,9 @@ begin
     select p.created_by as u,
            count(*) filter (where p.approved_at is not null and p.approved_via = 'review') as approved,
            count(*) filter (where p.status = 'pending' and p.approved_at is null and p.deleted_at is null) as in_review,
-           count(*) filter (where p.status = 'private' and p.rejected_at is not null and p.deleted_at is null) as not_added
+           count(*) filter (where p.status = 'private' and p.rejected_at is not null and p.deleted_at is null) as not_added,
+           count(*) filter (where p.status = 'active' and p.approved_at is not null and p.deleted_at is null) as published,
+           count(*) filter (where p.status <> 'private' or p.rejected_at is not null) as shared
       from (select s.created_by, s.status, s.approved_at, s.approved_via, s.rejected_at, s.deleted_at from public.dive_sites as s
             union all
             select c.created_by, c.status, c.approved_at, c.approved_via, c.rejected_at, c.deleted_at from public.dive_centers as c) as p
@@ -879,6 +884,7 @@ begin
   d as (
     select u.id as user_id, u.email, u.created_at,
            coalesce(pl.approved, 0) as approved, coalesce(pl.in_review, 0) as in_review, coalesce(pl.not_added, 0) as not_added,
+           coalesce(pl.published, 0) as published, coalesce(pl.shared, 0) as shared,
            coalesce(ed.n, 0) as suggestions, coalesce(ed.applied, 0) as suggestions_applied, coalesce(ed.opened, 0) as suggestions_open,
            coalesce(rp.n, 0) as reports, c.trust, c.suspended_at, c.note,
            case when c.suspended_at is not null then false
@@ -894,7 +900,7 @@ begin
     select * from d
      where (v_pattern is null or lower(coalesce(d.email, '')) like v_pattern)
        and case v_filter
-             when 'contributed' then d.approved + d.in_review + d.not_added + d.suggestions + d.reports > 0
+             when 'contributed' then d.shared + d.suggestions + d.reports > 0
              when 'trusted' then d.trusted
              when 'suspended' then d.suspended_at is not null
              else true end
@@ -908,11 +914,11 @@ begin
            'suspended', (select count(*) from d where d.suspended_at is not null),
            'threshold', v_threshold,
            'items', (select coalesce(jsonb_agg(jsonb_build_object(
-                       'user_id', pg.user_id, 'email', pg.email, 'created_at', pg.created_at,
-                       'approved', pg.approved, 'in_review', pg.in_review, 'not_added', pg.not_added,
+                       'user_id', pg.user_id, 'email', pg.email, 'created_at', public.iso_z(pg.created_at),
+                       'approved', pg.approved, 'published', pg.published, 'in_review', pg.in_review, 'not_added', pg.not_added,
                        'suggestions', pg.suggestions, 'suggestions_applied', pg.suggestions_applied,
                        'suggestions_open', pg.suggestions_open, 'reports', pg.reports,
-                       'trust', pg.trust, 'trusted', pg.trusted, 'suspended_at', pg.suspended_at, 'note', pg.note)
+                       'trust', pg.trust, 'trusted', pg.trusted, 'suspended_at', public.iso_z(pg.suspended_at), 'note', pg.note)
                      order by lower(coalesce(pg.email, '')), pg.user_id), '[]'::jsonb) from page as pg))
     into v_result;
   return v_result;
@@ -931,8 +937,10 @@ declare
 begin
   perform public.require_admin();
   select jsonb_build_object(
-           'user_id', u.id, 'email', u.email, 'created_at', u.created_at,
+           'user_id', u.id, 'email', u.email, 'created_at', public.iso_z(u.created_at),
            'approved', public.approvals_through_review(u.id),
+           'published', (select count(*) from public.dive_sites as s where s.created_by = u.id and s.status = 'active' and s.approved_at is not null and s.deleted_at is null)
+                      + (select count(*) from public.dive_centers as s where s.created_by = u.id and s.status = 'active' and s.approved_at is not null and s.deleted_at is null),
            'in_review', (select count(*) from public.dive_sites as s where s.created_by = u.id and s.status = 'pending' and s.approved_at is null and s.deleted_at is null)
                       + (select count(*) from public.dive_centers as s where s.created_by = u.id and s.status = 'pending' and s.approved_at is null and s.deleted_at is null),
            'not_added', (select count(*) from public.dive_sites as s where s.created_by = u.id and s.status = 'private' and s.rejected_at is not null and s.deleted_at is null)
@@ -944,7 +952,7 @@ begin
            'suggestions_open', (select count(*) from public.site_edits as e where e.suggested_by = u.id and e.status = 'open')
                              + (select count(*) from public.center_edits as e where e.suggested_by = u.id and e.status = 'open'),
            'reports', (select count(*) from public.reports as r where r.reported_by = u.id),
-           'trust', c.trust, 'trusted', public.is_trusted(u.id), 'suspended_at', c.suspended_at, 'note', c.note)
+           'trust', c.trust, 'trusted', public.is_trusted(u.id), 'suspended_at', public.iso_z(c.suspended_at), 'note', c.note)
     into v_result
     from auth.users as u
     left join public.contributors as c on c.user_id = u.id

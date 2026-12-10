@@ -365,7 +365,8 @@ end $$;
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-000000005611', 'alice@example.com'),
   ('00000000-0000-0000-0000-000000005612', 'bob@example.net'),
-  ('00000000-0000-0000-0000-000000005613', 'carol@example.org')
+  ('00000000-0000-0000-0000-000000005613', 'carol@example.org'),
+  ('00000000-0000-0000-0000-000000005614', 'dora@example.com')
   on conflict do nothing;
 
 do $$ declare alice uuid := '00000000-0000-0000-0000-000000005611'; bob uuid := '00000000-0000-0000-0000-000000005612';
@@ -383,6 +384,11 @@ do $$ declare alice uuid := '00000000-0000-0000-0000-000000005611'; bob uuid := 
     ('c5600000-0000-0000-0000-000000000008', 'Deleted stonc', 'ZZ', null, extensions.st_setsrid(extensions.st_makepoint(15.0, 45.0), 4326)::extensions.geography, bob, 'active', now(), 'import', '2026-01-07');
   update public.dive_sites set merged_into = 'c5600000-0000-0000-0000-000000000002' where id = 'c5600000-0000-0000-0000-000000000007';
   update public.dive_sites set deleted_at = now() where id = 'c5600000-0000-0000-0000-000000000008';
+  -- dora's one place went public through trust, and her word has since been reset to the count
+  insert into public.dive_sites (id, name, country, research, location, created_by, status, approved_at, approved_via, created_at) values
+    ('c5600000-0000-0000-0000-000000000009', 'Dora''s reef', 'DD', 'verified', extensions.st_setsrid(extensions.st_makepoint(16.0, 46.0), 4326)::extensions.geography, '00000000-0000-0000-0000-000000005614', 'active', now(), 'trusted', '2026-01-09');
+  insert into public.dive_site_review_notes (id, site_id, kind, note, researched_at, created_at) values
+    ('15600000-0000-0000-0000-000000000109', 'c5600000-0000-0000-0000-000000000009', 'name', 'dora name', '2026-03-09', '2026-03-09');
   insert into public.dive_centers (id, name, country, location, created_by, status, approved_at, approved_via, created_at) values
     ('ce560000-0000-0000-0000-000000000001', 'Stonc dive centre', 'ZZ', extensions.st_setsrid(extensions.st_makepoint(10.0, 40.001), 4326)::extensions.geography, alice, 'active', now(), 'review', '2026-01-08');
   -- notes: name on the verified site, position and identity on the unclear one, conflict on Stončica;
@@ -442,7 +448,8 @@ do $$ declare q jsonb; item jsonb; prev timestamptz; mine int := 0; begin
   assert item is not null, 'the pending place is not in the queue';
   assert item ->> 'diver_email' = 'alice@example.com', 'no creator address';
   assert (item ->> 'latitude')::float8 = 40.0 and (item ->> 'longitude')::float8 = 10.0, 'the position is not the place''s';
-  assert item ->> 'research_requested_at' is not null, 'the research mark of a site in review is missing';
+  assert item ->> 'research_requested_at' like '%Z' and item ->> 'created_at' like '%Z', 'the mark and created_at do not end in Z';
+  assert (select bool_and(value ->> 'created_at' like '%Z' and (value ->> 'rejected_at' is null or value ->> 'rejected_at' like '%Z')) from jsonb_array_elements(q) as e(value)), 'a queue timestamp does not end in Z';
   assert item -> 'place_status' = 'null'::jsonb, 'a place item has a place_status';
   assert jsonb_array_length(item -> 'nearby') = 1 and item -> 'nearby' -> 0 ->> 'id' = 'c5600000-0000-0000-0000-000000000002'
          and (item -> 'nearby' -> 0 ->> 'latitude')::float8 = 40.0 and (item -> 'nearby' -> 0 ->> 'longitude')::float8 = 10.001
@@ -482,7 +489,11 @@ do $$ declare a jsonb; k text; begin
   a := public.admin_research_notes(null, 'ZZ');
   assert (a ->> 'total')::int = 4, format('total %s', a ->> 'total');
   assert a -> 'by_kind' = '{"name": 1, "position": 1, "conflict": 1, "unconfirmed": 1}'::jsonb, format('by_kind %s', a -> 'by_kind');
-  assert a -> 'by_country' @> '[{"country": "ZZ", "n": 4}]'::jsonb and a -> 'by_country' -> 0 ->> 'country' = 'ZZ', format('by_country %s', a -> 'by_country');
+  assert a -> 'by_country' = '[{"country": "ZZ", "n": 4}, {"country": "DD", "n": 1}]'::jsonb, format('by_country %s', a -> 'by_country');
+  a := public.admin_research_notes(null, null);
+  assert a -> 'by_country' = '[{"country": "ZZ", "n": 4}, {"country": "DD", "n": 1}]'::jsonb, format('unfiltered by_country %s (a null country is not listed)', a -> 'by_country');
+  assert (a -> 'items' -> 0 ->> 'researched_at') like '%Z', 'a research note''s timestamp does not end in Z';
+  a := public.admin_research_notes(null, 'ZZ');
   assert (select array_agg(value ->> 'kind') from jsonb_array_elements(a -> 'items')) = array['name', 'position', 'conflict', 'unconfirmed'], 'not name, position, conflict, unconfirmed';
   assert not exists (select 1 from jsonb_array_elements(a -> 'items') as e(value) where value ->> 'note' in ('verified identity', 'region doubt', 'closed one', 'pending name', 'Research first')),
     'a note that is not research''s is listed';
@@ -523,7 +534,7 @@ do $$ declare a jsonb; begin
   assert jsonb_array_length(a -> 'notes') = 1 and a -> 'notes' -> 0 ->> 'kind' = 'conflict' and a -> 'notes' -> 0 ? 'researched_at', 'notes: the conflict note, not the mark';
   assert jsonb_array_length(a -> 'facts') = 1 and a -> 'facts' -> 0 ->> 'field' = 'max_depth_m' and a -> 'facts' -> 0 -> 'published' = 'true'::jsonb
          and a -> 'facts' -> 0 ->> 'evidence_check' = 'verified' and a -> 'facts' -> 0 ->> 'scope' = 'site' and a -> 'facts' -> 0 -> 'source' ->> 'url' = 'https://example.com/a', 'facts';
-  assert a ->> 'research_requested_at' is not null, 'the mark is not reported';
+  assert a ->> 'research_requested_at' like '%Z' and a ->> 'created_at' like '%Z' and a ->> 'approved_at' like '%Z' and a -> 'notes' -> 0 ->> 'researched_at' like '%Z', 'a place timestamp does not end in Z';
   assert jsonb_array_length(a -> 'nearby') = 1 and a -> 'nearby' -> 0 ->> 'id' = 'c5600000-0000-0000-0000-000000000001'
          and a -> 'nearby' -> 0 ? 'latitude', 'nearby';
   assert a -> 'merged_into' = 'null'::jsonb and a -> 'merged_into_name' = 'null'::jsonb, 'merged_into';
@@ -583,6 +594,14 @@ do $$ declare a jsonb; d jsonb; accounts int := (select count(*) from auth.users
   assert (a ->> 'suspended')::int = 1, 'the suspended count';
   a := public.admin_divers('contributed');
   assert exists (select 1 from jsonb_array_elements(a -> 'items') as e(value) where value ->> 'email' = 'bob@example.net'), 'bob contributed';
+  -- dora's place went public through trust: approved_via = 'trusted', no approval through review
+  a := public.admin_divers('contributed', 'dora');
+  assert (a ->> 'total')::int = 1, 'a diver whose place went public through trust did not contribute';
+  d := a -> 'items' -> 0;
+  assert (d ->> 'published')::int = 1 and (d ->> 'approved')::int = 0 and (d ->> 'in_review')::int = 0, format('dora %s', d);
+  assert d ->> 'created_at' like '%Z', 'a diver''s created_at does not end in Z';
+  assert public.admin_diver('00000000-0000-0000-0000-000000005613') ->> 'suspended_at' like '%Z', 'suspended_at does not end in Z';
+  a := public.admin_divers('contributed');
   assert not exists (select 1 from jsonb_array_elements(a -> 'items') as e(value) where value ->> 'email' = 'carol@example.org'), 'carol contributed nothing';
   a := public.admin_divers('all', 'EXAMPLE.net');
   assert (a ->> 'total')::int = 1 and a -> 'items' -> 0 ->> 'email' = 'bob@example.net', 'the address query';
@@ -599,7 +618,7 @@ do $$ declare a jsonb; d jsonb; accounts int := (select count(*) from auth.users
   a := public.admin_divers('all', 'example.net');
   d := a -> 'items' -> 0;
   assert (d ->> 'suggestions')::int = 2 and (d ->> 'suggestions_open')::int = 2 and (d ->> 'suggestions_applied')::int = 0 and (d ->> 'reports')::int = 1
-         and (d ->> 'approved')::int = 1 and (d ->> 'in_review')::int = 0, format('bob %s', d);
+         and (d ->> 'approved')::int = 1 and (d ->> 'published')::int = 1 and (d ->> 'in_review')::int = 0, format('bob %s', d);
   a := public.admin_divers('all', 'alice@');
   d := a -> 'items' -> 0;
   assert (d ->> 'in_review')::int = 1 and (d ->> 'not_added')::int = 0 and (d ->> 'suggestions')::int = 1 and (d ->> 'reports')::int = 1
@@ -620,7 +639,7 @@ do $$ declare u record; one jsonb; n int := 0; begin
   end loop;
   perform test.as_user('00000000-0000-0000-0000-000000005603');
   assert n > 6, 'too few accounts to mean anything';
-  assert one ?& array['user_id','email','created_at','approved','in_review','not_added','suggestions','suggestions_applied','suggestions_open','reports','trust','trusted','suspended_at','note'], 'a Diver key is missing';
+  assert one ?& array['user_id','email','created_at','approved','published','in_review','not_added','suggestions','suggestions_applied','suggestions_open','reports','trust','trusted','suspended_at','note'], 'a Diver key is missing';
   assert public.admin_diver('00000000-0000-0000-0000-000000005613') ->> 'note' = 'spam'
          and public.admin_diver('00000000-0000-0000-0000-000000005613') -> 'trusted' = 'false'::jsonb, 'a suspended diver is trusted';
   assert test.refuses(format('select public.admin_diver(%L)', '00000000-0000-0000-0000-0000000056ff'), 'P0002'), 'an unknown account not P0002';
