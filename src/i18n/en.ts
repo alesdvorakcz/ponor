@@ -311,6 +311,8 @@ export const en = {
       /** The reasons the quiet *Send report* gives, above it. */
       nothing: 'Choose what’s wrong to send it.',
       needsNote: 'Say what it is in the note to send it.',
+      /** The note's placeholder with *Something else*, where the note is what we act on: never empty (#57). */
+      noteNeeded: 'required',
       off: 'Reports are off for your account. If something here is wrong, write to {{address}}.',
       /** The page for a place that is not (or no longer) public. */
       gone: 'This place is no longer in the community catalogue, so there is nothing to report.',

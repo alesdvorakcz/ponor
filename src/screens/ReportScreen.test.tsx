@@ -103,9 +103,11 @@ it('Send report is quiet with report.nothing until a reason is chosen', async ()
 
 it('Something else needs a note (report.needsNote)', async () => {
   await render(<ReportScreen kind="site" id="s1" />);
+  expect(screen.getByLabelText('Note').props.placeholder).toBe('optional');
   await fireEvent.press(screen.getByText('Something else'));
   expect(screen.getByText(NEEDS_NOTE)).toBeTruthy();
   expect(quiet()).toBe(true);
+  expect(screen.getByLabelText('Note').props.placeholder).toBe('required');
   await fireEvent.changeText(screen.getByLabelText('Note'), '   ');
   expect(quiet()).toBe(true);
   await fireEvent.changeText(screen.getByLabelText('Note'), 'Rude text');

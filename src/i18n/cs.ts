@@ -279,6 +279,7 @@ export const cs = {
       send: 'Odeslat hlášení',
       nothing: 'Vyberte, co je špatně, ať je co odeslat.',
       needsNote: 'Napište do poznámky, o co jde, ať je co odeslat.',
+      noteNeeded: 'povinné',
       off: 'Hlášení máte vypnutá. Pokud je tu něco špatně, napište na {{address}}.',
       gone: 'Toto místo už v komunitním katalogu není, takže není co nahlásit.',
     },

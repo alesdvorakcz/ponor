@@ -159,7 +159,9 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
           scheme={scheme}
           multiline
           caption={t('suggest.noteHint')}
-          placeholder={reason === 'other' ? undefined : t('newPlace.optional')}
+          // Never an empty placeholder: an iOS multiline input that is typed into while it has none
+          // keeps its placeholder hidden when it is reused, and later report pages lost *optional*.
+          placeholder={reason === 'other' ? t('report.noteNeeded') : t('newPlace.optional')}
           autoCapitalize="sentences"
           editable={!sending}
           maxLength={REPORT_NOTE_CAP}
