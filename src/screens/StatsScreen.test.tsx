@@ -187,7 +187,9 @@ function tiles(t: RenderResult): Record<string, string | undefined> {
     const inside = tile.queryAll(() => true);
     const label = inside.find((n) => n.type === 'Text' && hasStyle(n, styles.statsTileLabel));
     const figure = inside.find((n) => n.type === 'Text' && hasStyle(n, styles.statsTileFigure));
-    if (label) found[deepText(label)] = figure ? deepText(figure) : undefined;
+    // The figure's value and unit are joined by a non-breaking space (so it never breaks inside
+    // itself); the expectations below read it as the plain space a diver sees.
+    if (label) found[deepText(label)] = figure ? deepText(figure).replace(/\u00A0/gu, ' ') : undefined;
   }
   return found;
 }
@@ -797,6 +799,51 @@ it('goes back to All time when the chosen year loses its last dive', async () =>
     ['2024', false],
   ]);
   expect(tiles(t)).toMatchObject({ Dives: '2', Underwater: '1 h 34 min', Deepest: '41.2 m' });
+});
+
+// A year that went away is not remembered: if a dive lands in it again, the screen stays on
+// All time rather than silently switching back to the year the diver last pressed.
+it('stays on All time when a dive lands again in a year that had lost its last one', async () => {
+  const dives = twoYears();
+  mockUseDives.mockReturnValue(divesState(dives));
+  const t = await show();
+  await pressChip(t, '2025');
+
+  mockUseDives.mockReturnValue(divesState(dives.filter((d) => !d.date.startsWith('2025'))));
+  await t.rerender(<StatsScreen />);
+  await act(async () => {});
+
+  mockUseDives.mockReturnValue(divesState(dives));
+  await t.rerender(<StatsScreen />);
+  await act(async () => {});
+
+  expect(chips(t).map((chip) => [chip.label, chip.selected])).toEqual([
+    ['All time', true],
+    ['2025', false],
+    ['2024', false],
+  ]);
+  expect(tiles(t).Dives).toBe('5');
+});
+
+// A figure never breaks between its value and its unit, nor between the hours and the minutes.
+it('joins a tile figure’s value and unit with non-breaking spaces', async () => {
+  mockUseDives.mockReturnValue(divesState(twoYears()));
+  const t = await show();
+  const styles = makeStyles('light');
+  const figure = allNodes(t).find((n) => n.type === 'Text' && hasStyle(n, styles.statsTileFigure) && /h/.test(deepText(n)));
+  expect(figure).toBeDefined();
+  const text = deepText(figure as Node);
+  expect(text).toMatch(/\d\u00A0h\u00A0\d+\u00A0min/u);
+  expect(text).not.toMatch(/ /u);
+});
+
+// Jest cannot measure layout, so the guarantee that a country's name keeps room is asserted on
+// the styles: the count block can shrink (and wraps right-aligned) beside the name.
+it('lets a country’s count give way rather than take the row from the name', async () => {
+  const styles = makeStyles('light');
+  expect(styles.statsCountryName.flexShrink).toBe(1);
+  expect(styles.statsCountryCount.flexShrink).toBe(1);
+  expect(styles.statsCountryCount.textAlign).toBe('right');
 });
 
 /**

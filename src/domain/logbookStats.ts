@@ -27,8 +27,8 @@ import { type Dive, type DiveSite } from './types';
  * **The rest of §3's bullet joined it in M3a** — *"countries and sites visited; RMV trend;
  * currency"* — as siblings rather than as fields on `LogbookStats`, and the split is
  * deliberate. `LogbookStats` is exactly the §0.6 header line's three figures, so it stays the
- * shape both of that line's owners already agree on; the four functions below each need
- * something the header does not have (a second table, an order, or today's date) and would
+ * shape both of that line's owners already agree on; the M3a four (`countryRows`,
+ * `sitesVisited`, `rmvTrend`, `currency`) each need something the header does not have (a second table, an order, or today's date) and would
  * have made every caller pay for a figure only one screen draws. One module either way,
  * because they are one subject and the same population rule runs through all of them: **every
  * dive counts** (#40 — a dive written before diving is an ordinary dive), and the figures

@@ -18,7 +18,6 @@ import {
   diveYears,
   divesIn,
   firstDiveDate,
-  hasHappened,
   logbookStats,
   rmvTrend,
   sitesVisited,
@@ -37,6 +36,7 @@ import {
   formatStatsLine,
   formatTimeUnderwaterParts,
   NO_FIGURE,
+  NON_BREAKING_SPACE,
 } from '../format/display';
 import { type UnitSystem } from '../format/units';
 import { resolveScheme } from '../theme/resolve';
@@ -238,8 +238,8 @@ function Tile({ label, figure, styles }: { label: string; figure: TileFigure; st
             ? NO_FIGURE
             : figure.map((part, index) => (
                 <Fragment key={index}>
-                  {index === 0 ? part.value : ` ${part.value}`}
-                  {part.unit === undefined ? null : <Text style={styles.statsTileUnit}>{` ${part.unit}`}</Text>}
+                  {index === 0 ? part.value : `${NON_BREAKING_SPACE}${part.value}`}
+                  {part.unit === undefined ? null : <Text style={styles.statsTileUnit}>{`${NON_BREAKING_SPACE}${part.unit}`}</Text>}
                 </Fragment>
               ))}
         </Text>
@@ -509,6 +509,11 @@ export default function StatsScreen() {
   // The period shown: the chosen year while it still has a dive, else All time. Computed, not
   // synced — see "The period" in the docblock above.
   const years = diveYears(dives);
+  // A year that lost its last dive stops being chosen for good, not just for this render —
+  // otherwise a dive landing in it again would silently switch the screen back to it. Reset
+  // during render (as `useCurrentError` does, db/liveQuery.ts); `period` below is computed
+  // from the same values, so this render already shows All time.
+  if (chosen !== 'all' && !years.includes(chosen)) setChosen('all');
   const period: StatsPeriod = chosen !== 'all' && years.includes(chosen) ? chosen : 'all';
   // The one filter. Everything from here to the country list reads `shown`.
   const shown = divesIn(dives, period);
@@ -530,7 +535,7 @@ export default function StatsScreen() {
   // (#40) — draws no country section at all: there is nowhere the diver has been for a list to
   // name, and the countries sentence would tell them to add sites their planned dives may
   // already have. Sites reads `0` and Countries a dash, as their tiles say of any such period.
-  const countrySection = catalogue.resolved && shown.some((d) => hasHappened(d.date, today));
+  const countrySection = catalogue.resolved && (countries.rows.length > 0 || countries.unknown > 0);
 
   // Neither of these follows the chip (see "The period" above): both read every dive.
   const lastDive = currency(dives, today);

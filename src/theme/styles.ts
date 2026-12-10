@@ -2431,12 +2431,13 @@ function build(scheme: ColorScheme) {
     },
     // A counter's figure, in the row's trailing slot — `rowValueMono`, i.e. §0.6's "figures in
     // mono... with tabular figures", which is what makes a column of totals line up on the
-    // decimal point. Every value on this screen is a figure, so unlike the detail and the form
+    // decimal point. Only the Gas rows use it now (the tiles above have their own figure
+    // style). Every value on this screen is a figure, so unlike the detail and the form
     // there is no sans-faced sibling to choose between at the call site: there is nothing here
     // a diver typed.
     //
-    // `flexShrink: 1` so a long value ("96 h 12 min", or Czech's own longer spelling of "down
-    // from 16.1 l/min") gives way rather than pushing its label off the row — §0.5.
+    // `flexShrink: 1` so a long value (Czech's own longer spelling of "down from 16.1 l/min")
+    // gives way rather than pushing its label off the row — §0.5.
     statsValue: {
       ...rowValueMono,
       flexShrink: 1,
@@ -2581,7 +2582,7 @@ function build(scheme: ColorScheme) {
       paddingVertical: 6,
     },
     statsBandLabel: {
-      width: 58,
+      minWidth: 58,
       fontFamily: fonts.mono,
       fontSize: 11.5,
       color: theme.fgMuted,
@@ -2604,7 +2605,7 @@ function build(scheme: ColorScheme) {
       borderBottomEndRadius: 999,
     },
     statsBandCount: {
-      width: 26,
+      minWidth: 26,
       textAlign: 'right',
       fontFamily: fonts.mono,
       fontSize: 11.5,
@@ -2634,7 +2635,12 @@ function build(scheme: ColorScheme) {
       fontSize: 15,
       color: theme.fg,
     },
+    // `flexShrink: 1` and right-aligned so that at a large text size, or in Czech's longer
+    // "68 ponorů · nejhlubší 41,2 m", the figure wraps inside its own block rather than taking
+    // the row and leaving the name no room (§0.5: labels wrap, never vanish).
     statsCountryCount: {
+      flexShrink: 1,
+      textAlign: 'right',
       fontFamily: fonts.mono,
       fontSize: 15,
       fontVariant: ['tabular-nums'],

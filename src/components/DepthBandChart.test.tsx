@@ -1,6 +1,6 @@
 import { render, type RenderResult } from '@testing-library/react-native';
 
-import { formatDepthBandRange, formatDiveCount } from '../format/display';
+import { formatDepthBandRange, formatDepthBoundary, formatDiveCount } from '../format/display';
 import { t } from '../i18n';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthBandColor, depthBandRanges } from '../theme/depth';
@@ -109,11 +109,33 @@ describe('DepthBandChart', () => {
       expect(row.props.accessible).toBe(true);
       expect(row.props.accessibilityLabel).toBe(
         t('stats.bandRow', {
-          range: formatDepthBandRange(range.fromM, range.toM, 'metric'),
+          range:
+            range.toM === null
+              ? formatDepthBandRange(range.fromM, range.toM, 'metric')
+              : `${formatDepthBoundary(range.fromM, 'metric')}–${formatDepthBoundary(range.toM, 'metric')}`,
           dives: formatDiveCount(COUNTS[range.band]),
         }),
       );
     });
+  });
+
+  it('says the unit on every row’s spoken range, not only the deepest', async () => {
+    const r = await render(<DepthBandChart counts={COUNTS} scheme="dark" system="imperial" />);
+    const labels = rowsIn(r, 'dark').map((row) => row.props.accessibilityLabel as string);
+    expect(labels[0]).toMatch(/^0 ft–20 ft: /u);
+    labels.forEach((label) => expect(label).toContain('ft'));
+  });
+
+  it('lets the range and the count grow rather than breaking them by character', async () => {
+    const styles = makeStyles('dark');
+    expect(styles.statsBandLabel.minWidth).toBe(58);
+    expect(Object.keys(styles.statsBandLabel)).not.toContain('width');
+    expect(styles.statsBandCount.minWidth).toBe(26);
+    expect(Object.keys(styles.statsBandCount)).not.toContain('width');
+    const r = await render(<DepthBandChart counts={COUNTS} scheme="dark" system="metric" />);
+    const counts = nodesIn(r).filter((n) => n.type === 'Text' && hasStyle(n, styles.statsBandCount));
+    expect(counts).toHaveLength(6);
+    counts.forEach((n) => expect(n.props.numberOfLines).toBe(1));
   });
 
   it('draws nothing the graphics guard refuses', async () => {
