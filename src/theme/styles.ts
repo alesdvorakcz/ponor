@@ -2512,23 +2512,22 @@ function build(scheme: ColorScheme) {
     // `actionPillLabel`, `selectedInk` when chosen. The row starts 8 below the line (the
     // board's header padding).
     // The chip row: *All time* pinned at the content column's leading edge, the years in a
-    // sideways scroll beside it (board b4: "All time never scrolls away"). The years' scroll
-    // clips at All time's trailing edge, so a year passes out of sight beside it, never under
-    // it, and runs on to the screen's edge. The 8 at each end of the years is the chips' own
-    // gap: before the first year it parts it from All time; after the last, scrolled to the
-    // end, it keeps the oldest year off the glass edge.
+    // sideways scroll beside it (board b4: "All time never scrolls away"). The scroll starts the
+    // chips' own gap (8) after All time, so a year passes out of sight there — clipped on the
+    // ground, never sliding under the pinned chip — and runs on to the screen's edge; scrolled
+    // to the end, the oldest year rests on the column's trailing inset.
     statsChipRow: {
       flexDirection: 'row',
       alignItems: 'center',
       paddingLeft: CONTENT_INSET,
       paddingTop: 8,
     },
-    statsChipYears: { flex: 1 },
+    statsChipYears: { flex: 1, marginLeft: 8 },
     statsChipYearsContent: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      paddingHorizontal: 8,
+      paddingRight: CONTENT_INSET,
     },
     statsChip: {
       minHeight: 48,

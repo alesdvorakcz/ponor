@@ -1275,10 +1275,6 @@ describe('the app content column', () => {
     'formChip',
     // The Stats tab's year chip (#4): the label's air inside the pill, inside its 48 dp box.
     'statsChipPill',
-    // The Stats tab's scrolling years (#4): the 8 is the chips' own gap, carried to the pinned
-    // All time chip before them and to the screen's edge after them — the column inset sits on
-    // the row around it (`statsChipRow`).
-    'statsChipYearsContent',
     // A tile is the same control drawn as a tile (issue #6): its padding is inside the tile.
     'formTile',
     // ...and the empty slot of a short tile row, which carries the tile's padding to keep its width.
@@ -1530,6 +1526,11 @@ describe('the app content column', () => {
   // row, not a line of the column, and its 8 / 10 padding is deliberately lopsided (the pencil
   // sits closer to the edge than the words' end), which a plain `paddingHorizontal` cannot say.
   // It overrides no column's edge — it is not one — so it is named here rather than excused.
+  //
+  // **`statsChipYearsContent` (#4) is named for the same kind of reason**: it is the inside of
+  // the Stats tab's sideways scroll of years, whose leading edge sits 8 after the pinned *All
+  // time* chip, so its content needs only a trailing pad — the column's own inset, so the oldest
+  // year rests on the column's edge when scrolled to the end. It overrides no column either.
   it('lets only the two screens with a floating capsule override that column trailing edge', () => {
     for (const scheme of ['dark', 'light'] as const) {
       const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
@@ -1537,7 +1538,15 @@ describe('the app content column', () => {
         .filter(([, style]) => style?.paddingRight !== undefined || style?.paddingEnd !== undefined)
         .map(([name]) => name)
         .sort();
-      expect(overriding).toEqual(['diveMissingTag', 'divesPending', 'divesSummary', 'divesTitle', 'mapSummary', 'mapTitle']);
+      expect(overriding).toEqual([
+        'diveMissingTag',
+        'divesPending',
+        'divesSummary',
+        'divesTitle',
+        'mapSummary',
+        'mapTitle',
+        'statsChipYearsContent',
+      ]);
     }
   });
 
