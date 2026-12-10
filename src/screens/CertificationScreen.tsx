@@ -352,6 +352,7 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
           // placeholder: §6 gives `expires_on` to "(O₂, first aid)", so a null here means this
           // card does not expire rather than that nobody has typed it yet.
           placeholder={t('certification.neverExpires')}
+          emptyIsValue
         />
         <FieldNote message={note ?? undefined} scheme={scheme} />
 

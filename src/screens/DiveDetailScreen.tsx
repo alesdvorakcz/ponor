@@ -327,13 +327,18 @@ function Row({
           <InfoGlyph ink={styles.detailLabel.color as ColorValue} />
         </View>
       )}
-      {stack}
-      {opens !== undefined && info === undefined && (
-        // › after the value (#5, §0.6), taken back out of the row's own gap and held to the first
-        // line of a value that wraps; it does not shrink, so it never pushes or overlaps the value.
-        <View style={styles.detailRowMark}>
-          <RowMark kind="page" scheme={scheme} />
+      {opens !== undefined && info === undefined ? (
+        // › after the value (#5, §0.6). The two travel together: as a third child of `detailRow`'s
+        // space-between the value landed mid-row. The mark is held to the first line of a value that
+        // wraps and does not shrink, so it never pushes or overlaps the value.
+        <View style={styles.detailValueEnd}>
+          {stack}
+          <View style={styles.detailRowMark}>
+            <RowMark kind="page" scheme={scheme} />
+          </View>
         </View>
+      ) : (
+        stack
       )}
     </>
   );

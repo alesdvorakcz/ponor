@@ -3373,10 +3373,17 @@ function build(scheme: ColorScheme) {
       borderTopWidth: 1,
       borderTopColor: theme.border,
     },
-    // The › after a row's value (#5): a 24 box (the row's content height) held to the first line,
-    // its left edge taken back 12 out of the row's own gap so the mark stands its 10 from the value.
+    // A row's value and the › after it (#5), as one trailing child of `detailRow` — a third child of
+    // its space-between would sit mid-row and take the value with it. At least the mark's 24 tall and
+    // centred on the row, the value centred in it as an unmarked row's is.
+    detailValueEnd: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexShrink: 1,
+    },
+    // The › itself: a 24 box (the row's content height) at the group's top, so it holds to the first
+    // line of a value that wraps; 10 after the value (`pageMark`'s own margin; the group has no gap).
     detailRowMark: {
-      marginLeft: -12,
       height: 24,
       alignSelf: 'flex-start',
       justifyContent: 'center',
@@ -3491,7 +3498,7 @@ function build(scheme: ColorScheme) {
     // is its own sibling node, never concatenated into the value's own string: `Row` keeps
     // rendering `{value}` exactly as `formatX()` returned it, so every formatter and every
     // exact-string test elsewhere in this codebase keeps seeing the real value untouched.
-    // Because the value is always the LAST thing in this row (`detailRow`'s own
+    // Because the value is the LAST thing in a computed row (`detailRow`'s own
     // `justifyContent: 'space-between'`), its own `textAlign: 'right'` still lands its right
     // edge flush with every other row's, whether or not a mark precedes it — the mark only
     // ever adds space to its OWN left, never touches the value's own box.
@@ -4631,10 +4638,10 @@ function build(scheme: ColorScheme) {
     // of figures and names now, exactly as the detail screen is, and a date is a figure in
     // both places or in neither.
     formFieldPickerText: rowValueMono,
-    // "Not set" — an optional field the diver never recorded (`timeIn`). Same muted ink
-    // `formFieldInput`'s own placeholder uses (FormField.tsx reads `formFieldLabel.color`
-    // for exactly this), so an unset picker field and an empty text field look equally
-    // empty rather than one of them looking filled in.
+    // An empty picker field whose emptiness is itself a value — *Expires*' *Doesn't expire* — and
+    // the web build's empty date input: the value's face in muted ink, so it reads as no answer
+    // typed without looking filled in. The empty word itself, *Not set*, is `formFieldNotSet` on
+    // a picker as on every other row (#5).
     formFieldPickerTextUnset: {
       ...rowValueMono,
       color: theme.fgMuted,

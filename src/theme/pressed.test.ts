@@ -22,3 +22,11 @@ it.each(['row', 'card', 'pill', 'dim'] as const)('%s: base alone at rest, its fi
   expect(flat(style(state(false)))).toEqual(base);
   expect(flat(style(state(true)))).toEqual({ ...base, ...fills[ground] });
 });
+
+// A row held through another press composes its own state (`DateTimeField`): it reads `pressed`
+// alone, so the caller need not invent `hovered`, which react-native-web's types (CI's
+// `expo-env.d.ts`) add to `PressableStateCallbackType`.
+it('reads only pressed, so a composed hold needs nothing else', () => {
+  const held: Parameters<ReturnType<typeof pressedStyle>>[0] = { pressed: true };
+  expect(flat(pressedStyle(styles, 'row', base)(held))).toEqual({ ...base, ...fills.row });
+});

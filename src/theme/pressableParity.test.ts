@@ -344,18 +344,31 @@ const MARK_HOSTS: readonly {
   after: number;
   /** The same `<RowMark>` element as the entry above, drawn in a second row. */
   shared?: true;
+  /**
+   * For a row that spaces its children apart (`justifyContent: 'space-between'`), why the mark still
+   * stands after its text: `grows` names the child that takes the free space (a style with `flex: 1`),
+   * or `ends` says the row holds only its words and the mark, which stand at its two ends.
+   */
+  spread?: { grows: readonly StyleName[] } | 'ends';
 }[] = [
-  { file: 'src/screens/DiveDetailScreen.tsx', row: 'detailRow', wrapper: 'detailRowMark', size: 'row', after: 10 },
-  { file: 'src/screens/DiveCenterScreen.tsx', row: 'centerLinkRow', wrapper: 'centerLinkMark', size: 'row', after: 10 },
+  { file: 'src/screens/DiveDetailScreen.tsx', row: 'detailValueEnd', wrapper: 'detailRowMark', size: 'row', after: 10 },
+  {
+    file: 'src/screens/DiveCenterScreen.tsx',
+    row: 'centerLinkRow',
+    wrapper: 'centerLinkMark',
+    size: 'row',
+    after: 10,
+    spread: { grows: ['centerFactValue', 'centerFactFigure'] },
+  },
   { file: 'src/screens/DiveSiteScreen.tsx', row: 'siteRegionRow', size: 'line', after: 6 },
-  { file: 'src/screens/DiveSiteScreen.tsx', row: 'allRow', size: 'row', after: 10 },
-  { file: 'src/screens/DiveFormScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
+  { file: 'src/screens/DiveSiteScreen.tsx', row: 'allRow', size: 'row', after: 10, spread: 'ends' },
+  { file: 'src/screens/DiveFormScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10, spread: { grows: ['formFieldPlace'] } },
   { file: 'src/screens/NewPlaceScreen.tsx', row: 'formSuggestion', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/screens/NewPlaceScreen.tsx', row: 'newPlacePositionRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/screens/SettingsScreen.tsx', row: 'settingsMarkedRow', size: 'row', after: 10 },
   { file: 'src/screens/SettingsScreen.tsx', row: 'settingsGearRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/screens/SettingsScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
-  { file: 'src/screens/SettingsScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
+  { file: 'src/screens/SettingsScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10, spread: 'ends' },
   { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPill', wrapper: 'regionPillMark', size: 'line', after: 6 },
   { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPillNameRow', wrapper: 'regionPillMark', size: 'line', after: 6, shared: true },
   { file: 'src/screens/MapScreen.tsx', row: 'mapDirectoryActionPill', size: 'line', after: 6 },
@@ -385,6 +398,27 @@ describe('a mark stands where the rule puts it (#5)', () => {
       expect([host.file, code.includes(`styles.${host.row}`)]).toEqual([host.file, true]);
       if (host.wrapper !== undefined) expect([host.file, code.includes(`styles.${host.wrapper}`)]).toEqual([host.file, true]);
     }
+  });
+
+  // A third child of a space-between row takes the middle of the free space: the dive detail's value
+  // sat mid-row between its label and its › (#5). Read off this table rather than the JSX — a row's
+  // children are often one `{contents}` — so a mark that joins such a row has to say why it holds.
+  it('lets no space-between row part a mark from its text', () => {
+    const style = (name: StyleName) => styles[name] as unknown as Record<string, unknown>;
+    const unsaid: string[] = [];
+    for (const host of MARK_HOSTS) {
+      const where = `${host.file} ${String(host.row)}`;
+      const spreads = style(host.row).justifyContent === 'space-between';
+      if (spreads && host.spread === undefined) unsaid.push(`${where} spreads its children: name what grows, or 'ends'`);
+      if (!spreads && host.spread !== undefined) unsaid.push(`${where} does not spread its children, yet says why`);
+      if (host.spread === undefined || host.spread === 'ends') continue;
+      const code = withoutComments(sourceOf(host.file));
+      for (const grows of host.spread.grows) {
+        if (!(Number(style(grows).flex) >= 1)) unsaid.push(`${where}: ${String(grows)} does not grow`);
+        if (!code.includes(`styles.${String(grows)}`)) unsaid.push(`${where}: ${String(grows)} is not in the file`);
+      }
+    }
+    expect(unsaid).toEqual([]);
   });
 
   it('stands every mark its distance after its text', () => {

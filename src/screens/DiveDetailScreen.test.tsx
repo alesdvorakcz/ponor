@@ -2185,6 +2185,24 @@ describe('the marks on the dive detail (#5)', () => {
     }
   });
 
+  // `detailRow` spreads its children apart (space-between): with the label, the value and the › as
+  // three children the value landed mid-row (seen on the simulator). The value and its › travel
+  // together in one trailing group, the › last, so the value stays at the trailing edge.
+  it('keeps a paired row’s value trailing, the › after it in one group', async () => {
+    const styles = makeStyles('light');
+    const t = await renderDetailTree(paired);
+    for (const name of ['Blue Hole', 'Ponorka']) {
+      const row = findControl(t, `Open ${name}`)!;
+      expect(`${name}: ${String(row.children.length)}`).toBe(`${name}: 2`);
+      const end = row.children[1] as typeof row;
+      expect(`${name}: ${String(StyleSheet.flatten(end.props.style as never)?.flexDirection)}`).toBe(`${name}: row`);
+      const box = end.children[end.children.length - 1] as typeof row;
+      expect([box.props.style].flat(5)).toContain(styles.detailRowMark);
+      expect(marks(box, 'row-mark-page')).toHaveLength(1);
+      expect(within(end).queryByText(name)).not.toBeNull();
+    }
+  });
+
   it('gives a hand-typed site no ›', async () => {
     const t = await renderDetailTree(dive({ id: 'd2', siteId: null, siteName: 'Kotelna' }));
     expect(textIn(t)).toContain('Kotelna');

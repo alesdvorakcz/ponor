@@ -44,8 +44,16 @@ export interface DateTimeFieldProps {
   scheme: ColorScheme;
   /** What a field holding nothing at all reads as. Given even for a required field, whose
    * value should never be empty but whose control must still say something if it ever is —
-   * an empty box reads as a control that failed to load rather than as an empty field. */
+   * an empty box reads as a control that failed to load rather than as an empty field. It is the
+   * empty word, *Not set* (#5), drawn as `FormField`'s is (`formFieldNotSet`) — unless
+   * `emptyIsValue` says it states a value. */
   placeholder?: string;
+  /**
+   * `placeholder` is what an empty field MEANS rather than the empty word: *Expires*' *Doesn't
+   * expire* (§6, a null expiry is a card that does not expire). It keeps a read value's face in
+   * muted ink (`formFieldPickerTextUnset`), as DESIGN.md §0.6 leaves it, not *Not set*'s.
+   */
+  emptyIsValue?: boolean;
   /**
    * Fired with `''` when the diver taps the `×`, exactly as `FormField.onClear` is — see
    * that component for why the literal empty string and never a value derived from what the
@@ -101,7 +109,7 @@ export interface DateTimeFieldProps {
  * paper logbooks, so it is routinely far in the past. A clamp to "today" would make
  * planning a dive impossible; there is no range to enforce here.
  */
-export function DateTimeField({ label, info, value, onChange, mode, scheme, placeholder, onClear, day }: DateTimeFieldProps) {
+export function DateTimeField({ label, info, value, onChange, mode, scheme, placeholder, emptyIsValue, onClear, day }: DateTimeFieldProps) {
   const styles = makeStyles(scheme);
   const [open, setOpen] = useState(false);
   // Whether a finger is down on the value — the row's held fill (#5).
@@ -213,7 +221,14 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, plac
           accessibilityLabel={t('field.labelValue', { label, value: displayText })}
           accessibilityState={{ expanded: open }}
         >
-          <Text style={recorded ? styles.formFieldPickerText : styles.formFieldPickerTextUnset}>{displayText}</Text>
+          {/* A value in mono figures; nothing yet in the one look every empty row has (#5). */}
+          <Text
+            style={
+              recorded ? styles.formFieldPickerText : emptyIsValue === true ? styles.formFieldPickerTextUnset : styles.formFieldNotSet
+            }
+          >
+            {displayText}
+          </Text>
         </Pressable>
         {onClear !== undefined && recorded && (
           <ClearFieldControl

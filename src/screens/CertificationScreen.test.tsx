@@ -658,4 +658,17 @@ describe('the page’s acts (#5)', () => {
     expect(textIn(t).filter((line) => line === 'Not set')).toHaveLength(4);
     expect(textIn(t)).toContain('Doesn’t expire');
   });
+
+  // One look for "nothing yet" (#5): *Issued*'s picker read it in mono beside the typed rows'
+  // Archivo. *Doesn't expire* is a value, not the empty word, and keeps its face.
+  it('draws every Not set in one face, the picker’s too', async () => {
+    const styles = makeStyles('light');
+    const t = await openNew();
+    const texts = t.root!.queryAll((n) => n.type === 'Text');
+    const words = texts.filter((n) => n.children[0] === 'Not set');
+    expect(words).toHaveLength(4);
+    for (const word of words) expect([word.props.style].flat(5)).toContain(styles.formFieldNotSet);
+    const expires = texts.find((n) => n.children[0] === 'Doesn’t expire')!;
+    expect(expires.props.style).toBe(styles.formFieldPickerTextUnset);
+  });
 });

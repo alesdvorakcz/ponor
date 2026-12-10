@@ -116,9 +116,25 @@ it('says a field is not recorded rather than showing an invented value', async (
   expect(textIn(t)).toContain('Not set');
   const styles = makeStyles('light');
   const unset = textNodesOf(t).find((n) => String(n.children[0] ?? '') === 'Not set');
-  // In the muted treatment an empty text field's placeholder uses, so an unrecorded field
-  // does not read as a filled-in one.
-  expect(unset?.props?.style).toBe(styles.formFieldPickerTextUnset);
+  // *Not set*'s one look (#5): the face, size and muted ink `FormField`'s empty word wears — a
+  // word, so Archivo even on this figure row — and never a filled-in value's.
+  expect(unset?.props?.style).toBe(styles.formFieldNotSet);
+});
+
+it('keeps a recorded value in mono figures, and an empty value that means something as it was', async () => {
+  const styles = makeStyles('light');
+  const set = await render(<DateTimeField label="Issued" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  expect(textNodesOf(set).find((n) => String(n.children[0] ?? '') === '31 Aug 2026')?.props?.style).toBe(
+    styles.formFieldPickerText,
+  );
+  // *Expires*' *Doesn't expire* (§6: a null expiry is a card that does not expire) is a value, not
+  // the empty word, so it keeps a read value's face in muted ink.
+  const fact = await render(
+    <DateTimeField label="Expires" value={null} onChange={noop} mode="date" scheme="light" placeholder="Doesn’t expire" emptyIsValue />,
+  );
+  expect(textNodesOf(fact).find((n) => String(n.children[0] ?? '') === 'Doesn’t expire')?.props?.style).toBe(
+    styles.formFieldPickerTextUnset,
+  );
 });
 
 it('opens a real platform picker on the field, and closes it again', async () => {
