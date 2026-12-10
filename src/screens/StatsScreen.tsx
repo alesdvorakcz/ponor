@@ -490,7 +490,7 @@ export default function StatsScreen() {
   // lost its years.
   if (resolved && !error && chosen !== 'all' && !years.includes(chosen)) setChosen('all');
 
-  const root =[styles.screen, { paddingTop: screenTopInset(insets.top) }];
+  const root = [styles.screen, { paddingTop: screenTopInset(insets.top) }];
 
   /**
    * The large title, drawn on every branch — this screen names itself in the same words, the
