@@ -54,7 +54,6 @@ import {
   formatPickerFigure,
   formatPickerGroupTitle,
   formatPickerMeta,
-  NO_FIGURE,
   unnamedCenter,
   unnamedSite,
   type PickerWording,
@@ -112,11 +111,10 @@ type NearMe =
   | { state: 'locating' }
   | { state: 'on'; fix: MapPoint };
 
-/** One line of the list: a group's header, a place, *No centre*, or *Create "…"*. */
+/** One line of the list: a group's header, a place, or *Create "…"*. */
 type PickerItem =
   | { type: 'title'; key: string; text: string }
   | { type: 'place'; key: string; group: PickerGroupKey; row: PickerRow }
-  | { type: 'noCenter'; key: string }
   | { type: 'create'; key: string; name: string };
 
 /**
@@ -147,7 +145,7 @@ type PickerItem =
  *
  * ── Three ways off, and the form hears about one ────────────────────────────────────────────
  *
- * A pick (a row, or *No centre*) completes the form's request through `navigation/placePick.ts`,
+ * A pick completes the form's request through `navigation/placePick.ts`,
  * which hands the form the place and closes this page. `‹ Cancel` and swipe-back forget the request
  * and leave the form as it was. *Create* pushes the create page with the same token and the typed
  * name, and that page completes the request itself. A token the registry no longer knows (a JS
@@ -425,12 +423,6 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
     });
     for (const row of group.rows) items.push({ type: 'place', key: `${group.key}-${row.id}`, group: group.key, row });
   }
-  // *No centre* is the history list's last answer, so it goes with that list: not while a name is
-  // typed (that is a search) and not under Near me (that is a different question).
-  if (kind === 'center' && typed === '' && fix === null) {
-    items.push({ type: 'title', key: 'title-or', text: t('picker.or') });
-    items.push({ type: 'noCenter', key: 'no-center' });
-  }
   if (typed !== '') items.push({ type: 'create', key: 'create', name: typed });
 
   // What stands where rows would be. A failed read is said and the list is still drawn from
@@ -459,8 +451,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
   // A page with no place to list — a diver with no dives yet, nothing typed, *Near me* off — says
   // that typing is the way in, as the Search screen's empty field does; it opened on a title, a
   // search and a pill otherwise. Not before both reads have answered, so it never stands for a
-  // moment over the *Dived here* rows about to arrive. The centre picker's *Or · No centre* is not a
-  // place, so the line stands above it there. The list's alone: the map has its own hint.
+  // moment over the *Dived here* rows about to arrive. The list's alone: the map has its own hint.
   const prompt =
     typed === '' && nearMe.state === 'off' && groups.length === 0 && divesResolved && catalogue.resolved
       ? t(kind === 'site' ? 'picker.promptSite' : 'picker.promptCenter')
@@ -472,7 +463,6 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
     selected === null ? null : selected.name !== '' ? selected.name : selected.id !== null ? unnamed() : null;
 
   const pick = (row: PickerRow) => once(() => completePlacePick(token, { id: row.id, name: row.name ?? '' }, 1));
-  const pickNoCenter = () => once(() => completePlacePick(token, { id: null, name: '' }, 1));
   const leave = () =>
     once(() => {
       forgetPlacePick(token);
@@ -508,20 +498,6 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
             styles={styles}
             onPress={() => pick(item.row)}
           />
-        );
-      case 'noCenter':
-        return (
-          <Pressable
-            style={pressedStyle(styles, 'row', styles.pickerRow)}
-            onPress={pickNoCenter}
-            accessibilityRole="button"
-          >
-            <View style={styles.pickerRowBody}>
-              <Text style={styles.pickerRowName}>{t('picker.noCenter')}</Text>
-              <Text style={styles.pickerRowMeta}>{t('picker.noCenterMeta')}</Text>
-            </View>
-            <Text style={styles.pickerRowDistance}>{NO_FIGURE}</Text>
-          </Pressable>
         );
       case 'create':
         return (
