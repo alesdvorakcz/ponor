@@ -1,0 +1,232 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
+
+import { fetchQueue, type QueueItem } from '../../cloud/admin';
+import type { AdminItemRef } from '../../domain/adminRoute';
+import type { PlaceKind } from '../../domain/placePicker';
+import { ageText } from '../../format/adminFormat';
+import { METADATA_SEPARATOR, unnamedCenter, unnamedSite } from '../../format/display';
+import { useAdminQuery } from '../../hooks/useAdminQuery';
+import { t, useT } from '../../i18n';
+import type { AdminSlotContext } from '../../screens/AdminScreen';
+import { pressedStyle } from '../../theme/pressed';
+import { resolveScheme } from '../../theme/resolve';
+import { makeStyles } from '../../theme/styles';
+import { AdminLine, refusalText } from './AdminLine';
+import { AdminPill } from './AdminRows';
+
+export type WaitingFilter = 'all' | 'places' | 'suggestions' | 'reports';
+
+const FILTER_OF: Record<QueueItem['item'], Exclude<WaitingFilter, 'all'>> = {
+  place: 'places',
+  suggestion: 'suggestions',
+  report: 'reports',
+};
+
+export interface QueueRef {
+  kind: QueueItem['item'];
+  placeKind: PlaceKind;
+  id: string;
+}
+
+/**
+ * **The address of a queue row.** A new place is its own id; a suggestion and a report are their
+ * `editId`, since one place can have several of either and each is its own pane (the server's row
+ * always carries it — a row without one falls back to the place, which still opens that place's pane).
+ */
+export function queueRef(item: QueueItem): QueueRef {
+  return { kind: item.item, placeKind: item.kind, id: item.item === 'place' ? item.placeId : (item.editId ?? item.placeId) };
+}
+
+const sameRef = (a: AdminItemRef | null, b: AdminItemRef): boolean =>
+  a !== null &&
+  a.kind === b.kind &&
+  a.id === b.id &&
+  (a.kind === 'note' || a.kind === 'diver' || (b.kind !== 'note' && b.kind !== 'diver' && a.placeKind === b.placeKind));
+
+/** Oldest first; a row with no time (the server always gives one) goes last, and ties keep the server's order. */
+export function oldestFirst(items: readonly QueueItem[]): QueueItem[] {
+  const at = (item: QueueItem) => (item.createdAt === null ? Number.POSITIVE_INFINITY : Date.parse(item.createdAt) || 0);
+  return items
+    .map((item, order) => ({ item, order }))
+    .sort((a, b) => at(a.item) - at(b.item) || a.order - b.order)
+    .map(({ item }) => item);
+}
+
+function kickerOf(item: QueueItem): string {
+  const centre = item.kind === 'center';
+  const key =
+    item.item === 'place'
+      ? centre
+        ? 'newCentre'
+        : 'newSite'
+      : item.item === 'suggestion'
+        ? centre
+          ? 'suggestionCentre'
+          : 'suggestionSite'
+        : centre
+          ? 'reportCentre'
+          : 'reportSite';
+  return t(`admin.waiting.kicker.${key}`);
+}
+
+const REASONS = ['offensive', 'spam', 'personal', 'other'] as const;
+
+/** The marks of one row, in words: what the server flagged, what it knows of the place's past. */
+export function marksOf(item: QueueItem): string[] {
+  const marks: string[] = [];
+  if (item.flagged) marks.push(t('admin.pill.listed'));
+  if (item.item === 'place' && item.rejectedAt !== null) marks.push(t('admin.pill.notAddedBefore'));
+  if (item.item === 'suggestion' && item.origin === 'late edit') marks.push(t('admin.pill.lateEdit'));
+  if (item.item === 'suggestion' && item.origin === 'import') marks.push(t('admin.pill.import'));
+  if (item.item === 'place' && item.researchRequestedAt !== null) marks.push(t('admin.pill.marked'));
+  if (item.item === 'report') {
+    const reason = REASONS.find((candidate) => candidate === item.reason) ?? 'other';
+    marks.push(t(`admin.pill.${reason}`));
+  }
+  return marks;
+}
+
+export interface WaitingListProps {
+  items: readonly QueueItem[];
+  filter: WaitingFilter;
+  onFilter(filter: WaitingFilter): void;
+  selected: AdminItemRef | null;
+  onSelect(ref: QueueRef): void;
+}
+
+/**
+ * **The *Waiting* list as the board draws it** (#56): places in review, suggestions and reports in
+ * one list, oldest first, under chips that narrow it (each with its count of the whole queue). A row
+ * is the kicker *New site · 3 days*, the name, who it is from (*OpenStreetMap* when nobody), and its
+ * marks. Everything about a row that a diver put there is shown as the text it is; nothing here
+ * throws on a row with no name or no time.
+ */
+export function WaitingList({ items, filter, onFilter, selected, onSelect }: WaitingListProps) {
+  useT();
+  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const sorted = useMemo(() => oldestFirst(items), [items]);
+  const counts: Record<WaitingFilter, number> = { all: items.length, places: 0, suggestions: 0, reports: 0 };
+  for (const item of items) counts[FILTER_OF[item.item]] += 1;
+  const shown = filter === 'all' ? sorted : sorted.filter((item) => FILTER_OF[item.item] === filter);
+  const oldest = ageText(sorted[0]?.createdAt ?? null) ?? '—';
+
+  const chips: { key: WaitingFilter; label: string }[] = [
+    { key: 'all', label: t('admin.waiting.chipAll') },
+    { key: 'places', label: t('admin.waiting.chipPlaces') },
+    { key: 'suggestions', label: t('admin.waiting.chipSuggestions') },
+    { key: 'reports', label: t('admin.waiting.chipReports') },
+  ];
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={styles.adminListHead}>
+        <Text style={styles.adminListTitle} accessibilityRole="header">
+          {t('admin.waiting.title')}
+        </Text>
+        <Text style={styles.adminListSub}>
+          {items.length === 0 ? t('admin.waiting.nothing') : t('admin.waiting.subtitle', { count: items.length, age: oldest })}
+        </Text>
+        <View style={styles.adminChips} accessibilityRole="toolbar" accessibilityLabel={t('admin.waiting.filter')}>
+          {chips.map(({ key, label }) => {
+            const on = filter === key;
+            return (
+              <Pressable
+                key={key}
+                style={pressedStyle(styles, 'pill', [styles.adminChip, on && styles.adminChipSelected])}
+                onPress={() => onFilter(key)}
+                accessibilityRole="button"
+                accessibilityLabel={t('admin.waiting.chipSpoken', { label, count: counts[key] })}
+                accessibilityState={{ selected: on }}
+              >
+                <Text style={[styles.adminChipLabel, on && styles.adminChipLabelSelected]}>{label}</Text>
+                <Text style={[styles.adminChipCount, on && styles.adminChipCountSelected]}>{counts[key]}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      <ScrollView style={{ flex: 1 }}>
+        {shown.length === 0 ? (
+          <View style={styles.adminListHead}>
+            <Text style={styles.adminRowName}>{t('admin.waiting.empty')}</Text>
+            <Text style={styles.adminRowSub}>{t('admin.waiting.emptyText')}</Text>
+          </View>
+        ) : (
+          shown.map((item) => {
+            const ref = queueRef(item);
+            const on = sameRef(selected, ref);
+            const name = item.name ?? (item.kind === 'center' ? unnamedCenter() : unnamedSite());
+            const age = ageText(item.createdAt);
+            const kicker = age === null ? kickerOf(item) : [kickerOf(item), age].join(METADATA_SEPARATOR);
+            const marks = marksOf(item);
+            return (
+              <Pressable
+                key={`${item.item}:${item.editId ?? item.placeId}`}
+                style={pressedStyle(styles, 'row', [styles.adminRow, on && styles.adminRowSelected])}
+                onPress={() => onSelect(ref)}
+                accessibilityRole="button"
+                accessibilityLabel={t('admin.waiting.rowSpoken', { kicker, name })}
+                accessibilityState={{ selected: on }}
+              >
+                <Text style={styles.adminRowKicker}>{kicker}</Text>
+                <Text style={styles.adminRowName}>{name}</Text>
+                <Text style={styles.adminRowSub}>{item.diverEmail ?? t('admin.waiting.osm')}</Text>
+                {marks.length > 0 && (
+                  <View style={styles.adminRowPills}>
+                    {marks.map((mark) => (
+                      <AdminPill key={mark} text={mark} />
+                    ))}
+                  </View>
+                )}
+              </Pressable>
+            );
+          })
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+/**
+ * **The *Waiting* column**: fetches the queue (again whenever a pane acted — `ctx.version`), tells the
+ * rail how many wait, and keeps the chip the admin chose across refetches. It keeps showing the last
+ * queue while a fresh one loads, so an act does not blank the list.
+ */
+export function WaitingListView({ ctx }: { ctx: AdminSlotContext }) {
+  useT();
+  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const [filter, setFilter] = useState<WaitingFilter>('all');
+  const query = useAdminQuery((client) => fetchQueue(client), [ctx.version]);
+  // The last queue that arrived, kept while the next loads (state set on the render that sees the new one).
+  const [last, setLast] = useState<QueueItem[] | null>(null);
+  if (query.data !== null && query.data !== last) setLast(query.data);
+  const items = query.data ?? last;
+  const ctxRef = useRef(ctx);
+  useEffect(() => {
+    ctxRef.current = ctx;
+  });
+  useEffect(() => {
+    if (query.data !== null) ctxRef.current.setCount('waiting', query.data.length);
+  }, [query.data]);
+
+  if (items === null) {
+    return (
+      <View style={styles.adminListHead}>
+        <AdminLine
+          text={query.state === 'failed' && query.refusal !== null ? refusalText(query.refusal) : t('admin.gate.checking')}
+          onRetry={query.state === 'failed' && query.refusal === 'unreachable' ? query.reload : undefined}
+        />
+      </View>
+    );
+  }
+  return (
+    <WaitingList
+      items={items}
+      filter={filter}
+      onFilter={setFilter}
+      selected={ctx.item}
+      onSelect={(ref) => ctx.open(ref)}
+    />
+  );
+}

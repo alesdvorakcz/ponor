@@ -1,0 +1,168 @@
+import { wordsOf } from '../domain/words';
+import type { PlaceKind } from '../domain/placePicker';
+import { activeLanguage, t } from '../i18n';
+import {
+  formatAltitude,
+  formatCoordinates,
+  formatDistance,
+  formatPlaceTokens,
+  formatSalinity,
+  formatWaterBody,
+  METADATA_SEPARATOR,
+} from './display';
+
+/**
+ * **How the admin area words a time and a distance** (#56): a waiting thing's age as *3 days* (a
+ * row's kicker, the list's subtitle) or *3 days ago* (a pane's *From …* line), a past day as *2 Dec*,
+ * a distance as *120 m* / *1.4 km*. Whole units, rounded down, never under one minute, hours up to a day: the admin reads
+ * *how long has it waited*, not a stopwatch.
+ */
+export type AgeUnit = 'minutes' | 'hours' | 'days';
+
+export function ageOf(iso: string | null, now: number = Date.now()): { unit: AgeUnit; count: number } | null {
+  if (iso === null) return null;
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) return null;
+  const minutes = Math.max(1, Math.floor((now - then) / 60_000));
+  if (minutes < 60) return { unit: 'minutes', count: minutes };
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return { unit: 'hours', count: hours };
+  return { unit: 'days', count: Math.floor(hours / 24) };
+}
+
+/** *3 days*; `null` for a time the server did not give or that cannot be read. */
+export function ageText(iso: string | null, now?: number): string | null {
+  const age = ageOf(iso, now);
+  return age === null ? null : t(`admin.age.${age.unit}`, { count: age.count });
+}
+
+/** *3 days ago*. */
+export function agoText(iso: string | null, now?: number): string | null {
+  const age = ageOf(iso, now);
+  return age === null ? null : t(`admin.ago.${age.unit}`, { count: age.count });
+}
+
+/** *2 Dec* / *2. 12.*: the day in the diver's language, without the year. `''` for a time that cannot be read. */
+export function shortDate(iso: string | null): string {
+  if (iso === null) return '';
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  return at.toLocaleDateString(activeLanguage() === 'cs' ? 'cs-CZ' : 'en-GB', { day: 'numeric', month: 'short' });
+}
+
+/** A distance from the server in metres, as the app words one (*120 m*, *1.4 km*). */
+export function distanceText(metres: number): string {
+  return formatDistance((Number.isFinite(metres) ? Math.max(0, metres) : 0) / 1000, 'metric');
+}
+
+/** One row of a place's fields. `depth` carries a site depth for the caller to draw in its band colour. */
+export interface FieldRow {
+  field: string;
+  label: string;
+  text: string | null;
+  depth?: number;
+}
+
+const SITE_ORDER = [
+  'country',
+  'water_body',
+  'salinity',
+  'entry',
+  'site_types',
+  'max_depth_m',
+  'altitude_m',
+  'position',
+  'suitable_for',
+  'alt_names',
+  'wreck_name',
+  'wreck_sunk_year',
+  'description',
+] as const;
+
+const CENTRE_ORDER = [
+  'country',
+  'address',
+  'phone',
+  'email',
+  'website',
+  'opening_hours',
+  'services',
+  'agencies',
+  'position',
+  'alt_names',
+  'description',
+] as const;
+
+const TEXT = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+const NUMBER = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+
+/**
+ * **A place's fields as rows** the admin's panes draw, the board's order, over the place's wire names
+ * (`admin_place`'s `fields`). A field the place does not hold, and a key this build has no row for, is
+ * left out — a pane never throws on odd data, and never prints a server key as a label. The name is
+ * the pane's title, not a row.
+ */
+export function fieldRows(kind: PlaceKind, fields: Readonly<Record<string, unknown>>): FieldRow[] {
+  const rows: FieldRow[] = [];
+  for (const field of kind === 'site' ? SITE_ORDER : CENTRE_ORDER) {
+    const label = t(`admin.field.${field}`);
+    const value = fields[field];
+    switch (field) {
+      case 'position': {
+        const text = formatCoordinates(NUMBER(fields.latitude), NUMBER(fields.longitude));
+        if (text !== null) rows.push({ field, label, text });
+        break;
+      }
+      case 'max_depth_m': {
+        const depth = NUMBER(value);
+        if (depth !== null && depth >= 0) rows.push({ field, label, text: null, depth });
+        break;
+      }
+      case 'altitude_m': {
+        const text = formatAltitude(NUMBER(value), 'metric');
+        if (text !== null) rows.push({ field, label, text });
+        break;
+      }
+      case 'wreck_sunk_year': {
+        const year = NUMBER(value);
+        if (year !== null) rows.push({ field, label, text: String(year) });
+        break;
+      }
+      case 'entry':
+      case 'site_types':
+      case 'services':
+      case 'agencies': {
+        const text = formatPlaceTokens(field === 'site_types' ? 'siteTypes' : field, value);
+        if (text !== null) rows.push({ field, label, text });
+        break;
+      }
+      case 'suitable_for':
+      case 'alt_names': {
+        const words = wordsOf(value);
+        if (words.length > 0) rows.push({ field, label, text: words.join(field === 'alt_names' ? METADATA_SEPARATOR : ', ') });
+        break;
+      }
+      case 'water_body': {
+        const text = TEXT(value);
+        if (text !== null) rows.push({ field, label, text: formatWaterBody(text as Parameters<typeof formatWaterBody>[0]) });
+        break;
+      }
+      case 'salinity': {
+        const text = TEXT(value);
+        if (text !== null) rows.push({ field, label, text: formatSalinity(text as Parameters<typeof formatSalinity>[0]) });
+        break;
+      }
+      default: {
+        const text = TEXT(value);
+        if (text !== null) rows.push({ field, label, text });
+      }
+    }
+  }
+  return rows;
+}
+
+/** The place's own name from its fields, `null` for none. */
+export function placeName(fields: Readonly<Record<string, unknown>>): string | null {
+  return TEXT(fields.name);
+}
