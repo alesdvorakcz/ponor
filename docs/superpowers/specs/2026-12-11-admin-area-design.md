@@ -34,8 +34,8 @@ about imported sites are finally answered.
 - A phone layout. The area is drawn for a laptop; below the app's wide breakpoint (900 px) it says so in one sentence.
 - Working offline, or from the browser's copy of the catalogue. Everything is read from and written to the server.
 - Running research. *Research first* marks a place; teaching the research runner (private research repo) to read the marks
-  is its own issue.
-- A diver nickname (its own issue; until then the admin sees the sign-in address).
+  is #148.
+- A diver nickname (#147; until then the admin sees the sign-in address).
 - Usage statistics, erasing a place (`erase_place` stays Studio-only), editing the word list (it lives in the private
   research repo, #57), more than one admin's audit trail.
 
@@ -113,7 +113,7 @@ and rolls the edit back.
   writes). Unmarking resolves it. No new table: a table with a foreign key to `dive_sites` would need file 10's
   `erase_place` to delete from it (`reviewParity` checks every such table), while `erase_place` already deletes review
   notes, and an import rerun keeps the admin's notes. Marking a site that is neither in review nor public is `55000`;
-  marking twice keeps the first. Nothing reads the mark yet but the admin area; the research runner's issue will.
+  marking twice keeps the first. Nothing reads the mark yet but the admin area; #148 teaches the research runner to.
 
 ### Admin reads (granted to `authenticated`, guarded; each returns `jsonb`)
 
