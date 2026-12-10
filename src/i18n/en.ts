@@ -1650,6 +1650,8 @@ export const en = {
       asksThePhone: 'asks the phone where you are',
       fromTheAddress: 'from the address',
       fromThisDive: 'from this dive',
+      /** The report note's hint while a note is optional (#57); the create page reads *Not set* since #5. */
+      optional: 'optional',
       saveSite: 'Save site',
       saveCenter: 'Save centre',
       saveAnyway: 'Save as a new site anyway',

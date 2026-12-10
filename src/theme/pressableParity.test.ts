@@ -368,6 +368,8 @@ const MARK_HOSTS: readonly {
   { file: 'src/screens/SettingsScreen.tsx', row: 'settingsMarkedRow', size: 'row', after: 10 },
   { file: 'src/screens/SettingsScreen.tsx', row: 'settingsGearRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/screens/SettingsScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
+  // *Contact us* (#57): the address and its ↗ in the same trailing group as *Location access*.
+  { file: 'src/screens/SettingsScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
   { file: 'src/screens/SettingsScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10, spread: 'ends' },
   { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPill', wrapper: 'regionPillMark', size: 'line', after: 6 },
   { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPillNameRow', wrapper: 'regionPillMark', size: 'line', after: 6, shared: true },

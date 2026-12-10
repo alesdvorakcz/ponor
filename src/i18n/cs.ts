@@ -1367,6 +1367,7 @@ export const cs = {
       asksThePhone: 'zeptá se telefonu, kde jste',
       fromTheAddress: 'z adresy',
       fromThisDive: 'z tohoto ponoru',
+      optional: 'nepovinné',
       saveSite: 'Uložit lokalitu',
       saveCenter: 'Uložit centrum',
       saveAnyway: 'Přesto uložit jako novou lokalitu',

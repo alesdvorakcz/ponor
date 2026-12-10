@@ -1347,7 +1347,12 @@ export default function SettingsScreen() {
           >
             <View style={styles.formFieldRow}>
               <Text style={styles.settingsHelpLabel}>{t('settings.contactUs')}</Text>
-              <Text style={styles.settingsHelpAddress}>{SUPPORT_EMAIL}</Text>
+              {/* The mail app is outside Ponor, so the row ends in ↗ (#5), travelling with the
+                  address as *Location access*'s does with its status — and only when it opens. */}
+              <View style={styles.settingsValueEnd}>
+                <Text style={styles.settingsHelpAddress}>{SUPPORT_EMAIL}</Text>
+                {supportHref !== null && <RowMark kind="out" scheme={scheme} />}
+              </View>
             </View>
           </Pressable>
           <View style={styles.settingsCaption}>

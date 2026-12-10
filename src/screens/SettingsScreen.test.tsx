@@ -2791,6 +2791,21 @@ describe('what a press does, and the acts as pills (#5)', () => {
     expect(marksIn(node, 'row-mark-page')).toHaveLength(0);
   });
 
+  // #57's Help row opens the mail app: it leaves Ponor, so it ends in ↗ as Location access does,
+  // the address and the mark one trailing group so the mark stands after the value.
+  it('ends Contact us in ↗, after the address', async () => {
+    stubSettings();
+    const t = await render(<SettingsScreen />);
+    const node = t.root!.queryAll((n) => n.props?.accessibilityLabel === 'Contact us, support@ponor.app')[0]!;
+    const [mark] = marksIn(node, 'row-mark-out');
+    expect(marksIn(node, 'row-mark-out')).toHaveLength(1);
+    expect(marksIn(node, 'row-mark-page')).toHaveLength(0);
+    const group = mark.parent;
+    expect(group.props.style).toBe(makeStyles('light').settingsValueEnd);
+    expect(group.children[group.children.length - 1]).toBe(mark);
+    expect(group.queryAll((n: any) => n.type === 'Text').map((n: any) => n.props.children)).toEqual(['support@ponor.app']);
+  });
+
   it('ends each certification, each gear item (live and retired) and Account & sync in ›', async () => {
     const live = gearItem({ name: 'My mask', type: 'mask' });
     const old = gearItem({ name: 'Old mask', type: 'mask', retiredAt: '2026-01-01T00:00:00.000Z' });

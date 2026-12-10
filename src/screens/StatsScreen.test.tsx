@@ -6,6 +6,7 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSites, type DiveSiteListState } from '../db/useDiveSites';
@@ -26,6 +27,7 @@ import {
 import { setActiveLanguage } from '../i18n';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthBandColor, depthBandRanges } from '../theme/depth';
+import { themeFor } from '../theme/resolve';
 import { depthScale } from '../theme/tokens';
 import { BAND_BAR_STEPS, makeStyles, RMV_SPARK_STEPS, screenBottomInset } from '../theme/styles';
 import { logbookUnreadable } from '../domain/logbook';
@@ -741,6 +743,27 @@ it('offers All time and then every year with a dive, newest first', async () => 
     { label: '2025', selected: false, role: 'button' },
     { label: '2024', selected: false, role: 'button' },
   ]);
+});
+
+/** **A held chip answers the finger** (#5): its pill, not the 48 box around it, takes the held
+ * state — the chosen one is the inverted thing and dims; an unchosen one is `surface` itself, so it
+ * fills `border`, as a card does and as the form's chips do. */
+it('dims the held chosen chip and fills a held unchosen one with border', async () => {
+  mockUseDives.mockReturnValue(divesState(twoYears()));
+  const t = await show();
+  const styles = makeStyles('light');
+  const heldPill = async (label: string) => {
+    const chip = allNodes(t).find((n) => n.type === 'View' && hasStyle(n, styles.statsChip) && deepText(n) === label);
+    if (!chip) throw new Error(`no chip ${label}`);
+    await fireEvent(chip, 'responderGrant', { persist: () => {}, nativeEvent: {}, touchHistory: { touchBank: [] } });
+    const pill = chip.queryAll((n) => n.type === 'View' && hasStyle(n, styles.statsChipPill))[0];
+    if (!pill) throw new Error(`no pill in ${label}`);
+    return StyleSheet.flatten(pill.props.style as never) as Record<string, unknown>;
+  };
+  expect((await heldPill('All time')).opacity).toBe(0.7);
+  const year = await heldPill('2025');
+  expect(year.backgroundColor).toBe(themeFor('light').border);
+  expect(year.opacity).toBeUndefined();
 });
 
 /** **All time never scrolls away** (board b4, strip 3): only the years sit in the sideways
