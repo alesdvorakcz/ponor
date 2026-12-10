@@ -29,6 +29,7 @@ import { countryFor, countryForAddress } from '../platform/geocode';
 import { currentPosition, type PositionOutcome } from '../platform/location';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
+import { pressableStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import NewPlaceScreen from './NewPlaceScreen';
 
@@ -219,18 +220,6 @@ function onPressOf(node: Node): () => void {
     if (typeof onPress === 'function') return onPress as () => void;
   }
   throw new Error('nothing above this node handles a press');
-}
-
-/** The `style` a node's own Pressable was handed, found as `onPressOf` finds its press: a function
- * of the pressed state (#5), so a test can ask what the row draws while it is held. */
-function pressableStyleOf(node: Node): (state: { pressed: boolean; hovered: boolean }) => unknown {
-  type Fiber = { memoizedProps?: { style?: unknown } | null; return: Fiber | null };
-  let fiber = (node as unknown as { unstable_fiber?: Fiber }).unstable_fiber ?? null;
-  for (; fiber !== null; fiber = fiber.return) {
-    const style = fiber.memoizedProps?.style;
-    if (typeof style === 'function') return style as (state: { pressed: boolean; hovered: boolean }) => unknown;
-  }
-  throw new Error('no Pressable style above this node');
 }
 
 /** The value a read-only row draws beside its label (the *Country* row). */
@@ -830,7 +819,12 @@ it('ends each near match and Choose on map in ›, and leaves Use current positi
     const row = labelled(t, label);
     const [mark] = pageMarks(row);
     expect(`${label}: ${String(pageMarks(row).length)}`).toBe(`${label}: 1`);
-    expect(`${label}: ${String(row.children[row.children.length - 1] === mark)}`).toBe(`${label}: true`);
+    // Last in the row, in the wrapper that takes the row's 12 gap back, so it stands 10 after the
+    // words rather than 22 (#5).
+    const last = row.children[row.children.length - 1];
+    const wrapped =
+      last !== undefined && typeof last !== 'string' && [last.props.style].flat().includes(styles.rowMarkAfterGap) && last.children[0] === mark;
+    expect(`${label}: ${String(wrapped)}`).toBe(`${label}: true`);
     expect(`${label}: ${String(StyleSheet.flatten(row.props.style)?.alignItems)}`).toBe(`${label}: center`);
     expect(`${label}: ${String(StyleSheet.flatten(row.props.style)?.flexDirection)}`).toBe(`${label}: row`);
   }

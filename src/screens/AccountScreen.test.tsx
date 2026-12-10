@@ -847,7 +847,8 @@ describe('the app’s own visual language', () => {
     const t = await render(<AccountScreen />);
 
     const back = findControl(t, 'Go back');
-    expect(back?.props.style).toBe(makeStyles('light').formBack);
+    // Worn beside its held dim's slot since #5 (`pressedStyle`).
+    expect([back?.props.style].flat()).toContain(makeStyles('light').formBack);
   });
 
   /**
@@ -867,7 +868,7 @@ describe('the app’s own visual language', () => {
   it('uses the app’s one button treatment for its primary action', async () => {
     const t = await render(<AccountScreen />);
 
-    expect(findControl(t, 'Sign in')?.props.style).toBe(makeStyles('light').action);
+    expect([findControl(t, 'Sign in')?.props.style].flat()).toContain(makeStyles('light').action);
   });
 
   /**
@@ -882,7 +883,7 @@ describe('the app’s own visual language', () => {
     const t = await render(<AccountScreen />);
 
     const styles = makeStyles('light');
-    expect(findControl(t, 'Sign out')?.props.style).toBe(styles.accountSignOut);
+    expect([findControl(t, 'Sign out')?.props.style].flat()).toContain(styles.accountSignOut);
     expect(StyleSheet.flatten(styles.accountSignOut)).toMatchObject({ borderWidth: 1 });
     expect(t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(styles.formFooter)) : []).toHaveLength(0);
   });
@@ -952,7 +953,7 @@ describe('the mode toggle and the action it belongs to', () => {
   it('switches mode with an outlined button under the primary', async () => {
     const t = await render(<AccountScreen />);
 
-    expect(findControl(t, 'Create an account')?.props.style).toBe(makeStyles('light').secondaryAction);
+    expect([findControl(t, 'Create an account')?.props.style].flat()).toContain(makeStyles('light').secondaryAction);
   });
 
   /** The other half, and not a restatement of it: the first would still pass with the toggle

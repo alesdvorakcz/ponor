@@ -40,6 +40,7 @@ import { confirmDestructive } from '../platform/confirmDestructive';
 import { resolveScheme } from '../theme/resolve';
 import { type ColorScheme } from '../theme/tokens';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
+import { pressedStyle } from '../theme/pressed';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
 
 /**
@@ -673,7 +674,7 @@ export default function AccountScreen() {
         </ScrollView>
         <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}>
           <Pressable
-            style={styles.action}
+            style={pressedStyle(styles, 'dim', styles.action)}
             onPress={() => void saveFreshPassword()}
             disabled={busy}
             accessibilityRole="button"
@@ -751,7 +752,7 @@ export default function AccountScreen() {
               still where the weight goes. */}
           <View style={styles.accountBody}>
             <Pressable
-              style={styles.accountSignOut}
+              style={pressedStyle(styles, 'pill', styles.accountSignOut)}
               onPress={confirmSignOut}
               disabled={busy}
               accessibilityRole="button"
@@ -863,7 +864,7 @@ export default function AccountScreen() {
             {/* #115: a link's sign-in refused over another account's unsent rows has the way out
                 the form's refusal has. */}
             {link.kind === 'refused' && (
-              <RemoveKept styles={styles} busy={busy} onPress={() => confirmRemoveKept(link.pending)} />
+              <RemoveKept styles={styles} busy={busy} onPress={() => confirmRemoveKept(link.pending)} onSurface />
             )}
           </View>
         )}
@@ -949,9 +950,11 @@ export default function AccountScreen() {
               accessibilityLabel={t('account.forgotPassword')}
               accessibilityState={{ disabled: busy }}
             >
-              <View style={styles.accountForgotPill}>
-                <Text style={styles.accountForgotLabel}>{t('account.forgotPassword')}</Text>
-              </View>
+              {(state) => (
+                <View style={pressedStyle(styles, 'pill', styles.accountForgotPill)(state)}>
+                  <Text style={styles.accountForgotLabel}>{t('account.forgotPassword')}</Text>
+                </View>
+              )}
             </Pressable>
           )}
           {/* Said before the account is made rather than only after (2026-11-14): there is a
@@ -981,7 +984,7 @@ export default function AccountScreen() {
         style={[styles.formFooter, styles.accountFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}
       >
         <Pressable
-          style={styles.action}
+          style={pressedStyle(styles, 'dim', styles.action)}
           onPress={() => void submit()}
           // Disabled only while a request is in flight, never for validity: §1's "never block"
           // binds the control itself, and a refusal here is a sentence next to the rows it is
@@ -995,7 +998,7 @@ export default function AccountScreen() {
         </Pressable>
 
         <Pressable
-          style={styles.secondaryAction}
+          style={pressedStyle(styles, 'pill', styles.secondaryAction)}
           onPress={() => {
             setMode(otherMode(mode));
             forgetFailedLink();
@@ -1037,7 +1040,7 @@ export default function AccountScreen() {
 function BackControl({ styles }: { styles: Styles }) {
   return (
     <Pressable
-      style={styles.formBack}
+      style={pressedStyle(styles, 'dim', styles.formBack)}
       onPress={backToSettings}
       accessibilityRole="button"
       // Says what leaving does, and deliberately free of the words that name this screen's own
@@ -1090,11 +1093,22 @@ function AccountHead({
  * geometry, inside the field card. A `Text`, not a `FormField`: nothing here can be edited, and a
  * field that cannot be typed into must not look like one. */
 /** *Remove it from this phone* (#115) — outlined, as *Sign out* is; the dialog behind it is the
- * platform's (`confirmRemoveKept`). */
-function RemoveKept({ styles, busy, onPress }: { styles: Styles; busy: boolean; onPress: () => void }) {
+ * platform's (`confirmRemoveKept`). Held, it fills by what it stands on (#5): `surface` under the
+ * form's card, `border` inside the link's notice, which is `surface` already (`onSurface`). */
+function RemoveKept({
+  styles,
+  busy,
+  onPress,
+  onSurface = false,
+}: {
+  styles: Styles;
+  busy: boolean;
+  onPress: () => void;
+  onSurface?: boolean;
+}) {
   return (
     <Pressable
-      style={styles.accountRemoveKept}
+      style={pressedStyle(styles, onSurface ? 'card' : 'pill', styles.accountRemoveKept)}
       onPress={onPress}
       disabled={busy}
       accessibilityRole="button"
@@ -1162,7 +1176,7 @@ function MailSent({
       </ScrollView>
       <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}>
         <Pressable
-          style={styles.secondaryAction}
+          style={pressedStyle(styles, 'pill', styles.secondaryAction)}
           onPress={onBack}
           accessibilityRole="button"
           accessibilityLabel={t('account.backToSignIn')}

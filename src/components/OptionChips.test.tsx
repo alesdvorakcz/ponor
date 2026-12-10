@@ -1,6 +1,8 @@
 import { fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
+import { heldStyleOf } from '../testing/pressableStyleOf';
+import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { OptionChips } from './OptionChips';
 
@@ -69,6 +71,21 @@ it('inverts the chosen chip, ground and ink together', async () => {
   };
   expect(inkOf('Salt')).toContain(styles.formChipTextSelected);
   expect(inkOf('Fresh')).not.toContain(styles.formChipTextSelected);
+});
+
+// #5: every option answers the finger by what it is drawn on. A chip or a tile is `surface` itself,
+// so it fills `border` as a card does — a `surface` fill would not show; the chosen one is inverted
+// and dims; the assumed chip, unfilled on the screen's ground, fills `surface` as a row does.
+it('fills a held option by its own ground, and dims the chosen one', async () => {
+  const theme = themeFor('dark');
+  const chips = await renderChips({ value: 'salt' });
+  expect(heldStyleOf(findChip(chips, 'Fresh')).backgroundColor).toBe(theme.border);
+  expect(heldStyleOf(findChip(chips, 'Salt'))).toMatchObject({ opacity: 0.7, backgroundColor: theme.action });
+  const assumed = await renderChips({ assumed: 'fresh' });
+  expect(heldStyleOf(findChip(assumed, 'Fresh')).backgroundColor).toBe(theme.surface);
+  const tiles = await renderChips({ layout: 'tiles', value: 'salt' });
+  expect(heldStyleOf(findChip(tiles, 'Fresh')).backgroundColor).toBe(theme.border);
+  expect(heldStyleOf(findChip(tiles, 'Salt')).opacity).toBe(0.7);
 });
 
 // #44: the size the app assumed stands in the row as a dashed, unfilled chip, and only while it

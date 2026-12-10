@@ -71,6 +71,7 @@ import {
   type PlacePickRequest,
 } from '../navigation/placePick';
 import { roughPosition, type PositionOutcome, type PositionRefusal } from '../platform/location';
+import { pressedStyle } from '../theme/pressed';
 import { themeFor, resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -512,7 +513,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
       case 'noCenter':
         return (
           <Pressable
-            style={styles.pickerRow}
+            style={pressedStyle(styles, 'row', styles.pickerRow)}
             onPress={pickNoCenter}
             accessibilityRole="button"
           >
@@ -525,7 +526,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
         );
       case 'create':
         return (
-          <Pressable style={styles.pickerRow} onPress={() => create(item.name)} accessibilityRole="button">
+          <Pressable style={pressedStyle(styles, 'row', styles.pickerRow)} onPress={() => create(item.name)} accessibilityRole="button">
             <View style={styles.pickerRowBody}>
               <Text style={styles.pickerRowName}>{t('picker.create', { name: item.name })}</Text>
               <Text style={styles.pickerRowMeta}>{formatCreatePlaceMeta(kind, signedIn)}</Text>
@@ -543,7 +544,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
       style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <Pressable style={styles.pickerBack} onPress={leave} accessibilityRole="button" accessibilityLabel={t('picker.leave')}>
+      <Pressable style={pressedStyle(styles, 'dim', styles.pickerBack)} onPress={leave} accessibilityRole="button" accessibilityLabel={t('picker.leave')}>
         <Text style={styles.pickerBackLabel}>{t('back.cancel')}</Text>
       </Pressable>
       <Text style={styles.pickerHeading} accessibilityRole="header">
@@ -576,11 +577,14 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
           accessibilityRole="button"
           accessibilityState={{ selected: on, busy }}
         >
-          <View style={[styles.pickerNearMePill, on && styles.pickerNearMePillOn]}>
-            <Text style={[styles.pickerNearMeLabel, on && styles.pickerNearMeLabelOn]}>
-              {busy ? t('picker.locating') : t('picker.nearMe')}
-            </Text>
-          </View>
+          {/* Held (#5): the bordered pill fills `surface`; switched on, it is inverted and dims. */}
+          {(state) => (
+            <View style={pressedStyle(styles, on ? 'dim' : 'pill', [styles.pickerNearMePill, on && styles.pickerNearMePillOn])(state)}>
+              <Text style={[styles.pickerNearMeLabel, on && styles.pickerNearMeLabelOn]}>
+                {busy ? t('picker.locating') : t('picker.nearMe')}
+              </Text>
+            </View>
+          )}
         </Pressable>
         {mapOffered && (
           <Pressable
@@ -589,11 +593,15 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
             accessibilityRole="button"
             accessibilityState={{ selected: mapOn, busy: mapAsking, disabled: !mapOn && !readsAnswered }}
           >
-            <View style={[styles.pickerNearMePill, mapOn && styles.pickerNearMePillOn]}>
-              <Text style={[styles.pickerNearMeLabel, mapOn && styles.pickerNearMeLabelOn]}>
-                {mapAsking ? t('picker.locating') : t('picker.map')}
-              </Text>
-            </View>
+            {(state) => (
+              <View
+                style={pressedStyle(styles, mapOn ? 'dim' : 'pill', [styles.pickerNearMePill, mapOn && styles.pickerNearMePillOn])(state)}
+              >
+                <Text style={[styles.pickerNearMeLabel, mapOn && styles.pickerNearMeLabelOn]}>
+                  {mapAsking ? t('picker.locating') : t('picker.map')}
+                </Text>
+              </View>
+            )}
           </Pressable>
         )}
       </View>
@@ -678,7 +686,7 @@ function PlaceRow({
 }) {
   return (
     <Pressable
-      style={styles.pickerRow}
+      style={pressedStyle(styles, 'row', styles.pickerRow)}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: row.selected }}

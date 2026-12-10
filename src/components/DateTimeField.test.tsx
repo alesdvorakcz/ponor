@@ -4,8 +4,9 @@
  */
 
 import { fireEvent, render, type RenderResult } from '@testing-library/react-native';
-import { Keyboard } from 'react-native';
+import { Keyboard, StyleSheet } from 'react-native';
 
+import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { DateTimeField } from './DateTimeField';
@@ -437,4 +438,25 @@ it('draws its row as the focused card while the picker is open, and the picker o
   expect(card).toBeDefined();
   expect(card?.queryAll((n) => n.type === 'RNDateTimePicker')).toHaveLength(0);
   expect([t.root?.props.style].flat(5)).toContain(styles.formFieldFocused);
+});
+
+// #5: everything answers the finger. A finger down on the value fills the whole row's card —
+// `surface` on the form's ground, `border` once the row is open and is `surface` itself.
+it('fills its whole row while the value is held', async () => {
+  const styles = makeStyles('light');
+  const theme = themeFor('light');
+  const t = await render(<DateTimeField label="Date" value="2026-08-31" onChange={noop} mode="date" scheme="light" />);
+  const cardFill = () => {
+    const [card] = t.root ? t.root.queryAll((n) => [n.props?.style].flat(5).includes(styles.formFieldCard)) : [];
+    return StyleSheet.flatten(card?.props.style as never)?.backgroundColor;
+  };
+  expect(cardFill()).toBeUndefined();
+  await fireEvent(triggerOf(t, 'Date')!, 'pressIn');
+  expect(cardFill()).toBe(theme.surface);
+  await fireEvent(triggerOf(t, 'Date')!, 'pressOut');
+  expect(cardFill()).toBeUndefined();
+
+  await openPicker(t, 'Date');
+  await fireEvent(triggerOf(t, 'Date')!, 'pressIn');
+  expect(cardFill()).toBe(theme.border);
 });

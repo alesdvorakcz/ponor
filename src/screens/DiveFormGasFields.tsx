@@ -430,7 +430,12 @@ function PressureSlot({
       control={control}
       name={name}
       render={({ field }) => (
-        <Pressable style={styles.pressureSlotBox} onPress={() => input.current?.focus()} accessible={false}>
+        <Pressable
+          // pressable-parity: focus
+          style={styles.pressureSlotBox}
+          onPress={() => input.current?.focus()}
+          accessible={false}
+        >
           <TextInput
             ref={(node) => {
               field.ref(node);

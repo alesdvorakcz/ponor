@@ -39,6 +39,7 @@ import {
   NON_BREAKING_SPACE,
 } from '../format/display';
 import { type UnitSystem } from '../format/units';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
 
@@ -298,11 +299,15 @@ function PeriodChips({
         accessibilityRole="button"
         accessibilityState={{ selected: chosen }}
       >
-        <View style={[styles.statsChipPill, chosen && styles.statsChipPillChosen]}>
-          <Text style={[styles.statsChipLabel, chosen && styles.statsChipLabelChosen]}>
-            {option === 'all' ? t('stats.allTime') : String(option)}
-          </Text>
-        </View>
+        {/* The pill inside the 48 pt box answers the finger (#5): a chosen chip is the inverted
+            thing and dims; an unchosen one is `surface` itself, so it fills `border` as a card does. */}
+        {(state) => (
+          <View style={pressedStyle(styles, chosen ? 'dim' : 'card', [styles.statsChipPill, chosen && styles.statsChipPillChosen])(state)}>
+            <Text style={[styles.statsChipLabel, chosen && styles.statsChipLabelChosen]}>
+              {option === 'all' ? t('stats.allTime') : String(option)}
+            </Text>
+          </View>
+        )}
       </Pressable>
     );
   };

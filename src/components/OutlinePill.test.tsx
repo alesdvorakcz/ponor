@@ -73,6 +73,19 @@ it('announces announce, not the label with its plus', async () => {
   ).toBeTruthy();
 });
 
+// #5: a bordered pill fills `surface` while held — through `pressedStyle`, the one owner of the fills.
+it('fills its pill with surface while held', async () => {
+  await render(<OutlinePill label="Hold" onPress={() => {}} scheme="dark" />);
+  const pill = () => screen.getByText('Hold').parent as unknown as { props: { style: unknown } };
+  expect(flat(pill().props.style).backgroundColor).toBeUndefined();
+  await fireEvent(screen.getByRole('button', { name: 'Hold' }), 'responderGrant', {
+    persist: () => {},
+    nativeEvent: {},
+    touchHistory: { touchBank: [] },
+  });
+  expect(flat(pill().props.style).backgroundColor).toBe(theme.surface);
+});
+
 it('carries a line-size › when it opens a page', async () => {
   await render(
     <OutlinePill label="Open" mark="page" onPress={() => {}} scheme="dark" />,

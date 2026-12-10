@@ -3,6 +3,7 @@ import { Pressable, Text, TextInput, View, type TextInputInstance, type ViewInst
 
 import { type Suggestion } from '../domain/suggest';
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { CarriedMark, clearedAnnouncement, clearedTag } from './CarriedMark';
@@ -500,8 +501,10 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
     >
       {/* The card: the field itself. A `Pressable` so that a press nothing inside it takes —
           the label above all — focuses the input; `accessible={false}` so a screen reader
-          still lands on the input alone, which announces itself by the label already. */}
+          still lands on the input alone, which announces itself by the label already. Its answer to
+          the finger is the focus card it opens on (#5), so it draws no held fill of its own. */}
       <Pressable
+        // pressable-parity: focus
         style={[
           styles.formFieldCard,
           grouped === true ? styles.formFieldCardGrouped : focused && styles.formFieldCardFocused,
@@ -596,7 +599,7 @@ export const FormField = forwardRef<TextInputInstance, FormFieldProps>(function 
               // case-insensitively, and a key by position would re-use a row's identity for a
               // different suggestion each keystroke.
               key={suggestion.value}
-              style={styles.formSuggestion}
+              style={pressedStyle(styles, 'row', styles.formSuggestion)}
               // The whole suggestion, id and all — see `onPickSuggestion` for why the pair
               // must not be split, and why this is not `onChange`.
               onPress={() => onPickSuggestion?.(suggestion)}

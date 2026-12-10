@@ -67,6 +67,7 @@ import { openPlacePicker, type PlacePick, type PlacePickRequest } from '../navig
 import { themeFor } from '../theme/resolve';
 import { fonts } from '../theme/fonts';
 import { makeStyles } from '../theme/styles';
+import { pressableStyleOf } from '../testing/pressableStyleOf';
 import { paint, paintOf } from '../testing/svgPaint';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import DiveFormScreen, {
@@ -9464,17 +9465,6 @@ describe('what the form’s own rows say (#5)', () => {
       return node.children.flatMap(name);
     };
     return row.children.flatMap(name);
-  }
-
-  /** The `style` a host node's own Pressable was handed: a function of the pressed state (#5). */
-  function pressableStyleOf(node: TestNode): (state: { pressed: boolean; hovered: boolean }) => unknown {
-    type Fiber = { memoizedProps?: { style?: unknown } | null; return: Fiber | null };
-    let fiber = (node as unknown as { unstable_fiber?: Fiber }).unstable_fiber ?? null;
-    for (; fiber !== null; fiber = fiber.return) {
-      const style = fiber.memoizedProps?.style;
-      if (typeof style === 'function') return style as (state: { pressed: boolean; hovered: boolean }) => unknown;
-    }
-    throw new Error('no Pressable style above this node');
   }
 
   const carriedSilfra = () =>

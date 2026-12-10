@@ -8,6 +8,7 @@ import { setActiveLanguage } from '../i18n';
 import { depthColor } from '../theme/depth';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
+import { heldStyleOf } from '../testing/pressableStyleOf';
 import { fixtureSeries } from '../testing/suuntoFixture';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { DiveRow } from './DiveRow';
@@ -477,6 +478,19 @@ it('gives the row a hairline border on theme.border, on its TOP edge specificall
   // the ones this row carried before the fix, must be gone.
   expect(style.some((s) => typeof s?.borderBottomWidth === 'number' && s.borderBottomWidth > 0)).toBe(false);
   expect(style.some((s) => s?.borderBottomColor !== undefined)).toBe(false);
+});
+
+// #5: a list row carries no mark (pick 2 B) but answers the finger — `surface` on the screen's
+// ground, `border` where it stands on `surface` already (the map's sheet).
+it('fills a held row with surface, or with border when it stands on surface', async () => {
+  const onBg = await render(<DiveRow dive={dive({ maxDepthM: 12 })} number={1} scheme="dark" units="metric" onPress={() => {}} />);
+  expect(heldStyleOf(onBg.root!).backgroundColor).toBe(themeFor('dark').surface);
+  await cleanup();
+  const onSurface = await render(
+    <DiveRow dive={dive({ maxDepthM: 12 })} number={1} scheme="dark" units="metric" onPress={() => {}} ground="card" />,
+  );
+  expect(heldStyleOf(onSurface.root!).backgroundColor).toBe(themeFor('dark').border);
+  expect(onSurface.root!.queryAll((n) => String(n.props?.testID ?? '').startsWith('row-mark'))).toHaveLength(0);
 });
 
 it("recolours the row's top hairline for the light scheme rather than carrying a fixed colour", async () => {

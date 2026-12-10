@@ -30,7 +30,7 @@ function SourceRow({ source, styles, scheme }: { source: SiteSource; styles: Sty
         {meta !== null && <Text style={styles.sourceRowMeta}>{meta}</Text>}
       </View>
       {opens && (
-        <View style={styles.sourceRowMark}>
+        <View style={styles.rowMarkAfterGap}>
           <RowMark kind="out" scheme={scheme} />
         </View>
       )}

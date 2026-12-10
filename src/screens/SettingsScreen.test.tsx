@@ -2811,10 +2811,13 @@ describe('what a press does, and the acts as pills (#5)', () => {
     const styles = makeStyles('light');
     for (const label of ['Edit certification PADI Rescue Diver', 'Edit My mask']) {
       const [mark] = marksIn(gearButton(t, label), 'row-mark-page');
-      const row = mark.parent;
+      // A row whose own gap spaces its children (the gear row) holds the mark in the wrapper that
+      // takes that gap back, so it stands 10 after the words (#5); the wrapper is the last child.
+      const last = [mark.parent.props.style].flat(5).includes(styles.rowMarkAfterGap) ? mark.parent : mark;
+      const row = last.parent;
       expect(`${label}: ${String(flat(row.props.style).alignItems)}`).toBe(`${label}: center`);
       expect(`${label}: ${String(flat(row.props.style).flexDirection)}`).toBe(`${label}: row`);
-      expect(`${label}: ${String(row.children[row.children.length - 1] === mark)}`).toBe(`${label}: true`);
+      expect(`${label}: ${String(row.children[row.children.length - 1] === last)}`).toBe(`${label}: true`);
       // Not the detail row's box, which assumes that row's 12 pt padding.
       expect([mark.props.style].flat(5)).not.toContain(styles.detailRowMark);
     }

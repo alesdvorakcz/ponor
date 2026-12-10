@@ -1364,12 +1364,17 @@ function PlaceField({
         return (
           <View style={styles.formField}>
             <Pressable
-              style={pressedStyle(styles, 'row', [styles.formFieldRow, styles.formFieldCard, held && styles.pressedRow])}
+              // Held on the label or on the value, the whole card fills: the value's own press
+              // reports the hold (`held`), and the one owner of the fill draws it (#5).
+              style={(state) =>
+                pressedStyle(styles, 'row', [styles.formFieldRow, styles.formFieldCard])({ ...state, pressed: state.pressed || held })
+              }
               onPress={open}
               accessible={false}
             >
               <Text style={styles.formFieldLabel}>{label}</Text>
               <Pressable
+                // pressable-parity: held
                 style={styles.formFieldPlace}
                 onPress={open}
                 onPressIn={() => setHeld(true)}
@@ -1389,7 +1394,7 @@ function PlaceField({
                 )}
                 {caption !== null && <Text style={styles.formFieldPlaceCaption}>{caption}</Text>}
               </Pressable>
-              <View style={styles.formFieldPlaceMark}>
+              <View style={styles.rowMarkAfterGap}>
                 <RowMark kind="page" scheme={scheme} />
               </View>
               {carried ? (
@@ -1660,7 +1665,7 @@ function RatingField({ label, value, onChange, scheme }: RatingFieldProps) {
           return (
             <Pressable
               key={level}
-              style={styles.ratingTarget}
+              style={pressedStyle(styles, 'dim', styles.ratingTarget)}
               onPress={() => onChange(selected ? '' : level)}
               accessibilityRole="button"
               accessibilityLabel={t('form.ratingLevel', { label, level, max: RATING_MAX })}
@@ -3988,7 +3993,7 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
             reader the same thing — a control that silently ignores a tap it still
             announces as available is its own kind of dead button. */}
         <Pressable
-          style={styles.action}
+          style={pressedStyle(styles, 'dim', styles.action)}
           // `handleSubmit(onValid)` is built inside the press handler rather than during
           // render: `onValid` reads `savingRef.current`, and handing a ref-reading function
           // to another function during render is exactly what `react-hooks/refs` rejects —
@@ -4028,7 +4033,7 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
 function CancelControl({ styles }: { styles: Styles }) {
   return (
     <Pressable
-      style={styles.formBack}
+      style={pressedStyle(styles, 'dim', styles.formBack)}
       onPress={backToDives}
       accessibilityRole="button"
       // Says what leaving does, which is the half a diver cannot see from the chevron:

@@ -11,6 +11,7 @@ import {
 } from '../domain/datetime';
 import { formatDiveDate } from '../format/display';
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { FieldLabel } from './FieldLabel';
@@ -103,6 +104,8 @@ export interface DateTimeFieldProps {
 export function DateTimeField({ label, info, value, onChange, mode, scheme, placeholder, onClear, day }: DateTimeFieldProps) {
   const styles = makeStyles(scheme);
   const [open, setOpen] = useState(false);
+  // Whether a finger is down on the value — the row's held fill (#5).
+  const [held, setHeld] = useState(false);
 
   const stored = value ?? '';
   // "Recorded" is about whether the field HOLDS something, not about whether this app can
@@ -172,10 +175,21 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, plac
     // around the row, with the picker below it on the ground the way a text field's
     // suggestions sit below its card — rather than the form having two ways of saying it.
     <View style={[styles.formField, open && styles.formFieldFocused]}>
-      <View style={[styles.formFieldRow, styles.formFieldCard, open && styles.formFieldCardFocused]}>
+      {/* Held, the whole card fills (#5) — the value's press reports the hold, and the one owner of
+          the fill draws it: `surface` on the form's ground, `border` on an open row's card. */}
+      <View
+        style={pressedStyle(styles, open ? 'card' : 'row', [
+          styles.formFieldRow,
+          styles.formFieldCard,
+          open && styles.formFieldCardFocused,
+        ])({ pressed: held })}
+      >
         <FieldLabel label={label} scheme={scheme} info={info} />
         <Pressable
+          // pressable-parity: held
           style={styles.formFieldPicker}
+          onPressIn={() => setHeld(true)}
+          onPressOut={() => setHeld(false)}
           onPress={() =>
             setOpen((wasOpen) => {
               // **Opening a picker is the diver saying they have finished typing** (M3m), and

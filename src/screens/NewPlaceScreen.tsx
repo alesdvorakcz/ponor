@@ -257,7 +257,7 @@ function PlaceGate({ kind, mode, id }: { kind: PlaceKind; mode: 'edit' | 'sugges
   if (allowed) return <PlaceForm kind={kind} mode={mode} place={place} placeState={state} publicPlace={held} ownStates={states} />;
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      <Pressable style={styles.newPlaceBack} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
+      <Pressable style={pressedStyle(styles, 'dim', styles.newPlaceBack)} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
         <Text style={styles.newPlaceBackLabel}>{t('back.any')}</Text>
       </Pressable>
       <View style={styles.centerFill}>{resolved && authResolved && <Text style={styles.messageText}>{t(kind === 'site' ? 'site.notFound' : 'centre.notFound')}</Text>}</View>
@@ -834,7 +834,7 @@ function PlaceForm({
       style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <Pressable style={styles.newPlaceBack} onPress={back} accessibilityRole="button" accessibilityLabel={t(editing || suggesting ? 'back.cancelLabel' : 'back.anyLabel')}>
+      <Pressable style={pressedStyle(styles, 'dim', styles.newPlaceBack)} onPress={back} accessibilityRole="button" accessibilityLabel={t(editing || suggesting ? 'back.cancelLabel' : 'back.anyLabel')}>
         <Text style={styles.newPlaceBackLabel}>{t(editing || suggesting ? 'back.cancel' : 'back.any')}</Text>
       </Pressable>
       <RevealingScrollView
@@ -1086,9 +1086,11 @@ function PlaceForm({
                     accessibilityLabel={offerLabel}
                     accessibilityState={{ disabled: saving }}
                   >
-                    <View style={styles.newPlaceAltitudeOfferPill}>
-                      <Text style={styles.newPlaceAltitudeOfferLabel}>{offerLabel}</Text>
-                    </View>
+                    {(state) => (
+                      <View style={pressedStyle(styles, 'pill', styles.newPlaceAltitudeOfferPill)(state)}>
+                        <Text style={styles.newPlaceAltitudeOfferLabel}>{offerLabel}</Text>
+                      </View>
+                    )}
                   </Pressable>
                 </View>
               )}
@@ -1148,9 +1150,11 @@ function PlaceForm({
                     accessibilityLabel={t('newPlace.addNameLabel')}
                     accessibilityState={{ disabled: saving }}
                   >
-                    <View style={styles.newPlaceAddNamePill}>
-                      <Text style={styles.newPlaceAddNameLabel}>{t('newPlace.addName')}</Text>
-                    </View>
+                    {(state) => (
+                      <View style={pressedStyle(styles, 'pill', styles.newPlaceAddNamePill)(state)}>
+                        <Text style={styles.newPlaceAddNameLabel}>{t('newPlace.addName')}</Text>
+                      </View>
+                    )}
                   </Pressable>
                 </View>
               )}
@@ -1260,7 +1264,10 @@ function PlaceForm({
               <Text style={styles.formSuggestionText}>{sentence}</Text>
               {meta !== null && <Text style={styles.formSuggestionMeta}>{meta}</Text>}
             </View>
-            <RowMark kind="page" scheme={scheme} />
+            {/* 10 after the words, not 22: the row's own gap taken back (#5). */}
+            <View style={styles.rowMarkAfterGap}>
+              <RowMark kind="page" scheme={scheme} />
+            </View>
           </Pressable>
         );
       })}
@@ -1293,7 +1300,7 @@ function PlaceForm({
           </View>
         )}
         <Pressable
-          style={[styles.action, unavailable && styles.newPlaceSaveUnavailable]}
+          style={pressedStyle(styles, 'dim', [styles.action, unavailable && styles.newPlaceSaveUnavailable])}
           onPress={() => void (suggesting ? send() : save())}
           disabled={shut}
           accessibilityRole="button"
@@ -1416,7 +1423,11 @@ function PositionRow({
         <Text style={styles.newPlacePositionTitle}>{title}</Text>
         <Text style={styles.newPlacePositionMeta}>{meta}</Text>
       </View>
-      {mark !== undefined && <RowMark kind={mark} scheme={scheme} />}
+      {mark !== undefined && (
+        <View style={styles.rowMarkAfterGap}>
+          <RowMark kind={mark} scheme={scheme} />
+        </View>
+      )}
     </Pressable>
   );
 }

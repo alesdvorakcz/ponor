@@ -2341,7 +2341,8 @@ function build(scheme: ColorScheme) {
     // same quiet bordered control §0.6 gives the day strip. One definition
     // under a name that says where it is placed — a second set of pill properties for one screen
     // is the drift §4.1 is about.
-    mapDirectoryActionPill: actionPill,
+    // A row since #5, so the line-size › or ↗ can follow the words (`MapPill`'s `mark`).
+    mapDirectoryActionPill: { ...actionPill, flexDirection: 'row', alignItems: 'center' },
     mapDirectoryActionLabel: actionPillLabel,
     // **The way from a place's sheet to that place's page** (M3f), drawn only where the catalogue
     // knows the place the sheet is about. Same object as the two above, one screen region down:
@@ -3748,12 +3749,14 @@ function build(scheme: ColorScheme) {
       backgroundColor: theme.border,
     },
     // The way out of the sheet, in the app's one treatment for leaving (§0.6: mono, muted, small)
-    // at the canvas's 52 — a full-width target under the actions, where the thumb already is.
+    // at the canvas's 52 — a full-width target under the actions, where the thumb already is. The
+    // actions' radius, so held it fills (`border`, #5) as one of the sheet's cards.
     recordSheetCancel: {
       minHeight: 52,
       marginTop: 4,
       alignItems: 'center',
       justifyContent: 'center',
+      borderRadius: 14,
     },
     recordSheetCancelLabel: {
       fontFamily: fonts.mono,
@@ -3963,6 +3966,7 @@ function build(scheme: ColorScheme) {
       marginTop: 10,
       alignItems: 'center',
       justifyContent: 'center',
+      borderRadius: 14,
     },
     // M1c task 7 (§0.6: "Chrome the type scale does not cover"): mono, muted and small — a way
     // out, not a heading — so it never competes with the hero it sits above.
@@ -4674,9 +4678,6 @@ function build(scheme: ColorScheme) {
       ...suggestionName,
       textAlign: 'right',
     },
-    // The › after the place (#5, pick 4 A): the row's own child, so the row centres it level with
-    // the ring; its left edge taken back 12 out of the row's gap so it stands its 10 from the value.
-    formFieldPlaceMark: { marginLeft: -12 },
     // A read-back value's caption, under it at the row's trailing edge (#44): *usual in Croatia*
     // under an assumed cylinder. Mono 11 over a 14 line, muted, right — `detailValueCaption`'s
     // treatment, which is the same caption on the dive detail.
@@ -4996,8 +4997,10 @@ function build(scheme: ColorScheme) {
     },
     outsideMark: { width: 14, height: 14, marginLeft: 10 },
     outsideMarkLine: { width: 14, height: 14, marginLeft: 6 },
-    // A source row's ↗ sits after the row's own 12 pt gap, so the mark's 10 pt margin is taken back.
-    sourceRowMark: { marginLeft: -10 },
+    // **A mark stands 10 after its text in every row** (#5): in a row whose own 12 `gap` already
+    // spaces its children (a card, a source, a suggestion, a gear row, the form's place row), the
+    // mark's wrapper takes the gap back, so the mark's own 10 is all that stands between them.
+    rowMarkAfterGap: { marginLeft: -12 },
     // **Pressed fills** (#5, §0.6): a row on `bg` takes `surface`, a card on `surface` takes
     // `border`, a bordered pill takes `surface`, an inverted control or a bare glyph dims.
     pressedRow: { backgroundColor: theme.surface },
@@ -6313,9 +6316,9 @@ function build(scheme: ColorScheme) {
       paddingHorizontal: CONTENT_INSET,
       paddingBottom: 4,
     },
-    // *Region  All*: a 36 pill on `surface` (the board's) in §0.5's 48 box, which is the control.
-    // The label muted, the value in ink, Archivo 14. **No chevron, where the board draws one**:
-    // §0.6 spends it on in-place disclosure, never on a control that opens a page.
+    // *Region  All ›*: a 36 pill on `surface` (the board's) in §0.5's 48 box, which is the control.
+    // The label muted, the value in ink, Archivo 14, and since #5 the line-size › after the value:
+    // the pill opens the Regions page (`regionPillMark`).
     regionPillBox: {
       minHeight: 48,
       minWidth: 48,
@@ -6341,6 +6344,9 @@ function build(scheme: ColorScheme) {
       fontSize: 14,
       color: theme.fg,
     },
+    // The line-size › inside either pill (#5): 2 past the pill's own 8 gap, as the board draws it —
+    // the mark's 6 taken back to 2.
+    regionPillMark: { marginLeft: -4 },
     // **Filtered, the pill inverts** — `action` / `actionFg`, the inverted ink of every chosen
     // thing in the app (the canvas's `sel_bg` / `sel_ink`) — and holds the region's name and its own
     // ×. Two controls in one capsule, each with the full 48 target: a 48 row of two pressables, the
@@ -6363,17 +6369,25 @@ function build(scheme: ColorScheme) {
       borderRadius: 18,
       backgroundColor: theme.action,
     },
-    // The name: opens the list again, to choose another region.
+    // The name: opens the list again, to choose another region — so it ends in the line-size ›,
+    // spaced as the plain pill's is, before the ×. The name gives way first; the mark never does.
     regionPillName: {
       minHeight: 48,
       justifyContent: 'center',
       paddingLeft: 14,
       flexShrink: 1,
     },
+    regionPillNameRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      flexShrink: 1,
+    },
     regionPillNameText: {
       fontFamily: fonts['sans-medium'],
       fontSize: 14,
       color: theme.actionFg,
+      flexShrink: 1,
     },
     // The ×: the spec's own 48 target, a box rather than slop (`clearFieldControl`'s reason).
     regionPillClear: {

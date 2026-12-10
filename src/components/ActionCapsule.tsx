@@ -3,6 +3,7 @@ import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, View } from 'react-native';
 
+import { pressedStyle } from '../theme/pressed';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -114,7 +115,7 @@ export function ActionCapsule({ scheme, actions }: ActionCapsuleProps) {
           own edge would read as a cut rather than a seam. */}
       {index > 0 && <View style={styles.capsuleDivider} />}
       <Pressable
-        style={styles.capsuleGlyph}
+        style={pressedStyle(styles, 'dim', styles.capsuleGlyph)}
         onPress={action.onPress}
         accessibilityRole="button"
         accessibilityLabel={action.label}

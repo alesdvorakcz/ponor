@@ -1,6 +1,7 @@
 import { Pressable, Text, View } from 'react-native';
 
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { AccountPerks } from './AccountPerks';
@@ -40,7 +41,7 @@ export function AccountOfferCard({ scheme, onPress }: AccountOfferCardProps) {
       </View>
       <AccountPerks scheme={scheme} variant="words" />
       <Pressable
-        style={styles.accountOfferButton}
+        style={pressedStyle(styles, 'card', styles.accountOfferButton)}
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={t('accountOffer.action')}

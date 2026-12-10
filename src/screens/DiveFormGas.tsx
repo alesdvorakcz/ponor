@@ -292,9 +292,11 @@ function AddCylinderControl({ scheme, onAdd }: { scheme: ColorScheme; onAdd: () 
       accessibilityRole="button"
       accessibilityLabel={t('form.addCylinder')}
     >
-      <View style={styles.formAddCylinderPill}>
-        <Text style={styles.formAddCylinderLabel}>{t('form.addCylinder')}</Text>
-      </View>
+      {(state) => (
+        <View style={pressedStyle(styles, 'pill', styles.formAddCylinderPill)(state)}>
+          <Text style={styles.formAddCylinderLabel}>{t('form.addCylinder')}</Text>
+        </View>
+      )}
     </Pressable>
   );
 }

@@ -20,6 +20,7 @@ import { type UnitSystem } from '../format/units';
 import { t, useT, type TranslationKey } from '../i18n';
 import { leaveTo } from '../navigation/leaveScreen';
 import { forgetProfile, pendingProfile, type PendingProfile } from '../navigation/profilePick';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -330,7 +331,7 @@ export default function AddProfileScreen({ diveId, token }: AddProfileScreenProp
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
       {/* Writes nothing; drawn on every frame, the dive's arrival included (§0.6). */}
       <Pressable
-        style={styles.formBack}
+        style={pressedStyle(styles, 'dim', styles.formBack)}
         onPress={cancel}
         disabled={saving}
         accessibilityRole="button"
@@ -449,7 +450,7 @@ function AddProfileBody({
       {/* §0.5: the primary action in the bottom third, in the form's fixed bar. No keyboard here. */}
       <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(bottomInset, 24, false) }]}>
         <Pressable
-          style={styles.action}
+          style={pressedStyle(styles, 'dim', styles.action)}
           onPress={() => onSave(view)}
           disabled={saving}
           accessibilityRole="button"

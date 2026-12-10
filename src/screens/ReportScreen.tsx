@@ -23,6 +23,7 @@ import { ACTIVE_CATALOGUE_STATUS, type DiveSite } from '../domain/types';
 import { formatRegionLine, unnamedCenter, unnamedSite } from '../format/display';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { t, useT } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { liftedBottomInset, makeStyles, screenTopInset } from '../theme/styles';
 
@@ -67,7 +68,7 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
   const inFlight = useRef(false);
 
   const cancel = (
-    <Pressable style={styles.newPlaceBack} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back.cancelLabel')}>
+    <Pressable style={pressedStyle(styles, 'dim', styles.newPlaceBack)} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back.cancelLabel')}>
       <Text style={styles.newPlaceBackLabel}>{t('back.cancel')}</Text>
     </Pressable>
   );
@@ -174,7 +175,7 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
           </View>
         )}
         <Pressable
-          style={[styles.action, why !== null && styles.newPlaceSaveUnavailable]}
+          style={pressedStyle(styles, 'dim', [styles.action, why !== null && styles.newPlaceSaveUnavailable])}
           onPress={() => void send()}
           disabled={shut}
           accessibilityRole="button"

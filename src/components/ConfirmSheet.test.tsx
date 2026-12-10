@@ -4,6 +4,8 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
+import { heldStyleOf } from '../testing/pressableStyleOf';
+import { themeFor } from '../theme/resolve';
 import { ConfirmSheet } from './ConfirmSheet';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
@@ -34,6 +36,15 @@ it('the action calls onAction then onClose', async () => {
   const calls = await open();
   await fireEvent.press(screen.getByRole('button', { name: 'Share with the community' }));
   expect(calls).toEqual(['action', 'close']);
+});
+
+// #5: the sheet's groups stand on `sheet`, which `surface` barely differs from in dark — so a held
+// action fills `border`, the fill every sheet action takes.
+it('fills a held action and a held Cancel with border', async () => {
+  await open();
+  for (const name of ['Share with the community', 'Cancel']) {
+    expect([name, heldStyleOf(screen.getByRole('button', { name })).backgroundColor]).toEqual([name, themeFor('dark').border]);
+  }
 });
 
 it('Cancel and the scrim call onClose only', async () => {

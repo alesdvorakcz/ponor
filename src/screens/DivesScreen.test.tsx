@@ -14,7 +14,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
 import { act, cleanup, fireEvent, render, screen, waitFor, type RenderResult } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { syncEngine } from '../cloud/syncEngine';
@@ -1396,11 +1396,12 @@ it('rules the day strip on its top edge only, so its boundary with the first row
   // the test exists to catch.
   expect(stripStyle.some((s: any) => typeof s?.borderWidth === 'number' && s.borderWidth > 0)).toBe(false);
 
-  const rows = t.root.queryAll((n) => n.props?.style === styles.diveRow);
+  // The row wears `diveRow` beside its held fill's slot since #5 (`pressedStyle`).
+  const rows = t.root.queryAll((n) => [n.props?.style].flat(3).includes(styles.diveRow));
   expect(rows).toHaveLength(2); // both of the strip's own dives, no reorder mode engaged
   for (const row of rows) {
-    expect(row.props.style.borderTopWidth).toBeGreaterThan(0);
-    expect(row.props.style.borderTopColor).toBe(themeFor('light').border);
+    expect(StyleSheet.flatten(row.props.style).borderTopWidth).toBeGreaterThan(0);
+    expect(StyleSheet.flatten(row.props.style).borderTopColor).toBe(themeFor('light').border);
   }
 });
 

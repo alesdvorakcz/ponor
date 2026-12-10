@@ -2,6 +2,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { formatDiveCount, formatDiveDate } from '../format/display';
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 
@@ -73,9 +74,13 @@ export function DayStrip({ date, count, active, scheme, onToggle }: DayStripProp
             pressable" — nested inside the Pressable above rather than replacing it, so the
             48 dp touch target (`dayStripAction`'s own minHeight/minWidth) stays exactly as
             it was; this pill is only the smaller visual mark centred inside it. */}
-        <View style={styles.dayStripActionPill}>
-          <Text style={styles.dayStripActionLabel}>{active ? t('dives.done') : t('dives.reorder')}</Text>
-        </View>
+        {/* Held (#5), the bordered pill fills `surface` — or `border` on the active strip, which is
+            `surface` already. */}
+        {(state) => (
+          <View style={pressedStyle(styles, active ? 'card' : 'pill', styles.dayStripActionPill)(state)}>
+            <Text style={styles.dayStripActionLabel}>{active ? t('dives.done') : t('dives.reorder')}</Text>
+          </View>
+        )}
       </Pressable>
     </View>
   );

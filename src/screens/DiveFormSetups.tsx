@@ -16,6 +16,7 @@ import type { Dive, Tank } from '../domain/types';
 import { formatSetup } from '../format/display';
 import type { UnitSystem } from '../format/units';
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import type { ColorScheme } from '../theme/tokens';
 import type { CarryOverControls } from './DiveFormScreen';
@@ -98,7 +99,7 @@ export function RecentSetupChips(props: RecentSetupChipsProps) {
           return (
             <Pressable
               key={setup.key}
-              style={styles.formChip}
+              style={pressedStyle(styles, 'card', styles.formChip)}
               onPress={() => apply(setup)}
               accessibilityRole="button"
               accessibilityLabel={`${label}: ${text}`}

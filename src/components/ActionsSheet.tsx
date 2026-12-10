@@ -68,6 +68,7 @@ export function ActionsSheet({
           an iOS sheet closes — a wet thumb aiming for the page behind it should not have to find
           Cancel first. It says so to a screen reader in the app's own word for closing. */}
       <Pressable
+        // pressable-parity: scrim
         style={styles.recordSheetScrim}
         onPress={onClose}
         accessibilityRole="button"
@@ -86,7 +87,7 @@ export function ActionsSheet({
           <Fragment key={action.key}>
             {index > 0 && <View style={styles.recordSheetDivider} />}
             <Pressable
-              style={pressedStyle(styles, 'row', styles.recordSheetAction)}
+              style={pressedStyle(styles, 'card', styles.recordSheetAction)}
               onPress={action.onPress}
               accessibilityRole="button"
               accessibilityLabel={action.label}
@@ -101,7 +102,7 @@ export function ActionsSheet({
           </Fragment>
         ))}
         <Pressable
-          style={pressedStyle(styles, 'row', styles.recordSheetCancel)}
+          style={pressedStyle(styles, 'card', styles.recordSheetCancel)}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={t('common.cancel')}

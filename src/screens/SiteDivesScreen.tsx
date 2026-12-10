@@ -12,6 +12,7 @@ import { divesAtSite } from '../domain/siteDives';
 import { unnamedSite } from '../format/display';
 import { t, useT } from '../i18n';
 import { leaveTo } from '../navigation/leaveScreen';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
 
@@ -45,7 +46,7 @@ export default function SiteDivesScreen({ id: idProp }: { id?: string } = {}) {
 
   const back = () => leaveTo(id === undefined ? '/sites' : `/site/${id}`);
   const backButton = (
-    <Pressable style={styles.detailBack} onPress={back} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
+    <Pressable style={pressedStyle(styles, 'dim', styles.detailBack)} onPress={back} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
       <Text style={styles.detailBackLabel}>{t('back.any')}</Text>
     </Pressable>
   );

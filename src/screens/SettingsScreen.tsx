@@ -383,7 +383,10 @@ function GearRow({
         </Text>
         <Text style={styles.settingsGearMeta}>{meta}</Text>
       </View>
-      <RowMark kind="page" scheme={scheme} />
+      {/* 10 after the words, not 22: the row's own gap taken back (#5). */}
+      <View style={styles.rowMarkAfterGap}>
+        <RowMark kind="page" scheme={scheme} />
+      </View>
     </Pressable>
   );
 }
@@ -1241,7 +1244,9 @@ export default function SettingsScreen() {
             >
               <View style={styles.formFieldRow}>
                 <Text style={styles.settingsAccountLabel}>{t('settings.account')}</Text>
-                <RowMark kind="page" scheme={scheme} />
+                <View style={styles.rowMarkAfterGap}>
+                  <RowMark kind="page" scheme={scheme} />
+                </View>
               </View>
             </Pressable>
           </>
@@ -1341,7 +1346,7 @@ export default function SettingsScreen() {
         <View>
           <Text style={styles.settingsSectionTitle}>{t('settings.helpSection')}</Text>
           <Pressable
-            style={styles.formField}
+            style={pressedStyle(styles, 'row', styles.formField)}
             onPress={supportHref === null ? undefined : () => void openContactUrl(supportHref)}
             accessibilityRole="button"
             accessibilityLabel={`${t('settings.contactUs')}, ${SUPPORT_EMAIL}`}

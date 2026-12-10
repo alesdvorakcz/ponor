@@ -55,7 +55,10 @@ export function MapCard({
         <Text style={styles.detailMapCardTitle}>{t('detail.showOnMap')}</Text>
         <Text style={styles.detailMapCardMeta}>{coordinates}</Text>
       </View>
-      <RowMark kind="page" scheme={scheme} />
+      {/* 10 after the words, not 22: the card's own gap taken back (#5). */}
+      <View style={styles.rowMarkAfterGap}>
+        <RowMark kind="page" scheme={scheme} />
+      </View>
     </Pressable>
   );
 }

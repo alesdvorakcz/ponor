@@ -51,6 +51,7 @@ import { depthColor } from '../theme/depth';
 import { fonts } from '../theme/fonts';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
+import { heldStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import DiveDetailScreen, { conditionTiles } from './DiveDetailScreen';
 
@@ -2216,6 +2217,16 @@ describe('the marks on the dive detail (#5)', () => {
     expect((await held(t, 'Edit')).opacity).toBe(0.7);
     expect((await held(t, 'More actions')).opacity).toBe(0.7);
   }));
+
+  // A sheet's actions are cards on `sheetItem`, which is `surface` in dark: a row's `surface` fill
+  // would not show there, so every sheet action fills `border` — the ⋯ sheet's, and its Cancel.
+  it('fills a held sheet action with border', async () => {
+    const t = await renderDetailTree(paired);
+    await pressControl(t, 'More actions');
+    for (const label of ['Add profile from a file', 'Delete dive', 'Cancel']) {
+      expect([label, heldStyleOf(findControl(t, label)!).backgroundColor]).toEqual([label, themeFor('light').border]);
+    }
+  });
 });
 
 /**

@@ -21,6 +21,7 @@ import { useMapOpening } from '../hooks/useMapOpening';
 import { t, useT } from '../i18n';
 import { firstParam } from '../navigation/placePick';
 import { completePositionPick, forgetPositionPick, positionPickRequest, type PositionPickRequest } from '../navigation/positionPick';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
 
@@ -124,7 +125,7 @@ function PlacingPage({
 
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      <Pressable style={styles.pickerBack} onPress={leave} accessibilityRole="button" accessibilityLabel={t('picker.leave')}>
+      <Pressable style={pressedStyle(styles, 'dim', styles.pickerBack)} onPress={leave} accessibilityRole="button" accessibilityLabel={t('picker.leave')}>
         <Text style={styles.pickerBackLabel}>{t('back.cancel')}</Text>
       </Pressable>
       <Text style={styles.pickerHeading} accessibilityRole="header">

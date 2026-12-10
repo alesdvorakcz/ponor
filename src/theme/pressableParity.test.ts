@@ -1,0 +1,331 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { makeStyles, type Styles } from './styles';
+
+/**
+ * **What a row does, said before it is pressed — kept true as screens are added** (#5, §0.6).
+ *
+ * The rule has three owners — `RowMark` draws the marks, `pressedStyle` the held fills,
+ * `OutlinePill` an act — and nothing but this file stops the next screen from drawing a Pressable
+ * that answers nothing, or a row that opens a page and says nothing about it. Like the other
+ * `*Parity` suites it reads source rather than rendering it: the screens' and components' own
+ * `.tsx` files, never their tests. Each exemption is named here by file, and beside its Pressable
+ * by a marker comment (`// pressable-parity: <reason>`) — never by line, which every edit moves.
+ */
+
+const ROOT = join(__dirname, '..', '..');
+
+function tsxUnder(dir: string, deep: boolean): string[] {
+  return readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) return deep ? tsxUnder(path, deep) : [];
+    return entry.name.endsWith('.tsx') && !entry.name.includes('.test.') ? [path] : [];
+  });
+}
+
+const FILES = [...tsxUnder('src/screens', false), ...tsxUnder('src/components', true)];
+const SOURCE = new Map(FILES.map((file) => [file, readFileSync(join(ROOT, file), 'utf8')]));
+const sourceOf = (file: string): string => {
+  const text = SOURCE.get(file);
+  if (text === undefined) throw new Error(`${file} is not a screen or component`);
+  return text;
+};
+
+// --- Reading JSX without a parser ---------------------------------------------------------------
+
+function endOfQuote(text: string, at: number): number {
+  const quote = text[at];
+  let i = at + 1;
+  while (i < text.length && text[i] !== quote) i += text[i] === '\\' ? 2 : 1;
+  return i + 1;
+}
+
+function endOfTemplate(text: string, at: number): number {
+  let i = at + 1;
+  while (i < text.length && text[i] !== '`') {
+    if (text[i] === '\\') i += 2;
+    else if (text[i] === '$' && text[i + 1] === '{') i = walk(text, i + 2, (ch, depth) => ch === '}' && depth === 0) + 1;
+    else i++;
+  }
+  return i + 1;
+}
+
+/**
+ * Steps through code from `at`, past strings, template literals and comments, until `stop` is true
+ * of a character at its brace depth; returns that character's index. Enough of JavaScript to find
+ * where a JSX opening tag ends, and where a `{…}` child closes.
+ */
+function walk(text: string, at: number, stop: (ch: string, depth: number, i: number) => boolean): number {
+  let depth = 0;
+  let i = at;
+  while (i < text.length) {
+    const ch = text[i] as string;
+    const next = text[i + 1];
+    if (ch === '/' && next === '/') {
+      const end = text.indexOf('\n', i);
+      i = end < 0 ? text.length : end;
+    } else if (ch === '/' && next === '*') {
+      i = text.indexOf('*/', i + 2) + 2;
+    } else if (ch === "'" || ch === '"') {
+      i = endOfQuote(text, i);
+    } else if (ch === '`') {
+      i = endOfTemplate(text, i);
+    } else {
+      if (stop(ch, depth, i)) return i;
+      if (ch === '{') depth++;
+      else if (ch === '}') depth--;
+      i++;
+    }
+  }
+  return i;
+}
+
+/** Whether `at` lies inside a `//` or `/* … *\/` comment. */
+function inComment(text: string, at: number): boolean {
+  const lineStart = text.lastIndexOf('\n', at) + 1;
+  if (text.slice(lineStart, at).includes('//')) return true;
+  return text.lastIndexOf('/*', at) > text.lastIndexOf('*/', at);
+}
+
+/** The code with its comments taken out, so a sentence about `router.push` is not a call to it. */
+function withoutComments(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/.*$/gm, '$1');
+}
+
+interface PressableElement {
+  file: string;
+  line: number;
+  /** The opening tag, comments and all. */
+  tag: string;
+  /** The child render function, `{(state) => …}`, when the children are one. */
+  renders: string | null;
+}
+
+/** Every opening tag of `name` in a file outside comments, with where it starts and ends. */
+function tagsIn(file: string, name: string): { at: number; close: number; tag: string }[] {
+  const text = sourceOf(file);
+  return [...text.matchAll(new RegExp(`<${name}(?=[\\s/>])`, 'g'))]
+    .filter((match) => !inComment(text, match.index))
+    .map((match) => {
+      const close = walk(text, match.index + name.length + 1, (ch, depth) => ch === '>' && depth === 0);
+      return { at: match.index, close, tag: text.slice(match.index, close + 1) };
+    });
+}
+
+/** Every `<Pressable` element of a file: its opening tag, and its children when they are a function. */
+function pressablesIn(file: string): PressableElement[] {
+  const text = sourceOf(file);
+  const found: PressableElement[] = [];
+  for (const { at, close, tag } of tagsIn(file, 'Pressable')) {
+    let renders: string | null = null;
+    if (text[close - 1] !== '/') {
+      // Past whitespace and JSX comments, a render function is a `{` whose code opens with `(`.
+      let child = close + 1;
+      for (;;) {
+        const rest = /^\s*\{\s*\/\*[\s\S]*?\*\/\s*\}/.exec(text.slice(child));
+        if (rest === null) break;
+        child += rest[0].length;
+      }
+      const open = /^\s*\{\s*\(/.exec(text.slice(child));
+      if (open !== null) {
+        const start = child + open[0].indexOf('{');
+        const end = walk(text, start + 1, (ch, depth) => ch === '}' && depth === 0);
+        renders = text.slice(start, end + 1);
+      }
+    }
+    found.push({ file, line: text.slice(0, at).split('\n').length, tag, renders });
+  }
+  return found;
+}
+
+const PRESSABLES = FILES.flatMap(pressablesIn);
+
+// --- Every Pressable answers the finger ---------------------------------------------------------
+
+/**
+ * **Why a Pressable may draw no held state of its own.** Each reason is a press whose answer is
+ * already on screen; a reason that only says "it is small" or "nobody presses it" does not belong.
+ */
+const EXEMPT = {
+  // A sheet's backdrop: the sheet closing is its answer, and a fill would flash the whole screen.
+  scrim: 'the backdrop of a sheet',
+  // A press that only focuses the input inside it: the focused field's own card is the answer
+  // (`FormField`'s card, a pressure slot's box), the same moment a text field shows it.
+  focus: 'a box that focuses its input',
+  // The accessible half of a row whose whole card fills while it is held: it reports the hold
+  // (`onPressIn`/`onPressOut`) and the card draws it, through `pressedStyle`.
+  held: 'the half of a row that fills the whole row while held',
+} as const;
+type Exemption = keyof typeof EXEMPT;
+
+/** Which files may exempt a Pressable, and for which reasons. Short on purpose. */
+const EXEMPTIONS: Record<string, readonly Exemption[]> = {
+  'src/components/ConfirmSheet.tsx': ['scrim'],
+  'src/components/InfoSheet.tsx': ['scrim'],
+  'src/components/MapLayersSheet.tsx': ['scrim'],
+  'src/components/ActionsSheet.tsx': ['scrim'],
+  'src/screens/AddProfileGas.tsx': ['scrim'],
+  'src/components/FormField.tsx': ['focus'],
+  'src/screens/DiveFormGasFields.tsx': ['focus'],
+  'src/components/DateTimeField.tsx': ['held'],
+  'src/screens/DiveFormScreen.tsx': ['held'],
+};
+
+const MARKER = /\/\/\s*pressable-parity:\s*(\S+)/;
+
+/**
+ * A held state of its own: `style={pressedStyle(…)}` (or `style={(state) => pressedStyle(…)(…)}`,
+ * for a row that is also held through another press), or children drawn from the state through it.
+ */
+function answers(element: PressableElement): boolean {
+  if (/\bstyle=\{\s*(\(\w*\)\s*=>\s*)?pressedStyle\(/.test(withoutComments(element.tag))) return true;
+  return element.renders !== null && /\bpressedStyle\(/.test(withoutComments(element.renders));
+}
+
+describe('every Pressable says what a press does (#5)', () => {
+  it('finds the Pressables it guards', () => {
+    // A reader that found none would pass everything below.
+    expect(PRESSABLES.length).toBeGreaterThan(100);
+    expect(PRESSABLES.some((p) => p.file === 'src/components/OutlinePill.tsx' && p.renders !== null)).toBe(true);
+  });
+
+  it('gives every Pressable a pressed state', () => {
+    const bare: string[] = [];
+    const exemptedBy = new Map<string, Set<string>>();
+    for (const element of PRESSABLES) {
+      const marker = MARKER.exec(element.tag)?.[1];
+      const where = `${element.file}:${String(element.line)}`;
+      if (marker !== undefined) {
+        // An exemption is honest only where the file is allowed it, and only for a Pressable that
+        // would otherwise draw nothing — a marker beside one that answers is a stale note.
+        if (!(marker in EXEMPT)) bare.push(`${where} gives "${marker}", which is no reason this guard knows`);
+        else if (!(EXEMPTIONS[element.file] ?? []).includes(marker as Exemption)) bare.push(`${where} exempts itself as "${marker}"`);
+        else if (answers(element)) bare.push(`${where} draws a pressed state and still carries "${marker}"`);
+        else if (marker === 'held' && !/\bonPressIn=[\s\S]*\bonPressOut=/.test(element.tag)) bare.push(`${where} is "held" but reports no hold`);
+        else exemptedBy.set(element.file, (exemptedBy.get(element.file) ?? new Set()).add(marker));
+      } else if (!answers(element)) {
+        bare.push(`${where} draws no pressed state`);
+      }
+    }
+    expect(bare).toEqual([]);
+    // ...and every exemption the list grants is still taken, so the list cannot outlive its reason.
+    for (const [file, reasons] of Object.entries(EXEMPTIONS)) {
+      expect([file, [...(exemptedBy.get(file) ?? [])].sort()]).toEqual([file, [...reasons].sort()]);
+    }
+  });
+
+  // One owner of the ground→fill mapping: a screen names the ground it stands on, never a fill.
+  it('lets only pressedStyle name a pressed fill', () => {
+    const naming = FILES.filter((file) => /\bstyles\.pressed(Row|Card|Pill|Dim)\b/.test(withoutComments(sourceOf(file))));
+    expect(naming).toEqual([]);
+  });
+
+  /**
+   * **Every file that sends a press to a page or out of Ponor draws the mark that says so** —
+   * `RowMark`, or an `OutlinePill` with a `mark` — unless it is one of the places #5 leaves
+   * unmarked on purpose, each with its reason. A file, not a row: a screen that forgets entirely
+   * is the failure this catches; each row's own mark is its screen's suite's to state.
+   */
+  it('marks every row that leaves for a page or another app', () => {
+    const UNMARKED: Record<string, string> = {
+      'src/screens/DivesScreen.tsx': 'a list (pick 2 B); the capsule’s search glyph, the + and the account offer’s button are controls',
+      'src/screens/SearchScreen.tsx': 'a list: what the search found (pick 2 B)',
+      'src/screens/SiteDivesScreen.tsx': 'a list: every dive at a place (pick 2 B)',
+      'src/screens/DiveCentersScreen.tsx': 'a list: the centres directory (pick 2 B)',
+      'src/screens/PlacePickerScreen.tsx': 'a list: the picker’s rows pick and close, and its + row makes a place (pick 2 B)',
+      'src/components/place/PlaceTopWord.tsx': 'a header word (Edit) and the ⋯ sheet’s acts (Suggest a correction, Report)',
+      'src/components/place/PlaceStateSection.tsx': 'a sheet row: the confirm sheet’s Make an account',
+    };
+    const OPENS = /\brouter\.(push|navigate)\(|\bopenWebsite\(|\bopenContact\(|\bopenInMaps\(|\bmapsSearchUrl\(|\bLinking\.openSettings\(/;
+    const unsaid: string[] = [];
+    for (const file of FILES) {
+      const opens = OPENS.test(withoutComments(sourceOf(file)));
+      const marks =
+        tagsIn(file, 'RowMark').length > 0 ||
+        tagsIn(file, 'OutlinePill').some(({ tag }) => /\bmark=/.test(withoutComments(tag)));
+      if (file in UNMARKED) {
+        // An entry whose file no longer opens anything, or now draws a mark, has outlived its reason.
+        if (!opens || marks) unsaid.push(`${file} is listed as unmarked but ${opens ? 'draws a mark' : 'opens nothing'}`);
+      } else if (opens && !marks) {
+        unsaid.push(`${file} opens a page or another app and draws no mark`);
+      }
+    }
+    expect(unsaid).toEqual([]);
+  });
+});
+
+// --- Where the mark stands ----------------------------------------------------------------------
+
+type StyleName = keyof Styles;
+
+/**
+ * **Every › and ↗, and the row that lays it out** (#5). A mark stands 10 pt after its text in a
+ * row (`pageMark`/`outsideMark` carry the 10); where the row's own `gap` already spaces its
+ * children, the wrapper takes the gap back, so it is 10 and not 22. A line-size mark stands 6 after
+ * a pill's or a mono line's words — 2 past the *Region* pill's own 8 gap, as the board draws it.
+ */
+const MARK_HOSTS: readonly {
+  file: string;
+  row: StyleName;
+  wrapper?: StyleName;
+  size: 'row' | 'line';
+  after: number;
+  /** The same `<RowMark>` element as the entry above, drawn in a second row. */
+  shared?: true;
+}[] = [
+  { file: 'src/screens/DiveDetailScreen.tsx', row: 'detailRow', wrapper: 'detailRowMark', size: 'row', after: 10 },
+  { file: 'src/screens/DiveCenterScreen.tsx', row: 'centerLinkRow', wrapper: 'centerLinkMark', size: 'row', after: 10 },
+  { file: 'src/screens/DiveSiteScreen.tsx', row: 'siteRegionRow', size: 'line', after: 6 },
+  { file: 'src/screens/DiveSiteScreen.tsx', row: 'allRow', size: 'row', after: 10 },
+  { file: 'src/screens/DiveFormScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
+  { file: 'src/screens/NewPlaceScreen.tsx', row: 'formSuggestion', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
+  { file: 'src/screens/NewPlaceScreen.tsx', row: 'newPlacePositionRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
+  { file: 'src/screens/SettingsScreen.tsx', row: 'settingsMarkedRow', size: 'row', after: 10 },
+  { file: 'src/screens/SettingsScreen.tsx', row: 'settingsGearRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
+  { file: 'src/screens/SettingsScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
+  { file: 'src/screens/SettingsScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
+  { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPill', wrapper: 'regionPillMark', size: 'line', after: 10 },
+  { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPillNameRow', wrapper: 'regionPillMark', size: 'line', after: 10, shared: true },
+  { file: 'src/screens/MapScreen.tsx', row: 'mapDirectoryActionPill', size: 'line', after: 6 },
+  { file: 'src/components/MapCard.tsx', row: 'detailMapCard', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
+  { file: 'src/components/FillInCard.tsx', row: 'detailFillCard', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
+  { file: 'src/components/site/SourcesSection.tsx', row: 'sourceRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
+  { file: 'src/components/OutlinePill.tsx', row: 'outlinePillShape', size: 'line', after: 6 },
+];
+
+describe('a mark stands where the rule puts it (#5)', () => {
+  const styles = makeStyles('light');
+  const number = (name: StyleName | undefined, key: 'gap' | 'marginLeft'): number => {
+    if (name === undefined) return 0;
+    const value = (styles[name] as unknown as Record<string, unknown>)[key];
+    return typeof value === 'number' ? value : 0;
+  };
+
+  it('knows every row that draws a › or ↗', () => {
+    // A `<RowMark` that is not a fold, counted per file: a new one has to join the table below.
+    const drawn = (file: string) => tagsIn(file, 'RowMark').filter(({ tag }) => !/kind="fold"/.test(tag)).length;
+    const files = new Set([...FILES.filter((file) => drawn(file) > 0), ...MARK_HOSTS.map((host) => host.file)]);
+    for (const file of files) {
+      expect([file, drawn(file)]).toEqual([file, MARK_HOSTS.filter((host) => host.file === file && host.shared !== true).length]);
+    }
+    for (const host of MARK_HOSTS) {
+      const code = withoutComments(sourceOf(host.file));
+      expect([host.file, code.includes(`styles.${host.row}`)]).toEqual([host.file, true]);
+      if (host.wrapper !== undefined) expect([host.file, code.includes(`styles.${host.wrapper}`)]).toEqual([host.file, true]);
+    }
+  });
+
+  it('stands every mark its distance after its text', () => {
+    expect(number('pageMark', 'marginLeft')).toBe(number('outsideMark', 'marginLeft'));
+    expect(number('pageMarkLine', 'marginLeft')).toBe(number('outsideMarkLine', 'marginLeft'));
+    const placed = MARK_HOSTS.map((host) => ({
+      host: `${host.file} ${String(host.row)}`,
+      after:
+        number(host.row, 'gap') +
+        number(host.wrapper, 'marginLeft') +
+        number(host.size === 'row' ? 'pageMark' : 'pageMarkLine', 'marginLeft'),
+    }));
+    expect(placed).toEqual(MARK_HOSTS.map((host) => ({ host: `${host.file} ${String(host.row)}`, after: host.after })));
+  });
+});

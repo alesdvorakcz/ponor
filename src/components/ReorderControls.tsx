@@ -8,6 +8,7 @@ import { type Dive } from '../domain/types';
 import { type Basic } from '../domain/unfinished';
 import { t } from '../i18n';
 import { type UnitSystem } from '../format/units';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { DiveRow } from './DiveRow';
@@ -340,7 +341,7 @@ export function ReorderControls({
         const arrows = (
           <View style={styles.reorderArrows}>
             <Pressable
-              style={[styles.reorderButton, upDisabled && styles.reorderButtonDisabled]}
+              style={pressedStyle(styles, 'card', [styles.reorderButton, upDisabled && styles.reorderButtonDisabled])}
               disabled={upDisabled}
               onPress={() => onReorder(moveUp(listOrder, index))}
               accessibilityRole="button"
@@ -351,7 +352,7 @@ export function ReorderControls({
               <View style={styles.reorderArrowUp} />
             </Pressable>
             <Pressable
-              style={[styles.reorderButton, downDisabled && styles.reorderButtonDisabled]}
+              style={pressedStyle(styles, 'card', [styles.reorderButton, downDisabled && styles.reorderButtonDisabled])}
               disabled={downDisabled}
               onPress={() => onReorder(moveDown(listOrder, index))}
               accessibilityRole="button"

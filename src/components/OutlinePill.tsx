@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { RowMark } from './RowMark';
@@ -39,8 +40,8 @@ export function OutlinePill({
       accessibilityLabel={announce ?? label}
       accessibilityState={{ disabled }}
     >
-      {({ pressed }) => (
-        <View style={[styles.outlinePillShape, pressed && !disabled && styles.pressedPill]}>
+      {(state) => (
+        <View style={pressedStyle(styles, 'pill', styles.outlinePillShape)({ ...state, pressed: state.pressed && !disabled })}>
           <Text style={quiet ? styles.outlinePillLabelQuiet : styles.outlinePillLabelBoxed}>{label}</Text>
           {mark !== undefined && <RowMark kind={mark} scheme={scheme} size="line" />}
         </View>

@@ -2,6 +2,7 @@ import { Pressable, type ColorValue } from 'react-native';
 import Svg, { Circle, Line } from 'react-native-svg';
 
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -20,7 +21,7 @@ export function InfoMark({ label, onPress, scheme }: { label: string; onPress: (
   const styles = makeStyles(scheme);
   return (
     <Pressable
-      style={styles.infoMarkTarget}
+      style={pressedStyle(styles, 'dim', styles.infoMarkTarget)}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={t('info.about', { label })}

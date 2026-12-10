@@ -19,6 +19,7 @@ import { type DiveCenter } from '../domain/types';
 import { formatCenterCount, formatCenterRow, unnamedCenter } from '../format/display';
 import { t, useT } from '../i18n';
 import { backToMap } from '../navigation/leaveScreen';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
 
@@ -187,7 +188,7 @@ function CenterRow({
   const summary = formatCenterRow(center, dives, viewer);
   return (
     <Pressable
-      style={styles.formField}
+      style={pressedStyle(styles, 'row', styles.formField)}
       // Absolute and interpolated, for the reason every other `[id]` link in this app records:
       // expo-router's typed routes check an absolute path against the routes that exist on disk,
       // where a relative one is resolved at runtime and checked against nothing at all.
