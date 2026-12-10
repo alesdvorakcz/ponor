@@ -107,7 +107,7 @@ export function OwnVersionLine({
       {open && <Text style={styles.ownVersionPublic}>{publicText}</Text>}
       {open && state === 'yours' && (
         <Pressable
-          style={styles.ownVersionUse}
+          style={pressedStyle(styles, 'pill', styles.ownVersionUse)}
           onPress={onUsePublic}
           accessibilityRole="button"
           accessibilityLabel={t('ownVersion.usePublic')}

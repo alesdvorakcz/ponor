@@ -5,6 +5,7 @@ import { Pressable, Text } from 'react-native';
 import { type PlaceKind } from '../../domain/placePicker';
 import { type PlaceState } from '../../domain/placeState';
 import { t } from '../../i18n';
+import { pressedStyle } from '../../theme/pressed';
 import { makeStyles } from '../../theme/styles';
 import { type ColorScheme } from '../../theme/tokens';
 import { ActionsSheet, useActionsSheet } from '../ActionsSheet';
@@ -68,7 +69,7 @@ export function PlaceTopWord({
     const label = t('place.edit');
     return (
       <Pressable
-        style={styles.detailAction}
+        style={pressedStyle(styles, 'dim', styles.detailAction)}
         onPress={() => router.push(`/${kind}/${id}/edit`)}
         accessibilityRole="button"
         accessibilityLabel={label}

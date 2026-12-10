@@ -5912,6 +5912,12 @@ function build(scheme: ColorScheme) {
       paddingHorizontal: CONTENT_INSET,
       paddingVertical: SITE_REGION_PAD,
     },
+    // The words and the line-size › after them (#5).
+    siteRegionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+    },
     siteRegion: {
       ...nameMeta,
       lineHeight: SITE_REGION_LINE,
@@ -6269,7 +6275,9 @@ function build(scheme: ColorScheme) {
     // hairline. No chevron: §0.6 spends it on disclosure in place, never on navigation.
     allRow: {
       minHeight: 48,
-      justifyContent: 'center',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
       paddingHorizontal: CONTENT_INSET,
       borderTopWidth: 1,
       borderTopColor: theme.border,

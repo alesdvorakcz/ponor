@@ -33,7 +33,10 @@ import { openAddressInMaps } from '../platform/mapsLink';
 import { mailtoUrl, openContactUrl, telUrl } from '../platform/openContact';
 import { isOpenableWebsite, openWebsite } from '../platform/openWebsite';
 import { showOnMap } from '../platform/showOnMap';
+import { RowMark } from '../components/RowMark';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
+import { type ColorScheme } from '../theme/tokens';
 import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
 
 /**
@@ -116,7 +119,7 @@ function centerLabel(center: { name: string | null }): string {
 function BackButton({ styles }: { styles: Styles }) {
   return (
     <Pressable
-      style={styles.detailBack}
+      style={pressedStyle(styles, 'dim', styles.detailBack)}
       onPress={backToCenters}
       accessibilityRole="button"
       accessibilityLabel={t('back.anyLabel')}
@@ -394,6 +397,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               announce={t('centre.showAddress', { address })}
               under={ownLine('address', true)}
               styles={styles}
+              scheme={scheme}
             />
           ) : (
             hiddenRow('address', t('field.address'))
@@ -407,6 +411,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               mono
               under={ownLine('phone', telHref !== null)}
               styles={styles}
+              scheme={scheme}
             />
           ) : (
             hiddenRow('phone', t('field.phone'))
@@ -419,6 +424,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               announce={t('centre.mail', { email })}
               under={ownLine('email', mailHref !== null)}
               styles={styles}
+              scheme={scheme}
             />
           ) : (
             hiddenRow('email', t('field.email'))
@@ -436,6 +442,7 @@ export default function DiveCenterScreen({ id: idProp }: DiveCenterScreenProps =
               announce={t('common.open', { name: siteWeb })}
               under={ownLine('website', isOpenableWebsite(siteWeb))}
               styles={styles}
+              scheme={scheme}
             />
           ) : (
             hiddenRow('website', t('field.website'))
@@ -540,6 +547,7 @@ function LinkRow({
   mono = false,
   under,
   styles,
+  scheme,
 }: {
   label: string;
   value: string;
@@ -548,14 +556,24 @@ function LinkRow({
   mono?: boolean;
   under?: ReactNode;
   styles: Styles;
+  scheme: ColorScheme;
 }) {
   if (onOpen === null) return <FactRow label={label} value={value} mono={mono} under={under} styles={styles} />;
   return (
     <>
-      <Pressable style={styles.formField} onPress={onOpen} accessibilityRole="link" accessibilityLabel={announce}>
+      <Pressable
+        style={pressedStyle(styles, 'row', styles.formField)}
+        onPress={onOpen}
+        accessibilityRole="link"
+        accessibilityLabel={announce}
+      >
         <View style={styles.formFieldRow}>
           <Text style={styles.factLabel}>{label}</Text>
           <Text style={mono ? styles.centerFactFigure : styles.centerFactValue}>{value}</Text>
+          {/* ↗ leaves Ponor (#5): after the value, held to its first line like the detail's ›. */}
+          <View style={styles.detailRowMark}>
+            <RowMark kind="out" scheme={scheme} />
+          </View>
         </View>
       </Pressable>
       {under}

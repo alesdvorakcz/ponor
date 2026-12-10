@@ -75,6 +75,8 @@ import { backToSites } from '../navigation/leaveScreen';
 import { completePlacePick, firstParam, placePickRequest } from '../navigation/placePick';
 import { showOnMap } from '../platform/showOnMap';
 import { type UnitSystem } from '../format/units';
+import { RowMark } from '../components/RowMark';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import {
   liftedBottomInset,
@@ -374,7 +376,7 @@ function prefillNote(site: DiveSite): string | null {
 function BackButton({ styles, onPress = backToSites }: { styles: Styles; onPress?: () => void }) {
   return (
     <Pressable
-      style={styles.detailBack}
+      style={pressedStyle(styles, 'dim', styles.detailBack)}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={t('back.anyLabel')}
@@ -532,13 +534,17 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
       {regionLine !== null &&
         (region !== null ? (
           <Pressable
-            style={styles.siteRegionLine}
+            style={pressedStyle(styles, 'row', styles.siteRegionLine)}
             hitSlop={SITE_REGION_HIT_SLOP}
             onPress={() => router.push(`/sites?region=${encodeURIComponent(region.id)}`)}
             accessibilityRole="button"
             accessibilityHint={t('site.regionLineHint')}
           >
-            <Text style={styles.siteRegion}>{regionLine}</Text>
+            {/* › after the words (#5): the line is short mono, so the mark is the line size. */}
+            <View style={styles.siteRegionRow}>
+              <Text style={styles.siteRegion}>{regionLine}</Text>
+              <RowMark kind="page" size="line" scheme={scheme} />
+            </View>
           </Pressable>
         ) : (
           <View style={styles.siteRegionLine}>
@@ -666,11 +672,12 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
           ))}
           {showsAllDivesRow(myDives.length) && (
             <Pressable
-              style={styles.allRow}
+              style={pressedStyle(styles, 'row', styles.allRow)}
               onPress={() => router.push(`/site/${site.id}/dives`)}
               accessibilityRole="button"
             >
               <Text style={styles.allRowLabel}>{t('site.allDivesHere', { count: myDives.length })}</Text>
+              <RowMark kind="page" scheme={scheme} />
             </Pressable>
           )}
         </View>
@@ -720,7 +727,7 @@ export default function DiveSiteScreen({ id: idProp }: DiveSiteScreenProps = {})
       {picking && (
         <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
           <Pressable
-            style={styles.action}
+            style={pressedStyle(styles, 'dim', styles.action)}
             onPress={pickThisSite}
             accessibilityRole="button"
             accessibilityLabel={t('site.useThisSite')}
