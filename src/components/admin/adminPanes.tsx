@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 
 import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { PlaceReview } from './PlaceReview';
+import { ReportReview } from './ReportReview';
+import { SuggestionReview } from './SuggestionReview';
 import { WaitingListView } from './WaitingList';
 
 /**
@@ -20,6 +22,10 @@ export function renderAdminList(ctx: AdminSlotContext): ReactNode {
 
 export function renderAdminItem(ctx: AdminSlotContext): ReactNode {
   const { item } = ctx;
-  if (ctx.view === 'waiting' && item?.kind === 'place') return <PlaceReview item={item} ctx={ctx} />;
+  if (ctx.view !== 'waiting' || item === null) return null;
+  // A suggestion's or report's id is its edit id (`queueRef`); the panes find their queue row by it.
+  if (item.kind === 'place') return <PlaceReview item={item} ctx={ctx} />;
+  if (item.kind === 'suggestion') return <SuggestionReview item={item} ctx={ctx} />;
+  if (item.kind === 'report') return <ReportReview item={item} ctx={ctx} />;
   return null;
 }

@@ -6,6 +6,7 @@ export const SITE_ID = '0192f3c0-1111-7000-8000-000000000001';
 export const OTHER_ID = '0192f3c0-2222-7000-8000-000000000002';
 export const PUBLIC_ID = '0192f3c0-3333-7000-8000-000000000003';
 export const REVIEW_ID = '0192f3c0-4444-7000-8000-000000000004';
+export const EDIT_ID = '0192f3c0-5555-7000-8000-000000000005';
 
 export const HOUR = 3_600_000;
 export const agoIso = (ms: number): string => new Date(Date.now() - ms).toISOString();

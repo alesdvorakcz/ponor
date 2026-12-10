@@ -1609,6 +1609,11 @@ function build(scheme: ColorScheme) {
     adminFieldLabel: { width: 130, fontFamily: fonts.sans, fontSize: 13, color: theme.fgMuted },
     adminFieldValue: { flex: 1, fontFamily: fonts.sans, fontSize: 14.5, lineHeight: 21, color: theme.fg },
     adminFieldMono: { flex: 1, fontFamily: fonts.mono, fontSize: 13.5, color: theme.fg },
+    // A suggestion's table: the value now (quiet) beside the suggested one, under a mono head.
+    adminFieldNow: { flex: 1, fontFamily: fonts.sans, fontSize: 14.5, lineHeight: 21, color: theme.fgMuted },
+    adminCompareHead: { flexDirection: 'row', gap: 12, paddingBottom: 8 },
+    adminCompareHeadFirst: { ...clusterLabel, width: 130 },
+    adminCompareHeadCell: { ...clusterLabel, flex: 1 },
     // A row of a list to pick from, as a field row that can be pressed: the floor's 48.
     adminPickRow: {
       minHeight: 48,

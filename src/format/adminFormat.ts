@@ -1,6 +1,7 @@
+import { SUGGESTIBLE_WIRE_NAMES } from '../domain/suggestion';
 import { wordsOf } from '../domain/words';
 import type { PlaceKind } from '../domain/placePicker';
-import { activeLanguage, t } from '../i18n';
+import { activeLanguage, t, type TranslationKey } from '../i18n';
 import {
   formatAltitude,
   formatCoordinates,
@@ -165,4 +166,68 @@ export function fieldRows(kind: PlaceKind, fields: Readonly<Record<string, unkno
 /** The place's own name from its fields, `null` for none. */
 export function placeName(fields: Readonly<Record<string, unknown>>): string | null {
   return TEXT(fields.name);
+}
+
+/** One side of a suggestion's table: the words, or `null` for none; a site depth carries `depth` for its band colour. */
+export interface CompareCell {
+  text: string | null;
+  depth?: number;
+}
+
+export interface CompareRow {
+  field: string;
+  label: string;
+  now: CompareCell;
+  suggested: CompareCell;
+}
+
+const rawOf = (value: unknown): string | null => {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string') return value.trim() === '' ? null : value;
+  return JSON.stringify(value) ?? null;
+};
+
+function cellOf(kind: PlaceKind, field: string, source: Readonly<Record<string, unknown>>): CompareCell {
+  if (field === 'name') return { text: TEXT(source.name) };
+  const row = fieldRows(kind, field === 'position' ? { latitude: source.latitude, longitude: source.longitude } : { [field]: source[field] }).find(
+    (candidate) => candidate.field === field,
+  );
+  if (row === undefined) return { text: null };
+  return row.depth !== undefined ? { text: null, depth: row.depth } : { text: row.text };
+}
+
+/**
+ * **A suggestion's fields, one row each, now beside suggested** (#56): the keys of `proposed` in the
+ * place's own order (the position pair as one *Position* row), values worded as the app words them
+ * (`fieldRows`). `current` is what the queue row holds, and `fallback` the place's own fields for a key
+ * it leaves out. A key this build has no row for is shown as raw text under its own name — a pane never
+ * throws on odd data and never hides what the diver sent.
+ */
+export function compareRows(
+  kind: PlaceKind,
+  proposed: Readonly<Record<string, unknown>> | null,
+  current: Readonly<Record<string, unknown>> | null,
+  fallback: Readonly<Record<string, unknown>>,
+): CompareRow[] {
+  const sent = proposed ?? {};
+  const now = (key: string): unknown => (current !== null && Object.hasOwn(current, key) ? current[key] : fallback[key]);
+  const nowOf = (fields: readonly string[]): Record<string, unknown> => Object.fromEntries(fields.map((key) => [key, now(key)]));
+  const known = SUGGESTIBLE_WIRE_NAMES[kind];
+  const rows: CompareRow[] = [];
+  for (const field of known) {
+    if (field === 'latitude' || field === 'longitude' || !Object.hasOwn(sent, field)) continue;
+    rows.push({ field, label: t(`admin.field.${field}` as TranslationKey), now: cellOf(kind, field, nowOf([field])), suggested: cellOf(kind, field, sent) });
+  }
+  if (Object.hasOwn(sent, 'latitude') || Object.hasOwn(sent, 'longitude')) {
+    rows.push({
+      field: 'position',
+      label: t('admin.field.position'),
+      now: cellOf(kind, 'position', nowOf(['latitude', 'longitude'])),
+      suggested: cellOf(kind, 'position', sent),
+    });
+  }
+  for (const key of Object.keys(sent)) {
+    if (!known.includes(key)) rows.push({ field: key, label: key, now: { text: rawOf(now(key)) }, suggested: { text: rawOf(sent[key]) } });
+  }
+  return rows;
 }

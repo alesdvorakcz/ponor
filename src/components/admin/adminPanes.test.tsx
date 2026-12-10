@@ -3,6 +3,8 @@ import { isValidElement } from 'react';
 import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { renderAdminItem, renderAdminList } from './adminPanes';
 import { PlaceReview } from './PlaceReview';
+import { ReportReview } from './ReportReview';
+import { SuggestionReview } from './SuggestionReview';
 import { WaitingListView } from './WaitingList';
 
 const ctx = (over: Partial<AdminSlotContext>): AdminSlotContext => ({
@@ -21,6 +23,12 @@ describe('the area’s panes', () => {
     expect(isValidElement(list) && list.type).toBe(WaitingListView);
     const pane = renderAdminItem(ctx({ item: { kind: 'place', placeKind: 'site', id: 'x' } }));
     expect(isValidElement(pane) && pane.type).toBe(PlaceReview);
+  });
+  it('mounts a suggestion and a report by their edit ids', () => {
+    const suggestion = renderAdminItem(ctx({ item: { kind: 'suggestion', placeKind: 'site', id: 'x' } }));
+    expect(isValidElement(suggestion) && suggestion.type).toBe(SuggestionReview);
+    const report = renderAdminItem(ctx({ item: { kind: 'report', placeKind: 'center', id: 'y' } }));
+    expect(isValidElement(report) && report.type).toBe(ReportReview);
   });
   it('mounts nothing for a view or an item that has no pane yet', () => {
     expect(renderAdminList(ctx({ view: 'divers' }))).toBeNull();
