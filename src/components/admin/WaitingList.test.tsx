@@ -46,6 +46,17 @@ describe('WaitingList', () => {
     }
   });
 
+  it('marks a suggestion or report whose place was merged or hidden', async () => {
+    const items = [
+      aQueueItem({ item: 'suggestion', placeId: 'm', editId: 'e5', name: 'Merged one', placeStatus: 'merged' }),
+      aQueueItem({ item: 'report', placeId: 'h', editId: 'e6', name: 'Hidden one', placeStatus: 'hidden', reason: 'spam' }),
+      aQueueItem({ item: 'suggestion', placeId: 'l', editId: 'e7', name: 'Live one', placeStatus: 'active' }),
+    ];
+    await render(list({ items }).view);
+    expect(screen.getAllByText('Place merged').length).toBe(1);
+    expect(screen.getAllByText('Place hidden').length).toBe(1);
+  });
+
   it('says how many wait and for how long the oldest has', async () => {
     await render(list().view);
     expect(screen.getByText('4 waiting · the oldest for 3 days')).toBeTruthy();

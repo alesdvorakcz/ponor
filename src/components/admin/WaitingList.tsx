@@ -79,6 +79,8 @@ export function marksOf(item: QueueItem): string[] {
   if (item.item === 'place' && item.rejectedAt !== null) marks.push(t('admin.pill.notAddedBefore'));
   if (item.item === 'suggestion' && item.origin === 'late edit') marks.push(t('admin.pill.lateEdit'));
   if (item.item === 'suggestion' && item.origin === 'import') marks.push(t('admin.pill.import'));
+  if (item.item !== 'place' && item.placeStatus === 'merged') marks.push(t('admin.pill.placeMerged'));
+  if (item.item !== 'place' && item.placeStatus === 'hidden') marks.push(t('admin.pill.placeHidden'));
   if (item.item === 'place' && item.researchRequestedAt !== null) marks.push(t('admin.pill.marked'));
   if (item.item === 'report') {
     const reason = REASONS.find((candidate) => candidate === item.reason) ?? 'other';

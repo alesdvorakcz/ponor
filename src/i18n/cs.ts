@@ -1488,6 +1488,8 @@ export const cs = {
         spam: 'Spam',
         personal: 'Osobní údaje',
         other: 'Jiné',
+        placeHidden: 'Místo skryto',
+        placeMerged: 'Místo sloučeno',
       },
       age: {
         minutes_one: '{{count, figure}} minuta',
@@ -1673,7 +1675,15 @@ export const cs = {
         },
         why: {
           decided: 'mezitím se o něm rozhodlo, a tak zmizel ze seznamu.',
+          hidden: 'místo bylo mezitím skryto.',
+          merged: 'místo bylo mezitím sloučeno do jiného.',
           changed: 'mezitím se změnil. Podívejte se na něj znovu a pak rozhodněte.',
+        },
+        line: {
+          merged: 'Toto místo bylo sloučeno do jiného. Návrh nelze použít, zamítněte ho.',
+          mergedInto: 'Toto místo bylo sloučeno do místa {{name}}. Návrh nelze použít, zamítněte ho.',
+          hidden: 'Toto místo je skryté. Návrh nelze použít, zamítněte ho.',
+          gone: 'Toto místo už neexistuje. Návrh nelze použít, zamítněte ho.',
         },
       },
       report: {

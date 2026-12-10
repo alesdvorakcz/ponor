@@ -7,6 +7,7 @@ import {
   fetchDiver,
   fetchPlace,
   fetchQueue,
+  refusalOf,
   rejectEdit,
   type AdminPlace,
   type AdminRefusal,
@@ -38,7 +39,8 @@ export interface EditRef {
 
 interface Loaded {
   row: QueueItem;
-  place: AdminPlace;
+  /** `null` when the place is gone. */
+  place: AdminPlace | null;
   diver: Diver | null;
 }
 
@@ -79,7 +81,10 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
     async (client) => {
       const row = await findQueued(client, 'suggestion', item.id);
       const [place, diver] = await Promise.all([
-        fetchPlace(client, item.placeKind, row.placeId),
+        fetchPlace(client, item.placeKind, row.placeId).catch((error: unknown) => {
+          if (error instanceof AdminCallError ? error.refusal === 'gone' : refusalOf(error) === 'gone') return null;
+          throw error;
+        }),
         row.diver === null ? Promise.resolve(null) : fetchDiver(client, row.diver).catch(() => null),
       ]);
       return { row, place, diver };
@@ -104,7 +109,7 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
 
   /** Words a refusal; a `changed` one looks at the queue again first. */
   async function explain(which: 'apply' | 'reject', refusal: AdminRefusal) {
-    const said = (why: 'decided' | 'changed') => t(`admin.suggestion.notDone.${which}`, { why: t(`admin.suggestion.why.${why}`) });
+    const said = (why: 'decided' | 'changed' | 'hidden' | 'merged') => t(`admin.suggestion.notDone.${which}`, { why: t(`admin.suggestion.why.${why}`) });
     if (refusal === 'gone') return leave(refusalText('gone'));
     if (refusal !== 'changed') {
       setLine(refusalText(refusal));
@@ -116,7 +121,8 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
       setLine(fresh.kind === 'refused' ? refusalText(fresh.refusal) : refusalText('changed'));
       return;
     }
-    setLine(said('changed'));
+    const status = fresh.value?.placeStatus;
+    setLine(said(status === 'hidden' || status === 'merged' ? status : 'changed'));
     query.reload();
   }
 
@@ -142,7 +148,18 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
 
   const { row, place, diver } = query.data;
   const unnamed = item.placeKind === 'center' ? unnamedCenter() : unnamedSite();
-  const name = placeName(place.fields) ?? row.name ?? unnamed;
+  const name = (place === null ? null : placeName(place.fields)) ?? row.name ?? unnamed;
+  const live = place !== null && row.placeStatus !== 'hidden' && row.placeStatus !== 'merged';
+  const notLive =
+    live
+      ? null
+      : place === null
+        ? t('admin.suggestion.line.gone')
+        : row.placeStatus === 'merged'
+          ? place.mergedIntoName !== null
+            ? t('admin.suggestion.line.mergedInto', { name: place.mergedIntoName })
+            : t('admin.suggestion.line.merged')
+          : t('admin.suggestion.line.hidden');
   const origin = row.origin === 'late edit' ? 'late' : row.origin === 'import' ? 'import' : 'diver';
   const kickerKey = `admin.suggestion.${item.placeKind === 'center' ? 'kickerCentre' : 'kickerSite'}.${origin}` as TranslationKey;
 
@@ -163,23 +180,24 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
         ? t('admin.suggestion.recordNone')
         : t('admin.suggestion.record', { count: decided, applied: diver.suggestionsApplied });
 
-  const rows = compareRows(item.placeKind, row.proposed, row.current, place.fields);
+  const rows = compareRows(item.placeKind, row.proposed, row.current, place?.fields ?? {});
   const lead =
     changing ? t('admin.suggestion.changeLine') : origin === 'late' ? t('admin.suggestion.lateLine') : origin === 'import' ? t('admin.suggestion.importLine') : null;
   const noteText = row.note !== null && row.note.trim() !== '' ? row.note : null;
-  const pin = pointOf(place.fields);
+  const pin = place === null ? null : pointOf(place.fields);
 
   // The values the editor opens on: the place's, with the diver's over them.
-  const seed = { ...suggestibleOf(item.placeKind, place.fields), ...(row.proposed ?? {}) };
+  const seed = { ...(place === null ? {} : suggestibleOf(item.placeKind, place.fields)), ...(row.proposed ?? {}) };
   const suggestedKeys = Object.keys(row.proposed ?? {});
 
   return (
     <View style={styles.adminPane}>
       <ScrollView contentContainerStyle={styles.adminPaneBody}>
         {line !== null && <AdminLine text={line} />}
+        {notLive !== null && !left && <AdminLine text={notLive} />}
         {lead !== null && <AdminLine text={lead} />}
         <PaneHead kicker={t(kickerKey)} title={name} lines={record === null ? [from] : [from, record]} pills={row.flagged ? [t('admin.pill.listed')] : []} />
-        {changing ? (
+        {changing && place !== null ? (
           <PlaceEditor
             key={place.id}
             kind={item.placeKind}
@@ -198,7 +216,7 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
           />
         ) : (
           <>
-            <AdminMap kind={item.placeKind} pin={pin} nearby={place.nearby} />
+            <AdminMap kind={item.placeKind} pin={pin} nearby={place?.nearby ?? []} />
             <View>
               <View style={styles.adminCompareHead}>
                 <Text style={styles.adminCompareHeadFirst}>{t('admin.suggestion.field')}</Text>
@@ -224,25 +242,29 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
       </ScrollView>
       {!left && !changing && (
         <View style={styles.adminActionBar}>
-          <Pressable
-            style={pressedStyle(styles, 'pill', styles.action)}
-            onPress={() => void decide('apply')}
-            disabled={act.busy}
-            accessibilityRole="button"
-            accessibilityLabel={t('admin.suggestion.apply')}
-            accessibilityState={{ disabled: act.busy }}
-          >
-            <Text style={styles.actionLabel}>{t('admin.suggestion.apply')}</Text>
-          </Pressable>
-          <Pressable
-            style={pressedStyle(styles, 'pill', styles.secondaryAction)}
-            onPress={() => setChanging(true)}
-            disabled={act.busy}
-            accessibilityRole="button"
-            accessibilityLabel={t('admin.suggestion.changeApply')}
-          >
-            <Text style={styles.secondaryActionLabel}>{t('admin.suggestion.changeApply')}</Text>
-          </Pressable>
+          {live && (
+            <>
+              <Pressable
+                style={pressedStyle(styles, 'pill', styles.action)}
+                onPress={() => void decide('apply')}
+                disabled={act.busy}
+                accessibilityRole="button"
+                accessibilityLabel={t('admin.suggestion.apply')}
+                accessibilityState={{ disabled: act.busy }}
+              >
+                <Text style={styles.actionLabel}>{t('admin.suggestion.apply')}</Text>
+              </Pressable>
+              <Pressable
+                style={pressedStyle(styles, 'pill', styles.secondaryAction)}
+                onPress={() => setChanging(true)}
+                disabled={act.busy}
+                accessibilityRole="button"
+                accessibilityLabel={t('admin.suggestion.changeApply')}
+              >
+                <Text style={styles.secondaryActionLabel}>{t('admin.suggestion.changeApply')}</Text>
+              </Pressable>
+            </>
+          )}
           <Pressable
             style={pressedStyle(styles, 'pill', styles.secondaryAction)}
             onPress={() => void decide('reject')}

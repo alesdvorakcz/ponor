@@ -1793,6 +1793,8 @@ export const en = {
         spam: 'Spam',
         personal: 'Personal details',
         other: 'Other',
+        placeHidden: 'Place hidden',
+        placeMerged: 'Place merged',
       },
       /** How long a thing has waited, as a bare duration (a row's kicker, the list's subtitle). */
       age: {
@@ -1957,7 +1959,15 @@ export const en = {
         },
         why: {
           decided: 'it was decided meanwhile, so it has left the list.',
+          hidden: 'the place was hidden meanwhile.',
+          merged: 'the place was merged into another meanwhile.',
           changed: 'it changed meanwhile. Look at it again, then decide.',
+        },
+        line: {
+          merged: 'This place was merged into another. The suggestion cannot be applied; reject it.',
+          mergedInto: 'This place was merged into {{name}}. The suggestion cannot be applied; reject it.',
+          hidden: 'This place is hidden. The suggestion cannot be applied; reject it.',
+          gone: 'This place is gone. The suggestion cannot be applied; reject it.',
         },
       },
       report: {

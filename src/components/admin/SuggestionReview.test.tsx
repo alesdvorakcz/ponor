@@ -258,6 +258,46 @@ describe('SuggestionReview', () => {
     });
   });
 
+  describe('a place that is not live', () => {
+    it('merged: says so and offers only Reject', async () => {
+      (fetchQueue as jest.Mock).mockResolvedValue([suggestion({ placeStatus: 'merged' })]);
+      (fetchPlace as jest.Mock).mockResolvedValue(aPlace({ status: 'merged', mergedIntoName: 'Rt Other' }));
+      await open();
+      expect(screen.getByText(/merged into Rt Other/u)).toBeTruthy();
+      expect(screen.queryByLabelText('Apply')).toBeNull();
+      expect(screen.queryByLabelText('Change, then apply')).toBeNull();
+      await fireEvent.press(screen.getByLabelText('Reject'));
+      await waitFor(() => expect(rejectEdit).toHaveBeenCalledWith({}, 'site', EDIT_ID));
+    });
+
+    it('hidden: says so and offers only Reject', async () => {
+      (fetchQueue as jest.Mock).mockResolvedValue([suggestion({ placeStatus: 'hidden' })]);
+      (fetchPlace as jest.Mock).mockResolvedValue(aPlace({ status: 'hidden' }));
+      await open();
+      expect(screen.getByText(/is hidden/u)).toBeTruthy();
+      expect(screen.queryByLabelText('Apply')).toBeNull();
+      expect(screen.getByLabelText('Reject')).toBeTruthy();
+    });
+
+    it('gone: the pane still loads, says so and offers only Reject', async () => {
+      (fetchPlace as jest.Mock).mockRejectedValue(refused('P0002'));
+      await open();
+      expect(screen.getByText(/is gone/u)).toBeTruthy();
+      expect(screen.queryByLabelText('Apply')).toBeNull();
+      expect(screen.getByLabelText('Reject')).toBeTruthy();
+    });
+
+    it('a 55000 on Apply words it from the place’s state now', async () => {
+      (applyEdit as jest.Mock).mockRejectedValue(refused('55000'));
+      await open();
+      (fetchQueue as jest.Mock).mockResolvedValue([suggestion({ placeStatus: 'merged' })]);
+      (fetchPlace as jest.Mock).mockResolvedValue(aPlace({ status: 'merged', mergedIntoName: 'Rt Other' }));
+      await fireEvent.press(screen.getByLabelText('Apply'));
+      await waitFor(() => expect(screen.getByText('Not applied: the place was merged into another meanwhile.')).toBeTruthy());
+      await waitFor(() => expect(screen.queryByLabelText('Apply')).toBeNull());
+    });
+  });
+
   describe('Change, then apply', () => {
     it('seeds the editor with the diver’s values and sends the admin’s values of the suggestion’s keys', async () => {
       const ctx = await open();
