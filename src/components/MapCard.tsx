@@ -2,9 +2,11 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, Text, View } from 'react-native';
 
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { themeFor } from '../theme/resolve';
 import { type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { RowMark } from './RowMark';
 import { symbolName, type PlatformSymbol } from './symbolName';
 
 /**
@@ -42,7 +44,7 @@ export function MapCard({
 }) {
   return (
     <Pressable
-      style={styles.detailMapCard}
+      style={pressedStyle(styles, 'card', styles.detailMapCard)}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={t('detail.showOnMap')}
@@ -53,6 +55,7 @@ export function MapCard({
         <Text style={styles.detailMapCardTitle}>{t('detail.showOnMap')}</Text>
         <Text style={styles.detailMapCardMeta}>{coordinates}</Text>
       </View>
+      <RowMark kind="page" scheme={scheme} />
     </Pressable>
   );
 }

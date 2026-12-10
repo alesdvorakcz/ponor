@@ -3393,6 +3393,14 @@ function build(scheme: ColorScheme) {
       borderTopWidth: 1,
       borderTopColor: theme.border,
     },
+    // The › after a row's value (#5): a 24 box (the row's content height) held to the first line,
+    // its left edge taken back 12 out of the row's own gap so the mark stands its 10 from the value.
+    detailRowMark: {
+      marginLeft: -12,
+      height: 24,
+      alignSelf: 'flex-start',
+      justifyContent: 'center',
+    },
     detailLabel: rowLabel,
     // Data figures — depths, pressures, durations, timestamps (§0.2) — read through this
     // one; free text and categorical labels (a site name, a buddy, "wet") read through

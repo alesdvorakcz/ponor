@@ -7,6 +7,7 @@ import { ActionsSheet, useActionsSheet } from '../components/ActionsSheet';
 import { conditionIconFor, DepthGlyph, FigureGlyph, gearIcon, type IconField } from '../components/ConditionIcon';
 import { ConditionTiles, type ConditionTile } from '../components/ConditionTiles';
 import { RatingDots } from '../components/RatingDots';
+import { RowMark } from '../components/RowMark';
 import { DepthProfile } from '../components/DepthProfile';
 import { DepthValue } from '../components/DepthValue';
 import { FillInCard } from '../components/FillInCard';
@@ -87,6 +88,7 @@ import { confirmDestructive } from '../platform/confirmDestructive';
 import { notify } from '../platform/notify';
 import { pickImportFile } from '../platform/pickImportFiles';
 import { showOnMap } from '../platform/showOnMap';
+import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -280,7 +282,18 @@ interface Field {
  * fixed `width` is what keeps it a slot rather than letting it push the value around — see that
  * style's own comment in theme/styles.ts. A `caption` sits under the value, right-aligned.
  */
-function Row({ label, value, mono, mark, caption, muted, opens, info, styles }: Field & { styles: Styles }) {
+function Row({
+  label,
+  value,
+  mono,
+  mark,
+  caption,
+  muted,
+  opens,
+  info,
+  styles,
+  scheme,
+}: Field & { styles: Styles; scheme: ColorScheme }) {
   const valueStyle = mono
     ? mark
       ? [styles.detailValue, styles.detailValueComputed]
@@ -294,6 +307,15 @@ function Row({ label, value, mono, mark, caption, muted, opens, info, styles }: 
       <Text style={valueStyle}>{value}</Text>
     </View>
   );
+  const stack =
+    caption === undefined ? (
+      line
+    ) : (
+      <View style={styles.detailValueStack}>
+        {line}
+        <Text style={styles.detailValueCaption}>{caption}</Text>
+      </View>
+    );
   const contents = (
     <>
       {info === undefined ? (
@@ -305,12 +327,12 @@ function Row({ label, value, mono, mark, caption, muted, opens, info, styles }: 
           <InfoGlyph ink={styles.detailLabel.color as ColorValue} />
         </View>
       )}
-      {caption === undefined ? (
-        line
-      ) : (
-        <View style={styles.detailValueStack}>
-          {line}
-          <Text style={styles.detailValueCaption}>{caption}</Text>
+      {stack}
+      {opens !== undefined && info === undefined && (
+        // › after the value (#5, §0.6), taken back out of the row's own gap and held to the first
+        // line of a value that wraps; it does not shrink, so it never pushes or overlaps the value.
+        <View style={styles.detailRowMark}>
+          <RowMark kind="page" scheme={scheme} />
         </View>
       )}
     </>
@@ -328,7 +350,7 @@ function Row({ label, value, mono, mark, caption, muted, opens, info, styles }: 
   if (opens === undefined) return <View style={styles.detailRow}>{contents}</View>;
   return (
     <Pressable
-      style={styles.detailRow}
+      style={pressedStyle(styles, 'row', styles.detailRow)}
       onPress={() => router.push(opens)}
       accessibilityRole="button"
       accessibilityLabel={t('common.open', { name: value })}
@@ -371,7 +393,7 @@ function ExplainedRow({
   const sheet = useInfoSheet();
   return (
     <Pressable
-      style={styles.detailRow}
+      style={pressedStyle(styles, 'row', styles.detailRow)}
       onPress={() => {
         const content = info();
         if (content !== null) sheet.open(content);
@@ -445,7 +467,7 @@ function Cluster({
 function BackButton({ styles }: { styles: Styles }) {
   return (
     <Pressable
-      style={styles.detailBack}
+      style={pressedStyle(styles, 'dim', styles.detailBack)}
       onPress={backToDives}
       accessibilityRole="button"
       accessibilityLabel={t('back.anyLabel')}
@@ -489,7 +511,7 @@ function deleteErrorMessage(): string {
 function EditButton({ dive, styles }: { dive: Dive; styles: Styles }) {
   return (
     <Pressable
-      style={styles.detailAction}
+      style={pressedStyle(styles, 'dim', styles.detailAction)}
       onPress={() => router.push(editDiveHref(dive.id))}
       accessibilityRole="button"
       accessibilityLabel={t('detail.edit')}
@@ -1304,7 +1326,7 @@ function DiveDetailScreenBody({
               way. A plain value row — no chevron (§0.6), nothing to press; the canvas draws one
               and opens the source, and there is no page for a source to open. */}
           {importedFrom !== null && (
-            <Row label={t('field.importedFrom')} value={importedFrom} mono={false} styles={styles} />
+            <Row label={t('field.importedFrom')} value={importedFrom} mono={false} styles={styles} scheme={scheme} />
           )}
 
           {/* **The conditions come first since issue #6**, as the canvas's whole *Dive detail*
@@ -1315,7 +1337,7 @@ function DiveDetailScreenBody({
             <Cluster title={t('group.onThisDive')} styles={styles} first={importedFrom === null}>
               <ConditionTiles tiles={included} scheme={scheme} />
               {training.map((f) => (
-                <Row key={f.label} {...f} styles={styles} />
+                <Row key={f.label} {...f} styles={styles} scheme={scheme} />
               ))}
             </Cluster>
           )}
@@ -1324,7 +1346,7 @@ function DiveDetailScreenBody({
             <Cluster title={t('group.conditions')} styles={styles} first={importedFrom === null && !showOnThisDive}>
               <ConditionTiles tiles={tiles} scheme={scheme} />
               {conditions.map((f) => (
-                <Row key={f.label} {...f} styles={styles} />
+                <Row key={f.label} {...f} styles={styles} scheme={scheme} />
               ))}
             </Cluster>
           )}
@@ -1335,8 +1357,8 @@ function DiveDetailScreenBody({
               closes on its own air, a row does not, and a label pressed against a row's foot
               reads as that row's caption. */}
           <Cluster title={t('group.dateTime')} styles={styles} first={importedFrom === null && !showOnThisDive && !showConditions}>
-            <Row label={t('field.date')} value={formatDiveDate(dive.date)} mono styles={styles} />
-            {dive.timeIn !== null && <Row label={t('field.timeIn')} value={dive.timeIn} mono styles={styles} />}
+            <Row label={t('field.date')} value={formatDiveDate(dive.date)} mono styles={styles} scheme={scheme} />
+            {dive.timeIn !== null && <Row label={t('field.timeIn')} value={dive.timeIn} mono styles={styles} scheme={scheme} />}
             {timeOutValue !== null && (
               <Row
                 label={t('field.timeOut')}
@@ -1345,6 +1367,7 @@ function DiveDetailScreenBody({
                 mark="="
                 info={() => explain('timeOut', t('field.timeOut'), timeOutWorking(dive))}
                 styles={styles}
+                scheme={scheme}
               />
             )}
             {surfaceInterval !== null && (
@@ -1363,6 +1386,7 @@ function DiveDetailScreenBody({
                       )
                 }
                 styles={styles}
+                scheme={scheme}
               />
             )}
           </Cluster>
@@ -1371,7 +1395,7 @@ function DiveDetailScreenBody({
             <Cluster title={t('group.siteCentre')} styles={styles}>
               {where.map((f, index) => (
                 <Fragment key={f.label}>
-                  <Row {...f} styles={styles} />
+                  <Row {...f} styles={styles} scheme={scheme} />
                   {/* The site's altitude right after *Site*: a figure of the place, with its glyph and
                       no band colour (§0.1), and not computed, so no `=`. */}
                   {index === 0 && siteFirst && altitudeRow}
@@ -1403,7 +1427,7 @@ function DiveDetailScreenBody({
                   <DepthValue metres={dive.avgDepthM} scheme={scheme} units={units} />
                 </View>
               )}
-              {duration !== null && <Row label={t('field.duration')} value={duration} mono styles={styles} />}
+              {duration !== null && <Row label={t('field.duration')} value={duration} mono styles={styles} scheme={scheme} />}
             </Cluster>
           )}
 
@@ -1417,6 +1441,7 @@ function DiveDetailScreenBody({
                   mark={gasMark}
                   info={() => explain('gasUsed', t('field.gasUsed'), gasUsedWorking(dive.tanks, units, assumedSource))}
                   styles={styles}
+                  scheme={scheme}
                 />
               )}
               {rmvValue !== null && (
@@ -1427,13 +1452,14 @@ function DiveDetailScreenBody({
                   mark={gasMark}
                   info={() => explain('rmv', t('field.rmv'), rmvWorking(dive, units, assumedSource))}
                   styles={styles}
+                  scheme={scheme}
                 />
               )}
               {tankGroups.map(({ key, heading, fields }) => (
                 <View key={key}>
                   {heading !== null && <Text style={styles.detailTankTitle}>{heading}</Text>}
                   {fields.map((f) => (
-                    <Row key={f.label} {...f} styles={styles} />
+                    <Row key={f.label} {...f} styles={styles} scheme={scheme} />
                   ))}
                 </View>
               ))}
@@ -1445,14 +1471,14 @@ function DiveDetailScreenBody({
             <Cluster title={t('group.equipmentPeople')} styles={styles}>
               <ConditionTiles tiles={gear} scheme={scheme} />
               {equipment.map((f) => (
-                <Row key={f.label} {...f} styles={styles} />
+                <Row key={f.label} {...f} styles={styles} scheme={scheme} />
               ))}
             </Cluster>
           )}
 
           {hasNotes && (
             <Cluster title={t('group.notes')} styles={styles}>
-              {dive.title !== null && <Row label={t('field.title')} value={dive.title} mono={false} styles={styles} />}
+              {dive.title !== null && <Row label={t('field.title')} value={dive.title} mono={false} styles={styles} scheme={scheme} />}
               {/* The rating as the drawn dots the dive list and the form already use (§0.6, issue
                   #6, the owner's call), not "4 / 5". The dots say nothing to a screen reader, so the
                   row announces the figure the text row used to show. */}
@@ -1466,7 +1492,7 @@ function DiveDetailScreenBody({
                   <RatingDots rating={dive.rating} scheme={scheme} />
                 </View>
               ) : (
-                rating !== null && <Row label={t('field.rating')} value={rating} mono styles={styles} />
+                rating !== null && <Row label={t('field.rating')} value={rating} mono styles={styles} scheme={scheme} />
               )}
               {dive.notes !== null && <Text style={styles.detailNotes}>{dive.notes}</Text>}
             </Cluster>

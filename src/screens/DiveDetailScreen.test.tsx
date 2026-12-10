@@ -9,7 +9,7 @@
 // restate here.
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
-import { act, cleanup, fireEvent, waitFor, type RenderResult } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, waitFor, within, type RenderResult } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, Linking, StyleSheet } from 'react-native';
 
@@ -2154,6 +2154,68 @@ it('makes the two paired rows destinations and no others', async () => {
   expect(String((router.push as jest.Mock).mock.calls.at(-1)?.[0])).toBe('/site/s1');
   await fireEvent.press(opens[1]!);
   expect(String((router.push as jest.Mock).mock.calls.at(-1)?.[0])).toBe('/center/c-p');
+});
+
+// --- What a press does, said before it (#5) -------------------------------------------------
+
+describe('the marks on the dive detail (#5)', () => {
+  const marks = (node: Parameters<typeof within>[0], id: string) =>
+    within(node).queryAllByTestId(id, { includeHiddenElements: true });
+  /** A control's style as held down: the `Pressable` element itself carries the callback. */
+  const held = async (t: RenderResult, label: string) => {
+    // Hold it the way a thumb does, then read the style React Native resolved for the held state.
+    await fireEvent(findControl(t, label)!, 'responderGrant', { persist: () => {}, nativeEvent: {}, touchHistory: { touchBank: [] } });
+    return StyleSheet.flatten(findControl(t, label)!.props.style as never) as Record<string, unknown>;
+  };
+  const withSite = <T,>(run: () => Promise<T>) => async () => {
+    (useDiveSite as jest.Mock).mockReturnValue({ id: 's1', name: 'Blue Hole', latitude: 43.0378, longitude: 16.1489 } as DiveSite);
+    try {
+      return await run();
+    } finally {
+      (useDiveSite as jest.Mock).mockReturnValue(null);
+    }
+  };
+  const paired = dive({ id: 'd1', siteId: 's1', siteName: 'Blue Hole', centerId: 'c-p', centerName: 'Ponorka', maxDepthM: 20 });
+
+  it('ends a paired Site row and Centre row in ›', async () => {
+    const t = await renderDetailTree(paired);
+    for (const name of ['Blue Hole', 'Ponorka']) {
+      expect(marks(findControl(t, `Open ${name}`)!, 'row-mark-page')).toHaveLength(1);
+    }
+  });
+
+  it('gives a hand-typed site no ›', async () => {
+    const t = await renderDetailTree(dive({ id: 'd2', siteId: null, siteName: 'Kotelna' }));
+    expect(textIn(t)).toContain('Kotelna');
+    expect(findControl(t, 'Open Kotelna')).toBeUndefined();
+    expect(marks(t.root!, 'row-mark-page')).toHaveLength(0);
+  });
+
+  it('ends Show on map and Fill in what’s missing in ›', withSite(async () => {
+    const t = await renderDetailTree(dive({ id: 'd3', date: todayCalendarDate(), siteId: 's1', siteName: 'Blue Hole' }));
+    expect(marks(findControl(t, 'Show on map')!, 'row-mark-page')).toHaveLength(1);
+    const fill = t.root!.queryAll(
+      (n) => n.props?.accessibilityRole === 'button' && String(n.props?.accessibilityLabel).startsWith('Fill in what’s missing'),
+    )[0]!;
+    expect(marks(fill, 'row-mark-page')).toHaveLength(1);
+  }));
+
+  it('leaves facts and computed rows unmarked', async () => {
+    const t = await renderDetailTree({ ...diveWithGas, salinity: 'salt' });
+    const lines = textIn(t);
+    for (const label of ['Salinity', 'Max depth', 'Gas used']) expect(lines).toContain(label);
+    expect(marks(t.root!, 'row-mark-page')).toHaveLength(0);
+    expect(marks(t.root!, 'row-mark-out')).toHaveLength(0);
+    expect(marks(t.root!, 'row-mark-fold')).toHaveLength(0);
+  });
+
+  it('fills a held row with surface, a held card with border, and dims a held glyph', withSite(async () => {
+    const t = await renderDetailTree(paired);
+    expect((await held(t, 'Open Blue Hole')).backgroundColor).toBe(themeFor('light').surface);
+    expect((await held(t, 'Show on map')).backgroundColor).toBe(themeFor('light').border);
+    expect((await held(t, 'Edit')).opacity).toBe(0.7);
+    expect((await held(t, 'More actions')).opacity).toBe(0.7);
+  }));
 });
 
 /**

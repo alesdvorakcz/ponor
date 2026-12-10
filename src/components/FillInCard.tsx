@@ -4,10 +4,12 @@ import { Pressable, Text, View } from 'react-native';
 import { type Basic } from '../domain/unfinished';
 import { missingLine } from '../format/unfinished';
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { themeFor } from '../theme/resolve';
 import { type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { FILL_IN_GLYPH } from './MissingTag';
+import { RowMark } from './RowMark';
 import { symbolName } from './symbolName';
 
 /**
@@ -40,7 +42,7 @@ export function FillInCard({
   const line = missingLine(missing);
   return (
     <Pressable
-      style={styles.detailFillCard}
+      style={pressedStyle(styles, 'card', styles.detailFillCard)}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${t('unfinished.cardTitle')}, ${line}`}
@@ -50,6 +52,7 @@ export function FillInCard({
         <Text style={styles.detailFillCardTitle}>{t('unfinished.cardTitle')}</Text>
         <Text style={styles.detailFillCardMeta}>{line}</Text>
       </View>
+      <RowMark kind="page" scheme={scheme} />
     </Pressable>
   );
 }

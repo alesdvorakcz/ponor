@@ -1,5 +1,6 @@
 import { Pressable, View } from 'react-native';
 
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 
@@ -27,7 +28,7 @@ export function MoreButton({
   const styles = makeStyles(scheme);
   return (
     <Pressable
-      style={styles.detailMore}
+      style={pressedStyle(styles, 'dim', styles.detailMore)}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"

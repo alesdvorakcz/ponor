@@ -3,6 +3,7 @@ import { Fragment, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, Text, View } from 'react-native';
 
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
@@ -85,7 +86,7 @@ export function ActionsSheet({
           <Fragment key={action.key}>
             {index > 0 && <View style={styles.recordSheetDivider} />}
             <Pressable
-              style={styles.recordSheetAction}
+              style={pressedStyle(styles, 'row', styles.recordSheetAction)}
               onPress={action.onPress}
               accessibilityRole="button"
               accessibilityLabel={action.label}
@@ -100,7 +101,7 @@ export function ActionsSheet({
           </Fragment>
         ))}
         <Pressable
-          style={styles.recordSheetCancel}
+          style={pressedStyle(styles, 'row', styles.recordSheetCancel)}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={t('common.cancel')}
