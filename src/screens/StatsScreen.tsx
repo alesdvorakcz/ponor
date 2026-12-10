@@ -236,12 +236,23 @@ function Tile({ label, figure, styles }: { label: string; figure: TileFigure; st
         <Text style={styles.statsTileFigure}>
           {figure === null
             ? NO_FIGURE
-            : figure.map((part, index) => (
-                <Fragment key={index}>
-                  {index === 0 ? part.value : `${NON_BREAKING_SPACE}${part.value}`}
-                  {part.unit === undefined ? null : <Text style={styles.statsTileUnit}>{`${NON_BREAKING_SPACE}${part.unit}`}</Text>}
-                </Fragment>
-              ))}
+            : figure.map((part, index) => {
+                // The space between two parts (`96 h · 12 min`) is set in the unit's own small
+                // face, closing the unit before it: in the figure's mono 20 it reads as a gap
+                // twice the board's. Non-breaking either way, so a figure never splits.
+                const last = index === figure.length - 1;
+                const afterUnit = index > 0 && figure[index - 1]?.unit !== undefined;
+                return (
+                  <Fragment key={index}>
+                    {index === 0 || afterUnit ? part.value : `${NON_BREAKING_SPACE}${part.value}`}
+                    {part.unit === undefined ? null : (
+                      <Text style={styles.statsTileUnit}>
+                        {`${NON_BREAKING_SPACE}${part.unit}${last ? '' : NON_BREAKING_SPACE}`}
+                      </Text>
+                    )}
+                  </Fragment>
+                );
+              })}
         </Text>
       )}
     </View>
