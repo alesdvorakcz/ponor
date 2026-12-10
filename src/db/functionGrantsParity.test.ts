@@ -102,7 +102,19 @@ const DIVER_CALLABLE = [
  * (and to `test.admin_calls()` in supabase/tests/function_grants.sql). `require_admin` itself is on
  * no list: it is granted to nobody, and the admin functions call it as their owner.
  */
-const ADMIN_CALLABLE: string[] = [];
+const ADMIN_CALLABLE: string[] = [
+  'public.admin_apply_place_edit',
+  'public.admin_approve_place',
+  'public.admin_close_report',
+  'public.admin_edit_place',
+  'public.admin_hide_place',
+  'public.admin_merge_place',
+  'public.admin_reinstate_diver',
+  'public.admin_reject_place',
+  'public.admin_reject_place_edit',
+  'public.admin_suspend_diver',
+  'public.admin_unhide_place',
+];
 
 const declared: Declared[] = [];
 const revokes: { readonly file: string; readonly statement: string }[] = [];

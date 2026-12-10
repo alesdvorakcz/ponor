@@ -41,7 +41,9 @@ $$;
 -- What only the admin may call (#56): each `admin_*` function, guarded by `require_admin` in its body.
 -- Granted to `authenticated` like a diver's; later tasks append their names here.
 create function test.admin_calls() returns text[] language sql as $$
-  select array[]::text[]
+  select array['admin_apply_place_edit', 'admin_approve_place', 'admin_close_report', 'admin_edit_place',
+               'admin_hide_place', 'admin_merge_place', 'admin_reinstate_diver', 'admin_reject_place',
+               'admin_reject_place_edit', 'admin_suspend_diver', 'admin_unhide_place']
 $$;
 
 \echo case: the shim reproduces the leak: a revoke from public leaves anon EXECUTE
@@ -62,9 +64,9 @@ do $$ declare f record; begin
     assert has_function_privilege('authenticated', f.oid, 'execute') = (f.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())),
       format('authenticated on %s', f.oid::regprocedure);
   end loop;
-  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace) = 59,
-    format('%s functions in public, not the 59 the files create', (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace));
-  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())) = 32,
+  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace) = 70,
+    format('%s functions in public, not the 70 the files create', (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace));
+  assert (select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace and p.proname = any (test.guest_calls() || test.diver_calls() || test.admin_calls())) = 43,
     'a name on the two lists is not a function in public';
 end $$;
 

@@ -85,3 +85,224 @@ revoke all on function public.require_admin() from public, anon, authenticated;
 revoke all on function public.caller_is_admin() from public, anon, authenticated;
 
 grant execute on function public.caller_is_admin() to authenticated;
+
+
+-- ─── The wrappers over file 10's and file 12's functions ─────────────────────────────────
+--
+-- The review and moderation functions (approve_place … reinstate_diver) are granted to nobody: the
+-- admin called them in Studio, as the project's owner. The web app's admin area calls these
+-- instead, with a signed-in diver's session. Each one is a definer that asks `require_admin`
+-- first, so a diver or a guest is refused with 42501 before anything is read, then calls the
+-- original and returns what it returns. The originals' error codes pass through unchanged
+-- (P0002 not there, 55000 wrong state, 22023 / 22001 / 42703 a value it cannot take).
+--
+-- Two do a little more:
+--   admin_merge_place      first moves every place already merged into `p_id` to `p_into`, because
+--                          `merge_place` refuses a place others are merged into (a chain), then
+--                          merges `p_id` itself; answers how many it moved.
+--   admin_edit_place and   close one research note of the same site in the same transaction, when
+--   admin_hide_place       `p_close_note` names it. A note of another site, one already closed, or
+--                          any note on a centre is 55000 and rolls the whole call back.
+
+create or replace function public.admin_approve_place(p_kind text, p_id uuid)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  perform public.require_admin();
+  perform public.approve_place(p_kind => p_kind, p_id => p_id);
+end;
+$$;
+
+create or replace function public.admin_reject_place(p_kind text, p_id uuid, p_note text default null)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  perform public.require_admin();
+  perform public.reject_place(p_kind => p_kind, p_id => p_id, p_note => p_note);
+end;
+$$;
+
+create or replace function public.admin_merge_place(p_kind text, p_id uuid, p_into uuid)
+  returns integer
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_child uuid;
+  v_moved integer := 0;
+begin
+  perform public.require_admin();
+
+  if p_kind = 'site' then
+    for v_child in select p.id from public.dive_sites as p where p.merged_into = p_id order by p.id loop
+      perform public.merge_place(p_kind => p_kind, p_id => v_child, p_into => p_into);
+      v_moved := v_moved + 1;
+    end loop;
+  elsif p_kind = 'centre' then
+    for v_child in select p.id from public.dive_centers as p where p.merged_into = p_id order by p.id loop
+      perform public.merge_place(p_kind => p_kind, p_id => v_child, p_into => p_into);
+      v_moved := v_moved + 1;
+    end loop;
+  end if;
+
+  perform public.merge_place(p_kind => p_kind, p_id => p_id, p_into => p_into);
+  return v_moved;
+end;
+$$;
+
+create or replace function public.admin_apply_place_edit(p_kind text, p_edit_id uuid, p_fields jsonb default null)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  perform public.require_admin();
+  perform public.apply_place_edit(p_kind => p_kind, p_edit_id => p_edit_id, p_fields => p_fields);
+end;
+$$;
+
+create or replace function public.admin_reject_place_edit(p_kind text, p_edit_id uuid)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  perform public.require_admin();
+  perform public.reject_place_edit(p_kind => p_kind, p_edit_id => p_edit_id);
+end;
+$$;
+
+create or replace function public.admin_edit_place(p_kind text, p_id uuid, p_fields jsonb, p_close_note uuid default null)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  perform public.require_admin();
+  perform public.edit_place(p_kind => p_kind, p_id => p_id, p_fields => p_fields);
+  if p_close_note is not null then
+    update public.dive_site_review_notes as n set status = 'resolved', updated_at = now()
+     where p_kind = 'site' and n.id = p_close_note and n.site_id = p_id and n.status = 'open';
+    if not found then
+      raise exception '%: the note % is not an open note of the % %', 'admin_edit_place', p_close_note, p_kind, p_id using errcode = '55000';
+    end if;
+  end if;
+end;
+$$;
+
+create or replace function public.admin_hide_place(p_kind text, p_id uuid, p_close_note uuid default null)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  perform public.require_admin();
+  perform public.hide_place(p_kind => p_kind, p_id => p_id);
+  if p_close_note is not null then
+    update public.dive_site_review_notes as n set status = 'resolved', updated_at = now()
+     where p_kind = 'site' and n.id = p_close_note and n.site_id = p_id and n.status = 'open';
+    if not found then
+      raise exception '%: the note % is not an open note of the % %', 'admin_hide_place', p_close_note, p_kind, p_id using errcode = '55000';
+    end if;
+  end if;
+end;
+$$;
+
+create or replace function public.admin_unhide_place(p_kind text, p_id uuid)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  perform public.require_admin();
+  perform public.unhide_place(p_kind => p_kind, p_id => p_id);
+end;
+$$;
+
+create or replace function public.admin_close_report(p_id uuid, p_outcome text)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  perform public.require_admin();
+  perform public.close_report(p_id => p_id, p_outcome => p_outcome);
+end;
+$$;
+
+create or replace function public.admin_suspend_diver(p_user uuid, p_note text default null)
+  returns jsonb
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  perform public.require_admin();
+  return public.suspend_diver(p_user => p_user, p_note => p_note);
+end;
+$$;
+
+create or replace function public.admin_reinstate_diver(p_user uuid)
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+begin
+  perform public.require_admin();
+  perform public.reinstate_diver(p_user => p_user);
+end;
+$$;
+
+
+-- ─── Who may call what ───────────────────────────────────────────────────────────────────
+--
+-- Revoked from all three roles by name (#60), then granted to `authenticated` alone: the guard in
+-- each body is what tells the admin from a diver.
+revoke all on function public.admin_approve_place(text, uuid) from public, anon, authenticated;
+revoke all on function public.admin_reject_place(text, uuid, text) from public, anon, authenticated;
+revoke all on function public.admin_merge_place(text, uuid, uuid) from public, anon, authenticated;
+revoke all on function public.admin_apply_place_edit(text, uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.admin_reject_place_edit(text, uuid) from public, anon, authenticated;
+revoke all on function public.admin_edit_place(text, uuid, jsonb, uuid) from public, anon, authenticated;
+revoke all on function public.admin_hide_place(text, uuid, uuid) from public, anon, authenticated;
+revoke all on function public.admin_unhide_place(text, uuid) from public, anon, authenticated;
+revoke all on function public.admin_close_report(uuid, text) from public, anon, authenticated;
+revoke all on function public.admin_suspend_diver(uuid, text) from public, anon, authenticated;
+revoke all on function public.admin_reinstate_diver(uuid) from public, anon, authenticated;
+
+grant execute on function public.admin_approve_place(text, uuid) to authenticated;
+grant execute on function public.admin_reject_place(text, uuid, text) to authenticated;
+grant execute on function public.admin_merge_place(text, uuid, uuid) to authenticated;
+grant execute on function public.admin_apply_place_edit(text, uuid, jsonb) to authenticated;
+grant execute on function public.admin_reject_place_edit(text, uuid) to authenticated;
+grant execute on function public.admin_edit_place(text, uuid, jsonb, uuid) to authenticated;
+grant execute on function public.admin_hide_place(text, uuid, uuid) to authenticated;
+grant execute on function public.admin_unhide_place(text, uuid) to authenticated;
+grant execute on function public.admin_close_report(uuid, text) to authenticated;
+grant execute on function public.admin_suspend_diver(uuid, text) to authenticated;
+grant execute on function public.admin_reinstate_diver(uuid) to authenticated;
