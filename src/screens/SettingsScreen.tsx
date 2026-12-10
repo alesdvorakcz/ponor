@@ -21,6 +21,7 @@ import { localLogbook } from '../cloud/localLogbook';
 import { cloud } from '../cloud/supabase';
 import { offersAccount } from '../cloud/accountOffer';
 import { useAuthSession } from '../cloud/useAuthSession';
+import { useIsAdmin } from '../hooks/useIsAdmin';
 import { db } from '../db/client';
 import { readExportSource } from '../db/exportSource';
 import { importFiles, type ImportOutcome } from '../db/importDives';
@@ -744,6 +745,8 @@ export default function SettingsScreen() {
   // Asked of the one read above, never of a second subscription (§4.1, the review of PR #52):
   // two reads could disagree for a moment and draw both the card and the row, or neither.
   const offerAccount = offersAccount(authSession);
+  // #56: the admin's own section, on the web only and only for the admin (`useIsAdmin`).
+  const showAdmin = useIsAdmin();
   // Narrowed once here rather than inside each handler, exactly as `AccountScreen` does with
   // the same union: `cloud` is a module constant and the discriminated union is what makes
   // `client` reachable at all (cloud/supabase.ts).
@@ -1244,6 +1247,28 @@ export default function SettingsScreen() {
             >
               <View style={styles.formFieldRow}>
                 <Text style={styles.settingsAccountLabel}>{t('settings.account')}</Text>
+                <View style={styles.rowMarkAfterGap}>
+                  <RowMark kind="page" scheme={scheme} />
+                </View>
+              </View>
+            </Pressable>
+          </>
+        )}
+
+        {/* **The admin's way in** (#56), right after *Account*: a section of its own with one row,
+            on the same reasoning as that one — a row that opens a page, with the page mark. Drawn
+            for the admin alone, on the web alone; everyone else sees no trace of it. */}
+        {showAdmin && (
+          <>
+            <Text style={styles.settingsSectionTitle}>{t('settings.adminSection')}</Text>
+            <Pressable
+              style={pressedStyle(styles, 'row', styles.formField)}
+              onPress={() => router.push('/admin')}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.openAdmin')}
+            >
+              <View style={styles.formFieldRow}>
+                <Text style={styles.settingsAccountLabel}>{t('settings.openAdmin')}</Text>
                 <View style={styles.rowMarkAfterGap}>
                   <RowMark kind="page" scheme={scheme} />
                 </View>

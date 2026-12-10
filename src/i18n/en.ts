@@ -584,6 +584,8 @@ export const en = {
       editGear: 'Edit {{name}}',
       account: 'Account & sync',
       openAccount: 'Open account & sync',
+      adminSection: 'Admin',
+      openAdmin: 'Open the admin area',
       /**
        * §3's **data export**, which §8 lists under compliance: "full data export any time —
        * CSV for spreadsheets, JSON for portability (GDPR Art. 20)".
@@ -1719,6 +1721,43 @@ export const en = {
       },
       guestShare: 'Places are shared by signed-in divers.',
       ourNote: 'Our note',
+    },
+
+    /** The admin area in the web app (#56): who may open it, and its rail. The words are the
+     * design board's; the gate's two new sentences are in the same voice. */
+    admin: {
+      rail: {
+        title: 'Ponor',
+        kicker: 'Admin',
+        waiting: 'Waiting',
+        research: 'Research',
+        places: 'Places',
+        divers: 'Divers',
+        count: '{{count, figure}}',
+        back: 'Back to your logbook',
+        spoken: 'Admin sections',
+      },
+      gate: {
+        checking: 'One moment…',
+        signedOut: 'Sign in to open the admin area.',
+        signIn: 'Sign in',
+        notAdmin: 'This page is for Ponor’s admin.',
+        notAdminText: 'Your logbook is where it was.',
+        back: 'Back to your logbook',
+        narrow: 'The admin area needs a wider window. Widen this one, or open it on a laptop.',
+      },
+      refusal: {
+        notAdmin: 'This page is for Ponor’s admin.',
+        signedOut: 'You’re signed out.',
+        gone: 'It is no longer there.',
+        changed: 'It changed meanwhile, so nothing was done.',
+        invalid: 'The server doesn’t take that.',
+        unreachable: 'Couldn’t reach the server, so nothing changed.',
+        tryAgain: 'Try again',
+      },
+      dialog: {
+        cancel: 'Cancel',
+      },
     },
 
     accountOffer: {

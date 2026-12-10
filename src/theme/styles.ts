@@ -349,6 +349,9 @@ export const MAP_COUNT = 21;
 /** A dive centre: a small square carrying the shop glyph. */
 export const MAP_SQUARE = 20;
 
+/** The admin area's rail (#56), in the web app: the left column of its rail-list-item layout. */
+export const ADMIN_RAIL_WIDTH = 220;
+
 /** The explanation sheet (#46): its body scrolls past this share of the window's height, and a
  * wave step's drawing beside its sentence is this size. */
 export const INFO_SHEET_MAX_SHARE = 0.7;
@@ -1132,6 +1135,13 @@ function build(scheme: ColorScheme) {
   // distinguish it and was deleted rather than left as a second spelling of `screen`.
   const screenGround: ViewStyle = { flex: 1, backgroundColor: theme.bg };
 
+  // The list column of the wide layout, one definition for the Dives list and the admin area's.
+  const wideColumn: ViewStyle = {
+    width: 360,
+    borderRightWidth: 1,
+    borderRightColor: theme.border,
+  };
+
   const rowScroll: ViewStyle = { flex: 1 };
   // **The shared part only, and the bottom is deliberately not in it** (M1h). This carried
   // `paddingBottom: 40` while it served both the form and Settings, and one number could
@@ -1344,11 +1354,7 @@ function build(scheme: ColorScheme) {
     // The two columns line up by construction rather than by two numbers happening to agree:
     // this one and the `DiveDetailScreen` in the pane beside it ask one function, so an
     // iPad's 24 pt inset floors to 48 on both sides and any future device moves both.
-    wideListColumn: {
-      width: 360,
-      borderRightWidth: 1,
-      borderRightColor: theme.border,
-    },
+    wideListColumn: wideColumn,
     // The detail pane beside it. No padding of its own: the embedded DiveDetailScreen
     // supplies its own root (`screen`, plus the `screenTopInset` it composes in) regardless
     // of whether it's routed to full-screen or embedded here, so this column just has to get
@@ -1359,6 +1365,115 @@ function build(scheme: ColorScheme) {
     wideDetailColumn: {
       flex: 1,
     },
+    // ── The admin area (#56), web only: rail 220 · list 360 · item in the rest, each scrolling on
+    // its own. Grey steps and ink only: §0.1 spends colour on depth, so a selected row is a
+    // step off the ground, never a hue. Top clearance is composed at the call site, as `screen`'s.
+    adminScreen: { ...screenGround, flexDirection: 'row' },
+    adminRail: {
+      width: ADMIN_RAIL_WIDTH,
+      borderRightWidth: 1,
+      borderRightColor: theme.border,
+      paddingHorizontal: 12,
+      paddingBottom: 16,
+      justifyContent: 'space-between',
+    },
+    adminRailHead: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 16, gap: 2 },
+    adminRailTitle: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 20,
+      color: theme.fg,
+    },
+    adminRailKicker: clusterLabel,
+    adminRailRows: { gap: 2 },
+    adminRailRow: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 12,
+      borderRadius: 10,
+    },
+    adminRailRowSelected: { backgroundColor: theme.surface },
+    adminRailRowLabel: {
+      fontFamily: fonts['sans-medium'],
+      fontSize: 15,
+      color: theme.fg,
+    },
+    adminRailRowCount: {
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      color: theme.fgMuted,
+    },
+    adminList: wideColumn,
+    adminItem: { flex: 1 },
+    adminActionBar: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      padding: 12,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+      backgroundColor: theme.bg,
+    },
+    adminDialogScrim: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.scrim,
+    },
+    adminDialog: {
+      width: 420,
+      maxWidth: '90%',
+      borderRadius: 14,
+      backgroundColor: theme.sheet,
+      padding: 20,
+      gap: 12,
+    },
+    adminDialogTitle: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 18,
+      color: theme.fg,
+    },
+    adminDialogText: {
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      lineHeight: 21,
+      color: theme.fgMuted,
+    },
+    adminDialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingTop: 4 },
+    // A mark on a list row: a quiet outlined pill, words not colour (*Listed word*, *Trusted*…).
+    adminPill: {
+      alignSelf: 'flex-start',
+      borderWidth: 1,
+      borderColor: theme.border,
+      borderRadius: 999,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+    },
+    adminPillText: {
+      fontFamily: fonts.mono,
+      fontSize: 10.5,
+      color: theme.fgMuted,
+    },
+    // The gate's page and the one-line state messages: a centred sentence, as `messageText`.
+    adminGate: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: 12 },
+    adminGateTitle: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 20,
+      color: theme.fg,
+      textAlign: 'center',
+    },
+    adminLine: {
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      color: theme.fgMuted,
+      textAlign: 'center',
+    },
+    adminLineBox: { alignItems: 'center', gap: 12, padding: 16 },
     // Shared by every full-screen message state: the read error, and a
     // search that matched nothing.
     centerFill: {

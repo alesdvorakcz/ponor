@@ -531,6 +531,8 @@ export const cs = {
       editGear: 'Upravit {{name}}',
       account: 'Účet a synchronizace',
       openAccount: 'Otevřít účet a synchronizaci',
+      adminSection: 'Správa',
+      openAdmin: 'Otevřít správu',
       exportSection: 'Export dat',
       exportCsv: 'Exportovat jako CSV',
       exportJson: 'Exportovat jako JSON',
@@ -1414,6 +1416,41 @@ export const cs = {
       },
       guestShare: 'Místa sdílejí přihlášení potápěči.',
       ourNote: 'Naše poznámka',
+    },
+
+    admin: {
+      rail: {
+        title: 'Ponor',
+        kicker: 'Správa',
+        waiting: 'Čeká',
+        research: 'Výzkum',
+        places: 'Místa',
+        divers: 'Potápěči',
+        count: '{{count, figure}}',
+        back: 'Zpět do deníku',
+        spoken: 'Části správy',
+      },
+      gate: {
+        checking: 'Okamžik…',
+        signedOut: 'Přihlaste se, abyste mohli otevřít správu.',
+        signIn: 'Přihlásit se',
+        notAdmin: 'Tahle stránka je pro správce Ponoru.',
+        notAdminText: 'Váš deník je tam, kde byl.',
+        back: 'Zpět do deníku',
+        narrow: 'Správa potřebuje širší okno. Zvětšete toto okno, nebo ji otevřete na notebooku.',
+      },
+      refusal: {
+        notAdmin: 'Tahle stránka je pro správce Ponoru.',
+        signedOut: 'Jste odhlášeni.',
+        gone: 'Už tu není.',
+        changed: 'Mezitím se změnilo, takže se nic neprovedlo.',
+        invalid: 'Server tohle nepřijme.',
+        unreachable: 'Server se nepodařilo zastihnout, takže se nic nezměnilo.',
+        tryAgain: 'Zkusit znovu',
+      },
+      dialog: {
+        cancel: 'Zrušit',
+      },
     },
 
     accountOffer: {
