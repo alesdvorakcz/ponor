@@ -20,7 +20,9 @@ import { type Dive, type DiveSite } from './types';
  *
  * **The Stats tab's period filter and its list figures** (`diveYears`, `divesIn`, `averageDepth`,
  * `depthBandCounts`, `countryRows`, `firstDiveDate`) sit here too: a year is a filter over the
- * dives, and every figure below it reads the filtered list.
+ * dives, and every figure on the Stats screen reads the filtered list except the two about now —
+ * the line under the title (`firstDiveDate`, `currency`) and Gas (`rmvTrend`), which read every
+ * dive whatever year is picked.
  *
  * **The rest of §3's bullet joined it in M3a** — *"countries and sites visited; RMV trend;
  * currency"* — as siblings rather than as fields on `LogbookStats`, and the split is

@@ -18,13 +18,18 @@ interface DepthLegendProps {
  * **The depth scale, shown as a scale** — six bars in the six band colours, each under its
  * own range.
  *
- * This is the only place in Ponor where a depth colour appears **detached from a dive**, and
+ * This is the only place in Ponor where a depth colour appears **with no dive behind it**, and
  * that is the whole argument for it existing. DESIGN.md §0.1 is the app's central conceit —
  * colour encodes depth, and nothing else is ever coloured — and until M1h nothing anywhere
  * said so. A diver met the palette one number at a time, at the right-hand end of a dive row,
  * where it looks like decoration that happens to vary. The first-run screen is the one screen
  * that can teach it, because it is the one screen with no dive to attach a colour to; §0.6
- * puts it there and nowhere else, and it is the last time the scale is seen out of context.
+ * puts the legend there, and it is the last time the scale is seen out of context.
+ *
+ * **It is no longer the only drawing of the whole scale.** Since #4 the Stats tab counts dives
+ * per band (`DepthBandChart`), six rows in the same colours under the same ranges, read from the
+ * same owners as this. There every bar is dives — the scale in use, not taught — so this stays
+ * the one place it is shown for its own sake.
  *
  * **Nothing here is typed twice.** The boundaries come from `depthBandRanges` and the colours
  * from `depthBandColor` — both in `theme/depth.ts`, §4.1's single owner of the depth scale —

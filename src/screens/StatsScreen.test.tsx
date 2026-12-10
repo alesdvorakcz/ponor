@@ -278,10 +278,10 @@ function countryRowsIn(t: RenderResult): [string, string][] {
  * **The RMV sparkline, read as numbers — and read from inside the RMV row itself.**
  *
  * Every bar's height in cells, in the order drawn, found by walking down from the row whose
- * label is `RMV` rather than by sweeping the screen for cells. That is the §0.6 assertion this
- * helper can actually make: the bars are *a shape beside a number*, so a sparkline that grew
- * into a block of its own — the card §0.6's brief for this screen asked it not to invent —
- * would be found by no test below rather than passing them all in a new place.
+ * label is `RMV` rather than by sweeping the screen for cells. That is the M3d assertion this
+ * helper can actually make: the bars are *a shape beside a number*, so a sparkline that left the
+ * RMV row for a block of its own — a card, or a tile among the period's (#4) — would be found
+ * by no test below rather than passing them all in a new place.
  */
 function rmvBars(t: RenderResult): number[] {
   const styles = makeStyles('light');

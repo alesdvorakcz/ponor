@@ -2372,25 +2372,27 @@ function build(scheme: ColorScheme) {
     // screen.
     mapSheetList: {},
     // ------------------------------------------------------------------------------------
-    // The Stats tab (StatsScreen.tsx — DESIGN.md §3's Stats bullet, M3a)
+    // The Stats tab (StatsScreen.tsx — DESIGN.md §3's Stats bullet, M3a; the canvas's screen 13
+    // since #4)
     // ------------------------------------------------------------------------------------
     //
-    // **Almost nothing is here, and that is the finding rather than an omission.** §3 asks for
-    // *"counters first"*, and a counter is a label and a figure — which is §0.6's row, already
-    // written twice over: the dive detail's `detailRow` and the form's `formField`. This screen
-    // is a column of those under cluster labels, so it reads the existing definitions
-    // (`formField`, `formFieldRow`, `formFieldLabel`) exactly as Settings does, for the reason
-    // Settings records: "only the keys below are its own, and each is a thing the others have
-    // no equivalent of." §0.6's instruction for this screen was "do not invent a card", and a
-    // fourth vocabulary for a label beside a number would have been one.
+    // **Two vocabularies, one per kind of figure.** M3a built this screen as a column of §0.6's
+    // rows under cluster labels, reading `formField`, `formFieldRow` and `formFieldLabel` exactly
+    // as Settings does, to a brief of "do not invent a card". #4 retired that brief: the owner's
+    // canvas draws the logbook's figures as tiles, so the keys from `statsLine` down are this
+    // screen's own (DESIGN.md §0.6 lists them, §10 records the change). The Gas group kept the
+    // rows — a tile is one figure about the period, a Gas row one about the last dives with gas —
+    // so the keys from here to `rmvSparkCell` (the scroll, the title, the Gas group's heading and
+    // figure, the captions every sentence on the screen shares, and the sparkline) are M3a's and
+    // M3d's, unchanged.
     //
-    // **No colour anywhere on it, including the deepest-dive figure** (§0.1, and §10 has now
-    // ruled it twice — M1l's summary line and M2n's map pins). Every figure on this screen is
-    // an aggregate over a set of dives, and no single depth band is true of a set; the deepest
-    // dive is a real depth, but the row it sits in is a row *about the logbook*, beside `Dives`
-    // and `Underwater`, and colouring one row of a column of totals would make hue mean "this
-    // one happens to be a depth". The palette lives where it always does — on the dive rows,
-    // one screen over.
+    // **Colour on the band bars and nowhere else** (§0.1). Every figure on this screen is an
+    // aggregate over a set of dives, and no single depth band is true of a set (§10 has ruled it
+    // for M1l's summary line and M2n's map pins), so the Deepest and Avg depth tiles stay ink: the
+    // deepest dive is a real depth, but its tile is about the period, beside `Dives` and
+    // `Underwater`, and colouring it would make hue mean "this one happens to be a depth". A band
+    // bar is different — every dive it counts is in its band — so it takes the band's colour,
+    // composed onto `statsBandCell` at the call site (`DepthBandChart`).
     statsScroll: rowScroll,
     // **`rowScrollContent`'s gap without its `paddingTop`, and that is not a tidy-up.** This
     // screen has branches that draw no scroll at all — a failed read, and a read that has not
@@ -2449,12 +2451,12 @@ function build(scheme: ColorScheme) {
     // RmvSparkline.tsx). One bar per dive in the window the figure is averaged over, oldest at
     // the leading edge, in the middle of the row the label and the figure already occupy.
     //
-    // **Not a card and not a panel** (§0.6, which asked this screen not to invent one): these
-    // three keys add a shape to `formFieldRow`, the row the whole screen is built from, and
-    // nothing about the row changes when they are drawn — `rmvSparkline`'s height is
-    // `RMV_SPARK_STEPS` cells whatever the data, so the row's 48 dp floor is never what is
-    // holding it open and a logbook that gains its first gas dive does not move the rows
-    // beneath it.
+    // **Not a card and not a panel**: these three keys add a shape to `formFieldRow`, the row
+    // the Gas group is built from (the screen's tiles are #4's, for the figures about a period;
+    // the RMV is about the last dives with gas, and stays a row), and nothing about the row
+    // changes when they are drawn — `rmvSparkline`'s height is `RMV_SPARK_STEPS` cells whatever
+    // the data, so the row's 48 dp floor is never what is holding it open and a logbook that
+    // gains its first gas dive does not move the rows beneath it.
     //
     // `marginStart: 'auto'` is what puts the shape **against the figure** rather than adrift
     // in the middle of the row: `formFieldRow` is `space-between`, so with three children the

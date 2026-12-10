@@ -211,8 +211,9 @@ export function formatAltitude(metres: number | null, system: UnitSystem): strin
 }
 
 /**
- * One band of the depth scale as its label on the first-run legend — `"0–6"`, `"12–20"`,
- * `"40+ m"` in metric; `"0–20"`, `"39–66"`, `"131+ ft"` in imperial.
+ * One band of the depth scale as its label on the first-run legend, and since #4 on the Stats
+ * tab's band rows — `"0–6"`, `"12–20"`, `"40+ m"` in metric; `"0–20"`, `"39–66"`, `"131+ ft"` in
+ * imperial.
  *
  * **The numbers arrive in metres and are never typed here.** `theme/depth.ts` owns the
  * boundaries (`depthBandRanges`) because §0.1's bands follow the order water removes
@@ -984,9 +985,10 @@ export const METADATA_SEPARATOR = ' · ';
  *
  * Two callers today, and they are the two shapes §0.6 sanctions:
  *
- * - **The Stats screen** (`Counter`, screens/StatsScreen.tsx) has exactly one subject and a
- *   fixed set of figures about it, so a diver looking for *Deepest* must be able to tell
- *   "nothing recorded" from "this screen forgot".
+ * - **The Stats screen** (`Tile` and `Counter`, screens/StatsScreen.tsx) has exactly one
+ *   subject and a fixed set of figures about it — six tiles and the Gas rows since #4 — so a
+ *   diver looking for *Deepest* must be able to tell "nothing recorded" from "this screen
+ *   forgot".
  * - **The profile card's scrub readout** (`DepthProfile`, components/DepthProfile.tsx), which
  *   §5 of the profile spec requires to be always present and never to shift the layout — so
  *   the gas figure inside a surface break, where §0.4 forbids inventing a reading, is a dash

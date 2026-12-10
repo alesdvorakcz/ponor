@@ -134,8 +134,9 @@ export interface RmvSparklineProps {
  * reasonable thing to want and is a decision, not an omission to be quietly filled in.
  *
  * **It carries no colour.** §0.1 spends colour on depth and an RMV is not a depth — so unlike
- * the deepest-dive figure one group up, which at least *is* a depth and still takes no band
- * (§10, twice), there is not even a band to argue about. `rmvSparkCell` is `fgMuted`.
+ * the Deepest tile above it, which at least *is* a depth and still takes no band (§10, twice),
+ * or the depth-band bars, which take theirs because every dive they count is in it (#4), there
+ * is not even a band to argue about. `rmvSparkCell` is `fgMuted`.
  */
 export function RmvSparkline({ values, scheme, system }: RmvSparklineProps) {
   const styles = makeStyles(scheme);

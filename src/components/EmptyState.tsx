@@ -81,10 +81,12 @@ interface EmptyStateProps {
  * other screen in Ponor can: **§0.1, the app's central conceit, was explained nowhere.** A
  * diver met the depth palette one number at a time at the right-hand end of a dive row, where
  * it reads as decoration that happens to vary. This is the only screen with no dive to attach
- * a colour to, so it is the only place the scale can appear as a scale — and the last time it
- * is seen out of context. Everything above the button is that lesson, in the order a diver
- * needs it: the mark, what state the logbook is in, what the app promises (§1's "Works at sea",
- * said to a diver rather than to a planner), the scale, and why the scale is that sequence.
+ * a colour to, so it is the one place the scale appears as a scale with nothing behind it — and
+ * the last time it is seen out of context. (Since #4 the Stats tab draws the six bands too, but
+ * each of its bars counts dives: the scale in use, not taught.) Everything above the button is
+ * that lesson, in the order a diver needs it: the mark, what state the logbook is in, what the
+ * app promises (§1's "Works at sea", said to a diver rather than to a planner), the scale, and
+ * why the scale is that sequence.
  *
  * **The mark is monochrome, and that is §0.1 enforcing itself.** §0.3 strokes this same shape
  * in the depth gradient *on the app icon*, where the mark is the only thing there is. Drawn
