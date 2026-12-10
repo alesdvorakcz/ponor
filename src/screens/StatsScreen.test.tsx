@@ -839,6 +839,29 @@ it('stays on All time when a dive lands again in a year that had lost its last o
   expect(tiles(t).Dives).toBe('5');
 });
 
+/** The same, when the year's last dive was the logbook's last: the empty branch must not keep
+ * the year chosen for the next dive logged in it (PR #137's review). */
+it('stays on All time when the whole logbook empties and a dive lands again in the chosen year', async () => {
+  const dives = twoYears();
+  const only2025 = dives.filter((d) => d.date.startsWith('2025'));
+  mockUseDives.mockReturnValue(divesState(only2025));
+  const t = await show();
+  await pressChip(t, '2025');
+
+  mockUseDives.mockReturnValue(divesState([]));
+  await t.rerender(<StatsScreen />);
+  await act(async () => {});
+
+  mockUseDives.mockReturnValue(divesState(only2025));
+  await t.rerender(<StatsScreen />);
+  await act(async () => {});
+
+  expect(chips(t).map((chip) => [chip.label, chip.selected])).toEqual([
+    ['All time', true],
+    ['2025', false],
+  ]);
+});
+
 // A figure never breaks between its value and its unit, nor between the hours and the minutes.
 it('joins a tile figure’s value and unit with non-breaking spaces', async () => {
   mockUseDives.mockReturnValue(divesState(twoYears()));

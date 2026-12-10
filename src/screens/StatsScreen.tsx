@@ -479,8 +479,18 @@ export default function StatsScreen() {
   // The chip the diver pressed. Not the period shown — see "The period" above, and `period`
   // below. Called before the branches, as a hook must be.
   const [chosen, setChosen] = useState<StatsPeriod>('all');
+  // Every year with a dive — the chips, and the test of whether the chosen year still has one.
+  const years = diveYears(dives);
+  // **A year that lost its last dive stops being chosen for good**, not just for this render —
+  // otherwise a dive landing in it again would silently switch the screen back to it. Reset
+  // during render (as `useCurrentError` does, db/liveQuery.ts), and **before the branches**:
+  // when that dive was the logbook's last, the empty branch below returns first, and a reset
+  // placed after it would never run — the next dive logged in that year would reopen on it
+  // (PR #137's review). Only once the read has answered: an unread logbook is not one that
+  // lost its years.
+  if (resolved && !error && chosen !== 'all' && !years.includes(chosen)) setChosen('all');
 
-  const root = [styles.screen, { paddingTop: screenTopInset(insets.top) }];
+  const root =[styles.screen, { paddingTop: screenTopInset(insets.top) }];
 
   /**
    * The large title, drawn on every branch — this screen names itself in the same words, the
@@ -532,13 +542,8 @@ export default function StatsScreen() {
   const today = todayCalendarDate();
 
   // The period shown: the chosen year while it still has a dive, else All time. Computed, not
-  // synced — see "The period" in the docblock above.
-  const years = diveYears(dives);
-  // A year that lost its last dive stops being chosen for good, not just for this render —
-  // otherwise a dive landing in it again would silently switch the screen back to it. Reset
-  // during render (as `useCurrentError` does, db/liveQuery.ts); `period` below is computed
-  // from the same values, so this render already shows All time.
-  if (chosen !== 'all' && !years.includes(chosen)) setChosen('all');
+  // synced — see "The period" in the docblock above — so the render that resets `chosen` (at the
+  // top) already shows All time.
   const period: StatsPeriod = chosen !== 'all' && years.includes(chosen) ? chosen : 'all';
   // The one filter. Everything from here to the country list reads `shown`.
   const shown = divesIn(dives, period);
