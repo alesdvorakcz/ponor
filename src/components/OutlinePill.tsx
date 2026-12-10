@@ -30,7 +30,7 @@ export function OutlinePill({
   mark?: 'page' | 'out';
 }) {
   const styles = makeStyles(scheme);
-    return (
+  return (
     <Pressable
       style={styles.outlinePillBoxed}
       onPress={onPress}
