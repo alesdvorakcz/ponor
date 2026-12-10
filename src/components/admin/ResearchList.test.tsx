@@ -138,6 +138,44 @@ describe('ResearchListView', () => {
     expect(screen.getByText(`Site ${RESEARCH_PAGE + 1}`)).toBeTruthy();
   });
 
+  it('reloads more than the server’s 200 in consecutive pages, so no loaded row vanishes', async () => {
+    const all = many(300);
+    (fetchResearchNotes as jest.Mock).mockImplementation(
+      async (_client: unknown, args: { limit: number; offset: number }) =>
+        aResearchPage({ total: 300, items: all.slice(args.offset, args.offset + Math.min(args.limit, 200)) }),
+    );
+    const ctx = context({ item: { kind: 'note', id: 'note-0', siteId: 'site-0' } });
+    const { view } = await open(ctx);
+    for (let page = 1; page < 5; page += 1) {
+      await fireEvent.press(screen.getByLabelText('Show more'));
+      await waitFor(() => expect(screen.getByText(`Site ${page * RESEARCH_PAGE + RESEARCH_PAGE - 1}`)).toBeTruthy());
+    }
+    (fetchResearchNotes as jest.Mock).mockClear();
+    await view.rerender(<ResearchListView ctx={{ ...ctx, version: 1 }} />);
+    await waitFor(() => expect(fetchResearchNotes).toHaveBeenCalledTimes(2));
+    expect(fetchResearchNotes).toHaveBeenNthCalledWith(1, {}, { kind: null, country: null, limit: 200, offset: 0 });
+    expect(fetchResearchNotes).toHaveBeenNthCalledWith(2, {}, { kind: null, country: null, limit: 50, offset: 200 });
+    await waitFor(() => expect(screen.getByText('Site 249')).toBeTruthy());
+    expect(screen.getByText('Site 0')).toBeTruthy();
+    expect(screen.getByLabelText('Positions · Croatia, Site 0').props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByLabelText('Show more')).toBeTruthy();
+  });
+
+  it('does not tell the rail a narrowed total once the narrowing is cleared', async () => {
+    (fetchResearchNotes as jest.Mock).mockImplementation(async (_client: unknown, args: { kind: string | null }) =>
+      aResearchPage({ total: args.kind === null ? 1122 : 41 }),
+    );
+    const { ctx } = await open();
+    await fireEvent.press(screen.getByLabelText('Names, 41'));
+    await waitFor(() => expect(fetchResearchNotes).toHaveBeenCalledTimes(2));
+    await fireEvent.press(screen.getByLabelText('Names, 41'));
+    await waitFor(() => expect(fetchResearchNotes).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.getByText('1122 open notes')).toBeTruthy());
+    const counts = (ctx.setCount as jest.Mock).mock.calls.map((call) => call[1]);
+    expect(counts).not.toContain(41);
+    expect(counts.at(-1)).toBe(1122);
+  });
+
   it('tells the rail how many notes are open, when nothing narrows the list', async () => {
     (fetchResearchNotes as jest.Mock).mockResolvedValue(aResearchPage({ total: 1122 }));
     const { ctx } = await open();

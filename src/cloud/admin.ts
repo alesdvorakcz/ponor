@@ -309,7 +309,7 @@ function factSource(source: unknown): { source: string | null; sourceName: strin
   if (typeof source === 'string') return { source, sourceName: null };
   const root = asObject(source);
   if (root === null) return { source: null, sourceName: null };
-  return { source: str(root.final_url) ?? str(root.url), sourceName: str(root.name) ?? str(root.title) };
+  return { source: str(root.final_url) ?? str(root.url), sourceName: str(root.title) ?? str(root.publisher) ?? str(root.name) };
 }
 
 function researchNote(row: Json): ResearchNote[] {

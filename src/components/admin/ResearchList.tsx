@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 
@@ -29,6 +30,35 @@ interface Request {
   offset: number;
   limit: number;
   append: boolean;
+}
+
+/** The most notes the server gives in one call (it clamps `p_limit` to this). */
+const SERVER_MAX = 200;
+
+/** What one read of the list answered, and the narrowing it was asked under. */
+interface Answer {
+  page: ResearchPage;
+  kind: ResearchNoteKind | null;
+  country: string | null;
+}
+
+/** A window of notes in consecutive calls of at most what the server gives, folded into one page. */
+async function fetchWindow(
+  client: SupabaseClient,
+  args: { kind: ResearchNoteKind | null; country: string | null; limit: number; offset: number },
+): Promise<Answer> {
+  let asked = Math.min(args.limit, SERVER_MAX);
+  let page = await fetchResearchNotes(client, { ...args, limit: asked });
+  const items = [...page.items];
+  // A full page means there may be more; a short one is the end of the list.
+  while (items.length < args.limit && page.items.length === asked) {
+    asked = Math.min(args.limit - items.length, SERVER_MAX);
+    const next = await fetchResearchNotes(client, { ...args, offset: args.offset + items.length, limit: asked });
+    if (next.items.length === 0) break;
+    items.push(...next.items);
+    page = next;
+  }
+  return { page: { ...page, items }, kind: args.kind, country: args.country };
 }
 
 const FIRST: Request = { offset: 0, limit: RESEARCH_PAGE, append: false };
@@ -71,19 +101,24 @@ export function ResearchListView({ ctx }: { ctx: AdminSlotContext }) {
   }
 
   const query = useAdminQuery(
-    (client) => fetchResearchNotes(client, { kind, country, limit: request.limit, offset: request.offset }),
+    (client) => fetchWindow(client, { kind, country, limit: request.limit, offset: request.offset }),
     [kind, country, request.offset, request.limit, ctx.version],
   );
 
   // Fold a new answer into the rows: after the ones already there, or instead of them.
-  if (query.data !== null && query.data !== shown.from) {
+  if (query.data !== null && query.data.page !== shown.from) {
+    const { page } = query.data;
     const have = new Set(shown.rows.map((row) => row.id));
-    const rows = request.append ? [...shown.rows, ...query.data.items.filter((row) => !have.has(row.id))] : query.data.items;
-    setShown({ from: query.data, rows, meta: query.data });
+    const rows = request.append ? [...shown.rows, ...page.items.filter((row) => !have.has(row.id))] : page.items;
+    setShown({ from: page, rows, meta: page });
   }
 
   useEffect(() => {
-    if (query.data !== null && kind === null && country === null) ctxRef.current.setCount('research', query.data.total);
+    // Only an answer asked under today's narrowing says how many are open (the old one outlives a cleared chip by a render).
+    const answer = query.data;
+    if (answer !== null && answer.kind === null && answer.country === null && kind === null && country === null) {
+      ctxRef.current.setCount('research', answer.page.total);
+    }
   }, [query.data, kind, country]);
 
   const narrow = (nextKind: ResearchNoteKind | null, nextCountry: string | null) => {

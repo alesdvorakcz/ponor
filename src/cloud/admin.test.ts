@@ -266,6 +266,23 @@ describe('the calls', () => {
     ]);
   });
 
+  it('words a fact’s source by the title or the publisher research gives it', async () => {
+    const { client } = scripted([
+      {
+        data: {
+          kind: 'site',
+          id: ID,
+          facts: [
+            { field: 'a', value: 1, source: { n: 1, kind: 'article', url: null, title: 'Wreck guide' }, evidence_check: null, scope: null, published: false },
+            { field: 'b', value: 1, source: { n: 2, kind: 'article', publisher: 'A dive club' }, evidence_check: null, scope: null, published: false },
+          ],
+        },
+      },
+    ]);
+    const { facts } = await fetchPlace(client, 'site', ID);
+    expect(facts.map((fact) => fact.sourceName)).toEqual(['Wreck guide', 'A dive club']);
+  });
+
   it('searches with the server arguments and maps hit kinds', async () => {
     const { client, calls } = scripted([
       { data: [{ kind: 'centre', id: ID, name: 'C', status: 'active', country: null, latitude: 1, longitude: 2, dives: 4, creator_email: null, merged_into_name: null }] },
