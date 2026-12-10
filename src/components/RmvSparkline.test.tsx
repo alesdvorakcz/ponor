@@ -179,11 +179,11 @@ it('is a figure to read rather than a control to press', async () => {
 });
 
 /**
- * **§0.1's sweep.** Colour encodes depth and an RMV is not a depth, so unlike the deepest-dive
- * figure one group up — which at least *is* a depth and still takes no band (§10, twice) —
- * there is not even a band this could borrow. `unexpectedGraphics` carries the other half: a
- * bar whose height was composed inline rather than counted out of the sheet is exactly the
- * "dropped-in chart" that guard exists to report, and it would be reported here.
+ * **§0.1's sweep.** Colour encodes depth and an RMV is not a depth, so unlike the Deepest tile
+ * above it — which at least *is* a depth and still takes no band (§10, twice) — there is not
+ * even a band this could borrow. `unexpectedGraphics` carries the other half: a bar whose
+ * height was composed inline rather than counted out of the sheet is exactly the "dropped-in
+ * chart" that guard exists to report, and it would be reported here.
  */
 it('paints nothing from the depth scale and nothing the sheet did not hand out', async () => {
   for (const scheme of ['dark', 'light'] as const) {

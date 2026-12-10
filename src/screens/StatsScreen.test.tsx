@@ -5,7 +5,7 @@
 // `screenTopInset(insets.top)` like every other, and the real hook throws without a Provider.
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
-import { act, cleanup, render, type RenderResult } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 
 import { useDives, type DiveListState } from '../db/useDives';
 import { useDiveSites, type DiveSiteListState } from '../db/useDiveSites';
@@ -15,11 +15,19 @@ import { dive } from '../domain/diveFixture';
 import { assignDiveNumbers } from '../domain/diveNumber';
 import { logbookStats } from '../domain/logbookStats';
 import { type Dive, type DiveSite, type Tank } from '../domain/types';
-import { formatLogbookSummary, NO_FIGURE } from '../format/display';
+import {
+  formatDepthBandRange,
+  formatDiveDate,
+  formatLogbookSummary,
+  formatNoCountry,
+  formatNoMaxDepth,
+  NO_FIGURE,
+} from '../format/display';
 import { setActiveLanguage } from '../i18n';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
+import { depthBandColor, depthBandRanges } from '../theme/depth';
 import { depthScale } from '../theme/tokens';
-import { makeStyles, RMV_SPARK_STEPS, screenBottomInset } from '../theme/styles';
+import { BAND_BAR_STEPS, makeStyles, RMV_SPARK_STEPS, screenBottomInset } from '../theme/styles';
 import { logbookUnreadable } from '../domain/logbook';
 import StatsScreen, {
   countriesUnknownNote,
@@ -132,7 +140,9 @@ beforeEach(() => {
  * overlapped, the third render came back with an **empty tree**, and every assertion against it
  * passed or failed for reasons that had nothing to do with the screen — three of them were
  * vacuously green. Every test below therefore renders once, and the cases that want two
- * logbooks compared are written as two tests or as one expected object.
+ * logbooks compared are written as two tests or as one expected object. Pressing a chip, or
+ * handing the SAME tree a new logbook with `rerender`, is not a second render and is what the
+ * period tests do.
  */
 async function show(): Promise<RenderResult> {
   const t = await render(<StatsScreen />);
@@ -140,8 +150,14 @@ async function show(): Promise<RenderResult> {
   return t;
 }
 
-function allNodes(t: RenderResult) {
+type Node = NonNullable<RenderResult['root']>;
+
+function allNodes(t: RenderResult): Node[] {
   return t.root ? [t.root, ...t.root.queryAll(() => true)] : [];
+}
+
+function hasStyle(node: Node, style: unknown): boolean {
+  return [node.props?.style].flat(5).includes(style);
 }
 
 function textIn(t: RenderResult): string[] {
@@ -151,17 +167,44 @@ function textIn(t: RenderResult): string[] {
     .filter((c): c is string => typeof c === 'string');
 }
 
+/** A node's whole text, nested `Text` included, in reading order — a tile's figure sets its units
+ * in a nested `Text`, so `96`, ` h`, ` `, `12`, ` min` read back as the one figure they are. */
+function deepText(node: Node): string {
+  return node.children.map((c) => (typeof c === 'string' ? c : deepText(c))).join('');
+}
+
 /**
- * Every counter on the screen, as `label -> figure`.
+ * Every tile on the screen, as `label -> figure` — `undefined` for a tile that states no figure
+ * at all (the Countries tile while the catalogue has not answered).
  *
- * Read off `formFieldRow` — the row style this screen shares with the form and Settings (§0.6:
- * "a field is a row, not a box") — rather than off a test id, so a screen that stopped using
+ * Read off the sheet's `statsTile` / `statsTileLabel` / `statsTileFigure`, so a tile drawn from
+ * anything else — a counter row, a card of its own — is found by no test here.
+ */
+function tiles(t: RenderResult): Record<string, string | undefined> {
+  const styles = makeStyles('light');
+  const found: Record<string, string | undefined> = {};
+  for (const tile of allNodes(t).filter((n) => n.type === 'View' && hasStyle(n, styles.statsTile))) {
+    const inside = tile.queryAll(() => true);
+    const label = inside.find((n) => n.type === 'Text' && hasStyle(n, styles.statsTileLabel));
+    const figure = inside.find((n) => n.type === 'Text' && hasStyle(n, styles.statsTileFigure));
+    // The figure's value and unit are joined by a non-breaking space (so it never breaks inside
+    // itself); the expectations below read it as the plain space a diver sees.
+    if (label) found[deepText(label)] = figure ? deepText(figure).replace(/\u00A0/gu, ' ') : undefined;
+  }
+  return found;
+}
+
+/**
+ * The Gas group's rows, as `label -> figure`.
+ *
+ * Read off `formFieldRow` — the row style this group shares with the form and Settings (§0.6:
+ * "a field is a row, not a box") — rather than off a test id, so a group that stopped using
  * the shared row and drew a card of its own would find no counters here at all, which is the
  * §0.6 rule this test can actually see.
  */
 function counters(t: RenderResult): Record<string, string> {
   const styles = makeStyles('light');
-  const rows = allNodes(t).filter((n) => [n.props?.style].flat(5).includes(styles.formFieldRow));
+  const rows = allNodes(t).filter((n) => hasStyle(n, styles.formFieldRow));
   const found: Record<string, string> = {};
   for (const row of rows) {
     const texts = [row, ...row.queryAll(() => true)]
@@ -174,19 +217,78 @@ function counters(t: RenderResult): Record<string, string> {
   return found;
 }
 
+/** The period chips, left to right: what each says and whether it is the chosen one. */
+function chips(t: RenderResult): { label: string; selected: boolean; role: unknown }[] {
+  const styles = makeStyles('light');
+  return allNodes(t)
+    .filter((n) => hasStyle(n, styles.statsChip))
+    .map((n) => ({
+      label: deepText(n),
+      selected: Boolean((n.props?.accessibilityState as { selected?: boolean } | undefined)?.selected),
+      role: n.props?.accessibilityRole,
+    }));
+}
+
+async function pressChip(t: RenderResult, label: string): Promise<void> {
+  const styles = makeStyles('light');
+  const chip = allNodes(t).find((n) => hasStyle(n, styles.statsChip) && deepText(n) === label);
+  if (!chip) throw new Error(`no chip ${label}`);
+  await fireEvent.press(chip);
+}
+
+/** The line under the title, or `undefined` when none is drawn. */
+function lineIn(t: RenderResult): string | undefined {
+  const styles = makeStyles('light');
+  const line = allNodes(t).find((n) => n.type === 'Text' && hasStyle(n, styles.statsLine));
+  return line ? deepText(line) : undefined;
+}
+
+/** Each depth band's row, shallow to deep: its range label, its count, and how many of its
+ * track's cells are painted. */
+function bandsIn(t: RenderResult): { label: string; count: string; painted: number }[] {
+  const styles = makeStyles('light');
+  return allNodes(t)
+    .filter((n) => n.type === 'View' && hasStyle(n, styles.statsBandRow))
+    .map((row) => {
+      const inside = row.queryAll(() => true);
+      const text = (style: unknown) => {
+        const node = inside.find((n) => n.type === 'Text' && hasStyle(n, style));
+        return node ? deepText(node) : '';
+      };
+      return {
+        label: text(styles.statsBandLabel),
+        count: text(styles.statsBandCount),
+        painted: inside.filter((n) => n.type === 'View' && depthPaintOf(n) !== undefined).length,
+      };
+    });
+}
+
+/** The countries list's rows: the name, and the figure beside it (count and muted rest). */
+function countryRowsIn(t: RenderResult): [string, string][] {
+  const styles = makeStyles('light');
+  return allNodes(t)
+    .filter((n) => n.type === 'View' && hasStyle(n, styles.statsCountryRow))
+    .map((row) => {
+      const inside = row.queryAll(() => true);
+      const name = inside.find((n) => n.type === 'Text' && hasStyle(n, styles.statsCountryName));
+      const count = inside.find((n) => n.type === 'Text' && hasStyle(n, styles.statsCountryCount));
+      return [name ? deepText(name) : '', count ? deepText(count) : ''];
+    });
+}
+
 /**
  * **The RMV sparkline, read as numbers — and read from inside the RMV row itself.**
  *
  * Every bar's height in cells, in the order drawn, found by walking down from the row whose
- * label is `RMV` rather than by sweeping the screen for cells. That is the §0.6 assertion this
- * helper can actually make: the bars are *a shape beside a number*, so a sparkline that grew
- * into a block of its own — the card §0.6's brief for this screen asked it not to invent —
- * would be found by no test below rather than passing them all in a new place.
+ * label is `RMV` rather than by sweeping the screen for cells. That is the M3d assertion this
+ * helper can actually make: the bars are *a shape beside a number*, so a sparkline that left the
+ * RMV row for a block of its own — a card, or a tile among the period's (#4) — would be found
+ * by no test below rather than passing them all in a new place.
  */
 function rmvBars(t: RenderResult): number[] {
   const styles = makeStyles('light');
   const row = allNodes(t)
-    .filter((n) => [n.props?.style].flat(5).includes(styles.formFieldRow))
+    .filter((n) => hasStyle(n, styles.formFieldRow))
     .find(
       (candidate) =>
         [candidate, ...candidate.queryAll(() => true)]
@@ -196,12 +298,8 @@ function rmvBars(t: RenderResult): number[] {
     );
   if (!row) return [];
   return row
-    .queryAll((n) => n.type === 'View' && [n.props?.style].flat(5).includes(styles.rmvSparkBar))
-    .map(
-      (bar) =>
-        bar.queryAll((n) => n.type === 'View' && [n.props?.style].flat(5).includes(styles.rmvSparkCell))
-          .length,
-    );
+    .queryAll((n) => n.type === 'View' && hasStyle(n, styles.rmvSparkBar))
+    .map((bar) => bar.queryAll((n) => n.type === 'View' && hasStyle(n, styles.rmvSparkCell)).length);
 }
 
 /**
@@ -212,7 +310,7 @@ function rmvBars(t: RenderResult): number[] {
  */
 function rmvSeriesLabel(t: RenderResult): string | undefined {
   const styles = makeStyles('light');
-  const row = allNodes(t).find((n) => [n.props?.style].flat(5).includes(styles.rmvSparkline));
+  const row = allNodes(t).find((n) => hasStyle(n, styles.rmvSparkline));
   return row?.props?.accessibilityLabel as string | undefined;
 }
 
@@ -224,6 +322,17 @@ function inkColours(t: RenderResult): string[] {
     .filter((entry): entry is { color?: unknown } => typeof entry === 'object' && entry !== null)
     .map((entry) => entry.color)
     .filter((value): value is string => typeof value === 'string');
+}
+
+/** The depth-scale colour a node's style paints as its background, either palette, or
+ * `undefined`. */
+function depthPaintOf(node: Node): string | undefined {
+  const palette: readonly string[] = [...depthScale.light, ...depthScale.dark];
+  return [node.props?.style]
+    .flat(5)
+    .filter((entry): entry is { backgroundColor?: unknown } => typeof entry === 'object' && entry !== null)
+    .map((entry) => entry.backgroundColor)
+    .find((value): value is string => typeof value === 'string' && palette.includes(value));
 }
 
 /** Eight dives at five places, one of them spelled two ways, in two countries — the shape the
@@ -240,6 +349,29 @@ function logbook(): Dive[] {
     dive({ date: daysAgo(2), siteName: 'Sarka', durationMin: 45, maxDepthM: 15.0 }),
   ];
 }
+
+/**
+ * **Two years of invented diving, dated in years that have passed for good**, so the chips read
+ * the same whenever the suite runs: a Croatian trip in 2024 that breathed the logbook's one RMV,
+ * and 2025's Egypt and two places the catalogue cannot place, one with no depth at all.
+ *
+ * All time: 5 dives, 3 h 37 min, deepest 41.2 m, average 13.5 m, 4 sites, 2 countries (2 dives
+ * with none), one dive per band 3 to 6 (1 with no max depth). 2024: 2 dives, 1 h 34 min, 41.2 m,
+ * 15.0 m, 1 site, Croatia, nothing left out. 2025: 3 dives, 2 h 3 min, 28.5 m, 12.0 m, 3 sites,
+ * Egypt, 2 dives with no country and 1 with no max depth.
+ */
+function twoYears(): Dive[] {
+  return [
+    gasDive(14, { date: '2024-05-04', siteId: 'site-hr', siteName: 'Vis', maxDepthM: 41.2 }),
+    dive({ date: '2024-05-05', siteId: 'site-hr', siteName: 'Vis wall', durationMin: 44, maxDepthM: 31.4, avgDepthM: 20 }),
+    dive({ date: '2025-07-12', siteId: 'site-eg', siteName: 'Bells', durationMin: 39, maxDepthM: 28.5, avgDepthM: 16 }),
+    dive({ date: '2025-07-13', siteName: 'Kotelna', durationMin: 51, maxDepthM: 18.4, avgDepthM: 8 }),
+    dive({ date: '2025-08-01', siteName: 'Šárka', durationMin: 33 }),
+  ];
+}
+
+const twoCountries = () =>
+  catalogueState([site({ id: 'site-hr', country: 'HR' }), site({ id: 'site-eg', country: 'EG' })]);
 
 // --- The four states this screen can be in, and the two that must not state an answer ---
 
@@ -265,7 +397,10 @@ it('reports a failed logbook read rather than a screen of noughts', async () => 
   // Not the empty-logbook sentence, and no figures either: a read that failed knows nothing
   // about how many dives there are, and "0 dives" over a broken read is the plausible lie.
   expect(textIn(t)).not.toContain(nothingLoggedMessage());
+  expect(tiles(t)).toEqual({});
+  expect(chips(t)).toEqual([]);
   expect(counters(t)).toEqual({});
+  expect(lineIn(t)).toBeUndefined();
 });
 
 // **A screen with no answer must not state one** (§10, M1f). `useDives()` hands back an empty
@@ -275,48 +410,59 @@ it('reports a failed logbook read rather than a screen of noughts', async () => 
 it('states nothing at all until the read has answered', async () => {
   mockUseDives.mockReturnValue(divesState([], { resolved: false }));
   const t = await show();
+  expect(tiles(t)).toEqual({});
+  expect(chips(t)).toEqual([]);
   expect(counters(t)).toEqual({});
+  expect(lineIn(t)).toBeUndefined();
   expect(textIn(t)).not.toContain(nothingLoggedMessage());
   expect(textIn(t).join(' ')).not.toContain('Couldn’t open');
 });
 
 // --- The empty and near-empty logbook, which is where a stats screen is most easily wrong ---
 
-it('tells a first-run diver what would fill this screen', async () => {
+// No line, no chips, no tiles: a chip for a logbook with nothing in it would offer a choice
+// between two empty views, and a line would date nothing.
+it('tells a first-run diver what would fill this screen, and draws nothing else', async () => {
   mockUseDives.mockReturnValue(divesState([]));
   const t = await show();
   expect(textIn(t)).toContain(nothingLoggedMessage());
+  expect(tiles(t)).toEqual({});
+  expect(chips(t)).toEqual([]);
   expect(counters(t)).toEqual({});
+  expect(lineIn(t)).toBeUndefined();
 });
 
 // **#40: a dive written before diving is a dive.** A logbook holding nothing but one dated ahead
-// is not empty and says so — the title figures count it — while the figures that are about where
-// the diver has been, and how recently, have nothing to report yet and stay dashes.
-it('counts a lone dive dated ahead in the title figures and leaves the visit figures empty', async () => {
-  mockUseDives.mockReturnValue(
-    divesState([dive({ date: daysAgo(-2), siteName: 'Vis', maxDepthM: 30 })]),
-  );
+// is not empty and says so — the tiles count it — while the figures that are about where the
+// diver has been, and how recently, have nothing to report yet: Sites a nought, Countries a
+// dash, no country section at all (no dive in it has happened, so there is nothing for the list
+// or its sentence to be about), and a line that dates the logbook but names no last dive.
+it('counts a lone dive dated ahead in the tiles and leaves the visit figures empty', async () => {
+  const ahead = daysAgo(-2);
+  mockUseDives.mockReturnValue(divesState([dive({ date: ahead, siteName: 'Vis', maxDepthM: 30 })]));
   const t = await show();
   expect(textIn(t)).not.toContain(nothingLoggedMessage());
-  expect(counters(t)).toEqual({
+  expect(tiles(t)).toEqual({
     Dives: '1',
     Underwater: NO_FIGURE,
     Deepest: '30.0 m',
+    'Avg depth': NO_FIGURE,
     Sites: '0',
     Countries: NO_FIGURE,
-    RMV: NO_FIGURE,
-    Trend: NO_FIGURE,
-    'Last dive': NO_FIGURE,
   });
+  expect(counters(t)).toEqual({ RMV: NO_FIGURE, Trend: NO_FIGURE });
+  expect(lineIn(t)).toBe(`since ${formatDiveDate(ahead)}`);
+  expect(textIn(t)).not.toContain('Dives by country');
+  expect(textIn(t)).not.toContain(countriesUnknownNote());
 });
 
 /**
- * **The row set does not shrink, and a figure with nothing behind it is an em dash.**
+ * **The tile set does not shrink, and a figure with nothing behind it is an em dash.**
  *
  * One logged dive that recorded nothing but its date is an ordinary logbook — §1 asks a diver
  * for no field but that one — and it is the case a test seeding ten complete dives says nothing
- * about. Every row is still drawn: this screen has one subject and a fixed inventory of figures
- * about it, so a row that vanished would be indistinguishable from the app having dropped it.
+ * about. Every tile is still drawn: this screen has one subject and a fixed inventory of figures
+ * about it, so a tile that vanished would be indistinguishable from the app having dropped it.
  *
  * `Sites` is the deliberate exception and both halves are asserted together, because they look
  * like an inconsistency until the reason is stated: a count of `0` sites is a *fact* about the
@@ -324,47 +470,88 @@ it('counts a lone dive dated ahead in the title figures and leaves the visit fig
  * world* that any diver could disprove — §2.3 gives a country one path onto a dive and sites
  * are new, so what the figure reports is what the app knows.
  */
-it('keeps every row and marks the empty figures, for a logbook that recorded almost nothing', async () => {
+it('keeps every tile and marks the empty figures, for a logbook that recorded almost nothing', async () => {
   mockUseDives.mockReturnValue(divesState([dive({ date: daysAgo(0) })]));
   const t = await show();
-  expect(counters(t)).toEqual({
+  expect(tiles(t)).toEqual({
     Dives: '1',
     Underwater: NO_FIGURE,
     Deepest: NO_FIGURE,
+    'Avg depth': NO_FIGURE,
     Sites: '0',
     Countries: NO_FIGURE,
-    RMV: NO_FIGURE,
-    Trend: NO_FIGURE,
-    'Last dive': 'Today',
   });
+  expect(counters(t)).toEqual({ RMV: NO_FIGURE, Trend: NO_FIGURE });
+  expect(lineIn(t)).toBe(`since ${formatDiveDate(daysAgo(0))} · last dive today`);
+  // The list has nothing to list, so the sentence saying where countries come from stands in
+  // for it; and the bands say what they leave out.
+  expect(textIn(t)).toContain('Dives by country');
   expect(textIn(t)).toContain(countriesUnknownNote());
+  expect(textIn(t)).toContain(formatNoMaxDepth(1));
+  expect(countryRowsIn(t)).toEqual([]);
 });
 
-// --- The figures themselves ---
+// --- The figures themselves, for the whole logbook ---
 
-it('renders §3’s three figures, and the Dives header states the same three', async () => {
+it('opens on All time, and its first three tiles are the Dives header’s three figures', async () => {
   const dives = logbook();
   mockUseDives.mockReturnValue(divesState(dives));
-  const rows = counters(await show());
+  const t = await show();
+  const shown = tiles(t);
 
   // **Tied to the header line rather than to three literals**, which is the assertion §4.1
   // actually wants: `logbookStats` is one owner with two callers, and what must never happen is
   // the two screens saying different things about one logbook. The header sets its own spaces
   // non-breaking so the line folds on the middots (§0.6, M1m), so they come back out here.
-  const header = formatLogbookSummary(logbookStats(dives), 'metric').replace(/ /gu, ' ');
-  expect(header).toContain(`${rows.Dives} dives`);
-  expect(header).toContain(rows.Underwater);
-  expect(header).toContain(`deepest ${rows.Deepest}`);
+  const header = formatLogbookSummary(logbookStats(dives), 'metric').replace(/\u00A0/gu, ' ');
+  expect(header).toContain(`${shown.Dives} dives`);
+  expect(header).toContain(shown.Underwater);
+  expect(header).toContain(`deepest ${shown.Deepest}`);
   // ...and the values are the real ones rather than two identically-broken readings: eight
-  // dives, 5 h 17 min of bottom time, deepest 41.2 m.
-  expect(rows).toMatchObject({ Dives: '8', Underwater: '5 h 37 min', Deepest: '41.2 m' });
+  // dives, 5 h 37 min of bottom time, deepest 41.2 m.
+  expect(shown).toMatchObject({ Dives: '8', Underwater: '5 h 37 min', Deepest: '41.2 m' });
+  expect(chips(t)[0]).toMatchObject({ label: 'All time', selected: true });
+});
+
+it('states the average depth, the places and the countries of the whole logbook', async () => {
+  mockUseDives.mockReturnValue(divesState(twoYears()));
+  mockUseDiveSites.mockReturnValue(twoCountries());
+  const t = await show();
+  expect(tiles(t)).toEqual({
+    Dives: '5',
+    Underwater: '3 h 37 min',
+    Deepest: '41.2 m',
+    // The mean of the four average depths recorded — the dive with none is left out, not a 0.
+    'Avg depth': '13.5 m',
+    Sites: '4',
+    Countries: '2',
+  });
+  // Most dives first, each named in the app's language, with its count and the deepest there.
+  expect(countryRowsIn(t)).toEqual([
+    ['Croatia', '2 dives · deepest 41.2 m'],
+    ['Egypt', '1 dive · deepest 28.5 m'],
+  ]);
+});
+
+// The rows open nothing (the owner's call, #4): no row in the list is a control.
+it('draws the countries as rows that open nothing', async () => {
+  mockUseDives.mockReturnValue(divesState(twoYears()));
+  mockUseDiveSites.mockReturnValue(twoCountries());
+  const t = await show();
+  const styles = makeStyles('light');
+  const rows = allNodes(t).filter((n) => n.type === 'View' && hasStyle(n, styles.statsCountryRow));
+  expect(rows).toHaveLength(2);
+  for (const row of rows) {
+    expect([row, ...row.queryAll(() => true)].some((n) => n.props?.accessibilityRole === 'button')).toBe(false);
+    expect([row, ...row.queryAll(() => true)].some((n) => typeof n.props?.onPress === 'function')).toBe(false);
+  }
 });
 
 // #40 on the screen rather than in the domain: a dive dated ahead is a dive — it is in the count,
-// the time and the deepest — but not yet a place visited, a country, a breath of gas or a day
-// since. Seeded deeper, longer and somewhere new than anything done, so each figure that should
-// ignore it would visibly move if it did not.
-it('counts a dive dated ahead in the title figures and in none of the visit figures', async () => {
+// the time, the deepest and the average — but not yet a place visited, a country, a breath of gas
+// or a day since. Seeded deeper, longer and somewhere new than anything done, so each figure that
+// should ignore it would visibly move if it did not.
+it('counts a dive dated ahead in the tiles that count dives and in none of the visit figures', async () => {
   mockUseDives.mockReturnValue(
     divesState([
       ...logbook(),
@@ -378,26 +565,33 @@ it('counts a dive dated ahead in the title figures and in none of the visit figu
     ]),
   );
   mockUseDiveSites.mockReturnValue(catalogueState([site({ id: 'site-mt', country: 'MT' })]));
-  expect(counters(await show())).toEqual({
+  const t = await show();
+  expect(tiles(t)).toEqual({
     Dives: '9',
     Underwater: '7 h 7 min',
     Deepest: '60.0 m',
+    // The only dive with an average depth is the one ahead — every dive counts in this figure.
+    'Avg depth': '10.0 m',
     Sites: '5',
     Countries: NO_FIGURE,
-    RMV: NO_FIGURE,
-    Trend: NO_FIGURE,
-    'Last dive': '2 days ago',
   });
+  expect(counters(t)).toEqual({ RMV: NO_FIGURE, Trend: NO_FIGURE });
+  expect(lineIn(t)).toBe(`since ${formatDiveDate(daysAgo(9))} · last dive 2 days ago`);
 });
 
-it('converts the depth to the diver’s own system and leaves the hours alone', async () => {
-  mockUseDives.mockReturnValue(divesState(logbook()));
+it('converts every depth to the diver’s own system and leaves the hours alone', async () => {
+  mockUseDives.mockReturnValue(divesState(twoYears()));
   mockUseUnitSystem.mockReturnValue('imperial');
-  const rows = counters(await show());
-  expect(rows.Deepest).toBe('135 ft');
+  const t = await show();
+  expect(tiles(t)).toMatchObject({ Deepest: '135 ft', 'Avg depth': '44 ft' });
   // §4.1: `format/units.ts` owns which quantities have a system at all, and time is not one of
   // them — a dive is 47 minutes long wherever it is dived.
-  expect(rows.Underwater).toBe('5 h 37 min');
+  expect(tiles(t).Underwater).toBe('3 h 37 min');
+  // The bands' ranges too, read through their one owner.
+  expect(bandsIn(t).map((band) => band.label)).toEqual(
+    depthBandRanges.map((range) => formatDepthBandRange(range.fromM, range.toM, 'imperial')),
+  );
+  expect(bandsIn(t).at(-1)?.label).toBe('131+ ft');
 });
 
 // The fold reaches this figure because `sitesVisited` reads `siteIdentityOf` (§2.3): `Kotelna`
@@ -405,17 +599,17 @@ it('converts the depth to the diver’s own system and leaves the hours alone', 
 // catalogue id are one — five places from eight dives.
 it('counts a place once however many dives and spellings are at it', async () => {
   mockUseDives.mockReturnValue(divesState(logbook()));
-  expect(counters(await show()).Sites).toBe('5');
+  expect(tiles(await show()).Sites).toBe('5');
 });
 
-it('counts countries once the catalogue knows them, and drops the note that explains their absence', async () => {
+it('counts countries once the catalogue knows them, and drops the sentence that explains their absence', async () => {
   mockUseDives.mockReturnValue(divesState(logbook()));
-  mockUseDiveSites.mockReturnValue(
-    catalogueState([site({ id: 'site-hr', country: 'HR' }), site({ id: 'site-eg', country: 'EG' })]),
-  );
+  mockUseDiveSites.mockReturnValue(twoCountries());
   const t = await show();
-  expect(counters(t).Countries).toBe('2');
+  expect(tiles(t).Countries).toBe('2');
   expect(textIn(t)).not.toContain(countriesUnknownNote());
+  // Five of the eight dives name no catalogue site, and the list says so under its last row.
+  expect(textIn(t)).toContain(formatNoCountry(5));
 });
 
 // §2.3: the country is derived from the site's own pin and from nothing else, so a site created
@@ -425,9 +619,322 @@ it('learns no country from a site that does not know its own', async () => {
   mockUseDives.mockReturnValue(divesState(logbook()));
   mockUseDiveSites.mockReturnValue(catalogueState([site({ id: 'site-hr', country: null })]));
   const t = await show();
-  expect(counters(t).Countries).toBe(NO_FIGURE);
+  expect(tiles(t).Countries).toBe(NO_FIGURE);
+  expect(textIn(t)).toContain(countriesUnknownNote());
+  expect(countryRowsIn(t)).toEqual([]);
+  // The sentence stands in for the list; the caption that counts what the list leaves out has
+  // no list to sit under.
+  expect(textIn(t).join(' ')).not.toContain('no country yet');
+});
+
+// **A screen with no answer must not state one** (§10, M1f), for the catalogue as for the
+// logbook: until it has answered, the Countries tile states its label and nothing else, and the
+// country section is not drawn — a dash or "no countries" would be a claim about a table nobody
+// has read yet.
+it('states no country figure until the catalogue has answered', async () => {
+  mockUseDives.mockReturnValue(divesState(twoYears()));
+  mockUseDiveSites.mockReturnValue(catalogueState([], { resolved: false }));
+  const t = await show();
+  const shown = tiles(t);
+  expect(Object.keys(shown)).toContain('Countries');
+  expect(shown.Countries).toBeUndefined();
+  expect(textIn(t)).not.toContain('Dives by country');
+  expect(textIn(t)).not.toContain(countriesUnknownNote());
+  expect(textIn(t).join(' ')).not.toContain('no country yet');
+  // Everything the catalogue does not feed is drawn as usual.
+  expect(shown).toMatchObject({ Dives: '5', Sites: '4' });
+});
+
+// A catalogue that could not be read has answered: as before #4, it reads as no country known.
+it('reads a failed catalogue as no country known', async () => {
+  mockUseDives.mockReturnValue(divesState(twoYears()));
+  mockUseDiveSites.mockReturnValue(catalogueState([], { error: new Error('catalogue') }));
+  const t = await show();
+  expect(tiles(t).Countries).toBe(NO_FIGURE);
+  expect(textIn(t)).toContain('Dives by country');
   expect(textIn(t)).toContain(countriesUnknownNote());
 });
+
+// --- The bands, and the one colour on the screen ---
+
+it('counts the dives in each depth band and says how many have no max depth', async () => {
+  mockUseDives.mockReturnValue(divesState(twoYears()));
+  const t = await show();
+  expect(bandsIn(t).map((band) => band.count)).toEqual(['0', '0', '1', '1', '1', '1']);
+  expect(bandsIn(t).map((band) => band.label)).toEqual(
+    depthBandRanges.map((range) => formatDepthBandRange(range.fromM, range.toM, 'metric')),
+  );
+  expect(textIn(t)).toContain('Dives by depth band');
+  expect(textIn(t)).toContain(formatNoMaxDepth(1));
+});
+
+/**
+ * **The captions say what a figure leaves out, and only when it leaves something out.** All
+ * time holds a dive with no max depth and two dives with no country; 2024 holds neither, so
+ * pressing it takes both sentences away on the same render.
+ */
+it('draws each caption exactly when its figure leaves dives out', async () => {
+  mockUseDives.mockReturnValue(divesState(twoYears()));
+  mockUseDiveSites.mockReturnValue(twoCountries());
+  const t = await show();
+  expect(textIn(t)).toContain(formatNoMaxDepth(1));
+  expect(textIn(t)).toContain(formatNoCountry(2));
+
+  await pressChip(t, '2024');
+  expect(textIn(t).join(' ')).not.toContain('no max depth');
+  expect(textIn(t).join(' ')).not.toContain('no country yet');
+  expect(countryRowsIn(t)).toEqual([['Croatia', '2 dives · deepest 41.2 m']]);
+});
+
+/**
+ * **The bars are the one coloured thing, and the tiles' depths stay ink.** §0.1 spends colour on
+ * depth; every dive in a bar is in that bar's band, so the band's colour is true of all of it —
+ * but the Deepest and Avg depth tiles are aggregates over a set, and §10 has ruled twice (M1l's
+ * summary line, M2n's map pins) that no single band is true of a set.
+ *
+ * Three sweeps, because each sees a different half: `inkColours` reads every `color` (no text,
+ * tiles included, wears a band); the `backgroundColor` sweep says WHERE depth paint may land
+ * (only on the chart's cells, and the right number of them per band); and `unexpectedGraphics`
+ * says nothing else on the screen was painted from outside the sheet.
+ */
+it('paints the depth scale on the band cells and nowhere else', async () => {
+  mockUseDives.mockReturnValue(divesState(logbook()));
+  const t = await show();
+  // `useColorScheme()` reports light under Jest, so the sweep runs against the sheet that
+  // actually rendered; both palettes are checked because a dark band colour on a light render
+  // would be just as wrong and would slip past a one-palette check.
+  for (const colour of [...depthScale.light, ...depthScale.dark]) {
+    expect(inkColours(t)).not.toContain(colour);
+  }
+
+  const styles = makeStyles('light');
+  const painted = allNodes(t).filter((n) => depthPaintOf(n) !== undefined);
+  expect(painted.length).toBeGreaterThan(0);
+  expect(painted.every((n) => n.type === 'View' && hasStyle(n, styles.statsBandCell))).toBe(true);
+
+  // One band 2 dive, three in band 3, two in band 4, one each in 5 and 6: the busiest fills the
+  // track and the rest are their share of it from zero; band 1, with none, paints nothing.
+  expect(bandsIn(t).map((band) => band.painted)).toEqual([
+    0,
+    BAND_BAR_STEPS / 3,
+    BAND_BAR_STEPS,
+    (BAND_BAR_STEPS * 2) / 3,
+    BAND_BAR_STEPS / 3,
+    BAND_BAR_STEPS / 3,
+  ]);
+  const rows = allNodes(t).filter((n) => n.type === 'View' && hasStyle(n, styles.statsBandRow));
+  depthBandRanges.forEach((range, index) => {
+    const fills = (rows[index]?.queryAll(() => true) ?? []).map(depthPaintOf).filter(Boolean);
+    expect(fills.every((fill) => fill === depthBandColor(range.band, 'light'))).toBe(true);
+  });
+
+  expect(unexpectedGraphics(t, 'light')).toEqual([]);
+});
+
+// --- The chips ---
+
+it('offers All time and then every year with a dive, newest first', async () => {
+  mockUseDives.mockReturnValue(divesState(twoYears()));
+  const t = await show();
+  expect(chips(t)).toEqual([
+    { label: 'All time', selected: true, role: 'button' },
+    { label: '2025', selected: false, role: 'button' },
+    { label: '2024', selected: false, role: 'button' },
+  ]);
+});
+
+/** **All time never scrolls away** (board b4, strip 3): only the years sit in the sideways
+ * scroll, so the way back to the whole logbook is always in view. */
+it('keeps All time out of the scroll the years move in', async () => {
+  mockUseDives.mockReturnValue(divesState(twoYears()));
+  const t = await show();
+  const styles = makeStyles('light');
+  const years = allNodes(t).find((n) => hasStyle(n, styles.statsChipYears));
+  if (!years) throw new Error('no scroll of years');
+  expect(years.props?.horizontal).toBe(true);
+  const inside = years.queryAll((n) => hasStyle(n, styles.statsChip)).map(deepText);
+  expect(inside).toEqual(['2025', '2024']);
+  expect(chips(t)[0]?.label).toBe('All time');
+});
+
+/**
+ * **A year is a filter over the dives, and everything but the line and Gas follows it.** The
+ * tiles, the bands and the country rows become 2025's; the line under the title still dates the
+ * whole logbook, and the Gas rows still read the last dives with gas — which are all in 2024, so
+ * an RMV that followed the chip would have gone to a dash.
+ */
+it('shows a year’s figures when its chip is pressed, and leaves the line and Gas alone', async () => {
+  mockUseDives.mockReturnValue(divesState(twoYears()));
+  mockUseDiveSites.mockReturnValue(twoCountries());
+  const t = await show();
+  const line = lineIn(t);
+  const gas = counters(t);
+  expect(line?.startsWith('since 4 May 2024 · last dive ')).toBe(true);
+  expect(gas).toEqual({ RMV: '14.0 l/min', Trend: NO_FIGURE });
+
+  await pressChip(t, '2025');
+
+  expect(chips(t).map((chip) => [chip.label, chip.selected])).toEqual([
+    ['All time', false],
+    ['2025', true],
+    ['2024', false],
+  ]);
+  expect(tiles(t)).toEqual({
+    Dives: '3',
+    Underwater: '2 h 3 min',
+    Deepest: '28.5 m',
+    'Avg depth': '12.0 m',
+    Sites: '3',
+    Countries: '1',
+  });
+  expect(bandsIn(t).map((band) => band.count)).toEqual(['0', '0', '1', '1', '0', '0']);
+  expect(countryRowsIn(t)).toEqual([['Egypt', '1 dive · deepest 28.5 m']]);
+  expect(textIn(t)).toContain(formatNoCountry(2));
+  expect(lineIn(t)).toBe(line);
+  expect(counters(t)).toEqual(gas);
+});
+
+// The choice is not stored and not synced by an effect: a year whose last dive goes (deleted
+// while the screen is open) has no chip, so the screen reads All time on the very render that
+// loses it — never a year with no dives, and never the tiles of a year that is gone.
+it('goes back to All time when the chosen year loses its last dive', async () => {
+  const dives = twoYears();
+  mockUseDives.mockReturnValue(divesState(dives));
+  const t = await show();
+  await pressChip(t, '2025');
+  expect(tiles(t).Dives).toBe('3');
+
+  mockUseDives.mockReturnValue(divesState(dives.filter((d) => !d.date.startsWith('2025'))));
+  await t.rerender(<StatsScreen />);
+  await act(async () => {});
+
+  expect(chips(t).map((chip) => [chip.label, chip.selected])).toEqual([
+    ['All time', true],
+    ['2024', false],
+  ]);
+  expect(tiles(t)).toMatchObject({ Dives: '2', Underwater: '1 h 34 min', Deepest: '41.2 m' });
+});
+
+// A year that went away is not remembered: if a dive lands in it again, the screen stays on
+// All time rather than silently switching back to the year the diver last pressed.
+it('stays on All time when a dive lands again in a year that had lost its last one', async () => {
+  const dives = twoYears();
+  mockUseDives.mockReturnValue(divesState(dives));
+  const t = await show();
+  await pressChip(t, '2025');
+
+  mockUseDives.mockReturnValue(divesState(dives.filter((d) => !d.date.startsWith('2025'))));
+  await t.rerender(<StatsScreen />);
+  await act(async () => {});
+
+  mockUseDives.mockReturnValue(divesState(dives));
+  await t.rerender(<StatsScreen />);
+  await act(async () => {});
+
+  expect(chips(t).map((chip) => [chip.label, chip.selected])).toEqual([
+    ['All time', true],
+    ['2025', false],
+    ['2024', false],
+  ]);
+  expect(tiles(t).Dives).toBe('5');
+});
+
+/** The same, when the year's last dive was the logbook's last: the empty branch must not keep
+ * the year chosen for the next dive logged in it (PR #137's review). */
+it('stays on All time when the whole logbook empties and a dive lands again in the chosen year', async () => {
+  const dives = twoYears();
+  const only2025 = dives.filter((d) => d.date.startsWith('2025'));
+  mockUseDives.mockReturnValue(divesState(only2025));
+  const t = await show();
+  await pressChip(t, '2025');
+
+  mockUseDives.mockReturnValue(divesState([]));
+  await t.rerender(<StatsScreen />);
+  await act(async () => {});
+
+  mockUseDives.mockReturnValue(divesState(only2025));
+  await t.rerender(<StatsScreen />);
+  await act(async () => {});
+
+  expect(chips(t).map((chip) => [chip.label, chip.selected])).toEqual([
+    ['All time', true],
+    ['2025', false],
+  ]);
+});
+
+// A figure never breaks between its value and its unit, nor between the hours and the minutes.
+it('joins a tile figure’s value and unit with non-breaking spaces', async () => {
+  mockUseDives.mockReturnValue(divesState(twoYears()));
+  const t = await show();
+  const styles = makeStyles('light');
+  const figure = allNodes(t).find((n) => n.type === 'Text' && hasStyle(n, styles.statsTileFigure) && /h/.test(deepText(n)));
+  expect(figure).toBeDefined();
+  const text = deepText(figure as Node);
+  expect(text).toMatch(/\d\u00A0h\u00A0\d+\u00A0min/u);
+  expect(text).not.toMatch(/ /u);
+});
+
+// Jest cannot measure layout, so the guarantee that a country's name keeps room is asserted on
+// the styles: the count block can shrink (and wraps right-aligned) beside the name.
+it('lets a country’s count give way rather than take the row from the name', async () => {
+  const styles = makeStyles('light');
+  expect(styles.statsCountryName.flexShrink).toBe(1);
+  expect(styles.statsCountryCount.flexShrink).toBe(1);
+  expect(styles.statsCountryCount.textAlign).toBe('right');
+});
+
+/**
+ * **A year holding only dives written ahead** (#40 — a chip, because a dive is a dive). Its
+ * tiles count them, Sites is a nought and Countries a dash; the country section is not drawn at
+ * all, because its sentence would tell a diver to add sites their planned dives may already
+ * have, and a list of where they have been has nothing to say about a year they have not dived.
+ */
+it('draws no country section for a year in which no dive has happened yet', async () => {
+  const nextYear = Number(daysAgo(0).slice(0, 4)) + 1;
+  mockUseDives.mockReturnValue(
+    divesState([
+      dive({ date: daysAgo(3), siteId: 'site-hr', siteName: 'Vis', maxDepthM: 20 }),
+      dive({ date: `${nextYear}-01-15`, siteId: 'site-hr', siteName: 'Vis', maxDepthM: 30 }),
+    ]),
+  );
+  mockUseDiveSites.mockReturnValue(catalogueState([site({ id: 'site-hr', country: 'HR' })]));
+  const t = await show();
+  expect(chips(t)[1]?.label).toBe(String(nextYear));
+
+  await pressChip(t, String(nextYear));
+
+  expect(tiles(t)).toMatchObject({ Dives: '1', Deepest: '30.0 m', Sites: '0', Countries: NO_FIGURE });
+  expect(textIn(t)).not.toContain('Dives by country');
+  expect(textIn(t)).not.toContain(countriesUnknownNote());
+  expect(countryRowsIn(t)).toEqual([]);
+});
+
+// --- The line under the title ---
+
+it('dates the logbook and counts the days since the last dive that actually happened', async () => {
+  mockUseDives.mockReturnValue(
+    divesState([
+      dive({ date: daysAgo(400) }),
+      dive({ date: daysAgo(12) }),
+      // A dive written for next week must not answer "when did you last dive" — #40, and the
+      // difference between "you dived yesterday" and "you have a dive booked".
+      dive({ date: daysAgo(-7) }),
+    ]),
+  );
+  expect(lineIn(await show())).toBe(`since ${formatDiveDate(daysAgo(400))} · last dive 12 days ago`);
+});
+
+it.each([
+  [179, false],
+  [200, true],
+])('nudges a refresher at %i days: %s', async (days, nudged) => {
+  mockUseDives.mockReturnValue(divesState([dive({ date: daysAgo(days) })]));
+  const t = await show();
+  expect(lineIn(t)).toBe(`since ${formatDiveDate(daysAgo(days))} · last dive ${days} days ago`);
+  expect(textIn(t).includes(refresherMessage())).toBe(nudged);
+});
+
+// --- Gas, which does not follow the chips ---
 
 // No `≈` on this screen (#44, the owner's call on its pull request): an RMV averaged over a dive
 // whose cylinder size the app assumed is unmarked here — the estimate is said on that dive's detail.
@@ -500,7 +1007,7 @@ it('draws one bar per dive with gas, and none for the dives without it', async (
   expect(textIn(t)).toContain('Averaged over the last 3 dives with gas recorded.');
   expect(rmvBars(t)).toHaveLength(3);
   // Eleven dives in the logbook and three bars: the eight without gas are not in the series.
-  expect(counters(t).Dives).toBe('11');
+  expect(tiles(t).Dives).toBe('11');
 });
 
 /**
@@ -524,8 +1031,7 @@ it('draws the window the figure is averaged over, and not the whole logbook', as
     RMV_SPARK_STEPS / 2,
   ]);
   // Drawn, and still nothing the sheet did not hand out: a bar whose height was composed inline
-  // at render is the "dropped-in chart" `unexpectedGraphics` exists to report, and the sweep two
-  // tests below runs on a logbook with no gas in it, where there is nothing drawn to sweep.
+  // at render is the "dropped-in chart" `unexpectedGraphics` exists to report.
   expect(unexpectedGraphics(t, 'light')).toEqual([]);
 });
 
@@ -538,10 +1044,10 @@ const gasTrip = () => [20, 12, 16, 14, 14, 14].map((value, index) => gasDive(val
 
 /**
  * **§3 promises units follow the diver, and until M3 this was the one figure that escaped it.**
- * RMV was rendered as `l/min` whatever Settings said — on a screen whose `Deepest` row directly
- * above it had already converted to feet — because `format/units.ts` had grouped it with a
- * cylinder's SIZE, whose imperial counterpart genuinely is a different quantity. An RMV is not:
- * it is free gas at surface pressure per minute, which is exactly what a cubic foot measures.
+ * RMV was rendered as `l/min` whatever Settings said — on a screen whose `Deepest` figure had
+ * already converted to feet — because `format/units.ts` had grouped it with a cylinder's SIZE,
+ * whose imperial counterpart genuinely is a different quantity. An RMV is not: it is free gas at
+ * surface pressure per minute, which is exactly what a cubic foot measures.
  *
  * All three places the figure reaches a diver are asserted together, because they are three
  * renderings of one number and the failure worth catching is two of them agreeing: the row, the
@@ -585,50 +1091,7 @@ it('reads the same trip in litres per minute for a metric diver', async () => {
   );
 });
 
-// --- Currency, and the difference between a dive and a booking ---
-
-it('counts the days since the last dive that actually happened', async () => {
-  mockUseDives.mockReturnValue(
-    divesState([
-      dive({ date: daysAgo(12) }),
-      // A dive written for next week must not answer "when did you last dive" — #40, and the
-      // difference between "you dived yesterday" and "you have a dive booked".
-      dive({ date: daysAgo(-7) }),
-    ]),
-  );
-  expect(counters(await show())['Last dive']).toBe('12 days ago');
-});
-
-it.each([
-  [179, false],
-  [200, true],
-])('nudges a refresher at %i days: %s', async (days, nudged) => {
-  mockUseDives.mockReturnValue(divesState([dive({ date: daysAgo(days) })]));
-  const t = await show();
-  expect(counters(t)['Last dive']).toBe(`${days} days ago`);
-  expect(textIn(t).includes(refresherMessage())).toBe(nudged);
-});
-
-// --- §0.1's sweep, on a screen whose figures include a real depth ---
-
-/**
- * **The deepest dive is a depth and still takes no band colour.** §10 has ruled it twice now —
- * M1l's summary line and M2n's map pins — for the same reason both times: every figure here is
- * an aggregate over a set of dives, and no single band is true of a set. This is the third
- * screen where the temptation arrives, and the first where the figure sits in a column of
- * totals that would make hue mean "this one happens to be a depth".
- */
-it('paints nothing from the depth scale, though one of its figures is a depth', async () => {
-  mockUseDives.mockReturnValue(divesState(logbook()));
-  const t = await show();
-  // `useColorScheme()` reports light under Jest, so the sweep runs against the sheet that
-  // actually rendered; both palettes are checked because a dark band colour on a light render
-  // would be just as wrong and would slip past a one-palette check.
-  for (const colour of [...depthScale.light, ...depthScale.dark]) {
-    expect(inkColours(t)).not.toContain(colour);
-  }
-  expect(unexpectedGraphics(t, 'light')).toEqual([]);
-});
+// --- The frame ---
 
 // §0.6 gives the capsule to screens with something to do to their data — search it, add to it,
 // switch its layer. This one is a read of a logbook written elsewhere, so it floats none, and
@@ -638,8 +1101,8 @@ it('floats no action capsule, so its title needs no cap', async () => {
   mockUseDives.mockReturnValue(divesState(logbook()));
   const t = await show();
   const styles = makeStyles('light');
-  expect(allNodes(t).some((n) => [n.props?.style].flat(5).includes(styles.capsuleFloat))).toBe(false);
-  expect(allNodes(t).some((n) => [n.props?.style].flat(5).includes(styles.statsHeading))).toBe(true);
+  expect(allNodes(t).some((n) => hasStyle(n, styles.capsuleFloat))).toBe(false);
+  expect(allNodes(t).some((n) => hasStyle(n, styles.statsHeading))).toBe(true);
 });
 
 // The last row's clearance is the device's, not a constant (`screenBottomInset`,
@@ -675,27 +1138,28 @@ describe('in Czech', () => {
     setActiveLanguage('en');
   });
 
-  /** §3's fixed inventory — four group headings and eight counter labels — plus the figures
-   * beside them, which have spoken Czech since M3g and used to sit under English labels. */
-  it('names every group and every counter in Czech, beside the figures it already spoke', async () => {
+  /** The screen's fixed inventory — the chip, six tile labels, two section labels and the Gas
+   * group's two rows — beside the figures, which have spoken Czech since M3g. */
+  it('names every chip, tile, section and row in Czech', async () => {
     mockUseDives.mockReturnValue(divesState([gasDive(18.4)]));
     const t = await show();
     const said = textIn(t);
     expect(said).toContain('Statistiky');
-    expect(said).toContain('Deník');
+    expect(said).toContain('Celkově');
     expect(said).toContain('Ponory');
     expect(said).toContain('Pod vodou');
     expect(said).toContain('Nejhlubší');
-    expect(said).toContain('Místa');
+    expect(said).toContain('Prům. hloubka');
     expect(said).toContain('Lokality');
     expect(said).toContain('Země');
+    expect(said).toContain('Ponory podle hloubky');
+    expect(said).toContain('Ponory podle zemí');
     expect(said).toContain('Plyn');
     expect(said).toContain('RMV');
     expect(said).toContain('Trend');
-    expect(said).toContain('Aktuálnost');
-    expect(said).toContain('Poslední ponor');
-    expect(said).not.toContain('Logbook');
+    expect(said).not.toContain('All time');
     expect(said).not.toContain('Deepest');
+    expect(lineIn(t)).toMatch(/^od .* · poslední ponor /u);
   });
 
   /** The sentence this screen says when it has nothing to count. */
@@ -705,11 +1169,22 @@ describe('in Czech', () => {
     expect(textIn(empty).join(' ')).toContain('Zatím není co počítat.');
   });
 
-  /** The countries note, which is the one sentence on this screen explaining a structural dash. */
+  /** The countries sentence, which is the one sentence on this screen explaining a structural dash. */
   it('explains the missing countries in Czech', async () => {
     mockUseDives.mockReturnValue(divesState([gasDive(18.4)]));
     const t = await show();
     expect(textIn(t).join(' ')).toContain('Země pocházejí z lokalit ve sdíleném katalogu.');
+  });
+
+  /** A country row's name and its declined noun, both in the app's language. */
+  it('names a country and declines its dives in Czech', async () => {
+    mockUseDives.mockReturnValue(divesState(twoYears()));
+    mockUseDiveSites.mockReturnValue(twoCountries());
+    const t = await show();
+    expect(countryRowsIn(t)).toEqual([
+      ['Chorvatsko', '2 ponory · nejhlubší 41,2 m'],
+      ['Egypt', '1 ponor · nejhlubší 28,5 m'],
+    ]);
   });
 
   /**

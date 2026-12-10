@@ -232,10 +232,6 @@ export const en = {
        * what keeps this sentence byte-identical to the one that shipped.
        */
       coverage: '{{onMap}} of {{total}}',
-      today: 'Today',
-      yesterday: 'Yesterday',
-      daysAgo_one: '{{count, figure}} day ago',
-      daysAgo_other: '{{count, figure}} days ago',
       /**
        * **The mark between a figure's whole part and its fraction**, and the one piece of this
        * file that is not a word. It is here rather than in `format/units.ts` because it is a
@@ -398,10 +394,7 @@ export const en = {
       title: 'Stats',
       rmvWindow_one: 'Averaged over the last {{count, figure}} dive with gas recorded.',
       rmvWindow_other: 'Averaged over the last {{count, figure}} dives with gas recorded.',
-      groupLogbook: 'Logbook',
-      groupPlaces: 'Places',
       groupGas: 'Gas',
-      groupCurrency: 'Currency',
       dives: 'Dives',
       underwater: 'Underwater',
       deepest: 'Deepest',
@@ -409,16 +402,34 @@ export const en = {
       countries: 'Countries',
       rmv: 'RMV',
       trend: 'Trend',
-      lastDive: 'Last dive',
+      allTime: 'All time',
+      avgDepth: 'Avg depth',
+      byBand: 'Dives by depth band',
+      byCountry: 'Dives by country',
+      since: 'since {{date}}',
+      lastDiveToday: 'last dive today',
+      lastDiveYesterday: 'last dive yesterday',
+      lastDiveDaysAgo_one: 'last dive {{count, figure}} day ago',
+      lastDiveDaysAgo_other: 'last dive {{count, figure}} days ago',
+      countryDives_one: 'dive',
+      countryDives_other: 'dives',
+      noMaxDepth_one: '{{count, figure}} dive records no max depth.',
+      noMaxDepth_other: '{{count, figure}} dives record no max depth.',
+      noCountry_one:
+        '{{count, figure}} dive has no country yet. Countries come from sites in the shared catalogue.',
+      noCountry_other:
+        '{{count, figure}} dives have no country yet. Countries come from sites in the shared catalogue.',
+      /** Screen-reader label of one depth-band row: the range, then its dive count. */
+      bandRow: '{{range}}: {{dives}}',
       nothingLogged: 'Nothing to count yet. Log a dive and this fills itself in.',
       /**
-       * **What would fill this counter, said as an instruction rather than as a diagnosis**
-       * (M3n). It read "None of your dives names one that knows its country yet", which is
+       * **What would fill the country list, said as an instruction rather than as a diagnosis**
+       * (M3n; in place of the list since #4). It read "None of your dives names one that knows its country yet", which is
        * accurate and tells a diver nothing they can act on — and it fires for every diver who
        * has not signed in, which is the app's default state (§5), with dives pinned in three
        * countries on the map one tab over.
        *
-       * A country belongs to a catalogue site (`countriesVisited`, domain/logbookStats.ts), and
+       * A country belongs to a catalogue site (`countryRows`, domain/logbookStats.ts), and
        * a site gets one from its pin when it is published — so picking or adding a site is the
        * act, and this says so. Deriving a country from the DIVE's own pin instead would need a
        * reverse-geocode per dive (`platform/geocode.ts` is a network call), which a stats screen

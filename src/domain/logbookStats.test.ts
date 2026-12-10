@@ -1,8 +1,13 @@
 import { dive } from './diveFixture';
 import { assignDiveNumbers } from './diveNumber';
 import {
-  countriesVisited,
+  averageDepth,
+  countryRows,
   currency,
+  depthBandCounts,
+  diveYears,
+  divesIn,
+  firstDiveDate,
   logbookStats,
   rmvTrend,
   sitesVisited,
@@ -207,7 +212,7 @@ describe('a dive dated after today', () => {
 
     expect(currency(logbook, TODAY)).toEqual({ lastDate: '2026-08-31', days: 4, refresher: false });
     expect(sitesVisited(logbook, TODAY)).toBe(1);
-    expect(countriesVisited(logbook, catalogue, TODAY)).toBe(1);
+    expect(countryRows(logbook, catalogue, TODAY).rows).toHaveLength(1);
     expect(rmvTrend(logbook, TODAY)).toEqual({ recent: 10, recentValues: [10], previous: null });
   });
 });
@@ -271,26 +276,26 @@ describe('sitesVisited', () => {
  * §3's *"countries visited"* — the figure whose honest answer is usually **none known**, and
  * whose whole risk is inventing one. Every test below is about the app declining to guess.
  */
-describe('countriesVisited', () => {
+describe('countryRows', () => {
   const sites = [site('site-hr', 'HR'), site('site-eg', 'EG'), site('site-hr2', 'HR')];
 
   it('counts each country once however many of its sites were dived', () => {
     expect(
-      countriesVisited(
+      countryRows(
         [dive({ siteId: 'site-hr' }), dive({ siteId: 'site-hr2' }), dive({ siteId: 'site-eg' })],
         sites,
         TODAY,
-      ),
-    ).toBe(2);
+      ).rows,
+    ).toHaveLength(2);
   });
 
   // §2.3 stores ISO 3166-1 alpha-2, and a code is a code: `hr` and `HR` name one country. This
   // deliberately does NOT go through `foldForMatching`, which is the fold for names a diver
-  // typed — see `countriesVisited`'s own docblock.
+  // typed — see `countryRows`'s own docblock.
   it('reads one country code spelled two ways as one country', () => {
     expect(
-      countriesVisited([dive({ siteId: 'a' }), dive({ siteId: 'b' })], [site('a', 'hr'), site('b', ' HR ')], TODAY),
-    ).toBe(1);
+      countryRows([dive({ siteId: 'a' }), dive({ siteId: 'b' })], [site('a', 'hr'), site('b', ' HR ')], TODAY).rows,
+    ).toHaveLength(1);
   });
 
   // **The state this figure will be in for most divers** (§2.3: the country is derived from the
@@ -298,7 +303,7 @@ describe('countriesVisited', () => {
   // A site with no country is not a country; the screen turns the nought into a dash and says
   // where countries come from.
   it('learns no country from a site that does not know its own', () => {
-    expect(countriesVisited([dive({ siteId: 'a' }), dive({ siteId: 'b' })], [site('a', null), site('b', '')], TODAY)).toBe(0);
+    expect(countryRows([dive({ siteId: 'a' }), dive({ siteId: 'b' })], [site('a', null), site('b', '')], TODAY).rows).toHaveLength(0);
   });
 
   // A dive with only a name — every dive in a logbook that has never synced — reaches no
@@ -306,39 +311,146 @@ describe('countriesVisited', () => {
   // pin: a name is not a place on the earth, and `platform/geocode.ts` owns turning a pin into
   // a country (§4.1).
   it('infers nothing from a dive that names no catalogue site', () => {
-    expect(countriesVisited([dive({ siteName: 'Kotelna' }), dive({ centerName: 'Nautica' })], sites, TODAY)).toBe(0);
+    expect(countryRows([dive({ siteName: 'Kotelna' }), dive({ centerName: 'Nautica' })], sites, TODAY).rows).toHaveLength(0);
   });
 
   // A dive pointing at a site this device has not pulled yet is not an error and not a country:
   // the app simply does not know that site.
   it('counts nothing for a site the device does not hold', () => {
-    expect(countriesVisited([dive({ siteId: 'site-unknown' })], sites, TODAY)).toBe(0);
+    expect(countryRows([dive({ siteId: 'site-unknown' })], sites, TODAY).rows).toHaveLength(0);
   });
 
   // #40 again, and here it would be the app claiming the diver has been to a country they have
   // only booked a trip to.
   it('leaves a dive dated after today out', () => {
     expect(
-      countriesVisited(
+      countryRows(
         [dive({ date: '2026-08-31', siteId: 'site-hr' }), dive({ date: '2026-09-05', siteId: 'site-eg' })],
         sites,
         TODAY,
-      ),
-    ).toBe(1);
+      ).rows,
+    ).toHaveLength(1);
   });
 
   it('survives an empty or corrupt read of either side', () => {
-    expect(countriesVisited([], sites, TODAY)).toBe(0);
-    expect(countriesVisited([dive({ siteId: 'site-hr' })], [], TODAY)).toBe(0);
-    expect(countriesVisited(null as unknown as [], sites, TODAY)).toBe(0);
-    expect(countriesVisited([dive({ siteId: 'site-hr' })], null as unknown as [], TODAY)).toBe(0);
+    expect(countryRows([], sites, TODAY).rows).toHaveLength(0);
+    expect(countryRows([dive({ siteId: 'site-hr' })], [], TODAY).rows).toHaveLength(0);
+    expect(countryRows(null as unknown as [], sites, TODAY)).toEqual({ rows: [], unknown: 0 });
+    expect(countryRows([dive({ siteId: 'site-hr' })], null as unknown as [], TODAY).rows).toHaveLength(0);
     expect(
-      countriesVisited(
+      countryRows(
         [dive({ siteId: 'site-hr' }), null] as unknown as Dive[],
         [site('site-hr', 'HR'), null] as unknown as SiteCountry[],
         TODAY,
+      ).rows,
+    ).toHaveLength(1);
+  });
+
+  it('lists each country with its dives and deepest, and counts the dives it cannot place', () => {
+    const cz = [site('site-hr', 'HR'), site('site-cz', 'CZ'), site('site-none', null)];
+    expect(
+      countryRows(
+        [
+          dive({ siteId: 'site-hr', maxDepthM: 30 }),
+          dive({ siteId: 'site-hr', maxDepthM: 34.6 }),
+          dive({ siteId: 'site-cz', maxDepthM: null }),
+          dive({}),
+          dive({ siteId: 'site-none' }),
+          dive({ date: '2026-09-05', siteId: 'site-hr', maxDepthM: 90 }),
+        ],
+        cz,
+        TODAY,
       ),
-    ).toBe(1);
+    ).toEqual({
+      rows: [
+        { code: 'HR', dives: 2, deepestM: 34.6 },
+        { code: 'CZ', dives: 1, deepestM: null },
+      ],
+      unknown: 2,
+    });
+  });
+
+  it('orders equal counts by code, whatever order the dives came in', () => {
+    const three = [site('a', 'PL'), site('b', 'EG'), site('c', 'HR')];
+    const rows = countryRows([dive({ siteId: 'a' }), dive({ siteId: 'b' }), dive({ siteId: 'c' })], three, TODAY).rows;
+    expect(rows.map((r) => r.code)).toEqual(['EG', 'HR', 'PL']);
+  });
+
+  it('reports every dive as unknown when the catalogue is empty or corrupt', () => {
+    expect(countryRows([dive({ siteId: 'x' })], null as unknown as [], TODAY)).toEqual({ rows: [], unknown: 1 });
+  });
+});
+
+describe('diveYears', () => {
+  it('lists each year once, newest first, a dive dated ahead included', () => {
+    expect(diveYears([dive({ date: '2024-05-01' }), dive({ date: '2026-01-02' }), dive({ date: '2024-09-09' })])).toEqual([2026, 2024]);
+    expect(diveYears([dive({ date: '2027-01-01' }), dive({ date: '2026-01-02' })])).toEqual([2027, 2026]);
+  });
+
+  it('ignores a date it cannot read and an entry that is not there', () => {
+    expect(diveYears([dive({ date: '2026-02-30' }), null, dive({ date: '2025-03-01' })] as unknown as Dive[])).toEqual([2025]);
+  });
+
+  it('answers an empty list for nothing or a non-array', () => {
+    expect(diveYears([])).toEqual([]);
+    expect(diveYears(null as unknown as [])).toEqual([]);
+  });
+});
+
+describe('divesIn', () => {
+  const a = dive({ id: 'a', date: '2024-05-01' });
+  const b = dive({ id: 'b', date: '2026-01-02' });
+  const bad = dive({ id: 'bad', date: '2026-02-30' });
+
+  it("keeps every dive for 'all', one with an unreadable date included", () => {
+    expect(divesIn([a, b, bad, null] as unknown as Dive[], 'all')).toEqual([a, b, bad]);
+  });
+
+  it('keeps only the dives of that year', () => {
+    expect(divesIn([a, b, bad], 2024)).toEqual([a]);
+  });
+
+  it('answers an empty list for a non-array', () => {
+    expect(divesIn(null as unknown as Dive[], 2024)).toEqual([]);
+  });
+});
+
+describe('averageDepth', () => {
+  it('averages the depths that can be shown', () => {
+    const dives = [10, 20, null, NaN, -3].map((avgDepthM) => dive({ avgDepthM }));
+    expect(averageDepth(dives)).toBe(15);
+  });
+
+  it('is null when no dive has one', () => {
+    expect(averageDepth([dive({ avgDepthM: null }), dive({ avgDepthM: NaN })])).toBeNull();
+    expect(averageDepth([])).toBeNull();
+    expect(averageDepth(null as unknown as [])).toBeNull();
+  });
+});
+
+describe('depthBandCounts', () => {
+  it('counts every dive into its band and the depthless ones apart', () => {
+    const dives = [3, 6, 6.1, 25, 41, null].map((maxDepthM) => dive({ maxDepthM }));
+    expect(depthBandCounts(dives)).toEqual({ counts: { 1: 2, 2: 1, 3: 0, 4: 1, 5: 0, 6: 1 }, unknown: 1 });
+  });
+
+  it('counts a dive dated ahead', () => {
+    expect(depthBandCounts([dive({ date: '2027-01-01', maxDepthM: 3 })]).counts[1]).toBe(1);
+  });
+
+  it('has all six bands for nothing at all', () => {
+    expect(depthBandCounts(null as unknown as [])).toEqual({ counts: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }, unknown: 0 });
+  });
+});
+
+describe('firstDiveDate', () => {
+  it('is the earliest readable date of any dive', () => {
+    expect(firstDiveDate([dive({ date: '2025-03-01' }), dive({ date: '2019-06-14' }), dive({ date: 'bad' })])).toBe('2019-06-14');
+  });
+
+  it('is null when none is readable', () => {
+    expect(firstDiveDate([dive({ date: 'bad' })])).toBeNull();
+    expect(firstDiveDate(null as unknown as [])).toBeNull();
   });
 });
 

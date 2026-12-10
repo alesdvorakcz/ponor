@@ -7,7 +7,7 @@ import { isCalendarDate, localDateToCalendarDate } from '../domain/datetime';
 // so a value import back the other way would be a real runtime cycle. This specifier is erased
 // at compile time, which is exactly what the two modules' split requires: the figures are
 // computed there and worded here, and only the shape of the answer crosses.
-import type { LogbookStats, RmvTrend } from '../domain/logbookStats';
+import type { CountryRow, LogbookStats, RmvTrend } from '../domain/logbookStats';
 // A type, on the same terms and for the same reason as `LogbookStats` above: `domain/
 // mapSites.ts` imports `diveSiteLabel` from this module (a map place is called what a dive row
 // calls it), so only the shape of its answer may come back the other way.
@@ -211,8 +211,9 @@ export function formatAltitude(metres: number | null, system: UnitSystem): strin
 }
 
 /**
- * One band of the depth scale as its label on the first-run legend — `"0–6"`, `"12–20"`,
- * `"40+ m"` in metric; `"0–20"`, `"39–66"`, `"131+ ft"` in imperial.
+ * One band of the depth scale as its label on the first-run legend, and since #4 on the Stats
+ * tab's band rows — `"0–6"`, `"12–20"`, `"40+ m"` in metric; `"0–20"`, `"39–66"`, `"131+ ft"` in
+ * imperial.
  *
  * **The numbers arrive in metres and are never typed here.** `theme/depth.ts` owns the
  * boundaries (`depthBandRanges`) because §0.1's bands follow the order water removes
@@ -984,9 +985,10 @@ export const METADATA_SEPARATOR = ' · ';
  *
  * Two callers today, and they are the two shapes §0.6 sanctions:
  *
- * - **The Stats screen** (`Counter`, screens/StatsScreen.tsx) has exactly one subject and a
- *   fixed set of figures about it, so a diver looking for *Deepest* must be able to tell
- *   "nothing recorded" from "this screen forgot".
+ * - **The Stats screen** (`Tile` and `Counter`, screens/StatsScreen.tsx) has exactly one
+ *   subject and a fixed set of figures about it — six tiles and the Gas rows since #4 — so a
+ *   diver looking for *Deepest* must be able to tell "nothing recorded" from "this screen
+ *   forgot".
  * - **The profile card's scrub readout** (`DepthProfile`, components/DepthProfile.tsx), which
  *   §5 of the profile spec requires to be always present and never to shift the layout — so
  *   the gas figure inside a surface break, where §0.4 forbids inventing a reading, is a dash
@@ -1259,11 +1261,23 @@ export function formatSurfaceInterval(minutes: number | null): string | null {
  * because what counts as an impossible value differs between them and only they can say.
  */
 function hoursAndMinutes(minutes: number): string {
+  return hoursAndMinutesParts(minutes)
+    .map((part) => `${part.value} ${part.unit}`)
+    .join(' ');
+}
+
+/**
+ * `hoursAndMinutes`' arithmetic, kept as its pieces for a screen that sets the numbers big and
+ * the units small (`formatTimeUnderwaterParts`). The string above is these parts joined, so the
+ * two cannot disagree about the shape.
+ */
+function hoursAndMinutesParts(minutes: number): { value: string; unit: string }[] {
   const total = Math.round(minutes);
-  if (total < 60) return `${total} min`;
+  if (total < 60) return [{ value: String(total), unit: 'min' }];
   const hours = Math.floor(total / 60);
   const mins = total % 60;
-  return mins === 0 ? `${hours} h` : `${hours} h ${mins} min`;
+  const hourPart = { value: String(hours), unit: 'h' };
+  return mins === 0 ? [hourPart] : [hourPart, { value: String(mins), unit: 'min' }];
 }
 
 /**
@@ -1291,31 +1305,68 @@ export function formatTimeUnderwater(minutes: number | null): string | null {
 }
 
 /**
- * **§3's *currency*, as the diver reads it** — `"Today"`, `"Yesterday"`, or `"12 days ago"`.
+ * `formatTimeUnderwater` as value and unit pieces — `96`/`h`, `12`/`min` — for a tile that sets
+ * the numbers large and the units small. Same guard, same arithmetic (`hoursAndMinutesParts`),
+ * so joining the pieces with spaces is `formatTimeUnderwater`'s string.
+ */
+export function formatTimeUnderwaterParts(minutes: number | null): { value: string; unit: string }[] | null {
+  if (!isFiniteNumber(minutes) || minutes < 0) return null;
+  return hoursAndMinutesParts(minutes);
+}
+
+/**
+ * **The line under the Stats title** — `since 14 Jun 2019 · last dive 12 days ago` — and since
+ * #4 the place §3's *currency* is said. Either half stands alone when the other is unknown, and
+ * `null` when both are, so the caller draws no line rather than an empty one.
  *
  * Days rather than months or years, all the way up, because that is the unit §3 names (*"days
- * since your last dive"*) and the unit the nudge is keyed on (`REFRESHER_AFTER_DAYS`,
+ * since your last dive"*) and the unit the refresher nudge is keyed on (`REFRESHER_AFTER_DAYS`,
  * domain/logbookStats.ts). "8 months ago" would be friendlier and would also be a second
  * arithmetic to keep in step with the one that decides whether the nudge fires — the shape §4.1
- * exists to stop — so the figure and the threshold stay in one unit and the nudge says the rest.
+ * exists to stop. **Today and yesterday get words, and nothing further does**: "0 days ago" and
+ * "1 days ago" both read as bugs, and every larger number reads perfectly well as itself.
  *
- * **Today and yesterday get words, and nothing further does.** A diver reads "0 days ago" as a
- * bug and "1 days ago" as one too; every larger number reads perfectly well as itself, so the
- * special cases stop exactly where the plural stops being a problem. They are capitalised
- * because this is a row's whole value, in the trailing slot a categorical label like "Shore"
- * occupies (§0.6), not a fragment of a sentence.
- *
- * A negative span is refused rather than printed. `currency` cannot produce one — it ignores a
- * dive dated ahead of today outright — and this guards it anyway for the reason every formatter
- * in this module guards: what it is handed comes from stored values, and "in 3 days ago" is
- * worse than no line.
+ * A day count below zero or not finite counts as unknown rather than being printed. `currency`
+ * cannot produce one — it passes over a dive dated ahead of today — and this guards it anyway
+ * for the reason every formatter in this module guards: what it is handed comes from stored
+ * values, and "last dive in 3 days ago" is worse than no half at all.
  */
-export function formatDaysSince(days: number | null): string | null {
-  if (!isFiniteNumber(days) || days < 0) return null;
-  const whole = Math.round(days);
-  if (whole === 0) return t('figure.today');
-  if (whole === 1) return t('figure.yesterday');
-  return t('figure.daysAgo', { count: whole });
+export function formatStatsLine(firstDate: string | null, daysSince: number | null): string | null {
+  const parts: string[] = [];
+  if (firstDate !== null) parts.push(t('stats.since', { date: formatDiveDate(firstDate) }));
+  if (isFiniteNumber(daysSince) && daysSince >= 0) {
+    const whole = Math.round(daysSince);
+    parts.push(
+      whole === 0
+        ? t('stats.lastDiveToday')
+        : whole === 1
+          ? t('stats.lastDiveYesterday')
+          : t('stats.lastDiveDaysAgo', { count: whole }),
+    );
+  }
+  return parts.length === 0 ? null : parts.join(METADATA_SEPARATOR);
+}
+
+/**
+ * The muted part of a country row after its count — `dives · deepest 41.2 m`. The noun alone
+ * (`countryDives`, declined for the count) because the count is set big beside it; the depth is
+ * left out when no dive there recorded one.
+ */
+export function formatCountryRest(row: CountryRow, system: UnitSystem): string {
+  const parts: string[] = [t('stats.countryDives', { count: row.dives })];
+  const deepest = formatDepth(row.deepestM, system);
+  if (deepest !== null) parts.push(t('figure.deepest', { depth: deepest }));
+  return parts.join(METADATA_SEPARATOR);
+}
+
+/** The sentence under the depth bands naming the dives that left no max depth to place. */
+export function formatNoMaxDepth(count: number): string {
+  return t('stats.noMaxDepth', { count });
+}
+
+/** The sentence under the country list naming the dives without one, and where one comes from. */
+export function formatNoCountry(count: number): string {
+  return t('stats.noCountry', { count });
 }
 
 /**

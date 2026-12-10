@@ -1,5 +1,6 @@
 import { isDisplayableDepth } from '../format/display';
-import { daysBetweenCalendarDates } from './datetime';
+import { depthBand, type DepthBand } from '../theme/depth';
+import { daysBetweenCalendarDates, isCalendarDate } from './datetime';
 import { rmv } from './derived';
 import { compareDiveOrder, type DiveOrdering } from './diveNumber';
 import { siteIdentityOf } from './siteIdentity';
@@ -17,11 +18,17 @@ import { type Dive, type DiveSite } from './types';
  * drifting; two independent counts of "how many dives have I done" that disagree by the
  * dive a diver wrote up before diving is exactly the shape that table exists to name.
  *
+ * **The Stats tab's period filter and its list figures** (`diveYears`, `divesIn`, `averageDepth`,
+ * `depthBandCounts`, `countryRows`, `firstDiveDate`) sit here too: a year is a filter over the
+ * dives, and every figure on the Stats screen reads the filtered list except the two about now —
+ * the line under the title (`firstDiveDate`, `currency`) and Gas (`rmvTrend`), which read every
+ * dive whatever year is picked.
+ *
  * **The rest of §3's bullet joined it in M3a** — *"countries and sites visited; RMV trend;
  * currency"* — as siblings rather than as fields on `LogbookStats`, and the split is
  * deliberate. `LogbookStats` is exactly the §0.6 header line's three figures, so it stays the
- * shape both of that line's owners already agree on; the four functions below each need
- * something the header does not have (a second table, an order, or today's date) and would
+ * shape both of that line's owners already agree on; the M3a four (`countryRows`,
+ * `sitesVisited`, `rmvTrend`, `currency`) each need something the header does not have (a second table, an order, or today's date) and would
  * have made every caller pay for a figure only one screen draws. One module either way,
  * because they are one subject and the same population rule runs through all of them: **every
  * dive counts** (#40 — a dive written before diving is an ordinary dive), and the figures
@@ -29,7 +36,7 @@ import { type Dive, type DiveSite } from './types';
  * (`hasHappened` below — also what a suggestion's history and *Dived here* read).
  *
  * `format/display.ts` turns these into the sentences a diver reads (`formatLogbookSummary`,
- * `formatRmvTrend`, `formatDaysSince`), and `format/units.ts` decides what a metre reads as.
+ * `formatRmvTrend`, `formatStatsLine`), and `format/units.ts` decides what a metre reads as.
  * Nothing here knows either.
  */
 
@@ -197,9 +204,31 @@ export function distinctSites(dives: readonly Pick<Dive, 'siteId' | 'siteName'>[
 export type DiveCountry = Pick<Dive, 'date' | 'siteId'>;
 /** The catalogue side of that link — §6's `dive_sites`, of which only two columns matter here. */
 export type SiteCountry = Pick<DiveSite, 'id' | 'country'>;
+/** `DiveCountry` plus the one reading a country row also reports: how deep the diver went there. */
+export type DiveCountryDepth = DiveCountry & Partial<Pick<Dive, 'maxDepthM'>>;
+
+/** One country in the Stats list: its code, how many dives, and the deepest recorded there. */
+export interface CountryRow {
+  /** ISO 3166-1 alpha-2, trimmed and upper-cased. */
+  code: string;
+  dives: number;
+  /** The deepest recorded max depth in metres, or `null` when no dive there recorded one. */
+  deepestM: number | null;
+}
+
+/** The country list and the dives that could not be placed in it. */
+export interface CountryRows {
+  /** Most dives first, then by code, so the order never depends on the input's. */
+  rows: CountryRow[];
+  /** Dives that have happened and reach no known country — the rest of the story `rows` tells. */
+  unknown: number;
+}
 
 /**
- * **§3's *"countries visited"*** — and the figure whose honest answer is usually **none known**.
+ * **§3's *"countries visited"*, as the list the Stats tab draws** — and the figure whose honest
+ * answer is usually **none known**. `rows.length` is the old count of countries; `unknown` is what
+ * a bare number could not say, how many dives the list leaves out because the app does not know
+ * where they were.
  *
  * A country reaches a dive down exactly one path and this function refuses to invent a second:
  * `dive.site_id` names a catalogue row, and that row carries a `country` (§6). §2.3 is explicit
@@ -210,10 +239,8 @@ export type SiteCountry = Pick<DiveSite, 'id' | 'country'>;
  * place on the earth, `platform/geocode.ts` is §4.1's owner of turning a pin into a country,
  * and a guess dressed as a count is the one thing a figure may not be.
  *
- * **`0` therefore means "the app knows of none", not "you have dived in no countries"**, and
- * the caller is what has to keep those apart — the Stats screen draws an em dash and says where
- * countries come from, rather than printing a zero a diver could disprove by looking out of the
- * window. Stated here because a bare `number` cannot say it.
+ * **No rows therefore means "the app knows of none", not "you have dived in no countries"**, and
+ * the caller keeps those apart by showing `unknown` beside the list.
  *
  * **Codes, compared as codes.** §2.3 stores ISO 3166-1 alpha-2 rather than a localized name,
  * so this trims and upper-cases before counting: `hr` and `HR` are one country. It deliberately
@@ -221,33 +248,141 @@ export type SiteCountry = Pick<DiveSite, 'id' | 'country'>;
  * typed — a two-letter code is not text with accents in it, and borrowing that rule here would
  * tie a country count to a decision about search.
  *
+ * **A dive dated after `today` is skipped entirely (#40)** — neither a row nor `unknown`, since a
+ * booked trip is not a place been to, as in `sitesVisited`. A date this build cannot read stays
+ * in, like every counter here (`hasHappened`).
+ *
  * `sites` is whatever the device holds; `db/catalogue.ts` has already filtered it to live,
- * `status = 'active'` rows, so a duplicate an admin merged away cannot be counted beside the
- * row it was merged into. A dive pointing at a site the device has not pulled contributes
- * nothing, which is correct: the app does not know that site's country yet. A dive dated
- * after `today` contributes nothing either (#40), as in `sitesVisited`.
+ * `status = 'active'` rows. A dive pointing at a site the device has not pulled is `unknown`:
+ * the app does not know that site's country yet. Only a displayable depth (`isDisplayableDepth`)
+ * can be a country's deepest.
  */
-export function countriesVisited(
-  dives: readonly DiveCountry[],
+export function countryRows(
+  dives: readonly DiveCountryDepth[],
   sites: readonly SiteCountry[],
   today: string,
-): number {
-  if (!Array.isArray(dives) || !Array.isArray(sites)) return 0;
+): CountryRows {
+  if (!Array.isArray(dives)) return { rows: [], unknown: 0 };
 
-  const visited = new Set<string>();
+  const codeOfSite = new Map<string, string>();
+  if (Array.isArray(sites)) {
+    for (const site of sites) {
+      if (!site || typeof site.id !== 'string') continue;
+      const code = typeof site.country === 'string' ? site.country.trim().toUpperCase() : '';
+      if (code !== '') codeOfSite.set(site.id, code);
+    }
+  }
+
+  const byCode = new Map<string, CountryRow>();
+  let unknown = 0;
   for (const d of dives) {
     if (!d || !hasHappened(d.date, today)) continue;
-    if (typeof d.siteId === 'string' && d.siteId !== '') visited.add(d.siteId);
+    const code = typeof d.siteId === 'string' ? codeOfSite.get(d.siteId) : undefined;
+    if (code === undefined) {
+      unknown += 1;
+      continue;
+    }
+    let row = byCode.get(code);
+    if (!row) {
+      row = { code, dives: 0, deepestM: null };
+      byCode.set(code, row);
+    }
+    row.dives += 1;
+    if (isDisplayableDepth(d.maxDepthM) && (row.deepestM === null || d.maxDepthM > row.deepestM)) {
+      row.deepestM = d.maxDepthM;
+    }
   }
-  if (visited.size === 0) return 0;
 
-  const countries = new Set<string>();
-  for (const site of sites) {
-    if (!site || !visited.has(site.id)) continue;
-    const code = typeof site.country === 'string' ? site.country.trim().toUpperCase() : '';
-    if (code !== '') countries.add(code);
+  const rows = [...byCode.values()].sort(
+    (a, b) => b.dives - a.dives || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
+  );
+  return { rows, unknown };
+}
+
+/**
+ * **The period the Stats tab shows**: every dive, or one calendar year. A period is a *filter*
+ * over the dives rather than a parameter of each figure, so every figure on the screen reads one
+ * population and no tile can quietly describe a different span from the tile beside it (§4.1).
+ */
+export type StatsPeriod = 'all' | number;
+
+/** The year of a readable calendar date, or `null` — first four characters once it passes. */
+function yearOf(date: unknown): number | null {
+  return isCalendarDate(date) ? Number(date.slice(0, 4)) : null;
+}
+
+/**
+ * Every year the logbook has a dive in, newest first — the year chips. A dive dated ahead gives
+ * its year too: it is in the list, and so is its chip. A date this build cannot read gives none.
+ */
+export function diveYears(dives: readonly Pick<Dive, 'date'>[]): number[] {
+  if (!Array.isArray(dives)) return [];
+  const years = new Set<number>();
+  for (const d of dives) {
+    if (!d) continue;
+    const year = yearOf(d.date);
+    if (year !== null) years.add(year);
   }
-  return countries.size;
+  return [...years].sort((a, b) => b - a);
+}
+
+/**
+ * The dives in a period. `'all'` keeps every dive, one whose date cannot be read included — it is
+ * still a dive in the logbook; a year keeps only the dives whose readable date is in it.
+ */
+export function divesIn<T extends Pick<Dive, 'date'>>(dives: readonly T[], period: StatsPeriod): T[] {
+  if (!Array.isArray(dives)) return [];
+  return dives.filter((d) => Boolean(d) && (period === 'all' || yearOf(d.date) === period));
+}
+
+/**
+ * The mean of the average depths that can be shown, in metres, or `null` when no dive has one.
+ * Every dive counts, one dated ahead included (#40) — like `logbookStats`, and judged by
+ * `isDisplayableDepth` for the same reason.
+ */
+export function averageDepth(dives: readonly Pick<Dive, 'avgDepthM'>[]): number | null {
+  if (!Array.isArray(dives)) return null;
+  const depths: number[] = [];
+  for (const d of dives) {
+    if (d && isDisplayableDepth(d.avgDepthM)) depths.push(d.avgDepthM);
+  }
+  return depths.length === 0 ? null : mean(depths);
+}
+
+/** How many dives reached each depth band, and how many have no depth to place. */
+export interface DepthBandCounts {
+  /** All six bands are always present, with `0` for an empty one. */
+  counts: Record<DepthBand, number>;
+  /** Dives with no displayable max depth — they belong to no band. */
+  unknown: number;
+}
+
+/**
+ * Dives per depth band (`depthBand`, theme/depth.ts — the one scale colour and text both read).
+ * Every dive counts, one dated ahead included (#40), because this describes the logbook's
+ * contents rather than where the diver has been. A dive without a usable max depth is `unknown`
+ * rather than a band, so the bands never claim a depth nobody recorded.
+ */
+export function depthBandCounts(dives: readonly Pick<Dive, 'maxDepthM'>[]): DepthBandCounts {
+  const counts: Record<DepthBand, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+  let unknown = 0;
+  if (!Array.isArray(dives)) return { counts, unknown };
+  for (const d of dives) {
+    if (!d) continue;
+    if (isDisplayableDepth(d.maxDepthM)) counts[depthBand(d.maxDepthM)] += 1;
+    else unknown += 1;
+  }
+  return { counts, unknown };
+}
+
+/** The earliest readable date of any dive, as stored, or `null` — every dive, dated ahead or not. */
+export function firstDiveDate(dives: readonly Pick<Dive, 'date'>[]): string | null {
+  if (!Array.isArray(dives)) return null;
+  let first: string | null = null;
+  for (const d of dives) {
+    if (d && isCalendarDate(d.date) && (first === null || d.date < first)) first = d.date;
+  }
+  return first;
 }
 
 /**

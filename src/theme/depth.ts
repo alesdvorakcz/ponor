@@ -64,10 +64,11 @@ export interface DepthBandRange {
 }
 
 /**
- * **The whole scale as spans, for the one screen that shows the scale rather
- * than a dive** — the first-run legend (`DepthLegend.tsx`, DESIGN.md §0.6),
- * which is the only place in Ponor where a depth colour appears detached from a
- * depth.
+ * **The whole scale as spans, for the two drawings of it band by band** — the
+ * first-run legend (`DepthLegend.tsx`, DESIGN.md §0.6), the only place in Ponor
+ * where a depth colour appears with no dive behind it, and since #4 the Stats
+ * tab's count of dives per band (`DepthBandChart.tsx`), whose rows are labelled
+ * and painted from the same spans.
  *
  * It is here, and derived, for the reason §4.1 exists: a legend that retyped
  * `0–6, 6–12, 12–20, 20–30, 30–40, 40+` would be a second copy of
@@ -75,7 +76,7 @@ export interface DepthBandRange {
  * confidently teaching the wrong boundaries — colour-coded to prove it. This
  * module is the only reader of the depth scale, so the spans are computed from
  * the same tuple `depthBand` reads one function up, and moving a limit in
- * `tokens.js` moves the legend with it or breaks the build.
+ * `tokens.js` moves the legend and the Stats chart with it or breaks the build.
  *
  * Written as an explicit ladder over the destructured limits for exactly the
  * reason `depthBand` is: destructuring ties this to five limits at compile time,

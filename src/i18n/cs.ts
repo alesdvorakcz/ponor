@@ -227,12 +227,6 @@ export const cs = {
       coverage_few: '{{onMapCount}} ze {{count, figure}}',
       coverage_many: '{{onMapCount}} z {{count, figure}}',
       coverage_other: '{{onMapCount}} z {{count, figure}}',
-      today: 'Dnes',
-      yesterday: 'Včera',
-      daysAgo_one: 'před {{count, figure}} dnem',
-      daysAgo_few: 'před {{count, figure}} dny',
-      daysAgo_many: 'před {{count, figure}} dne',
-      daysAgo_other: 'před {{count, figure}} dny',
       decimalSeparator: ',',
     },
 
@@ -364,12 +358,7 @@ export const cs = {
       rmvWindow_few: 'Průměr z posledních {{count, figure}} ponorů se zaznamenaným plynem.',
       rmvWindow_many: 'Průměr z posledních {{count, figure}} ponoru se zaznamenaným plynem.',
       rmvWindow_other: 'Průměr z posledních {{count, figure}} ponorů se zaznamenaným plynem.',
-      groupLogbook: 'Deník',
-      groupPlaces: 'Místa',
       groupGas: 'Plyn',
-      /** *Aktuálnost* — how current a diver's practice is, which is what §3's "currency" means
-       * and what a Czech instructor calls it. Not *měna*. */
-      groupCurrency: 'Aktuálnost',
       dives: 'Ponory',
       underwater: 'Pod vodou',
       deepest: 'Nejhlubší',
@@ -377,7 +366,35 @@ export const cs = {
       countries: 'Země',
       rmv: 'RMV',
       trend: 'Trend',
-      lastDive: 'Poslední ponor',
+      allTime: 'Celkově',
+      avgDepth: 'Prům. hloubka',
+      byBand: 'Ponory podle hloubky',
+      byCountry: 'Ponory podle zemí',
+      since: 'od {{date}}',
+      lastDiveToday: 'poslední ponor dnes',
+      lastDiveYesterday: 'poslední ponor včera',
+      lastDiveDaysAgo_one: 'poslední ponor před {{count, figure}} dnem',
+      lastDiveDaysAgo_few: 'poslední ponor před {{count, figure}} dny',
+      lastDiveDaysAgo_many: 'poslední ponor před {{count, figure}} dne',
+      lastDiveDaysAgo_other: 'poslední ponor před {{count, figure}} dny',
+      countryDives_one: 'ponor',
+      countryDives_few: 'ponory',
+      countryDives_many: 'ponoru',
+      countryDives_other: 'ponorů',
+      noMaxDepth_one: '{{count, figure}} ponor nemá zapsanou max. hloubku.',
+      noMaxDepth_few: '{{count, figure}} ponory nemají zapsanou max. hloubku.',
+      noMaxDepth_many: '{{count, figure}} ponoru nemá zapsanou max. hloubku.',
+      noMaxDepth_other: '{{count, figure}} ponorů nemá zapsanou max. hloubku.',
+      noCountry_one:
+        '{{count, figure}} ponor zatím nemá zemi. Země pocházejí z lokalit ve sdíleném katalogu.',
+      noCountry_few:
+        '{{count, figure}} ponory zatím nemají zemi. Země pocházejí z lokalit ve sdíleném katalogu.',
+      noCountry_many:
+        '{{count, figure}} ponoru zatím nemá zemi. Země pocházejí z lokalit ve sdíleném katalogu.',
+      noCountry_other:
+        '{{count, figure}} ponorů zatím nemá zemi. Země pocházejí z lokalit ve sdíleném katalogu.',
+      /** Screen-reader label of one depth-band row: the range, then its dive count. */
+      bandRow: '{{range}}: {{dives}}',
       nothingLogged: 'Zatím není co počítat. Zaznamenejte ponor a tohle se vyplní samo.',
       countriesUnknown:
         'Země pocházejí z lokalit ve sdíleném katalogu. Vyberte nebo přidejte lokalitu u ponoru a její země se sem započítá.',

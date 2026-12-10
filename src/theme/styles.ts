@@ -208,6 +208,20 @@ export function liftedBottomInset(safeAreaBottom: number, gap: number, keyboardS
 export const RMV_SPARK_STEPS = 6;
 
 /**
+ * **How many cells a depth-band bar is divided into** (`DepthBandChart`,
+ * components/DepthBandChart.tsx) — `RMV_SPARK_STEPS`'s twin, for the same reason and exported
+ * for the same one: the component counts the painted cells, the sheet sizes the track they sit
+ * in, and those two are one fact.
+ *
+ * A bar's length is the **count** of one sheet-defined cell (`statsBandCell`), never a width
+ * composed at render: an inline `{ width: count / max * 100 }` is the data-sized style
+ * `unexpectedGraphics` reports and §4.1 refuses. The busiest band fills every cell and a band
+ * with any dives at all gets at least one, so a band that was dived in never looks like one
+ * that was not. Twenty-four is enough for a shape beside a figure that carries the exact count.
+ */
+export const BAND_BAR_STEPS = 24;
+
+/**
  * **How tall the dive profile's plot is, in points** (`DepthProfile`,
  * components/DepthProfile.tsx) — the one number the sheet and the drawing both have to agree
  * on, and `RMV_SPARK_STEPS` above is exported for exactly the same reason.
@@ -2358,25 +2372,27 @@ function build(scheme: ColorScheme) {
     // screen.
     mapSheetList: {},
     // ------------------------------------------------------------------------------------
-    // The Stats tab (StatsScreen.tsx — DESIGN.md §3's Stats bullet, M3a)
+    // The Stats tab (StatsScreen.tsx — DESIGN.md §3's Stats bullet, M3a; the canvas's screen 13
+    // since #4)
     // ------------------------------------------------------------------------------------
     //
-    // **Almost nothing is here, and that is the finding rather than an omission.** §3 asks for
-    // *"counters first"*, and a counter is a label and a figure — which is §0.6's row, already
-    // written twice over: the dive detail's `detailRow` and the form's `formField`. This screen
-    // is a column of those under cluster labels, so it reads the existing definitions
-    // (`formField`, `formFieldRow`, `formFieldLabel`) exactly as Settings does, for the reason
-    // Settings records: "only the keys below are its own, and each is a thing the others have
-    // no equivalent of." §0.6's instruction for this screen was "do not invent a card", and a
-    // fourth vocabulary for a label beside a number would have been one.
+    // **Two vocabularies, one per kind of figure.** M3a built this screen as a column of §0.6's
+    // rows under cluster labels, reading `formField`, `formFieldRow` and `formFieldLabel` exactly
+    // as Settings does, to a brief of "do not invent a card". #4 retired that brief: the owner's
+    // canvas draws the logbook's figures as tiles, so the keys from `statsLine` down are this
+    // screen's own (DESIGN.md §0.6 lists them, §10 records the change). The Gas group kept the
+    // rows — a tile is one figure about the period, a Gas row one about the last dives with gas —
+    // so the keys from here to `rmvSparkCell` (the scroll, the title, the Gas group's heading and
+    // figure, the captions every sentence on the screen shares, and the sparkline) are M3a's and
+    // M3d's, unchanged.
     //
-    // **No colour anywhere on it, including the deepest-dive figure** (§0.1, and §10 has now
-    // ruled it twice — M1l's summary line and M2n's map pins). Every figure on this screen is
-    // an aggregate over a set of dives, and no single depth band is true of a set; the deepest
-    // dive is a real depth, but the row it sits in is a row *about the logbook*, beside `Dives`
-    // and `Underwater`, and colouring one row of a column of totals would make hue mean "this
-    // one happens to be a depth". The palette lives where it always does — on the dive rows,
-    // one screen over.
+    // **Colour on the band bars and nowhere else** (§0.1). Every figure on this screen is an
+    // aggregate over a set of dives, and no single depth band is true of a set (§10 has ruled it
+    // for M1l's summary line and M2n's map pins), so the Deepest and Avg depth tiles stay ink: the
+    // deepest dive is a real depth, but its tile is about the period, beside `Dives` and
+    // `Underwater`, and colouring it would make hue mean "this one happens to be a depth". A band
+    // bar is different — every dive it counts is in its band — so it takes the band's colour,
+    // composed onto `statsBandCell` at the call site (`DepthBandChart`).
     statsScroll: rowScroll,
     // **`rowScrollContent`'s gap without its `paddingTop`, and that is not a tidy-up.** This
     // screen has branches that draw no scroll at all — a failed read, and a read that has not
@@ -2415,12 +2431,13 @@ function build(scheme: ColorScheme) {
     },
     // A counter's figure, in the row's trailing slot — `rowValueMono`, i.e. §0.6's "figures in
     // mono... with tabular figures", which is what makes a column of totals line up on the
-    // decimal point. Every value on this screen is a figure, so unlike the detail and the form
+    // decimal point. Only the Gas rows use it now (the tiles above have their own figure
+    // style). Every value on this screen is a figure, so unlike the detail and the form
     // there is no sans-faced sibling to choose between at the call site: there is nothing here
     // a diver typed.
     //
-    // `flexShrink: 1` so a long value ("96 h 12 min", or Czech's own longer spelling of "down
-    // from 16.1 l/min") gives way rather than pushing its label off the row — §0.5.
+    // `flexShrink: 1` so a long value (Czech's own longer spelling of "down from 16.1 l/min")
+    // gives way rather than pushing its label off the row — §0.5.
     statsValue: {
       ...rowValueMono,
       flexShrink: 1,
@@ -2435,12 +2452,12 @@ function build(scheme: ColorScheme) {
     // RmvSparkline.tsx). One bar per dive in the window the figure is averaged over, oldest at
     // the leading edge, in the middle of the row the label and the figure already occupy.
     //
-    // **Not a card and not a panel** (§0.6, which asked this screen not to invent one): these
-    // three keys add a shape to `formFieldRow`, the row the whole screen is built from, and
-    // nothing about the row changes when they are drawn — `rmvSparkline`'s height is
-    // `RMV_SPARK_STEPS` cells whatever the data, so the row's 48 dp floor is never what is
-    // holding it open and a logbook that gains its first gas dive does not move the rows
-    // beneath it.
+    // **Not a card and not a panel**: these three keys add a shape to `formFieldRow`, the row
+    // the Gas group is built from (the screen's tiles are #4's, for the figures about a period;
+    // the RMV is about the last dives with gas, and stays a row), and nothing about the row
+    // changes when they are drawn — `rmvSparkline`'s height is `RMV_SPARK_STEPS` cells whatever
+    // the data, so the row's 48 dp floor is never what is holding it open and a logbook that
+    // gains its first gas dive does not move the rows beneath it.
     //
     // `marginStart: 'auto'` is what puts the shape **against the figure** rather than adrift
     // in the middle of the row: `formFieldRow` is `space-between`, so with three children the
@@ -2474,6 +2491,190 @@ function build(scheme: ColorScheme) {
       width: 5,
       height: RMV_SPARK_CELL,
       backgroundColor: theme.fgMuted,
+    },
+    // **The Stats tab's year-by-year screen** (#4): a line under the title, year chips, tiles, a
+    // count per depth band and a country list. Built from the tokens and shared definitions
+    // above; the measures are the design board's *New values to tokenise*.
+    //
+    // The line under the title (the currency, and the refresher): mono, muted, 5 under the
+    // title as the board sets it. Sentences under a figure keep `statsCaption`'s treatment
+    // instead.
+    statsLine: {
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      color: theme.fgMuted,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 5,
+    },
+    // The year chips. A chip is the 48 dp target (§0.5) around a 36 pill — the day strip's
+    // split — so `statsChip` is the pressable and `statsChipPill` the thing seen. The pill is
+    // `valuePill`'s shape, `surface` at rest and `selectedFill` when chosen; the label is
+    // `actionPillLabel`, `selectedInk` when chosen. The row starts 8 below the line (the
+    // board's header padding).
+    // The chip row: *All time* pinned at the content column's leading edge, the years in a
+    // sideways scroll beside it (board b4: "All time never scrolls away"). The scroll starts the
+    // chips' own gap (8) after All time, so a year passes out of sight there — clipped on the
+    // ground, never sliding under the pinned chip — and runs on to the screen's edge; scrolled
+    // to the end, the oldest year rests on the column's trailing inset.
+    statsChipRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingLeft: CONTENT_INSET,
+      paddingTop: 8,
+    },
+    statsChipYears: { flex: 1, marginLeft: 8 },
+    statsChipYearsContent: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingRight: CONTENT_INSET,
+    },
+    statsChip: {
+      minHeight: 48,
+      minWidth: 48,
+      justifyContent: 'center',
+    },
+    statsChipPill: {
+      minHeight: 36,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 14,
+      borderRadius: 999,
+      backgroundColor: theme.surface,
+    },
+    statsChipPillChosen: selectedFill,
+    statsChipLabel: actionPillLabel,
+    statsChipLabelChosen: selectedInk,
+    // The tiles: rows of equal cards on `surface`, the figure in mono and its unit beside it in
+    // the sans face. Ink, not depth colour — a tile's depth is an aggregate (§0.1, §10).
+    statsTiles: {
+      gap: 12,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 8,
+    },
+    statsTileRow: {
+      flexDirection: 'row',
+      gap: 12,
+    },
+    statsTile: {
+      flex: 1,
+      backgroundColor: theme.surface,
+      borderRadius: 12,
+      padding: 16,
+      gap: 6,
+    },
+    statsTileLabel: {
+      fontFamily: fonts.mono,
+      fontSize: 10.5,
+      color: theme.fgMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 1.5,
+    },
+    statsTileFigure: {
+      fontFamily: fonts['mono-medium'],
+      fontSize: 20,
+      fontVariant: ['tabular-nums'],
+      color: theme.fg,
+    },
+    statsTileUnit: {
+      fontFamily: fonts.sans,
+      fontSize: 13.5,
+      color: theme.fgMuted,
+    },
+    // A band's row: range, bar, count. The bar is `BAND_BAR_STEPS` equal cells in a track; a
+    // painted one takes the band's colour composed at the call site (`DepthLegend`'s rule — the
+    // colour depends on the band as well as the scheme), the rest stay clear. The first and last
+    // painted cells round the bar's ends.
+    statsBandRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: CONTENT_INSET,
+      paddingVertical: 6,
+    },
+    statsBandLabel: {
+      minWidth: 58,
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      color: theme.fgMuted,
+    },
+    statsBandTrack: {
+      flex: 1,
+      flexDirection: 'row',
+      height: 8,
+    },
+    statsBandCell: {
+      flex: 1,
+      height: 8,
+    },
+    statsBandCellFirst: {
+      borderTopStartRadius: 999,
+      borderBottomStartRadius: 999,
+    },
+    statsBandCellLast: {
+      borderTopEndRadius: 999,
+      borderBottomEndRadius: 999,
+    },
+    statsBandCount: {
+      minWidth: 26,
+      textAlign: 'right',
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      fontVariant: ['tabular-nums'],
+      color: theme.fg,
+    },
+    // A country's row: the name in the sans face, its dive count in mono, and what follows
+    // smaller and muted. `hairlineRow`'s 48 floor and top rule, as the Gas rows below it have —
+    // the list is rows on the column's hairlines, not cards.
+    statsCountryRow: {
+      ...hairlineRow,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      paddingVertical: 12,
+    },
+    // The rule that closes the list when a caption follows it (the dives with no country), so
+    // the sentence sits under the list rather than inside its last row.
+    statsCountryRule: {
+      borderTopWidth: hairlineRow.borderTopWidth,
+      borderTopColor: hairlineRow.borderTopColor,
+    },
+    statsCountryName: {
+      flexShrink: 1,
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      color: theme.fg,
+    },
+    // `flexShrink: 1` and right-aligned so that at a large text size, or in Czech's longer
+    // "68 ponorů · nejhlubší 41,2 m", the figure wraps inside its own block rather than taking
+    // the row and leaving the name no room (§0.5: labels wrap, never vanish).
+    statsCountryCount: {
+      flexShrink: 1,
+      textAlign: 'right',
+      fontFamily: fonts.mono,
+      fontSize: 15,
+      fontVariant: ['tabular-nums'],
+      color: theme.fg,
+    },
+    statsCountryRest: {
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      color: theme.fgMuted,
+    },
+    // `statsSectionTitle`'s label with the clearances this screen's sections take: 18 above and
+    // 8 below the bands, 24 above and 6 below the countries.
+    statsSectionLabel: {
+      ...clusterLabel,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 18,
+      paddingBottom: 8,
+    },
+    statsSectionLabelCountries: {
+      ...clusterLabel,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 24,
+      paddingBottom: 6,
     },
     // ------------------------------------------------------------------------------------
     // The search screen (SearchScreen.tsx — DESIGN.md §3, measured off iOS 26 Messages)

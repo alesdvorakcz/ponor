@@ -125,7 +125,10 @@ function isDeviceGeometry(entry: unknown): boolean {
  *
  * Added for M1h's first-run legend (`DepthLegend.tsx`), the one place in Ponor where a depth
  * colour appears without a dive under it. Before it, every depth colour in the app landed on
- * `Text` — which this guard has never inspected — so the case had simply never arisen.
+ * `Text` — which this guard has never inspected — so the case had simply never arisen. Since #4
+ * it has a second caller: the Stats tab's band bars (`DepthBandChart.tsx`), whose painted cells
+ * are `View`s in their band's colour. Their *length* is still not inline — it is a count of
+ * sheet-defined cells (`BAND_BAR_STEPS`) — so nothing here was widened for them.
  */
 const DEPTH_PAINT_KEYS: readonly string[] = ['backgroundColor', 'color'];
 

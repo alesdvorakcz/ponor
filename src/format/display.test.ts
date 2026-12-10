@@ -70,7 +70,6 @@ import {
   formatRmv,
   formatRmvTrend,
   formatRmvWindow,
-  formatDaysSince,
   formatFeature,
   formatSalinity,
   formatSuit,
@@ -86,6 +85,11 @@ import {
   formatSurfaceInterval,
   formatTemperature,
   formatTimeUnderwater,
+  formatTimeUnderwaterParts,
+  formatStatsLine,
+  formatCountryRest,
+  formatNoMaxDepth,
+  formatNoCountry,
   formatTimeRange,
   formatVolume,
   formatWaterBody,
@@ -723,28 +727,6 @@ describe('formatRmvWindow', () => {
   // small one. Without those words the sentence is false for almost every logbook.
   it('says which dives it means', () => {
     expect(formatRmvWindow(5)).toContain('with gas recorded');
-  });
-});
-
-/**
- * §3's currency, as the diver reads it. The two special cases exist because "0 days ago" reads
- * as a bug and "1 days ago" as one too; everything past them reads perfectly well as itself.
- */
-describe('formatDaysSince', () => {
-  it('gives today and yesterday words, and everything else a count', () => {
-    expect(formatDaysSince(0)).toBe('Today');
-    expect(formatDaysSince(1)).toBe('Yesterday');
-    expect(formatDaysSince(2)).toBe('2 days ago');
-    expect(formatDaysSince(412)).toBe('412 days ago');
-  });
-
-  // A negative span is refused rather than drawn: `currency` cannot produce one — it passes over
-  // a dive dated ahead of today — and "in 3 days ago" is worse than no line at all.
-  it('refuses a span that has not happened, and anything unreadable', () => {
-    expect(formatDaysSince(-1)).toBeNull();
-    expect(formatDaysSince(null)).toBeNull();
-    expect(formatDaysSince(Number.NaN)).toBeNull();
-    expect(formatDaysSince(Number.POSITIVE_INFINITY)).toBeNull();
   });
 });
 
@@ -2612,5 +2594,109 @@ describe('formatCreditLine', () => {
     expect(line(1)).toBe('Prozkoumáno 1. 12. 2026 · 1 zdroj. Texty jsou vlastními slovy Ponoru.');
     expect(line(3)).toBe('Prozkoumáno 1. 12. 2026 · 3 zdroje. Texty jsou vlastními slovy Ponoru.');
     expect(line(7)).toBe('Prozkoumáno 1. 12. 2026 · 7 zdrojů. Texty jsou vlastními slovy Ponoru.');
+  });
+});
+
+// The words of the Stats screen (#4): the line under the title, the split time figure, a country
+// row's muted part and the two sentences that say what a list leaves out.
+describe('formatStatsLine', () => {
+  it('joins the first dive and the days since the last with the middot', () => {
+    expect(formatStatsLine('2019-06-14', 12)).toBe('since 14 Jun 2019 · last dive 12 days ago');
+  });
+  it('gives today and yesterday words', () => {
+    expect(formatStatsLine('2019-06-14', 0)).toBe('since 14 Jun 2019 · last dive today');
+    expect(formatStatsLine('2019-06-14', 1)).toBe('since 14 Jun 2019 · last dive yesterday');
+  });
+  it('keeps whichever half it has, and is null with neither', () => {
+    expect(formatStatsLine(null, 3)).toBe('last dive 3 days ago');
+    expect(formatStatsLine('2019-06-14', null)).toBe('since 14 Jun 2019');
+    expect(formatStatsLine(null, null)).toBeNull();
+  });
+  it('counts days all the way up rather than switching to months', () => {
+    expect(formatStatsLine(null, 412)).toBe('last dive 412 days ago');
+  });
+  // A negative span is refused rather than drawn: `currency` cannot produce one — it passes over
+  // a dive dated ahead of today — and "last dive in 3 days ago" is worse than no half at all.
+  it('refuses a span that has not happened, and anything unreadable', () => {
+    for (const days of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(formatStatsLine('2019-06-14', days)).toBe('since 14 Jun 2019');
+      expect(formatStatsLine(null, days)).toBeNull();
+    }
+  });
+  it('reads in Czech', () => {
+    setActiveLanguage('cs');
+    try {
+      expect(formatStatsLine('2019-06-14', 12)).toBe('od 14. 6. 2019 · poslední ponor před 12 dny');
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+});
+
+describe('formatTimeUnderwaterParts', () => {
+  it('splits a career total into value and unit', () => {
+    expect(formatTimeUnderwaterParts(5772)).toEqual([
+      { value: '96', unit: 'h' },
+      { value: '12', unit: 'min' },
+    ]);
+    expect(formatTimeUnderwaterParts(47)).toEqual([{ value: '47', unit: 'min' }]);
+    expect(formatTimeUnderwaterParts(120)).toEqual([{ value: '2', unit: 'h' }]);
+  });
+  it('is null for nothing, a negative or NaN', () => {
+    expect(formatTimeUnderwaterParts(null)).toBeNull();
+    expect(formatTimeUnderwaterParts(-1)).toBeNull();
+    expect(formatTimeUnderwaterParts(Number.NaN)).toBeNull();
+  });
+  it('joins back into exactly what formatTimeUnderwater says', () => {
+    for (const minutes of [0, 1, 47, 59, 60, 61, 120, 1340, 5772]) {
+      const parts = formatTimeUnderwaterParts(minutes) ?? [];
+      expect(parts.map((p) => `${p.value} ${p.unit}`).join(' ')).toBe(formatTimeUnderwater(minutes));
+    }
+  });
+});
+
+describe('formatCountryRest', () => {
+  const row = (dives: number, deepestM: number | null) => ({ code: 'CZ', dives, deepestM });
+  it('says the noun and the deepest depth', () => {
+    expect(formatCountryRest(row(68, 41.2), 'metric')).toBe('dives · deepest 41.2 m');
+    expect(formatCountryRest(row(1, 41.2), 'metric')).toBe('dive · deepest 41.2 m');
+  });
+  it('drops the depth when none was recorded', () => {
+    expect(formatCountryRest(row(68, null), 'metric')).toBe('dives');
+  });
+  it('declines the noun in Czech', () => {
+    setActiveLanguage('cs');
+    try {
+      expect(formatCountryRest(row(3, 41.2), 'metric')).toBe('ponory · nejhlubší 41,2 m');
+      expect(formatCountryRest(row(5, 41.2), 'metric')).toBe('ponorů · nejhlubší 41,2 m');
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+});
+
+describe('formatNoMaxDepth and formatNoCountry', () => {
+  it('say what a list leaves out in English', () => {
+    expect(formatNoMaxDepth(1)).toBe('1 dive records no max depth.');
+    expect(formatNoMaxDepth(2)).toBe('2 dives record no max depth.');
+    expect(formatNoCountry(1)).toBe(
+      '1 dive has no country yet. Countries come from sites in the shared catalogue.',
+    );
+    expect(formatNoCountry(8)).toBe(
+      '8 dives have no country yet. Countries come from sites in the shared catalogue.',
+    );
+  });
+  it('decline in Czech', () => {
+    setActiveLanguage('cs');
+    try {
+      expect(formatNoMaxDepth(1)).toBe('1 ponor nemá zapsanou max. hloubku.');
+      expect(formatNoMaxDepth(3)).toBe('3 ponory nemají zapsanou max. hloubku.');
+      expect(formatNoMaxDepth(5)).toBe('5 ponorů nemá zapsanou max. hloubku.');
+      expect(formatNoCountry(1)).toBe('1 ponor zatím nemá zemi. Země pocházejí z lokalit ve sdíleném katalogu.');
+      expect(formatNoCountry(3)).toBe('3 ponory zatím nemají zemi. Země pocházejí z lokalit ve sdíleném katalogu.');
+      expect(formatNoCountry(5)).toBe('5 ponorů zatím nemá zemi. Země pocházejí z lokalit ve sdíleném katalogu.');
+    } finally {
+      setActiveLanguage('en');
+    }
   });
 });
