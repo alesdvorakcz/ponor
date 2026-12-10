@@ -4064,8 +4064,11 @@ function build(scheme: ColorScheme) {
       ...hairlineRow,
       marginTop: 22,
       paddingVertical: 12,
-      gap: 2,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
     },
+    fillFullFormText: { flex: 1, gap: 2 },
     fillFullFormTitle: {
       ...rowLabel,
       color: theme.fg,

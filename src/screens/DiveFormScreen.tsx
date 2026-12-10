@@ -37,6 +37,7 @@ import { FocusChainProvider } from '../components/FocusChain';
 import { RevealingScrollView } from '../components/FormReveal';
 import { FormGroup } from '../components/FormGroup';
 import { OptionChips } from '../components/OptionChips';
+import { RowMark } from '../components/RowMark';
 import { RatingDot, filledDotCount } from '../components/RatingDots';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { getDiveSite } from '../db/catalogue';
@@ -114,6 +115,7 @@ import { backToDives } from '../navigation/leaveScreen';
 import { openPlacePicker, type DiveContext, type PlacePick } from '../navigation/placePick';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { resolveScheme } from '../theme/resolve';
+import { pressedStyle } from '../theme/pressed';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import {
@@ -3621,13 +3623,16 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
         {/* A text row on the form's hairline, not a card: it changes the page in place rather than
             going anywhere, and the words say so. Announced as one sentence, title then note. */}
         <Pressable
-          style={styles.fillFullForm}
+          style={pressedStyle(styles, 'row', styles.fillFullForm)}
           onPress={openFullForm}
           accessibilityRole="button"
           accessibilityLabel={`${t('unfinished.fullForm')}, ${t('unfinished.fullFormNote')}`}
         >
-          <Text style={styles.fillFullFormTitle}>{t('unfinished.fullForm')}</Text>
-          <Text style={styles.fillFullFormNote}>{t('unfinished.fullFormNote')}</Text>
+          <View style={styles.fillFullFormText}>
+            <Text style={styles.fillFullFormTitle}>{t('unfinished.fullForm')}</Text>
+            <Text style={styles.fillFullFormNote}>{t('unfinished.fullFormNote')}</Text>
+          </View>
+          <RowMark kind="fold" scheme={scheme} />
         </Pressable>
       </View>
     );

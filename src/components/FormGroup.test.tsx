@@ -322,3 +322,16 @@ it('lets a screen reader hear the folded values, only while the group is closed'
   expect(headerOf(await render(group(true, 'from the site'))).props.accessibilityHint).toBeUndefined();
   expect(headerOf(await renderGroup()).props.accessibilityHint).toBeUndefined();
 });
+
+it('turns the header’s fold mark when open, through RowMark', async () => {
+  const t = await render(<FormGroup title="Conditions" scheme="light" expanded={false} onToggle={() => {}}>
+      <Text>{CHILD}</Text>
+    </FormGroup>);
+  const styles = makeStyles('light');
+  const fold = () => t.getByTestId('row-mark-fold', { includeHiddenElements: true });
+  expect([fold().props.style].flat(5)).not.toContain(styles.disclosureChevronExpanded);
+  await t.rerender(<FormGroup title="Conditions" scheme="light" expanded onToggle={() => {}}>
+      <Text>{CHILD}</Text>
+    </FormGroup>);
+  expect([fold().props.style].flat(5)).toContain(styles.disclosureChevronExpanded);
+});

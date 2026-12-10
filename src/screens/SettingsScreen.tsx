@@ -8,6 +8,7 @@ import { AccountOfferCard } from '../components/AccountOfferCard';
 import { GearGlyph } from '../components/ConditionIcon';
 import { FormField } from '../components/FormField';
 import { OptionChips } from '../components/OptionChips';
+import { RowMark } from '../components/RowMark';
 import {
   deleteAccount,
   startOver,
@@ -58,6 +59,7 @@ import { pickImportFiles } from '../platform/pickImportFiles';
 import { shareTextFile } from '../platform/shareFile';
 import { certificationsUnreadable } from './CertificationScreen';
 import { resolveScheme } from '../theme/resolve';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 
@@ -1165,7 +1167,7 @@ export default function SettingsScreen() {
               item* above it is a full-ink action. */}
           {retiredGear.length > 0 && (
             <Pressable
-              style={styles.formField}
+              style={pressedStyle(styles, 'row', styles.formField)}
               onPress={() => setRetiredGearShown((shown) => !shown)}
               accessibilityRole="button"
               accessibilityState={{ expanded: retiredGearShown }}
@@ -1175,7 +1177,7 @@ export default function SettingsScreen() {
                 <Text style={styles.settingsGearRetiredLabel}>
                   {t('settings.gearRetired', { count: retiredGear.length })}
                 </Text>
-                <View style={[styles.disclosureChevron, retiredGearShown && styles.disclosureChevronExpanded]} />
+                <RowMark kind="fold" open={retiredGearShown} scheme={scheme} />
               </View>
             </Pressable>
           )}

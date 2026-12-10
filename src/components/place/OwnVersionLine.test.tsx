@@ -157,3 +157,13 @@ describe('the opened words', () => {
     expect(publicPositionLine({ latitude: 43.0512, longitude: 16.2048 }, none, 'metric')).toBe('public 43.05120, 16.20480');
   });
 });
+
+describe('the fold mark', () => {
+  it('draws its chevron through RowMark and turns it when open', async () => {
+    await line();
+    const fold = () => screen.getByTestId('row-mark-fold', { includeHiddenElements: true });
+    expect([fold().props.style].flat(5)).not.toContain(makeStyles('light').disclosureChevronExpanded);
+    await fireEvent.press(screen.getByRole('button'));
+    expect([fold().props.style].flat(5)).toContain(makeStyles('light').disclosureChevronExpanded);
+  });
+});

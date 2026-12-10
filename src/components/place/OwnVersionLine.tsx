@@ -7,8 +7,10 @@ import { type OwnField, type OwnFieldState } from '../../domain/ownVersion';
 import { formatCoordinates, formatDistance, NO_FIGURE } from '../../format/display';
 import { type UnitSystem } from '../../format/units';
 import { t } from '../../i18n';
+import { pressedStyle } from '../../theme/pressed';
 import { makeStyles, OWN_VERSION_HIT_SLOP, OWN_VERSION_HIT_SLOP_UNDER_CONTROL } from '../../theme/styles';
 import { type ColorScheme } from '../../theme/tokens';
+import { RowMark } from '../RowMark';
 
 /** The state alone — *yours*, *yours · waiting for approval*, the position in its own words. */
 function stateWords(field: OwnField, state: OwnFieldState): string {
@@ -89,7 +91,7 @@ export function OwnVersionLine({
   return (
     <View style={styles.ownVersionLine}>
       <Pressable
-        style={styles.ownVersionRow}
+        style={pressedStyle(styles, 'row', styles.ownVersionRow)}
         hitSlop={underControl ? OWN_VERSION_HIT_SLOP_UNDER_CONTROL : OWN_VERSION_HIT_SLOP}
         onPress={() => setOpen((shown) => !shown)}
         accessibilityRole="button"
@@ -99,7 +101,7 @@ export function OwnVersionLine({
         <Text style={styles.ownVersionState}>{words}</Text>
         <View style={styles.ownVersionControl}>
           <Text style={styles.ownVersionControlLabel}>{t('ownVersion.public')}</Text>
-          <View style={[styles.disclosureChevron, open && styles.disclosureChevronExpanded]} />
+          <RowMark kind="fold" open={open} scheme={scheme} />
         </View>
       </Pressable>
       {open && <Text style={styles.ownVersionPublic}>{publicText}</Text>}

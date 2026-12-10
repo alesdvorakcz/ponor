@@ -14,6 +14,7 @@ import { CarriedMark } from '../components/CarriedMark';
 import { FieldLabel } from '../components/FieldLabel';
 import { fieldInfoTitle, useInfoSheet } from '../components/InfoSheet';
 import { OptionChips } from '../components/OptionChips';
+import { RowMark } from '../components/RowMark';
 import {
   BACK_GAS_SIZES,
   STAGE_SIZES,
@@ -40,6 +41,7 @@ import {
 } from '../format/display';
 import { displayValueFor, type UnitSystem } from '../format/units';
 import { t } from '../i18n';
+import { pressedStyle } from '../theme/pressed';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import type { CarryOverControls, FormControl } from './DiveFormScreen';
@@ -652,7 +654,7 @@ function CylinderSummaryRow({
   const sheet = useInfoSheet();
   return (
     <Pressable
-      style={styles.formField}
+      style={pressedStyle(styles, 'row', styles.formField)}
       onPress={() => onToggle(!expanded)}
       accessibilityRole="button"
       accessibilityLabel={t('field.labelValue', { label, value })}
@@ -672,7 +674,7 @@ function CylinderSummaryRow({
           <Text style={muted ? styles.formCylinderValueMuted : styles.formCylinderValue}>{value}</Text>
           {caption !== null && <Text style={styles.formValueCaption}>{caption}</Text>}
         </View>
-        <View style={[styles.disclosureChevron, expanded && styles.disclosureChevronExpanded]} />
+        <RowMark kind="fold" open={expanded} scheme={scheme} />
       </View>
     </Pressable>
   );
@@ -763,7 +765,7 @@ function ExtraCylinderBlock(props: {
   return (
     <>
       <Pressable
-        style={styles.formCylinderHead}
+        style={pressedStyle(styles, 'row', styles.formCylinderHead)}
         onPress={() => setExpanded(!expanded)}
         accessibilityRole="button"
         accessibilityLabel={t('field.labelValue', { label: roleText, value: shown })}
@@ -779,7 +781,7 @@ function ExtraCylinderBlock(props: {
         >
           {shown}
         </Text>
-        <View style={[styles.disclosureChevron, expanded && styles.disclosureChevronExpanded]} />
+        <RowMark kind="fold" open={expanded} scheme={scheme} />
       </Pressable>
       {expanded && (
         <>
