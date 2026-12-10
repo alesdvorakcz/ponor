@@ -57,6 +57,8 @@ export function DateTimeField({ label, info, value, onChange, mode, scheme, onCl
   // target so the whole value area is tappable — and carries no colour of its own.
   // `colorScheme` is the exception that earns its place: it is what makes the browser render
   // its *own* calendar and clock chrome dark, and without it a dark app opens a white picker.
+  // Empty, the browser still draws its own `dd/mm/yyyy` hint: a date input takes no placeholder, so
+  // drawing *Not set* over it is #140's.
   const picked: TextStyle =
     StyleSheet.flatten(recorded ? styles.formFieldPickerText : styles.formFieldPickerTextUnset) ?? {};
   const { color, fontFamily, fontSize, fontVariant } = picked;

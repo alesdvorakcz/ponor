@@ -2889,7 +2889,9 @@ describe('what a press does, and the acts as pills (#5)', () => {
     for (const label of ACT_LABELS) {
       const button = actRow(t, label);
       expect(`${label}: ${String(button.props.accessibilityState.disabled)}`).toBe(`${label}: true`);
-      expect(button.queryAll((n: any) => n.type === 'Text')[0]!.props.style).toBe(styles.outlinePillLabelQuiet);
+      // The whole pill dims, whatever its words are.
+      const pill = button.queryAll((n: any) => n.type === 'Text')[0]!.parent!;
+      expect(pill.props.style).toContain(styles.outlinePillDisabled);
     }
     // The busy word follows the pressed pill, in the same row.
     const kids = actRow(t, 'Export as CSV').parent!.children as any[];

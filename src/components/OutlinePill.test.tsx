@@ -40,16 +40,41 @@ it('mutes its words when it destroys', async () => {
   );
 });
 
-it('mutes and refuses while disabled', async () => {
+it('dims as a whole and refuses while disabled', async () => {
   const onPress = jest.fn();
   await render(
     <OutlinePill label="Save" disabled onPress={onPress} scheme="dark" />,
   );
-  expect(flat(screen.getByText('Save').props.style).color).toBe(theme.fgMuted);
   const button = screen.getByRole('button', { name: 'Save' });
   await fireEvent.press(button);
   expect(onPress).not.toHaveBeenCalled();
   expect(button.props.accessibilityState).toMatchObject({ disabled: true });
+});
+
+// The three looks a pill can have apart from pressed: a disabled destroying pill must not read as an enabled one.
+it('tells an enabled destroying, a disabled destroying and a disabled plain pill apart', async () => {
+  const look = async (props: { destroys?: boolean; disabled?: boolean }) => {
+    await render(<OutlinePill label="Act" onPress={() => {}} scheme="dark" {...props} />);
+    const text = screen.getByText('Act');
+    const pill = text.parent as unknown as { props: { style: unknown } };
+    const looks = { color: flat(text.props.style).color, opacity: flat(pill.props.style).opacity };
+    await screen.unmount();
+    return looks;
+  };
+  expect(await look({ destroys: true })).toEqual({ color: theme.fgMuted, opacity: undefined });
+  expect(await look({ destroys: true, disabled: true })).toEqual({ color: theme.fgMuted, opacity: 0.4 });
+  expect(await look({ disabled: true })).toEqual({ color: theme.fg, opacity: 0.4 });
+});
+
+it('shows no pressed fill while disabled', async () => {
+  await render(<OutlinePill label="Off" disabled onPress={() => {}} scheme="dark" />);
+  await fireEvent(screen.getByRole('button', { name: 'Off' }), 'responderGrant', {
+    persist: () => {},
+    nativeEvent: {},
+    touchHistory: { touchBank: [] },
+  });
+  const pill = screen.getByText('Off').parent as unknown as { props: { style: unknown } };
+  expect(flat(pill.props.style).backgroundColor).toBeUndefined();
 });
 
 it('presses', async () => {

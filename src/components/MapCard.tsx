@@ -2,6 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, Text, View } from 'react-native';
 
 import { t } from '../i18n';
+import { SHOW_ON_MAP_MARK } from '../platform/showOnMap';
 import { pressedStyle } from '../theme/pressed';
 import { themeFor } from '../theme/resolve';
 import { type Styles } from '../theme/styles';
@@ -57,7 +58,7 @@ export function MapCard({
       </View>
       {/* 10 after the words, not 22: the card's own gap taken back (#5). */}
       <View style={styles.rowMarkAfterGap}>
-        <RowMark kind="page" scheme={scheme} />
+        <RowMark kind={SHOW_ON_MAP_MARK} scheme={scheme} />
       </View>
     </Pressable>
   );

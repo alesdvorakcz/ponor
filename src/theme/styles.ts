@@ -5008,6 +5008,8 @@ function build(scheme: ColorScheme) {
     outlinePillShape: { ...outlinePill, flexDirection: 'row' },
     outlinePillLabelBoxed: outlinePillLabel,
     outlinePillLabelQuiet: { ...outlinePillLabel, color: theme.fgMuted },
+    // A disabled pill dims whole, border and words, so a disabled destroying pill is not an enabled one.
+    outlinePillDisabled: { opacity: 0.4 },
     formGroupBody: {
       paddingBottom: 16,
     },

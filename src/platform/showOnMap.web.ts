@@ -16,6 +16,9 @@ export function showOnMap(_focus: MapFocus, point: MapPoint, label: string): voi
   openInMaps(point, label);
 }
 
+/** The mark *Show on map* earns: OpenStreetMap leaves Ponor. */
+export const SHOW_ON_MAP_MARK: 'page' | 'out' = 'out';
+
 type Assert<T extends true> = T;
 
 /**

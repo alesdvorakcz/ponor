@@ -1,4 +1,4 @@
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { themeFor } from '../theme/resolve';
@@ -10,13 +10,6 @@ export type RowMarkKind = 'page' | 'out' | 'fold';
 /** The board's ↗ (`ext_glyph`): a corner and its diagonal on a 14 grid, stroked 1.4. */
 const OUTSIDE_PATH = 'M5 2.5 H11.5 V9 M11.5 2.5 L3 11';
 const OUTSIDE_STROKE = 1.4;
-/**
- * The box each size draws that grid in: 14 in a row; 11 on a line or in a pill, where the row-size
- * ↗ outsized the words and the small › beside it. The stroke scales with the box (1.1 seen), so the
- * line ↗ stays no heavier than the line ›'s 1.6.
- */
-const OUTSIDE_BOX = { row: 14, line: 11 } as const;
-
 const hidden = {
   accessibilityElementsHidden: true,
   importantForAccessibility: 'no-hide-descendants',
@@ -43,7 +36,8 @@ export function RowMark({
   const line = size === 'line';
   if (kind === 'out') {
     const box = line ? styles.outsideMarkLine : styles.outsideMark;
-    const side = OUTSIDE_BOX[size];
+    // The box is the style's: 14 in a row, 11 on a line or in a pill (the stroke scales with it, so the line ↗ stays no heavier than the line ›).
+    const side = StyleSheet.flatten(box)?.width as number;
     return (
       <Svg testID="row-mark-out" style={box} width={side} height={side} viewBox="0 0 14 14" {...hidden}>
         <Path
