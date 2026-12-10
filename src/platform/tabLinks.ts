@@ -7,12 +7,15 @@
  * another copy to hand a link to: here nothing is passed and nothing arrives.
  */
 
-/** Hands `url` to the copy of the app that holds the logbook. Answers whether it was handed on. */
-export function passLinkToOtherTab(_url: string): boolean {
-  return false;
+/**
+ * Hands `url` to the copy of the app that holds the logbook. Answers whether that copy said it took
+ * it; a link nobody took stays where it is.
+ */
+export function passLinkToOtherTab(_url: string): Promise<boolean> {
+  return Promise.resolve(false);
 }
 
-/** Listens for links another tab hands over. Answers the way to stop listening. */
+/** Listens for links another tab hands over, and says each was taken. Answers the way to stop. */
 export function onLinkFromOtherTab(_take: (url: string) => void): () => void {
   return () => {};
 }

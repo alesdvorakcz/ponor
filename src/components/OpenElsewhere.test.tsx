@@ -35,14 +35,14 @@ describe('OpenElsewhere (#26)', () => {
   });
 
   it('hands a mail link to the tab that holds the logbook, and says so', async () => {
-    pass.mockReturnValue(true);
+    pass.mockResolvedValue(true);
     const t = await show('https://ponor.app/?code=abc');
     expect(pass).toHaveBeenCalledWith('https://ponor.app/?code=abc');
     expect(t.getByText(PASSED)).toBeTruthy();
   });
 
-  it('keeps the waiting sentence when the link could not be handed on', async () => {
-    pass.mockReturnValue(false);
+  it('keeps the waiting sentence when no tab said it took the link', async () => {
+    pass.mockResolvedValue(false);
     const t = await show('https://ponor.app/?code=abc');
     expect(pass).toHaveBeenCalled();
     expect(t.getByText(WAITING)).toBeTruthy();
