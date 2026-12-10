@@ -1,6 +1,6 @@
 # Supabase — the Postgres half of Ponor
 
-DESIGN.md §5, §6 and §7 in SQL. Twelve files, applied in order, on the project the owner owns.
+DESIGN.md §5, §6 and §7 in SQL. Thirteen files, applied in order, on the project the owner owns.
 
 The owner runs them on his own project, and [Applied](#applied) below logs each run. M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
@@ -44,6 +44,10 @@ suspend a diver, a word on the admin's list holds a trusted diver's share for re
 the database mails the admin what waits. It is file 12, the column `contributors.suspended_at`, and
 changes to files 6, 10 and 11 that read them; what to switch on and what to paste is
 [Applying #57](#applying-57-to-a-project-that-already-has-files-111).
+\#56 gives the admin a web area to do the same from: file 13 (the `admins` table, `require_admin`, `caller_is_admin`,
+twenty-three `admin_*` functions a signed-in admin calls, and two indexes), and a last line in file 12's morning
+summary that links to it; what to paste, and the one line that makes the owner the admin, is
+[Applying #56](#applying-56-to-a-project-that-already-has-files-112).
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -67,8 +71,9 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 10 | `migrations/20260902090900_review.sql` | #54's review of a new place: `contributors` and `review_settings`, the trust rule, `my_standing`, the trigger that reads a pushed `status` as a wish, `sync_hidden_place_ids` and `file_late_edit` for the push, and the admin's six functions; since #57 the suspension (`contributors.suspended_at`) and the word filter in the trigger, `is_trusted` and `my_standing` |
 | 11 | `migrations/20260902091000_place_versions.sql` | #55's own version of a place: `place_versions` and its policies, `place_value_equal` (the phone's comparison, in SQL), the helpers that mark, clear, write and move a version, and the triggers that fold a version away once the public place matches it, keep a version from ever storing the public value, and take a deleted suggestion's marks |
 | 12 | `migrations/20260902091100_moderation.sql` | #57's moderation: `reports` and `flagged_words`, the `moderation` schema (the word filter and the suspension check the trigger calls), `report_place`, `review_queue` (moved here from file 10), the admin's six new functions (hide, unhide and clean a place, close a report, suspend and reinstate a diver), and the daily summary with its schedule |
+| 13 | `migrations/20260902091200_admin.sql` | #56's admin area: the `admins` table, `require_admin` and `caller_is_admin`, the admin's `admin_*` wrappers over files 10 and 12's functions (granted to `authenticated`, each refusing a caller who is not in `admins` with `42501`), the admin's reads (queue, research notes, a place, search, divers), and two indexes on `dives` |
 
-Order matters eleven times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
+Order matters twelve times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
@@ -81,6 +86,8 @@ File 11's table references only `auth.users`; its triggers go on file 2's two co
 File 12's `review_queue` view names file 5's two tables and calls `sync_site` (file 4) and file 10's
 `approvals_through_review` when it is created, and its `caller_suspended` names file 10's
 `contributors.suspended_at`.
+File 13's wrappers call file 10's and file 12's functions, its reads name their tables, and its indexes name
+`dives`, so it comes last.
 Run each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 
 **File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11 and 12: the backward arrows here.**
@@ -1587,6 +1594,115 @@ afterwards is the one a fresh install of the files gives, and `supabase/tests/mo
 on it: reports, suspension, the filter, the admin's functions, and the summary, built, and sent to
 stand-ins for `pg_net` and Vault that record the call instead of making it. What the throwaway cannot
 settle is the schedule itself and Resend's answer; the first morning after the key is in settles both.
+
+### Applying #56 to a project that already has files 1–12
+
+\#56 is the admin's web area, and the server half of it is file 13 whole plus one changed line of file 12.
+File 13 creates the `admins` table (closed to every client role), `require_admin` (the check each admin
+function begins with, called by no client) and `caller_is_admin` (what the area asks once, on opening),
+twenty-three `admin_*` functions a signed-in admin calls — the six that act on a place or a suggestion, the
+six moderation acts of file 12, the diver and review-note acts, and the reads that fill the area's
+lists — and two indexes on `dives` (`site_id`, `center_id`) that the contributed counts use. A caller
+who is not in `admins` is refused with `42501`, a guest is refused before that, and the originals in
+files 10 and 12, which Studio still runs, are not granted to anyone. File 12 changes in one place: the
+summary's last line, which said to read the queue in Studio's SQL editor, now says
+`Open them at https://ponor.app/admin`.
+
+Nothing else changes on the project, and nothing is switched on in the dashboard. Paste, in one
+transaction:
+
+```sql
+begin;
+-- the whole of migrations/20260902091100_moderation.sql (file 12)
+-- the whole of migrations/20260902091200_admin.sql (file 13)
+commit;
+```
+
+**File 12 whole, because it is one function body**: `admin_summary` is `create or replace`, so pasting the
+file again changes that line and nothing else, as the section for #57 said of every statement in it. File
+13 is new, so on the project it creates; a second paste changes nothing, since its table and indexes are
+`if not exists`, its functions `create or replace`, and `revoke` and `grant` are idempotent.
+
+**Then the line that makes the owner the admin.** It reads the one account that has the address, so it
+is run once the owner has signed in to the app, with the address he signs in with in place of the
+placeholder. **The address is typed in Studio and never saved anywhere**: not in this file, not in a
+commit, not in a snippet that is shared. The placeholder matches no account, so as written it inserts
+nothing.
+
+```sql
+begin;
+insert into public.admins (user_id)
+select id from auth.users where email = '<your sign-in address>'
+on conflict do nothing;
+commit;
+```
+
+A second paste changes nothing (`on conflict do nothing`). Nobody else is made an admin by it, and no
+client can write `admins`: the table grants nothing to `anon` or `authenticated`, and RLS is on.
+
+Four checks afterwards, each a query run on its own. The first counts the admins:
+
+```sql
+select count(*) as admins from public.admins;
+-- expected: 1, once the line above has run with the owner's address; 0 before it
+```
+
+0 after it: no account has that address. Sign in to the app once, look at the address under
+*Authentication → Users*, and run the line again.
+
+The second names the admin-callable functions, and shows that a guest calls none of them:
+
+```sql
+select string_agg(p.proname, ', ' order by p.proname)
+         filter (where has_function_privilege('authenticated', p.oid, 'execute')) as a_diver_calls,
+       count(*) filter (where has_function_privilege('anon', p.oid, 'execute')) as a_guest_calls
+  from pg_proc as p
+ where p.pronamespace = 'public'::regnamespace
+   and p.proname like 'admin\_%';
+-- expected, one row:
+--   a_diver_calls: admin_apply_place_edit, admin_approve_place, admin_close_report,
+--     admin_close_review_note, admin_diver, admin_divers, admin_edit_place, admin_hide_place,
+--     admin_mark_research, admin_merge_place, admin_place, admin_queue, admin_reinstate_diver,
+--     admin_reject_place, admin_reject_place_edit, admin_research_notes, admin_search_places,
+--     admin_set_diver_note, admin_set_trust, admin_set_trusted_after, admin_suspend_diver,
+--     admin_unhide_place, admin_unmark_research
+--   a_guest_calls: 0
+```
+
+"A diver" because the grant is to `authenticated`; what keeps everyone but the admin out is the check
+inside each function, which the area's tests exercise. `admin_summary`, file 12's, is not on the list
+and stays callable by no client. Run *Applying #60*'s check after this section: its second column gains
+`caller_is_admin` and the third counts 27 that no client calls, 26 plus `require_admin`. The 23 `admin_*`
+functions are a signed-in diver's to call and so are in the second column too, by name, which is the
+reason this check reads them apart.
+
+The third is the summary's last line; a function in the SQL editor runs as nobody, and
+`admin_summary` takes no caller:
+
+```sql
+select substring(public.admin_summary() ->> 'text' from '[^\n]*$') as last_line;
+-- expected: Open them at https://ponor.app/admin
+--   (null when nothing waits, and then no mail goes)
+```
+
+Before the paste it answers `Read them in Studio's SQL editor: select * from public.review_queue;`, which
+is how a project that has file 13 and not this line of file 12 shows. The mail itself is unchanged
+otherwise, and so are the job and the three secrets.
+
+The fourth is not a query. Open the web app at `/admin` signed in as the owner: the area opens on
+*Waiting*. Signed in as anyone else it says the account is not the admin's, and signed out it offers
+*Sign in*.
+
+**Proven on a throwaway Postgres 16 + PostGIS 3.4 with Supabase's default privileges reproduced**
+(2026-12-11; the PR records the run). `supabase/tests/run.sh` built a project from files 1–12 as `main`
+had them, with one public site and an open suggestion on it, pasted this section twice (the second
+paste changed nothing), and the queries answered as above, the first with 0 since the placeholder
+matches no account and the third with the new line. On a project with the section pasted without file 12
+the third answered with the old line. The schema afterwards is the one a fresh install of the files
+gives, and `supabase/tests/admin.sql` then passed on it, as `moderation.sql` did on a fresh install with the
+new line: the admin calls what the area needs, a diver and a guest are refused, and each act leaves what
+files 10 and 12 leave when Studio runs them. What the throwaway cannot settle is the area in a browser
+against the real project; the owner's own check, the fourth, does.
 
 ### Marking a project as a test project
 

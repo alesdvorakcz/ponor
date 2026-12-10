@@ -843,7 +843,7 @@ begin
       case when v_reports_flagged + v_places_flagged + v_suggestions_flagged > 0
            then 'Flagged: a word from the list is in its text.' end,
       '',
-      'Read them in Studio''s SQL editor: select * from public.review_queue;'));
+      'Open them at https://ponor.app/admin'));
 end;
 $$;
 
