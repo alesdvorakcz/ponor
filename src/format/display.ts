@@ -1313,10 +1313,21 @@ export function formatTimeUnderwaterParts(minutes: number | null): { value: stri
 }
 
 /**
- * **The line under the Stats title** — `since 14 Jun 2019 · last dive 12 days ago`. Either half
- * stands alone when the other is unknown, and `null` when both are, so the caller draws no line
- * rather than an empty one. A day count below zero or not finite counts as unknown, for the
- * reason `formatDaysSince` refuses it. Today and yesterday get words; larger spans a plural.
+ * **The line under the Stats title** — `since 14 Jun 2019 · last dive 12 days ago` — and since
+ * #4 the place §3's *currency* is said. Either half stands alone when the other is unknown, and
+ * `null` when both are, so the caller draws no line rather than an empty one.
+ *
+ * Days rather than months or years, all the way up, because that is the unit §3 names (*"days
+ * since your last dive"*) and the unit the refresher nudge is keyed on (`REFRESHER_AFTER_DAYS`,
+ * domain/logbookStats.ts). "8 months ago" would be friendlier and would also be a second
+ * arithmetic to keep in step with the one that decides whether the nudge fires — the shape §4.1
+ * exists to stop. **Today and yesterday get words, and nothing further does**: "0 days ago" and
+ * "1 days ago" both read as bugs, and every larger number reads perfectly well as itself.
+ *
+ * A day count below zero or not finite counts as unknown rather than being printed. `currency`
+ * cannot produce one — it passes over a dive dated ahead of today — and this guards it anyway
+ * for the reason every formatter in this module guards: what it is handed comes from stored
+ * values, and "last dive in 3 days ago" is worse than no half at all.
  */
 export function formatStatsLine(firstDate: string | null, daysSince: number | null): string | null {
   const parts: string[] = [];
@@ -1354,34 +1365,6 @@ export function formatNoMaxDepth(count: number): string {
 /** The sentence under the country list naming the dives without one, and where one comes from. */
 export function formatNoCountry(count: number): string {
   return t('stats.noCountry', { count });
-}
-
-/**
- * **§3's *currency*, as the diver reads it** — `"Today"`, `"Yesterday"`, or `"12 days ago"`.
- *
- * Days rather than months or years, all the way up, because that is the unit §3 names (*"days
- * since your last dive"*) and the unit the nudge is keyed on (`REFRESHER_AFTER_DAYS`,
- * domain/logbookStats.ts). "8 months ago" would be friendlier and would also be a second
- * arithmetic to keep in step with the one that decides whether the nudge fires — the shape §4.1
- * exists to stop — so the figure and the threshold stay in one unit and the nudge says the rest.
- *
- * **Today and yesterday get words, and nothing further does.** A diver reads "0 days ago" as a
- * bug and "1 days ago" as one too; every larger number reads perfectly well as itself, so the
- * special cases stop exactly where the plural stops being a problem. They are capitalised
- * because this is a row's whole value, in the trailing slot a categorical label like "Shore"
- * occupies (§0.6), not a fragment of a sentence.
- *
- * A negative span is refused rather than printed. `currency` cannot produce one — it ignores a
- * dive dated ahead of today outright — and this guards it anyway for the reason every formatter
- * in this module guards: what it is handed comes from stored values, and "in 3 days ago" is
- * worse than no line.
- */
-export function formatDaysSince(days: number | null): string | null {
-  if (!isFiniteNumber(days) || days < 0) return null;
-  const whole = Math.round(days);
-  if (whole === 0) return t('figure.today');
-  if (whole === 1) return t('figure.yesterday');
-  return t('figure.daysAgo', { count: whole });
 }
 
 /**

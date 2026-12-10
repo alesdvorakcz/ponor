@@ -34,7 +34,7 @@ import { type Dive, type DiveSite } from './types';
  * (`hasHappened` below — also what a suggestion's history and *Dived here* read).
  *
  * `format/display.ts` turns these into the sentences a diver reads (`formatLogbookSummary`,
- * `formatRmvTrend`, `formatDaysSince`), and `format/units.ts` decides what a metre reads as.
+ * `formatRmvTrend`, `formatStatsLine`), and `format/units.ts` decides what a metre reads as.
  * Nothing here knows either.
  */
 

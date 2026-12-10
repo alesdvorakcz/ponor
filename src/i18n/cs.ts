@@ -227,12 +227,6 @@ export const cs = {
       coverage_few: '{{onMapCount}} ze {{count, figure}}',
       coverage_many: '{{onMapCount}} z {{count, figure}}',
       coverage_other: '{{onMapCount}} z {{count, figure}}',
-      today: 'Dnes',
-      yesterday: 'Včera',
-      daysAgo_one: 'před {{count, figure}} dnem',
-      daysAgo_few: 'před {{count, figure}} dny',
-      daysAgo_many: 'před {{count, figure}} dne',
-      daysAgo_other: 'před {{count, figure}} dny',
       decimalSeparator: ',',
     },
 
@@ -364,12 +358,7 @@ export const cs = {
       rmvWindow_few: 'Průměr z posledních {{count, figure}} ponorů se zaznamenaným plynem.',
       rmvWindow_many: 'Průměr z posledních {{count, figure}} ponoru se zaznamenaným plynem.',
       rmvWindow_other: 'Průměr z posledních {{count, figure}} ponorů se zaznamenaným plynem.',
-      groupLogbook: 'Deník',
-      groupPlaces: 'Místa',
       groupGas: 'Plyn',
-      /** *Aktuálnost* — how current a diver's practice is, which is what §3's "currency" means
-       * and what a Czech instructor calls it. Not *měna*. */
-      groupCurrency: 'Aktuálnost',
       dives: 'Ponory',
       underwater: 'Pod vodou',
       deepest: 'Nejhlubší',
@@ -377,7 +366,6 @@ export const cs = {
       countries: 'Země',
       rmv: 'RMV',
       trend: 'Trend',
-      lastDive: 'Poslední ponor',
       allTime: 'Celkově',
       avgDepth: 'Prům. hloubka',
       byBand: 'Ponory podle hloubky',

@@ -70,7 +70,6 @@ import {
   formatRmv,
   formatRmvTrend,
   formatRmvWindow,
-  formatDaysSince,
   formatFeature,
   formatSalinity,
   formatSuit,
@@ -728,28 +727,6 @@ describe('formatRmvWindow', () => {
   // small one. Without those words the sentence is false for almost every logbook.
   it('says which dives it means', () => {
     expect(formatRmvWindow(5)).toContain('with gas recorded');
-  });
-});
-
-/**
- * §3's currency, as the diver reads it. The two special cases exist because "0 days ago" reads
- * as a bug and "1 days ago" as one too; everything past them reads perfectly well as itself.
- */
-describe('formatDaysSince', () => {
-  it('gives today and yesterday words, and everything else a count', () => {
-    expect(formatDaysSince(0)).toBe('Today');
-    expect(formatDaysSince(1)).toBe('Yesterday');
-    expect(formatDaysSince(2)).toBe('2 days ago');
-    expect(formatDaysSince(412)).toBe('412 days ago');
-  });
-
-  // A negative span is refused rather than drawn: `currency` cannot produce one — it passes over
-  // a dive dated ahead of today — and "in 3 days ago" is worse than no line at all.
-  it('refuses a span that has not happened, and anything unreadable', () => {
-    expect(formatDaysSince(-1)).toBeNull();
-    expect(formatDaysSince(null)).toBeNull();
-    expect(formatDaysSince(Number.NaN)).toBeNull();
-    expect(formatDaysSince(Number.POSITIVE_INFINITY)).toBeNull();
   });
 });
 
@@ -2634,6 +2611,17 @@ describe('formatStatsLine', () => {
     expect(formatStatsLine(null, 3)).toBe('last dive 3 days ago');
     expect(formatStatsLine('2019-06-14', null)).toBe('since 14 Jun 2019');
     expect(formatStatsLine(null, null)).toBeNull();
+  });
+  it('counts days all the way up rather than switching to months', () => {
+    expect(formatStatsLine(null, 412)).toBe('last dive 412 days ago');
+  });
+  // A negative span is refused rather than drawn: `currency` cannot produce one — it passes over
+  // a dive dated ahead of today — and "last dive in 3 days ago" is worse than no half at all.
+  it('refuses a span that has not happened, and anything unreadable', () => {
+    for (const days of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(formatStatsLine('2019-06-14', days)).toBe('since 14 Jun 2019');
+      expect(formatStatsLine(null, days)).toBeNull();
+    }
   });
   it('reads in Czech', () => {
     setActiveLanguage('cs');

@@ -1,5 +1,5 @@
 import { FIELD_INFO_STEPS } from '../components/InfoSheet';
-import { formatDaysSince, formatDiveCount, formatPendingChanges } from '../format/display';
+import { formatDiveCount, formatPendingChanges, formatStatsLine } from '../format/display';
 import { cs } from './cs';
 import { en } from './en';
 import {
@@ -167,14 +167,14 @@ it('declines the pending-changes line through all four forms', () => {
   expect(formatPendingChanges(3)).not.toBe(formatPendingChanges(5));
 });
 
-/** §3's currency, whose Czech is instrumental after *před* and therefore a different set of
- * endings again. */
+/** §3's currency, said on the line under the Stats title since #4, whose Czech is instrumental
+ * after *před* and therefore a different set of endings again. */
 it('declines “days ago” through all four forms', () => {
   setActiveLanguage('cs');
-  expect(formatDaysSince(1)).toBe('Včera');
-  expect(formatDaysSince(2)).toBe('před 2 dny');
-  expect(formatDaysSince(5)).toBe('před 5 dny');
-  expect(formatDaysSince(0)).toBe('Dnes');
+  expect(formatStatsLine(null, 1)).toBe('poslední ponor včera');
+  expect(formatStatsLine(null, 2)).toBe('poslední ponor před 2 dny');
+  expect(formatStatsLine(null, 5)).toBe('poslední ponor před 5 dny');
+  expect(formatStatsLine(null, 0)).toBe('poslední ponor dnes');
 });
 
 /**
