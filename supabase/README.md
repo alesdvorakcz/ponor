@@ -1608,7 +1608,11 @@ files 10 and 12, which Studio still runs, are not granted to anyone. File 12 cha
 summary's last line, which said to read the queue in Studio's SQL editor, now says
 `Open them at https://ponor.app/admin`.
 
-Nothing else changes on the project, and nothing is switched on in the dashboard. Paste, in one
+Nothing else changes on the project, and nothing is switched on in the dashboard. **The link in the
+summary leads nowhere useful until the PR is merged and the web app has deployed** (it deploys from `main`
+through `.github/workflows/web.yml`; until then `ponor.app/admin` answers the app's own page, without
+the area), so a morning mail between the paste and the deploy carries a link that does not work yet.
+Paste, in one
 transaction:
 
 ```sql
@@ -1689,7 +1693,8 @@ Before the paste it answers `Read them in Studio's SQL editor: select * from pub
 is how a project that has file 13 and not this line of file 12 shows. The mail itself is unchanged
 otherwise, and so are the job and the three secrets.
 
-The fourth is not a query. Open the web app at `/admin` signed in as the owner: the area opens on
+The fourth is not a query, and **it is done after the deploy, not after the paste**; before it, `/admin`
+shows no area and that is not a failed paste. Open the web app at `/admin` signed in as the owner: the area opens on
 *Waiting*. Signed in as anyone else it says the account is not the admin's, and signed out it offers
 *Sign in*.
 
