@@ -182,6 +182,17 @@ describe('ReportReview', () => {
       expect(closeReport).not.toHaveBeenCalled();
     });
 
+    it('keeps the editor and what was typed when the edit is refused', async () => {
+      (editPlace as jest.Mock).mockRejectedValue(refused('22001'));
+      await open();
+      await fireEvent.press(screen.getByLabelText('Clean the text'));
+      await fireEvent.changeText(screen.getByLabelText('Description'), 'Typed words.');
+      await fireEvent.press(screen.getByLabelText('Save and close the report'));
+      await waitFor(() => expect(screen.getByText('The server doesn’t take that.')).toBeTruthy());
+      expect(screen.getByLabelText('Description').props.value).toBe('Typed words.');
+      expect(screen.getByLabelText('Save and close the report')).toBeTruthy();
+    });
+
     it('says so when the edit stays but the close is refused', async () => {
       (closeReport as jest.Mock).mockRejectedValue(refused('unreachable-code'));
       await open();

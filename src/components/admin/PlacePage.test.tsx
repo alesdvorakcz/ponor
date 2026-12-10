@@ -166,6 +166,17 @@ describe('PlacePage', () => {
       expect(editPlace).not.toHaveBeenCalled();
     });
 
+    it('keeps the editor and what was typed when the save is refused for another reason', async () => {
+      (editPlace as jest.Mock).mockRejectedValue(refused('22023'));
+      await open();
+      await fireEvent.press(screen.getByLabelText('Edit'));
+      await fireEvent.changeText(screen.getByLabelText('Description'), 'Typed words.');
+      await fireEvent.press(screen.getByLabelText('Save'));
+      await waitFor(() => expect(screen.getByText('The server doesn’t take that.')).toBeTruthy());
+      expect(screen.getByLabelText('Description').props.value).toBe('Typed words.');
+      expect(screen.getByLabelText('Save')).toBeTruthy();
+    });
+
     it('a place hidden meanwhile (55000) is said from what it is now', async () => {
       (editPlace as jest.Mock).mockRejectedValue(refused('55000'));
       await open();

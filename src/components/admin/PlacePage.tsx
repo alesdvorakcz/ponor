@@ -125,15 +125,16 @@ export function PlacePage({ item, ctx }: { item: PlaceRef; ctx: AdminSlotContext
   async function explain(which: Act, shown: string | null, refusal: AdminRefusal) {
     if (refusal === 'gone') return leave(refusalText('gone'));
     if (refusal !== 'changed') {
+      // The editor stays, with what was typed, so the admin can fix it and save again.
       setLine(refusalText(refusal));
-      setMode('none');
+      if (which !== 'edit') setMode('none');
       return;
     }
     const fresh = await attempt(act, (client) => fetchPlace(client, item.placeKind, item.id));
     if (fresh.kind === 'refused' && fresh.refusal === 'gone') return leave(refusalText('gone'));
     if (fresh.kind !== 'done' || fresh.value === undefined) {
       setLine(refusalText(fresh.kind === 'refused' ? fresh.refusal : 'changed'));
-      setMode('none');
+      if (which !== 'edit') setMode('none');
       return;
     }
     const now = fresh.value.status;
@@ -195,6 +196,7 @@ export function PlacePage({ item, ctx }: { item: PlaceRef; ctx: AdminSlotContext
     return (
       <View style={styles.adminPane}>
         <ScrollView contentContainerStyle={styles.adminPaneBody}>
+          {line !== null && <AdminLine text={line} />}
           {header}
           <PlaceEditor
             key={place.id}
