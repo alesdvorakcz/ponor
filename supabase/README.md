@@ -71,7 +71,7 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 10 | `migrations/20260902090900_review.sql` | #54's review of a new place: `contributors` and `review_settings`, the trust rule, `my_standing`, the trigger that reads a pushed `status` as a wish, `sync_hidden_place_ids` and `file_late_edit` for the push, and the admin's six functions; since #57 the suspension (`contributors.suspended_at`) and the word filter in the trigger, `is_trusted` and `my_standing` |
 | 11 | `migrations/20260902091000_place_versions.sql` | #55's own version of a place: `place_versions` and its policies, `place_value_equal` (the phone's comparison, in SQL), the helpers that mark, clear, write and move a version, and the triggers that fold a version away once the public place matches it, keep a version from ever storing the public value, and take a deleted suggestion's marks |
 | 12 | `migrations/20260902091100_moderation.sql` | #57's moderation: `reports` and `flagged_words`, the `moderation` schema (the word filter and the suspension check the trigger calls), `report_place`, `review_queue` (moved here from file 10), the admin's six new functions (hide, unhide and clean a place, close a report, suspend and reinstate a diver), and the daily summary with its schedule |
-| 13 | `migrations/20260902091200_admin.sql` | #56's admin area: the `admins` table, `require_admin` and `caller_is_admin`, the admin's `admin_*` wrappers over files 10 and 12's functions (granted to `authenticated`, each refusing a caller who is not in `admins` with `42501`), the admin's reads (queue, research notes, a place, search, divers), and two indexes on `dives` |
+| 13 | `migrations/20260902091200_admin.sql` | #56's admin area: the `admins` table, `require_admin` and `caller_is_admin`, the admin's `admin_*` wrappers over files 10 and 12's functions (granted to `authenticated`, each refusing a caller who is not in `admins` with `42501`), the admin's reads (queue, research notes, a place, search — newest first when nothing is typed — and divers, with a diver's own places and suggestions), and two indexes on `dives` |
 
 Order matters twelve times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
@@ -1626,6 +1626,11 @@ commit;
 file again changes that line and nothing else, as the section for #57 said of every statement in it. File
 13 is new, so on the project it creates; a second paste changes nothing, since its table and indexes are
 `if not exists`, its functions `create or replace`, and `revoke` and `grant` are idempotent.
+
+**File 13 can be pasted again whole after the walk-through's additions** (Places newest first, a diver's two
+lists). They replace two reads, `admin_search_places` and `admin_diver`, by `create or replace`; the file's own
+*RE-RUNNING* note says every other statement is idempotent, so the rest is a no-op, and `admins`' rows, the
+grants and the indexes stay as they were. Pasting it in the transaction above, or alone, does the same.
 
 **Then the line that makes the owner the admin.** It reads the one account that has the address, so it
 is run once the owner has signed in to the app, with the address he signs in with in place of the
