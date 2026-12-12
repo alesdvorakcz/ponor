@@ -92,26 +92,38 @@ export default function AdminScreen({ renderList, renderItem }: AdminSlots = {})
     );
   }
   if (session === null) {
+    admitted.clear();
     return (
       <View style={root}>
         <SignInPage />
       </View>
     );
   }
+  for (const other of [...admitted.keys()]) if (other !== session.user.id) admitted.delete(other);
   // Keyed by the signed-in account: a different session starts the question again.
   return <Checked key={session.user.id} userId={session.user.id} renderList={renderList} renderItem={renderItem} />;
 }
 
 /**
- * The accounts the server has already said are the admin, this session. `goTo` pushes a second admin
- * screen, which asks the gate again; a known admin goes straight in (the server still answers in the
- * background, and a refusal drops the screen as ever). Forgotten when the answer turns out otherwise.
+ * **The admin accounts an admin screen that passed the gate is open for**, with how many such screens
+ * there are. `goTo` pushes a second admin screen over a live one; that one skips the gate's *One moment…*
+ * for an account in here (the server is still asked in the background, and its refusal drops the screen
+ * as ever). It lives only as long as an admin screen does: the last one to close empties it, an answer
+ * of *no* or a refusal drops the entry, and the area drops it the moment the session ends or is another
+ * account's.
  */
-const knownAdmins = new Set<string>();
+const admitted = new Map<string, number>();
 
-/** For tests: the session's earlier answers. */
+const admit = (userId: string): void => void admitted.set(userId, (admitted.get(userId) ?? 0) + 1);
+const release = (userId: string): void => {
+  const left = (admitted.get(userId) ?? 0) - 1;
+  if (left > 0) admitted.set(userId, left);
+  else admitted.delete(userId);
+};
+
+/** For tests: nothing is admitted. */
 export function forgetKnownAdmins(): void {
-  knownAdmins.clear();
+  admitted.clear();
 }
 
 function Checked({ userId, renderList, renderItem }: AdminSlots & { userId: string }) {
@@ -122,9 +134,14 @@ function Checked({ userId, renderList, renderItem }: AdminSlots & { userId: stri
   const root = [styles.screen, { paddingTop: screenTopInset(insets.top) }];
 
   const refusal = dropped ?? query.refusal;
-  if (query.data === true) knownAdmins.add(userId);
-  else if (refusal === 'notAdmin' || refusal === 'signedOut' || query.data === false) knownAdmins.delete(userId);
-  const known = knownAdmins.has(userId);
+  if (refusal === 'notAdmin' || refusal === 'signedOut' || query.data === false) admitted.delete(userId);
+  const passed = query.data === true && refusal !== 'notAdmin' && refusal !== 'signedOut';
+  const known = (admitted.get(userId) ?? 0) > 0;
+  useEffect(() => {
+    if (!passed) return undefined;
+    admit(userId);
+    return () => release(userId);
+  }, [userId, passed]);
   if (refusal === 'signedOut') {
     return (
       <View style={root}>

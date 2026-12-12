@@ -173,14 +173,73 @@ describe('the area', () => {
     expect(router.setParams).not.toHaveBeenCalled();
   });
 
-  it('does not ask the gate again, nor show it, for a second admin screen of the same account', async () => {
+  it('shows no “One moment…” on a second admin screen pushed over a live one, and still asks the server', async () => {
+    const view = await render(<AdminScreen renderList={() => label('first')} />);
+    await waitFor(() => expect(screen.getByText('first')).toBeTruthy());
+    mockRpc.mockClear();
+    mockRpc.mockReturnValue(new Promise(() => {}));
+    await view.rerender(
+      <>
+        <AdminScreen renderList={() => label('first')} />
+        <AdminScreen key="second" renderList={() => label('second')} />
+      </>,
+    );
+    expect(screen.getByText('second')).toBeTruthy();
+    expect(screen.queryByText('One moment…')).toBeNull();
+    expect(mockRpc).toHaveBeenCalledWith('caller_is_admin', undefined);
+  });
+
+  it('asks the gate again once the only admin screen has gone', async () => {
     const first = await render(<AdminScreen renderList={() => createElement(Text, null, 'list')} />);
     await waitFor(() => expect(screen.getByText('list')).toBeTruthy());
     await first.unmount();
     mockRpc.mockReturnValue(new Promise(() => {}));
     await render(<AdminScreen renderList={() => createElement(Text, null, 'list')} />);
-    expect(screen.getByText('list')).toBeTruthy();
-    expect(screen.queryByText('One moment…')).toBeNull();
+    expect(screen.getByText('One moment…')).toBeTruthy();
+    expect(screen.queryByText('list')).toBeNull();
+  });
+
+  it('forgets the admin when the session ends, even while a screen stays mounted', async () => {
+    const view = await render(<AdminScreen renderList={() => label('first')} />);
+    await waitFor(() => expect(screen.getByText('first')).toBeTruthy());
+    mockAuth.mockReturnValue({ session: null, resolved: true });
+    await view.rerender(<AdminScreen renderList={() => label('first')} />);
+    expect(screen.getByText('Sign in to open the admin area.')).toBeTruthy();
+    mockAuth.mockReturnValue({ session: SESSION, resolved: true });
+    mockRpc.mockReturnValue(new Promise(() => {}));
+    await view.rerender(
+      <>
+        <AdminScreen renderList={() => label('first')} />
+        <AdminScreen key="second" renderList={() => label('second')} />
+      </>,
+    );
+    expect(screen.queryByText('second')).toBeNull();
+  });
+
+  it('puts a known account on the not-admin page when the background question answers no', async () => {
+    const view = await render(<AdminScreen renderList={() => label('first')} />);
+    await waitFor(() => expect(screen.getByText('first')).toBeTruthy());
+    mockRpc.mockResolvedValue({ data: false, error: null });
+    await view.rerender(
+      <>
+        <AdminScreen renderList={() => label('first')} />
+        <AdminScreen key="second" renderList={() => label('second')} />
+      </>,
+    );
+    await waitFor(() => expect(screen.queryByText('second')).toBeNull());
+    expect(screen.getAllByText('This page is for Ponor’s admin.').length).toBeGreaterThan(0);
+  });
+
+  it('drops a known account’s screen to the gate when a list read is refused notAdmin', async () => {
+    const view = await render(<AdminScreen renderList={() => createElement(Text, null, 'first')} />);
+    await waitFor(() => expect(screen.getByText('first')).toBeTruthy());
+    await view.rerender(
+      <>
+        <AdminScreen renderList={() => createElement(Text, null, 'first')} />
+        <AdminScreen key="second" renderList={() => createElement(ReadProbe, { code: '42501' })} />
+      </>,
+    );
+    await waitFor(() => expect(screen.getByText('This page is for Ponor’s admin.')).toBeTruthy());
   });
 
   it('counts a return to this screen, from the one pushed over it, and reads the lists again', async () => {
@@ -297,6 +356,9 @@ describe('the area', () => {
     expect(screen.getByLabelText('Waiting')).toBeTruthy();
   });
 });
+
+/** A list that says one word. */
+const label = (text: string) => createElement(Text, null, text);
 
 function Probe({ setCount }: { setCount(view: 'waiting', count: number): void }) {
   // A list telling the rail its number, as the Waiting list will.
