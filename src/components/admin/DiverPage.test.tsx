@@ -12,7 +12,8 @@ import {
 import { setActiveLanguage } from '../../i18n';
 import type { AdminSlotContext } from '../../screens/AdminScreen';
 import { doubleTap } from '../../testing/doubleTap';
-import { aDiver, aDiverPage, DIVER_ID } from './adminFixtures';
+import { shortDate } from '../../format/adminFormat';
+import { aDiver, aDiverPage, aDiverPlace, aDiverSuggestion, DIVER_ID, OTHER_ID, PUBLIC_ID } from './adminFixtures';
 import { DiverPage } from './DiverPage';
 
 jest.mock('../../cloud/supabase', () => ({ cloud: { configured: true, client: {} } }));
@@ -45,7 +46,7 @@ afterEach(async () => {
 });
 
 function context(): AdminSlotContext {
-  return { view: 'divers', item: null, open: jest.fn(), setCount: jest.fn(), version: 0, changed: jest.fn() };
+  return { view: 'divers', item: null, open: jest.fn(), goTo: jest.fn(), setCount: jest.fn(), version: 0, changed: jest.fn() };
 }
 
 async function open(ctx = context()) {
@@ -59,6 +60,12 @@ const valueOf = (label: string): string[] =>
   within(screen.getByText(label).parent as never)
     .getAllByText(/./u)
     .map((node) => String(node.props.children));
+
+const DAY = '2026-12-02T10:00:00.000Z';
+const manyPlaces = (n: number) =>
+  Array.from({ length: n }, (_, i) =>
+    aDiverPlace({ id: `0192f3c0-0000-7000-8000-${String(i).padStart(12, '0')}`, name: `Reef ${i + 1}`, createdAt: DAY }),
+  );
 
 describe('DiverPage', () => {
   it('asks for the diver and the threshold, and shows who it is', async () => {
@@ -336,5 +343,155 @@ describe('DiverPage', () => {
       expect(screen.getByText(new RegExp(`${review} do stavu Nepřidáno\\. ${open}\\.`, 'u'))).toBeTruthy();
       await cleanup();
     }
+  });
+});
+
+describe('DiverPage · what the diver added', () => {
+  it('draws no list, and no cluster label, for a diver who added nothing', async () => {
+    await open();
+    expect(screen.queryByText('Places they added')).toBeNull();
+    expect(screen.queryByText('Suggestions they sent')).toBeNull();
+  });
+
+  it('lists the places with their kicker, name and sub, and the total beside the label', async () => {
+    (fetchDiver as jest.Mock).mockResolvedValue(
+      aDiver({
+        places: [
+          aDiverPlace({ name: 'Stončica', country: 'HR', dives: 14 }),
+          aDiverPlace({ id: OTHER_ID, kind: 'center', name: null, status: 'pending', country: null, dives: 1 }),
+          aDiverPlace({ id: '0192f3c0-0000-7000-8000-0000000000a1', name: 'Old reef', status: 'merged', mergedIntoName: 'Stončica' }),
+          aDiverPlace({ id: '0192f3c0-0000-7000-8000-0000000000a2', name: 'Turned down', status: 'notAdded', country: 'ZZ', dives: 0 }),
+        ],
+        placesTotal: 4,
+      }),
+    );
+    await open();
+    const day = shortDate(DAY);
+    expect(screen.getByText('Places they added')).toBeTruthy();
+    expect(screen.getByText('4')).toBeTruthy();
+    expect(screen.getByText(`Site · public · ${day}`)).toBeTruthy();
+    expect(screen.getByText('Croatia · 14 dives')).toBeTruthy();
+    expect(screen.getByText(`Centre · in review · ${day}`)).toBeTruthy();
+    expect(screen.getByText('Unnamed centre')).toBeTruthy();
+    expect(screen.getByText('1 dive')).toBeTruthy();
+    expect(screen.getByText(`Site · merged · ${day}`)).toBeTruthy();
+    expect(screen.getByText('into Stončica')).toBeTruthy();
+    expect(screen.getByText(`Site · not added · ${day}`)).toBeTruthy();
+  });
+
+  it('shows five places and Show all N, which shows the rest in place and goes', async () => {
+    (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ places: manyPlaces(8), placesTotal: 8 }));
+    await open();
+    expect(screen.getByText('Reef 5')).toBeTruthy();
+    expect(screen.queryByText('Reef 6')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Show all 8'));
+    expect(screen.getByText('Reef 8')).toBeTruthy();
+    expect(screen.queryByLabelText('Show all 8')).toBeNull();
+  });
+
+  it('has no Show all for five or fewer, and none when a diver added more than the server sent', async () => {
+    (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ places: manyPlaces(5), placesTotal: 5 }));
+    await open();
+    expect(screen.queryByLabelText(/^Show all/u)).toBeNull();
+    await cleanup();
+    (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ places: manyPlaces(200), placesTotal: 250 }));
+    await open();
+    await fireEvent.press(screen.getByLabelText('Show all 250'));
+    expect(screen.getByText('Reef 200')).toBeTruthy();
+    expect(screen.queryByLabelText(/^Show all/u)).toBeNull();
+  });
+
+  it('opens a place in Places with a history entry, and carries a mark', async () => {
+    (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ places: [aDiverPlace({ kind: 'center', id: PUBLIC_ID, name: 'Blue Dive' })], placesTotal: 1 }));
+    const ctx = await open();
+    await fireEvent.press(screen.getByLabelText('Centre · public, Blue Dive'));
+    expect(ctx.goTo).toHaveBeenCalledWith('places', { kind: 'place-page', placeKind: 'center', id: PUBLIC_ID });
+    expect(ctx.open).not.toHaveBeenCalled();
+  });
+
+  it('does not open a place the admin turned down, and it carries no mark', async () => {
+    (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ places: [aDiverPlace({ name: 'Turned down', status: 'notAdded' })], placesTotal: 1 }));
+    const ctx = await open();
+    expect(screen.getByText('Turned down')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Turned down/u })).toBeNull();
+    expect(screen.queryByTestId('row-mark-page')).toBeNull();
+    expect(ctx.goTo).not.toHaveBeenCalled();
+  });
+
+  it('lists the suggestions with the state, the place and the fields by label', async () => {
+    (fetchDiver as jest.Mock).mockResolvedValue(
+      aDiver({
+        edits: [
+          aDiverSuggestion({ fields: ['max_depth_m', 'description', 'mystery_key'] }),
+          aDiverSuggestion({ id: OTHER_ID, placeKind: 'center', placeName: null, placeStatus: 'active', status: 'applied', fields: ['phone'] }),
+          aDiverSuggestion({ id: PUBLIC_ID, status: 'rejected', fields: ['latitude', 'longitude'] }),
+        ],
+        editsTotal: 3,
+      }),
+    );
+    await open();
+    const day = shortDate('2026-12-06T10:00:00.000Z');
+    expect(screen.getByText('Suggestions they sent')).toBeTruthy();
+    expect(screen.getByText(`Suggestion · site · waiting · ${day}`)).toBeTruthy();
+    expect(screen.getByText('Site depth · Description · mystery_key')).toBeTruthy();
+    expect(screen.getByText(`Suggestion · centre · applied · ${day}`)).toBeTruthy();
+    expect(screen.getByText('Unnamed centre')).toBeTruthy();
+    expect(screen.getByText(`Suggestion · site · rejected · ${day}`)).toBeTruthy();
+    expect(screen.getByText('Position')).toBeTruthy();
+  });
+
+  it('shows five suggestions and Show all N', async () => {
+    const edits = Array.from({ length: 7 }, (_, i) => aDiverSuggestion({ id: `0192f3c0-0000-7000-8000-${String(i).padStart(12, '0')}`, placeName: `Wall ${i + 1}` }));
+    (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ edits, editsTotal: 7 }));
+    await open();
+    expect(screen.queryByText('Wall 6')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Show all 7'));
+    expect(screen.getByText('Wall 7')).toBeTruthy();
+  });
+
+  it('opens a waiting suggestion in Waiting, and a decided one as its place in Places', async () => {
+    (fetchDiver as jest.Mock).mockResolvedValue(
+      aDiver({
+        edits: [
+          aDiverSuggestion({ id: OTHER_ID, placeName: 'Open one', status: 'open' }),
+          aDiverSuggestion({ id: DIVER_ID, placeKind: 'center', placeId: PUBLIC_ID, placeName: 'Done one', status: 'applied' }),
+        ],
+        editsTotal: 2,
+      }),
+    );
+    const ctx = await open();
+    await fireEvent.press(screen.getByLabelText(/Open one/u));
+    expect(ctx.goTo).toHaveBeenLastCalledWith('waiting', { kind: 'suggestion', placeKind: 'site', id: OTHER_ID });
+    await fireEvent.press(screen.getByLabelText(/Done one/u));
+    expect(ctx.goTo).toHaveBeenLastCalledWith('places', { kind: 'place-page', placeKind: 'center', id: PUBLIC_ID });
+  });
+
+  it('does not open a suggestion whose place is gone, and it carries no mark', async () => {
+    (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ edits: [aDiverSuggestion({ placeName: null, placeStatus: null, status: 'applied' })], editsTotal: 1 }));
+    const ctx = await open();
+    expect(screen.getByText('Unnamed site')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Unnamed site/u })).toBeNull();
+    expect(screen.queryByTestId('row-mark-page')).toBeNull();
+    expect(ctx.goTo).not.toHaveBeenCalled();
+  });
+
+  it('says it all in Czech', async () => {
+    setActiveLanguage('cs');
+    (fetchDiver as jest.Mock).mockResolvedValue(
+      aDiver({
+        places: [...manyPlaces(6), aDiverPlace({ id: OTHER_ID, kind: 'center', name: 'Modrá', status: 'notAdded', country: null, dives: 2 })],
+        placesTotal: 7,
+        edits: [aDiverSuggestion({ placeKind: 'center', fields: ['phone'], status: 'open' })],
+        editsTotal: 1,
+      }),
+    );
+    await render(<DiverPage item={{ kind: 'diver', id: DIVER_ID }} ctx={context()} />);
+    await waitFor(() => expect(screen.getByText('Přidaná místa')).toBeTruthy());
+    expect(screen.getByText('Odeslané návrhy oprav')).toBeTruthy();
+    expect(screen.getByLabelText('Zobrazit všech 7')).toBeTruthy();
+    expect(screen.getByText(`Návrh · centrum · čeká · ${shortDate('2026-12-06T10:00:00.000Z')}`)).toBeTruthy();
+    expect(screen.getByText('Telefon')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Zobrazit všech 7'));
+    expect(screen.getByText(`Centrum · nepřidané · ${shortDate(DAY)}`)).toBeTruthy();
   });
 });

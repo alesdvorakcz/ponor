@@ -232,6 +232,43 @@ export interface Diver {
   note: string | null;
 }
 
+/** A place a diver added, as their page lists it. `notAdded`: the admin turned it down. */
+export interface DiverPlace {
+  kind: PlaceKind;
+  id: string;
+  name: string | null;
+  status: 'active' | 'pending' | 'hidden' | 'merged' | 'notAdded' | null;
+  country: string | null;
+  dives: number;
+  createdAt: string | null;
+  mergedIntoName: string | null;
+}
+
+/** A suggestion a diver sent, with the place it is about (name and status null when the place is gone). */
+export interface DiverSuggestion {
+  placeKind: PlaceKind;
+  id: string;
+  placeId: string;
+  placeName: string | null;
+  placeStatus: string | null;
+  status: 'open' | 'applied' | 'rejected' | null;
+  /** The wire names of the fields it changes, sorted. */
+  fields: string[];
+  createdAt: string | null;
+}
+
+/**
+ * One diver's page: the `Diver` and what they added — the newest 200 of each list, with the totals
+ * (more than the lists hold when a diver added more). The server names the suggestions `edits`, since
+ * `suggestions` in the `Diver` is already their count.
+ */
+export interface AdminDiverDetail extends Diver {
+  places: DiverPlace[];
+  placesTotal: number;
+  edits: DiverSuggestion[];
+  editsTotal: number;
+}
+
 export interface DiverPage {
   total: number;
   trusted: number;
@@ -418,6 +455,46 @@ function placeHit(row: Json): PlaceHit[] {
   ];
 }
 
+const PLACE_STATUS = { active: 'active', pending: 'pending', hidden: 'hidden', merged: 'merged', not_added: 'notAdded' } as const;
+const EDIT_STATUS = ['open', 'applied', 'rejected'] as const;
+
+function diverPlace(row: Json): DiverPlace[] {
+  const id = str(row.id);
+  if (id === null) return [];
+  const status = typeof row.status === 'string' && Object.hasOwn(PLACE_STATUS, row.status) ? PLACE_STATUS[row.status as keyof typeof PLACE_STATUS] : null;
+  return [
+    {
+      kind: kindOf(row.kind),
+      id,
+      name: str(row.name),
+      status,
+      country: str(row.country),
+      dives: num(row.dives),
+      createdAt: str(row.created_at),
+      mergedIntoName: str(row.merged_into_name),
+    },
+  ];
+}
+
+function diverSuggestion(row: Json): DiverSuggestion[] {
+  const id = str(row.id);
+  const placeId = str(row.place_id);
+  if (id === null || placeId === null) return [];
+  const status = EDIT_STATUS.find((entry) => entry === row.status) ?? null;
+  return [
+    {
+      placeKind: kindOf(row.kind),
+      id,
+      placeId,
+      placeName: str(row.place_name),
+      placeStatus: str(row.place_status),
+      status,
+      fields: Array.isArray(row.fields) ? row.fields.filter((key): key is string => typeof key === 'string') : [],
+      createdAt: str(row.created_at),
+    },
+  ];
+}
+
 function diverOf(row: Json): Diver {
   return {
     userId: str(row.user_id) ?? '',
@@ -513,8 +590,17 @@ export async function fetchDivers(
   };
 }
 
-export async function fetchDiver(client: SupabaseClient, userId: string): Promise<Diver> {
-  return diverOf(asObject(await call(client, ADMIN_RPC.diver, { p_user: userId })) ?? {});
+export async function fetchDiver(client: SupabaseClient, userId: string): Promise<AdminDiverDetail> {
+  const row = asObject(await call(client, ADMIN_RPC.diver, { p_user: userId })) ?? {};
+  const places = list(row.places).flatMap(diverPlace);
+  const edits = list(row.edits).flatMap(diverSuggestion);
+  return {
+    ...diverOf(row),
+    places,
+    placesTotal: typeof row.places_total === 'number' ? Math.max(num(row.places_total), places.length) : places.length,
+    edits,
+    editsTotal: typeof row.edits_total === 'number' ? Math.max(num(row.edits_total), edits.length) : edits.length,
+  };
 }
 
 export async function approvePlace(client: SupabaseClient, kind: PlaceKind, id: string): Promise<void> {

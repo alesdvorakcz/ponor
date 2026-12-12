@@ -27,6 +27,11 @@ export interface AdminSlotContext {
   item: AdminItemRef | null;
   /** Opens an item in the current view (or closes it with `null`): writes the address. */
   open(item: AdminItemRef | null): void;
+  /**
+   * Goes to an item of another view (or this one) and leaves a history entry behind, so Back in the
+   * browser returns to where the admin was — a diver's page opening one of the places they added.
+   */
+  goTo(view: AdminView, item: AdminItemRef): void;
   /** Tells the rail the number to show beside a view's row. */
   setCount(view: AdminView, count: number | undefined): void;
   /**
@@ -156,6 +161,7 @@ function Area({ renderList, renderItem }: AdminSlots) {
       view,
       item,
       open: (next) => router.setParams(adminParams(view, next)),
+      goTo: (nextView, next) => router.push({ pathname: '/admin', params: adminParams(nextView, next) }),
       setCount: (which, count) =>
         setCounts((before) => (before[which] === count ? before : { ...before, [which]: count })),
       version,

@@ -129,7 +129,7 @@ describe('WaitingList', () => {
 });
 
 function context(over: Partial<AdminSlotContext> = {}): AdminSlotContext {
-  return { view: 'waiting', item: null, open: jest.fn(), setCount: jest.fn(), version: 0, changed: jest.fn(), ...over };
+  return { view: 'waiting', item: null, open: jest.fn(), goTo: jest.fn(), setCount: jest.fn(), version: 0, changed: jest.fn(), ...over };
 }
 
 describe('WaitingListView', () => {

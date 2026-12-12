@@ -9,6 +9,7 @@ import {
   setDiverNote,
   setTrust,
   suspendDiver,
+  type AdminDiverDetail,
   type Diver,
   type DiverTrust,
   type SuspendResult,
@@ -27,6 +28,7 @@ import { AdminDialog } from './AdminDialog';
 import { AdminButton } from './AdminButton';
 import { AdminLine, refusalText } from './AdminLine';
 import { AdminWaiting } from './AdminWaiting';
+import { DiverContributions } from './DiverContributions';
 import { AdminNoteField, ClusterLabel, FieldRows, PaneHead } from './AdminRows';
 import { attempt } from './attempt';
 
@@ -36,7 +38,7 @@ export const NOTE_MAX = 1000;
 type DiverRef = Extract<AdminItemRef, { kind: 'diver' }>;
 
 interface Loaded {
-  diver: Diver;
+  diver: AdminDiverDetail;
   /** How many approved places make a diver trusted, from the list's header. */
   threshold: number;
 }
@@ -277,6 +279,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
         />
         <ClusterLabel text={t('admin.divers.contributions')} />
         <FieldRows rows={recordRows(diver)} />
+        <DiverContributions diver={diver} ctx={ctx} busy={act.busy} />
         <ClusterLabel text={t('admin.divers.trust')} />
         <View style={[styles.adminChips, { paddingTop: 0 }]} accessibilityRole="toolbar" accessibilityLabel={t('admin.divers.trust')}>
           {trustChips.map(({ trust, label }) => {

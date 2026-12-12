@@ -152,6 +152,23 @@ describe('the area', () => {
     expect(router.setParams).toHaveBeenCalledWith({ view: 'research', item: undefined });
   });
 
+  it('goes to an item of another view with a history entry, so Back returns where the admin was', async () => {
+    mockParams = { view: 'divers', item: 'diver:0192f3c0-1111-7000-8000-000000000001' };
+    let go: ((view: 'places', item: { kind: 'place-page'; placeKind: 'site'; id: string }) => void) | null = null;
+    await render(
+      <AdminScreen
+        renderList={(c) => {
+          go = c.goTo;
+          return createElement(Text, null, 'list');
+        }}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText('list')).toBeTruthy());
+    await act(async () => go?.('places', { kind: 'place-page', placeKind: 'site', id: 'abc' }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/admin', params: { view: 'places', item: 'page:site:abc' } });
+    expect(router.setParams).not.toHaveBeenCalled();
+  });
+
   it('goes back to the logbook from the rail', async () => {
     await render(<AdminScreen />);
     await waitFor(() => expect(screen.getByLabelText('Back to your logbook')).toBeTruthy());

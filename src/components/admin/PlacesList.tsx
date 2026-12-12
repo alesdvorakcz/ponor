@@ -26,21 +26,32 @@ const STATUSES = [
   { status: 'merged', chip: 'statusMerged' },
 ] as const;
 
-const KICKER_SUFFIX: Readonly<Record<string, string>> = { active: 'Public', pending: 'Review', hidden: 'Hidden', merged: 'Merged' };
+const KICKER_SUFFIX: Readonly<Record<string, string>> = {
+  active: 'Public',
+  pending: 'Review',
+  hidden: 'Hidden',
+  merged: 'Merged',
+  notAdded: 'NotAdded',
+};
 
-/** *Site · public*, *Centre · merged*: the kind and the status; the kind alone for a status this build does not know. */
+/** *Site · public*, *Centre · merged*, *Site · not added*: the kind and the status; the kind alone for a status this build does not know. */
 export function placeKicker(kind: PlaceKind, status: string | null): string {
   const base = kind === 'center' ? 'centre' : 'site';
   const suffix = status === null ? undefined : KICKER_SUFFIX[status];
   return t(`admin.places.kicker.${suffix === undefined ? base : `${base}${suffix}`}` as TranslationKey);
 }
 
+/** *Croatia · 14 dives*, or the dives alone when the place has no country. */
+export function countryDivesLine(countryCode: string | null, diveCount: number): string {
+  const country = countryCode === null ? null : (countryName(countryCode) ?? countryCode);
+  const dives = t('admin.places.rowDives', { count: diveCount });
+  return country === null ? dives : [country, dives].join(METADATA_SEPARATOR);
+}
+
 function subOf(hit: PlaceHit): string {
   if (hit.status === 'merged') return hit.mergedIntoName === null ? '' : t('admin.places.rowInto', { name: hit.mergedIntoName });
   if (hit.status === 'pending') return hit.creatorEmail ?? t('admin.place.fromUnknown');
-  const country = hit.country === null ? null : (countryName(hit.country) ?? hit.country);
-  const dives = t('admin.places.rowDives', { count: hit.dives });
-  return country === null ? dives : [country, dives].join(METADATA_SEPARATOR);
+  return countryDivesLine(hit.country, hit.dives);
 }
 
 /**

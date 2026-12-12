@@ -16,7 +16,7 @@ afterEach(async () => {
 });
 
 function context(over: Partial<AdminSlotContext> = {}): AdminSlotContext {
-  return { view: 'places', item: null, open: jest.fn(), setCount: jest.fn(), version: 0, changed: jest.fn(), ...over };
+  return { view: 'places', item: null, open: jest.fn(), goTo: jest.fn(), setCount: jest.fn(), version: 0, changed: jest.fn(), ...over };
 }
 
 async function open(ctx = context()) {

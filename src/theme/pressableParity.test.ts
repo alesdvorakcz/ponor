@@ -415,6 +415,8 @@ const MARK_HOSTS: readonly {
   { file: 'src/components/MapCard.tsx', row: 'detailMapCard', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/components/FillInCard.tsx', row: 'detailFillCard', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/components/site/SourcesSection.tsx', row: 'sourceRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
+  // A diver's page lists the places and suggestions they sent (#56): a text column and its ›.
+  { file: 'src/components/admin/DiverContributions.tsx', row: 'adminMiniRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/components/OutlinePill.tsx', row: 'outlinePillShape', size: 'line', after: 6 },
 ];
 

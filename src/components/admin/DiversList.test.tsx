@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 function context(over: Partial<AdminSlotContext> = {}): AdminSlotContext {
-  return { view: 'divers', item: null, open: jest.fn(), setCount: jest.fn(), version: 0, changed: jest.fn(), ...over };
+  return { view: 'divers', item: null, open: jest.fn(), goTo: jest.fn(), setCount: jest.fn(), version: 0, changed: jest.fn(), ...over };
 }
 
 const many = (count: number, from = 0): Diver[] =>

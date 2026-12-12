@@ -1553,6 +1553,22 @@ function build(scheme: ColorScheme) {
     adminOrderLine: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.6, color: theme.fgMuted, paddingTop: 8 },
     adminRowName: { fontFamily: fonts['sans-medium'], fontSize: 16, color: theme.fg },
     adminRowSub: { fontFamily: fonts.sans, fontSize: 13, color: theme.fgMuted },
+    // A diver's page lists what they added (#56): rows inside the pane's own 24 padding, a mono kicker, the
+    // name, a mono sub and, for a row that opens, the › at the right; the label carries its total beside it.
+    adminMiniRow: {
+      flexDirection: 'row',
+      minHeight: 48,
+      alignItems: 'center',
+      gap: 12,
+      paddingVertical: 9,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    adminMiniRowText: { flex: 1, minWidth: 0, gap: 2 },
+    adminMiniRowSub: { fontFamily: fonts.mono, fontSize: 11.5, color: theme.fgMuted },
+    adminClusterCount: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+    adminClusterTotal: { fontFamily: fonts.mono, fontSize: 12, color: theme.fgMuted },
+    adminShowAll: { alignSelf: 'flex-start' },
     adminRowPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 4 },
     adminPane: { flex: 1 },
     adminPaneBody: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 24, gap: 14 },

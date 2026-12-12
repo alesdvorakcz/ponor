@@ -755,7 +755,8 @@ do $$ declare u record; one jsonb; n int := 0; begin
   for u in select id from auth.users loop
     perform test.as_user('00000000-0000-0000-0000-000000005603');
     one := public.admin_diver(u.id);
-    assert one = (select value from jsonb_array_elements(public.admin_divers('all', null, 500) -> 'items') as e(value) where value ->> 'user_id' = u.id::text),
+    assert one - 'places' - 'places_total' - 'edits' - 'edits_total'
+           = (select value from jsonb_array_elements(public.admin_divers('all', null, 500) -> 'items') as e(value) where value ->> 'user_id' = u.id::text),
       format('admin_diver and admin_divers disagree on %s', u.id);
     perform test.as_owner();
     assert (one ->> 'trusted')::boolean = public.is_trusted(u.id), format('trusted is not is_trusted for %s', u.id);
@@ -781,4 +782,73 @@ do $$ declare n int := 0; begin
   assert test.refuses(format('select public.admin_diver(%L)', '00000000-0000-0000-0000-000000005612'), '42501'); n := n + 1;
   perform test.as_owner();
   assert n = 6, 'a read answered a diver';
+end $$;
+
+\echo case: admin_diver lists what the diver added, newest first, and the suggestions they sent
+do $$ declare erin uuid := '00000000-0000-0000-0000-000000005615'; frank uuid := '00000000-0000-0000-0000-000000005616';
+  d jsonb; p jsonb; e jsonb; begin
+  insert into auth.users (id, email) values (erin, 'erin@example.com'), (frank, 'frank@example.com');
+  insert into public.dive_sites (id, name, country, location, created_by, status, approved_at, approved_via, created_at) values
+    ('c5610000-0000-0000-0000-00000000000a', 'Erin reef', 'HR', extensions.st_setsrid(extensions.st_makepoint(10.0, 40.0), 4326)::extensions.geography, erin, 'active', now(), 'review', '2026-06-01'),
+    ('c5610000-0000-0000-0000-00000000000b', 'Erin waiting', 'HR', extensions.st_setsrid(extensions.st_makepoint(10.1, 40.0), 4326)::extensions.geography, erin, 'pending', null, null, '2026-06-02'),
+    ('c5610000-0000-0000-0000-00000000000c', 'Erin turned down', 'HR', extensions.st_setsrid(extensions.st_makepoint(10.2, 40.0), 4326)::extensions.geography, erin, 'private', null, null, '2026-06-03'),
+    ('c5610000-0000-0000-0000-00000000000d', 'Erin only me', 'HR', extensions.st_setsrid(extensions.st_makepoint(10.3, 40.0), 4326)::extensions.geography, erin, 'private', null, null, '2026-06-04'),
+    ('c5610000-0000-0000-0000-00000000000e', 'Erin deleted', 'HR', extensions.st_setsrid(extensions.st_makepoint(10.4, 40.0), 4326)::extensions.geography, erin, 'active', now(), 'review', '2026-06-05'),
+    ('c5610000-0000-0000-0000-00000000000f', 'Erin merged', 'HR', extensions.st_setsrid(extensions.st_makepoint(10.0, 40.0), 4326)::extensions.geography, erin, 'merged', now(), 'review', '2026-06-06');
+  update public.dive_sites set rejected_at = '2026-06-10' where id = 'c5610000-0000-0000-0000-00000000000c';
+  update public.dive_sites set deleted_at = now() where id = 'c5610000-0000-0000-0000-00000000000e';
+  update public.dive_sites set merged_into = 'c5610000-0000-0000-0000-00000000000a' where id = 'c5610000-0000-0000-0000-00000000000f';
+  insert into public.dive_centers (id, name, country, location, created_by, status, approved_at, approved_via, created_at) values
+    ('ce561000-0000-0000-0000-00000000000a', 'Erin centre', 'HR', extensions.st_setsrid(extensions.st_makepoint(10.0, 40.5), 4326)::extensions.geography, erin, 'active', now(), 'review', '2026-06-07');
+  -- another diver's place is not hers
+  insert into public.dive_sites (id, name, country, location, created_by, status, approved_at, approved_via, created_at) values
+    ('c5610000-0000-0000-0000-0000000000a0', 'Frank''s own', 'HR', extensions.st_setsrid(extensions.st_makepoint(11.0, 41.0), 4326)::extensions.geography, frank, 'active', now(), 'review', '2026-06-08');
+  insert into public.dives (id, user_id, date, site_id, site_name) values
+    ('d5610000-0000-0000-0000-000000000001', erin, '2026-06-20', 'c5610000-0000-0000-0000-00000000000a', 'Erin reef');
+  insert into public.dives (id, user_id, date, site_id, site_name, deleted_at) values
+    ('d5610000-0000-0000-0000-000000000002', erin, '2026-06-21', 'c5610000-0000-0000-0000-00000000000a', 'Erin reef', now());
+  insert into public.site_edits (id, site_id, suggested_by, fields, status, created_at) values
+    ('e5610000-0000-0000-0000-000000000001', 'c5610000-0000-0000-0000-00000000000a', erin, '{"max_depth_m": 30, "description": "x"}', 'open', '2026-07-01'),
+    ('e5610000-0000-0000-0000-000000000002', 'c5610000-0000-0000-0000-00000000000e', erin, '{"name": "y"}', 'applied', '2026-07-02'),
+    ('e5610000-0000-0000-0000-000000000003', 'c5610000-0000-0000-0000-0000000000a0', frank, '{"name": "z"}', 'open', '2026-07-03');
+  insert into public.center_edits (id, center_id, suggested_by, fields, status, created_at) values
+    ('ed561000-0000-0000-0000-000000000001', 'ce561000-0000-0000-0000-00000000000a', erin, '{"phone": "123"}', 'rejected', '2026-07-04');
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  d := public.admin_diver(erin);
+  perform test.as_owner();
+  p := d -> 'places';
+  assert (d ->> 'places_total')::int = 5 and jsonb_array_length(p) = 5, format('places %s of %s', jsonb_array_length(p), d ->> 'places_total');
+  assert (select array_agg(value ->> 'id') from jsonb_array_elements(p) as e(value))
+         = array['ce561000-0000-0000-0000-00000000000a', 'c5610000-0000-0000-0000-00000000000f', 'c5610000-0000-0000-0000-00000000000c',
+                 'c5610000-0000-0000-0000-00000000000b', 'c5610000-0000-0000-0000-00000000000a'], 'newest first, no private, deleted or foreign place';
+  assert p -> 0 = jsonb_build_object('kind', 'centre', 'id', 'ce561000-0000-0000-0000-00000000000a', 'name', 'Erin centre', 'status', 'active', 'country', 'HR',
+                                     'dives', 0, 'created_at', '2026-06-07T00:00:00.000Z', 'merged_into_name', null), format('the centre row %s', p -> 0);
+  assert p -> 1 ->> 'status' = 'merged' and p -> 1 ->> 'merged_into_name' = 'Erin reef', 'the merged row names its survivor';
+  assert p -> 2 ->> 'status' = 'not_added' and p -> 2 ->> 'kind' = 'site', 'a turned-down place is not_added';
+  assert p -> 4 ->> 'status' = 'active' and (p -> 4 ->> 'dives')::int = 1, 'dives count the live ones';
+  e := d -> 'edits';
+  assert (d ->> 'edits_total')::int = 3 and jsonb_array_length(e) = 3, 'three edits';
+  assert (select array_agg(value ->> 'id') from jsonb_array_elements(e) as e(value))
+         = array['ed561000-0000-0000-0000-000000000001', 'e5610000-0000-0000-0000-000000000002', 'e5610000-0000-0000-0000-000000000001'], 'edits newest first, none of another diver';
+  assert e -> 0 = jsonb_build_object('kind', 'centre', 'id', 'ed561000-0000-0000-0000-000000000001', 'place_id', 'ce561000-0000-0000-0000-00000000000a',
+                                     'place_name', 'Erin centre', 'place_status', 'active', 'status', 'rejected', 'fields', jsonb_build_array('phone'),
+                                     'created_at', '2026-07-04T00:00:00.000Z'), format('the centre edit %s', e -> 0);
+  assert e -> 1 -> 'place_name' = 'null'::jsonb and e -> 1 -> 'place_status' = 'null'::jsonb and e -> 1 ->> 'place_id' = 'c5610000-0000-0000-0000-00000000000e',
+    'the edit of a deleted place has no name or status';
+  assert e -> 2 -> 'fields' = '["description", "max_depth_m"]'::jsonb and e -> 2 ->> 'status' = 'open', 'fields are the sorted keys';
+  -- a diver who added nothing: empty lists, zero totals
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  d := public.admin_diver('00000000-0000-0000-0000-000000005614');
+  assert d -> 'edits' = '[]'::jsonb and (d ->> 'edits_total')::int = 0 and (d ->> 'places_total')::int = 1, 'dora has one place and no edits';
+  perform test.as_owner();
+  -- the cap: 205 places, 200 listed, the total says 205
+  insert into public.dive_sites (id, name, country, location, created_by, status, approved_at, approved_via, created_at)
+    select ('c5620000-0000-0000-0000-' || lpad(g::text, 12, '0'))::uuid, 'Frank ' || g, 'HR',
+           extensions.st_setsrid(extensions.st_makepoint(12.0 + g / 1000.0, 42.0), 4326)::extensions.geography, frank, 'active', now(), 'review', '2026-08-01'::date + g
+      from generate_series(1, 205) as g;
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  d := public.admin_diver(frank);
+  perform test.as_owner();
+  assert jsonb_array_length(d -> 'places') = 200 and (d ->> 'places_total')::int = 206, format('cap: %s of %s', jsonb_array_length(d -> 'places'), d ->> 'places_total');
+  assert d -> 'places' -> 0 ->> 'name' = 'Frank 205', 'the cap keeps the newest';
 end $$;

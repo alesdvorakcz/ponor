@@ -836,6 +836,16 @@ $$;
 -- rejection; a suggestion; a report) · `trusted` · `suspended`; any other is 22023. `p_query` matches the address anywhere,
 -- case aside; the order is the address, then the id. `total` follows the filter and the query;
 -- `trusted` and `suspended` count every account; `threshold` is the approvals that make a diver trusted.
+--
+-- `admin_diver` (the same argument and signature) returns the one `Diver` and, besides, what they added:
+--   places   [{ kind ('site'|'centre'), id, name, status ('active'|'pending'|'hidden'|'merged'|'not_added'), country, dives,
+--               created_at, merged_into_name }] — their places not deleted, public, in review, hidden or merged, and the ones
+--               turned down (`private` with `rejected_at`, as `not_added`); never a plain private one. Newest first, at most
+--               200; `places_total` counts them all.
+--   edits    [{ kind, id, place_id, place_name, place_status, status ('open'|'applied'|'rejected'), fields (the sorted keys of
+--               the suggestion's `fields`), created_at }] — the suggestions they sent, newest first, at most 200;
+--               `edits_total` counts them all. A suggestion's place that is deleted has no name and no status.
+-- (Not named `suggestions`: that key is already the count, in the `Diver`.)
 create or replace function public.admin_divers(
   p_filter text default 'all',
   p_query text default null,
@@ -968,6 +978,59 @@ begin
   if v_result is null then
     raise exception '%: there is no account %', 'admin_diver', p_user using errcode = 'P0002';
   end if;
+
+  -- What they added: the newest 200 of their places, and of their suggestions, with the totals.
+  with mine as (
+    select 'site'::text as kind, s.id, s.name, case when s.status = 'private' then 'not_added' else s.status end as status,
+           s.country, s.created_at, s.merged_into,
+           (select count(*) from public.dives as d where d.site_id = s.id and d.deleted_at is null) as dives,
+           (select m.name from public.dive_sites as m where m.id = s.merged_into) as merged_into_name
+      from public.dive_sites as s
+     where s.created_by = p_user and s.deleted_at is null
+       and (s.status in ('active', 'pending', 'hidden', 'merged') or (s.status = 'private' and s.rejected_at is not null))
+    union all
+    select 'centre', c.id, c.name, case when c.status = 'private' then 'not_added' else c.status end,
+           c.country, c.created_at, c.merged_into,
+           (select count(*) from public.dives as d where d.center_id = c.id and d.deleted_at is null),
+           (select m.name from public.dive_centers as m where m.id = c.merged_into)
+      from public.dive_centers as c
+     where c.created_by = p_user and c.deleted_at is null
+       and (c.status in ('active', 'pending', 'hidden', 'merged') or (c.status = 'private' and c.rejected_at is not null))
+  ),
+  shown as (select * from mine order by created_at desc, kind, id limit 200)
+  select v_result || jsonb_build_object(
+           'places_total', (select count(*) from mine),
+           'places', (select coalesce(jsonb_agg(jsonb_build_object(
+                        'kind', m.kind, 'id', m.id, 'name', m.name, 'status', m.status, 'country', m.country,
+                        'dives', m.dives, 'created_at', public.iso_z(m.created_at), 'merged_into_name', m.merged_into_name)
+                      order by m.created_at desc, m.kind, m.id), '[]'::jsonb) from shown as m))
+    into v_result;
+
+  with sent as (
+    select 'site'::text as kind, e.id, e.site_id as place_id, p.name as place_name,
+           case when p.deleted_at is null then p.status end as place_status, p.deleted_at as place_deleted_at,
+           e.status, e.fields, e.created_at
+      from public.site_edits as e
+      left join public.dive_sites as p on p.id = e.site_id
+     where e.suggested_by = p_user
+    union all
+    select 'centre', e.id, e.center_id, p.name, case when p.deleted_at is null then p.status end, p.deleted_at,
+           e.status, e.fields, e.created_at
+      from public.center_edits as e
+      left join public.dive_centers as p on p.id = e.center_id
+     where e.suggested_by = p_user
+  ),
+  shown as (select * from sent order by created_at desc, kind, id limit 200)
+  select v_result || jsonb_build_object(
+           'edits_total', (select count(*) from sent),
+           'edits', (select coalesce(jsonb_agg(jsonb_build_object(
+                        'kind', x.kind, 'id', x.id, 'place_id', x.place_id,
+                        'place_name', case when x.place_deleted_at is null then x.place_name end, 'place_status', x.place_status,
+                        'status', x.status,
+                        'fields', (select coalesce(jsonb_agg(k.key order by k.key), '[]'::jsonb) from jsonb_object_keys(x.fields) as k(key)),
+                        'created_at', public.iso_z(x.created_at))
+                      order by x.created_at desc, x.kind, x.id), '[]'::jsonb) from shown as x))
+    into v_result;
   return v_result;
 end;
 $$;

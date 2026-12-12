@@ -317,6 +317,50 @@ describe('the calls', () => {
   });
 });
 
+describe('what a diver added', () => {
+  it('parses the places and the suggestions raggedly', async () => {
+    const { client } = scripted([
+      {
+        data: {
+          user_id: OTHER,
+          places_total: 7,
+          places: [
+            { kind: 'centre', id: ID, name: 'Blue', status: 'not_added', country: 'HR', dives: 3, created_at: '2026-12-01T10:00:00.000Z', merged_into_name: 'X' },
+            { kind: 'site', id: NOTE_ID, status: 'weird', dives: 'many' },
+            { name: 'no id' },
+            'junk',
+          ],
+          edits_total: 2,
+          edits: [
+            { kind: 'centre', id: ID, place_id: OTHER, place_name: 'Blue', place_status: 'active', status: 'open', fields: ['name', 'phone'], created_at: '2026-12-02T00:00:00.000Z' },
+            { kind: 'site', id: NOTE_ID, place_id: ID, status: 'unknown', fields: 'nope' },
+          ],
+        },
+      },
+    ]);
+    const diver = await fetchDiver(client, OTHER);
+    expect(diver.placesTotal).toBe(7);
+    expect(diver.places).toEqual([
+      { kind: 'center', id: ID, name: 'Blue', status: 'notAdded', country: 'HR', dives: 3, createdAt: '2026-12-01T10:00:00.000Z', mergedIntoName: 'X' },
+      { kind: 'site', id: NOTE_ID, name: null, status: null, country: null, dives: 0, createdAt: null, mergedIntoName: null },
+    ]);
+    expect(diver.editsTotal).toBe(2);
+    expect(diver.edits).toEqual([
+      { placeKind: 'center', id: ID, placeId: OTHER, placeName: 'Blue', placeStatus: 'active', status: 'open', fields: ['name', 'phone'], createdAt: '2026-12-02T00:00:00.000Z' },
+      { placeKind: 'site', id: NOTE_ID, placeId: ID, placeName: null, placeStatus: null, status: null, fields: [], createdAt: null },
+    ]);
+  });
+
+  it('has empty lists and the length for a total when the server sends none', async () => {
+    const { client } = scripted([{ data: { user_id: OTHER, places: [{ kind: 'site', id: ID }] } }]);
+    const diver = await fetchDiver(client, OTHER);
+    expect(diver.places).toHaveLength(1);
+    expect(diver.placesTotal).toBe(1);
+    expect(diver.edits).toEqual([]);
+    expect(diver.editsTotal).toBe(0);
+  });
+});
+
 describe('every call, by server name and exact arguments', () => {
   const NOTE = '33333333-3333-7333-8333-333333333333';
   const fields = { depth_max: 20 };

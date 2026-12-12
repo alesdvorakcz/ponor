@@ -1,4 +1,14 @@
-import type { AdminPlace, Diver, DiverPage, PlaceHit, QueueItem, ResearchNote, ResearchPage } from '../../cloud/admin';
+import type {
+  AdminDiverDetail,
+  AdminPlace,
+  DiverPage,
+  DiverPlace,
+  DiverSuggestion,
+  PlaceHit,
+  QueueItem,
+  ResearchNote,
+  ResearchPage,
+} from '../../cloud/admin';
 
 /** Test fixtures for the admin panes: invented places, divers and addresses only. */
 
@@ -128,7 +138,35 @@ export function aPlaceHit(over: Partial<PlaceHit> = {}): PlaceHit {
 export const DIVER_ID = '0192f3c0-9999-7000-8000-000000000009';
 export const OTHER_DIVER_ID = '0192f3c0-aaaa-7000-8000-00000000000a';
 
-export function aDiver(over: Partial<Diver> = {}): Diver {
+export function aDiverPlace(over: Partial<DiverPlace> = {}): DiverPlace {
+  return {
+    kind: 'site',
+    id: PUBLIC_ID,
+    name: 'Stončica',
+    status: 'active',
+    country: 'HR',
+    dives: 14,
+    createdAt: '2026-12-02T10:00:00.000Z',
+    mergedIntoName: null,
+    ...over,
+  };
+}
+
+export function aDiverSuggestion(over: Partial<DiverSuggestion> = {}): DiverSuggestion {
+  return {
+    placeKind: 'site',
+    id: EDIT_ID,
+    placeId: PUBLIC_ID,
+    placeName: 'Stončica',
+    placeStatus: 'active',
+    status: 'open',
+    fields: ['max_depth_m'],
+    createdAt: '2026-12-06T10:00:00.000Z',
+    ...over,
+  };
+}
+
+export function aDiver(over: Partial<AdminDiverDetail> = {}): AdminDiverDetail {
   return {
     userId: DIVER_ID,
     email: 'ana.marin@example.com',
@@ -145,6 +183,10 @@ export function aDiver(over: Partial<Diver> = {}): Diver {
     trusted: false,
     suspendedAt: null,
     note: null,
+    places: [],
+    placesTotal: 0,
+    edits: [],
+    editsTotal: 0,
     ...over,
   };
 }
