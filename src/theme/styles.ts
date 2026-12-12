@@ -1509,7 +1509,8 @@ function build(scheme: ColorScheme) {
       color: theme.fg,
     },
     adminListSub: { fontFamily: fonts.mono, fontSize: 11.5, color: theme.fgMuted },
-    // Places' kind and status chips share one row; the thin rule between the groups is the board's.
+    // Places' kind and status chips share one row, wrapping; no rule between the groups (the board draws one, but
+    // the status chips wrap to their own line, which separates them — DESIGN.md §0.6).
     adminChipGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     adminChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 8 },
     // §0.5's 48 dp floor, where the board draws 32.

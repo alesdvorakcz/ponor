@@ -834,8 +834,8 @@ $$;
 --   suggestions  suggestions they sent, of any state; `suggestions_applied` and `suggestions_open` its two states
 --   reports      reports they sent
 --   trusted      `is_trusted` — the diver's standing now, as the trigger reads it
--- A diver's own private places are in none of it. Filters: `all` · `contributed` (a place of theirs not private, or private with a
--- rejection; a suggestion; a report) · `trusted` · `suspended`; any other is 22023. `p_query` matches the address anywhere,
+-- A diver's own private places are in none of it. Filters: `all` · `contributed` (a place of theirs, not deleted, that is not private,
+-- or private with a rejection; a suggestion; a report) · `trusted` · `suspended`; any other is 22023. `p_query` matches the address anywhere,
 -- case aside; the order is the address, then the id. `total` follows the filter and the query;
 -- `trusted` and `suspended` count every account; `threshold` is the approvals that make a diver trusted.
 --
