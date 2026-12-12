@@ -2351,3 +2351,9 @@ pasted by the owner before its PR merged, as one script built from the PR's file
 transaction, then the line that makes him the admin. The checks answered as the section says: **1** admin, the
 23 `admin_*` names with no guest call, and **null** for the summary's last line. Null means nothing waited, so
 the summary had no text, and that check could not show the new line.
+
+**The eighteenth run, 2026-12-12 (#56).** File 13 pasted again whole by the owner before its PR merged, after
+the walk-through's additions ([Applying #56](#applying-56-to-a-project-that-already-has-files-112), *File 13 can
+be pasted again whole*). It replaced `admin_search_places` and `admin_diver`, the same signatures. The check
+that both functions are the new ones (`admin_search_places`' body names `created_at`, `admin_diver`'s names
+`edits_total`) answered **true** for both.
