@@ -389,16 +389,26 @@ describe('DiverPage · what the diver added', () => {
     expect(screen.queryByLabelText('Show all 8')).toBeNull();
   });
 
-  it('has no Show all for five or fewer, and none when a diver added more than the server sent', async () => {
+  it('has no Show all for five or fewer', async () => {
     (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ places: manyPlaces(5), placesTotal: 5 }));
     await open();
     expect(screen.queryByLabelText(/^Show all/u)).toBeNull();
-    await cleanup();
+  });
+
+  it('says it when the list is capped: Show the newest N of M, which shows those and goes', async () => {
     (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ places: manyPlaces(200), placesTotal: 250 }));
     await open();
-    await fireEvent.press(screen.getByLabelText('Show all 250'));
+    expect(screen.queryByLabelText('Show all 250')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Show the newest 200 of 250'));
     expect(screen.getByText('Reef 200')).toBeTruthy();
-    expect(screen.queryByLabelText(/^Show all/u)).toBeNull();
+    expect(screen.queryByLabelText(/^Show/u)).toBeNull();
+  });
+
+  it('says the cap in Czech too', async () => {
+    setActiveLanguage('cs');
+    (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ places: manyPlaces(200), placesTotal: 250 }));
+    await open();
+    expect(screen.getByLabelText('Zobrazit nejnovějších 200 z 250')).toBeTruthy();
   });
 
   it('opens a place in Places with a history entry, and carries a mark', async () => {

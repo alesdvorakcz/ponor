@@ -2158,6 +2158,7 @@ export const en = {
         suggestionsSent: 'Suggestions they sent',
         showAll_one: 'Show all {{count, figure}}',
         showAll_other: 'Show all {{count, figure}}',
+        showNewest: 'Show the newest {{shown, figure}} of {{count, figure}}',
         suggestionKicker: {
           site: 'Suggestion · site',
           centre: 'Suggestion · centre',

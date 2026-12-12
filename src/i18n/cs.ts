@@ -1894,6 +1894,7 @@ export const cs = {
         showAll_few: 'Zobrazit všechny {{count, figure}}',
         showAll_many: 'Zobrazit všech {{count, figure}}',
         showAll_other: 'Zobrazit všech {{count, figure}}',
+        showNewest: 'Zobrazit nejnovějších {{shown, figure}} z {{count, figure}}',
         suggestionKicker: {
           site: 'Návrh · lokalita',
           centre: 'Návrh · centrum',

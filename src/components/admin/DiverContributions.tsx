@@ -79,7 +79,7 @@ function MiniRow({
   );
 }
 
-/** A list with its label and total, five rows and *Show all N* — which shows the rest in place and goes. */
+/** A list with its label and total, five rows and *Show all N* — which shows the rest in place and goes. The server sends at most the newest 200, so when the total is more than that the button says *Show the newest N of M* instead. */
 function Section<T>({
   label,
   total,
@@ -106,7 +106,11 @@ function Section<T>({
       <View>{(all ? items : items.slice(0, SHOWN)).map(render)}</View>
       {more && (
         <View style={styles.adminShowAll}>
-          <AdminButton kind="secondary" label={t('admin.divers.showAll', { count: total })} onPress={() => setAll(true)} busy={busy} running={false} />
+          <AdminButton kind="secondary" label={
+              total > items.length
+                ? t('admin.divers.showNewest', { shown: items.length, count: total })
+                : t('admin.divers.showAll', { count: total })
+            } onPress={() => setAll(true)} busy={busy} running={false} />
         </View>
       )}
     </>
