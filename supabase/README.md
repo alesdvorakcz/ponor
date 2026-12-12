@@ -1,6 +1,6 @@
 # Supabase — the Postgres half of Ponor
 
-DESIGN.md §5, §6 and §7 in SQL. Twelve files, applied in order, on the project the owner owns.
+DESIGN.md §5, §6 and §7 in SQL. Thirteen files, applied in order, on the project the owner owns.
 
 The owner runs them on his own project, and [Applied](#applied) below logs each run. M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
@@ -44,6 +44,10 @@ suspend a diver, a word on the admin's list holds a trusted diver's share for re
 the database mails the admin what waits. It is file 12, the column `contributors.suspended_at`, and
 changes to files 6, 10 and 11 that read them; what to switch on and what to paste is
 [Applying #57](#applying-57-to-a-project-that-already-has-files-111).
+\#56 gives the admin a web area to do the same from: file 13 (the `admins` table, `require_admin`, `caller_is_admin`,
+twenty-three `admin_*` functions a signed-in admin calls, and two indexes), and a last line in file 12's morning
+summary that links to it; what to paste, and the one line that makes the owner the admin, is
+[Applying #56](#applying-56-to-a-project-that-already-has-files-112).
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -67,8 +71,9 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 10 | `migrations/20260902090900_review.sql` | #54's review of a new place: `contributors` and `review_settings`, the trust rule, `my_standing`, the trigger that reads a pushed `status` as a wish, `sync_hidden_place_ids` and `file_late_edit` for the push, and the admin's six functions; since #57 the suspension (`contributors.suspended_at`) and the word filter in the trigger, `is_trusted` and `my_standing` |
 | 11 | `migrations/20260902091000_place_versions.sql` | #55's own version of a place: `place_versions` and its policies, `place_value_equal` (the phone's comparison, in SQL), the helpers that mark, clear, write and move a version, and the triggers that fold a version away once the public place matches it, keep a version from ever storing the public value, and take a deleted suggestion's marks |
 | 12 | `migrations/20260902091100_moderation.sql` | #57's moderation: `reports` and `flagged_words`, the `moderation` schema (the word filter and the suspension check the trigger calls), `report_place`, `review_queue` (moved here from file 10), the admin's six new functions (hide, unhide and clean a place, close a report, suspend and reinstate a diver), and the daily summary with its schedule |
+| 13 | `migrations/20260902091200_admin.sql` | #56's admin area: the `admins` table, `require_admin` and `caller_is_admin`, the admin's `admin_*` wrappers over files 10 and 12's functions (granted to `authenticated`, each refusing a caller who is not in `admins` with `42501`), the admin's reads (queue, research notes, a place, search — newest first when nothing is typed — and divers, with a diver's own places and suggestions), and two indexes on `dives` |
 
-Order matters eleven times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
+Order matters twelve times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
@@ -81,6 +86,8 @@ File 11's table references only `auth.users`; its triggers go on file 2's two co
 File 12's `review_queue` view names file 5's two tables and calls `sync_site` (file 4) and file 10's
 `approvals_through_review` when it is created, and its `caller_suspended` names file 10's
 `contributors.suspended_at`.
+File 13's wrappers call file 10's and file 12's functions, its reads name their tables, and its indexes name
+`dives`, so it comes last.
 Run each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 
 **File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11 and 12: the backward arrows here.**
@@ -1588,6 +1595,125 @@ on it: reports, suspension, the filter, the admin's functions, and the summary, 
 stand-ins for `pg_net` and Vault that record the call instead of making it. What the throwaway cannot
 settle is the schedule itself and Resend's answer; the first morning after the key is in settles both.
 
+### Applying #56 to a project that already has files 1–12
+
+\#56 is the admin's web area, and the server half of it is file 13 whole plus one changed line of file 12.
+File 13 creates the `admins` table (closed to every client role), `require_admin` (the check each admin
+function begins with, called by no client) and `caller_is_admin` (what the area asks once, on opening),
+twenty-three `admin_*` functions a signed-in admin calls — the five that act on a place or a suggestion, the
+six moderation acts of file 12, the diver, review-note and research-mark acts, and the reads that fill the area's
+lists — and two indexes on `dives` (`site_id`, `center_id`) that the contributed counts use. A caller
+who is not in `admins` is refused with `42501`, a guest is refused before that, and the originals in
+files 10 and 12, which Studio still runs, are not granted to anyone. File 12 changes in one place: the
+summary's last line, which said to read the queue in Studio's SQL editor, now says
+`Open them at https://ponor.app/admin`.
+
+Nothing else changes on the project, and nothing is switched on in the dashboard. **The link in the
+summary leads nowhere useful until the PR is merged and the web app has deployed** (it deploys from `main`
+through `.github/workflows/web.yml`; until then `ponor.app/admin` answers the app's own page, without
+the area), so a morning mail between the paste and the deploy carries a link that does not work yet.
+Paste, in one
+transaction:
+
+```sql
+begin;
+-- the whole of migrations/20260902091100_moderation.sql (file 12)
+-- the whole of migrations/20260902091200_admin.sql (file 13)
+commit;
+```
+
+**File 12 whole, because it is one function body**: `admin_summary` is `create or replace`, so pasting the
+file again changes that line and nothing else, as the section for #57 said of every statement in it. File
+13 is new, so on the project it creates; a second paste changes nothing, since its table and indexes are
+`if not exists`, its functions `create or replace`, and `revoke` and `grant` are idempotent.
+
+**File 13 can be pasted again whole after the walk-through's additions** (Places newest first, a diver's two
+lists). They replace two reads, `admin_search_places` and `admin_diver`, by `create or replace`; the file's own
+*RE-RUNNING* note says "pasting this file twice changes nothing", so the rest is a no-op, and `admins`' rows, the
+grants and the indexes stay as they were. Pasting it in the transaction above, or alone, does the same.
+
+**Then the line that makes the owner the admin.** It reads the one account that has the address, so it
+is run once the owner has signed in to the app, with the address he signs in with in place of the
+placeholder. **The address is typed in Studio and never saved anywhere**: not in this file, not in a
+commit, not in a snippet that is shared. The placeholder matches no account, so as written it inserts
+nothing.
+
+```sql
+begin;
+insert into public.admins (user_id)
+select id from auth.users where email = '<your sign-in address>'
+on conflict do nothing;
+commit;
+```
+
+A second paste changes nothing (`on conflict do nothing`). Nobody else is made an admin by it, and no
+client can write `admins`: the table grants nothing to `anon` or `authenticated`, and RLS is on.
+
+Four checks afterwards, each a query run on its own. The first counts the admins:
+
+```sql
+select count(*) as admins from public.admins;
+-- expected: 1, once the line above has run with the owner's address; 0 before it
+```
+
+0 after it: no account has that address. Sign in to the app once, look at the address under
+*Authentication → Users*, and run the line again.
+
+The second names the admin-callable functions, and shows that a guest calls none of them:
+
+```sql
+select string_agg(p.proname, ', ' order by p.proname)
+         filter (where has_function_privilege('authenticated', p.oid, 'execute')) as a_diver_calls,
+       count(*) filter (where has_function_privilege('anon', p.oid, 'execute')) as a_guest_calls
+  from pg_proc as p
+ where p.pronamespace = 'public'::regnamespace
+   and p.proname like 'admin\_%';
+-- expected, one row:
+--   a_diver_calls: admin_apply_place_edit, admin_approve_place, admin_close_report,
+--     admin_close_review_note, admin_diver, admin_divers, admin_edit_place, admin_hide_place,
+--     admin_mark_research, admin_merge_place, admin_place, admin_queue, admin_reinstate_diver,
+--     admin_reject_place, admin_reject_place_edit, admin_research_notes, admin_search_places,
+--     admin_set_diver_note, admin_set_trust, admin_set_trusted_after, admin_suspend_diver,
+--     admin_unhide_place, admin_unmark_research
+--   a_guest_calls: 0
+```
+
+"A diver" because the grant is to `authenticated`; what keeps everyone but the admin out is the check
+inside each function, which the area's tests exercise. `admin_summary`, file 12's, is not on the list
+and stays callable by no client. Run *Applying #60*'s check after this section: its second column gains
+`caller_is_admin` and the third counts 27 that no client calls, 26 plus `require_admin`. The 23 `admin_*`
+functions are a signed-in diver's to call and so are in the second column too, by name, which is the
+reason this check reads them apart.
+
+The third is the summary's last line; a function in the SQL editor runs as nobody, and
+`admin_summary` takes no caller:
+
+```sql
+select substring(public.admin_summary() ->> 'text' from '[^\n]*$') as last_line;
+-- expected: Open them at https://ponor.app/admin
+--   (null when nothing waits, and then no mail goes)
+```
+
+Before the paste it answers `Read them in Studio's SQL editor: select * from public.review_queue;`, which
+is how a project that has file 13 and not this line of file 12 shows. The mail itself is unchanged
+otherwise, and so are the job and the three secrets.
+
+The fourth is not a query, and **it is done after the deploy, not after the paste**; before it, `/admin`
+shows no area and that is not a failed paste. Open the web app at `/admin` signed in as the owner: the area opens on
+*Waiting*. Signed in as anyone else it says the account is not the admin's, and signed out it offers
+*Sign in*.
+
+**Proven on a throwaway Postgres 16 + PostGIS 3.4 with Supabase's default privileges reproduced**
+(2026-12-11; the PR records the run). `supabase/tests/run.sh` built a project from files 1–12 as `main`
+had them, with one public site and an open suggestion on it, pasted this section twice (the second
+paste changed nothing), and the queries answered as above, the first with 0 since the placeholder
+matches no account and the third with the new line. On a project with the section pasted without file 12
+the third answered with the old line. The schema afterwards is the one a fresh install of the files
+gives, and `supabase/tests/admin.sql` then passed on it, as `moderation.sql` did on a fresh install with the
+new line: the admin calls what the area needs, a diver and a guest are refused, and each act leaves what
+files 10 and 12 leave when Studio runs them. What the throwaway cannot settle is the area in a browser
+against the real project; the owner's own check, the fourth, does.
+
 ### Marking a project as a test project
 
 The catalogue reset (`scripts/catalogue/reset.mjs`) puts every imported place back to what its
@@ -1736,7 +1862,7 @@ open the dismissal half alone are written out at the bottom of file 7.
 specified because it never listed the table). Not by the site's creator, although §5 gives
 them the site's facts: a suggestion carries free text from an identified diver, and routing
 that to another diver is a moderation surface, which §9 defers as a class. The admin reads
-the queue in Studio, as the owner, which needs no policy. The author's own read is granted
+the queue in Studio, as the owner, which needs no policy, or in the web app's area through `admin_queue` (#56). The author's own read is granted
 because §8 promises an export of what a diver has written and because it exposes nobody
 else — which is why M2a's ratchet argument for `anon` does not reach it. There is no client
 UPDATE at all, so a suggestion cannot be withdrawn in v1; the two statements that would
@@ -1902,6 +2028,16 @@ The four tables are closed — RLS on, everything revoked, no policy and no gran
 function anywhere names the three server-only ones. `syncRpcParity` holds every upsert in file 4 to
 #91's overlay of the pushed keys on the held row, and `pull_changes` to the region list.
 
+\#56 gave `siteResearchParity` one named exception. Research's facts and notes were made for the admin, so
+the rule that no function but `erase_place` may name `dive_site_facts` or `dive_site_review_notes` now admits
+file 13's `admin_*` functions (`20260902091200_admin.sql`), on the condition the test checks for each: its body
+calls `public.require_admin()` first, and it is granted to `authenticated` and nobody else. The list of those
+functions is `ADMIN_CALLABLE` in `functionGrantsParity.test.ts`, mirrored by `test.admin_calls()` in
+`supabase/tests/function_grants.sql`; a function file 13 adds belongs on both, and the first test that sees it
+missing from one fails. The tables stay closed — RLS on, everything revoked, no policy — and `schemaParity`
+holds `admins` to the same shape (`POSTGRES_ONLY_TABLES`, `CLOSED_TABLES`, and an account-deletion entry: its
+rows go with the account).
+
 \#93 adds one check, and the ones above learned its two columns. The check is in `syncRpcParity`: on
 `dive_sites` and `dive_centers`, file 3 grants a signed-in diver SELECT on the whole table and INSERT
 and UPDATE column by column, and the INSERT columns are exactly the ones `push_changes` inserts, the
@@ -1984,7 +2120,9 @@ functions (#60): every function a file creates is revoked in that file from `pub
 by name, no revoke on a function names fewer roles, in a file or in this README's `sql` blocks, and the
 only functions granted to `anon`, across all the files, are a guest's fourteen — file 4's download and
 the three functions it renders rows with, file 6's three catalogue reads and their six helpers, and file
-9's `site_details` — and to `authenticated` those and a diver's sixteen. A paste grants nothing off those
+9's `site_details` — and to `authenticated` those, a diver's eighteen (`caller_is_admin` among them) and, since #56, the admin's twenty-three
+`admin_*` functions (`ADMIN_CALLABLE`: a function granted to `authenticated` and missing from it fails the exact grant
+set, as one granted to `anon` and missing from the guest's list does). A paste grants nothing off those
 lists, and nothing, in a file or a paste, grants in bulk, as a default or on a routine or procedure. A
 second reader counts each file's `create function` lines, all of them in `public`, so a function the
 first reader missed fails too. Each file's own suite still pins its grants. That the revokes take EXECUTE away, with
@@ -2207,3 +2345,15 @@ pasted by the owner before its PR merged, as one script built from the PR's file
 dashboard. All five checks answered as the section says — the first **true, true, false**, the second both keys,
 the third the summary's job, the fourth **false, false, false**, and *Exposed schemas* lists `public` and
 `graphql_public` alone. Then the word list from his private repository, pasted whole.
+
+**The seventeenth run, 2026-12-12 (#56).** [Applying #56](#applying-56-to-a-project-that-already-has-files-112),
+pasted by the owner before its PR merged, as one script built from the PR's files: files 12 and 13 in one
+transaction, then the line that makes him the admin. The checks answered as the section says: **1** admin, the
+23 `admin_*` names with no guest call, and **null** for the summary's last line. Null means nothing waited, so
+the summary had no text, and that check could not show the new line.
+
+**The eighteenth run, 2026-12-12 (#56).** File 13 pasted again whole by the owner before its PR merged, after
+the walk-through's additions ([Applying #56](#applying-56-to-a-project-that-already-has-files-112), *File 13 can
+be pasted again whole*). It replaced `admin_search_places` and `admin_diver`, the same signatures. The check
+that both functions are the new ones (`admin_search_places`' body names `created_at`, `admin_diver`'s names
+`edits_total`) answered **true** for both.

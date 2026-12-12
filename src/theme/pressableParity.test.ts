@@ -284,6 +284,7 @@ describe('every Pressable says what a press does (#5)', () => {
       'src/screens/PlacePickerScreen.tsx': 'a list: the picker’s rows pick and close, and its + row makes a place (pick 2 B)',
       'src/components/place/PlaceTopWord.tsx': 'a header word (Edit) and the ⋯ sheet’s acts (Suggest a correction, Report)',
       'src/components/place/PlaceStateSection.tsx': 'a sheet row: the confirm sheet’s Make an account',
+      'src/screens/AdminScreen.tsx': 'the gate’s buttons, Sign in and Back to your logbook: controls on a page of their own, not rows',
       'src/screens/AddProfileScreen.tsx': 'an alert’s Show dive #n replaces the page: the platform’s button, not a row',
     };
     const unsaid: string[] = [];
@@ -407,11 +408,15 @@ const MARK_HOSTS: readonly {
   // *Contact us* (#57): the address and its ↗ in the same trailing group as *Location access*.
   { file: 'src/screens/SettingsScreen.tsx', row: 'settingsValueEnd', size: 'row', after: 10 },
   { file: 'src/screens/SettingsScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10, spread: 'ends' },
+  // *Open the admin area* (#56): the same row as *Account & sync*, one section below it.
+  { file: 'src/screens/SettingsScreen.tsx', row: 'formFieldRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10, spread: 'ends' },
   { file: 'src/screens/DiveSitesScreen.tsx', row: 'regionPill', wrapper: 'regionPillMark', size: 'line', after: 6 },
   { file: 'src/screens/MapScreen.tsx', row: 'mapDirectoryActionPill', size: 'line', after: 6 },
   { file: 'src/components/MapCard.tsx', row: 'detailMapCard', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/components/FillInCard.tsx', row: 'detailFillCard', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/components/site/SourcesSection.tsx', row: 'sourceRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
+  // A diver's page lists the places and suggestions they sent (#56): a text column and its ›.
+  { file: 'src/components/admin/DiverContributions.tsx', row: 'adminMiniRow', wrapper: 'rowMarkAfterGap', size: 'row', after: 10 },
   { file: 'src/components/OutlinePill.tsx', row: 'outlinePillShape', size: 'line', after: 6 },
 ];
 

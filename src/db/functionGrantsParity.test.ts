@@ -69,7 +69,7 @@ function typesOf(args: string): string {
  * **What only a signed-in diver may call**: file 4's push, pull and the two helpers the push calls
  * as the diver; file 6's suggestions and account deletion; file 12's `report_place` (#57); file 8's
  * `cap_text_set`, which its triggers call as the pushing diver; file 10's four (#54) and file 11's
- * three (#55). Every function on neither list is the server's own: no client role may call it — file
+ * three (#55). Every function on none of the three lists (`ADMIN_CALLABLE` below is the third) is the server's own: no client role may call it — file
  * 12's admin functions and its daily summary (#57) among them. (`moderation.place_flagged` and
  * `caller_suspended` are granted to the diver in their own schema, which the API does not expose.)
  */
@@ -85,12 +85,47 @@ const DIVER_CALLABLE = [
   'public.delete_account',
   'public.cap_text_set',
   'public.caller_is_trusted',
+  'public.caller_is_admin',
   'public.my_standing',
   'public.sync_hidden_place_ids',
   'public.file_late_edit',
   'public.place_value_equal',
   'public.version_home',
   'public.move_late_versions',
+];
+
+/**
+ * **What only the admin may call** (#56, file 13): the `admin_*` functions the web app's admin area
+ * calls with a signed-in diver's session, each of which runs `require_admin` first and answers 42501
+ * to anyone not in `admins`. They are granted to `authenticated` like a diver's, and the guard in
+ * the body is what tells the admin from a diver. Every task that adds one appends its name here
+ * (and to `test.admin_calls()` in supabase/tests/function_grants.sql). `require_admin` itself is on
+ * no list: it is granted to nobody, and the admin functions call it as their owner.
+ */
+const ADMIN_CALLABLE: string[] = [
+  'public.admin_close_review_note',
+  'public.admin_mark_research',
+  'public.admin_set_diver_note',
+  'public.admin_set_trust',
+  'public.admin_set_trusted_after',
+  'public.admin_unmark_research',
+  'public.admin_apply_place_edit',
+  'public.admin_approve_place',
+  'public.admin_close_report',
+  'public.admin_edit_place',
+  'public.admin_hide_place',
+  'public.admin_merge_place',
+  'public.admin_reinstate_diver',
+  'public.admin_reject_place',
+  'public.admin_reject_place_edit',
+  'public.admin_suspend_diver',
+  'public.admin_unhide_place',
+  'public.admin_queue',
+  'public.admin_research_notes',
+  'public.admin_place',
+  'public.admin_search_places',
+  'public.admin_divers',
+  'public.admin_diver',
 ];
 
 const declared: Declared[] = [];
@@ -153,7 +188,7 @@ describe('who may call each server function (#60)', () => {
       expect(`${file}: ${declared.filter((d) => d.file === file).length}`).toBe(`${file}: ${lines.length}`);
     }
     expect(declared.length).toBeGreaterThan(40);
-    expect(declared.map((d) => d.name)).toEqual(expect.arrayContaining([...GUEST_CALLABLE, ...DIVER_CALLABLE]));
+    expect(declared.map((d) => d.name)).toEqual(expect.arrayContaining([...GUEST_CALLABLE, ...DIVER_CALLABLE, ...ADMIN_CALLABLE]));
   });
 
   it('revokes every function from public, anon and authenticated by name, in the file that creates it', () => {
@@ -187,9 +222,9 @@ describe('who may call each server function (#60)', () => {
     expect(grants.filter((g) => /\bto public\b/.test(g.statement))).toEqual([]);
   });
 
-  it('grants a signed-in diver the guest\'s functions and their own seventeen, and nothing else (§5)', () => {
+  it('grants a signed-in diver the guest\'s functions and their own eighteen, and the admin\'s, and nothing else (§5)', () => {
     const toDiver = grants.filter((g) => /\bauthenticated\b/.test(g.statement)).flatMap((g) => grantedNames(g.statement));
-    expect([...toDiver].sort()).toEqual([...GUEST_CALLABLE, ...DIVER_CALLABLE].sort());
+    expect([...toDiver].sort()).toEqual([...GUEST_CALLABLE, ...DIVER_CALLABLE, ...ADMIN_CALLABLE].sort());
     expect(toDiver.length).toBe(new Set(toDiver).size);
     // Every grant on a function names one of the two client roles; any other is on neither list.
     expect(grants.filter((g) => !/ to (anon, )?authenticated$/.test(g.statement))).toEqual([]);
@@ -213,7 +248,7 @@ describe('who may call each server function (#60)', () => {
     // Named roles only, as in the files: a grant to PUBLIC reaches `anon` without naming it.
     expect(pasted.filter((statement) => !/ to (anon, )?authenticated$/.test(statement))).toEqual([]);
     for (const statement of pasted) {
-      const allowed = /\banon\b/.test(statement) ? GUEST_CALLABLE : [...GUEST_CALLABLE, ...DIVER_CALLABLE];
+      const allowed = /\banon\b/.test(statement) ? GUEST_CALLABLE : [...GUEST_CALLABLE, ...DIVER_CALLABLE, ...ADMIN_CALLABLE];
       expect(`${statement}: ${grantedNames(statement).every((name) => allowed.includes(name))}`).toBe(`${statement}: true`);
     }
   });

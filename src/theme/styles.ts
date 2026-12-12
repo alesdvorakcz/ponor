@@ -349,6 +349,9 @@ export const MAP_COUNT = 21;
 /** A dive centre: a small square carrying the shop glyph. */
 export const MAP_SQUARE = 20;
 
+/** The admin area's rail (#56), in the web app: the left column of its rail-list-item layout. */
+export const ADMIN_RAIL_WIDTH = 220;
+
 /** The explanation sheet (#46): its body scrolls past this share of the window's height, and a
  * wave step's drawing beside its sentence is this size. */
 export const INFO_SHEET_MAX_SHARE = 0.7;
@@ -1132,6 +1135,13 @@ function build(scheme: ColorScheme) {
   // distinguish it and was deleted rather than left as a second spelling of `screen`.
   const screenGround: ViewStyle = { flex: 1, backgroundColor: theme.bg };
 
+  // The list column of the wide layout, one definition for the Dives list and the admin area's.
+  const wideColumn: ViewStyle = {
+    width: 360,
+    borderRightWidth: 1,
+    borderRightColor: theme.border,
+  };
+
   const rowScroll: ViewStyle = { flex: 1 };
   // **The shared part only, and the bottom is deliberately not in it** (M1h). This carried
   // `paddingBottom: 40` while it served both the form and Settings, and one number could
@@ -1344,11 +1354,7 @@ function build(scheme: ColorScheme) {
     // The two columns line up by construction rather than by two numbers happening to agree:
     // this one and the `DiveDetailScreen` in the pane beside it ask one function, so an
     // iPad's 24 pt inset floors to 48 on both sides and any future device moves both.
-    wideListColumn: {
-      width: 360,
-      borderRightWidth: 1,
-      borderRightColor: theme.border,
-    },
+    wideListColumn: wideColumn,
     // The detail pane beside it. No padding of its own: the embedded DiveDetailScreen
     // supplies its own root (`screen`, plus the `screenTopInset` it composes in) regardless
     // of whether it's routed to full-screen or embedded here, so this column just has to get
@@ -1359,6 +1365,360 @@ function build(scheme: ColorScheme) {
     wideDetailColumn: {
       flex: 1,
     },
+    // ── The admin area (#56), web only: rail 220 · list 360 · item in the rest, each scrolling on
+    // its own. Grey steps and ink only: §0.1 spends colour on depth, so a selected row is a
+    // step off the ground, never a hue. Top clearance is composed at the call site, as `screen`'s.
+    adminScreen: { ...screenGround, flexDirection: 'row' },
+    adminRail: {
+      width: ADMIN_RAIL_WIDTH,
+      borderRightWidth: 1,
+      borderRightColor: theme.border,
+      paddingHorizontal: 12,
+      paddingBottom: 20,
+      justifyContent: 'space-between',
+    },
+    adminRailHead: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 18, gap: 2 },
+    adminRailTitle: {
+      fontFamily: fonts['sans-bold'],
+      fontSize: 16,
+      letterSpacing: -0.2,
+      color: theme.fg,
+    },
+    adminRailKicker: clusterLabel,
+    adminRailRows: { gap: 2 },
+    // §0.5's 48 dp floor, where the board draws 44.
+    adminRailRow: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: 12,
+      borderRadius: 12,
+    },
+    adminRailRowSelected: { backgroundColor: theme.surface },
+    adminRailRowLabel: {
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      color: theme.fgMuted,
+    },
+    adminRailRowLabelSelected: {
+      fontFamily: fonts['sans-medium'],
+      fontSize: 15,
+      color: theme.fg,
+    },
+    adminRailRowCount: {
+      marginLeft: 'auto',
+      fontFamily: fonts.mono,
+      fontSize: 11.5,
+      color: theme.fgMuted,
+    },
+    adminRailBack: { gap: 10 },
+    adminRailBackLabel: {
+      fontFamily: fonts.sans,
+      fontSize: 14,
+      color: theme.fgMuted,
+    },
+    adminList: wideColumn,
+    adminItem: { flex: 1 },
+    adminActionBar: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      padding: 12,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+      backgroundColor: theme.bg,
+    },
+    adminDialogScrim: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.scrim,
+    },
+    adminDialog: {
+      width: 500,
+      maxWidth: '90%',
+      borderRadius: 16,
+      backgroundColor: theme.sheet,
+      padding: 24,
+      gap: 14,
+    },
+    adminDialogTitle: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 19,
+      lineHeight: 24,
+      letterSpacing: -0.3,
+      color: theme.fg,
+    },
+    adminDialogText: {
+      fontFamily: fonts.sans,
+      fontSize: 14.5,
+      lineHeight: 21,
+      color: theme.fg,
+    },
+    adminDialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingTop: 4 },
+    // A mark on a list row: a quiet outlined pill, words not colour (*Listed word*, *Trusted*…).
+    adminPill: {
+      alignSelf: 'flex-start',
+      borderWidth: 1,
+      borderColor: theme.border,
+      borderRadius: 999,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+    },
+    adminPillText: {
+      fontFamily: fonts.mono,
+      fontSize: 10.5,
+      color: theme.fgMuted,
+    },
+    // The gate's page and the one-line state messages: a centred sentence, as `messageText`.
+    adminGate: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: 12 },
+    adminGateTitle: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 20,
+      color: theme.fg,
+      textAlign: 'center',
+    },
+    // The board's line note: one state message at the top of a pane, in words, no hue.
+    adminLine: {
+      fontFamily: fonts.sans,
+      fontSize: 14,
+      lineHeight: 20,
+      color: theme.fg,
+    },
+    adminLineBox: {
+      alignItems: 'flex-start',
+      gap: 12,
+      borderWidth: 1,
+      borderColor: theme.border,
+      borderRadius: 10,
+      paddingVertical: 10,
+      paddingHorizontal: 14,
+    },
+    // ── The admin area's lists and panes (#56): the list column's head, chips and rows, and a
+    // pane's header, field rows and map. Grey steps and ink only (§0.1).
+    adminListHead: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 12, gap: 4 },
+    adminListTitle: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 20,
+      letterSpacing: -0.3,
+      color: theme.fg,
+    },
+    adminListSub: { fontFamily: fonts.mono, fontSize: 11.5, color: theme.fgMuted },
+    // Places' kind and status chips share one row, wrapping; no rule between the groups (the board draws one, but
+    // the status chips wrap to their own line, which separates them — DESIGN.md §0.6).
+    adminChipGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    adminChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 8 },
+    // §0.5's 48 dp floor, where the board draws 32.
+    adminChip: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 12,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: theme.border,
+    },
+    adminChipSelected: { backgroundColor: theme.fg, borderColor: theme.fg },
+    adminChipLabel: { fontFamily: fonts['sans-medium'], fontSize: 13, color: theme.fg },
+    adminChipLabelSelected: { color: theme.bg },
+    adminChipCount: { fontFamily: fonts.mono, fontSize: 11, color: theme.fgMuted },
+    adminChipCountSelected: { color: theme.bg },
+    // The divers list's threshold stepper: a bordered − number + box between two quiet phrases.
+    adminStepperRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingTop: 8 },
+    adminStepperBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: theme.border,
+      borderRadius: 10,
+    },
+    adminStepperButton: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+    adminStepperGlyph: { fontFamily: fonts.sans, fontSize: 18, color: theme.fg },
+    adminStepperValue: { minWidth: 28, textAlign: 'center', fontFamily: fonts.mono, fontSize: 14, color: theme.fg },
+    adminStepperText: { fontFamily: fonts.sans, fontSize: 14, color: theme.fgMuted },
+    adminRow: {
+      minHeight: 48,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      gap: 2,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    adminRowSelected: { backgroundColor: theme.surface },
+    adminRowKicker: { fontFamily: fonts.mono, fontSize: 11, color: theme.fgMuted },
+    // The order the Places list is in, under its chips: small mono muted letters, as the board draws it.
+    adminOrderLine: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.6, color: theme.fgMuted, paddingTop: 8 },
+    adminRowName: { fontFamily: fonts['sans-medium'], fontSize: 16, color: theme.fg },
+    adminRowSub: { fontFamily: fonts.sans, fontSize: 13, color: theme.fgMuted },
+    // A diver's page lists what they added (#56): rows inside the pane's own 24 padding, a mono kicker, the
+    // name, a mono sub and, for a row that opens, the › at the right; the label carries its total beside it.
+    adminMiniRow: {
+      flexDirection: 'row',
+      minHeight: 48,
+      alignItems: 'center',
+      gap: 12,
+      paddingVertical: 9,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    adminMiniRowText: { flex: 1, minWidth: 0, gap: 2 },
+    adminMiniRowSub: { fontFamily: fonts.mono, fontSize: 11.5, color: theme.fgMuted },
+    adminClusterCount: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+    adminClusterTotal: { fontFamily: fonts.mono, fontSize: 12, color: theme.fgMuted },
+    adminShowAll: { alignSelf: 'flex-start' },
+    adminRowPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 4 },
+    adminPane: { flex: 1 },
+    adminPaneBody: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 24, gap: 14 },
+    adminHeadKicker: clusterLabel,
+    adminHeadTitle: {
+      fontFamily: fonts['sans-bold'],
+      fontSize: 24,
+      lineHeight: 30,
+      letterSpacing: -0.4,
+      color: theme.fg,
+    },
+    adminHeadLine: { fontFamily: fonts.sans, fontSize: 13.5, lineHeight: 19, color: theme.fgMuted },
+    adminCluster: { ...clusterLabel, paddingTop: 10 },
+    adminMap: {
+      height: 220,
+      borderRadius: 12,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: theme.border,
+    },
+    // The placing pane's big map: the pin stands in its middle (`placePositionPin`), the readout in a corner.
+    adminPlacingMap: {
+      height: 470,
+      borderRadius: 12,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: theme.border,
+    },
+    adminReadout: {
+      position: 'absolute',
+      left: 12,
+      top: 12,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 8,
+      backgroundColor: theme.surface,
+      borderWidth: 1,
+      borderColor: theme.border,
+    },
+    adminReadoutText: { fontFamily: fonts.mono, fontSize: 12.5, color: theme.fg },
+    adminPlacingActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    // The place editor (#56): fields two to a row where they fit, a cell never narrower than a field can read.
+    adminEditorRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+    adminEditorCell: { flex: 1, minWidth: 260 },
+    adminEditorMapCard: { position: 'relative' },
+    adminEditorMove: {
+      position: 'absolute',
+      left: 12,
+      bottom: 12,
+      minHeight: 48,
+      paddingHorizontal: 12,
+      borderRadius: 10,
+      justifyContent: 'center',
+      backgroundColor: theme.surface,
+      borderWidth: 1,
+      borderColor: theme.border,
+    },
+    adminEditorMoveLabel: { fontFamily: fonts['sans-medium'], fontSize: 14, color: theme.fg },
+    adminEditorPosition: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+    adminEditorRaw: { gap: 2, paddingVertical: 6 },
+    adminFieldRow: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: 12,
+      paddingVertical: 10,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    adminFieldLabel: { width: 130, fontFamily: fonts.sans, fontSize: 13, color: theme.fgMuted },
+    adminFieldValue: { flex: 1, fontFamily: fonts.sans, fontSize: 14.5, lineHeight: 21, color: theme.fg },
+    adminFieldMono: { flex: 1, fontFamily: fonts.mono, fontSize: 13.5, color: theme.fg },
+    // A suggestion's table: the value now (quiet) beside the suggested one, under a mono head.
+    adminFieldNow: { flex: 1, fontFamily: fonts.sans, fontSize: 14.5, lineHeight: 21, color: theme.fgMuted },
+    adminCompareHead: { flexDirection: 'row', gap: 12, paddingBottom: 8 },
+    adminCompareHeadFirst: { ...clusterLabel, width: 130 },
+    adminCompareHeadCell: { ...clusterLabel, flex: 1 },
+    // A row of a list to pick from, as a field row that can be pressed: the floor's 48.
+    adminPickRow: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      borderTopWidth: 1,
+      borderTopColor: theme.border,
+    },
+    adminRadio: {
+      width: 20,
+      height: 20,
+      borderRadius: 999,
+      borderWidth: 2,
+      borderColor: theme.fg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    adminRadioDot: { width: 10, height: 10, borderRadius: 999, backgroundColor: theme.fg },
+    adminRadioOff: { borderColor: theme.border },
+    adminTextAction: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12 },
+    // The turning ring (`BusyRing`): a box the arc turns in; nothing else of its own.
+    busyRing: { flexShrink: 0 },
+    // A read on its way (`AdminWaiting`): fills the pane or list, the ring and the pane's own
+    // words a row in the middle, its top at a share of the height (the `top` prop).
+    adminWaiting: { flex: 1 },
+    adminWaitingRow: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 12,
+    },
+    adminWaitingText: { fontFamily: fonts.sans, fontSize: 15, color: theme.fgMuted },
+    // An act's button: its word, with the ring before it while its act is on its way.
+    // A search on its way inside a list: a small ring and the words, not a pane-filling wait.
+    adminSearching: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    adminButtonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+    // A button that waits for another act: dimmed and not pressable. It is a control's style, so it
+    // carries the 48 floor the control it dims has (§0.5) rather than leaving it to the base beside it.
+    adminButtonWaiting: { minHeight: 48, opacity: 0.35 },
+    adminNearName: { flex: 1, fontFamily: fonts['sans-medium'], fontSize: 15, color: theme.fg },
+    adminNearMeta: { fontFamily: fonts.mono, fontSize: 11.5, color: theme.fgMuted },
+    adminNearDistance: { width: 56, textAlign: 'right', fontFamily: fonts.mono, fontSize: 12, color: theme.fgMuted },
+    adminGreyed: { opacity: 0.55 },
+    adminNoteLabel: { fontFamily: fonts.sans, fontSize: 13, color: theme.fgMuted },
+    adminNoteInput: {
+      minHeight: 88,
+      borderWidth: 1,
+      borderColor: theme.border,
+      borderRadius: 10,
+      padding: 12,
+      fontFamily: fonts.sans,
+      fontSize: 14.5,
+      lineHeight: 21,
+      color: theme.fg,
+      textAlignVertical: 'top',
+    },
+    adminSearchInput: {
+      minHeight: 44,
+      borderWidth: 1,
+      borderColor: theme.border,
+      borderRadius: 10,
+      padding: 12,
+      fontFamily: fonts.sans,
+      fontSize: 14.5,
+      color: theme.fg,
+    },
+    adminNoteCount: { fontFamily: fonts.mono, fontSize: 11, color: theme.fgMuted, textAlign: 'right' },
     // Shared by every full-screen message state: the read error, and a
     // search that matched nothing.
     centerFill: {
@@ -2018,6 +2378,12 @@ function build(scheme: ColorScheme) {
       height: MAP_DOT * MAP_CHOSEN,
       borderRadius: (MAP_DOT * MAP_CHOSEN) / 2,
     },
+    // A community site still in review (#56, the admin's map only): hollow in the page's own
+    // colour with a dashed ink edge — a place that is not published yet. Ink, never hue (§0.1).
+    mapDotInReview: {
+      backgroundColor: theme.bg,
+      borderStyle: 'dashed',
+    },
     mapDotPip: {
       width: 5,
       height: 5,
@@ -2066,6 +2432,11 @@ function build(scheme: ColorScheme) {
       width: MAP_SQUARE * MAP_CHOSEN,
       height: MAP_SQUARE * MAP_CHOSEN,
       borderRadius: 7,
+    },
+    // A centre still in review (#56): hollow and dashed, as `mapDotInReview`.
+    mapSquareInReview: {
+      backgroundColor: theme.bg,
+      borderStyle: 'dashed',
     },
     // A centre the diver has dived with, in the centre picker's map (#30): the square filled, as
     // the diver's own sites are the only solid round marks — a place you have been out-ranks the

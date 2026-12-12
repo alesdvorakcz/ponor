@@ -1,0 +1,692 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+import type { MapPoint } from '../domain/mapSites';
+import type { PlaceKind } from '../domain/placePicker';
+
+/**
+ * **The admin's calls (#56): the app's typed layer over the admin's server functions.**
+ *
+ * One call per function, the server's snake_case keys read into camelCase types, and a refusal mapped to
+ * a small set of kinds the screens can speak to (`AdminRefusal`). Three rules hold here and nowhere else:
+ *
+ *  · **Kinds are translated here.** The server says `'centre'`, the app's `PlaceKind` says `'center'`.
+ *  · **No server text leaves this file.** A thrown `AdminCallError` says which function refused and
+ *    carries the server's error only as its `cause`; nothing here logs.
+ *  · **The server's answer is parsed defensively.** A non-object `proposed`/`current` is `null`, a missing
+ *    number is `0`, a missing list is empty, an unknown key is ignored, a row that is not an object is
+ *    dropped. A panel never throws on odd data.
+ *
+ * The refusal is read from the error's SQLSTATE `code` before anything about the HTTP status: PostgREST
+ * answers a raised `55000` with a 500.
+ */
+
+/** Every server function the area calls. */
+export const ADMIN_RPC = {
+  isAdmin: 'caller_is_admin',
+  queue: 'admin_queue',
+  researchNotes: 'admin_research_notes',
+  place: 'admin_place',
+  searchPlaces: 'admin_search_places',
+  divers: 'admin_divers',
+  diver: 'admin_diver',
+  approve: 'admin_approve_place',
+  reject: 'admin_reject_place',
+  merge: 'admin_merge_place',
+  applyEdit: 'admin_apply_place_edit',
+  rejectEdit: 'admin_reject_place_edit',
+  edit: 'admin_edit_place',
+  hide: 'admin_hide_place',
+  unhide: 'admin_unhide_place',
+  closeReport: 'admin_close_report',
+  suspend: 'admin_suspend_diver',
+  reinstate: 'admin_reinstate_diver',
+  closeNote: 'admin_close_review_note',
+  setTrust: 'admin_set_trust',
+  setDiverNote: 'admin_set_diver_note',
+  setTrustedAfter: 'admin_set_trusted_after',
+  markResearch: 'admin_mark_research',
+  unmarkResearch: 'admin_unmark_research',
+} as const;
+
+/** What a refused call comes to for the screen (spec, *What a refusal says*). */
+export type AdminRefusal = 'notAdmin' | 'signedOut' | 'gone' | 'changed' | 'invalid' | 'unreachable';
+
+/**
+ * By SQLSTATE. No code (a fetch failure, a 5xx), an unknown one, and `PGRST202` (a server that has not
+ * got the function yet) are all `unreachable`.
+ */
+export function refusalOf(error: unknown): AdminRefusal {
+  // A call that has already been mapped (`AdminCallError`) carries its refusal and no `code`.
+  if (error instanceof AdminCallError) return error.refusal;
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+  switch (code) {
+    case '42501':
+      return 'notAdmin';
+    case '28000':
+    // PostgREST's own JWT answers: a missing, malformed or expired token is a session that ended.
+    case 'PGRST301':
+    case 'PGRST302':
+    case 'PGRST303':
+      return 'signedOut';
+    case 'P0002':
+      return 'gone';
+    case '55000':
+      return 'changed';
+    case '22023':
+    case '22001':
+    case '42703':
+    case '22P02':
+      return 'invalid';
+    default:
+      return 'unreachable';
+  }
+}
+
+/** Thrown by every call on any failure; the message never carries the server's text. */
+export class AdminCallError extends Error {
+  readonly refusal: AdminRefusal;
+
+  constructor(rpc: string, cause: unknown) {
+    super(`${rpc}: the server refused the call`, { cause });
+    this.name = 'AdminCallError';
+    this.refusal = refusalOf(cause);
+  }
+}
+
+// ─── Types ────────────────────────────────────────────────────────────────────────────────
+
+export interface NearbyPlace {
+  id: string;
+  name: string | null;
+  status: string | null;
+  distanceM: number;
+  position: MapPoint | null;
+}
+
+export type QueueItemKind = 'place' | 'suggestion' | 'report';
+
+export interface QueueItem {
+  item: QueueItemKind;
+  kind: PlaceKind;
+  placeId: string;
+  /** The suggestion's or report's id; null for a place. */
+  editId: string | null;
+  name: string | null;
+  diver: string | null;
+  diverEmail: string | null;
+  approvals: number;
+  createdAt: string | null;
+  rejectedAt: string | null;
+  rejectionNote: string | null;
+  nearby: NearbyPlace[];
+  origin: string | null;
+  note: string | null;
+  /** A suggestion's fields as the diver sent them; null unless an object. */
+  proposed: Record<string, unknown> | null;
+  /** The place's values for the same fields; null unless an object. */
+  current: Record<string, unknown> | null;
+  reason: string | null;
+  flagged: boolean;
+  position: MapPoint | null;
+  researchRequestedAt: string | null;
+  placeStatus: string | null;
+}
+
+export type ResearchNoteKind = 'name' | 'position' | 'conflict' | 'unconfirmed';
+const RESEARCH_KINDS: readonly ResearchNoteKind[] = ['name', 'position', 'conflict', 'unconfirmed'];
+
+export interface ResearchNote {
+  id: string;
+  kind: ResearchNoteKind;
+  note: string | null;
+  researchedAt: string | null;
+  siteId: string;
+  name: string | null;
+  country: string | null;
+  position: MapPoint | null;
+}
+
+export interface ResearchPage {
+  total: number;
+  byKind: Record<ResearchNoteKind, number>;
+  byCountry: { country: string; n: number }[];
+  items: ResearchNote[];
+}
+
+export interface PlaceFact {
+  field: string;
+  value: unknown;
+  /** The address of the page the value came from (the page research landed on, else the one it named). */
+  source: string | null;
+  /** The name research gave the source, when it gave one. */
+  sourceName: string | null;
+  evidenceCheck: string | null;
+  scope: string | null;
+  published: boolean;
+}
+
+export interface PlaceNote {
+  id: string;
+  kind: string | null;
+  note: string | null;
+  researchedAt: string | null;
+}
+
+export interface AdminPlace {
+  kind: PlaceKind;
+  id: string;
+  fields: Record<string, unknown>;
+  status: string | null;
+  mergedInto: string | null;
+  mergedIntoName: string | null;
+  approvedAt: string | null;
+  approvedVia: string | null;
+  rejectedAt: string | null;
+  rejectionNote: string | null;
+  createdBy: string | null;
+  creatorEmail: string | null;
+  createdAt: string | null;
+  dives: number;
+  openSuggestions: number;
+  openReports: number;
+  nearby: NearbyPlace[];
+  mergedHere: { id: string; name: string | null }[];
+  notes: PlaceNote[];
+  facts: PlaceFact[];
+  researchRequestedAt: string | null;
+}
+
+export interface PlaceHit {
+  kind: PlaceKind;
+  id: string;
+  name: string | null;
+  status: string | null;
+  country: string | null;
+  position: MapPoint | null;
+  dives: number;
+  creatorEmail: string | null;
+  /** The day the place was added (ISO), null when the server did not say. */
+  createdAt: string | null;
+  mergedIntoName: string | null;
+}
+
+export type DiverTrust = 'always' | 'never';
+
+export interface Diver {
+  userId: string;
+  email: string | null;
+  createdAt: string | null;
+  /** Places approved through review. */
+  approved: number;
+  /** Places public now, by any approval path. */
+  published: number;
+  inReview: number;
+  notAdded: number;
+  suggestions: number;
+  suggestionsApplied: number;
+  suggestionsOpen: number;
+  reports: number;
+  trust: DiverTrust | null;
+  trusted: boolean;
+  suspendedAt: string | null;
+  note: string | null;
+}
+
+/** A place a diver added, as their page lists it. `notAdded`: the admin turned it down. */
+export interface DiverPlace {
+  kind: PlaceKind;
+  id: string;
+  name: string | null;
+  status: 'active' | 'pending' | 'hidden' | 'merged' | 'notAdded' | null;
+  country: string | null;
+  dives: number;
+  createdAt: string | null;
+  mergedIntoName: string | null;
+}
+
+/** A suggestion a diver sent, with the place it is about (name and status null when the place is gone). */
+export interface DiverSuggestion {
+  placeKind: PlaceKind;
+  id: string;
+  placeId: string;
+  placeName: string | null;
+  placeStatus: string | null;
+  status: 'open' | 'applied' | 'rejected' | null;
+  /** The wire names of the fields it changes, sorted. */
+  fields: string[];
+  createdAt: string | null;
+}
+
+/**
+ * One diver's page: the `Diver` and what they added — the newest 200 of each list, with the totals
+ * (more than the lists hold when a diver added more). The server names the suggestions `edits`, since
+ * `suggestions` in the `Diver` is already their count.
+ */
+export interface AdminDiverDetail extends Diver {
+  places: DiverPlace[];
+  placesTotal: number;
+  edits: DiverSuggestion[];
+  editsTotal: number;
+}
+
+export interface DiverPage {
+  total: number;
+  trusted: number;
+  suspended: number;
+  threshold: number;
+  items: Diver[];
+}
+
+export interface SuspendResult {
+  places: number;
+  suggestions: number;
+  reports: number;
+}
+
+// ─── Reading the server's answer ──────────────────────────────────────────────────────────
+
+type Json = Record<string, unknown>;
+
+const SERVER_KIND: Record<PlaceKind, string> = { site: 'site', center: 'centre' };
+
+const isObject = (value: unknown): value is Json =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const asObject = (value: unknown): Json | null => (isObject(value) ? value : null);
+const str = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+const num = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+const list = (value: unknown): Json[] => (Array.isArray(value) ? value.filter(isObject) : []);
+
+function point(row: Json): MapPoint | null {
+  const { latitude, longitude } = row;
+  return typeof latitude === 'number' && typeof longitude === 'number' ? { latitude, longitude } : null;
+}
+
+const kindOf = (value: unknown): PlaceKind => (value === 'centre' ? 'center' : 'site');
+
+function nearbyOf(value: unknown): NearbyPlace[] {
+  return list(value).flatMap((row) => {
+    const id = str(row.id);
+    return id === null
+      ? []
+      : [{ id, name: str(row.name), status: str(row.status), distanceM: num(row.distance_m), position: point(row) }];
+  });
+}
+
+function queueItem(row: Json): QueueItem[] {
+  const item = row.item;
+  const placeId = str(row.place_id);
+  if ((item !== 'place' && item !== 'suggestion' && item !== 'report') || placeId === null) return [];
+  return [
+    {
+      item,
+      kind: kindOf(row.kind),
+      placeId,
+      editId: str(row.edit_id),
+      name: str(row.name),
+      diver: str(row.diver),
+      diverEmail: str(row.diver_email),
+      approvals: num(row.approvals),
+      createdAt: str(row.created_at),
+      rejectedAt: str(row.rejected_at),
+      rejectionNote: str(row.rejection_note),
+      nearby: nearbyOf(row.nearby),
+      origin: str(row.origin),
+      note: str(row.note),
+      proposed: asObject(row.proposed),
+      current: asObject(row.current),
+      reason: str(row.reason),
+      flagged: row.flagged === true,
+      position: point(row),
+      researchRequestedAt: str(row.research_requested_at),
+      placeStatus: str(row.place_status),
+    },
+  ];
+}
+
+/** A fact's source is research's own object (`{ n, kind, url, final_url, … }`); a bare string is an address. */
+function factSource(source: unknown): { source: string | null; sourceName: string | null } {
+  if (typeof source === 'string') return { source, sourceName: null };
+  const root = asObject(source);
+  if (root === null) return { source: null, sourceName: null };
+  return { source: str(root.final_url) ?? str(root.url), sourceName: str(root.title) ?? str(root.publisher) ?? str(root.name) };
+}
+
+function researchNote(row: Json): ResearchNote[] {
+  const id = str(row.id);
+  const siteId = str(row.site_id);
+  const kind = RESEARCH_KINDS.find((candidate) => candidate === row.kind);
+  if (id === null || siteId === null || kind === undefined) return [];
+  return [
+    {
+      id,
+      kind,
+      note: str(row.note),
+      researchedAt: str(row.researched_at),
+      siteId,
+      name: str(row.name),
+      country: str(row.country),
+      position: point(row),
+    },
+  ];
+}
+
+function researchPage(data: unknown): ResearchPage {
+  const root = asObject(data) ?? {};
+  const byKind = asObject(root.by_kind) ?? {};
+  return {
+    total: num(root.total),
+    byKind: {
+      name: num(byKind.name),
+      position: num(byKind.position),
+      conflict: num(byKind.conflict),
+      unconfirmed: num(byKind.unconfirmed),
+    },
+    byCountry: list(root.by_country).flatMap((row) => {
+      const country = str(row.country);
+      return country === null ? [] : [{ country, n: num(row.n) }];
+    }),
+    items: list(root.items).flatMap(researchNote),
+  };
+}
+
+function adminPlace(data: unknown): AdminPlace {
+  const root = asObject(data) ?? {};
+  return {
+    kind: kindOf(root.kind),
+    id: str(root.id) ?? '',
+    fields: asObject(root.fields) ?? {},
+    status: str(root.status),
+    mergedInto: str(root.merged_into),
+    mergedIntoName: str(root.merged_into_name),
+    approvedAt: str(root.approved_at),
+    approvedVia: str(root.approved_via),
+    rejectedAt: str(root.rejected_at),
+    rejectionNote: str(root.rejection_note),
+    createdBy: str(root.created_by),
+    creatorEmail: str(root.creator_email),
+    createdAt: str(root.created_at),
+    dives: num(root.dives),
+    openSuggestions: num(root.open_suggestions),
+    openReports: num(root.open_reports),
+    nearby: nearbyOf(root.nearby),
+    mergedHere: list(root.merged_here).flatMap((row) => {
+      const id = str(row.id);
+      return id === null ? [] : [{ id, name: str(row.name) }];
+    }),
+    notes: list(root.notes).flatMap((row) => {
+      const id = str(row.id);
+      return id === null ? [] : [{ id, kind: str(row.kind), note: str(row.note), researchedAt: str(row.researched_at) }];
+    }),
+    facts: list(root.facts).flatMap((row) => {
+      const field = str(row.field);
+      return field === null
+        ? []
+        : [
+            {
+              field,
+              value: row.value ?? null,
+              ...factSource(row.source),
+              evidenceCheck: str(row.evidence_check),
+              scope: str(row.scope),
+              published: row.published === true,
+            },
+          ];
+    }),
+    researchRequestedAt: str(root.research_requested_at),
+  };
+}
+
+function placeHit(row: Json): PlaceHit[] {
+  const id = str(row.id);
+  if (id === null) return [];
+  return [
+    {
+      kind: kindOf(row.kind),
+      id,
+      name: str(row.name),
+      status: str(row.status),
+      country: str(row.country),
+      position: point(row),
+      dives: num(row.dives),
+      creatorEmail: str(row.creator_email),
+      createdAt: str(row.created_at),
+      mergedIntoName: str(row.merged_into_name),
+    },
+  ];
+}
+
+const PLACE_STATUS = { active: 'active', pending: 'pending', hidden: 'hidden', merged: 'merged', not_added: 'notAdded' } as const;
+const EDIT_STATUS = ['open', 'applied', 'rejected'] as const;
+
+function diverPlace(row: Json): DiverPlace[] {
+  const id = str(row.id);
+  if (id === null) return [];
+  const status = typeof row.status === 'string' && Object.hasOwn(PLACE_STATUS, row.status) ? PLACE_STATUS[row.status as keyof typeof PLACE_STATUS] : null;
+  return [
+    {
+      kind: kindOf(row.kind),
+      id,
+      name: str(row.name),
+      status,
+      country: str(row.country),
+      dives: num(row.dives),
+      createdAt: str(row.created_at),
+      mergedIntoName: str(row.merged_into_name),
+    },
+  ];
+}
+
+function diverSuggestion(row: Json): DiverSuggestion[] {
+  const id = str(row.id);
+  const placeId = str(row.place_id);
+  if (id === null || placeId === null) return [];
+  const status = EDIT_STATUS.find((entry) => entry === row.status) ?? null;
+  return [
+    {
+      placeKind: kindOf(row.kind),
+      id,
+      placeId,
+      placeName: str(row.place_name),
+      placeStatus: str(row.place_status),
+      status,
+      fields: Array.isArray(row.fields) ? row.fields.filter((key): key is string => typeof key === 'string') : [],
+      createdAt: str(row.created_at),
+    },
+  ];
+}
+
+function diverOf(row: Json): Diver {
+  return {
+    userId: str(row.user_id) ?? '',
+    email: str(row.email),
+    createdAt: str(row.created_at),
+    approved: num(row.approved),
+    published: num(row.published),
+    inReview: num(row.in_review),
+    notAdded: num(row.not_added),
+    suggestions: num(row.suggestions),
+    suggestionsApplied: num(row.suggestions_applied),
+    suggestionsOpen: num(row.suggestions_open),
+    reports: num(row.reports),
+    trust: row.trust === 'always' || row.trust === 'never' ? row.trust : null,
+    trusted: row.trusted === true,
+    suspendedAt: str(row.suspended_at),
+    note: str(row.note),
+  };
+}
+
+// ─── The calls ────────────────────────────────────────────────────────────────────────────
+
+/** One call; any failure, thrown or answered, becomes an `AdminCallError`. */
+async function call(client: SupabaseClient, rpc: string, args?: Record<string, unknown>): Promise<unknown> {
+  let answer: { data: unknown; error: unknown };
+  try {
+    answer = await client.rpc(rpc, args);
+  } catch (error) {
+    throw new AdminCallError(rpc, error);
+  }
+  if (answer.error !== null && answer.error !== undefined) throw new AdminCallError(rpc, answer.error);
+  return answer.data;
+}
+
+export async function isAdmin(client: SupabaseClient): Promise<boolean> {
+  return (await call(client, ADMIN_RPC.isAdmin)) === true;
+}
+
+export async function fetchQueue(client: SupabaseClient): Promise<QueueItem[]> {
+  return list(await call(client, ADMIN_RPC.queue)).flatMap(queueItem);
+}
+
+export async function fetchResearchNotes(
+  client: SupabaseClient,
+  args: { kind: ResearchNoteKind | null; country: string | null; limit: number; offset: number },
+): Promise<ResearchPage> {
+  return researchPage(
+    await call(client, ADMIN_RPC.researchNotes, {
+      p_kind: args.kind,
+      p_country: args.country,
+      p_limit: args.limit,
+      p_offset: args.offset,
+    }),
+  );
+}
+
+export async function fetchPlace(client: SupabaseClient, kind: PlaceKind, id: string): Promise<AdminPlace> {
+  return adminPlace(await call(client, ADMIN_RPC.place, { p_kind: SERVER_KIND[kind], p_id: id }));
+}
+
+export async function searchPlaces(
+  client: SupabaseClient,
+  args: { query: string | null; kind: PlaceKind | null; statuses: string[] | null; limit: number },
+): Promise<PlaceHit[]> {
+  const data = await call(client, ADMIN_RPC.searchPlaces, {
+    p_query: args.query,
+    p_kind: args.kind === null ? null : SERVER_KIND[args.kind],
+    p_statuses: args.statuses,
+    p_limit: args.limit,
+  });
+  return list(data).flatMap(placeHit);
+}
+
+export async function fetchDivers(
+  client: SupabaseClient,
+  args: { filter: string; query: string | null; limit: number; offset: number },
+): Promise<DiverPage> {
+  const root =
+    asObject(
+      await call(client, ADMIN_RPC.divers, {
+        p_filter: args.filter,
+        p_query: args.query,
+        p_limit: args.limit,
+        p_offset: args.offset,
+      }),
+    ) ?? {};
+  return {
+    total: num(root.total),
+    trusted: num(root.trusted),
+    suspended: num(root.suspended),
+    threshold: num(root.threshold),
+    items: list(root.items).map(diverOf),
+  };
+}
+
+export async function fetchDiver(client: SupabaseClient, userId: string): Promise<AdminDiverDetail> {
+  const row = asObject(await call(client, ADMIN_RPC.diver, { p_user: userId })) ?? {};
+  const places = list(row.places).flatMap(diverPlace);
+  const edits = list(row.edits).flatMap(diverSuggestion);
+  return {
+    ...diverOf(row),
+    places,
+    placesTotal: typeof row.places_total === 'number' ? Math.max(num(row.places_total), places.length) : places.length,
+    edits,
+    editsTotal: typeof row.edits_total === 'number' ? Math.max(num(row.edits_total), edits.length) : edits.length,
+  };
+}
+
+export async function approvePlace(client: SupabaseClient, kind: PlaceKind, id: string): Promise<void> {
+  await call(client, ADMIN_RPC.approve, { p_kind: SERVER_KIND[kind], p_id: id });
+}
+
+export async function rejectPlace(client: SupabaseClient, kind: PlaceKind, id: string, note: string | null): Promise<void> {
+  await call(client, ADMIN_RPC.reject, { p_kind: SERVER_KIND[kind], p_id: id, p_note: note });
+}
+
+/** How many earlier merges went along: places merged into this one before, which now point at the survivor. */
+export async function mergePlace(client: SupabaseClient, kind: PlaceKind, id: string, into: string): Promise<number> {
+  return num(await call(client, ADMIN_RPC.merge, { p_kind: SERVER_KIND[kind], p_id: id, p_into: into }));
+}
+
+/** `fields` null applies the diver's own; an object applies the admin's. */
+export async function applyEdit(
+  client: SupabaseClient,
+  kind: PlaceKind,
+  editId: string,
+  fields: Record<string, unknown> | null,
+): Promise<void> {
+  await call(client, ADMIN_RPC.applyEdit, { p_kind: SERVER_KIND[kind], p_edit_id: editId, p_fields: fields });
+}
+
+export async function rejectEdit(client: SupabaseClient, kind: PlaceKind, editId: string): Promise<void> {
+  await call(client, ADMIN_RPC.rejectEdit, { p_kind: SERVER_KIND[kind], p_edit_id: editId });
+}
+
+/** `closeNote` is the id of a research note the save also closes. */
+export async function editPlace(
+  client: SupabaseClient,
+  kind: PlaceKind,
+  id: string,
+  fields: Record<string, unknown>,
+  closeNote?: string,
+): Promise<void> {
+  await call(client, ADMIN_RPC.edit, {
+    p_kind: SERVER_KIND[kind],
+    p_id: id,
+    p_fields: fields,
+    p_close_note: closeNote ?? null,
+  });
+}
+
+export async function hidePlace(client: SupabaseClient, kind: PlaceKind, id: string, closeNote?: string): Promise<void> {
+  await call(client, ADMIN_RPC.hide, { p_kind: SERVER_KIND[kind], p_id: id, p_close_note: closeNote ?? null });
+}
+
+export async function unhidePlace(client: SupabaseClient, kind: PlaceKind, id: string): Promise<void> {
+  await call(client, ADMIN_RPC.unhide, { p_kind: SERVER_KIND[kind], p_id: id });
+}
+
+export async function closeReport(client: SupabaseClient, id: string, outcome: 'acted' | 'dismissed'): Promise<void> {
+  await call(client, ADMIN_RPC.closeReport, { p_id: id, p_outcome: outcome });
+}
+
+export async function suspendDiver(client: SupabaseClient, userId: string, note: string | null): Promise<SuspendResult> {
+  const root = asObject(await call(client, ADMIN_RPC.suspend, { p_user: userId, p_note: note })) ?? {};
+  return { places: num(root.places), suggestions: num(root.suggestions), reports: num(root.reports) };
+}
+
+export async function reinstateDiver(client: SupabaseClient, userId: string): Promise<void> {
+  await call(client, ADMIN_RPC.reinstate, { p_user: userId });
+}
+
+export async function closeResearchNote(client: SupabaseClient, id: string): Promise<void> {
+  await call(client, ADMIN_RPC.closeNote, { p_id: id });
+}
+
+export async function setTrust(client: SupabaseClient, userId: string, trust: DiverTrust | null): Promise<void> {
+  await call(client, ADMIN_RPC.setTrust, { p_user: userId, p_trust: trust });
+}
+
+export async function setDiverNote(client: SupabaseClient, userId: string, note: string | null): Promise<void> {
+  await call(client, ADMIN_RPC.setDiverNote, { p_user: userId, p_note: note });
+}
+
+export async function setTrustedAfter(client: SupabaseClient, count: number): Promise<void> {
+  await call(client, ADMIN_RPC.setTrustedAfter, { p_count: count });
+}
+
+export async function markResearch(client: SupabaseClient, siteId: string): Promise<void> {
+  await call(client, ADMIN_RPC.markResearch, { p_site: siteId });
+}
+
+export async function unmarkResearch(client: SupabaseClient, siteId: string): Promise<void> {
+  await call(client, ADMIN_RPC.unmarkResearch, { p_site: siteId });
+}

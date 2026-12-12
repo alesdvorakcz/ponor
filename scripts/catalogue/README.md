@@ -207,7 +207,7 @@ and it asks again inside its transaction. On a marked project it:
   that differ get a new `updated_at`;
 - **deletes the review-queue rows on imported places**: `site_edits`, `center_edits` (#54),
   `site_duplicate_suspicions`, and `reports` (#57) in any state — the suggestions the import filed go
-  with them. #56 adds its own tables to this list as they land;
+  with them. #56 added no table of its own that needs clearing (`admins` is not research's, and the research mark is a review note, cleared below);
 - **clears divers' versions of imported places** (`place_versions`, #55): each is emptied (`fields` and
   `waiting`) and tombstoned, so a phone drops it on its next pull, and stamped last, with the places it
   belongs to. The dry run counts them;
