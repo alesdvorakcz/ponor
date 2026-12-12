@@ -205,6 +205,7 @@ describe('DiversListView', () => {
       await waitFor(() => expect(screen.getByText(`diver${DIVERS_PAGE + 1}@example.org`)).toBeTruthy());
     });
 
+    // Eleven presses of Show more draw up to 600 rows: about 2 s on a laptop, past Jest's 5 s default on CI.
     it('reloads more than the server’s 500 in consecutive calls', async () => {
       const all = many(600);
       (fetchDivers as jest.Mock).mockImplementation(async (_c: unknown, args: { limit: number; offset: number }) =>
@@ -223,7 +224,7 @@ describe('DiversListView', () => {
       await waitFor(() => expect(fetchDivers).toHaveBeenCalledTimes(2));
       expect(fetchDivers).toHaveBeenNthCalledWith(1, {}, { filter: 'all', query: null, limit: 500, offset: 0 });
       expect(fetchDivers).toHaveBeenNthCalledWith(2, {}, { filter: 'all', query: null, limit: DIVERS_PAGE * 12 - 500, offset: 500 });
-    });
+    }, 30_000);
   });
 
   it('shows the refusal in its words when the first read is turned away', async () => {
