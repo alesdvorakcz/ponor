@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
+import { ScrollView, Text, View, useColorScheme } from 'react-native';
 
 import {
   AdminCallError,
@@ -22,10 +22,11 @@ import { useAdminAct } from '../../hooks/useAdminAct';
 import { useAdminQuery } from '../../hooks/useAdminQuery';
 import { t, useT, type TranslationKey } from '../../i18n';
 import type { AdminSlotContext } from '../../screens/AdminScreen';
-import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
+import { AdminButton } from './AdminButton';
 import { AdminLine, refusalText } from './AdminLine';
+import { AdminWaiting } from './AdminWaiting';
 import { AdminMap } from './AdminMap';
 import { ClusterLabel, CompareCellView, PaneHead } from './AdminRows';
 import { attempt } from './attempt';
@@ -128,20 +129,20 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
 
   async function decide(which: 'apply' | 'reject', fields: Record<string, unknown> | null = null) {
     setLine(null);
-    const result = await attempt(act, (client) =>
-      which === 'apply' ? applyEdit(client, item.placeKind, item.id, fields) : rejectEdit(client, item.placeKind, item.id),
+    const result = await attempt(
+      act,
+      (client) => (which === 'apply' ? applyEdit(client, item.placeKind, item.id, fields) : rejectEdit(client, item.placeKind, item.id)),
+      which,
     );
     if (result.kind === 'done') return leave(t(which === 'apply' ? 'admin.suggestion.done.applied' : 'admin.suggestion.done.rejected'));
     if (result.kind === 'refused') await explain(which, result.refusal);
   }
 
   if (query.data === null) {
+    if (query.state !== 'failed' || query.refusal === null) return <AdminWaiting text={t('admin.suggestion.loading')} />;
     return (
       <View style={styles.adminPaneBody}>
-        <AdminLine
-          text={query.state === 'failed' && query.refusal !== null ? refusalText(query.refusal) : t('admin.suggestion.loading')}
-          onRetry={query.state === 'failed' && query.refusal === 'unreachable' ? query.reload : undefined}
-        />
+        <AdminLine text={refusalText(query.refusal)} onRetry={query.refusal === 'unreachable' ? query.reload : undefined} />
       </View>
     );
   }
@@ -210,6 +211,7 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
             only={suggestedKeys}
             compareWith={{ ...place.fields, ...(row.current ?? {}) }}
             busy={act.busy}
+            running={act.running === 'apply'}
             saveLabel={t('admin.suggestion.applyYours')}
             onCancel={() => setChanging(false)}
             onSave={(changed) => {
@@ -248,36 +250,23 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
         <View style={styles.adminActionBar}>
           {live && (
             <>
-              <Pressable
-                style={pressedStyle(styles, 'pill', styles.action)}
+              <AdminButton
+                kind="primary"
+                label={t('admin.suggestion.apply')}
                 onPress={() => void decide('apply')}
-                disabled={act.busy}
-                accessibilityRole="button"
-                accessibilityLabel={t('admin.suggestion.apply')}
-                accessibilityState={{ disabled: act.busy }}
-              >
-                <Text style={styles.actionLabel}>{t('admin.suggestion.apply')}</Text>
-              </Pressable>
-              <Pressable
-                style={pressedStyle(styles, 'pill', styles.secondaryAction)}
-                onPress={() => setChanging(true)}
-                disabled={act.busy}
-                accessibilityRole="button"
-                accessibilityLabel={t('admin.suggestion.changeApply')}
-              >
-                <Text style={styles.secondaryActionLabel}>{t('admin.suggestion.changeApply')}</Text>
-              </Pressable>
+                busy={act.busy}
+                running={act.running === 'apply'}
+              />
+              <AdminButton kind="secondary" label={t('admin.suggestion.changeApply')} onPress={() => setChanging(true)} busy={act.busy} running={false} />
             </>
           )}
-          <Pressable
-            style={pressedStyle(styles, 'pill', styles.secondaryAction)}
+          <AdminButton
+            kind="secondary"
+            label={t('admin.suggestion.reject')}
             onPress={() => void decide('reject')}
-            disabled={act.busy}
-            accessibilityRole="button"
-            accessibilityLabel={t('admin.suggestion.reject')}
-          >
-            <Text style={styles.secondaryActionLabel}>{t('admin.suggestion.reject')}</Text>
-          </Pressable>
+            busy={act.busy}
+            running={act.running === 'reject'}
+          />
         </View>
       )}
     </View>

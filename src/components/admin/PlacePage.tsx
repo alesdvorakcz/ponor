@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
+import { ScrollView, View, useColorScheme } from 'react-native';
 
 import {
   editPlace,
@@ -16,11 +16,12 @@ import { useAdminAct } from '../../hooks/useAdminAct';
 import { useAdminQuery } from '../../hooks/useAdminQuery';
 import { t, useT } from '../../i18n';
 import type { AdminSlotContext } from '../../screens/AdminScreen';
-import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminDialog } from './AdminDialog';
+import { AdminButton } from './AdminButton';
 import { AdminLine, refusalText } from './AdminLine';
+import { AdminWaiting } from './AdminWaiting';
 import { AdminMap } from './AdminMap';
 import { ClusterLabel, FieldRows, PaneHead } from './AdminRows';
 import { attempt } from './attempt';
@@ -61,20 +62,20 @@ function pointsLine(place: AdminPlace): string {
 }
 
 /** One of the page's acts: *Edit* is the one filled button, the others sit quietly beside it. */
-function ActButton({ label, onPress, primary = false, busy }: { label: string; onPress: () => void; primary?: boolean; busy: boolean }) {
-  const styles = makeStyles(resolveScheme(useColorScheme()));
-  return (
-    <Pressable
-      style={pressedStyle(styles, 'pill', primary ? styles.action : styles.secondaryAction)}
-      onPress={onPress}
-      disabled={busy}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: busy }}
-    >
-      <Text style={primary ? styles.actionLabel : styles.secondaryActionLabel}>{label}</Text>
-    </Pressable>
-  );
+function ActButton({
+  label,
+  onPress,
+  primary = false,
+  busy,
+  running = false,
+}: {
+  label: string;
+  onPress: () => void;
+  primary?: boolean;
+  busy: boolean;
+  running?: boolean;
+}) {
+  return <AdminButton kind={primary ? 'primary' : 'secondary'} label={label} onPress={onPress} busy={busy} running={running} />;
 }
 
 /**
@@ -158,18 +159,16 @@ export function PlacePage({ item, ctx }: { item: PlaceRef; ctx: AdminSlotContext
 
   async function run(which: Act, place: AdminPlace, call: Parameters<typeof attempt<void>>[1], text: string) {
     setLine(null);
-    const result = await attempt(act, call);
+    const result = await attempt(act, call, which);
     if (result.kind === 'done') return done(text);
     if (result.kind === 'refused') await explain(which, place.status, result.refusal);
   }
 
   if (query.data === null) {
+    if (query.state !== 'failed' || query.refusal === null) return <AdminWaiting text={t('admin.places.loading')} />;
     return (
       <View style={styles.adminPaneBody}>
-        <AdminLine
-          text={query.state === 'failed' && query.refusal !== null ? refusalText(query.refusal) : t('admin.places.loading')}
-          onRetry={query.state === 'failed' && query.refusal === 'unreachable' ? query.reload : undefined}
-        />
+        <AdminLine text={refusalText(query.refusal)} onRetry={query.refusal === 'unreachable' ? query.reload : undefined} />
       </View>
     );
   }
@@ -204,6 +203,7 @@ export function PlacePage({ item, ctx }: { item: PlaceRef; ctx: AdminSlotContext
             values={suggestibleOf(item.placeKind, place.fields)}
             nearby={place.nearby}
             busy={act.busy}
+            running={act.running === 'edit'}
             saveLabel={t('admin.places.save')}
             line={t('admin.places.saveLine')}
             onCancel={() => setMode('none')}
@@ -292,6 +292,7 @@ export function PlacePage({ item, ctx }: { item: PlaceRef; ctx: AdminSlotContext
                 onPress={() => void run('unhide', place, (client) => unhidePlace(client, item.placeKind, place.id), t('admin.places.done.unhidden'))}
                 primary
                 busy={act.busy}
+                running={act.running === 'unhide'}
               />
               <ActButton label={t('admin.places.edit')} onPress={() => setMode('edit')} busy={act.busy} />
             </>

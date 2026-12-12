@@ -13,6 +13,7 @@ import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminLine, refusalText } from './AdminLine';
+import { AdminWaiting } from './AdminWaiting';
 import { AdminPill } from './AdminRows';
 
 export type WaitingFilter = 'all' | 'places' | 'suggestions' | 'reports';
@@ -213,12 +214,10 @@ export function WaitingListView({ ctx }: { ctx: AdminSlotContext }) {
   }, [query.data]);
 
   if (items === null) {
+    if (query.state !== 'failed' || query.refusal === null) return <AdminWaiting text={t('admin.gate.checking')} top={0.3} />;
     return (
       <View style={styles.adminListHead}>
-        <AdminLine
-          text={query.state === 'failed' && query.refusal !== null ? refusalText(query.refusal) : t('admin.gate.checking')}
-          onRetry={query.state === 'failed' && query.refusal === 'unreachable' ? query.reload : undefined}
-        />
+        <AdminLine text={refusalText(query.refusal)} onRetry={query.refusal === 'unreachable' ? query.reload : undefined} />
       </View>
     );
   }

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useState } from 'react';
 
 import {
@@ -436,6 +436,31 @@ describe('PlaceReview', () => {
     await render(<Pane ctx={ctx} />);
     await waitFor(() => expect(screen.getByText('It is no longer there.')).toBeTruthy());
     expect(ctx.changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the ring and its own words while the read is on its way, and no ring once it is refused', async () => {
+    let answer: (value: unknown) => void = () => {};
+    (fetchPlace as jest.Mock).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await render(<Pane ctx={context()} />);
+    expect(screen.getByTestId('busy-ring')).toBeTruthy();
+    expect(screen.getByLabelText(/^Loading/u)).toBeTruthy();
+    await act(async () => answer(undefined));
+    await cleanup();
+    (fetchPlace as jest.Mock).mockRejectedValueOnce(new AdminCallError('admin_place', { message: 'Failed to fetch' }));
+    await render(<Pane ctx={context()} />);
+    await waitFor(() => expect(screen.getByLabelText('Try again')).toBeTruthy());
+    expect(screen.queryByTestId('busy-ring')).toBeNull();
+  });
+
+  it('rings only the button whose act is on its way and dims the others', async () => {
+    let finish: () => void = () => {};
+    (approvePlace as jest.Mock).mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    await open();
+    await fireEvent.press(screen.getByLabelText('Approve'));
+    expect(screen.getAllByTestId('busy-ring')).toHaveLength(1);
+    expect(screen.getByLabelText('Reject…').props.accessibilityState).toMatchObject({ disabled: true, busy: false });
+    expect(screen.getByLabelText('Approve').props.accessibilityState).toMatchObject({ disabled: true, busy: true });
+    await act(async () => finish());
   });
 
   it('says it could not reach the server and asks again', async () => {

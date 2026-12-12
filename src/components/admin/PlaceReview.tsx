@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
+import { ScrollView, Text, View, useColorScheme } from 'react-native';
 
 import {
   approvePlace,
@@ -22,11 +22,12 @@ import { useAdminAct } from '../../hooks/useAdminAct';
 import { useAdminQuery } from '../../hooks/useAdminQuery';
 import { t, useT } from '../../i18n';
 import type { AdminSlotContext } from '../../screens/AdminScreen';
-import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminDialog } from './AdminDialog';
+import { AdminButton } from './AdminButton';
 import { AdminLine, refusalText } from './AdminLine';
+import { AdminWaiting } from './AdminWaiting';
 import { AdminMap } from './AdminMap';
 import { AdminNoteField, ClusterLabel, FieldRows, PaneHead } from './AdminRows';
 import { attempt } from './attempt';
@@ -153,7 +154,7 @@ export function PlaceReview({ item, ctx }: { item: PlaceRef; ctx: AdminSlotConte
 
   async function approve() {
     setLine(null);
-    const result = await attempt(act, (client) => approvePlace(client, item.placeKind, item.id));
+    const result = await attempt(act, (client) => approvePlace(client, item.placeKind, item.id), 'approve');
     if (result.kind === 'done') return leave(t('admin.place.done.approved'));
     if (result.kind === 'refused') await explain('approve', result.refusal);
   }
@@ -161,15 +162,17 @@ export function PlaceReview({ item, ctx }: { item: PlaceRef; ctx: AdminSlotConte
   async function reject() {
     setLine(null);
     const text = note.current.trim();
-    const result = await attempt(act, (client) => rejectPlace(client, item.placeKind, item.id, text === '' ? null : text));
+    const result = await attempt(act, (client) => rejectPlace(client, item.placeKind, item.id, text === '' ? null : text), 'reject');
     if (result.kind === 'done') return leave(t('admin.place.done.rejected'));
     if (result.kind === 'refused') await explain('reject', result.refusal);
   }
 
   async function research(mark: boolean) {
     setLine(null);
-    const result = await attempt(act, (client) =>
-      mark ? markResearch(client, item.id) : unmarkResearch(client, item.id),
+    const result = await attempt(
+      act,
+      (client) => (mark ? markResearch(client, item.id) : unmarkResearch(client, item.id)),
+      'research',
     );
     if (result.kind === 'done') {
       query.reload();
@@ -180,12 +183,10 @@ export function PlaceReview({ item, ctx }: { item: PlaceRef; ctx: AdminSlotConte
   }
 
   if (query.data === null) {
+    if (query.state !== 'failed' || query.refusal === null) return <AdminWaiting text={t('admin.place.loading')} />;
     return (
       <View style={styles.adminPaneBody}>
-        <AdminLine
-          text={query.state === 'failed' && query.refusal !== null ? refusalText(query.refusal) : t('admin.place.loading')}
-          onRetry={query.state === 'failed' && query.refusal === 'unreachable' ? query.reload : undefined}
-        />
+        <AdminLine text={refusalText(query.refusal)} onRetry={query.refusal === 'unreachable' ? query.reload : undefined} />
       </View>
     );
   }
@@ -291,48 +292,33 @@ export function PlaceReview({ item, ctx }: { item: PlaceRef; ctx: AdminSlotConte
       </ScrollView>
       {canAct && (
         <View style={styles.adminActionBar}>
-          <Pressable
-            style={pressedStyle(styles, 'pill', styles.action)}
+          <AdminButton
+            kind="primary"
+            label={t('admin.place.approve')}
             onPress={() => void approve()}
-            disabled={act.busy}
-            accessibilityRole="button"
-            accessibilityLabel={t('admin.place.approve')}
-            accessibilityState={{ disabled: act.busy }}
-          >
-            <Text style={styles.actionLabel}>{t('admin.place.approve')}</Text>
-          </Pressable>
-          <Pressable
-            style={pressedStyle(styles, 'pill', styles.secondaryAction)}
-            onPress={() => setMode('merge')}
-            disabled={act.busy}
-            accessibilityRole="button"
-            accessibilityLabel={t('admin.place.mergeInto')}
-          >
-            <Text style={styles.secondaryActionLabel}>{t('admin.place.mergeInto')}</Text>
-          </Pressable>
-          <Pressable
-            style={pressedStyle(styles, 'pill', styles.secondaryAction)}
+            busy={act.busy}
+            running={act.running === 'approve'}
+          />
+          <AdminButton kind="secondary" label={t('admin.place.mergeInto')} onPress={() => setMode('merge')} busy={act.busy} running={false} />
+          <AdminButton
+            kind="secondary"
+            label={t('admin.place.rejectDots')}
             onPress={() => {
               note.current = '';
               setMode('reject');
             }}
-            disabled={act.busy}
-            accessibilityRole="button"
-            accessibilityLabel={t('admin.place.rejectDots')}
-          >
-            <Text style={styles.secondaryActionLabel}>{t('admin.place.rejectDots')}</Text>
-          </Pressable>
+            busy={act.busy}
+            running={false}
+          />
           <View style={{ flex: 1 }} />
           {item.placeKind === 'site' && (
-            <Pressable
-              style={pressedStyle(styles, 'dim', styles.adminTextAction)}
+            <AdminButton
+              kind="text"
+              label={t(mine ? 'admin.place.unmark' : 'admin.place.researchFirst')}
               onPress={() => void research(!mine)}
-              disabled={act.busy}
-              accessibilityRole="button"
-              accessibilityLabel={t(mine ? 'admin.place.unmark' : 'admin.place.researchFirst')}
-            >
-              <Text style={styles.secondaryActionLabel}>{t(mine ? 'admin.place.unmark' : 'admin.place.researchFirst')}</Text>
-            </Pressable>
+              busy={act.busy}
+              running={act.running === 'research'}
+            />
           )}
         </View>
       )}

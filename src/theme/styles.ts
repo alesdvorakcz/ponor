@@ -1648,6 +1648,26 @@ function build(scheme: ColorScheme) {
     adminRadioDot: { width: 10, height: 10, borderRadius: 999, backgroundColor: theme.fg },
     adminRadioOff: { borderColor: theme.border },
     adminTextAction: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12 },
+    // The turning ring (`BusyRing`): a box the arc turns in; nothing else of its own.
+    busyRing: { flexShrink: 0 },
+    // A read on its way (`AdminWaiting`): fills the pane or list, the ring and the pane's own
+    // words a row in the middle, its top at a share of the height (the `top` prop).
+    adminWaiting: { flex: 1 },
+    adminWaitingRow: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 12,
+    },
+    adminWaitingText: { fontFamily: fonts.sans, fontSize: 15, color: theme.fgMuted },
+    // An act's button: its word, with the ring before it while its act is on its way.
+    adminButtonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+    // A button that waits for another act: dimmed and not pressable. It is a control's style, so it
+    // carries the 48 floor the control it dims has (§0.5) rather than leaving it to the base beside it.
+    adminButtonWaiting: { minHeight: 48, opacity: 0.35 },
     adminNearName: { flex: 1, fontFamily: fonts['sans-medium'], fontSize: 15, color: theme.fg },
     adminNearMeta: { fontFamily: fonts.mono, fontSize: 11.5, color: theme.fgMuted },
     adminNearDistance: { width: 56, textAlign: 'right', fontFamily: fonts.mono, fontSize: 12, color: theme.fgMuted },

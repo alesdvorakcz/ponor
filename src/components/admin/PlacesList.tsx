@@ -11,6 +11,7 @@ import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminLine, refusalText } from './AdminLine';
+import { AdminWaiting } from './AdminWaiting';
 
 /** The most hits one search asks for (the server's cap): it has no offset, so a longer list is a narrower search. */
 export const PLACES_LIMIT = 100;
@@ -98,6 +99,8 @@ export function PlacesListView({ ctx }: { ctx: AdminSlotContext }) {
   const hits = typed === '' ? [] : (query.data ?? []);
   const unnamed = kind === 'center' ? unnamedCenter() : unnamedSite();
   const selected = ctx.item !== null && ctx.item.kind === 'place-page' ? ctx.item : null;
+  // A search on its way: the ring in the middle of the list, not a line among the rows.
+  const searching = typed !== '' && query.data === null && query.state !== 'failed';
 
   return (
     <View style={{ flex: 1 }}>
@@ -122,6 +125,9 @@ export function PlacesListView({ ctx }: { ctx: AdminSlotContext }) {
           {STATUSES.map(({ status, chip: key }) => chip(t(`admin.places.${key}`), statuses.includes(status), () => toggle(status)))}
         </View>
       </View>
+      {searching ? (
+        <AdminWaiting text={t('admin.places.searching')} top={0.3} />
+      ) : (
       <ScrollView style={{ flex: 1 }}>
         {typed === '' ? (
           <View style={styles.adminListHead}>
@@ -135,11 +141,7 @@ export function PlacesListView({ ctx }: { ctx: AdminSlotContext }) {
               onRetry={query.refusal === null || query.refusal === 'unreachable' ? query.reload : undefined}
             />
           </View>
-        ) : query.data === null ? (
-          <View style={styles.adminListHead}>
-            <Text style={styles.adminRowSub}>{t('admin.places.searching')}</Text>
-          </View>
-        ) : hits.length === 0 ? (
+        ) : query.data === null ? null : hits.length === 0 ? (
           <View style={styles.adminListHead}>
             <Text style={styles.adminRowName}>{t('admin.places.empty')}</Text>
             <Text style={styles.adminRowSub}>{t('admin.places.emptyText')}</Text>
@@ -174,6 +176,7 @@ export function PlacesListView({ ctx }: { ctx: AdminSlotContext }) {
           </>
         )}
       </ScrollView>
+      )}
     </View>
   );
 }

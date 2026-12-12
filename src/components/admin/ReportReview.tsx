@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
+import { ScrollView, Text, View, useColorScheme } from 'react-native';
 
 import {
   AdminCallError,
@@ -19,11 +19,12 @@ import { useAdminAct } from '../../hooks/useAdminAct';
 import { useAdminQuery } from '../../hooks/useAdminQuery';
 import { t, useT, type TranslationKey } from '../../i18n';
 import type { AdminSlotContext } from '../../screens/AdminScreen';
-import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminDialog } from './AdminDialog';
+import { AdminButton } from './AdminButton';
 import { AdminLine, refusalText } from './AdminLine';
+import { AdminWaiting } from './AdminWaiting';
 import { AdminMap } from './AdminMap';
 import { ClusterLabel, FieldRows, PaneHead } from './AdminRows';
 import { attempt } from './attempt';
@@ -111,24 +112,24 @@ export function ReportReview({ item, ctx }: { item: EditRef; ctx: AdminSlotConte
   async function close(outcome: 'acted' | 'dismissed') {
     setLine(null);
     const which = outcome === 'acted' ? 'close' : 'dismiss';
-    const result = await attempt(act, (client) => closeReport(client, item.id, outcome));
+    const result = await attempt(act, (client) => closeReport(client, item.id, outcome), which);
     if (result.kind === 'done') return leave(t(outcome === 'acted' ? 'admin.report.done.closed' : 'admin.report.done.dismissed'));
     if (result.kind === 'refused') await explain(which, result.refusal);
   }
 
   async function hide(place: AdminPlace) {
     setLine(null);
-    const result = await attempt(act, (client) => hidePlace(client, item.placeKind, place.id));
+    const result = await attempt(act, (client) => hidePlace(client, item.placeKind, place.id), 'hide');
     if (result.kind === 'done') return leave(t('admin.report.done.hidden'));
     if (result.kind === 'refused') await explain('hide', result.refusal);
   }
 
   async function clean(place: AdminPlace, changed: Record<string, unknown>) {
     setLine(null);
-    const edit = await attempt(act, (client) => editPlace(client, item.placeKind, place.id, changed));
+    const edit = await attempt(act, (client) => editPlace(client, item.placeKind, place.id, changed), 'clean');
     if (edit.kind === 'refused') return explain('clean', edit.refusal);
     if (edit.kind !== 'done') return;
-    const closed = await attempt(act, (client) => closeReport(client, item.id, 'acted'));
+    const closed = await attempt(act, (client) => closeReport(client, item.id, 'acted'), 'clean');
     if (closed.kind === 'done') return leave(t('admin.report.done.cleaned'));
     // The edit stays; say that the report is still open, and why.
     setMode('none');
@@ -139,12 +140,10 @@ export function ReportReview({ item, ctx }: { item: EditRef; ctx: AdminSlotConte
   }
 
   if (query.data === null) {
+    if (query.state !== 'failed' || query.refusal === null) return <AdminWaiting text={t('admin.report.loading')} />;
     return (
       <View style={styles.adminPaneBody}>
-        <AdminLine
-          text={query.state === 'failed' && query.refusal !== null ? refusalText(query.refusal) : t('admin.report.loading')}
-          onRetry={query.state === 'failed' && query.refusal === 'unreachable' ? query.reload : undefined}
-        />
+        <AdminLine text={refusalText(query.refusal)} onRetry={query.refusal === 'unreachable' ? query.reload : undefined} />
       </View>
     );
   }
@@ -193,6 +192,7 @@ export function ReportReview({ item, ctx }: { item: EditRef; ctx: AdminSlotConte
             values={suggestibleOf(item.placeKind, place.fields)}
             nearby={place.nearby}
             busy={act.busy}
+            running={act.running === 'clean'}
             saveLabel={t('admin.report.saveClose')}
             onCancel={() => setMode('none')}
             onSave={(changed) => void clean(place, changed)}
@@ -222,47 +222,31 @@ export function ReportReview({ item, ctx }: { item: EditRef; ctx: AdminSlotConte
         <View style={styles.adminActionBar}>
           {live ? (
             <>
-              <Pressable
-                style={pressedStyle(styles, 'pill', styles.action)}
-                onPress={() => setMode('clean')}
-                disabled={act.busy}
-                accessibilityRole="button"
-                accessibilityLabel={t('admin.report.clean')}
-              >
-                <Text style={styles.actionLabel}>{t('admin.report.clean')}</Text>
-              </Pressable>
-              <Pressable
-                style={pressedStyle(styles, 'pill', styles.secondaryAction)}
+              <AdminButton kind="primary" label={t('admin.report.clean')} onPress={() => setMode('clean')} busy={act.busy} running={false} />
+              <AdminButton
+                kind="secondary"
+                label={t(item.placeKind === 'center' ? 'admin.report.hideCentre' : 'admin.report.hideSite')}
                 onPress={() => setMode('hide')}
-                disabled={act.busy}
-                accessibilityRole="button"
-                accessibilityLabel={t(item.placeKind === 'center' ? 'admin.report.hideCentre' : 'admin.report.hideSite')}
-              >
-                <Text style={styles.secondaryActionLabel}>
-                  {t(item.placeKind === 'center' ? 'admin.report.hideCentre' : 'admin.report.hideSite')}
-                </Text>
-              </Pressable>
+                busy={act.busy}
+                running={false}
+              />
               <View style={{ flex: 1 }} />
-              <Pressable
-                style={pressedStyle(styles, 'dim', styles.adminTextAction)}
+              <AdminButton
+                kind="text"
+                label={t('admin.report.dismiss')}
                 onPress={() => void close('dismissed')}
-                disabled={act.busy}
-                accessibilityRole="button"
-                accessibilityLabel={t('admin.report.dismiss')}
-              >
-                <Text style={styles.secondaryActionLabel}>{t('admin.report.dismiss')}</Text>
-              </Pressable>
+                busy={act.busy}
+                running={act.running === 'dismiss'}
+              />
             </>
           ) : (
-            <Pressable
-              style={pressedStyle(styles, 'pill', styles.action)}
+            <AdminButton
+              kind="primary"
+              label={t('admin.report.closeDone')}
               onPress={() => void close('acted')}
-              disabled={act.busy}
-              accessibilityRole="button"
-              accessibilityLabel={t('admin.report.closeDone')}
-            >
-              <Text style={styles.actionLabel}>{t('admin.report.closeDone')}</Text>
-            </Pressable>
+              busy={act.busy}
+              running={act.running === 'close'}
+            />
           )}
         </View>
       )}

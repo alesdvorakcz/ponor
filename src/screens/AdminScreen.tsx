@@ -7,6 +7,7 @@ import { isAdmin, type AdminRefusal } from '../cloud/admin';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { AdminOverlayContext, AdminOverlayHost, createOverlayStore } from '../components/admin/AdminOverlay';
 import { AdminLine } from '../components/admin/AdminLine';
+import { AdminWaiting } from '../components/admin/AdminWaiting';
 import { AdminRail } from '../components/admin/AdminRail';
 import { adminParams, parseAdminParams, type AdminItemRef, type AdminView } from '../domain/adminRoute';
 import { AdminGateContext } from '../hooks/adminGate';
@@ -75,7 +76,7 @@ export default function AdminScreen({ renderList, renderItem }: AdminSlots = {})
   if (!resolved) {
     return (
       <View style={root}>
-        <GatePage title={t('admin.gate.checking')} />
+        <AdminWaiting text={t('admin.gate.checking')} />
       </View>
     );
   }
@@ -124,7 +125,7 @@ function Checked({ userId, renderList, renderItem }: AdminSlots & { userId: stri
   if (query.state === 'loading' || query.data !== true) {
     return (
       <View style={root}>
-        <GatePage title={t('admin.gate.checking')} />
+        <AdminWaiting text={t('admin.gate.checking')} />
       </View>
     );
   }

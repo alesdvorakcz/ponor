@@ -18,6 +18,7 @@ import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminDialog } from './AdminDialog';
+import { AdminButton } from './AdminButton';
 import { AdminLine, refusalText } from './AdminLine';
 import { ClusterLabel } from './AdminRows';
 import { attempt } from './attempt';
@@ -104,7 +105,7 @@ export function MergeChooser({ kind, placeId, nearby, name, placeStatus, dives, 
 
   async function merge(target: Pick) {
     setLine(null);
-    const result = await attempt(act, (client) => mergePlace(client, kind, placeId, target.id));
+    const result = await attempt(act, (client) => mergePlace(client, kind, placeId, target.id), 'merge');
     if (result.kind === 'done') {
       setConfirming(false);
       onMerged(result.value ?? 0);
@@ -240,26 +241,15 @@ export function MergeChooser({ kind, placeId, nearby, name, placeStatus, dives, 
         )}
       </ScrollView>
       <View style={styles.adminActionBar}>
-        <Pressable
-          style={pressedStyle(styles, 'pill', styles.action)}
+        <AdminButton
+          kind="primary"
+          label={pick === null ? t('admin.place.mergeInto') : t('admin.merge.intoButton', { name: nameOf(pick.name) })}
           onPress={() => setConfirming(true)}
-          disabled={pick === null || act.busy}
-          accessibilityRole="button"
-          accessibilityLabel={pick === null ? t('admin.place.mergeInto') : t('admin.merge.intoButton', { name: nameOf(pick.name) })}
-          accessibilityState={{ disabled: pick === null || act.busy }}
-        >
-          <Text style={styles.actionLabel}>
-            {pick === null ? t('admin.place.mergeInto') : t('admin.merge.intoButton', { name: nameOf(pick.name) })}
-          </Text>
-        </Pressable>
-        <Pressable
-          style={pressedStyle(styles, 'pill', styles.secondaryAction)}
-          onPress={onCancel}
-          accessibilityRole="button"
-          accessibilityLabel={t('admin.dialog.cancel')}
-        >
-          <Text style={styles.secondaryActionLabel}>{t('admin.dialog.cancel')}</Text>
-        </Pressable>
+          busy={act.busy}
+          running={false}
+          disabled={pick === null}
+        />
+        <AdminButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={act.busy} running={false} />
       </View>
       {confirming && pick !== null && (
         <AdminDialog

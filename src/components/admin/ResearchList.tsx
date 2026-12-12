@@ -12,6 +12,7 @@ import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminLine, refusalText } from './AdminLine';
+import { AdminWaiting } from './AdminWaiting';
 
 /** How many notes one page of the list asks for; *Show more* asks for the next so many. */
 export const RESEARCH_PAGE = 50;
@@ -131,12 +132,10 @@ export function ResearchListView({ ctx }: { ctx: AdminSlotContext }) {
 
   const { rows, meta } = shown;
   if (meta === null) {
+    if (query.state !== 'failed' || query.refusal === null) return <AdminWaiting text={t('admin.gate.checking')} top={0.3} />;
     return (
       <View style={styles.adminListHead}>
-        <AdminLine
-          text={query.state === 'failed' && query.refusal !== null ? refusalText(query.refusal) : t('admin.gate.checking')}
-          onRetry={query.state === 'failed' && query.refusal === 'unreachable' ? query.reload : undefined}
-        />
+        <AdminLine text={refusalText(query.refusal)} onRetry={query.refusal === 'unreachable' ? query.reload : undefined} />
       </View>
     );
   }

@@ -1,10 +1,10 @@
 import { useContext, useEffect, type ReactNode } from 'react';
-import { Pressable, Text, View, useColorScheme } from 'react-native';
+import { Text, View, useColorScheme } from 'react-native';
 
 import { t, useT } from '../../i18n';
-import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
+import { AdminButton } from './AdminButton';
 import { AdminOverlayContext } from './AdminOverlay';
 
 export interface AdminDialogProps {
@@ -23,7 +23,8 @@ export interface AdminDialogProps {
  * likes**: inside the area it draws itself over the whole area (rail, list and item), through
  * `AdminOverlayContext`, so nothing behind it can be pressed while it is open; it goes away when
  * the pane stops rendering it. `children` carries what the act needs besides words (a note
- * field) and stays live, since the pane re-renders it. While `busy` both buttons are disabled.
+ * field) and stays live, since the pane re-renders it. While `busy` both buttons are disabled: the confirm
+shows the ring before its word (the act is its own), the cancel dims.
  * Outside an area (no host) it draws in place.
  */
 export function AdminDialog(props: AdminDialogProps) {
@@ -51,26 +52,8 @@ function DialogBody({ title, text, children, confirm, onConfirm, onCancel, busy 
         <Text style={styles.adminDialogText}>{text}</Text>
         {children}
         <View style={styles.adminDialogActions}>
-          <Pressable
-            style={pressedStyle(styles, 'pill', styles.secondaryAction)}
-            onPress={onCancel}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel={t('admin.dialog.cancel')}
-            accessibilityState={{ disabled: busy }}
-          >
-            <Text style={styles.secondaryActionLabel}>{t('admin.dialog.cancel')}</Text>
-          </Pressable>
-          <Pressable
-            style={pressedStyle(styles, 'pill', styles.action)}
-            onPress={onConfirm}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel={confirm}
-            accessibilityState={{ disabled: busy }}
-          >
-            <Text style={styles.actionLabel}>{confirm}</Text>
-          </Pressable>
+          <AdminButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={busy} running={false} />
+          <AdminButton kind="primary" label={confirm} onPress={onConfirm} busy={busy} running={busy} />
         </View>
       </View>
     </View>

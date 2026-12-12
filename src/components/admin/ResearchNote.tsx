@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
+import { ScrollView, Text, View, useColorScheme } from 'react-native';
 
 import {
   closeResearchNote,
@@ -18,12 +18,13 @@ import { useAdminAct } from '../../hooks/useAdminAct';
 import { useAdminQuery } from '../../hooks/useAdminQuery';
 import { t, useT, type TranslationKey } from '../../i18n';
 import type { AdminSlotContext } from '../../screens/AdminScreen';
-import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { DepthValue } from '../DepthValue';
 import { AdminDialog } from './AdminDialog';
+import { AdminButton } from './AdminButton';
 import { AdminLine, refusalText } from './AdminLine';
+import { AdminWaiting } from './AdminWaiting';
 import { AdminMap, neighbourMarks } from './AdminMap';
 import { ClusterLabel, FieldRows, PaneHead } from './AdminRows';
 import { attempt } from './attempt';
@@ -143,20 +144,20 @@ function FactRows({ facts }: { facts: readonly PlaceFact[] }) {
   );
 }
 
-function ActButton({ label, onPress, tone, busy }: { label: string; onPress: () => void; tone: 'primary' | 'secondary' | 'text'; busy: boolean }) {
-  const styles = makeStyles(resolveScheme(useColorScheme()));
-  return (
-    <Pressable
-      style={pressedStyle(styles, tone === 'text' ? 'dim' : 'pill', tone === 'primary' ? styles.action : tone === 'secondary' ? styles.secondaryAction : styles.adminTextAction)}
-      onPress={onPress}
-      disabled={busy}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: busy }}
-    >
-      <Text style={tone === 'primary' ? styles.actionLabel : styles.secondaryActionLabel}>{label}</Text>
-    </Pressable>
-  );
+function ActButton({
+  label,
+  onPress,
+  tone,
+  busy,
+  running = false,
+}: {
+  label: string;
+  onPress: () => void;
+  tone: 'primary' | 'secondary' | 'text';
+  busy: boolean;
+  running?: boolean;
+}) {
+  return <AdminButton kind={tone} label={label} onPress={onPress} busy={busy} running={running} />;
 }
 
 /**
@@ -225,14 +226,14 @@ export function ResearchNoteReview({ item, ctx }: { item: NoteRef; ctx: AdminSlo
 
   async function perform(which: Act, call: (client: Parameters<Parameters<typeof attempt>[1]>[0]) => Promise<void>, done: string) {
     setLine(null);
-    const result = await attempt(act, call);
+    const result = await attempt(act, call, which);
     if (result.kind === 'done') return leave(done);
     if (result.kind === 'refused') await explain(which, result.refusal);
   }
 
   async function closeOther(note: PlaceNote) {
     setLine(null);
-    const result = await attempt(act, (client) => closeResearchNote(client, note.id));
+    const result = await attempt(act, (client) => closeResearchNote(client, note.id), `close:${note.id}`);
     if (result.kind === 'done') {
       setLine(t('admin.research.done.closedOther'));
       query.reload();
@@ -246,12 +247,10 @@ export function ResearchNoteReview({ item, ctx }: { item: NoteRef; ctx: AdminSlo
   }
 
   if (query.data === null) {
+    if (query.state !== 'failed' || query.refusal === null) return <AdminWaiting text={t('admin.research.loading')} />;
     return (
       <View style={styles.adminPaneBody}>
-        <AdminLine
-          text={query.state === 'failed' && query.refusal !== null ? refusalText(query.refusal) : t('admin.research.loading')}
-          onRetry={query.state === 'failed' && query.refusal === 'unreachable' ? query.reload : undefined}
-        />
+        <AdminLine text={refusalText(query.refusal)} onRetry={query.refusal === 'unreachable' ? query.reload : undefined} />
       </View>
     );
   }
@@ -293,6 +292,8 @@ export function ResearchNoteReview({ item, ctx }: { item: NoteRef; ctx: AdminSlo
               point={pin}
               nearby={neighbourMarks('site', place.nearby)}
               line={t('admin.research.placingLine')}
+              busy={act.busy}
+              running={act.running === 'move'}
               onCancel={() => setMode('none')}
               onUse={(point) => void perform('move', (client) => editPlace(client, 'site', place.id, { ...point }, item.id), t('admin.research.done.moved'))}
             />
@@ -303,6 +304,7 @@ export function ResearchNoteReview({ item, ctx }: { item: NoteRef; ctx: AdminSlo
               values={suggestibleOf('site', place.fields)}
               nearby={place.nearby}
               busy={act.busy}
+              running={act.running === 'edit'}
               saveLabel={t('admin.research.saveClose')}
               line={t('admin.research.savingCloses')}
               onCancel={() => setMode('none')}
@@ -363,15 +365,14 @@ export function ResearchNoteReview({ item, ctx }: { item: NoteRef; ctx: AdminSlo
                 <View key={entry.id} style={styles.adminFieldRow}>
                   <Text style={styles.adminFieldValue}>{entry.note ?? '—'}</Text>
                   {canAct && (
-                    <Pressable
-                      style={pressedStyle(styles, 'dim', styles.adminTextAction)}
-                      onPress={() => void closeOther(entry)}
-                      disabled={act.busy}
-                      accessibilityRole="button"
+                    <AdminButton
+                      kind="text"
+                      label={t('admin.research.close')}
                       accessibilityLabel={t('admin.research.closeSpoken', { kind: word })}
-                    >
-                      <Text style={styles.secondaryActionLabel}>{t('admin.research.close')}</Text>
-                    </Pressable>
+                      onPress={() => void closeOther(entry)}
+                      busy={act.busy}
+                      running={act.running === `close:${entry.id}`}
+                    />
                   )}
                 </View>
               );
@@ -383,7 +384,7 @@ export function ResearchNoteReview({ item, ctx }: { item: NoteRef; ctx: AdminSlo
         <View style={styles.adminActionBar}>
           {kind === 'unconfirmed' ? (
             <>
-              <ActButton label={t('admin.research.realClose')} onPress={closeNote} tone="primary" busy={act.busy} />
+              <ActButton label={t('admin.research.realClose')} onPress={closeNote} tone="primary" busy={act.busy} running={act.running === 'close'} />
               <ActButton label={t('admin.research.hideDots')} onPress={() => setMode('hide')} tone="secondary" busy={act.busy} />
               <ActButton label={t('admin.research.edit')} onPress={() => setMode('edit')} tone="secondary" busy={act.busy} />
             </>
@@ -401,7 +402,7 @@ export function ResearchNoteReview({ item, ctx }: { item: NoteRef; ctx: AdminSlo
                 <ActButton label={t('admin.research.hideDots')} onPress={() => setMode('hide')} tone="secondary" busy={act.busy} />
               )}
               <View style={{ flex: 1 }} />
-              <ActButton label={t('admin.research.closeNote')} onPress={closeNote} tone="text" busy={act.busy} />
+              <ActButton label={t('admin.research.closeNote')} onPress={closeNote} tone="text" busy={act.busy} running={act.running === 'close'} />
             </>
           )}
         </View>

@@ -10,11 +10,11 @@ import { AdminGateContext } from './adminGate';
 jest.mock('../cloud/supabase', () => ({ cloud: { configured: true, client: { fake: true } } }));
 
 function Probe({ call }: { call: () => Promise<unknown> }) {
-  const { run, busy, refusal } = useAdminAct();
+  const { run, busy, running, refusal } = useAdminAct();
   return createElement(
     Pressable,
-    { accessibilityLabel: 'go', onPress: () => void run(call) },
-    createElement(Text, null, `${busy ? 'busy' : 'idle'}:${refusal ?? 'none'}`),
+    { accessibilityLabel: 'go', onPress: () => void run(call, 'approve') },
+    createElement(Text, null, `${busy ? 'busy' : 'idle'}:${refusal ?? 'none'}:${running ?? 'nothing'}`),
   );
 }
 
@@ -27,17 +27,27 @@ describe('useAdminAct', () => {
     expect(call).toHaveBeenCalledTimes(1);
     expect(t.root).toBeTruthy();
     await act(async () => finish());
-    expect(screen.getByText('idle:none')).toBeTruthy();
+    expect(screen.getByText('idle:none:nothing')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('go'));
     expect(call).toHaveBeenCalledTimes(2);
     await act(async () => finish());
+  });
+
+  it('says which act is on its way, and nothing once it is over or refused', async () => {
+    let finish: () => void = () => {};
+    const call = jest.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    await render(createElement(Probe, { call }));
+    await fireEvent.press(screen.getByLabelText('go'));
+    expect(screen.getByText('busy:none:approve')).toBeTruthy();
+    await act(async () => finish());
+    expect(screen.getByText('idle:none:nothing')).toBeTruthy();
   });
 
   it('keeps the refusal of a failed act', async () => {
     const call = jest.fn(() => Promise.reject(new AdminCallError('admin_x', { code: '55000' })));
     await render(createElement(Probe, { call }));
     await fireEvent.press(screen.getByLabelText('go'));
-    expect(screen.getByText('idle:changed')).toBeTruthy();
+    expect(screen.getByText('idle:changed:nothing')).toBeTruthy();
   });
 
   it('tells the gate when the session may not be here any more', async () => {

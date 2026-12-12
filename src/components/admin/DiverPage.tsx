@@ -24,7 +24,9 @@ import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminDialog } from './AdminDialog';
+import { AdminButton } from './AdminButton';
 import { AdminLine, refusalText } from './AdminLine';
+import { AdminWaiting } from './AdminWaiting';
 import { AdminNoteField, ClusterLabel, FieldRows, PaneHead } from './AdminRows';
 import { attempt } from './attempt';
 
@@ -203,13 +205,13 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
 
   async function chooseTrust(trust: DiverTrust | null) {
     setLine(null);
-    const outcome = await attempt(act, (client) => setTrust(client, item.id, trust));
+    const outcome = await attempt(act, (client) => setTrust(client, item.id, trust), 'trust');
     if (outcome.kind === 'done') done(t('admin.divers.trustSaved'));
     else if (outcome.kind === 'refused') turnedAway(outcome.refusal, refusalText('changed'));
   }
 
   async function saveNote(noteAct: AdminAct, note: string | null): Promise<boolean> {
-    const outcome = await attempt(noteAct, (client) => setDiverNote(client, item.id, note));
+    const outcome = await attempt(noteAct, (client) => setDiverNote(client, item.id, note), 'note');
     if (outcome.kind === 'done') {
       setNoteState('saved');
       return true;
@@ -223,7 +225,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
 
   async function suspend() {
     setLine(null);
-    const outcome = await attempt(act, (client) => suspendDiver(client, item.id, norm(suspendNote)));
+    const outcome = await attempt(act, (client) => suspendDiver(client, item.id, norm(suspendNote)), 'suspend');
     if (outcome.kind === 'done') {
       setResult(outcome.value ?? null);
       done(null);
@@ -232,7 +234,7 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
 
   async function reinstate() {
     setLine(null);
-    const outcome = await attempt(act, (client) => reinstateDiver(client, item.id));
+    const outcome = await attempt(act, (client) => reinstateDiver(client, item.id), 'reinstate');
     if (outcome.kind === 'done') {
       setResult(null);
       done(t('admin.divers.reinstated'));
@@ -240,12 +242,10 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
   }
 
   if (query.data === null) {
+    if (query.state !== 'failed' || query.refusal === null) return <AdminWaiting text={t('admin.divers.loading')} />;
     return (
       <View style={styles.adminPaneBody}>
-        <AdminLine
-          text={query.state === 'failed' && query.refusal !== null ? refusalText(query.refusal) : t('admin.divers.loading')}
-          onRetry={query.state === 'failed' && query.refusal === 'unreachable' ? query.reload : undefined}
-        />
+        <AdminLine text={refusalText(query.refusal)} onRetry={query.refusal === 'unreachable' ? query.reload : undefined} />
       </View>
     );
   }
@@ -305,32 +305,26 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
         <View style={styles.adminActionBar}>
           {suspended ? (
             <>
-              <Pressable
-                style={pressedStyle(styles, 'pill', styles.secondaryAction)}
+              <AdminButton
+                kind="secondary"
+                label={t('admin.divers.reinstate')}
                 onPress={() => void reinstate()}
-                disabled={act.busy}
-                accessibilityRole="button"
-                accessibilityLabel={t('admin.divers.reinstate')}
-                accessibilityState={{ disabled: act.busy }}
-              >
-                <Text style={styles.secondaryActionLabel}>{t('admin.divers.reinstate')}</Text>
-              </Pressable>
+                busy={act.busy}
+                running={act.running === 'reinstate'}
+              />
               <Text style={styles.adminHeadLine}>{t('admin.divers.reinstateLine')}</Text>
             </>
           ) : (
-            <Pressable
-              style={pressedStyle(styles, 'pill', styles.secondaryAction)}
+            <AdminButton
+              kind="secondary"
+              label={t('admin.divers.suspendDots')}
               onPress={() => {
                 setSuspendNote('');
                 setSuspending(true);
               }}
-              disabled={act.busy}
-              accessibilityRole="button"
-              accessibilityLabel={t('admin.divers.suspendDots')}
-              accessibilityState={{ disabled: act.busy }}
-            >
-              <Text style={styles.secondaryActionLabel}>{t('admin.divers.suspendDots')}</Text>
-            </Pressable>
+              busy={act.busy}
+              running={false}
+            />
           )}
         </View>
       )}

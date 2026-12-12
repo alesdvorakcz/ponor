@@ -37,6 +37,7 @@ import { FormField } from '../FormField';
 import { OptionChips } from '../OptionChips';
 import { TokenChips } from '../TokenChips';
 import { type CompareCell, nowCell } from '../../format/adminFormat';
+import { AdminButton } from './AdminButton';
 import { AdminMap, neighbourMarks } from './AdminMap';
 import { CompareCellView } from './AdminRows';
 import { PlacingPane } from './PlacingPane';
@@ -114,6 +115,7 @@ export function PlaceEditor({
   onCancel,
   saveLabel,
   busy,
+  running = false,
   line,
   nearby = [],
   only,
@@ -127,6 +129,8 @@ export function PlaceEditor({
   onCancel: () => void;
   saveLabel: string;
   busy: boolean;
+  /** The save is the act on its way: the ring comes before its word. */
+  running?: boolean;
   /** A quiet line beside the buttons (*Phones take it on their next sync.*). */
   line?: string;
   /** The place's neighbours, for the map card and the placing pane. */
@@ -343,24 +347,15 @@ export function PlaceEditor({
 
   const buttons = (
     <View style={styles.adminPlacingActions}>
-      <Pressable
-        style={pressedStyle(styles, 'pill', styles.action)}
+      <AdminButton
+        kind="primary"
+        label={saveLabel}
         onPress={() => onSave(changed)}
+        busy={busy}
+        running={running}
         disabled={!canSave}
-        accessibilityRole="button"
-        accessibilityLabel={saveLabel}
-        accessibilityState={{ disabled: !canSave }}
-      >
-        <Text style={styles.actionLabel}>{saveLabel}</Text>
-      </Pressable>
-      <Pressable
-        style={pressedStyle(styles, 'pill', styles.secondaryAction)}
-        onPress={onCancel}
-        accessibilityRole="button"
-        accessibilityLabel={t('admin.dialog.cancel')}
-      >
-        <Text style={styles.secondaryActionLabel}>{t('admin.dialog.cancel')}</Text>
-      </Pressable>
+      />
+      <AdminButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={busy} running={false} />
       <View style={{ flex: 1 }} />
       {line !== undefined && <Text style={styles.adminHeadLine}>{line}</Text>}
     </View>

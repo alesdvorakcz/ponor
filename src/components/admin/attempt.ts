@@ -11,11 +11,12 @@ export type Attempt = { kind: 'done' } | { kind: 'refused'; refusal: AdminRefusa
  * reason in state, which a handler cannot read until the next render; a pane that must refetch and
  * word a `changed` refusal needs the reason now. The act runs through `run`, so the one-at-a-time
  * guard and the gate's notice of a session that ended are the hook's, unchanged. `value` carries what
- * the call returned (a merge's count of earlier merges).
+ * the call returned (a merge's count of earlier merges); `name` is the act's name for `running`.
  */
 export async function attempt<T = void>(
   act: AdminAct,
   call: (client: SupabaseClient) => Promise<T>,
+  name?: string,
 ): Promise<Attempt & { value?: T }> {
   const held: { refusal: AdminRefusal | null; value?: T } = { refusal: null };
   const ok = await act.run(async (client) => {
@@ -25,7 +26,7 @@ export async function attempt<T = void>(
       held.refusal = refusalOf(error);
       throw error;
     }
-  });
+  }, name);
   if (ok) return { kind: 'done', value: held.value };
   return held.refusal === null ? { kind: 'ignored' } : { kind: 'refused', refusal: held.refusal };
 }

@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import { Pressable, Text, View, useColorScheme } from 'react-native';
+import { Text, View, useColorScheme } from 'react-native';
 
 import type { MapPoint, MapRegion } from '../../domain/mapSites';
 import { formatCoordinates } from '../../format/display';
 import { t, useT } from '../../i18n';
-import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { DiveMap } from '../DiveMap';
 import { DroppedPinDrawing } from '../DroppedPin';
 import type { MapMark } from '../mapMarks';
+import { AdminButton } from './AdminButton';
 
 /** How much of the map the placing pane opens on: about a kilometre and a half, enough to see the shore. */
 const OPENING_SPAN = 0.015;
@@ -32,12 +32,17 @@ export function PlacingPane({
   onUse,
   onCancel,
   line,
+  busy = false,
+  running = false,
 }: {
   point: MapPoint;
   nearby: readonly MapMark[];
   onUse: (point: MapPoint) => void;
   onCancel: () => void;
   line?: string;
+  /** An act of the pane is on its way (the pane that runs *Use this position*); `running` when it is this one. */
+  busy?: boolean;
+  running?: boolean;
 }) {
   useT();
   const scheme = resolveScheme(useColorScheme());
@@ -69,22 +74,14 @@ export function PlacingPane({
         )}
       </View>
       <View style={styles.adminPlacingActions}>
-        <Pressable
-          style={pressedStyle(styles, 'pill', styles.action)}
+        <AdminButton
+          kind="primary"
+          label={t('admin.editor.usePosition')}
           onPress={() => onUse({ latitude: round(centre.latitude), longitude: round(centre.longitude) })}
-          accessibilityRole="button"
-          accessibilityLabel={t('admin.editor.usePosition')}
-        >
-          <Text style={styles.actionLabel}>{t('admin.editor.usePosition')}</Text>
-        </Pressable>
-        <Pressable
-          style={pressedStyle(styles, 'pill', styles.secondaryAction)}
-          onPress={onCancel}
-          accessibilityRole="button"
-          accessibilityLabel={t('admin.dialog.cancel')}
-        >
-          <Text style={styles.secondaryActionLabel}>{t('admin.dialog.cancel')}</Text>
-        </Pressable>
+          busy={busy}
+          running={running}
+        />
+        <AdminButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={busy} running={false} />
       </View>
     </View>
   );
