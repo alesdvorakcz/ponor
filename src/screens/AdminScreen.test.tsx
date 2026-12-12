@@ -8,6 +8,7 @@ import { Text } from 'react-native';
 import { useAuthSession } from '../cloud/useAuthSession';
 import { AdminCallError } from '../cloud/admin';
 import { AdminDialog } from '../components/admin/AdminDialog';
+import { AdminGateContext } from '../hooks/adminGate';
 import { useAdminAct } from '../hooks/useAdminAct';
 import { useAdminQuery } from '../hooks/useAdminQuery';
 import { useWideLayout } from '../hooks/useWideLayout';
@@ -391,6 +392,63 @@ describe('the area', () => {
     expect(screen.getByLabelText('Waiting')).toBeTruthy();
   });
 });
+
+describe('a refreshed session', () => {
+  const sessionWith = (token: string) => ({ access_token: token, user: { id: 'u1', email: 'admin@example.com' } });
+  const asked = () => mockRpc.mock.calls.filter(([name]) => name === 'caller_is_admin').length;
+
+  it('brings the area back when the token changes after a pane was refused signedOut', async () => {
+    mockAuth.mockReturnValue({ session: sessionWith('A'), resolved: true });
+    let refuse: () => void = () => {};
+    const slot = () => createElement(GateProbe, { register: (f: () => void) => (refuse = f) });
+    const view = await render(<AdminScreen renderList={slot} />);
+    await waitFor(() => expect(screen.getByText('gate probe')).toBeTruthy());
+    expect(asked()).toBe(1);
+    await act(async () => refuse());
+    expect(screen.getByText('Sign in to open the admin area.')).toBeTruthy();
+    mockAuth.mockReturnValue({ session: sessionWith('B'), resolved: true });
+    await view.rerender(<AdminScreen renderList={slot} />);
+    await waitFor(() => expect(screen.getByText('gate probe')).toBeTruthy());
+    expect(screen.queryByText('Sign in to open the admin area.')).toBeNull();
+    expect(asked()).toBe(2);
+  });
+
+  it('asks the gate again when its own question was refused signedOut and the token changes', async () => {
+    mockAuth.mockReturnValue({ session: sessionWith('A'), resolved: true });
+    mockRpc.mockResolvedValueOnce({ data: null, error: { code: '28000' } });
+    const view = await render(<AdminScreen renderList={() => label('list')} />);
+    await waitFor(() => expect(screen.getByText('Sign in to open the admin area.')).toBeTruthy());
+    expect(asked()).toBe(1);
+    mockAuth.mockReturnValue({ session: sessionWith('B'), resolved: true });
+    await view.rerender(<AdminScreen renderList={() => label('list')} />);
+    await waitFor(() => expect(screen.getByText('list')).toBeTruthy());
+    expect(asked()).toBe(2);
+  });
+
+  it('does nothing when the token changes while the area works', async () => {
+    mockAuth.mockReturnValue({ session: sessionWith('A'), resolved: true });
+    const mounts: string[] = [];
+    const slot = () => createElement(MountProbe, { id: 'list', mounts });
+    const view = await render(<AdminScreen renderList={slot} />);
+    await waitFor(() => expect(screen.getByLabelText('Waiting')).toBeTruthy());
+    expect(asked()).toBe(1);
+    mockAuth.mockReturnValue({ session: sessionWith('B'), resolved: true });
+    await view.rerender(<AdminScreen renderList={slot} />);
+    await act(async () => {});
+    expect(screen.queryByText('One moment…')).toBeNull();
+    expect(screen.getByLabelText('Waiting')).toBeTruthy();
+    expect(asked()).toBe(1);
+    expect(mounts).toHaveLength(1);
+  });
+});
+
+/** A list that can tell the gate its session ended. */
+function GateProbe({ register }: { register(refuse: () => void): void }) {
+  const { useContext } = jest.requireActual<typeof import('react')>('react');
+  const gate = useContext(AdminGateContext);
+  register(() => gate('signedOut'));
+  return createElement(Text, null, 'gate probe');
+}
 
 /** A list that says one word. */
 const label = (text: string) => createElement(Text, null, text);

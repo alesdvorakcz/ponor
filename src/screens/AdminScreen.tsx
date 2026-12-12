@@ -101,7 +101,7 @@ export default function AdminScreen({ renderList, renderItem }: AdminSlots = {})
   }
   for (const other of [...admitted.keys()]) if (other !== session.user.id) admitted.delete(other);
   // Keyed by the signed-in account: a different session starts the question again.
-  return <Checked key={session.user.id} userId={session.user.id} renderList={renderList} renderItem={renderItem} />;
+  return <Checked key={session.user.id} userId={session.user.id} token={session.access_token} renderList={renderList} renderItem={renderItem} />;
 }
 
 /**
@@ -126,7 +126,7 @@ export function forgetKnownAdmins(): void {
   admitted.clear();
 }
 
-function Checked({ userId, renderList, renderItem }: AdminSlots & { userId: string }) {
+function Checked({ userId, token, renderList, renderItem }: AdminSlots & { userId: string; token: string }) {
   const styles = makeStyles(resolveScheme(useColorScheme()));
   const insets = useSafeAreaInsets();
   const [dropped, setDropped] = useState<AdminRefusal | null>(null);
@@ -134,6 +134,21 @@ function Checked({ userId, renderList, renderItem }: AdminSlots & { userId: stri
   const root = [styles.screen, { paddingTop: screenTopInset(insets.top) }];
 
   const refusal = dropped ?? query.refusal;
+  // A refreshed session (same account, new token) after a signed-out refusal asks the gate again; while the
+  // area works a refresh changes nothing.
+  const lastToken = useRef(token);
+  const signedOut = useRef(false);
+  const { reload } = query;
+  useEffect(() => {
+    signedOut.current = refusal === 'signedOut';
+  });
+  useEffect(() => {
+    if (lastToken.current === token) return;
+    lastToken.current = token;
+    if (!signedOut.current) return;
+    setDropped(null);
+    reload();
+  }, [token, reload]);
   if (refusal === 'notAdmin' || refusal === 'signedOut' || query.data === false) admitted.delete(userId);
   const passed = query.data === true && refusal !== 'notAdmin' && refusal !== 'signedOut';
   const known = (admitted.get(userId) ?? 0) > 0;
