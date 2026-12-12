@@ -131,7 +131,7 @@ export function PlacePage({ item, ctx }: { item: PlaceRef; ctx: AdminSlotContext
       if (which !== 'edit') setMode('none');
       return;
     }
-    const fresh = await attempt(act, (client) => fetchPlace(client, item.placeKind, item.id));
+    const fresh = await attempt(act, (client) => fetchPlace(client, item.placeKind, item.id), which);
     if (fresh.kind === 'refused' && fresh.refusal === 'gone') return leave(refusalText('gone'));
     if (fresh.kind !== 'done' || fresh.value === undefined) {
       setLine(refusalText(fresh.kind === 'refused' ? fresh.refusal : 'changed'));

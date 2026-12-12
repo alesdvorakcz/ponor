@@ -179,6 +179,25 @@ function Checked({ userId, renderList, renderItem }: AdminSlots & { userId: stri
   );
 }
 
+/** One push at a time from a screen that is showing: a second `goTo` before Back is ignored. */
+function makePushGuard() {
+  let pushed = false;
+  let here = true;
+  return {
+    claim: () => {
+      if (pushed || !here) return false;
+      pushed = true;
+      return true;
+    },
+    back: () => {
+      pushed = false;
+    },
+    focus: (now: boolean) => {
+      here = now;
+    },
+  };
+}
+
 function Area({ renderList, renderItem }: AdminSlots) {
   const styles = makeStyles(resolveScheme(useColorScheme()));
   const insets = useSafeAreaInsets();
@@ -195,29 +214,43 @@ function Area({ renderList, renderItem }: AdminSlots) {
   // Back from a screen `goTo` pushed on top: what this one shows was read before, so everything reads again.
   const focused = useIsFocused();
   const wasFocused = useRef(focused);
+  // `router.push` is not idempotent: once a push is on its way, a second `goTo` is ignored until this screen is back.
+  const [push] = useState(makePushGuard);
+  const viewRef = useRef(view);
+  useEffect(() => {
+    viewRef.current = view;
+  });
   useEffect(() => {
     if (focused && !wasFocused.current) {
+      push.back();
       setReturned((n) => n + 1);
       setVersion((n) => n + 1);
+      // Only the list that is mounted tells its own count again; another view's would be as stale as the lists were.
+      setCounts((before) => (before[viewRef.current] === undefined ? {} : { [viewRef.current]: before[viewRef.current] }));
     }
     wasFocused.current = focused;
-  }, [focused]);
+    push.focus(focused);
+  }, [focused, push]);
   const [overlay] = useState(createOverlayStore);
 
   const select = useCallback((next: AdminView) => router.setParams(adminParams(next, null)), []);
+  const goTo = useCallback<AdminSlotContext['goTo']>((nextView, next) => {
+    if (!push.claim()) return;
+    router.push({ pathname: '/admin', params: adminParams(nextView, next) });
+  }, [push]);
   const context = useMemo<AdminSlotContext>(
     () => ({
       view,
       item,
       open: (next) => router.setParams(adminParams(view, next)),
-      goTo: (nextView, next) => router.push({ pathname: '/admin', params: adminParams(nextView, next) }),
+      goTo,
       setCount: (which, count) =>
         setCounts((before) => (before[which] === count ? before : { ...before, [which]: count })),
       version,
       changed: () => setVersion((n) => n + 1),
       returned,
     }),
-    [view, item, version, returned],
+    [view, item, version, returned, goTo],
   );
 
   return (

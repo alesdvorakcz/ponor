@@ -1509,6 +1509,9 @@ function build(scheme: ColorScheme) {
       color: theme.fg,
     },
     adminListSub: { fontFamily: fonts.mono, fontSize: 11.5, color: theme.fgMuted },
+    // Places' kind and status chips share one row; the thin rule between the groups is the board's.
+    adminChipGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    adminChipDivider: { width: 1, height: 20, marginHorizontal: 4, backgroundColor: theme.border },
     adminChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 8 },
     // §0.5's 48 dp floor, where the board draws 32.
     adminChip: {
@@ -1682,6 +1685,8 @@ function build(scheme: ColorScheme) {
     },
     adminWaitingText: { fontFamily: fonts.sans, fontSize: 15, color: theme.fgMuted },
     // An act's button: its word, with the ring before it while its act is on its way.
+    // A search on its way inside a list: a small ring and the words, not a pane-filling wait.
+    adminSearching: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     adminButtonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
     // A button that waits for another act: dimmed and not pressable. It is a control's style, so it
     // carries the 48 floor the control it dims has (§0.5) rather than leaving it to the base beside it.

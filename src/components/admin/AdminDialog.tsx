@@ -24,7 +24,7 @@ export interface AdminDialogProps {
  * `AdminOverlayContext`, so nothing behind it can be pressed while it is open; it goes away when
  * the pane stops rendering it. `children` carries what the act needs besides words (a note
  * field) and stays live, since the pane re-renders it. While `busy` both buttons are disabled: the confirm
-shows the ring before its word (the act is its own), the cancel dims.
+ * shows the ring before its word (the act is its own), the cancel dims.
  * Outside an area (no host) it draws in place.
  */
 export function AdminDialog(props: AdminDialogProps) {

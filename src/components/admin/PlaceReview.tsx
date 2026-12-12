@@ -132,7 +132,7 @@ export function PlaceReview({ item, ctx }: { item: PlaceRef; ctx: AdminSlotConte
       setMode('none');
       return;
     }
-    const fresh = await attempt(act, (client) => fetchPlace(client, item.placeKind, item.id));
+    const fresh = await attempt(act, (client) => fetchPlace(client, item.placeKind, item.id), which);
     if (fresh.kind === 'refused' && fresh.refusal === 'gone') {
       leave(said('tookBack'));
       return;

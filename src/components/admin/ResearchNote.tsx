@@ -209,7 +209,7 @@ export function ResearchNoteReview({ item, ctx }: { item: NoteRef; ctx: AdminSlo
       if (mode === 'hide') setMode('none');
       return;
     }
-    const fresh = await attempt(act, (client) => fetchPlace(client, 'site', item.siteId));
+    const fresh = await attempt(act, (client) => fetchPlace(client, 'site', item.siteId), which);
     if (fresh.kind === 'refused' && fresh.refusal === 'gone') return leave(said('closed'));
     if (fresh.kind !== 'done' || fresh.value === undefined) {
       setLine(refusalText(fresh.kind === 'refused' ? fresh.refusal : 'changed'));

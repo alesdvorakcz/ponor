@@ -116,7 +116,7 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
       setLine(refusalText(refusal));
       return;
     }
-    const fresh = await attempt(act, (client) => findQueued(client, 'suggestion', item.id));
+    const fresh = await attempt(act, (client) => findQueued(client, 'suggestion', item.id), which);
     if (fresh.kind === 'refused' && fresh.refusal === 'gone') return leave(said('decided'));
     if (fresh.kind !== 'done') {
       setLine(fresh.kind === 'refused' ? refusalText(fresh.refusal) : refusalText('changed'));

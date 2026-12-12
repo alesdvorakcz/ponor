@@ -97,7 +97,7 @@ export function ReportReview({ item, ctx }: { item: EditRef; ctx: AdminSlotConte
       if (which !== 'clean') setMode('none');
       return;
     }
-    const fresh = await attempt(act, (client) => findQueued(client, 'report', item.id));
+    const fresh = await attempt(act, (client) => findQueued(client, 'report', item.id), which);
     if (fresh.kind === 'refused' && fresh.refusal === 'gone') return leave(said('closed'));
     const status = fresh.kind === 'done' ? fresh.value?.placeStatus : null;
     setLine(

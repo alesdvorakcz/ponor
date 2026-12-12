@@ -53,6 +53,17 @@ describe('MergeChooser', () => {
     expect(screen.getByLabelText('Merge into Public Wall…').props.accessibilityState).toEqual(expect.objectContaining({ disabled: false }));
   });
 
+  it('shows the ring beside its words while the search is on its way', async () => {
+    let answer: (hits: unknown[]) => void = () => {};
+    (searchPlaces as jest.Mock).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await render(<Harness />);
+    await fireEvent.changeText(screen.getByLabelText('Search every public place'), 'wall');
+    await waitFor(() => expect(screen.getByTestId('busy-ring')).toBeTruthy());
+    expect(screen.getByText('Searching…')).toBeTruthy();
+    await act(async () => answer([]));
+    expect(screen.queryByTestId('busy-ring')).toBeNull();
+  });
+
   it('says a failed search is a failed search, with Try again, not that nothing matches', async () => {
     (searchPlaces as jest.Mock).mockRejectedValueOnce(new AdminCallError('admin_search_places', { message: 'Failed to fetch' }));
     await render(<Harness />);

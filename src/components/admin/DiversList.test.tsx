@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { fetchDivers, setTrustedAfter, type Diver } from '../../cloud/admin';
 import { setActiveLanguage } from '../../i18n';
@@ -111,6 +111,31 @@ describe('DiversListView', () => {
       );
       expect(screen.getByLabelText(label).props.accessibilityState).toMatchObject({ selected: true });
     }
+  });
+
+  it('shows the ring while a chip change reads, then the rows', async () => {
+    (fetchDivers as jest.Mock).mockResolvedValueOnce(aDiverPage());
+    await open();
+    let answer: (page: ReturnType<typeof aDiverPage>) => void = () => {};
+    (fetchDivers as jest.Mock).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await fireEvent.press(screen.getByLabelText('Contributed'));
+    expect(screen.getByTestId('busy-ring')).toBeTruthy();
+    expect(screen.queryByText('Nobody here.')).toBeNull();
+    await act(async () => answer(aDiverPage({ items: [aDiver({ userId: 'z', email: 'zed@example.org' })] })));
+    expect(screen.getByText('zed@example.org')).toBeTruthy();
+    expect(screen.queryByTestId('busy-ring')).toBeNull();
+  });
+
+  it('shows the ring on Show more while its page is on its way', async () => {
+    (fetchDivers as jest.Mock).mockResolvedValueOnce(aDiverPage({ total: DIVERS_PAGE + 3, items: many(DIVERS_PAGE) }));
+    await open();
+    let answer: (page: ReturnType<typeof aDiverPage>) => void = () => {};
+    (fetchDivers as jest.Mock).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await fireEvent.press(screen.getByLabelText('Show more'));
+    expect(screen.getByTestId('busy-ring')).toBeTruthy();
+    expect(screen.getByLabelText('Show more').props.accessibilityState).toMatchObject({ disabled: true, busy: true });
+    await act(async () => answer(aDiverPage({ total: DIVERS_PAGE + 3, items: many(3, DIVERS_PAGE) })));
+    expect(screen.queryByTestId('busy-ring')).toBeNull();
   });
 
   it('says so when a chip has nobody', async () => {

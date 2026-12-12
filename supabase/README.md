@@ -1629,7 +1629,7 @@ file again changes that line and nothing else, as the section for #57 said of ev
 
 **File 13 can be pasted again whole after the walk-through's additions** (Places newest first, a diver's two
 lists). They replace two reads, `admin_search_places` and `admin_diver`, by `create or replace`; the file's own
-*RE-RUNNING* note says every other statement is idempotent, so the rest is a no-op, and `admins`' rows, the
+*RE-RUNNING* note says "pasting this file twice changes nothing", so the rest is a no-op, and `admins`' rows, the
 grants and the indexes stay as they were. Pasting it in the transaction above, or alone, does the same.
 
 **Then the line that makes the owner the admin.** It reads the one account that has the address, so it

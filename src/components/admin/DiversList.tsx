@@ -13,6 +13,7 @@ import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminLine, refusalText } from './AdminLine';
+import { AdminButton } from './AdminButton';
 import { AdminWaiting } from './AdminWaiting';
 import { AdminPill } from './AdminRows';
 import { attempt } from './attempt';
@@ -271,8 +272,10 @@ export function DiversListView({ ctx }: { ctx: AdminSlotContext }) {
           })}
         </View>
       </View>
-      <ScrollView style={{ flex: 1 }}>
-        {rows.length === 0 && !loading && query.state !== 'failed' ? (
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}>
+        {rows.length === 0 && loading ? (
+          <AdminWaiting text={t('admin.gate.checking')} top={0.3} />
+        ) : rows.length === 0 && query.state !== 'failed' ? (
           <View style={styles.adminListHead}>
             <Text style={styles.adminRowName}>{t('admin.divers.empty')}</Text>
             <Text style={styles.adminRowSub}>{t('admin.divers.emptyText')}</Text>
@@ -310,16 +313,13 @@ export function DiversListView({ ctx }: { ctx: AdminSlotContext }) {
         )}
         {more && query.state !== 'failed' && (
           <View style={styles.adminListHead}>
-            <Pressable
-              style={pressedStyle(styles, 'pill', styles.secondaryAction)}
+            <AdminButton
+              kind="secondary"
+              label={t('admin.divers.showMore')}
               onPress={() => setRequest({ offset: rows.length, limit: DIVERS_PAGE, append: true })}
-              disabled={loading}
-              accessibilityRole="button"
-              accessibilityLabel={t('admin.divers.showMore')}
-              accessibilityState={{ disabled: loading }}
-            >
-              <Text style={styles.secondaryActionLabel}>{t('admin.divers.showMore')}</Text>
-            </Pressable>
+              busy={loading}
+              running={loading}
+            />
           </View>
         )}
       </ScrollView>

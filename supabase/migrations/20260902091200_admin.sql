@@ -753,7 +753,9 @@ $$;
 -- kind, then id. A blank query (null, empty or only spaces) lists the newest places instead, by
 -- `created_at` newest first, then kind, then id — the admin's Places list opens on it. Either way each
 -- hit carries `created_at`, the day the place was added (an OpenStreetMap import's places all carry the
--- day the import ran). `active`, `pending`, `hidden` and `merged` only — never `private`, never
+-- day the import ran). `created_at` is the day the place entered the diver's logbook (the diver's device
+-- clock, kept by sync), not the day it was approved: a long-private place published later sorts by its old
+-- day. `active`, `pending`, `hidden` and `merged` only — never `private`, never
 -- deleted — whatever `p_statuses` names; null is all four.
 create or replace function public.admin_search_places(
   p_query text default null,

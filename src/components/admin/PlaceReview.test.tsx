@@ -463,6 +463,18 @@ describe('PlaceReview', () => {
     await act(async () => finish());
   });
 
+  it('keeps the ring on the pressed button while the explaining read is on its way', async () => {
+    (approvePlace as jest.Mock).mockRejectedValue(changed('55000'));
+    await open();
+    let answer: (place: AdminPlace) => void = () => {};
+    (fetchPlace as jest.Mock).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await fireEvent.press(screen.getByLabelText('Approve'));
+    await waitFor(() => expect(fetchPlace).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByTestId('busy-ring')).toHaveLength(1);
+    expect(screen.getByLabelText('Approve').props.accessibilityState).toMatchObject({ disabled: true, busy: true });
+    await act(async () => answer(aPlace()));
+  });
+
   it('says it could not reach the server and asks again', async () => {
     (fetchPlace as jest.Mock).mockRejectedValueOnce(new AdminCallError('admin_place', { message: 'Failed to fetch' }));
     await render(<Pane ctx={context()} />);

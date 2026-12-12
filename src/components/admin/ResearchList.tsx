@@ -12,6 +12,7 @@ import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
 import { AdminLine, refusalText } from './AdminLine';
+import { AdminButton } from './AdminButton';
 import { AdminWaiting } from './AdminWaiting';
 
 /** How many notes one page of the list asks for; *Show more* asks for the next so many. */
@@ -185,7 +186,7 @@ export function ResearchListView({ ctx }: { ctx: AdminSlotContext }) {
           </Pressable>
         </View>
       </View>
-      <ScrollView style={{ flex: 1 }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}>
         {picking && (
           <View>
             {[{ code: null, n: allCount }, ...countries.map((entry) => ({ code: entry.country, n: entry.n }))].map(({ code, n }) => {
@@ -207,7 +208,9 @@ export function ResearchListView({ ctx }: { ctx: AdminSlotContext }) {
             })}
           </View>
         )}
-        {rows.length === 0 && !loading && query.state !== 'failed' ? (
+        {rows.length === 0 && loading ? (
+          <AdminWaiting text={t('admin.gate.checking')} top={0.3} />
+        ) : rows.length === 0 && query.state !== 'failed' ? (
           <View style={styles.adminListHead}>
             <Text style={styles.adminRowName}>{t('admin.research.empty')}</Text>
             <Text style={styles.adminRowSub}>{t('admin.research.emptyText')}</Text>
@@ -246,16 +249,13 @@ export function ResearchListView({ ctx }: { ctx: AdminSlotContext }) {
         )}
         {more && query.state !== 'failed' && (
           <View style={styles.adminListHead}>
-            <Pressable
-              style={pressedStyle(styles, 'pill', styles.secondaryAction)}
+            <AdminButton
+              kind="secondary"
+              label={t('admin.research.showMore')}
               onPress={() => setRequest({ offset: rows.length, limit: RESEARCH_PAGE, append: true })}
-              disabled={loading}
-              accessibilityRole="button"
-              accessibilityLabel={t('admin.research.showMore')}
-              accessibilityState={{ disabled: loading }}
-            >
-              <Text style={styles.secondaryActionLabel}>{t('admin.research.showMore')}</Text>
-            </Pressable>
+              busy={loading}
+              running={loading}
+            />
           </View>
         )}
       </ScrollView>

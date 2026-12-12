@@ -129,12 +129,15 @@ export function PlacesListView({ ctx }: { ctx: AdminSlotContext }) {
           autoCapitalize="none"
           autoCorrect={false}
         />
-        <View style={styles.adminChips} accessibilityRole="toolbar" accessibilityLabel={t('admin.places.filterKind')}>
-          {chip(t('admin.places.kindSites'), kind === 'site', () => setKind('site'))}
-          {chip(t('admin.places.kindCentres'), kind === 'center', () => setKind('center'))}
-        </View>
-        <View style={styles.adminChips} accessibilityRole="toolbar" accessibilityLabel={t('admin.places.filterStatus')}>
-          {STATUSES.map(({ status, chip: key }) => chip(t(`admin.places.${key}`), statuses.includes(status), () => toggle(status)))}
+        <View style={[styles.adminChips, { alignItems: 'center' }]}>
+          <View style={styles.adminChipGroup} accessibilityRole="toolbar" accessibilityLabel={t('admin.places.filterKind')}>
+            {chip(t('admin.places.kindSites'), kind === 'site', () => setKind('site'))}
+            {chip(t('admin.places.kindCentres'), kind === 'center', () => setKind('center'))}
+          </View>
+          <View style={styles.adminChipDivider} />
+          <View style={styles.adminChipGroup} accessibilityRole="toolbar" accessibilityLabel={t('admin.places.filterStatus')}>
+            {STATUSES.map(({ status, chip: key }) => chip(t(`admin.places.${key}`), statuses.includes(status), () => toggle(status)))}
+          </View>
         </View>
         <Text style={styles.adminOrderLine}>{t(typed === '' ? 'admin.places.orderNewest' : 'admin.places.orderByName')}</Text>
       </View>

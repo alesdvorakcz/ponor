@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { AdminCallError, fetchResearchNotes, type ResearchNote } from '../../cloud/admin';
 import { setActiveLanguage } from '../../i18n';
@@ -101,6 +101,30 @@ describe('ResearchListView', () => {
     expect(screen.getByText(`Site ${RESEARCH_PAGE - 1}`)).toBeTruthy();
     expect(screen.getByLabelText('Positions · Croatia, Site 0').props.accessibilityState).toMatchObject({ selected: true });
     expect(screen.queryByLabelText('Show more')).toBeNull();
+  });
+
+  it('shows the ring while a chip change reads, then the rows', async () => {
+    (fetchResearchNotes as jest.Mock).mockResolvedValueOnce(aResearchPage());
+    await open();
+    let answer: (page: ReturnType<typeof aResearchPage>) => void = () => {};
+    (fetchResearchNotes as jest.Mock).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await fireEvent.press(screen.getByLabelText('Conflicts, 327'));
+    expect(screen.getByTestId('busy-ring')).toBeTruthy();
+    await act(async () => answer(aResearchPage({ items: many(1) })));
+    expect(screen.getByText('Site 0')).toBeTruthy();
+    expect(screen.queryByTestId('busy-ring')).toBeNull();
+  });
+
+  it('shows the ring on Show more while its page is on its way', async () => {
+    (fetchResearchNotes as jest.Mock).mockResolvedValueOnce(aResearchPage({ total: RESEARCH_PAGE + 3, items: many(RESEARCH_PAGE) }));
+    await open();
+    let answer: (page: ReturnType<typeof aResearchPage>) => void = () => {};
+    (fetchResearchNotes as jest.Mock).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await fireEvent.press(screen.getByLabelText('Show more'));
+    expect(screen.getByTestId('busy-ring')).toBeTruthy();
+    expect(screen.getByLabelText('Show more').props.accessibilityState).toMatchObject({ disabled: true, busy: true });
+    await act(async () => answer(aResearchPage({ total: RESEARCH_PAGE + 3, items: many(3, RESEARCH_PAGE) })));
+    expect(screen.queryByTestId('busy-ring')).toBeNull();
   });
 
   it('offers no Show more when every note is shown', async () => {

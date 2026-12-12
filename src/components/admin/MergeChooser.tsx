@@ -17,6 +17,7 @@ import { t, useT } from '../../i18n';
 import { pressedStyle } from '../../theme/pressed';
 import { resolveScheme } from '../../theme/resolve';
 import { makeStyles } from '../../theme/styles';
+import { BusyRing } from '../BusyRing';
 import { AdminDialog } from './AdminDialog';
 import { AdminButton } from './AdminButton';
 import { AdminLine, refusalText } from './AdminLine';
@@ -123,7 +124,7 @@ export function MergeChooser({ kind, placeId, nearby, name, placeStatus, dives, 
     }
     // Refused as changed: look at the place again and say which way. A place that is P0002 to the
     // admin was taken back by its creator.
-    const fresh = await attempt(act, (client) => fetchPlace(client, kind, placeId));
+    const fresh = await attempt(act, (client) => fetchPlace(client, kind, placeId), 'merge');
     if (fresh.kind === 'refused' && fresh.refusal === 'gone') {
       onGone?.(t('admin.merge.notDone', { why: t('admin.place.why.tookBack') }));
       return;
@@ -223,7 +224,10 @@ export function MergeChooser({ kind, placeId, nearby, name, placeStatus, dives, 
                 onRetry={hits.reload}
               />
             ) : hits.data === null ? (
-              <Text style={styles.adminRowSub}>{t('admin.merge.searching')}</Text>
+              <View style={styles.adminSearching}>
+                <BusyRing size={18} />
+                <Text style={styles.adminRowSub}>{t('admin.merge.searching')}</Text>
+              </View>
             ) : results.length === 0 ? (
               <Text style={styles.adminRowSub}>{t('admin.merge.noHits')}</Text>
             ) : (

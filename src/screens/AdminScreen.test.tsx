@@ -259,6 +259,41 @@ describe('the area', () => {
     await waitFor(() => expect(seen[seen.length - 1]).toEqual([1, 1]));
   });
 
+  it('drops a count of a view whose list is not mounted when the screen regains focus', async () => {
+    mockParams = { view: 'divers' };
+    const list = (c: { setCount(view: 'waiting', count: number): void }) => createElement(OnceProbe, { setCount: c.setCount });
+    const view = await render(<AdminScreen renderList={list} />);
+    await waitFor(() => expect(screen.getByText('7')).toBeTruthy());
+    mockFocused = false;
+    await view.rerender(<AdminScreen renderList={list} />);
+    mockFocused = true;
+    await view.rerender(<AdminScreen renderList={list} />);
+    await waitFor(() => expect(screen.queryByText('7')).toBeNull());
+  });
+
+  it('pushes one screen on a double press of goTo, and again once the screen has regained focus', async () => {
+    mockParams = { view: 'divers', item: 'diver:0192f3c0-1111-7000-8000-000000000001' };
+    let go: ((view: 'places', item: { kind: 'place-page'; placeKind: 'site'; id: string }) => void) | null = null;
+    const list = (c: { goTo: typeof go }) => {
+      go = c.goTo;
+      return createElement(Text, null, 'list');
+    };
+    const view = await render(<AdminScreen renderList={list as never} />);
+    await waitFor(() => expect(screen.getByText('list')).toBeTruthy());
+    const target = { kind: 'place-page', placeKind: 'site', id: 'abc' } as const;
+    await act(async () => {
+      go?.('places', target);
+      go?.('places', target);
+    });
+    expect(router.push).toHaveBeenCalledTimes(1);
+    mockFocused = false;
+    await view.rerender(<AdminScreen renderList={list as never} />);
+    mockFocused = true;
+    await view.rerender(<AdminScreen renderList={list as never} />);
+    await act(async () => go?.('places', target));
+    expect(router.push).toHaveBeenCalledTimes(2);
+  });
+
   it('goes back to the logbook from the rail', async () => {
     await render(<AdminScreen />);
     await waitFor(() => expect(screen.getByLabelText('Back to your logbook')).toBeTruthy());
@@ -364,6 +399,14 @@ function Probe({ setCount }: { setCount(view: 'waiting', count: number): void })
   // A list telling the rail its number, as the Waiting list will.
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
   useEffect(() => setCount('waiting', 7), [setCount]);
+  return null;
+}
+
+function OnceProbe({ setCount }: { setCount(view: 'waiting', count: number): void }) {
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
+  // Tells the rail once, as a list of another view did before it was left.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setCount('waiting', 7), []);
   return null;
 }
 
