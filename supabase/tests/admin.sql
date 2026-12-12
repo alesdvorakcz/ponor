@@ -836,6 +836,15 @@ do $$ declare erin uuid := '00000000-0000-0000-0000-000000005615'; frank uuid :=
   assert e -> 1 -> 'place_name' = 'null'::jsonb and e -> 1 -> 'place_status' = 'null'::jsonb and e -> 1 ->> 'place_id' = 'c5610000-0000-0000-0000-00000000000e',
     'the edit of a deleted place has no name or status';
   assert e -> 2 -> 'fields' = '["description", "max_depth_m"]'::jsonb and e -> 2 ->> 'status' = 'open', 'fields are the sorted keys';
+  -- an edit filed by hand with fields that are no object does not fail the page: it lists no fields
+  insert into public.site_edits (id, site_id, suggested_by, fields, status, created_at) values
+    ('e5610000-0000-0000-0000-000000000004', 'c5610000-0000-0000-0000-00000000000a', erin, '[]'::jsonb, 'open', '2026-07-05'),
+    ('e5610000-0000-0000-0000-000000000005', 'c5610000-0000-0000-0000-00000000000a', erin, '"text"'::jsonb, 'open', '2026-07-06');
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  d := public.admin_diver(erin);
+  perform test.as_owner();
+  assert (d ->> 'edits_total')::int = 5 and d -> 'edits' -> 0 -> 'fields' = '[]'::jsonb and d -> 'edits' -> 1 -> 'fields' = '[]'::jsonb, format('odd fields: %s', d -> 'edits');
+  delete from public.site_edits where id in ('e5610000-0000-0000-0000-000000000004', 'e5610000-0000-0000-0000-000000000005');
   -- a diver who added nothing: empty lists, zero totals
   perform test.as_user('00000000-0000-0000-0000-000000005603');
   d := public.admin_diver('00000000-0000-0000-0000-000000005614');

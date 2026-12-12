@@ -12,7 +12,7 @@ import { useAdminAct } from '../hooks/useAdminAct';
 import { useAdminQuery } from '../hooks/useAdminQuery';
 import { useWideLayout } from '../hooks/useWideLayout';
 import { setActiveLanguage } from '../i18n';
-import AdminScreen from './AdminScreen';
+import AdminScreen, { forgetKnownAdmins } from './AdminScreen';
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('../cloud/useAuthSession', () => ({ useAuthSession: jest.fn() }));
@@ -22,7 +22,9 @@ let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), setParams: jest.fn() },
   useLocalSearchParams: () => mockParams,
+  useIsFocused: () => mockFocused,
 }));
+let mockFocused = true;
 
 /** `../cloud/supabase` behind a getter, as `SettingsScreen.test.tsx` does, so each test says what the build has. */
 const mockRpc = jest.fn();
@@ -39,6 +41,8 @@ const SESSION = { access_token: 'fake', user: { id: 'u1', email: 'admin@example.
 
 beforeEach(() => {
   mockParams = {};
+  mockFocused = true;
+  forgetKnownAdmins();
   mockWide.mockReturnValue(true);
   mockAuth.mockReturnValue({ session: SESSION, resolved: true });
   mockRpc.mockResolvedValue({ data: true, error: null });
@@ -167,6 +171,33 @@ describe('the area', () => {
     await act(async () => go?.('places', { kind: 'place-page', placeKind: 'site', id: 'abc' }));
     expect(router.push).toHaveBeenCalledWith({ pathname: '/admin', params: { view: 'places', item: 'page:site:abc' } });
     expect(router.setParams).not.toHaveBeenCalled();
+  });
+
+  it('does not ask the gate again, nor show it, for a second admin screen of the same account', async () => {
+    const first = await render(<AdminScreen renderList={() => createElement(Text, null, 'list')} />);
+    await waitFor(() => expect(screen.getByText('list')).toBeTruthy());
+    await first.unmount();
+    mockRpc.mockReturnValue(new Promise(() => {}));
+    await render(<AdminScreen renderList={() => createElement(Text, null, 'list')} />);
+    expect(screen.getByText('list')).toBeTruthy();
+    expect(screen.queryByText('One moment…')).toBeNull();
+  });
+
+  it('counts a return to this screen, from the one pushed over it, and reads the lists again', async () => {
+    const seen: number[][] = [];
+    const list = (c: { returned: number; version: number }) => {
+      seen.push([c.returned, c.version]);
+      return createElement(Text, null, 'list');
+    };
+    const view = await render(<AdminScreen renderList={list} />);
+    await waitFor(() => expect(screen.getByText('list')).toBeTruthy());
+    expect(seen[seen.length - 1]).toEqual([0, 0]);
+    mockFocused = false;
+    await view.rerender(<AdminScreen renderList={list} />);
+    expect(seen[seen.length - 1]).toEqual([0, 0]);
+    mockFocused = true;
+    await view.rerender(<AdminScreen renderList={list} />);
+    await waitFor(() => expect(seen[seen.length - 1]).toEqual([1, 1]));
   });
 
   it('goes back to the logbook from the rail', async () => {

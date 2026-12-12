@@ -68,7 +68,7 @@ afterEach(async () => {
 const changed = (code: string) => new AdminCallError('admin_x', { code });
 
 function context(): AdminSlotContext {
-  return { view: 'waiting', item: null, open: jest.fn(), goTo: jest.fn(), setCount: jest.fn(), version: 0, changed: jest.fn() };
+  return { view: 'waiting', item: null, open: jest.fn(), goTo: jest.fn(), returned: 0, setCount: jest.fn(), version: 0, changed: jest.fn() };
 }
 
 /** The pane as the area mounts it, with the overlay the dialog is drawn through. */

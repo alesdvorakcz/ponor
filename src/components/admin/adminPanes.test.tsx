@@ -18,6 +18,7 @@ const ctx = (over: Partial<AdminSlotContext>): AdminSlotContext => ({
   item: null,
   open: jest.fn(),
   goTo: jest.fn(),
+  returned: 0,
   setCount: jest.fn(),
   version: 0,
   changed: jest.fn(),

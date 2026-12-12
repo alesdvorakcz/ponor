@@ -16,7 +16,7 @@ afterEach(async () => {
 });
 
 function context(over: Partial<AdminSlotContext> = {}): AdminSlotContext {
-  return { view: 'research', item: null, open: jest.fn(), goTo: jest.fn(), setCount: jest.fn(), version: 0, changed: jest.fn(), ...over };
+  return { view: 'research', item: null, open: jest.fn(), goTo: jest.fn(), returned: 0, setCount: jest.fn(), version: 0, changed: jest.fn(), ...over };
 }
 
 const many = (count: number, from = 0): ResearchNote[] =>

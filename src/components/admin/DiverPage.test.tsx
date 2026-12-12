@@ -46,7 +46,7 @@ afterEach(async () => {
 });
 
 function context(): AdminSlotContext {
-  return { view: 'divers', item: null, open: jest.fn(), goTo: jest.fn(), setCount: jest.fn(), version: 0, changed: jest.fn() };
+  return { view: 'divers', item: null, open: jest.fn(), goTo: jest.fn(), returned: 0, setCount: jest.fn(), version: 0, changed: jest.fn() };
 }
 
 async function open(ctx = context()) {
@@ -493,5 +493,18 @@ describe('DiverPage · what the diver added', () => {
     expect(screen.getByText('Telefon')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Zobrazit všech 7'));
     expect(screen.getByText(`Centrum · nepřidané · ${shortDate(DAY)}`)).toBeTruthy();
+  });
+});
+
+describe('DiverPage · when Back returns to it', () => {
+  it('reads the diver again, once, when the area says the screen came back', async () => {
+    const ctx = context();
+    const view = await render(<DiverPage item={{ kind: 'diver', id: DIVER_ID }} ctx={ctx} />);
+    await waitFor(() => expect(screen.getByText('ana.marin@example.com')).toBeTruthy());
+    expect(fetchDiver).toHaveBeenCalledTimes(1);
+    (fetchDiver as jest.Mock).mockResolvedValue(aDiver({ suggestionsOpen: 0, suggestionsApplied: 4 }));
+    await view.rerender(<DiverPage item={{ kind: 'diver', id: DIVER_ID }} ctx={{ ...ctx, returned: 1 }} />);
+    await waitFor(() => expect(fetchDiver).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(valueOf('Suggestions')).toContain('4 · applied 4'));
   });
 });

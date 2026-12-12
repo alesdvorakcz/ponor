@@ -1027,7 +1027,7 @@ begin
                         'kind', x.kind, 'id', x.id, 'place_id', x.place_id,
                         'place_name', case when x.place_deleted_at is null then x.place_name end, 'place_status', x.place_status,
                         'status', x.status,
-                        'fields', (select coalesce(jsonb_agg(k.key order by k.key), '[]'::jsonb) from jsonb_object_keys(x.fields) as k(key)),
+                        'fields', (select coalesce(jsonb_agg(k.key order by k.key), '[]'::jsonb) from jsonb_object_keys(case when jsonb_typeof(x.fields) = 'object' then x.fields else '{}'::jsonb end) as k(key)),
                         'created_at', public.iso_z(x.created_at))
                       order by x.created_at desc, x.kind, x.id), '[]'::jsonb) from shown as x))
     into v_result;

@@ -54,7 +54,7 @@ afterEach(async () => {
 const refused = (code: string) => new AdminCallError('admin_x', { code });
 
 function context(): AdminSlotContext {
-  return { view: 'research', item: null, open: jest.fn(), goTo: jest.fn(), setCount: jest.fn(), version: 0, changed: jest.fn() };
+  return { view: 'research', item: null, open: jest.fn(), goTo: jest.fn(), returned: 0, setCount: jest.fn(), version: 0, changed: jest.fn() };
 }
 
 function Pane({ ctx, id = NOTE_ID }: { ctx: AdminSlotContext; id?: string }) {

@@ -1,5 +1,5 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -40,6 +40,12 @@ export interface AdminSlotContext {
    */
   version: number;
   changed(): void;
+  /**
+   * Goes up by one each time this screen is shown again after another admin screen (pushed by `goTo`)
+   * was on top of it — Back to a diver's page. A pane that must not show what it read before the admin
+   * acted elsewhere reads again when it changes.
+   */
+  returned: number;
 }
 
 /** The list column and the item pane. Each list and pane arrives as its own task mounts it. */
@@ -96,6 +102,18 @@ export default function AdminScreen({ renderList, renderItem }: AdminSlots = {})
   return <Checked key={session.user.id} userId={session.user.id} renderList={renderList} renderItem={renderItem} />;
 }
 
+/**
+ * The accounts the server has already said are the admin, this session. `goTo` pushes a second admin
+ * screen, which asks the gate again; a known admin goes straight in (the server still answers in the
+ * background, and a refusal drops the screen as ever). Forgotten when the answer turns out otherwise.
+ */
+const knownAdmins = new Set<string>();
+
+/** For tests: the session's earlier answers. */
+export function forgetKnownAdmins(): void {
+  knownAdmins.clear();
+}
+
 function Checked({ userId, renderList, renderItem }: AdminSlots & { userId: string }) {
   const styles = makeStyles(resolveScheme(useColorScheme()));
   const insets = useSafeAreaInsets();
@@ -104,6 +122,9 @@ function Checked({ userId, renderList, renderItem }: AdminSlots & { userId: stri
   const root = [styles.screen, { paddingTop: screenTopInset(insets.top) }];
 
   const refusal = dropped ?? query.refusal;
+  if (query.data === true) knownAdmins.add(userId);
+  else if (refusal === 'notAdmin' || refusal === 'signedOut' || query.data === false) knownAdmins.delete(userId);
+  const known = knownAdmins.has(userId);
   if (refusal === 'signedOut') {
     return (
       <View style={root}>
@@ -118,7 +139,7 @@ function Checked({ userId, renderList, renderItem }: AdminSlots & { userId: stri
       </View>
     );
   }
-  if (query.state === 'failed') {
+  if (query.state === 'failed' && !known) {
     return (
       <View style={root}>
         <View style={styles.adminGate}>
@@ -127,7 +148,7 @@ function Checked({ userId, renderList, renderItem }: AdminSlots & { userId: stri
       </View>
     );
   }
-  if (query.state === 'loading' || query.data !== true) {
+  if (!known && (query.state === 'loading' || query.data !== true)) {
     return (
       <View style={root}>
         <AdminWaiting text={t('admin.gate.checking')} />
@@ -153,6 +174,17 @@ function Area({ renderList, renderItem }: AdminSlots) {
   const itemKey = adminParams(view, item).item ?? 'none';
   const [counts, setCounts] = useState<Partial<Record<AdminView, number>>>({});
   const [version, setVersion] = useState(0);
+  const [returned, setReturned] = useState(0);
+  // Back from a screen `goTo` pushed on top: what this one shows was read before, so everything reads again.
+  const focused = useIsFocused();
+  const wasFocused = useRef(focused);
+  useEffect(() => {
+    if (focused && !wasFocused.current) {
+      setReturned((n) => n + 1);
+      setVersion((n) => n + 1);
+    }
+    wasFocused.current = focused;
+  }, [focused]);
   const [overlay] = useState(createOverlayStore);
 
   const select = useCallback((next: AdminView) => router.setParams(adminParams(next, null)), []);
@@ -166,8 +198,9 @@ function Area({ renderList, renderItem }: AdminSlots) {
         setCounts((before) => (before[which] === count ? before : { ...before, [which]: count })),
       version,
       changed: () => setVersion((n) => n + 1),
+      returned,
     }),
-    [view, item, version],
+    [view, item, version, returned],
   );
 
   return (

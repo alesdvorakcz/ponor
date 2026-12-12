@@ -179,6 +179,15 @@ export function DiverPage({ item, ctx }: { item: DiverRef; ctx: AdminSlotContext
     if (query.refusal === 'gone') ctxRef.current.changed();
   }, [query.refusal]);
 
+  // Back from a place or suggestion this page opened: what it read before may be out of date.
+  const seenReturned = useRef(ctx.returned);
+  const { reload } = query;
+  useEffect(() => {
+    if (seenReturned.current === ctx.returned) return;
+    seenReturned.current = ctx.returned;
+    reload();
+  }, [ctx.returned, reload]);
+
   const leave = () => {
     setLine(refusalText('gone'));
     setLeft(true);
