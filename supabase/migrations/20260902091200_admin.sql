@@ -881,7 +881,7 @@ begin
            count(*) filter (where p.status = 'pending' and p.approved_at is null and p.deleted_at is null) as in_review,
            count(*) filter (where p.status = 'private' and p.rejected_at is not null and p.deleted_at is null) as not_added,
            count(*) filter (where p.status = 'active' and p.approved_at is not null and p.deleted_at is null) as published,
-           count(*) filter (where p.status <> 'private' or p.rejected_at is not null) as shared
+           count(*) filter (where (p.status <> 'private' or p.rejected_at is not null) and p.deleted_at is null) as shared
       from (select s.created_by, s.status, s.approved_at, s.approved_via, s.rejected_at, s.deleted_at from public.dive_sites as s
             union all
             select c.created_by, c.status, c.approved_at, c.approved_via, c.rejected_at, c.deleted_at from public.dive_centers as c) as p

@@ -750,6 +750,21 @@ do $$ declare a jsonb; d jsonb; accounts int := (select count(*) from auth.users
   perform test.as_owner();
 end $$;
 
+\echo case: the Contributed filter of admin_divers does not count a deleted place
+do $$ declare gone uuid := '00000000-0000-0000-0000-000000005641'; live uuid := '00000000-0000-0000-0000-000000005642'; a jsonb; begin
+  insert into auth.users (id, email) values (gone, 'gone.place@example.com'), (live, 'live.place@example.com');
+  insert into public.dive_sites (id, name, country, location, created_by, status, approved_at, approved_via, created_at, deleted_at) values
+    ('c5640000-0000-0000-0000-000000000001', 'Gone reef', 'HR', extensions.st_setsrid(extensions.st_makepoint(10.5, 40.5), 4326)::extensions.geography, gone, 'active', now(), 'review', '2026-06-01', now()),
+    ('c5640000-0000-0000-0000-000000000002', 'Live reef', 'HR', extensions.st_setsrid(extensions.st_makepoint(10.6, 40.6), 4326)::extensions.geography, live, 'active', now(), 'review', '2026-06-01', null);
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  a := public.admin_divers('contributed', 'place@example.com');
+  perform test.as_owner();
+  assert (select array_agg(value ->> 'email') from jsonb_array_elements(a -> 'items') as e(value)) = array['live.place@example.com'],
+    format('contributed: %s', (select array_agg(value ->> 'email') from jsonb_array_elements(a -> 'items') as e(value)));
+  delete from public.dive_sites where id::text like 'c5640000-%';
+  delete from auth.users where id in (gone, live);
+end $$;
+
 \echo case: admin_diver is the same Diver, and an unknown account is P0002
 do $$ declare u record; one jsonb; n int := 0; begin
   for u in select id from auth.users loop
