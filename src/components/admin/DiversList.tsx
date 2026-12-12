@@ -318,7 +318,7 @@ export function DiversListView({ ctx }: { ctx: AdminSlotContext }) {
               label={t('admin.divers.showMore')}
               onPress={() => setRequest({ offset: rows.length, limit: DIVERS_PAGE, append: true })}
               busy={loading}
-              running={loading}
+              running={loading && request.append}
             />
           </View>
         )}

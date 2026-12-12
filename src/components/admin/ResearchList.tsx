@@ -254,7 +254,7 @@ export function ResearchListView({ ctx }: { ctx: AdminSlotContext }) {
               label={t('admin.research.showMore')}
               onPress={() => setRequest({ offset: rows.length, limit: RESEARCH_PAGE, append: true })}
               busy={loading}
-              running={loading}
+              running={loading && request.append}
             />
           </View>
         )}

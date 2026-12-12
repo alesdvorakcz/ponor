@@ -126,6 +126,15 @@ describe('DiversListView', () => {
     expect(screen.queryByTestId('busy-ring')).toBeNull();
   });
 
+  it('does not ring Show more for a background re-read', async () => {
+    (fetchDivers as jest.Mock).mockResolvedValueOnce(aDiverPage({ total: DIVERS_PAGE + 3, items: many(DIVERS_PAGE) }));
+    const { view, ctx } = await open();
+    (fetchDivers as jest.Mock).mockReturnValue(new Promise(() => {}));
+    await view.rerender(<DiversListView ctx={{ ...ctx, version: 1 }} />);
+    expect(screen.getByLabelText('Show more').props.accessibilityState).toMatchObject({ disabled: true, busy: false });
+    expect(screen.queryByTestId('busy-ring')).toBeNull();
+  });
+
   it('shows the ring on Show more while its page is on its way', async () => {
     (fetchDivers as jest.Mock).mockResolvedValueOnce(aDiverPage({ total: DIVERS_PAGE + 3, items: many(DIVERS_PAGE) }));
     await open();

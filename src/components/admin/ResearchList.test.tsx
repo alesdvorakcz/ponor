@@ -115,6 +115,15 @@ describe('ResearchListView', () => {
     expect(screen.queryByTestId('busy-ring')).toBeNull();
   });
 
+  it('does not ring Show more for a background re-read', async () => {
+    (fetchResearchNotes as jest.Mock).mockResolvedValueOnce(aResearchPage({ total: RESEARCH_PAGE + 3, items: many(RESEARCH_PAGE) }));
+    const { view, ctx } = await open();
+    (fetchResearchNotes as jest.Mock).mockReturnValue(new Promise(() => {}));
+    await view.rerender(<ResearchListView ctx={{ ...ctx, version: 1 }} />);
+    expect(screen.getByLabelText('Show more').props.accessibilityState).toMatchObject({ disabled: true, busy: false });
+    expect(screen.queryByTestId('busy-ring')).toBeNull();
+  });
+
   it('shows the ring on Show more while its page is on its way', async () => {
     (fetchResearchNotes as jest.Mock).mockResolvedValueOnce(aResearchPage({ total: RESEARCH_PAGE + 3, items: many(RESEARCH_PAGE) }));
     await open();
