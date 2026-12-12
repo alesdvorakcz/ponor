@@ -343,6 +343,46 @@ describe('SuggestionReview', () => {
       expect(screen.getByLabelText('Apply')).toBeTruthy();
       expect(applyEdit).not.toHaveBeenCalled();
     });
+
+    async function applyYoursRefused() {
+      (applyEdit as jest.Mock).mockRejectedValue(refused('55000'));
+      await open();
+      await fireEvent.press(screen.getByLabelText('Change, then apply'));
+      await fireEvent.changeText(screen.getByLabelText('Description'), 'Mine');
+    }
+
+    it('a 55000 with the place still live keeps the editor and what was typed', async () => {
+      await applyYoursRefused();
+      await fireEvent.press(screen.getByLabelText('Apply your values'));
+      await waitFor(() => expect(screen.getByText('Not applied: it changed meanwhile. Look at it again, then decide.')).toBeTruthy());
+      await waitFor(() => expect(fetchPlace).toHaveBeenCalledTimes(2));
+      expect(screen.getByLabelText('Description').props.value).toBe('Mine');
+      expect(screen.queryByLabelText('Reject')).toBeNull();
+    });
+
+    it('a 55000 with the place merged meanwhile closes the editor and leaves only Reject', async () => {
+      await applyYoursRefused();
+      (fetchQueue as jest.Mock).mockResolvedValue([suggestion({ placeStatus: 'merged' })]);
+      (fetchPlace as jest.Mock).mockResolvedValue(aPlace({ status: 'merged', mergedIntoName: 'Rt Other' }));
+      await fireEvent.press(screen.getByLabelText('Apply your values'));
+      await waitFor(() => expect(screen.getByText('Not applied: the place was merged into another meanwhile.')).toBeTruthy());
+      await waitFor(() => expect(screen.getByLabelText('Reject')).toBeTruthy());
+      expect(screen.queryByLabelText('Apply your values')).toBeNull();
+      expect(screen.queryByLabelText('Apply')).toBeNull();
+      expect(screen.queryByLabelText('Change, then apply')).toBeNull();
+    });
+
+    it('a 55000 with the place gone meanwhile closes the editor and leaves only Reject', async () => {
+      await applyYoursRefused();
+      (fetchPlace as jest.Mock).mockRejectedValue(refused('P0002'));
+      await fireEvent.press(screen.getByLabelText('Apply your values'));
+      await waitFor(() => expect(screen.getByText(/is gone/u)).toBeTruthy());
+      await waitFor(() => expect(screen.getByLabelText('Reject')).toBeTruthy());
+      expect(screen.queryByLabelText('Apply your values')).toBeNull();
+      expect(screen.queryByLabelText('Apply')).toBeNull();
+      await fireEvent.press(screen.getByLabelText('Reject'));
+      await waitFor(() => expect(rejectEdit).toHaveBeenCalledWith({}, 'site', EDIT_ID));
+    });
   });
 
   it('an item that is not in the queue is no longer there', async () => {

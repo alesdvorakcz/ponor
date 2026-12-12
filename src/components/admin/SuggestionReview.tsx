@@ -180,9 +180,13 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
         ? t('admin.suggestion.recordNone')
         : t('admin.suggestion.record', { count: decided, applied: diver.suggestionsApplied });
 
+  // The editor is drawn only while the place can still take the values: a place hidden, merged or gone
+  // meanwhile puts the pane back to the table, with Reject its only act.
+  const editing = changing && live;
+
   const rows = compareRows(item.placeKind, row.proposed, row.current, place?.fields ?? {});
   const lead =
-    changing ? t('admin.suggestion.changeLine') : origin === 'late' ? t('admin.suggestion.lateLine') : origin === 'import' ? t('admin.suggestion.importLine') : null;
+    editing ? t('admin.suggestion.changeLine') : origin === 'late' ? t('admin.suggestion.lateLine') : origin === 'import' ? t('admin.suggestion.importLine') : null;
   const noteText = row.note !== null && row.note.trim() !== '' ? row.note : null;
   const pin = place === null ? null : pointOf(place.fields);
 
@@ -197,7 +201,7 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
         {notLive !== null && !left && <AdminLine text={notLive} />}
         {lead !== null && <AdminLine text={lead} />}
         <PaneHead kicker={t(kickerKey)} title={name} lines={record === null ? [from] : [from, record]} pills={row.flagged ? [t('admin.pill.listed')] : []} />
-        {changing && place !== null ? (
+        {editing && place !== null ? (
           <PlaceEditor
             key={place.id}
             kind={item.placeKind}
@@ -240,7 +244,7 @@ export function SuggestionReview({ item, ctx }: { item: EditRef; ctx: AdminSlotC
           </>
         )}
       </ScrollView>
-      {!left && !changing && (
+      {!left && !editing && (
         <View style={styles.adminActionBar}>
           {live && (
             <>
