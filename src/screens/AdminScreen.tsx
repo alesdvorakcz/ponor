@@ -158,9 +158,16 @@ function Checked({ userId, token, renderList, renderItem }: AdminSlots & { userI
     return () => release(userId);
   }, [userId, passed]);
   if (refusal === 'signedOut') {
+    // A session exists here, so a read sent with the old token may have come back refused after the refresh
+    // (the token then never changes again): *Try again* asks the gate once more.
     return (
       <View style={root}>
-        <SignInPage />
+        <SignInPage
+          onTryAgain={() => {
+            setDropped(null);
+            reload();
+          }}
+        />
       </View>
     );
   }
@@ -294,7 +301,7 @@ function GatePage({ title, children }: { title: string; children?: ReactNode }) 
   );
 }
 
-function SignInPage() {
+function SignInPage({ onTryAgain }: { onTryAgain?: () => void }) {
   const styles = makeStyles(resolveScheme(useColorScheme()));
   return (
     <GatePage title={t('admin.gate.signedOut')}>
@@ -306,6 +313,16 @@ function SignInPage() {
       >
         <Text style={styles.actionLabel}>{t('admin.gate.signIn')}</Text>
       </Pressable>
+      {onTryAgain !== undefined && (
+        <Pressable
+          style={pressedStyle(styles, 'pill', styles.secondaryAction)}
+          onPress={onTryAgain}
+          accessibilityRole="button"
+          accessibilityLabel={t('admin.refusal.tryAgain')}
+        >
+          <Text style={styles.secondaryActionLabel}>{t('admin.refusal.tryAgain')}</Text>
+        </Pressable>
+      )}
     </GatePage>
   );
 }

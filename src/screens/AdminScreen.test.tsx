@@ -333,7 +333,7 @@ describe('the area', () => {
     mockRpc.mockResolvedValue({ data: null, error: { code: '28000' } });
     await render(<AdminScreen />);
     await waitFor(() => expect(screen.getByText('Sign in to open the admin area.')).toBeTruthy());
-    expect(screen.queryByText('Try again')).toBeNull();
+    expect(screen.getByLabelText('Try again')).toBeTruthy();
   });
 
   it('hands a pane the same item object until the address changes, and a counter for the list', async () => {
@@ -423,6 +423,28 @@ describe('a refreshed session', () => {
     await view.rerender(<AdminScreen renderList={() => label('list')} />);
     await waitFor(() => expect(screen.getByText('list')).toBeTruthy());
     expect(asked()).toBe(2);
+  });
+
+  it('offers Try again on the signed-out page when no token change comes, and it brings the area back', async () => {
+    mockAuth.mockReturnValue({ session: sessionWith('A'), resolved: true });
+    let refuse: () => void = () => {};
+    const slot = () => createElement(GateProbe, { register: (f: () => void) => (refuse = f) });
+    await render(<AdminScreen renderList={slot} />);
+    await waitFor(() => expect(screen.getByText('gate probe')).toBeTruthy());
+    expect(asked()).toBe(1);
+    await act(async () => refuse());
+    expect(screen.getByText('Sign in to open the admin area.')).toBeTruthy();
+    await press('Try again');
+    await waitFor(() => expect(screen.getByText('gate probe')).toBeTruthy());
+    expect(screen.queryByText('Sign in to open the admin area.')).toBeNull();
+    expect(asked()).toBe(2);
+  });
+
+  it('has no Try again on the sign-in page of a visitor with no session', async () => {
+    mockAuth.mockReturnValue({ session: null, resolved: true });
+    await render(<AdminScreen renderList={() => label('list')} />);
+    expect(screen.getByText('Sign in to open the admin area.')).toBeTruthy();
+    expect(screen.queryByLabelText('Try again')).toBeNull();
   });
 
   it('does nothing when the token changes while the area works', async () => {
