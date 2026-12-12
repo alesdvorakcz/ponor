@@ -2340,3 +2340,9 @@ pasted by the owner before its PR merged, as one script built from the PR's file
 dashboard. All five checks answered as the section says — the first **true, true, false**, the second both keys,
 the third the summary's job, the fourth **false, false, false**, and *Exposed schemas* lists `public` and
 `graphql_public` alone. Then the word list from his private repository, pasted whole.
+
+**The seventeenth run, 2026-12-12 (#56).** [Applying #56](#applying-56-to-a-project-that-already-has-files-112),
+pasted by the owner before its PR merged, as one script built from the PR's files: files 12 and 13 in one
+transaction, then the line that makes him the admin. The checks answered as the section says: **1** admin, the
+23 `admin_*` names with no guest call, and **null** for the summary's last line. Null means nothing waited, so
+the summary had no text, and that check could not show the new line.
