@@ -107,7 +107,7 @@ describe('ReportReview', () => {
     expect(screen.getByText('Nahlášení · lokalita · Osobní údaje')).toBeTruthy();
     expect(screen.getByLabelText('Vyčistit text')).toBeTruthy();
     expect(screen.getByLabelText('Skrýt lokalitu…')).toBeTruthy();
-    expect(screen.getByLabelText('Odmítnout')).toBeTruthy();
+    expect(screen.getByLabelText('Ponechat beze změny')).toBeTruthy();
   });
 
   describe('Dismiss', () => {

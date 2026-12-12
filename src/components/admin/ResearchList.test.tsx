@@ -226,7 +226,7 @@ describe('ResearchListView', () => {
     setActiveLanguage('cs');
     (fetchResearchNotes as jest.Mock).mockResolvedValue(aResearchPage({ total: 1122, items: [aResearchNote({ siteId: OTHER_ID })] }));
     await render(<ResearchListView ctx={context()} />);
-    await waitFor(() => expect(screen.getByLabelText('Jména, 41')).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText('Názvy, 41')).toBeTruthy());
     expect(screen.getByLabelText('Nepotvrzeno, 728')).toBeTruthy();
     expect(screen.getByText('Polohy · Chorvatsko')).toBeTruthy();
     expect(screen.getByLabelText('Všechny země')).toBeTruthy();
