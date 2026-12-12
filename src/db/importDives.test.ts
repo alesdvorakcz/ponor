@@ -9,6 +9,7 @@ import { getDiveSamples, tombstoneDiveSamples } from './diveSamples';
 import * as divesModule from './dives';
 import { listDives, softDeleteDive, updateDive } from './dives';
 import { importFiles, type ImportFile } from './importDives';
+import * as room from './makeRoom';
 import { createTestDb, type TestDb } from './testDb';
 
 /**
@@ -43,6 +44,13 @@ it('imports a dive and its profile together', async () => {
   const [dive] = await listDives(db);
   expect(dive?.maxDepthM).toBe(24.33);
   expect(await getDiveSamples(db, dive!.id)).not.toBeNull();
+});
+
+it('asks for room before it writes each dive (#151)', async () => {
+  // A whole logbook can land in one import; in Safari each dive waits for the room it may need.
+  const makeRoom = jest.spyOn(room, 'makeRoom');
+  await importFiles(db, [file('a.json', fixtureBytes('suunto-d5')), file('b.json', fixtureBytes('suunto-d5-no-transmitter'))]);
+  expect(makeRoom).toHaveBeenCalledTimes(2);
 });
 
 it('skips a dive it already has, and never overwrites the diver’s edits', async () => {

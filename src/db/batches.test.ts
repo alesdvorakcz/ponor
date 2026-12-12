@@ -2,6 +2,7 @@ import { getTableColumns } from 'drizzle-orm';
 
 import type { DiveRegion } from '../domain/types';
 import { APPLY_BATCH_ROWS, inBatches } from './batches';
+import * as room from './makeRoom';
 import { applyPulledDiveSites, type PulledSite } from './catalogue';
 import { applyPulledDives, createDive, getDive, updateDive } from './dives';
 import { applyPulledRegions } from './regions';
@@ -106,6 +107,24 @@ describe('writing in batches (#76)', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('asks for room before every batch, and writes only once it has it (#151)', async () => {
+    // In Safari a write that has to grow the file asks the main thread for room, and a synchronous
+    // write keeps the main thread from answering. So each batch waits for the room it may need.
+    const order: string[] = [];
+    jest.spyOn(room, 'makeRoom').mockImplementation(
+      () => new Promise<void>((resolve) => setTimeout(() => { order.push('room'); resolve(); }, 0)),
+    );
+    try {
+      await inBatches(many(150, (n) => n), async (batch) => {
+        order.push(`batch of ${batch.length}`);
+        return [];
+      });
+    } finally {
+      jest.restoreAllMocks();
+    }
+    expect(order).toEqual(['room', 'batch of 100', 'room', 'batch of 50']);
   });
 
   it('does nothing for nothing', async () => {

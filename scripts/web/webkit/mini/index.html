@@ -1,0 +1,51 @@
+<!doctype html><meta charset="utf-8"><title>mini</title><body><pre id="out">running</pre>
+<script>
+(async () => {
+  const q = new URLSearchParams(location.search);
+  const mode = q.get('mode') || 'spin';          // spin | idle
+  const chunk = +(q.get('chunk') || 4096);
+  const total = +(q.get('total') || 16 * 1024 * 1024);
+  const flush = q.get('flush') === '1';
+  const keep = q.get('keep') === '1';
+  const start = +(q.get('start') || 0);
+  const B = (window.__probe.bench = { mode, chunk, total, flush, isolated: crossOriginIsolated, calls: 0, slow: [], timeouts: [], totalMs: 0, maxMs: 0, done: false });
+  const w = new Worker('worker.js');
+  const ask = (msg) => new Promise((r) => { w.onmessage = (e) => r(e.data); w.postMessage(msg); });
+  const opened = await ask({ cmd: 'open', keep, reserve: +(q.get('reserve') || 0) });
+  B.sizeAtOpen = opened.size; B.sizeAfterReserve = opened.sizeAfter; B.reserveMs = opened.reserveMs;
+  const t0 = performance.now();
+  for (let offset = start; offset < start + total; offset += chunk) {
+    const s = performance.now();
+    if (mode === 'spin') {
+      const lock = new SharedArrayBuffer(12);
+      const L = new Int32Array(lock);
+      Atomics.store(L, 0, 1);
+      w.postMessage({ cmd: 'write', offset, size: chunk, flush, lock });
+      const deadline = s + 15000;
+      let n = 0, timedOut = false;
+      while (Atomics.load(L, 0) === 1) {
+        if (++n % 4096 === 0 && performance.now() >= deadline) { timedOut = true; break; }
+      }
+      if (timedOut) {
+        // Let the main thread go, and see how long the worker then needs to finish.
+        const freed = performance.now();
+        while (Atomics.load(L, 0) === 1) await new Promise((r) => setTimeout(r, 1));
+        B.timeouts.push({ offset, afterFreedMs: Math.round(performance.now() - freed), writeMs: L[1] / 1000, flushMs: L[2] / 1000 });
+      }
+      const d = performance.now() - s;
+      if (d > 50) B.slow.push([offset, Math.round(d), L[1] / 1000, L[2] / 1000]);
+      B.maxMs = Math.max(B.maxMs, d);
+    } else {
+      const r = await ask({ cmd: 'write', offset, size: chunk, flush });
+      const d = performance.now() - s;
+      if (d > 50) B.slow.push([offset, Math.round(d), r.w, r.f]);
+      B.maxMs = Math.max(B.maxMs, d);
+    }
+    B.calls++;
+  }
+  B.totalMs = Math.round(performance.now() - t0);
+  await ask({ cmd: 'close', keep });
+  B.done = true;
+  document.getElementById('out').textContent = JSON.stringify(B, null, 1);
+})().catch((e) => { window.__probe.bench.error = String(e); });
+</script>
