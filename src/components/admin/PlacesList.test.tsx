@@ -27,14 +27,65 @@ async function open(ctx = context()) {
 const type = async (text: string) => await fireEvent.changeText(screen.getByLabelText('Search places'), text);
 
 describe('PlacesListView', () => {
-  it('lists nothing but a hint until something is typed, and asks the server nothing', async () => {
+  it('asks the server for the newest places on mount, with nothing typed, and shows the rows without a hint', async () => {
+    (searchPlaces as jest.Mock).mockResolvedValue([aPlaceHit()]);
+    await open();
+    await waitFor(() => expect(searchPlaces).toHaveBeenCalledWith({}, { query: null, kind: 'site', statuses: null, limit: PLACES_LIMIT }));
+    expect(await screen.findByLabelText('Site · public, Rt Example')).toBeTruthy();
+    expect(screen.queryByText('Find a site or centre')).toBeNull();
+  });
+
+  it('turns the ring with the newest-places words while it waits', async () => {
+    (searchPlaces as jest.Mock).mockReturnValue(new Promise<PlaceHit[]>(() => {}));
+    await open();
+    expect(screen.getByText('Loading the newest places…')).toBeTruthy();
+    expect(screen.queryByText('Searching…')).toBeNull();
+  });
+
+  it('turns the ring with the searching words while a typed name waits', async () => {
+    (searchPlaces as jest.Mock).mockResolvedValueOnce([aPlaceHit()]).mockReturnValue(new Promise<PlaceHit[]>(() => {}));
+    await open();
+    await screen.findByLabelText('Site · public, Rt Example');
+    await type('rt');
+    expect(await screen.findByText('Searching…')).toBeTruthy();
+  });
+
+  it('words the order under the chips: newest first with nothing typed, by name once a name is typed', async () => {
+    (searchPlaces as jest.Mock).mockResolvedValue([aPlaceHit()]);
+    await open();
+    expect(await screen.findByText('Newest first · the latest 100')).toBeTruthy();
+    expect(screen.queryByText('By name')).toBeNull();
+    await type('rt');
+    expect(await screen.findByText('By name')).toBeTruthy();
+    expect(screen.queryByText('Newest first · the latest 100')).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Search places'), '   ');
+    expect(await screen.findByText('Newest first · the latest 100')).toBeTruthy();
+  });
+
+  it('keeps the newest line whatever the chips say', async () => {
     (searchPlaces as jest.Mock).mockResolvedValue([]);
     await open();
-    expect(screen.getByText('Find a site or centre')).toBeTruthy();
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 400));
-    });
-    expect(searchPlaces).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByLabelText('Centres'));
+    await fireEvent.press(screen.getByLabelText('Merged'));
+    expect(await screen.findByText('Newest first · the latest 100')).toBeTruthy();
+    await waitFor(() =>
+      expect(searchPlaces).toHaveBeenLastCalledWith({}, { query: null, kind: 'center', statuses: ['merged'], limit: PLACES_LIMIT }),
+    );
+  });
+
+  it('says the day a place was added after its kind and status, and leaves it out when it is not known', async () => {
+    (searchPlaces as jest.Mock).mockResolvedValue([aPlaceHit(), aPlaceHit({ id: OTHER_ID, name: 'No Day', createdAt: null })]);
+    await open();
+    expect(await screen.findByText('Site · public · 2 Dec')).toBeTruthy();
+    expect(screen.getByText('Site · public')).toBeTruthy();
+  });
+
+  it('a chip that matches nothing, nothing typed, says so instead of turning the ring', async () => {
+    (searchPlaces as jest.Mock).mockResolvedValue([]);
+    await open();
+    await fireEvent.press(screen.getByLabelText('Merged'));
+    expect(await screen.findByText('No place matches.')).toBeTruthy();
+    expect(screen.queryByText('Loading the newest places…')).toBeNull();
   });
 
   it('searches for sites in every status by default, with the typed words', async () => {
@@ -103,11 +154,19 @@ describe('PlacesListView', () => {
     expect(await screen.findByText('No place matches.')).toBeTruthy();
   });
 
-  it('says that only the first 100 are shown when 100 come back', async () => {
+  it('ends 100 newest places with the newest-100 line', async () => {
+    (searchPlaces as jest.Mock).mockResolvedValue(Array.from({ length: PLACES_LIMIT }, (_, i) => aPlaceHit({ id: `id-${i}`, name: `Place ${i}` })));
+    await open();
+    expect(await screen.findByText('These are the newest 100. Type a name to find an older one.')).toBeTruthy();
+    expect(screen.queryByText(/Only the first/u)).toBeNull();
+  });
+
+  it('says that only the first 100 are shown when 100 come back for a name', async () => {
     (searchPlaces as jest.Mock).mockResolvedValue(Array.from({ length: PLACES_LIMIT }, (_, i) => aPlaceHit({ id: `id-${i}`, name: `Place ${i}` })));
     await open();
     await type('p');
     expect(await screen.findByText('Only the first 100 are shown. Narrow the search to see the rest.')).toBeTruthy();
+    expect(screen.queryByText(/newest 100/u)).toBeNull();
   });
 
   it('does not say it for a shorter answer', async () => {
@@ -116,6 +175,7 @@ describe('PlacesListView', () => {
     await type('p');
     await screen.findByLabelText('Site · public, Rt Example');
     expect(screen.queryByText(/Only the first/u)).toBeNull();
+    expect(screen.queryByText(/newest 100/u)).toBeNull();
   });
 
   it('asks again after a pane acted (ctx.version)', async () => {
@@ -138,6 +198,7 @@ describe('PlacesListView', () => {
     await view.rerender(<PlacesListView ctx={context({ version: 1 })} />);
     await waitFor(() => expect(searchPlaces).toHaveBeenCalledTimes(2));
     expect(screen.queryByText('Searching…')).toBeNull();
+    expect(screen.queryByText('Loading the newest places…')).toBeNull();
     expect(screen.getByLabelText('Site · public, Rt Example')).toBeTruthy();
     await act(async () => release([aPlaceHit({ status: 'hidden' })]));
     expect(await screen.findByLabelText('Site · hidden, Rt Example')).toBeTruthy();
@@ -146,15 +207,30 @@ describe('PlacesListView', () => {
   it('shows a refusal with a retry', async () => {
     (searchPlaces as jest.Mock).mockRejectedValueOnce(new AdminCallError('admin_search_places', { message: 'x' }));
     await open();
-    await type('rt');
     expect(await screen.findByText('Couldn’t reach the server, so nothing changed.')).toBeTruthy();
+    expect(screen.queryByText('Loading the newest places…')).toBeNull();
   });
 
   it('says it in Czech', async () => {
     setActiveLanguage('cs');
+    (searchPlaces as jest.Mock).mockResolvedValue([]);
     await open();
-    expect(screen.getByText('Najděte lokalitu nebo centrum')).toBeTruthy();
+    expect(await screen.findByText('Nejnovější nahoře · posledních 100')).toBeTruthy();
     expect(screen.getByLabelText('Lokality')).toBeTruthy();
     expect(screen.getByLabelText('Sloučená')).toBeTruthy();
+    expect(await screen.findByText('Žádné místo neodpovídá.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Hledat místa'), 'rt');
+    expect(await screen.findByText('Podle názvu')).toBeTruthy();
+  });
+
+  it('says the loading and capped words in Czech', async () => {
+    setActiveLanguage('cs');
+    (searchPlaces as jest.Mock).mockReturnValueOnce(new Promise<PlaceHit[]>(() => {}));
+    await open();
+    expect(screen.getByText('Načítám nejnovější místa…')).toBeTruthy();
+    await cleanup();
+    (searchPlaces as jest.Mock).mockResolvedValue(Array.from({ length: PLACES_LIMIT }, (_, i) => aPlaceHit({ id: `id-${i}`, name: `Place ${i}` })));
+    await open();
+    expect(await screen.findByText('Tohle je nejnovějších 100. Starší místo najdete podle názvu.')).toBeTruthy();
   });
 });

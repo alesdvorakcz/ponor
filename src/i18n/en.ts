@@ -2021,8 +2021,6 @@ export const en = {
 
       places: {
         title: 'Places',
-        hint: 'Find a site or centre',
-        hintText: 'Type a name to find any place the server holds: public, in review, hidden or merged.',
         search: 'Search places',
         filterKind: 'Kind',
         filterStatus: 'Status',
@@ -2033,9 +2031,13 @@ export const en = {
         statusHidden: 'Hidden',
         statusMerged: 'Merged',
         searching: 'Searching…',
+        loadingNewest: 'Loading the newest places…',
+        orderNewest: 'Newest first · the latest 100',
+        orderByName: 'By name',
         empty: 'No place matches.',
         emptyText: 'Try another word, or another kind or status.',
         capped: 'Only the first {{count, figure}} are shown. Narrow the search to see the rest.',
+        cappedNewest: 'These are the newest 100. Type a name to find an older one.',
         rowSpoken: '{{kicker}}, {{name}}',
         rowInto: 'into {{name}}',
         rowDives_one: '{{count, figure}} dive',

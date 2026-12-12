@@ -119,6 +119,7 @@ export function aPlaceHit(over: Partial<PlaceHit> = {}): PlaceHit {
     position: { latitude: 43.0571, longitude: 16.2318 },
     dives: 14,
     creatorEmail: 'ana@example.com',
+    createdAt: '2026-12-02T10:00:00.000Z',
     mergedIntoName: null,
     ...over,
   };

@@ -657,7 +657,7 @@ do $$ declare a jsonb; begin
          = array['Hidden stonc', 'Merged stonc', 'Stonc dive centre', 'Stončica'], format('found %s', (select jsonb_agg(value ->> 'name') from jsonb_array_elements(a) as e(value)));
   assert not exists (select 1 from jsonb_array_elements(a) as e(value) where value ->> 'name' in ('Secret stonc', 'Deleted stonc')), 'a private or deleted place is found';
   assert (select value = jsonb_build_object('kind', 'site', 'id', 'c5600000-0000-0000-0000-000000000002', 'name', 'Stončica', 'status', 'active', 'country', 'ZZ',
-                    'latitude', 40.0, 'longitude', 10.001, 'dives', 2, 'creator_email', 'bob@example.net', 'merged_into_name', null)
+                    'latitude', 40.0, 'longitude', 10.001, 'dives', 2, 'creator_email', 'bob@example.net', 'created_at', '2026-01-01T00:00:00.000Z', 'merged_into_name', null)
             from jsonb_array_elements(a) as e(value) where value ->> 'name' = 'Stončica'), 'the hit''s shape';
   assert (select value ->> 'merged_into_name' = 'Stončica' from jsonb_array_elements(a) as e(value) where value ->> 'name' = 'Merged stonc'), 'a merged hit does not name its survivor';
   perform test.as_user('00000000-0000-0000-0000-000000005603');
@@ -667,6 +667,33 @@ do $$ declare a jsonb; begin
   assert jsonb_array_length(public.admin_search_places('stonc', null, null, 2)) = 2, 'the limit';
   assert jsonb_array_length(public.admin_search_places('zzzz-nothing')) = 0, 'a query that matches nothing';
   assert test.refuses(format('select public.admin_search_places(%L, %L)', 'x', 'wreck'), '22023'), 'an unknown kind';
+  perform test.as_owner();
+end $$;
+
+\echo case: admin_search_places with nothing typed lists the newest first, each hit with the day it was added
+do $$ declare a jsonb; b jsonb; ids text[]; begin
+  perform test.as_user('00000000-0000-0000-0000-000000005603');
+  a := public.admin_search_places(null, null);
+  b := public.admin_search_places('   ', null);
+  assert b = a, 'a blank query is not the same as none';
+  ids := (select array_agg(value ->> 'id' order by ord) from jsonb_array_elements(a) with ordinality as e(value, ord)
+           where value ->> 'id' like 'c5600000-%' or value ->> 'id' like 'ce560000-%');
+  assert ids = array['c5600000-0000-0000-0000-000000000001', 'c5600000-0000-0000-0000-000000000009', 'ce560000-0000-0000-0000-000000000001',
+                     'c5600000-0000-0000-0000-000000000007', 'c5600000-0000-0000-0000-000000000006', 'c5600000-0000-0000-0000-000000000004',
+                     'c5600000-0000-0000-0000-000000000003', 'c5600000-0000-0000-0000-000000000002'], format('newest first: %s', ids);
+  assert (select value ->> 'created_at' from jsonb_array_elements(a) as e(value) where value ->> 'id' = 'c5600000-0000-0000-0000-000000000001') = '2026-02-01T00:00:00.000Z',
+    'the day it was added, in iso_z form';
+  assert (select value ->> 'created_at' from jsonb_array_elements(public.admin_search_places('stonc')) as e(value) where value ->> 'name' = 'Stončica') = '2026-01-01T00:00:00.000Z',
+    'a name search carries the day too';
+  -- the kind and status filters, and the limit, hold with nothing typed
+  assert (select array_agg(value ->> 'id' order by ord) from jsonb_array_elements(public.admin_search_places(null, 'site', array['hidden', 'merged'])) with ordinality as e(value, ord)
+           where value ->> 'id' like 'c5600000-%') = array['c5600000-0000-0000-0000-000000000007', 'c5600000-0000-0000-0000-000000000006'], 'status narrows the newest';
+  assert (select array_agg(value ->> 'id') from jsonb_array_elements(public.admin_search_places(null, 'centre')) as e(value) where value ->> 'id' like 'ce560000-%')
+         = array['ce560000-0000-0000-0000-000000000001'], 'the centre kind';
+  assert public.admin_search_places(null, null, null, 2) = jsonb_build_array(a -> 0, a -> 1), 'the limit takes the newest';
+  -- a query still comes by folded name, not by date
+  assert (select array_agg(value ->> 'name' order by ord) from jsonb_array_elements(public.admin_search_places('stonc')) with ordinality as e(value, ord))
+         = array['Hidden stonc', 'Merged stonc', 'Stonc dive centre', 'Stončica'], 'a name search is by name';
   perform test.as_owner();
 end $$;
 

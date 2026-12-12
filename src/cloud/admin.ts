@@ -205,6 +205,8 @@ export interface PlaceHit {
   position: MapPoint | null;
   dives: number;
   creatorEmail: string | null;
+  /** The day the place was added (ISO), null when the server did not say. */
+  createdAt: string | null;
   mergedIntoName: string | null;
 }
 
@@ -410,6 +412,7 @@ function placeHit(row: Json): PlaceHit[] {
       position: point(row),
       dives: num(row.dives),
       creatorEmail: str(row.creator_email),
+      createdAt: str(row.created_at),
       mergedIntoName: str(row.merged_into_name),
     },
   ];

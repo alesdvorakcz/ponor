@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, TextInput, View, useColorScheme } from 're
 
 import { searchPlaces, type PlaceHit } from '../../cloud/admin';
 import type { PlaceKind } from '../../domain/placePicker';
+import { shortDate } from '../../format/adminFormat';
 import { countryName, METADATA_SEPARATOR, unnamedCenter, unnamedSite } from '../../format/display';
 import { useAdminQuery } from '../../hooks/useAdminQuery';
 import { t, useT, type TranslationKey } from '../../i18n';
@@ -45,9 +46,11 @@ function subOf(hit: PlaceHit): string {
 /**
  * **The *Places* list as the board draws it** (#56): a search over every site or centre the server
  * holds (never a diver's *Only me* place), under a kind chip (*Sites · Centres*, one) and status chips
- * (*Public · In review · Hidden · Merged*, any; none means all four). A blank search lists nothing but
- * a hint. The server has no offset, so a full answer of 100 says only the first are shown — narrow
- * the search. The list asks again after a pane acted (`ctx.version`).
+ * (*Public · In review · Hidden · Merged*, any; none means all four). With nothing typed it lists the
+ * newest 100 of the kind chip, newest on top, each row's kicker ending in the day the place was added;
+ * a name searches by name instead. The server has no offset, so a full answer of 100 says so — newest
+ * 100 with nothing typed, only the first 100 for a name. The list asks again after a pane acted
+ * (`ctx.version`).
  */
 export function PlacesListView({ ctx }: { ctx: AdminSlotContext }) {
   useT();
@@ -65,9 +68,7 @@ export function PlacesListView({ ctx }: { ctx: AdminSlotContext }) {
   const asked = STATUSES.map((entry) => entry.status).filter((status) => statuses.includes(status));
   const query = useAdminQuery<PlaceHit[]>(
     (client) =>
-      typed === ''
-        ? Promise.resolve([])
-        : searchPlaces(client, { query: typed, kind, statuses: asked.length === 0 ? null : asked, limit: PLACES_LIMIT }),
+      searchPlaces(client, { query: typed === '' ? null : typed, kind, statuses: asked.length === 0 ? null : asked, limit: PLACES_LIMIT }),
     [typed, kind, asked.join(',')],
   );
 
@@ -96,11 +97,11 @@ export function PlacesListView({ ctx }: { ctx: AdminSlotContext }) {
     </Pressable>
   );
 
-  const hits = typed === '' ? [] : (query.data ?? []);
+  const hits = query.data ?? [];
   const unnamed = kind === 'center' ? unnamedCenter() : unnamedSite();
   const selected = ctx.item !== null && ctx.item.kind === 'place-page' ? ctx.item : null;
-  // A search on its way: the ring in the middle of the list, not a line among the rows.
-  const searching = typed !== '' && query.data === null && query.state !== 'failed';
+  // A read on its way: the ring in the middle of the list, not a line among the rows.
+  const waiting = query.data === null && query.state !== 'failed';
 
   return (
     <View style={{ flex: 1 }}>
@@ -124,58 +125,58 @@ export function PlacesListView({ ctx }: { ctx: AdminSlotContext }) {
         <View style={styles.adminChips} accessibilityRole="toolbar" accessibilityLabel={t('admin.places.filterStatus')}>
           {STATUSES.map(({ status, chip: key }) => chip(t(`admin.places.${key}`), statuses.includes(status), () => toggle(status)))}
         </View>
+        <Text style={styles.adminOrderLine}>{t(typed === '' ? 'admin.places.orderNewest' : 'admin.places.orderByName')}</Text>
       </View>
-      {searching ? (
-        <AdminWaiting text={t('admin.places.searching')} top={0.3} />
+      {waiting ? (
+        <AdminWaiting text={t(typed === '' ? 'admin.places.loadingNewest' : 'admin.places.searching')} top={0.3} />
       ) : (
-      <ScrollView style={{ flex: 1 }}>
-        {typed === '' ? (
-          <View style={styles.adminListHead}>
-            <Text style={styles.adminRowName}>{t('admin.places.hint')}</Text>
-            <Text style={styles.adminRowSub}>{t('admin.places.hintText')}</Text>
-          </View>
-        ) : query.state === 'failed' && query.data === null ? (
-          <View style={styles.adminListHead}>
-            <AdminLine
-              text={query.refusal === null ? refusalText('unreachable') : refusalText(query.refusal)}
-              onRetry={query.refusal === null || query.refusal === 'unreachable' ? query.reload : undefined}
-            />
-          </View>
-        ) : query.data === null ? null : hits.length === 0 ? (
-          <View style={styles.adminListHead}>
-            <Text style={styles.adminRowName}>{t('admin.places.empty')}</Text>
-            <Text style={styles.adminRowSub}>{t('admin.places.emptyText')}</Text>
-          </View>
-        ) : (
-          <>
-            {hits.map((hit) => {
-              const on = selected !== null && selected.id === hit.id && selected.placeKind === hit.kind;
-              const kicker = placeKicker(hit.kind, hit.status);
-              const name = hit.name !== null && hit.name.trim() !== '' ? hit.name : unnamed;
-              const sub = subOf(hit);
-              return (
-                <Pressable
-                  key={`${hit.kind}:${hit.id}`}
-                  style={pressedStyle(styles, 'row', [styles.adminRow, on && styles.adminRowSelected])}
-                  onPress={() => ctx.open({ kind: 'place-page', placeKind: hit.kind, id: hit.id })}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('admin.places.rowSpoken', { kicker, name })}
-                  accessibilityState={{ selected: on }}
-                >
-                  <Text style={styles.adminRowKicker}>{kicker}</Text>
-                  <Text style={styles.adminRowName}>{name}</Text>
-                  {sub !== '' && <Text style={styles.adminRowSub}>{sub}</Text>}
-                </Pressable>
-              );
-            })}
-            {hits.length >= PLACES_LIMIT && (
-              <View style={styles.adminListHead}>
-                <Text style={styles.adminRowSub}>{t('admin.places.capped', { count: PLACES_LIMIT })}</Text>
-              </View>
-            )}
-          </>
-        )}
-      </ScrollView>
+        <ScrollView style={{ flex: 1 }}>
+          {query.state === 'failed' && query.data === null ? (
+            <View style={styles.adminListHead}>
+              <AdminLine
+                text={query.refusal === null ? refusalText('unreachable') : refusalText(query.refusal)}
+                onRetry={query.refusal === null || query.refusal === 'unreachable' ? query.reload : undefined}
+              />
+            </View>
+          ) : hits.length === 0 ? (
+            <View style={styles.adminListHead}>
+              <Text style={styles.adminRowName}>{t('admin.places.empty')}</Text>
+              <Text style={styles.adminRowSub}>{t('admin.places.emptyText')}</Text>
+            </View>
+          ) : (
+            <>
+              {hits.map((hit) => {
+                const on = selected !== null && selected.id === hit.id && selected.placeKind === hit.kind;
+                const spoken = placeKicker(hit.kind, hit.status);
+                const day = shortDate(hit.createdAt);
+                const kicker = day === '' ? spoken : [spoken, day].join(METADATA_SEPARATOR);
+                const name = hit.name !== null && hit.name.trim() !== '' ? hit.name : unnamed;
+                const sub = subOf(hit);
+                return (
+                  <Pressable
+                    key={`${hit.kind}:${hit.id}`}
+                    style={pressedStyle(styles, 'row', [styles.adminRow, on && styles.adminRowSelected])}
+                    onPress={() => ctx.open({ kind: 'place-page', placeKind: hit.kind, id: hit.id })}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('admin.places.rowSpoken', { kicker: spoken, name })}
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Text style={styles.adminRowKicker}>{kicker}</Text>
+                    <Text style={styles.adminRowName}>{name}</Text>
+                    {sub !== '' && <Text style={styles.adminRowSub}>{sub}</Text>}
+                  </Pressable>
+                );
+              })}
+              {hits.length >= PLACES_LIMIT && (
+                <View style={styles.adminListHead}>
+                  <Text style={styles.adminRowSub}>
+                    {typed === '' ? t('admin.places.cappedNewest') : t('admin.places.capped', { count: PLACES_LIMIT })}
+                  </Text>
+                </View>
+              )}
+            </>
+          )}
+        </ScrollView>
       )}
     </View>
   );

@@ -1549,6 +1549,8 @@ function build(scheme: ColorScheme) {
     },
     adminRowSelected: { backgroundColor: theme.surface },
     adminRowKicker: { fontFamily: fonts.mono, fontSize: 11, color: theme.fgMuted },
+    // The order the Places list is in, under its chips: small mono muted letters, as the board draws it.
+    adminOrderLine: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.6, color: theme.fgMuted, paddingTop: 8 },
     adminRowName: { fontFamily: fonts['sans-medium'], fontSize: 16, color: theme.fg },
     adminRowSub: { fontFamily: fonts.sans, fontSize: 13, color: theme.fgMuted },
     adminRowPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 4 },

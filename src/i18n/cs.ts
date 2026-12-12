@@ -1741,8 +1741,6 @@ export const cs = {
 
       places: {
         title: 'Místa',
-        hint: 'Najděte lokalitu nebo centrum',
-        hintText: 'Napište název a najdete jakékoli místo, které je na serveru: veřejné, v kontrole, skryté i sloučené.',
         search: 'Hledat místa',
         filterKind: 'Druh',
         filterStatus: 'Stav',
@@ -1753,9 +1751,13 @@ export const cs = {
         statusHidden: 'Skrytá',
         statusMerged: 'Sloučená',
         searching: 'Hledám…',
+        loadingNewest: 'Načítám nejnovější místa…',
+        orderNewest: 'Nejnovější nahoře · posledních 100',
+        orderByName: 'Podle názvu',
         empty: 'Žádné místo neodpovídá.',
         emptyText: 'Zkuste jiné slovo, jiný druh nebo stav.',
         capped: 'Zobrazeno je jen prvních {{count, figure}}. Zúžte hledání, abyste viděli zbytek.',
+        cappedNewest: 'Tohle je nejnovějších 100. Starší místo najdete podle názvu.',
         rowSpoken: '{{kicker}}, {{name}}',
         rowInto: 'do {{name}}',
         rowDives_one: '{{count, figure}} ponor',

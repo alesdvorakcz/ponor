@@ -749,9 +749,12 @@ $$;
 -- ─── admin_search_places ─────────────────────────────────────────────────────────────────
 --
 -- By name and, for a site, any other name, both folded with `name_fold` as `search_sites` folds them;
--- the match is the query anywhere in the folded name (`stonc` finds *Stončica*). A blank query lists
--- by status. `active`, `pending`, `hidden` and `merged` only — never `private`, never deleted —
--- whatever `p_statuses` names; null is all four. Ordered by name, then id.
+-- the match is the query anywhere in the folded name (`stonc` finds *Stončica*), ordered by name, then
+-- kind, then id. A blank query (null, empty or only spaces) lists the newest places instead, by
+-- `created_at` newest first, then kind, then id — the admin's Places list opens on it. Either way each
+-- hit carries `created_at`, the day the place was added (an OpenStreetMap import's places all carry the
+-- day the import ran). `active`, `pending`, `hidden` and `merged` only — never `private`, never
+-- deleted — whatever `p_statuses` names; null is all four.
 create or replace function public.admin_search_places(
   p_query text default null,
   p_kind text default null,
@@ -779,20 +782,23 @@ begin
                     else '%' || replace(replace(replace(v_query, '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   with hits as (
     select 'site'::text as kind, s.id, s.name, s.status, s.country, s.location, s.created_by, s.merged_into,
-           public.name_fold(s.name) as folded
+           public.name_fold(s.name) as folded, s.created_at
       from public.dive_sites as s
      where (p_kind is null or p_kind = 'site') and s.deleted_at is null
        and s.status in ('active', 'pending', 'hidden', 'merged') and s.status = any (v_statuses)
        and (v_pattern is null or public.name_fold(s.name) like v_pattern or public.alt_names_fold(s.alt_names) like v_pattern)
     union all
-    select 'centre', c.id, c.name, c.status, c.country, c.location, c.created_by, c.merged_into, public.name_fold(c.name)
+    select 'centre', c.id, c.name, c.status, c.country, c.location, c.created_by, c.merged_into, public.name_fold(c.name), c.created_at
       from public.dive_centers as c
      where (p_kind is null or p_kind = 'centre') and c.deleted_at is null
        and c.status in ('active', 'pending', 'hidden', 'merged') and c.status = any (v_statuses)
        and (v_pattern is null or public.name_fold(c.name) like v_pattern)
   ),
   page as (
-    select * from hits order by hits.folded nulls last, hits.kind, hits.id limit v_limit
+    select * from hits
+     order by case when v_query is null then null else hits.folded end nulls last,
+              case when v_query is null then hits.created_at end desc nulls last, hits.kind, hits.id
+     limit v_limit
   )
   select coalesce(jsonb_agg(jsonb_build_object(
            'kind', h.kind, 'id', h.id, 'name', h.name, 'status', h.status, 'country', h.country,
@@ -802,10 +808,12 @@ begin
                       when 'site' then (select count(*) from public.dives as d where d.site_id = h.id and d.deleted_at is null)
                       else (select count(*) from public.dives as d where d.center_id = h.id and d.deleted_at is null) end,
            'creator_email', (select u.email from auth.users as u where u.id = h.created_by),
+           'created_at', public.iso_z(h.created_at),
            'merged_into_name', case h.kind
                       when 'site' then (select m.name from public.dive_sites as m where m.id = h.merged_into)
                       else (select m.name from public.dive_centers as m where m.id = h.merged_into) end)
-         order by h.folded nulls last, h.kind, h.id), '[]'::jsonb)
+         order by case when v_query is null then null else h.folded end nulls last,
+                  case when v_query is null then h.created_at end desc nulls last, h.kind, h.id), '[]'::jsonb)
     into v_rows
     from page as h;
   return v_rows;

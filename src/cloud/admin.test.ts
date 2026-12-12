@@ -40,6 +40,7 @@ import {
 
 const ID = '11111111-1111-7111-8111-111111111111';
 const OTHER = '22222222-2222-7222-8222-222222222222';
+const NOTE_ID = '33333333-3333-7333-8333-333333333333';
 
 type Answer = { data?: unknown; error?: unknown } | 'throw';
 
@@ -290,6 +291,15 @@ describe('the calls', () => {
     const hits = await searchPlaces(client, { query: 'c', kind: 'center', statuses: ['active'], limit: 20 });
     expect(calls[0]?.args).toEqual({ p_query: 'c', p_kind: 'centre', p_statuses: ['active'], p_limit: 20 });
     expect(hits[0]).toMatchObject({ kind: 'center', dives: 4, position: { latitude: 1, longitude: 2 } });
+  });
+
+  it('parses the day a place was added, null when it is absent or not text', async () => {
+    const row = { kind: 'site', status: 'active', dives: 0 };
+    const { client } = scripted([
+      { data: [{ ...row, id: ID, created_at: '2026-12-02T10:00:00.000Z' }, { ...row, id: OTHER }, { ...row, id: NOTE_ID, created_at: 5 }] },
+    ]);
+    const hits = await searchPlaces(client, { query: null, kind: 'site', statuses: null, limit: 100 });
+    expect(hits.map((hit) => hit.createdAt)).toEqual(['2026-12-02T10:00:00.000Z', null, null]);
   });
 
   it('parses divers, defaulting what is missing', async () => {
