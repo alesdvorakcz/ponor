@@ -296,3 +296,26 @@ dashed square for centres; a `55000` is explained from the item's new state.
 The exact SQL of the reads (indexes they need, if any — the catalogue is ~8,000 places and ~200 accounts), the hooks'
 shape, the panes' component split, test layout, and the words not on the board (errors, empty lists) — in the board's
 voice.
+
+## Added after the walk-through (2026-12-12)
+
+The owner walked the built area through and asked for three things, drawn as strips 9–11 of board b56 and approved
+(ring pick A). Issue #56's body records them.
+
+- **Waits show something moving.** One `BusyRing` for the whole app (an ink arc over a hairline track, one turn in
+  0.9 s, still under *Reduce motion*), used by the area in two ways: a pane or list waiting on its read shows the ring
+  beside its own loading words in its middle (`AdminWaiting`), and an act on its way puts the ring before its button's
+  word while the pane's other buttons dim (`AdminButton`, the dialogs' confirm included). A refusal stays `AdminLine`
+  with *Try again*. The web app's start and the sign-in button use the same ring in a separate issue.
+- **Places opens newest first.** Nothing typed lists the latest 100 of the kind chip under the status chips, newest
+  on top; the kicker gains the day the place was added; typing searches by name as before. `admin_search_places`
+  orders by `created_at` when the query is blank and returns `created_at`; same signature.
+- **A diver's page lists what they added.** `admin_diver` returns `places` (the diver's places that are public, in
+  review, hidden, merged or not added; never *Only me*, never deleted) and `suggestions` (their site and centre edits,
+  with the place and the fields), newest first, each with its total. The page shows five of each and *Show all N*;
+  a place opens in *Places*, a waiting suggestion in *Waiting*, a decided one its place, with a history entry so Back
+  returns to the diver. Reports stay a number.
+
+Session's rulings: a *not added* place is a diver's own private place again, which `admin_place` does not serve, so
+its row does not open (the board drew a chevron on it); an empty list is not drawn, since the record above already
+says 0; each list returns at most its newest 200, and *Show all* shows those.
