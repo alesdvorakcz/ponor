@@ -35,6 +35,7 @@ import { usePendingChanges } from '../cloud/usePendingChanges';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
 import { setActiveLanguage } from '../i18n';
+import { useLinkFailedSince } from '../platform/linkTab';
 import { doubleTap } from '../testing/doubleTap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { makeStyles } from '../theme/styles';
@@ -71,6 +72,7 @@ jest.mock('../cloud/localLogbook', () => ({
 jest.mock('../cloud/syncEngine', () => ({ syncEngine: { request: jest.fn() } }));
 // The keyboard, as a switch: down unless a test raises it, so every older test sees the screen
 // at rest exactly as it did.
+jest.mock('../platform/linkTab', () => ({ ...jest.requireActual('../platform/linkTab'), useLinkFailedSince: jest.fn(() => null) }));
 jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
 // Whether today's mails are used up (#14), as a switch too: they are not, unless a test says so. When
 // it turns is the hook's own suite's.
@@ -125,6 +127,7 @@ function stubSession({
 }
 
 beforeEach(() => {
+  (useLinkFailedSince as jest.Mock).mockImplementation(() => null);
   mockCloud = { configured: true, client: CLIENT };
   stubSession();
   mockAuthenticate.mockImplementation(async (): Promise<AuthOutcome> => ({ kind: 'signedIn', adopted: 0, replaced: null }));
@@ -1403,6 +1406,68 @@ describe('a link from one of the mails', () => {
     setAuthLinkState({ kind: 'failed', message: 'That link has expired. Ask for a new one.' });
     const t = await render(<AccountScreen />);
     expect(screenText(t)).toContain('That link has expired. Ask for a new one.');
+    expect(findField(t, 'Email')).toBeDefined();
+  });
+
+  // In a browser the screen the mail was asked for on is still there, and went on saying *Check your
+  // email* over whatever the link had to say (#176).
+  it.each([
+    ['Forgot password?', { kind: 'failed', message: 'That link has expired. Ask for a new one.' } as const],
+    ['Create account', { kind: 'failed', message: 'Your email is confirmed, but the link came too late to sign you in. Sign in with your password.', confirmed: true } as const],
+  ])('shows it in place of *Check your email*, after %s', async (act_, failed) => {
+    mockAuthenticate.mockImplementation(async () => ({ kind: 'confirmationSent', email: 'jana@example.com' }));
+    const t = await render(<AccountScreen />);
+    if (act_ === 'Create account') await pressControl(t, 'Create an account');
+    await fireEvent.changeText(findField(t, 'Email'), 'jana@example.com');
+    if (act_ === 'Create account') await fireEvent.changeText(findField(t, 'Password'), 'correct horse');
+    await pressControl(t, act_);
+    expect(screenText(t)).toContain('Check your email');
+    await act(async () => setAuthLinkState({ kind: 'working' }));
+    await act(async () => setAuthLinkState(failed));
+    expect(screenText(t)).not.toContain('Check your email');
+    expect(screenText(t)).toContain(failed.message);
+    expect(findField(t, 'Email').props.value).toBe('jana@example.com');
+    // Signing in is what is left, also after a sign-up: the account is there now.
+    expect(buttonLabels(t)).toContain('Sign in');
+    expect(buttonLabels(t)).not.toContain('Create account');
+  });
+
+  // A browser: the link opened another tab, which is the one that learnt it (#173). This one went on
+  // telling the diver to open a link that is used up.
+  it.each([
+    ['confirmedLate', 'Your email is confirmed, but the link came too late to sign you in. Sign in with your password.'],
+    ['expired', 'That link has expired. Ask for a new one.'],
+    ['notValid', 'That link no longer works. Try signing in with your password, or ask for a new one.'],
+  ] as const)('is done waiting when the link failed in another tab: %s', async (why, sentence) => {
+    const failedSince = useLinkFailedSince as jest.Mock;
+    const before = Date.now();
+    const t = await render(<AccountScreen />);
+    expect(failedSince).toHaveBeenLastCalledWith(null);
+    await fireEvent.changeText(findField(t, 'Email'), 'jana@example.com');
+    await pressControl(t, 'Forgot password?');
+    expect(screenText(t)).toContain('Check your email');
+    // Since before the mail was asked for: it can be read before the answer is.
+    expect(failedSince.mock.lastCall[0]).toBeGreaterThanOrEqual(before);
+
+    failedSince.mockImplementation((since: number | null) => (since === null ? null : why));
+    await t.rerender(<AccountScreen />);
+    expect(screenText(t)).not.toContain('Check your email');
+    expect(screenText(t)).toContain(sentence);
+    expect(findField(t, 'Email').props.value).toBe('jana@example.com');
+    expect(failedSince).toHaveBeenLastCalledWith(null);
+  });
+
+  it('does not go back to *Check your email* when the diver the link signed in signs out', async () => {
+    const t = await render(<AccountScreen />);
+    await fireEvent.changeText(findField(t, 'Email'), 'jana@example.com');
+    await pressControl(t, 'Forgot password?');
+    expect(screenText(t)).toContain('Check your email');
+    stubSession({ session: SESSION });
+    await act(async () => setAuthLinkState({ kind: 'signedIn', adopted: 0, replaced: null }));
+    expect(buttonLabels(t)).toContain('Sign out');
+    stubSession();
+    await act(async () => setAuthLinkState({ kind: 'idle' }));
+    expect(screenText(t)).not.toContain('Check your email');
     expect(findField(t, 'Email')).toBeDefined();
   });
 

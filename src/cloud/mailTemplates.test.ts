@@ -108,15 +108,25 @@ beforeAll(() => {
   Object.assign(globalThis, { window: { ...globalThis.window, location: { origin: 'https://ponor.app' } } });
 });
 
-/** The two subjects as *Applying #14* gives them to paste. */
-function subjectLine(mail: Mail): string {
-  const label = mail === 'confirm' ? 'Confirm sign up:' : 'Reset password:';
-  const line = read('supabase/README.md')
+/** Every line of supabase/README.md that gives a template's subject to paste. */
+function subjectLines(label: string): string[] {
+  const lines = read('supabase/README.md')
     .split('\n')
-    .find((candidate) => candidate.startsWith(label));
-  if (line === undefined) throw new Error(`No "${label}" subject in supabase/README.md`);
-  return line.slice(label.length).trim();
+    .filter((candidate) => candidate.startsWith(label));
+  if (lines.length === 0) throw new Error(`No "${label}" subject in supabase/README.md`);
+  return lines.map((line) => line.slice(label.length).trim());
 }
+
+/** The two subjects as *Applying #14* gives them to paste. */
+const subjectLine = (mail: Mail) => subjectLines(mail === 'confirm' ? 'Confirm sign up:' : 'Reset password:')[0] as string;
+
+// A new password is asked for as a magic link since #176, and builds before it still ask for a reset:
+// one mail, under two of Supabase's templates.
+it('gives the new password’s subject for both of the templates its mail stands under', () => {
+  const given = [...subjectLines('Reset password:'), ...subjectLines('Magic link:')];
+  expect(given.length).toBeGreaterThanOrEqual(3); // both in *Applying #14*, and *Applying #176*'s one
+  expect(new Set(given).size).toBe(1);
+});
 
 describe.each(KINDS)('the %s mail', (mail) => {
   const template = MAILS[mail];

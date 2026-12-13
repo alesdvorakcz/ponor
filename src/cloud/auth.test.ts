@@ -14,6 +14,7 @@ import {
   openAuthLink,
   CONFIRMATION_REDIRECT,
   confirmationRequired,
+  confirmedLate,
   credentialsRejected,
   deleteAccount,
   deleteAccountFailed,
@@ -26,6 +27,7 @@ import {
   keptLogbookRefused,
   messageFor,
   linkExpired,
+  linkNotValid,
   linkFailed,
   mailFailed,
   mailsUsedUp,
@@ -58,15 +60,29 @@ import { FakeSyncServer } from '../testing/fakeSyncServer';
 // What the browser keeps and a phone does not (#173). Its own tests are `newPasswordOwed.web.test.ts`'s
 // and `linkTab.web.test.ts`'s; here it is when each is asked for.
 jest.mock('../platform/newPasswordOwed', () => ({ oweNewPassword: jest.fn(), newPasswordSaved: jest.fn(), forgetNewPassword: jest.fn() }));
-const mockPutBack = jest.fn();
+const mockLinkFailed = jest.fn();
 const mockMarkUsed = jest.fn();
 const mockTakenBack = jest.fn();
 jest.mock('../platform/linkTab', () => ({
-  keepLinkKeys: () => mockPutBack,
+  tellLinkFailed: (why: string) => mockLinkFailed(why),
   markLinkUsed: (url: string) => mockMarkUsed(url),
   forgetTurnedAway: (userId: string) => mockTakenBack(userId),
 }));
-beforeEach(() => jest.clearAllMocks());
+// The keychain, where a phone keeps whose new password it asked for (#176).
+const mockKept = new Map<string, string>();
+jest.mock('./sessionStore', () => ({
+  sessionStore: {
+    getItem: async (key: string) => mockKept.get(key) ?? null,
+    setItem: async (key: string, value: string) => void mockKept.set(key, value),
+    removeItem: async (key: string) => void mockKept.delete(key),
+  },
+}));
+/** Where auth-js keeps the verifier of the mail last asked for. */
+const VERIFIER = 'sb-test-auth-token-code-verifier';
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockKept.clear();
+});
 
 /**
  * **No real sign-in has ever been performed from this tree, and none can be.** There are no
@@ -91,7 +107,7 @@ interface FakeAuth {
   signInWithPassword: jest.Mock;
   signUp: jest.Mock;
   signOut: jest.Mock;
-  resetPasswordForEmail: jest.Mock;
+  signInWithOtp: jest.Mock;
   exchangeCodeForSession: jest.Mock;
   updateUser: jest.Mock;
 }
@@ -104,7 +120,7 @@ function fakeClient(): { client: SupabaseClient; auth: FakeAuth; rpc: jest.Mock 
     signInWithPassword: jest.fn().mockResolvedValue({ data: { session: SESSION, user: USER }, error: null }),
     signUp: jest.fn().mockResolvedValue({ data: { session: null, user: USER }, error: null }),
     signOut: jest.fn().mockResolvedValue({ error: null }),
-    resetPasswordForEmail: jest.fn().mockResolvedValue({ data: {}, error: null }),
+    signInWithOtp: jest.fn().mockResolvedValue({ data: { user: null, session: null }, error: null }),
     exchangeCodeForSession: jest
       .fn()
       .mockResolvedValue({ data: { session: SESSION, user: USER, redirectType: null }, error: null }),
@@ -614,7 +630,7 @@ describe('a mail that can’t go today', () => {
     expect(await authenticate(client, 'signUp', PAIR, UNWIRED)).toEqual({ kind: 'confirmationSent', email: PAIR.email });
     expect(await requestPasswordReset(client, PAIR.email)).toEqual({ kind: 'resetSent', email: PAIR.email });
     expect(auth.signUp).toHaveBeenCalledTimes(1);
-    expect(auth.resetPasswordForEmail).toHaveBeenCalledTimes(1);
+    expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
   });
 
   it('never asks on the way to a sign-in, which needs no mail', async () => {
@@ -632,7 +648,7 @@ describe('a mail that can’t go today', () => {
     expect(await requestPasswordReset(client, '')).toEqual(refused);
     expect(await requestPasswordReset(client, 'ales@example.com')).toEqual(refused);
     expect(rpc).toHaveBeenCalledWith('mail_limit_reached', { p_mail: 'reset' });
-    expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
   });
 
   // The server answered, so it can be reached: what failed there is the mail it was sending (tried
@@ -644,7 +660,7 @@ describe('a mail that can’t go today', () => {
     expect(await authenticate(client, 'signUp', PAIR, UNWIRED)).toEqual({ kind: 'failed', message: mailFailed('confirm') });
     auth.signUp.mockRejectedValueOnce(refusedMail.error);
     expect(await authenticate(client, 'signUp', PAIR, UNWIRED)).toEqual({ kind: 'failed', message: mailFailed('confirm') });
-    auth.resetPasswordForEmail.mockResolvedValueOnce({ data: null, error: new AuthRetryableFetchError('Error sending recovery email', 500) });
+    auth.signInWithOtp.mockResolvedValueOnce({ data: null, error: new AuthRetryableFetchError('Error sending recovery email', 500) });
     expect(await requestPasswordReset(client, PAIR.email)).toEqual({ kind: 'failed', message: mailFailed('reset'), field: 'password' });
   });
 
@@ -653,7 +669,7 @@ describe('a mail that can’t go today', () => {
     const error = new AuthRetryableFetchError('no', status);
     auth.signUp.mockResolvedValueOnce({ data: { user: null, session: null }, error });
     expect(await authenticate(client, 'signUp', PAIR, UNWIRED)).toEqual({ kind: 'failed', message: serverUnreachable() });
-    auth.resetPasswordForEmail.mockResolvedValueOnce({ data: null, error });
+    auth.signInWithOtp.mockResolvedValueOnce({ data: null, error });
     expect(await requestPasswordReset(client, PAIR.email)).toEqual({ kind: 'failed', message: serverUnreachable() });
   });
 
@@ -1137,29 +1153,65 @@ describe('requestPasswordReset', () => {
   it('refuses an empty address under the email row, without asking for a mail', async () => {
     const { client, auth } = fakeClient();
     expect(await requestPasswordReset(client, '  ')).toEqual({ kind: 'failed', message: emailRequired(), field: 'email' });
-    expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
   });
 
   it('asks for the reset mail for the trimmed address, back to the app', async () => {
     const { client, auth } = fakeClient();
     const outcome = await requestPasswordReset(client, '  Ales@Example.com \n');
-    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith('Ales@Example.com', { redirectTo: CONFIRMATION_REDIRECT });
+    // A magic link, and for an account that exists alone: asked for as a reset, its link would stop
+    // working five minutes after this press, however soon the mail is opened (#176).
+    expect(auth.signInWithOtp).toHaveBeenCalledWith({
+      email: 'Ales@Example.com',
+      options: { shouldCreateUser: false, emailRedirectTo: CONFIRMATION_REDIRECT },
+    });
     // The address goes back on screen, so a typo in it is caught by the diver reading it.
     expect(outcome).toEqual({ kind: 'resetSent', email: 'Ales@Example.com' });
   });
 
+  // The server's refusal of a magic link is one and the same for an address that is none and for one
+  // without an account, and the second is not passed on. So the app looks at the first itself (found
+  // in review: a typo was answered with *Check your email*).
+  it.each(['jana', 'jana@', '@example.com', 'jana@example,com', 'jana example.com', 'jana@exa mple.com', 'jana@example..com'])(
+    'says so when %s is no address, and asks for no mail',
+    async (typed) => {
+      const { client, auth } = fakeClient();
+      expect(await requestPasswordReset(client, typed)).toEqual({ kind: 'failed', message: emailMalformed(), field: 'email' });
+      expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['jana@example.com', 'jana.novakova+dives@sub.example.co.uk', "o'neil@example.com", 'jana@xn--hkyrky-ptac70bc.example'])(
+    'takes %s for the address it is',
+    async (typed) => {
+      const { client } = fakeClient();
+      expect(await requestPasswordReset(client, typed)).toEqual({ kind: 'resetSent', email: typed });
+    },
+  );
+
+  // Asked as a reset, the server said nothing about an address nobody has an account at. A magic link
+  // is refused there, and passing that on would tell anybody whose address has one.
+  it('answers an address with no account exactly as one with an account', async () => {
+    const { client, auth } = fakeClient();
+    auth.signInWithOtp.mockResolvedValueOnce({
+      data: { user: null, session: null },
+      error: new AuthApiError('Signups not allowed for otp', 422, 'otp_disabled'),
+    });
+    expect(await requestPasswordReset(client, 'nobody@example.com')).toEqual({ kind: 'resetSent', email: 'nobody@example.com' });
+  });
+
   it('says what went wrong in the app’s own words, and never the server’s', async () => {
     const { client, auth } = fakeClient();
-    auth.resetPasswordForEmail.mockResolvedValueOnce({
+    auth.signInWithOtp.mockResolvedValueOnce({
       data: null,
       error: new AuthApiError('For security purposes…', 429, 'over_email_send_rate_limit'),
     });
     expect(await requestPasswordReset(client, 'a@b.c')).toEqual({ kind: 'failed', message: tooManyTries() });
 
-    auth.resetPasswordForEmail.mockRejectedValueOnce(new AuthRetryableFetchError('Network request failed', 0));
+    auth.signInWithOtp.mockRejectedValueOnce(new AuthRetryableFetchError('Network request failed', 0));
     expect(await requestPasswordReset(client, 'a@b.c')).toEqual({ kind: 'failed', message: serverUnreachable() });
 
-    auth.resetPasswordForEmail.mockResolvedValueOnce({ data: null, error: new AuthApiError('?', 500, 'unexpected_failure') });
+    auth.signInWithOtp.mockResolvedValueOnce({ data: null, error: new AuthApiError('?', 500, 'unexpected_failure') });
     expect(await requestPasswordReset(client, 'a@b.c')).toEqual({ kind: 'failed', message: resetFailed() });
   });
 });
@@ -1226,11 +1278,16 @@ describe('completeAuthLink', () => {
   });
 
   // What Supabase puts on the link when it will not honour it — query or fragment, both seen.
-  it('says an old link has expired, in words, wherever the link carries the error', async () => {
+  // The server says the same of a link past its hour and of one that has done its work, pressed again
+  // or opened ahead of the diver by a mail program that checks links. The second has confirmed the
+  // address, and *Ask for a new one* alone sent that diver to sign up again, for a mail that the server
+  // does not send to an account that is confirmed.
+  it('says an old link no longer works and what to try, wherever the link carries the error', async () => {
     const { client, auth } = fakeClient();
     const expired = 'error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired';
-    expect(await completeAuthLink(client, `ponor://?${expired}`, UNWIRED)).toEqual({ kind: 'failed', message: linkExpired() });
-    expect(await completeAuthLink(client, `ponor://#${expired}`, UNWIRED)).toEqual({ kind: 'failed', message: linkExpired() });
+    expect(await completeAuthLink(client, `ponor://?${expired}`, UNWIRED)).toEqual({ kind: 'failed', message: linkNotValid() });
+    expect(await completeAuthLink(client, `ponor://#${expired}`, UNWIRED)).toEqual({ kind: 'failed', message: linkNotValid() });
+    expect(linkNotValid()).toBe('That link no longer works. Try signing in with your password, or ask for a new one.');
     expect(await completeAuthLink(client, 'ponor://?error=server_error', UNWIRED)).toEqual({ kind: 'failed', message: linkFailed() });
     expect(auth.exchangeCodeForSession).not.toHaveBeenCalled();
   });
@@ -1251,7 +1308,7 @@ describe('completeAuthLink', () => {
       data: { session: null, user: null, redirectType: null },
       error: new AuthApiError('expired', 400, 'flow_state_expired'),
     });
-    expect(await completeAuthLink(client, 'ponor://?code=x', logbook)).toEqual({ kind: 'failed', message: linkExpired() });
+    expect(await completeAuthLink(client, 'ponor://?code=x', logbook)).toEqual({ kind: 'failed', message: confirmedLate(), confirmed: true });
 
     auth.exchangeCodeForSession.mockRejectedValueOnce(new AuthRetryableFetchError('Network request failed', 0));
     expect(await completeAuthLink(client, 'ponor://?code=x', logbook)).toEqual({ kind: 'failed', message: serverUnreachable() });
@@ -1289,22 +1346,240 @@ describe('openAuthLink', () => {
       data: { session: null, user: null, redirectType: null },
       error: new AuthRetryableFetchError('Load failed', 0),
     });
+    Object.assign(auth, { storageKey: 'sb-test-auth-token' });
+    mockKept.set(VERIFIER, '"v"');
+    auth.exchangeCodeForSession.mockReset().mockImplementationOnce(async () => {
+      mockKept.delete(VERIFIER);
+      return { data: { session: null, user: null, redirectType: null }, error: new AuthRetryableFetchError('Load failed', 0) };
+    });
     expect(await openAuthLink(client, 'https://ponor.app/?code=x')).toEqual({ kind: 'failed', message: serverUnreachable(), used: false });
-    expect(mockPutBack).toHaveBeenCalledTimes(1);
+    expect(mockKept.get(VERIFIER)).toBe('"v"');
     expect(mockMarkUsed).not.toHaveBeenCalled();
+    expect(mockLinkFailed).not.toHaveBeenCalled();
   });
 
   it('says a link is used up when the server refused it', async () => {
     const { client, auth } = fakeClient();
     auth.exchangeCodeForSession.mockResolvedValueOnce({
       data: { session: null, user: null, redirectType: null },
-      error: new AuthApiError('expired', 400, 'flow_state_expired'),
+      error: new AuthApiError('gone', 404, 'flow_state_not_found'),
     });
-    expect(await openAuthLink(client, 'https://ponor.app/?code=x')).toEqual({ kind: 'failed', message: linkExpired(), used: true });
-    expect(await openAuthLink(client, 'https://ponor.app/?error_code=otp_expired')).toEqual({ kind: 'failed', message: linkExpired(), used: true });
-    expect(mockPutBack).not.toHaveBeenCalled();
+    expect(await openAuthLink(client, 'https://ponor.app/?code=x')).toEqual({ kind: 'failed', message: linkFailed(), used: true });
+    expect(await openAuthLink(client, 'https://ponor.app/?error_code=otp_expired')).toEqual({ kind: 'failed', message: linkNotValid(), used: true });
+    // The browser's other tab, waiting for this mail, learns of it too.
+    expect(mockLinkFailed.mock.calls).toEqual([['unusable'], ['notValid']]);
     await openAuthLink(client, 'https://ponor.app/?code=good');
     expect(mockMarkUsed.mock.calls.map(([url]) => url)).toEqual(['https://ponor.app/?code=x', 'https://ponor.app/?error_code=otp_expired', 'https://ponor.app/?code=good']);
+  });
+});
+
+/**
+ * A magic link signs in and says nothing of a password, so the phone remembers whose it asked for (#176).
+ */
+describe('a link asked for with *Forgot password?*', () => {
+  const JANA = { access_token: 'fake', user: { id: 'u1', email: 'jana@example.com' } };
+  const signsIn = (auth: FakeAuth, session = JANA) =>
+    auth.exchangeCodeForSession.mockResolvedValueOnce({ data: { session, user: session.user, redirectType: null }, error: null });
+
+  it('is for a new password, once', async () => {
+    const { client, auth } = fakeClient();
+    await requestPasswordReset(client, 'Jana@Example.com');
+    signsIn(auth);
+    expect(await openAuthLink(client, 'ponor://?code=m-1')).toMatchObject({ kind: 'opened', recovery: true });
+    signsIn(auth);
+    expect(await openAuthLink(client, 'ponor://?code=c-2')).toMatchObject({ kind: 'opened', recovery: false });
+  });
+
+  it('is not what another account’s link is for', async () => {
+    const { client, auth } = fakeClient();
+    await requestPasswordReset(client, 'petr@example.com');
+    signsIn(auth);
+    expect(await openAuthLink(client, 'ponor://?code=c-1')).toMatchObject({ kind: 'opened', recovery: false });
+  });
+
+  it('is settled by signing in with a password, by a new account, and by signing out', async () => {
+    const { client, auth } = fakeClient();
+    const { logbook } = wiredLogbook();
+    const acts = [
+      () => authenticate(client, 'signIn', { email: 'jana@example.com', password: 'x' }, logbook),
+      () => authenticate(client, 'signUp', { email: 'new@example.com', password: 'x' }, logbook),
+      () => endSession(client, logbook),
+    ];
+    for (const act of acts) {
+      await requestPasswordReset(client, 'jana@example.com');
+      await act();
+      signsIn(auth);
+      expect(await openAuthLink(client, 'ponor://?code=c-1')).toMatchObject({ kind: 'opened', recovery: false });
+    }
+  });
+
+  // The mail can be read before its request has answered, and an iPhone puts the tab that asked to
+  // sleep meanwhile.
+  it('is known before the server has answered', async () => {
+    const { client, auth } = fakeClient();
+    let keptThen: string[] = [];
+    auth.signInWithOtp.mockImplementationOnce(async () => {
+      keptThen = [...mockKept.values()];
+      return { data: { user: null, session: null }, error: null };
+    });
+    await requestPasswordReset(client, 'jana@example.com');
+    expect(keptThen).toEqual(['jana@example.com']);
+  });
+
+  it('is not waited for at an address with no account', async () => {
+    const { client, auth } = fakeClient();
+    auth.signInWithOtp.mockResolvedValueOnce({ data: { user: null, session: null }, error: new AuthApiError('no', 422, 'otp_disabled') });
+    await requestPasswordReset(client, 'jana@example.com');
+    expect(mockKept.has('ponor-reset-asked')).toBe(false);
+  });
+
+  // Before the address is confirmed, the server drops the sign-up's password as it is asked for a new
+  // one, and takes no other from a second sign-up. Whatever link then signs the diver in, they have
+  // no password until they choose one.
+  it('stays asked for when the same address signs up once more', async () => {
+    const { client, auth } = fakeClient();
+    const { logbook } = wiredLogbook();
+    await requestPasswordReset(client, 'jana@example.com');
+    await authenticate(client, 'signUp', { email: ' Jana@Example.com', password: 'x' }, logbook);
+    signsIn(auth);
+    expect(await openAuthLink(client, 'ponor://?code=c-1')).toMatchObject({ kind: 'opened', recovery: true });
+  });
+
+  it('stays asked for when the mail could not go, and then no link sends the diver to a password they do not have', async () => {
+    const { client, auth } = fakeClient();
+    auth.signInWithOtp.mockResolvedValueOnce({ data: null, error: new AuthApiError('wait', 429, 'over_email_send_rate_limit') });
+    expect((await requestPasswordReset(client, 'jana@example.com')).kind).toBe('failed');
+    auth.exchangeCodeForSession.mockResolvedValueOnce({
+      data: { session: null, user: null, redirectType: null },
+      error: new AuthApiError('no verifier', 400, 'pkce_code_verifier_not_found'),
+    });
+    expect(await openAuthLink(client, 'ponor://?code=c-1')).toEqual({ kind: 'failed', message: linkExpired(), used: true });
+  });
+
+  /** A request that is refused, with auth-js's verifier written over and then deleted, as it does. */
+  async function refusedFor(email: string, error: Error) {
+    const { client, auth } = fakeClient();
+    Object.assign(auth, { storageKey: 'sb-test-auth-token' });
+    auth.signInWithOtp.mockImplementationOnce(async () => {
+      mockKept.delete(VERIFIER);
+      return { data: { user: null, session: null }, error };
+    });
+    await requestPasswordReset(client, email);
+  }
+  const WAIT = new AuthApiError('wait', 429, 'over_email_send_rate_limit');
+  const NO_ACCOUNT = new AuthApiError('no', 422, 'otp_disabled');
+  const OFFLINE = new AuthRetryableFetchError('Failed to fetch', 0);
+
+  // Found in review: a press that came to nothing killed the link already on its way, a typo that
+  // happens to be an address among them.
+  it.each([
+    ['pressed for an address with no account', 'jama@example.com', NO_ACCOUNT],
+    ['pressed for another account too soon', 'petr@example.com', WAIT],
+    ['pressed with no signal', 'petr@example.com', OFFLINE],
+  ])('outlives another press that is refused: %s', async (_what, email, error) => {
+    const { client } = fakeClient();
+    await requestPasswordReset(client, 'jana@example.com');
+    mockKept.set(VERIFIER, '"first"');
+    await refusedFor(email, error);
+    expect(mockKept.get(VERIFIER)).toBe('"first"');
+    expect([...mockKept.values()]).toContain('jana@example.com');
+  });
+
+  // Seen against the real server: it writes the second request down before it refuses it, and then
+  // checks the first mail's link against the second. So the second is not sent.
+  it.each([null, NO_ACCOUNT])('is not asked for twice within the minute, and says to wait, account or none: %s', async (error) => {
+    const { client, auth } = fakeClient();
+    auth.signInWithOtp.mockResolvedValueOnce({ data: { user: null, session: null }, error });
+    expect((await requestPasswordReset(client, 'jana@example.com')).kind).toBe('resetSent');
+    const kept = new Map(mockKept);
+    expect(await requestPasswordReset(client, 'Jana@example.com')).toEqual({ kind: 'failed', message: tooManyTries() });
+    expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
+    expect(mockKept).toEqual(kept);
+    // Another address is another matter.
+    expect((await requestPasswordReset(client, 'petr@example.com')).kind).toBe('resetSent');
+  });
+
+  it('can be asked for again at once when the mail did not go', async () => {
+    const { client, auth } = fakeClient();
+    auth.signInWithOtp.mockResolvedValueOnce({ data: null, error: OFFLINE });
+    expect((await requestPasswordReset(client, 'jana@example.com')).kind).toBe('failed');
+    expect((await requestPasswordReset(client, 'jana@example.com')).kind).toBe('resetSent');
+  });
+
+  // Nothing reached the server, so nothing about the account has changed, and a sign-up with the same
+  // address that follows is an ordinary one.
+  it('is not asked for by a press the server never heard of', async () => {
+    await refusedFor('jana@example.com', OFFLINE);
+    expect(mockKept.size).toBe(0);
+  });
+
+  it.each([WAIT, new AuthRetryableFetchError('Error sending magic link email', 500)])('is asked for by one it refused after all: %s', async (error) => {
+    await refusedFor('jana@example.com', error);
+    expect([...mockKept.values()]).toEqual(['jana@example.com']);
+  });
+
+  it('keeps the link of a sign-up alive when a second one is refused', async () => {
+    const { client, auth } = fakeClient();
+    Object.assign(auth, { storageKey: 'sb-test-auth-token' });
+    mockKept.set(VERIFIER, '"first"');
+    auth.signUp.mockImplementationOnce(async () => {
+      mockKept.delete(VERIFIER);
+      return { data: { session: null, user: null }, error: WAIT };
+    });
+    await authenticate(client, 'signUp', { email: 'jana@example.com', password: 'x' }, wiredLogbook().logbook);
+    expect(mockKept.get(VERIFIER)).toBe('"first"');
+  });
+
+  // An error the server wrote into the address is read by the same rule as one it answers.
+  // And never to sign in: this diver has no password to do it with.
+  it.each(['flow_state_not_found', 'otp_expired'])('says to ask again whatever the address says went wrong: %s', async (code) => {
+    const { client } = fakeClient();
+    await requestPasswordReset(client, 'jana@example.com');
+    expect(await openAuthLink(client, `ponor://?error=server_error&error_code=${code}`)).toEqual({ kind: 'failed', message: linkExpired(), used: true });
+    expect(mockLinkFailed.mock.calls).toEqual([['expired']]);
+  });
+
+  it('has run out when it comes too late, and says to ask again', async () => {
+    const { client, auth } = fakeClient();
+    await requestPasswordReset(client, 'jana@example.com');
+    auth.exchangeCodeForSession.mockResolvedValueOnce({
+      data: { session: null, user: null, redirectType: null },
+      error: new AuthApiError('expired', 400, 'flow_state_expired'),
+    });
+    expect(await openAuthLink(client, 'ponor://?code=m-1')).toEqual({ kind: 'failed', message: linkExpired(), used: true });
+  });
+});
+
+/**
+ * The server confirms the address as it makes the code, and only the code then runs out, five minutes
+ * after the sign-up (#176). *Ask for a new one* sent the diver after a mail they do not need.
+ */
+describe('a confirmation link pressed too late', () => {
+  // auth-js marks the verifier of a reset, which is all that tells a mail asked for before #176 apart
+  // once its code has run out. The exchange deletes it.
+  it('is not what a reset asked for by an older build is', async () => {
+    const { client, auth } = fakeClient();
+    Object.assign(auth, { storageKey: 'sb-test-auth-token' });
+    mockKept.set('sb-test-auth-token-code-verifier', JSON.stringify('v3rifier/recovery'));
+    auth.exchangeCodeForSession.mockImplementationOnce(async () => {
+      mockKept.clear();
+      return { data: { session: null, user: null, redirectType: null }, error: new AuthApiError('expired', 400, 'flow_state_expired') };
+    });
+    expect(await openAuthLink(client, 'ponor://?code=r-1')).toEqual({ kind: 'failed', message: linkExpired(), used: true });
+  });
+
+  it('says that the address is confirmed and to sign in with the password', async () => {
+    const { client, auth } = fakeClient();
+    const { logbook, claim } = wiredLogbook();
+    auth.exchangeCodeForSession.mockResolvedValue({
+      data: { session: null, user: null, redirectType: null },
+      error: new AuthApiError('expired', 400, 'flow_state_expired'),
+    });
+    expect(await openAuthLink(client, 'ponor://?code=c-1')).toEqual({ kind: 'failed', message: confirmedLate(), used: true, confirmed: true });
+    expect(await completeAuthLink(client, 'ponor://?code=c-1', logbook)).toEqual({ kind: 'failed', message: confirmedLate(), confirmed: true });
+    expect(mockLinkFailed).toHaveBeenCalledWith('confirmedLate');
+    expect(confirmedLate()).toBe('Your email is confirmed, but the link came too late to sign you in. Sign in with your password.');
+    expect(claim).not.toHaveBeenCalled();
   });
 });
 

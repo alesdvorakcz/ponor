@@ -78,7 +78,7 @@ export function OpenElsewhere({ scheme }: { scheme: ColorScheme }) {
       if (turnedAwaySince(opened.session.user.id, since)) forgetNewPassword(opened.session.user.id);
       setAccount({ id: opened.session.user.id, since });
       setAuthLinkState({ kind: opened.recovery ? 'recovery' : 'signedIn', adopted: 0, replaced: null });
-    } else setAuthLinkState(opened.kind === 'failed' ? { kind: 'failed', message: opened.message } : { kind: 'idle' });
+    } else setAuthLinkState(opened.kind === 'failed' ? { kind: 'failed', message: opened.message, confirmed: opened.confirmed } : { kind: 'idle' });
   }, []);
 
   useEffect(() => {
@@ -155,12 +155,15 @@ export function OpenElsewhere({ scheme }: { scheme: ColorScheme }) {
     );
   }
   if (link.kind === 'failed') {
+    // A late confirmation does not say whose address it was, so it names nobody, signed in or not.
+    const late = link.confirmed === true;
+    const usedUp = !late && session !== null;
     return (
       <MailLinkPage
         scheme={scheme}
-        title={t('linkPage.failed')}
-        sub={session === null ? link.message : t('linkPage.usedSignedIn')}
-        email={email}
+        title={t(late ? 'linkPage.confirmed' : 'linkPage.failed')}
+        sub={usedUp ? t('linkPage.usedSignedIn') : link.message}
+        email={usedUp ? email : undefined}
         elsewhere
       />
     );

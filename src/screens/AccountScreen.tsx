@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -24,6 +24,7 @@ import {
   endSession,
   keptLogbookRefused,
   linkExpired,
+  linkFailure,
   requestPasswordReset,
   type AuthMode,
   type CredentialField,
@@ -40,6 +41,7 @@ import type { LogbookOwner } from '../db/syncState';
 import { t, useT, type TranslationKey } from '../i18n';
 import { backToSettings } from '../navigation/leaveScreen';
 import { confirmDestructive } from '../platform/confirmDestructive';
+import { useLinkFailedSince } from '../platform/linkTab';
 import { resolveScheme } from '../theme/resolve';
 import { type ColorScheme } from '../theme/tokens';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
@@ -376,11 +378,25 @@ export default function AccountScreen() {
   // The address a reset mail went to — the reset's own "check your email" state, the
   // confirmation's twin.
   const [resetSentTo, setResetSentTo] = useState<string | null>(null);
-  // A refusal (#115) is the answer to the mail this screen was waiting for, so it is done waiting: the
-  // sentence and the way out stand over the form, which *Check your email* would hide (#173).
-  if (link.kind === 'refused' && (confirmationSentTo !== null || resetSentTo !== null)) {
+  // A browser's link opens another tab, and only that one learns when it signs nobody in. While this
+  // screen waits for its mail it listens for that, since before the mail was asked for: on an iPhone
+  // the link can be pressed before this tab has woken to hear that the mail went (#176).
+  const [askedAt, setAskedAt] = useState(0);
+  const waiting = confirmationSentTo !== null || resetSentTo !== null;
+  const failedElsewhere = useLinkFailedSince(waiting ? askedAt : null);
+  useEffect(() => {
+    if (failedElsewhere !== null) setAuthLinkState({ kind: 'failed', ...linkFailure(failedElsewhere) });
+  }, [failedElsewhere]);
+  // The link has answered, so this screen is done waiting for its mail: signed in, here or in a
+  // browser's other tab, or with a sentence that stands over the form, which *Check your email* would
+  // hide (#173, #176). It must not come back either, once the diver signs out again. A browser's
+  // alone in practice: on a phone the link opens this screen anew.
+  const mailAnswered = session !== null || link.kind === 'failed' || link.kind === 'refused';
+  if (mailAnswered && waiting) {
     setConfirmationSentTo(null);
     setResetSentTo(null);
+    // Whoever this screen asked a mail for has an account now, so what is left is to sign in.
+    setMode('signIn');
   }
   // True while New account has a card in place of its form (#14): today's mails are used up, so no
   // account could be confirmed. When it turns, and why a form in use is never taken, is the hook's;
@@ -428,6 +444,7 @@ export default function AccountScreen() {
    * form's, except for the way out, which always signs in: a refused sign-up made the account.
    */
   const attempt = async (removed: LogbookOwner | null, as: AuthMode = mode) => {
+    const asked = Date.now();
     const outcome = await authenticate(client, as, { email, password }, localLogbook);
     if (outcome.kind === 'failed') {
       setNote({ message: outcome.message, field: outcome.field });
@@ -446,6 +463,7 @@ export default function AccountScreen() {
     // is in this variable still in it.
     setPassword('');
     if (outcome.kind === 'confirmationSent') {
+      setAskedAt(asked);
       setConfirmationSentTo(outcome.email);
       return;
     }
@@ -550,6 +568,7 @@ export default function AccountScreen() {
     setRunning('forgot');
     setNote(null);
     forgetFailedLink();
+    const asked = Date.now();
     try {
       const outcome = await requestPasswordReset(client, email);
       if (outcome.kind === 'failed') {
@@ -557,6 +576,7 @@ export default function AccountScreen() {
         return;
       }
       setPassword('');
+      setAskedAt(asked);
       setResetSentTo(outcome.email);
     } finally {
       busyRef.current = false;
@@ -755,8 +775,8 @@ export default function AccountScreen() {
 
   if (resetSentTo !== null) {
     // The reset's own "check your email" — the confirmation state's twin, with the address shown
-    // back for the same reason. Supabase answers an address with no account exactly as it
-    // answers one with an account, so the sentence promises only what the app knows.
+    // back for the same reason. An address with no account is answered here as one with an account is
+    // (`requestPasswordReset`, cloud/auth.ts), so the sentence promises only what the app may say.
     return (
       <MailSent
         styles={styles}

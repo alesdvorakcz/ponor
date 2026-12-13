@@ -2471,6 +2471,10 @@ export const en = {
       mailFailedSignUp: 'Couldn’t send the email just now. The account wasn’t created; try again later.',
       mailFailedReset: 'Couldn’t send the email just now. Try again later.',
       linkExpired: 'That link has expired. Ask for a new one.',
+      /** #176: past its hour, or used already, which the server does not tell apart. */
+      linkNotValid: 'That link no longer works. Try signing in with your password, or ask for a new one.',
+      /** #176: a confirmation link confirms the address even when it is too late to sign in with. */
+      confirmedLate: 'Your email is confirmed, but the link came too late to sign you in. Sign in with your password.',
       linkFailed: 'That link can’t be used on this phone. Sign in with your email and password instead.',
       /** #115: the phone keeps another account's logbook with rows it has not sent. */
       keptLogbookRefused_one:

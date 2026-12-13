@@ -17,7 +17,8 @@ import type { LogbookOwner } from '../db/syncState';
  *   `replaced` whose logbook was erased to make room (#115), if any.
  * - `recovery` — a reset link signed the diver in, and what they came for is a new password.
  * - `passwordChanged` — that new password was saved; `replaced` as for a sign-in, when there is one.
- * - `failed` — the link could not be used; `message` is the app's own sentence.
+ * - `failed` — the link could not be used; `message` is the app's own sentence. `confirmed` when it
+ *   came too late to sign in but confirmed the address (#176).
  * - `refused` — the link's sign-in was ended again, because the phone keeps another account's
  *   logbook with rows it has not sent (#115); the account screen says so, from `previous` and
  *   `pending`, and offers the way out. `email` is the address of the account turned away, for the
@@ -38,7 +39,7 @@ export type AuthLinkState =
   | { readonly kind: 'signedIn'; readonly adopted: number; readonly replaced: LogbookOwner | null }
   | { readonly kind: 'recovery'; readonly adopted: number; readonly replaced: LogbookOwner | null }
   | { readonly kind: 'passwordChanged'; readonly replaced?: LogbookOwner }
-  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'failed'; readonly message: string; readonly confirmed?: true }
   | { readonly kind: 'replaced'; readonly previous: LogbookOwner }
   | {
       readonly kind: 'refused';

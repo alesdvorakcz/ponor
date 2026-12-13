@@ -52,7 +52,9 @@ summary that links to it; what to paste, and the one line that makes the owner t
 a guest's phone yes or no when it asks whether one can still go today, and warns the admin; file 12's morning
 summary gains yesterday's count. What to set up, what to paste and in which order is
 [Applying #14](#applying-14-to-a-project-that-already-has-files-113). The two mails themselves are
-`mail/confirm.html` and `mail/reset.html` here.
+`mail/confirm.html` and `mail/reset.html` here. \#176 asks for a new password as a magic link, so the
+second stands under one more template:
+[Applying #176](#applying-176-to-a-project-that-already-has-14s-mails).
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -1827,13 +1829,15 @@ key as the password (step 5), sender `support@ponor.app`, name `Ponor`. Then *Ra
 Supabase puts 30 there when SMTP is switched on, and the app would then say *wait a minute* on a day with mails
 to spare.
 
-**7. The two templates** (*Authentication → Emails → Templates*), after the merge and the web app's deploy, which
-serves their picture: the whole of `mail/confirm.html` into *Confirm sign up* and the whole of `mail/reset.html`
-into *Reset password*, with these subjects:
+**7. The templates** (*Authentication → Emails → Templates*), after the merge and the web app's deploy, which
+serves their picture: the whole of `mail/confirm.html` into *Confirm sign up*, and the whole of `mail/reset.html`
+into *Reset password* and into *Magic link* ([#176](#applying-176-to-a-project-that-already-has-14s-mails)), with
+these subjects:
 
 ```text
 Confirm sign up:  {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/?lang=cs" }}Potvrďte svůj e-mail pro Ponor{{ else }}Confirm your email for Ponor{{ end }}
 Reset password:   {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/?lang=cs" }}Nové heslo do Ponoru{{ else }}Choose a new Ponor password{{ end }}
+Magic link:       {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/?lang=cs" }}Nové heslo do Ponoru{{ else }}Choose a new Ponor password{{ end }}
 ```
 
 The editor keeps its own copy: a later change to either file is pasted again.
@@ -1876,6 +1880,39 @@ subject and the text followed the redirect, both links came back and signed in, 
 and no count, and with the count broken or locked a sign-up still went through. What neither can settle is
 whether the hosted auth server reports a refused mail or sends in the background, where a refused one reads as
 sent; nothing here rests on it, because the app asks before it sends.
+
+### Applying #176 to a project that already has #14's mails
+
+\#176 makes a new password's link last. The auth server lets a reset's link go stale five minutes after the press
+that asked for the mail, so the app asks for a *magic link* instead, whose five minutes start when the link is
+pressed. The mail is the same one, so it has to stand under that template too. No SQL, and two steps, **before the
+web app with #176 goes out, which is at the merge**:
+
+**1. The template** (*Authentication → Emails → Templates → Magic link*, *Magic link or OTP* in Supabase's
+docs; `https://supabase.com/dashboard/project/_/auth/templates`): the whole of `mail/reset.html` as the
+body, and this subject:
+
+```text
+Magic link: {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/?lang=cs" }}Nové heslo do Ponoru{{ else }}Choose a new Ponor password{{ end }}
+```
+
+*Reset password* stays as it is: builds before #176 ask for it, the phone's until a new one is installed.
+
+**2. One switch to look at** (*Authentication → Sign In / Providers → Email*): the switch that asks for the
+current password when a password is changed (*Require current password when changing password* in Supabase's docs),
+if the project shows it, is **off**. The server waives it for a reset and not for a magic link, so with
+it on the form would refuse every new password.
+
+**Then one for real**: *Forgot password?*, a wait of more than five minutes, the link. It ends on the form for a new
+password. How long the link lasts is *Email OTP Expiration* in the same place, an hour unless it was changed.
+
+**Without step 1** nothing breaks: the mail comes as Supabase's own plain *Magic Link* one, in English, and its link
+leads to the form all the same.
+
+**Tried on Supabase's own auth server** in a container (`supabase/gotrue` v2.199.0), with this directory's mails as
+its templates: the links pressed at once, after six minutes and after fifty-five led to the form and the new password
+signed in; without the verifier of the device that asked, the same link signed nobody in; an address with no account
+got no mail; and a build from before #176 went on getting its *Reset password* mail.
 
 ### Marking a project as a test project
 

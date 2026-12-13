@@ -138,6 +138,24 @@ describe('opened by a mail’s link (#173)', () => {
     expect(linkPage()).toEqual({ showing: true, holding: false });
   });
 
+  it('says the address is confirmed when the link came too late to sign in (#176)', async () => {
+    const message = 'Your email is confirmed, but the link came too late to sign you in. Sign in with your password.';
+    open.mockResolvedValue({ kind: 'failed', message, used: true, confirmed: true });
+    const t = await show(LINK);
+    says(t, 'Email confirmed', message, WHERE);
+    expect(t.queryByText('That link doesn’t work')).toBeNull();
+  });
+
+  // Nobody knows whose the link was, so it is not said to be the account signed in next door.
+  it('says the same, and names no account, while somebody is signed in (#176)', async () => {
+    const message = 'Your email is confirmed, but the link came too late to sign you in. Sign in with your password.';
+    open.mockResolvedValue({ kind: 'failed', message, used: true, confirmed: true });
+    signedInAs(PETR);
+    const t = await show(LINK);
+    says(t, 'Email confirmed', message, WHERE);
+    expect(t.queryByText('petr@example.com')).toBeNull();
+  });
+
   // Nothing is used up, so the link stays in the address: this page tries it again, and so does the
   // app if the logbook comes to this tab first.
   it('keeps a link the server never answered about, and tries it again on request', async () => {
