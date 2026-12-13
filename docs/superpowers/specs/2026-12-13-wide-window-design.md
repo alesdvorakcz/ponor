@@ -23,7 +23,7 @@ does not look like the designs. An iPad held sideways has the same trouble.
 ## Non-goals
 
 - Filters, a new search (#165), a new structure for Settings (#163), the words *on this phone* (#140).
-- A button that folds the rail, and the wider rail and list strip 16 draws from 2,200.
+- The wider rail and list strip 16 draws from 2,200, and the wider list strip 17 draws beside a folded rail.
 - Android tablets. The same code serves them, and Android 16 turns an app on a large screen whatever its orientation lock
   says (the build targets SDK 36), so one would get the rail. Nothing here is checked on one; that belongs to the first
   Android build.
@@ -65,7 +65,7 @@ whether this is a browser, it answers
 |---|---|---|
 | **wide** (list beside dive, cards, the two-sided empty logbook) | width ≥ 900 | width ≥ 900 |
 | **rail: none** | width < 900 | width < 900, or not wider than tall |
-| **rail: narrow**, 72 | 900–1,099 | the same, when wider than tall |
+| **rail: narrow**, 72 | 900–1,099, or folded by hand | the same, when wider than tall |
 | **rail: full**, 220 | ≥ 1,100 | the same, when wider than tall |
 
 So a 13″ iPad upright (1,032 wide) is wide and has no rail: the list beside the dive under the system's bar, as today.
@@ -74,8 +74,8 @@ So a 13″ iPad upright (1,032 wide) is wide and has no rail: the list beside th
 answers it. **Two columns start at a pane of 880 in a wide window**, one number for Stats and the dive, and grow to 924 and
 912. 880 is what a full rail leaves at 1,100, and that is the point: the pane shrinks by 148 there, and with a higher line
 the second column would come at 996, go at 1,100 and come back at 1,144. So it comes once, at a window of 952, and beside the
-list at 1,472. (A window of 880–899 has a pane that size and no rail, but it is not wide, so it keeps the phone's one
-column.)
+list at 1,472 (1,324 with the rail folded). (A window of 880–899 has a pane that size and no rail, but it is not wide, so it
+keeps the phone's one column.)
 
 Every screen asks these functions, never `useWindowDimensions` with a number of its own.
 
@@ -89,7 +89,15 @@ whether or not the rail is drawn, which is what keeps every screen mounted throu
 at the foot as the one inverted button. The open tab's row stands on `surface` in `fg`; the rest are `fgMuted`. Narrow: the
 glyphs alone, *P*, and a plus, each still 48 and each still named to a screen reader. Glyphs and words come from
 `navigation/tabs.ts`; the button says the form's own title (*New dive*, *Nový ponor*). The styles are the admin rail's
-(`adminRail…`) under names both use. No new word, no new colour.
+(`adminRail…`) under names both use. No new word to read, no new colour.
+
+**Folding** (the owner's call, 2026-12-13, while this was being built; it replaces *a button that folds the rail* among the
+non-goals). From 1,100, where the whole rail fits, a control in the rail's head folds it to the 72 of glyphs and back: the
+glyph of strips 15 and 17, beside *Ponor* and, folded, under the *P*, on a 48 square (§0.5) where the canvas has 44. The page
+takes the 148 at once, with no animation. The choice is this device's, in the local `settings` table, and is read before
+anything is drawn, so the rail never opens wide and folds itself; a window with no fold to offer waits for nothing. Under
+1,100 there is no control, because there is nothing to choose. Its two names are spoken only: *Collapse the menu* / *Expand
+the menu*, *Sbalit menu* / *Rozbalit menu*.
 
 **Which row is marked.** The tab the page was opened from: the open tab of the `(tabs)` route under the pushed pages. When
 there is none under them (a link, a reload in a browser), the page's own family says: a dive and search are Dives; a site, a
@@ -125,9 +133,9 @@ inside a picker (`pick/position`, and the place pickers' *Map*) keeps to the col
 
 **Dives.** The list is 372 (360 today; the admin's list keeps 360, so the two stop sharing one style). Beside it stands the
 open dive: the one that was pressed, or, until one is, the first row of the list. *Select a dive to see its details* goes,
-with its words in both languages. The open dive's row stands on `surface` and says it is selected to a screen reader.
-When the open dive goes from the list, deleted here or by a
-sync, the one under it opens, or the one above when it was the last. The capsule keeps search, and loses its + while the rail is there.
+with its words in both languages. The open dive's row stands on `surface` and says it is selected to a screen reader. When
+the open dive goes from the list, deleted here or by a sync, the one under it opens, or the one above when it was the last.
+The capsule keeps search, and loses its + while the rail is there.
 
 *Turning.* The list and the dive stand in one tree that the window only rearranges, so neither remounts and the list keeps
 its place; today `wide` returns a differently nested tree and both would. When the window stops being wide, a dive that was
