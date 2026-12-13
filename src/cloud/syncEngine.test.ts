@@ -13,16 +13,23 @@ import {
 import { syncState } from '../db/schema';
 import { createTestDb, type TestDb } from '../db/testDb';
 import { fakeSupabaseClient, FakeSyncServer } from '../testing/fakeSyncServer';
+import { tellTurnedAway } from '../platform/linkTab';
+import { forgetNewPassword } from '../platform/newPasswordOwed';
+import { authLinkState } from './authLinkState';
 import { createLocalLogbook } from './localLogbook';
 import { countUnsyncedRows, PULL_PAGE_SIZE, PUSH_RPC } from './sync';
 import {
   createSyncEngine,
   RETRY_CEILING_MS,
   RETRY_FIRST_MS,
+  sayRefused,
   SAVE_DEBOUNCE_MS,
   syncEngine,
   type SyncEngine,
 } from './syncEngine';
+
+jest.mock('../platform/linkTab', () => ({ ...jest.requireActual('../platform/linkTab'), tellTurnedAway: jest.fn() }));
+jest.mock('../platform/newPasswordOwed', () => ({ ...jest.requireActual('../platform/newPasswordOwed'), forgetNewPassword: jest.fn() }));
 
 /** A download that starts at the beginning (#76). */
 const FROM_NOTHING = { last_pulled_at: null, page_size: PULL_PAGE_SIZE, page_after: null };
@@ -864,6 +871,15 @@ describe('whose logbook a cycle runs for (#115)', () => {
     expect(server.signOuts).toBe(1);
     expect(await listDives(db)).toHaveLength(2);
     expect(await getLogbookOwner(db)).toEqual(JANA);
+  });
+
+  // In a browser the sign-in may have been made by another tab, which a mail's link opened (#173). The
+  // session's end reaches it by itself; why it ended has to be said.
+  it('tells the account screen, and the browser’s other tabs, that it turned the account away', () => {
+    sayRefused({ previous: JANA, pending: 1, email: 'petr@example.com' });
+    expect(authLinkState()).toEqual({ kind: 'refused', previous: JANA, pending: 1, email: 'petr@example.com', recovery: false });
+    expect(tellTurnedAway).toHaveBeenCalledTimes(1);
+    expect(forgetNewPassword).toHaveBeenCalledTimes(1);
   });
 
   it('erases a logbook that is all in its own account, and downloads the new account’s', async () => {

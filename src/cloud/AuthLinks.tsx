@@ -2,9 +2,9 @@ import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 
-import { onLinkFromOtherTab } from '../platform/tabLinks';
 import { completeAuthLink, isAuthLink } from './auth';
 import { setAuthLinkState } from './authLinkState';
+import { linkPage } from './linkPage';
 import { localLogbook } from './localLogbook';
 import { cloud } from './supabase';
 
@@ -17,8 +17,9 @@ import { cloud } from './supabase';
  * **In a browser the mails come back to the page's own address** (`authRedirect.web.ts`, #26), and
  * the same reading serves: the link the page was opened with is the page's address, code and all,
  * and the move to the account screen takes the code out of the address bar, so a reload does not
- * spend it twice. A link that opened a second tab, while this one holds the logbook, is handed
- * over here instead (`platform/tabLinks.web.ts`).
+ * spend it twice. A link that opened a second tab, while another holds the logbook, is used by that
+ * tab without this component (`components/OpenElsewhere.tsx`, #173). If the logbook comes to it
+ * later, this mounts there with nothing left to use, and only takes the diver to the account screen.
  *
  * Mounted once at the root (app/_layout.tsx), beside `SyncTriggers`, and draws nothing. It reads
  * the link the app was opened with and every link that arrives while it runs, ignores all but
@@ -51,15 +52,14 @@ export function AuthLinks() {
       });
     };
 
-    void Linking.getInitialURL().then(take);
+    void Linking.getInitialURL().then((url) => {
+      if (live && linkPage().showing) router.navigate('/account');
+      take(url);
+    });
     const subscription = Linking.addEventListener('url', ({ url }) => take(url));
-    // A browser's second tab, opened by a mail link while this tab holds the logbook, hands the
-    // link here (`components/OpenElsewhere.tsx`, `platform/tabLinks.web.ts`). Never on a phone.
-    const stopTabLinks = onLinkFromOtherTab(take);
     return () => {
       live = false;
       subscription.remove();
-      stopTabLinks();
     };
   }, []);
 

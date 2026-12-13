@@ -448,8 +448,23 @@ export const en = {
       gear: "Couldn't load your gear. Try again.",
       /** A second browser tab, while the first holds the logbook (`db/client.web.ts`, #26). */
       openElsewhere: 'Ponor is open in another tab. Close it, and your logbook opens here.',
-      /** That tab, opened by a mail link it handed to the tab that holds the logbook (#26). */
-      linkPassedElsewhere: 'Ponor is open in another tab, and the link was passed to it. Go back to that tab — you can close this one.',
+    },
+
+    /** What a browser tab opened by a mail's link says while another tab holds the logbook (#173):
+     * the link's result as the page's heading, a line under it, and where the logbook is. */
+    linkPage: {
+      confirmed: 'Email confirmed',
+      passwordChanged: 'Password changed',
+      signedIn: 'You’re signed in, and your dives back up to this account.',
+      logbookElsewhere: 'Your logbook is open in another tab. Carry on there, or close it and it opens here.',
+      failed: 'That link doesn’t work',
+      unreachable: 'No answer from the server',
+      unreachableSub: 'The link hasn’t been used yet. Check your connection and try again.',
+      again: 'Try again',
+      /** #115: the tab with the logbook ended the sign-in, and says there what can be done. */
+      turnedAway: 'Not signed in',
+      turnedAwaySub:
+        'The logbook in the other tab belongs to another account, and changes in it were never sent. Go to that tab to decide what happens to it.',
     },
 
     /** The rail (`AppRail`, #143): spoken only, the control is a glyph. Its rows are

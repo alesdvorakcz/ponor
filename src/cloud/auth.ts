@@ -2,6 +2,8 @@ import { isAuthRetryableFetchError, type Session, type SupabaseClient } from '@s
 
 import type { LogbookOwner } from '../db/syncState';
 import { t } from '../i18n';
+import { keepLinkKeys } from '../platform/linkTab';
+import { forgetNewPassword, newPasswordSaved, oweNewPassword } from '../platform/newPasswordOwed';
 import { confirmationRedirect } from './authRedirect';
 import { sessionAccount } from './claim';
 import { type LocalLogbook, type WipeOutcome } from './localLogbook';
@@ -569,6 +571,7 @@ async function claimFor(client: SupabaseClient, session: Session, logbook: Local
       } catch {
         // The cycle ends the session it refuses as well; the sentence is what the diver needs here.
       }
+      forgetNewPassword();
       return {
         kind: 'refused',
         message: keptLogbookRefused(outcome.previous, outcome.pending),
@@ -652,6 +655,8 @@ export async function authenticate(
       // on a session that does not exist.
       if (data.session === null) return { kind: 'failed', message: signInFailed() };
       session = data.session;
+      // Signed in with a password, so whatever a reset link asked for is settled (#173).
+      forgetNewPassword();
     }
   } catch (thrown) {
     // The client answers with `{ error }` rather than throwing, so reaching here means
@@ -773,34 +778,63 @@ export function isAuthLink(url: string): boolean {
   return (code !== undefined && code !== '') || params.has('error_code') || params.has('error');
 }
 
-export async function completeAuthLink(client: SupabaseClient, url: string, logbook: LocalLogbook): Promise<LinkOutcome> {
+/** What using a link alone did, before anything about the logbook (`openAuthLink`). */
+export type OpenedLink =
+  | { readonly kind: 'opened'; readonly session: Session; readonly recovery: boolean }
+  /** `used`: false when the server never answered, so the same link can be tried again. */
+  | { readonly kind: 'failed'; readonly message: string; readonly used: boolean }
+  | { readonly kind: 'notAuthLink' };
+
+/**
+ * **The link's own half: a session, and no question about the logbook** (#173). `completeAuthLink`
+ * is this and then the claim. A browser tab opened by a mail's link beside the one with the logbook
+ * uses this half alone (`components/OpenElsewhere.tsx`): it has no logbook to claim, and the tab that
+ * has it claims it when the session reaches it (`cloud/syncEngine.ts`).
+ *
+ * A reset link leaves word in the browser that a new password is owed (`platform/newPasswordOwed`),
+ * so a reload does not lose the form; any other link settles one that was.
+ */
+export async function openAuthLink(client: SupabaseClient, url: string): Promise<OpenedLink> {
   const params = linkParams(url);
   const errorCode = params.get('error_code') ?? params.get('error');
   const code = params.get('code');
-  if (errorCode !== undefined) return { kind: 'failed', message: errorCode === 'otp_expired' ? linkExpired() : linkFailed() };
+  if (errorCode !== undefined) {
+    return { kind: 'failed', message: errorCode === 'otp_expired' ? linkExpired() : linkFailed(), used: true };
+  }
   if (code === undefined || code === '') return { kind: 'notAuthLink' };
 
-  const exchangeMessage = (error: unknown): string => {
-    if (isAuthRetryableFetchError(error)) return serverUnreachable();
-    const failed = codeOf(error);
-    return failed === 'flow_state_expired' || failed === 'otp_expired' ? linkExpired() : linkFailed();
+  const putBack = keepLinkKeys();
+  const failed = (error: unknown): OpenedLink => {
+    if (isAuthRetryableFetchError(error)) {
+      putBack();
+      return { kind: 'failed', message: serverUnreachable(), used: false };
+    }
+    const why = codeOf(error);
+    return { kind: 'failed', message: why === 'flow_state_expired' || why === 'otp_expired' ? linkExpired() : linkFailed(), used: true };
   };
 
-  let recovery = false;
-  let session: Session;
   try {
     const { data, error } = await client.auth.exchangeCodeForSession(code);
-    if (error) return { kind: 'failed', message: exchangeMessage(error) };
-    if (data.session === null) return { kind: 'failed', message: linkFailed() };
-    session = data.session;
+    if (error) return failed(error);
+    if (data.session === null) return { kind: 'failed', message: linkFailed(), used: true };
     // `redirectType` is on the object at runtime (auth-js 2.112.4's `_exchangeCodeForSession`
     // spreads it in, and its own docs name it) but not in the method's declared return type —
     // hence the narrow read rather than a cast of the whole result.
-    recovery = (data as { redirectType?: unknown }).redirectType === 'recovery';
+    const recovery = (data as { redirectType?: unknown }).redirectType === 'recovery';
+    if (recovery) oweNewPassword(data.session.user.id);
+    else forgetNewPassword();
+    return { kind: 'opened', session: data.session, recovery };
   } catch (thrown) {
-    return { kind: 'failed', message: exchangeMessage(thrown) };
+    return failed(thrown);
   }
+}
 
+export async function completeAuthLink(client: SupabaseClient, url: string, logbook: LocalLogbook): Promise<LinkOutcome> {
+  const opened = await openAuthLink(client, url);
+  if (opened.kind === 'notAuthLink') return opened;
+  if (opened.kind === 'failed') return { kind: 'failed', message: opened.message };
+
+  const { session, recovery } = opened;
   const claimed = await claimFor(client, session, logbook);
   if (claimed.kind === 'refused') return { ...claimed, recovery };
   return recovery ? { ...claimed, kind: 'recovery' } : claimed;
@@ -816,8 +850,9 @@ export type NewPasswordOutcome = { readonly ok: true } | { readonly ok: false; r
 export async function setNewPassword(client: SupabaseClient, password: string): Promise<NewPasswordOutcome> {
   if (password === '') return { ok: false, message: passwordRequired() };
   try {
-    const { error } = await client.auth.updateUser({ password });
+    const { data, error } = await client.auth.updateUser({ password });
     if (error) return { ok: false, message: knownMessage(error) ?? passwordChangeFailed() };
+    newPasswordSaved(data.user.id);
   } catch (thrown) {
     return { ok: false, message: knownMessage(thrown) ?? passwordChangeFailed() };
   }
@@ -867,6 +902,7 @@ export async function endSession(
     return { ok: false, message: wipeFailed() };
   }
   if (!wiped.done) return { ok: false, message: unpushedChanges() };
+  forgetNewPassword();
 
   try {
     const { error } = await client.auth.signOut({ scope: 'local' });

@@ -4,6 +4,7 @@ import { Platform, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthLinks } from '../cloud/AuthLinks';
+import { useLinkPageHolding } from '../cloud/linkPage';
 import { SyncTriggers } from '../cloud/syncTriggers';
 import { AppWindow } from '../components/AppWindow';
 import { OpenElsewhere } from '../components/OpenElsewhere';
@@ -20,10 +21,12 @@ export default function RootLayout() {
 
   const { success, error } = useMigrations();
   // A second browser tab waits for the first, which holds the logbook (db/client.web.ts, #26), and
-  // says so rather than showing nothing. Never on a phone.
+  // says so rather than showing nothing, or does what a mail's link is for (#173). It stays for a
+  // password being typed there even when the logbook has come to this tab. Never on a phone.
   const openElsewhere = useOpenElsewhere();
+  const linkPageHolding = useLinkPageHolding();
   if (error) throw error;
-  if (openElsewhere) return <OpenElsewhere scheme={scheme} />;
+  if (openElsewhere || linkPageHolding) return <OpenElsewhere scheme={scheme} />;
   // In a browser the logbook takes a second or two to open on a first visit, so the page says it is
   // opening rather than staying blank (#151). On a phone the native splash covers this moment.
   const opening = Platform.OS === 'web' ? <StartPage scheme={scheme} /> : null;

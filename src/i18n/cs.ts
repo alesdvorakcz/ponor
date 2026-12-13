@@ -405,7 +405,20 @@ export const cs = {
       certifications: 'Certifikace se nepodařilo načíst. Zkuste to znovu.',
       gear: 'Výbavu se nepodařilo načíst. Zkuste to znovu.',
       openElsewhere: 'Ponor je otevřený v jiné záložce. Zavřete ji a deník se otevře tady.',
-      linkPassedElsewhere: 'Ponor je otevřený v jiné záložce a odkaz dostala ona. Vraťte se do ní — tuhle můžete zavřít.',
+    },
+
+    linkPage: {
+      confirmed: 'E-mail je potvrzený',
+      passwordChanged: 'Heslo je změněné',
+      signedIn: 'Jste přihlášeni a ponory se zálohují do tohoto účtu.',
+      logbookElsewhere: 'Deník máte otevřený v jiné záložce. Pokračujte tam, nebo ji zavřete a deník se otevře tady.',
+      failed: 'Odkaz nefunguje',
+      unreachable: 'Server neodpovídá',
+      unreachableSub: 'Odkaz zatím zůstal nepoužitý. Zkontrolujte připojení a zkuste to znovu.',
+      again: 'Zkusit znovu',
+      turnedAway: 'Přihlášení neprošlo',
+      turnedAwaySub:
+        'Deník v druhé záložce patří jinému účtu a má v sobě neodeslané změny. Co s ním, rozhodnete v té záložce.',
     },
 
     rail: {

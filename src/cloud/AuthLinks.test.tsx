@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { completeAuthLink, type LinkOutcome } from './auth';
 import { authLinkState, setAuthLinkState } from './authLinkState';
 import { AuthLinks } from './AuthLinks';
+import { setLinkPage } from './linkPage';
 import { localLogbook } from './localLogbook';
 
 jest.mock('expo-linking', () => ({ getInitialURL: jest.fn(), addEventListener: jest.fn() }));
@@ -44,6 +45,7 @@ beforeEach(() => {
   addEventListener.mockReturnValue({ remove });
   complete.mockResolvedValue({ kind: 'signedIn', adopted: 2, replaced: null } satisfies LinkOutcome);
   setAuthLinkState({ kind: 'idle' });
+  setLinkPage({ showing: false, holding: false });
 });
 
 afterEach(() => {
@@ -130,4 +132,26 @@ it('stops listening when it goes', async () => {
   await settle();
   await t.unmount();
   expect(remove).toHaveBeenCalledTimes(1);
+});
+
+// A browser tab opened by a mail's link while another had the logbook used the link by itself
+// (`components/OpenElsewhere.tsx`, #173). When the other tab closes, the app opens here.
+describe('the tab that used a link before it had the logbook', () => {
+  it('opens the app where the link led, and uses nothing twice', async () => {
+    setAuthLinkState({ kind: 'signedIn', adopted: 0, replaced: null });
+    setLinkPage({ showing: true, holding: false });
+    getInitialURL.mockResolvedValue('https://ponor.app/');
+    await render(<AuthLinks />);
+    await settle();
+    expect(navigate).toHaveBeenCalledWith('/account');
+    expect(complete).not.toHaveBeenCalled();
+    expect(authLinkState()).toEqual({ kind: 'signedIn', adopted: 0, replaced: null });
+  });
+
+  it('opens it where it always opens when there was no link', async () => {
+    getInitialURL.mockResolvedValue('https://ponor.app/');
+    await render(<AuthLinks />);
+    await settle();
+    expect(navigate).not.toHaveBeenCalled();
+  });
 });

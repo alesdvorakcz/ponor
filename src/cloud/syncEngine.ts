@@ -3,6 +3,8 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { db } from '../db/client';
 import type { LogbookOwner } from '../db/syncState';
 import type { Db } from '../db/types';
+import { tellTurnedAway } from '../platform/linkTab';
+import { forgetNewPassword } from '../platform/newPasswordOwed';
 import { setAuthLinkState } from './authLinkState';
 import { claimLogbook, sessionAccount } from './claim';
 import { pullCatalogue, syncNow, type SyncReport } from './sync';
@@ -362,6 +364,20 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 }
 
 /**
+ * **A cycle's refusal goes where a mail link's does** (#115): the account screen reads it and says it
+ * over the form, with the way out. Never a reset link's — a cycle did not consume one.
+ *
+ * In a browser the session may be another tab's work: the one a mail's link opened signs in without
+ * the logbook (#173), and this cycle is the first to compare the two. So that tab is told as well, and
+ * a new password asked for there is asked for no longer.
+ */
+export function sayRefused(refusal: { previous: LogbookOwner; pending: number; email: string | null }): void {
+  setAuthLinkState({ kind: 'refused', ...refusal, recovery: false });
+  forgetNewPassword();
+  tellTurnedAway();
+}
+
+/**
  * **The app's one sync engine.**
  *
  * A module-scope constant for `cloud`'s own reason (supabase.ts, "Why a module-scope
@@ -373,7 +389,5 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 export const syncEngine: SyncEngine = createSyncEngine({
   db,
   client: () => (cloud.configured ? cloud.client : null),
-  // A cycle's refusal goes where a mail link's does (#115): the account screen reads it and says it
-  // over the form, with the way out. Never a reset link's — a cycle did not consume one.
-  onRefused: (refusal) => setAuthLinkState({ kind: 'refused', ...refusal, recovery: false }),
+  onRefused: sayRefused,
 });
