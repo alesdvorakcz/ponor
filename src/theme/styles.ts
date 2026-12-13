@@ -5967,6 +5967,30 @@ function build(scheme: ColorScheme) {
       marginLeft: FIELD_CARD_INSET,
       backgroundColor: theme.border,
     },
+    // **The card in the form's place on a day whose mails are used up** (#14, strip 4's pick B): the
+    // field card's surface and corner with a hairline's grey round it, so it reads as something said
+    // and not as a form with its rows missing. Its title and sentence are the canvas's.
+    noNewAccounts: {
+      gap: 6,
+      paddingVertical: 14,
+      paddingHorizontal: FIELD_CARD_INSET,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: theme.border,
+      backgroundColor: theme.surface,
+    },
+    noNewAccountsTitle: {
+      fontFamily: fonts['sans-semibold'],
+      fontSize: 16,
+      lineHeight: 20,
+      color: theme.fg,
+    },
+    noNewAccountsText: {
+      fontFamily: fonts.sans,
+      fontSize: 14,
+      lineHeight: 20,
+      color: theme.fgMuted,
+    },
     // A row that is read, never typed — *Signed in as*, *Sent to* — in the card, at the grouped
     // field's own geometry so the two kinds of row stand on one line.
     accountReadRow: {

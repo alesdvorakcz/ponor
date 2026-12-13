@@ -2077,6 +2077,9 @@ export const cs = {
       signInHeading: 'Přihlášení',
       signUpHeading: 'Nový účet',
       signUpNote: 'Pošleme vám e-mail s odkazem pro potvrzení adresy. Otevřete ho na tomto telefonu a budete přihlášeni.',
+      noNewAccountsTitle: 'Dnes už nový účet založit nejde',
+      noNewAccountsText:
+        'K novému účtu posíláme e-mail a dnešní počet už je vyčerpaný. Zkuste to prosím zítra. Deník zatím funguje v telefonu dál.',
       forgotPassword: 'Zapomněli jste heslo?',
       resetSent: 'Pokud k té adrese existuje účet, posíláme na ni odkaz pro nastavení nového hesla. Otevřete ho na tomto telefonu.',
       signingIn: 'Přihlašuji…',

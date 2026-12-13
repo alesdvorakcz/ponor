@@ -20,6 +20,7 @@ import { AccountPerks } from '../components/AccountPerks';
 import { BusyRing } from '../components/BusyRing';
 import { FieldNote } from '../components/FieldNote';
 import { FormField } from '../components/FormField';
+import { NoNewAccounts } from '../components/NoNewAccounts';
 import {
   authenticate,
   endSession,
@@ -44,6 +45,7 @@ import { confirmDestructive } from '../platform/confirmDestructive';
 import { resolveScheme } from '../theme/resolve';
 import { type ColorScheme } from '../theme/tokens';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
+import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
 import { pressedStyle } from '../theme/pressed';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
 
@@ -386,6 +388,14 @@ export default function AccountScreen() {
   // `password`'s own reason.
   const [freshPassword, setFreshPassword] = useState('');
   const [freshNote, setFreshNote] = useState<string | null>(null);
+  // True while New account has a card in place of its form (#14): today's mails are used up, so no
+  // account could be confirmed. When it turns, and why a form in use is never taken, is the hook's.
+  const closed = useNewAccountsClosed({
+    client: cloud.configured ? cloud.client : null,
+    guest: resolved && session === null,
+    mode,
+    rowsEmpty: email === '' && password === '',
+  });
 
   if (!cloud.configured) {
     return (
@@ -894,65 +904,69 @@ export default function AccountScreen() {
         <View style={styles.accountBody}>
           {/* **Both rows in one card** (issue #24): a block that is plainly the form. Each
               refusal still stands under the row it is about — inside the card now. */}
-          <View style={styles.accountFieldCard}>
-            <FormField
-              grouped
-              label={t('account.email')}
-              // Blank, not *Not set* (#5): a credentials form reads like every other one.
-              emptyWord={null}
-              value={email}
-              onChange={(text) => {
-                // Typing clears the note: it described the pair that was in the boxes, and a
-                // sentence about credentials the diver has already changed is a stale complaint.
-                // The same for a failed link's sentence — the diver has moved on from it.
-                setNote(null);
-                setRefusedPending(null);
-                forgetFailedLink();
-                setEmail(text);
-              }}
-              scheme={scheme}
-              keyboardType="email-address"
-              // Both explicit, and both `'none'`/`false` for the same reason: an address the
-              // device capitalised or corrected is a different address, and the diver does not
-              // see it happen. §0.6 keeps names in sans, and an address is a name.
-              autoCapitalize="none"
-              autoCorrect={false}
-              // No placeholder (2026-11-14): a right-aligned hint put the caret on top of
-              // "you@example.com", and the label already says what belongs in the row.
-              textContentType="username"
-              autoComplete="email"
-              // The return key hands the keyboard to the password row rather than closing it.
-              returnKeyType="next"
-              onSubmitEditing={() => passwordRef.current?.focus()}
-            />
-            {/* Only ever the refusal this app made about THIS row — see `note` above. */}
-            <FieldNote grouped message={noteFor('email')} scheme={scheme} />
-            <View style={styles.accountFieldDivider} />
-            <FormField
-              grouped
-              ref={passwordRef}
-              label={t('account.password')}
-              emptyWord={null}
-              value={password}
-              onChange={(text) => {
-                setNote(null);
-                setRefusedPending(null);
-                forgetFailedLink();
-                setPassword(text);
-              }}
-              scheme={scheme}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              {...PASSWORD_KIND[mode]}
-              // The last row's return key does what the button below does.
-              returnKeyType="go"
-              onSubmitEditing={() => void submit()}
-            />
-            {/* This row's own refusal, and everything the server said — which is about the pair
-                and lands under the last row of it. */}
-            <FieldNote grouped message={noteFor('password')} scheme={scheme} />
-          </View>
+          {closed ? (
+            <NoNewAccounts styles={styles} />
+          ) : (
+            <View style={styles.accountFieldCard}>
+              <FormField
+                grouped
+                label={t('account.email')}
+                // Blank, not *Not set* (#5): a credentials form reads like every other one.
+                emptyWord={null}
+                value={email}
+                onChange={(text) => {
+                  // Typing clears the note: it described the pair that was in the boxes, and a
+                  // sentence about credentials the diver has already changed is a stale complaint.
+                  // The same for a failed link's sentence — the diver has moved on from it.
+                  setNote(null);
+                  setRefusedPending(null);
+                  forgetFailedLink();
+                  setEmail(text);
+                }}
+                scheme={scheme}
+                keyboardType="email-address"
+                // Both explicit, and both `'none'`/`false` for the same reason: an address the
+                // device capitalised or corrected is a different address, and the diver does not
+                // see it happen. §0.6 keeps names in sans, and an address is a name.
+                autoCapitalize="none"
+                autoCorrect={false}
+                // No placeholder (2026-11-14): a right-aligned hint put the caret on top of
+                // "you@example.com", and the label already says what belongs in the row.
+                textContentType="username"
+                autoComplete="email"
+                // The return key hands the keyboard to the password row rather than closing it.
+                returnKeyType="next"
+                onSubmitEditing={() => passwordRef.current?.focus()}
+              />
+              {/* Only ever the refusal this app made about THIS row — see `note` above. */}
+              <FieldNote grouped message={noteFor('email')} scheme={scheme} />
+              <View style={styles.accountFieldDivider} />
+              <FormField
+                grouped
+                ref={passwordRef}
+                label={t('account.password')}
+                emptyWord={null}
+                value={password}
+                onChange={(text) => {
+                  setNote(null);
+                  setRefusedPending(null);
+                  forgetFailedLink();
+                  setPassword(text);
+                }}
+                scheme={scheme}
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                {...PASSWORD_KIND[mode]}
+                // The last row's return key does what the button below does.
+                returnKeyType="go"
+                onSubmitEditing={() => void submit()}
+              />
+              {/* This row's own refusal, and everything the server said — which is about the pair
+                  and lands under the last row of it. */}
+              <FieldNote grouped message={noteFor('password')} scheme={scheme} />
+            </View>
+          )}
           {/* #115: the way out of a refusal, under the card the refusal stands in. */}
           {refusedPending !== null && (
             <RemoveKept styles={styles} running={running} onPress={() => confirmRemoveKept(refusedPending)} />
@@ -984,8 +998,9 @@ export default function AccountScreen() {
             </Pressable>
           )}
           {/* Said before the account is made rather than only after (2026-11-14): there is a
-              mail to come, and opening it on this phone is what finishes the job. */}
-          {mode === 'signUp' && (
+              mail to come, and opening it on this phone is what finishes the job. Not on a day
+              when none will come (#14). */}
+          {mode === 'signUp' && !closed && (
             <View style={styles.accountCaption}>
               <Text style={styles.accountCaptionText}>{t('account.signUpNote')}</Text>
             </View>
@@ -1005,29 +1020,34 @@ export default function AccountScreen() {
           the content. Since issue #24 it is the outlined button, a real 48 dp box (§0.5's floor
           met by geometry, never `hitSlop` — FormField.tsx keeps the account of what an invisible
           target cost when it was not), and `accountFooter`'s 10 pt gap is what keeps two boxes,
-          one filled and one drawn, from reading as one. */}
+          one filled and one drawn, from reading as one.
+
+          With the card in the form's place (#14) there is nothing to create, so the action goes and
+          the way to *Sign in*, which needs no mail, is what is left. */}
       <View
         style={[styles.formFooter, styles.accountFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}
       >
-        <Pressable
-          style={pressedStyle(styles, 'dim', waitingIf(styles, styles.action, busy && running !== 'action'))}
-          onPress={() => void submit()}
-          // Disabled only while a request is in flight, never for validity: §1's "never block"
-          // binds the control itself, and a refusal here is a sentence next to the rows it is
-          // about rather than a control that does nothing.
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityLabel={t(ACTION_LABEL[mode])}
-          accessibilityState={{ disabled: busy, busy: running === 'action' }}
-        >
-          <ActLabel
-            styles={styles}
-            running={running === 'action'}
-            onAction
-            labelStyle={styles.actionLabel}
-            label={t(ACTION_LABEL[mode])}
-          />
-        </Pressable>
+        {!closed && (
+          <Pressable
+            style={pressedStyle(styles, 'dim', waitingIf(styles, styles.action, busy && running !== 'action'))}
+            onPress={() => void submit()}
+            // Disabled only while a request is in flight, never for validity: §1's "never block"
+            // binds the control itself, and a refusal here is a sentence next to the rows it is
+            // about rather than a control that does nothing.
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={t(ACTION_LABEL[mode])}
+            accessibilityState={{ disabled: busy, busy: running === 'action' }}
+          >
+            <ActLabel
+              styles={styles}
+              running={running === 'action'}
+              onAction
+              labelStyle={styles.actionLabel}
+              label={t(ACTION_LABEL[mode])}
+            />
+          </Pressable>
+        )}
 
         <Pressable
           style={pressedStyle(styles, 'pill', waitingIf(styles, styles.secondaryAction, busy))}

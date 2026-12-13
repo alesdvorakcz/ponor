@@ -17,6 +17,7 @@ import {
   credentialsRejected,
   emailRequired,
   endSession,
+  mailsUsedUp,
   requestPasswordReset,
   setNewPassword,
   signOutUnavailable,
@@ -32,6 +33,7 @@ import { useAuthSession } from '../cloud/useAuthSession';
 import { useLogbookOwner } from '../cloud/useLogbookOwner';
 import { usePendingChanges } from '../cloud/usePendingChanges';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
+import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
 import { setActiveLanguage } from '../i18n';
 import { doubleTap } from '../testing/doubleTap';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
@@ -70,6 +72,9 @@ jest.mock('../cloud/syncEngine', () => ({ syncEngine: { request: jest.fn() } }))
 // The keyboard, as a switch: down unless a test raises it, so every older test sees the screen
 // at rest exactly as it did.
 jest.mock('../hooks/useKeyboardShown', () => ({ useKeyboardShown: jest.fn(() => false) }));
+// Whether today's mails are used up (#14), as a switch too: they are not, unless a test says so. When
+// it turns is the hook's own suite's.
+jest.mock('../hooks/useNewAccountsClosed', () => ({ useNewAccountsClosed: jest.fn(() => false) }));
 // The way out. Nothing else on this screen navigates.
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
@@ -94,6 +99,7 @@ const mockSetNewPassword = setNewPassword as unknown as jest.Mock;
 const mockEndSession = endSession as unknown as jest.Mock;
 const mockUseAuthSession = useAuthSession as unknown as jest.Mock;
 const mockKeyboardShown = useKeyboardShown as unknown as jest.Mock;
+const mockClosed = useNewAccountsClosed as unknown as jest.Mock;
 const mockLogbookOwner = useLogbookOwner as unknown as jest.Mock;
 const mockPendingChanges = usePendingChanges as unknown as jest.Mock;
 const mockErase = (localLogbook as unknown as { erase: jest.Mock }).erase;
@@ -1145,12 +1151,108 @@ describe('a forgotten password', () => {
     expect(screenText(t)).not.toContain('Check your email');
   });
 
+  // #14: today's limit and a mail that failed are about neither row, so they stand where everything
+  // the server says does, under the second one.
+  it('puts a refusal that no address would change under the pair', async () => {
+    const asked = mailsUsedUp('reset');
+    mockRequestReset.mockImplementation(async (): Promise<ResetOutcome> => ({ kind: 'failed', message: asked, field: 'password' }));
+    const t = await render(<AccountScreen />);
+    await pressControl(t, 'Forgot password?');
+    const said = screenText(t);
+    expect(said.indexOf(asked)).toBeGreaterThan(said.indexOf('Password'));
+  });
+
   it('offers the way back to the form', async () => {
     const t = await render(<AccountScreen />);
     await fireEvent.changeText(findField(t, 'Email'), 'ales@example.com');
     await pressControl(t, 'Forgot password?');
     await pressControl(t, 'Back to sign in');
     expect(findField(t, 'Password')).toBeDefined();
+  });
+});
+
+/**
+ * **On a day whose mails are used up, New account says so in place of its form** (#14, the owner's
+ * pick B): nobody fills in a form that cannot work.
+ */
+describe('when no new account can be made today', () => {
+  /** The hook's answer on a used-up day: it closes New account and leaves Sign in alone. */
+  const usedUp = ({ mode }: { mode: string }) => mode === 'signUp';
+  const fields = (t: RenderResult) => (t.root ? t.root.queryAll((n) => n.type === 'TextInput') : []);
+
+  afterEach(async () => {
+    mockClosed.mockImplementation(() => false);
+    await act(async () => setActiveLanguage('en'));
+  });
+
+  it('says so in place of the form, with one button left', async () => {
+    mockClosed.mockImplementation(usedUp);
+    const t = await render(<AccountScreen />);
+    await pressControl(t, 'Create an account');
+
+    expect(textIn(t)).toContain('No new accounts today');
+    expect(textIn(t)).toContain(
+      'A new account needs an email from us, and today’s are used up. Try again tomorrow. Until then, your logbook works on this phone as it does now.',
+    );
+    expect(fields(t)).toHaveLength(0);
+    expect(buttonLabels(t)).toEqual(['Go back', 'I already have an account']);
+    // The note about the mail that would follow goes with the form it was about.
+    expect(screenText(t)).not.toContain('We’ll email you a link');
+  });
+
+  it('keeps the rest of the screen, a kept logbook’s line included', async () => {
+    mockClosed.mockImplementation(usedUp);
+    mockLogbookOwner.mockImplementation(() => ({ id: 'u2', email: 'petr@example.com' }));
+    const t = await render(<AccountScreen />);
+    await pressControl(t, 'Create an account');
+    expect(textIn(t)).toContain('New account');
+    expect(textIn(t)).toContain('Your dives backed up as you log them');
+    expect(screenText(t)).toContain('This phone holds the logbook of petr@example.com');
+  });
+
+  it('keeps what was typed on Sign in for the way back', async () => {
+    mockClosed.mockImplementation(usedUp);
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'ales@example.com', 'hunter2');
+    await pressControl(t, 'Create an account');
+    await pressControl(t, 'I already have an account');
+    expect(textIn(t)).not.toContain('No new accounts today');
+    expect(findField(t, 'Email').props.value).toBe('ales@example.com');
+    expect(findField(t, 'Password').props.value).toBe('hunter2');
+  });
+
+  it('tells the hook what it goes by: the backend, a guest, the mode and whether the rows are empty', async () => {
+    const t = await render(<AccountScreen />);
+    const last = () => mockClosed.mock.calls[mockClosed.mock.calls.length - 1]?.[0];
+    expect(last()).toEqual({ client: CLIENT, guest: true, mode: 'signIn', rowsEmpty: true });
+    await pressControl(t, 'Create an account');
+    await fireEvent.changeText(findField(t, 'Password'), 'h');
+    expect(last()).toEqual({ client: CLIENT, guest: true, mode: 'signUp', rowsEmpty: false });
+  });
+
+  it('makes a guest of nobody before the session has been read, or while somebody is signed in', async () => {
+    stubSession({ resolved: false });
+    await render(<AccountScreen />);
+    expect(mockClosed).toHaveBeenLastCalledWith(expect.objectContaining({ guest: false }));
+    stubSession({ session: SESSION });
+    await render(<AccountScreen />);
+    expect(mockClosed).toHaveBeenLastCalledWith(expect.objectContaining({ guest: false }));
+    mockCloud = { configured: false, missing: ['EXPO_PUBLIC_SUPABASE_URL'] };
+    stubSession();
+    await render(<AccountScreen />);
+    expect(mockClosed).toHaveBeenLastCalledWith(expect.objectContaining({ client: null }));
+  });
+
+  it('says it in Czech', async () => {
+    setActiveLanguage('cs');
+    mockClosed.mockImplementation(usedUp);
+    const t = await render(<AccountScreen />);
+    await pressControl(t, 'Vytvořit si účet');
+    expect(textIn(t)).toContain('Dnes už nový účet založit nejde');
+    expect(textIn(t)).toContain(
+      'K novému účtu posíláme e-mail a dnešní počet už je vyčerpaný. Zkuste to prosím zítra. Deník zatím funguje v telefonu dál.',
+    );
+    expect(buttonLabels(t)).toEqual(['Zpět', 'Účet už mám']);
   });
 });
 

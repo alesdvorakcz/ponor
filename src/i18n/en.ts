@@ -2342,6 +2342,10 @@ export const en = {
       signInHeading: 'Sign in',
       signUpHeading: 'New account',
       signUpNote: 'We’ll email you a link to confirm the address. Open it on this phone and you’re signed in.',
+      /** #14: in place of the New account form on a day whose mails are used up. */
+      noNewAccountsTitle: 'No new accounts today',
+      noNewAccountsText:
+        'A new account needs an email from us, and today’s are used up. Try again tomorrow. Until then, your logbook works on this phone as it does now.',
       forgotPassword: 'Forgot password?',
       resetSent: 'If that address has an account, a link to choose a new password is on its way. Open it on this phone.',
       signingIn: 'Signing you in…',
