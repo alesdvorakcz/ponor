@@ -2,7 +2,7 @@
 // phone.
 import { act, renderHook } from '@testing-library/react-native';
 
-import { dropLinkFromAddress, forgetTurnedAway, keepLinkKeys, linkUsedHere, markLinkUsed, onLookedAt, tellTurnedAway, turnedAwaySince, useTurnedAwayAt } from './linkTab.web';
+import { dropLinkFromAddress, forgetTurnedAway, linkUsedHere, markLinkUsed, onLookedAt, tellLinkFailed, tellTurnedAway, turnedAwaySince, useLinkFailedSince, useTurnedAwayAt } from './linkTab.web';
 
 const replaceState = jest.fn();
 let stored: Record<string, string> = {};
@@ -60,20 +60,6 @@ describe('a mail’s link in a tab without the logbook (#173)', () => {
     expect(linkUsedHere('https://ponor.app/?code=def')).toBe(false);
   });
 
-  // auth-js deletes the verifier after ANY failed exchange, one the server never heard of included,
-  // and without it the same link can never sign in (`_exchangeCodeForSession`).
-  it('can be tried again after no answer: the keys auth-js throws away are put back', () => {
-    stored = { 'sb-x-auth-token-code-verifier': 'v/recovery', 'sb-x-auth-token-flow-1-code-verifier': 'w', other: 'mine' };
-    const putBack = keepLinkKeys();
-    stored = { other: 'changed since' };
-    putBack();
-    expect(stored).toEqual({
-      'sb-x-auth-token-code-verifier': 'v/recovery',
-      'sb-x-auth-token-flow-1-code-verifier': 'w',
-      other: 'changed since',
-    });
-  });
-
   // A record and not a message, since a tab an iPhone has put to sleep may never get a message: it
   // reads the record when it is looked at.
   it.each(['storage', 'visibilitychange'])('learns that the tab with the logbook turned its account away, on %s', async (event) => {
@@ -91,6 +77,32 @@ describe('a mail’s link in a tab without the logbook (#173)', () => {
     for (const id of ['jana', null]) {
       const { result, unmount } = await renderHook(() => useTurnedAwayAt(id));
       expect(result.current).toBe(0);
+      await unmount();
+    }
+  });
+
+  // The tab the mail was asked for in says *Check your email* until the link has answered, which it did
+  // in another tab (#176). A link of an earlier mail is not the one it waits for.
+  it.each(['storage', 'visibilitychange'])('learns, on %s, that the link it waits for did not sign in', async (event) => {
+    const asked = Date.now();
+    const { result, unmount } = await renderHook(() => useLinkFailedSince(asked));
+    expect(result.current).toBeNull();
+    tellLinkFailed('confirmedLate');
+    await fire(event);
+    expect(result.current).toBe('confirmedLate');
+    await unmount();
+    for (const [since, heardThen] of [[Date.now() + 1, null], [null, null], [asked, 'confirmedLate']] as const) {
+      const again = await renderHook(() => useLinkFailedSince(since));
+      expect(again.result.current).toBe(heardThen);
+      await again.unmount();
+    }
+  });
+
+  it('reads a word it does not know as none', async () => {
+    for (const odd of ['', 'x{', '{"why":"something new","at":9e15}', '{"why":"expired"}']) {
+      stored = { 'ponor-link-failed': odd };
+      const { result, unmount } = await renderHook(() => useLinkFailedSince(0));
+      expect(result.current).toBeNull();
       await unmount();
     }
   });

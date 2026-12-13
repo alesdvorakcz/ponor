@@ -1,4 +1,4 @@
-import { forgetReset, rememberReset, resetAskedFor } from './resetAsked';
+import { forgetReset, keepReset, rememberReset, resetAskedFor } from './resetAsked';
 import { sessionStore } from './sessionStore';
 
 const mockKept = new Map<string, string>();
@@ -26,6 +26,19 @@ describe('whose new password was asked for here (#176)', () => {
     expect(await resetAskedFor('jana@example.com')).toBe('this');
     expect(await resetAskedFor('petr@example.com')).toBe('another');
     expect(await resetAskedFor(undefined)).toBe('another');
+  });
+
+  it('can be put back as it was', async () => {
+    await rememberReset('jana@example.com');
+    const jana = await keepReset();
+    await rememberReset('petr@example.com');
+    expect(await jana.putBack()).toBe(true);
+    expect(await resetAskedFor('jana@example.com')).toBe('this');
+    await forgetReset();
+    const nobody = await keepReset();
+    await rememberReset('petr@example.com');
+    expect(await nobody.putBack()).toBe(false);
+    expect(await resetAskedFor('petr@example.com')).toBe('this');
   });
 
   // A keychain that will not answer costs the diver the form, never the sign-in.

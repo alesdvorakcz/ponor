@@ -7,9 +7,16 @@
  * nothing is kept, told or heard.
  */
 
-/** Keeps what the auth client needs to use a link, and answers the way to put it back. */
-export function keepLinkKeys(): () => void {
-  return () => {};
+/** Why a link signed nobody in, for a copy of the app that has to say it in its own words. */
+export type LinkFailure = 'confirmedLate' | 'expired' | 'unusable';
+
+/** Leaves word, from the copy that used the link, that it signed nobody in (#176). */
+export function tellLinkFailed(_why: LinkFailure): void {}
+
+/** Why a link has failed since that moment, when a mail was asked for here; null while none has, and
+ * for nobody waiting. Live. */
+export function useLinkFailedSince(_since: number | null): LinkFailure | null {
+  return null;
 }
 
 /** Takes a link that has been used out of the page's address. */

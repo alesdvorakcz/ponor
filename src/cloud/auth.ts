@@ -2,13 +2,14 @@ import { isAuthRetryableFetchError, type Session, type SupabaseClient } from '@s
 
 import type { LogbookOwner } from '../db/syncState';
 import { t } from '../i18n';
-import { forgetTurnedAway, keepLinkKeys, markLinkUsed } from '../platform/linkTab';
+import { forgetTurnedAway, markLinkUsed, tellLinkFailed, type LinkFailure } from '../platform/linkTab';
 import { forgetNewPassword, oweNewPassword } from '../platform/newPasswordOwed';
 import { confirmationRedirect } from './authRedirect';
 import { sessionAccount } from './claim';
 import { type LocalLogbook, type WipeOutcome } from './localLogbook';
+import { askedByOldReset, keepVerifier } from './linkVerifier';
 import { mailLimitReached, type LimitedMail } from './mailLimit';
-import { forgetReset, oldResetAsked, rememberReset, resetAskedFor } from './resetAsked';
+import { forgetReset, keepReset, rememberReset, resetAskedFor } from './resetAsked';
 
 /**
  * **Every act on an account, and every sentence a diver reads about one.**
@@ -641,12 +642,17 @@ export async function authenticate(
   try {
     if (mode === 'signUp') {
       if ((await mailLimitReached(client, 'confirm')) === true) return { kind: 'failed', message: mailsUsedUp('confirm') };
+      // A refused sign-up leaves the link of the mail before it alive (`linkVerifier.ts`).
+      const putBack = await keepVerifier(client);
       const { data, error } = await client.auth.signUp({
         email,
         password,
         options: { emailRedirectTo: confirmationRedirect() },
       });
-      if (error) return { kind: 'failed', message: mailRefused(error) ? mailFailed('confirm') : messageFor(error, mode) };
+      if (error) {
+        await putBack();
+        return { kind: 'failed', message: mailRefused(error) ? mailFailed('confirm') : messageFor(error, mode) };
+      }
       // The next link to come is this account's, so a new password asked for by another is settled. One
       // asked for by this very address is not (`resetAsked.ts`).
       if ((await resetAskedFor(email)) === 'another') await forgetReset();
@@ -706,9 +712,13 @@ export type ResetOutcome =
  * at that itself first.
  *
  * **The note is written before the server is asked**, as auth-js's verifier is: an iPhone may put a
- * browser's tab to sleep before the answer comes, and the mail be there already. It stays when the
- * mail could not go, because before an address is confirmed the server drops the password at the
- * press, mail or no mail, and then no link may send the diver to sign in with it.
+ * browser's tab to sleep before the answer comes, and the mail be there already.
+ *
+ * **A refused press leaves everything as it was**, verifier and note, so the link of the mail before it
+ * goes on working: one asked for again within the minute, or a typo that happens to be an address.
+ * With no mail before it, the note of a press the server did hear of stays all the same. Before an
+ * address is confirmed the server drops its password at that press, mail or no mail, and then no link
+ * may send the diver to sign in with it.
  *
  * The mail comes back to `confirmationRedirect()`, the address the confirmation mail already uses, so
  * the project's allowed redirect list needs nothing new. Trimmed for `authenticate`'s reason.
@@ -725,16 +735,25 @@ export async function requestPasswordReset(client: SupabaseClient, rawEmail: str
   const email = rawEmail.trim();
   if (email === '') return { kind: 'failed', message: emailRequired(), field: 'email' };
   if (!ADDRESS.test(email)) return { kind: 'failed', message: emailMalformed(), field: 'email' };
+  const verifier = await keepVerifier(client);
+  const note = await keepReset();
+  const refused = async (error: unknown): Promise<ResetOutcome> => {
+    await verifier();
+    const noAccount = codeOf(error) === NO_SUCH_ACCOUNT;
+    // `mailRefused` is the one answer auth-js reports the way it reports none at all.
+    const unheard = isAuthRetryableFetchError(error) && !mailRefused(error);
+    if (!(await note.putBack()) && (noAccount || unheard)) await forgetReset();
+    return noAccount ? { kind: 'resetSent', email } : resetNotSent(error);
+  };
   await rememberReset(email);
   try {
     const { error } = await client.auth.signInWithOtp({
       email,
       options: { shouldCreateUser: false, emailRedirectTo: confirmationRedirect() },
     });
-    if (error && codeOf(error) === NO_SUCH_ACCOUNT) await forgetReset();
-    else if (error) return resetNotSent(error);
+    if (error) return await refused(error);
   } catch (thrown) {
-    return resetNotSent(thrown);
+    return await refused(thrown);
   }
   return { kind: 'resetSent', email };
 }
@@ -819,6 +838,13 @@ export function isAuthLink(url: string): boolean {
   return (code !== undefined && code !== '') || params.has('error_code') || params.has('error');
 }
 
+/** What a link that signed nobody in comes to: the sentence, in the app's language, and whether it
+ * confirmed the address all the same. One owner, for the copy that used it and the one that waits. */
+export function linkFailure(why: LinkFailure): { readonly message: string; readonly confirmed?: true } {
+  if (why === 'confirmedLate') return { message: confirmedLate(), confirmed: true };
+  return { message: why === 'expired' ? linkExpired() : linkFailed() };
+}
+
 /** What using a link alone did, before anything about the logbook (`openAuthLink`). */
 export type OpenedLink =
   | { readonly kind: 'opened'; readonly session: Session; readonly recovery: boolean }
@@ -840,36 +866,35 @@ export async function openAuthLink(client: SupabaseClient, url: string): Promise
   const params = linkParams(url);
   const errorCode = params.get('error_code') ?? params.get('error');
   const code = params.get('code');
-  if (errorCode !== undefined) {
-    markLinkUsed(url);
-    return { kind: 'failed', message: errorCode === 'otp_expired' ? linkExpired() : linkFailed(), used: true };
-  }
-  if (code === undefined || code === '') return { kind: 'notAuthLink' };
+  if (errorCode === undefined && (code === undefined || code === '')) return { kind: 'notAuthLink' };
 
-  const putBack = keepLinkKeys();
-  const failed = async (error: unknown): Promise<OpenedLink> => {
-    if (isAuthRetryableFetchError(error)) {
-      putBack();
-      return { kind: 'failed', message: serverUnreachable(), used: false };
-    }
-    markLinkUsed(url);
-    const why = codeOf(error);
-    // Whoever asked for a new password here has none to sign in with, so whatever is wrong with the
-    // link, the way on is another one.
-    if (wasReset || (await resetAskedFor(undefined)) !== 'nobody') return { kind: 'failed', message: linkExpired(), used: true };
+  // Both before the exchange, which deletes what they read.
+  const putBack = await keepVerifier(client);
+  const wasReset = await askedByOldReset(client);
+  const usedUp = async (reason: string | undefined): Promise<OpenedLink> => {
+    let why: LinkFailure = reason === 'otp_expired' ? 'expired' : 'unusable';
     // The code ran out, not the mail's own token: that was good, or the server would have made no code.
     // So the address has just been confirmed.
-    if (why === 'flow_state_expired') return { kind: 'failed', message: confirmedLate(), used: true, confirmed: true };
-    return { kind: 'failed', message: why === 'otp_expired' ? linkExpired() : linkFailed(), used: true };
+    if (reason === 'flow_state_expired') why = 'confirmedLate';
+    // But whoever asked for a new password here has none to sign in with, so whatever is wrong with the
+    // link, the way on is another one.
+    if (wasReset || (await resetAskedFor(undefined)) !== 'nobody') why = 'expired';
+    markLinkUsed(url);
+    tellLinkFailed(why);
+    return { kind: 'failed', used: true, ...linkFailure(why) };
   };
+  const failed = async (error: unknown): Promise<OpenedLink> => {
+    if (!isAuthRetryableFetchError(error)) return usedUp(codeOf(error));
+    await putBack();
+    return { kind: 'failed', message: serverUnreachable(), used: false };
+  };
+  if (errorCode !== undefined || code === undefined) return usedUp(errorCode);
 
-  // Before the exchange, which deletes what it reads.
-  const wasReset = await oldResetAsked(client);
   try {
     const { data, error } = await client.auth.exchangeCodeForSession(code);
     if (error) return await failed(error);
+    if (data.session === null) return await usedUp(undefined);
     markLinkUsed(url);
-    if (data.session === null) return { kind: 'failed', message: linkFailed(), used: true };
     // Whose new password was asked for here is the app's own note (#176). A build before it asked for a
     // reset, whose `redirectType` says so: it is on the object at runtime (auth-js 2.119.2's
     // `_exchangeCodeForSession` spreads it in, and its own docs name it) but not in the method's

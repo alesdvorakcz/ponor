@@ -1,5 +1,3 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-
 import { sessionStore } from './sessionStore';
 
 /**
@@ -39,29 +37,28 @@ export async function forgetReset(): Promise<void> {
   }
 }
 
-/** Whether a new password was asked for here, and by the account with this address. */
-export async function resetAskedFor(email: string | undefined): Promise<'this' | 'another' | 'nobody'> {
-  let asked: string | null;
+async function read(): Promise<string | null> {
   try {
-    asked = (await sessionStore.getItem(KEY)) ?? null;
+    return (await sessionStore.getItem(KEY)) ?? null;
   } catch {
-    asked = null;
+    return null;
   }
-  if (asked === null) return 'nobody';
-  return email !== undefined && plain(email) === asked ? 'this' : 'another';
 }
 
-/**
- * Whether the mail last asked for here was a reset by a build before #176, which kept no note. auth-js
- * marks the verifier of one (`"<verifier>/recovery"`), and deletes it with the exchange, so this is
- * asked before. Its key is the client's own, read from where auth-js keeps it.
- */
-export async function oldResetAsked(client: SupabaseClient): Promise<boolean> {
-  const { storageKey } = client.auth as unknown as { readonly storageKey?: string };
-  if (storageKey === undefined) return false;
-  try {
-    return ((await sessionStore.getItem(`${storageKey}-code-verifier`)) ?? '').includes('/recovery');
-  } catch {
-    return false;
-  }
+/** Keeps the note as it is now. `putBack` answers whether there was one to put back. */
+export async function keepReset(): Promise<{ putBack: () => Promise<boolean> }> {
+  const kept = await read();
+  return {
+    putBack: async () => {
+      if (kept !== null) await rememberReset(kept);
+      return kept !== null;
+    },
+  };
+}
+
+/** Whether a new password was asked for here, and by the account with this address. */
+export async function resetAskedFor(email: string | undefined): Promise<'this' | 'another' | 'nobody'> {
+  const asked = await read();
+  if (asked === null) return 'nobody';
+  return email !== undefined && plain(email) === asked ? 'this' : 'another';
 }

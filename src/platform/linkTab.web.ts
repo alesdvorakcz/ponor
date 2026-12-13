@@ -3,12 +3,14 @@ import { useSyncExternalStore } from 'react';
 import type {
   dropLinkFromAddress as nativeDrop,
   forgetTurnedAway as nativeForgetAway,
-  keepLinkKeys as nativeKeep,
+  LinkFailure,
   linkUsedHere as nativeUsedHere,
   markLinkUsed as nativeMarkUsed,
   onLookedAt as nativeLookedAt,
+  tellLinkFailed as nativeTellFailed,
   tellTurnedAway as nativeTell,
   turnedAwaySince as nativeSince,
+  useLinkFailedSince as nativeFailedSince,
   useTurnedAwayAt as nativeTurnedAwayAt,
 } from './linkTab';
 
@@ -21,27 +23,6 @@ import type {
  * link needs the logbook: the verifier it is checked against and the session it makes are both in
  * `localStorage`, which every tab of the origin shares.
  */
-
-/**
- * **The verifier outlives a failed exchange.** auth-js deletes it after every one, also after a
- * request that never reached the server (2.119.2, `_exchangeCodeForSession`), and without it the link
- * can never sign in: *Try again* would fail for good. So it is kept before the exchange and put back
- * when there was no answer. By the name's ending, which auth-js gives every key of the kind.
- */
-const VERIFIER_KEY = '-code-verifier';
-
-export function keepLinkKeys(): () => void {
-  const { localStorage } = window;
-  const kept: [string, string][] = [];
-  for (let i = 0; i < localStorage.length; i += 1) {
-    const key = localStorage.key(i);
-    const value = key?.endsWith(VERIFIER_KEY) ? localStorage.getItem(key) : null;
-    if (key !== null && value !== null) kept.push([key, value]);
-  }
-  return () => {
-    for (const [key, value] of kept) localStorage.setItem(key, value);
-  };
-}
 
 export function dropLinkFromAddress(): void {
   window.history.replaceState(null, '', window.location.pathname);
@@ -119,11 +100,41 @@ export function onLookedAt(listener: () => void): () => void {
   return () => document.removeEventListener('visibilitychange', changed);
 }
 
+/**
+ * **That a link signed nobody in, for the tab that waits for it** (#176). The tab the mail was asked for
+ * in says *Check your email* until its link has answered, and since #173 the link answers in another.
+ * A sign-in reaches it by itself; a failure left it waiting for a link that is used up. A record, for the
+ * reason above, and the kind of failure and not a sentence, since the waiting tab has the app's own
+ * language. The time tells a link of the mail it waits for from one pressed before that was asked for.
+ */
+const LINK_FAILED_KEY = 'ponor-link-failed';
+const FAILURES: readonly LinkFailure[] = ['confirmedLate', 'expired', 'unusable'];
+
+export function tellLinkFailed(why: LinkFailure): void {
+  window.localStorage.setItem(LINK_FAILED_KEY, JSON.stringify({ why, at: Date.now() }));
+}
+
+function linkFailedSince(since: number | null): LinkFailure | null {
+  if (since === null) return null;
+  try {
+    const { why, at } = (JSON.parse(window.localStorage.getItem(LINK_FAILED_KEY) ?? 'null') ?? {}) as Record<string, unknown>;
+    if (typeof at !== 'number' || at < since) return null;
+    return FAILURES.find((failure) => failure === why) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function useLinkFailedSince(since: number | null): LinkFailure | null {
+  return useSyncExternalStore(onRecord, () => linkFailedSince(since));
+}
+
 type Assert<T extends true> = T;
 
 /** Type-level proof that the browser's half is substitutable for the phone's (`import type`, so erased). */
 export type WebLinkTabMatchesNative = Assert<
-  (typeof keepLinkKeys extends typeof nativeKeep ? true : false) &
+  (typeof tellLinkFailed extends typeof nativeTellFailed ? true : false) &
+    (typeof useLinkFailedSince extends typeof nativeFailedSince ? true : false) &
     (typeof dropLinkFromAddress extends typeof nativeDrop ? true : false) &
     (typeof markLinkUsed extends typeof nativeMarkUsed ? true : false) &
     (typeof linkUsedHere extends typeof nativeUsedHere ? true : false) &
