@@ -73,6 +73,7 @@ export function ActionButton({
         styles={styles}
         running={running}
         onAction={kind === 'primary'}
+        scheme={scheme}
         labelStyle={kind === 'primary' ? styles.actionLabel : styles.secondaryActionLabel}
         label={label}
       />

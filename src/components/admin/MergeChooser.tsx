@@ -251,7 +251,7 @@ export function MergeChooser({ kind, placeId, nearby, name, placeStatus, dives, 
           onPress={() => setConfirming(true)}
           busy={act.busy}
           running={false}
-          disabled={pick === null}
+          unavailable={pick === null}
         />
         <ActionButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={act.busy} running={false} />
       </View>

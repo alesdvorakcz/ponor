@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { processColor, StyleSheet } from 'react-native';
 
 import { themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
@@ -140,6 +140,21 @@ describe('while its own act runs', () => {
     expect(button.props.accessibilityState).toEqual({ disabled: true, busy: true });
     await fireEvent.press(button);
     expect(onPress).not.toHaveBeenCalled();
+  });
+
+  // The pill is drawn in the theme it is handed, and the ring in it with it, not in the phone's own.
+  it('turns its ring in the pill’s theme', async () => {
+    const strokes = async (scheme: 'dark' | 'light') => {
+      await render(<OutlinePill label="Export as CSV" running onPress={() => {}} scheme={scheme} />);
+      const ring = screen.getByTestId('busy-ring') as unknown as { queryAll(p: (n: { type: string }) => boolean): { props: { stroke: { payload: unknown } } }[] };
+      const drawn = ring.queryAll((n) => n.type === 'RNSVGCircle').map((n) => n.props.stroke.payload);
+      await screen.unmount();
+      return drawn;
+    };
+    for (const scheme of ['dark', 'light'] as const) {
+      const { border, fg } = themeFor(scheme);
+      expect(await strokes(scheme)).toEqual([processColor(border), processColor(fg)]);
+    }
   });
 
   it('is shut by its own act alone, and is not busy for another’s', async () => {

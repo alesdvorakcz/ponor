@@ -5,6 +5,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { resolveScheme, themeFor } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
+import { type ColorScheme } from '../theme/tokens';
 
 /** One turn of the ring, in milliseconds. */
 const TURN_MS = 900;
@@ -21,11 +22,13 @@ const ARC = 0.28;
  *
  * Cross-platform on purpose (react-native-svg and `Animated`, native-driven only where the
  * platform has a native driver, not on the web), so the web app's start page and every
- * button can use it as it is.
+ * button can use it as it is. `scheme` is for a control that is handed its theme, whose ring is
+ * drawn in the same one; the phone's own otherwise.
  */
-export function BusyRing({ size = 22, onAction = false }: { size?: 22 | 18; onAction?: boolean }) {
+export function BusyRing({ size = 22, onAction = false, scheme: given }: { size?: 22 | 18; onAction?: boolean; scheme?: ColorScheme }) {
   const reduce = useReduceMotion();
-  const scheme = resolveScheme(useColorScheme());
+  const own = resolveScheme(useColorScheme());
+  const scheme = given ?? own;
   const theme = themeFor(scheme);
   const styles = makeStyles(scheme);
   const [turn] = useState(() => new Animated.Value(0));

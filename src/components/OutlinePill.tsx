@@ -54,6 +54,7 @@ export function OutlinePill({
             styles={styles}
             running={running}
             inPill
+            scheme={scheme}
             labelStyle={destroys ? styles.outlinePillLabelQuiet : styles.outlinePillLabelBoxed}
             label={label}
           />

@@ -353,7 +353,7 @@ export function PlaceEditor({
         onPress={() => onSave(changed)}
         busy={busy}
         running={running}
-        disabled={!canSave}
+        unavailable={!canSave}
       />
       <ActionButton kind="secondary" label={t('admin.dialog.cancel')} onPress={onCancel} busy={busy} running={false} />
       <View style={{ flex: 1 }} />

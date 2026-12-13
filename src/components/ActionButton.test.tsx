@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { createElement } from 'react';
+import { processColor } from 'react-native';
 
 import { useAdminAct } from '../hooks/useAdminAct';
 import { doubleTap } from '../testing/doubleTap';
+import { themeFor } from '../theme/resolve';
 import { ActionButton } from './ActionButton';
 
 jest.mock('../cloud/supabase', () => ({ cloud: { configured: true, client: { fake: true } } }));
@@ -89,6 +91,17 @@ describe('ActionButton', () => {
     expect(button.props.accessibilityState).toEqual({ disabled: true, busy: true });
     await fireEvent.press(button);
     expect(onPress).not.toHaveBeenCalled();
+  });
+
+  // A component that is handed a theme draws its button in it, ring included.
+  it('turns its ring in the theme it is handed', async () => {
+    for (const scheme of ['dark', 'light'] as const) {
+      await render(<ActionButton kind="primary" label="Act" onPress={noop} running scheme={scheme} />);
+      const ring = screen.getByTestId('busy-ring') as unknown as { queryAll(p: (n: { type: string }) => boolean): { props: { stroke: { payload: unknown } } }[] };
+      const ink = processColor(themeFor(scheme).actionFg);
+      expect(ring.queryAll((n) => n.type === 'RNSVGCircle').map((n) => n.props.stroke.payload)).toEqual([ink, ink]);
+      await screen.unmount();
+    }
   });
 
   it('turns its ring in its own label’s colour', async () => {

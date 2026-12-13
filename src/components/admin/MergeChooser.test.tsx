@@ -5,6 +5,7 @@ import { Text } from 'react-native';
 import { AdminCallError, fetchPlace, mergePlace, searchPlaces } from '../../cloud/admin';
 import { setActiveLanguage } from '../../i18n';
 import { doubleTap } from '../../testing/doubleTap';
+import { makeStyles } from '../../theme/styles';
 import { AdminOverlayContext, AdminOverlayHost, createOverlayStore } from './AdminOverlay';
 import { aPlace, OTHER_ID, PUBLIC_ID, REVIEW_ID, SITE_ID } from './adminFixtures';
 import { MergeChooser, type MergeChooserProps } from './MergeChooser';
@@ -47,7 +48,11 @@ describe('MergeChooser', () => {
     expect(screen.getByText('THE HEADER')).toBeTruthy();
     const button = screen.getByLabelText('Merge into…');
     expect(button.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
+    // Nothing to merge into yet, so it looks it (#153): dimmed until a candidate is picked.
+    const dims = (label: string) => [screen.getByLabelText(label).props.style].flat(5).includes(makeStyles('light').controlWaiting);
+    expect(dims('Merge into…')).toBe(true);
     await fireEvent.press(screen.getByLabelText('Public Wall'));
+    expect(dims('Merge into Public Wall…')).toBe(false);
     expect(screen.getByLabelText('Public Wall').props.accessibilityState).toEqual(expect.objectContaining({ checked: true }));
     expect(screen.queryByText(/^Merge Rt Example into/u)).toBeNull();
     expect(screen.getByLabelText('Merge into Public Wall…').props.accessibilityState).toEqual(expect.objectContaining({ disabled: false }));
