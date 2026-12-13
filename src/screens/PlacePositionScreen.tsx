@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,6 +19,7 @@ import { formatCoordinates, unnamedCenter, unnamedSite } from '../format/display
 import { roughPositionRefusalSentence } from '../format/positionRefusal';
 import { useMapOpening } from '../hooks/useMapOpening';
 import { t, useT } from '../i18n';
+import { backToSites } from '../navigation/leaveScreen';
 import { firstParam } from '../navigation/placePick';
 import { completePositionPick, forgetPositionPick, positionPickRequest, type PositionPickRequest } from '../navigation/positionPick';
 import { pressedStyle } from '../theme/pressed';
@@ -110,17 +111,22 @@ function PlacingPage({
 
   // **The first way off wins** (the picker's rule): `‹ Cancel` and *Use this position* each claim
   // this before acting, so neither can follow the other off the screen.
+  //
+  // With nothing under the page (a browser's reload, #177) it leaves for the sites: the request that
+  // said which kind it was went with the page that made it, and this one asks *Where is the site?*.
   const leaving = useRef(false);
   const leave = () => {
     if (leaving.current) return;
     leaving.current = true;
     forgetPositionPick(token);
-    router.back();
+    backToSites();
   };
   const place = (point: MapPoint) => {
     if (leaving.current) return;
     leaving.current = true;
-    completePositionPick(token, point);
+    // With no request there is no page waiting (`placePick.ts`), so the pin only leaves.
+    if (request === null) backToSites();
+    else completePositionPick(token, point);
   };
 
   return (

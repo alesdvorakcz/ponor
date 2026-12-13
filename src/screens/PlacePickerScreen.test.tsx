@@ -42,7 +42,7 @@ jest.mock('../cloud/useAuthSession', () => ({
   useAuthSession: jest.fn(() => ({ session: null, resolved: true })),
 }));
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn(), dismiss: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), dismiss: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
   useLocalSearchParams: jest.fn(() => ({ token: 'tok' })),
   // Inert: a test that needs the page to regain focus calls the registered effect itself.
   useFocusEffect: jest.fn(),
@@ -824,14 +824,18 @@ it('a first catalogue read that failed says so, never calls the catalogue empty,
   expect(textIn(t).join(' ')).not.toContain('Nothing within');
 });
 
-it('a token the registry no longer knows still lists, searches and creates, and a pick just closes', async () => {
+// Lost to a reload, or forgotten when the page closed and a browser's Forward opened it again (#177):
+// the registry would do nothing for the second, so the page leaves by itself.
+it('with no request behind the token it still lists, searches and creates, and a pick just goes back, once', async () => {
   mockRequest.mockReturnValue(null);
   mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-vis', name: 'Vis' })]));
   const t = await showSite();
   await type(t, 'vis');
   expect(rowNames(t)).toEqual(['Vis', 'Create “vis”']);
   await press(t, 'Vis');
-  expect(mockComplete).toHaveBeenCalledWith('tok', { id: 's-vis', name: 'Vis' }, 1);
+  await press(t, 'Vis');
+  expect(router.back).toHaveBeenCalledTimes(1);
+  expect(mockComplete).not.toHaveBeenCalled();
 });
 
 it('long names render whole', async () => {
@@ -855,6 +859,27 @@ it('Cancel forgets the request and goes back without a pick', async () => {
   expect(mockForget).toHaveBeenCalledWith('tok');
   expect(router.back).toHaveBeenCalled();
   expect(mockComplete).not.toHaveBeenCalled();
+});
+
+// #177: reloaded in the browser, the picker is the only page there is.
+it('Cancel with nothing under the page opens the dives list', async () => {
+  (router.canGoBack as jest.Mock).mockReturnValueOnce(false);
+  const t = await showSite();
+  await fireEvent.press(labelled(t, 'Leave without choosing'));
+  expect(mockForget).toHaveBeenCalledWith('tok');
+  expect(router.replace).toHaveBeenCalledWith('/');
+  expect(router.back).not.toHaveBeenCalled();
+});
+
+it('so does a pick', async () => {
+  (router.canGoBack as jest.Mock).mockReturnValueOnce(false);
+  mockRequest.mockReturnValue(null);
+  mockUseDiveSites.mockReturnValue(sitesState([site({ id: 's-vis', name: 'Vis' })]));
+  const t = await showSite();
+  await type(t, 'vis');
+  await press(t, 'Vis');
+  expect(router.replace).toHaveBeenCalledWith('/');
+  expect(router.back).not.toHaveBeenCalled();
 });
 
 // --- One way off per tap ------------------------------------------------------------------------

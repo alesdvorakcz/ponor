@@ -23,7 +23,7 @@ const mockLeaveFreely = jest.fn();
 jest.mock('../hooks/useDiscardGuard', () => ({ useDiscardGuard: jest.fn(() => mockLeaveFreely) }));
 jest.mock('../cloud/useAuthSession', () => ({ useAuthSession: jest.fn() }));
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn() },
   useFocusEffect: jest.fn(),
 }));
 jest.mock('../db/usePlaceRow', () => ({ usePlaceRow: jest.fn() }));
@@ -66,6 +66,7 @@ const quiet = () => sendButton().props.accessibilityState?.disabled === true;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  (router.canGoBack as jest.Mock).mockReturnValue(true);
   mockAuth.mockReturnValue({ session: { user: { id: 'me' } }, resolved: true } as never);
   mockRow.mockReturnValue({ place: site(), resolved: true });
   mockRegions.mockReturnValue({
@@ -259,4 +260,38 @@ it('asks before a report with anything in it is left, and not once it is sent', 
   await fireEvent.press(sendButton());
   expect(mockLeaveFreely).toHaveBeenCalledTimes(1);
   expect(router.back).toHaveBeenCalledTimes(1);
+});
+
+// #177: reloaded in the browser, or opened by its address, the page has nothing under it, and a bare
+// `router.back()` did nothing.
+describe('with nothing under the page', () => {
+  beforeEach(() => {
+    (router.canGoBack as jest.Mock).mockReturnValue(false);
+  });
+
+  it('Cancel opens the place', async () => {
+    await render(<ReportScreen kind="site" id="s1" />);
+    await fireEvent.press(screen.getByLabelText('Leave without saving'));
+    expect(router.replace).toHaveBeenCalledWith('/site/s1');
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it('Cancel opens the place where there is nothing to report, too', async () => {
+    mockRow.mockReturnValue({ place: null, resolved: true });
+    await render(<ReportScreen kind="center" id="c1" />);
+    await fireEvent.press(screen.getByLabelText('Leave without saving'));
+    expect(router.replace).toHaveBeenCalledWith('/center/c1');
+  });
+
+  it('a sent report opens the place, freely', async () => {
+    mockLeaveFreely.mockImplementationOnce(() => expect(router.replace).not.toHaveBeenCalled());
+    mockRow.mockReturnValue({ place: centre(), resolved: true });
+    await render(<ReportScreen kind="center" id="c1" />);
+    await fireEvent.press(screen.getByText('Spam or ads'));
+    await fireEvent.press(sendButton());
+    expect(mockLeaveFreely).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledWith('/center/c1');
+    expect(router.back).not.toHaveBeenCalled();
+  });
 });

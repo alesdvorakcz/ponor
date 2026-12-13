@@ -181,6 +181,59 @@ describe('a new item', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
+  // The page is still drawn while it slides away, and a press on it then is not a second item.
+  it('adds one item and leaves once, however often it is pressed', async () => {
+    const t = await render(<GearItemScreen mode="create" />);
+    await typeName(t, 'Spare regulator');
+    await press(t, 'Add item');
+    await press(t, 'Add item');
+    await press(t, 'Leave without saving');
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  // The page has been left already, so a second way out would take the page under it.
+  it('a save that lands after the page has gone leaves nothing', async () => {
+    let written: (value: GearItem) => void = () => {};
+    mockCreate.mockReturnValueOnce(new Promise<GearItem>((resolve) => (written = resolve)));
+    const t = await render(<GearItemScreen mode="create" />);
+    await typeName(t, 'Spare regulator');
+    await press(t, 'Add item');
+    await t.unmount();
+    await act(async () => written(item({ id: 'new-id' })));
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  // #177, found in review: closing the page forgets its token, and a browser's Forward opens the page
+  // again with that very one. It stood there after the save, and a second press added a second item.
+  it('opened again by Forward, adds one item and goes back to the form', async () => {
+    const onAdded = jest.fn();
+    openNewGearItem(onAdded);
+    const token = mockPush.mock.lastCall![0].params.token as string;
+    const closed = await render(<GearItemScreen mode="create" token={token} />);
+    await closed.unmount();
+    const t = await render(<GearItemScreen mode="create" token={token} />);
+    await typeName(t, 'Spare regulator');
+    await press(t, 'Add item');
+    await press(t, 'Add item');
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(onAdded).not.toHaveBeenCalled();
+  });
+
+  it('with a token a browser’s reload has lost, leaves for Settings', async () => {
+    (router.canGoBack as jest.Mock).mockReturnValueOnce(false);
+    const t = await render(<GearItemScreen mode="create" token="lost-to-a-browser-reload" />);
+    await typeName(t, 'Spare regulator');
+    await press(t, 'Add item');
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledWith('/settings');
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
   it('says so and stays when the write fails', async () => {
     mockCreate.mockImplementation(() => Promise.reject(new Error('disk')));
     const t = await render(<GearItemScreen mode="create" />);

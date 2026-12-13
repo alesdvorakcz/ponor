@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 
-import { backToCenters, backToDives, backToMap, backToSettings, backToSites } from './leaveScreen';
+import { backToCenters, backToDives, backToMap, backToPlace, backToPlaces, backToSettings, backToSites } from './leaveScreen';
 
 // The same expo-router shape both screen tests already mock — `router` is a plain object of
 // functions, so the whole module is replaced rather than any one method spied on.
@@ -38,6 +38,13 @@ const exits = [
   // beside the centres one. Both directories share `backToMap` rather than each getting an exit
   // of its own, because they are reached from one screen and land on it.
   ['backToSites', backToSites, '/sites'],
+  // #177: the pages of either kind — a new place under its directory, and Edit, Suggest and Report
+  // under the place they are about. A place that named none is left for the directory.
+  ['backToPlaces of sites', () => backToPlaces('site'), '/sites'],
+  ['backToPlaces of centres', () => backToPlaces('center'), '/centers'],
+  ['backToPlace of a site', () => backToPlace('site', 's1'), '/site/s1'],
+  ['backToPlace of a centre', () => backToPlace('center', 'c1'), '/center/c1'],
+  ['backToPlace with no id', () => backToPlace('center', null), '/centers'],
 ] as const;
 
 it.each(exits)('%s pops the navigation stack when there is history to go back to', (_name, leave) => {

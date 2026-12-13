@@ -35,6 +35,12 @@ import type { Entry, Salinity, WaterBody } from '../domain/types';
  * a short string and there is one per pick, so the set lives as long as the app does. The one cost:
  * under Fast Refresh in a dev build, the picker's unmount effect re-runs and forgets its token, so a
  * pick on that still-open page then does nothing and `‹ Cancel` is the way off.
+ *
+ * **A page that found no request when it opened does not complete at all; it leaves by its own plain
+ * way out** (`navigation/leaveScreen.ts`, #177). A browser makes two such pages, and completing would
+ * strand the diver on both. A reload takes the form too, so there is no screen to close to. And Forward,
+ * after Back, opens the page again with the token its closing settled, for which completing does
+ * nothing. The pick reaches no form in either case, because the request that knew the form is gone.
  */
 
 /** What the picker needs to know about the dive being edited — the water and the entry type.

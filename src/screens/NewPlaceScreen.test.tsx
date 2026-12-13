@@ -39,7 +39,7 @@ jest.mock('../cloud/useAuthSession', () => ({
   useAuthSession: jest.fn(() => ({ session: null, resolved: true })),
 }));
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn(), dismiss: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), dismiss: jest.fn(), canGoBack: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: jest.fn(() => ({ token: 'tok', name: 'Lom Leštinka' })),
   useFocusEffect: jest.fn(),
 }));
@@ -158,6 +158,7 @@ function deferred<T>() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  (router.canGoBack as jest.Mock).mockReturnValue(true);
   mockParams.mockReturnValue({ token: 'tok', name: 'Lom Leštinka' });
   mockUseAuthSession.mockReturnValue({ session: null, resolved: true });
   mockRequest.mockReturnValue(request());
@@ -3300,6 +3301,19 @@ describe('leaving it', () => {
     expect(placePickSettled).toHaveBeenCalledWith('tok');
   });
 
+  // A browser's Forward opens the page again after the picker under it has closed, which settled the
+  // token without an answer. What is typed then is asked about like anything else (#177).
+  it('is not decided by a pick that was over before the page opened', async () => {
+    mockRequest.mockReturnValue(null);
+    (placePickSettled as jest.Mock).mockReturnValue(true);
+    try {
+      await showSite();
+      expect(guard().decided!()).toBe(false);
+    } finally {
+      (placePickSettled as jest.Mock).mockReturnValue(false);
+    }
+  });
+
   // Edit and Suggest answer no pick, so they have no token, and a picker opened by a bare address and
   // closed again settles that very one for good (review of PR #172).
   it('is never decided on a page that was opened for no pick', async () => {
@@ -3312,5 +3326,85 @@ describe('leaving it', () => {
     } finally {
       (placePickSettled as jest.Mock).mockReturnValue(false);
     }
+  });
+});
+
+// #177: reloaded in the browser, or opened by its address, the page has nothing under it. A bare
+// `router.back()` did nothing there: *‹ Back* was dead, and a saved page stood on *Saving…* for good.
+describe('with nothing under the page', () => {
+  beforeEach(() => {
+    (router.canGoBack as jest.Mock).mockReturnValue(false);
+    // The request a token stood for went with the reload.
+    mockRequest.mockReturnValue(null);
+  });
+
+  /** Where the page went, once, and never by a `back` that has nowhere to go. */
+  const leftFor = (href: string) => {
+    expect(router.replace).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledWith(href);
+    expect(router.back).not.toHaveBeenCalled();
+  };
+
+  it('‹ Back opens the directory of the new place’s kind', async () => {
+    await press(await showSite(), 'Go back');
+    leftFor('/sites');
+    await cleanup();
+    (router.replace as jest.Mock).mockClear();
+    await press(await showCenter(), 'Go back');
+    leftFor('/centers');
+  });
+
+  // With something typed the diver is asked first, so the way out still has to reach the router.
+  it('‹ Back opens it with something typed, too', async () => {
+    const t = await showSite();
+    await type(t, 'Name', 'Lom');
+    await press(t, 'Go back');
+    leftFor('/sites');
+    expect(mockLeaveFreely).not.toHaveBeenCalled();
+  });
+
+  it('a new site saved opens the sites, freely', async () => {
+    mockLeaveFreely.mockImplementationOnce(() => expect(router.replace).not.toHaveBeenCalled());
+    await press(await showSite(), 'Save site');
+    expect(mockAddSite).toHaveBeenCalledTimes(1);
+    expect(mockLeaveFreely).toHaveBeenCalledTimes(1);
+    leftFor('/sites');
+  });
+
+  it('a new centre saved opens the centres', async () => {
+    await press(await showCenter(), 'Save centre');
+    expect(mockAddCenter).toHaveBeenCalledTimes(1);
+    leftFor('/centers');
+  });
+
+  it('Edit opens the place, on Cancel and once saved', async () => {
+    signIn();
+    await press(await showEdit(siteRow()), 'Leave without saving');
+    leftFor('/site/site-1');
+    await cleanup();
+    (router.replace as jest.Mock).mockClear();
+    await press(await showEdit(centreRow(), 'center'), 'Save changes');
+    expect(mockEditCenter).toHaveBeenCalledTimes(1);
+    leftFor('/center/centre-1');
+  });
+
+  it('Suggest opens the place, on Cancel and once saved', async () => {
+    await press(await showSuggest(publicCentre(), 'center'), 'Leave without saving');
+    leftFor('/center/centre-1');
+    await cleanup();
+    (router.replace as jest.Mock).mockClear();
+    mockLeaveFreely.mockImplementationOnce(() => expect(router.replace).not.toHaveBeenCalled());
+    const t = await showSuggest(publicSite());
+    await type(t, 'Name', 'Blue Hole North');
+    await press(t, 'Save for me');
+    expect(mockLeaveFreely).toHaveBeenCalledTimes(1);
+    leftFor('/site/site-1');
+  });
+
+  it('a place that cannot be edited is left for its own page', async () => {
+    const t = await showEdit(null, 'center');
+    expect(textIn(t)).toContain('Centre not found.');
+    await press(t, 'Go back');
+    leftFor('/center/gone');
   });
 });
