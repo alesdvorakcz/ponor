@@ -1,10 +1,10 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { useWindowDimensions } from 'react-native';
 
 import { db } from '../db/client';
 import { setRailFolded } from '../db/settings';
 import { useStoredRailFold } from '../db/useStoredRailFold';
-import { RailFoldContext } from './railFoldContext';
+import { PageFoldContext, RailFoldContext } from './railFoldContext';
 import { canFoldRail } from './useWideLayout';
 
 export { useRailFold } from './railFoldContext';
@@ -43,5 +43,17 @@ export function RailFoldProvider({ waiting, children }: { waiting: ReactNode; ch
   // React's own pattern for state derived from a changed input, as `EmptyState`'s level is.
   if (ready && !drawn) setDrawn(true);
   if (!ready) return waiting;
-  return <RailFoldContext.Provider value={fold}>{children}</RailFoldContext.Provider>;
+  return (
+    <RailFoldContext.Provider value={fold}>
+      <PagesFollow folded={fold.folded}>{children}</PagesFollow>
+    </RailFoldContext.Provider>
+  );
+}
+
+/**
+ * The rail sets out at once and the pages follow (`PageFoldContext`). A component of its own, so that
+ * it first stands once the stored answer is here, and no page is drawn by the one before it.
+ */
+function PagesFollow({ folded, children }: { folded: boolean; children: ReactNode }) {
+  return <PageFoldContext.Provider value={useDeferredValue(folded)}>{children}</PageFoldContext.Provider>;
 }

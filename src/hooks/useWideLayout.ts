@@ -1,6 +1,7 @@
+import { useContext } from 'react';
 import { useWindowDimensions } from 'react-native';
 
-import { useRailFold } from './railFoldContext';
+import { PageFoldContext } from './railFoldContext';
 
 /**
  * **What the window leaves room for** (DESIGN.md §3, §0.6; #143), and the one place its lines are
@@ -88,7 +89,7 @@ export function canFoldRail(width: number): boolean {
 }
 
 /**
- * The live version, over the window's current size. Re-renders whatever calls it as the device
+ * The live version for a page, over the window's current size. Re-renders whatever calls it as the device
  * turns or the window is dragged, since `useWindowDimensions` itself does.
  *
  * Deliberately not tested here: with `windowLayout` already pinned at its boundaries, this hook
@@ -96,8 +97,7 @@ export function canFoldRail(width: number): boolean {
  */
 export function useWindowLayout(): WindowLayout {
   const { width } = useWindowDimensions();
-  const { folded } = useRailFold();
-  return windowLayout(width, folded);
+  return windowLayout(width, useContext(PageFoldContext));
 }
 
 /** Whether two things fit side by side: a list and a dive, or the empty logbook's halves. */

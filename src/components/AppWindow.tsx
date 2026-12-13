@@ -2,7 +2,8 @@ import { type ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { canFoldRail, useWindowLayout } from '../hooks/useWideLayout';
+import { useRailFold } from '../hooks/railFoldContext';
+import { canFoldRail, windowLayout } from '../hooks/useWideLayout';
 import { makeStyles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { AppRail } from './AppRail';
@@ -25,8 +26,8 @@ interface AppWindowProps {
  */
 export function AppWindow({ scheme, children }: AppWindowProps) {
   const styles = makeStyles(scheme);
-  const layout = useWindowLayout();
   const { width } = useWindowDimensions();
+  const layout = windowLayout(width, useRailFold().folded);
   return (
     <View style={styles.windowRow}>
       {layout.rail !== 'none' && <AppRail key="rail" scheme={scheme} rail={layout.rail} foldable={canFoldRail(width)} />}

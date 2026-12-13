@@ -70,6 +70,48 @@ describe('folding the rail by hand (#143)', () => {
     expect(screen.getByText('narrow 1138')).toBeTruthy();
   });
 
+  // Found on an iPad: drawing a list and a dive again takes longer than a frame, and the rail waited
+  // for it. It sets out by itself and the page follows, drawn once and not twice.
+  it('is heard by the rail first and by the page after it', async () => {
+    const heard: string[] = [];
+    const Rail = () => {
+      heard.push(`rail ${String(useRailFold().folded)}`);
+      return <Control />;
+    };
+    const Pages = () => {
+      heard.push(`page ${useWindowLayout().rail}`);
+      return null;
+    };
+    const tree = () => (
+      <RailFoldProvider waiting={null}>
+        <Rail />
+        <Pages />
+      </RailFoldProvider>
+    );
+    await render(tree());
+    heard.length = 0;
+    await fireEvent.press(screen.getByRole('button', { name: 'fold' }));
+    expect(heard).toEqual(['rail true', 'page narrow']);
+  });
+
+  it('is never heard the old way first when the app opens folded', async () => {
+    const heard: string[] = [];
+    const Pages = () => {
+      heard.push(useWindowLayout().rail);
+      return null;
+    };
+    const tree = () => (
+      <RailFoldProvider waiting={null}>
+        <Pages />
+      </RailFoldProvider>
+    );
+    stored(undefined);
+    const t = await render(tree());
+    stored(true);
+    await t.rerender(tree());
+    expect(new Set(heard)).toEqual(new Set(['narrow']));
+  });
+
   // A phone's start must not wait for a choice it has no use for, and once the app is on screen
   // nothing takes it off: a window dragged wider before the read answered keeps every page.
   it('waits for nothing where there is no fold to offer, and never takes the app back', async () => {

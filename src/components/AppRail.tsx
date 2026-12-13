@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useHasDives } from '../db/useHasDives';
@@ -69,6 +70,11 @@ export function AppRail({ scheme, rail, foldable }: AppRailProps) {
   useDismiss(drawer, putAway);
   const whole = over ? drawer : rail === 'full';
   const { open, moving } = useRailMotion(whole, over);
+  const width = useAnimatedStyle(() => ({ width: interpolate(open.get(), [0, 1], [RAIL_NARROW_WIDTH, RAIL_WIDTH]) }));
+  // The words go before their room does, and the plus is gone before they are back.
+  const words = useAnimatedStyle(() => ({ opacity: interpolate(open.get(), [0, 0.35, 1], [0, 0, 1]) }));
+  const plus = useAnimatedStyle(() => ({ opacity: interpolate(open.get(), [0, 0.5, 1], [1, 0, 0]) }));
+  const scrim = useAnimatedStyle(() => ({ opacity: open.get() }));
   // `router.push` is not idempotent, and the button goes only once the form is on the stack: until the
   // pages have moved, a second press is the same press. **Cleared when they move, and not told by
   // comparing them with the ones pressed on**: a browser's Back hands the router its saved state, so
@@ -83,7 +89,6 @@ export function AppRail({ scheme, rail, foldable }: AppRailProps) {
   const narrow = !whole && !moving;
   /** A word while the rail is moving: on one line, so no row grows for want of room, and gone by the time there is none. */
   const passing = moving && { numberOfLines: 1, ellipsizeMode: 'clip' as const };
-  const fade = moving && { opacity: open.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 0, 1] }) };
   const marked = railTab(pages);
   const newDive = () => {
     if (pushed.current) return;
@@ -105,14 +110,14 @@ export function AppRail({ scheme, rail, foldable }: AppRailProps) {
           styles.rail,
           narrow && styles.railNarrow,
           over && styles.railOver,
-          moving && { width: open.interpolate({ inputRange: [0, 1], outputRange: [RAIL_NARROW_WIDTH, RAIL_WIDTH] }) },
+          width,
           { paddingTop: screenTopInset(insets.top), paddingBottom: Math.max(24, insets.bottom) },
         ]}
       >
         <View style={[styles.railBrand, (narrow || moving) && styles.railBrandNarrow]}>
           {/* Not cut to its first letter beside the glyphs alone: a *P* says nothing (the owner's call). */}
           {!narrow && (
-            <Animated.Text style={[styles.railTitle, moving && styles.railTitleMoving, fade]} {...passing}>
+            <Animated.Text style={[styles.railTitle, moving && styles.railTitleMoving, words]} {...passing}>
               {t('start.mark')}
             </Animated.Text>
           )}
@@ -150,7 +155,7 @@ export function AppRail({ scheme, rail, foldable }: AppRailProps) {
               >
                 <TabBarGlyph icon={icon} color={selected ? theme.fg : theme.fgMuted} size={GLYPH} />
                 {!narrow && (
-                  <Animated.Text style={[selected ? styles.railRowLabelSelected : styles.railRowLabel, fade]} {...passing}>
+                  <Animated.Text style={[selected ? styles.railRowLabelSelected : styles.railRowLabel, words]} {...passing}>
                     {title}
                   </Animated.Text>
                 )}
@@ -166,12 +171,12 @@ export function AppRail({ scheme, rail, foldable }: AppRailProps) {
             accessibilityLabel={t('form.headingNewDive')}
           >
             {!narrow && (
-              <Animated.Text style={[styles.actionLabel, fade]} {...passing}>
+              <Animated.Text style={[styles.actionLabel, words]} {...passing}>
                 {t('form.headingNewDive')}
               </Animated.Text>
             )}
             {(narrow || moving) && (
-              <Animated.View style={moving && [styles.railNewDivePlus, { opacity: open.interpolate({ inputRange: [0, 0.5], outputRange: [1, 0], extrapolate: 'clamp' }) }]}>
+              <Animated.View style={[moving && styles.railNewDivePlus, plus]}>
                 <SymbolView name={symbolName(NEW_DIVE_GLYPH)} size={GLYPH} tintColor={theme.actionFg} />
               </Animated.View>
             )}
@@ -179,7 +184,7 @@ export function AppRail({ scheme, rail, foldable }: AppRailProps) {
         )}
       </Animated.View>
       {over && (whole || moving) && (
-        <Animated.View key="scrim" style={[styles.railScrim, moving && { opacity: open }]}>
+        <Animated.View key="scrim" style={[styles.railScrim, scrim]}>
           <Pressable
             // pressable-parity: scrim
             style={styles.railScrimPress}

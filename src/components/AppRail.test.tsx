@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router, useRootNavigationState } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { AccessibilityInfo, Animated, StyleSheet } from 'react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
+import { getAnimatedStyle } from 'react-native-reanimated';
 
 import { useHasDives } from '../db/useHasDives';
 import { RailFoldContext } from '../hooks/railFoldContext';
@@ -40,6 +41,9 @@ const railed = (width: 'narrow' | 'full' = 'full', foldable = true) => (
 );
 const rail = (width?: 'narrow' | 'full', foldable?: boolean) => render(railed(width, foldable));
 const styleOf = (node: { props: Record<string, unknown> }) => StyleSheet.flatten(node.props.style as never) as Record<string, unknown>;
+
+/** How wide the rail is drawn. Reanimated's own answer (its web types have the function take and give nothing). */
+const width = () => (getAnimatedStyle as unknown as (node: unknown) => { width: number })(screen.getByTestId('app-rail')).width;
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -238,7 +242,8 @@ describe('the drawer', () => {
 
   it('lies over the page, which keeps the place it had', async () => {
     await open();
-    expect(styleOf(screen.getByTestId('app-rail'))).toMatchObject({ position: 'absolute', left: 0, top: 0, bottom: 0, width: 220 });
+    expect(styleOf(screen.getByTestId('app-rail'))).toMatchObject({ position: 'absolute', left: 0, top: 0, bottom: 0 });
+    await waitFor(() => expect(width()).toBe(220));
     expect(styleOf(place()!).width).toBe(72);
     // The page under it is out of a screen reader's way, as under a sheet.
     expect(screen.getByTestId('app-rail').props.accessibilityViewIsModal).toBe(true);
@@ -294,27 +299,26 @@ describe('the drawer', () => {
 
 // The owner's call (#143): the press slides the rail, and the page with it. Only the press does.
 describe('the fold moves', () => {
-  let finish: (() => void) | undefined;
-  let timing: jest.SpyInstance;
   beforeEach(() => {
     jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
-    finish = undefined;
-    timing = jest.spyOn(Animated, 'timing').mockImplementation(
-      () => ({ start: (done: (end: { finished: boolean }) => void) => (finish = () => done({ finished: true })), stop: jest.fn(), reset: jest.fn() }) as never,
-    );
+    jest.useFakeTimers();
   });
-  afterEach(() => jest.restoreAllMocks());
-  const width = () => styleOf(screen.getByTestId('app-rail')).width;
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+  const after = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
 
   it('from the words to the glyphs, the words going with it', async () => {
     const t = await rail('full');
     expect(width()).toBe(220);
     await act(async () => t.rerender(railed('narrow')));
-    expect(timing.mock.calls.map(([, { toValue }]) => toValue)).toEqual([0]);
-    // On its way, so still as wide as it was and every word still there to go.
-    expect(width()).toBe(220);
+    await after(60);
+    // On its way, and every word still there to go.
+    expect(width()).toBeLessThan(220);
+    expect(width()).toBeGreaterThan(72);
     for (const word of ['Ponor', 'Dives', 'New dive']) expect(screen.getByText(word)).toBeTruthy();
-    await act(async () => finish!());
+    await after(400);
     expect(width()).toBe(72);
     for (const word of ['Ponor', 'Dives', 'New dive']) expect(screen.queryByText(word)).toBeNull();
   });
@@ -322,11 +326,12 @@ describe('the fold moves', () => {
   it('and back, the words there before the room is', async () => {
     const t = await rail('narrow');
     await act(async () => t.rerender(railed('full')));
-    expect(timing.mock.calls.map(([, { toValue }]) => toValue)).toEqual([1]);
-    expect(width()).toBe(72);
+    await after(30);
+    expect(width()).toBeGreaterThan(72);
+    expect(width()).toBeLessThan(220);
     // One line while there is no room for it, or a row would grow and shrink again on the way.
     for (const word of ['Ponor', 'Dives', 'New dive']) expect(screen.getByText(word).props.numberOfLines).toBe(1);
-    await act(async () => finish!());
+    await after(400);
     expect(width()).toBe(220);
     // §0.5: and as many as it needs once it stands.
     for (const word of ['Ponor', 'Dives', 'New dive']) expect(screen.getByText(word).props.numberOfLines).toBeUndefined();
@@ -335,18 +340,24 @@ describe('the fold moves', () => {
   it('turns back when it is pressed on the way', async () => {
     const t = await rail('full');
     await act(async () => t.rerender(railed('narrow')));
+    await after(60);
+    const turned = width();
     await act(async () => t.rerender(railed('full')));
-    expect(timing.mock.calls.map(([, { toValue }]) => toValue)).toEqual([0, 1]);
-    await act(async () => finish!());
+    await after(30);
+    // From where it was, not from the far end.
+    expect(width()).toBeGreaterThan(turned);
+    await after(400);
     expect(width()).toBe(220);
+    expect(screen.getByText('Dives')).toBeTruthy();
   });
 
   // An iPad's turn has the system's own animation, and a dragged window is under the hand.
   it('not when it is the window that changed', async () => {
     const t = await rail('full');
     await act(async () => t.rerender(railed('narrow', false)));
-    expect(timing).not.toHaveBeenCalled();
+    await after(20);
     expect(width()).toBe(72);
+    expect(screen.queryByText('Dives')).toBeNull();
   });
 
   it('not under Reduce motion', async () => {
@@ -354,8 +365,9 @@ describe('the fold moves', () => {
     const t = await rail('full');
     await act(async () => {});
     await act(async () => t.rerender(railed('narrow')));
-    expect(timing).not.toHaveBeenCalled();
+    await after(20);
     expect(width()).toBe(72);
+    expect(screen.queryByText('Dives')).toBeNull();
   });
 });
 
