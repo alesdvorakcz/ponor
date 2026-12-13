@@ -811,22 +811,23 @@ it('fills the square of a centre you have dived with', async () => {
 });
 
 /**
- * **Your sites' filter icon is the map's own count pill, with a figure** — as #84's pick D draws
- * it on the canvas. A blank lozenge was built instead and read as nothing in particular: the filter
- * is the legend, so the icon is the mark. On, it inverts as the capsule's other icons do.
+ * **Your sites’ icon in the filter is the map's own pill with Ponor's mark in it** (#158, the owner's
+ * pick 5 A). #84 drew the pill with a figure, a 3, and the owner read it as a count that matched
+ * nothing. The mark is the Dives tab's own picture, so it says *your dives* and no number.
  */
-it.each([false, true])('draws your sites’ filter icon as the count pill (on: %s)', async (on) => {
+it.each([false, true])('draws your sites’ filter icon as the pill with the mark in it (on: %s)', async (on) => {
   const styles = makeStyles('light');
   const t = await render(<MapKindGlyph kind="mine" on={on} scheme="light" />);
   // The pill is the icon's own root, and `queryAll` walks only what is under a node.
   const all = t.root === null ? [] : [t.root, ...t.root.queryAll(() => true)];
   const pill = all.filter((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.mapCount));
   expect(pill).toHaveLength(1);
-  expect(textIn(pill[0] as NonNullable<typeof t.root>)).toEqual(['3']);
-  const figure = pill[0]?.queryAll((n) => n.type === 'Text')[0];
-  expect(stylesOf(figure as NonNullable<typeof t.root>)).toContain(styles.mapCountLabel);
+  expect(textIn(pill[0] as NonNullable<typeof t.root>)).toEqual([]);
+  const mark = pill[0]?.queryAll((n) => n.type === 'Image') ?? [];
+  expect(mark).toHaveLength(1);
+  expect(stylesOf(mark[0] as NonNullable<typeof t.root>)).toContain(styles.mapKindMark);
   expect(stylesOf(pill[0] as NonNullable<typeof t.root>).includes(styles.mapKindMineOn)).toBe(on);
-  expect(stylesOf(figure as NonNullable<typeof t.root>).includes(styles.mapKindMineFigureOn)).toBe(on);
+  expect(stylesOf(mark[0] as NonNullable<typeof t.root>).includes(styles.mapKindMarkOn)).toBe(on);
 });
 
 // ---------------------------------------------------------------------------------------

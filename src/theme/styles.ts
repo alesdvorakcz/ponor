@@ -2655,14 +2655,21 @@ function build(scheme: ColorScheme) {
     // ── The filter's glyphs: each kind's own mark, small (issue #84) ──
     // Drawn in the capsule's ink, which inverts with the switch: the `On` styles are the same
     // shapes in `actionFg` on `action`, for a switch that is on.
-    // Your sites' is the map's own count pill (`mapCount`, `mapCountLabel`), figure and all, as
-    // #84's pick D draws it; on, the pill is `actionFg` in an `action` ring, its figure `action`.
+    // Your sites' is the map's own pill (`mapCount`) with Ponor's mark in it, the Dives tab's
+    // picture (#158): #84 drew a figure there, and it read as a count that matched nothing. On, the
+    // pill is `actionFg` in an `action` ring, its mark `action`.
     mapKindMineOn: {
       backgroundColor: theme.actionFg,
       borderColor: theme.action,
     },
-    mapKindMineFigureOn: {
-      color: theme.action,
+    // The mark's own proportions, 360 × 209 (`emptyMark`'s note says why both are stated).
+    mapKindMark: {
+      width: 14,
+      height: (14 * 209) / 360,
+      tintColor: theme.surface,
+    },
+    mapKindMarkOn: {
+      tintColor: theme.action,
     },
     mapKindDot: {
       width: 15,

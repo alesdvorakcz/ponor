@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { SymbolView } from 'expo-symbols';
-import { Text, useWindowDimensions, View } from 'react-native';
+import { Image, Text, useWindowDimensions, View, type ImageSourcePropType } from 'react-native';
 
 import { CENTRES_FROM_STEP, halfOverlap, inDrawnArea, stepLadderFor, zoomStep } from '../domain/mapDrawn';
 import { type Covered } from '../domain/mapFocus';
@@ -494,8 +494,8 @@ export function MarkDrawing({
   );
 }
 
-/** The figure your sites' filter icon carries — the canvas's, a picture of a count rather than one. */
-const MAP_KIND_MINE_FIGURE = '3';
+/** Ponor's mark, in your sites' filter icon (`EmptyState.tsx` says why it is a bitmap). */
+const MARK: ImageSourcePropType = require('../../assets/images/mark-mono.png');
 
 /**
  * **Whether a press lands on the dropped pin's drawing** — its head and point, `MAP_PIN_HEAD` wide
@@ -512,9 +512,9 @@ export function pressOnPin(pressed: MapPoint, pin: MapPoint, region: MapRegion, 
 /**
  * **Each kind's mark, small, for the filter capsule** (issue #84): the Map's three switches show
  * the mark each one puts on the map, so the control is the legend. A switch that is on draws it in
- * inverted ink (`mapKind…On`), as the capsule draws any glyph that is on. The diver's own mark is
- * the map's count pill itself, with a figure (`MAP_KIND_MINE_FIGURE`), as #84's pick D draws it:
- * a figureless lozenge was built at first, and it read as nothing in particular.
+ * inverted ink (`mapKind…On`), as the capsule draws any glyph that is on. The diver's own is the
+ * map's pill with Ponor's mark where the map puts the count (#158): an empty lozenge read as nothing in
+ * particular, and a figure read as a count of something.
  */
 export function MapKindGlyph({ kind, on, scheme }: { kind: MapMarkKind; on: boolean; scheme: ColorScheme }) {
   const styles = makeStyles(scheme);
@@ -522,7 +522,7 @@ export function MapKindGlyph({ kind, on, scheme }: { kind: MapMarkKind; on: bool
   if (kind === 'mine') {
     return (
       <View style={[styles.mapCount, on && styles.mapKindMineOn]}>
-        <Text style={[styles.mapCountLabel, on && styles.mapKindMineFigureOn]}>{MAP_KIND_MINE_FIGURE}</Text>
+        <Image source={MARK} style={[styles.mapKindMark, on && styles.mapKindMarkOn]} resizeMode="contain" />
       </View>
     );
   }

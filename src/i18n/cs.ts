@@ -1155,6 +1155,10 @@ export const cs = {
       directions: 'Trasa',
       directionsTo: 'Trasa: {{name}}',
       closeSheet: 'Zavřít {{name}}',
+      downloading: 'Stahuji lokality a centra…',
+      stillDownloading: '{{places}}\u00A0· stahuji…',
+      downloadFailed: 'Lokality a centra se nepodařilo stáhnout. Ponor to za chvíli zkusí znovu.',
+      whenCloser: '{{count}} · po přiblížení',
       noDives: 'Zatím žádný zaznamenaný ponor. Ponor se na mapě objeví v místě své lokality.',
       noDiveSitePositions_one:
         'Váš jediný zaznamenaný ponor je na lokalitě, která zatím nemá polohu. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',

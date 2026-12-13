@@ -1386,6 +1386,13 @@ export const en = {
       directions: 'Directions',
       directionsTo: 'Directions to {{name}}',
       closeSheet: 'Close {{name}}',
+      /** Under the title while a device's first download runs (#158), and nothing has landed. */
+      downloading: 'Downloading dive sites and centres…',
+      /** The same once some have: what the map holds so far, then this. */
+      stillDownloading: '{{places}}\u00A0· downloading…',
+      downloadFailed: 'Couldn’t download the dive sites and centres just now. Ponor will try again on its own.',
+      /** The centres' row in the layers sheet while they wait for a closer zoom (#158). */
+      whenCloser: '{{count}} · when you zoom in',
       noDives: 'No dives logged yet. A dive joins the map at its site’s position.',
       /**
        * **A dive is on the map at its site's position** (#39), so a logbook whose sites have none
