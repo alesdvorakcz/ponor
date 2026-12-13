@@ -8,6 +8,7 @@ import { forgetNewPassword } from '../platform/newPasswordOwed';
 import { authLinkState, setAuthLinkState } from './authLinkState';
 import { claimLogbook, sessionAccount } from './claim';
 import { pullCatalogue, syncNow, type SyncReport } from './sync';
+import { noteDownload } from './catalogueDownload';
 import { cloud } from './supabase';
 
 /**
@@ -151,6 +152,12 @@ export interface SyncEngine {
 }
 
 export interface SyncEngineDeps {
+  /**
+   * Told how the download is going (#158): `true` for a cycle that failed, or could not read its
+   * session; `false` as soon as a page or a part has gone through, and for a cycle that finished. The
+   * Map says it while a device holds no catalogue yet. Optional, so a test's engine tells nobody.
+   */
+  readonly onDownload?: (failed: boolean) => void;
   readonly db: Db;
   /**
    * The backend, asked for at the moment a cycle is about to run, or `null` when this build
@@ -260,12 +267,15 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       const { data } = await client.auth.getSession();
       session = data.session;
     } catch {
+      deps.onDownload?.(true);
       return { kind: 'skipped' };
     }
     const signedIn = session !== null;
 
     let stopped = false;
     const stop = () => {
+      // Asked between two pages or two parts, so the one before it went through.
+      deps.onDownload?.(false);
       stopped = exclusiveWaiting > 0 || (!signedIn && waiting !== null);
       return stopped;
     };
@@ -294,11 +304,13 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       const outcome: SyncOutcome = signedIn
         ? { kind: 'synced', report: await syncNow(deps.db, client, stop) }
         : { kind: 'downloaded', pulled: await pullCatalogue(deps.db, client, stop) };
+      deps.onDownload?.(false);
       return stopped ? { kind: 'stopped' } : outcome;
     } catch {
       // Swallowed here and nowhere else. §1: a sync failure costs the sync, never the logbook,
       // and never a screen. The rows keep their flags, no watermark moves forward, and the
       // retry below is what tries again.
+      deps.onDownload?.(true);
       return { kind: 'failed' };
     }
   };
@@ -411,4 +423,5 @@ export const syncEngine: SyncEngine = createSyncEngine({
   client: () => (cloud.configured ? cloud.client : null),
   onRefused: sayRefused,
   onReplaced: sayReplaced,
+  onDownload: noteDownload,
 });

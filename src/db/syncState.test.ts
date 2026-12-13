@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 
 import { syncState } from './schema';
 import {
+  downloadFinishedQuery,
   forgetGuestCataloguePull,
   forgetLastPulledAt,
   forgetPull,
@@ -13,6 +14,7 @@ import {
   hasAccountDownload,
   lastPulledAtQuery,
   logbookOwnerQuery,
+  readDownloadFinished,
   readLastPulledAt,
   readLogbookOwner,
   recordLogbookOwner,
@@ -340,5 +342,31 @@ describe('whether the account ever downloaded here (#115)', () => {
     await recordPull(db, '2026-09-02T08:59:00.000Z');
     await forgetLastPulledAt(db);
     expect(await hasAccountDownload(db)).toBe(false);
+  });
+});
+
+/** **Whether a whole catalogue ever came down** (#158): what tells an empty map from one still filling. */
+describe('a finished download', () => {
+  const finished = async () => readDownloadFinished(await downloadFinishedQuery(db));
+
+  it('is not there on a new device, nor while the first one is part way', async () => {
+    expect(await finished()).toBe(false);
+    await recordGuestCataloguePosition(db, 'page-2');
+    await recordPullPosition(db, 'page-3');
+    expect(await finished()).toBe(false);
+  });
+
+  it('is a guest’s or an account’s', async () => {
+    await recordGuestCataloguePull(db, '2026-09-02T09:00:00.000Z');
+    expect(await finished()).toBe(true);
+    await forgetLastPulledAt(db);
+    expect(await finished()).toBe(false);
+    await recordPull(db, '2026-09-02T09:00:00.000Z');
+    expect(await finished()).toBe(true);
+  });
+
+  it('is not the row that says whose logbook this is', async () => {
+    await recordLogbookOwner(db, { id: 'jana', email: 'jana@example.com' });
+    expect(await finished()).toBe(false);
   });
 });

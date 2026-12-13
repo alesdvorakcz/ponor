@@ -3,26 +3,29 @@ import { createDive, listDives } from './dives';
 import { settings } from './schema';
 import {
   divesBeforeQuery,
+  forgetSuspended,
   getDivesBefore,
   languageQuery,
+  mapLayersQuery,
   openFormGroupsQuery,
+  railFoldedQuery,
   readDivesBefore,
   readLanguage,
+  readMapLayers,
   readOpenFormGroups,
+  readRailFolded,
   readSuspended,
   readTrusted,
-  railFoldedQuery,
-  readRailFolded,
   readUnitSystem,
   setDivesBefore,
   setLanguage,
+  setMapLayers,
   setOpenFormGroups,
+  setRailFolded,
   setSuspended,
   setTrusted,
-  suspendedQuery,
-  forgetSuspended,
-  setRailFolded,
   setUnitSystem,
+  suspendedQuery,
   trustedQuery,
   unitSystemQuery,
 } from './settings';
@@ -461,5 +464,28 @@ describe('the diver’s suspension (#57)', () => {
 
   it('reads an unreadable value as not suspended', () => {
     expect(readSuspended([{ key: 'suspended', value: 'maybe' }])).toBe(false);
+  });
+});
+
+describe('what the Map tab shows (#158)', () => {
+  const stored = async () => readMapLayers(await mapLayersQuery(db));
+
+  it('is nobody’s choice on a fresh database', async () => {
+    expect(await stored()).toBeNull();
+  });
+
+  it('keeps the last choice, an empty one included', async () => {
+    await setMapLayers(db, ['mine', 'community']);
+    expect(await stored()).toEqual(['mine', 'community']);
+    await setMapLayers(db, []);
+    expect(await stored()).toEqual([]);
+  });
+
+  it.each(['nonsense', '{}', 'null', '3'])('reads %s as nobody’s choice', (value) => {
+    expect(readMapLayers([{ key: 'map_layers', value }])).toBeNull();
+  });
+
+  it('keeps the words of a list and drops what is not one', () => {
+    expect(readMapLayers([{ key: 'map_layers', value: '["mine",3,null,"wrecks"]' }])).toEqual(['mine', 'wrecks']);
   });
 });

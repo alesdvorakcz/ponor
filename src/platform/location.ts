@@ -254,6 +254,35 @@ export async function roughPosition(): Promise<PositionOutcome> {
   }
 }
 
+/** How long the Map waits to learn where the diver is before it opens without knowing (#158). */
+export const GRANTED_POSITION_TIMEOUT_MS = 2_000;
+
+/**
+ * **Where the diver is, if Ponor may already know** (#158) — what the Map tab opens around.
+ *
+ * `roughPosition` without its first step, and that step is the point: it asks, because *Near me* is a
+ * press, while opening a map is a press about nothing to do with location. So this reads the standing
+ * permission and, on anything but `granted`, says null without touching the device. One sentence for
+ * every way of not knowing: the map opens all the same, so there is nobody to tell a reason to.
+ *
+ * The wait covers the whole of it, the permission read included, since it is the map that waits.
+ */
+export async function grantedPosition(): Promise<{ latitude: number; longitude: number } | null> {
+  const find = async () => {
+    if ((await locationPermission()) !== 'granted') return null;
+    const fix =
+      (await Location.getLastKnownPositionAsync({ maxAge: ROUGH_POSITION_MAX_AGE_MS })) ??
+      (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+    const { latitude, longitude } = fix.coords;
+    return Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : null;
+  };
+  try {
+    return await withTimeout(find(), GRANTED_POSITION_TIMEOUT_MS);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * What a permission that is not `granted` means to a diver waiting for a pin.
  *

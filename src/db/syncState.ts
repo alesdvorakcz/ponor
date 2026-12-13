@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { syncState } from './schema';
 import type { Db } from './types';
 import { EVERY_ROW } from './wipe';
@@ -293,4 +293,18 @@ async function writeWatermark(db: Db, key: string, caller: string, serverTimesta
  */
 export async function forgetLastPulledAt(db: Db): Promise<void> {
   await db.delete(syncState).where(EVERY_ROW);
+}
+
+/** Both watermarks' rows as a builder, for `useLiveQuery` (#158). */
+export function downloadFinishedQuery(db: Db) {
+  return db.select().from(syncState).where(inArray(syncState.id, [SYNC_STATE_ROW, GUEST_CATALOGUE_ROW]));
+}
+
+/**
+ * **Whether a whole catalogue has ever come down to this device** — a guest's or an account's, the
+ * first records a watermark only once its last page is in. A position alone is a download part way.
+ * The erase takes both rows, so a phone just signed out reads as one that has none, which it has.
+ */
+export function readDownloadFinished(rows: unknown[]): boolean {
+  return Array.isArray(rows) && rows.some((row) => storedString([row], 'lastPulledAt') !== null);
 }
