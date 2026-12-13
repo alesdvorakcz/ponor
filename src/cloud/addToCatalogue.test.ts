@@ -286,7 +286,7 @@ describe('findSiteTwins', () => {
   });
 
   // Weak signal: the request is out and nothing comes back. The Supabase client sets no fetch
-  // timeout, so without a bound of its own Save would read *Saving…* for as long as the OS lets a
+  // timeout, so without a bound of its own Save's ring would turn for as long as the OS lets a
   // socket hang — and every site on a dive is now made through this check.
   describe('when the server never answers', () => {
     beforeEach(() => jest.useFakeTimers());
@@ -342,7 +342,7 @@ describe('addSite', () => {
   });
 
   // The create page has already asked about the position it shows; asking again on Save cost a
-  // second geocode — up to four more seconds of *Saving…* offline — for the answer on screen.
+  // second geocode — up to four more seconds of waiting offline — for the answer on screen.
   it('takes a country already looked up for the same point, and asks nothing', async () => {
     await addSite(
       { name: 'Kotelna', latitude: 45.1, longitude: 14.2, ...NO_FACTS }, 'pending',

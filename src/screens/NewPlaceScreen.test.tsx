@@ -549,6 +549,9 @@ it('Save waits while the session resolves, so a signed-in diver is never saved O
 it('Only me saves with the name alone', async () => {
   signIn();
   const t = await showSite();
+  // Everyone needs a position, so Save is shut and dims until *Only me* makes it possible.
+  expect(saveButton(t).props.accessibilityState).toEqual({ disabled: true, busy: false });
+  expect(stylesOf(saveButton(t))).toContainEqual(styles.controlWaiting);
   await press(t, 'Who sees it: Only me');
   expect(saveButton(t).props.accessibilityState).toMatchObject({ disabled: false });
   expect(stylesOf(saveButton(t))).not.toContainEqual(styles.controlWaiting);

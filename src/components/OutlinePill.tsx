@@ -64,7 +64,15 @@ export function OutlinePill({
   );
 }
 
-/** The wrapping row of acts: 8 apart, at the 16 pt content inset, no hairline above. */
-export function PillRow({ children, scheme }: { children: ReactNode; scheme: ColorScheme }) {
-  return <View style={makeStyles(scheme).pillRow}>{children}</View>;
+/**
+ * The wrapping row of acts: 8 apart, at the 16 pt content inset, no hairline above.
+ *
+ * **`turning` is for a row whose pills can turn the ring** (#153): whether one does now. The ring
+ * makes its pill wider, and the row could then break where it did not before the press, moving
+ * everything under it. So while nothing turns the row keeps the ring's width free at its end, and
+ * gives it up to the ring: it breaks in the same place either way.
+ */
+export function PillRow({ children, scheme, turning }: { children: ReactNode; scheme: ColorScheme; turning?: boolean }) {
+  const styles = makeStyles(scheme);
+  return <View style={turning === false ? [styles.pillRow, styles.pillRowRingRoom] : styles.pillRow}>{children}</View>;
 }

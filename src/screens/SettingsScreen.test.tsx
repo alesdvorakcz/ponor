@@ -2995,6 +2995,11 @@ describe('what a press does, and the acts as pills (#5)', () => {
         expect([act, [pillOf(act).props.style].flat(5).includes(styles.outlinePillDisabled)]).toEqual([act, !own]);
       }
       expect(ringsIn(t.root! as unknown as Queryable)).toBe(1);
+      // Its row gives the ring the room it kept for it; the rows whose pills are still keep theirs, so
+      // nothing under any of them moves.
+      const keeps = (act: string) => [actRow(t, act).parent!.props.style].flat(5).includes(styles.pillRowRingRoom);
+      const rowOf = (act: string) => (act.startsWith('Export') ? 'export' : act === 'Import dives' ? 'import' : 'destroy');
+      for (const act of ACTS) expect([act.label, keeps(act.label)]).toEqual([act.label, rowOf(act.label) !== rowOf(label)]);
       // No word comes or goes: the pills' own are what the screen says.
       expect(textIn(t)).toEqual(said);
     });
@@ -3054,7 +3059,7 @@ describe('what a press does, and the acts as pills (#5)', () => {
       const csv = t.root!.queryAll((n) => n.props?.accessibilityLabel === t0('settings.exportCsv'))[0]!;
       const json = t.root!.queryAll((n) => n.props?.accessibilityLabel === t0('settings.exportJson'))[0]!;
       expect(csv.parent).toBe(json.parent);
-      expect(csv.parent!.props.style).toBe(styles.pillRow);
+      expect([csv.parent!.props.style].flat()).toContain(styles.pillRow);
       expect(styles.pillRow.flexWrap).toBe('wrap');
     } finally {
       cleanup();

@@ -26,7 +26,7 @@ import { cloud } from './supabase';
  * **How long Save waits for the server's half of §2.3's check before going on without it.**
  *
  * `GEOCODE_TIMEOUT_MS`' four seconds, for that constant's reason: one round trip that has either
- * happened or is not going to, asked while the diver watches *Saving…*. Its own name because it
+ * happened or is not going to, asked while the diver watches Save's ring turn. Its own name because it
  * bounds a different question, and the two may part company. The Supabase client sets no fetch
  * timeout, so without this a request on weak signal holds Save for as long as the OS lets a
  * socket hang — and since issue #19 every site on a dive is made through this check, so that
@@ -174,7 +174,7 @@ export async function findSiteTwins(name: string, altNames: readonly string[], a
  * **A country already looked up, and the point it is the answer for** — the create page's
  * *Country* row, which asked `countryFor` about the position on screen before Save was pressed.
  * Handed to `addSite` / `addCenter` so Save does not ask the geocoder the same question twice:
- * offline, that was up to `GEOCODE_TIMEOUT_MS` more of *Saving…* for an answer already on screen.
+ * offline, that was up to `GEOCODE_TIMEOUT_MS` more of waiting for an answer already on screen.
  * `country: null` is an answer too — the row then reads `—`, and is saved as it reads.
  */
 export interface KnownCountry {

@@ -923,6 +923,7 @@ function build(scheme: ColorScheme) {
     color: theme.fgMuted,
   };
   // The ring and a control's word, side by side (`ActLabel`, #153); a pill takes a closer gap.
+  const PILL_RING_GAP = 8;
   const actLabelRow: ViewStyle = {
     flexShrink: 1,
     flexDirection: 'row',
@@ -1787,7 +1788,7 @@ function build(scheme: ColorScheme) {
     // apart in a button, 8 in a 36 pt pill. The row and the word may both shrink, so a long word at
     // a large text size wraps beside the ring instead of running out of the control.
     actLabelRow,
-    actLabelRowInPill: { ...actLabelRow, gap: 8 },
+    actLabelRowInPill: { ...actLabelRow, gap: PILL_RING_GAP },
     actLabelWord: { flexShrink: 1 },
     // A read on its way (`AdminWaiting`): fills the pane or list, the ring and the pane's own
     // words a row in the middle, its top at a share of the height (the `top` prop).
@@ -5590,6 +5591,9 @@ function build(scheme: ColorScheme) {
       gap: 8,
       paddingHorizontal: CONTENT_INSET,
     },
+    // The width a turning ring adds to its pill (the ring's 18 and `actLabelRowInPill`'s gap), kept
+    // free at the row's end while no pill of it turns, so the row breaks in the same place (#153).
+    pillRowRingRoom: { paddingRight: CONTENT_INSET + 18 + PILL_RING_GAP },
     outlinePillBoxed: outlinePillBox,
     outlinePillShape: { ...outlinePill, flexDirection: 'row' },
     outlinePillLabelBoxed: outlinePillLabel,

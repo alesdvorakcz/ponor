@@ -2,7 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { themeFor } from '../theme/resolve';
-import { OutlinePill } from './OutlinePill';
+import { makeStyles } from '../theme/styles';
+import { OutlinePill, PillRow } from './OutlinePill';
 
 const flat = (style: unknown) => StyleSheet.flatten(style as never) ?? {};
 const theme = themeFor('dark');
@@ -150,4 +151,29 @@ describe('while its own act runs', () => {
     expect(screen.queryByTestId('busy-ring')).toBeNull();
     expect(screen.getByRole('button', { name: 'Import dives' }).props.accessibilityState).toEqual({ disabled: true, busy: false });
   });
+});
+
+// The ring makes its pill wider, and a wrapping row would then break where it did not at rest: in
+// Czech the second export pill dropped to a line of its own on a 375 pt phone, and everything under it
+// moved down 56 pt and back. The row keeps the ring's width free while nothing turns, so it breaks in
+// the same place before the press and after it.
+it('keeps the ring’s room free in a row whose pills can turn one, and gives it up to the ring', async () => {
+  const styles = makeStyles('dark');
+  const ring = 18 + flat(styles.actLabelRowInPill).gap;
+  const room = async (running?: boolean) => {
+    await render(
+      <PillRow scheme="dark" turning={running}>
+        <OutlinePill label="Export as CSV" running={running} onPress={() => {}} scheme="dark" />
+      </PillRow>,
+    );
+    const row = screen.getByRole('button', { name: 'Export as CSV' }).parent as unknown as { props: { style: unknown } };
+    const { paddingHorizontal, paddingLeft = paddingHorizontal, paddingRight = paddingHorizontal } = flat(row.props.style);
+    const size = flat((screen.queryByTestId('busy-ring') as unknown as { props: { style: unknown } } | null)?.props.style).width;
+    await screen.unmount();
+    return { left: paddingLeft, right: paddingRight, size };
+  };
+  expect(await room(false)).toEqual({ left: 16, right: 16 + ring, size: undefined });
+  expect(await room(true)).toEqual({ left: 16, right: 16, size: 18 });
+  // A row of pills that open something or write at once holds nothing back.
+  expect(await room(undefined)).toEqual({ left: 16, right: 16, size: undefined });
 });

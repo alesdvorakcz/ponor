@@ -1292,7 +1292,7 @@ export default function SettingsScreen() {
             does. */}
         <View>
           <Text style={styles.settingsSectionTitle}>{t('settings.exportSection')}</Text>
-          <PillRow scheme={scheme}>
+          <PillRow scheme={scheme} turning={exporting !== null}>
             {/* Disabled while any act runs: `runExport` refuses a second press, and this is that
                 refusal said to the screen reader as well as to the thumb. Only the pill that was
                 pressed turns the ring (#153): one on both would claim the app is doing two things. */}
@@ -1333,7 +1333,7 @@ export default function SettingsScreen() {
             among them, so the JSX here does not repeat the reasoning for why there are three. */}
         <View>
           <Text style={styles.settingsSectionTitle}>{t('settings.importSection')}</Text>
-          <PillRow scheme={scheme}>
+          <PillRow scheme={scheme} turning={importing}>
             <OutlinePill
               label={t('settings.importLabel')}
               onPress={runImport}
@@ -1420,7 +1420,7 @@ export default function SettingsScreen() {
             <Text style={styles.settingsSectionTitle}>{t('settings.destructiveSection')}</Text>
             {sessionResolved && session !== null && destructiveClient !== null && (
               <>
-                <PillRow scheme={scheme}>
+                <PillRow scheme={scheme} turning={destructiveAct !== null}>
                   <OutlinePill
                     label={t('settings.startOver')}
                     onPress={confirmStartOver}
