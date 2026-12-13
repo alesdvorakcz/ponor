@@ -203,18 +203,6 @@ describe('the fold', () => {
     expect(mockToggle).toHaveBeenCalledTimes(1);
   });
 
-  // Between 600 and 1,099 the whole rail does not fit, so a control there could do nothing.
-  it('is not offered where there is nothing to choose', async () => {
-    await rail('narrow', false);
-    expect(control('Expand the menu')).toBeNull();
-    expect(control('Collapse the menu')).toBeNull();
-    // Nor is its room: the tabs start at the top, beside the page's own title.
-    const head = () => screen.getByTestId('app-rail').children[0] as { type?: string };
-    expect(head().type).toBe('RCTScrollView');
-    await rail('narrow', true);
-    expect((screen.getAllByTestId('app-rail').at(-1)!.children[0] as { type?: string }).type).toBe('View');
-  });
-
   it('stands before the tabs and is a 48 square', async () => {
     await rail('full');
     const box = styleOf(control('Collapse the menu')!);
@@ -225,6 +213,82 @@ describe('the fold', () => {
     setActiveLanguage('cs');
     await rail('full');
     expect(control('Sbalit menu')).toBeTruthy();
+  });
+});
+
+// The owner's call (#143): between 600 and 1,099, where an iPad held upright is, the whole rail has no
+// room beside a page. It opens over it, and folds itself again once it has been used.
+describe('the drawer', () => {
+  beforeEach(() => jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true));
+  afterEach(() => jest.restoreAllMocks());
+  const control = (name: string) => screen.queryByRole('button', { name });
+  /** The page's half of the window. Beside a modal view, so the library asks to be told it is meant. */
+  const beside = () => screen.queryByRole('button', { name: 'Close', includeHiddenElements: true });
+  const place = () => screen.queryByTestId('app-rail-place', { includeHiddenElements: true });
+  const opened = () => screen.queryByText('Dives') !== null;
+  const open = async () => {
+    const t = await rail('narrow', false);
+    await act(async () => {});
+    expect(opened()).toBe(false);
+    expect(beside()).toBeNull();
+    await fireEvent.press(control('Expand the menu')!);
+    expect(opened()).toBe(true);
+    return t;
+  };
+
+  it('lies over the page, which keeps the place it had', async () => {
+    await open();
+    expect(styleOf(screen.getByTestId('app-rail'))).toMatchObject({ position: 'absolute', left: 0, top: 0, bottom: 0, width: 220 });
+    expect(styleOf(place()!).width).toBe(72);
+    // The page under it is out of a screen reader's way, as under a sheet.
+    expect(screen.getByTestId('app-rail').props.accessibilityViewIsModal).toBe(true);
+    // This is not the fold of a wider window, which the device remembers.
+    expect(mockToggle).not.toHaveBeenCalled();
+  });
+
+  it('folds once a tab is pressed, the open one too', async () => {
+    await open();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Stats' }));
+    expect(router.navigate).toHaveBeenCalledWith('/stats');
+    expect(opened()).toBe(false);
+    await fireEvent.press(control('Expand the menu')!);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Dives' }));
+    expect(opened()).toBe(false);
+  });
+
+  it('folds once New dive is pressed', async () => {
+    await open();
+    await fireEvent.press(control('New dive')!);
+    expect(router.push).toHaveBeenCalledWith('/dive/new');
+    expect(opened()).toBe(false);
+  });
+
+  it.each([
+    ['a press beside it', async () => fireEvent.press(beside()!)],
+    ['its own control', async () => fireEvent.press(control('Collapse the menu')!)],
+    ['a screen reader’s escape', async () => fireEvent(screen.getByTestId('app-rail'), 'accessibilityEscape')],
+  ])('folds on %s, and goes nowhere', async (_name, leave) => {
+    await open();
+    await leave();
+    expect(opened()).toBe(false);
+    expect(beside()).toBeNull();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('is gone when the window turns, and stays gone when it turns back', async () => {
+    const t = await open();
+    await act(async () => t.rerender(railed('full')));
+    expect(styleOf(screen.getByTestId('app-rail')).position).toBeUndefined();
+    expect(place()).toBeNull();
+    await act(async () => t.rerender(railed('narrow', false)));
+    expect(opened()).toBe(false);
+  });
+
+  it('is never over the page of a window with room for both', async () => {
+    await rail('full');
+    expect(beside()).toBeNull();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Stats' }));
+    expect(opened()).toBe(true);
   });
 });
 

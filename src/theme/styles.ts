@@ -1415,8 +1415,14 @@ function build(scheme: ColorScheme) {
       paddingLeft: 12,
       marginBottom: 12,
     },
-    // The fold alone, where there is one to offer, and while the rail is moving: at the rail's right
-    // edge, which is the middle of it once it is folded, so the glyph rides the edge to its place.
+    // A window with no room for the whole rail beside a page: the glyphs' width is kept for it and the
+    // rail lies over the page when it opens, above the sheets' own scrim.
+    railPlace: { width: RAIL_NARROW_WIDTH },
+    railOver: { position: 'absolute', left: 0, top: 0, bottom: 0, zIndex: 2 },
+    railScrim: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 1, backgroundColor: theme.scrim },
+    railScrimPress: { flex: 1 },
+    // The fold alone, and while the rail is moving: at the rail's right edge, which
+    // is the middle of it once it is folded, so the glyph rides the edge to its place.
     railBrandNarrow: { justifyContent: 'flex-end', paddingLeft: 0 },
     railTitleMoving: { position: 'absolute', left: 12 },
     // §0.5's 48 floor, where the canvas draws 44.

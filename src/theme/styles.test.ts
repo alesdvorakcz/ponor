@@ -278,6 +278,10 @@ const BELOW_THE_FLOOR: Record<string, string> = {
     '`Modal`, the record-actions sheet\'s scrim over again, so its height is the display\'s and no ' +
     'number a style could state. The sheet\'s own action and Cancel rows are 56 and are swept like ' +
     'every other control.',
+  railScrimPress:
+    'The page under the open rail in a window with no room for both (issue #143): `flex: 1` in a ' +
+    'layer laid over the whole window, so its height is the window\'s and no number a style could ' +
+    'state. The rail\'s own rows and controls are 48 and are swept like every other control.',
   reorderButton:
     'A 34 x 26 visible box that reaches 48 x 48 through `ARROW_HIT_SLOP` (ReorderControls.tsx), ' +
     'which is a prop and not a style — §0.6 wanted the arrows narrower than the row they sit ' +

@@ -214,6 +214,7 @@ const EXEMPTIONS: Record<string, readonly Exemption[]> = {
   'src/components/MapLayersSheet.tsx': ['scrim'],
   'src/components/ActionsSheet.tsx': ['scrim'],
   'src/screens/AddProfileGas.tsx': ['scrim'],
+  'src/components/AppRail.tsx': ['scrim'],
   'src/components/FormField.tsx': ['focus'],
   'src/screens/DiveFormGasFields.tsx': ['focus'],
   'src/components/DateTimeField.tsx': ['held'],

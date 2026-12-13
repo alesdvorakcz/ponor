@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useHasDives } from '../db/useHasDives';
 import { useRailFold } from '../hooks/railFoldContext';
+import { useDismiss } from '../hooks/useDismiss';
 import { RAIL_NARROW_WIDTH, RAIL_WIDTH, type Rail } from '../hooks/useWideLayout';
 import { t, useT } from '../i18n';
 import { onAdmin, openTab, railOffersNewDive, railTab, useRootPages, type TabName } from '../navigation/rail';
@@ -27,7 +28,10 @@ const GLYPH = 22;
 export interface AppRailProps {
   scheme: ColorScheme;
   rail: Exclude<Rail, 'none'>;
-  /** Whether the window has room for the whole rail, so that folding it is a choice (`canFoldRail`). */
+  /**
+   * Whether the window has room for the whole rail beside a page (`canFoldRail`). There, folding it
+   * is the diver's lasting choice; without the room the whole rail is a drawer over the page.
+   */
   foldable: boolean;
 }
 
@@ -41,6 +45,11 @@ export interface AppRailProps {
  * words and glyphs are the tab bar's (`navigation/tabs.ts`), and the button says the form's own
  * title, so the rail has no words of its own to read; the fold (the owner's call) is a glyph that
  * says its own to a screen reader.
+ *
+ * **The fold is two things, by the room there is** (the owner's calls). From 1,100 it gives the words'
+ * room to the page or takes it back, and the device remembers which. Under that, where an iPad held
+ * upright is, the whole rail is a *drawer*: it opens over the page, which does not move, and folds
+ * itself once a row or *New dive* is pressed, or on any way out a sheet has.
  */
 export function AppRail({ scheme, rail, foldable }: AppRailProps) {
   useT();
@@ -51,8 +60,15 @@ export function AppRail({ scheme, rail, foldable }: AppRailProps) {
   const insets = useSafeAreaInsets({ cornerAdaptation: 'vertical' });
   const pages = useRootPages();
   const hasDives = useHasDives();
-  const { folded, toggle } = useRailFold();
-  const { open, moving } = useRailMotion(rail, folded);
+  const { toggle } = useRailFold();
+  const over = !foldable;
+  const [drawer, setDrawer] = useState(false);
+  // A window that got the room has no drawer, and does not find one open when it loses it again.
+  if (drawer && !over) setDrawer(false);
+  const putAway = useCallback(() => setDrawer(false), []);
+  useDismiss(drawer, putAway);
+  const whole = over ? drawer : rail === 'full';
+  const { open, moving } = useRailMotion(whole, over);
   // `router.push` is not idempotent, and the button goes only once the form is on the stack: until the
   // pages have moved, a second press is the same press. **Cleared when they move, and not told by
   // comparing them with the ones pressed on**: a browser's Back hands the router its saved state, so
@@ -64,7 +80,7 @@ export function AppRail({ scheme, rail, foldable }: AppRailProps) {
   if (onAdmin(pages)) return null;
 
   // On its way between the two the rail is the whole one, squeezed: its words are there to fade.
-  const narrow = rail === 'narrow' && !moving;
+  const narrow = !whole && !moving;
   /** A word while the rail is moving: on one line, so no row grows for want of room, and gone by the time there is none. */
   const passing = moving && { numberOfLines: 1, ellipsizeMode: 'clip' as const };
   const fade = moving && { opacity: open.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 0, 1] }) };
@@ -73,19 +89,26 @@ export function AppRail({ scheme, rail, foldable }: AppRailProps) {
     if (pushed.current) return;
     pushed.current = true;
     router.push('/dive/new');
+    putAway();
   };
 
   return (
-    <Animated.View
-      testID="app-rail"
-      style={[
-        styles.rail,
-        narrow && styles.railNarrow,
-        moving && { width: open.interpolate({ inputRange: [0, 1], outputRange: [RAIL_NARROW_WIDTH, RAIL_WIDTH] }) },
-        { paddingTop: screenTopInset(insets.top), paddingBottom: Math.max(24, insets.bottom) },
-      ]}
-    >
-      {(!narrow || foldable) && (
+    <>
+      {/* The glyphs' own width, kept for the page: the rail itself lies over it when it opens. */}
+      {over && <View key="place" testID="app-rail-place" style={styles.railPlace} />}
+      <Animated.View
+        key="rail"
+        testID="app-rail"
+        accessibilityViewIsModal={drawer}
+        onAccessibilityEscape={drawer ? putAway : undefined}
+        style={[
+          styles.rail,
+          narrow && styles.railNarrow,
+          over && styles.railOver,
+          moving && { width: open.interpolate({ inputRange: [0, 1], outputRange: [RAIL_NARROW_WIDTH, RAIL_WIDTH] }) },
+          { paddingTop: screenTopInset(insets.top), paddingBottom: Math.max(24, insets.bottom) },
+        ]}
+      >
         <View style={[styles.railBrand, (narrow || moving) && styles.railBrandNarrow]}>
           {/* Not cut to its first letter beside the glyphs alone: a *P* says nothing (the owner's call). */}
           {!narrow && (
@@ -93,67 +116,79 @@ export function AppRail({ scheme, rail, foldable }: AppRailProps) {
               {t('start.mark')}
             </Animated.Text>
           )}
-          {foldable && (
-            <Pressable
-              style={pressedStyle(styles, 'dim', styles.railFold)}
-              onPress={toggle}
-              accessibilityRole="button"
-              accessibilityLabel={t(folded ? 'rail.unfold' : 'rail.fold')}
-            >
-              <RailFoldGlyph folded={folded} color={theme.fgMuted} />
-            </Pressable>
-          )}
+          <Pressable
+            style={pressedStyle(styles, 'dim', styles.railFold)}
+            onPress={over ? () => setDrawer(!drawer) : toggle}
+            accessibilityRole="button"
+            accessibilityLabel={t(whole ? 'rail.fold' : 'rail.unfold')}
+          >
+            <RailFoldGlyph folded={!whole} color={theme.fgMuted} />
+          </Pressable>
         </View>
-      )}
-      <ScrollView
-        style={styles.railScroll}
-        contentContainerStyle={styles.railRows}
-        accessibilityRole="tablist"
-        // A press with the keyboard up is a press on the tab, not on the keyboard.
-        keyboardShouldPersistTaps="handled"
-      >
-        {jsTabItems().map(({ name, title, icon }) => {
-          const selected = name === marked;
-          return (
-            <Pressable
-              key={name}
-              style={pressedStyle(styles, 'row', [styles.railRow, narrow && styles.railRowNarrow, selected && styles.railRowSelected])}
-              onPress={() => openTab(name as TabName, pages)}
-              accessibilityRole="tab"
-              accessibilityLabel={title}
-              // Not `accessibilityState`, which react-native-web does not draw: a device reads this one into
-              // it, and a browser's screen reader hears it as it did from the bar.
-              aria-selected={selected}
-            >
-              <TabBarGlyph icon={icon} color={selected ? theme.fg : theme.fgMuted} size={GLYPH} />
-              {!narrow && (
-                <Animated.Text style={[selected ? styles.railRowLabelSelected : styles.railRowLabel, fade]} {...passing}>
-                  {title}
-                </Animated.Text>
-              )}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-      {hasDives === true && railOffersNewDive(pages) && (
-        <Pressable
-          style={pressedStyle(styles, 'dim', [styles.action, (narrow || moving) && styles.railNewDiveNarrow])}
-          onPress={newDive}
-          accessibilityRole="button"
-          accessibilityLabel={t('form.headingNewDive')}
+        <ScrollView
+          style={styles.railScroll}
+          contentContainerStyle={styles.railRows}
+          accessibilityRole="tablist"
+          // A press with the keyboard up is a press on the tab, not on the keyboard.
+          keyboardShouldPersistTaps="handled"
         >
-          {!narrow && (
-            <Animated.Text style={[styles.actionLabel, fade]} {...passing}>
-              {t('form.headingNewDive')}
-            </Animated.Text>
-          )}
-          {(narrow || moving) && (
-            <Animated.View style={moving && [styles.railNewDivePlus, { opacity: open.interpolate({ inputRange: [0, 0.5], outputRange: [1, 0], extrapolate: 'clamp' }) }]}>
-              <SymbolView name={symbolName(NEW_DIVE_GLYPH)} size={GLYPH} tintColor={theme.actionFg} />
-            </Animated.View>
-          )}
-        </Pressable>
+          {jsTabItems().map(({ name, title, icon }) => {
+            const selected = name === marked;
+            return (
+              <Pressable
+                key={name}
+                style={pressedStyle(styles, 'row', [styles.railRow, narrow && styles.railRowNarrow, selected && styles.railRowSelected])}
+                onPress={() => {
+                  openTab(name as TabName, pages);
+                  putAway();
+                }}
+                accessibilityRole="tab"
+                accessibilityLabel={title}
+                // Not `accessibilityState`, which react-native-web does not draw: a device reads this one into
+                // it, and a browser's screen reader hears it as it did from the bar.
+                aria-selected={selected}
+              >
+                <TabBarGlyph icon={icon} color={selected ? theme.fg : theme.fgMuted} size={GLYPH} />
+                {!narrow && (
+                  <Animated.Text style={[selected ? styles.railRowLabelSelected : styles.railRowLabel, fade]} {...passing}>
+                    {title}
+                  </Animated.Text>
+                )}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        {hasDives === true && railOffersNewDive(pages) && (
+          <Pressable
+            style={pressedStyle(styles, 'dim', [styles.action, (narrow || moving) && styles.railNewDiveNarrow])}
+            onPress={newDive}
+            accessibilityRole="button"
+            accessibilityLabel={t('form.headingNewDive')}
+          >
+            {!narrow && (
+              <Animated.Text style={[styles.actionLabel, fade]} {...passing}>
+                {t('form.headingNewDive')}
+              </Animated.Text>
+            )}
+            {(narrow || moving) && (
+              <Animated.View style={moving && [styles.railNewDivePlus, { opacity: open.interpolate({ inputRange: [0, 0.5], outputRange: [1, 0], extrapolate: 'clamp' }) }]}>
+                <SymbolView name={symbolName(NEW_DIVE_GLYPH)} size={GLYPH} tintColor={theme.actionFg} />
+              </Animated.View>
+            )}
+          </Pressable>
+        )}
+      </Animated.View>
+      {over && (whole || moving) && (
+        <Animated.View key="scrim" style={[styles.railScrim, moving && { opacity: open }]}>
+          <Pressable
+            // pressable-parity: scrim
+            style={styles.railScrimPress}
+            onPress={putAway}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.close')}
+          />
+        </Animated.View>
       )}
-    </Animated.View>
+    </>
   );
 }
