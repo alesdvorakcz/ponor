@@ -1,35 +1,84 @@
-import { useWindowDimensions } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 
 /**
- * DESIGN.md §3 (Tablets): "list + detail side by side" on wide screens, same
- * codebase. 900 is the line — an iPad mini in PORTRAIT (744 pt) still reads
- * better as one column (its content area is barely wider than a large
- * phone's), while an iPad in LANDSCAPE (1024 pt) is comfortably wide enough
- * for a fixed-width list column plus a readable detail pane beside it. 900
- * itself counts as wide (`>=`), so the boundary has one unambiguous side.
+ * **What the window leaves room for** (DESIGN.md §3, §0.6; #143), and the one place its lines are
+ * written: no screen compares a width with a number of its own.
  *
- * Kept as a plain function of `width`, separate from `useWideLayout` below,
- * because THIS is the part worth testing: a pure predicate can be pinned at
- * the threshold itself (`useWideLayout.test.ts`) without rendering anything
- * or mocking `useWindowDimensions`. The hook is then a two-line wrapper with
- * no branch of its own to get wrong, so it carries no test of its own — see
- * that file's own note on this split.
+ * 900 is the first: an iPad mini in PORTRAIT (744 pt) still reads better as one column (its
+ * content area is barely wider than a large phone's), while an iPad in LANDSCAPE (1024 pt) is
+ * comfortably wide enough for a fixed-width list column plus a readable detail pane beside it.
+ * 900 itself counts as wide (`>=`), so the boundary has one unambiguous side.
  */
-export function isWide(width: number): boolean {
-  return width >= 900;
+export const WIDE_FROM = 900;
+/** From here the rail has its words; between this and `WIDE_FROM` its glyphs alone. */
+export const RAIL_FULL_FROM = 1100;
+export const RAIL_WIDTH = 220;
+export const RAIL_NARROW_WIDTH = 72;
+/** The Dives list when a dive stands beside it, and the map's card, which is a list of dives too. */
+export const LIST_WIDTH = 372;
+/** The measure every page reads at, in any pane wider than that. */
+export const PAGE_COLUMN = 640;
+/**
+ * The pane a second column needs. **It is exactly what the full rail leaves at `RAIL_FULL_FROM`**,
+ * and that is why it is this number: the pane shrinks by 148 there, and with a higher line a
+ * window being dragged wider would gain the second column, lose it at 1,100 and gain it again.
+ */
+export const TWO_COLUMNS_FROM = RAIL_FULL_FROM - RAIL_WIDTH;
+
+export type Rail = 'none' | 'narrow' | 'full';
+
+export interface WindowLayout {
+  /** Room for a list beside a dive, for cards in place of sheets, for a two-sided empty logbook. */
+  wide: boolean;
+  /** The tabs, as a rail on the left of every page (`AppRail`) or as the navigator's own bar. */
+  rail: Rail;
+  /** The width a page stands in: the window less the rail. */
+  pane: number;
 }
 
 /**
- * Live version of `isWide`, over the window's current width. Re-renders
- * whatever calls this as the device rotates or (web/split-view) the window
- * resizes, since `useWindowDimensions` itself does.
- *
- * Deliberately not tested here: with `isWide` already pinned at its
- * boundary, this hook has no logic of its own left to break — only
- * `useWindowDimensions`'s own behaviour, which is React Native's to test,
- * not this app's.
+ * Pure, separate from the hooks below, because THIS is the part that can be wrong: it is pinned at
+ * each of its lines without rendering anything (`useWideLayout.test.ts`).
  */
+export function isWide(width: number): boolean {
+  return width >= WIDE_FROM;
+}
+
+/**
+ * `browser` is the one thing a size cannot say. **On a device the rail also needs the window wider
+ * than tall** (the owner's call, #143): an iPad held upright keeps the system's own tab bar, even a
+ * 13-inch one, whose 1,032 is wide enough for the list beside a dive. A browser has no bar of its
+ * own to keep, so its width alone decides.
+ */
+export function windowLayout(width: number, height: number, browser: boolean): WindowLayout {
+  const wide = isWide(width);
+  const rail: Rail = !wide || (!browser && width <= height) ? 'none' : width < RAIL_FULL_FROM ? 'narrow' : 'full';
+  const taken = { none: 0, narrow: RAIL_NARROW_WIDTH, full: RAIL_WIDTH }[rail];
+  return { wide, rail, pane: width - taken };
+}
+
+/**
+ * Whether the page has room for two columns: Stats, and a dive. `besideList` is the dive that
+ * stands next to the Dives list, which has the list's width less. Under `WIDE_FROM` never — a
+ * window of 890 has the room and no rail, and is still the phone's layout.
+ */
+export function fitsTwoColumns({ wide, pane }: WindowLayout, besideList = false): boolean {
+  return wide && pane - (besideList ? LIST_WIDTH : 0) >= TWO_COLUMNS_FROM;
+}
+
+/**
+ * The live version, over the window's current size. Re-renders whatever calls it as the device
+ * turns or the window is dragged, since `useWindowDimensions` itself does.
+ *
+ * Deliberately not tested here: with `windowLayout` already pinned at its boundaries, this hook
+ * has no logic of its own left to break.
+ */
+export function useWindowLayout(): WindowLayout {
+  const { width, height } = useWindowDimensions();
+  return windowLayout(width, height, Platform.OS === 'web');
+}
+
+/** The one question most screens have. */
 export function useWideLayout(): boolean {
-  const { width } = useWindowDimensions();
-  return isWide(width);
+  return useWindowLayout().wide;
 }
