@@ -9,7 +9,7 @@ import { sessionAccount } from './claim';
 import { type LocalLogbook, type WipeOutcome } from './localLogbook';
 import { askedByOldReset, keepVerifier } from './linkVerifier';
 import { mailLimitReached, type LimitedMail } from './mailLimit';
-import { forgetReset, keepReset, rememberReset, resetAskedFor } from './resetAsked';
+import { askedWithinTheMinute, forgetReset, keepReset, noteAsked, rememberReset, resetAskedFor } from './resetAsked';
 
 /**
  * **Every act on an account, and every sentence a diver reads about one.**
@@ -714,9 +714,13 @@ export type ResetOutcome =
  * **The note is written before the server is asked**, as auth-js's verifier is: an iPhone may put a
  * browser's tab to sleep before the answer comes, and the mail be there already.
  *
+ * **Nobody is asked for twice within a minute.** The server sends one address one mail a minute, but it
+ * writes the second request down before it refuses it, and checks the first mail's link against the
+ * second from then on (`MagicLink`, supabase/auth). So the app refuses it first, in the same words, and
+ * the first link lives. For any address, so the answer does not tell which has an account.
+ *
  * **A refused press leaves everything as it was**, verifier and note, so the link of the mail before it
- * goes on working: one asked for again within the minute, or a typo that happens to be an address.
- * With no mail before it, the note of a press the server did hear of stays all the same. Before an
+ * goes on working after a typo that happens to be an address. With no mail before it, the note of a press the server did hear of stays all the same. Before an
  * address is confirmed the server drops its password at that press, mail or no mail, and then no link
  * may send the diver to sign in with it.
  *
@@ -735,6 +739,7 @@ export async function requestPasswordReset(client: SupabaseClient, rawEmail: str
   const email = rawEmail.trim();
   if (email === '') return { kind: 'failed', message: emailRequired(), field: 'email' };
   if (!ADDRESS.test(email)) return { kind: 'failed', message: emailMalformed(), field: 'email' };
+  if (await askedWithinTheMinute(email)) return { kind: 'failed', message: tooManyTries() };
   const verifier = await keepVerifier(client);
   const note = await keepReset();
   const refused = async (error: unknown): Promise<ResetOutcome> => {
@@ -743,7 +748,9 @@ export async function requestPasswordReset(client: SupabaseClient, rawEmail: str
     // `mailRefused` is the one answer auth-js reports the way it reports none at all.
     const unheard = isAuthRetryableFetchError(error) && !mailRefused(error);
     if (!(await note.putBack()) && (noAccount || unheard)) await forgetReset();
-    return noAccount ? { kind: 'resetSent', email } : resetNotSent(error);
+    if (!noAccount) return resetNotSent(error);
+    await noteAsked(email);
+    return { kind: 'resetSent', email };
   };
   await rememberReset(email);
   try {
@@ -755,6 +762,7 @@ export async function requestPasswordReset(client: SupabaseClient, rawEmail: str
   } catch (thrown) {
     return await refused(thrown);
   }
+  await noteAsked(email);
   return { kind: 'resetSent', email };
 }
 

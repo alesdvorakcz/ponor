@@ -62,3 +62,30 @@ export async function resetAskedFor(email: string | undefined): Promise<'this' |
   if (asked === null) return 'nobody';
   return email !== undefined && plain(email) === asked ? 'this' : 'another';
 }
+
+/** The last address a mail was asked for, and when, for as long as the auth server would refuse it. */
+const SENT_KEY = 'ponor-reset-sent';
+const MINUTE_MS = 60_000;
+
+/**
+ * Notes that a mail for this address was asked for and the screen said so, whether or not there is an
+ * account to send one to: the answer to a second press must not tell the two apart.
+ */
+export async function noteAsked(email: string): Promise<void> {
+  try {
+    await sessionStore.setItem(SENT_KEY, JSON.stringify({ email: plain(email), at: Date.now() }));
+  } catch {
+    // Then the server is the one to refuse the second press, as it always was.
+  }
+}
+
+/** Whether a mail for this address was asked for here less than a minute ago. */
+export async function askedWithinTheMinute(email: string): Promise<boolean> {
+  try {
+    const { email: last, at } = (JSON.parse((await sessionStore.getItem(SENT_KEY)) ?? 'null') ?? {}) as Record<string, unknown>;
+    const since = typeof at === 'number' ? Date.now() - at : -1;
+    return last === plain(email) && since >= 0 && since < MINUTE_MS;
+  } catch {
+    return false;
+  }
+}

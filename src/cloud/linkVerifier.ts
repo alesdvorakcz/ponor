@@ -8,9 +8,9 @@ import { sessionStore } from './sessionStore';
  *
  * auth-js is careless with it in two ways (2.119.2). It writes a new one over it before it asks for a
  * mail, and it deletes whatever is there after any request that failed, one the server never heard of
- * included. So a link that had no answer could never be tried again (#173), and *Forgot password?*
- * pressed a second time within the minute, which the server refuses, killed the link already on its way
- * (#176). Whoever makes such a request keeps the verifier first and puts it back if it fails.
+ * included. So a link that had no answer could never be tried again (#173), and a press that came to
+ * nothing, at an address with no account or with no signal, killed the link already on its way (#176).
+ * Whoever makes such a request keeps the verifier first and puts it back if it fails.
  *
  * A store that will not answer, or a client with no key, is read as no verifier and never thrown over.
  */

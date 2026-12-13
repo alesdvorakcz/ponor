@@ -1424,7 +1424,7 @@ describe('a link asked for with *Forgot password?*', () => {
     const { client, auth } = fakeClient();
     auth.signInWithOtp.mockResolvedValueOnce({ data: { user: null, session: null }, error: new AuthApiError('no', 422, 'otp_disabled') });
     await requestPasswordReset(client, 'jana@example.com');
-    expect(mockKept.size).toBe(0);
+    expect(mockKept.has('ponor-reset-asked')).toBe(false);
   });
 
   // Before the address is confirmed, the server drops the sign-up's password as it is asked for a new
@@ -1464,13 +1464,12 @@ describe('a link asked for with *Forgot password?*', () => {
   const NO_ACCOUNT = new AuthApiError('no', 422, 'otp_disabled');
   const OFFLINE = new AuthRetryableFetchError('Failed to fetch', 0);
 
-  // Found in review: *Forgot password?* pressed again within the minute killed the link already on its
-  // way, and so did a typo that happens to be an address.
+  // Found in review: a press that came to nothing killed the link already on its way, a typo that
+  // happens to be an address among them.
   it.each([
-    ['pressed again too soon', 'jana@example.com', WAIT],
     ['pressed for an address with no account', 'jama@example.com', NO_ACCOUNT],
     ['pressed for another account too soon', 'petr@example.com', WAIT],
-    ['pressed with no signal', 'jana@example.com', OFFLINE],
+    ['pressed with no signal', 'petr@example.com', OFFLINE],
   ])('outlives another press that is refused: %s', async (_what, email, error) => {
     const { client } = fakeClient();
     await requestPasswordReset(client, 'jana@example.com');
@@ -1478,6 +1477,27 @@ describe('a link asked for with *Forgot password?*', () => {
     await refusedFor(email, error);
     expect(mockKept.get(VERIFIER)).toBe('"first"');
     expect([...mockKept.values()]).toContain('jana@example.com');
+  });
+
+  // Seen against the real server: it writes the second request down before it refuses it, and then
+  // checks the first mail's link against the second. So the second is not sent.
+  it.each([null, NO_ACCOUNT])('is not asked for twice within the minute, and says to wait, account or none: %s', async (error) => {
+    const { client, auth } = fakeClient();
+    auth.signInWithOtp.mockResolvedValueOnce({ data: { user: null, session: null }, error });
+    expect((await requestPasswordReset(client, 'jana@example.com')).kind).toBe('resetSent');
+    const kept = new Map(mockKept);
+    expect(await requestPasswordReset(client, 'Jana@example.com')).toEqual({ kind: 'failed', message: tooManyTries() });
+    expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
+    expect(mockKept).toEqual(kept);
+    // Another address is another matter.
+    expect((await requestPasswordReset(client, 'petr@example.com')).kind).toBe('resetSent');
+  });
+
+  it('can be asked for again at once when the mail did not go', async () => {
+    const { client, auth } = fakeClient();
+    auth.signInWithOtp.mockResolvedValueOnce({ data: null, error: OFFLINE });
+    expect((await requestPasswordReset(client, 'jana@example.com')).kind).toBe('failed');
+    expect((await requestPasswordReset(client, 'jana@example.com')).kind).toBe('resetSent');
   });
 
   // Nothing reached the server, so nothing about the account has changed, and a sign-up with the same

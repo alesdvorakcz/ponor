@@ -1,4 +1,4 @@
-import { forgetReset, keepReset, rememberReset, resetAskedFor } from './resetAsked';
+import { askedWithinTheMinute, forgetReset, keepReset, noteAsked, rememberReset, resetAskedFor } from './resetAsked';
 import { sessionStore } from './sessionStore';
 
 const mockKept = new Map<string, string>();
@@ -41,6 +41,25 @@ describe('whose new password was asked for here (#176)', () => {
     expect(await resetAskedFor('petr@example.com')).toBe('this');
   });
 
+  // The auth server sends one address one mail a minute.
+  it('knows for a minute that a mail was just asked for, and for that address alone', async () => {
+    const start = Date.now();
+    const now = jest.spyOn(Date, 'now').mockReturnValue(start);
+    expect(await askedWithinTheMinute('jana@example.com')).toBe(false);
+    await noteAsked('Jana@Example.com');
+    now.mockReturnValue(start + 59_000);
+    expect(await askedWithinTheMinute('jana@example.com')).toBe(true);
+    expect(await askedWithinTheMinute('petr@example.com')).toBe(false);
+    now.mockReturnValue(start + 60_001);
+    expect(await askedWithinTheMinute('jana@example.com')).toBe(false);
+    // A clock set back is no reason to refuse for longer.
+    now.mockReturnValue(start - 3_600_000);
+    expect(await askedWithinTheMinute('jana@example.com')).toBe(false);
+    now.mockRestore();
+    mockKept.set('ponor-reset-sent', 'x{');
+    expect(await askedWithinTheMinute('jana@example.com')).toBe(false);
+  });
+
   // A keychain that will not answer costs the diver the form, never the sign-in.
   it('is nobody’s when the store refuses, and never throws', async () => {
     (sessionStore.getItem as jest.Mock).mockRejectedValueOnce(new Error('locked'));
@@ -49,5 +68,7 @@ describe('whose new password was asked for here (#176)', () => {
     await expect(rememberReset('jana@example.com')).resolves.toBeUndefined();
     (sessionStore.removeItem as jest.Mock).mockRejectedValueOnce(new Error('locked'));
     await expect(forgetReset()).resolves.toBeUndefined();
+    (sessionStore.setItem as jest.Mock).mockRejectedValueOnce(new Error('locked'));
+    await expect(noteAsked('jana@example.com')).resolves.toBeUndefined();
   });
 });
