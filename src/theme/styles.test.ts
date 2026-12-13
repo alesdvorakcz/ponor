@@ -1271,6 +1271,9 @@ describe('the app content column', () => {
     'detailDeleteError',
     // The sent line's own air inside its hairline block (#54); its outer edge is the column's margin.
     'suggestionSent',
+    // The card in the New account form's place (#14): its words' distance from its own edge, the field
+    // card's. The card itself stands on the column, in `accountBody`.
+    'noNewAccounts',
     // The dive detail's chrome and cards since issue #3: *Edit*'s air inside its own 48 box, a
     // card's inner padding (its outer margin is the column, asserted below), and the
     // record-actions sheet, which stands 8 in from the screen edge and pads its header 12 in.

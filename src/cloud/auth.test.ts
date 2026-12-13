@@ -26,6 +26,8 @@ import {
   messageFor,
   linkExpired,
   linkFailed,
+  mailFailed,
+  mailsUsedUp,
   passwordChangeFailed,
   passwordRequired,
   passwordTooWeak,
@@ -561,6 +563,102 @@ describe('authenticate', () => {
 });
 
 /**
+ * **The day's mails** (#14). The provider refuses everything over its daily hundred, and a new
+ * account needs a mail, so both calls that send one ask first and send nothing on a yes.
+ */
+describe('a mail that can’t go today', () => {
+  const PAIR = { email: 'ales@example.com', password: 'hunter2' };
+  const yes = { data: true, error: null };
+  const no = { data: false, error: null };
+
+  it('makes no account and says why, under the pair', async () => {
+    const { client, auth, rpc } = fakeClient();
+    rpc.mockResolvedValueOnce(yes);
+    expect(await authenticate(client, 'signUp', PAIR, UNWIRED)).toEqual({ kind: 'failed', message: mailsUsedUp('confirm') });
+    expect(rpc).toHaveBeenCalledWith('mail_limit_reached', { p_mail: 'confirm' });
+    expect(auth.signUp).not.toHaveBeenCalled();
+  });
+
+  it('asks about it only once the two rows are filled in', async () => {
+    const { client, rpc } = fakeClient();
+    expect(await authenticate(client, 'signUp', { ...PAIR, password: '' }, UNWIRED)).toEqual({
+      kind: 'failed',
+      message: passwordRequired(),
+      field: 'password',
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['there is room', () => Promise.resolve(no)],
+    ['the limit is not known', () => Promise.resolve({ data: null, error: { code: 'PGRST202' } })],
+    ['the question fails', () => Promise.reject(new TypeError('Network request failed'))],
+  ])('sends when %s', async (_name, answer) => {
+    const { client, auth, rpc } = fakeClient();
+    rpc.mockImplementation(answer);
+    expect(await authenticate(client, 'signUp', PAIR, UNWIRED)).toEqual({ kind: 'confirmationSent', email: PAIR.email });
+    expect(await requestPasswordReset(client, PAIR.email)).toEqual({ kind: 'resetSent', email: PAIR.email });
+    expect(auth.signUp).toHaveBeenCalledTimes(1);
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('never asks on the way to a sign-in, which needs no mail', async () => {
+    const { client, rpc } = fakeClient();
+    await authenticate(client, 'signIn', PAIR, UNWIRED);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  // Before the address is even read, so the answer is the same whoever asks and whatever they typed,
+  // and under the pair, since no address would change it.
+  it('says so for a forgotten password before it asks for an address', async () => {
+    const { client, auth, rpc } = fakeClient();
+    rpc.mockResolvedValue(yes);
+    const refused = { kind: 'failed', message: mailsUsedUp('reset'), field: 'password' };
+    expect(await requestPasswordReset(client, '')).toEqual(refused);
+    expect(await requestPasswordReset(client, 'ales@example.com')).toEqual(refused);
+    expect(rpc).toHaveBeenCalledWith('mail_limit_reached', { p_mail: 'reset' });
+    expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
+  });
+
+  // The server answered, so it can be reached: what failed there is the mail it was sending (tried
+  // against Supabase's own auth server, 2026-12-13). No answer, or another 5xx, stays the server's.
+  it('blames the mail and not the connection when the server could not send it', async () => {
+    const { client, auth } = fakeClient();
+    const refusedMail = { data: { user: null, session: null }, error: new AuthRetryableFetchError('Error sending confirmation email', 500) };
+    auth.signUp.mockResolvedValueOnce(refusedMail);
+    expect(await authenticate(client, 'signUp', PAIR, UNWIRED)).toEqual({ kind: 'failed', message: mailFailed('confirm') });
+    auth.signUp.mockRejectedValueOnce(refusedMail.error);
+    expect(await authenticate(client, 'signUp', PAIR, UNWIRED)).toEqual({ kind: 'failed', message: mailFailed('confirm') });
+    auth.resetPasswordForEmail.mockResolvedValueOnce({ data: null, error: new AuthRetryableFetchError('Error sending recovery email', 500) });
+    expect(await requestPasswordReset(client, PAIR.email)).toEqual({ kind: 'failed', message: mailFailed('reset'), field: 'password' });
+  });
+
+  it.each([0, 502, 503, 522])('still names the server for status %i', async (status) => {
+    const { client, auth } = fakeClient();
+    const error = new AuthRetryableFetchError('no', status);
+    auth.signUp.mockResolvedValueOnce({ data: { user: null, session: null }, error });
+    expect(await authenticate(client, 'signUp', PAIR, UNWIRED)).toEqual({ kind: 'failed', message: serverUnreachable() });
+    auth.resetPasswordForEmail.mockResolvedValueOnce({ data: null, error });
+    expect(await requestPasswordReset(client, PAIR.email)).toEqual({ kind: 'failed', message: serverUnreachable() });
+  });
+
+  it('still names the server when a sign-in meets a 500, where no mail is sent', async () => {
+    const { client, auth } = fakeClient();
+    auth.signInWithPassword.mockResolvedValueOnce({ data: { user: null, session: null }, error: new AuthRetryableFetchError('no', 500) });
+    expect(await authenticate(client, 'signIn', PAIR, UNWIRED)).toEqual({ kind: 'failed', message: serverUnreachable() });
+  });
+
+  it('says it in the owner’s approved words', () => {
+    expect(mailsUsedUp('confirm')).toBe(
+      'We can’t send any more emails today. The account wasn’t created; try again tomorrow. Your logbook stays on this phone.',
+    );
+    expect(mailFailed('confirm')).toBe('Couldn’t send the email just now. The account wasn’t created; try again later.');
+    expect(mailsUsedUp('reset')).toBe('We can’t send any more emails today. Try again tomorrow.');
+    expect(mailFailed('reset')).toBe('Couldn’t send the email just now. Try again later.');
+  });
+});
+
+/**
  * §7.4's sign-out, which is "the one destructive action in v1" and is therefore the one place
  * an ordering mistake destroys something.
  */
@@ -1021,7 +1119,7 @@ describe('the shipped local-logbook seam', () => {
  * link it carries is what `completeAuthLink` below turns into a session.
  */
 describe('requestPasswordReset', () => {
-  it('refuses an empty address under the email row, without asking the server', async () => {
+  it('refuses an empty address under the email row, without asking for a mail', async () => {
     const { client, auth } = fakeClient();
     expect(await requestPasswordReset(client, '  ')).toEqual({ kind: 'failed', message: emailRequired(), field: 'email' });
     expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
@@ -1075,6 +1173,13 @@ describe('completeAuthLink', () => {
     const outcome = await completeAuthLink(client, 'ponor://?code=abc-123', logbook);
     expect(auth.exchangeCodeForSession).toHaveBeenCalledWith('abc-123');
     expect(outcome).toEqual({ kind: 'signedIn', adopted: 3, replaced: null });
+  });
+
+  it('reads the code off a Czech mail’s link, where the language stands beside it (#14)', async () => {
+    const { client, auth } = fakeClient();
+    const { logbook } = wiredLogbook();
+    await completeAuthLink(client, 'ponor:?code=abc-123&lang=cs', logbook);
+    expect(auth.exchangeCodeForSession).toHaveBeenCalledWith('abc-123');
   });
 
   // The reset mail's link signs in too — the diver has just proved they hold the address — and
@@ -1142,6 +1247,8 @@ describe('completeAuthLink', () => {
 describe('isAuthLink', () => {
   it('knows a mail link from every other link the app is opened with', () => {
     expect(isAuthLink('ponor://?code=abc')).toBe(true);
+    // As the auth server really writes it, the language of #14's mails beside the code.
+    expect(isAuthLink('ponor:?code=abc&lang=cs')).toBe(true);
     expect(isAuthLink('ponor://#error=access_denied&error_code=otp_expired')).toBe(true);
     expect(isAuthLink('ponor://?error=server_error')).toBe(true);
     expect(isAuthLink('ponor://account')).toBe(false);
@@ -1214,6 +1321,16 @@ describe('in Czech', () => {
       'Server se nepodařilo kontaktovat — buď tu není připojení, nebo server nefunguje. Váš deník je v bezpečí v telefonu; zkuste to později.',
     );
     expect(deleteAccountFailed()).toBe('Váš účet se nepodařilo kontaktovat, takže se nic nesmazalo. Zkuste to znovu později.');
+  });
+
+  it('says why a mail can’t go, in the owner’s approved Czech (#14)', () => {
+    setActiveLanguage('cs');
+    expect(mailsUsedUp('confirm')).toBe(
+      'Dnes už další e-mail poslat nemůžeme. Účet se nevytvořil, zkuste to prosím zítra. Váš deník zůstává v telefonu.',
+    );
+    expect(mailFailed('confirm')).toBe('E-mail se teď nepodařilo odeslat. Účet se nevytvořil, zkuste to později.');
+    expect(mailsUsedUp('reset')).toBe('Dnes už další e-mail poslat nemůžeme. Zkuste to prosím zítra.');
+    expect(mailFailed('reset')).toBe('E-mail se teď nepodařilo odeslat. Zkuste to později.');
   });
 
   it('names no cause when the account has not received what this phone holds, in Czech (#74)', () => {

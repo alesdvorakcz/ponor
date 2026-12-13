@@ -19,3 +19,8 @@
 # Everything Expo puts here carries its content hash in its name, so it never changes in place.
 /_expo/static/*
   Cache-Control: public, max-age=31536000, immutable
+
+# The picture and the fonts of the two auth mails (#14, supabase/mail/). A mail program that loads
+# fonts asks for them from its own origin, and a browser engine uses one from elsewhere only with this.
+/mail/*
+  Access-Control-Allow-Origin: *

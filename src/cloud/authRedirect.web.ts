@@ -1,6 +1,5 @@
 import type { confirmationRedirect as nativeConfirmationRedirect } from './authRedirect';
-
-export { CONFIRMATION_REDIRECT } from './authRedirect';
+import { inTheAppsLanguage } from './authRedirectAddress';
 
 /**
  * **Where the mails' links land in a browser: the page's own address** (#26). A browser cannot
@@ -15,7 +14,7 @@ export { CONFIRMATION_REDIRECT } from './authRedirect';
  * nothing without the verifier this browser kept when it asked (`cloud/supabase.ts`).
  */
 export function confirmationRedirect(): string {
-  return `${window.location.origin}/`;
+  return inTheAppsLanguage(`${window.location.origin}/`);
 }
 
 type Assert<T extends true> = T;

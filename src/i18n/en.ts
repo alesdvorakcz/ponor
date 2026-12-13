@@ -2342,6 +2342,10 @@ export const en = {
       signInHeading: 'Sign in',
       signUpHeading: 'New account',
       signUpNote: 'We’ll email you a link to confirm the address. Open it on this phone and you’re signed in.',
+      /** #14: in place of the New account form on a day whose mails are used up. */
+      noNewAccountsTitle: 'No new accounts today',
+      noNewAccountsText:
+        'A new account needs an email from us, and today’s are used up. Try again tomorrow. Until then, your logbook works on this phone as it does now.',
       forgotPassword: 'Forgot password?',
       resetSent: 'If that address has an account, a link to choose a new password is on its way. Open it on this phone.',
       signingIn: 'Signing you in…',
@@ -2420,6 +2424,12 @@ export const en = {
       signInFailed: 'Couldn’t sign in. Try again.',
       signUpFailed: 'Couldn’t create the account. Try again.',
       resetFailed: 'Couldn’t send the reset email. Try again.',
+      /** #14: the provider's daily limit, and a mail the server could not send. */
+      mailsUsedUpSignUp:
+        'We can’t send any more emails today. The account wasn’t created; try again tomorrow. Your logbook stays on this phone.',
+      mailsUsedUpReset: 'We can’t send any more emails today. Try again tomorrow.',
+      mailFailedSignUp: 'Couldn’t send the email just now. The account wasn’t created; try again later.',
+      mailFailedReset: 'Couldn’t send the email just now. Try again later.',
       linkExpired: 'That link has expired. Ask for a new one.',
       linkFailed: 'That link can’t be used on this phone. Sign in with your email and password instead.',
       /** #115: the phone keeps another account's logbook with rows it has not sent. */

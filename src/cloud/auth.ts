@@ -5,6 +5,7 @@ import { t } from '../i18n';
 import { confirmationRedirect } from './authRedirect';
 import { sessionAccount } from './claim';
 import { type LocalLogbook, type WipeOutcome } from './localLogbook';
+import { mailLimitReached, type LimitedMail } from './mailLimit';
 
 /**
  * **Every act on an account, and every sentence a diver reads about one.**
@@ -154,7 +155,7 @@ export type DeleteAccountOutcome =
  * address in a browser (`authRedirect.ts`, `authRedirect.web.ts`, #26). Re-exported for the tests
  * that pin the phone's against `app.config.ts`.
  */
-export { CONFIRMATION_REDIRECT } from './authRedirect';
+export { CONFIRMATION_REDIRECT } from './authRedirectAddress';
 
 export function emailRequired(): string {
   return t('auth.emailRequired');
@@ -229,8 +230,9 @@ export function confirmationRequired(): string {
  * **It names both causes and claims neither** (#8, in the owner's approved words). It answers
  * `AuthRetryableFetchError`, which auth-js throws for two things (its `fetch.ts`): no answer came
  * back at all (status 0), or the server answered with a 5xx (its `NETWORK_ERROR_CODES`, 500–504
- * and Cloudflare's 520–530). The first is a phone that is offline or a server that cannot be
- * reached; the second is a server that is down or failing. Those are the sentence's two causes,
+ * and Cloudflare's 520–530), but for the one 500 that is about a mail (`mailRefused`, #14). The
+ * first is a phone that is offline or a server that cannot be reached; the second is a server that
+ * is down or failing. Those are the sentence's two causes,
  * and this module cannot tell them apart. The sentence used to end *try again when you're
  * online*, and when the free Supabase project was paused it sent the owner off checking their own
  * connection.
@@ -250,6 +252,22 @@ export function signUpFailed(): string {
 /** The reset mail could not be sent, for a reason the app has no better sentence for. */
 export function resetFailed(): string {
   return t('auth.resetFailed');
+}
+/**
+ * **The day's mails are used up** (#14): the provider refuses the rest, so this mail was not even
+ * asked for. A new account's says that no account was made, because the diver has just filled the
+ * form in, and when trying again works.
+ */
+export function mailsUsedUp(mail: LimitedMail): string {
+  return t(mail === 'confirm' ? 'auth.mailsUsedUpSignUp' : 'auth.mailsUsedUpReset');
+}
+/**
+ * **The server could not send the mail** (#14), for a reason it does not give: `mailRefused` below.
+ * No day, since the day's limit was asked about first and was not the reason. The account was not
+ * made either — the auth server takes it back with the mail — so trying again works.
+ */
+export function mailFailed(mail: LimitedMail): string {
+  return t(mail === 'confirm' ? 'auth.mailFailedSignUp' : 'auth.mailFailedReset');
 }
 /** A link from either mail that is past its life — Supabase's `otp_expired`, or a PKCE flow
  * state that has timed out. The way on is the one the sentence names: ask again. */
@@ -442,6 +460,16 @@ export function messageFor(error: unknown, mode: AuthMode): string {
 }
 
 /**
+ * Whether the auth server answered that it could not send the mail (#14). It says so with a plain
+ * 500, which auth-js turns into the same error as no answer at all, and what it does in a sign-up or
+ * a reset besides its own database is send a mail. So only those two calls ask this; everywhere else
+ * a 500 is a server that is failing, `serverUnreachable`'s second cause.
+ */
+function mailRefused(error: unknown): boolean {
+  return isAuthRetryableFetchError(error) && error.status === 500;
+}
+
+/**
  * `messageFor`'s table without its fallback (2026-11-14), so the reset and new-password calls
  * below read the same codes the same way and still end on a sentence of their own when nothing
  * matches — "Couldn't sign in" is the wrong thing to say about a reset mail that was not sent.
@@ -582,6 +610,9 @@ async function claimFor(client: SupabaseClient, session: Session, logbook: Local
  * a session exists; flagging them here would leave a device full of dirty rows and no account,
  * and would put "4 dives were added to your logbook" on screen about a logbook that does not
  * exist yet.
+ *
+ * **A sign-up asks about the day's mails first** (#14, `mailLimit.ts`), once its two rows are filled
+ * in, and makes no account on a yes: there would be no mail to confirm it with.
  */
 export async function authenticate(
   client: SupabaseClient,
@@ -598,12 +629,13 @@ export async function authenticate(
   let session: Session;
   try {
     if (mode === 'signUp') {
+      if ((await mailLimitReached(client, 'confirm')) === true) return { kind: 'failed', message: mailsUsedUp('confirm') };
       const { data, error } = await client.auth.signUp({
         email,
         password,
         options: { emailRedirectTo: confirmationRedirect() },
       });
-      if (error) return { kind: 'failed', message: messageFor(error, mode) };
+      if (error) return { kind: 'failed', message: mailRefused(error) ? mailFailed('confirm') : messageFor(error, mode) };
       if (data.session === null) {
         // A user with no session is confirmation waiting to happen — unless there is no user
         // either, which is a shape the client does not document and this app has no sentence
@@ -625,7 +657,7 @@ export async function authenticate(
     // The client answers with `{ error }` rather than throwing, so reaching here means
     // something below it did — a fetch polyfill, a storage adapter. Mapped through the same
     // function for the same reason: whatever it wrote, the diver does not read it.
-    return { kind: 'failed', message: messageFor(thrown, mode) };
+    return { kind: 'failed', message: mode === 'signUp' && mailRefused(thrown) ? mailFailed('confirm') : messageFor(thrown, mode) };
   }
 
   return claimFor(client, session, logbook);
@@ -647,17 +679,31 @@ export type ResetOutcome =
  * by what the exchange reports, not by where they point. Trimmed for `authenticate`'s reason.
  * Supabase answers an address with no account exactly as it answers one with an account, on
  * purpose, so `resetSent` claims only that a mail was asked for — and the screen says so too.
+ *
+ * **The day's mails are asked about before anything else, the address included** (#14): on a used-up
+ * day no address would help, and an answer given before one is typed gives nobody's account away.
+ * That refusal and a mail the server could not send are about neither row, so they stand under the
+ * pair (`field: 'password'`), where everything the server says does.
  */
 export async function requestPasswordReset(client: SupabaseClient, rawEmail: string): Promise<ResetOutcome> {
+  if ((await mailLimitReached(client, 'reset')) === true) {
+    return { kind: 'failed', message: mailsUsedUp('reset'), field: 'password' };
+  }
   const email = rawEmail.trim();
   if (email === '') return { kind: 'failed', message: emailRequired(), field: 'email' };
   try {
     const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: confirmationRedirect() });
-    if (error) return { kind: 'failed', message: knownMessage(error) ?? resetFailed() };
+    if (error) return resetNotSent(error);
   } catch (thrown) {
-    return { kind: 'failed', message: knownMessage(thrown) ?? resetFailed() };
+    return resetNotSent(thrown);
   }
   return { kind: 'resetSent', email };
+}
+
+/** Why a reset mail did not go, for an error from either way the client reports one. */
+function resetNotSent(error: unknown): ResetOutcome {
+  if (mailRefused(error)) return { kind: 'failed', message: mailFailed('reset'), field: 'password' };
+  return { kind: 'failed', message: knownMessage(error) ?? resetFailed() };
 }
 
 /**

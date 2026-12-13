@@ -1,6 +1,6 @@
 # Supabase — the Postgres half of Ponor
 
-DESIGN.md §5, §6 and §7 in SQL. Thirteen files, applied in order, on the project the owner owns.
+DESIGN.md §5, §6 and §7 in SQL. Fourteen files, applied in order, on the project the owner owns.
 
 The owner runs them on his own project, and [Applied](#applied) below logs each run. M2q's file 7 and the `push_changes` file 4 now holds went up on 2026-09-11, together with
 `dive_samples` and `dives.import_device`; what to paste on a project still sitting at files 1–6
@@ -48,6 +48,11 @@ changes to files 6, 10 and 11 that read them; what to switch on and what to past
 twenty-three `admin_*` functions a signed-in admin calls, and two indexes), and a last line in file 12's morning
 summary that links to it; what to paste, and the one line that makes the owner the admin, is
 [Applying #56](#applying-56-to-a-project-that-already-has-files-112).
+\#14 sends the auth mails from `ponor.app` through a provider with a daily limit: file 14 counts them, tells
+a guest's phone yes or no when it asks whether one can still go today, and warns the admin; file 12's morning
+summary gains yesterday's count. What to set up, what to paste and in which order is
+[Applying #14](#applying-14-to-a-project-that-already-has-files-113). The two mails themselves are
+`mail/confirm.html` and `mail/reset.html` here.
 **No one working in this repository has credentials for
 the project and none will be added** — see [Keys](#keys-what-may-never-appear-here) below.
 So these files are written to be pasted into the **Supabase Studio SQL editor** by hand;
@@ -72,8 +77,9 @@ Dashboard → **SQL Editor** → paste one file → Run. In this order:
 | 11 | `migrations/20260902091000_place_versions.sql` | #55's own version of a place: `place_versions` and its policies, `place_value_equal` (the phone's comparison, in SQL), the helpers that mark, clear, write and move a version, and the triggers that fold a version away once the public place matches it, keep a version from ever storing the public value, and take a deleted suggestion's marks |
 | 12 | `migrations/20260902091100_moderation.sql` | #57's moderation: `reports` and `flagged_words`, the `moderation` schema (the word filter and the suspension check the trigger calls), `report_place`, `review_queue` (moved here from file 10), the admin's six new functions (hide, unhide and clean a place, close a report, suspend and reinstate a diver), and the daily summary with its schedule |
 | 13 | `migrations/20260902091200_admin.sql` | #56's admin area: the `admins` table, `require_admin` and `caller_is_admin`, the admin's `admin_*` wrappers over files 10 and 12's functions (granted to `authenticated`, each refusing a caller who is not in `admins` with `42501`), the admin's reads (queue, research notes, a place, search — newest first when nothing is typed — and divers, with a diver's own places and suggestions), and two indexes on `dives` |
+| 14 | `migrations/20260902091300_mail.sql` | #14's daily limit of mails: `mail_settings` and `mail_days`, the trigger on `auth.users` that counts each auth mail as it goes, `mail_limit_reached`, the one question a guest asks, and the admin's warning with its schedule |
 
-Order matters twelve times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
+Order matters thirteen times: file 2 uses the PostGIS type file 1 installs, file 3 alters the
 tables file 2 creates, file 4's functions read those tables and the PostGIS functions from
 file 1, file 5's table references `dive_sites` from file 2, file 6 writes into file 5's
 table, calls `public.sync_site` from file 4 and `extensions.unaccent` from file 1, and
@@ -87,7 +93,8 @@ File 12's `review_queue` view names file 5's two tables and calls `sync_site` (f
 `approvals_through_review` when it is created, and its `caller_suspended` names file 10's
 `contributors.suspended_at`.
 File 13's wrappers call file 10's and file 12's functions, its reads name their tables, and its indexes name
-`dives`, so it comes last.
+`dives`, so it comes after them. File 14's trigger is on Supabase's own `auth.users`, its warning calls file
+12's `send_admin_mail`, and file 12's `admin_summary` reads file 14's `mail_days`, each only when it runs.
 Run each one whole — file 2 begins with a `set search_path` that the statements after it rely on.
 
 **File 4 depends on files 6, 7, 10 and 11 at run time, file 6 on files 10, 11 and 12, and file 10 on files 11 and 12: the backward arrows here.**
@@ -1578,7 +1585,8 @@ to the filter and learn the list by trying. Open *Settings → API → Exposed s
 and `graphql_public`, and nothing else. **Never add `moderation` there.**
 
 The summary itself: `select public.admin_summary();` shows what the next mail will say — null when
-nothing waits, and then no mail goes — and `select public.send_admin_summary();` sends it at once, once
+nothing waits, and then no mail goes (since #14 also a text when nothing waits but yesterday's auth mails
+reached sixty of the hundred) — and `select public.send_admin_summary();` sends it at once, once
 the three secrets are in; `pg_net` keeps the provider's answer in `net._http_response` for a while. The
 job runs at 06:00 UTC: 07:00 in Prague in winter, 08:00 in summer. *Applying #60*'s check, run after
 this section, names `report_place` among a diver's functions too, and counts 26 that no client calls:
@@ -1691,7 +1699,8 @@ The third is the summary's last line; a function in the SQL editor runs as nobod
 ```sql
 select substring(public.admin_summary() ->> 'text' from '[^\n]*$') as last_line;
 -- expected: Open them at https://ponor.app/admin
---   (null when nothing waits, and then no mail goes)
+--   (null when nothing waits, and then no mail goes; since #14, when nothing waits but yesterday's
+--   auth mails reached sixty, the line is that count: Yesterday 63 of 100 mails went out.)
 ```
 
 Before the paste it answers `Read them in Studio's SQL editor: select * from public.review_queue;`, which
@@ -1713,6 +1722,160 @@ gives, and `supabase/tests/admin.sql` then passed on it, as `moderation.sql` did
 new line: the admin calls what the area needs, a diver and a guest are refused, and each act leaves what
 files 10 and 12 leave when Studio runs them. What the throwaway cannot settle is the area in a browser
 against the real project; the owner's own check, the fourth, does.
+
+### Applying #14 to a project that already has files 1–13
+
+\#14 sends the two auth mails, *confirm your email* and *choose a new password*, from `ponor.app` through
+Resend instead of Supabase's built-in mailer, and puts the admin's mails (#57's summary, and a new warning)
+through the same account. Resend sends a hundred mails a day for nothing and refuses the rest, so file 14
+counts them: `mail_days` holds one row per day with a number in it, a trigger on `auth.users` adds one when
+the auth server stamps a mail it has sent, `mail_limit_reached` answers a phone yes or no before it offers a
+new account or a reset, and a job warns the admin at sixty. File 12 changes in two places: its sender is a
+function of its own now, `send_admin_mail`, which the warning uses too, and the morning summary says how many
+mails went out yesterday.
+
+Most of this section is not SQL, and **the order matters**. Nine steps:
+
+**1. Resend.** The account, and the domain `ponor.app` in the region *Ireland (eu-west-1)*, with the four DNS
+records it gives added at Cloudflare as *DNS only*. Open tracking, click tracking and receiving stay off: click
+tracking rewrites the links, and the domain's own mail comes in another way (step 2). The records sit on `send.`,
+`rsend.` and `resend._domainkey.`, so they do not touch it.
+
+**2. Cloudflare Email Routing** (*Compute → Email Service → Email Routing*). `support@ponor.app` forwards to the owner:
+his address under *Destination addresses*, confirmed by the link Cloudflare mails to it, then a rule *support → Send to
+an email*. It needs the root's MX to itself: the earlier mail provider's MX records go first, its SPF text gives way
+to `v=spf1 include:_spf.mx.cloudflare.net ~all` (a domain has one SPF record), and *Settings → Add missing records*
+adds the rest. It is the sender of every mail below, so a reply goes there, and Settings' *Help* gives the same
+address. It only forwards: an answer to a diver leaves from the owner's own address. Send it a test mail from another
+address and see it arrive.
+
+**3. The paste**, in one transaction:
+
+```sql
+begin;
+-- the whole of migrations/20260902091100_moderation.sql (file 12)
+-- the whole of migrations/20260902091300_mail.sql (file 14)
+commit;
+```
+
+File 12 whole, because what changes are function bodies, all `create or replace`; everything else in it is
+already as it says. File 14 is new. Each calls the other only when it runs, and the one transaction means no
+morning's job runs between them. A second paste changes nothing: the tables are `if not exists`, the functions and the trigger
+`create or replace`, and the schedule updates the job of its own name. **No file writes `mail_settings`**, so a
+limit the owner has changed survives a later paste.
+
+Four checks, each a query run on its own. The first shows that both files went up:
+
+```sql
+select to_regprocedure('public.send_admin_mail(text,text)') is not null as file_12,
+       to_regclass('public.mail_days') is not null as file_14;
+-- expected: true, true
+```
+
+A `false` names the file that did not: paste the block again, whole.
+
+The second, that a guest may ask the one question and nothing else here:
+
+```sql
+select has_function_privilege('anon', 'public.mail_limit_reached(text)', 'execute') as guest_asks,
+       has_function_privilege('anon', 'public.send_mail_warning()', 'execute') as guest_warns,
+       has_table_privilege('anon', 'public.mail_days', 'select') as guest_reads_days,
+       has_table_privilege('anon', 'public.mail_settings', 'select') as guest_reads_settings;
+-- expected: true, false, false, false
+```
+
+The third, that the count is listening, on a table that is Supabase's and not ours:
+
+```sql
+select tgname, tgenabled
+  from pg_trigger
+ where tgrelid = 'auth.users'::regclass
+   and tgname = 'count_auth_mail';
+-- expected: one row: count_auth_mail, O
+```
+
+The fourth, the two jobs:
+
+```sql
+select jobname, schedule, active
+  from cron.job
+ where jobname in ('ponor-admin-summary', 'ponor-mail-warning')
+ order by jobname;
+-- expected: ponor-admin-summary, 0 6 * * *, true
+--           ponor-mail-warning, */15 * * * *, true
+```
+
+*Applying #60*'s check, run after this section, names `mail_limit_reached` among a guest's functions too, and
+counts 31 that no client calls.
+
+**4. Redirect URLs** (*Authentication → URL Configuration*): add `ponor://**`, which covers `ponor://?lang=cs`; the
+dashboard refuses that address itself (*Please provide a valid URL*: its check takes no `?` straight after the
+slashes). A phone that speaks Czech asks for its links to come back there, and the mail reads its language from that
+address. **Before a build with
+#14 is installed**: an address that is not on the list is not refused, the link goes to the Site URL instead, so
+a Czech phone's link would open the web app, which cannot use it. `https://ponor.app/?lang=cs` needs no entry,
+since an address on the Site URL's own host always passes. To sign in from a laptop's export in Czech, add
+`http://localhost:8090/?lang=cs` beside the entry without it.
+
+**5. How the two API keys are made.** There are two, each *Sending access* for `ponor.app` alone: one for the auth
+mails (step 6), one for the admin's (step 8), so either can be revoked alone. **Each is made at Resend in the step
+that uses it, with that step's form already open**: Resend shows a key once, and it goes straight from there into
+the form and is written down nowhere else.
+
+**6. SMTP** (*Authentication → Emails → SMTP Settings*): host `smtp.resend.com`, port `465`, user `resend`, a new
+key as the password (step 5), sender `support@ponor.app`, name `Ponor`. Then *Rate Limits*: **100** emails an hour.
+Supabase puts 30 there when SMTP is switched on, and the app would then say *wait a minute* on a day with mails
+to spare.
+
+**7. The two templates** (*Authentication → Emails → Templates*), after the merge and the web app's deploy, which
+serves their picture: the whole of `mail/confirm.html` into *Confirm sign up* and the whole of `mail/reset.html`
+into *Reset password*, with these subjects:
+
+```text
+Confirm sign up:  {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/?lang=cs" }}Potvrďte svůj e-mail pro Ponor{{ else }}Confirm your email for Ponor{{ end }}
+Reset password:   {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/?lang=cs" }}Nové heslo do Ponoru{{ else }}Choose a new Ponor password{{ end }}
+```
+
+The editor keeps its own copy: a later change to either file is pasted again.
+
+**8. Vault**, through its form and never the SQL editor, which keeps what it ran: add `ponor_mail_api_key`, the
+second key (step 5). The other two secrets have been there since #57, and a name cannot be added twice: open
+`ponor_summary_from` and see that it reads `Ponor <support@ponor.app>`, editing it if not, and `ponor_summary_to`,
+the address the admin's mails go to. Then a test mail, since the summary itself sends nothing on most quiet days: run
+`select public.send_admin_mail('Ponor: a test', 'It works.');`. It answers `true` when the mail was handed over
+(`false`: a secret is missing), the newest row of `net._http_response` has the provider's answer (`200`), and the
+mail arrives.
+
+**9. Both mails for real**, with an address that has no account yet: a sign-up and a reset, in Czech and in
+English, the links opened on the device that asked. Look at them in Apple Mail, in Gmail and in one program on a
+computer, in light and in dark: how each draws them is the one thing nothing here could try. Then
+`select * from public.mail_days;` counts them.
+
+**A build from before #14** keeps working after all of it: its mails are counted like any other, and come in
+English, since it asks for `ponor://`. It does not ask about the limit, so on a used-up day it says the server
+can't be reached. **A build with #14 on a project without file 14** gets no answer (PGRST202) and offers the form,
+as before. So the paste and the build may come in either order; step 4 may not.
+
+**The paid plan, for the month around the release.** Change it at Resend first. Then lift the limit here, by
+running `insert into public.mail_settings (id, day_limit) values (1, null) on conflict (id) do update set
+day_limit = excluded.day_limit, updated_at = now();`, and raise the hourly limit of step 6. Until then *New
+account* still closes at 90 and *Forgot password?* at 97. Back on the free plan, the same line with `100`.
+**Run the line rather than edit the row in Studio's table view**: it also notes when the limit changed, and the next
+morning's summary then gives yesterday's count alone instead of measuring it against a limit it was not sent under. A
+limit of 10 or less would keep *New account* closed for good.
+
+**Proven on a throwaway Postgres 16 + PostGIS 3.4 with Supabase's default privileges reproduced** (2026-12-13;
+the PR records the run). `supabase/tests/run.sh` built a project from files 1–13 as `main` had them, pasted this
+section twice (the second paste changed nothing), and the queries answered as above, the fourth with no row,
+since the throwaway has no `pg_cron`. On a project with the section pasted without file 12 the first answered
+`false, true`. The schema afterwards is the one a fresh install of the files gives, and `supabase/tests/mail.sql`
+then passed on it. **The trigger and the mails' language were tried on Supabase's own auth server too**, in a
+container (`supabase/gotrue` v2.199.0, with a mail catcher in Resend's place and this directory's two mails and
+subjects as its templates), with file 14 pasted by a role that, like the SQL editor's, does not own `auth.users`: each mail was counted once and a repeat again, the
+subject and the text followed the redirect, both links came back and signed in, a refused mail left no account
+and no count, and with the count broken or locked a sign-up still went through. What neither can settle is
+whether the hosted auth server reports a refused mail or sends in the background, where a refused one reads as
+sent; nothing here rests on it, because the app asks before it sends.
 
 ### Marking a project as a test project
 
@@ -1781,8 +1944,8 @@ is shaped for is the likely next one.
 
 The one thing to know, because it is the opposite of what "idempotent" suggests: `create
 table if not exists` does **not** alter a table that already exists. If you edit file 2
-after applying it, re-running changes nothing. On a throwaway project, `drop table` all
-twenty this directory creates and start over. On a project with real dives in it, edit the file in place
+after applying it, re-running changes nothing. On a throwaway project, `drop table`
+every one this directory creates and start over. On a project with real dives in it, edit the file in place
 (as #31, #39, #44, #63, #58 and #54 did) and put the `alter table` only in the README's *Applying* paste, never in a
 file: the parity readers refuse an `alter table` that is not RLS. Add the column to `src/db/schema.ts` in the
 same commit, or the parity test below goes red, which is what it is for.
@@ -1796,8 +1959,9 @@ and the grant statements in this README's `sql` blocks to the push's two column 
 
 ## What is deliberately not here
 
-- **Anything that signs a user in.** Auth providers, redirect URLs, email templates: the
-  owner's, by his own division of labour. All six of §5's RPCs now exist (files 4 and 6);
+- **Anything that signs a user in.** Auth providers, redirect URLs, the SMTP form: the
+  owner's, by his own division of labour. The two mails' templates are here since #14
+  (`mail/`), and pasting them is his. All six of §5's RPCs now exist (files 4 and 6);
   none of them can be reached without a session, so nothing in this directory works until
   that half is configured.
 - **`similar_centers`, the fuzzy duplicate check for a dive *centre*.** M2j built
@@ -2118,9 +2282,9 @@ left off the list — RLS enabled on all seven tables of file 2, and no client r
 `src/db/functionGrantsParity.test.ts` holds every file, a file added later included, to who may call its
 functions (#60): every function a file creates is revoked in that file from `public, anon, authenticated`
 by name, no revoke on a function names fewer roles, in a file or in this README's `sql` blocks, and the
-only functions granted to `anon`, across all the files, are a guest's fourteen — file 4's download and
-the three functions it renders rows with, file 6's three catalogue reads and their six helpers, and file
-9's `site_details` — and to `authenticated` those, a diver's eighteen (`caller_is_admin` among them) and, since #56, the admin's twenty-three
+only functions granted to `anon`, across all the files, are a guest's fifteen — file 4's download and
+the three functions it renders rows with, file 6's three catalogue reads and their six helpers, file
+9's `site_details`, and file 14's `mail_limit_reached` — and to `authenticated` those, a diver's eighteen (`caller_is_admin` among them) and, since #56, the admin's twenty-three
 `admin_*` functions (`ADMIN_CALLABLE`: a function granted to `authenticated` and missing from it fails the exact grant
 set, as one granted to `anon` and missing from the guest's list does). A paste grants nothing off those
 lists, and nothing, in a file or a paste, grants in bulk, as a default or on a routine or procedure. A

@@ -22,9 +22,13 @@
 --   hide_place, unhide_place, edit_place, close_report, suspend_diver, reinstate_diver
 --                          the admin's six new actions, run in Studio and, since #56, through file 13's wrappers — granted to nobody;
 --                          `edit_place` is also the write file 10's `apply_place_edit` goes through
---   admin_summary()        what waits in the queue, as a mail's subject and text — null when nothing does
---   send_admin_summary()   mails it to the admin through Resend, with pg_net and three Vault secrets;
---                          scheduled every morning at 06:00 UTC where `pg_cron` and `pg_net` are on
+--   admin_summary()        what waits in the queue and yesterday's mails (#14), as a mail's subject and
+--                          text — null on a quiet day
+--   send_admin_mail(subject, text)
+--                          one mail to the admin through Resend, with pg_net and three Vault secrets —
+--                          the summary's here, and file 14's warning (#14); false when it sent nothing
+--   send_admin_summary()   mails the summary; scheduled every morning at 06:00 UTC where `pg_cron` and
+--                          `pg_net` are on
 --
 -- ─────────────────────────────────────────────────────────────────────────────────────────
 -- WHY A SCHEMA OF ITS OWN
@@ -770,13 +774,17 @@ revoke all on function public.reinstate_diver(uuid) from public, anon, authentic
 --
 -- Nothing tells the admin that something waits, so every morning the database mails him how much
 -- does. No server code: `pg_cron` runs `send_admin_summary`, which posts the mail through `pg_net` to
--- the provider's HTTP API, with the addresses and the key in Vault. Both functions are the owner's,
--- like the admin's actions above: granted to nobody.
+-- the provider's HTTP API, with the addresses and the key in Vault. All three functions are the
+-- owner's, like the admin's actions above: granted to nobody.
 
 -- What waits, counted as `review_queue` lists it, so the mail and the queue never disagree: open
 -- reports, places in review and open suggestions, how many of each the word filter flagged, and how
--- long the oldest has waited. `{ "subject": …, "text": … }`, plain English text; null when nothing
--- waits, so no mail goes out on a quiet day.
+-- long the oldest has waited. Before the last line, how many of the day's mails went out yesterday
+-- (#14, file 14's `mail_days`), while there is a daily limit at all. `{ "subject": …, "text": … }`,
+-- plain English text. Null when nothing waits, so no mail goes out on a quiet day — unless yesterday
+-- reached sixty of the hundred: then the count is worth a mail of its own. A limit changed since
+-- yesterday began is not the one yesterday's mails went out under (the paid plan, and back), so the
+-- count is then given alone: nothing is claimed about New account, and a quiet day stays quiet.
 create or replace function public.admin_summary()
   returns jsonb
   language plpgsql
@@ -795,7 +803,25 @@ declare
   v_oldest_at timestamptz;
   v_hours integer;
   v_wait text;
+  v_limit integer := public.mail_day_limit();
+  v_yesterday date := (now() at time zone 'utc')::date - 1;
+  v_sent integer;
+  v_held boolean;
+  v_mails text;
 begin
+  if v_limit is not null then
+    v_sent := coalesce((select d.sent from public.mail_days as d
+                         where d.day = to_char(v_yesterday, 'YYYY-MM-DD')), 0);
+    v_held := not exists (select 1 from public.mail_settings as m
+                           where m.updated_at >= v_yesterday::timestamp at time zone 'utc');
+    v_mails := case
+      when not v_held then format('Yesterday %s mails went out.', v_sent)
+      when v_sent >= v_limit - 10
+        then format('Yesterday %s of %s mails went out, so New account was closed for the rest of the day. '
+                    'The app told divers to try today.', v_sent, v_limit)
+      else format('Yesterday %s of %s mails went out.', v_sent, v_limit) end;
+  end if;
+
   select count(*) filter (where q.item = 'report'),
          count(*) filter (where q.item = 'report' and q.flagged),
          count(*) filter (where q.item = 'place'),
@@ -805,6 +831,11 @@ begin
     into v_reports, v_reports_flagged, v_places, v_places_flagged, v_suggestions, v_suggestions_flagged
     from public.review_queue as q;
   if v_reports + v_places + v_suggestions = 0 then
+    if v_held and v_sent >= ceil(v_limit * 0.6) then
+      return jsonb_build_object(
+        'subject', format('Ponor: %s of %s mails sent yesterday', v_sent, v_limit),
+        'text', concat_ws(chr(10), 'Nothing waits in Ponor''s review queue.', '', v_mails));
+    end if;
     return null;
   end if;
 
@@ -842,41 +873,39 @@ begin
       -- concat_ws skips a null: the line is there only when something is flagged.
       case when v_reports_flagged + v_places_flagged + v_suggestions_flagged > 0
            then 'Flagged: a word from the list is in its text.' end,
+      case when v_mails is not null then concat(chr(10), v_mails) end,
       '',
       'Open them at https://ponor.app/admin'));
 end;
 $$;
 
--- The summary, mailed. Nothing to say (null), no Vault, no `pg_net`, or a secret missing or blank:
--- nothing is sent and nothing raises — a project without the provider's key yet runs the job every
--- morning and sends nothing. Otherwise one `net.http_post` to Resend's API, in its shape (from, to,
--- subject, text; the key as a bearer token); another provider changes this function alone. `pg_net`
--- sends after the transaction commits and keeps the answer in `net._http_response` for a while.
+-- One plain mail to the admin, through Resend: the summary below, and file 14's warning. No Vault, no
+-- `pg_net`, or a secret missing or blank: nothing is sent, nothing raises, and the answer is false — a
+-- project without the provider's key yet runs its jobs and sends nothing. Otherwise one
+-- `net.http_post` to Resend's API, in its shape (from, to, subject, text; the key as a bearer token),
+-- and true: handed over, which is not delivered. `pg_net` sends after the transaction commits and keeps
+-- the answer in `net._http_response` for a while. Another provider changes this function alone.
 -- `plpgsql`, so it is created on a project without Vault or `pg_net`: a body finds `vault` and `net`
 -- only when it runs, and it looks for both before it names them. The secrets' names are fixed here:
---   ponor_summary_to      the address the summary goes to
+--   ponor_summary_to      the address the admin's mails go to
 --   ponor_summary_from    the sender, on a domain the provider has verified (`Ponor <…>`)
 --   ponor_mail_api_key    the provider's API key
-create or replace function public.send_admin_summary()
-  returns void
+create or replace function public.send_admin_mail(p_subject text, p_text text)
+  returns boolean
   language plpgsql
   volatile
   security definer
   set search_path = ''
 as $$
 declare
-  v_summary jsonb := public.admin_summary();
   v_to text;
   v_from text;
   v_key text;
 begin
-  if v_summary is null then
-    return;
-  end if;
   if pg_catalog.to_regclass('vault.decrypted_secrets') is null
      or not exists (select 1 from pg_catalog.pg_proc as p join pg_catalog.pg_namespace as n on n.oid = p.pronamespace
                      where n.nspname = 'net' and p.proname = 'http_post') then
-    return;
+    return false;
   end if;
 
   select nullif(btrim(max(s.decrypted_secret) filter (where s.name = 'ponor_summary_to')), ''),
@@ -886,17 +915,36 @@ begin
     from vault.decrypted_secrets as s
    where s.name in ('ponor_summary_to', 'ponor_summary_from', 'ponor_mail_api_key');
   if v_to is null or v_from is null or v_key is null then
-    return;
+    return false;
   end if;
 
   perform net.http_post(
     url := 'https://api.resend.com/emails',
-    body := jsonb_build_object('from', v_from, 'to', v_to, 'subject', v_summary ->> 'subject', 'text', v_summary ->> 'text'),
+    body := jsonb_build_object('from', v_from, 'to', v_to, 'subject', p_subject, 'text', p_text),
     headers := jsonb_build_object('Authorization', 'Bearer ' || v_key, 'Content-Type', 'application/json'));
+  return true;
+end;
+$$;
+
+-- The summary, mailed, when there is one to say.
+create or replace function public.send_admin_summary()
+  returns void
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+declare
+  v_summary jsonb := public.admin_summary();
+begin
+  if v_summary is not null then
+    perform public.send_admin_mail(v_summary ->> 'subject', v_summary ->> 'text');
+  end if;
 end;
 $$;
 
 revoke all on function public.admin_summary() from public, anon, authenticated;
+revoke all on function public.send_admin_mail(text, text) from public, anon, authenticated;
 revoke all on function public.send_admin_summary() from public, anon, authenticated;
 
 -- Every morning at 06:00 UTC (07:00 in Prague in winter, 08:00 in summer), only where `pg_cron` and

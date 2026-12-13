@@ -2077,6 +2077,9 @@ export const cs = {
       signInHeading: 'Přihlášení',
       signUpHeading: 'Nový účet',
       signUpNote: 'Pošleme vám e-mail s odkazem pro potvrzení adresy. Otevřete ho na tomto telefonu a budete přihlášeni.',
+      noNewAccountsTitle: 'Dnes už nový účet založit nejde',
+      noNewAccountsText:
+        'K novému účtu posíláme e-mail a dnešní počet už je vyčerpaný. Zkuste to prosím zítra. Deník zatím funguje v telefonu dál.',
       forgotPassword: 'Zapomněli jste heslo?',
       resetSent: 'Pokud k té adrese existuje účet, posíláme na ni odkaz pro nastavení nového hesla. Otevřete ho na tomto telefonu.',
       signingIn: 'Přihlašuji…',
@@ -2153,6 +2156,11 @@ export const cs = {
       signInFailed: 'Přihlášení se nezdařilo. Zkuste to znovu.',
       signUpFailed: 'Účet se nepodařilo vytvořit. Zkuste to znovu.',
       resetFailed: 'E-mail pro obnovení hesla se nepodařilo odeslat. Zkuste to znovu.',
+      mailsUsedUpSignUp:
+        'Dnes už další e-mail poslat nemůžeme. Účet se nevytvořil, zkuste to prosím zítra. Váš deník zůstává v telefonu.',
+      mailsUsedUpReset: 'Dnes už další e-mail poslat nemůžeme. Zkuste to prosím zítra.',
+      mailFailedSignUp: 'E-mail se teď nepodařilo odeslat. Účet se nevytvořil, zkuste to později.',
+      mailFailedReset: 'E-mail se teď nepodařilo odeslat. Zkuste to později.',
       linkExpired: 'Platnost odkazu vypršela. Požádejte o nový.',
       linkFailed: 'Tento odkaz na tomto telefonu použít nejde. Přihlaste se e-mailem a heslem.',
       keptLogbookRefused_one:

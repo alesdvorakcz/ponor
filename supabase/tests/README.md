@@ -8,7 +8,7 @@ in the PR body.
 ## Setup
 
 ```sh
-docker run -d --name ponor-pg56 -p 55456:5432 -e POSTGRES_PASSWORD=pg postgis/postgis:16-3.4
+docker run -d --name ponor-pg14 -p 55414:5432 -e POSTGRES_PASSWORD=pg postgis/postgis:16-3.4
 ```
 
 ## Run
@@ -18,28 +18,29 @@ supabase/tests/run.sh fresh supabase/tests/own_versions.sql
 supabase/tests/run.sh fresh supabase/tests/review.sql
 supabase/tests/run.sh fresh supabase/tests/function_grants.sql
 supabase/tests/run.sh fresh supabase/tests/moderation.sql
-supabase/tests/run.sh upgrade supabase/tests/moderation.sql
 supabase/tests/run.sh fresh supabase/tests/admin.sql
-SECTION=56 supabase/tests/run.sh upgrade supabase/tests/admin.sql
+supabase/tests/run.sh fresh supabase/tests/mail.sql
+supabase/tests/run.sh upgrade supabase/tests/mail.sql
 ```
 
 **Only the newest section's `upgrade` is current; every `fresh` is.** An upgrade proves a section
 against the files of its own PR: it pastes the section onto `origin/main` and compares the result with
 a fresh install of the working tree. Once a later section changes the files, an earlier section pasted
 onto the newer `main` no longer gives that fresh install, and its run fails on the comparison, rightly.
-So `SECTION=54`, `55`, `57` and `60` upgrade runs are records of their PRs (each PR body has its run),
-and since #56 added file 13 none of them can pass; `SECTION=56`'s replaces them.
+So the `SECTION=54`, `55`, `56`, `57` and `60` upgrade runs are records of their PRs (each PR body has
+its run), and since #14 added file 14 none of them can pass; `SECTION=14`'s replaces them.
 
-Two environment variables choose what runs: `PONOR_PG_CONTAINER` (default `ponor-pg56`, the container
-Setup starts) is the throwaway container, and `SECTION` (default `56`, the newest section, so a bare
+Two environment variables choose what runs: `PONOR_PG_CONTAINER` (default `ponor-pg14`, the container
+Setup starts) is the throwaway container, and `SECTION` (default `14`, the newest section, so a bare
 `upgrade` is the current one) is the issue whose *Applying #<SECTION>* the upgrade pastes. The
 databases and state files are named after it: `ponor<SECTION>_fresh`, `ponor<SECTION>_upgrade`.
 
 `fresh` drops and creates database `ponor<SECTION>_fresh`, applies `shim.sql` (fake
 `auth.uid()` / `auth.users`, roles `anon` + `authenticated`, Supabase's schema grants
-and default privileges, so revokes are tested for real, and an empty `cron.job` for
-*Applying #57*'s check of the schedule: the image has no `pg_cron`, `pg_net` or Vault, so file 12
-schedules nothing and `moderation.sql` makes its own stand-ins for `pg_net` and Vault), then every
+and default privileges, so revokes are tested for real, the two stamps of `auth.users` that file 14's
+trigger listens to, and an empty `cron.job` for *Applying #57*'s and *#14*'s checks of the schedule: the
+image has no `pg_cron`, `pg_net` or Vault, so files 12 and 14 schedule nothing, and `moderation.sql` and
+`mail.sql` make their own stand-ins for `pg_net` and Vault), then every
 `supabase/migrations/*.sql` in name order, each in one transaction, then the test
 file. It stops on the first failure, names the file, and exits non-zero.
 
