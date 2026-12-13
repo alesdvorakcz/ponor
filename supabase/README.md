@@ -2357,3 +2357,9 @@ the walk-through's additions ([Applying #56](#applying-56-to-a-project-that-alre
 be pasted again whole*). It replaced `admin_search_places` and `admin_diver`, the same signatures. The check
 that both functions are the new ones (`admin_search_places`' body names `created_at`, `admin_diver`'s names
 `edits_total`) answered **true** for both.
+
+**The nineteenth run, 2026-12-12 (#56).** File 13 pasted again whole by the owner before its PR merged, after
+the code review ([Applying #56](#applying-56-to-a-project-that-already-has-files-112), *File 13 can be pasted
+again whole*). It replaced `admin_divers`, the same signature, so that *Contributed* leaves deleted places out.
+The check that the function is the new one (its body counts shared places only where `deleted_at is null`)
+answered **true**.
