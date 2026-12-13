@@ -148,6 +148,20 @@ describe('two of them, one over the other', () => {
     expect(names()).toEqual(['index']);
   });
 
+  // A browser's dialog answers before it returns, so the yes to the first went round the router again
+  // while it was still telling the second page about the first time, and that one was asked twice
+  // (found in Chrome).
+  it('the second is asked once where the answer comes at once', async () => {
+    const answers = ['Discard', 'Keep editing'];
+    alert.mockImplementation((_title, _body, buttons) => {
+      const label = answers.shift();
+      buttons.find((button: { text: string }) => button.text === label)?.onPress?.();
+    });
+    await both();
+    expect(questions()).toEqual(['Discard this site?', 'Discard this dive?']);
+    expect(names()).toEqual(['index', 'dive/new', 'site/new']);
+  });
+
   // The way out is one act, so a no to the second question keeps both pages, and the first must not
   // be left standing without its guard.
   it('a no to the second keeps both, and both still ask', async () => {

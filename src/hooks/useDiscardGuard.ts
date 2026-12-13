@@ -96,18 +96,23 @@ export function useDiscardGuard({ dirty, subject, editing = false, onAsk, decide
     };
     if (!asks(id)) return;
     if (decided?.() === true) return go();
-    onAsk?.();
-    confirmDestructive({
-      title: editing ? t('discard.editTitle') : t(`discard.title.${subject}`),
-      body: editing ? t(`discard.editBody.${subject}`) : t('discard.body'),
-      confirmLabel: t('discard.confirm'),
-      cancelLabel: t('discard.keep'),
-      onConfirm: () => {
-        // iOS keeps its dialog up over whatever comes next. A save that landed behind it has closed
-        // this page, and the same action again would take the page underneath.
-        if (!here.current) return;
-        go();
-      },
+    // Not from inside the router's own round of the pages: a browser's dialog answers before it returns,
+    // and a yes there would send the action round again while the pages below are still to be told of
+    // the first time. The one below would be asked twice.
+    void Promise.resolve().then(() => {
+      if (!here.current) return;
+      onAsk?.();
+      confirmDestructive({
+        title: editing ? t('discard.editTitle') : t(`discard.title.${subject}`),
+        body: editing ? t(`discard.editBody.${subject}`) : t('discard.body'),
+        confirmLabel: t('discard.confirm'),
+        cancelLabel: t('discard.keep'),
+        onConfirm: () => {
+          // iOS keeps its dialog up over whatever comes next. A save that landed behind it has closed
+          // this page, and the same action again would take the page underneath.
+          if (here.current) go();
+        },
+      });
     });
   });
 
