@@ -1,5 +1,5 @@
 import { dive } from './diveFixture';
-import { clearOf, focusRegion, focusTarget, type FocusSources } from './mapFocus';
+import { cameraRise, clearOf, focusRegion, focusTarget, type FocusSources } from './mapFocus';
 import { projectPoint } from './mapLabels';
 import { groupDivesByPlace, regionContains, sitesWithoutYourMark } from './mapSites';
 import { type DiveCenter, type DiveSite } from './types';
@@ -309,5 +309,14 @@ describe('clearOf', () => {
 
   it('says nothing about a map that has not been laid out', () => {
     expect(clearOf(LOW, CAMERA, { width: 0, height: 0 }, SHEET)).toBeNull();
+  });
+});
+
+// Measured on the simulator: under the tab bar (83) a mark came out 42 pt further than it had to.
+describe('cameraRise', () => {
+  it('is half the bottom inset on Apple Maps, and nothing elsewhere', () => {
+    expect(cameraRise('ios', 83)).toBe(41.5);
+    expect(cameraRise('android', 24)).toBe(0);
+    expect(cameraRise('web', 0)).toBe(0);
   });
 });

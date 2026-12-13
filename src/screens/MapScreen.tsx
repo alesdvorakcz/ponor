@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, type Href } from 'expo-router';
 import {
   FlatList,
+  Platform,
   Pressable,
   Text,
   View,
@@ -47,6 +48,7 @@ import {
   type MapSite,
 } from '../domain/mapSites';
 import {
+  cameraRise,
   focusRegion,
   focusTarget,
   type FocusMarkKind,
@@ -916,10 +918,12 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   const clearSheet = (event: LayoutChangeEvent) => {
     if (chosenMark === undefined) return;
     const { height, width } = event.nativeEvent.layout;
-    map.current?.reveal(
-      chosenMark.point,
-      card ? { height: height + MAP_CARD_INSET, left: MAP_CARD_INSET, right: MAP_CARD_INSET + width } : { height, left: 0, right: width },
-    );
+    const inset = card ? MAP_CARD_INSET : 0;
+    map.current?.reveal(chosenMark.point, {
+      height: height + inset - cameraRise(Platform.OS, insets.bottom),
+      left: inset,
+      right: inset + width,
+    });
   };
 
   /**

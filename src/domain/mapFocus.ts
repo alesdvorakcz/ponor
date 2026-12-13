@@ -184,6 +184,16 @@ export interface Covered {
   right: number;
 }
 
+/**
+ * **How far above the middle of its view a map's camera really points**, in points. Apple Maps centres
+ * on what the safe area leaves (#30), so over a tab bar or a home indicator every mark stands half the
+ * inset higher than `projectPoint` says. Taken off what a sheet covers, it keeps `clearOf` from moving
+ * the map further than it must. Google's map and the browser's fill their whole view.
+ */
+export function cameraRise(os: string, bottomInset: number): number {
+  return os === 'ios' ? bottomInset / 2 : 0;
+}
+
 /** How far above the cover a mark's middle is put, in points: its halo, and air. */
 const CLEARANCE = 44;
 
