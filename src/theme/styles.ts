@@ -1,6 +1,6 @@
 import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
-import { LIST_WIDTH, PAGE_COLUMN, RAIL_NARROW_WIDTH, RAIL_WIDTH } from '../hooks/useWideLayout';
+import { DIVE_TWO_COLUMNS, LIST_WIDTH, PAGE_COLUMN, RAIL_NARROW_WIDTH, RAIL_WIDTH, STATS_TWO_COLUMNS } from '../hooks/useWideLayout';
 import { fonts } from './fonts';
 import { themeFor } from './resolve';
 import { type ColorScheme } from './tokens';
@@ -2824,6 +2824,14 @@ function build(scheme: ColorScheme) {
     // child, so it runs to the bottom of the display and its last row scrolls under the tab
     // bar's Liquid Glass without it.
     statsContent: { ...pageColumn, gap: 20 },
+    // Two columns (#143): 536 for the tiles and the bands, as the board draws them at the page's full
+    // 924, and in the same proportion under it.
+    statsWide: { maxWidth: STATS_TWO_COLUMNS },
+    statsColumns: { flexDirection: 'row', gap: 16 },
+    statsLeft: { flexGrow: 536, flexBasis: 0 },
+    statsRight: { flexGrow: STATS_TWO_COLUMNS - 536 - 16, flexBasis: 0, paddingTop: 8, gap: 20 },
+    // With no countries above it the gas starts where they would have.
+    statsGasAlone: { paddingTop: 24 },
     // The large title. `settingsHeading`'s twin apart from that top padding, and deliberately
     // its own key rather than a shared one: what makes them alike is that neither screen floats
     // a capsule beside its title, so neither needs a trailing cap — a fact about what each
@@ -3586,6 +3594,11 @@ function build(scheme: ColorScheme) {
     detailContent: {
       paddingBottom: 48,
     },
+    // Two columns (#143): the page is as wide as both, and each is the one column's groups with the
+    // one column's own insets, so a row's hairline runs its column and stops.
+    detailWide: { maxWidth: DIVE_TWO_COLUMNS },
+    detailColumns: { flexDirection: 'row', gap: 16 },
+    detailColumn: { flex: 1 },
     // A cluster's label and the air around it (issue #3, the canvas's `22 / 16 / 6`). The 22 is
     // what separates one cluster's last row from the next cluster — there is no rule between
     // them, since the last row of a group carries no line beneath it (§0.6) — and the 6 holds the

@@ -24,6 +24,9 @@ export const PAGE_COLUMN = 640;
  * window being dragged wider would gain the second column, lose it at 1,100 and gain it again.
  */
 export const TWO_COLUMNS_FROM = RAIL_FULL_FROM - RAIL_WIDTH;
+/** How wide each of the two pages with a second column grows, and no wider. */
+export const DIVE_TWO_COLUMNS = 912;
+export const STATS_TWO_COLUMNS = 924;
 
 export type Rail = 'none' | 'narrow' | 'full';
 

@@ -83,6 +83,7 @@ import {
   timeOutWorking,
   type Working,
 } from '../format/working';
+import { fitsTwoColumns, useWindowLayout } from '../hooks/useWideLayout';
 import { t, useT } from '../i18n';
 import { confirmDestructive } from '../platform/confirmDestructive';
 import { notify } from '../platform/notify';
@@ -220,6 +221,14 @@ import { notifyAttachRefusalIn } from './attachRefusal';
  *   for the same reason and in the same one case: side by side there is nowhere to navigate
  *   to, so the embedded pane clears its own selection instead of leaving the Dives screen.
  */
+
+/** One group of the page (#143): whether this dive has it, and its column when there are two. */
+interface ClusterPlace {
+  key: string;
+  side: 'left' | 'right';
+  shown: boolean;
+  draw: (first: boolean) => ReactNode;
+}
 
 /**
  * A label/value pair for one raw field, already formatted for display. `mono` selects IBM
@@ -944,6 +953,8 @@ interface DiveDetailScreenProps {
    * was pushed then, and back is the list lying under it.
    */
   onBack?: () => void;
+  /** Whether the Dives list stands beside this page and takes its width from it (#143). */
+  besideList?: boolean;
 }
 
 /** The detail, and the one explanation sheet its computed rows open (#46). */
@@ -961,6 +972,7 @@ function DiveDetailScreenBody({
   showBackButton = true,
   onDeleted = backToDives,
   onBack = backToDives,
+  besideList = false,
 }: DiveDetailScreenProps) {
   // The subscription that repaints this screen when the diver changes the language (src/i18n) —
   // a screen root, so nothing above it re-renders on its own.
@@ -976,6 +988,7 @@ function DiveDetailScreenBody({
   // correction, not a regression: this container used to START inside the safe area, and the
   // control's own 48 dp tap floor (§0.5) absorbed enough of the difference to disguise it.
   const insets = useSafeAreaInsets();
+  const layout = useWindowLayout();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const routeId = Array.isArray(params.id) ? params.id[0] : params.id;
   const id = idProp ?? routeId;
@@ -1274,19 +1287,238 @@ function DiveDetailScreenBody({
   const importDevice = dive.importDevice?.trim() || null;
   const importedFrom = importDevice ?? (dive.importSource === null ? null : importerLabelFor(dive.importSource));
 
+  /**
+   * **The page's groups, in the order one column draws them**, each with the column it stands in when
+   * there is room for two (#143): what the dive was like on the left, its figures on the right. The
+   * order within a column is the order here, so the two layouts cannot say different things.
+   */
+  const groups: readonly ClusterPlace[] = [
+    // **The conditions come first since issue #6**, as the canvas's whole *Dive detail* draws them:
+    // the tiles straight under the map and profile cards, then the rows the tiles do not cover (the
+    // temperatures and the visibility distance).
+    {
+      key: 'onThisDive',
+      side: 'left',
+      shown: showOnThisDive,
+      draw: (first) => (
+        <Cluster title={t('group.onThisDive')} styles={styles} first={first}>
+          <ConditionTiles tiles={included} scheme={scheme} />
+          {training.map((f) => (
+            <Row key={f.label} {...f} styles={styles} scheme={scheme} />
+          ))}
+        </Cluster>
+      ),
+    },
+    {
+      key: 'conditions',
+      side: 'left',
+      shown: showConditions,
+      draw: (first) => (
+        <Cluster title={t('group.conditions')} styles={styles} first={first}>
+          <ConditionTiles tiles={tiles} scheme={scheme} />
+          {conditions.map((f) => (
+            <Row key={f.label} {...f} styles={styles} scheme={scheme} />
+          ))}
+        </Cluster>
+      ),
+    },
+    // The one cluster that always renders (Date is never null, §6).
+    {
+      key: 'dateTime',
+      side: 'right',
+      shown: true,
+      draw: (first) => (
+        <Cluster title={t('group.dateTime')} styles={styles} first={first}>
+          <Row label={t('field.date')} value={formatDiveDate(dive.date)} mono styles={styles} scheme={scheme} />
+          {dive.timeIn !== null && <Row label={t('field.timeIn')} value={dive.timeIn} mono styles={styles} scheme={scheme} />}
+          {timeOutValue !== null && (
+            <Row
+              label={t('field.timeOut')}
+              value={timeOutValue}
+              mono
+              mark="="
+              info={() => explain('timeOut', t('field.timeOut'), timeOutWorking(dive))}
+              styles={styles}
+              scheme={scheme}
+            />
+          )}
+          {surfaceInterval !== null && (
+            <Row
+              label={t('field.surfaceInterval')}
+              value={surfaceInterval}
+              mono
+              mark="="
+              info={() =>
+                previous === undefined
+                  ? null
+                  : explain(
+                      'surfaceInterval',
+                      t('field.surfaceInterval'),
+                      surfaceIntervalWorking(previous, numbers.get(previous.id) ?? null, dive),
+                    )
+              }
+              styles={styles}
+              scheme={scheme}
+            />
+          )}
+        </Cluster>
+      ),
+    },
+    {
+      key: 'siteCentre',
+      side: 'left',
+      shown: (where.length > 0 || altitudeRow !== null),
+      draw: (first) => (
+        <Cluster title={t('group.siteCentre')} styles={styles} first={first}>
+          {where.map((f, index) => (
+            <Fragment key={f.label}>
+              <Row {...f} styles={styles} scheme={scheme} />
+              {/* The site's altitude right after *Site*: a figure of the place, with its glyph and
+                  no band colour (§0.1), and not computed, so no `=`. */}
+              {index === 0 && siteFirst && altitudeRow}
+            </Fragment>
+          ))}
+          {!siteFirst && altitudeRow}
+        </Cluster>
+      ),
+    },
+    {
+      key: 'depthDuration',
+      side: 'right',
+      shown: showDepthDuration,
+      draw: (first) => (
+        <Cluster title={t('group.depthDuration')} styles={styles} first={first}>
+          {/* Issue #6's figure glyphs lead the two depths, in the label's muted ink: which
+              depth a coloured number is, said with a drawing as well as a word (§0.6). */}
+          {maxDepth !== null && (
+            <View style={styles.detailRow}>
+              <View style={styles.detailLabelLed}>
+                <DepthGlyph depth="max" scheme={scheme} />
+                <Text style={styles.detailLabel}>{t('field.maxDepth')}</Text>
+              </View>
+              <DepthValue metres={dive.maxDepthM} scheme={scheme} units={units} />
+            </View>
+          )}
+          {avgDepth !== null && (
+            <View style={styles.detailRow}>
+              <View style={styles.detailLabelLed}>
+                <DepthGlyph depth="avg" scheme={scheme} />
+                <Text style={styles.detailLabel}>{t('field.avgDepth')}</Text>
+              </View>
+              <DepthValue metres={dive.avgDepthM} scheme={scheme} units={units} />
+            </View>
+          )}
+          {duration !== null && <Row label={t('field.duration')} value={duration} mono styles={styles} scheme={scheme} />}
+        </Cluster>
+      ),
+    },
+    {
+      key: 'gas',
+      side: 'right',
+      shown: showGasCluster,
+      draw: (first) => (
+        <Cluster title={t('group.gas')} styles={styles} first={first}>
+          {gasUsed !== null && (
+            <Row
+              label={t('field.gasUsed')}
+              value={gasUsed}
+              mono
+              mark={gasMark}
+              info={() => explain('gasUsed', t('field.gasUsed'), gasUsedWorking(dive.tanks, units, assumedSource))}
+              styles={styles}
+              scheme={scheme}
+            />
+          )}
+          {rmvValue !== null && (
+            <Row
+              label={t('field.rmv')}
+              value={rmvValue}
+              mono
+              mark={gasMark}
+              info={() => explain('rmv', t('field.rmv'), rmvWorking(dive, units, assumedSource))}
+              styles={styles}
+              scheme={scheme}
+            />
+          )}
+          {tankGroups.map(({ key, heading, fields }) => (
+            <View key={key}>
+              {heading !== null && <Text style={styles.detailTankTitle}>{heading}</Text>}
+              {fields.map((f) => (
+                <Row key={f.label} {...f} styles={styles} scheme={scheme} />
+              ))}
+            </View>
+          ))}
+        </Cluster>
+      ),
+    },
+    // The gear leads the cluster as tiles (#58), then the rows; it shows with either.
+    {
+      key: 'people',
+      side: 'right',
+      shown: (gear.length > 0 || equipment.length > 0),
+      draw: (first) => (
+        <Cluster title={t('group.equipmentPeople')} styles={styles} first={first}>
+          <ConditionTiles tiles={gear} scheme={scheme} />
+          {equipment.map((f) => (
+            <Row key={f.label} {...f} styles={styles} scheme={scheme} />
+          ))}
+        </Cluster>
+      ),
+    },
+    {
+      key: 'notes',
+      side: 'left',
+      shown: hasNotes,
+      draw: (first) => (
+        <Cluster title={t('group.notes')} styles={styles} first={first}>
+          {dive.title !== null && <Row label={t('field.title')} value={dive.title} mono={false} styles={styles} scheme={scheme} />}
+          {/* The rating as the drawn dots the dive list and the form already use (§0.6, issue
+              #6, the owner's call), not "4 / 5". The dots say nothing to a screen reader, so the
+              row announces the figure the text row used to show. */}
+          {/* Only a value ON the scale is drawn: a stored 9 (§10 keeps the column unclamped)
+              would otherwise be five filled dots standing in for a number that is not five,
+              which `RatingDots` refuses, so it keeps its figure, as a wave level of 7 keeps
+              its word. */}
+          {rating !== null && dive.rating !== null && (RATING_VALUES as readonly number[]).includes(dive.rating) ? (
+            <View style={styles.detailRow} accessible accessibilityLabel={t('field.labelValue', { label: t('field.rating'), value: rating })}>
+              <Text style={styles.detailLabel}>{t('field.rating')}</Text>
+              <RatingDots rating={dive.rating} scheme={scheme} />
+            </View>
+          ) : (
+            rating !== null && <Row label={t('field.rating')} value={rating} mono styles={styles} scheme={scheme} />
+          )}
+          {dive.notes !== null && <Text style={styles.detailNotes}>{dive.notes}</Text>}
+        </Cluster>
+      ),
+    },
+  ];
+  const shownGroups = groups.filter(({ shown }) => shown);
+  const left = shownGroups.filter(({ side }) => side === 'left');
+  const right = shownGroups.filter(({ side }) => side === 'right');
+  // The right column is never empty (Date & time always draws); a left one with nothing in it is a
+  // bare dive, which reads better as the one column it is.
+  const two = fitsTwoColumns(layout, besideList) && left.length > 0;
+  // The topmost group of a column stands flush under what is above it: a hero or a card closes on its
+  // own air, the imported row does not, and a label pressed against a row's foot reads as that row's
+  // caption.
+  const clusters = (places: readonly ClusterPlace[]) =>
+    places.map(({ key, draw }, index) => <Fragment key={key}>{draw(index === 0 && importedFrom === null)}</Fragment>);
+  // The page's own measure, and wider when two columns stand in it.
+  const measure = two ? styles.detailWide : undefined;
+
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
       {/* The way out and the dive's own actions, as one row above the hero. *Edit* and ⋯ are
           rendered regardless of `showBackButton`: on the wide layout there is nothing to go
           back TO, but editing or deleting the dive on screen is exactly as valid there. */}
-      <View style={styles.detailTopBar}>
+      <View style={[styles.detailTopBar, measure]}>
         {showBackButton && <BackButton styles={styles} onPress={onBack} />}
         <View style={styles.detailTopActions}>
           <EditButton dive={dive} styles={styles} />
           <MoreButton scheme={scheme} label={t('detail.moreActions')} onPress={sheet.open} disabled={deleting} />
         </View>
       </View>
-      <ScrollView style={styles.detailScroll} contentContainerStyle={styles.pageColumn}>
+      <ScrollView style={styles.detailScroll} contentContainerStyle={[styles.pageColumn, measure]}>
         <View style={styles.detailHero}>
           <View style={styles.detailHeroMain}>
             {number !== undefined && <Text style={styles.detailHeroNumber}>{`#${number}`}</Text>}
@@ -1345,173 +1577,17 @@ function DiveDetailScreenBody({
             <Row label={t('field.importedFrom')} value={importedFrom} mono={false} styles={styles} scheme={scheme} />
           )}
 
-          {/* **The conditions come first since issue #6**, as the canvas's whole *Dive detail*
-              draws them: the tiles straight under the map and profile cards, then the rows the
-              tiles do not cover (the temperatures and the visibility distance). `first` on the
-              same terms Date & time had it: flush under a card, not under the imported row. */}
-          {showOnThisDive && (
-            <Cluster title={t('group.onThisDive')} styles={styles} first={importedFrom === null}>
-              <ConditionTiles tiles={included} scheme={scheme} />
-              {training.map((f) => (
-                <Row key={f.label} {...f} styles={styles} scheme={scheme} />
-              ))}
-            </Cluster>
-          )}
-
-          {showConditions && (
-            <Cluster title={t('group.conditions')} styles={styles} first={importedFrom === null && !showOnThisDive}>
-              <ConditionTiles tiles={tiles} scheme={scheme} />
-              {conditions.map((f) => (
-                <Row key={f.label} {...f} styles={styles} scheme={scheme} />
-              ))}
-            </Cluster>
-          )}
-
-          {/* The one cluster that always renders (Date is never null, §6). It is
-              `first` — flush under what is above it — when it is the topmost cluster: no
-              conditions above it, and no `Imported from` row between, since a hero or a card
-              closes on its own air, a row does not, and a label pressed against a row's foot
-              reads as that row's caption. */}
-          <Cluster title={t('group.dateTime')} styles={styles} first={importedFrom === null && !showOnThisDive && !showConditions}>
-            <Row label={t('field.date')} value={formatDiveDate(dive.date)} mono styles={styles} scheme={scheme} />
-            {dive.timeIn !== null && <Row label={t('field.timeIn')} value={dive.timeIn} mono styles={styles} scheme={scheme} />}
-            {timeOutValue !== null && (
-              <Row
-                label={t('field.timeOut')}
-                value={timeOutValue}
-                mono
-                mark="="
-                info={() => explain('timeOut', t('field.timeOut'), timeOutWorking(dive))}
-                styles={styles}
-                scheme={scheme}
-              />
-            )}
-            {surfaceInterval !== null && (
-              <Row
-                label={t('field.surfaceInterval')}
-                value={surfaceInterval}
-                mono
-                mark="="
-                info={() =>
-                  previous === undefined
-                    ? null
-                    : explain(
-                        'surfaceInterval',
-                        t('field.surfaceInterval'),
-                        surfaceIntervalWorking(previous, numbers.get(previous.id) ?? null, dive),
-                      )
-                }
-                styles={styles}
-                scheme={scheme}
-              />
-            )}
-          </Cluster>
-
-          {(where.length > 0 || altitudeRow !== null) && (
-            <Cluster title={t('group.siteCentre')} styles={styles}>
-              {where.map((f, index) => (
-                <Fragment key={f.label}>
-                  <Row {...f} styles={styles} scheme={scheme} />
-                  {/* The site's altitude right after *Site*: a figure of the place, with its glyph and
-                      no band colour (§0.1), and not computed, so no `=`. */}
-                  {index === 0 && siteFirst && altitudeRow}
-                </Fragment>
-              ))}
-              {!siteFirst && altitudeRow}
-            </Cluster>
-          )}
-
-          {showDepthDuration && (
-            <Cluster title={t('group.depthDuration')} styles={styles}>
-              {/* Issue #6's figure glyphs lead the two depths, in the label's muted ink: which
-                  depth a coloured number is, said with a drawing as well as a word (§0.6). */}
-              {maxDepth !== null && (
-                <View style={styles.detailRow}>
-                  <View style={styles.detailLabelLed}>
-                    <DepthGlyph depth="max" scheme={scheme} />
-                    <Text style={styles.detailLabel}>{t('field.maxDepth')}</Text>
-                  </View>
-                  <DepthValue metres={dive.maxDepthM} scheme={scheme} units={units} />
-                </View>
-              )}
-              {avgDepth !== null && (
-                <View style={styles.detailRow}>
-                  <View style={styles.detailLabelLed}>
-                    <DepthGlyph depth="avg" scheme={scheme} />
-                    <Text style={styles.detailLabel}>{t('field.avgDepth')}</Text>
-                  </View>
-                  <DepthValue metres={dive.avgDepthM} scheme={scheme} units={units} />
-                </View>
-              )}
-              {duration !== null && <Row label={t('field.duration')} value={duration} mono styles={styles} scheme={scheme} />}
-            </Cluster>
-          )}
-
-          {showGasCluster && (
-            <Cluster title={t('group.gas')} styles={styles}>
-              {gasUsed !== null && (
-                <Row
-                  label={t('field.gasUsed')}
-                  value={gasUsed}
-                  mono
-                  mark={gasMark}
-                  info={() => explain('gasUsed', t('field.gasUsed'), gasUsedWorking(dive.tanks, units, assumedSource))}
-                  styles={styles}
-                  scheme={scheme}
-                />
-              )}
-              {rmvValue !== null && (
-                <Row
-                  label={t('field.rmv')}
-                  value={rmvValue}
-                  mono
-                  mark={gasMark}
-                  info={() => explain('rmv', t('field.rmv'), rmvWorking(dive, units, assumedSource))}
-                  styles={styles}
-                  scheme={scheme}
-                />
-              )}
-              {tankGroups.map(({ key, heading, fields }) => (
-                <View key={key}>
-                  {heading !== null && <Text style={styles.detailTankTitle}>{heading}</Text>}
-                  {fields.map((f) => (
-                    <Row key={f.label} {...f} styles={styles} scheme={scheme} />
-                  ))}
+          {/* **The groups, in one column or two** (#143): the same ones either way, `groups` above. */}
+          {two ? (
+            <View style={styles.detailColumns}>
+              {[left, right].map((side) => (
+                <View key={side[0]?.side} style={styles.detailColumn}>
+                  {clusters(side)}
                 </View>
               ))}
-            </Cluster>
-          )}
-
-          {/* The gear leads the cluster as tiles (#58), then the rows; it shows with either. */}
-          {(gear.length > 0 || equipment.length > 0) && (
-            <Cluster title={t('group.equipmentPeople')} styles={styles}>
-              <ConditionTiles tiles={gear} scheme={scheme} />
-              {equipment.map((f) => (
-                <Row key={f.label} {...f} styles={styles} scheme={scheme} />
-              ))}
-            </Cluster>
-          )}
-
-          {hasNotes && (
-            <Cluster title={t('group.notes')} styles={styles}>
-              {dive.title !== null && <Row label={t('field.title')} value={dive.title} mono={false} styles={styles} scheme={scheme} />}
-              {/* The rating as the drawn dots the dive list and the form already use (§0.6, issue
-                  #6, the owner's call), not "4 / 5". The dots say nothing to a screen reader, so the
-                  row announces the figure the text row used to show. */}
-              {/* Only a value ON the scale is drawn: a stored 9 (§10 keeps the column unclamped)
-                  would otherwise be five filled dots standing in for a number that is not five,
-                  which `RatingDots` refuses, so it keeps its figure, as a wave level of 7 keeps
-                  its word. */}
-              {rating !== null && dive.rating !== null && (RATING_VALUES as readonly number[]).includes(dive.rating) ? (
-                <View style={styles.detailRow} accessible accessibilityLabel={t('field.labelValue', { label: t('field.rating'), value: rating })}>
-                  <Text style={styles.detailLabel}>{t('field.rating')}</Text>
-                  <RatingDots rating={dive.rating} scheme={scheme} />
-                </View>
-              ) : (
-                rating !== null && <Row label={t('field.rating')} value={rating} mono styles={styles} scheme={scheme} />
-              )}
-              {dive.notes !== null && <Text style={styles.detailNotes}>{dive.notes}</Text>}
-            </Cluster>
+            </View>
+          ) : (
+            clusters(shownGroups)
           )}
         </View>
       </ScrollView>

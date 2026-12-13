@@ -862,6 +862,7 @@ export default function DivesScreen() {
           <DiveDetailScreen
             id={openId}
             showBackButton={!wide}
+            besideList={wide}
             onBack={() => setChosen(null)}
             onDeleted={() => setChosen(wide ? withoutDive(order, chosen, openId) : null)}
           />

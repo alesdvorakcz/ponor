@@ -24,6 +24,7 @@ import {
   formatNoMaxDepth,
   NO_FIGURE,
 } from '../format/display';
+import { useWindowLayout } from '../hooks/useWideLayout';
 import { setActiveLanguage } from '../i18n';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthBandColor, depthBandRanges } from '../theme/depth';
@@ -39,6 +40,11 @@ import StatsScreen, {
 
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
+// The window (#143). A phone unless a test says otherwise; the arithmetic stays real.
+jest.mock('../hooks/useWideLayout', () => ({
+  ...jest.requireActual('../hooks/useWideLayout'),
+  useWindowLayout: jest.fn(() => ({ wide: false, rail: 'none', pane: 393 })),
+}));
 jest.mock('../db/useDiveSites', () => ({ useDiveSites: jest.fn() }));
 jest.mock('../db/useUnitSystem', () => ({ useUnitSystem: jest.fn(() => 'metric') }));
 
@@ -1229,5 +1235,49 @@ describe('in Czech', () => {
     });
     expect(textIn(t)).toContain('Statistiky');
     expect(textIn(t)).not.toContain('Stats');
+  });
+});
+
+describe('two columns (#143)', () => {
+  const windowed = useWindowLayout as jest.Mock;
+  const styles = makeStyles('light');
+  const columns = (t: RenderResult) => [styles.statsLeft, styles.statsRight].map((style) => allNodes(t).find((n) => hasStyle(n, style)));
+  const says = (node: Node | undefined) => (node === undefined ? '' : deepText(node));
+
+  beforeEach(() => {
+    windowed.mockReturnValue({ wide: true, rail: 'full', pane: 880 });
+    mockUseDiveSites.mockReturnValue(twoCountries());
+  });
+  afterEach(() => {
+    windowed.mockReturnValue({ wide: false, rail: 'none', pane: 393 });
+  });
+
+  it('puts the tiles and the bands on the left, the countries and the gas on the right', async () => {
+    mockUseDives.mockReturnValue(divesState(twoYears()));
+    const [left, right] = columns(await show());
+    expect(says(left)).toContain('Deepest');
+    expect(says(left)).toContain('Dives by depth band');
+    expect(says(left)).not.toContain('Croatia');
+    expect(says(right)).toContain('Croatia');
+    expect(says(right)).toContain('RMV');
+    expect(says(right)).not.toContain('Deepest');
+  });
+
+  it('says what one column says, no more and no less', async () => {
+    mockUseDives.mockReturnValue(divesState(twoYears()));
+    const two = textIn(await show());
+    windowed.mockReturnValue({ wide: true, rail: 'full', pane: 879 });
+    const t = await show();
+    expect(columns(t)).toEqual([undefined, undefined]);
+    expect([...two].sort()).toEqual([...textIn(t)].sort());
+  });
+
+  // A year holding only dives still ahead draws no country section (#40).
+  it('gives the right column to the gas alone when there are no countries to name', async () => {
+    mockUseDives.mockReturnValue(divesState([dive({ date: '2999-01-02', siteName: 'Vis' })]));
+    const [left, right] = columns(await show());
+    expect(says(right)).toContain('RMV');
+    expect(says(right)).not.toContain('country');
+    expect(says(left)).toContain('Dives by depth band');
   });
 });
