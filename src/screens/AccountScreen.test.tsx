@@ -570,13 +570,13 @@ describe('signed out', () => {
     const action = findControl(t, 'Sign in');
     if (!action) throw new Error('AccountScreen rendered no action');
     // The premise: the control is enabled at the moment BOTH presses land.
-    expect(action.props.accessibilityState).toEqual({ disabled: false });
+    expect(action.props.accessibilityState).toEqual({ disabled: false, busy: false });
 
     await doubleTap(action);
 
     expect(mockAuthenticate).toHaveBeenCalledTimes(1);
     // ...and the flag has since done its own, different job: saying so on screen.
-    expect(findControl(t, 'Sign in')?.props.accessibilityState).toEqual({ disabled: true });
+    expect(findControl(t, 'Sign in')?.props.accessibilityState).toEqual({ disabled: true, busy: true });
 
     await act(async () => {
       settle?.({ kind: 'signedIn', adopted: 0, replaced: null });
@@ -588,7 +588,7 @@ describe('signed out', () => {
   it('never disables the action for what has been typed', async () => {
     const t = await render(<AccountScreen />);
 
-    expect(findControl(t, 'Sign in')?.props.accessibilityState).toEqual({ disabled: false });
+    expect(findControl(t, 'Sign in')?.props.accessibilityState).toEqual({ disabled: false, busy: false });
   });
 });
 
@@ -1151,6 +1151,125 @@ describe('a forgotten password', () => {
     await pressControl(t, 'Forgot password?');
     await pressControl(t, 'Back to sign in');
     expect(findField(t, 'Password')).toBeDefined();
+  });
+});
+
+/**
+ * #151, frame 6 of the canvas's strip 9: an act on its way is SHOWN on the control that started
+ * it — its word stays and the turning ring (`BusyRing`) comes before it — and the screen's other
+ * controls dim. Before, the buttons were disabled and looked exactly as they did at rest.
+ */
+describe('an act on its way (#151)', () => {
+  const WAITING = makeStyles('light').controlWaiting;
+
+  function ringsIn(node: ReturnType<typeof findControl>): number {
+    if (!node) throw new Error('no such control');
+    return node.queryAll((n) => n.props?.testID === 'busy-ring').length;
+  }
+
+  function dimmed(t: RenderResult, label: string): boolean {
+    return [findControl(t, label)?.props.style].flat(Infinity).includes(WAITING);
+  }
+
+  /** A request that answers only when the test says so. */
+  function holdAuthenticate(): (outcome: AuthOutcome) => void {
+    let settle: ((outcome: AuthOutcome) => void) | undefined;
+    mockAuthenticate.mockImplementation(
+      () =>
+        new Promise<AuthOutcome>((resolve) => {
+          settle = resolve;
+        }),
+    );
+    return (outcome) => settle?.(outcome);
+  }
+
+  it('keeps the pressed button’s word, gives it the ring and dims the other controls while a sign-in is on its way', async () => {
+    const settle = holdAuthenticate();
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'ales@example.com', 'hunter2');
+    expect(ringsIn(findControl(t, 'Sign in'))).toBe(0);
+
+    await pressControl(t, 'Sign in');
+
+    expect(ringsIn(findControl(t, 'Sign in'))).toBe(1);
+    expect(textIn(t)).toContain('Sign in');
+    expect(dimmed(t, 'Sign in')).toBe(false);
+    expect(dimmed(t, 'Create an account')).toBe(true);
+    expect(dimmed(t, 'Forgot password?')).toBe(true);
+    expect(findControl(t, 'Create an account')?.props.accessibilityState).toEqual({ disabled: true, busy: false });
+
+    await act(async () => {
+      settle({ kind: 'failed', message: credentialsRejected() });
+    });
+
+    // Released on the refusal as on success: nothing turns and nothing waits.
+    expect(ringsIn(findControl(t, 'Sign in'))).toBe(0);
+    expect(dimmed(t, 'Create an account')).toBe(false);
+    expect(dimmed(t, 'Forgot password?')).toBe(false);
+  });
+
+  it('turns the ring beside *Forgot password?* while the mail is on its way, and dims the buttons', async () => {
+    let settle: ((outcome: ResetOutcome) => void) | undefined;
+    mockRequestReset.mockImplementation(
+      () =>
+        new Promise<ResetOutcome>((resolve) => {
+          settle = resolve;
+        }),
+    );
+    const t = await render(<AccountScreen />);
+    await fireEvent.changeText(findField(t, 'Email'), 'ales@example.com');
+
+    await pressControl(t, 'Forgot password?');
+
+    expect(ringsIn(findControl(t, 'Forgot password?'))).toBe(1);
+    expect(ringsIn(findControl(t, 'Sign in'))).toBe(0);
+    expect(dimmed(t, 'Forgot password?')).toBe(false);
+    expect(dimmed(t, 'Sign in')).toBe(true);
+    expect(dimmed(t, 'Create an account')).toBe(true);
+
+    await act(async () => {
+      settle?.({ kind: 'resetSent', email: 'ales@example.com' });
+    });
+    expect(screenText(t)).toContain('Check your email');
+  });
+
+  it('turns the ring in *Sign out* while the sign-out is on its way', async () => {
+    let settle: ((outcome: SignOutOutcome) => void) | undefined;
+    mockEndSession.mockImplementation(
+      () =>
+        new Promise<SignOutOutcome>((resolve) => {
+          settle = resolve;
+        }),
+    );
+    stubSession({ session: SESSION });
+    const t = await render(<AccountScreen />);
+    await pressControl(t, 'Sign out');
+    const destructive = alertButtons().find((b) => b.style === 'destructive');
+
+    await act(async () => {
+      destructive?.onPress?.();
+    });
+
+    expect(ringsIn(findControl(t, 'Sign out'))).toBe(1);
+    expect(textIn(t)).toContain('Sign out');
+
+    await act(async () => {
+      settle?.({ ok: true });
+    });
+  });
+
+  /** §0.1/§0.4's guard with the ring on screen: it is painted from the theme's tokens alone. */
+  it('draws the ring in the theme’s own ink', async () => {
+    const settle = holdAuthenticate();
+    const t = await render(<AccountScreen />);
+    await typeCredentials(t, 'ales@example.com', 'hunter2');
+    await pressControl(t, 'Sign in');
+
+    expect(unexpectedGraphics(t, 'light')).toEqual([]);
+
+    await act(async () => {
+      settle({ kind: 'signedIn', adopted: 0, replaced: null });
+    });
   });
 });
 

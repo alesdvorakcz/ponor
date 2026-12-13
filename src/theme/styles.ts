@@ -735,6 +735,17 @@ function build(scheme: ColorScheme) {
     color: theme.fg,
   };
 
+  // **The one screen title larger than every other** (`accountTitle`, the owner's pick of the
+  // canvas's grouped option, 2026-11-16), and since #151 the mark's word on the web app's start
+  // page, which the canvas draws at the same size as the sign-in title beside it.
+  const largeTitle: TextStyle = {
+    ...screenHeading,
+    fontFamily: fonts['sans-bold'],
+    fontSize: 28,
+    lineHeight: 32,
+    letterSpacing: -0.6,
+  };
+
   // **How far below the safe area a screen's title begins** — the "ordinary heading padding"
   // §0.6 names, and the second half of `screenTopInset`'s rule rather than a spacing choice
   // of anyone's. Every root in the app composes that inset; this is what each of them then
@@ -1671,6 +1682,26 @@ function build(scheme: ColorScheme) {
     adminTextAction: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12 },
     // The turning ring (`BusyRing`): a box the arc turns in; nothing else of its own.
     busyRing: { flexShrink: 0 },
+    // **The web app's start** (`StartPage`, #151, frame 5 of the canvas's strip 9): the mark's word,
+    // and under it the ring beside *Opening your logbook…*, in the middle of the theme's ground.
+    // The row is `AdminWaiting`'s, words and all: the same wait, said the same way.
+    startPage: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 18,
+      backgroundColor: theme.bg,
+    },
+    startMark: largeTitle,
+    startRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    startText: { fontFamily: fonts.sans, fontSize: 15, color: theme.fgMuted },
+    // **A control that waits for another act** (#151, frame 6 of strip 9): the account screen's
+    // other controls while one act is on its way, at the 0.35 the admin area's buttons wait at
+    // (`adminButtonWaiting`). The pressed one keeps its word and gains the ring (`busyLabelRow`).
+    controlWaiting: { opacity: 0.35 },
+    // A button's word with the ring before it while its act is on its way: the admin area's
+    // buttons (`AdminButton`) and the account screen's.
+    busyLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
     // A read on its way (`AdminWaiting`): fills the pane or list, the ring and the pane's own
     // words a row in the middle, its top at a share of the height (the `top` prop).
     adminWaiting: { flex: 1 },
@@ -1684,10 +1715,8 @@ function build(scheme: ColorScheme) {
       gap: 12,
     },
     adminWaitingText: { fontFamily: fonts.sans, fontSize: 15, color: theme.fgMuted },
-    // An act's button: its word, with the ring before it while its act is on its way.
     // A search on its way inside a list: a small ring and the words, not a pane-filling wait.
     adminSearching: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    adminButtonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
     // A button that waits for another act: dimmed and not pressable. It is a control's style, so it
     // carries the 48 floor the control it dims has (§0.5) rather than leaving it to the base beside it.
     adminButtonWaiting: { minHeight: 48, opacity: 0.35 },
@@ -5912,13 +5941,7 @@ function build(scheme: ColorScheme) {
     // canvas's grouped option, 2026-11-16). The account screen had every other title's 20 and
     // the owner found it "boring"; a sign-in screen is a moment, entered from an offer, and the
     // canvas draws it at 28 bold. `screenHeading`'s face and ink otherwise.
-    accountTitle: {
-      ...screenHeading,
-      fontFamily: fonts['sans-bold'],
-      fontSize: 28,
-      lineHeight: 32,
-      letterSpacing: -0.6,
-    },
+    accountTitle: largeTitle,
     accountSub: {
       fontFamily: fonts.sans,
       fontSize: 14,
@@ -5982,6 +6005,9 @@ function build(scheme: ColorScheme) {
       marginTop: 4,
     },
     accountForgotPill: actionPill,
+    // The pill and, while its mail is on its way, the ring beside it: the pill is too small to hold
+    // the ring before its word as a button does (#151).
+    accountForgotRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     accountForgotLabel: actionPillLabel,
     // The form's footer holds the primary and the outlined mode switch under it; the gap is
     // what keeps two bordered-and-filled boxes from reading as one. Composed over `formFooter`.

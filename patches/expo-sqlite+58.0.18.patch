@@ -1,0 +1,84 @@
+diff --git a/node_modules/expo-sqlite/web/wa-sqlite/AccessHandlePoolVFS.js b/node_modules/expo-sqlite/web/wa-sqlite/AccessHandlePoolVFS.js
+index 56eac32..8ea9c6f 100644
+--- a/node_modules/expo-sqlite/web/wa-sqlite/AccessHandlePoolVFS.js
++++ b/node_modules/expo-sqlite/web/wa-sqlite/AccessHandlePoolVFS.js
+@@ -51,6 +51,10 @@ export class AccessHandlePoolVFS extends FacadeVFS {
+ 
+   #mapIdToFile = new Map();
+ 
++  // Ponor (#151): how far each file has room to grow, as makeRoom() last asked for it. Weak, so a
++  // handle removeCapacity() closes takes its entry with it.
++  #roomUpTo = new WeakMap();
++
+   static async create(name, module) {
+     const vfs = new AccessHandlePoolVFS(name, module);
+     try {
+@@ -246,6 +250,33 @@ export class AccessHandlePoolVFS extends FacadeVFS {
+     return true;
+   }
+ 
++  /**
++   * Ponor (#151): gives every OPFS file room to grow by `bytes` before it has to.
++   *
++   * In WebKit a sync access handle may only grow a file within the capacity the browser has
++   * granted it, and asking for more goes through the page's main thread while this worker waits.
++   * A synchronous call from the main thread is a busy wait on this worker, so the two wait on each
++   * other until the call times out (15 s). Call this only while the main thread is waiting
++   * asynchronously: raising each file and lowering it straight back asks for the capacity then,
++   * and WebKit keeps a handle's capacity for as long as the handle is open. The files keep their
++   * size and their contents: a file is always lowered back, even when raising it failed, because
++   * SQLite would read anything past the old end as zeros. Other browsers do not need this; there it
++   * costs a truncate or two.
++   * @param {number} bytes
++   */
++  makeRoom(bytes) {
++    for (const accessHandle of this.#mapAccessHandleToName.keys()) {
++      const size = accessHandle.getSize();
++      if ((this.#roomUpTo.get(accessHandle) ?? 0) >= size + bytes / 2) continue;
++      try {
++        accessHandle.truncate(size + bytes);
++      } finally {
++        if (accessHandle.getSize() !== size) accessHandle.truncate(size);
++      }
++      this.#roomUpTo.set(accessHandle, size + bytes);
++    }
++  }
++
+   /**
+    * Returns the number of SQLite files in the file system.
+    * @returns {number}
+diff --git a/node_modules/expo-sqlite/web/worker.ts b/node_modules/expo-sqlite/web/worker.ts
+index 0922a2c..083fc74 100644
+--- a/node_modules/expo-sqlite/web/worker.ts
++++ b/node_modules/expo-sqlite/web/worker.ts
+@@ -53,6 +53,13 @@ interface SessionEntity {
+ const VFS_NAME_PERSISTENT = 'expo-sqlite';
+ const VFS_NAME_MEMORY = 'expo-sqlite-memfs';
+ 
++/**
++ * Ponor (#151): how much each database file may grow by between two asynchronous calls without
++ * asking WebKit for room. The app makes an asynchronous call before every batch of writes it knows
++ * of (src/db/makeRoom.web.ts); this covers what happens between them.
++ */
++const ROOM_BYTES = 4 * 1024 * 1024;
++
+ const MAX_INT32 = 0x7fffffff;
+ const MIN_INT32 = -0x80000000;
+ 
+@@ -120,6 +127,16 @@ self.onmessage = async (
+     error = e instanceof Error ? e : new Error(String(e));
+   }
+ 
++  // Ponor (#151): an asynchronous call is the moment the main thread can answer WebKit, so the
++  // files get their room now, before the answer lets the main thread go on to synchronous calls.
++  if (!event.data.isSync) {
++    try {
++      _vfs?.makeRoom(ROOM_BYTES);
++    } catch {
++      // Out of quota: the write that needs the room will say so itself.
++    }
++  }
++
+   const syncTrait = event.data.isSync
+     ? {
+         lockBuffer: event.data.lockBuffer,

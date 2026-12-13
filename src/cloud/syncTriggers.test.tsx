@@ -358,8 +358,10 @@ describe('the component the app root mounts', () => {
     expect(layout).toContain("from '../cloud/syncTriggers'");
     expect(layout).toContain('<SyncTriggers />');
     // Both anchors are quoted from that file, so a rewrite that moves the gate has to come
-    // back here and say so rather than silently reordering the two.
-    expect(layout).toContain('if (!success) return null;');
-    expect(layout.indexOf('if (!success) return null;')).toBeLessThan(layout.indexOf('<SyncTriggers />'));
+    // back here and say so rather than silently reordering the two. The gate returns the start
+    // page in a browser and nothing on a phone (#151); either way it returns before this mounts.
+    const gate = "if (!success) return Platform.OS === 'web' ? <StartPage scheme={scheme} /> : null;";
+    expect(layout).toContain(gate);
+    expect(layout.indexOf(gate)).toBeLessThan(layout.indexOf('<SyncTriggers />'));
   });
 });

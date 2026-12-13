@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { importerFor } from '../domain/import/registry';
 import { putDiveSamples } from './diveSamples';
 import { createDive } from './dives';
+import { makeRoom } from './makeRoom';
 import { diveSamples, dives } from './schema';
 import { type Db } from './types';
 
@@ -69,6 +70,9 @@ export async function importFiles(db: Db, files: readonly ImportFile[]): Promise
 
     let fileFailed = false;
     for (const { importId, dive, series } of parsed) {
+      // Room for this dive and its profile before any of it is written (#151): a whole logbook can
+      // land in one import, and in Safari a write that grows the file must not find none.
+      await makeRoom();
       try {
         // **Skipped, never overwritten.** The file is immutable — a dive that happened in
         // February does not change — but the diver's copy does: they may have added the site, a

@@ -452,6 +452,13 @@ export const en = {
       linkPassedElsewhere: 'Ponor is open in another tab, and the link was passed to it. Go back to that tab — you can close this one.',
     },
 
+    /** The web app's start, while the logbook opens (`components/StartPage.tsx`, #151). The mark's
+     * word is the name, in every language. */
+    start: {
+      mark: 'Ponor',
+      opening: 'Opening your logbook…',
+    },
+
     /** What an unfinished dive is missing (#40, `domain/unfinished.ts`): the short words on the
      * Dives list's tag, the long ones on the dive page's card. */
     unfinished: {

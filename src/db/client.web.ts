@@ -100,6 +100,15 @@ const ready: Promise<SQLiteDatabase> = opening.then((database) => {
 });
 
 /**
+ * The browser's database itself, once it is open, for the one caller that needs an asynchronous
+ * call to it: `makeRoom.web.ts` (#151). Browser-only, so it has no twin in `client.ts`; nothing a
+ * phone loads imports it.
+ */
+export function databaseWhenOpen(): Promise<SQLiteDatabase> {
+  return ready;
+}
+
+/**
  * Stands in for the `SQLiteDatabase` until the worker has booted.
  *
  * Deliberately a **loud** stand-in and not a quiet one. Every property access is forwarded to

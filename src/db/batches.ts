@@ -1,3 +1,5 @@
+import { makeRoom } from './makeRoom';
+
 /**
  * How many rows one statement writes when a pull is applied, or a push's flags are cleared.
  *
@@ -19,6 +21,10 @@ export const APPLY_BATCH_ROWS = 100;
  *
  * **No wait after the last batch**, so an ordinary sync — a handful of rows, one batch — takes no
  * timer at all.
+ *
+ * **Each batch first waits for room** (`makeRoom`, #151): in Safari a synchronous write that has to
+ * grow the database's file would otherwise hold the tab still for 15 s. On a phone it waits for
+ * nothing.
  */
 export async function inBatches<T>(
   rows: readonly T[],
@@ -27,6 +33,7 @@ export async function inBatches<T>(
   const written: string[] = [];
   for (let start = 0; start < rows.length; start += APPLY_BATCH_ROWS) {
     if (start > 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await makeRoom();
     written.push(...(await write(rows.slice(start, start + APPLY_BATCH_ROWS))));
   }
   return written;

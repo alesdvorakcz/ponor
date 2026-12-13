@@ -303,6 +303,33 @@ function isSanctionedSvg(node: Node, palette: Set<unknown>, known: unknown[]): b
 type Node = NonNullable<RenderResult['root']>;
 
 /**
+ * **The turning ring's box** (`BusyRing`, #56; first under this guard with #151's sign-in): the
+ * one `View` whose style is not the sheet's, because `Animated` hands the host a single flattened
+ * object — the sheet's `busyRing` merged with the ring's size and its turn. It is named, as the
+ * mark is, rather than opened as a category: the ring's `testID`, and nothing on the box but its
+ * size and a rotation, so a box that took a colour would be caught. Its arc and track are SVG and
+ * answer to the SVG arm like any other paint.
+ */
+const RING_BOX_KEYS: readonly string[] = ['flexShrink', 'width', 'height', 'transform'];
+
+function isRingBox(node: Node): boolean {
+  if (node.props?.testID !== 'busy-ring') return false;
+  const style = [node.props?.style].flat(5).filter(Boolean) as unknown[];
+  return style.every((entry) => {
+    if (typeof entry !== 'object' || entry === null) return false;
+    return Object.entries(entry as Record<string, unknown>).every(([key, value]) => {
+      if (key === 'transform') {
+        return (
+          Array.isArray(value) &&
+          value.every((step) => typeof step === 'object' && step !== null && Object.keys(step).every((k) => k === 'rotate'))
+        );
+      }
+      return RING_BOX_KEYS.includes(key) && typeof value === 'number';
+    });
+  });
+}
+
+/**
  * Every node that breaks the rule — empty when the render is clean.
  *
  * `scheme` is required rather than defaulted, because it has to be the scheme that actually
@@ -386,6 +413,7 @@ export function unexpectedGraphics(t: RenderResult, scheme: ColorScheme): Node[]
     // announced a drawing and carries no paint for the arm above to read, so it reports.
     if (typeof n.type === 'string' && SUSPICIOUS_TYPE_NAME.test(n.type)) return true;
     if (n.type !== 'View') return false;
+    if (isRingBox(n)) return false;
     const style = [n.props?.style].flat(5).filter(Boolean) as unknown[];
     return style.some(
       (entry) => !known.includes(entry) && !isDeviceGeometry(entry) && !isDepthPaint(entry, scheme),

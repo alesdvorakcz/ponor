@@ -1,11 +1,12 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useColorScheme } from 'react-native';
+import { Platform, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthLinks } from '../cloud/AuthLinks';
 import { SyncTriggers } from '../cloud/syncTriggers';
 import { OpenElsewhere } from '../components/OpenElsewhere';
+import { StartPage } from '../components/StartPage';
 import { useMigrations, useOpenElsewhere } from '../db/client';
 import { LanguageSync } from '../i18n/LanguageSync';
 import { resolveScheme, themeFor } from '../theme/resolve';
@@ -20,7 +21,9 @@ export default function RootLayout() {
   const openElsewhere = useOpenElsewhere();
   if (error) throw error;
   if (openElsewhere) return <OpenElsewhere scheme={scheme} />;
-  if (!success) return null;
+  // In a browser the logbook takes a second or two to open on a first visit, so the page says it is
+  // opening rather than staying blank (#151). On a phone the native splash covers this moment.
+  if (!success) return Platform.OS === 'web' ? <StartPage scheme={scheme} /> : null;
 
   return (
     /* **The app's one gesture root** (react-native-gesture-handler), and it is not optional:
