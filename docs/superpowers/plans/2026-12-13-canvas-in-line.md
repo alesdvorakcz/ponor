@@ -69,13 +69,16 @@ All drawing tools live in the main checkout's git-ignored `.superpowers/kept/iss
 - [x] 09: map frames composed over simulator captures. The map, a selected place with its sheet, the filter sheet, and a centre, in both themes.
 - [x] 10: the phone search docked at the bottom. Dive results solid, site and centre groups dashed and marked #165. Wide frames marked *not v1*.
 - [x] 12: the site page and the centre page as built. #157, #166 and #43 dashed. No kicker.
+- [x] The round: published 13 Dec. The centre page's row gap is #169.
+
+### Task 4: Pages D and G (strips 13, 14, 19, 20 and 21)
+
+13, 19 and 20 were to get a note only. Rendering them costs little, so they are redrawn too.
+
+- [x] 14: the imported dive as built, with the RMV trace and the scrub readout.
+- [x] 21: Settings as a guest and signed in, as built.
+- [x] 13: Stats, all time and one year. 19 and 20: the account, with the ring while it signs in.
 - [ ] The round: published 13 Dec, waiting for the owner's look.
-
-### Task 4: Pages D and G (strips 14 and 21)
-
-- [ ] 14: the imported dive as built, with the RMV trace and the scrub readout.
-- [ ] 21: Settings as a guest, as built.
-- [ ] The round.
 
 ### Task 5: Flows (01, 02, 03 and 05)
 
@@ -85,7 +88,7 @@ All drawing tools live in the main checkout's git-ignored `.superpowers/kept/iss
 
 ### Task 6: Notes, marks, headers and the overview
 
-- [ ] Note lines on 01, 02, 13, 18, 19 and 20. The tab bar note on the overview.
+- [ ] Note lines on 01, 02 and 18. The tab bar note on the overview.
 - [ ] *Not v1* marks on 07, 08, 11 and 15–17, and on the overview's cards B, C and E.
 - [ ] The false sentences the spec lists: b30, b5, the headers of C and G, card B's title, c39b.
 - [ ] Re-run the audit against the published pages: every strip is current, marked, or a target with its issue.
