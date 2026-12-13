@@ -961,15 +961,28 @@ describe('the place in a wide window', () => {
     const [sheet] = allNodes(t).filter((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSheet));
     if (sheet === undefined) throw new Error('no place is open');
     const [list] = allNodes(t).filter((n) => n.props?.contentContainerStyle !== undefined);
-    return { t, frame: StyleSheet.flatten(sheet.props.style), list: StyleSheet.flatten(list?.props.contentContainerStyle) };
+    const around = sheet.parent!;
+    return { t, around, place: StyleSheet.flatten(around.props.style), frame: StyleSheet.flatten(sheet.props.style), list: StyleSheet.flatten(list?.props.contentContainerStyle) };
   };
 
   it('is a card 372 wide, 24 from the corner, at most 420 high', async () => {
     wide.mockReturnValue(true);
-    const { frame, list } = await open();
-    expect(frame).toMatchObject({ left: 24, bottom: 24, right: 'auto', width: 372, maxHeight: 420, borderRadius: 16 });
+    const { place, frame, list } = await open();
+    expect(place).toMatchObject({ position: 'absolute', left: 24, bottom: 24, width: 372 });
+    expect(frame).toMatchObject({ position: 'relative', maxHeight: 420, borderRadius: 16 });
     // Its foot stands clear of everything, so the last dive needs air and not a bar's clearance.
     expect(list.paddingBottom).toBe(8);
+  });
+
+  // By arithmetic in review: at 420 whatever the window, the card of a much-dived place covered the
+  // title and the way back in a browser 540 high. It gives way instead, and never past the map's head.
+  it('gives way in a low window and leaves the map’s own head in sight', async () => {
+    wide.mockReturnValue(true);
+    const { around, place, frame } = await open();
+    expect(place).toMatchObject({ top: 72, justifyContent: 'flex-end' });
+    expect(frame.flexShrink).toBe(1);
+    // The room above a short card is the map's, and takes its touches.
+    expect(around.props.pointerEvents).toBe('box-none');
   });
 
   it('says what the phone’s sheet says', async () => {

@@ -40,7 +40,8 @@ const FAMILY: Readonly<Record<string, TabName>> = {
  * mistyped address) is Dives, the app's front door.
  */
 export function railTab(pages: readonly RootPage[]): TabName {
-  const tabs = pages.find(({ name }) => name === TABS);
+  // The last set of tabs, which is the one on screen, should there ever be two.
+  const tabs = [...pages].reverse().find(({ name }) => name === TABS);
   if (tabs !== undefined) {
     const open = tabs.state?.routes[tabs.state.index ?? 0]?.name;
     return isTab(open) ? open : 'index';
@@ -80,6 +81,14 @@ export function onAdmin(pages: readonly RootPage[]): boolean {
 export function openTab(tab: TabName, pages: readonly RootPage[]): void {
   if (pages[pages.length - 1]?.name === TABS) router.navigate(TAB_HREF[tab]);
   else router.dismissTo(TAB_HREF[tab]);
+}
+
+/**
+ * The admin area's *Back to your logbook* (#56): down to the tabs it was opened over, on Dives.
+ * `replace` put a second set of tabs on the first, which stayed on Settings and kept the rail there.
+ */
+export function goToLogbook(): void {
+  router.dismissTo(TAB_HREF.index);
 }
 
 /**

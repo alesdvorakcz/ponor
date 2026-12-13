@@ -140,20 +140,16 @@ function entryKey(entry: ListEntry): string {
  * `useDives()`'s live query re-running, the one path everything else here
  * already uses. See `ReorderControls.tsx` for the rest of that mechanism.
  *
- * **Wide (tablet) layout** (DESIGN.md §3, `useWideLayout.ts`): `wide` splits the render
- * into a fixed-width list column plus a detail pane for whichever dive is `selectedId`.
- * The list column's own JSX — the notices, the section list with the large title at the head
- * of its content, and the capsule floating beside it — is identical to the narrow layout's; it
- * is written ONCE (`listPane`, below) and reused in both branches, rather than kept as two
- * copies that could quietly drift apart. That is also what keeps the title inside the COLUMN
- * rather than across the window: it is part of the pane, not of the wrapper the two panes sit
- * in, so at 900 px the heading names the list and not the dive beside it. The detail
- * pane reuses `DiveDetailScreen` itself, the exact component `/dive/[id]` renders, rather
- * than a second view that redraws a dive's fields a second way — see that file's own
- * docblock for the two props (`id`, `showBackButton`) this needed and why. `openDive`
- * (below) is the one place that decides whether selecting a row navigates or just updates
- * `selectedId`; every caller — `DiveRow` and `ReorderControls` alike — already goes through
- * it, so neither had to learn about wide layouts at all.
+ * **Wide layout** (DESIGN.md §0.6, `useWideLayout.ts`): the list is a fixed-width column and the
+ * open dive stands beside it (`domain/openDive.ts` says which). Both are in ONE tree for every
+ * window (#143), and only their styles change, so turning an iPad keeps the list where it was
+ * scrolled to and the dive as it was being read. The list (`listPane`, below) is the notices, the
+ * section list with the large title at the head of its content, and the capsule floating beside
+ * it, so the title is the COLUMN's and not the window's. The detail pane is `DiveDetailScreen`
+ * itself, the exact component `/dive/[id]` renders, rather than a second view that redraws a
+ * dive's fields a second way. `openDive` (below) is the one place that decides whether a press on
+ * a row navigates or opens the dive beside the list; every caller — `DiveRow` and
+ * `ReorderControls` alike — already goes through it, so neither had to learn about wide layouts.
  */
 
 /**
@@ -255,9 +251,8 @@ export default function DivesScreen() {
   // into a line, or into nothing, by `formatPendingChanges` below.
   const pending = usePendingChanges();
   // The device's own safe area, read for how far down this screen's content begins: this
-  // screen's root (`root` below), the wide layout's list column, and the wide layout's
-  // "nothing selected" pane, all three through `screenTopInset` — the one owner every screen
-  // in the app asks. The Dynamic Island is the whole reason — a static inset that clears a
+  // screen's root (`root` below) and the list's own view, both through `screenTopInset` — the one
+  // owner every screen in the app asks. The Dynamic Island is the whole reason — a static inset that clears a
   // notch does not clear an island, and there is no way for a scheme-only stylesheet to know
   // which one this phone has.
   const insets = useSafeAreaInsets();
@@ -863,7 +858,11 @@ export default function DivesScreen() {
           {/* Nothing here navigates: the list is on screen, or lying underneath. `onDeleted` (M1d task
               7) moves to the next dive at once, or this pane would sit on "Dive not found." until the
               list is read again. */}
+          {/* **Keyed by the dive**: its page, its ⋯ sheet and where it was scrolled to are that dive's, so the
+              next one opens at its top, and one that arrives from a sync cannot slide under an open sheet
+              and take its *Delete dive*. A turn keeps the dive, and so everything in it. */}
           <DiveDetailScreen
+            key={openId}
             id={openId}
             showBackButton={!wide}
             besideList={wide}

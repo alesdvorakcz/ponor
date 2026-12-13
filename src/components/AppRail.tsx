@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,7 +8,7 @@ import { useHasDives } from '../db/useHasDives';
 import { useRailFold } from '../hooks/railFoldContext';
 import { type Rail } from '../hooks/useWideLayout';
 import { t, useT } from '../i18n';
-import { onAdmin, openTab, railOffersNewDive, railTab, useRootPages, type RootPage, type TabName } from '../navigation/rail';
+import { onAdmin, openTab, railOffersNewDive, railTab, useRootPages, type TabName } from '../navigation/rail';
 import { jsTabItems } from '../navigation/tabs';
 import { pressedStyle } from '../theme/pressed';
 import { themeFor } from '../theme/resolve';
@@ -51,16 +51,21 @@ export function AppRail({ scheme, rail, foldable }: AppRailProps) {
   const pages = useRootPages();
   const hasDives = useHasDives();
   const { folded, toggle } = useRailFold();
-  // `router.push` is not idempotent, and the button goes only once the form is on the stack: a
-  // second press on the same pages is the same press.
-  const pushedFrom = useRef<readonly RootPage[] | null>(null);
+  // `router.push` is not idempotent, and the button goes only once the form is on the stack: until the
+  // pages have moved, a second press is the same press. **Cleared when they move, and not told by
+  // comparing them with the ones pressed on**: a browser's Back hands the router its saved state, so
+  // the pages after it are the very array they were before, and the button stayed dead.
+  const pushed = useRef(false);
+  useEffect(() => {
+    pushed.current = false;
+  }, [pages]);
   if (onAdmin(pages)) return null;
 
   const narrow = rail === 'narrow';
   const marked = railTab(pages);
   const newDive = () => {
-    if (pushedFrom.current === pages) return;
-    pushedFrom.current = pages;
+    if (pushed.current) return;
+    pushed.current = true;
     router.push('/dive/new');
   };
 
@@ -104,7 +109,9 @@ export function AppRail({ scheme, rail, foldable }: AppRailProps) {
               onPress={() => openTab(name as TabName, pages)}
               accessibilityRole="tab"
               accessibilityLabel={title}
-              accessibilityState={{ selected }}
+              // Not `accessibilityState`, which react-native-web does not draw: a device reads this one into
+              // it, and a browser's screen reader hears it as it did from the bar.
+              aria-selected={selected}
             >
               <TabBarGlyph icon={icon} color={selected ? theme.fg : theme.fgMuted} size={GLYPH} />
               {!narrow && <Text style={selected ? styles.railRowLabelSelected : styles.railRowLabel}>{title}</Text>}

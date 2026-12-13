@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router, useRootNavigationState } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -30,12 +33,12 @@ function at(open: 'index' | 'map' | 'stats' | 'settings', ...pages: string[]) {
   });
 }
 const hasDives = (answer: boolean | undefined) => (useHasDives as jest.Mock).mockReturnValue(answer);
-const rail = (width: 'narrow' | 'full' = 'full', foldable = true) =>
-  render(
-    <RailFoldContext.Provider value={{ folded: width === 'narrow' && foldable, toggle: mockToggle }}>
-      <AppRail scheme="dark" rail={width} foldable={foldable} />
-    </RailFoldContext.Provider>,
-  );
+const railed = (width: 'narrow' | 'full' = 'full', foldable = true) => (
+  <RailFoldContext.Provider value={{ folded: width === 'narrow' && foldable, toggle: mockToggle }}>
+    <AppRail scheme="dark" rail={width} foldable={foldable} />
+  </RailFoldContext.Provider>
+);
+const rail = (width?: 'narrow' | 'full', foldable?: boolean) => render(railed(width, foldable));
 const styleOf = (node: { props: Record<string, unknown> }) => StyleSheet.flatten(node.props.style as never) as Record<string, unknown>;
 
 beforeEach(() => {
@@ -79,6 +82,22 @@ describe('the four tabs (#143)', () => {
     await rail();
     await fireEvent.press(screen.getAllByRole('tab', { name: 'Settings' })[0]!);
     expect(router.dismissTo).toHaveBeenCalledWith('/settings');
+  });
+
+  // react-native-web draws no `accessibilityState`, so a browser's screen reader hears which tab is
+  // open only from `aria-selected`, which a device folds into the state the tests above read. The
+  // prop is gone by the time there is a host node to ask, so the source is asked.
+  it('say which one is open in a browser too', () => {
+    const source = readFileSync(join(__dirname, 'AppRail.tsx'), 'utf8');
+    expect(source).toMatch(/accessibilityRole="tab"[\s\S]*?aria-selected=\{selected\}/);
+    expect(source).not.toMatch(/accessibilityState=/);
+  });
+
+  // §0.5: a word that grows wraps inside the rail instead of running past its edge.
+  it('keep a long word inside the rail', async () => {
+    await rail();
+    expect(styleOf(screen.getByText('Dives')).flexShrink).toBe(1);
+    expect(styleOf(screen.getByText('Map')).flexShrink).toBe(1);
   });
 
   it('speak Czech', async () => {
@@ -134,7 +153,21 @@ describe('New dive', () => {
     const t = await rail();
     await fireEvent.press(button()!);
     at('index');
-    await act(async () => t.rerender(<AppRail scheme="dark" rail="full" foldable />));
+    await act(async () => t.rerender(railed()));
+    await fireEvent.press(button()!);
+    expect(router.push).toHaveBeenCalledTimes(2);
+  });
+
+  // The browser's Back hands the router its saved state object, so the pages are the very array they
+  // were before the press (found in review): the button must not take that for the same press.
+  it('can be pressed again after the browser’s Back, which brings the very same pages', async () => {
+    const before = (useRootNavigationState as jest.Mock)();
+    const t = await rail();
+    await fireEvent.press(button()!);
+    at('index', 'dive/new');
+    await act(async () => t.rerender(railed()));
+    (useRootNavigationState as jest.Mock).mockReturnValue(before);
+    await act(async () => t.rerender(railed()));
     await fireEvent.press(button()!);
     expect(router.push).toHaveBeenCalledTimes(2);
   });

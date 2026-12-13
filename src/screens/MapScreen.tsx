@@ -1066,75 +1066,77 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
           />
         )}
         {selectedPlace !== undefined && (
-          <View style={[styles.mapSheet, wide && styles.mapCard]}>
-            <View style={styles.mapSheetHeader}>
-              <Text style={styles.mapSheetTitle}>{selectedPlace.label}</Text>
-              {closeSheet(t('map.closeSheet', { name: selectedPlace.label }))}
-            </View>
-            {/* §3's "depth/temp summary". `logbookStats` is the same owner the Dives header
-                asks and `waterTempRange` its map-side sibling; `formatSiteSummary` owns the
-                words. The depth in it takes no band colour — it is an aggregate over the dives
-                at this place (§0.6's ruling for the header, for the identical reason). */}
-            <Text style={styles.mapSheetSummary}>
-              {formatSiteSummary(logbookStats(selectedPlace.dives), waterTempRange(selectedPlace.dives), units)}
-            </Text>
-            {/* What the catalogue knows about this place, when it knows it at all — one line from
-                `formatSiteFacts`, which is also what the site's own page spells out as labelled
-                rows. **Two renderings of five values and not two answers**: every value comes from
-                the same formatter either way, so the words cannot drift; what differs is the
-                measure, since a card under a map has one line and a page has rows. That is the
-                same relation `formatCenterRow` already has to a centre page's fact rows. Since #93
-                it leads with research's mark (`unconfirmed · Croatia · Boat`): this sheet is the
-                one place on the Map a mark's word can stand, since an undived place's mark opens
-                its page, which has the card. */}
-            {placeFacts !== null && <Text style={styles.mapSheetFacts}>{placeFacts}</Text>}
-            {/* **And the way to that page, for the place the catalogue does know.** This is what
-                makes absorbing a catalogue row into the diver's own mark cost nothing (M3e's rule,
-                `sitesWithoutYourMark`): the dot is gone, and the facts AND the page it led to are
-                both still reachable from the mark standing on it. Drawn only where there is a row
-                to open — a dive at a hand-typed site has no page, which is every dive in a logbook
-                that has never synced. */}
-            {placeSite !== undefined && (
-              <MapPill
-                label={t('map.sitePage')}
-                onPress={() => openPage('site', placeSite.id, `/site/${placeSite.id}`)}
-                announce={t('common.open', { name: siteLabel(placeSite) })}
-                mark="page"
-                ground="card"
-                style={styles.mapSheetAction}
-                scheme={scheme}
-                styles={styles}
-              />
-            )}
-            {/* **And here is where the depth palette lives on this screen** — one `DiveRow` per
-                dive, each with its own depth in its own band, beside its own number, exactly as
-                on the logbook. Nothing about a dive is re-rendered specially for the map. */}
-            <FlatList
-              data={selectedPlace.dives}
-              keyExtractor={(dive) => dive.id}
-              renderItem={({ item }) => (
-                <DiveRow
-                  dive={item}
-                  number={numbers.get(item.id)}
-                  points={shapes.get(item.id)}
-                  scheme={scheme}
-                  units={units}
-                  onPress={(id) => openPage('dive', id, `/dive/${id}`)}
-                  // The sheet is `surface`, so a held row fills `border` (#5).
+          <View style={[styles.mapSheetPlace, wide && styles.mapCardPlace]} pointerEvents="box-none">
+            <View style={[styles.mapSheet, wide && styles.mapCard]}>
+              <View style={styles.mapSheetHeader}>
+                <Text style={styles.mapSheetTitle}>{selectedPlace.label}</Text>
+                {closeSheet(t('map.closeSheet', { name: selectedPlace.label }))}
+              </View>
+              {/* §3's "depth/temp summary". `logbookStats` is the same owner the Dives header
+                  asks and `waterTempRange` its map-side sibling; `formatSiteSummary` owns the
+                  words. The depth in it takes no band colour — it is an aggregate over the dives
+                  at this place (§0.6's ruling for the header, for the identical reason). */}
+              <Text style={styles.mapSheetSummary}>
+                {formatSiteSummary(logbookStats(selectedPlace.dives), waterTempRange(selectedPlace.dives), units)}
+              </Text>
+              {/* What the catalogue knows about this place, when it knows it at all — one line from
+                  `formatSiteFacts`, which is also what the site's own page spells out as labelled
+                  rows. **Two renderings of five values and not two answers**: every value comes from
+                  the same formatter either way, so the words cannot drift; what differs is the
+                  measure, since a card under a map has one line and a page has rows. That is the
+                  same relation `formatCenterRow` already has to a centre page's fact rows. Since #93
+                  it leads with research's mark (`unconfirmed · Croatia · Boat`): this sheet is the
+                  one place on the Map a mark's word can stand, since an undived place's mark opens
+                  its page, which has the card. */}
+              {placeFacts !== null && <Text style={styles.mapSheetFacts}>{placeFacts}</Text>}
+              {/* **And the way to that page, for the place the catalogue does know.** This is what
+                  makes absorbing a catalogue row into the diver's own mark cost nothing (M3e's rule,
+                  `sitesWithoutYourMark`): the dot is gone, and the facts AND the page it led to are
+                  both still reachable from the mark standing on it. Drawn only where there is a row
+                  to open — a dive at a hand-typed site has no page, which is every dive in a logbook
+                  that has never synced. */}
+              {placeSite !== undefined && (
+                <MapPill
+                  label={t('map.sitePage')}
+                  onPress={() => openPage('site', placeSite.id, `/site/${placeSite.id}`)}
+                  announce={t('common.open', { name: siteLabel(placeSite) })}
+                  mark="page"
                   ground="card"
+                  style={styles.mapSheetAction}
+                  scheme={scheme}
+                  styles={styles}
                 />
               )}
-              // The device's own clearance, not a constant — `screenBottomInset` (theme/
-              // styles.ts) owns it, and what it reports on a screen inside `(tabs)` already
-              // contains the Liquid Glass bar. The sheet's bottom edge IS the display's, so
-              // without this the last dive scrolls under the bar: the same defect that constant
-              // was written for, arriving on a second screen.
-              contentContainerStyle={[
-                styles.mapSheetList,
-                // A card stands clear of the bar and of the edge (#143), and needs air alone.
-                { paddingBottom: wide ? 8 : screenBottomInset(insets.bottom) },
-              ]}
-            />
+              {/* **And here is where the depth palette lives on this screen** — one `DiveRow` per
+                  dive, each with its own depth in its own band, beside its own number, exactly as
+                  on the logbook. Nothing about a dive is re-rendered specially for the map. */}
+              <FlatList
+                data={selectedPlace.dives}
+                keyExtractor={(dive) => dive.id}
+                renderItem={({ item }) => (
+                  <DiveRow
+                    dive={item}
+                    number={numbers.get(item.id)}
+                    points={shapes.get(item.id)}
+                    scheme={scheme}
+                    units={units}
+                    onPress={(id) => openPage('dive', id, `/dive/${id}`)}
+                    // The sheet is `surface`, so a held row fills `border` (#5).
+                    ground="card"
+                  />
+                )}
+                // The device's own clearance, not a constant — `screenBottomInset` (theme/
+                // styles.ts) owns it, and what it reports on a screen inside `(tabs)` already
+                // contains the Liquid Glass bar. The sheet's bottom edge IS the display's, so
+                // without this the last dive scrolls under the bar: the same defect that constant
+                // was written for, arriving on a second screen.
+                contentContainerStyle={[
+                  styles.mapSheetList,
+                  // A card stands clear of the bar and of the edge (#143), and needs air alone.
+                  { paddingBottom: wide ? 8 : screenBottomInset(insets.bottom) },
+                ]}
+              />
+            </View>
           </View>
         )}
         {/* Last inside the region so nothing it overlaps can cover it back, exactly as on the

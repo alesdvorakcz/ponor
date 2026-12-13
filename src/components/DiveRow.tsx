@@ -252,6 +252,9 @@ function DiveRowComponent({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabelFor(number, site, depth, dateChip, missing)}
       accessibilityState={selected === undefined ? undefined : { selected }}
+      // For a browser, where `accessibilityState` is not drawn; a button is `current`, never `selected`.
+      // React Native's types do not know the attribute and a device takes no notice of it.
+      {...({ 'aria-current': selected } as object)}
     >
       <View style={styles.diveRowTop}>
         <View style={styles.diveRowMain}>

@@ -1845,6 +1845,33 @@ describe('the dive beside the list (#143)', () => {
     expect(widthOf(unread, 'Dives')).toMatchObject({ maxWidth: 372, alignSelf: 'flex-start' });
   });
 
+  // Found in review: the ⋯ sheet was the pane's and not the dive's, so a newer dive landing from a sync
+  // slid under an open sheet, and *Delete dive* took the wrong one.
+  it('closes the ⋯ sheet with the dive it was about', async () => {
+    const t = await render(<DivesScreen />);
+    await fireEvent.press(findControl(t, 'More actions')!);
+    expect(findControl(t, 'Delete dive')).toBeDefined();
+    stub([dive({ id: 'n', date: '2026-09-01', siteName: 'Newest' }), ...THREE]);
+    await t.rerender(<DivesScreen />);
+    expect(openNumber(t)).not.toBe('#3');
+    expect(findControl(t, 'Delete dive')).toBeUndefined();
+  });
+
+  // Read to its foot, one dive must not open the next one halfway down.
+  it('opens each dive at its top', async () => {
+    const t = await render(<DivesScreen />);
+    const page = () => t.root!.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('light').detailScroll))[0];
+    const first = page();
+    await fireEvent.press(findRow(t, 1));
+    expect(page()).toBeDefined();
+    expect(page()).not.toBe(first);
+    // ...and the same dive keeps its place when the window turns.
+    const second = page();
+    wide(false);
+    await t.rerender(<DivesScreen />);
+    expect(page()).toBe(second);
+  });
+
   // The rail holds *New dive* (`AppRail`), so the list offers it only where there is no rail.
   it('leaves New dive to the rail', async () => {
     const railed = await render(<DivesScreen />);

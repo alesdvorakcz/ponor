@@ -4,7 +4,7 @@ import { act, renderRouter } from 'expo-router/testing-library';
 import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 
-import { openTab, rootRouter, useRootPages, type RootPage } from './rail';
+import { goToLogbook, openTab, rootRouter, useRootPages, type RootPage } from './rail';
 
 /**
  * **The real router, because the router is what these are about** (#143). `navigate` from a pushed
@@ -131,4 +131,14 @@ it('returns to the first page of the tab that is open', async () => {
   await press('map');
   expect(names()).toEqual(['(tabs)']);
   expect(open()).toBe('map');
+});
+
+// *Back to your logbook* in the admin area (#56). `replace` left the Settings tab it was opened from
+// under a second set of tabs, and the rail went on marking Settings (found in review).
+it('comes back from the admin area to one set of tabs, on Dives', async () => {
+  await renderRouter({ ...APP, admin: () => <Text>admin</Text> }, { initialUrl: '/settings' });
+  await act(async () => router.push('/admin' as never));
+  await act(async () => goToLogbook());
+  expect(names()).toEqual(['(tabs)']);
+  expect(open()).toBe('index');
 });

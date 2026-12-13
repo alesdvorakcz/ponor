@@ -669,6 +669,16 @@ it('speaks a dive number in Czech to a screen reader', async () => {
 // --- #40: what a dive is missing, as a tag under its lines ---
 //
 // The tag belongs to the row, not to a button of its own: the row is still the one Pressable.
+// The open dive's row in a browser (#143), where `accessibilityState` is not drawn. A button takes
+// `aria-current`, not `aria-selected`; a list with no dive beside it says neither.
+it('says it is the current one to a browser’s screen reader', async () => {
+  const current = async (selected?: boolean) => {
+    const t = await render(<DiveRow dive={dive({ siteName: 'Vis' })} number={7} selected={selected} scheme="dark" units="metric" onPress={() => {}} />);
+    return t.root!.props['aria-current'];
+  };
+  expect([await current(true), await current(false), await current()]).toEqual([true, false, undefined]);
+});
+
 describe('the missing tag (issue #40)', () => {
   // Seen in a browser (#143): the row of the dive that stands open is on `surface`, and so was the tag,
   // so the tag lost its edges there.

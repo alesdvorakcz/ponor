@@ -219,7 +219,7 @@ import { notifyAttachRefusalIn } from './attachRefusal';
  *   whether a detail pane happens to be open next to it.
  * - `onDeleted` (default `backToDives`) replaces what happens after a successful delete,
  *   for the same reason and in the same one case: side by side there is nowhere to navigate
- *   to, so the embedded pane clears its own selection instead of leaving the Dives screen.
+ *   to, so the Dives screen opens the next dive in the pane instead of being left.
  */
 
 /** One group of the page (#143): whether this dive has it, and its column when there are two. */
@@ -943,8 +943,7 @@ interface DiveDetailScreenProps {
    * The wide (tablet) layout needs the other answer for the same reason `showBackButton`
    * exists: there is nothing to navigate away from, the list is already beside this pane,
    * and `router.back()` would leave the Dives screen entirely. DivesScreen.tsx passes a
-   * callback that clears its own selection instead, so the pane returns to "Select a dive"
-   * rather than sitting on "Dive not found."
+   * callback that opens the next dive instead, rather than leaving the pane on "Dive not found."
    */
   onDeleted?: () => void;
   /**

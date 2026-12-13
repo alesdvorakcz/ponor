@@ -29,6 +29,12 @@ describe('which tab the rail marks (#143)', () => {
     expect(railTab([tabs('index'), page('site/[id]'), page('dive/[id]')])).toBe('index');
   });
 
+  // A page that replaced itself with the tabs leaves two sets of them (the admin area once did): the
+  // one on top is the one on screen.
+  it('reads the tabs that are on top when there are two', () => {
+    expect(railTab([tabs('settings'), tabs('map')])).toBe('map');
+  });
+
   // The tabs' own state can be missing for the first render after a link.
   it('marks Dives while the tabs have not said which is open', () => {
     expect(railTab([page('(tabs)')])).toBe('index');

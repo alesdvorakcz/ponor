@@ -1384,9 +1384,7 @@ function build(scheme: ColorScheme) {
     // supplies its own root (`screen`, plus the `screenTopInset` it composes in) regardless
     // of whether it's routed to full-screen or embedded here, so this column just has to get
     // out of the way and let that happen — adding padding here too would stack a second top
-    // inset under the first and misalign the detail content against the list beside it. The
-    // "nothing selected yet" placeholder (DivesScreen.tsx) composes `screen` + the same
-    // inset + `centerFill` itself for the same reason, rather than this column supplying it.
+    // inset under the first and misalign the detail content against the list beside it.
     wideDetailColumn: {
       flex: 1,
     },
@@ -1446,12 +1444,15 @@ function build(scheme: ColorScheme) {
       borderRadius: 12,
     },
     railRowSelected: { backgroundColor: theme.surface },
+    // `flexShrink`: at a large text size a word wraps and its row grows (§0.5), inside the rail's width.
     railRowLabel: {
+      flexShrink: 1,
       fontFamily: fonts.sans,
       fontSize: 15,
       color: theme.fgMuted,
     },
     railRowLabelSelected: {
+      flexShrink: 1,
       fontFamily: fonts['sans-medium'],
       fontSize: 15,
       color: theme.fg,
@@ -2700,6 +2701,8 @@ function build(scheme: ColorScheme) {
     // `surface` with the app's own hairline and a rounded top: the same card `noticeBanner`
     // above is, at the scale of a panel. Rounded at the top only, since the bottom runs off the
     // screen edge behind the tab bar.
+    // Where the sheet stands: the whole of the map's region, and it takes no touch of its own.
+    mapSheetPlace: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
     mapSheet: {
       position: 'absolute',
       left: 0,
@@ -2714,12 +2717,19 @@ function build(scheme: ColorScheme) {
     },
     // The same sheet in a wide window (#143): a card in the corner, as wide as the list of dives it
     // holds, with the map in sight on every side of it.
-    mapCard: {
+    mapCardPlace: {
       left: 24,
       right: 'auto',
       bottom: 24,
       width: LIST_WIDTH,
+      // Under the map's own head, its title and its count: in a low window the card gives way to them.
+      top: 72,
+      justifyContent: 'flex-end',
+    },
+    mapCard: {
+      position: 'relative',
       maxHeight: 420,
+      flexShrink: 1,
       overflow: 'hidden',
       borderWidth: 1,
       borderColor: theme.border,
