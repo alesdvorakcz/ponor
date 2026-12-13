@@ -3,6 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { Modal, Pressable, Text, View } from 'react-native';
 
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
+import { useSheetCard } from '../components/sheetCard';
 import { sameTanks } from '../domain/diveFormSchema';
 import {
   addedRole,
@@ -607,6 +608,7 @@ export function PairingSheet({
   onPick: (to: Pairing) => void;
   onClose: () => void;
 }) {
+  const card = useSheetCard(styles);
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable
@@ -616,7 +618,7 @@ export function PairingSheet({
         accessibilityRole="button"
         accessibilityLabel={t('common.close')}
       />
-      <View style={styles.recordSheet} accessibilityViewIsModal>
+      <View style={[styles.recordSheet, card]} accessibilityViewIsModal>
         <View style={styles.recordSheetHeader}>
           <Text style={styles.recordSheetTitle}>{gasTitle(gases[gas], gas)}</Text>
           <Text style={styles.recordSheetMeta} numberOfLines={1}>

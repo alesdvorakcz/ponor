@@ -1,6 +1,6 @@
 import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
-import { DIVE_TWO_COLUMNS, EMPTY_TWO_HALVES, LIST_WIDTH, PAGE_COLUMN, RAIL_NARROW_WIDTH, RAIL_WIDTH, STATS_TWO_COLUMNS } from '../hooks/useWideLayout';
+import { DIVE_TWO_COLUMNS, EMPTY_TWO_HALVES, LIST_WIDTH, PAGE_COLUMN, RAIL_NARROW_WIDTH, RAIL_WIDTH, SHEET_CARD, STATS_TWO_COLUMNS } from '../hooks/useWideLayout';
 import { fonts } from './fonts';
 import { themeFor } from './resolve';
 import { type ColorScheme } from './tokens';
@@ -2712,6 +2712,19 @@ function build(scheme: ColorScheme) {
       borderTopLeftRadius: 16,
       borderTopRightRadius: 16,
     },
+    // The same sheet in a wide window (#143): a card in the corner, as wide as the list of dives it
+    // holds, with the map in sight on every side of it.
+    mapCard: {
+      left: 24,
+      right: 'auto',
+      bottom: 24,
+      width: LIST_WIDTH,
+      maxHeight: 420,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: theme.border,
+      borderRadius: 16,
+    },
     // Its title row: the site's name, and the way out at the trailing edge. `space-between`
     // rather than `marginLeft: 'auto'` on the control, because both children are always drawn
     // here — unlike the dive detail's bar, whose back control disappears in the wide layout.
@@ -4242,6 +4255,15 @@ function build(scheme: ColorScheme) {
     confirmSheetScrim: {
       flex: 1,
       backgroundColor: theme.scrim,
+    },
+    // The same sheet in a wide window (`useSheetCard`, #143): 400 wide, in the middle of the window, its
+    // own height deciding where its edges fall.
+    sheetCard: {
+      width: SHEET_CARD,
+      left: '50%',
+      right: 'auto',
+      bottom: '50%',
+      transform: [{ translateX: -SHEET_CARD / 2 }, { translateY: '50%' }],
     },
     confirmSheet: {
       position: 'absolute',

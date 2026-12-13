@@ -29,6 +29,8 @@ export const TWO_COLUMNS_FROM = RAIL_FULL_FROM - RAIL_WIDTH;
 /** How wide each of the two pages with a second column grows, and no wider. */
 export const DIVE_TWO_COLUMNS = 912;
 export const STATS_TWO_COLUMNS = 924;
+/** What a phone's bottom sheet is in a wide window (`useSheetCard`). */
+export const SHEET_CARD = 400;
 /** The empty logbook's two halves, whenever the window is wide: 404 + 64 + 392, and 16 on each side. */
 export const EMPTY_TWO_HALVES = 892;
 

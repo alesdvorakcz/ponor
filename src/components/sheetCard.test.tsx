@@ -1,0 +1,88 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
+
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { useWideLayout } from '../hooks/useWideLayout';
+import { PairingSheet } from '../screens/AddProfileGas';
+import { makeStyles } from '../theme/styles';
+import { ActionsSheet } from './ActionsSheet';
+import { ConfirmSheet } from './ConfirmSheet';
+import { InfoSheetProvider, useInfoSheet } from './InfoSheet';
+import { MapLayersSheet } from './MapLayersSheet';
+
+jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+jest.mock('../hooks/useWideLayout', () => ({ ...jest.requireActual('../hooks/useWideLayout'), useWideLayout: jest.fn() }));
+
+const wide = useWideLayout as jest.Mock;
+const styles = makeStyles('dark');
+const nothing = () => {};
+
+function Explained() {
+  const { open } = useInfoSheet();
+  return <Pressable accessibilityRole="button" accessibilityLabel="explain" onPress={() => open({ kind: 'field', key: 'timeIn' })} />;
+}
+
+/** Every sheet the app has, open. */
+const SHEETS: [string, () => Promise<unknown>][] = [
+  ['a record’s ⋯', async () => render(<ActionsSheet scheme="dark" visible title="Vis" actions={[{ key: 'a', label: 'Delete dive', glyph: { ios: 'trash', android: 'delete' }, onPress: nothing }]} onClose={nothing} />)],
+  ['a question with one act', async () => render(<ConfirmSheet scheme="dark" visible line="Divers will see it." actionLabel="Share" onAction={nothing} onClose={nothing} />)],
+  ['what the map shows', async () => render(<MapLayersSheet scheme="dark" visible rows={[{ key: 'dives', glyph: <Text>g</Text>, name: 'Your dives', meta: null, label: 'Your dives', on: true, onPress: nothing } as never]} onClose={nothing} />)],
+  ['the pairing of a gas', async () => render(<PairingSheet gas={0} tanks={[]} gases={[{} as never]} pairing={['leave' as never]} styles={styles} onPick={nothing} onClose={nothing} />)],
+  [
+    'a field’s explanation',
+    async () => {
+      await render(
+        <InfoSheetProvider scheme="dark">
+          <View>
+            <Explained />
+          </View>
+        </InfoSheetProvider>,
+      );
+      await act(async () => fireEvent.press(screen.getByLabelText('explain')));
+    },
+  ],
+];
+
+/** The sheet itself: the view a screen reader is kept inside. */
+function frame() {
+  const [node] = screen.container.queryAll((n) => n.props.accessibilityViewIsModal === true);
+  if (node === undefined) throw new Error('no sheet is open');
+  return StyleSheet.flatten(node.props.style as never) as Record<string, unknown>;
+}
+
+describe.each(SHEETS)('%s (#143)', (_name, open) => {
+  it('is a card in the middle of a wide window', async () => {
+    wide.mockReturnValue(true);
+    await open();
+    expect(frame()).toMatchObject({
+      position: 'absolute',
+      width: 400,
+      left: '50%',
+      bottom: '50%',
+      right: 'auto',
+      transform: [{ translateX: -200 }, { translateY: '50%' }],
+    });
+  });
+
+  it('is the phone’s sheet along the bottom of any other', async () => {
+    wide.mockReturnValue(false);
+    await open();
+    expect(frame()).toMatchObject({ left: 8, right: 8 });
+    expect(frame().width).toBeUndefined();
+    expect(frame().transform).toBeUndefined();
+  });
+});
+
+// A sheet added later would run the width of a laptop and nothing would say so.
+it('covers every sheet the app raises', () => {
+  const root = join(__dirname, '..');
+  const raising = readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.tsx') && !file.includes('.test.'))
+    .filter((file) => /<Modal\b/.test(readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')));
+  expect(raising).toHaveLength(SHEETS.length);
+  for (const file of raising) expect([file, readFileSync(join(root, file), 'utf8').includes('useSheetCard(')]).toEqual([file, true]);
+});
