@@ -3247,6 +3247,7 @@ function build(scheme: ColorScheme) {
       paddingLeft: 8,
       marginTop: 3,
     },
+    diveMissingTagOnSurface: { backgroundColor: theme.bg },
     diveMissingTagText: {
       fontFamily: fonts['mono-medium'],
       fontSize: 11.5,

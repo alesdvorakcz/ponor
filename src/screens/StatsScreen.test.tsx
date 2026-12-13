@@ -1272,6 +1272,18 @@ describe('two columns (#143)', () => {
     expect([...two].sort()).toEqual([...textIn(t)].sort());
   });
 
+  // Seen in a browser: the title kept the page's 640 in the middle of 924, and began 142 px inside the
+  // tiles under it. On every branch, or it would move when the figures land.
+  it.each([
+    ['figures', () => divesState(twoYears())],
+    ['nothing yet', () => divesState([], { resolved: false })],
+    ['an empty logbook', () => divesState([])],
+  ] as const)('starts the title where the columns start, over %s', async (_name, state) => {
+    mockUseDives.mockReturnValue(state());
+    const heading = allNodes(await show()).find((n) => hasStyle(n, styles.statsHeading));
+    expect(StyleSheet.flatten(heading!.props.style)).toMatchObject({ maxWidth: 924 });
+  });
+
   // A year holding only dives still ahead draws no country section (#40).
   it('gives the right column to the gas alone when there are no countries to name', async () => {
     mockUseDives.mockReturnValue(divesState([dive({ date: '2999-01-02', siteName: 'Vis' })]));

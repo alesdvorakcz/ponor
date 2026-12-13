@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import { dive } from '../domain/diveFixture';
 import { sparklinePoints, SPARK_BUCKETS } from '../domain/profile';
@@ -670,6 +670,20 @@ it('speaks a dive number in Czech to a screen reader', async () => {
 //
 // The tag belongs to the row, not to a button of its own: the row is still the one Pressable.
 describe('the missing tag (issue #40)', () => {
+  // Seen in a browser (#143): the row of the dive that stands open is on `surface`, and so was the tag,
+  // so the tag lost its edges there.
+  it('keeps its edges on the row of the open dive', async () => {
+    const ground = async (selected: boolean) => {
+      const t = await render(
+        <DiveRow dive={dive({ siteName: 'Shore entry' })} number={7} missing={['site']} selected={selected} scheme="dark" units="metric" onPress={() => {}} />,
+      );
+      const tag = t.root!.queryAll((n) => [n.props?.style].flat(5).includes(makeStyles('dark').diveMissingTag as never))[0]!;
+      return StyleSheet.flatten(tag.props.style as never)['backgroundColor' as never];
+    };
+    expect(await ground(false)).toBe(themeFor('dark').surface);
+    expect(await ground(true)).toBe(themeFor('dark').bg);
+  });
+
   it('shows the tag, and says it in the label a screen reader announces', async () => {
     const t = await render(
       <DiveRow dive={dive({ siteName: 'Shore entry' })} number={7} missing={['maxDepth', 'duration']} scheme="dark" units="metric" onPress={() => {}} datedByContext />,

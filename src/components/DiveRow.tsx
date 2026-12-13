@@ -287,7 +287,7 @@ function DiveRowComponent({
           <ProfileSparkline points={points ?? null} scheme={scheme} />
         </View>
       )}
-      {missing !== undefined && missing.length > 0 && <MissingTag missing={missing} scheme={scheme} />}
+      {missing !== undefined && missing.length > 0 && <MissingTag missing={missing} scheme={scheme} onSurface={selected === true} />}
     </Pressable>
   );
 }

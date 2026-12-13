@@ -505,7 +505,10 @@ export default function StatsScreen() {
    * exactly as `DivesScreen`'s and `MapScreen`'s do. It carries its own top clearance
    * (`statsHeading`), so it lands in the same place on the branches that draw no scroll.
    */
-  const title = <Text style={styles.statsHeading}>{t('stats.title')}</Text>;
+  // Asked before the branches: the title starts where the columns under it start, on the branches that
+  // have none too, or it would move when the figures land (#143).
+  const two = fitsTwoColumns(layout);
+  const title = <Text style={[styles.statsHeading, two && styles.statsWide]}>{t('stats.title')}</Text>;
 
   if (error) {
     return (
@@ -661,8 +664,6 @@ export default function StatsScreen() {
       />
     </Group>
   );
-  const two = fitsTwoColumns(layout);
-
   return (
     <View style={root}>
       <ScrollView

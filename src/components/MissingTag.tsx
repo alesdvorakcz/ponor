@@ -26,13 +26,22 @@ export const FILL_IN_GLYPH: PlatformSymbol = { ios: 'pencil', android: 'edit' };
  * lands on a matter of pixels. The tag is also the one place the Dives list shows the rule, so
  * it takes `missing` already decided (`missingBasicsById`) rather than asking the rule itself.
  */
-export function MissingTag({ missing, scheme }: { missing: readonly Basic[]; scheme: ColorScheme }) {
+export function MissingTag({
+  missing,
+  scheme,
+  onSurface = false,
+}: {
+  missing: readonly Basic[];
+  scheme: ColorScheme;
+  /** The row of the dive that stands open is on `surface` itself (#143), and the tag steps back to the ground. */
+  onSurface?: boolean;
+}) {
   // The words come from `format/unfinished.ts` and `t`, neither of which is a prop; `DiveRow`
   // is `memo`'d, so this subscription is what makes the tag redraw in a new language.
   useT();
   const styles = makeStyles(scheme);
   return (
-    <View style={styles.diveMissingTag}>
+    <View style={[styles.diveMissingTag, onSurface && styles.diveMissingTagOnSurface]}>
       <SymbolView name={symbolName(FILL_IN_GLYPH)} size={14} tintColor={themeFor(scheme).fg} />
       <Text style={styles.diveMissingTagText}>{missingSentence(missing)}</Text>
     </View>
