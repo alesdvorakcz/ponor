@@ -728,7 +728,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
         count === null
           ? null
           : kind === 'centers' && shown.has('community')
-            ? t('map.whenCloser', { count: KIND_COUNT[kind](count) })
+            ? t('map.whenCloser', { centres: KIND_COUNT[kind](count) })
             : KIND_COUNT[kind](count),
       on: shown.has(kind),
       label: t(shown.has(kind) ? KIND_SWITCH[kind].hide : KIND_SWITCH[kind].show),

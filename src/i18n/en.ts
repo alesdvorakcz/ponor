@@ -1393,7 +1393,7 @@ export const en = {
       stillDownloading: '{{places}}\u00A0· downloading…',
       downloadFailed: 'Couldn’t download the dive sites and centres just now. Ponor will try again on its own.',
       /** The centres' row in the layers sheet while they wait for a closer zoom (#158). */
-      whenCloser: '{{count}} · when you zoom in',
+      whenCloser: '{{centres}} · when you zoom in',
       noDives: 'No dives logged yet. A dive joins the map at its site’s position.',
       /**
        * **A dive is on the map at its site's position** (#39), so a logbook whose sites have none
