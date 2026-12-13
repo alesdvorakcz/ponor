@@ -2,6 +2,7 @@ import { renderInGestureRoot as render } from './gestureRoot';
 import { Image, View } from 'react-native';
 import Svg, { Circle, G, Image as SvgImage, Path } from 'react-native-svg';
 
+import { BusyRing } from '../components/BusyRing';
 import { DepthProfile } from '../components/DepthProfile';
 import { ProfileSparkline } from '../components/ProfileSparkline';
 import { dive } from '../domain/diveFixture';
@@ -32,6 +33,21 @@ it('catches a literal composed beside a known style — the only shape anyone wr
   // literal beside it, and this exact array passed. A dropped-in chart, a fill, or an accent
   // arrives precisely like this, because RN styles compose as arrays.
   const t = await render(<View style={[styles.formField, { backgroundColor: '#ff0000' }]} />);
+  expect(unexpectedGraphics(t, 'light')).toHaveLength(1);
+});
+
+it('lets the turning ring through, its box and its paint (#151)', async () => {
+  const t = await render(
+    <View style={styles.formField}>
+      <BusyRing size={22} />
+      <BusyRing size={18} onAction />
+    </View>,
+  );
+  expect(unexpectedGraphics(t, 'light')).toEqual([]);
+});
+
+it('catches a ring’s box that took a colour', async () => {
+  const t = await render(<View testID="busy-ring" style={{ width: 22, height: 22, backgroundColor: '#ff0000' }} />);
   expect(unexpectedGraphics(t, 'light')).toHaveLength(1);
 });
 

@@ -408,6 +408,11 @@ export const cs = {
       linkPassedElsewhere: 'Ponor je otevřený v jiné záložce a odkaz dostala ona. Vraťte se do ní — tuhle můžete zavřít.',
     },
 
+    start: {
+      mark: 'Ponor',
+      opening: 'Otevírám váš deník…',
+    },
+
     /** Co neúplnému ponoru chybí (#40, `domain/unfinished.ts`): krátká slova na štítku v seznamu
      * ponorů, dlouhá na kartě v detailu. */
     unfinished: {

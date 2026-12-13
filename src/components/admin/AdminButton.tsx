@@ -43,7 +43,7 @@ export function AdminButton({ kind, label, onPress, busy, running, accessibility
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: busy || disabled, busy: running }}
     >
-      <View style={styles.adminButtonRow}>
+      <View style={styles.busyLabelRow}>
         {running && <BusyRing size={18} onAction={kind === 'primary'} />}
         <Text style={labelStyle}>{label}</Text>
       </View>

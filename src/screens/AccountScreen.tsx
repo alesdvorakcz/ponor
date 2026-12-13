@@ -9,11 +9,15 @@ import {
   View,
   useColorScheme,
   type ImageSourcePropType,
+  type StyleProp,
   type TextInputInstance,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 
 import { AccountPerks } from '../components/AccountPerks';
+import { BusyRing } from '../components/BusyRing';
 import { FieldNote } from '../components/FieldNote';
 import { FormField } from '../components/FormField';
 import {
@@ -49,6 +53,11 @@ import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../t
  * first-run screen does, because the first-run card is now one of the two ways here (issue #24).
  */
 const MARK: ImageSourcePropType = require('../../assets/images/mark-mono.png');
+
+/** The screen's acts that go to the network or the database, each shown on its own control while
+ * it is on its way (#151): the primary button's (sign in, create the account, save the password),
+ * *Forgot password?*, *Remove it from this phone* and *Sign out*. */
+type AccountAct = 'action' | 'forgot' | 'removeKept' | 'signOut';
 
 /**
  * **What the form is doing, as its heading** (2026-11-14). Both modes used to sit under
@@ -356,7 +365,10 @@ export default function AccountScreen() {
   // definition lags a render behind and could never have enforced anything. Without the ref a
   // double-tap sends two sign-up requests, and the second one is rate-limited.
   const busyRef = useRef(false);
-  const [busy, setBusy] = useState(false);
+  // Which act is on its way, for how it is shown (#151, frame 6 of the canvas's strip 9): its
+  // control keeps its word and gains the ring, and the screen's other controls dim.
+  const [running, setRunning] = useState<AccountAct | null>(null);
+  const busy = running !== null;
 
   // 2026-11-14. What the last link from a mail did (cloud/authLinkState.ts) — signing in,
   // signed in, a reset to finish, a failure to say. Read before every early return below,
@@ -438,7 +450,7 @@ export default function AccountScreen() {
   const submit = async () => {
     if (busyRef.current) return;
     busyRef.current = true;
-    setBusy(true);
+    setRunning('action');
     setSigningIn(true);
     setNote(null);
     setRefusedPending(null);
@@ -449,7 +461,7 @@ export default function AccountScreen() {
       // Released on both paths, so a failed attempt leaves a control the diver can press again
       // rather than one that silently stopped working.
       busyRef.current = false;
-      setBusy(false);
+      setRunning(null);
       setSigningIn(false);
     }
   };
@@ -474,7 +486,7 @@ export default function AccountScreen() {
     if (busyRef.current) return;
     if (!localLogbook.wired) return;
     busyRef.current = true;
-    setBusy(true);
+    setRunning('removeKept');
     setSigningIn(true);
     const previous = owner;
     // Read before `forgetFailedLink` clears it below.
@@ -499,7 +511,7 @@ export default function AccountScreen() {
       void syncEngine.request();
     } finally {
       busyRef.current = false;
-      setBusy(false);
+      setRunning(null);
       setSigningIn(false);
     }
   };
@@ -527,7 +539,7 @@ export default function AccountScreen() {
   const forgotPassword = async () => {
     if (busyRef.current) return;
     busyRef.current = true;
-    setBusy(true);
+    setRunning('forgot');
     setNote(null);
     forgetFailedLink();
     try {
@@ -540,7 +552,7 @@ export default function AccountScreen() {
       setResetSentTo(outcome.email);
     } finally {
       busyRef.current = false;
-      setBusy(false);
+      setRunning(null);
     }
   };
 
@@ -548,7 +560,7 @@ export default function AccountScreen() {
   const saveFreshPassword = async () => {
     if (busyRef.current) return;
     busyRef.current = true;
-    setBusy(true);
+    setRunning('action');
     setFreshNote(null);
     try {
       const outcome = await setNewPassword(client, freshPassword);
@@ -560,14 +572,14 @@ export default function AccountScreen() {
       setAuthLinkState({ kind: 'passwordChanged' });
     } finally {
       busyRef.current = false;
-      setBusy(false);
+      setRunning(null);
     }
   };
 
   const runSignOut = async () => {
     if (busyRef.current) return;
     busyRef.current = true;
-    setBusy(true);
+    setRunning('signOut');
     setSignOutError(null);
     // What the last link said was about the sign-in it made; it must not greet the next one.
     setAuthLinkState({ kind: 'idle' });
@@ -580,7 +592,7 @@ export default function AccountScreen() {
       if (!outcome.ok) setSignOutError(outcome.message);
     } finally {
       busyRef.current = false;
-      setBusy(false);
+      setRunning(null);
     }
   };
 
@@ -678,9 +690,15 @@ export default function AccountScreen() {
             disabled={busy}
             accessibilityRole="button"
             accessibilityLabel={t('account.savePassword')}
-            accessibilityState={{ disabled: busy }}
+            accessibilityState={{ disabled: busy, busy: running === 'action' }}
           >
-            <Text style={styles.actionLabel}>{t('account.savePassword')}</Text>
+            <ActLabel
+              styles={styles}
+              running={running === 'action'}
+              onAction
+              labelStyle={styles.actionLabel}
+              label={t('account.savePassword')}
+            />
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -756,9 +774,14 @@ export default function AccountScreen() {
               disabled={busy}
               accessibilityRole="button"
               accessibilityLabel={t('account.signOut')}
-              accessibilityState={{ disabled: busy }}
+              accessibilityState={{ disabled: busy, busy: running === 'signOut' }}
             >
-              <Text style={styles.secondaryActionLabel}>{t('account.signOut')}</Text>
+              <ActLabel
+                styles={styles}
+                running={running === 'signOut'}
+                labelStyle={styles.secondaryActionLabel}
+                label={t('account.signOut')}
+              />
             </Pressable>
           </View>
         </ScrollView>
@@ -863,7 +886,7 @@ export default function AccountScreen() {
             {/* #115: a link's sign-in refused over another account's unsent rows has the way out
                 the form's refusal has. */}
             {link.kind === 'refused' && (
-              <RemoveKept styles={styles} busy={busy} onPress={() => confirmRemoveKept(link.pending)} onSurface />
+              <RemoveKept styles={styles} running={running} onPress={() => confirmRemoveKept(link.pending)} onSurface />
             )}
           </View>
         )}
@@ -932,7 +955,7 @@ export default function AccountScreen() {
           </View>
           {/* #115: the way out of a refusal, under the card the refusal stands in. */}
           {refusedPending !== null && (
-            <RemoveKept styles={styles} busy={busy} onPress={() => confirmRemoveKept(refusedPending)} />
+            <RemoveKept styles={styles} running={running} onPress={() => confirmRemoveKept(refusedPending)} />
           )}
           {/* **The way back from a forgotten password** (2026-11-14), under the card it is
               about — the toggle in the footer is about the BUTTON and stays there; this is
@@ -942,16 +965,20 @@ export default function AccountScreen() {
               content column, §0.6's rule for a control inside a left-aligned block. */}
           {mode === 'signIn' && (
             <Pressable
-              style={styles.accountForgot}
+              style={waitingIf(styles, styles.accountForgot, busy && running !== 'forgot')}
               onPress={() => void forgotPassword()}
               disabled={busy}
               accessibilityRole="button"
               accessibilityLabel={t('account.forgotPassword')}
-              accessibilityState={{ disabled: busy }}
+              accessibilityState={{ disabled: busy, busy: running === 'forgot' }}
             >
               {(state) => (
-                <View style={pressedStyle(styles, 'pill', styles.accountForgotPill)(state)}>
-                  <Text style={styles.accountForgotLabel}>{t('account.forgotPassword')}</Text>
+                // The pill is too small to hold the ring, so it turns beside it (#151).
+                <View style={styles.accountForgotRow}>
+                  <View style={pressedStyle(styles, 'pill', styles.accountForgotPill)(state)}>
+                    <Text style={styles.accountForgotLabel}>{t('account.forgotPassword')}</Text>
+                  </View>
+                  {running === 'forgot' && <BusyRing size={18} />}
                 </View>
               )}
             </Pressable>
@@ -983,7 +1010,7 @@ export default function AccountScreen() {
         style={[styles.formFooter, styles.accountFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}
       >
         <Pressable
-          style={pressedStyle(styles, 'dim', styles.action)}
+          style={pressedStyle(styles, 'dim', waitingIf(styles, styles.action, busy && running !== 'action'))}
           onPress={() => void submit()}
           // Disabled only while a request is in flight, never for validity: §1's "never block"
           // binds the control itself, and a refusal here is a sentence next to the rows it is
@@ -991,13 +1018,19 @@ export default function AccountScreen() {
           disabled={busy}
           accessibilityRole="button"
           accessibilityLabel={t(ACTION_LABEL[mode])}
-          accessibilityState={{ disabled: busy }}
+          accessibilityState={{ disabled: busy, busy: running === 'action' }}
         >
-          <Text style={styles.actionLabel}>{t(ACTION_LABEL[mode])}</Text>
+          <ActLabel
+            styles={styles}
+            running={running === 'action'}
+            onAction
+            labelStyle={styles.actionLabel}
+            label={t(ACTION_LABEL[mode])}
+          />
         </Pressable>
 
         <Pressable
-          style={pressedStyle(styles, 'pill', styles.secondaryAction)}
+          style={pressedStyle(styles, 'pill', waitingIf(styles, styles.secondaryAction, busy))}
           onPress={() => {
             setMode(otherMode(mode));
             forgetFailedLink();
@@ -1011,7 +1044,7 @@ export default function AccountScreen() {
           disabled={busy}
           accessibilityRole="button"
           accessibilityLabel={t(SWITCH_TO[mode])}
-          accessibilityState={{ disabled: busy }}
+          accessibilityState={{ disabled: busy, busy: false }}
         >
           <Text style={styles.secondaryActionLabel}>{t(SWITCH_TO[mode])}</Text>
         </Pressable>
@@ -1096,26 +1129,61 @@ function AccountHead({
  * form's card, `border` inside the link's notice, which is `surface` already (`onSurface`). */
 function RemoveKept({
   styles,
-  busy,
+  running,
   onPress,
   onSurface = false,
 }: {
   styles: Styles;
-  busy: boolean;
+  running: AccountAct | null;
   onPress: () => void;
   onSurface?: boolean;
 }) {
+  const busy = running !== null;
+  const own = running === 'removeKept';
   return (
     <Pressable
-      style={pressedStyle(styles, onSurface ? 'card' : 'pill', styles.accountRemoveKept)}
+      style={pressedStyle(styles, onSurface ? 'card' : 'pill', waitingIf(styles, styles.accountRemoveKept, busy && !own))}
       onPress={onPress}
       disabled={busy}
       accessibilityRole="button"
       accessibilityLabel={t('account.removeKept')}
-      accessibilityState={{ disabled: busy }}
+      accessibilityState={{ disabled: busy, busy: own }}
     >
-      <Text style={styles.secondaryActionLabel}>{t('account.removeKept')}</Text>
+      <ActLabel styles={styles} running={own} labelStyle={styles.secondaryActionLabel} label={t('account.removeKept')} />
     </Pressable>
+  );
+}
+
+/** A control's own style, dimmed while another of the screen's acts is on its way (#151). At rest
+ * it is the style alone, exactly as before the ring. */
+function waitingIf(styles: Styles, base: ViewStyle, waiting: boolean): StyleProp<ViewStyle> {
+  return waiting ? [base, styles.controlWaiting] : base;
+}
+
+/**
+ * **A button's word, with the ring before it while its own act is on its way** (#151, frame 6 of
+ * the canvas's strip 9), as the admin area's buttons show it (`AdminButton`): the word stays, so
+ * the button still says what it is doing. `onAction` on the inverted primary, whose ring takes the
+ * label's colour.
+ */
+function ActLabel({
+  styles,
+  running,
+  onAction = false,
+  labelStyle,
+  label,
+}: {
+  styles: Styles;
+  running: boolean;
+  onAction?: boolean;
+  labelStyle: TextStyle;
+  label: string;
+}) {
+  return (
+    <View style={styles.busyLabelRow}>
+      {running && <BusyRing size={18} onAction={onAction} />}
+      <Text style={labelStyle}>{label}</Text>
+    </View>
   );
 }
 
