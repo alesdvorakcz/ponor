@@ -1437,6 +1437,7 @@ describe('a link from one of the mails', () => {
   it.each([
     ['confirmedLate', 'Your email is confirmed, but the link came too late to sign you in. Sign in with your password.'],
     ['expired', 'That link has expired. Ask for a new one.'],
+    ['notValid', 'That link no longer works. Try signing in with your password, or ask for a new one.'],
   ] as const)('is done waiting when the link failed in another tab: %s', async (why, sentence) => {
     const failedSince = useLinkFailedSince as jest.Mock;
     const before = Date.now();

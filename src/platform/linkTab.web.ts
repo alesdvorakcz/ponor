@@ -108,7 +108,7 @@ export function onLookedAt(listener: () => void): () => void {
  * language. The time tells a link of the mail it waits for from one pressed before that was asked for.
  */
 const LINK_FAILED_KEY = 'ponor-link-failed';
-const FAILURES: readonly LinkFailure[] = ['confirmedLate', 'expired', 'unusable'];
+const FAILURES: readonly LinkFailure[] = ['confirmedLate', 'notValid', 'expired', 'unusable'];
 
 export function tellLinkFailed(why: LinkFailure): void {
   window.localStorage.setItem(LINK_FAILED_KEY, JSON.stringify({ why, at: Date.now() }));

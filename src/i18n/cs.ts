@@ -2196,6 +2196,7 @@ export const cs = {
       mailFailedSignUp: 'E-mail se teď nepodařilo odeslat. Účet se nevytvořil, zkuste to později.',
       mailFailedReset: 'E-mail se teď nepodařilo odeslat. Zkuste to později.',
       linkExpired: 'Platnost odkazu vypršela. Požádejte o nový.',
+      linkNotValid: 'Tento odkaz už neplatí. Zkuste se přihlásit heslem, nebo požádejte o nový.',
       confirmedLate: 'E-mail je potvrzený, ale na přihlášení odkazem už je pozdě. Přihlaste se heslem.',
       linkFailed: 'Tento odkaz na tomto telefonu použít nejde. Přihlaste se e-mailem a heslem.',
       keptLogbookRefused_one:

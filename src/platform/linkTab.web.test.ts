@@ -98,6 +98,13 @@ describe('a mail’s link in a tab without the logbook (#173)', () => {
     }
   });
 
+  it.each(['confirmedLate', 'notValid', 'expired', 'unusable'] as const)('passes on what was wrong with it: %s', async (why) => {
+    tellLinkFailed(why);
+    const { result, unmount } = await renderHook(() => useLinkFailedSince(0));
+    expect(result.current).toBe(why);
+    await unmount();
+  });
+
   it('reads a word it does not know as none', async () => {
     for (const odd of ['', 'x{', '{"why":"something new","at":9e15}', '{"why":"expired"}']) {
       stored = { 'ponor-link-failed': odd };

@@ -8,7 +8,7 @@
  */
 
 /** Why a link signed nobody in, for a copy of the app that has to say it in its own words. */
-export type LinkFailure = 'confirmedLate' | 'expired' | 'unusable';
+export type LinkFailure = 'confirmedLate' | 'notValid' | 'expired' | 'unusable';
 
 /** Leaves word, from the copy that used the link, that it signed nobody in (#176). */
 export function tellLinkFailed(_why: LinkFailure): void {}

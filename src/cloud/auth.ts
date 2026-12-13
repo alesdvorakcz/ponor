@@ -273,10 +273,20 @@ export function mailsUsedUp(mail: LimitedMail): string {
 export function mailFailed(mail: LimitedMail): string {
   return t(mail === 'confirm' ? 'auth.mailFailedSignUp' : 'auth.mailFailedReset');
 }
-/** A link from either mail that is past its life — Supabase's `otp_expired`, or a reset's PKCE flow
- * state that has timed out. The way on is the one the sentence names: ask again. */
+/** A link that failed while a new password is asked for here, whatever was wrong with it. That diver
+ * has no password to sign in with, so the one way on is the one the sentence names: ask again. */
 export function linkExpired(): string {
   return t('auth.linkExpired');
+}
+/**
+ * **Any other link the server no longer takes** — Supabase's `otp_expired` (#176). It says the same of
+ * one past its hour and of one that has done its work: pressed a second time, or opened ahead of the
+ * diver by a mail program that checks links. The second kind has confirmed the address, so the password
+ * comes first. *Ask for a new one* alone sent that diver to sign up again, for a mail the server does not
+ * send to a confirmed account. Where it is wrong, signing in says the address is not confirmed yet.
+ */
+export function linkNotValid(): string {
+  return t('auth.linkNotValid');
 }
 /** A confirmation link pressed after its PKCE flow state had timed out (#176): the server confirmed
  * the address as it made the code, so there is nothing to ask for again. */
@@ -849,8 +859,16 @@ export function isAuthLink(url: string): boolean {
 /** What a link that signed nobody in comes to: the sentence, in the app's language, and whether it
  * confirmed the address all the same. One owner, for the copy that used it and the one that waits. */
 export function linkFailure(why: LinkFailure): { readonly message: string; readonly confirmed?: true } {
-  if (why === 'confirmedLate') return { message: confirmedLate(), confirmed: true };
-  return { message: why === 'expired' ? linkExpired() : linkFailed() };
+  switch (why) {
+    case 'confirmedLate':
+      return { message: confirmedLate(), confirmed: true };
+    case 'notValid':
+      return { message: linkNotValid() };
+    case 'expired':
+      return { message: linkExpired() };
+    case 'unusable':
+      return { message: linkFailed() };
+  }
 }
 
 /** What using a link alone did, before anything about the logbook (`openAuthLink`). */
@@ -880,7 +898,7 @@ export async function openAuthLink(client: SupabaseClient, url: string): Promise
   const putBack = await keepVerifier(client);
   const wasReset = await askedByOldReset(client);
   const usedUp = async (reason: string | undefined): Promise<OpenedLink> => {
-    let why: LinkFailure = reason === 'otp_expired' ? 'expired' : 'unusable';
+    let why: LinkFailure = reason === 'otp_expired' ? 'notValid' : 'unusable';
     // The code ran out, not the mail's own token: that was good, or the server would have made no code.
     // So the address has just been confirmed.
     if (reason === 'flow_state_expired') why = 'confirmedLate';

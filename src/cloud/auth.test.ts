@@ -27,6 +27,7 @@ import {
   keptLogbookRefused,
   messageFor,
   linkExpired,
+  linkNotValid,
   linkFailed,
   mailFailed,
   mailsUsedUp,
@@ -1277,11 +1278,16 @@ describe('completeAuthLink', () => {
   });
 
   // What Supabase puts on the link when it will not honour it — query or fragment, both seen.
-  it('says an old link has expired, in words, wherever the link carries the error', async () => {
+  // The server says the same of a link past its hour and of one that has done its work, pressed again
+  // or opened ahead of the diver by a mail program that checks links. The second has confirmed the
+  // address, and *Ask for a new one* alone sent that diver to sign up again, for a mail that the server
+  // does not send to an account that is confirmed.
+  it('says an old link no longer works and what to try, wherever the link carries the error', async () => {
     const { client, auth } = fakeClient();
     const expired = 'error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired';
-    expect(await completeAuthLink(client, `ponor://?${expired}`, UNWIRED)).toEqual({ kind: 'failed', message: linkExpired() });
-    expect(await completeAuthLink(client, `ponor://#${expired}`, UNWIRED)).toEqual({ kind: 'failed', message: linkExpired() });
+    expect(await completeAuthLink(client, `ponor://?${expired}`, UNWIRED)).toEqual({ kind: 'failed', message: linkNotValid() });
+    expect(await completeAuthLink(client, `ponor://#${expired}`, UNWIRED)).toEqual({ kind: 'failed', message: linkNotValid() });
+    expect(linkNotValid()).toBe('That link no longer works. Try signing in with your password, or ask for a new one.');
     expect(await completeAuthLink(client, 'ponor://?error=server_error', UNWIRED)).toEqual({ kind: 'failed', message: linkFailed() });
     expect(auth.exchangeCodeForSession).not.toHaveBeenCalled();
   });
@@ -1359,9 +1365,9 @@ describe('openAuthLink', () => {
       error: new AuthApiError('gone', 404, 'flow_state_not_found'),
     });
     expect(await openAuthLink(client, 'https://ponor.app/?code=x')).toEqual({ kind: 'failed', message: linkFailed(), used: true });
-    expect(await openAuthLink(client, 'https://ponor.app/?error_code=otp_expired')).toEqual({ kind: 'failed', message: linkExpired(), used: true });
+    expect(await openAuthLink(client, 'https://ponor.app/?error_code=otp_expired')).toEqual({ kind: 'failed', message: linkNotValid(), used: true });
     // The browser's other tab, waiting for this mail, learns of it too.
-    expect(mockLinkFailed.mock.calls).toEqual([['unusable'], ['expired']]);
+    expect(mockLinkFailed.mock.calls).toEqual([['unusable'], ['notValid']]);
     await openAuthLink(client, 'https://ponor.app/?code=good');
     expect(mockMarkUsed.mock.calls.map(([url]) => url)).toEqual(['https://ponor.app/?code=x', 'https://ponor.app/?error_code=otp_expired', 'https://ponor.app/?code=good']);
   });
@@ -1525,10 +1531,12 @@ describe('a link asked for with *Forgot password?*', () => {
   });
 
   // An error the server wrote into the address is read by the same rule as one it answers.
-  it('says to ask again whatever the address says went wrong', async () => {
+  // And never to sign in: this diver has no password to do it with.
+  it.each(['flow_state_not_found', 'otp_expired'])('says to ask again whatever the address says went wrong: %s', async (code) => {
     const { client } = fakeClient();
     await requestPasswordReset(client, 'jana@example.com');
-    expect(await openAuthLink(client, 'ponor://?error=server_error&error_code=flow_state_not_found')).toEqual({ kind: 'failed', message: linkExpired(), used: true });
+    expect(await openAuthLink(client, `ponor://?error=server_error&error_code=${code}`)).toEqual({ kind: 'failed', message: linkExpired(), used: true });
+    expect(mockLinkFailed.mock.calls).toEqual([['expired']]);
   });
 
   it('has run out when it comes too late, and says to ask again', async () => {
