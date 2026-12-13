@@ -56,13 +56,13 @@ All drawing tools live in the main checkout's git-ignored `.superpowers/kept/iss
 - [x] Write the harness, the converter, `kit37.py`, `splice37.py` and `KEPT.md`. Check the splice by replacing `s03` with itself: the output is byte-identical to the input.
 - [x] 03: the whole detail in dark English and light Czech, one tall frame each, and the ⋯ sheet in both themes for a dive without a profile.
 - [x] 04: the whole form in dark English and light Czech, with carried values, a focused field and a cleared Buddy.
-- [ ] The round: published 13 Dec, waiting for the owner's look.
+- [x] The round: published 13 Dec. The owner keeps the surface interval off the form.
 
 ### Task 2: Page B (strips 05 and 06)
 
-- [ ] 05: *Choose a site* and *Choose a centre* with a word typed, both themes, and the list before typing.
-- [ ] 06: edit the existing frames. *Choose on map* solid, the subtitle, *Who sees it* in the footer, *Not set*, and one new frame for *Did you mean …?*.
-- [ ] The round.
+- [x] 05: *Choose a site* and *Choose a centre* with a word typed, both themes, and the list before typing.
+- [x] 06: redrawn from the app, nine frames. *Choose on map* solid, the subtitle, *Who sees it* in the footer, *Not set*, and one new frame for *Did you mean …?*.
+- [ ] The round: published 13 Dec, waiting for the owner's look.
 
 ### Task 3: Page C (strips 09, 10 and 12)
 

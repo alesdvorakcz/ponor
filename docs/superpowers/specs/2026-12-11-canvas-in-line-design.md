@@ -202,6 +202,8 @@ The tab bar note covers every phone frame. The canvas draws the inverted pill, a
    - The "Dive site" kicker is **dropped**: a §10 line, and 12 is drawn without it.
 4. **Importing is deliberately not on +.** + stays one tap to a new dive. A file comes in through Settings › Data import, and a profile through a dive's ⋯ *Add profile* (#25). This gets a §10 line. Flow 02's first step is redrawn as built, and its pairing step names #100.
 
+5. **The surface interval stays on the dive's page** (2026-12-13, found while drawing 04). The designer's form showed it computed under the depth. The form holds only what the diver fills in. This gets a §10 line.
+
 ## The builder's calls, made in this session (check them)
 
 - **Measurements follow the build,** as on every board since #63. Frames are drawn on `styles.ts`'s numbers. A `styles.ts` comment naming the canvas counts as a record, since it went through a PR. Only a difference visible at a glance, side by side, with no record anywhere, goes to the owner.
