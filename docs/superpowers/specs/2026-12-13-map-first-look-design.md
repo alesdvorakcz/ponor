@@ -63,7 +63,7 @@ while the rule applies.
 
 ## Where it opens
 
-Decided once per mount, when the dives, the sites, the centres and the stored layers have been read. In order:
+Decided once per mount, when the dives, the sites and the stored layers have been read. In order:
 
 1. a focus, as today, always with room for its sheet, since every mark opens one now;
 2. the diver's own places, framed as today (`regionFor`), whichever layers are on;
@@ -86,14 +86,15 @@ sentences stand as today: everything off, or only *Your dives* on with nothing t
 
 ## The first download
 
-`cloud/catalogueDownload.ts` holds `{ running, failed }` outside React; the engine sets it through a dependency, so a test's
-engine stays silent. `running` is true from a cycle's start to its end. `failed` is set by a failed cycle and cleared by one
-that did not fail. `useCatalogueDownload()` joins it with the stored watermarks and answers one of:
+`cloud/catalogueDownload.ts` remembers outside React whether the last cycle failed; the engine says so through a dependency,
+so a test's engine stays silent. A finished cycle clears it, and so does a page that lands. Whether a cycle runs this very
+second is not kept: until the first download is over, one is running or about to. `useCatalogueDownload()` joins that with the
+stored watermarks and answers one of:
 
 | | |
 |---|---|
 | `done` | a guest's or an account's download has finished once, or the build has no backend |
-| `running` | none has finished, and a cycle runs or is about to |
+| `running` | none has finished, and the last cycle did not fail |
 | `failed` | none has finished, and the last cycle failed |
 
 While it is `running`, the line under the title says *Downloading dive sites and centres…*, and once some have landed
