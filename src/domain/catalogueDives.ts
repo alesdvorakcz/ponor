@@ -140,7 +140,7 @@ export function diveBelongsToCatalogueRow(
  * **It is a second reading of the rule above, never a second rule.** The tiers are that
  * function's, in its words: a dive that carries a non-empty id is filed under that id alone, so it
  * can never also be found by name; one without is filed under its folded snapshot when that is
- * not blank; a plan, an unreadable dive and an unreadable pairing are filed nowhere. A row with no
+ * not blank; an unreadable dive and an unreadable pairing are filed nowhere. A row with no
  * readable id gets nothing, and a row's name is folded the way the rule folds it. `divesOfRow`
  * hands the dives back in the order they were given — what filtering through the rule returns —
  * and `catalogueDives.test.ts` asks every row both ways on a logbook built to reach each tier.

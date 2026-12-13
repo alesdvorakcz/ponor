@@ -13,7 +13,7 @@ import { type Dive, type DiveCenter } from './types';
  * ── What is here, and what moved (M3f) ────────────────────────────────────────────────────
  *
  * The two-tier rule itself — an id decides on its own, an unpaired dive belongs by its folded
- * name, a plan is not a visit — is `diveBelongsToCatalogueRow` (domain/catalogueDives.ts), which
+ * name — is `diveBelongsToCatalogueRow` (domain/catalogueDives.ts), which
  * carries the whole of it and the argument for why it is not `siteIdentityOf`. **It moved when a
  * second catalogue table asked the same question**: a dive site's page (M3f) asks it of
  * `site_id`/`site_name` exactly as this asks it of `center_id`/`center_name`, and two copies of

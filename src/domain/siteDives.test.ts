@@ -8,7 +8,7 @@ import { divesAtSite, isDiveAtSite, siteDiveLookup } from './siteDives';
  * The rule itself is `diveBelongsToCatalogueRow`'s and is pinned in `catalogueDives.test.ts`;
  * what is asserted here is **the half this module owns — that it reads §6's site pair and only
  * that pair** — plus the two consequences a site's page turns on: the ordinary unpaired dive
- * belongs, and a plan does not.
+ * belongs, and so does one dated ahead (#40).
  *
  * The fixtures use the shape a real logbook holds: a dive that carries a `site_name` snapshot with
  * no `site_id`, which is every dive logged before M2o (§2.3).
