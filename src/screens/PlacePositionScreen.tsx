@@ -24,7 +24,7 @@ import { firstParam } from '../navigation/placePick';
 import { completePositionPick, forgetPositionPick, positionPickRequest, type PositionPickRequest } from '../navigation/positionPick';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenBottomInset, screenTopInset } from '../theme/styles';
+import { makeStyles, screenTopInset } from '../theme/styles';
 
 /**
  * **Where is the site? / Where is the centre?** (`/pick/position`, issue #30) — *Choose on map* on
@@ -244,7 +244,7 @@ function PlacingMap({
           action={t('placing.use')}
           onAction={use}
           disabled={!ready}
-          bottomInset={screenBottomInset(insets.bottom)}
+          bottomInset={insets.bottom}
         />
       </View>
     </View>

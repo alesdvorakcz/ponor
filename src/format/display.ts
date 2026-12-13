@@ -679,9 +679,9 @@ export function formatCreatePlaceMeta(kind: PlaceKind, signedIn: boolean): strin
 }
 
 /**
- * **What the catalogue knows about a site**, as one middot line under its name on the Map
- * tab's community layer — `"Croatia · shore · salt · 24 m"`, or null when the row carries
- * nothing but a name.
+ * **What the catalogue knows about a site**, as one middot line in a list of many —
+ * `"HR · Shore · Salt · 24.0 m"`, or null when the row carries nothing but a name. The Map's sheets
+ * have a line of their own, `formatSiteGlance` below (#158).
  *
  * Every element is one of this module's existing formatters (§4.1: a site's `entry` reads the
  * same word here as on the dive that was logged there), and every one of them is omitted when
@@ -694,10 +694,8 @@ export function formatCreatePlaceMeta(kind: PlaceKind, signedIn: boolean): strin
  * why it comes last and carries no `deepest` — that word belongs to `formatSiteSummary`, where
  * the figure really is the deepest of something.
  *
- * **Research's mark leads it** (#93, strip 5) — `unconfirmed · Croatia · Boat` — on the Map's sheet
- * for a place the diver dived and, through `formatSiteRow`, in the Sites directory: one word, from
- * `listMark`, so a grave says nothing outside its page. An undived place's mark on the Map opens the
- * page itself, which has the card.
+ * **Research's mark leads it** (#93, strip 5) — `unconfirmed · HR · Boat` — through `formatSiteRow`, in
+ * the Sites directory: one word, from `listMark`, so a grave says nothing outside its page.
  */
 export function formatSiteFacts(
   site: SiteFactsSource,
@@ -726,6 +724,50 @@ export function formatSiteFacts(
 
   return parts.length === 0 ? null : parts.join(METADATA_SEPARATOR);
 }
+
+type SiteGlanceSource = Pick<
+  DiveSite,
+  | 'country' | 'minDepthM' | 'maxDepthM' | 'siteTypes' | 'entry' | 'research' | 'notice'
+  | 'status' | 'rejectedAt' | 'createdBy' | 'dirty'
+>;
+
+/**
+ * **The one line about a site on the Map's sheets** (#158) — `Cyprus · 16–42 m · Wreck · Boat` — on
+ * the sheet of a place you have dived and of one you have not, so one site on one map has one line.
+ *
+ * `formatSiteFacts`' near-duplicate, and §4.1 asks what it answers differently: that one is a row in a
+ * list of hundreds, where a country is its code and the water is worth a word. This one stands alone
+ * under a name and is read to decide whether to open the page, so the country is named, the depth is
+ * the site's range, and the types come in. Both lead with the same two words (a state, a mark).
+ */
+export function formatSiteGlance(site: SiteGlanceSource, system: UnitSystem, viewer: PlaceViewer): string | null {
+  const mark = listMark(site);
+  return joinGlance([
+    formatPlaceStateWord(placeStateOf(site, viewer)),
+    mark === null ? null : formatMarkWord(mark),
+    formatRegionLine(site.country, null),
+    formatSiteRange(site.minDepthM, site.maxDepthM, 'depth', system),
+    formatPlaceTokens('siteTypes', site.siteTypes),
+    formatPlaceTokens('entry', site.entry),
+  ]);
+}
+
+/** **The same for a dive centre**: `Cyprus · Adonidos 13` (#158). */
+export function formatCenterGlance(
+  center: Pick<DiveCenter, 'country' | 'address' | 'status' | 'rejectedAt' | 'createdBy' | 'dirty'>,
+  viewer: PlaceViewer,
+): string | null {
+  return joinGlance([
+    formatPlaceStateWord(placeStateOf(center, viewer)),
+    formatRegionLine(center.country, null),
+    center.address?.trim() || null,
+  ]);
+}
+
+const joinGlance = (parts: readonly (string | null)[]): string | null => {
+  const said = parts.filter((part): part is string => part !== null);
+  return said.length === 0 ? null : said.join(METADATA_SEPARATOR);
+};
 
 /** Cylinder pressure, e.g. "208 bar" or "3016 psi" — whole units in both systems. */
 export function formatPressure(bar: number | null, system: UnitSystem): string | null {
@@ -1844,10 +1886,8 @@ export function formatCenterRow(
  * exactly the difference §6 draws between the two tables, and unifying them would mean picking one
  * table's facts for both.
  *
- * **The facts half is `formatSiteFacts` and is never re-listed here.** That function is the Map's
- * own line about a site, so a row in this directory and a place's card on the map cannot describe
- * one site in two vocabularies (§4.1) — what differs between the two surfaces is the diver's own
- * dive count, which a map sheet has its own better answer for.
+ * **The facts half is `formatSiteFacts` and is never re-listed here.** The Map's sheet says the same
+ * facts in a line for one place standing alone (`formatSiteGlance`), from the same words.
  *
  * **A site the diver has never dived shows no count, rather than `0 dives`** — this module's
  * standing rule (a figure with nothing behind it is omitted, never drawn as a placeholder) doing

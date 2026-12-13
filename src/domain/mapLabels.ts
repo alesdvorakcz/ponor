@@ -1,4 +1,4 @@
-import { type MapPoint, type MapRegion } from './mapSites';
+import { nearestLongitude, type MapPoint, type MapRegion } from './mapSites';
 
 /**
  * ── Which marks on the map carry their name, and on which side (issue #84) ─────────────────
@@ -117,13 +117,16 @@ export function mercatorY(latitude: number): number {
  * region onto the map's whole height spread the marks apart vertically, and a name was placed over
  * a mark it judged to be clear of. A region the map itself reported already has the view's shape,
  * so both scales agree and the fit changes nothing.
+ *
+ * **The short way round the world**: −179.98 is just across 180° from a camera at 179.95, not a world
+ * away from it, and a map draws it there (review of PR #187).
  */
 export function projectPoint(point: MapPoint, region: MapRegion, size: MapSize): { x: number; y: number } {
   const toX = (longitude: number) => (longitude * Math.PI) / 180;
   const ySpan = mercatorY(region.latitude + region.latitudeDelta / 2) - mercatorY(region.latitude - region.latitudeDelta / 2);
   const scale = Math.min(size.width / toX(region.longitudeDelta), size.height / ySpan);
   return {
-    x: size.width / 2 + (toX(point.longitude) - toX(region.longitude)) * scale,
+    x: size.width / 2 + (toX(nearestLongitude(point.longitude, region.longitude)) - toX(region.longitude)) * scale,
     y: size.height / 2 - (mercatorY(point.latitude) - mercatorY(region.latitude)) * scale,
   };
 }
@@ -186,6 +189,31 @@ export function markAtPress(
     if (side !== undefined && inside(labelRect(at, side, c, metrics))) return c.id;
   }
   return null;
+}
+
+/**
+ * **Which mark a press was meant for**, when it is known to have landed on one: the mark or the name it
+ * is on (`markAtPress`), else the nearest. For the browser's map, where a mark answers over the whole
+ * square it is drawn in and the squares of two marks close together overlap (#158).
+ */
+export function markMeant(
+  pressed: MapPoint,
+  candidates: readonly LabelCandidate[],
+  placed: ReadonlyMap<string, LabelSide>,
+  region: MapRegion,
+  size: MapSize,
+  metrics: Pick<LabelMetrics, 'height' | 'gap'>,
+): string | null {
+  const on = markAtPress(pressed, candidates, placed, region, size, metrics);
+  if (on !== null || size.width <= 0 || size.height <= 0) return on;
+  const p = projectPoint(pressed, region, size);
+  let nearest: { id: string; away: number } | null = null;
+  for (const c of candidates) {
+    const at = projectPoint(c.point, region, size);
+    const away = Math.hypot(at.x - p.x, at.y - p.y);
+    if (nearest === null || away < nearest.away) nearest = { id: c.id, away };
+  }
+  return nearest?.id ?? null;
 }
 
 /**

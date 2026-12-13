@@ -1,4 +1,5 @@
 import { diveSiteLabel } from '../format/display';
+import { distanceKm } from './geo';
 import { catalogueSiteIdentity } from './siteIdentity';
 import { type Dive } from './types';
 
@@ -325,9 +326,8 @@ export function waterTempRange(dives: readonly Dive[]): WaterTempRange | null {
 /**
  * **The rectangle that frames a set of pins**, or `null` when there are none to frame.
  *
- * Null rather than a default region, and that is §1 rather than tidiness: a map opened at some
- * invented centre is a screen showing a place the diver has never been, presented exactly like
- * a screen showing places they have. The caller draws its empty state instead.
+ * Null rather than a default region: what a map without a pin to frame shows is the caller's to say.
+ * The Map tab has an answer since #158 (`domain/mapOpening.ts`), and a picker has its own.
  *
  * **Longitude is wrapped and latitude is not**, which is the only interesting line in here. A
  * logbook spanning Fiji and Hawaii holds −179 and +179, and the naive `max − min` reads that as
@@ -402,6 +402,11 @@ export function normaliseLongitude(longitude: number): number {
   return (((longitude + 180) % 360) + 360) % 360 - 180;
 }
 
+/** The same meridian named the way that is nearest to another: −179.98 beside 179.95 is 180.02. */
+export function nearestLongitude(longitude: number, around: number): number {
+  return around + normaliseLongitude(longitude - around);
+}
+
 /**
  * **A region as the map reported it settling, with its width the way round the map shows it**
  * (review of PR #124). react-native-maps on Android reports a region's longitude span as its
@@ -454,6 +459,10 @@ export function regionContains(region: MapRegion, point: MapPoint): boolean {
   return Math.abs(normaliseLongitude(point.longitude - region.longitude)) <= halfLongitude;
 }
 
+/** How many of the nearest marks a map reaches for, around a diver (`aroundRegion`) and for a kind
+ * switched on (`refitRegion`): enough to choose from, few enough to stay near. */
+export const NEAREST_MARKS = 10;
+
 /**
  * **Where the camera must go when a filter has just been switched ON, or `null` to leave it
  * exactly where it is** (M3l, DESIGN.md §3).
@@ -490,25 +499,32 @@ export function regionContains(region: MapRegion, point: MapPoint): boolean {
  *
  * ── Where it moves to ─────────────────────────────────────────────────────────────────────
  *
- * **`regionFor` over everything drawn — the same rule that framed the map on first load**, not a
- * new one and not a frame around the arriving kind alone. Framing only the arrival would carry the
- * diver away from their own dives to somewhere they did not ask to be; framing the lot is the one
- * answer under which *nothing that is drawn is off-frame*, which is the property the defect broke.
- * The cost is stated rather than hidden: a catalogue row on the other side of the world zooms the
- * map out until every mark is a speck. That is still strictly more than the screen said before,
- * and the alternative is a header counting rows the map refuses to show.
+ * **As far as the ten nearest of what arrived, with the middle of the map kept in view.** The map
+ * opens out from where the diver is reading it, no further than it must, and it never comes closer than
+ * it was. It used to frame
+ * everything drawn, so that nothing on the map was off it; since #158 the whole catalogue is among what
+ * is drawn, and that frame was the world at every such switch, whatever had been pressed (review of PR
+ * #187).
  *
  * `camera` may be `null` — a map that has not reported a region yet, which includes the frame
  * where one is drawn for the first time. Nothing is refitted then, and nothing needs to be: a map
- * that has just mounted opened on `regionFor` already.
+ * that has just mounted stands where it was told to open.
  */
-export function refitRegion(
-  camera: MapRegion | null,
-  arriving: readonly MapPoint[],
-  drawn: readonly MapPoint[],
-): MapRegion | null {
+export function refitRegion(camera: MapRegion | null, arriving: readonly MapPoint[]): MapRegion | null {
   if (camera === null) return null;
   if (arriving.length === 0) return null;
   if (arriving.some((point) => regionContains(camera, point))) return null;
-  return regionFor(drawn);
+  const nearest = arriving
+    .map((point) => ({ point, away: distanceKm(camera, point) }))
+    .sort((a, b) => a.away - b.away)
+    .slice(0, NEAREST_MARKS)
+    .map(({ point }) => point);
+  // Never null: `regionFor` refuses only an empty list.
+  const reached = regionFor([camera, ...nearest]) as MapRegion;
+  const toPole = 2 * (90 - Math.abs(reached.latitude));
+  return {
+    ...reached,
+    latitudeDelta: Math.max(reached.latitudeDelta, Math.min(camera.latitudeDelta, toPole)),
+    longitudeDelta: Math.max(reached.longitudeDelta, camera.longitudeDelta),
+  };
 }

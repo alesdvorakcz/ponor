@@ -386,6 +386,43 @@ export async function setRailFolded(db: Db, folded: boolean): Promise<void> {
 }
 
 /**
+ * **Which kinds of mark the Map tab shows on this device** (#158): the diver's own choice, kept from
+ * one start of the app to the next. A view of this screen, like the folded rail, so it never syncs and
+ * a sign-out keeps it.
+ *
+ * One row holding a list, for the reason `form_groups_open` gives. What the words mean is the map's
+ * business (`MAP_MARK_KINDS`, components/mapMarks.tsx): this keeps a word a newer build wrote, and the
+ * screen drops what it cannot draw.
+ */
+const MAP_LAYERS_KEY = 'map_layers';
+
+export function mapLayersQuery(db: Db) {
+  return db.select().from(settings).where(eq(settings.key, MAP_LAYERS_KEY));
+}
+
+/**
+ * The chosen kinds, or **null for nobody has chosen**, which is not an empty list: that one is a diver
+ * who switched everything off. An unreadable row is null too, so a broken one shows the whole map
+ * rather than none of it.
+ */
+export function readMapLayers(rows: unknown[]): readonly string[] | null {
+  const row = Array.isArray(rows) ? rows.at(0) : undefined;
+  const value = row !== null && typeof row === 'object' ? (row as { value?: unknown }).value : undefined;
+  if (typeof value !== 'string') return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((kind): kind is string => typeof kind === 'string') : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setMapLayers(db: Db, kinds: readonly string[]): Promise<void> {
+  const value = JSON.stringify(kinds);
+  await db.insert(settings).values({ key: MAP_LAYERS_KEY, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+}
+
+/**
  * Records the diver's unit system. Written for the Settings screen (§3), which is the only
  * thing that ever changes it — the value has no other producer, and putting the key and
  * the upsert here rather than in that screen is what keeps `readUnitSystem` above the only

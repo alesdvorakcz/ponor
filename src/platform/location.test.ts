@@ -4,6 +4,8 @@ import {
   COARSEST_USABLE_ALTITUDE_ACCURACY_M,
   COARSEST_USABLE_FIX_M,
   currentPosition,
+  GRANTED_POSITION_TIMEOUT_MS,
+  grantedPosition,
   POSITION_ACCURACY,
   POSITION_REFUSALS,
   POSITION_TIMEOUT_MS,
@@ -350,5 +352,64 @@ describe('a rough position for Near me', () => {
   it('reports coordinates that are not numbers as a failure', async () => {
     mockFix.mockResolvedValue(fixAt(Number.NaN, 16.18));
     expect(await roughPosition()).toEqual({ found: false, reason: 'failed' });
+  });
+});
+
+/**
+ * **The Map tab's own question: where is the diver, if we may already know** (#158). Opening a map is
+ * not a press on anything about location, so this must never be what spends iOS's one sheet (§3, M2m).
+ */
+describe('a position nobody asked for', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockStanding.mockResolvedValue('granted');
+    mockLastKnown.mockResolvedValue(null);
+    mockFix.mockResolvedValue(fixAt(50.087, 14.42));
+  });
+  afterEach(() => {
+    expect(mockRequest).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
+  it.each(['denied', 'undetermined', 'servicesOff', 'unknown'])('is nothing while access is %s, and the device is not touched', async (standing) => {
+    mockStanding.mockResolvedValue(standing);
+    expect(await grantedPosition()).toBeNull();
+    expect(mockLastKnown).not.toHaveBeenCalled();
+    expect(mockFix).not.toHaveBeenCalled();
+  });
+
+  it('is the last known one when it is recent', async () => {
+    mockLastKnown.mockResolvedValue(fixAt(27.26, 33.82));
+    expect(await grantedPosition()).toEqual({ latitude: 27.26, longitude: 33.82 });
+    expect(mockLastKnown).toHaveBeenCalledWith({ maxAge: ROUGH_POSITION_MAX_AGE_MS });
+    expect(mockFix).not.toHaveBeenCalled();
+  });
+
+  it('is a rough fix when there is none', async () => {
+    expect(await grantedPosition()).toEqual({ latitude: 50.087, longitude: 14.42 });
+    // Android would otherwise raise a dialog of its own about location accuracy.
+    expect(mockFix).toHaveBeenCalledWith({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false });
+  });
+
+  it.each([
+    ['the permission read', () => mockStanding.mockReturnValue(new Promise(() => {}))],
+    ['the fix', () => mockFix.mockReturnValue(new Promise(() => {}))],
+  ])('is nothing two seconds after the map began to wait for %s', async (_what, hang) => {
+    jest.useFakeTimers();
+    hang();
+    let answer: unknown = 'waiting';
+    void grantedPosition().then((said) => (answer = said));
+    await jest.advanceTimersByTimeAsync(1_999);
+    expect(answer).toBe('waiting');
+    await jest.advanceTimersByTimeAsync(1);
+    expect(answer).toBeNull();
+    expect(GRANTED_POSITION_TIMEOUT_MS).toBe(2_000);
+  });
+
+  it('is nothing when the device throws or answers nonsense', async () => {
+    mockFix.mockRejectedValue(new Error('location unavailable'));
+    expect(await grantedPosition()).toBeNull();
+    mockFix.mockResolvedValue(fixAt(Number.NaN, 14.42));
+    expect(await grantedPosition()).toBeNull();
   });
 });

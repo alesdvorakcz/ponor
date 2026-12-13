@@ -1,3 +1,4 @@
+import { type MapSize } from './mapLabels';
 import { groupDivesByPlace, pointOf, regionFor, type MapPoint, type MapRegion } from './mapSites';
 import { catalogueSiteIdentity } from './siteIdentity';
 import { type Dive, type DiveCenter, type DiveSite } from './types';
@@ -139,7 +140,7 @@ export function focusTarget(focus: MapFocus, sources: FocusSources): FocusTarget
 }
 
 /**
- * **How far south of the place the camera sits when a sheet will open over the map**, as a
+ * **How far south of the place the camera sits, under the sheet that opens over the map**, as a
  * fraction of the region's height.
  *
  * The place's sheet covers the bottom of the map (`mapSheet`, theme/styles.ts: up to half of the
@@ -157,22 +158,48 @@ const SHEET_CLEARANCE = 0.25;
 
 /**
  * **Where a focused map opens**: the place at the zoom the map already gives a single mark, and
- * clear of the sheet when one will open.
+ * clear of its sheet.
  *
  * The zoom is `regionFor`'s for one point rather than a constant of its own — about 2.2 km, "a
  * dive site with its shoreline" (`MIN_REGION_DELTA`). A second number for "a sensible zoom on one
  * place" would be the same judgement written twice, and the Map tab opening on a logbook of one
  * dive already makes it.
  *
- * `opensSheet` is the screen's answer rather than this module's, because which marks open a sheet
- * is `MapScreen`'s rule (a catalogue row goes to its page; your own dives open a sheet).
+ * Every mark opens a sheet since #158, so the room for one is always kept.
  */
-export function focusRegion(point: MapPoint, opensSheet: boolean): MapRegion {
+export function focusRegion(point: MapPoint): MapRegion {
   // One point always frames: `regionFor` returns null only for none.
   const framed = regionFor([point]) as MapRegion;
-  if (!opensSheet) return framed;
   // **Never south of the pole** (#27's review): a place within a quarter-span of it would put the
   // centre below −90°, which MapKit rejects as an invalid region rather than clamping. At the pole
   // itself the region is `regionFor`'s own for that point, as on the Map tab.
   return { ...framed, latitude: Math.max(-90, framed.latitude - framed.latitudeDelta * SHEET_CLEARANCE) };
+}
+
+/** What stands over the bottom of a map: how far it reaches up from the map's bottom edge, and
+ * between which two points across. The phone's sheet is the whole width; a wide window's card is not. */
+export interface Covered {
+  height: number;
+  left: number;
+  right: number;
+}
+
+/** How far above the cover a mark's middle is put, in points: its halo, and air. */
+const CLEARANCE = 44;
+
+/**
+ * **How far up a mark has to go to stand clear of what covers it**, in points (#158): no further than it
+ * must, because the diver pressed a mark they could see and the map around it should stay the one they
+ * were reading. 0 for a mark that stands clear, for one beside a card, and on a map that has not been
+ * laid out. `at` is where the map itself says the mark is, on both platforms.
+ *
+ * **And 0 for a mark that is not on the map**, give or take its own halo: a sheet hides nothing there, and
+ * a map is never flown somewhere else by one (review of PR #187).
+ */
+export function riseFor(at: { x: number; y: number }, size: MapSize, covered: Covered): number {
+  if (size.width <= 0 || size.height <= 0) return 0;
+  const halo = CLEARANCE / 2;
+  if (at.x < -halo || at.x > size.width + halo || at.y > size.height + halo) return 0;
+  if (at.x < covered.left - halo || at.x > covered.right + halo) return 0;
+  return Math.max(0, at.y - (size.height - covered.height - CLEARANCE));
 }

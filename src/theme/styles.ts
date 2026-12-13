@@ -155,6 +155,17 @@ export function screenBottomInset(safeAreaBottom: number): number {
 }
 
 /**
+ * **The same clearance for a sheet or a card that stands on a map's bottom edge** (#158): the Map's
+ * place sheet and the pickers' card. Where the device reports anything there, a tab bar, a home
+ * indicator or a gesture strip, they clear it as every screen does. Where it reports nothing, in a
+ * browser above all, whose tab bar is below the map and not over it, they end at their own `gap`: the
+ * floor above is air under a page's last line, and on a sheet it is an empty strip taken from the map.
+ */
+export function sheetBottomInset(safeAreaBottom: number, gap: number): number {
+  return safeAreaBottom > 0 ? screenBottomInset(safeAreaBottom) : gap;
+}
+
+/**
  * **The bottom clearance for a control the keyboard lifts** (M3m) — `SearchScreen`'s dock and
  * `DiveFormScreen`'s save footer, which are the same object seen twice: anchored to the bottom
  * of the screen, in flow, under a `KeyboardAvoidingView` that raises them with the keys.
@@ -349,6 +360,9 @@ export const MAP_DOT = 15;
 export const MAP_COUNT = 21;
 /** A dive centre: a small square carrying the shop glyph. */
 export const MAP_SQUARE = 20;
+
+/** How far a wide window's card stands from the map's corner (#143); the map is told what the card covers (#158). */
+export const MAP_CARD_INSET = 24;
 
 /** The explanation sheet (#46): its body scrolls past this share of the window's height, and a
  * wave step's drawing beside its sentence is this size. */
@@ -2415,6 +2429,9 @@ function build(scheme: ColorScheme) {
       paddingRight: MAP_HEADER_TRAILING_INSET,
       paddingBottom: 8,
     },
+    // The same line's room when there is nothing to say in it (#158): the ways to the lists stand under
+    // it, and without it they rise into the filter button, which floats beside the title.
+    mapSummaryRoom: { height: 23 },
     // ── The map's marks (issue #84, the owner's pick D) ────────────────────────────────────
     //
     // **Ink only**, as everywhere else in Ponor (§0.1): `fg` and `surface`, one way round or the
@@ -2655,14 +2672,21 @@ function build(scheme: ColorScheme) {
     // ── The filter's glyphs: each kind's own mark, small (issue #84) ──
     // Drawn in the capsule's ink, which inverts with the switch: the `On` styles are the same
     // shapes in `actionFg` on `action`, for a switch that is on.
-    // Your sites' is the map's own count pill (`mapCount`, `mapCountLabel`), figure and all, as
-    // #84's pick D draws it; on, the pill is `actionFg` in an `action` ring, its figure `action`.
+    // Your sites' is the map's own pill (`mapCount`) with Ponor's mark in it, the Dives tab's
+    // picture (#158): #84 drew a figure there, and it read as a count that matched nothing. On, the
+    // pill is `actionFg` in an `action` ring, its mark `action`.
     mapKindMineOn: {
       backgroundColor: theme.actionFg,
       borderColor: theme.action,
     },
-    mapKindMineFigureOn: {
-      color: theme.action,
+    // The mark's own proportions, 360 × 209 (`emptyMark`'s note says why both are stated).
+    mapKindMark: {
+      width: 14,
+      height: (14 * 209) / 360,
+      tintColor: theme.surface,
+    },
+    mapKindMarkOn: {
+      tintColor: theme.action,
     },
     mapKindDot: {
       width: 15,
@@ -2739,9 +2763,9 @@ function build(scheme: ColorScheme) {
     // The same sheet beside the rail (#143): a card in the corner, as wide as the list of dives it
     // holds, with the map in sight on every side of it.
     mapCardPlace: {
-      left: 24,
+      left: MAP_CARD_INSET,
       right: 'auto',
-      bottom: 24,
+      bottom: MAP_CARD_INSET,
       width: LIST_WIDTH,
       // Under the map's own head, its title and its count: in a low window the card gives way to them.
       top: 72,
@@ -2790,15 +2814,29 @@ function build(scheme: ColorScheme) {
       paddingHorizontal: CONTENT_INSET,
       paddingBottom: 8,
     },
-    // What the catalogue knows about a community site — `formatSiteFacts`. Archivo rather than
-    // mono: §0.2 splits the two faces on content, and "Croatia · shore · salt" is a list of
-    // names with one figure in it rather than a line of figures.
+    // What the catalogue knows about the place, under the figures of the diver's own dives there —
+    // `formatSiteGlance`. Archivo rather than mono: §0.2 splits the two faces on content, and
+    // "Croatia · 34 m · Boat" is a list of names with one figure in it rather than a line of figures.
+    // With no figures above it the line takes their place and their face (#158, the board's).
     mapSheetFacts: {
       fontFamily: fonts.sans,
       fontSize: 14,
       color: theme.fgMuted,
       paddingHorizontal: CONTENT_INSET,
       paddingBottom: 12,
+    },
+    // The first lines of what a place is (#158), in the description's own measure
+    // (`catalogueDescription`). Margins rather than padding: text cut at three lines shows a sliver of
+    // the fourth in its own padding. It gives way before the way to the page does, at large text sizes.
+    mapSheetText: {
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      lineHeight: 21,
+      color: theme.fg,
+      flexShrink: 1,
+      marginHorizontal: CONTENT_INSET,
+      marginTop: 2,
+      marginBottom: 6,
     },
     // **What the Map tab says when a filter the diver switched on could not be read, and there
     // is still a map to draw** (M3e). `noticeBanner`'s shape, the same card the reorder, the
@@ -2834,8 +2872,8 @@ function build(scheme: ColorScheme) {
     // A row since #5, so the line-size › or ↗ can follow the words (`MapPill`'s `mark`).
     mapDirectoryActionPill: { ...actionPill, flexDirection: 'row', alignItems: 'center' },
     mapDirectoryActionLabel: actionPillLabel,
-    // **The way from a place's sheet to that place's page** (M3f), drawn only where the catalogue
-    // knows the place the sheet is about. Same object as the two above, one screen region down:
+    // **The way from a place's sheet to that place's page** (M3f; every sheet's since #158), drawn only
+    // where the catalogue knows the place the sheet is about. Same object as the two above, one screen region down:
     // the sheet's own card rather than the header row, so it takes the sheet's padding instead of
     // the content inset.
     //
@@ -2855,7 +2893,7 @@ function build(scheme: ColorScheme) {
     mapSheetActionPill: actionPill,
     mapSheetActionLabel: actionPillLabel,
     // The dive rows inside the sheet. Its bottom padding is composed at the call site from
-    // `screenBottomInset` (this module's own owner of "how far above the bottom edge content
+    // `sheetBottomInset` (this module's own owner of "how far above the bottom edge content
     // may end"), because the sheet's own bottom edge is the display's and the tab bar is in
     // front of it — the exact defect that constant was written for, arriving on a second
     // screen.

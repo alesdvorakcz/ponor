@@ -545,8 +545,8 @@ describe('refitRegion', () => {
    * rather than as equality to some expected region, because what was broken is that the arriving
    * marks were not on screen, not that any particular numbers were computed.
    */
-  it('frames everything drawn when the arriving kind is nowhere in view', () => {
-    const target = refitRegion(SPLIT, [hvar, vis], [dive, hvar, vis]);
+  it('reaches the arriving kind when it is nowhere in view, and keeps where the map was', () => {
+    const target = refitRegion(SPLIT, [hvar, vis]);
     expect(target).not.toBeNull();
     for (const point of [dive, hvar, vis]) {
       expect(regionContains(target as MapRegion, point)).toBe(true);
@@ -560,35 +560,59 @@ describe('refitRegion', () => {
   // job without help.
   it('leaves the camera alone when the arriving kind is already in view', () => {
     const nearby: MapPoint = { latitude: 43.51, longitude: 16.441 };
-    expect(refitRegion(SPLIT, [nearby, hvar], [dive, nearby, hvar])).toBeNull();
+    expect(refitRegion(SPLIT, [nearby, hvar])).toBeNull();
   });
 
   // **The other half: not only on "empty".** The map was full of the diver's own dives the whole
   // time the defect was happening, so a rule that waited for an empty map would never have fired.
   it('refits even though the map is full of another kind’s marks', () => {
-    const target = refitRegion(SPLIT, [hvar], [dive, hvar]);
+    const target = refitRegion(SPLIT, [hvar]);
     expect(target).not.toBeNull();
     expect(regionContains(target as MapRegion, hvar)).toBe(true);
   });
 
   // **Switching a kind OFF refits nothing**, which the caller says by handing no arrivals: there
   // is nothing new to bring into view, and moving the map because something disappeared would be
-  // gratuitous. Note the drawn set has changed and the camera still must not.
-  it('never moves for a kind that has just been switched off', () => {
-    expect(refitRegion(SPLIT, [], [dive])).toBeNull();
-    expect(refitRegion(SPLIT, [], [hvar, vis])).toBeNull();
-  });
-
+  // gratuitous.
   // §1's never-block: a kind switched on with no rows, or with rows that carry no pins, has its
   // own sentence on the screen. Refitting there would be a camera framing nothing.
-  it('never moves for a kind that arrived with no marks at all', () => {
-    expect(refitRegion(SPLIT, [], [dive])).toBeNull();
+  it('never moves for a kind that was switched off, or arrived with no marks at all', () => {
+    expect(refitRegion(SPLIT, [])).toBeNull();
   });
 
-  // A map that has not reported a region yet has just opened on `regionFor`, so it is already
-  // framing everything there is to frame.
+  // Review of PR #187: with the whole catalogue on, a frame around everything drawn was the world at
+  // every such switch.
+  it('reaches the ten nearest of them, and none of the rest', () => {
+    const near = Array.from({ length: 10 }, (_, i) => ({ latitude: 43.2, longitude: 16 + i / 10 }));
+    const maldives = { latitude: 4.2, longitude: 73.5 };
+    const target = refitRegion(SPLIT, [maldives, ...near]) as MapRegion;
+    for (const point of near) expect(regionContains(target, point)).toBe(true);
+    expect(regionContains(target, maldives)).toBe(false);
+  });
+
+  // Round 2 of the same review: marks just past the edge of a wide view framed a narrower one.
+  it('never comes closer than the map already was, nor asks for a view past a pole', () => {
+    const wide: MapRegion = { latitude: 30, longitude: 10, latitudeDelta: 50, longitudeDelta: 40 };
+    const row = Array.from({ length: 10 }, (_, i) => ({ latitude: 28 + i / 2, longitude: 30.5 }));
+    const target = refitRegion(wide, row) as MapRegion;
+    expect(target.longitudeDelta).toBe(40);
+    expect(target.latitudeDelta).toBe(50);
+    for (const point of row) expect(regionContains(target, point)).toBe(true);
+
+    const north = refitRegion({ latitude: 70, longitude: 10, latitudeDelta: 38, longitudeDelta: 40 }, [{ latitude: 78, longitude: 40 }]) as MapRegion;
+    expect(north.latitude + north.latitudeDelta / 2).toBeLessThanOrEqual(90);
+  });
+
+  it('reaches across 180°', () => {
+    const fiji: MapRegion = { latitude: -16.8, longitude: 179.95, latitudeDelta: 0.1, longitudeDelta: 0.1 };
+    const target = refitRegion(fiji, [{ latitude: -16.9, longitude: -179.6 }]) as MapRegion;
+    expect(regionContains(target, { latitude: -16.9, longitude: -179.6 })).toBe(true);
+    expect(target.longitudeDelta).toBeLessThan(2);
+  });
+
+  // A map that has not reported a region yet has just opened where it was told to.
   it('never moves a map that has not said where it is', () => {
-    expect(refitRegion(null, [hvar], [dive, hvar])).toBeNull();
+    expect(refitRegion(null, [hvar])).toBeNull();
   });
 });
 

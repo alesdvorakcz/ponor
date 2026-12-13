@@ -2,8 +2,11 @@ import { Pressable, Text, View } from 'react-native';
 
 import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
-import { makeStyles } from '../theme/styles';
+import { makeStyles, sheetBottomInset } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+
+/** Under the button where the device has nothing there: the same as beside it. */
+const FOOT = 16;
 
 /**
  * **The card a pick on a map stands on** (issue #30): the place's name, its line, and one action —
@@ -17,7 +20,7 @@ import { type ColorScheme } from '../theme/tokens';
  * action while the map is too far out to keep the point (`preciseEnough`, domain/pickerMap.ts):
  * dimmed rather than hidden, so the diver sees what the button will do once they zoom in.
  *
- * It stands on the map's bottom edge with the safe area under it (`bottomInset`), absolutely, so
+ * It stands on the map's bottom edge, clear of the device's safe area (`bottomInset`), absolutely, so
  * the map keeps its size when the card comes and goes — a map that shrank under a card would move
  * every mark on it.
  */
@@ -42,7 +45,7 @@ export function MapPickCard({
 }) {
   const styles = makeStyles(scheme);
   return (
-    <View style={[styles.mapPickCard, { paddingBottom: bottomInset }]}>
+    <View style={[styles.mapPickCard, { paddingBottom: sheetBottomInset(bottomInset, FOOT) }]}>
       <View style={styles.mapPickCardHead}>
         <View style={styles.mapPickCardText}>
           <Text style={styles.mapPickCardName}>{name}</Text>

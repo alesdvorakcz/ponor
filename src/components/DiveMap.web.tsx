@@ -4,9 +4,10 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, us
 import { createPortal } from 'react-dom';
 import { Text, View } from 'react-native';
 
-import { markAtPress, type MapSize } from '../domain/mapLabels';
+import { riseFor } from '../domain/mapFocus';
+import { markAtPress, markMeant, type MapSize } from '../domain/mapLabels';
 import { t } from '../i18n';
-import { normaliseLongitude, settledRegion, type MapPoint, type MapRegion } from '../domain/mapSites';
+import { nearestLongitude, normaliseLongitude, settledRegion, type MapPoint, type MapRegion } from '../domain/mapSites';
 import { makeStyles, MAP_LABEL_METRICS } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { DroppedPinDrawing } from './DroppedPin';
@@ -20,6 +21,7 @@ import {
   useMarkLayout,
   type DiveMapHandle,
   type DiveMapProps,
+  type MapMark,
 } from './mapMarks';
 import type { DiveMap as NativeDiveMap } from './DiveMap';
 
@@ -109,7 +111,7 @@ const PRESS_SLOP = 4;
  *  · **Points of interest are hidden**, as the phone hides Apple's (`showsPointsOfInterests`).
  */
 export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
-  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation, onPressMap, pin },
+  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation, onPressMap, pin, centresWait },
   handle,
 ) {
   const styles = makeStyles(scheme);
@@ -120,7 +122,10 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
   const [canDraw] = useState(drawsWebGL2);
   const [camera, setCamera] = useState<MapRegion>(region);
   const [size, setSize] = useState<MapSize>({ width: 0, height: 0 });
-  const { drawn, candidates, sides } = useMarkLayout(marks, selected, camera, size);
+  const { drawn, candidates, sides } = useMarkLayout(marks, selected, camera, size, centresWait);
+
+  // Lets go of a press on the map that is waiting out a double click, once there is a map to press.
+  const stopWaiting = useRef<() => void>(() => {});
 
   /**
    * **What the map's own listeners read**, kept current every render. MapLibre's listeners are
@@ -133,14 +138,26 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
 
   useImperativeHandle(
     handle,
-    () => ({
-      moveTo: (to) => {
+    () => {
+      const moveTo = (to: MapRegion) => {
         // The names are placed against where the camera is going, at once — the map's own report
         // arrives only when the flight ends, as on the phone (issue #84).
         setCamera(to);
         map?.fitBounds(boundsOf(to), { padding: 0, duration: REFIT_MS });
-      },
-    }),
+      };
+      return {
+        moveTo,
+        // **In the map's own pixels**, as the phone's: the region it reports has the middle of its
+        // latitudes in it, not the latitude of its middle, and zoomed out to a continent the two are a
+        // hundred pixels apart.
+        reveal: (point, covered) => {
+          if (map === null) return;
+          const at = map.project([nearestLongitude(point.longitude, map.getCenter().lng), point.latitude]);
+          const up = riseFor(at, latest.current.size, covered);
+          if (up > 0) map.panBy([0, up], { duration: REFIT_MS });
+        },
+      };
+    },
     [map],
   );
 
@@ -218,6 +235,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
       }, DOUBLE_CLICK_MS);
     });
     made.on('dblclick', cancelPress);
+    stopWaiting.current = cancelPress;
     setMap(made);
     return () => {
       cancelPress();
@@ -247,6 +265,16 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
     );
   }
 
+  // The browser gives a press to the square on top, so two marks close together are told apart here.
+  // A press with no place of its own, from a keyboard or a screen reader, is for the mark it named.
+  const pressMark = (mark: MapMark, at: MapPoint | null) => {
+    // A press on the map just before this one is still waiting out a double click, and would close the
+    // sheet this one opens.
+    stopWaiting.current();
+    const meant = at === null ? null : markMeant(at, candidates, sides, camera, size, MAP_LABEL_METRICS);
+    onSelect(drawn.find((m) => `${m.kind}:${m.key}` === meant) ?? mark);
+  };
+
   return (
     <View style={styles.mapSurface}>
       <div ref={container} style={FILL} />
@@ -258,7 +286,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
             point={mark.point}
             z={MARK_Z[mark.kind]}
             label={mark.label}
-            onPress={() => onSelect(mark)}
+            onPress={(at) => pressMark(mark, at)}
           >
             <MarkDrawing
               mark={mark}
@@ -347,7 +375,8 @@ function hidePointsOfInterest(map: MapLibreMap): void {
  *
  * `label` makes it a mark: a button a keyboard reaches and a screen reader names, pressed by a
  * click or by Enter or Space. A press is the mark's, never the map's, so it goes no further; a
- * press that dragged the map is not a press. Without a label it is the pin or the diver's dot:
+ * press that dragged the map is not a press. `onPress` is told where a pointer pressed, and null for a
+ * press made without one. Without a label it is the pin or the diver's dot:
  * hidden from assistive technology, and a press on it does nothing, as on the phone.
  */
 function WebMarker({
@@ -362,7 +391,7 @@ function WebMarker({
   point: MapPoint;
   z: number;
   label: string | null;
-  onPress?: () => void;
+  onPress?: (at: MapPoint | null) => void;
   children: ReactNode;
 }) {
   const [element] = useState(() => document.createElement('div'));
@@ -416,13 +445,18 @@ function WebMarker({
       event.stopPropagation();
       const dragged = down !== null && Math.hypot(event.clientX - down.x, event.clientY - down.y) > PRESS_SLOP;
       down = null;
-      if (!dragged) press.current?.();
+      if (dragged) return;
+      // `detail` counts a pointer's clicks and is 0 for one a screen reader made.
+      if (event.detail === 0) return press.current?.(null);
+      const box = map.getContainer().getBoundingClientRect();
+      const at = map.unproject([event.clientX - box.left, event.clientY - box.top]);
+      press.current?.({ latitude: at.lat, longitude: normaliseLongitude(at.lng) });
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       event.preventDefault();
       event.stopPropagation();
-      press.current?.();
+      press.current?.(null);
     };
     element.addEventListener('pointerdown', onDown);
     element.addEventListener('click', onClick);
@@ -432,7 +466,7 @@ function WebMarker({
       element.removeEventListener('click', onClick);
       element.removeEventListener('keydown', onKey);
     };
-  }, [element]);
+  }, [map, element]);
 
   return createPortal(children, element);
 }

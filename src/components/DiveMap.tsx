@@ -2,8 +2,9 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import MapView, { Marker } from 'react-native-maps';
 import { Platform, View } from 'react-native';
 
+import { riseFor, type Covered } from '../domain/mapFocus';
 import { markAtPress, type LabelSide, type MapSize } from '../domain/mapLabels';
-import { settledRegion, type MapRegion } from '../domain/mapSites';
+import { settledRegion, type MapPoint, type MapRegion } from '../domain/mapSites';
 import { makeStyles, MAP_LABEL_METRICS } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { DroppedPinDrawing } from './DroppedPin';
@@ -149,16 +150,37 @@ export {
  * nothing to invert into, and one treatment for all three is what makes a focused site and a
  * pressed place the same state.
  *
- * **A tap does not mean the same thing on all three** (M3e, M3f): a catalogue row goes to its page
- * and the diver's own dives open a sheet. The mark that opens a sheet is the one wearing a count.
+ * **A tap means the same thing on all three since #158**: it opens the place's sheet, which leads to
+ * its page. Until then a catalogue row went straight to its page (M3f).
  */
+
+const cosine = (degrees: number) => Math.cos((degrees * Math.PI) / 180);
+
+/**
+ * **The camera that has a mark clear of its sheet, or null when it is clear already** (#158). The map is
+ * asked where the mark is and what lies as far under its own middle as the mark has to rise, so the
+ * answer is exact wherever the platform puts that middle: Apple Maps centres on what the safe area
+ * leaves (#30). Read off the region it reports, it was not: neither platform's region holds the latitude
+ * of the middle, and zoomed out to a continent a mark stayed under its sheet (review of PR #187).
+ *
+ * **The zoom stays.** Apple's camera is a height in metres, and from one height the map is drawn larger
+ * nearer a pole, so the height follows the latitude. Google's has a zoom, which nothing here touches.
+ */
+async function clearedCamera(view: MapView, point: MapPoint, size: MapSize, covered: Covered) {
+  const up = riseFor(await view.pointForCoordinate(point), size, covered);
+  if (up === 0) return null;
+  const { center, altitude } = await view.getCamera();
+  const middle = await view.pointForCoordinate(center);
+  const to = await view.coordinateForPoint({ x: middle.x, y: middle.y + up });
+  return { center: to, ...(altitude !== undefined && { altitude: (altitude * cosine(to.latitude)) / cosine(center.latitude) }) };
+}
 
 /** A mark sits on its coordinate by its middle — see the `anchor` prop below. Hoisted out of
  * the render so the object identity is stable across renders rather than a new one per mark. */
 const MARK_ANCHOR = { x: 0.5, y: 0.5 } as const;
 
 export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
-  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation, onPressMap, pin },
+  { scheme, region, onRegionSettled, marks, selected, onSelect, showsUserLocation, onPressMap, pin, centresWait },
   handle,
 ) {
   const styles = makeStyles(scheme);
@@ -180,18 +202,6 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
   const map = useRef<MapView | null>(null);
   // Where the camera is, for placing the names beside the marks (issue #84; see `sides` below).
   const [camera, setCamera] = useState<MapRegion>(region);
-  useImperativeHandle(
-    handle,
-    () => ({
-      moveTo: (to) => {
-        // The names are placed against where the camera is going, at once — the map's own report
-        // arrives only when the flight ends (issue #84).
-        setCamera(to);
-        map.current?.animateToRegion(to, REFIT_MS);
-      },
-    }),
-    [],
-  );
   /**
    * **Where the map opened, handed to the caller once.**
    *
@@ -220,9 +230,43 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
    * what a mocked map (no layout at all) shows until a test lays it out.
    */
   const [size, setSize] = useState<MapSize>({ width: 0, height: 0 });
+  // Whether the map has said where it is, and how many times it was asked to bring a mark out: an
+  // answer about a mark pressed before the last one moves nothing.
+  const standing = useRef(false);
+  const reveals = useRef(0);
+  useImperativeHandle(
+    handle,
+    () => {
+      const moveTo = (to: MapRegion) => {
+        // The names are placed against where the camera is going, at once — the map's own report
+        // arrives only when the flight ends (issue #84).
+        setCamera(to);
+        map.current?.animateToRegion(to, REFIT_MS);
+      };
+      return {
+        moveTo,
+        reveal: (point, covered) => {
+          const view = map.current;
+          if (view === null || !standing.current) return;
+          reveals.current += 1;
+          const asked = reveals.current;
+          void clearedCamera(view, point, size, covered).then(
+            (to) => {
+              if (to === null || asked !== reveals.current) return;
+              setCamera((now) => ({ ...now, ...to.center }));
+              view.animateCamera(to, { duration: REFIT_MS });
+            },
+            // A map that cannot say where the mark is leaves it where it is.
+            () => {},
+          );
+        },
+      };
+    },
+    [size],
+  );
   // Which marks are drawn, and which side each name goes (`useMarkLayout`, mapMarks.tsx: #113's
   // thinning and #84's names, the same on the browser's map).
-  const { drawn, candidates, sides } = useMarkLayout(marks, selected, camera, size);
+  const { drawn, candidates, sides } = useMarkLayout(marks, selected, camera, size, centresWait);
   return (
     <MapView
       ref={map}
@@ -236,6 +280,7 @@ export const DiveMap = forwardRef<DiveMapHandle, DiveMapProps>(function DiveMap(
         // Android measures the width across 180° the wrong way round (`settledRegion`), so the
         // region is put right once, here, for the names, the marks drawn and the screen alike.
         const settled = settledRegion(reported);
+        standing.current = true;
         setCamera(settled);
         onRegionSettled(settled);
       }}

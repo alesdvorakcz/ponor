@@ -1149,12 +1149,17 @@ export const cs = {
       allSites: 'Všechny lokality',
       allCentres: 'Všechna centra',
       sitePage: 'Stránka lokality',
+      centrePage: 'Stránka centra',
       /** *Trasa*, the plain Czech word for a route to somewhere. The announcement puts
        * the name after a colon rather than after *do*: the preposition would govern the genitive,
        * and a diver's own site name cannot be declined (§4.1's Czech case-government note). */
       directions: 'Trasa',
       directionsTo: 'Trasa: {{name}}',
       closeSheet: 'Zavřít {{name}}',
+      downloading: 'Stahuji lokality a centra…',
+      stillDownloading: '{{places}}\u00A0· stahuji…',
+      downloadFailed: 'Lokality a centra se nepodařilo stáhnout. Ponor to za chvíli zkusí znovu.',
+      whenCloser: '{{centres}} · po přiblížení',
       noDives: 'Zatím žádný zaznamenaný ponor. Ponor se na mapě objeví v místě své lokality.',
       noDiveSitePositions_one:
         'Váš jediný zaznamenaný ponor je na lokalitě, která zatím nemá polohu. Nová lokalita dostane polohu, když při vytváření klepnete na „Použít aktuální polohu“ nebo „Vybrat na mapě“.',

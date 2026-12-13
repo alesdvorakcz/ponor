@@ -59,6 +59,15 @@ export function inDrawnArea(region: MapRegion, size: MapSize, margin = DRAW_MARG
     Math.abs(mercatorY(point.latitude) - centreY) <= reachY;
 }
 
+/**
+ * **The step the dive centres are drawn from while the sites are on** (#158, the owner's pick): a
+ * phone's map is then about 300 km across in Europe, and 470 km at the equator. Zoomed further out the
+ * map answers *where to dive*, and the names on it are sites; with whom is the next question. A step
+ * rather than kilometres because a step is what thinning counts in, so a wide window and a phone hold
+ * centres back at the same density.
+ */
+export const CENTRES_FROM_STEP = 14;
+
 /** One mark as thinning sees it: where it is, how big, and whether it is always drawn. */
 export interface SpacedMark {
   id: string;

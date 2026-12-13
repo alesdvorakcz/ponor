@@ -24,6 +24,7 @@ import {
   formatCurrent,
   formatSurge,
   formatWaves,
+  formatCenterGlance,
   formatCenterCount,
   formatCenterRow,
   formatCenterMarkLabel,
@@ -50,6 +51,7 @@ import {
   formatSampleInterval,
   formatSiteCount,
   formatSiteFacts,
+  formatSiteGlance,
   formatSiteRow,
   formatSiteSummary,
   formatTemperatureRange,
@@ -1634,6 +1636,55 @@ describe('formatSiteFacts', () => {
     expect(formatSiteFacts({ ...facts, country: null, research: 'unclear', notice: null }, 'metric', VIEWER)).toBe('unconfirmed');
     expect(formatSiteFacts({ ...facts, research: null, notice: 'sensitive' }, 'metric', VIEWER)).toBe('GB');
     expect(formatSiteFacts({ ...facts, research: null, notice: 'closed' as never }, 'metric', VIEWER)).toBe('GB');
+  });
+});
+
+// The one line about a place on the Map's sheets (#158): where it is, how deep and what it is.
+describe('formatSiteGlance', () => {
+  const zenobia: Parameters<typeof formatSiteGlance>[0] = { country: 'CY', minDepthM: 16, maxDepthM: 42, siteTypes: ['wreck'], entry: ['boat'], ...UNMARKED };
+  const bare: Parameters<typeof formatSiteGlance>[0] = { country: null, minDepthM: null, maxDepthM: null, siteTypes: [], entry: [], ...UNMARKED };
+
+  it('says the country by name, the depth, the types and the ways in', () => {
+    expect(formatSiteGlance(zenobia, 'metric', VIEWER)).toBe('Cyprus · 16–42 m · Wreck · Boat');
+    expect(formatSiteGlance({ ...zenobia, minDepthM: null, siteTypes: ['reef', 'wall'], entry: [] }, 'metric', VIEWER)).toBe(
+      'Cyprus · 42 m · Reef · Wall',
+    );
+    expect(formatSiteGlance({ ...zenobia, siteTypes: [], entry: [] }, 'imperial', VIEWER)).toBe('Cyprus · 52–138 ft');
+  });
+
+  it('is led by the word about its state or its mark', () => {
+    expect(formatSiteGlance({ ...bare, country: 'HR', research: 'unclear' }, 'metric', VIEWER)).toBe('unconfirmed · Croatia');
+    expect(formatSiteGlance({ ...bare, country: 'HR', notice: 'prohibited' }, 'metric', VIEWER)).toBe('diving prohibited · Croatia');
+    expect(formatSiteGlance({ ...bare, country: 'CZ', status: 'pending', createdBy: 'me' }, 'metric', VIEWER)).toBe('in review · Czechia');
+  });
+
+  it('keeps a country it cannot name as stored, and says nothing when nothing is known', () => {
+    expect(formatSiteGlance({ ...bare, country: 'Croatia' }, 'metric', VIEWER)).toBe('Croatia');
+    expect(formatSiteGlance(bare, 'metric', VIEWER)).toBeNull();
+    expect(formatSiteGlance({ ...bare, country: ' ' }, 'metric', VIEWER)).toBeNull();
+  });
+
+  it('reads in Czech', () => {
+    setActiveLanguage('cs');
+    try {
+      expect(formatSiteGlance(zenobia, 'metric', VIEWER)).toBe('Kypr · 16–42 m · Vrak · Loď');
+    } finally {
+      setActiveLanguage('en');
+    }
+  });
+});
+
+describe('formatCenterGlance', () => {
+  const center = { country: 'CY', address: 'Adonidos 13', ...PUBLIC };
+
+  it('says the country by name and the address', () => {
+    expect(formatCenterGlance(center, VIEWER)).toBe('Cyprus · Adonidos 13');
+    expect(formatCenterGlance({ ...center, address: '  ' }, VIEWER)).toBe('Cyprus');
+    expect(formatCenterGlance({ ...center, country: null, address: null }, VIEWER)).toBeNull();
+  });
+
+  it('is led by the word about its state', () => {
+    expect(formatCenterGlance({ ...center, status: 'private', createdBy: 'me' }, VIEWER)).toBe('only yours · Cyprus · Adonidos 13');
   });
 });
 

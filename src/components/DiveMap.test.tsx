@@ -5,6 +5,7 @@ import { act, render, type RenderResult } from '@testing-library/react-native';
 import { type MapRegion } from '../domain/mapSites';
 import { type DiveMapHandle, type MapMark, type MapMarkRef } from './DiveMap';
 import { CENTERS_GLYPH, DiveMap, MAP_MARK_KINDS, MapKindGlyph, markHalfWidth } from './DiveMap';
+import { mockPixels } from '../testing/mapPixels';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthScale } from '../theme/tokens';
 import { MAP_LABEL_GAP, MAP_PIN_HEAD, MAP_PIN_HEIGHT, makeStyles } from '../theme/styles';
@@ -811,22 +812,23 @@ it('fills the square of a centre you have dived with', async () => {
 });
 
 /**
- * **Your sites' filter icon is the map's own count pill, with a figure** — as #84's pick D draws
- * it on the canvas. A blank lozenge was built instead and read as nothing in particular: the filter
- * is the legend, so the icon is the mark. On, it inverts as the capsule's other icons do.
+ * **Your sites’ icon in the filter is the map's own pill with Ponor's mark in it** (#158, the owner's
+ * pick 5 A). #84 drew the pill with a figure, a 3, and the owner read it as a count that matched
+ * nothing. The mark is the Dives tab's own picture, so it says *your dives* and no number.
  */
-it.each([false, true])('draws your sites’ filter icon as the count pill (on: %s)', async (on) => {
+it.each([false, true])('draws your sites’ filter icon as the pill with the mark in it (on: %s)', async (on) => {
   const styles = makeStyles('light');
   const t = await render(<MapKindGlyph kind="mine" on={on} scheme="light" />);
   // The pill is the icon's own root, and `queryAll` walks only what is under a node.
   const all = t.root === null ? [] : [t.root, ...t.root.queryAll(() => true)];
   const pill = all.filter((n) => typeof n.type === 'string' && stylesOf(n).includes(styles.mapCount));
   expect(pill).toHaveLength(1);
-  expect(textIn(pill[0] as NonNullable<typeof t.root>)).toEqual(['3']);
-  const figure = pill[0]?.queryAll((n) => n.type === 'Text')[0];
-  expect(stylesOf(figure as NonNullable<typeof t.root>)).toContain(styles.mapCountLabel);
+  expect(textIn(pill[0] as NonNullable<typeof t.root>)).toEqual([]);
+  const mark = pill[0]?.queryAll((n) => n.type === 'Image') ?? [];
+  expect(mark).toHaveLength(1);
+  expect(stylesOf(mark[0] as NonNullable<typeof t.root>)).toContain(styles.mapKindMark);
   expect(stylesOf(pill[0] as NonNullable<typeof t.root>).includes(styles.mapKindMineOn)).toBe(on);
-  expect(stylesOf(figure as NonNullable<typeof t.root>).includes(styles.mapKindMineFigureOn)).toBe(on);
+  expect(stylesOf(mark[0] as NonNullable<typeof t.root>).includes(styles.mapKindMarkOn)).toBe(on);
 });
 
 // ---------------------------------------------------------------------------------------
@@ -915,6 +917,109 @@ it('draws one of two crowded community marks zoomed out, and both closer in', as
 it('gives a site the room before a centre', async () => {
   const t = await draw({ region: ZOOMED_OUT, marks: [beside(CENTRE, 'shop'), SITE_HERE] });
   expect(markers(t).map((m) => m.props.accessibilityLabel as unknown)).toEqual([SITE.label]);
+});
+
+/**
+ * **Centres wait for a closer zoom while the sites are on** (#158, the owner's pick 1 B): zoomed out
+ * the map says where to dive, and a shop is the next question. The step is the thinning's own
+ * (`CENTRES_FROM_STEP`), so a wide window and a phone hold them back at the same density.
+ */
+const settle = (t: RenderResult, region: MapRegion) =>
+  act(async () => {
+    (mapView(t).props.onRegionChangeComplete as (region: MapRegion, details: unknown) => void)(region, {});
+  });
+const COUNTRY: MapRegion = { latitude: 43, longitude: 16, latitudeDelta: 12, longitudeDelta: 12 };
+const COAST: MapRegion = { latitude: 44.5, longitude: 18, latitudeDelta: 1, longitudeDelta: 1 };
+/** Far enough from the site that only the wait can keep it off the map, never the crowding. */
+const SHOP: MapMark = { ...CENTRE, point: { latitude: 44.5, longitude: 18 } };
+
+it('holds the centres back zoomed out, and draws them closer in', async () => {
+  const t = await draw({ region: COUNTRY, marks: [SITE_HERE, SHOP], centresWait: true });
+  expect(markers(t).map((m) => m.props.accessibilityLabel as unknown)).toEqual([SITE.label]);
+  await settle(t, COAST);
+  expect(markers(t).map((m) => m.props.accessibilityLabel as unknown)).toEqual([CENTRE.label]);
+});
+
+it('draws the centres at every zoom on a map that does not hold them back', async () => {
+  const t = await draw({ region: COUNTRY, marks: [SHOP] });
+  expect(markers(t)).toHaveLength(1);
+});
+
+it('draws a chosen centre at any zoom', async () => {
+  const t = await draw({ region: COUNTRY, marks: [SITE_HERE, SHOP], centresWait: true, selected: { kind: 'centers', key: SHOP.key } });
+  expect(markers(t)).toHaveLength(2);
+});
+
+/**
+ * **A pressed mark comes out from under its sheet** (#158): how far is `riseFor`'s (domain/mapFocus.ts);
+ * this pins that the phone's map is asked where the mark is and where its own middle is, in its own
+ * pixels, and goes up by just that much. Read off a region instead, both were wrong on a map zoomed out
+ * to a continent (review of PR #187), because neither platform's region holds the latitude of the middle.
+ */
+describe('a mark under its sheet', () => {
+  const SIZE = { width: 400, height: 700 };
+  const SHEET = { height: 300, left: 0, right: 400 };
+  /** A thousand points to a degree, about a middle that stands 40 above the view's: Apple Maps centres
+   * on what the safe area leaves (#30). */
+  const MIDDLE = { x: 200, y: 310 };
+  const point = (c: { latitude: number; longitude: number }, camera: MapRegion) => ({
+    x: MIDDLE.x + (c.longitude - camera.longitude) * 1000,
+    y: MIDDLE.y - (c.latitude - camera.latitude) * 1000,
+  });
+  const standing = async () => {
+    const handle = createRef<DiveMapHandle>();
+    const t = await render(
+      <DiveMap ref={handle} scheme="light" region={REGION} onRegionSettled={() => {}} marks={MARKS} selected={null} onSelect={() => {}} showsUserLocation={false} />,
+    );
+    await act(async () => {
+      (mapView(t).props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: SIZE } });
+    });
+    return { handle, t };
+  };
+  const at = (x: number, y: number) => ({ latitude: REGION.latitude - (y - MIDDLE.y) / 1000, longitude: REGION.longitude + (x - MIDDLE.x) / 1000 });
+  beforeEach(() => {
+    mockPixels.map = { point, coordinate: (p: { x: number; y: number }, camera: MapRegion) => ({ latitude: camera.latitude - (p.y - MIDDLE.y) / 1000, longitude: camera.longitude + (p.x - MIDDLE.x) / 1000 }) };
+  });
+  afterEach(() => {
+    mockPixels.map = null;
+  });
+
+  it('goes straight up until it stands 44 clear', async () => {
+    const { handle, t } = await standing();
+    await settle(t, REGION);
+    const low = at(250, 600);
+    await act(async () => handle.current?.reveal(low, SHEET));
+    expect(point(low, cameraOf(t)).y).toBeCloseTo(700 - 300 - 44, 6);
+    expect(cameraOf(t).longitude).toBeCloseTo(REGION.longitude, 9);
+  });
+
+  // Apple's camera is a height in metres, and a map at one height is drawn larger nearer a pole.
+  it('keeps its zoom, though the camera came to another latitude', async () => {
+    const { handle, t } = await standing();
+    await settle(t, REGION);
+    await act(async () => handle.current?.reveal(at(250, 600), SHEET));
+    const cosine = (degrees: number) => Math.cos((degrees * Math.PI) / 180);
+    const { altitude, latitude } = cameraOf(t) as MapRegion & { altitude: number };
+    expect(altitude).toBeCloseTo((1000 * cosine(latitude)) / cosine(REGION.latitude), 6);
+  });
+
+  it('stays for a mark that is clear, for one that is off the map, and before the map has said where it is', async () => {
+    const { handle, t } = await standing();
+    await act(async () => handle.current?.reveal(at(250, 600), SHEET));
+    expect(cameraOf(t)).toBe(REGION);
+    await settle(t, REGION);
+    await act(async () => handle.current?.reveal(at(250, 300), SHEET));
+    await act(async () => handle.current?.reveal(at(250, 3000), SHEET));
+    expect(cameraOf(t)).toBe(REGION);
+  });
+
+  it('stays, and says nothing, on a map that has no answer', async () => {
+    const { handle, t } = await standing();
+    await settle(t, REGION);
+    mockPixels.map = null;
+    await act(async () => handle.current?.reveal(at(250, 600), SHEET));
+    expect(cameraOf(t)).toBe(REGION);
+  });
 });
 
 it('draws your own places at every zoom, however crowded', async () => {

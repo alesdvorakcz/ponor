@@ -10,6 +10,7 @@ import {
   PROFILE_PLOT_INSET_Y,
   PROFILE_SPARK_HEIGHT,
   screenBottomInset,
+  sheetBottomInset,
   screenTopInset,
   OWN_VERSION_HIT_SLOP,
   OWN_VERSION_HIT_SLOP_UNDER_CONTROL,
@@ -548,14 +549,14 @@ describe('the picker map (#30)', () => {
    * `fg` inside a `surface` edge, as the count pill is.
    */
   /**
-   * **Your sites' filter icon, switched on, inverts as #84's pick D draws it**: the pill turns
-   * `actionFg` inside an `action` ring, its figure `action` — on the switch's `action` disc.
+   * **Your sites' filter icon, switched on, inverts as the capsule's other icons do**: the pill turns
+   * `actionFg` inside an `action` ring, the mark in it (#158) `action` — on the switch's `action` disc.
    */
   it.each(['dark', 'light'] as const)('inverts your sites’ filter pill when it is on (%s)', (scheme) => {
     const theme = themeFor(scheme);
     const sheet = makeStyles(scheme) as unknown as Record<string, Record<string, unknown>>;
     expect([sheet.mapKindMineOn?.backgroundColor, sheet.mapKindMineOn?.borderColor]).toEqual([theme.actionFg, theme.action]);
-    expect(sheet.mapKindMineFigureOn?.color).toBe(theme.action);
+    expect([sheet.mapKindMark?.tintColor, sheet.mapKindMarkOn?.tintColor]).toEqual([theme.surface, theme.action]);
   });
 
   it.each(['dark', 'light'] as const)('paints the pin and the filled square in the two inks (%s)', (scheme) => {
@@ -805,6 +806,15 @@ describe('the screen bottom inset', () => {
     // A floor, not a clamp: a device with a deeper inset than anything shipped today gets
     // its own clearance instead of being cropped back to 48 and hidden all over again.
     expect(screenBottomInset(120)).toBe(120);
+  });
+
+  // A sheet or a card standing on a map's bottom edge (#158). Where the device reports something
+  // there, the sheet clears it as any screen does; where it reports nothing, the sheet ends at its
+  // own gap, because the floor is for a page's last line and would be an empty strip on a card.
+  it('is only a gap for a sheet on a map with nothing over its foot', () => {
+    expect(sheetBottomInset(83, 4)).toBe(83);
+    expect(sheetBottomInset(34, 16)).toBe(48);
+    expect(sheetBottomInset(0, 16)).toBe(16);
   });
 
   // **The constant, as a property of the sheet.** `emptyStateWrap` held `paddingBottom: 48`

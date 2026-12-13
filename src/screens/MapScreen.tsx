@@ -6,6 +6,7 @@ import {
   Text,
   View,
   useColorScheme,
+  type LayoutRectangle,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -23,19 +24,21 @@ import {
   type MapMarkRef,
 } from '../components/DiveMap';
 import { DiveRow } from '../components/DiveRow';
+import { PlaceSheet } from '../components/PlaceSheet';
 import { RowMark } from '../components/RowMark';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { useDives } from '../db/useDives';
 import { useDiveSampleShapes } from '../db/useDiveSampleShapes';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { useDiveCenters } from '../db/useDiveCenters';
 import { useDiveSites } from '../db/useDiveSites';
+import { saveMapLayers, useMapLayers } from '../db/useMapLayers';
 import { useUnitSystem } from '../db/useUnitSystem';
 import { logbookStats } from '../domain/logbookStats';
 import {
   groupDivesByPlace,
   refitRegion,
-  regionFor,
   sitesWithoutYourMark,
   waterTempRange,
   withPoints,
@@ -58,25 +61,27 @@ import { activeLanguage, t, useT, type TranslationKey } from '../i18n';
 import {
   diveSiteLabel,
   formatCenterCount,
+  formatCenterGlance,
   formatCenterMarkLabel,
   formatDiveCount,
   formatDiveMarkLabel,
   formatMapSummary,
   formatSiteCount,
-  formatSiteFacts,
+  formatSiteGlance,
   formatSiteMarkLabel,
   formatSiteSummary,
   unnamedCenter,
   unnamedSite,
 } from '../format/display';
 import { useForegroundReturn } from '../hooks/useForegroundReturn';
+import { useOpeningView, useReachingView } from '../hooks/useOpeningView';
 import { leaveTo } from '../navigation/leaveScreen';
 import { mapFocusOrigin } from '../navigation/mapFocusLink';
 import { locationPermission } from '../platform/locationPermission';
 import { openInMaps } from '../platform/mapsLink';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { MAP_CARD_INSET, makeStyles, screenTopInset, sheetBottomInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 
 /**
@@ -101,16 +106,10 @@ import { type ColorScheme } from '../theme/tokens';
  *
  * **What the reversal cost, stated because M3c's argument for modes was that they cost nothing:**
  * a centre's mark needs a symbol inside it, a site a diver has dived would be drawn twice at one
- * coordinate if nothing stopped it (`sitesWithoutYourMark`, domain/mapSites.ts), and a tap means
- * two things depending on which mark it lands on. All three were the reasons not to mix; all three
- * are paid here rather than avoided.
- *
- * **The third of those is now a rule instead of an exception** (M3f). It read "a centre's mark
- * navigates and the other two open a sheet" because a site had no page to navigate to; `/site/[id]`
- * exists now, so it reads **a catalogue row goes to its page, your own dives open a sheet** — and
- * the mark says which, because the mark that opens a sheet is the one wearing a numeral. See
- * `pressMark` for the whole of it, including which sheet went with the change and why M3e's own
- * §4.1 argument is what removed it.
+ * coordinate if nothing stopped it (`sitesWithoutYourMark`, domain/mapSites.ts), and a tap meant
+ * two things depending on which mark it landed on. The first two are paid here. The third was a rule
+ * from M3f until #158 (*a catalogue row goes to its page, your own dives open a sheet*) and is gone:
+ * **every mark opens a sheet, and the sheet leads to the page** (`components/PlaceSheet.tsx`).
  */
 
 /**
@@ -178,10 +177,16 @@ function centreLabel(centre: Pick<DiveCenter, 'name'>): string {
 }
 
 /**
- * **What the map opens with switched on** — the diver's own dives and nothing else, on the Map tab
- * and on a focused map alike (see `shown` below for why that is the default).
+ * **What the map shows for a diver who has never chosen: everything** (issue #158, the owner's pick 1 B).
+ *
+ * Until #158 it opened on the diver's own dives alone, which for somebody with none was a sentence in
+ * place of a map, over a device that held the whole catalogue. What they switch off stays off
+ * (`useMapLayers`); a stored word this build cannot draw is dropped.
  */
-const OPENS_SHOWING: readonly MapMarkKind[] = ['mine'];
+function kindsFrom(stored: readonly string[] | null, focus: MapFocusKind | undefined): readonly MapMarkKind[] {
+  const needed = focus === undefined ? [] : FOCUS_SHOWS[focus];
+  return MAP_MARK_KINDS.filter((kind) => stored === null || stored.includes(kind) || needed.includes(kind));
+}
 
 /**
  * **What a focused map switches on so that its place is drawn** (issue #21; §3: the layers are a
@@ -194,25 +199,14 @@ const OPENS_SHOWING: readonly MapMarkKind[] = ['mine'];
  * (`focusTarget`, domain/mapFocus.ts) — so both are switched on, and whichever of the two is the
  * site is drawn.
  *
- * **Each entry lists exactly the kinds that focus's mark can be**, and nothing for being the
- * default: `'mine'` is under a dive and a site because their mark can be the diver's own, so they
- * stay drawn whatever `OPENS_SHOWING` becomes; a centre's mark never is, so its entry does not
- * repeat the default (#27's first review).
+ * **Each entry lists exactly the kinds that focus's mark can be**, so its place is drawn whatever the
+ * diver has switched off on the tab (#27's first review, #158).
  */
 const FOCUS_SHOWS: Record<MapFocusKind, readonly MapMarkKind[]> = {
   dive: ['mine'],
   site: ['mine', 'community'],
   center: ['centers'],
 };
-
-/**
- * **The one kind of mark that opens a sheet** — your own dives; a catalogue row goes to its page
- * instead (`pressMark` below has the whole rule). Named because two things ask it: which place the
- * sheet describes, and whether a focused map must leave room for that sheet (`focusRegion`).
- */
-function opensSheet(kind: MapMarkKind): boolean {
-  return kind === 'mine';
-}
 
 /**
  * The selection a focused map starts with: "the focus's own mark, once the reads have found it".
@@ -308,7 +302,7 @@ function drawnFor(
     ...catalogueMarks(communitySites, 'community', siteLabel, formatSiteMarkLabel),
     ...catalogueMarks(placedCentres, 'centers', centreLabel, formatCenterMarkLabel),
   ];
-  return { places, communitySites, placedCentres, marks };
+  return { places, placedCentres, marks };
 }
 
 /**
@@ -395,7 +389,7 @@ function MapPill({
  *
  * It owns the filter, the selection, and which sentence each state deserves. Everything else
  * belongs to somebody: `domain/mapSites.ts` groups the dives, positions each mark, decides which
- * catalogue rows still need one and computes the region; `domain/logbookStats.ts` counts and
+ * catalogue rows still need one; `hooks/useOpeningView.ts` decides where the map opens; `domain/logbookStats.ts` counts and
  * finds the deepest, exactly as it does for the Dives header, so "how many dives" cannot mean two
  * things; `format/display.ts` writes every sentence with a figure in it and every mark's spoken
  * name; `components/DiveMap.tsx` draws the surface and owns the mark vocabulary, and is the only
@@ -419,11 +413,11 @@ function MapPill({
  * should do too; a second map screen would be every rule above written twice. **Four things
  * differ, and nothing else:**
  *
- *  1. it opens on the place (`focusRegion`) rather than framing every mark, and not until the reads
+ *  1. it opens on the place (`focusRegion`) rather than where the tab does, and not until the reads
  *     it needs have answered — a `MapView` reads its region once (M3l), so a map opened early on
  *     the wrong place could not be moved to the right one without a visible jump;
  *  2. the place's own kind of mark is switched on (`FOCUS_SHOWS`), and its mark starts selected,
- *     so a dive's place opens with its sheet already up;
+ *     so the place opens with its sheet already up; what is switched here is not remembered (#158);
  *  3. a `‹ Back` above the title, because this screen is pushed and the Map tab is not;
  *  4. a *Directions* pill, which hands the place to the device's maps app (`platform/mapsLink.ts`)
  *     — what #3's card did before it, kept one tap away rather than given up.
@@ -454,17 +448,20 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   // fail while the other keeps its marks.
   const centres = useDiveCenters();
   /**
-   * **What is switched on. Opens on the diver's own dives and nothing else** — which is exactly
-   * what the tab did before it was a filter, so a diver who never touches the control sees no
-   * change and a fresh device still meets one sentence rather than three.
-   *
-   * It is not remembered between visits. Persisting it means a stored shape and a default for a
-   * nonsense row, which is `db/settings.ts`' territory (§4.1) and a decision of its own; the map
-   * opening on the diver's own logbook is a defensible answer rather than a placeholder for one.
+   * **What is switched on**: what the diver last left on, on this device (#158), until they press a
+   * switch here. From the first press the press is the answer, so a stored choice that is read late
+   * cannot take it back. A focused map adds the kinds its own place needs (`FOCUS_SHOWS`).
    */
-  const [shown, setShown] = useState<ReadonlySet<MapMarkKind>>(
-    () => new Set<MapMarkKind>([...OPENS_SHOWING, ...(focus === undefined ? [] : FOCUS_SHOWS[focus.kind])]),
-  );
+  const layers = useMapLayers();
+  const [picked, setPicked] = useState<ReadonlySet<MapMarkKind> | null>(null);
+  // As words rather than a set, so the marks below are built again only when the words change: the
+  // stored list is a new array at every read.
+  const left = kindsFrom(layers.stored, focus?.kind).join(' ');
+  const shown = useMemo(() => picked ?? new Set(MAP_MARK_KINDS.filter((kind) => left.split(' ').includes(kind))), [picked, left]);
+  /** Whether the first download of the catalogue is still under way, or failed (#158). */
+  const download = useCatalogueDownload();
+  /** A map waiting for its marks: the catalogue is on its way, and the diver has a kind of it on. */
+  const filling = (download === 'running' || download === 'failed') && (shown.has('community') || shown.has('centers'));
   const [chosen, setChosen] = useState<MapMarkRef | null | typeof FOCUSED>(focus === undefined ? null : FOCUSED);
   const [locatable, setLocatable] = useState(false);
 
@@ -559,7 +556,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * exactly what could not be proved cheaply enough to be worth the risk of re-opening one.
    *
    * **And it may move the camera** — `refit` below, M3l's answer to a kind switched on landing
-   * off-frame. The next filter is built here rather than inside a `setShown` updater precisely
+   * off-frame. The next filter is built here rather than inside a `setPicked` updater precisely
    * because the refit needs it: the decision is about what this press is going to draw, and an
    * updater's answer is not available to the code that asked for it. One press is one event, so
    * there is no batching for the functional form to protect against.
@@ -567,7 +564,9 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   const toggleKind = (kind: MapMarkKind) => {
     const next = new Set(shown);
     if (!next.delete(kind)) next.add(kind);
-    setShown(next);
+    setPicked(next);
+    // A map about one place keeps no choice: what is switched there was about that place.
+    if (focus === undefined) saveMapLayers(MAP_MARK_KINDS.filter((each) => next.has(each)));
     setChosen(null);
     refit(kind, next);
   };
@@ -581,7 +580,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `language`: see above.
     [shown, dives, catalogue.sites, centres.centers, language],
   );
-  const { places, communitySites, placedCentres, marks } = onMap;
+  const { places, placedCentres, marks } = onMap;
   /**
    * **How many of each kind there are, switched on or not** — the sheet's figures (issue #113):
    * the dives at a place the map can draw, and the sites and the centres that have a position.
@@ -589,30 +588,40 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * `drawnFor` names thousands of marks, and this runs at every catalogue page). A site you have
    * dived counts here like any other, though on the map your own mark stands for it.
    */
-  const held = useMemo(
-    () => ({
-      dives: groupDivesByPlace(dives, catalogue.sites).reduce((count, place) => count + place.dives.length, 0),
-      sites: withPoints(catalogue.sites).length,
+  const held = useMemo(() => {
+    const own = groupDivesByPlace(dives, catalogue.sites);
+    const sites = withPoints(catalogue.sites).map(({ point }) => point);
+    return {
+      own: own.map((place) => place.point),
+      dives: own.reduce((count, place) => count + place.dives.length, 0),
+      sites,
       centres: withPoints(centres.centers).length,
-    }),
-    [dives, catalogue.sites, centres.centers],
-  );
+    };
+  }, [dives, catalogue.sites, centres.centers]);
 
   /**
-   * **Where the map opens.** Every mark framed, on the Map tab; on a focused map, the place —
-   * clear of the sheet when its mark opens one — and no map at all until the place has been looked
-   * for (`'pending'`), for the reason this screen's docblock gives. A focus that found nothing opens
-   * the way the tab does rather than on nowhere.
+   * **Where the map opens** (#158, `useOpeningView`): on the diver's own places, around them, or on the
+   * opening view. On a focused map, the place, clear of its sheet, and no map at all until the place has been looked for (`'pending'`), for the reason this screen's docblock
+   * gives. A focus that found nothing opens the way the tab does rather than on nowhere.
    *
-   * **No marks is still no map**, focused or not: the sentences below are what this screen shows
-   * when nothing is drawn, and a map centred on a place with nothing on it would be both at once.
+   * **No marks is still no map**: the sentences below are what this screen shows when nothing is drawn,
+   * and a map centred on a place with nothing on it would be both at once. Except while the catalogue is
+   * on its way (`filling`): its marks land on the map the diver is already looking at.
    */
-  const region =
-    marks.length === 0 || target === 'pending'
-      ? null
-      : found !== null
-        ? focusRegion(found.point, opensSheet(found.mark.kind))
-        : regionFor(marks.map((mark) => mark.point));
+  const opening = useOpeningView({
+    ready: resolved && catalogue.resolved && layers.resolved && target === null,
+    own: held.own,
+    sites: held.sites,
+  });
+  const opensOn = found !== null ? focusRegion(found.point) : target === 'pending' ? null : opening;
+  // A map that has been drawn keeps its place when what it was pointed at goes, merged away by a sync:
+  // deciding again would take the map off the screen and put it back somewhere else.
+  const [drawnOn, setDrawnOn] = useState<MapRegion | null>(null);
+  if (drawnOn === null && opensOn !== null) setDrawnOn(opensOn);
+  const start = opensOn ?? drawnOn;
+  // Not while the catalogue is on its way: its first places are not the nearest ones.
+  const reaching = useReachingView(start, marks, !filling);
+  const region = marks.length > 0 || filling ? reaching : null;
 
   /**
    * ── Switching a kind on must not leave it off-frame (M3l) ──────────────────────────────────
@@ -650,6 +659,9 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     camera.current = settled;
   }, []);
   const refit = (kind: MapMarkKind, next: ReadonlySet<MapMarkKind>) => {
+    // **Not for the centres while they wait** (#158): the nearest may be too far out for a centre to be
+    // drawn at all. The sheet's row says *when you zoom in*, and the map stays.
+    if (kind === 'centers' && next.has('community')) return;
     const drawn = drawnFor(next, dives, catalogue.sites, centres.centers).marks;
     // **What has just arrived, and there is deliberately no branch on which way the switch went.**
     // Switching a kind OFF makes this empty by construction — `drawnFor(next)` draws none of a kind
@@ -657,15 +669,8 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
     // `switchedOn ? … : []` was written here first and taken out again: it is a second statement of
     // a rule the line above already enforces, and the mutation pass confirmed nothing could ever
     // catch it being wrong (§10 declines a guard that cannot fail).
-    //
-    // The whole of what is drawn goes with it either way, because a refit frames everything on the
-    // map rather than only the kind that asked for one.
     const arriving = drawn.filter((mark) => mark.kind === kind);
-    const target = refitRegion(
-      camera.current,
-      arriving.map((mark) => mark.point),
-      drawn.map((mark) => mark.point),
-    );
+    const target = refitRegion(camera.current, arriving.map((mark) => mark.point));
     if (target === null) return;
     map.current?.moveTo(target);
   };
@@ -704,7 +709,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    */
   const heldCount: Record<MapMarkKind, number | null> = {
     mine: resolved && error === undefined && catalogue.resolved && catalogue.error === undefined ? held.dives : null,
-    community: catalogue.resolved && catalogue.error === undefined ? held.sites : null,
+    community: catalogue.resolved && catalogue.error === undefined ? held.sites.length : null,
     centers: centres.resolved && centres.error === undefined ? held.centres : null,
   };
 
@@ -720,7 +725,12 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
       key: kind,
       glyph: <MapKindGlyph kind={kind} on={false} scheme={scheme} />,
       name: t(KIND_NAME[kind]),
-      meta: count === null ? null : KIND_COUNT[kind](count),
+      meta:
+        count === null
+          ? null
+          : kind === 'centers' && shown.has('community')
+            ? t('map.whenCloser', { centres: KIND_COUNT[kind](count) })
+            : KIND_COUNT[kind](count),
       on: shown.has(kind),
       label: t(shown.has(kind) ? KIND_SWITCH[kind].hide : KIND_SWITCH[kind].show),
       onPress: () => toggleKind(kind),
@@ -758,15 +768,31 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   const divesOnMap = places.reduce((count, place) => count + place.dives.length, 0);
   const allDives = logbookStats(dives).dives;
   const sitesAnswered = catalogue.resolved && catalogue.error === undefined;
-  const summary = formatMapSummary(
-    shown.has('mine') && resolved && error === undefined && sitesAnswered ? { onMap: divesOnMap, known: allDives } : null,
-    shown.has('community') && catalogue.resolved && catalogue.error === undefined
-      ? { onMap: communitySites.length, known: catalogue.sites.length }
-      : null,
-    shown.has('centers') && centres.resolved && centres.error === undefined
+  // **No dives is said only when nothing else is** (#158): a diver with none is here for the places, and
+  // `0 dives` before them is a reproach.
+  const saysDives = shown.has('mine') && (allDives > 0 || shown.size === 1);
+  // Nor `0 centres` while they are on their way: the sites come down first.
+  const landing = (rows: readonly unknown[]) => filling && rows.length === 0;
+  const counts = formatMapSummary(
+    saysDives && resolved && error === undefined && sitesAnswered ? { onMap: divesOnMap, known: allDives } : null,
+    // **A site you have dived is a site** (#158): your own mark stands for it, but `3730 of 3733 sites`
+    // over a map that shows all of them would be three sites missing.
+    shown.has('community') && sitesAnswered && !landing(catalogue.sites) ? { onMap: held.sites.length, known: catalogue.sites.length } : null,
+    shown.has('centers') && centres.resolved && centres.error === undefined && !landing(centres.centers)
       ? { onMap: placedCentres.length, known: centres.centers.length }
       : null,
   );
+  /** Whether any of the catalogue is on the device yet. */
+  const landed = catalogue.sites.length + centres.centers.length > 0;
+  const summary = !filling
+    ? counts
+    : landed
+      ? download === 'running' && counts !== null
+        ? t('map.stillDownloading', { places: counts })
+        : counts
+      : download === 'running'
+        ? t('map.downloading')
+        : null;
 
   /**
    * **A read that failed, for a kind the diver switched on** — said whether or not there is still
@@ -807,7 +833,9 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
    * to act.
    */
   const emptiness = (): string[] => {
-    if (marks.length > 0) return [];
+    // Not over a map that is filling, nor before it is known which kinds are on and whether the
+    // catalogue ever came down (#158).
+    if (marks.length > 0 || filling || !layers.resolved || download === 'unread') return [];
     const reasons: string[] = [];
     if (shown.has('mine') && resolved && !error) {
       if (allDives === 0) {
@@ -874,92 +902,122 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
   const messages = emptiness();
 
   /**
-   * The place whose sheet is open — **looked up in what is actually drawn** rather than stored, so
-   * a selection that outlives its mark closes the sheet instead of describing something that is
-   * gone: a dive deleted on another screen, a pull that merges a site away, or a filter that took
-   * the mark off the map.
-   *
-   * **Only a place of the diver's own opens a sheet** (M3f). A catalogue mark of either kind
-   * navigates to that row's page, so a *press* never selects one — but since issue #21 a focused
-   * map starts with its place selected, and that place can be a centre or a community site —
-   * drawn chosen like any mark (grown and haloed, `DiveMap`).
-   * Neither has a sheet, which is what `opensSheet` says.
+   * The mark whose sheet is open — **looked up in what is actually drawn** rather than stored, so a
+   * selection that outlives its mark closes the sheet instead of describing something that is gone: a
+   * dive deleted on another screen, a pull that merges a site away, a filter that took the mark off the
+   * map, a sign-out that took the catalogue.
    */
-  const selectedPlace =
-    selected !== null && opensSheet(selected.kind)
-      ? places.find((place) => place.key === selected.key)
-      : undefined;
+  const chosenMark = selected === null ? undefined : marks.find((mark) => mark.kind === selected.kind && mark.key === selected.key);
+  // And it is let go of, or the mark's return would open a sheet nobody pressed for (M2n's rule): a
+  // sign-out takes the catalogue, and the next download brings it back.
+  if (selected !== null && chosenMark === undefined) setChosen(null);
 
   /**
-   * **What the catalogue knows about the place a dive sheet is describing** — the other half of
-   * absorbing a site into the diver's own mark, and the reason that absorption costs nothing.
-   *
-   * Matched by `catalogueSiteIdentity` (domain/siteIdentity.ts), the same rule that decided the
-   * mark, so the sheet cannot show the facts of a row whose dot is still drawn beside it.
-   *
-   * **It does not consult the filter**, and that is the decision: these are facts about the place
-   * the sheet is already about, not a community mark the diver asked to see. Switching sites off
-   * says "do not put the catalogue on my map"; it does not say "do not tell me what my own dive
-   * site is".
-   *
-   * Read from the whole catalogue rather than from the placed rows, because a row can perfectly
-   * well know its country and its entry and have no pin — that is §5's ordinary new site.
+   * **What a pressed mark does: it opens its sheet, whichever kind it is** (#158, the owner's pick 4 A,
+   * reversing M3f's *a catalogue row goes to its page*). `components/PlaceSheet.tsx` has why.
    */
-  const placeSite =
-    selectedPlace === undefined
-      ? undefined
-      : catalogue.sites.find((row) => catalogueSiteIdentity(row.id) === selectedPlace.key);
-  const placeFacts = placeSite === undefined ? null : formatSiteFacts(placeSite, units, viewer);
+  const pressMark = (mark: MapMark) => setChosen({ kind: mark.kind, key: mark.key });
 
-  /**
-   * **What a tapped mark does, and the rule is now one sentence: a catalogue row goes to its
-   * page, and your own dives open a sheet** (M3f).
-   *
-   * M3e had to say it in two, and said so: *"A site — the diver's own place or the catalogue's row
-   * — opens a sheet, because a site has nowhere else in the app to be shown: the sheet IS its
-   * page. A centre has a page, so its mark goes there, and drawing a peek of that page under the
-   * map would be the same three facts in two places for one of them to fall behind (§4.1)."* The
-   * premise of the first half was true when it was written and is not now: `/site/[id]` exists, so
-   * a community site's sheet became precisely the peek that paragraph refuses — its whole content
-   * was `formatSiteFacts`, which is a strict subset of the page's own cluster. The sheet went, and
-   * M3e's own §4.1 argument is what removed it rather than a new opinion.
-   *
-   * **What is left is a better rule than the one it replaces**, and it is legible from the mark:
-   * the mark that opens a sheet is the one wearing a numeral, because the numeral is what says
-   * *these dives are yours*. The two catalogue marks — a hollow dot and a square with the shop — both
-   * leave the screen. M3e's worry was that a diver should never have to work out which kind of
-   * thing they are about to press, and one rule over two kinds of interior answers it better than
-   * one exception did.
-   *
-   * The sheet a diver's own place opens is unchanged and is not a page of anything: it is about a
-   * GROUP OF DIVES, which may have no catalogue row behind it at all (every dive at a hand-typed
-   * site), and it draws them in their own depth bands. Where the catalogue does know the place, the
-   * sheet says so and offers the page (`placeSite` above).
-   */
-  const pressMark = (mark: MapMark) => {
-    if (mark.kind === 'centers') {
-      openPage('center', mark.key, `/center/${mark.key}`);
-      return;
-    }
-    if (mark.kind === 'community') {
-      openPage('site', mark.key, `/site/${mark.key}`);
-      return;
-    }
-    setChosen({ kind: mark.kind, key: mark.key });
+  /** The map moves out from under a sheet that would hide the mark it is about, once, as the sheet comes
+   * to stand. A wide window's card covers a corner, and a mark beside it stays put. */
+  const clearSheet = ({ height, width }: LayoutRectangle) => {
+    if (chosenMark === undefined) return;
+    const inset = card ? MAP_CARD_INSET : 0;
+    map.current?.reveal(chosenMark.point, {
+      height: height + inset,
+      left: inset,
+      right: inset + width,
+    });
   };
 
-  /** The sheet's way out — §0.6's one treatment for leaving, shared with the dive detail's back
-   * control and the form's `‹ Cancel` through `backControl` (theme/styles.ts). */
-  const closeSheet = (label: string) => (
-    <Pressable
-      style={pressedStyle(styles, 'dim', styles.mapSheetClose)}
-      onPress={() => setChosen(null)}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <Text style={styles.mapSheetCloseLabel}>{t('common.close')}</Text>
-    </Pressable>
-  );
+  /**
+   * **The sheet for the chosen mark.** A place the diver has dived is a group of their dives, with what
+   * the catalogue knows about it when it knows it at all; the other two are a row of the catalogue.
+   *
+   * The site behind a dived place is matched by `catalogueSiteIdentity` (domain/siteIdentity.ts), the
+   * rule that decided the mark, and read from the whole catalogue without asking the filter: switching
+   * sites off says "do not put the catalogue on my map", not "do not tell me what my own site is".
+   */
+  const sheetFor = (mark: MapMark) => {
+    const place = mark.kind === 'mine' ? places.find((each) => each.key === mark.key) : undefined;
+    const center = mark.kind === 'centers' ? centres.centers.find((row) => row.id === mark.key) : undefined;
+    const row =
+      mark.kind === 'centers'
+        ? undefined
+        : catalogue.sites.find((each) => (mark.kind === 'mine' ? catalogueSiteIdentity(each.id) : each.id) === mark.key);
+    const page =
+      center !== undefined
+        ? { label: t('map.centrePage'), name: centreLabel(center), open: () => openPage('center', center.id, `/center/${center.id}`) }
+        : row !== undefined
+          ? { label: t('map.sitePage'), name: siteLabel(row), open: () => openPage('site', row.id, `/site/${row.id}`) }
+          : null;
+    return (
+      <PlaceSheet
+        key={`${mark.kind}:${mark.key}`}
+        scheme={scheme}
+        card={card}
+        name={mark.name}
+        // §3's "depth/temp summary". `logbookStats` is the same owner the Dives header asks and
+        // `waterTempRange` its map-side sibling; `formatSiteSummary` owns the words. The depth in it
+        // takes no band colour — it is an aggregate over the dives at this place (§0.6's ruling for the
+        // header, for the identical reason).
+        figures={place === undefined ? null : formatSiteSummary(logbookStats(place.dives), waterTempRange(place.dives), units)}
+        line={center !== undefined ? formatCenterGlance(center, viewer) : row !== undefined ? formatSiteGlance(row, units, viewer) : null}
+        text={place === undefined ? ((center ?? row)?.description?.trim() || null) : null}
+        action={
+          page !== null && (
+            <MapPill
+              label={page.label}
+              onPress={page.open}
+              announce={t('common.open', { name: page.name })}
+              mark="page"
+              ground="card"
+              style={styles.mapSheetAction}
+              scheme={scheme}
+              styles={styles}
+            />
+          )
+        }
+        footInset={card ? 4 : sheetBottomInset(insets.bottom, 4)}
+        onClose={() => setChosen(null)}
+        onStand={clearSheet}
+      >
+        {/* **And here is where the depth palette lives on this screen** — one `DiveRow` per dive, each
+            with its own depth in its own band, beside its own number, exactly as on the logbook. Nothing
+            about a dive is re-rendered specially for the map. */}
+        {place !== undefined && (
+          <FlatList
+            data={place.dives}
+            keyExtractor={(dive) => dive.id}
+            renderItem={({ item }) => (
+              <DiveRow
+                dive={item}
+                number={numbers.get(item.id)}
+                points={shapes.get(item.id)}
+                scheme={scheme}
+                units={units}
+                onPress={(id) => openPage('dive', id, `/dive/${id}`)}
+                // The sheet is `surface`, so a held row fills `border` (#5).
+                ground="card"
+              />
+            )}
+            // The device's own clearance, not a constant — `sheetBottomInset` (theme/styles.ts) owns
+            // it, and what a phone reports on a screen inside `(tabs)` already contains the Liquid Glass
+            // bar. The sheet's bottom edge IS the display's there, so without this the last dive scrolls
+            // under it.
+            contentContainerStyle={[
+              styles.mapSheetList,
+              // A card stands clear of the bar and of the edge (#143), and needs air alone.
+              { paddingBottom: card ? 8 : sheetBottomInset(insets.bottom, 8) },
+            ]}
+          />
+        )}
+      </PlaceSheet>
+    );
+  };
+
+  /** Whether the row of pills under the line is drawn: a focused map's *Directions*, the two directories. */
+  const hasWays = found !== null || shown.has('community') || shown.has('centers');
 
   return (
     <View style={root}>
@@ -970,7 +1028,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
           the rule rather than for that screen. */}
       <View style={styles.mapArea}>
         {title}
-        {summary !== null && <Text style={styles.mapSummary}>{summary}</Text>}
+        {summary !== null ? <Text style={styles.mapSummary}>{summary}</Text> : hasWays && <View style={styles.mapSummaryRoom} />}
         {/* **The ways into the two directories, each while its own kind is switched on** (M3c for
             centres, M3f for sites). §0.6's day-strip action — "a bordered pill in tracked
             uppercase, not plain text, so it reads as a control rather than a label" — because that
@@ -992,11 +1050,10 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
             **A focused map's *Directions* leads the row** (issue #21). Before #21 *Show on map*
             opened the device's maps, which gave a diver directions to the site for free; the
             focused map keeps that one tap away rather than giving it up. Here rather than in the
-            place's sheet because only one of the three kinds of focus HAS a sheet — a centre or
-            an unvisited site opens none — and a control that moved between the header and a
-            card depending on what was focused would be two controls. It is the place's, not the
-            filter's, so it is drawn whatever is switched on. */}
-        {(found !== null || shown.has('community') || shown.has('centers')) && (
+            place's sheet because it is the focused place's and stays when its sheet is closed or
+            another mark's is open. It is not the filter's, so it is drawn whatever is switched
+            on. */}
+        {hasWays && (
           <View style={styles.mapDirectoryRow}>
             {found !== null && (
               <MapPill
@@ -1028,6 +1085,11 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
             )}
           </View>
         )}
+        {filling && download === 'failed' && (
+          <View style={styles.mapNotice}>
+            <Text style={styles.mapNoticeText}>{t('map.downloadFailed')}</Text>
+          </View>
+        )}
         {failures.map((sentence) => (
           <View key={sentence} style={styles.mapNotice}>
             <Text style={styles.mapNoticeText}>{sentence}</Text>
@@ -1042,9 +1104,8 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
             ))}
           </View>
         )}
-        {/* The map is drawn only when there is somewhere to put it — `regionFor` returns null
-            for no marks, and §1 would rather open a tab that says something true than centre a
-            map on a place the diver has never been.
+        {/* The map is drawn only when there is something to put on it, or on its way (`filling`): §1 would
+            rather open a tab that says something true than a map with nothing on it and no word why.
 
             **`region` frames the map when it opens; a `moveTo` on the handle is the only thing
             that moves it afterwards** (M3l). `initialRegion` is read once, which is why a filter
@@ -1062,83 +1123,14 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
             marks={marks}
             selected={selected}
             onSelect={pressMark}
+            // A press beside the marks is for the map, so the sheet gives it back.
+            onPressMap={() => setChosen(null)}
             showsUserLocation={locatable}
+            // Zoomed out, the map says where to dive (#158); a diver who wants only centres gets them.
+            centresWait={shown.has('community')}
           />
         )}
-        {selectedPlace !== undefined && (
-          <View style={[styles.mapSheetPlace, card && styles.mapCardPlace]} pointerEvents="box-none">
-            <View style={[styles.mapSheet, card && styles.mapCard]}>
-              <View style={styles.mapSheetHeader}>
-                <Text style={styles.mapSheetTitle}>{selectedPlace.label}</Text>
-                {closeSheet(t('map.closeSheet', { name: selectedPlace.label }))}
-              </View>
-              {/* §3's "depth/temp summary". `logbookStats` is the same owner the Dives header
-                  asks and `waterTempRange` its map-side sibling; `formatSiteSummary` owns the
-                  words. The depth in it takes no band colour — it is an aggregate over the dives
-                  at this place (§0.6's ruling for the header, for the identical reason). */}
-              <Text style={styles.mapSheetSummary}>
-                {formatSiteSummary(logbookStats(selectedPlace.dives), waterTempRange(selectedPlace.dives), units)}
-              </Text>
-              {/* What the catalogue knows about this place, when it knows it at all — one line from
-                  `formatSiteFacts`, which is also what the site's own page spells out as labelled
-                  rows. **Two renderings of five values and not two answers**: every value comes from
-                  the same formatter either way, so the words cannot drift; what differs is the
-                  measure, since a card under a map has one line and a page has rows. That is the
-                  same relation `formatCenterRow` already has to a centre page's fact rows. Since #93
-                  it leads with research's mark (`unconfirmed · Croatia · Boat`): this sheet is the
-                  one place on the Map a mark's word can stand, since an undived place's mark opens
-                  its page, which has the card. */}
-              {placeFacts !== null && <Text style={styles.mapSheetFacts}>{placeFacts}</Text>}
-              {/* **And the way to that page, for the place the catalogue does know.** This is what
-                  makes absorbing a catalogue row into the diver's own mark cost nothing (M3e's rule,
-                  `sitesWithoutYourMark`): the dot is gone, and the facts AND the page it led to are
-                  both still reachable from the mark standing on it. Drawn only where there is a row
-                  to open — a dive at a hand-typed site has no page, which is every dive in a logbook
-                  that has never synced. */}
-              {placeSite !== undefined && (
-                <MapPill
-                  label={t('map.sitePage')}
-                  onPress={() => openPage('site', placeSite.id, `/site/${placeSite.id}`)}
-                  announce={t('common.open', { name: siteLabel(placeSite) })}
-                  mark="page"
-                  ground="card"
-                  style={styles.mapSheetAction}
-                  scheme={scheme}
-                  styles={styles}
-                />
-              )}
-              {/* **And here is where the depth palette lives on this screen** — one `DiveRow` per
-                  dive, each with its own depth in its own band, beside its own number, exactly as
-                  on the logbook. Nothing about a dive is re-rendered specially for the map. */}
-              <FlatList
-                data={selectedPlace.dives}
-                keyExtractor={(dive) => dive.id}
-                renderItem={({ item }) => (
-                  <DiveRow
-                    dive={item}
-                    number={numbers.get(item.id)}
-                    points={shapes.get(item.id)}
-                    scheme={scheme}
-                    units={units}
-                    onPress={(id) => openPage('dive', id, `/dive/${id}`)}
-                    // The sheet is `surface`, so a held row fills `border` (#5).
-                    ground="card"
-                  />
-                )}
-                // The device's own clearance, not a constant — `screenBottomInset` (theme/
-                // styles.ts) owns it, and what it reports on a screen inside `(tabs)` already
-                // contains the Liquid Glass bar. The sheet's bottom edge IS the display's, so
-                // without this the last dive scrolls under the bar: the same defect that constant
-                // was written for, arriving on a second screen.
-                contentContainerStyle={[
-                  styles.mapSheetList,
-                  // A card stands clear of the bar and of the edge (#143), and needs air alone.
-                  { paddingBottom: card ? 8 : screenBottomInset(insets.bottom) },
-                ]}
-              />
-            </View>
-          </View>
-        )}
+        {chosenMark !== undefined && sheetFor(chosenMark)}
         {/* Last inside the region so nothing it overlaps can cover it back, exactly as on the
             Dives screen. */}
         <View style={styles.capsuleFloat}>
@@ -1164,24 +1156,14 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
  * half is setting a pin **from** the map, which is #30's *Choose on map*.
  * The shape it wants is a `MapView` `onPress`, whose event carries the tapped `coordinate`, and
  * the honest place for it is the site-creation flow rather than this screen: a tap on THIS map
- * has a meaning already (it deselects), and a map that sometimes moved a place's pin and
- * sometimes closed a sheet would be a control whose behaviour depends on what is open.
+ * has a meaning already (it picks a mark, or off the marks it closes the sheet, #158), and a map that
+ * sometimes moved a place's pin instead would be a control whose behaviour depends on what is open.
  *
  * So the seam is a *route*, not a mode: the creation screen pushes a picker map of its own,
  * with its own instruction line and its own confirm, and returns a point. Nothing in this file
  * or in `components/DiveMap.tsx` is in the way of that — `DiveMap` takes its marks and its
  * region as props and holds no opinion about what a tap on the surface means, so a picker can
  * render the same component with one mark and its own handler.
- *
- * **A site's own page was what M3e left owed, and M3f built it.** That note asked for four things
- * and all four are here: the route (`/site/[id]`), the way in from the dive detail's *Site* row,
- * the directory at `/sites`, and a caller at last for §2.3's `search_sites`. What it got wrong was
- * the last sentence — *"the sheet is not a prototype of that page; both can exist"* — which is
- * true of the sheet a diver's OWN place opens and was not true of the community site's. That one
- * held `formatSiteFacts` and nothing else, which is a strict subset of the page's own cluster, so
- * it was the peek §4.1 refuses; it is gone and its mark navigates. The place sheet stays, because
- * it is about a group of dives rather than about a row, it exists for places the catalogue has
- * never heard of, and it now carries the way to the page for the ones it has.
  */
 
 type Assert<T extends true> = T;

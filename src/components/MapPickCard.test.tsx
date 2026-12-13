@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, type RenderResult } from '@testing-library/react-native';
 
+import { StyleSheet } from 'react-native';
+
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { MapPickCard } from './MapPickCard';
 
@@ -41,6 +43,15 @@ it('ignores a press while disabled, and says it is disabled', async () => {
   expect(button.props.accessibilityState).toMatchObject({ disabled: true });
   await fireEvent.press(button);
   expect(onAction).not.toHaveBeenCalled();
+});
+
+// In a browser nothing lies over the card's foot, and the room kept for it was an empty strip.
+it.each([
+  [34, 48],
+  [0, 16],
+])('keeps clear of what the device has at its foot, and of nothing else (%i)', async (bottomInset, foot) => {
+  const t = await render(<MapPickCard {...base} bottomInset={bottomInset} onAction={() => {}} />);
+  expect(StyleSheet.flatten(t.root?.props.style).paddingBottom).toBe(foot);
 });
 
 it.each(['dark', 'light'] as const)('paints nothing the stylesheet does not own (%s)', async (scheme) => {

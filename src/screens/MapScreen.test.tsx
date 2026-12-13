@@ -8,6 +8,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { Linking, StyleSheet } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useDives, type DiveListState } from '../db/useDives';
@@ -20,9 +21,14 @@ import { dive } from '../domain/diveFixture';
 import { type ProfilePoint } from '../domain/profile';
 import { unnamedCenter, unnamedSite } from '../format/display';
 import { type Dive, type DiveCenter, type DiveSite } from '../domain/types';
+import { useCatalogueDownload } from '../cloud/catalogueDownload';
+import { saveMapLayers, useMapLayers } from '../db/useMapLayers';
+import { aroundRegion, EUROPE_AFRICA, openingView } from '../domain/mapOpening';
+import { grantedPosition } from '../platform/location';
 import { locationPermission, requestLocationPermission } from '../platform/locationPermission';
 import { regionContains, type MapRegion } from '../domain/mapSites';
 import { type MapFocus } from '../domain/mapFocus';
+import { mockPixels } from '../testing/mapPixels';
 import { heldStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthBandColor } from '../theme/depth';
@@ -60,6 +66,25 @@ jest.mock('../platform/locationPermission', () => ({
   locationPermission: jest.fn(async () => 'denied'),
   requestLocationPermission: jest.fn(async () => 'granted'),
 }));
+
+// **What the diver left switched on** (#158). The tests that are about one kind at a time start from a
+// diver who keeps only their dives on the map; *the first look* below is about nobody's choice.
+jest.mock('../db/useMapLayers', () => ({ useMapLayers: jest.fn(), saveMapLayers: jest.fn() }));
+jest.mock('../cloud/catalogueDownload', () => ({ useCatalogueDownload: jest.fn() }));
+// Where the diver is, when Ponor may already know (#158). `platform/location.test.ts` owns the rule that
+// this never asks; the two halves mocked above say the screen does not either.
+jest.mock('../platform/location', () => ({ grantedPosition: jest.fn() }));
+
+const mockUseMapLayers = useMapLayers as jest.MockedFunction<typeof useMapLayers>;
+const mockSaveMapLayers = saveMapLayers as jest.MockedFunction<typeof saveMapLayers>;
+const mockDownload = useCatalogueDownload as jest.MockedFunction<typeof useCatalogueDownload>;
+const mockGrantedPosition = grantedPosition as jest.MockedFunction<typeof grantedPosition>;
+beforeEach(() => {
+  mockUseMapLayers.mockReturnValue({ stored: ['mine'], resolved: true });
+  mockSaveMapLayers.mockReset();
+  mockDownload.mockReturnValue('done');
+  mockGrantedPosition.mockReset().mockResolvedValue(null);
+});
 
 const mockUseDives = useDives as jest.MockedFunction<typeof useDives>;
 const mockUseDiveSites = useDiveSites as jest.MockedFunction<typeof useDiveSites>;
@@ -621,8 +646,8 @@ it('draws the diver’s dives, the community’s sites and its centres together'
   await press(t, 'Show community sites');
   await press(t, 'Show dive centres');
   expect(markLabels(t)).toEqual(['Blue Hole, 1 dive', 'Vis, dive site', 'Ponorka, dive centre']);
-  // Two sites known, one of them under the diver's own mark (`sitesWithoutYourMark`).
-  expect(summaryLine(t)).toBe('1 dive · 1 of 2 sites · 1 centre');
+  // Both sites are counted, the one under the diver's own mark included (#158): it is on the map.
+  expect(summaryLine(t)).toBe('1 dive · 2 sites · 1 centre');
 });
 
 // Switching a kind off takes its marks off the map and its clause out of the line — the half
@@ -775,11 +800,11 @@ it('reports an empty kind as a nought rather than a paragraph, while there is a 
   const t = await show();
   await press(t, 'Show community sites');
   expect(hasMap(t)).toBe(true);
-  // The one site the device holds is under the diver's own mark, so no community dot is drawn.
-  expect(summaryLine(t)).toBe('1 dive · 0 of 1 site');
+  // The one site the device holds is under the diver's own mark, and it counts as a site (#158).
+  expect(summaryLine(t)).toBe('1 dive · 1 site');
   expect(textIn(t).join(' ')).not.toContain('No community sites here yet');
   await press(t, 'Show dive centres');
-  expect(summaryLine(t)).toBe('1 dive · 0 of 1 site · 0 centres');
+  expect(summaryLine(t)).toBe('1 dive · 1 site · 0 centres');
   expect(textIn(t).join(' ')).not.toContain('No dive centres here yet');
 });
 
@@ -831,7 +856,7 @@ it('draws the community sites that carry a position, and names them', async () =
   const t = await show();
   await press(t, 'Show community sites');
   expect(markers(t)).toHaveLength(1);
-  expect(summaryLine(t)).toBe('0 dives · 1 of 2 sites');
+  expect(summaryLine(t)).toBe('1 of 2 sites');
   expect(markLabels(t)).toEqual(['Vis, dive site']);
 });
 
@@ -865,8 +890,8 @@ it('draws one mark for a place the diver has dived, not two on the same pixel', 
   const t = await show();
   await press(t, 'Show community sites');
   expect(markLabels(t)).toEqual(['Blue Hole, 1 dive']);
-  // And the line does not claim a mark it did not draw.
-  expect(summaryLine(t)).toBe('1 dive · 0 of 1 site');
+  // And the line counts the site it stands for: one place, which is one dive's and one site (#158).
+  expect(summaryLine(t)).toBe('1 dive · 1 site');
 });
 
 // The site comes back the moment the diver's own marks are not there to stand on it — which is
@@ -883,8 +908,8 @@ it('draws the catalogue’s own mark for that place once your dives are switched
 
 /**
  * **What absorbing costs, which is nothing** — the place's own sheet carries the catalogue's
- * facts line, from the same formatter a community site's sheet uses, so the row's information is
- * not lost with its dot.
+ * line, from the same formatter a community site's sheet uses (`formatSiteGlance`, #158), so the
+ * row's information is not lost with its dot.
  *
  * It does not consult the filter: switching sites off says "do not put the catalogue on my map",
  * not "do not tell me what my own dive site is". So the facts are there with the community
@@ -898,11 +923,10 @@ it('gives a dived catalogue site’s facts to the sheet its own mark opens', asy
   const t = await show();
   await tapMark(t, 'Blue Hole, 1 dive');
   expect(textIn(t)).toContain('1 dive · deepest 18.2 m');
-  expect(textIn(t)).toContain('Croatia · Boat · 34.0 m');
+  expect(textIn(t)).toContain('Croatia · 34 m · Boat');
 });
 
-// #93, strip 5: the sheet of a place the diver dived carries research's mark in its facts line. An
-// undived mark opens the page itself, which has the card.
+// #93, strip 5: the sheet carries research's mark at the head of its line, as every sheet does (#158).
 it('says a dived place is unconfirmed on the sheet its own mark opens', async () => {
   mockUseDives.mockReturnValue(divesState([pinned({ maxDepthM: 18.2 })]));
   mockUseDiveSites.mockReturnValue(catalogueState([{ ...BLUE_HOLE_SITE, country: 'Croatia', research: 'unclear' }]));
@@ -1092,7 +1116,7 @@ it('says how many centres it is NOT drawing', async () => {
       centre({ name: 'Kotelna' }),
     ]),
   );
-  expect(summaryLine(await withCentres())).toBe('0 dives · 1 of 3 centres');
+  expect(summaryLine(await withCentres())).toBe('1 of 3 centres');
 });
 
 /**
@@ -1169,8 +1193,9 @@ it('states nothing about a centres catalogue it has not read yet', async () => {
   const t = await withCentres();
   expect(textIn(t).join(' ')).not.toContain('No dive centres here yet');
   // ...and no clause for them in the summary either: a read with no answer must not be
-  // reported as `0 centres`. The line still describes the dives, which HAVE answered.
-  expect(summaryLine(t)).toBe('0 dives');
+  // reported as `0 centres`. Nor is the line `0 dives` in its place: with centres on, a logbook
+  // with none says nothing about itself (#158).
+  expect(summaryLine(t)).toBeNull();
 });
 
 // The same sentence for a guest as for a signed-in diver, for the community sites' reason (#28).
@@ -1187,35 +1212,186 @@ it('says why there are no centres, and says the same to a guest (#28)', async ()
 });
 
 /**
- * **A catalogue row goes to its page; the diver's own dives open a sheet** (M3f, replacing M3e's
- * "a centre's mark navigates and the other two do not").
- *
- * M3e's rule was an exception because a site had no page to navigate to; `/site/[id]` exists now,
- * so the community site's sheet — which held `formatSiteFacts` and nothing else — became the peek
- * of a page that §4.1 refuses, and it went. What is left is legible from the mark: the one that
- * opens a sheet is the one wearing a numeral, because the numeral means *these dives are yours*.
+ * **Every mark opens the sheet, and the sheet leads to the page** (#158, the owner's pick 4 A,
+ * reversing M3f's *a catalogue row goes to its page*). Looking at three sites used to be three trips to
+ * three pages; the sheet is the look before one leaves the map.
  */
-it('opens a centre’s page from its mark, and opens no sheet', async () => {
-  mockUseDiveCenters.mockReturnValue(
-    centresState([centre({ id: 'c-p', name: 'Ponorka', country: 'CZ', latitude: 50.08, longitude: 14.44 })]),
-  );
-  const t = await withCentres();
-  await tapMark(t, 'Ponorka, dive centre');
-  expect(String((router.push as jest.Mock).mock.calls.at(-1)?.[0])).toBe('/center/c-p');
-  // Nothing of the site sheet's vocabulary appears: no close control, no facts line.
-  expect(allNodes(t).some((n) => n.props?.accessibilityLabel === 'Close Ponorka')).toBe(false);
-  expect(textIn(t)).not.toContain('CZ');
+describe('the sheet of a place you have not dived', () => {
+  const ZENOBIA = site({
+    id: 'zenobia', name: 'Zenobia', country: 'CY', latitude: 34.897, longitude: 33.658, minDepthM: 16, maxDepthM: 42,
+    siteTypes: ['wreck'], entry: ['boat'], description: 'A ferry on her port side, whole.',
+  });
+  const closes = (t: RenderResult) => allNodes(t).filter((n) => String(n.props?.accessibilityLabel ?? '').startsWith('Close ')).map((n) => String(n.props.accessibilityLabel));
+  const bay = async () => {
+    const t = await show();
+    await pan(t, { latitude: 34.9, longitude: 33.65, latitudeDelta: 0.2, longitudeDelta: 0.2 });
+    return t;
+  };
+  beforeEach(() => {
+    mockUseMapLayers.mockReturnValue({ stored: null, resolved: true });
+    mockUseDives.mockReturnValue(divesState([]));
+    mockUseDiveSites.mockReturnValue(catalogueState([ZENOBIA, site({ id: 'bare', name: null, description: '  ', latitude: 34.95, longitude: 33.66 })]));
+    mockUseDiveCenters.mockReturnValue(centresState([centre({ id: 'aqua', name: 'Aqua Dream', country: 'CY', address: 'Adonidos 13', latitude: 34.912, longitude: 33.633 })]));
+  });
+
+  it('says where a site is, what it is and how it begins, and leads to its page', async () => {
+    const t = await bay();
+    await tapMark(t, 'Zenobia, dive site');
+    expect(router.push).not.toHaveBeenCalled();
+    expect(closes(t)).toEqual(['Close Zenobia']);
+    expect(textIn(t)).toContain('Cyprus · 16–42 m · Wreck · Boat');
+    const words = allNodes(t).find((n) => n.type === 'Text' && n.children.includes('A ferry on her port side, whole.'));
+    expect(words?.props.numberOfLines).toBe(3);
+    expect(textIn(t)).toContain('Site page');
+    await press(t, 'Open Zenobia');
+    expect((router.push as jest.Mock).mock.calls).toEqual([['/site/zenobia']]);
+  });
+
+  it('says where a centre is, and leads to its page', async () => {
+    const t = await bay();
+    await tapMark(t, 'Aqua Dream, dive centre');
+    expect(closes(t)).toEqual(['Close Aqua Dream']);
+    expect(textIn(t)).toContain('Cyprus · Adonidos 13');
+    expect(textIn(t)).toContain('Centre page');
+    await press(t, 'Open Aqua Dream');
+    expect((router.push as jest.Mock).mock.calls).toEqual([['/center/aqua']]);
+  });
+
+  it('names a nameless site as the rest of the app does, and draws no empty line', async () => {
+    const t = await bay();
+    await tapMark(t, `${unnamedSite()}, dive site`);
+    expect(closes(t)).toEqual([`Close ${unnamedSite()}`]);
+    const sheet = allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSheet));
+    const words = sheet?.queryAll((n) => n.type === 'Text').map((n) => n.children.join('')) ?? [];
+    expect(words).toEqual([unnamedSite(), 'Close', 'Site page']);
+  });
+
+  // Found on the simulator: the line and the way to the page lay under the tab bar. And in a browser
+  // the bar is below the map, not over it, and the room kept for it was an empty strip.
+  it.each([
+    [83, 83],
+    [0, 4],
+  ])('ends above a tab bar that lies over the map, and at its own foot where none does (%i)', async (bottom, foot) => {
+    const t = await render(
+      <SafeAreaInsetsContext.Provider value={{ top: 59, right: 0, bottom, left: 0 }}>
+        <MapScreen />
+      </SafeAreaInsetsContext.Provider>,
+    );
+    await pan(t, { latitude: 34.9, longitude: 33.65, latitudeDelta: 0.2, longitudeDelta: 0.2 });
+    await tapMark(t, 'Zenobia, dive site');
+    const sheet = allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSheet));
+    expect(StyleSheet.flatten(sheet?.props.style).paddingBottom).toBe(foot);
+  });
+
+  it.each([
+    [83, 83],
+    [0, 8],
+  ])('ends a list of dives there too (%i)', async (bottom, foot) => {
+    mockUseDives.mockReturnValue(divesState([pinned()]));
+    mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE]));
+    const t = await render(
+      <SafeAreaInsetsContext.Provider value={{ top: 59, right: 0, bottom, left: 0 }}>
+        <MapScreen />
+      </SafeAreaInsetsContext.Provider>,
+    );
+    await tapMark(t, 'Blue Hole, 1 dive');
+    const list = allNodes(t).find((n) => n.props?.contentContainerStyle !== undefined);
+    expect(StyleSheet.flatten(list?.props.contentContainerStyle).paddingBottom).toBe(foot);
+  });
+
+  it('closes on a press on the map beside the marks, and a mark pressed after it opens its own', async () => {
+    const t = await bay();
+    await pressWater(t);
+    expect(closes(t)).toEqual([]);
+    await tapMark(t, 'Zenobia, dive site');
+    expect(closes(t)).toEqual(['Close Zenobia']);
+    await pressWater(t);
+    expect(closes(t)).toEqual([]);
+    await tapMark(t, 'Aqua Dream, dive centre');
+    expect(closes(t)).toEqual(['Close Aqua Dream']);
+  });
+
+  it('gives its place to the next mark pressed, whatever its kind', async () => {
+    const t = await bay();
+    await tapMark(t, 'Zenobia, dive site');
+    await tapMark(t, 'Aqua Dream, dive centre');
+    expect(closes(t)).toEqual(['Close Aqua Dream']);
+    await press(t, 'Close Aqua Dream');
+    expect(closes(t)).toEqual([]);
+  });
+
+  it('closes when its place leaves the map', async () => {
+    const t = await bay();
+    await tapMark(t, 'Zenobia, dive site');
+    const places = mockUseDiveSites();
+    mockUseDiveSites.mockReturnValue(catalogueState([]));
+    await t.rerender(<MapScreen />);
+    expect(closes(t)).toEqual([]);
+    // ...for good: a sign-out takes the catalogue and the next download brings it back, and nobody
+    // pressed anything in between.
+    mockUseDiveSites.mockReturnValue(places);
+    await t.rerender(<MapScreen />);
+    expect(markLabels(t)).toContain('Zenobia, dive site');
+    expect(closes(t)).toEqual([]);
+  });
+
+  it('speaks Czech', async () => {
+    await cleanup();
+    setActiveLanguage('cs');
+    try {
+      const t = await bay();
+      await tapMark(t, 'Aqua Dream, potápěčské centrum');
+      expect(textIn(t)).toContain('Kypr · Adonidos 13');
+      expect(textIn(t)).toContain('Stránka centra');
+    } finally {
+      await cleanup();
+      setActiveLanguage('en');
+    }
+  });
+
+  /** How far is `riseFor`'s (domain/mapFocus.ts) and the map's; this is the screen telling the map how
+   * much of it the sheet covers, once the sheet is as tall as it is. */
+  it('brings the mark out from under the sheet once it stands', async () => {
+    mockPixels.map = {
+      point: (c, camera) => ({ x: 196 + (c.longitude - camera.longitude) * 2000, y: 345 - (c.latitude - camera.latitude) * 2000 }),
+      coordinate: (p, camera) => ({ latitude: camera.latitude - (p.y - 345) / 2000, longitude: camera.longitude + (p.x - 196) / 2000 }),
+    };
+    const t = await bay();
+    const map = allNodes(t).find((n) => n.props?.initialRegion !== undefined);
+    await act(async () => {
+      (map!.props.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { x: 0, y: 0, width: 393, height: 691 } } });
+    });
+    await pan(t, { latitude: 34.96, longitude: 33.65, latitudeDelta: 0.2, longitudeDelta: 0.2 });
+    await tapMark(t, 'Zenobia, dive site');
+    const before = cameraOf(t);
+    const sheet = allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSheet));
+    await fireEvent(sheet!, 'layout', { nativeEvent: { layout: { x: 0, y: 391, width: 393, height: 300 } } });
+    // Zenobia, at 34.897, stands 44 above the sheet's 391.
+    expect(345 - (34.897 - cameraOf(t).latitude) * 2000).toBeCloseTo(691 - 300 - 44, 3);
+    expect(cameraOf(t).longitude).toBeCloseTo(before.longitude, 9);
+    // Once for each sheet (review of PR #187): a window turned on its side lays the sheet out again, and
+    // where the diver has put the map since is theirs.
+    const theirs = { latitude: 34.95, longitude: 33.65, latitudeDelta: 0.2, longitudeDelta: 0.2 };
+    await pan(t, theirs);
+    await fireEvent(sheet!, 'layout', { nativeEvent: { layout: { x: 0, y: 391, width: 560, height: 300 } } });
+    expect(cameraOf(t)).toBe(theirs);
+    await press(t, 'Close Zenobia');
+    await tapMark(t, 'Zenobia, dive site');
+    const again = allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSheet));
+    await fireEvent(again!, 'layout', { nativeEvent: { layout: { x: 0, y: 391, width: 393, height: 300 } } });
+    expect(345 - (34.897 - cameraOf(t).latitude) * 2000).toBeCloseTo(691 - 300 - 44, 3);
+    mockPixels.map = null;
+  });
 });
 
 /**
- * **A site's mark goes to the SITE's page, and the kind is what decides that — never the key.**
+ * **A mark's sheet is its own kind's, and the kind is what decides that — never the key.**
  *
  * The two catalogue kinds carry ids from two tables and the same id can name a row in each, so a
- * press that read the key without the kind would open a centre's page from a site's dot. Both
- * marks navigate now, which is what makes that mistake reachable and invisible: it would still
- * push a route, still land on a real page, and only be wrong about which.
+ * press that read the key without the kind would open a centre's sheet from a site's dot, and lead to
+ * the wrong page behind a name that looks right.
  */
-it('sends a site’s mark to the site’s page even when a centre shares its id', async () => {
+it('keeps a site and a centre that share an id apart', async () => {
   mockUseDiveSites.mockReturnValue(
     catalogueState([site({ id: 'shared', name: 'Vis', country: 'Croatia', latitude: 43.06, longitude: 16.18 })]),
   );
@@ -1226,11 +1402,13 @@ it('sends a site’s mark to the site’s page even when a centre shares its id'
   await press(t, 'Show community sites');
   await press(t, 'Show dive centres');
   await tapMark(t, 'Vis, dive site');
+  await press(t, 'Open Vis');
   expect(String((router.push as jest.Mock).mock.calls.at(-1)?.[0])).toBe('/site/shared');
+  // A centre waits for a closer zoom while the sites are on (#158).
+  await pan(t, { latitude: 50.08, longitude: 14.44, latitudeDelta: 0.5, longitudeDelta: 0.5 });
   await tapMark(t, 'Ponorka, dive centre');
+  await press(t, 'Open Ponorka');
   expect(String((router.push as jest.Mock).mock.calls.at(-1)?.[0])).toBe('/center/shared');
-  // ...and neither opened a sheet on the way.
-  expect(allNodes(t).filter((n) => String(n.props?.accessibilityLabel ?? '').startsWith('Close '))).toHaveLength(0);
 });
 
 /**
@@ -1263,12 +1441,13 @@ it('tells a place from a catalogue row whose id spells a place key', async () =>
   expect(router.push).not.toHaveBeenCalled();
 
   // ...and the other way round, which is a separate failure: the catalogue row's mark must open
-  // its own page and must not select the place whose key its id happens to spell.
+  // its own sheet and must not select the place whose key its id happens to spell.
   await press(t, 'Close Blue Hole');
   await tapMark(t, 'Vis, dive site');
-  expect(String((router.push as jest.Mock).mock.calls.at(-1)?.[0])).toBe('/site/site:s1');
   expect(textIn(t)).not.toContain('1 dive · deepest 18.2 m');
-  expect(closes()).toHaveLength(0);
+  expect(closes().map((n) => n.props.accessibilityLabel as unknown)).toEqual(['Close Vis']);
+  await press(t, 'Open Vis');
+  expect(String((router.push as jest.Mock).mock.calls.at(-1)?.[0])).toBe('/site/site:s1');
 });
 
 // `dive_centers.name` is nullable in both databases (§6), so a row with none can arrive by pull.
@@ -1292,7 +1471,7 @@ it('keeps the community sites drawable when the centres read has failed', async 
   await press(t, 'Show community sites');
   await press(t, 'Show dive centres');
   expect(markLabels(t)).toEqual(['Vis, dive site']);
-  expect(summaryLine(t)).toBe('0 dives · 1 site');
+  expect(summaryLine(t)).toBe('1 site');
 });
 
 // ---------------------------------------------------------------------------------------
@@ -1325,6 +1504,15 @@ function cameraOf(t: RenderResult): MapRegion {
 
 /** The diver moving the map with their own hands, which is the only reason the refit rule needs
  * to consult the camera at all — a `MapView` reports where a gesture left it. */
+/** A press on the map where no mark is: on iOS and Android the map's own press, with no `action`. */
+async function pressWater(t: RenderResult) {
+  const map = allNodes(t).find((n) => n.props?.initialRegion !== undefined);
+  if (map === undefined) throw new Error('MapScreen rendered no map');
+  await act(async () => {
+    (map.props.onPress as (event: unknown) => void)({ nativeEvent: { coordinate: { latitude: 34.8, longitude: 33.7 } } });
+  });
+}
+
 async function pan(t: RenderResult, region: MapRegion) {
   const map = allNodes(t).find((n) => n.props?.initialRegion !== undefined);
   if (map === undefined) throw new Error('MapScreen rendered no map');
@@ -1364,10 +1552,10 @@ it('brings a switched-on kind into frame instead of counting it off-screen', asy
   expect(regionContains(cameraOf(t), HVAR)).toBe(false);
 
   await press(t, 'Show community sites');
-  // Three sites known, one of them under the diver's own mark.
-  expect(summaryLine(t)).toBe('1 dive · 2 of 3 sites');
-  // ...and the map now shows what that line is counting — every mark of both kinds, the diver's
-  // own included, because a refit that abandoned their dives would be a different defect.
+  // Three sites, one of them under the diver's own mark.
+  expect(summaryLine(t)).toBe('1 dive · 3 sites');
+  // ...and the map now shows what that line is counting, the diver's own place included, because it
+  // opens out from where they were looking and leaves nothing of that behind.
   for (const point of [HERE, VIS, HVAR]) {
     expect(regionContains(cameraOf(t), point)).toBe(true);
   }
@@ -1378,12 +1566,14 @@ it('brings a switched-on kind into frame instead of counting it off-screen', asy
 it('brings a second switched-on kind into frame after the first has moved the camera', async () => {
   acrossTheAdriatic();
   const t = await show();
-  await press(t, 'Show community sites');
-  expect(regionContains(cameraOf(t), DUBROVNIK)).toBe(false);
-
   await press(t, 'Show dive centres');
-  expect(summaryLine(t)).toBe('1 dive · 2 of 3 sites · 1 centre');
-  for (const point of [HERE, VIS, HVAR, DUBROVNIK]) {
+  expect(regionContains(cameraOf(t), DUBROVNIK)).toBe(true);
+  await pan(t, { latitude: DUBROVNIK.latitude, longitude: DUBROVNIK.longitude, latitudeDelta: 0.1, longitudeDelta: 0.1 });
+
+  await press(t, 'Show community sites');
+  expect(summaryLine(t)).toBe('1 dive · 3 sites · 1 centre');
+  // Both of the sites that arrived, and where the map was. The third is under the diver's own mark.
+  for (const point of [VIS, HVAR, DUBROVNIK]) {
     expect(regionContains(cameraOf(t), point)).toBe(true);
   }
 });
@@ -1441,9 +1631,8 @@ it.each([
 });
 
 /**
- * **A map that has just been drawn opened on `regionFor` already**, so it is framing everything
- * there is and must not then fly somewhere on the strength of a refit worked out for a map that no
- * longer exists. The whole map is torn down whenever the last mark goes away, which is one press
+ * **A map that has just been drawn stands where it opened**, and must not then fly somewhere on the
+ * strength of a refit worked out for a map that no longer exists. The whole map is torn down whenever the last mark goes away, which is one press
  * from every state this screen has.
  */
 it('opens a rebuilt map on its own frame rather than on a refit from before it', async () => {
@@ -1459,6 +1648,27 @@ it('opens a rebuilt map on its own frame rather than on a refit from before it',
   await press(t, 'Show your dives');
   expect(regionContains(cameraOf(t), HERE)).toBe(true);
   expect(regionContains(cameraOf(t), HVAR)).toBe(false);
+});
+
+/**
+ * **...but never on a frame with none of its marks in it** (review of PR #187). The last kind switched
+ * off takes the map off the screen, so the refit of the next press has no map to move, and the new one
+ * opened where the first had: `1 centre` over an empty bay.
+ */
+it('reaches what is switched on when the press is what brings the map back', async () => {
+  acrossTheAdriatic();
+  const t = await show();
+  await press(t, 'Hide your dives');
+  expect(hasMap(t)).toBe(false);
+  await press(t, 'Show dive centres');
+  expect(regionContains(cameraOf(t), DUBROVNIK)).toBe(true);
+  expect(regionContains(cameraOf(t), HERE)).toBe(true);
+});
+
+it('opens as far out as the kinds the diver left on, when none of them is where they dive', async () => {
+  acrossTheAdriatic();
+  mockUseMapLayers.mockReturnValue({ stored: ['centers'], resolved: true });
+  expect(regionContains(cameraOf(await show()), DUBROVNIK)).toBe(true);
 });
 
 // --- Location (§5 of the brief: a map needs no permission, and must not ask for one) ---
@@ -1523,7 +1733,8 @@ it('paints nothing outside the sheet, and never from the depth scale on a mark',
   // **The dark half is not skipped, it is somewhere else**: `DiveMap.test.tsx` sweeps the marks
   // in both schemes, because that component takes its scheme as a prop rather than reading the
   // OS, and the marks are the only thing on this screen where the hue question was ever open.
-  expect(unexpectedGraphics(t, 'light')).toEqual([]);
+  // One picture: Ponor's mark in the sheet's first row (#158), which the presses above left open.
+  expect(unexpectedGraphics(t, 'light').map((n) => n.type)).toEqual(['Image']);
 });
 
 // **...and none on a sheet row whose sparkline actually draws** (review, Finding 6). The sweep
@@ -1676,12 +1887,12 @@ describe('pointed at one place', () => {
     expect(markLabels(onCentre)).toContain('Ponorka, dive centre');
   });
 
-  it('centres a site the diver has not dived, with no room kept for a sheet it does not open', async () => {
+  it('opens a site the diver has not dived above its sheet, which is up', async () => {
     mockUseDives.mockReturnValue(divesState([split]));
     mockUseDiveSites.mockReturnValue(catalogueState([site({ id: 'vis', name: 'Vis', ...BLUE_HOLE })]));
     const t = await showFocused({ kind: 'site', id: 'vis' });
-    expectCamera(t, 43.0378, 16.1489);
-    expect(allNodes(t).some((n) => n.props?.accessibilityLabel === 'Close Vis')).toBe(false);
+    expectCamera(t, 43.0328, 16.1489);
+    expect(allNodes(t).some((n) => n.props?.accessibilityLabel === 'Close Vis')).toBe(true);
     // Drawn chosen, though its solid disc cannot invert: the lift is what tells it apart from the
     // other sites in its bay.
     expect(chosenMarks(t)).toEqual(['Vis, dive site']);
@@ -1699,12 +1910,13 @@ describe('pointed at one place', () => {
     expectCamera(t, 43.0328, 16.1489);
   });
 
-  it('selects a centre’s mark and opens no sheet', async () => {
+  it('selects a centre’s mark and opens its sheet', async () => {
     mockUseDives.mockReturnValue(divesState([blueDeep]));
     mockUseDiveCenters.mockReturnValue(centresState([centre({ id: 'ponorka', name: 'Ponorka', ...SPLIT })]));
     const t = await showFocused({ kind: 'center', id: 'ponorka' });
     expect(chosenMarks(t)).toEqual(['Ponorka, dive centre']);
-    expectCamera(t, 43.5081, 16.4402);
+    expect(textIn(t)).toContain('Centre page');
+    expectCamera(t, 43.5031, 16.4402);
   });
 
   // A `MapView` reads its region once (M3l). The diver's own dives are on the map before the
@@ -1719,7 +1931,7 @@ describe('pointed at one place', () => {
 
     mockUseDiveSites.mockReturnValue(catalogueState([site({ id: 'vis', name: 'Vis', ...BLUE_HOLE })]));
     await t.rerender(<MapScreen focus={{ kind: 'site', id: 'vis' }} />);
-    expectCamera(t, 43.0378, 16.1489);
+    expectCamera(t, 43.0328, 16.1489);
   });
 
   it('opens the way the Map tab does when the place cannot be found', async () => {
@@ -1743,6 +1955,21 @@ describe('pointed at one place', () => {
     await t.rerender(<MapScreen focus={{ kind: 'site', id: 'blue' }} />);
     expect(chosenMarks(t)).toEqual([]);
     expect(allNodes(t).some((n) => n.props?.accessibilityLabel === 'Close Blue Hole')).toBe(false);
+  });
+
+  // Review of #158: a sync that merged the place away took the whole map with it for as long as the
+  // diver's position was looked for, and put it back over Europe.
+  it('keeps the map it opened when its place goes', async () => {
+    mockUseDives.mockReturnValue(divesState([]));
+    const [blue, other] = [site({ id: 'blue', name: 'Blue Hole', ...BLUE_HOLE }), site({ id: 'split', name: 'Split', ...SPLIT })];
+    mockUseDiveSites.mockReturnValue(catalogueState([blue, other]));
+    const t = await showFocused({ kind: 'site', id: 'blue' });
+    const opened = cameraOf(t);
+    mockGrantedPosition.mockReturnValue(new Promise(() => {}));
+    mockUseDiveSites.mockReturnValue(catalogueState([other]));
+    await t.rerender(<MapScreen focus={{ kind: 'site', id: 'blue' }} />);
+    expect(hasMap(t)).toBe(true);
+    expect(cameraOf(t)).toBe(opened);
   });
 
   // What #3's card did before #21 — the device's maps, with directions — kept one tap away.
@@ -1904,21 +2131,22 @@ describe('pointed at one place', () => {
       expect((router.push as jest.Mock).mock.calls).toEqual([['/dive/blue-shallow']]);
     });
 
-    it('goes back from the centre’s own mark', async () => {
+    it('goes back from the centre’s own sheet', async () => {
       mockUseDiveCenters.mockReturnValue(centresState([centre({ id: 'ponorka', name: 'Ponorka', ...SPLIT })]));
       const t = await showFocused({ kind: 'center', id: 'ponorka', overItsPage: true });
-      await tapMark(t, 'Ponorka, dive centre');
+      await press(t, 'Open Ponorka');
       expect(router.back).toHaveBeenCalledTimes(1);
       expect(router.push).not.toHaveBeenCalled();
     });
 
-    it('goes back from the site’s own mark, and pushes a neighbour’s page', async () => {
+    it('goes back from the site’s own sheet, and pushes a neighbour’s page', async () => {
       mockUseDiveSites.mockReturnValue(
         catalogueState([site({ id: 'vis', name: 'Vis', ...BLUE_HOLE }), site({ id: 'bisevo', name: 'Biševo', ...NEXT_BAY })]),
       );
       const t = await showFocused({ kind: 'site', id: 'vis', overItsPage: true });
-      await tapMark(t, 'Vis, dive site');
+      await press(t, 'Open Vis');
       await tapMark(t, 'Biševo, dive site');
+      await press(t, 'Open Biševo');
       expect(router.back).toHaveBeenCalledTimes(1);
       expect((router.push as jest.Mock).mock.calls).toEqual([['/site/bisevo']]);
     });
@@ -1940,10 +2168,10 @@ describe('pointed at one place', () => {
       expect(router.back).not.toHaveBeenCalled();
     });
 
-    it('pushes the site’s page from its own mark', async () => {
+    it('pushes the page of a site the diver has not dived', async () => {
       mockUseDiveSites.mockReturnValue(catalogueState([site({ id: 'vis', name: 'Vis', ...BLUE_HOLE })]));
       const t = await showFocused({ kind: 'site', id: 'vis', overItsPage: false });
-      await tapMark(t, 'Vis, dive site');
+      await press(t, 'Open Vis');
       expect(router.push).toHaveBeenCalledWith('/site/vis');
       expect(router.back).not.toHaveBeenCalled();
     });
@@ -2128,6 +2356,18 @@ it('hands the map the same marks when nothing they are built from has changed', 
   after.forEach((coordinate, i) => expect(coordinate).toBe(before[i]));
 });
 
+// The stored choice is read again on every render, as a new list with the same words (#158).
+it('hands the map the same marks when the stored layers are the same words', async () => {
+  mockUseMapLayers.mockImplementation(() => ({ stored: ['mine', 'community'], resolved: true }));
+  mockUseDives.mockReturnValue(divesState([pinned()]));
+  mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, site({ id: 'vis', name: 'Vis', latitude: 43.5, longitude: 16.43 })]));
+  const t = await show();
+  const before = markers(t).map((m) => m.props.coordinate as unknown);
+  expect(before).toHaveLength(2);
+  await tapMark(t, 'Blue Hole, 1 dive');
+  markers(t).forEach((m, i) => expect(m.props.coordinate).toBe(before[i]));
+});
+
 /**
  * **Each mark is named by its place alone** — the site's or centre's own name, never the spoken
  * label, which also names the kind (*"Blue Hole, 2 dives"*, *"Vis, dive site"*): beside the mark
@@ -2193,4 +2433,240 @@ it('shows each kind’s own mark in the layers sheet', async () => {
     kinds.findIndex((k) => b.queryAll((n) => [n.props?.style].flat(5).includes(k)).length > 0),
   );
   expect(drawn).toEqual([0, 1, 2]);
+});
+
+// ---------------------------------------------------------------------------------------
+// Issue #158 — the first look: the catalogue, where it opens, and the first download
+// ---------------------------------------------------------------------------------------
+
+describe('the first look', () => {
+  const PRAGUE = { latitude: 50.087, longitude: 14.42 };
+  const RED_SEA = { latitude: 27.8, longitude: 33.92 };
+  const places = () => [
+    site({ id: 'teti', name: 'Teti', latitude: 43.05, longitude: 16.28 }),
+    site({ id: 'thistlegorm', name: 'Thistlegorm', latitude: RED_SEA.latitude, longitude: RED_SEA.longitude }),
+    site({ id: 'nowhere', name: 'Nowhere' }),
+  ];
+  const shops = () => [centre({ id: 'kut', name: 'Kut', latitude: 43.06, longitude: 16.19 })];
+  const filterRows = async (t: RenderResult) => (await layerRows(t)).map((row) => row.queryAll((n) => n.type === 'Text').flatMap((n) => n.children).join(' | ').replaceAll('\u00A0', ' '));
+
+  beforeEach(() => {
+    mockUseMapLayers.mockReturnValue({ stored: null, resolved: true });
+    mockUseDives.mockReturnValue(divesState([]));
+    mockUseDiveSites.mockReturnValue(catalogueState(places()));
+    mockUseDiveCenters.mockReturnValue(centresState(shops()));
+  });
+
+  it('shows the catalogue to somebody with no dives, and asks for nothing', async () => {
+    const t = await show();
+    expect(await capsuleSelected(t)).toEqual([true, true, true]);
+    expect(markLabels(t)).toContain('Thistlegorm, dive site');
+    expect(textIn(t)).not.toContain('No dives logged yet. A dive joins the map at its site’s position.');
+    expect([EUROPE_AFRICA, openingView({ width: 2, height: 1 })]).toContainEqual(cameraOf(t));
+    expect(mockRequestLocationPermission).not.toHaveBeenCalled();
+  });
+
+  it('opens around the diver when Ponor may already know where they are', async () => {
+    mockGrantedPosition.mockResolvedValue(PRAGUE);
+    const quarry = { latitude: 50.6, longitude: 14.1 };
+    mockUseDiveSites.mockReturnValue(catalogueState([...places(), site({ id: 'quarry', name: 'Quarry', ...quarry })]));
+    const t = await show();
+    expect(cameraOf(t)).toEqual(aroundRegion(PRAGUE, [{ latitude: 43.05, longitude: 16.28 }, RED_SEA, quarry]));
+  });
+
+  it('opens on the diver’s own places however far the catalogue reaches', async () => {
+    mockUseDives.mockReturnValue(divesState([pinned()]));
+    mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, ...places()]));
+    const t = await show();
+    expect(regionContains(cameraOf(t), HERE)).toBe(true);
+    expect(regionContains(cameraOf(t), RED_SEA)).toBe(false);
+    expect(mockGrantedPosition).not.toHaveBeenCalled();
+  });
+
+  it('draws no map until it knows which kinds the diver left on', async () => {
+    mockUseMapLayers.mockReturnValue({ stored: null, resolved: false });
+    const t = await show();
+    expect(hasMap(t)).toBe(false);
+    expect(textIn(t)).not.toContain('No dives logged yet. A dive joins the map at its site’s position.');
+  });
+
+  describe('what is switched on', () => {
+    it('is what the diver left on, and a word this build cannot draw is nothing', async () => {
+      mockUseMapLayers.mockReturnValue({ stored: ['community', 'wrecks'], resolved: true });
+      expect(await capsuleSelected(await show())).toEqual([false, true, false]);
+    });
+
+    it('is nothing for a diver who switched everything off', async () => {
+      mockUseMapLayers.mockReturnValue({ stored: [], resolved: true });
+      const t = await show();
+      expect(hasMap(t)).toBe(false);
+      expect(textIn(t).join(' ')).toContain('Nothing selected.');
+    });
+
+    it('is stored with each press', async () => {
+      const t = await show();
+      await press(t, 'Hide dive centres');
+      expect(mockSaveMapLayers).toHaveBeenLastCalledWith(['mine', 'community']);
+      await press(t, 'Hide your dives');
+      expect(mockSaveMapLayers).toHaveBeenLastCalledWith(['community']);
+    });
+
+    it('keeps a press made before the stored choice was read', async () => {
+      mockUseMapLayers.mockReturnValue({ stored: null, resolved: false });
+      const t = await show();
+      await press(t, 'Hide dive centres');
+      mockUseMapLayers.mockReturnValue({ stored: ['mine'], resolved: true });
+      await t.rerender(<MapScreen />);
+      expect(await capsuleSelected(t)).toEqual([true, true, false]);
+    });
+
+    it('is not stored from a map about one place', async () => {
+      const t = await render(<MapScreen focus={{ kind: 'site', id: 'teti' }} />);
+      await act(async () => {});
+      await press(t, 'Hide dive centres');
+      expect(mockSaveMapLayers).not.toHaveBeenCalled();
+    });
+  });
+
+  // Review of PR #187: the catalogue is always on now, so *everything drawn* was the whole world.
+  it('reaches your dives again from a bay without one, and not the world', async () => {
+    mockUseDives.mockReturnValue(divesState([pinned()]));
+    mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, site({ id: 'male', name: 'Malé', latitude: 4.2, longitude: 73.5 })]));
+    const t = await show();
+    await pan(t, { latitude: 42.65, longitude: 18.09, latitudeDelta: 0.1, longitudeDelta: 0.1 });
+    await press(t, 'Hide your dives');
+    await press(t, 'Show your dives');
+    expect(regionContains(cameraOf(t), HERE)).toBe(true);
+    expect(cameraOf(t).longitudeDelta).toBeLessThan(5);
+  });
+
+  it('opens where it would have while the first places land, though none of them is there', async () => {
+    mockGrantedPosition.mockResolvedValue(PRAGUE);
+    mockDownload.mockReturnValue('running');
+    const t = await show();
+    expect(markLabels(t)).toEqual([]);
+    expect(cameraOf(t)).toEqual(aroundRegion(PRAGUE, []));
+  });
+
+  // Review of #158: the flight to everything drawn ended on the whole world, where centres wait.
+  it('stays where it is when the centres are switched on and wait for a closer zoom', async () => {
+    mockUseMapLayers.mockReturnValue({ stored: ['mine', 'community'], resolved: true });
+    const t = await show();
+    const bay = { latitude: 27.8, longitude: 33.92, latitudeDelta: 0.2, longitudeDelta: 0.2 };
+    await pan(t, bay);
+    await press(t, 'Show dive centres');
+    expect(cameraOf(t)).toBe(bay);
+  });
+
+  it('still goes to the centres when they are all there is to see', async () => {
+    mockUseMapLayers.mockReturnValue({ stored: ['mine'], resolved: true });
+    mockUseDives.mockReturnValue(divesState([pinned()]));
+    mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE]));
+    const t = await show();
+    await pan(t, { latitude: 27.8, longitude: 33.92, latitudeDelta: 0.2, longitudeDelta: 0.2 });
+    await press(t, 'Show dive centres');
+    expect(regionContains(cameraOf(t), { latitude: 43.06, longitude: 16.19 })).toBe(true);
+  });
+
+  describe('the line under the title', () => {
+    it('leaves the dives out when there are none and something else is on', async () => {
+      expect(summaryLine(await show())).toBe('2 of 3 sites · 1 centre');
+    });
+
+    it('says there are none when nothing else is on', async () => {
+      mockUseMapLayers.mockReturnValue({ stored: ['mine'], resolved: true });
+      expect(summaryLine(await show())).toBe('0 dives');
+    });
+
+    it('counts a site you have dived as a site', async () => {
+      mockUseDives.mockReturnValue(divesState([pinned()]));
+      mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE, ...places().slice(0, 2)]));
+      expect(summaryLine(await show())).toBe('1 dive · 3 sites · 1 centre');
+    });
+  });
+
+  describe('the layers sheet', () => {
+    it('says the centres wait for a closer zoom, while the sites are on', async () => {
+      const t = await show();
+      expect(await filterRows(t)).toEqual(['Your dives | 0 dives', 'Community sites | 2 sites', 'Dive centres | 1 centre · when you zoom in']);
+      await press(t, 'Hide community sites');
+      expect((await filterRows(t))[2]).toBe('Dive centres | 1 centre');
+    });
+  });
+
+  describe('while the first download runs', () => {
+    const DOWNLOADING = 'Downloading dive sites and centres…';
+    const empty = () => {
+      mockUseDiveSites.mockReturnValue(catalogueState([]));
+      mockUseDiveCenters.mockReturnValue(centresState([]));
+    };
+
+    it('stands as a map with nothing on it, and says what is happening', async () => {
+      empty();
+      mockDownload.mockReturnValue('running');
+      const t = await show();
+      expect(hasMap(t)).toBe(true);
+      expect(summaryLine(t)).toBe(DOWNLOADING);
+      expect(textIn(t).join(' ')).not.toContain('No community sites here yet');
+    });
+
+    it('counts what has landed, and the camera stays', async () => {
+      empty();
+      mockDownload.mockReturnValue('running');
+      const t = await show();
+      const opened = cameraOf(t);
+      mockUseDiveSites.mockReturnValue(catalogueState(places().slice(0, 2)));
+      await t.rerender(<MapScreen />);
+      // The sites come down before the centres: a kind with none yet is not `0 centres`.
+      expect(summaryLine(t)).toBe('2 sites · downloading…');
+      expect(markers(t).length).toBeGreaterThan(0);
+      expect(cameraOf(t)).toBe(opened);
+    });
+
+    it('says that it failed, over the map', async () => {
+      empty();
+      mockDownload.mockReturnValue('failed');
+      const t = await show();
+      expect(hasMap(t)).toBe(true);
+      expect(summaryLine(t)).toBeNull();
+      // Found in a browser: with no line the ways to the lists rose under the filter button.
+      expect(allNodes(t).filter((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSummaryRoom))).toHaveLength(1);
+      expect(textIn(t)).toContain('Couldn’t download the dive sites and centres just now. Ponor will try again on its own.');
+    });
+
+    it('is no business of a map that shows only the diver’s dives', async () => {
+      empty();
+      mockDownload.mockReturnValue('failed');
+      mockUseMapLayers.mockReturnValue({ stored: ['mine'], resolved: true });
+      const t = await show();
+      expect(hasMap(t)).toBe(false);
+      expect(textIn(t)).toContain('No dives logged yet. A dive joins the map at its site’s position.');
+    });
+
+    it('says nothing about an empty map before it knows whether one is under way', async () => {
+      empty();
+      mockDownload.mockReturnValue('unread');
+      const t = await show();
+      expect(textIn(t).join(' ')).not.toContain('No community sites here yet');
+    });
+
+    it('says a catalogue that came down empty is empty', async () => {
+      empty();
+      const t = await show();
+      expect(hasMap(t)).toBe(false);
+      expect(textIn(t).join(' ')).toContain('No community sites here yet');
+    });
+
+    it('speaks Czech', async () => {
+      empty();
+      mockDownload.mockReturnValue('running');
+      setActiveLanguage('cs');
+      try {
+        expect(summaryLine(await show())).toBe('Stahuji lokality a centra…');
+      } finally {
+        await cleanup();
+        setActiveLanguage('en');
+      }
+    });
+  });
 });

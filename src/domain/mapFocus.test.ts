@@ -1,5 +1,5 @@
 import { dive } from './diveFixture';
-import { focusRegion, focusTarget, type FocusSources } from './mapFocus';
+import { focusRegion, focusTarget, riseFor, type FocusSources } from './mapFocus';
 import { groupDivesByPlace, regionContains, sitesWithoutYourMark } from './mapSites';
 import { type DiveCenter, type DiveSite } from './types';
 
@@ -234,36 +234,58 @@ describe('focusTarget — a centre', () => {
 });
 
 describe('focusRegion', () => {
-  it('frames the place at the zoom a single mark gets, centred on it, when no sheet will open', () => {
-    // To ten places rather than exactly: `regionFor` carries a longitude through the antimeridian
-    // arithmetic, which hands 16.1489 back as 16.148900000000026.
-    const region = focusRegion(BLUE_HOLE, false);
-    expect(region.latitude).toBeCloseTo(43.0378, 10);
-    expect(region.longitude).toBeCloseTo(16.1489, 10);
-    expect(region.latitudeDelta).toBe(0.02);
-    expect(region.longitudeDelta).toBe(0.02);
-  });
-
   // The sheet covers up to the bottom half of the map, so the place goes to the middle of the top
   // half: the camera sits a quarter of the span (0.005°) south of it.
-  it('moves the place into the top half when its sheet will open', () => {
-    const region = focusRegion(BLUE_HOLE, true);
+  // To ten places rather than exactly: `regionFor` carries a longitude through the antimeridian
+  // arithmetic, which hands 16.1489 back as 16.148900000000026.
+  it('frames the place at the zoom a single mark gets, in the top half, above its sheet', () => {
+    const region = focusRegion(BLUE_HOLE);
     expect(region.latitude).toBeCloseTo(43.0328, 10);
     expect(region.longitude).toBeCloseTo(16.1489, 10);
     expect(region.latitudeDelta).toBe(0.02);
     expect(region.longitudeDelta).toBe(0.02);
   });
 
-  it('keeps the place on the map either way', () => {
-    expect(regionContains(focusRegion(BLUE_HOLE, true), BLUE_HOLE)).toBe(true);
-    expect(regionContains(focusRegion(BLUE_HOLE, false), BLUE_HOLE)).toBe(true);
+  it('keeps the place on the map', () => {
+    expect(regionContains(focusRegion(BLUE_HOLE), BLUE_HOLE)).toBe(true);
   });
 
   // A quarter-span south of a place this close to the South Pole is below −90°, which MapKit
   // rejects as an invalid region — a crash rather than a bad frame (#27's review).
   it('never moves the camera south of the South Pole', () => {
-    const region = focusRegion({ latitude: -89.999, longitude: 0 }, true);
+    const region = focusRegion({ latitude: -89.999, longitude: 0 });
     expect(region.latitude).toBeGreaterThanOrEqual(-90);
     expect(region.latitude).toBe(-90);
+  });
+});
+
+/** **A pressed mark comes out from under the sheet it opened** (#158): the arithmetic both maps share.
+ * Each is asked for the mark's point in its own pixels, so nothing here is about a camera. */
+describe('riseFor', () => {
+  const SIZE = { width: 390, height: 560 };
+  const SHEET = { height: 210, left: 0, right: 390 };
+
+  it('is how far up a covered mark has to go to stand 44 clear', () => {
+    expect(riseFor({ x: 200, y: 364 }, SIZE, SHEET)).toBe(364 - (560 - 210 - 44));
+    expect(riseFor({ x: 200, y: 310 }, SIZE, SHEET)).toBe(4);
+  });
+
+  it('counts a mark whose halo is under the sheet as covered', () => {
+    expect(riseFor({ x: 200, y: 340 }, SIZE, SHEET)).toBe(34);
+  });
+
+  // Review of PR #187: a mark the diver had left a country behind brought the map back with it.
+  it('is nothing for a mark that is not on the map, past any of its edges', () => {
+    expect(riseFor({ x: 200, y: 580 }, SIZE, SHEET)).toBeGreaterThan(0);
+    expect(riseFor({ x: 200, y: 583 }, SIZE, SHEET)).toBe(0);
+    expect(riseFor({ x: 200, y: 4000 }, SIZE, SHEET)).toBe(0);
+    expect(riseFor({ x: -23, y: 500 }, SIZE, SHEET)).toBe(0);
+    expect(riseFor({ x: 413, y: 500 }, SIZE, SHEET)).toBe(0);
+  });
+
+  it('is nothing for a mark that is clear, beside a card, or on a map with no size', () => {
+    expect(riseFor({ x: 200, y: 306 }, SIZE, SHEET)).toBe(0);
+    expect(riseFor({ x: 700, y: 600 }, { width: 1060, height: 690 }, { height: 324, left: 24, right: 396 })).toBe(0);
+    expect(riseFor({ x: 200, y: 364 }, { width: 0, height: 0 }, SHEET)).toBe(0);
   });
 });

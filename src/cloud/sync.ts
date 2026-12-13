@@ -790,6 +790,11 @@ export type StopDownload = () => boolean;
 
 const NEVER_STOP: StopDownload = () => false;
 
+/** Told each time a page of a download is on the device (#158): proof that the server answered. */
+export type PageLanded = () => void;
+
+const TELL_NOBODY: PageLanded = () => {};
+
 /** One of the two pulls: what it calls, and where it keeps its own watermark and position. */
 interface PagedPull {
   readonly rpc: string;
@@ -855,6 +860,7 @@ async function pullPages(
   client: SupabaseClient,
   pull: PagedPull,
   stop: StopDownload,
+  landed: PageLanded,
 ): Promise<number> {
   let since = await pull.watermark(db);
   let after = await pull.position(db);
@@ -889,6 +895,7 @@ async function pullPages(
     }
 
     written += await applyChanges(db, pull.changes(envelope.changes));
+    landed();
 
     if (next !== null) {
       await pull.recordPosition(db, next);
@@ -967,6 +974,7 @@ export async function pullChanges(
   db: Db,
   client: SupabaseClient,
   stop: StopDownload = NEVER_STOP,
+  landed: PageLanded = TELL_NOBODY,
 ): Promise<number> {
   const pull: PagedPull = {
     rpc: PULL_RPC,
@@ -981,7 +989,7 @@ export async function pullChanges(
       await tombstoneSamplesOfDeletedDives(on);
     },
   };
-  return pullPages(db, client, pull, stop);
+  return pullPages(db, client, pull, stop, landed);
 }
 
 /**
@@ -1015,6 +1023,7 @@ export async function pullCatalogue(
   db: Db,
   client: SupabaseClient,
   stop: StopDownload = NEVER_STOP,
+  landed: PageLanded = TELL_NOBODY,
 ): Promise<number> {
   const pull: PagedPull = {
     rpc: PULL_CATALOGUE_RPC,
@@ -1028,7 +1037,7 @@ export async function pullCatalogue(
       await followCatalogueMerges(on);
     },
   };
-  return pullPages(db, client, pull, stop);
+  return pullPages(db, client, pull, stop, landed);
 }
 
 /** A change set with everything but the catalogue's own tables left out. What is not a change set at
@@ -1063,6 +1072,7 @@ export async function syncNow(
   db: Db,
   client: SupabaseClient,
   stop: StopDownload = NEVER_STOP,
+  landed: PageLanded = TELL_NOBODY,
 ): Promise<SyncReport> {
   const pushed = await pushPendingRows(db, client, stop);
   if (stop()) return { pushed, pulled: 0 };
@@ -1078,7 +1088,7 @@ export async function syncNow(
     await setTrusted(db, standing.trusted);
     await setSuspended(db, standing.suspended);
   }
-  const pulled = await pullChanges(db, client, stop);
+  const pulled = await pullChanges(db, client, stop, landed);
   return { pushed, pulled };
 }
 

@@ -951,3 +951,61 @@ describe('whose logbook a cycle runs for (#115)', () => {
     expect((await getLogbookOwner(db))?.id).toBe(PETR);
   });
 });
+
+/** **What the Map says while the catalogue is on its way** (#158): the engine tells, it keeps nothing. */
+describe('word of how a download is going', () => {
+  const told = (backend: SupabaseClient | null) => {
+    const onDownload = jest.fn();
+    return { onDownload, engine: createSyncEngine({ db, client: () => backend, onDownload }) };
+  };
+  const guestOf = (session: null | 'unreadable' = null) => fakeSupabaseClient(server, { session }) as unknown as SupabaseClient;
+
+  it('says a cycle that failed, and the one that then finished', async () => {
+    server.refusal = { message: 'offline', code: 'PGRST000' };
+    const { engine, onDownload } = told(guestOf());
+    await engine.request();
+    expect(onDownload.mock.calls).toEqual([[true]]);
+    await advance(RETRY_FIRST_MS);
+    expect(onDownload).toHaveBeenLastCalledWith(false);
+  });
+
+  it('says so as soon as a page has landed, before the cycle is over', async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    for (let n = 0; n <= PULL_PAGE_SIZE; n += 1) server.seed('dive_sites', { id: `s-${n}`, name: `Site ${n}`, updated_at: '2026-09-01T00:00:00.000Z' });
+    const seen: number[] = [];
+    const engine = createSyncEngine({ db, client: () => guestOf(), onDownload: (failed) => seen.push(failed ? -1 : calls().length) });
+    await engine.request();
+    expect(seen[0]).toBe(1);
+    expect(calls().length).toBeGreaterThan(1);
+  });
+
+  // Review of #158: between a push with nothing in it and the pull, nothing has gone through. Said there,
+  // the map's notice went away and came back at every retry.
+  it('says nothing has gone through while a signed-in diver’s retries fail', async () => {
+    // Every call fails, not only the next one: `refusal` is spent on the standing question.
+    let down = true;
+    const { engine, onDownload } = told({
+      rpc: async (rpc: string, args: Record<string, unknown>) =>
+        down ? { data: null, error: { message: 'offline', code: 'PGRST000' } } : server.call(rpc, args),
+      auth: { getSession: async () => ({ data: { session: { user: { id: server.uid } } } }) },
+    } as unknown as SupabaseClient);
+    await engine.request();
+    await advance(RETRY_FIRST_MS);
+    expect(onDownload.mock.calls).toEqual([[true], [true]]);
+    down = false;
+    await advance(RETRY_FIRST_MS * 2);
+    expect(onDownload).toHaveBeenLastCalledWith(false);
+  });
+
+  it('counts a keychain that will not answer as a download that did not happen', async () => {
+    const { engine, onDownload } = told(guestOf('unreadable'));
+    await engine.request();
+    expect(onDownload.mock.calls).toEqual([[true]]);
+  });
+
+  it('says nothing on a build with no backend', async () => {
+    const { engine, onDownload } = told(null);
+    await engine.request();
+    expect(onDownload).not.toHaveBeenCalled();
+  });
+});
