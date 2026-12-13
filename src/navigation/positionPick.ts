@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { newId } from '../domain/ids';
 import { type MapPoint } from '../domain/mapSites';
 import type { PlaceKind } from '../domain/placePicker';
+import { backToSites } from './leaveScreen';
 
 /**
  * **Handing a position back to the create page** (issue #30) — `navigation/placePick.ts`'s shape
@@ -15,6 +16,9 @@ import type { PlaceKind } from '../domain/placePicker';
  * idempotent holds here unchanged, one screen down: a settled token does nothing, a token this
  * module never saw (a JS reload under the open screen) still goes back, and going back happens
  * even when the page throws on the point, so a failure there cannot leave the map standing.
+ *
+ * **Reloaded in the browser there is no page to go back to** (#177), and no request to say which kind
+ * the place was: the placing screen asks *Where is the site?* then, so it is left for the sites.
  */
 
 /** What the placing screen needs: which catalogue to draw, the place's name for its card, and
@@ -50,7 +54,7 @@ export function completePositionPick(token: string, point: MapPoint): void {
   try {
     request?.onPlace(point);
   } finally {
-    router.back();
+    backToSites();
   }
 }
 

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Text } from 'react-native';
 
 import { setActiveLanguage } from '../i18n';
+import { leaveTo } from '../navigation/leaveScreen';
 import { rootRouter, useRootPages, type RootPage } from '../navigation/rail';
 import { useDiscardGuard } from './useDiscardGuard';
 
@@ -117,6 +118,31 @@ it('lets a save leave without a word', async () => {
   });
   expect(questions()).toEqual([]);
   expect(names()).toEqual(['index']);
+});
+
+// Reloaded in the browser, a page has nothing under it: the way out replaces it (#177).
+describe('a page with nothing under it', () => {
+  it('asks all the same, and goes once the answer is yes', async () => {
+    await renderRouter(APP, { initialUrl: '/site/new' });
+    expect(names()).toEqual(['site/new']);
+    await act(async () => leaveTo('/'));
+    expect(questions()).toEqual(['Discard this site?']);
+    await answer('Keep editing');
+    expect(names()).toEqual(['site/new']);
+    await act(async () => leaveTo('/'));
+    await answer('Discard');
+    expect(names()).toEqual(['index']);
+  });
+
+  it('lets a save leave without a word', async () => {
+    await renderRouter(APP, { initialUrl: '/site/new' });
+    await act(async () => {
+      release();
+      leaveTo('/');
+    });
+    expect(questions()).toEqual([]);
+    expect(names()).toEqual(['index']);
+  });
 });
 
 // *Use this site* on a near-match's page closes the half-written new site under it: the diver has

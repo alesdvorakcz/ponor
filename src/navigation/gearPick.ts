@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 
 import { newId } from '../domain/ids';
+import { backToSettings } from './leaveScreen';
 
 /**
  * Handing a new item back to the dive form (#58): *Add an item* on the form pushes the item page
@@ -12,7 +13,8 @@ import { newId } from '../domain/ids';
  * the registry is module state (a request holds a function, which a URL cannot), completing is
  * **idempotent** (a double tap must not hand the id over twice or close a second screen — the
  * second `back` would pop the dive form and lose what was typed), and a token this module never
- * saw (a JS reload under the open page) still closes the page rather than leaving it standing.
+ * saw (a JS reload under the open page) still closes the page rather than leaving it standing — for
+ * Settings, as the page's own `‹ Cancel` does, when a browser's reload left nothing under it (#177).
  * The one difference is that there is a single page to close, so no screen count.
  */
 
@@ -45,7 +47,7 @@ export function completeGearPick(token: string, id: string): void {
   try {
     onAdded?.(id);
   } finally {
-    router.back();
+    backToSettings();
   }
 }
 

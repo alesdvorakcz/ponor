@@ -9,11 +9,13 @@ import {
 } from './positionPick';
 
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn() },
 }));
 
 const mockPush = router.push as jest.Mock;
 const mockBack = router.back as jest.Mock;
+const mockCanGoBack = router.canGoBack as jest.Mock;
+const mockReplace = router.replace as jest.Mock;
 const AT = { latitude: 43.08416, longitude: 16.26286 };
 
 function request(): PositionPickRequest & { onPlace: jest.Mock } {
@@ -27,6 +29,7 @@ function pushedToken(): string {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockCanGoBack.mockReturnValue(true);
 });
 
 it('registers the request under a fresh token and pushes the placing screen', () => {
@@ -72,4 +75,12 @@ it('goes back even when the page throws on the position', () => {
   openPositionPicker(asked);
   expect(() => completePositionPick(pushedToken(), AT)).toThrow('the page is gone');
   expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+// #177: after a browser's reload there is no page under this one to go back to.
+it('a token it never saw, with nothing under the page, opens the sites directory', () => {
+  mockCanGoBack.mockReturnValue(false);
+  completePositionPick('lost-to-a-browser-reload', AT);
+  expect(mockReplace).toHaveBeenCalledWith('/sites');
+  expect(mockBack).not.toHaveBeenCalled();
 });

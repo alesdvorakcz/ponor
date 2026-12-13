@@ -73,6 +73,7 @@ import { displayNumber, displayValueFor, parseAltitudeMetres, storedValueFor, un
 import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { t, useT } from '../i18n';
+import { backToPlace, backToPlaces } from '../navigation/leaveScreen';
 import { completePlacePick, placePickSettled, firstParam, placePickRequest, pointFromParams, type PlacePick } from '../navigation/placePick';
 import { openPositionPicker } from '../navigation/positionPick';
 import { countryFor, countryForAddress } from '../platform/geocode';
@@ -258,7 +259,7 @@ function PlaceGate({ kind, mode, id }: { kind: PlaceKind; mode: 'edit' | 'sugges
   if (allowed) return <PlaceForm kind={kind} mode={mode} place={place} placeState={state} publicPlace={held} ownStates={states} />;
   return (
     <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
-      <Pressable style={pressedStyle(styles, 'dim', styles.newPlaceBack)} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
+      <Pressable style={pressedStyle(styles, 'dim', styles.newPlaceBack)} onPress={() => backToPlace(kind, id)} accessibilityRole="button" accessibilityLabel={t('back.anyLabel')}>
         <Text style={styles.newPlaceBackLabel}>{t('back.any')}</Text>
       </Pressable>
       <View style={styles.centerFill}>{resolved && authResolved && <Text style={styles.messageText}>{t(kind === 'site' ? 'site.notFound' : 'centre.notFound')}</Text>}</View>
@@ -579,20 +580,23 @@ function PlaceForm({
     leaving.current = true;
     go();
   };
+  // The plain way out: the page underneath, or, when a browser's reload left none (#177), the page this
+  // one belongs under — the place it is about, or the directory a new one joins.
+  const goBack = () => (place === null ? backToPlaces(kind) : backToPlace(kind, place.id));
   // Back to the form with the place, closing this page and the picker — or, with no request left
   // to answer (Review Focus 3), just this page.
   const deliver = (pick: PlacePick) =>
     leave(() => {
       leaveFreely();
-      if (request === null) router.back();
+      if (request === null) goBack();
       else completePlacePick(token, pick, 2);
     });
   // With something written the diver is asked first, and the page has to be the same page if the
   // answer is no: so it is not claimed here.
   const back = () => {
     if (leaving.current) return;
-    if (dirty) router.back();
-    else leave(() => router.back());
+    if (dirty) goBack();
+    else leave(goBack);
   };
 
   const release = () => {
@@ -778,7 +782,7 @@ function PlaceForm({
     if (!alive.current) return;
     leave(() => {
       leaveFreely();
-      router.back();
+      goBack();
     });
   };
 

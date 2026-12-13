@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,6 +19,7 @@ import { formatCoordinates, unnamedCenter, unnamedSite } from '../format/display
 import { roughPositionRefusalSentence } from '../format/positionRefusal';
 import { useMapOpening } from '../hooks/useMapOpening';
 import { t, useT } from '../i18n';
+import { backToSites } from '../navigation/leaveScreen';
 import { firstParam } from '../navigation/placePick';
 import { completePositionPick, forgetPositionPick, positionPickRequest, type PositionPickRequest } from '../navigation/positionPick';
 import { pressedStyle } from '../theme/pressed';
@@ -115,7 +116,8 @@ function PlacingPage({
     if (leaving.current) return;
     leaving.current = true;
     forgetPositionPick(token);
-    router.back();
+    // `completePositionPick`'s way out, for its reason.
+    backToSites();
   };
   const place = (point: MapPoint) => {
     if (leaving.current) return;

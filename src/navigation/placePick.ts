@@ -4,6 +4,7 @@ import { newId } from '../domain/ids';
 import { pointOf, type MapPoint } from '../domain/mapSites';
 import type { PlaceKind } from '../domain/placePicker';
 import type { Entry, Salinity, WaterBody } from '../domain/types';
+import { closeToDives } from './leaveScreen';
 
 /**
  * Handing a pick back to the dive form — the one place that makes a pushed screen *return a
@@ -20,7 +21,9 @@ import type { Entry, Salinity, WaterBody } from '../domain/types';
  * context, neither of which survives a URL, and it only needs to outlive the few seconds the
  * picker is open. The cost is that a JS reload under an open picker loses it — which is why
  * completing a token this module does not know *must not throw and must still close the
- * screens*: the diver is left looking at the form, unchanged, rather than at a stuck picker.
+ * screens*: the diver is left looking at the form, unchanged, rather than at a stuck picker. A
+ * browser's reload takes the form as well, so there the pages are left for the dives list
+ * (`closeToDives`, #177).
  *
  * **Completing is idempotent, and that is the registry's job, not each screen's.** A token is
  * *settled* once it has been completed or forgotten, and completing a settled token does nothing
@@ -114,7 +117,7 @@ export function completePlacePick(token: string, pick: PlacePick, screensToClose
   try {
     request?.onPick(pick);
   } finally {
-    router.dismiss(screensToClose);
+    closeToDives(screensToClose);
   }
 }
 

@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { router } from 'expo-router';
 import { KeyboardAvoidingView, Platform, Pressable, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -24,6 +23,7 @@ import { formatRegionLine, unnamedCenter, unnamedSite } from '../format/display'
 import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { t, useT } from '../i18n';
+import { backToPlace } from '../navigation/leaveScreen';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { liftedBottomInset, makeStyles, screenTopInset } from '../theme/styles';
@@ -71,7 +71,7 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
   const leaveFreely = useDiscardGuard({ dirty: reason !== '' || note.trim() !== '', subject: 'report' });
 
   const cancel = (
-    <Pressable style={pressedStyle(styles, 'dim', styles.newPlaceBack)} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back.cancelLabel')}>
+    <Pressable style={pressedStyle(styles, 'dim', styles.newPlaceBack)} onPress={() => backToPlace(kind, id)} accessibilityRole="button" accessibilityLabel={t('back.cancelLabel')}>
       <Text style={styles.newPlaceBackLabel}>{t('back.cancel')}</Text>
     </Pressable>
   );
@@ -127,7 +127,7 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
     }
     markSuggestionSent(place.id, 'reported');
     leaveFreely();
-    router.back();
+    backToPlace(kind, id);
   };
 
   return (

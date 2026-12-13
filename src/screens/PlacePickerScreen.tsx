@@ -62,6 +62,7 @@ import { roughPositionRefusalSentence } from '../format/positionRefusal';
 import { useCatalogueSupplement, useNearbySupplement } from '../hooks/useCatalogueSupplement';
 import { useMapOpening } from '../hooks/useMapOpening';
 import { t, useT } from '../i18n';
+import { backToDives } from '../navigation/leaveScreen';
 import {
   completePlacePick,
   firstParam,
@@ -466,7 +467,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
   const leave = () =>
     once(() => {
       forgetPlacePick(token);
-      router.back();
+      backToDives();
     });
   const create = (name: string) => once(() => router.push(newPlaceHref(kind, token, name)));
   const createAt = (point: MapPoint) => once(() => router.push(newPlaceHref(kind, token, typed, point)));

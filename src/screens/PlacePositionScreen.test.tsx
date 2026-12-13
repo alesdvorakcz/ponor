@@ -30,7 +30,7 @@ jest.mock('../db/useDiveCenters', () => ({ useDiveCenters: jest.fn() }));
 jest.mock('../db/useDives', () => ({ useDives: jest.fn() }));
 jest.mock('../cloud/useAuthSession', () => ({ useAuthSession: jest.fn(() => ({ session: null, resolved: true })) }));
 jest.mock('expo-router', () => ({
-  router: { back: jest.fn() },
+  router: { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
   useLocalSearchParams: jest.fn(() => ({ token: 'tok' })),
 }));
 jest.mock('../navigation/positionPick', () => ({
@@ -164,6 +164,21 @@ it('forgets the request when the diver leaves', async () => {
   expect(router.back).toHaveBeenCalledTimes(1);
   await t.unmount();
   expect(mockForget).toHaveBeenLastCalledWith('tok');
+});
+
+// #177: reloaded in the browser, this is the only page there is. Without its request it asks *Where is
+// the site?*, so it is the sites it leaves for.
+it('leaves for the sites when there is nothing under the page', async () => {
+  (router.canGoBack as jest.Mock).mockReturnValueOnce(false);
+  mockRequest.mockReturnValue(null);
+  // With no request there is no pin to open on, so the page asks the phone where it is.
+  mockRough.mockResolvedValue({ found: true, latitude: 43.5, longitude: 16.4 });
+  const t = await show();
+  await act(async () => {
+    fireEvent.press(t.getByRole('button', { name: 'Leave without choosing' }));
+  });
+  expect(router.replace).toHaveBeenCalledWith('/sites');
+  expect(router.back).not.toHaveBeenCalled();
 });
 
 it('asks for the rough location when the page holds no pin and nothing is dived', async () => {

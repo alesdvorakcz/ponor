@@ -181,6 +181,18 @@ describe('a new item', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
+  // #177: it stood there after the save, and a second press added the item a second time.
+  it('with a token a browser’s reload has lost, leaves for Settings', async () => {
+    (router.canGoBack as jest.Mock).mockReturnValueOnce(false);
+    const t = await render(<GearItemScreen mode="create" token="lost-to-a-browser-reload" />);
+    await typeName(t, 'Spare regulator');
+    await press(t, 'Add item');
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledWith('/settings');
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
   it('says so and stays when the write fails', async () => {
     mockCreate.mockImplementation(() => Promise.reject(new Error('disk')));
     const t = await render(<GearItemScreen mode="create" />);

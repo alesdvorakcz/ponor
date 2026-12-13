@@ -42,7 +42,7 @@ jest.mock('../cloud/useAuthSession', () => ({
   useAuthSession: jest.fn(() => ({ session: null, resolved: true })),
 }));
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn(), dismiss: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), dismiss: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() },
   useLocalSearchParams: jest.fn(() => ({ token: 'tok' })),
   // Inert: a test that needs the page to regain focus calls the registered effect itself.
   useFocusEffect: jest.fn(),
@@ -855,6 +855,16 @@ it('Cancel forgets the request and goes back without a pick', async () => {
   expect(mockForget).toHaveBeenCalledWith('tok');
   expect(router.back).toHaveBeenCalled();
   expect(mockComplete).not.toHaveBeenCalled();
+});
+
+// #177: reloaded in the browser, the picker is the only page there is.
+it('Cancel with nothing under the page opens the dives list', async () => {
+  (router.canGoBack as jest.Mock).mockReturnValueOnce(false);
+  const t = await showSite();
+  await fireEvent.press(labelled(t, 'Leave without choosing'));
+  expect(mockForget).toHaveBeenCalledWith('tok');
+  expect(router.replace).toHaveBeenCalledWith('/');
+  expect(router.back).not.toHaveBeenCalled();
 });
 
 // --- One way off per tap ------------------------------------------------------------------------
