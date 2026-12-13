@@ -1,0 +1,38 @@
+import { type ReactNode } from 'react';
+import { useWindowDimensions, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { canFoldRail, useWindowLayout } from '../hooks/useWideLayout';
+import { makeStyles } from '../theme/styles';
+import { type ColorScheme } from '../theme/tokens';
+import { AppRail } from './AppRail';
+
+interface AppWindowProps {
+  scheme: ColorScheme;
+  /** The root `Stack`: every page of the app. */
+  children: ReactNode;
+}
+
+/**
+ * **The rail and the pages beside it** (#143): the root layout's frame. In a wide window the four tabs
+ * are a column on the left that no page covers, and the tab navigators hide their own bar
+ * (`(tabs)/_layout`).
+ *
+ * The pages' container is keyed and always here, rail or not, and that is what keeps every screen
+ * mounted, and a half-written dive with it, when an iPad turns, a browser window is dragged across
+ * the line or the rail is folded. It has a safe area of its own, so a page never clears an edge
+ * that only the rail touches.
+ */
+export function AppWindow({ scheme, children }: AppWindowProps) {
+  const styles = makeStyles(scheme);
+  const layout = useWindowLayout();
+  const { width } = useWindowDimensions();
+  return (
+    <View style={styles.windowRow}>
+      {layout.rail !== 'none' && <AppRail key="rail" scheme={scheme} rail={layout.rail} foldable={canFoldRail(layout, width)} />}
+      <View key="pages" style={styles.windowPages}>
+        <SafeAreaProvider>{children}</SafeAreaProvider>
+      </View>
+    </View>
+  );
+}

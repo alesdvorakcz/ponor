@@ -365,6 +365,27 @@ export async function setOpenFormGroups(db: Db, groups: Readonly<Record<string, 
 }
 
 /**
+ * Whether the rail of a wide window is folded to its glyphs (#143): the room the tabs take on THIS
+ * screen, so it stays on the device like everything in this table, and a sign-out keeps it.
+ */
+const RAIL_FOLDED_KEY = 'rail_folded';
+
+export function railFoldedQuery(db: Db) {
+  return db.select().from(settings).where(eq(settings.key, RAIL_FOLDED_KEY));
+}
+
+/** Folded only for the one value this writes: an absent or an unreadable row is the open rail, whose every row says its name. */
+export function readRailFolded(rows: unknown[]): boolean {
+  const row = Array.isArray(rows) ? rows.at(0) : undefined;
+  return row !== null && typeof row === 'object' && (row as { value?: unknown }).value === 'true';
+}
+
+export async function setRailFolded(db: Db, folded: boolean): Promise<void> {
+  const value = String(folded);
+  await db.insert(settings).values({ key: RAIL_FOLDED_KEY, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+}
+
+/**
  * Records the diver's unit system. Written for the Settings screen (§3), which is the only
  * thing that ever changes it — the value has no other producer, and putting the key and
  * the upsert here rather than in that screen is what keeps `readUnitSystem` above the only

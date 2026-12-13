@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useHasDives } from '../db/useHasDives';
+import { useRailFold } from '../hooks/railFoldContext';
 import { type Rail } from '../hooks/useWideLayout';
 import { t, useT } from '../i18n';
 import { onAdmin, openTab, railOffersNewDive, railTab, useRootPages, type RootPage, type TabName } from '../navigation/rail';
@@ -13,6 +14,7 @@ import { pressedStyle } from '../theme/pressed';
 import { themeFor } from '../theme/resolve';
 import { makeStyles, screenTopInset } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { RailFoldGlyph } from './RailFoldGlyph';
 import { symbolName } from './symbolName';
 import { TabBarGlyph } from './TabBarGlyph';
 
@@ -24,6 +26,8 @@ const GLYPH = 22;
 export interface AppRailProps {
   scheme: ColorScheme;
   rail: Exclude<Rail, 'none'>;
+  /** Whether the window has room for the whole rail, so that folding it is a choice (`canFoldRail`). */
+  foldable: boolean;
 }
 
 /**
@@ -34,9 +38,10 @@ export interface AppRailProps {
  *
  * What it marks, when it offers *New dive* and where a press goes are `navigation/rail.ts`'s. The
  * words and glyphs are the tab bar's (`navigation/tabs.ts`), and the button says the form's own
- * title, so the rail has no words of its own.
+ * title, so the rail has no words of its own to read; the fold (the owner's call) is a glyph that
+ * says its own to a screen reader.
  */
-export function AppRail({ scheme, rail }: AppRailProps) {
+export function AppRail({ scheme, rail, foldable }: AppRailProps) {
   useT();
   const styles = makeStyles(scheme);
   const theme = themeFor(scheme);
@@ -45,6 +50,7 @@ export function AppRail({ scheme, rail }: AppRailProps) {
   const insets = useSafeAreaInsets({ cornerAdaptation: 'vertical' });
   const pages = useRootPages();
   const hasDives = useHasDives();
+  const { folded, toggle } = useRailFold();
   // `router.push` is not idempotent, and the button goes only once the form is on the stack: a
   // second press on the same pages is the same press.
   const pushedFrom = useRef<readonly RootPage[] | null>(null);
@@ -67,8 +73,20 @@ export function AppRail({ scheme, rail }: AppRailProps) {
         { paddingTop: screenTopInset(insets.top), paddingBottom: Math.max(24, insets.bottom) },
       ]}
     >
-      <View style={[styles.railBrand, narrow && styles.railBrandNarrow]} accessible accessibilityLabel={t('start.mark')}>
-        <Text style={styles.railTitle}>{narrow ? t('start.mark').charAt(0) : t('start.mark')}</Text>
+      <View style={[styles.railBrand, narrow && styles.railBrandNarrow]}>
+        <Text style={styles.railTitle} accessibilityLabel={t('start.mark')}>
+          {narrow ? t('start.mark').charAt(0) : t('start.mark')}
+        </Text>
+        {foldable && (
+          <Pressable
+            style={pressedStyle(styles, 'dim', styles.railFold)}
+            onPress={toggle}
+            accessibilityRole="button"
+            accessibilityLabel={t(folded ? 'rail.unfold' : 'rail.fold')}
+          >
+            <RailFoldGlyph folded={folded} color={theme.fgMuted} />
+          </Pressable>
+        )}
       </View>
       <ScrollView style={styles.railScroll} contentContainerStyle={styles.railRows} accessibilityRole="tablist">
         {jsTabItems().map(({ name, title, icon }) => {

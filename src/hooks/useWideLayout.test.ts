@@ -1,4 +1,4 @@
-import { fitsTwoColumns, isWide, windowLayout } from './useWideLayout';
+import { canFoldRail, fitsTwoColumns, isWide, windowLayout } from './useWideLayout';
 
 // DESIGN.md §3: "list + detail side by side" on wide screens. The three widths are real
 // devices, not arbitrary points, and are chosen to prove more than "some tablet is wide":
@@ -53,6 +53,23 @@ describe('the window (#143)', () => {
   /** Every browser width at which `fits` answers differently than one pixel before. */
   const turns = (fits: (width: number) => boolean): number[] =>
     Array.from({ length: 2600 - 320 }, (_, i) => i + 321).filter((width) => fits(width) !== fits(width - 1));
+
+  // The owner's call (#143): folded by hand, the rail is the narrow one and the page has its room.
+  it('folded by hand gives the page the difference, where there was one to give', () => {
+    expect(windowLayout(1210, 834, false, true)).toEqual({ wide: true, rail: 'narrow', pane: 1138 });
+    expect(windowLayout(1280, 800, true, true)).toEqual({ wide: true, rail: 'narrow', pane: 1208 });
+    expect(windowLayout(1000, 800, true, true)).toEqual(windowLayout(1000, 800, true));
+    expect(windowLayout(834, 1210, false, true)).toEqual(windowLayout(834, 1210, false));
+    // Beside the list the second column comes 148 sooner.
+    expect(turns((width) => fitsTwoColumns(windowLayout(width, 800, true, true), true))).toEqual([1324]);
+  });
+
+  // Where there is a choice at all: the full rail has to fit.
+  it('offers the fold only where the full rail fits', () => {
+    expect([1099, 1100].map((width) => canFoldRail(windowLayout(width, 800, true), width))).toEqual([false, true]);
+    expect(canFoldRail(windowLayout(1280, 800, true, true), 1280)).toBe(true);
+    expect(canFoldRail(windowLayout(1032, 1376, false), 1032)).toBe(false);
+  });
 
   // The rail grows by 148 at 1,100 and the page shrinks by as much: with a higher line the second
   // column came at 996, went at 1,100 and came back at 1,144. One turn means it comes and stays.

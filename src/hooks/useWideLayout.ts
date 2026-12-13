@@ -1,5 +1,7 @@
 import { Platform, useWindowDimensions } from 'react-native';
 
+import { useRailFold } from './railFoldContext';
+
 /**
  * **What the window leaves room for** (DESIGN.md §3, §0.6; #143), and the one place its lines are
  * written: no screen compares a width with a number of its own.
@@ -52,10 +54,15 @@ export function isWide(width: number): boolean {
  * than tall** (the owner's call, #143): an iPad held upright keeps the system's own tab bar, even a
  * 13-inch one, whose 1,032 is wide enough for the list beside a dive. A browser has no bar of its
  * own to keep, so its width alone decides.
+ *
+ * `folded` is the diver's own press (the owner's call, #143): the rail at its narrowest in a window
+ * that has room for the whole one, and its width to the page. Under `RAIL_FULL_FROM` it changes
+ * nothing, and waits there for a window that has the room.
  */
-export function windowLayout(width: number, height: number, browser: boolean): WindowLayout {
+export function windowLayout(width: number, height: number, browser: boolean, folded = false): WindowLayout {
   const wide = isWide(width);
-  const rail: Rail = !wide || (!browser && width <= height) ? 'none' : width < RAIL_FULL_FROM ? 'narrow' : 'full';
+  const rail: Rail =
+    !wide || (!browser && width <= height) ? 'none' : width < RAIL_FULL_FROM || folded ? 'narrow' : 'full';
   const taken = { none: 0, narrow: RAIL_NARROW_WIDTH, full: RAIL_WIDTH }[rail];
   return { wide, rail, pane: width - taken };
 }
@@ -69,6 +76,11 @@ export function fitsTwoColumns({ wide, pane }: WindowLayout, besideList = false)
   return wide && pane - (besideList ? LIST_WIDTH : 0) >= TWO_COLUMNS_FROM;
 }
 
+/** Whether there is a fold to offer: a rail, in a window where the whole one fits. */
+export function canFoldRail({ rail }: WindowLayout, width: number): boolean {
+  return rail !== 'none' && width >= RAIL_FULL_FROM;
+}
+
 /**
  * The live version, over the window's current size. Re-renders whatever calls it as the device
  * turns or the window is dragged, since `useWindowDimensions` itself does.
@@ -78,7 +90,8 @@ export function fitsTwoColumns({ wide, pane }: WindowLayout, besideList = false)
  */
 export function useWindowLayout(): WindowLayout {
   const { width, height } = useWindowDimensions();
-  return windowLayout(width, height, Platform.OS === 'web');
+  const { folded } = useRailFold();
+  return windowLayout(width, height, Platform.OS === 'web', folded);
 }
 
 /** The one question most screens have. */

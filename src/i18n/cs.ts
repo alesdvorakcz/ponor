@@ -408,6 +408,11 @@ export const cs = {
       linkPassedElsewhere: 'Ponor je otevřený v jiné záložce a odkaz dostala ona. Vraťte se do ní — tuhle můžete zavřít.',
     },
 
+    rail: {
+      fold: 'Sbalit menu',
+      unfold: 'Rozbalit menu',
+    },
+
     start: {
       mark: 'Ponor',
       opening: 'Otevírám váš deník…',

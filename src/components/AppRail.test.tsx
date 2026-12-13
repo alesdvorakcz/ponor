@@ -4,6 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { StyleSheet } from 'react-native';
 
 import { useHasDives } from '../db/useHasDives';
+import { RailFoldContext } from '../hooks/railFoldContext';
 import { setActiveLanguage } from '../i18n';
 import { doubleTap } from '../testing/doubleTap';
 import { makeStyles } from '../theme/styles';
@@ -16,6 +17,7 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('../db/useHasDives', () => ({ useHasDives: jest.fn() }));
 jest.mock('expo-symbols', () => ({ SymbolView: jest.fn(() => null) }));
+const mockToggle = jest.fn();
 const mockInsets = jest.fn();
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: (options: unknown) => mockInsets(options) }));
 
@@ -28,7 +30,12 @@ function at(open: 'index' | 'map' | 'stats' | 'settings', ...pages: string[]) {
   });
 }
 const hasDives = (answer: boolean | undefined) => (useHasDives as jest.Mock).mockReturnValue(answer);
-const rail = (width: 'narrow' | 'full' = 'full') => render(<AppRail scheme="dark" rail={width} />);
+const rail = (width: 'narrow' | 'full' = 'full', foldable = true) =>
+  render(
+    <RailFoldContext.Provider value={{ folded: width === 'narrow' && foldable, toggle: mockToggle }}>
+      <AppRail scheme="dark" rail={width} foldable={foldable} />
+    </RailFoldContext.Provider>,
+  );
 const styleOf = (node: { props: Record<string, unknown> }) => StyleSheet.flatten(node.props.style as never) as Record<string, unknown>;
 
 beforeEach(() => {
@@ -127,7 +134,7 @@ describe('New dive', () => {
     const t = await rail();
     await fireEvent.press(button()!);
     at('index');
-    await act(async () => t.rerender(<AppRail scheme="dark" rail="full" />));
+    await act(async () => t.rerender(<AppRail scheme="dark" rail="full" foldable />));
     await fireEvent.press(button()!);
     expect(router.push).toHaveBeenCalledTimes(2);
   });
@@ -142,6 +149,44 @@ describe('New dive', () => {
     await rail();
     expect(button()).toBeNull();
     expect(screen.getAllByRole('tab')).toHaveLength(4);
+  });
+});
+
+// The owner's call (#143): a diver who knows the glyphs gives the words' room to the page.
+describe('the fold', () => {
+  const control = (name: string) => screen.queryByRole('button', { name });
+
+  it('is offered in the rail’s head, and says which way it goes', async () => {
+    await rail('full');
+    expect(control('Expand the menu')).toBeNull();
+    await fireEvent.press(control('Collapse the menu')!);
+    expect(mockToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers the way back from the glyphs', async () => {
+    await rail('narrow');
+    expect(control('Collapse the menu')).toBeNull();
+    await fireEvent.press(control('Expand the menu')!);
+    expect(mockToggle).toHaveBeenCalledTimes(1);
+  });
+
+  // Between 900 and 1,099 the whole rail does not fit, so a control there could do nothing.
+  it('is not offered where there is nothing to choose', async () => {
+    await rail('narrow', false);
+    expect(control('Expand the menu')).toBeNull();
+    expect(control('Collapse the menu')).toBeNull();
+  });
+
+  it('stands before the tabs and is a 48 square', async () => {
+    await rail('full');
+    const box = styleOf(control('Collapse the menu')!);
+    expect([box.width, box.minHeight]).toEqual([48, 48]);
+  });
+
+  it('speaks Czech', async () => {
+    setActiveLanguage('cs');
+    await rail('full');
+    expect(control('Sbalit menu')).toBeTruthy();
   });
 });
 

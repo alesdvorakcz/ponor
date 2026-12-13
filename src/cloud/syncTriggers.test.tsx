@@ -360,7 +360,8 @@ describe('the component the app root mounts', () => {
     // Both anchors are quoted from that file, so a rewrite that moves the gate has to come
     // back here and say so rather than silently reordering the two. The gate returns the start
     // page in a browser and nothing on a phone (#151); either way it returns before this mounts.
-    const gate = "if (!success) return Platform.OS === 'web' ? <StartPage scheme={scheme} /> : null;";
+    const gate = 'if (!success) return opening;';
+    expect(layout).toContain("const opening = Platform.OS === 'web' ? <StartPage scheme={scheme} /> : null;");
     expect(layout).toContain(gate);
     expect(layout.indexOf(gate)).toBeLessThan(layout.indexOf('<SyncTriggers />'));
   });

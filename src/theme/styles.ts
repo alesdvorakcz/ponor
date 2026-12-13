@@ -1407,8 +1407,18 @@ function build(scheme: ColorScheme) {
     // The window between 900 and 1,099: glyphs alone, each on a 48 square.
     railNarrow: { width: RAIL_NARROW_WIDTH, paddingHorizontal: 11 },
     // The app's name, in the line the page's own title stands in beside it.
-    railBrand: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, marginBottom: 12 },
-    railBrandNarrow: { alignItems: 'center', paddingHorizontal: 0 },
+    railBrand: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingLeft: 12,
+      marginBottom: 12,
+    },
+    // One over the other: the letter, and the way back to the whole rail under it.
+    railBrandNarrow: { flexDirection: 'column', justifyContent: 'center', paddingLeft: 0 },
+    // §0.5's 48 floor, where the canvas draws 44.
+    railFold: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
     // The rows scroll and *New dive* does not: in a low window both are still there to press.
     railScroll: { flex: 1 },
     railRowNarrow: { justifyContent: 'center', paddingHorizontal: 0 },
