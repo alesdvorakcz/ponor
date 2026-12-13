@@ -1415,6 +1415,7 @@ function build(scheme: ColorScheme) {
       paddingLeft: 12,
       marginBottom: 12,
     },
+    railBrandLow: { marginBottom: 4 },
     // A window with no room for the whole rail beside a page: the glyphs' width is kept for it and the
     // rail lies over the page when it opens, above the sheets' own scrim.
     railPlace: { width: RAIL_NARROW_WIDTH },

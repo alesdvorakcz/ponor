@@ -24,6 +24,13 @@ export const RAIL_FROM = 600;
 export const RAIL_FULL_FROM = 1100;
 export const RAIL_WIDTH = 220;
 export const RAIL_NARROW_WIDTH = 72;
+/**
+ * The height the rail needs with its clearances as everywhere else: 48 over it, the fold's 48 and 12
+ * under it, four rows of 48 with 4 between, the button's 48, and 24. **A lower window is a phone on its
+ * side in a browser**, and there it gives up its edges, so that the fourth tab is in sight
+ * down to 320 high and not under the button.
+ */
+export const RAIL_HIGH_FROM = 384;
 /** The Dives list when a dive stands beside it, and the map's card, which is a list of dives too. */
 export const LIST_WIDTH = 372;
 /** The measure every page reads at, in any pane wider than that. */

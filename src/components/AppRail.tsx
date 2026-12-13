@@ -1,14 +1,14 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useHasDives } from '../db/useHasDives';
 import { useRailFold } from '../hooks/railFoldContext';
 import { useDismiss } from '../hooks/useDismiss';
-import { RAIL_NARROW_WIDTH, RAIL_WIDTH, type Rail } from '../hooks/useWideLayout';
+import { RAIL_HIGH_FROM, RAIL_NARROW_WIDTH, RAIL_WIDTH, type Rail } from '../hooks/useWideLayout';
 import { t, useT } from '../i18n';
 import { onAdmin, openTab, railOffersNewDive, railTab, useRootPages, type TabName } from '../navigation/rail';
 import { jsTabItems } from '../navigation/tabs';
@@ -61,6 +61,7 @@ export function AppRail({ scheme, rail, foldable, onCover }: AppRailProps) {
   // Ponor can be one of several windows on an iPad, and then the window's own three buttons stand in
   // this corner: the adapted inset is the one that knows.
   const insets = useSafeAreaInsets({ cornerAdaptation: 'vertical' });
+  const low = useWindowDimensions().height < RAIL_HIGH_FROM;
   const pages = useRootPages();
   const hasDives = useHasDives();
   const { toggle } = useRailFold();
@@ -121,10 +122,12 @@ export function AppRail({ scheme, rail, foldable, onCover }: AppRailProps) {
           narrow && styles.railNarrow,
           over && styles.railOver,
           width,
-          { paddingTop: screenTopInset(insets.top), paddingBottom: Math.max(24, insets.bottom) },
+          low
+            ? { paddingTop: Math.max(8, insets.top), paddingBottom: Math.max(8, insets.bottom) }
+            : { paddingTop: screenTopInset(insets.top), paddingBottom: Math.max(24, insets.bottom) },
         ]}
       >
-        <View style={[styles.railBrand, (narrow || moving) && styles.railBrandNarrow]}>
+        <View style={[styles.railBrand, (narrow || moving) && styles.railBrandNarrow, low && styles.railBrandLow]}>
           {/* Not cut to its first letter beside the glyphs alone: a *P* says nothing (the owner's call). */}
           {!narrow && (
             <Animated.Text style={[styles.railTitle, moving && styles.railTitleMoving, words]} {...passing}>

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router, useRootNavigationState } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { AccessibilityInfo, StyleSheet } from 'react-native';
+import { AccessibilityInfo, StyleSheet, useWindowDimensions } from 'react-native';
 import { getAnimatedStyle } from 'react-native-reanimated';
 
 import { useHasDives } from '../db/useHasDives';
@@ -19,6 +19,7 @@ jest.mock('expo-router', () => ({
   router: { push: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn() },
   useRootNavigationState: jest.fn(),
 }));
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../db/useHasDives', () => ({ useHasDives: jest.fn() }));
 jest.mock('expo-symbols', () => ({ SymbolView: jest.fn(() => null) }));
 const mockToggle = jest.fn();
@@ -34,6 +35,7 @@ function at(open: 'index' | 'map' | 'stats' | 'settings', ...pages: string[]) {
     routes: [{ name: '__root', state: { routes: [tabs, ...pages.map((name) => ({ name }))] } }],
   });
 }
+const high = (height: number) => (useWindowDimensions as jest.Mock).mockReturnValue({ width: 844, height, scale: 2, fontScale: 1 });
 const hasDives = (answer: boolean | undefined) => (useHasDives as jest.Mock).mockReturnValue(answer);
 const railed = (width: 'narrow' | 'full' = 'full', foldable = true) => (
   <RailFoldContext.Provider value={{ folded: width === 'narrow' && foldable, toggle: mockToggle }}>
@@ -49,6 +51,7 @@ const width = () => (getAnimatedStyle as unknown as (node: unknown) => { width: 
 beforeEach(() => {
   jest.clearAllMocks();
   mockInsets.mockReturnValue({ top: 0, bottom: 0, left: 0, right: 0 });
+  high(834);
   at('index');
   hasDives(true);
 });
@@ -402,6 +405,37 @@ it('the rows scroll above the button', async () => {
   };
   expect(within('Settings', 'tab')).toBe(true);
   expect(within('New dive', 'button')).toBe(false);
+});
+
+// A phone on its side in a browser (the owner's question on PR #172): 340 high or less, and the fourth tab
+// lay under *New dive* with nothing to say that the rows scroll.
+describe('a low window', () => {
+  /** The height everything takes: the edges, the fold, four rows with their gaps, and the button. */
+  const needs = () => {
+    const box = styleOf(screen.getByTestId('app-rail')) as { paddingTop: number; paddingBottom: number };
+    const head = styleOf(screen.getByTestId('app-rail').children[0] as never) as { minHeight: number; marginBottom: number };
+    return box.paddingTop + head.minHeight + head.marginBottom + 4 * 48 + 3 * 4 + 48 + box.paddingBottom;
+  };
+
+  it.each([320, 340, 375])('%i high holds all four tabs and the button', async (height) => {
+    high(height);
+    await rail('narrow', false);
+    expect(needs()).toBeLessThanOrEqual(height);
+  });
+
+  it('a higher one has the room, and the rail the page’s own clearances', async () => {
+    high(400);
+    await rail('narrow', false);
+    expect(styleOf(screen.getByTestId('app-rail'))).toMatchObject({ paddingTop: 48, paddingBottom: 24 });
+    expect(needs()).toBeLessThanOrEqual(400);
+  });
+
+  it('never goes under what the device keeps for itself', async () => {
+    high(340);
+    mockInsets.mockReturnValue({ top: 30, bottom: 21, left: 0, right: 0 });
+    await rail('narrow', false);
+    expect(styleOf(screen.getByTestId('app-rail'))).toMatchObject({ paddingTop: 30, paddingBottom: 21 });
+  });
 });
 
 // Found on an iPad: with the keyboard up under a search field, the first press on a tab only put the
