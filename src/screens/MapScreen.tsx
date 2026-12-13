@@ -83,7 +83,7 @@ import { locationPermission } from '../platform/locationPermission';
 import { openInMaps } from '../platform/mapsLink';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
-import { MAP_CARD_INSET, makeStyles, screenBottomInset, screenTopInset, type Styles } from '../theme/styles';
+import { MAP_CARD_INSET, makeStyles, screenTopInset, sheetBottomInset, type Styles } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 
 /**
@@ -985,7 +985,7 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
             />
           )
         }
-        footInset={card ? 4 : screenBottomInset(insets.bottom)}
+        footInset={card ? 4 : sheetBottomInset(insets.bottom, 4)}
         onClose={() => setChosen(null)}
         onLayout={clearSheet}
       >
@@ -1008,13 +1008,14 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
                 ground="card"
               />
             )}
-            // The device's own clearance, not a constant — `screenBottomInset` (theme/styles.ts) owns
-            // it, and what it reports on a screen inside `(tabs)` already contains the Liquid Glass bar.
-            // The sheet's bottom edge IS the display's, so without this the last dive scrolls under it.
+            // The device's own clearance, not a constant — `sheetBottomInset` (theme/styles.ts) owns
+            // it, and what a phone reports on a screen inside `(tabs)` already contains the Liquid Glass
+            // bar. The sheet's bottom edge IS the display's there, so without this the last dive scrolls
+            // under it.
             contentContainerStyle={[
               styles.mapSheetList,
               // A card stands clear of the bar and of the edge (#143), and needs air alone.
-              { paddingBottom: card ? 8 : screenBottomInset(insets.bottom) },
+              { paddingBottom: card ? 8 : sheetBottomInset(insets.bottom, 8) },
             ]}
           />
         )}
@@ -1129,6 +1130,8 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
             marks={marks}
             selected={selected}
             onSelect={pressMark}
+            // A press beside the marks is for the map, so the sheet gives it back.
+            onPressMap={() => setChosen(null)}
             showsUserLocation={locatable}
             // Zoomed out, the map says where to dive (#158); a diver who wants only centres gets them.
             centresWait={shown.has('community')}
@@ -1160,8 +1163,8 @@ export default function MapScreen({ focus }: { focus?: MapFocus } = {}) {
  * half is setting a pin **from** the map, which is #30's *Choose on map*.
  * The shape it wants is a `MapView` `onPress`, whose event carries the tapped `coordinate`, and
  * the honest place for it is the site-creation flow rather than this screen: a tap on THIS map
- * has a meaning already (it picks a mark), and a map that sometimes moved a place's pin and
- * sometimes closed a sheet would be a control whose behaviour depends on what is open.
+ * has a meaning already (it picks a mark, or off the marks it closes the sheet, #158), and a map that
+ * sometimes moved a place's pin instead would be a control whose behaviour depends on what is open.
  *
  * So the seam is a *route*, not a mode: the creation screen pushes a picker map of its own,
  * with its own instruction line and its own confirm, and returns a point. Nothing in this file

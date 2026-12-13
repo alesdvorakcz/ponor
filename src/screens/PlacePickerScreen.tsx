@@ -613,7 +613,7 @@ function PickerPage({ kind, token, request, places, catalogue, pairedSite, folde
           wording={wording}
           onUse={pick}
           onCreateAt={createAt}
-          bottomInset={screenBottomInset(insets.bottom)}
+          bottomInset={insets.bottom}
         />
       ) : (
         <FlatList

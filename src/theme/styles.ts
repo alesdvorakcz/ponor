@@ -155,6 +155,17 @@ export function screenBottomInset(safeAreaBottom: number): number {
 }
 
 /**
+ * **The same clearance for a sheet or a card that stands on a map's bottom edge** (#158): the Map's
+ * place sheet and the pickers' card. Where the device reports anything there, a tab bar, a home
+ * indicator or a gesture strip, they clear it as every screen does. Where it reports nothing, in a
+ * browser above all, whose tab bar is below the map and not over it, they end at their own `gap`: the
+ * floor above is air under a page's last line, and on a sheet it is an empty strip taken from the map.
+ */
+export function sheetBottomInset(safeAreaBottom: number, gap: number): number {
+  return safeAreaBottom > 0 ? screenBottomInset(safeAreaBottom) : gap;
+}
+
+/**
  * **The bottom clearance for a control the keyboard lifts** (M3m) — `SearchScreen`'s dock and
  * `DiveFormScreen`'s save footer, which are the same object seen twice: anchored to the bottom
  * of the screen, in flow, under a `KeyboardAvoidingView` that raises them with the keys.
@@ -2882,7 +2893,7 @@ function build(scheme: ColorScheme) {
     mapSheetActionPill: actionPill,
     mapSheetActionLabel: actionPillLabel,
     // The dive rows inside the sheet. Its bottom padding is composed at the call site from
-    // `screenBottomInset` (this module's own owner of "how far above the bottom edge content
+    // `sheetBottomInset` (this module's own owner of "how far above the bottom edge content
     // may end"), because the sheet's own bottom edge is the display's and the tab bar is in
     // front of it — the exact defect that constant was written for, arriving on a second
     // screen.

@@ -8,6 +8,7 @@ import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { Linking, StyleSheet } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { useAuthSession } from '../cloud/useAuthSession';
 import { useDives, type DiveListState } from '../db/useDives';
@@ -31,7 +32,7 @@ import { heldStyleOf } from '../testing/pressableStyleOf';
 import { unexpectedGraphics } from '../testing/unexpectedGraphics';
 import { depthBandColor } from '../theme/depth';
 import { themeFor } from '../theme/resolve';
-import { makeStyles, screenBottomInset } from '../theme/styles';
+import { makeStyles } from '../theme/styles';
 import { catalogueUnreadable, logbookUnreadable } from '../domain/logbook';
 import { useWindowLayout } from '../hooks/useWideLayout';
 import { setActiveLanguage } from '../i18n';
@@ -1264,12 +1265,49 @@ describe('the sheet of a place you have not dived', () => {
     expect(words).toEqual([unnamedSite(), 'Close', 'Site page']);
   });
 
-  // Found on the simulator: the line and the way to the page lay under the tab bar.
-  it('ends above the tab bar, whose room is the screen’s bottom inset', async () => {
-    const t = await bay();
+  // Found on the simulator: the line and the way to the page lay under the tab bar. And in a browser
+  // the bar is below the map, not over it, and the room kept for it was an empty strip.
+  it.each([
+    [83, 83],
+    [0, 4],
+  ])('ends above a tab bar that lies over the map, and at its own foot where none does (%i)', async (bottom, foot) => {
+    const t = await render(
+      <SafeAreaInsetsContext.Provider value={{ top: 59, right: 0, bottom, left: 0 }}>
+        <MapScreen />
+      </SafeAreaInsetsContext.Provider>,
+    );
+    await pan(t, { latitude: 34.9, longitude: 33.65, latitudeDelta: 0.2, longitudeDelta: 0.2 });
     await tapMark(t, 'Zenobia, dive site');
     const sheet = allNodes(t).find((n) => [n.props?.style].flat(5).includes(makeStyles('light').mapSheet));
-    expect(StyleSheet.flatten(sheet?.props.style).paddingBottom).toBe(screenBottomInset(0));
+    expect(StyleSheet.flatten(sheet?.props.style).paddingBottom).toBe(foot);
+  });
+
+  it.each([
+    [83, 83],
+    [0, 8],
+  ])('ends a list of dives there too (%i)', async (bottom, foot) => {
+    mockUseDives.mockReturnValue(divesState([pinned()]));
+    mockUseDiveSites.mockReturnValue(catalogueState([BLUE_HOLE_SITE]));
+    const t = await render(
+      <SafeAreaInsetsContext.Provider value={{ top: 59, right: 0, bottom, left: 0 }}>
+        <MapScreen />
+      </SafeAreaInsetsContext.Provider>,
+    );
+    await tapMark(t, 'Blue Hole, 1 dive');
+    const list = allNodes(t).find((n) => n.props?.contentContainerStyle !== undefined);
+    expect(StyleSheet.flatten(list?.props.contentContainerStyle).paddingBottom).toBe(foot);
+  });
+
+  it('closes on a press on the map beside the marks, and a mark pressed after it opens its own', async () => {
+    const t = await bay();
+    await pressWater(t);
+    expect(closes(t)).toEqual([]);
+    await tapMark(t, 'Zenobia, dive site');
+    expect(closes(t)).toEqual(['Close Zenobia']);
+    await pressWater(t);
+    expect(closes(t)).toEqual([]);
+    await tapMark(t, 'Aqua Dream, dive centre');
+    expect(closes(t)).toEqual(['Close Aqua Dream']);
   });
 
   it('gives its place to the next mark pressed, whatever its kind', async () => {
@@ -1448,6 +1486,15 @@ function cameraOf(t: RenderResult): MapRegion {
 
 /** The diver moving the map with their own hands, which is the only reason the refit rule needs
  * to consult the camera at all — a `MapView` reports where a gesture left it. */
+/** A press on the map where no mark is: on iOS and Android the map's own press, with no `action`. */
+async function pressWater(t: RenderResult) {
+  const map = allNodes(t).find((n) => n.props?.initialRegion !== undefined);
+  if (map === undefined) throw new Error('MapScreen rendered no map');
+  await act(async () => {
+    (map.props.onPress as (event: unknown) => void)({ nativeEvent: { coordinate: { latitude: 34.8, longitude: 33.7 } } });
+  });
+}
+
 async function pan(t: RenderResult, region: MapRegion) {
   const map = allNodes(t).find((n) => n.props?.initialRegion !== undefined);
   if (map === undefined) throw new Error('MapScreen rendered no map');

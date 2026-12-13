@@ -10,6 +10,7 @@ import {
   PROFILE_PLOT_INSET_Y,
   PROFILE_SPARK_HEIGHT,
   screenBottomInset,
+  sheetBottomInset,
   screenTopInset,
   OWN_VERSION_HIT_SLOP,
   OWN_VERSION_HIT_SLOP_UNDER_CONTROL,
@@ -805,6 +806,15 @@ describe('the screen bottom inset', () => {
     // A floor, not a clamp: a device with a deeper inset than anything shipped today gets
     // its own clearance instead of being cropped back to 48 and hidden all over again.
     expect(screenBottomInset(120)).toBe(120);
+  });
+
+  // A sheet or a card standing on a map's bottom edge (#158). Where the device reports something
+  // there, the sheet clears it as any screen does; where it reports nothing, the sheet ends at its
+  // own gap, because the floor is for a page's last line and would be an empty strip on a card.
+  it('is only a gap for a sheet on a map with nothing over its foot', () => {
+    expect(sheetBottomInset(83, 4)).toBe(83);
+    expect(sheetBottomInset(34, 16)).toBe(48);
+    expect(sheetBottomInset(0, 16)).toBe(16);
   });
 
   // **The constant, as a property of the sheet.** `emptyStateWrap` held `paddingBottom: 48`
