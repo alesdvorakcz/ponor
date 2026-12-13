@@ -157,6 +157,22 @@ it('sends once and goes back once for a double tap', async () => {
   expect(router.back).toHaveBeenCalledTimes(1);
 });
 
+// #153: the report is written to the phone and the next sync sends it, so nobody is kept waiting and
+// no ring turns. The button is shut while the write is out, and drawn as it is: it is over at once.
+it('shows no ring while the report is written to the phone', async () => {
+  let resolve = () => {};
+  mockQueue.mockImplementation(() => new Promise<string>((r) => { resolve = () => { r('q1'); }; }));
+  await render(<ReportScreen kind="site" id="s1" />);
+  await fireEvent.press(screen.getByText('Spam or ads'));
+  await fireEvent.press(sendButton());
+  expect(sendButton().props.accessibilityState).toEqual({ disabled: true, busy: false });
+  expect(screen.queryByTestId('busy-ring')).toBeNull();
+  expect(JSON.stringify(sendButton().props.style)).not.toContain('0.35');
+  await act(async () => {
+    resolve();
+  });
+});
+
 it('a write that fails keeps the page, and Send can be pressed again', async () => {
   mockQueue.mockRejectedValueOnce(new Error('disk full'));
   await render(<ReportScreen kind="site" id="s1" />);

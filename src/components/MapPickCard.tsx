@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
 import { makeStyles, sheetBottomInset } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
+import { ActionButton } from './ActionButton';
 
 /** Under the button where the device has nothing there: the same as beside it. */
 const FOOT = 16;
@@ -57,16 +58,7 @@ export function MapPickCard({
           </Pressable>
         )}
       </View>
-      <Pressable
-        style={pressedStyle(styles, 'dim', [styles.action, disabled && styles.mapPickCardWaiting])}
-        onPress={onAction}
-        disabled={disabled}
-        accessibilityRole="button"
-        accessibilityLabel={action}
-        accessibilityState={{ disabled }}
-      >
-        <Text style={styles.actionLabel}>{action}</Text>
-      </Pressable>
+      <ActionButton kind="primary" label={action} onPress={onAction} running={false} unavailable={disabled} scheme={scheme} />
     </View>
   );
 }

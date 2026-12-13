@@ -4,6 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, Text, View, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton } from '../components/ActionButton';
 import { DepthProfile } from '../components/DepthProfile';
 import { symbolName, type PlatformSymbol } from '../components/symbolName';
 import { attachProfile } from '../db/attachProfile';
@@ -451,16 +452,7 @@ function AddProfileBody({
       )}
       {/* §0.5: the primary action in the bottom third, in the form's fixed bar. No keyboard here. */}
       <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(bottomInset, 24, false) }]}>
-        <Pressable
-          style={pressedStyle(styles, 'dim', styles.action)}
-          onPress={() => onSave(view)}
-          disabled={saving}
-          accessibilityRole="button"
-          accessibilityLabel={t('addProfile.save')}
-          accessibilityState={{ disabled: saving }}
-        >
-          <Text style={styles.actionLabel}>{t('addProfile.save')}</Text>
-        </Pressable>
+        <ActionButton kind="primary" label={t('addProfile.save')} onPress={() => onSave(view)} running={false} disabled={saving} />
       </View>
     </>
   );

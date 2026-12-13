@@ -1713,7 +1713,6 @@ export const en = {
       saveSite: 'Save site',
       saveCenter: 'Save centre',
       saveAnyway: 'Save as a new site anyway',
-      saving: 'Saving…',
       /** A failed write. The dive never received the name, so the form's *"the dive keeps the
        * name"* would be false here; what is true is that nothing on it changed. */
       saveFailed: "Couldn't save that just now. Nothing on the dive has changed.",

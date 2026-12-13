@@ -3061,6 +3061,10 @@ it('creates one dive, not two, when Save is double-tapped while the write is in 
     await settle();
   });
 
+  // Written to the phone, so nobody is kept waiting: shut while it is out, and no ring (#153).
+  expect(findSaveControl(t)!.props.accessibilityState).toEqual({ disabled: true, busy: false });
+  expect(t.queryByTestId('busy-ring')).toBeNull();
+
   // Recorded before the write is released, so this is genuinely "while in flight" and not
   // "after the latch had already let go".
   const writesInFlight = mockCreate.mock.calls.length;

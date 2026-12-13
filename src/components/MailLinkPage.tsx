@@ -1,11 +1,11 @@
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t } from '../i18n';
-import { pressedStyle } from '../theme/pressed';
 import { liftedBottomInset, makeStyles, screenTopInset } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { AccountHead, ReadRow } from './AccountParts';
+import { ActionButton } from './ActionButton';
 
 interface MailLinkPageProps {
   scheme: ColorScheme;
@@ -50,14 +50,7 @@ export function MailLinkPage({ scheme, title, sub, email, elsewhere = false, onA
       </ScrollView>
       {onAgain !== undefined && (
         <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, false) }]}>
-          <Pressable
-            style={pressedStyle(styles, 'dim', styles.action)}
-            onPress={onAgain}
-            accessibilityRole="button"
-            accessibilityLabel={t('linkPage.again')}
-          >
-            <Text style={styles.actionLabel}>{t('linkPage.again')}</Text>
-          </Pressable>
+          <ActionButton kind="primary" label={t('linkPage.again')} onPress={onAgain} running={false} scheme={scheme} />
         </View>
       )}
     </View>

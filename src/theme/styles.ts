@@ -6574,11 +6574,11 @@ function build(scheme: ColorScheme) {
       marginTop: 10,
     },
     placeStateCardButtonLabel: outlinedActionLabel,
-    // An option that cannot be pressed (#57: *Everyone* for a suspended diver), at the app's quiet 0.35 like `newPlaceSaveUnavailable`.
+    // An option that cannot be pressed (#57: *Everyone* for a suspended diver), at the app's quiet 0.35 like `controlWaiting`.
     optionChipQuiet: {
       opacity: 0.35,
     },
-    // While there is no position to share with: the opacity `newPlaceSaveUnavailable` uses.
+    // While there is no position to share with: the opacity `controlWaiting` uses.
     placeStateCardButtonQuiet: {
       opacity: 0.35,
     },
@@ -7242,6 +7242,12 @@ function build(scheme: ColorScheme) {
     newPlaceGlyph: {
       color: theme.fg,
     },
+    // The ring (18) in the glyph's place while the phone is finding the diver (#153): the glyph's
+    // own 20, so the words beside it do not move.
+    newPlacePositionRing: {
+      width: 20,
+      alignItems: 'center',
+    },
     // *Country*: the stored ISO code is a figure, so mono; `—` muted while there is no position to
     // derive one from — the row's value slot while it is not yet an answer.
     newPlaceCountry: rowValueMono,
@@ -7266,11 +7272,6 @@ function build(scheme: ColorScheme) {
     newPlaceNoteInk: { ...captionText, color: theme.fg },
     // The chips and their line, in the footer above Save: the caption sits close under the chips.
     newPlaceSharing: { paddingBottom: 8 },
-    // The save while there is no name to save: the same inverted button, dimmed — the opacity
-    // `reorderButtonDisabled` uses, rather than a second colour for "not now" (§0.1).
-    newPlaceSaveUnavailable: {
-      opacity: 0.35,
-    },
     // **The picker's map** (issue #30): it takes the list's place under the pills and runs to the
     // bottom of the display; the hint floats over its top until something is chosen on it.
     pickerMap: {
@@ -7361,9 +7362,6 @@ function build(scheme: ColorScheme) {
     // *Close*: §0.5's 48 dp target, the back control's face.
     mapPickCardClose: backControl,
     mapPickCardCloseLabel: backControlLabel,
-    mapPickCardWaiting: {
-      opacity: 0.35,
-    },
     // *+ Add a name*, under a site's *Other names* rows (issue #31): the picker's *Near me* pill
     // (`outlinePill`), as the canvas draws it, on a row of its own on the column.
     newPlaceAddNames: {

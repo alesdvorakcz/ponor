@@ -1416,7 +1416,6 @@ export const cs = {
       saveSite: 'Uložit lokalitu',
       saveCenter: 'Uložit centrum',
       saveAnyway: 'Přesto uložit jako novou lokalitu',
-      saving: 'Ukládám…',
       saveFailed: 'Teď se to nepodařilo uložit. Na ponoru se nic nezměnilo.',
       sameName: 'Lokalita „{{name}}“ už existuje.',
       otherName: '„{{alias}}“ je jiný název pro {{name}}.',

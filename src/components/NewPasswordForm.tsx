@@ -1,17 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { setNewPassword } from '../cloud/auth';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { t } from '../i18n';
 import { holdNewPassword, newPasswordSaved } from '../platform/newPasswordOwed';
-import { pressedStyle } from '../theme/pressed';
 import { liftedBottomInset, makeStyles, screenTopInset } from '../theme/styles';
 import { type ColorScheme } from '../theme/tokens';
 import { AccountHead, ReadRow } from './AccountParts';
-import { ActLabel } from './ActLabel';
+import { ActionButton } from './ActionButton';
 import { FieldNote } from './FieldNote';
 import { FormField } from './FormField';
 
@@ -116,16 +115,7 @@ export function NewPasswordForm({ scheme, client, userId, email, back, onSaved, 
         </View>
       </ScrollView>
       <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}>
-        <Pressable
-          style={pressedStyle(styles, 'dim', styles.action)}
-          onPress={() => void save()}
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityLabel={t('account.savePassword')}
-          accessibilityState={{ disabled: busy, busy }}
-        >
-          <ActLabel styles={styles} running={busy} onAction labelStyle={styles.actionLabel} label={t('account.savePassword')} />
-        </Pressable>
+        <ActionButton kind="primary" label={t('account.savePassword')} onPress={() => void save()} running={busy} scheme={scheme} />
       </View>
     </KeyboardAvoidingView>
   );

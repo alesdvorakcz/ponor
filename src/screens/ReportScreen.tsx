@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePlaceViewer } from '../cloud/usePlaceViewer';
 import { useAuthSession } from '../cloud/useAuthSession';
+import { ActionButton } from '../components/ActionButton';
 import { FormField } from '../components/FormField';
 import { RevealingScrollView } from '../components/FormReveal';
 import { OptionChips } from '../components/OptionChips';
@@ -178,16 +179,15 @@ export default function ReportScreen({ kind, id }: { kind: PlaceKind; id: string
             <Text style={styles.newPlaceNoteInk}>{why}</Text>
           </View>
         )}
-        <Pressable
-          style={pressedStyle(styles, 'dim', [styles.action, why !== null && styles.newPlaceSaveUnavailable])}
+        <ActionButton
+          kind="primary"
+          label={t('report.send')}
           onPress={() => void send()}
+          // Written to the phone's queue, which the next sync sends: nothing to wait for, so no ring (#153).
+          running={false}
+          unavailable={why !== null}
           disabled={shut}
-          accessibilityRole="button"
-          accessibilityLabel={t('report.send')}
-          accessibilityState={{ disabled: shut, busy: sending }}
-        >
-          <Text style={styles.actionLabel}>{t('report.send')}</Text>
-        </Pressable>
+        />
       </View>
     </KeyboardAvoidingView>
   );

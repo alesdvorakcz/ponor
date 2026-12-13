@@ -25,6 +25,7 @@ import { useFocusEffect } from 'expo-router';
 import { useDiscardGuard } from '../hooks/useDiscardGuard';
 import { useKeyboardShown } from '../hooks/useKeyboardShown';
 
+import { ActionButton } from '../components/ActionButton';
 import { DateTimeField } from '../components/DateTimeField';
 import { FieldNote } from '../components/FieldNote';
 import { InfoSheetProvider, type FieldInfoKey } from '../components/InfoSheet';
@@ -3895,8 +3896,9 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
             is what stops the press, `accessibilityState.disabled` is what tells a screen
             reader the same thing — a control that silently ignores a tap it still
             announces as available is its own kind of dead button. */}
-        <Pressable
-          style={pressedStyle(styles, 'dim', styles.action)}
+        <ActionButton
+          kind="primary"
+          label={t('form.saveDive')}
           // `handleSubmit(onValid)` is built inside the press handler rather than during
           // render: `onValid` reads `savingRef.current`, and handing a ref-reading function
           // to another function during render is exactly what `react-hooks/refs` rejects —
@@ -3904,14 +3906,10 @@ function DiveFormScreenBody({ mode: page, diveId }: DiveFormScreenProps) {
           // about. Built on the press, it is read in an event handler, which is the only
           // place a ref's `current` means anything.
           onPress={() => handleSubmit(onValid)()}
+          // Written to the phone: nothing to wait for, so no ring (#153).
+          running={false}
           disabled={saving}
-          accessibilityRole="button"
-          // The visible label and the announced one are the same string, from one key.
-          accessibilityLabel={t('form.saveDive')}
-          accessibilityState={{ disabled: saving }}
-        >
-          <Text style={styles.actionLabel}>{t('form.saveDive')}</Text>
-        </Pressable>
+        />
       </View>
     </KeyboardAvoidingView>
   );

@@ -4,6 +4,7 @@ import { useT } from '../i18n';
 import { pressedStyle } from '../theme/pressed';
 import { resolveScheme } from '../theme/resolve';
 import { makeStyles } from '../theme/styles';
+import { type ColorScheme } from '../theme/tokens';
 import { ActLabel } from './ActLabel';
 
 export interface ActionButtonProps {
@@ -23,6 +24,8 @@ export interface ActionButtonProps {
   /** Not pressable, drawn as it is: a write to the phone, over before a dim could be read. */
   disabled?: boolean;
   accessibilityLabel?: string;
+  /** The theme of a component that is handed one; the phone's own otherwise. */
+  scheme?: ColorScheme;
   onLayout?: (event: LayoutChangeEvent) => void;
 }
 
@@ -47,16 +50,18 @@ export function ActionButton({
   unavailable = false,
   disabled = false,
   accessibilityLabel,
+  scheme,
   onLayout,
 }: ActionButtonProps) {
   useT();
-  const styles = makeStyles(resolveScheme(useColorScheme()));
+  const own = resolveScheme(useColorScheme());
+  const styles = makeStyles(scheme ?? own);
   const base = kind === 'primary' ? styles.action : kind === 'secondary' ? styles.secondaryAction : styles.adminTextAction;
   const shut = running || busy || unavailable || disabled;
   const dimmed = !running && (busy || unavailable);
   return (
     <Pressable
-      style={pressedStyle(styles, kind === 'secondary' ? 'pill' : 'dim', [base, dimmed && styles.controlWaiting])}
+      style={pressedStyle(styles, kind === 'secondary' ? 'pill' : 'dim', dimmed ? [base, styles.controlWaiting] : base)}
       onPress={onPress}
       disabled={shut}
       onLayout={onLayout}
