@@ -3299,4 +3299,18 @@ describe('leaving it', () => {
     expect(guard().decided!()).toBe(true);
     expect(placePickSettled).toHaveBeenCalledWith('tok');
   });
+
+  // Edit and Suggest answer no pick, so they have no token, and a picker opened by a bare address and
+  // closed again settles that very one for good (review of PR #172).
+  it('is never decided on a page that was opened for no pick', async () => {
+    (placePickSettled as jest.Mock).mockReturnValue(true);
+    try {
+      mockParams.mockReturnValue({});
+      mockUseAuthSession.mockReturnValue({ session: { user: { id: 'me' } }, resolved: true } as never);
+      await showEdit(siteRow());
+      expect(guard().decided!()).toBe(false);
+    } finally {
+      (placePickSettled as jest.Mock).mockReturnValue(false);
+    }
+  });
 });

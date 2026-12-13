@@ -1,6 +1,6 @@
 import { router, Stack } from 'expo-router';
-import { act, renderRouter } from 'expo-router/testing-library';
-import { useEffect } from 'react';
+import { act, renderRouter, screen } from 'expo-router/testing-library';
+import { useEffect, useState } from 'react';
 import { Alert, Text } from 'react-native';
 
 import { setActiveLanguage } from '../i18n';
@@ -164,22 +164,75 @@ describe('two of them, one over the other', () => {
 
   // The way out is one act, so a no to the second question keeps both pages, and the first must not
   // be left standing without its guard.
-  it('a no to the second keeps both, and both still ask', async () => {
+  it('a no to the second keeps both, and both still ask at once', async () => {
+    await both();
+    await answer('Discard');
+    await answer('Keep editing');
+    expect(names()).toEqual(['index', 'dive/new', 'site/new']);
+    alert.mockClear();
+    await back();
+    expect(questions()).toEqual(['Discard this site?']);
+    expect(names()).toEqual(['index', 'dive/new', 'site/new']);
+  });
+
+  // A person thinks before they answer, and the first page took its guard back meanwhile: each yes
+  // brought the other question again, and there was no way out (review of PR #172).
+  it('goes after two answers, however long each takes', async () => {
     jest.useFakeTimers();
     try {
       await both();
+      await act(async () => jest.advanceTimersByTime(20_000));
       await answer('Discard');
-      await answer('Keep editing');
-      expect(names()).toEqual(['index', 'dive/new', 'site/new']);
-      await act(async () => jest.advanceTimersByTime(1000));
-      alert.mockClear();
-      await back();
-      expect(questions()).toEqual(['Discard this site?']);
-      expect(names()).toEqual(['index', 'dive/new', 'site/new']);
+      await act(async () => jest.advanceTimersByTime(20_000));
+      await answer('Discard');
+      expect(questions()).toEqual(['Discard this site?', 'Discard this dive?']);
+      expect(names()).toEqual(['index']);
     } finally {
       jest.useRealTimers();
     }
   });
+
+  // What lies under the page that has been decided still has to be asked about.
+  it('asks about the lower one when the upper one is decided already', async () => {
+    decided.site = true;
+    await both();
+    expect(questions()).toEqual(['Discard this dive?']);
+    await answer('Keep editing');
+    expect(names()).toEqual(['index', 'dive/new', 'site/new']);
+    await act(async () => router.dismissTo('/'));
+    await answer('Discard');
+    expect(names()).toEqual(['index']);
+  });
+
+  it('a way out that takes only the upper one asks nothing of the lower', async () => {
+    await renderRouter(APP, { initialUrl: '/' });
+    await go('/dive/new');
+    await go('/site/new');
+    await back();
+    await answer('Discard');
+    expect(questions()).toEqual(['Discard this site?']);
+    expect(names()).toEqual(['index', 'dive/new']);
+  });
+});
+
+// The swipe is switched off on the PAGE, which can outlive the form on it: a place that is gone while
+// it is being edited leaves *not found* standing there, with nothing to lose (review of PR #172).
+it('gives the swipe back when the form goes and its page stays', async () => {
+  let gone: (gone: boolean) => void = () => {};
+  function Place() {
+    const [missing, setMissing] = useState(false);
+    useEffect(() => {
+      gone = setMissing;
+    }, []);
+    return missing ? <Text>not found</Text> : <EditForm />;
+  }
+  await renderRouter({ ...APP, 'site/edit': Place }, { initialUrl: '/' });
+  await go('/site/edit');
+  /** The top screen's own switch, as the native stack is handed it. */
+  const swipe = () => screen.container.queryAll((n) => n.props?.gestureEnabled !== undefined && typeof n.type === 'string').at(-1)?.props.gestureEnabled;
+  expect(swipe()).toBe(false);
+  await act(async () => gone(true));
+  expect(swipe()).toBe(true);
 });
 
 // iOS keeps its dialog up over whatever comes next: a save that lands behind it closes the page, and

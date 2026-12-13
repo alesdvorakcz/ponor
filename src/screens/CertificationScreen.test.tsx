@@ -700,6 +700,15 @@ describe('leaving it half-written', () => {
     expect(guard().dirty).toBe(false);
   });
 
+  // A sync that brings a newer row under the open page has written nothing here (review of PR #172).
+  it('has nothing to lose because the card changed elsewhere', async () => {
+    const target = card({ course: 'Rescue Diver' });
+    const t = await open(target);
+    stubWallet([{ ...target, course: 'Divemaster' }]);
+    await t.rerender(<CertificationScreen mode="edit" certificationId={target.id} />);
+    expect(guard().dirty).toBe(false);
+  });
+
   it('goes freely once it is written or deleted, and only then', async () => {
     const t = await openNew();
     await typeInto(t, 'Agency', 'PADI');

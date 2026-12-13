@@ -171,14 +171,17 @@ export default function CertificationScreen({ mode, certificationId }: Certifica
   // effect-plus-setState round trip it replaces (which this repo's lint config rejects
   // outright). See `CertificationDraft` for what the gate is keyed on and why.
   const [draft, setDraft] = useState<CertificationDraft>(() => draftFor(certification));
+  // What the page opened with, and what there is to lose is measured against: a sync can bring a newer
+  // row under it, and that is nothing the diver wrote.
+  const [openedWith, setOpenedWith] = useState<CertificationDraft>(draft);
   if (draft.sourceId !== (certification?.id ?? null)) {
     setDraft(draftFor(certification));
+    setOpenedWith(draftFor(certification));
   }
 
-  const kept = draftFor(certification);
   const leaveFreely = useDiscardGuard({
     // An emptied box holds what an untouched one does.
-    dirty: CERTIFICATION_FIELDS.some((field) => (draft[field] ?? '') !== (kept[field] ?? '')),
+    dirty: CERTIFICATION_FIELDS.some((field) => (draft[field] ?? '') !== (openedWith[field] ?? '')),
     subject: 'certification',
     editing: mode === 'edit',
   });

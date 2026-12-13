@@ -1,7 +1,7 @@
 // `usePreventRemove` and `useNavigation` are expo-router's own public exports; `leaveScreen.ts` still
 // owns where a departure GOES, and this owns whether it happens at all.
 import { useNavigation, usePreventRemove } from 'expo-router';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { t } from '../i18n';
 import { confirmDestructive } from '../platform/confirmDestructive';
@@ -28,16 +28,58 @@ export interface DiscardGuard {
   decided?: () => boolean;
 }
 
-/**
- * The guarded pages there are, the lowest first, and whether each has something to lose now. The router
- * tells **every** page that an action would take (a press on a tab takes the whole stack), and two
- * dialogs over each other is no question at all: only the highest one that stands asks.
- */
-const standing = new Map<string, boolean>();
-const asks = (id: string) => [...standing].filter(([, armed]) => armed).at(-1)?.[0] === id;
+/** One page's part in a way out that would take it. */
+interface Told {
+  id: string;
+  here: () => boolean;
+  decided: () => boolean;
+  ask: (yes: () => void) => void;
+  letGo: () => void;
+  /** The SAME action that was stopped, repeated: a swipe-back swipes back, a Cancel cancels, a press on a tab lands on it. */
+  repeat: () => void;
+}
 
-/** How long a page that was let go may stand before it counts as still being here (`leaving`). */
-const GONE_WITHIN_MS = 500;
+/** The guarded pages there are, the lowest first. */
+const opened = new Set<string>();
+let told: Told[] = [];
+
+/**
+ * The router tells **every** page a way out would take, one after another in one go (a press on a tab
+ * takes the whole stack), and two dialogs over each other is no question at all. So they are gathered,
+ * and asked in turn once it has finished.
+ */
+function tell(page: Told): void {
+  told.push(page);
+  if (told.length > 1) return;
+  void Promise.resolve().then(() => {
+    const order = [...opened];
+    const pages = told.sort((one, other) => order.indexOf(other.id) - order.indexOf(one.id));
+    told = [];
+    askInTurn(pages, 0);
+  });
+}
+
+/**
+ * The highest page first, and **nobody is let go before everybody has agreed**. The way out is one act:
+ * a page let go at its own yes would stand there without a guard after a no to the next question, and
+ * one that took its guard back by the clock asked again while the diver was still thinking about the
+ * other, with no way out of the two (review of PR #172).
+ */
+function askInTurn(pages: readonly Told[], at: number): void {
+  const page = pages[at];
+  if (page === undefined) {
+    for (const each of pages) each.letGo();
+    pages[0]?.repeat();
+    return;
+  }
+  const next = () => askInTurn(pages, at + 1);
+  if (page.decided()) return next();
+  page.ask(() => {
+    // iOS keeps its dialog up over whatever comes next. A save that landed behind it has closed the
+    // page, and the same action again would take the page underneath.
+    if (pages.every((each) => each.here())) next();
+  });
+}
 
 /**
  * **Asking before something half-written is thrown away** (M3m on the dive form, the owner: `‹ Cancel`
@@ -57,8 +99,7 @@ const GONE_WITHIN_MS = 500;
  * argument into line (it warns in development when the two disagree).
  *
  * **Two such pages can lie on each other** — a new site over the dive it is for — and each asks for
- * itself, the top one first and the next once that one has let go. The way out is one act, so a no to the second keeps both pages; the
- * first was let go by then, and `leaving` is taken back once it has plainly not gone anywhere.
+ * itself, the top one first (`askInTurn`). A no to either keeps both, guards and all.
  *
  * The question itself goes to `confirmDestructive`: §10's rule that the destructive weight belongs to
  * chrome the app does not draw.
@@ -75,52 +116,40 @@ export function useDiscardGuard({ dirty, subject, editing = false, onAsk, decide
   }, []);
 
   const id = useId();
-  // In the order the pages opened: a key that is there already keeps its place when it is set again.
-  useLayoutEffect(() => {
-    standing.set(id, false);
+  useEffect(() => {
+    opened.add(id);
     return () => {
-      standing.delete(id);
+      opened.delete(id);
     };
   }, [id]);
-  useLayoutEffect(() => {
-    standing.set(id, dirty && !leaving);
-  }, [id, dirty, leaving]);
 
-  const lift = usePreventRemove(dirty && !leaving, ({ repeat }) => {
-    // The SAME action that was stopped, repeated — so confirming a swipe-back swipes back, confirming
-    // a Cancel cancels and confirming a press on a tab lands on that tab.
-    const go = () => {
-      standing.set(id, false);
-      setLeaving(true);
-      repeat();
-    };
-    if (!asks(id)) return;
-    if (decided?.() === true) return go();
-    // Not from inside the router's own round of the pages: a browser's dialog answers before it returns,
-    // and a yes there would send the action round again while the pages below are still to be told of
-    // the first time. The one below would be asked twice.
-    void Promise.resolve().then(() => {
-      if (!here.current) return;
-      onAsk?.();
-      confirmDestructive({
-        title: editing ? t('discard.editTitle') : t(`discard.title.${subject}`),
-        body: editing ? t(`discard.editBody.${subject}`) : t('discard.body'),
-        confirmLabel: t('discard.confirm'),
-        cancelLabel: t('discard.keep'),
-        onConfirm: () => {
-          // iOS keeps its dialog up over whatever comes next. A save that landed behind it has closed
-          // this page, and the same action again would take the page underneath.
-          if (here.current) go();
-        },
-      });
-    });
-  });
-
+  // `lift` as the question's own answer reaches it, from inside the call that makes it.
+  const lifting = useRef<() => void>(() => {});
+  const lift = usePreventRemove(dirty && !leaving, ({ repeat }) =>
+    tell({
+      id,
+      here: () => here.current,
+      decided: () => decided?.() === true,
+      ask: (yes) => {
+        onAsk?.();
+        confirmDestructive({
+          title: editing ? t('discard.editTitle') : t(`discard.title.${subject}`),
+          body: editing ? t(`discard.editBody.${subject}`) : t('discard.body'),
+          confirmLabel: t('discard.confirm'),
+          cancelLabel: t('discard.keep'),
+          onConfirm: yes,
+        });
+      },
+      letGo: () => {
+        setLeaving(true);
+        lifting.current();
+      },
+      repeat,
+    }),
+  );
   useEffect(() => {
-    if (!leaving) return;
-    const stillHere = setTimeout(() => setLeaving(false), GONE_WITHIN_MS);
-    return () => clearTimeout(stillHere);
-  }, [leaving]);
+    lifting.current = lift;
+  }, [lift]);
 
   /**
    * **iOS' edge-swipe is switched off while there is something to lose.** The native stack pops the
@@ -136,11 +165,14 @@ export function useDiscardGuard({ dirty, subject, editing = false, onAsk, decide
    */
   useEffect(() => {
     navigation.setOptions({ gestureEnabled: !dirty });
+    if (!dirty) return;
+    // The switch is the page's, which can outlive the form on it: a place that is gone while it is being
+    // edited leaves *not found* standing there.
+    return () => navigation.setOptions({ gestureEnabled: true });
   }, [navigation, dirty]);
 
   return useCallback(() => {
-    standing.set(id, false);
     setLeaving(true);
     lift();
-  }, [id, lift]);
+  }, [lift]);
 }

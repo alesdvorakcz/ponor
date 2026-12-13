@@ -89,7 +89,13 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
     mode === 'create' || gearId === undefined ? null : (items.find((candidate) => candidate.id === gearId) ?? null);
 
   const [draft, setDraft] = useState<GearDraft>(() => draftFor(item));
-  if (draft.sourceId !== (item?.id ?? null)) setDraft(draftFor(item));
+  // What the page opened with, and what there is to lose is measured against: a sync can bring a newer
+  // row under it, and that is nothing the diver wrote.
+  const [openedWith, setOpenedWith] = useState<GearDraft>(draft);
+  if (draft.sourceId !== (item?.id ?? null)) {
+    setDraft(draftFor(item));
+    setOpenedWith(draftFor(item));
+  }
 
   const [refused, setRefused] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -99,9 +105,8 @@ export default function GearItemScreen({ mode, gearId, token }: GearItemScreenPr
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
 
-  const kept = draftFor(item);
   const leaveFreely = useDiscardGuard({
-    dirty: draft.name !== kept.name || draft.type !== kept.type,
+    dirty: draft.name !== openedWith.name || draft.type !== openedWith.type,
     subject: 'gear',
     editing: mode === 'edit',
   });

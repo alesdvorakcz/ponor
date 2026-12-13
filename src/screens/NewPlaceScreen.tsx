@@ -531,7 +531,9 @@ function PlaceForm({
       attempt.current += 1;
       release();
     },
-    decided: () => placePickSettled(token),
+    // Only where there is a pick to answer: Edit and Suggest have no token, and neither has a picker
+    // opened by its bare address, which settles the empty one when it closes.
+    decided: () => token !== '' && placePickSettled(token),
   });
 
   const groupProps = (group: PlaceGroup) => ({

@@ -531,6 +531,25 @@ describe('leaving it half-written', () => {
     expect(guard().dirty).toBe(false);
   });
 
+  // A sync that brings a newer row under the open page has written nothing here (review of PR #172).
+  it('has nothing to lose because the item changed elsewhere', async () => {
+    const target = item({ id: 'g1', name: 'Big torch' });
+    const t = await openEdit(target);
+    stub([{ ...target, name: 'Big red torch' }]);
+    await t.rerender(<GearItemScreen mode="edit" gearId="g1" />);
+    expect(guard().dirty).toBe(false);
+  });
+
+  it('measures an item that was read late against what was read', async () => {
+    stub([], {}, { resolved: false });
+    const t = await render(<GearItemScreen mode="edit" gearId="g1" />);
+    expect(guard().dirty).toBe(false);
+    stub([item({ id: 'g1', name: 'Big torch' })]);
+    await t.rerender(<GearItemScreen mode="edit" gearId="g1" />);
+    expect(nameField(t)?.props?.value).toBe('Big torch');
+    expect(guard().dirty).toBe(false);
+  });
+
   it('goes freely once it is written, and only then', async () => {
     const t = await render(<GearItemScreen mode="create" />);
     await typeName(t, 'Torch');
