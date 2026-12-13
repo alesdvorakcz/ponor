@@ -197,7 +197,8 @@ triggers (`schemaParity`), `UNSYNCED_TABLES` (`testing/migrationSql.ts`), the on
 
 1. Resend: the account, and `ponor.app` in the Ireland region with its DNS records at Cloudflare, open and click tracking
    off, receiving off.
-2. Webglobe: `support@ponor.app` forwards to the owner; a test mail arrives.
+2. Cloudflare Email Routing: `support@ponor.app` forwards to the owner; a test mail arrives. (Webglobe, the registrar, in
+   the design as approved; its mail service for the domain was switched off, found 2026-12-13.)
 3. The paste, one transaction: files 12 and 14 whole. Checks: the tables are closed, a guest calls `mail_limit_reached` and
    not the rest, the trigger is there, the job is scheduled, `send_admin_mail` exists (file 12).
 4. Redirect URLs: add `ponor://**`, since the dashboard refuses `ponor://?lang=cs` itself (found 2026-12-13). **Before a build with #14 is installed**: without it a Czech phone's link goes to the

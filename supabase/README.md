@@ -1738,11 +1738,16 @@ Most of this section is not SQL, and **the order matters**. Nine steps:
 
 **1. Resend.** The account, and the domain `ponor.app` in the region *Ireland (eu-west-1)*, with the four DNS
 records it gives added at Cloudflare as *DNS only*. Open tracking, click tracking and receiving stay off: click
-tracking rewrites the links, and the domain's own mail is at Webglobe. The records sit on `send.`, `rsend.` and
-`resend._domainkey.`, so they do not touch it.
+tracking rewrites the links, and the domain's own mail comes in another way (step 2). The records sit on `send.`,
+`rsend.` and `resend._domainkey.`, so they do not touch it.
 
-**2. Webglobe.** `support@ponor.app` forwards to the owner. It is the sender of every mail below, so a reply goes
-there, and Settings' *Help* gives the same address. Send it a test mail from another address and see it arrive.
+**2. Cloudflare Email Routing** (*Compute → Email Service → Email Routing*). `support@ponor.app` forwards to the owner:
+his address under *Destination addresses*, confirmed by the link Cloudflare mails to it, then a rule *support → Send to
+an email*. It needs the root's MX to itself: the earlier mail provider's MX records go first, its SPF text gives way
+to `v=spf1 include:_spf.mx.cloudflare.net ~all` (a domain has one SPF record), and *Settings → Add missing records*
+adds the rest. It is the sender of every mail below, so a reply goes there, and Settings' *Help* gives the same
+address. It only forwards: an answer to a diver leaves from the owner's own address. Send it a test mail from another
+address and see it arrive.
 
 **3. The paste**, in one transaction:
 
