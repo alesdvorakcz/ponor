@@ -169,6 +169,17 @@ describe.each(KINDS)('the %s mail', (mail) => {
     expect(colours(light).length).toBeGreaterThan(4);
   });
 
+  // Outlook on Windows draws a mail with Word's engine, which keeps padding on a table cell and drops
+  // it on a block or a link. The spaces between the lines therefore sit on cells, and the button's
+  // cell carries its padding a second time in Outlook's own property, with the link's taken back, or
+  // the button there is as thin as its words (the review of this branch, 2026-12-13).
+  it('keeps its spaces where Outlook on Windows reads them', () => {
+    const body = template.slice(template.indexOf('<body'));
+    const spaced = [...body.matchAll(/<(\w+)[^>]* style="([^"]*)"/g)].filter(([, , style]) => /(?:^|;)(?:padding|margin)[a-z-]*:(?!0[;"])/.test(style ?? ''));
+    expect([...new Set(spaced.map(([, tag]) => tag))].sort()).toEqual(['a', 'td']);
+    expect(body.match(/<td class="action"[^>]*mso-padding-alt:15px 24px;[^>]*><a class="action-word"[^>]*padding:15px 24px;mso-padding-alt:0;/g)).toHaveLength(2);
+  });
+
   it('is the same markup in both languages', () => {
     const [body] = [...template.matchAll(CONDITION)].slice(-1);
     const bare = (html: string) => html.replace(/ lang="\w\w"/g, '').replace(/<span[^>]*>|<\/span>/g, '').replace(/>[^<]+</g, '><');

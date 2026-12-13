@@ -11,6 +11,8 @@
       the colours are the tokens of DESIGN.md 0.2, and src/cloud/mailTemplates.test.ts holds them to
       all of it. Styles stand on each element because some programs drop the sheet below, which
       is there for the two things an element cannot say: the dark colours and the fonts.
+      Every space sits on a table cell, because Outlook on Windows drops it anywhere else, and the
+      button's cell says its own twice for the same reason (mso-padding-alt).
     -->
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -44,27 +46,43 @@
   </head>
   <body class="ground" style="margin:0;padding:0;background-color:#EDEEEA;-webkit-text-size-adjust:100%;text-size-adjust:100%;">
     {{ if eq .RedirectTo "ponor://?lang=cs" "https://ponor.app/?lang=cs" }}
-    <div style="display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;">Odkaz otevřete na zařízení, kde jste účet zakládali.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+    <div style="display:none;mso-hide:all;max-height:0;overflow:hidden;font-size:1px;line-height:1px;">Odkaz otevřete na zařízení, kde jste účet zakládali.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
     <table role="presentation" lang="cs" class="ground" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EDEEEA;">
       <tr>
         <td align="center" style="padding:20px 14px 28px;">
           <table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:480px;">
             <tr>
               <td class="card" align="left" style="padding:24px 20px;background-color:#FFFFFF;border:1px solid #CDD3CC;border-radius:14px;">
-                <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td width="44" style="padding-right:12px;"><img src="https://ponor.app/mail/icon.png" width="44" height="44" alt="Ponor" style="display:block;width:44px;height:44px;border:0;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:10px;line-height:44px;text-align:center;color:#5A6670;"></td>
-                    <td class="ink" style="font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:17px;font-weight:600;letter-spacing:0.2em;color:#0D1216;">PONOR</td>
+                    <td>
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td width="44" style="padding-right:12px;"><img src="https://ponor.app/mail/icon.png" width="44" height="44" alt="Ponor" style="display:block;width:44px;height:44px;border:0;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:10px;line-height:44px;text-align:center;color:#5A6670;"></td>
+                          <td class="ink" style="font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:17px;font-weight:600;letter-spacing:0.2em;color:#0D1216;">PONOR</td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="ink" align="left" style="padding:34px 0 0;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:26px;line-height:31px;font-weight:600;letter-spacing:-0.6px;color:#0D1216;"><div role="heading" aria-level="1">Potvr<span style="letter-spacing:1px;">ď</span>te svůj <span style="white-space:nowrap;">e-mail</span></div></td>
+                  </tr>
+                  <tr>
+                    <td class="ink" align="left" style="padding:16px 0 0;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;font-weight:400;color:#0D1216;">S touto adresou jste si vytvořili účet v Ponoru. Otevřete odkaz na zařízení, kde jste účet zakládali, a budete přihlášeni.</td>
+                  </tr>
+                  <tr>
+                    <td style="padding:16px 0 0;">
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;">
+                        <tr>
+                          <td class="action" align="center" bgcolor="#0D1216" style="background-color:#0D1216;border-radius:12px;mso-padding-alt:15px 24px;"><a class="action-word" href="{{ .ConfirmationURL }}" target="_blank" style="display:block;padding:15px 24px;mso-padding-alt:0;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:20px;font-weight:600;color:#EDEEEA;text-decoration:none;border-radius:12px;">Potvrdit <span style="white-space:nowrap;">e-mail</span></a></td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="muted" align="left" style="padding:16px 0 0;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13.5px;line-height:20px;font-weight:400;color:#5A6670;">Odkaz funguje jen jednou. Účet jste nezakládali? <span style="white-space:nowrap;">E-mail</span> ignorujte a nic se nestane.</td>
                   </tr>
                 </table>
-                <div class="ink" role="heading" aria-level="1" style="padding-top:34px;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:26px;line-height:31px;font-weight:600;letter-spacing:-0.6px;color:#0D1216;">Potvr<span style="letter-spacing:1px;">ď</span>te svůj <span style="white-space:nowrap;">e-mail</span></div>
-                <div class="ink" style="padding-top:16px;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;font-weight:400;color:#0D1216;">S touto adresou jste si vytvořili účet v Ponoru. Otevřete odkaz na zařízení, kde jste účet zakládali, a budete přihlášeni.</div>
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:16px;border-collapse:separate;">
-                  <tr>
-                    <td class="action" align="center" bgcolor="#0D1216" style="background-color:#0D1216;border-radius:12px;"><a class="action-word" href="{{ .ConfirmationURL }}" target="_blank" style="display:block;padding:15px 24px;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:20px;font-weight:600;color:#EDEEEA;text-decoration:none;border-radius:12px;">Potvrdit <span style="white-space:nowrap;">e-mail</span></a></td>
-                  </tr>
-                </table>
-                <div class="muted" style="padding-top:16px;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13.5px;line-height:20px;font-weight:400;color:#5A6670;">Odkaz funguje jen jednou. Účet jste nezakládali? <span style="white-space:nowrap;">E-mail</span> ignorujte a nic se nestane.</div>
               </td>
             </tr>
             <tr>
@@ -75,27 +93,43 @@
       </tr>
     </table>
     {{ else }}
-    <div style="display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;">Open the link on the device you signed up on.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+    <div style="display:none;mso-hide:all;max-height:0;overflow:hidden;font-size:1px;line-height:1px;">Open the link on the device you signed up on.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
     <table role="presentation" lang="en" class="ground" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EDEEEA;">
       <tr>
         <td align="center" style="padding:20px 14px 28px;">
           <table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:480px;">
             <tr>
               <td class="card" align="left" style="padding:24px 20px;background-color:#FFFFFF;border:1px solid #CDD3CC;border-radius:14px;">
-                <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td width="44" style="padding-right:12px;"><img src="https://ponor.app/mail/icon.png" width="44" height="44" alt="Ponor" style="display:block;width:44px;height:44px;border:0;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:10px;line-height:44px;text-align:center;color:#5A6670;"></td>
-                    <td class="ink" style="font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:17px;font-weight:600;letter-spacing:0.2em;color:#0D1216;">PONOR</td>
+                    <td>
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td width="44" style="padding-right:12px;"><img src="https://ponor.app/mail/icon.png" width="44" height="44" alt="Ponor" style="display:block;width:44px;height:44px;border:0;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:10px;line-height:44px;text-align:center;color:#5A6670;"></td>
+                          <td class="ink" style="font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:17px;font-weight:600;letter-spacing:0.2em;color:#0D1216;">PONOR</td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="ink" align="left" style="padding:34px 0 0;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:26px;line-height:31px;font-weight:600;letter-spacing:-0.6px;color:#0D1216;"><div role="heading" aria-level="1">Confirm your email</div></td>
+                  </tr>
+                  <tr>
+                    <td class="ink" align="left" style="padding:16px 0 0;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;font-weight:400;color:#0D1216;">You created a Ponor account with this address. Open the link on the device you signed up on, and you’re signed in.</td>
+                  </tr>
+                  <tr>
+                    <td style="padding:16px 0 0;">
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;">
+                        <tr>
+                          <td class="action" align="center" bgcolor="#0D1216" style="background-color:#0D1216;border-radius:12px;mso-padding-alt:15px 24px;"><a class="action-word" href="{{ .ConfirmationURL }}" target="_blank" style="display:block;padding:15px 24px;mso-padding-alt:0;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:20px;font-weight:600;color:#EDEEEA;text-decoration:none;border-radius:12px;">Confirm email</a></td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="muted" align="left" style="padding:16px 0 0;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13.5px;line-height:20px;font-weight:400;color:#5A6670;">The link works once. Didn’t create an account? Ignore this mail and nothing happens.</td>
                   </tr>
                 </table>
-                <div class="ink" role="heading" aria-level="1" style="padding-top:34px;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:26px;line-height:31px;font-weight:600;letter-spacing:-0.6px;color:#0D1216;">Confirm your email</div>
-                <div class="ink" style="padding-top:16px;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;font-weight:400;color:#0D1216;">You created a Ponor account with this address. Open the link on the device you signed up on, and you’re signed in.</div>
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:16px;border-collapse:separate;">
-                  <tr>
-                    <td class="action" align="center" bgcolor="#0D1216" style="background-color:#0D1216;border-radius:12px;"><a class="action-word" href="{{ .ConfirmationURL }}" target="_blank" style="display:block;padding:15px 24px;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:20px;font-weight:600;color:#EDEEEA;text-decoration:none;border-radius:12px;">Confirm email</a></td>
-                  </tr>
-                </table>
-                <div class="muted" style="padding-top:16px;font-family:Archivo,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13.5px;line-height:20px;font-weight:400;color:#5A6670;">The link works once. Didn’t create an account? Ignore this mail and nothing happens.</div>
               </td>
             </tr>
             <tr>
