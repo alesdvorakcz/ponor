@@ -61,7 +61,11 @@ export function AppRail({ scheme, rail, foldable, onCover }: AppRailProps) {
   // Ponor can be one of several windows on an iPad, and then the window's own three buttons stand in
   // this corner: the adapted inset is the one that knows.
   const insets = useSafeAreaInsets({ cornerAdaptation: 'vertical' });
-  const low = useWindowDimensions().height < RAIL_HIGH_FROM;
+  // By its own height once it has been laid out. The window's is the guess until then: in a browser that
+  // one is what an on-screen keyboard leaves, and the rail jumped at every field on an iPad.
+  const windowHeight = useWindowDimensions().height;
+  const [height, setHeight] = useState<number | null>(null);
+  const low = (height ?? windowHeight) < RAIL_HIGH_FROM;
   const pages = useRootPages();
   const hasDives = useHasDives();
   const { toggle } = useRailFold();
@@ -117,6 +121,7 @@ export function AppRail({ scheme, rail, foldable, onCover }: AppRailProps) {
         testID="app-rail"
         accessibilityViewIsModal={drawer}
         onAccessibilityEscape={drawer ? putAway : undefined}
+        onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
         style={[
           styles.rail,
           narrow && styles.railNarrow,

@@ -430,6 +430,22 @@ describe('a low window', () => {
     expect(needs()).toBeLessThanOrEqual(400);
   });
 
+  // In a browser the window's height is what the on-screen keyboard leaves of it, and the rail stays as
+  // high as it was: typing on an iPad in Safari made it jump (review of PR #172).
+  it('is the rail’s own height, not what a keyboard leaves of the window', async () => {
+    high(834);
+    const t = await rail('full');
+    const laidOut = (height: number) =>
+      act(async () => fireEvent(screen.getByTestId('app-rail'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 220, height } } }));
+    await laidOut(834);
+    high(360);
+    await act(async () => t.rerender(railed('full')));
+    expect(styleOf(screen.getByTestId('app-rail'))).toMatchObject({ paddingTop: 48, paddingBottom: 24 });
+    // And a window that really is low makes the rail low.
+    await laidOut(340);
+    expect(styleOf(screen.getByTestId('app-rail'))).toMatchObject({ paddingTop: 8, paddingBottom: 8 });
+  });
+
   it('never goes under what the device keeps for itself', async () => {
     high(340);
     mockInsets.mockReturnValue({ top: 30, bottom: 21, left: 0, right: 0 });
