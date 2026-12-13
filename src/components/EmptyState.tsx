@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatDepthBoundary, METADATA_SEPARATOR } from '../format/display';
+import { useWideLayout } from '../hooks/useWideLayout';
 import { t } from '../i18n';
 import { type UnitSystem } from '../format/units';
 import { deepestBandStartM, shallowestBandEndM } from '../theme/depth';
@@ -149,6 +150,9 @@ export function EmptyState({ scheme, system, onPress, onAccount }: EmptyStatePro
   const styles = makeStyles(scheme);
   const insets = useSafeAreaInsets();
   const offered = onAccount !== undefined;
+  const wide = useWideLayout();
+  // Measured and trimmed only where the button scrolls under the lesson: with an offer, in one column.
+  const trims = offered && !wide;
 
   /**
    * **Keeping *Log your first dive* above the fold** (review round 2 of PR #52, Aleš's call). With
@@ -186,7 +190,7 @@ export function EmptyState({ scheme, system, onPress, onAccount }: EmptyStatePro
   // The offer is part of the key (review round 3): the Dives tab stays mounted under /account, so
   // a guest who trimmed and then signed in comes back to this same component with no offer — and
   // on sign-out the offer comes back. Either way the level starts again from full.
-  const fitKey = `${offered}|${viewport ?? '-'}|${fontScale}`;
+  const fitKey = `${trims}|${viewport ?? '-'}|${fontScale}`;
   const [fittedFor, setFittedFor] = useState(fitKey);
   if (fittedFor !== fitKey) {
     // React's own pattern for state derived from a changed input: reset during render, so no
@@ -195,7 +199,7 @@ export function EmptyState({ scheme, system, onPress, onAccount }: EmptyStatePro
     if (level !== 0) setLevel(0);
   }
   const buttonHidden =
-    offered &&
+    trims &&
     viewport !== null &&
     buttonHeight !== null &&
     footerAt !== null &&
@@ -206,12 +210,12 @@ export function EmptyState({ scheme, system, onPress, onAccount }: EmptyStatePro
   // at the old level, so it stops counting the moment the level moves and cannot step it twice.
   if (buttonHidden && level < LAST_LEVEL) setLevel((level + 1) as TeachingLevel);
   // Without the offer nothing is ever hidden, whatever the level says: the button is pinned there.
-  const showReasons = !offered || level < 1;
-  const showMark = !offered || level < 2;
+  const showReasons = !trims || level < 1;
+  const showMark = !trims || level < 2;
   // Measured only with the offer; without it nothing here is ever read.
-  const onViewport = offered ? (e: LayoutChangeEvent) => setViewport(e.nativeEvent.layout.height) : undefined;
-  const onButton = offered ? (e: LayoutChangeEvent) => setButtonHeight(e.nativeEvent.layout.height) : undefined;
-  const onFooter = offered ? (e: LayoutChangeEvent) => setFooterAt({ y: e.nativeEvent.layout.y, level, fontScale }) : undefined;
+  const onViewport = trims ? (e: LayoutChangeEvent) => setViewport(e.nativeEvent.layout.height) : undefined;
+  const onButton = trims ? (e: LayoutChangeEvent) => setButtonHeight(e.nativeEvent.layout.height) : undefined;
+  const onFooter = trims ? (e: LayoutChangeEvent) => setFooterAt({ y: e.nativeEvent.layout.y, level, fontScale }) : undefined;
   /**
    * **The primary first, then the offer** (issue #24, the owner's order). Logging stays one tap and
    * stays the one inverted control here; the offer is an alternative under it, never a step in
@@ -231,7 +235,7 @@ export function EmptyState({ scheme, system, onPress, onAccount }: EmptyStatePro
    * back at the bottom.
    */
   const footer = (
-    <View style={[styles.emptyStateFooter, offered && styles.emptyStateFooterInScroll]} onLayout={onFooter}>
+    <View style={[styles.emptyStateFooter, trims && styles.emptyStateFooterInScroll]} onLayout={onFooter}>
       <Pressable style={pressedStyle(styles, 'dim', styles.action)} onPress={onPress} accessibilityRole="button" onLayout={onButton}>
         <Text style={styles.actionLabel}>{t('empty.action')}</Text>
       </Pressable>
@@ -243,6 +247,55 @@ export function EmptyState({ scheme, system, onPress, onAccount }: EmptyStatePro
       )}
     </View>
   );
+  const teaching = (
+    <>
+      {/* Decorative, and said so rather than left to a platform default: the sentence and
+          the legend below carry every fact the mark carries, so a screen reader announcing
+          it would only ever announce "image". */}
+      {showMark && <Image source={MARK} style={styles.emptyStateMark} accessible={false} />}
+      <Text style={styles.emptyStateLabel}>{t('empty.label')}</Text>
+      <Text style={styles.emptyStateText}>{t('empty.promise')}</Text>
+      <DepthLegend scheme={scheme} system={system} />
+      {/* The reason lines are the first thing to go when the button would start under the
+          fold (see `level` above); the bars above still say that colour is depth. */}
+      {showReasons && (
+        <>
+          <Text style={styles.emptyStateReason}>
+            {t('empty.reasonColour')}
+            {METADATA_SEPARATOR}
+            {t('empty.reasonNothingElse')}
+          </Text>
+          {/* The two depths come from `theme/depth.ts` and are read in the diver's own units,
+              so this sentence can never contradict the bars directly above it — see the
+              docblock, and `formatDepthBoundary` for why a band boundary is not formatted the
+              way a dive's depth is. */}
+          <Text style={styles.emptyStateReason}>
+            {t('empty.reasonLight', {
+              shallow: formatDepthBoundary(shallowestBandEndM, system),
+              deep: formatDepthBoundary(deepestBandStartM, system),
+            })}
+          </Text>
+        </>
+      )}
+    </>
+  );
+
+  // **Side by side in a wide window** (#143): the lesson on the left and the two ways in on the right, so
+  // both are on screen at once in a window too low to hold the one over the other. Nothing is
+  // trimmed, since the button is beside the lesson and never under it, and nothing is pinned: a
+  // window too low for either half scrolls the two as one page.
+  if (wide) {
+    return (
+      <ScrollView
+        style={styles.emptyStateScroll}
+        contentContainerStyle={[styles.emptyStateWide, { paddingBottom: screenBottomInset(insets.bottom + 24) }]}
+      >
+        <View style={styles.emptyStateTeach}>{teaching}</View>
+        <View style={styles.emptyStateAct}>{footer}</View>
+      </ScrollView>
+    );
+  }
+
   return (
     // `paddingBottom` composed here, not in the sheet: `screenBottomInset` is the app's one
     // owner of "how far above the bottom edge content may end" (§4.1), and what the device
@@ -274,34 +327,7 @@ export function EmptyState({ scheme, system, onPress, onAccount }: EmptyStatePro
         contentContainerStyle={[styles.emptyStateContent, offered && styles.emptyStateContentTop]}
         onLayout={onViewport}
       >
-        {/* Decorative, and said so rather than left to a platform default: the sentence and
-            the legend below carry every fact the mark carries, so a screen reader announcing
-            it would only ever announce "image". */}
-        {showMark && <Image source={MARK} style={styles.emptyStateMark} accessible={false} />}
-        <Text style={styles.emptyStateLabel}>{t('empty.label')}</Text>
-        <Text style={styles.emptyStateText}>{t('empty.promise')}</Text>
-        <DepthLegend scheme={scheme} system={system} />
-        {/* The reason lines are the first thing to go when the button would start under the
-            fold (see `level` above); the bars above still say that colour is depth. */}
-        {showReasons && (
-          <>
-            <Text style={styles.emptyStateReason}>
-              {t('empty.reasonColour')}
-              {METADATA_SEPARATOR}
-              {t('empty.reasonNothingElse')}
-            </Text>
-            {/* The two depths come from `theme/depth.ts` and are read in the diver's own units,
-                so this sentence can never contradict the bars directly above it — see the
-                docblock, and `formatDepthBoundary` for why a band boundary is not formatted the
-                way a dive's depth is. */}
-            <Text style={styles.emptyStateReason}>
-              {t('empty.reasonLight', {
-                shallow: formatDepthBoundary(shallowestBandEndM, system),
-                deep: formatDepthBoundary(deepestBandStartM, system),
-              })}
-            </Text>
-          </>
-        )}
+        {teaching}
         {offered && footer}
       </ScrollView>
       {!offered && footer}

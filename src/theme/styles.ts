@@ -1,6 +1,6 @@
 import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
-import { DIVE_TWO_COLUMNS, LIST_WIDTH, PAGE_COLUMN, RAIL_NARROW_WIDTH, RAIL_WIDTH, STATS_TWO_COLUMNS } from '../hooks/useWideLayout';
+import { DIVE_TWO_COLUMNS, EMPTY_TWO_HALVES, LIST_WIDTH, PAGE_COLUMN, RAIL_NARROW_WIDTH, RAIL_WIDTH, STATS_TWO_COLUMNS } from '../hooks/useWideLayout';
 import { fonts } from './fonts';
 import { themeFor } from './resolve';
 import { type ColorScheme } from './tokens';
@@ -1884,6 +1884,7 @@ function build(scheme: ColorScheme) {
     // longer be reintroduced anywhere. Still pinned next door as a relation to `divesTitle`,
     // because the rule is *the same column* and not *this number*.
     emptyStateWrap: {
+      ...pageColumn,
       flex: 1,
       paddingHorizontal: CONTENT_INSET,
       gap: 16,
@@ -1952,6 +1953,23 @@ function build(scheme: ColorScheme) {
     emptyStateFooterInScroll: {
       marginTop: 'auto',
     },
+    // Two halves in a wide window (#143), in a measure of their own: 404 for the lesson, 64, and 392 for
+    // the two ways in, with the column's inset on each side. A narrower pane takes it from the lesson.
+    emptyStateWide: {
+      width: '100%',
+      maxWidth: EMPTY_TWO_HALVES,
+      alignSelf: 'center',
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 64,
+      paddingHorizontal: CONTENT_INSET,
+      paddingTop: 20,
+    },
+    emptyStateTeach: { flex: 1, gap: 16, alignItems: 'flex-start' },
+    emptyStateAct: { width: 392 },
+    // The title over them, and over a wide logbook that has not been read yet, where the list will be.
+    divesTitleWide: { maxWidth: EMPTY_TWO_HALVES },
+    divesTitleList: { maxWidth: LIST_WIDTH, alignSelf: 'flex-start' },
     // **The mark, drawn once, monochrome — and the monochrome is §0.1 enforcing itself.**
     // §0.3 strokes this same shape in the depth gradient *on the app icon*, where the mark is
     // the only thing there is. On screen the identical gradient would be colour used as

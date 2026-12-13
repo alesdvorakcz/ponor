@@ -444,7 +444,11 @@ export default function DivesScreen() {
    * on three branches and the first content of the list on the fourth, and the list's content
    * has no top padding (`listContent`).
    */
-  const title = <Text style={styles.divesTitle}>{t('dives.title')}</Text>;
+  // It starts where the content under it starts (§0.6's one left edge), and in a wide window that is
+  // not one place (#143): an empty logbook stands in its own measure, and a logbook with dives, or
+  // one not read yet, keeps to the list's column on the left.
+  const edge = !wide ? undefined : resolved && error === undefined && dives.length === 0 ? styles.divesTitleWide : styles.divesTitleList;
+  const title = <Text style={[styles.divesTitle, edge]}>{t('dives.title')}</Text>;
 
   /**
    * **§7.5's quiet indicator, or nothing** — `3 changes waiting to sync`, under the summary
@@ -499,8 +503,8 @@ export default function DivesScreen() {
   const heading = (
     <>
       {title}
-      <Text style={styles.divesSummary}>{formatLogbookSummary(logbookStats(dives), units)}</Text>
-      {pendingLine !== null && <Text style={styles.divesPending}>{pendingLine}</Text>}
+      <Text style={[styles.divesSummary, edge]}>{formatLogbookSummary(logbookStats(dives), units)}</Text>
+      {pendingLine !== null && <Text style={[styles.divesPending, edge]}>{pendingLine}</Text>}
     </>
   );
 

@@ -1831,6 +1831,20 @@ describe('the dive beside the list (#143)', () => {
     expect(openNumber(t)).toBe('#1');
   });
 
+  // §0.6's one left edge, in a wide window too: the title over an empty logbook starts where its two
+  // halves do, and over a logbook where the list does.
+  it('starts the title where the content under it starts', async () => {
+    stub([]);
+    const empty = await render(<DivesScreen />);
+    const widthOf = (t: RenderResult, text: string) =>
+      StyleSheet.flatten(t.root!.queryAll((n) => n.type === 'Text' && n.children.join('').replaceAll(NON_BREAKING_SPACE, ' ') === text)[0]!.props.style);
+    expect(widthOf(empty, 'Dives').maxWidth).toBe(892);
+    expect(widthOf(empty, formatDiveCount(0)).maxWidth).toBe(892);
+    stubDives({ dives: [], numbers: new Map(), error: undefined, resolved: false });
+    const unread = await render(<DivesScreen />);
+    expect(widthOf(unread, 'Dives')).toMatchObject({ maxWidth: 372, alignSelf: 'flex-start' });
+  });
+
   // The rail holds *New dive* (`AppRail`), so the list offers it only where there is no rail.
   it('leaves New dive to the rail', async () => {
     const railed = await render(<DivesScreen />);
