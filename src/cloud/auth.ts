@@ -154,7 +154,7 @@ export type DeleteAccountOutcome =
  * address in a browser (`authRedirect.ts`, `authRedirect.web.ts`, #26). Re-exported for the tests
  * that pin the phone's against `app.config.ts`.
  */
-export { CONFIRMATION_REDIRECT } from './authRedirect';
+export { CONFIRMATION_REDIRECT } from './authRedirectAddress';
 
 export function emailRequired(): string {
   return t('auth.emailRequired');

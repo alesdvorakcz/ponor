@@ -1077,6 +1077,13 @@ describe('completeAuthLink', () => {
     expect(outcome).toEqual({ kind: 'signedIn', adopted: 3, replaced: null });
   });
 
+  it('reads the code off a Czech mail’s link, where the language stands beside it (#14)', async () => {
+    const { client, auth } = fakeClient();
+    const { logbook } = wiredLogbook();
+    await completeAuthLink(client, 'ponor:?code=abc-123&lang=cs', logbook);
+    expect(auth.exchangeCodeForSession).toHaveBeenCalledWith('abc-123');
+  });
+
   // The reset mail's link signs in too — the diver has just proved they hold the address — and
   // says that what they came for is a new password.
   it('reports a reset link as a recovery, signed in and adopting all the same', async () => {
@@ -1142,6 +1149,8 @@ describe('completeAuthLink', () => {
 describe('isAuthLink', () => {
   it('knows a mail link from every other link the app is opened with', () => {
     expect(isAuthLink('ponor://?code=abc')).toBe(true);
+    // As the auth server really writes it, the language of #14's mails beside the code.
+    expect(isAuthLink('ponor:?code=abc&lang=cs')).toBe(true);
     expect(isAuthLink('ponor://#error=access_denied&error_code=otp_expired')).toBe(true);
     expect(isAuthLink('ponor://?error=server_error')).toBe(true);
     expect(isAuthLink('ponor://account')).toBe(false);
