@@ -84,18 +84,18 @@ All drawing tools live in the main checkout's git-ignored `.superpowers/kept/iss
 
 - [x] Every step redrawn from the app, with new renders for the Dives list, the import, *Add profile*, a buddy and places never dived. Flow 02 starts from Settings › Data import; pairing is #100, dashed.
 - [x] 01's step 5 is the buddy row as built. 03's filters and all of 04 are marked *not v1*.
-- [ ] The round: published 13 Dec, waiting for the owner's look.
+- [x] The round: published 13 Dec. The owner sets the flows aside: he goes through them later, one at a time.
 
 ### Task 6: Notes, marks, headers and the overview
 
-- [ ] 01 and 02 redrawn too (the Dives renders exist since task 5), a note line on 18. The tab bar note on the overview.
-- [ ] *Not v1* marks on 07, 08, 11 and 15–17, and on the overview's cards B, C and E.
-- [ ] The false sentences the spec lists: b30, b5, the headers of C and G, card B's title, c39b.
-- [ ] Re-run the audit against the published pages: every strip is current, marked, or a target with its issue.
-- [ ] The round.
+- [x] 01 and 02 redrawn too (the Dives renders exist since task 5), a note line on 18. The tab bar note on the overview.
+- [x] *Not v1* marks on 07, 08, 11 and 15–17, and on the overview's cards B, C and E.
+- [x] The false sentences the spec lists: b30, b5, the headers of C and G, card B's title, c39b.
+- [x] Re-run the audit against the published pages: every strip is current, marked, or a target with its issue.
+- [x] The round: published 13 Dec with the rest.
 
 ### Task 7: The repo PR
 
-- [ ] DESIGN.md: the §0.6 paragraph, §0.6's *the canvas draws X* sentences made true, the §10 entry for #37, the lifted-mark entry marked superseded by #84, and the #37 sentence in the past tense.
-- [ ] CLAUDE.md, *The visual target* and *Design first*: when a board settles, the strip above it is redrawn as built in the same move.
+- [x] DESIGN.md: the §0.6 paragraph, §0.6's *the canvas draws X* sentences made true, the §10 entry for #37, the lifted-mark entry marked superseded by #84, and the #37 sentence in the past tense.
+- [x] CLAUDE.md, *The visual target* and *Design first*: when a board settles, the strip above it is redrawn as built in the same move.
 - [ ] Rebase on `main`, run CI's checks, and ask before pushing. The PR body says `Closes #37`.
