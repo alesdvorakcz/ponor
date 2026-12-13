@@ -11,6 +11,7 @@ import {
   completeAuthLink,
   credentialRefusal,
   isAuthLink,
+  openAuthLink,
   CONFIRMATION_REDIRECT,
   confirmationRequired,
   credentialsRejected,
@@ -51,7 +52,21 @@ import {
   type AuthMode,
 } from './auth';
 import { localLogbook, type LocalLogbook } from './localLogbook';
+import { forgetNewPassword, newPasswordSaved, oweNewPassword } from '../platform/newPasswordOwed';
 import { FakeSyncServer } from '../testing/fakeSyncServer';
+
+// What the browser keeps and a phone does not (#173). Its own tests are `newPasswordOwed.web.test.ts`'s
+// and `linkTab.web.test.ts`'s; here it is when each is asked for.
+jest.mock('../platform/newPasswordOwed', () => ({ oweNewPassword: jest.fn(), newPasswordSaved: jest.fn(), forgetNewPassword: jest.fn() }));
+const mockPutBack = jest.fn();
+const mockMarkUsed = jest.fn();
+const mockTakenBack = jest.fn();
+jest.mock('../platform/linkTab', () => ({
+  keepLinkKeys: () => mockPutBack,
+  markLinkUsed: (url: string) => mockMarkUsed(url),
+  forgetTurnedAway: (userId: string) => mockTakenBack(userId),
+}));
+beforeEach(() => jest.clearAllMocks());
 
 /**
  * **No real sign-in has ever been performed from this tree, and none can be.** There are no
@@ -1241,6 +1256,89 @@ describe('completeAuthLink', () => {
     auth.exchangeCodeForSession.mockRejectedValueOnce(new AuthRetryableFetchError('Network request failed', 0));
     expect(await completeAuthLink(client, 'ponor://?code=x', logbook)).toEqual({ kind: 'failed', message: serverUnreachable() });
     expect(claim).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The link's own half of `completeAuthLink`, for the browser tab that has no logbook to claim (#173).
+ */
+describe('openAuthLink', () => {
+  const recovery = { data: { session: SESSION, user: USER, redirectType: 'recovery' }, error: null };
+
+  it('answers with the session, and whether a new password is what it was for', async () => {
+    const { client, auth } = fakeClient();
+    expect(await openAuthLink(client, 'https://ponor.app/?code=abc')).toEqual({ kind: 'opened', session: SESSION, recovery: false });
+    auth.exchangeCodeForSession.mockResolvedValueOnce(recovery);
+    expect(await openAuthLink(client, 'https://ponor.app/?code=r-9')).toEqual({ kind: 'opened', session: SESSION, recovery: true });
+  });
+
+  it('remembers that a new password is owed after a reset link, and after any other that it is not', async () => {
+    const { client, auth } = fakeClient();
+    await openAuthLink(client, 'https://ponor.app/?code=abc');
+    expect(forgetNewPassword).toHaveBeenCalledTimes(1);
+    expect(oweNewPassword).not.toHaveBeenCalled();
+    auth.exchangeCodeForSession.mockResolvedValueOnce(recovery);
+    await openAuthLink(client, 'https://ponor.app/?code=r-9');
+    expect(oweNewPassword).toHaveBeenCalledWith('u1');
+    expect(forgetNewPassword).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a link was not used when the server never answered, and keeps it usable', async () => {
+    const { client, auth } = fakeClient();
+    auth.exchangeCodeForSession.mockResolvedValueOnce({
+      data: { session: null, user: null, redirectType: null },
+      error: new AuthRetryableFetchError('Load failed', 0),
+    });
+    expect(await openAuthLink(client, 'https://ponor.app/?code=x')).toEqual({ kind: 'failed', message: serverUnreachable(), used: false });
+    expect(mockPutBack).toHaveBeenCalledTimes(1);
+    expect(mockMarkUsed).not.toHaveBeenCalled();
+  });
+
+  it('says a link is used up when the server refused it', async () => {
+    const { client, auth } = fakeClient();
+    auth.exchangeCodeForSession.mockResolvedValueOnce({
+      data: { session: null, user: null, redirectType: null },
+      error: new AuthApiError('expired', 400, 'flow_state_expired'),
+    });
+    expect(await openAuthLink(client, 'https://ponor.app/?code=x')).toEqual({ kind: 'failed', message: linkExpired(), used: true });
+    expect(await openAuthLink(client, 'https://ponor.app/?error_code=otp_expired')).toEqual({ kind: 'failed', message: linkExpired(), used: true });
+    expect(mockPutBack).not.toHaveBeenCalled();
+    await openAuthLink(client, 'https://ponor.app/?code=good');
+    expect(mockMarkUsed.mock.calls.map(([url]) => url)).toEqual(['https://ponor.app/?code=x', 'https://ponor.app/?error_code=otp_expired', 'https://ponor.app/?code=good']);
+  });
+});
+
+/** Who is no longer asked for a new password, and who has given one (#173, a browser's record). */
+describe('the new password a browser remembers', () => {
+  // The form says it is saved before the record does (`NewPasswordForm.tsx`), so nothing here may.
+  it('is not settled by the server’s yes alone', async () => {
+    const { client } = fakeClient();
+    expect(await setNewPassword(client, 'correct horse')).toEqual({ ok: true });
+    expect(newPasswordSaved).not.toHaveBeenCalled();
+  });
+
+  // #173: the mail's tab goes on saying it was turned away until the logbook takes its account.
+  it('comes with the account: a sign-in the logbook takes withdraws an earlier refusal, a refused one does not', async () => {
+    const { client } = fakeClient();
+    await authenticate(client, 'signIn', { email: 'a@b.c', password: 'x' }, wiredLogbook().logbook);
+    expect(mockTakenBack).toHaveBeenCalledWith('u1');
+    mockTakenBack.mockClear();
+    const refused = wiredLogbook({ claim: jest.fn().mockResolvedValue({ kind: 'refused', previous: { id: 'u0', email: null }, pending: 1 }) });
+    await authenticate(client, 'signIn', { email: 'a@b.c', password: 'x' }, refused.logbook);
+    expect(mockTakenBack).not.toHaveBeenCalled();
+  });
+
+  it('is forgotten when the diver signs in with a password, signs out, or is turned away', async () => {
+    const { client, auth } = fakeClient();
+    const { logbook } = wiredLogbook();
+    await authenticate(client, 'signIn', { email: 'a@b.c', password: 'x' }, logbook);
+    expect(forgetNewPassword).toHaveBeenCalledTimes(1);
+    await endSession(client, logbook);
+    expect(forgetNewPassword).toHaveBeenCalledTimes(2);
+    auth.exchangeCodeForSession.mockResolvedValueOnce({ data: { session: SESSION, user: USER, redirectType: 'recovery' }, error: null });
+    const refused = wiredLogbook({ claim: jest.fn().mockResolvedValue({ kind: 'refused', previous: { id: 'u0', email: null }, pending: 1 }) });
+    await completeAuthLink(client, 'https://ponor.app/?code=r-9', refused.logbook);
+    expect(forgetNewPassword).toHaveBeenCalledTimes(3);
   });
 });
 

@@ -5,9 +5,14 @@ import { router } from 'expo-router';
 import { completeAuthLink, type LinkOutcome } from './auth';
 import { authLinkState, setAuthLinkState } from './authLinkState';
 import { AuthLinks } from './AuthLinks';
+import { setLinkPage } from './linkPage';
 import { localLogbook } from './localLogbook';
+import { linkUsedHere } from '../platform/linkTab';
+import { useAuthSession } from './useAuthSession';
 
 jest.mock('expo-linking', () => ({ getInitialURL: jest.fn(), addEventListener: jest.fn() }));
+jest.mock('../platform/linkTab', () => ({ ...jest.requireActual('../platform/linkTab'), linkUsedHere: jest.fn(() => false) }));
+jest.mock('./useAuthSession', () => ({ useAuthSession: jest.fn() }));
 jest.mock('expo-router', () => ({ router: { navigate: jest.fn() } }));
 jest.mock('./auth', () => ({ ...jest.requireActual('./auth'), completeAuthLink: jest.fn() }));
 
@@ -38,12 +43,17 @@ async function settle() {
   });
 }
 
+const signedInAs = (id: string | null, resolved = true) =>
+  (useAuthSession as jest.Mock).mockReturnValue({ session: id === null ? null : { user: { id } }, resolved });
+
 beforeEach(() => {
+  signedInAs(null);
   mockCloud = { configured: true, client: { itIsTheFakeClient: true } };
   getInitialURL.mockResolvedValue(null);
   addEventListener.mockReturnValue({ remove });
   complete.mockResolvedValue({ kind: 'signedIn', adopted: 2, replaced: null } satisfies LinkOutcome);
   setAuthLinkState({ kind: 'idle' });
+  setLinkPage({ showing: false, holding: false });
 });
 
 afterEach(() => {
@@ -130,4 +140,89 @@ it('stops listening when it goes', async () => {
   await settle();
   await t.unmount();
   expect(remove).toHaveBeenCalledTimes(1);
+});
+
+// A browser tab opened by a mail's link while another had the logbook used the link by itself
+// (`components/OpenElsewhere.tsx`, #173). When the other tab closes, the app opens here.
+describe('the tab that used a link before it had the logbook', () => {
+  it('opens the app where the link led, and uses nothing twice', async () => {
+    setAuthLinkState({ kind: 'signedIn', adopted: 0, replaced: null });
+    signedInAs('jana');
+    setLinkPage({ showing: true, holding: false });
+    // The used link still in the address, as it would be had the page failed to drop it.
+    getInitialURL.mockResolvedValue('https://ponor.app/?code=abc');
+    await render(<AuthLinks />);
+    await settle();
+    expect(navigate).toHaveBeenCalledWith('/account');
+    expect(complete).not.toHaveBeenCalled();
+    expect(authLinkState()).toEqual({ kind: 'signedIn', adopted: 0, replaced: null });
+  });
+
+  it('opens it where it always opens when there was no link', async () => {
+    getInitialURL.mockResolvedValue('https://ponor.app/');
+    await render(<AuthLinks />);
+    await settle();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
+// The used link is back in the address after a reload of the tab it opened (`platform/linkTab.web.ts`).
+it('leaves a link this browser tab has already used alone', async () => {
+  (linkUsedHere as jest.Mock).mockReturnValueOnce(true);
+  getInitialURL.mockResolvedValue('https://ponor.app/?code=abc');
+  await render(<AuthLinks />);
+  await settle();
+  expect(linkUsedHere).toHaveBeenCalledWith('https://ponor.app/?code=abc');
+  expect(navigate).not.toHaveBeenCalled();
+  expect(complete).not.toHaveBeenCalled();
+});
+
+// Found in review: one diver's reset erased a logbook and said so, the session ended by itself, and
+// the next diver to sign in read that it was theirs that had.
+describe('what a sign-in’s link said', () => {
+  const PETR = { id: 'petr', email: 'petr@example.com' };
+  const NEWS = [
+    { kind: 'signedIn', adopted: 2, replaced: PETR },
+    { kind: 'recovery', adopted: 0, replaced: null },
+    { kind: 'passwordChanged', replaced: PETR },
+    { kind: 'replaced', previous: PETR },
+  ] as const;
+
+  it.each(NEWS)('ends with its session: %j', async (news) => {
+    signedInAs('jana');
+    const t = await render(<AuthLinks />);
+    await settle();
+    await act(async () => setAuthLinkState(news));
+    expect(authLinkState()).toEqual(news);
+    signedInAs(null);
+    await t.rerender(<AuthLinks />);
+    expect(authLinkState()).toEqual({ kind: 'idle' });
+  });
+
+  // Before the session has been read, nobody signed in means nobody knows yet: the app may be opening
+  // in the tab whose link has just signed the diver in.
+  it.each(NEWS)('waits for the session to be read: %j', async (news) => {
+    setAuthLinkState(news);
+    signedInAs(null, false);
+    const t = await render(<AuthLinks />);
+    await settle();
+    expect(authLinkState()).toEqual(news);
+    signedInAs('jana');
+    await t.rerender(<AuthLinks />);
+    expect(authLinkState()).toEqual(news);
+  });
+
+  it.each([
+    { kind: 'working' },
+    { kind: 'failed', message: 'That link has expired. Ask for a new one.' },
+    { kind: 'refused', previous: PETR, pending: 1, email: null, recovery: false },
+  ] as const)('stays when it is about nobody being signed in: %j', async (news) => {
+    signedInAs('jana');
+    const t = await render(<AuthLinks />);
+    await settle();
+    await act(async () => setAuthLinkState(news));
+    signedInAs(null);
+    await t.rerender(<AuthLinks />);
+    expect(authLinkState()).toEqual(news);
+  });
 });

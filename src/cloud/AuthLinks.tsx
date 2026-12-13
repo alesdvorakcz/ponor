@@ -2,11 +2,13 @@ import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 
-import { onLinkFromOtherTab } from '../platform/tabLinks';
+import { linkUsedHere } from '../platform/linkTab';
 import { completeAuthLink, isAuthLink } from './auth';
-import { setAuthLinkState } from './authLinkState';
+import { endSignInNews, setAuthLinkState } from './authLinkState';
+import { linkPage } from './linkPage';
 import { localLogbook } from './localLogbook';
 import { cloud } from './supabase';
+import { useAuthSession } from './useAuthSession';
 
 /**
  * **Where the links in the confirmation and reset mails land** (2026-11-14). Both mails send the
@@ -16,19 +18,29 @@ import { cloud } from './supabase';
  *
  * **In a browser the mails come back to the page's own address** (`authRedirect.web.ts`, #26), and
  * the same reading serves: the link the page was opened with is the page's address, code and all,
- * and the move to the account screen takes the code out of the address bar, so a reload does not
- * spend it twice. A link that opened a second tab, while this one holds the logbook, is handed
- * over here instead (`platform/tabLinks.web.ts`).
+ * and the move to the account screen takes the code out of the address bar. The router writes it back
+ * when the tabs first mount, so after a reload it is what this tab has already used that tells
+ * (`platform/linkTab.web.ts`). A link that opened a second tab, while another holds the logbook, is
+ * used by that tab without this component (`components/OpenElsewhere.tsx`, #173). If the logbook comes
+ * to it later, this mounts there with nothing left to use, and only takes the diver to the account
+ * screen.
  *
  * Mounted once at the root (app/_layout.tsx), beside `SyncTriggers`, and draws nothing. It reads
  * the link the app was opened with and every link that arrives while it runs, ignores all but
  * the mail links (`isAuthLink`), takes the diver to the account screen, and leaves the outcome
- * in `authLinkState` for that screen to say. Each link is used once: a code is good once, and a
+ * in `authLinkState` for that screen to say, until the session it made ends. Each link is used once: a code is good once, and a
  * platform may deliver the launch link twice.
  *
  * §1's rule holds — with no backend configured it listens for nothing.
  */
 export function AuthLinks() {
+  // Only once the session has been read: until then nobody signed in means nobody knows yet.
+  const { session, resolved } = useAuthSession();
+  const signedOut = resolved && session === null;
+  useEffect(() => {
+    if (signedOut) endSignInNews();
+  }, [signedOut]);
+
   useEffect(() => {
     if (!cloud.configured) return undefined;
     const client = cloud.client;
@@ -36,7 +48,7 @@ export function AuthLinks() {
     let live = true;
 
     const take = (url: string | null) => {
-      if (url === null || !isAuthLink(url) || used.has(url)) return;
+      if (url === null || !isAuthLink(url) || used.has(url) || linkUsedHere(url)) return;
       used.add(url);
       setAuthLinkState({ kind: 'working' });
       router.navigate('/account');
@@ -51,15 +63,14 @@ export function AuthLinks() {
       });
     };
 
-    void Linking.getInitialURL().then(take);
+    void Linking.getInitialURL().then((url) => {
+      if (!linkPage().showing) take(url);
+      else if (live) router.navigate('/account');
+    });
     const subscription = Linking.addEventListener('url', ({ url }) => take(url));
-    // A browser's second tab, opened by a mail link while this tab holds the logbook, hands the
-    // link here (`components/OpenElsewhere.tsx`, `platform/tabLinks.web.ts`). Never on a phone.
-    const stopTabLinks = onLinkFromOtherTab(take);
     return () => {
       live = false;
       subscription.remove();
-      stopTabLinks();
     };
   }, []);
 

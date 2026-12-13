@@ -3,7 +3,9 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { db } from '../db/client';
 import type { LogbookOwner } from '../db/syncState';
 import type { Db } from '../db/types';
-import { setAuthLinkState } from './authLinkState';
+import { forgetTurnedAway, tellTurnedAway } from '../platform/linkTab';
+import { forgetNewPassword } from '../platform/newPasswordOwed';
+import { authLinkState, setAuthLinkState } from './authLinkState';
 import { claimLogbook, sessionAccount } from './claim';
 import { pullCatalogue, syncNow, type SyncReport } from './sync';
 import { cloud } from './supabase';
@@ -168,7 +170,11 @@ export interface SyncEngineDeps {
     readonly previous: LogbookOwner;
     readonly pending: number;
     readonly email: string | null;
+    readonly userId: string;
   }) => void;
+  /** Told when a cycle erased another account's logbook, all of it sent, for the session it runs for
+   * (#115): whose it was. A sign-in that claims the logbook itself says so itself. */
+  readonly onReplaced?: (previous: LogbookOwner) => void;
 }
 
 /**
@@ -279,9 +285,11 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
           } catch {
             // Nothing ran either way; the next cycle asks again.
           }
-          deps.onRefused?.({ previous: claimed.previous, pending: claimed.pending, email: account.email });
+          deps.onRefused?.({ previous: claimed.previous, pending: claimed.pending, email: account.email, userId: account.id });
           return { kind: 'refused', previous: claimed.previous, pending: claimed.pending };
         }
+        forgetTurnedAway(account.id);
+        if (claimed.kind === 'replaced') deps.onReplaced?.(claimed.previous);
       }
       const outcome: SyncOutcome = signedIn
         ? { kind: 'synced', report: await syncNow(deps.db, client, stop) }
@@ -362,6 +370,34 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 }
 
 /**
+ * **A cycle's refusal goes where a mail link's does** (#115): the account screen reads it and says it
+ * over the form, with the way out.
+ *
+ * In a browser the session may be another tab's work: the one a mail's link opened signs in without
+ * the logbook (#173), and this cycle is the first to compare the two. So word is left for that tab,
+ * and if the link was a reset's the refusal has used it up, which the screen says after the way out.
+ */
+export function sayRefused(refusal: { previous: LogbookOwner; pending: number; email: string | null; userId: string }): void {
+  const { previous, pending, email, userId } = refusal;
+  setAuthLinkState({ kind: 'refused', previous, pending, email, recovery: forgetNewPassword(userId) });
+  tellTurnedAway(userId);
+}
+
+/**
+ * **A cycle's erase is said as a sign-in's is** (#115): by itself, or beside what a link did. A
+ * browser's tab may have used that link before it had the logbook (#173), and so without a word about
+ * one. Whatever was named before, this is the newest erase. Only a link being used is left alone: it
+ * has its own claim to come.
+ */
+export function sayReplaced(previous: LogbookOwner): void {
+  const link = authLinkState();
+  if (link.kind === 'working') return;
+  if (link.kind === 'signedIn' || link.kind === 'recovery' || link.kind === 'passwordChanged') {
+    setAuthLinkState({ ...link, replaced: previous });
+  } else setAuthLinkState({ kind: 'replaced', previous });
+}
+
+/**
  * **The app's one sync engine.**
  *
  * A module-scope constant for `cloud`'s own reason (supabase.ts, "Why a module-scope
@@ -373,7 +409,6 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 export const syncEngine: SyncEngine = createSyncEngine({
   db,
   client: () => (cloud.configured ? cloud.client : null),
-  // A cycle's refusal goes where a mail link's does (#115): the account screen reads it and says it
-  // over the form, with the way out. Never a reset link's — a cycle did not consume one.
-  onRefused: (refusal) => setAuthLinkState({ kind: 'refused', ...refusal, recovery: false }),
+  onRefused: sayRefused,
+  onReplaced: sayReplaced,
 });

@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import {
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -8,18 +7,17 @@ import {
   Text,
   View,
   useColorScheme,
-  type ImageSourcePropType,
   type StyleProp,
   type TextInputInstance,
-  type TextStyle,
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 
-import { AccountPerks } from '../components/AccountPerks';
+import { AccountHead, ActLabel, ReadRow } from '../components/AccountParts';
 import { BusyRing } from '../components/BusyRing';
 import { FieldNote } from '../components/FieldNote';
 import { FormField } from '../components/FormField';
+import { NewPasswordForm } from '../components/NewPasswordForm';
 import { NoNewAccounts } from '../components/NoNewAccounts';
 import {
   authenticate,
@@ -27,15 +25,15 @@ import {
   keptLogbookRefused,
   linkExpired,
   requestPasswordReset,
-  setNewPassword,
   type AuthMode,
   type CredentialField,
 } from '../cloud/auth';
-import { setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
+import { authLinkState, passwordSaved, setAuthLinkState, useAuthLinkState } from '../cloud/authLinkState';
 import { localLogbook } from '../cloud/localLogbook';
 import { cloud } from '../cloud/supabase';
 import { syncEngine } from '../cloud/syncEngine';
 import { useAuthSession } from '../cloud/useAuthSession';
+import { useNewPassword } from '../cloud/useNewPassword';
 import { useLogbookOwner } from '../cloud/useLogbookOwner';
 import { usePendingChanges } from '../cloud/usePendingChanges';
 import type { LogbookOwner } from '../db/syncState';
@@ -48,13 +46,6 @@ import { useKeyboardShown } from '../hooks/useKeyboardShown';
 import { useNewAccountsClosed } from '../hooks/useNewAccountsClosed';
 import { pressedStyle } from '../theme/pressed';
 import { liftedBottomInset, makeStyles, screenTopInset, type Styles } from '../theme/styles';
-
-/**
- * The mark, monochrome and on a transparent ground — the first-run screen's (`EmptyState`), from
- * the same `assets/mark.svg` the app icons come from. The account screen opens the way the
- * first-run screen does, because the first-run card is now one of the two ways here (issue #24).
- */
-const MARK: ImageSourcePropType = require('../../assets/images/mark-mono.png');
 
 /** The screen's acts that go to the network or the database, each shown on its own control while
  * it is on its way (#151): the primary button's (sign in, create the account, save the password),
@@ -376,6 +367,8 @@ export default function AccountScreen() {
   // signed in, a reset to finish, a failure to say. Read before every early return below,
   // because hooks cannot follow one.
   const link = useAuthLinkState();
+  // Whether a reset link has signed the diver in and a new password is still to come, or just has.
+  const newPassword = useNewPassword(session?.user.id ?? null);
   // Whether the footer is riding on the keyboard, for the clearance under it (`liftedBottomInset`).
   const keyboardShown = useKeyboardShown();
   // The password row, so the address row's return key can hand the keyboard to it.
@@ -383,11 +376,12 @@ export default function AccountScreen() {
   // The address a reset mail went to — the reset's own "check your email" state, the
   // confirmation's twin.
   const [resetSentTo, setResetSentTo] = useState<string | null>(null);
-  // The new password, after a reset link, and the refusal under it. Held apart from `password`
-  // because it is a different row on a different screen, and cleared the moment it is saved for
-  // `password`'s own reason.
-  const [freshPassword, setFreshPassword] = useState('');
-  const [freshNote, setFreshNote] = useState<string | null>(null);
+  // A refusal (#115) is the answer to the mail this screen was waiting for, so it is done waiting: the
+  // sentence and the way out stand over the form, which *Check your email* would hide (#173).
+  if (link.kind === 'refused' && (confirmationSentTo !== null || resetSentTo !== null)) {
+    setConfirmationSentTo(null);
+    setResetSentTo(null);
+  }
   // True while New account has a card in place of its form (#14): today's mails are used up, so no
   // account could be confirmed. When it turns, and why a form in use is never taken, is the hook's;
   // what it needs told is whether this form has been typed in since the switch to its mode.
@@ -570,26 +564,6 @@ export default function AccountScreen() {
     }
   };
 
-  /** The last step of a reset: the link has signed the diver in, and this saves the password. */
-  const saveFreshPassword = async () => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setRunning('action');
-    setFreshNote(null);
-    try {
-      const outcome = await setNewPassword(client, freshPassword);
-      if (!outcome.ok) {
-        setFreshNote(outcome.message);
-        return;
-      }
-      setFreshPassword('');
-      setAuthLinkState({ kind: 'passwordChanged' });
-    } finally {
-      busyRef.current = false;
-      setRunning(null);
-    }
-  };
-
   const runSignOut = async () => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -654,68 +628,16 @@ export default function AccountScreen() {
     );
   }
 
-  if (session !== null && link.kind === 'recovery') {
-    // The reset link has signed the diver in, and what they came for is a new password. One row,
-    // marked as a NEW password so the platform can suggest a strong one and save it, with the
-    // footer's own action — the sign-in form's arrangement, keyboard and all.
+  if (session !== null && newPassword === 'ask') {
     return (
-      <KeyboardAvoidingView
-        style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <BackControl styles={styles} />
-        <ScrollView style={styles.settingsScroll} contentContainerStyle={styles.settingsContent} keyboardShouldPersistTaps="handled">
-          <AccountHead styles={styles} scheme={scheme} title={t('account.newPasswordHeading')} />
-          <View style={styles.accountBody}>
-            <View style={styles.accountFieldCard}>
-              {session.user.email !== undefined && (
-                <>
-                  <ReadRow styles={styles} label={t('account.signedInAs')} value={session.user.email} />
-                  <View style={styles.accountFieldDivider} />
-                </>
-              )}
-              <FormField
-                grouped
-                label={t('account.newPassword')}
-                // Blank, not *Not set* (#5): a credential is not a logbook value.
-                emptyWord={null}
-                value={freshPassword}
-                onChange={(text) => {
-                  setFreshNote(null);
-                  setFreshPassword(text);
-                }}
-                scheme={scheme}
-                secureTextEntry
-                autoCapitalize="none"
-                autoCorrect={false}
-                textContentType="newPassword"
-                autoComplete="new-password"
-                returnKeyType="go"
-                onSubmitEditing={() => void saveFreshPassword()}
-              />
-              <FieldNote grouped message={freshNote ?? undefined} scheme={scheme} />
-            </View>
-          </View>
-        </ScrollView>
-        <View style={[styles.formFooter, { paddingBottom: liftedBottomInset(insets.bottom, 24, keyboardShown) }]}>
-          <Pressable
-            style={pressedStyle(styles, 'dim', styles.action)}
-            onPress={() => void saveFreshPassword()}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel={t('account.savePassword')}
-            accessibilityState={{ disabled: busy, busy: running === 'action' }}
-          >
-            <ActLabel
-              styles={styles}
-              running={running === 'action'}
-              onAction
-              labelStyle={styles.actionLabel}
-              label={t('account.savePassword')}
-            />
-          </Pressable>
-        </View>
-      </KeyboardAvoidingView>
+      <NewPasswordForm
+        scheme={scheme}
+        client={client}
+        userId={session.user.id}
+        email={session.user.email}
+        back={<BackControl styles={styles} />}
+        onSaved={() => setAuthLinkState(passwordSaved(authLinkState()))}
+      />
     );
   }
 
@@ -729,11 +651,12 @@ export default function AccountScreen() {
     // A sign-in made by a mail link reports its own count (cloud/authLinkState.ts); one made by
     // the form reports `adopted`. Never both: a link that signs in replaces whatever the form did.
     const adoption = adoptionSentence(link.kind === 'signedIn' ? link.adopted : adopted);
-    const replacement = replacedSentence(link.kind === 'signedIn' ? link.replaced : replaced);
+    const linkReplaced = link.kind === 'replaced' ? link.previous : link.kind === 'passwordChanged' ? link.replaced : undefined;
+    const replacement = replacedSentence(link.kind === 'signedIn' ? link.replaced : (linkReplaced ?? replaced));
     // What a mail link just did, said once on arrival: the address is confirmed, or the new
     // password is saved. Statements, like §7.4's — nothing to dismiss.
     const linkNews =
-      link.kind === 'signedIn' ? t('account.emailConfirmed') : link.kind === 'passwordChanged' ? t('account.passwordChanged') : null;
+      link.kind === 'signedIn' ? t('account.emailConfirmed') : newPassword === 'changed' ? t('account.passwordChanged') : null;
     return (
       <View style={[styles.screen, { paddingTop: screenTopInset(insets.top) }]}>
         <BackControl styles={styles} />
@@ -1112,45 +1035,6 @@ function BackControl({ styles }: { styles: Styles }) {
   );
 }
 
-/**
- * **The head every state opens with** (issue #24, the canvas's screens 19–20): the mark at half
- * strength, a large title, a line under it, and — on sign in and new account — what an account
- * adds, in the first-run card's three said in full (`AccountPerks`, one list for both). The title
- * is the one screen title larger than 20, and on purpose (theme/styles.ts, `accountTitle`).
- */
-function AccountHead({
-  styles,
-  scheme,
-  title,
-  sub,
-  perks = false,
-  folded = false,
-}: {
-  styles: Styles;
-  scheme: ColorScheme;
-  title: string;
-  sub?: string;
-  perks?: boolean;
-  /** The title and the line only — the sign-in form's head while the keyboard is up, so the
-   * rows and a refusal under them stay above the footer. */
-  folded?: boolean;
-}) {
-  return (
-    <View style={styles.accountHead}>
-      {/* Decorative: the title beside it says everything the mark does. */}
-      {!folded && <Image source={MARK} style={styles.accountMark} accessible={false} />}
-      <View style={styles.accountTitleBlock}>
-        <Text style={styles.accountTitle}>{title}</Text>
-        {sub !== undefined && <Text style={styles.accountSub}>{sub}</Text>}
-      </View>
-      {perks && !folded && <AccountPerks scheme={scheme} variant="sentences" />}
-    </View>
-  );
-}
-
-/** A row that is read, never typed — *Signed in as*, *Sent to* — at the grouped field's own
- * geometry, inside the field card. A `Text`, not a `FormField`: nothing here can be edited, and a
- * field that cannot be typed into must not look like one. */
 /** *Remove it from this phone* (#115) — outlined, as *Sign out* is; the dialog behind it is the
  * platform's (`confirmRemoveKept`). Held, it fills by what it stands on (#5): `surface` under the
  * form's card, `border` inside the link's notice, which is `surface` already (`onSurface`). */
@@ -1185,42 +1069,6 @@ function RemoveKept({
  * it is the style alone, exactly as before the ring. */
 function waitingIf(styles: Styles, base: ViewStyle, waiting: boolean): StyleProp<ViewStyle> {
   return waiting ? [base, styles.controlWaiting] : base;
-}
-
-/**
- * **A button's word, with the ring before it while its own act is on its way** (#151, frame 6 of
- * the canvas's strip 9), as the admin area's buttons show it (`AdminButton`): the word stays, so
- * the button still says what it is doing. `onAction` on the inverted primary, whose ring takes the
- * label's colour.
- */
-function ActLabel({
-  styles,
-  running,
-  onAction = false,
-  labelStyle,
-  label,
-}: {
-  styles: Styles;
-  running: boolean;
-  onAction?: boolean;
-  labelStyle: TextStyle;
-  label: string;
-}) {
-  return (
-    <View style={styles.busyLabelRow}>
-      {running && <BusyRing size={18} onAction={onAction} />}
-      <Text style={labelStyle}>{label}</Text>
-    </View>
-  );
-}
-
-function ReadRow({ styles, label, value }: { styles: Styles; label: string; value: string }) {
-  return (
-    <View style={styles.accountReadRow}>
-      <Text style={styles.accountReadLabel}>{label}</Text>
-      <Text style={styles.accountEmail}>{value}</Text>
-    </View>
-  );
 }
 
 /**

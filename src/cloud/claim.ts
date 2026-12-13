@@ -59,7 +59,8 @@ import { countUnsyncedRows } from './sync';
  * rendered it, so in practice the sign-in's claim is first. A retry or a foreground landing in
  * between would claim in `'cycle'` mode instead, and then the sign-in sees `same`: the rows are
  * right either way — a guest's are flagged already, and an erase is an erase — and what is lost is
- * the sentence about it (review of PR #128, kept as it is).
+ * how many dives were adopted (review of PR #128, kept as it is). An erase is said by the cycle
+ * itself since #173 (`sayReplaced`, cloud/syncEngine.ts), but for one that beats a link's own claim.
  */
 
 /** The account a session belongs to: its user id, and the address it reports. */
