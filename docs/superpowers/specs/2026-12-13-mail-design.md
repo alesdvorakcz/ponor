@@ -180,7 +180,7 @@ triggers (`schemaParity`), `UNSYNCED_TABLES` (`testing/migrationSql.ts`), the on
   mail count, an unrelated update and a rolled-back one do not, a broken or a locked `mail_days` leaves the update standing,
   both limits at their edge, with no row and with null, the warning once, the summary's five shapes. `run.sh upgrade` for
   *Applying #14*, whose checks must tell a paste without file 12 and one without file 14.
-- **A real auth server, locally, first of all** (before the app is touched, since the language rests on it): Supabase's own
+- **A real auth server, locally, first of all** (done 2026-12-13, all of it as written here; the plan has the results): Supabase's own
   `supabase/gotrue` image with Postgres and a small mail catcher, never the project. It has to show: Czech and English
   subject and body chosen by the redirect; `ponor://?lang=cs` accepted from the list and refused without it; the link coming
   back with `lang` and `code`; one mail, one count, and a second mail to the same address counted again; a catcher that
