@@ -126,8 +126,8 @@ inside a picker (`pick/position`, and the place pickers' *Map*) keeps to the col
 **Dives.** The list is 372 (360 today; the admin's list keeps 360, so the two stop sharing one style). Beside it stands the
 open dive: the one that was pressed, or, until one is, the first row of the list. *Select a dive to see its details* goes,
 with its words in both languages. The open dive's row stands on `surface` and says it is selected to a screen reader.
-Deleting the open dive opens the one under it, or the one above when it was the last; a dive that disappears any other way (a
-sync) falls back to the first row. The capsule keeps search, and loses its + while the rail is there.
+When the open dive goes from the list, deleted here or by a
+sync, the one under it opens, or the one above when it was the last. The capsule keeps search, and loses its + while the rail is there.
 
 *Turning.* The list and the dive stand in one tree that the window only rearranges, so neither remounts and the list keeps
 its place; today `wide` returns a differently nested tree and both would. When the window stops being wide, a dive that was
