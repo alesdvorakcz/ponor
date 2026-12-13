@@ -546,7 +546,9 @@ export default function AccountScreen() {
    * **The way back from a forgotten password** (2026-11-14). Sends the reset mail to whatever is
    * in the address row — the diver has usually just typed it and been told the password is
    * wrong — and switches to the reset's own "check your email" state. A refusal is about the
-   * address, so it lands under the address row.
+   * address, so it lands under the address row — except the two no address would change, the day's
+   * mails used up and a mail the server could not send (#14), which name the pair themselves and
+   * stand under it.
    */
   const forgotPassword = async () => {
     if (busyRef.current) return;

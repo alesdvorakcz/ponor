@@ -340,3 +340,27 @@ do $$ begin
   delete from public.mail_settings;
   perform test.waits(false);
 end $$;
+
+-- The paid plan around the release, and back: yesterday's count is measured against the limit it was
+-- sent under, and the row says only when today's began (the review of PR #171).
+\echo case: when the limit has changed since yesterday began, the count is given without it
+do $$ declare yesterday timestamptz := ((now() at time zone 'utc')::date - 1)::timestamp at time zone 'utc'; begin
+  insert into public.mail_settings (day_limit) values (100);  -- back on the free plan this morning
+  perform test.put(1, 400);
+  perform test.waits(false);
+  assert public.admin_summary() is null, public.admin_summary()::text;
+  perform test.waits(true);
+  assert public.admin_summary() ->> 'text' like E'%\n\nYesterday 400 mails went out.\n\nOpen them at%', public.admin_summary() ->> 'text';
+  -- Changed in the middle of yesterday: New account was open for part of it.
+  update public.mail_settings set updated_at = yesterday + interval '12 hours';
+  perform test.put(1, 95);
+  assert public.admin_summary() ->> 'text' like E'%\n\nYesterday 95 mails went out.\n\n%', public.admin_summary() ->> 'text';
+  update public.mail_settings set updated_at = yesterday;
+  assert public.admin_summary() ->> 'text' like E'%\n\nYesterday 95 mails went out.\n\n%', public.admin_summary() ->> 'text';
+  -- In place before yesterday began: it held all day, and so does what it says.
+  update public.mail_settings set updated_at = yesterday - interval '1 second';
+  assert public.admin_summary() ->> 'text' like E'%\n\nYesterday 95 of 100 mails went out, so New account was closed for the rest of the day.%', public.admin_summary() ->> 'text';
+  perform test.waits(false);
+  assert public.admin_summary() ->> 'subject' = 'Ponor: 95 of 100 mails sent yesterday', public.admin_summary()::text;
+  delete from public.mail_settings;
+end $$;

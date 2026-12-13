@@ -1585,7 +1585,8 @@ to the filter and learn the list by trying. Open *Settings → API → Exposed s
 and `graphql_public`, and nothing else. **Never add `moderation` there.**
 
 The summary itself: `select public.admin_summary();` shows what the next mail will say — null when
-nothing waits, and then no mail goes — and `select public.send_admin_summary();` sends it at once, once
+nothing waits, and then no mail goes (since #14 also a text when nothing waits but yesterday's auth mails
+reached sixty of the hundred) — and `select public.send_admin_summary();` sends it at once, once
 the three secrets are in; `pg_net` keeps the provider's answer in `net._http_response` for a while. The
 job runs at 06:00 UTC: 07:00 in Prague in winter, 08:00 in summer. *Applying #60*'s check, run after
 this section, names `report_place` among a diver's functions too, and counts 26 that no client calls:
@@ -1698,7 +1699,8 @@ The third is the summary's last line; a function in the SQL editor runs as nobod
 ```sql
 select substring(public.admin_summary() ->> 'text' from '[^\n]*$') as last_line;
 -- expected: Open them at https://ponor.app/admin
---   (null when nothing waits, and then no mail goes)
+--   (null when nothing waits, and then no mail goes; since #14, when nothing waits but yesterday's
+--   auth mails reached sixty, the line is that count: Yesterday 63 of 100 mails went out.)
 ```
 
 Before the paste it answers `Read them in Studio's SQL editor: select * from public.review_queue;`, which
@@ -1801,8 +1803,10 @@ select jobname, schedule, active
 *Applying #60*'s check, run after this section, names `mail_limit_reached` among a guest's functions too, and
 counts 31 that no client calls.
 
-**4. Redirect URLs** (*Authentication → URL Configuration*): add `ponor://?lang=cs`. A phone that speaks Czech
-asks for its links to come back there, and the mail reads its language from that address. **Before a build with
+**4. Redirect URLs** (*Authentication → URL Configuration*): add `ponor://**`, which covers `ponor://?lang=cs`; the
+dashboard refuses that address itself (*Please provide a valid URL*: its check takes no `?` straight after the
+slashes). A phone that speaks Czech asks for its links to come back there, and the mail reads its language from that
+address. **Before a build with
 #14 is installed**: an address that is not on the list is not refused, the link goes to the Site URL instead, so
 a Czech phone's link would open the web app, which cannot use it. `https://ponor.app/?lang=cs` needs no entry,
 since an address on the Site URL's own host always passes. To sign in from a laptop's export in Czech, add
@@ -1832,7 +1836,7 @@ The editor keeps its own copy: a later change to either file is pasted again.
 **8. Vault**, through its form and never the SQL editor, which keeps what it ran: add `ponor_mail_api_key`, the
 second key (step 5). The other two secrets have been there since #57, and a name cannot be added twice: open
 `ponor_summary_from` and see that it reads `Ponor <support@ponor.app>`, editing it if not, and `ponor_summary_to`,
-the address the admin's mails go to. Then a test mail, since the summary itself sends nothing while nothing waits: run
+the address the admin's mails go to. Then a test mail, since the summary itself sends nothing on most quiet days: run
 `select public.send_admin_mail('Ponor: a test', 'It works.');`. It answers `true` when the mail was handed over
 (`false`: a secret is missing), the newest row of `net._http_response` has the provider's answer (`200`), and the
 mail arrives.
@@ -1850,8 +1854,10 @@ as before. So the paste and the build may come in either order; step 4 may not.
 **The paid plan, for the month around the release.** Change it at Resend first. Then lift the limit here, by
 running `insert into public.mail_settings (id, day_limit) values (1, null) on conflict (id) do update set
 day_limit = excluded.day_limit, updated_at = now();`, and raise the hourly limit of step 6. Until then *New
-account* still closes at 90 and *Forgot password?* at 97. Back on the free plan, the same line with `100`. A limit
-of 10 or less would keep *New account* closed for good.
+account* still closes at 90 and *Forgot password?* at 97. Back on the free plan, the same line with `100`.
+**Run the line rather than edit the row in Studio's table view**: it also notes when the limit changed, and the next
+morning's summary then gives yesterday's count alone instead of measuring it against a limit it was not sent under. A
+limit of 10 or less would keep *New account* closed for good.
 
 **Proven on a throwaway Postgres 16 + PostGIS 3.4 with Supabase's default privileges reproduced** (2026-12-13;
 the PR records the run). `supabase/tests/run.sh` built a project from files 1–13 as `main` had them, pasted this

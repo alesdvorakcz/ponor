@@ -782,7 +782,9 @@ revoke all on function public.reinstate_diver(uuid) from public, anon, authentic
 -- long the oldest has waited. Before the last line, how many of the day's mails went out yesterday
 -- (#14, file 14's `mail_days`), while there is a daily limit at all. `{ "subject": …, "text": … }`,
 -- plain English text. Null when nothing waits, so no mail goes out on a quiet day — unless yesterday
--- reached sixty of the hundred: then the count is worth a mail of its own.
+-- reached sixty of the hundred: then the count is worth a mail of its own. A limit changed since
+-- yesterday began is not the one yesterday's mails went out under (the paid plan, and back), so the
+-- count is then given alone: nothing is claimed about New account, and a quiet day stays quiet.
 create or replace function public.admin_summary()
   returns jsonb
   language plpgsql
@@ -802,16 +804,22 @@ declare
   v_hours integer;
   v_wait text;
   v_limit integer := public.mail_day_limit();
+  v_yesterday date := (now() at time zone 'utc')::date - 1;
   v_sent integer;
+  v_held boolean;
   v_mails text;
 begin
   if v_limit is not null then
     v_sent := coalesce((select d.sent from public.mail_days as d
-                         where d.day = to_char((now() at time zone 'utc')::date - 1, 'YYYY-MM-DD')), 0);
-    v_mails := format('Yesterday %s of %s mails went out', v_sent, v_limit)
-      || case when v_sent >= v_limit - 10
-              then ', so New account was closed for the rest of the day. The app told divers to try today.'
-              else '.' end;
+                         where d.day = to_char(v_yesterday, 'YYYY-MM-DD')), 0);
+    v_held := not exists (select 1 from public.mail_settings as m
+                           where m.updated_at >= v_yesterday::timestamp at time zone 'utc');
+    v_mails := case
+      when not v_held then format('Yesterday %s mails went out.', v_sent)
+      when v_sent >= v_limit - 10
+        then format('Yesterday %s of %s mails went out, so New account was closed for the rest of the day. '
+                    'The app told divers to try today.', v_sent, v_limit)
+      else format('Yesterday %s of %s mails went out.', v_sent, v_limit) end;
   end if;
 
   select count(*) filter (where q.item = 'report'),
@@ -823,7 +831,7 @@ begin
     into v_reports, v_reports_flagged, v_places, v_places_flagged, v_suggestions, v_suggestions_flagged
     from public.review_queue as q;
   if v_reports + v_places + v_suggestions = 0 then
-    if v_sent >= ceil(v_limit * 0.6) then
+    if v_held and v_sent >= ceil(v_limit * 0.6) then
       return jsonb_build_object(
         'subject', format('Ponor: %s of %s mails sent yesterday', v_sent, v_limit),
         'text', concat_ws(chr(10), 'Nothing waits in Ponor''s review queue.', '', v_mails));

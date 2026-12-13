@@ -200,7 +200,7 @@ triggers (`schemaParity`), `UNSYNCED_TABLES` (`testing/migrationSql.ts`), the on
 2. Webglobe: `support@ponor.app` forwards to the owner; a test mail arrives.
 3. The paste, one transaction: files 12 and 14 whole. Checks: the tables are closed, a guest calls `mail_limit_reached` and
    not the rest, the trigger is there, the job is scheduled, `send_admin_mail` exists (file 12).
-4. Redirect URLs: add `ponor://?lang=cs`. **Before a build with #14 is installed**: without it a Czech phone's link goes to the
+4. Redirect URLs: add `ponor://**`, since the dashboard refuses `ponor://?lang=cs` itself (found 2026-12-13). **Before a build with #14 is installed**: without it a Czech phone's link goes to the
    web app and cannot sign in. For signing in from a laptop's export in Czech, `http://localhost:8090/?lang=cs` too.
 5. Resend: two keys, both *sending access* for `ponor.app` alone, one for the auth mails and one for the admin's. Each is
    shown once and goes straight into its form.

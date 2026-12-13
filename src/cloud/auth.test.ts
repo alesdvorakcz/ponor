@@ -563,10 +563,6 @@ describe('authenticate', () => {
 });
 
 /**
- * §7.4's sign-out, which is "the one destructive action in v1" and is therefore the one place
- * an ordering mistake destroys something.
- */
-/**
  * **The day's mails** (#14). The provider refuses everything over its daily hundred, and a new
  * account needs a mail, so both calls that send one ask first and send nothing on a yes.
  */
@@ -662,6 +658,10 @@ describe('a mail that can’t go today', () => {
   });
 });
 
+/**
+ * §7.4's sign-out, which is "the one destructive action in v1" and is therefore the one place
+ * an ordering mistake destroys something.
+ */
 describe('endSession', () => {
   /**
    * **The order is the safety property.** Wiping first means the two ways this can fail are

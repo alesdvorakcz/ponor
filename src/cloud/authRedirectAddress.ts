@@ -26,7 +26,7 @@ export const CONFIRMATION_REDIRECT = 'ponor://';
  *
  * **Only Czech says so.** English keeps the address every build before #14 sent, so those builds
  * go on getting a mail, and Supabase's Redirect URLs list needs one new entry and not two: without
- * `ponor://?lang=cs` on it a Czech phone's link goes to the web app instead (supabase/README.md,
+ * `ponor://**` on it a Czech phone's link goes to the web app instead (supabase/README.md,
  * *Applying #14*). The link comes back with `lang` beside its `code`, which nobody reads.
  */
 export const CZECH_REDIRECT_QUERY = '?lang=cs';
